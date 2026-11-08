@@ -3,6 +3,7 @@ package com.prudnikweb.hypernova.ui.screens
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Usage
 import com.prudnikweb.hypernova.data.UsageRate
@@ -80,13 +81,14 @@ class UsageMeterTest {
         rule.setContent {
             Harness(spy) {
                 HomeScreen(
-                    // One session, so the usage card is on screen in the lazy list.
-                    FakeHub(sessions = Samples.sessions().filter { it.id == Samples.MID }, usage = working()), 
+                    FakeHub(sessions = Samples.sessions().filter { it.id == Samples.MID }, usage = working()),
                     project = null, onClearProject = {},
                     onOpen = {}, onNewSession = {}, settings = {},
                 )
             }
         }
+        rule.waitForIdle()
+        rule.onNode(hasClickLabel(str(R.string.usage))).performClick()
         rule.waitForIdle()
         for (name in listOf(R.string.usage_name_five, R.string.usage_name_seven)) {
             val s = said(str(name) + " 12%")

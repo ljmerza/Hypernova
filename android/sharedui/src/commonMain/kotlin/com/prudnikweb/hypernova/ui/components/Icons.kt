@@ -55,6 +55,8 @@ enum class Glyph {
     Filter,
     /** Ordering a list (an arrow down beside an arrow up): Home's sort. */
     Sort,
+    /** How much of a limit is used (a dial with its needle): Home's usage. */
+    Usage,
 }
 
 @Composable
@@ -277,6 +279,11 @@ fun Icon(glyph: Glyph, modifier: Modifier = Modifier, size: Dp = 14.dp, color: C
                 drawPath(Path().apply { moveTo(.18f * w, .64f * h); lineTo(.34f * w, .82f * h); lineTo(.5f * w, .64f * h) }, color, style = st)
                 drawLine(color, p(.66f, .82f), p(.66f, .18f), st.width, StrokeCap.Round)
                 drawPath(Path().apply { moveTo(.5f * w, .36f * h); lineTo(.66f * w, .18f * h); lineTo(.82f * w, .36f * h) }, color, style = st)
+            }
+            Glyph.Usage -> {
+                // A dial: its arc, and the needle from the hub.
+                drawArc(color, startAngle = 180f, sweepAngle = 180f, useCenter = false, topLeft = p(.1f, .24f), size = Size(.8f * w, .8f * h), style = st)
+                drawLine(color, p(.5f, .64f), p(.7f, .36f), st.width, StrokeCap.Round)
             }
             Glyph.Mic -> {
                 // A capsule on a stand: the body, the cradle round its foot, the stem and the base.

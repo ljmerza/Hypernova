@@ -4,7 +4,10 @@ package com.prudnikweb.hypernova.ui.home
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -100,6 +103,7 @@ import com.prudnikweb.hypernova.ui.components.BlurredBottom
 import com.prudnikweb.hypernova.ui.components.BlurredTop
 import com.prudnikweb.hypernova.ui.components.ConnectionChip
 import com.prudnikweb.hypernova.ui.components.GlassCard
+import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.LocalHaze
@@ -286,7 +290,7 @@ fun HomeScreen(
         st.id to key(st.id) { rememberFullText(h, if (searchOpen) searchQuery else "") }
     }.orEmpty()
     val parts = everywhere?.servers?.map { (st, h) -> ServerPart(st.id, st.name, st.state, h, h.sessions, fullBy[st.id]?.hits) }
-    // The usage cards under the sessions: this computer's, or with "All servers" every computer's (AllUsage).
+    // The usage pop-up's cards: this computer's, or with "All servers" every computer's (AllUsage).
     val usageSlots = if (parts != null) AllUsage.all(parts, { it.claude }, { it.codex }) else AllUsage.of(hub, hub.claude, hub.codex)
     // Before Home's filter (is there anything at all?), then with it (the server's too: HomeFilter.parts).
     val ofItsProject: List<HomeCard<Hub>>? = parts?.let { AllHome.cards(it) { list -> ofProject(list, project) } }
@@ -325,6 +329,8 @@ fun HomeScreen(
     var filtering by rememberSaveable { mutableStateOf(false) }
     // The sort sheet (HomeSortSheet.kt), from the button beside the filter.
     var sorting by rememberSaveable { mutableStateOf(false) }
+    // The usage pop-up (owner, 2026-11-08; UsageSheet, below), from the button beside the filter.
+    var usageOpen by rememberSaveable { mutableStateOf(false) }
     // Claude Code's account: only where it's installed (a Mac where Codex leads has no Claude account to fix).
     val showAccount = claudeHere && accountCardShown(account, now)
     // The attention cards above the list, unless swiped away (an Undo stands in for a moment).
@@ -386,6 +392,8 @@ fun HomeScreen(
     if (sorting && tab == Tab.Sessions) {
         HomeSortSheet(homeSort, HomeSort.offered(everywhere != null), onPick = { HomeSortPref.set(context, it) }, onDismiss = { sorting = false })
     }
+
+    if (usageOpen && tab == Tab.Sessions) UsageSheet(usageSlots, onDismiss = { usageOpen = false })
 
     Box(Modifier.fillMaxSize()) {
         when (tab) {
@@ -574,18 +582,6 @@ fun HomeScreen(
                         )
                     }
                 }
-                // The usage cards (UsageCards.kt): Claude's, Codex's, or both, each saying whose it is only when both show.
-                // With "All servers", every computer's (AllUsage.all), in the order paired, each with
-                // its name in its seam; an offline one's dimmed, its name saying offline.
-                if (!typed) for (u in usageSlots) item(key = u.key) {
-                    val m = Modifier.animateItem().padding(horizontal = 16.dp).padding(top = 8.dp)
-                        .then(if (u.offline) Modifier.graphicsLayer { alpha = OFFLINE_ALPHA } else Modifier)
-                    val from = u.name?.let { if (u.offline) stringResource(R.string.servers_tag_offline, it) else it }
-                    when (u.agent) {
-                        UsageAgent.Claude -> UsageCard(u.hub, u.cards, m, from)
-                        UsageAgent.Codex -> u.hub.codex?.let { CodexUsageCard(it, u.cards, m, from) }
-                    }
-                }
             } }
             Tab.History -> if (everywhere != null) AllHistoryTab(everywhere, top, bottom, now)
                 else HistoryTab(hub, top, bottom, now, onOpen)
@@ -608,8 +604,14 @@ fun HomeScreen(
                     // Home's filter (owner, 2026-11-01), the lens and New session, from the end, in the room
                     // the chip leaves (the Row measures it first). Short of room (a large font, a narrow
                     // phone) New session keeps only its plus, whole, so the chip's name is never squeezed out.
+                    // Shorter still, the five buttons keep their size and scroll sideways, New session
+                    // first in view, rather than running over the mark; the gap before the chip goes first.
+                    BoxWithConstraints(Modifier.weight(1f)) {
+                    val buttons = BAR_BUTTON_W * 5
                     FitRow(
                         parts = listOf(
+                            // Usage (owner, 2026-11-08): its pop-up, the cards that sat under the sessions.
+                            listOf({ UsageButton(onClick = { usageOpen = true }) }),
                             // Home's filter: its sheet; lit while a filter is on.
                             listOf({ FilterButton(homeFilter.on, onClick = { filtering = true }) }),
                             // Home's sort (owner, 2026-11-01): its sheet; lit while it isn't by name.
@@ -627,12 +629,13 @@ fun HomeScreen(
                             ),
                         ),
                         // New session steps down twice: "New", then its plus alone.
-                        giveWay = intArrayOf(3, 3),
-                        modifier = Modifier.weight(1f),
+                        giveWay = intArrayOf(4, 4),
+                        modifier = if (maxWidth - BAR_CHIP_GAP >= buttons) Modifier.fillMaxWidth().padding(end = BAR_CHIP_GAP)
+                            else Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true).width(buttons),
                         gap = 0.dp,
                         end = true,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    }
                 } else Spacer(Modifier.weight(1f))
                 // The switcher (owner, 2026-10-30): Settings is the bottom tab's alone now.
                 // "All" on every tab with "All servers" (owner, 2026-10-31: Settings said z2): Settings shows each server in its own block.
@@ -667,22 +670,14 @@ fun HomeScreen(
 internal fun homeHeadIndex(filter: Boolean, offline: Boolean): Int = (if (filter) 1 else 0) + (if (offline) 1 else 0)
 
 /**
- * The list index of a usage card ([agent]'s, on [picked] with "All servers"; AllUsage.jumpTo picks
- * which), wherever the list has put it: [slots] are the list's last items, in their order. Where
- * Codex leads, its card is the leading one.
- */
-private fun usageIndex(list: androidx.compose.foundation.lazy.LazyListState, slots: List<UsageSlot<Hub>>, agent: UsageAgent, picked: String? = null): Int {
-    val last = list.layoutInfo.totalItemsCount - 1
-    val at = AllUsage.jumpTo(slots, agent, picked).coerceAtLeast(0)
-    return (last - (slots.size - 1 - at)).coerceAtLeast(0)
-}
-
-/**
  * The width of the top bar's round buttons (the filter, the lens, New session's plus): their 30dp
  * circle in a 40dp-wide, 48dp-tall target (Compose widens a touch to 48dp where nothing else is),
  * so New session keeps its words beside the filter and the lens on a 392dp phone.
  */
 private val BAR_BUTTON_W = 40.dp
+
+/** The top bar's gap between its buttons and the chip, while there's room for it. */
+private val BAR_CHIP_GAP = 8.dp
 
 /** How much lower Home's list starts while the search field shows under the top bar (the field and its gap). */
 private val SEARCH_ROOM = 52.dp
@@ -763,6 +758,31 @@ private fun SortButton(sort: HomeSort, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) { Icon(Glyph.Sort, size = 14.dp, color = if (on) HN.accent else HN.ink, stroke = 1.4.dp) }
         if (on) Box(Modifier.align(Alignment.Center).offset(x = 11.dp, y = (-11).dp).size(6.dp).background(HN.accent, CircleShape))
+    }
+}
+
+/**
+ * The top bar's usage button (owner, 2026-11-08): the lens's circle with a dial. A tap opens the
+ * usage pop-up ([UsageSheet]).
+ */
+@Composable
+private fun UsageButton(onClick: () -> Unit) {
+    val view = LocalView.current
+    val label = stringResource(R.string.usage)
+    Box(
+        Modifier
+            .size(width = BAR_BUTTON_W, height = 48.dp)
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onClick()
+            }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(30.dp).clip(CircleShape).frostedGlass(null, glowX = 15.dp, dense = true),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Glyph.Usage, size = 14.dp, color = HN.ink, stroke = 1.4.dp) }
     }
 }
 
@@ -1108,6 +1128,28 @@ private fun ScrambledName(name: String, scramble: Boolean) {
 @Composable
 private fun agentAndPlan(agent: Int, withPlan: Int, plan: String?): String =
     com.prudnikweb.hypernova.ui.settings.planWord(plan)?.let { stringResource(withPlan, it) } ?: stringResource(agent)
+
+/**
+ * The usage pop-up (owner, 2026-11-08): the usage cards (UsageCards.kt), Claude's, Codex's or both,
+ * each saying whose it is only when both show. With "All servers", every computer's (AllUsage.all), in
+ * the order paired, each with its name in its seam; an offline one's dimmed, its name saying offline.
+ */
+@Composable
+private fun UsageSheet(slots: List<UsageSlot<Hub>>, onDismiss: () -> Unit) {
+    val title = stringResource(R.string.usage)
+    GlassSheet(title, onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (u in slots) key(u.key) {
+                val m = if (u.offline) Modifier.graphicsLayer { alpha = OFFLINE_ALPHA } else Modifier
+                val from = u.name?.let { if (u.offline) stringResource(R.string.servers_tag_offline, it) else it }
+                when (u.agent) {
+                    UsageAgent.Claude -> UsageCard(u.hub, u.cards, m, from)
+                    UsageAgent.Codex -> u.hub.codex?.let { CodexUsageCard(it, u.cards, m, from) }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun UsageCard(hub: Hub, cards: UsageCards, modifier: Modifier = Modifier, from: String? = null) {

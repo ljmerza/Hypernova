@@ -60,7 +60,7 @@ class HomeMarkTest {
     }
 
     private fun tap(label: Int) {
-        rule.onNodeWithText(str(label).uppercase()).performClick()
+        rule.onNodeWithText(str(label)).performClick()
         rule.waitForIdle()
     }
 
