@@ -1,0 +1,19 @@
+{
+  "item": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
+    "text": "Now run the tests.",
+    "when": {
+      "kind": "at",
+      "at": 1800000000000
+    },
+    "status": "waiting",
+    "why": null,
+    "createdAt": 1800000000000,
+    "updatedAt": 1800000000000,
+    "nextAt": 1800000000000,
+    "lastSentAt": null,
+    "timesSent": 0,
+    "failuresInARow": 0
+  }
+}

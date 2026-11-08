@@ -15,7 +15,8 @@ import { reapClientLogs } from './client-logs.ts'
 import { pollAgents } from './agents.ts'
 import { pollClaudeAgents } from './claude-agents.ts'
 import { cleanSpeechTemp } from './speech.ts'
-import { startStats } from './stats.ts'
+import { startActivity } from './activity-link.ts'
+import { startDeferred } from './deferred-link.ts'
 import { startBattery } from './battery.ts'
 import { startAwake } from './awake.ts'
 import { startAutomations } from './automations.ts'
@@ -49,7 +50,8 @@ refreshHooks()
 refreshClaudeCommands()
 discover()
 // The rest of what /resume would offer, for History, without holding the start up.
-void discoverOlder().then((n) => n && log('history: read', n, 'older conversations')).catch((e) => log('history: reading older conversations failed', e))
+// Deferred messages start after it: an item must never find its session missing because it isn't read yet.
+void discoverOlder().then((n) => n && log('history: read', n, 'older conversations')).catch((e) => log('history: reading older conversations failed', e)).finally(startDeferred)
 // Codex's threads Hypernova knows (codex/sessions.ts), before the terminals link to them.
 restoreCodex()
 scanTerms()
@@ -66,7 +68,7 @@ startAwake()
 reapAttachments()
 reapClientLogs()
 cleanSpeechTemp()
-startStats()
+startActivity()
 // The per-model weeks (Fable, Sonnet) only Claude Code's /usage screen shows, and readings of the
 // 5-hour window and the week for the pace: while a client is connected, every 2 minutes while
 // something works, else every 15, and after a limit.

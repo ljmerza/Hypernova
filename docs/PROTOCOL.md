@@ -36,8 +36,7 @@ the Android app's own.
    settings](#routes-agents-settings), [agents' MCP servers](#routes-agents-mcp-servers), [agents'
    plugins](#routes-agents-plugins), [agents' skills](#routes-agents-skills), [updating an
    agent](#routes-updating-an-agent), [files, attachments and
-   previews](#routes-files-attachments-and-previews), [read aloud](#routes-read-aloud), [statistics
-   and history search](#routes-statistics-and-history-search), [the server's own
+   previews](#routes-files-attachments-and-previews), [read aloud](#routes-read-aloud), [activity and history search](#routes-activity-and-history-search), [deferred messages](#routes-deferred-messages), [the server's own
    update](#routes-the-servers-own-update), [Mac-only](#routes-mac-only), [Local API](#local-api)
 4. [WebSocket messages](#websocket-messages): the [live feed](#live-feed) and the [terminal
    socket](#terminal-socket)
@@ -59,7 +58,7 @@ the Android app's own.
      and previews](#artifacts-and-previews), [What changed](#what-changed)
    - Updates: [The app update](#the-app-update), [The server's own update](#the-servers-own-update)
    - Reading: [Reading transcripts](#reading-transcripts), [History search](#history-search),
-     [Statistics](#statistics)
+     [Activity](#activity), [Deferred messages](#deferred-messages)
    - The phone: [Notifications](#notifications)
    - The machine: [Mac-only features](#mac-only-features), [Battery](#battery), [Stay
      awake](#stay-awake), [After a restart of the Mac](#after-a-restart-of-the-mac), [Claude Code's
@@ -2255,7 +2254,7 @@ daemon doesn't know.
 
 #### POST /v1/sessions
 
-- **Body:** `NewSession`, plus `via?` (see Statistics)
+- **Body:** `NewSession`, plus `via?` (see Activity)
 - **Answer:** `200 {session: Session}`
 - **Refusals:** 400 `no_prompt`, `no_project`, `bad_project` (the folder doesn't exist),
   `bad_agent`, `bad_mode` (a Codex session's mode isn't `read-only` or `workspace-write`),
@@ -2310,7 +2309,7 @@ daemon doesn't know.
     command and the words after it.
   - To a session `/clear` left behind: it goes on in the emptied one, and `session` names that. See
     After /clear.
-  - `via: "voice"`: the client dictated it (see Statistics).
+  - `via: "voice"`: the client dictated it (see Activity).
 
 #### POST /v1/sessions/{id}/interrupt
 
@@ -2790,6 +2789,47 @@ Errors). All take the bearer token except the local fire route.
   stopped; the error carries the run as `run`)
 - **Rules:** answers its ask step. Any paired device or the admin token may answer; the first answer
   counts. `answer` is one of the step's answers, ignoring case. See Answering an ask.
+
+### Routes: deferred messages
+
+Every route here takes what sending a prompt takes: a paired device or the admin token. See Deferred
+messages for the `Deferred` type and what each state means. A refusal's `error.code` is one of:
+400 `bad_session`, `bad_text`, `bad_when`, `in_the_past`, `bad_value`; 404 `not_found`; 409
+`too_many`, `in_flight`.
+
+#### GET /v2/deferred
+
+- **Query:** `session`: one session's id. Without it, all of them.
+- **Answer:** `200 {items: Deferred[], paused: boolean}`, oldest first.
+
+#### POST /v2/deferred
+
+- **Body:** `{sessionId: string, text: string, when: When}`
+- **Answer:** `200 {item: Deferred}`
+- A session that doesn't exist isn't a refusal here: the item is made, and fails with `session_gone`.
+
+#### PUT /v2/deferred/{id}
+
+- **Body:** `{text?: string, when?: When}`
+- **Answer:** `200 {item: Deferred}`. Its failures and hold are cleared and its condition worked out again.
+
+#### DELETE /v2/deferred/{id}
+
+- **Answer:** `200 {ok: true}`
+
+#### POST /v2/deferred/{id}/retry
+
+- **Answer:** `200 {item: Deferred}`: a `held` or `failed` item goes back to trying.
+
+#### POST /v2/deferred/{id}/send-now
+
+- **Answer:** `200 {item: Deferred}`. A one-time item waits for nothing more: it goes as soon as the
+  session can take it. A repeating item stays on its schedule, and `item` is a new one-time copy.
+
+#### POST /v2/deferred/paused
+
+- **Body:** `{paused: boolean}`
+- **Answer:** `200 {paused: boolean}`. While paused, what's ready waits; resuming sends it.
 
 ### Routes: account and provider moves
 
@@ -3621,14 +3661,14 @@ else is 403 `outside_projects`, or `locked_folder` for a key place. The one exce
 - **Rules:** the device playing it, or the admin token. The making stops, and the device gets
   `{t:"speech.stop"}` unless it stopped the play itself.
 
-### Routes: statistics and history search
+### Routes: activity and history search
 
-#### GET /v1/stats
+#### GET /v2/activity
 
-- **Query:** `range`: `today`, `week`, `month`, `ytd` or `all`. Default `week`.
+- **Query:** `period`: `day`, `week`, `month`, `year` or `lifetime`. No `period`: `week`.
 - **Body:** none.
-- **Answer:** `200 Stats` (see Statistics, which holds the type).
-- **Refusals:** 400 `bad_range`.
+- **Answer:** `200 ActivityReport` (see Activity).
+- **Refusals:** 400 `bad_period` (any other value).
 
 #### GET /v1/history/search
 
@@ -4084,6 +4124,12 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 - **Shape:** `{t:"note", note: Note}`
 - **When:** an automation's notification, `to: "phone"` (see Notes under Automations).
 - **Client:** a note with `ask` set asks a question its answers answer (see Answering an ask).
+
+#### `{t:"deferred"}`
+
+- **Direction:** daemon → client
+- **Shape:** `{t:"deferred", items: Deferred[]}`
+- **When:** any deferred message changed; `items` is the whole list.
 
 ### Messages: approvals
 
@@ -5321,7 +5367,7 @@ left out with the space before it.
 - `{result}`: that session's last reply, two sentences.
 - `{ask}`: what it asks ("Bash: git push origin main").
 - `{battery}`: "14%". `{time}`: "9:00".
-- `{week}`: the last 7 days from Statistics ("This week Claude worked 21 h 40 m over 48 sessions,
+- `{week}`: the last 7 days from Activity ("This week Claude worked 21 h 40 m over 48 sessions,
   mostly in hypernova; 3 usage limits reached.").
 - `{prev}`: the step before's output. `{exit}`: the last shell step's exit code ("0"). `{output}`:
   the last shell step's output. `{answer}`: the last ask step's answer.
@@ -6983,7 +7029,7 @@ Android app plays it natively. A server without `say` (a Linux server) has no vo
 
 Speech to text isn't on the server: `/v1/stt*` answer 404, and the snapshot's `stt` and `{t:"stt"}` are
 gone. A client dictates with what its own device has, and `via: "voice"` only counts that (see
-Statistics).
+Activity).
 
 #### Which voice
 
@@ -7709,134 +7755,93 @@ conversations (`daemon/src/search.ts`) and shows both, each session once, by day
   same way and keeps the hits on its own sessions, History only those on its ended ones. Tests:
   `test/search.test.ts`, Android `HistorySearchTest`, `HomeSearchTest`.
 
-### Statistics
+### Activity
 
-How much the agents have worked on this server, for the phone's Stats tab (`daemon/src/stats.ts`). Claude
-Code's part is read from its own transcripts, so it covers every session, however it was started.
-Codex's is counted by the daemon as each turn it follows ends (`daemon/src/codex/stats.ts`), from the
-day Codex was turned on for Hypernova. A few numbers only the daemon sees, and it counts those from
-the moment it first runs. Every total covers both agents; `byAgent` splits them.
+How much work the agents did on this server over a period, for the app's activity screen.
+Claude Code's part comes from the transcripts it writes, so every session counts however it started.
+Codex's and a few counts only the daemon sees are reported to the ledger as they happen.
 
-`GET /v1/stats?range=today|week|month|ytd|all` (no `range`: `week`; anything else: 400 `bad_range`) →
+`GET /v2/activity` answers:
 
 ```ts
-Stats = {
-  range, from: number, to: number,   // epoch ms: the range's first midnight (ytd: January 1 of the server's own
-                                     // year; all: `since`), and now
-  computedAt: number,                // when the transcripts were last looked at
-  since: number | null,              // the first day with any work, kept days included
-  countingSince: number,             // when this daemon started counting promptsFrom and approvals
-  claudeMs: number,                  // each session's busy time, added up (two sessions at once count twice),
-                                     // Codex's included (the name is from before Codex)
-  wallMs: number,                    // the time any session was busy (overlaps count once)
-  agentMs: number,                   // each agent's own busy time, added up
-  tokens: {input, output, cacheRead, cacheWrite},
-  sessions: number,                  // sessions started in the range
-  prompts: number,                   // prompts the owner sent, from anywhere
-  promptsFrom: {phone, voice},   // of those, sent through Hypernova (voice: dictated)
-  toolCalls: number, tools: [{name, count}],   // most used first: 8, then "Other"; MCP tools are "MCP"
-  filesEdited: number,               // distinct files Edit, Write, MultiEdit and NotebookEdit touched
-  agents: number,                    // agents started (workflows' included)
-  approvals: {total, phone, mac},   // answered through Hypernova
-  limitsHit: {fiveHour, sevenDay, model},   // usage limits reached, on the day each began (model: an "Opus limit")
-  busiestDay: {day, claudeMs, tokens} | null,       // day: "2026-10-14", the server's own calendar
-  longestSession: {id, title, project, claudeMs, startedAt} | null,   // its busy time in the range
-  streak: number,                    // days in a row with at least a minute of work, to today (or yesterday)
-  projects: [{name, path, claudeMs, tokens, sessions}],   // by busy time, 8 at most
-  days: [{day, claudeMs, codexMs, wallMs, tokens, sessions, prompts}],   // the last 30 days, oldest first,
-                                     // whatever the range; claudeMs both agents', codexMs Codex's share
-  byAgent: {                         // the range's work per agent; codex absent where Codex isn't installed
-    claude: {ms, tokens, sessions, prompts, toolCalls},
-    codex?: {ms, tokens, sessions, prompts, toolCalls}
-  }
-  backfill?: {                       // older days from Claude Code's own summary, as kept (see Older days); absent
-                                     // when they add nothing to this range. Apart from every total above, so an
-                                     // older app reads what it did
-    since: number,                   // the first of them, whatever the range
-    hoursSince: number,              // the first day this daemon counted (`since` above, or today with none):
-                                     // when everything the summary hasn't got starts
-    sessions: number, toolCalls: number   // only these: an older server also sent `tokens` and `tokensSince`,
-                                     // which a client ignores
-  }
+ActivityReport = {
+  period: "day" | "week" | "month" | "year" | "lifetime",
+  periodStart: number, periodEnd: number, lookedAt: number,   // epoch ms; periodEnd is now
+  firstWorkDay: string | null,      // "YYYY-MM-DD"
+  localCountsSince: number,         // from when the daemon-only counts began
+  effort: {summedMs: number, elapsedMs: number, helperMs: number},
+  usage: {fresh: number, written: number, cacheRead: number, cacheStored: number},   // tokens
+  newSessions: number, helpersStarted: number,
+  asked: {all: number, viaApp: number, dictated: number},
+  toolRuns: {all: number, top: [{tool: string, runs: number}]},   // 8 at most, then "Other"; MCP tools as "MCP"
+  distinctFilesChanged: number,
+  decisions: {all: number, onPhone: number, onServer: number},
+  limitsReached: {shortWindow: number, weeklyWindow: number, modelWindow: number},
+  peakDay: {date: string, ms: number, tokens: number} | null,
+  longestRun: {id: string, title: string, project: string, ms: number, startedAt: number} | null,
+  runOfDays: number,
+  projects: [{name: string, path: string, ms: number, tokens: number, sessions: number}],   // by time, 8 at most
+  trailing30: [{date: string, ms: number, codexMs: number, elapsedMs: number, tokens: number, sessions: number, asked: number}],
+                                    // the last 30 calendar days, oldest first, whatever the period
+  perAgent: {
+    claude: {ms: number, tokens: number, sessions: number, asked: number, toolRuns: number},
+    codex?: {ms: number, tokens: number, sessions: number, asked: number, toolRuns: number}   // absent until Codex has done any work
+  },
+  older?: {from: string, firstCountedDay: string, sessions: number, toolRuns: number}   // see below
 }
 ```
 
-- **Codex's busy time** is each turn's own (`durationMs`, at most 6 hours), on the day it started (in
-  `wallMs` too, as it is: Codex working alongside Claude counts twice there); its
-  tokens are what Codex counted for the turn (input without cached, cached as `cacheRead`, output);
-  its prompts are the owner's messages in those turns, from anywhere; its tools are its commands,
-  file changes (`Edit`), MCP calls (`MCP`) and searches; a thread counts as a session on the day of its
-  first turn. Turns Hypernova didn't follow (Codex used without it) aren't counted.
+- **Periods** are local calendar days on the server: `day` from today's midnight, `week` the last seven
+  calendar days, `month` the last thirty, `year` from January 1, `lifetime` from the first day worked.
+- **`effort`**: `summedMs` adds every session's busy time, two sessions at once counting twice;
+  `elapsedMs` is the time at least one was busy; `helperMs` adds what sessions' sub-agents did.
+- **`asked`**: `all` is the prompts the owner sent, from anywhere; `viaApp` those a paired device sent,
+  of which `dictated` were spoken (`via: "voice"` on `POST /v1/sessions` or `POST /v1/sessions/{id}/prompt`).
+  The admin token's aren't `viaApp`.
+- **`decisions`**: approvals answered through Hypernova, split by a paired device (`onPhone`) or the
+  admin token (`onServer`).
+- **`older`** covers days before the daemon first counted anything, from `<claude config>/stats-cache.json`:
+  only `sessions` and `toolRuns`, kept apart from every other number. It's absent when it adds nothing.
+- **Kept.** The ledger keeps finished days in `<support>/activity.json`, so a period can reach back after
+  Claude Code deletes old transcripts. On its first start it reads `<support>/stats.json` and
+  `<support>/codex-stats.json` to continue from earlier versions' counts, and leaves those two files as
+  they were. A report is reused for 15 s.
 
-- **Busy time is a turn's**, from the prompt (or a command, or a task notification) that starts it to
-  the last reply or tool result written before the next one starts. A pause of more than 15 minutes
-  with nothing written inside a turn isn't counted (a usage limit Claude Code waits out); builds,
-  tests and approvals fit inside. A session's busy time is its own turns joined with its agents'
-  (`<session>/subagents/agent-*.jsonl`, a workflow's under `subagents/workflows/<run>/`), so a
-  session waiting on its agents is busy and one agent alongside the main turn isn't counted twice.
-  Time is cut at midnight into days.
-- **Tokens** are the `usage` of each assistant message, counted once though Claude Code logs a message
-  once per content block, all four kinds (the total is mostly cache reads). A forked session repeats
-  its parent's history with the same uuids and message ids: those lines count once, for whichever file
-  is older.
-- **Prompts** are user entries the owner wrote (a plain prompt, or a skill or prompt command given with
-  its args) and prompts typed while Claude worked (`queued_command` attachments); not Claude Code's own
-  commands (`/effort`) or their output, "!" lines, interrupts, task notifications or anything with
-  `promptSource: "system"`, nor agents' tasks. A session counts on the day of its first line of its
-  own; its project is the folder it started in (a worktree under `.claude/worktrees/` counts as its
-  repository).
-- **What only the daemon sees**, kept per day in `<support>/stats.json`: a prompt or new session sent
-  from a paired device (the admin token's aren't counted,
-  as the transcripts have them) and an approval answered through Hypernova (the admin token's are `mac`).
-  A client that dictated the prompt adds `via: "voice"` to `POST /v1/sessions/{id}/prompt` or `POST
-  /v1/sessions`, and it counts as `voice` too.
-- **Limits reached** come from the transcripts, so they have a history: the reply Claude Code writes
-  when a limit stops it (an API error entry, `isApiErrorMessage`, "You've hit your session limit ·
-  resets 4pm (Europe/Moscow)", "… weekly limit …", "… Opus limit …", or older versions' "Claude AI
-  usage limit reached|<epoch s>"). Every session it stops, and every retry, writes one, so the same
-  words (which limit and its reset) within the limit's span (5 hours; a week for weekly and model
-  limits) are one limit. Credit and spend caps don't count. The account adds its own episodes with
-  `recordLimitHit(window, at, resetsAt)` (`window` as the account names it: `five_hour`, `seven_day`,
-  `model`; kept in `stats.json`): one within 30 minutes of a limit of its window already seen, or with
-  the same reset, is that limit, so it never counts twice.
-- **Cheap**: the transcripts are listed and each is read once, then only what was added (a file's size
-  and mtime say whether to look; one that got shorter or was replaced is read again), in 1 MB pieces
-  with a yield between them. A line over 64 KB that is a tool's result is not parsed: only its
-  timestamp is read. A file keeps only its numbers, per day. The answer is reused for 15 s (a limit
-  from the account shows at once). The daemon looks 90 s after it starts, so the phone's first ask is
-  quick, then every 6 hours. Measured on a Mac while it built other things: a first read of 1.3 GB
-  of transcripts (661 files) took about 3 s, holding the event loop 20 ms at most (99% of waits under
-  10 ms); after that a look takes 20 to 60 ms, and the numbers kept take about 1 MB.
-- **Finished days are kept**: Claude Code deletes transcripts after 30 days by default, so each day
-  before today is also kept in `stats.json` as it was added up, and the longest session ever (the
-  6-hourly look keeps them even if nobody opens the statistics). A day whose files are gone (it adds
-  up to less than the kept copy) is answered from the copy, so `all` keeps growing. Files edited on
-  such days are counted per day, not as distinct files.
+### Deferred messages
 
-#### Older days
+A message held on the server until a condition is met, then sent to its session as if the owner had sent
+it then. It holds one message and one condition: there are no steps. Kept in `<support>/deferred.json`.
 
-`daemon/src/stats-cache.ts`. `<claude config>/stats-cache.json`, Claude Code's own summary, read and
-never written, goes back further than its transcripts.
+```ts
+When = {kind: "idle"}                                  // when this session next finishes what it's doing
+     | {kind: "limit"}                                 // when the usage limit stopping work resets
+     | {kind: "at", at: number}                        // once, at an epoch-ms time
+     | {kind: "repeat", days: number[], time: "HH:MM"} // days 0 (Sunday) to 6, local time
 
-- **Kept.** Each read of a valid file (every answer, and the daemon's own looks) copies the active
-  days not yet kept into `<support>/stats.json` (`backfillDays`: date to `{sessions, toolCalls}`, a
-  day with only messages as zeros; an older `stats.json` has none and loads), written as the rest of
-  that file is. A kept day never changes and is never lost: the file going, changing shape or dropping
-  the day takes nothing away.
-- **Counted.** Each kept day before the first day this daemon counted (kept days, transcripts and
-  Codex's) adds its `sessionCount` and `toolCallCount` to `backfill` for a range that holds the day. A
-  day has one source, whole: the first day counted and every one after it are the daemon's, even one
-  it saw only part of, so that day can read low and nothing counts twice. Their dates are the file's
-  own, which look like UTC days, not the server's calendar: a row can't be cut.
-- **Not used.** The file's totals. Its `dailyModelTokens` (2.2 times the daemon's own tokens on the
-  days both covered when this was measured, cause unknown, so every token number starts with the
-  daemon's own). Its `messageCount`, which isn't `prompts` (every message of a conversation, 33 times
-  the prompts on those days). Nothing else in the file leaves (`longestSession`, `modelUsage`,
-  `hourCounts`). No hours, agent work, projects, files, approvals or limits come from it, so
-  `busiestDay`, `longestSession`, `streak` and days with work stay on the daemon's own days.
-- **`days`.** One only the file knows has its `sessions`, `tokens: 0` and `claudeMs: 0`.
-- **A missing file, a `version` other than 5 or a changed row** adds nothing new, with one line in the
-  log; what was kept still counts, and with nothing kept there's no `backfill`.
+Deferred = {
+  id: string, sessionId: string, text: string, when: When,
+  status: "waiting" | "ready" | "held" | "sent" | "failed",
+  why: string | null,            // a short code for held and failed: see below
+  createdAt: number, updatedAt: number,
+  nextAt: number | null,         // the next time it could go, when one is known
+  lastSentAt: number | null, timesSent: number, failuresInARow: number
+}
+```
+
+- **`waiting`**: its condition hasn't happened. **`ready`**: it has, and the message goes as soon as the
+  session can take it (not during a turn, an open approval or question, or a limit). **`held`**: something
+  needs the owner first: `needs_person`, `limited`, `missed` (an `at` more than 12 hours overdue after
+  the server was off), `unknown_delivery` (the server stopped during a send and can't know),
+  `repeat_stopped` (a repeat failed three times running). `held` for `needs_person` or `limited` goes by
+  itself once cleared. **`failed`**: `session_gone` or `delivery_failed` (after four tries).
+  **`sent`**: one-time only, kept for 24 hours.
+- **Sending** is the prompt route's own: a session that has ended resumes, and permission modes and
+  approvals are untouched: a message never gets past an approval and never changes how a session may
+  act. It's never sent as a fork of a session open in a terminal Hypernova doesn't hold.
+- **Limits** per session and overall: 20 unfinished per session, 200 altogether. Text is 1 to 100,000
+  characters.
+- **Notifications.** An item that becomes `held` or `failed` sends a `{t:"note"}` once, with none of its
+  words.
 
 ### Notifications
 

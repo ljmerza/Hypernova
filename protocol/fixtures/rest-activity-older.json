@@ -1,0 +1,379 @@
+{
+  "period": "lifetime",
+  "periodStart": 1800000000000,
+  "periodEnd": 1800000000000,
+  "lookedAt": 1800000000000,
+  "firstWorkDay": "2027-01-15",
+  "localCountsSince": 1800000000000,
+  "effort": {
+    "summedMs": 600000,
+    "elapsedMs": 600000,
+    "helperMs": 600000
+  },
+  "usage": {
+    "fresh": 12,
+    "written": 88,
+    "cacheRead": 20000,
+    "cacheStored": 0
+  },
+  "newSessions": 3,
+  "helpersStarted": 1,
+  "asked": {
+    "all": 2,
+    "viaApp": 1,
+    "dictated": 0
+  },
+  "toolRuns": {
+    "all": 12,
+    "top": [
+      {
+        "tool": "Bash",
+        "runs": 5
+      },
+      {
+        "tool": "Agent",
+        "runs": 2
+      },
+      {
+        "tool": "Edit",
+        "runs": 1
+      },
+      {
+        "tool": "Monitor",
+        "runs": 1
+      },
+      {
+        "tool": "Read",
+        "runs": 1
+      },
+      {
+        "tool": "TodoWrite",
+        "runs": 1
+      },
+      {
+        "tool": "Workflow",
+        "runs": 1
+      }
+    ]
+  },
+  "distinctFilesChanged": 1,
+  "decisions": {
+    "all": 3,
+    "onPhone": 3,
+    "onServer": 0
+  },
+  "limitsReached": {
+    "shortWindow": 1,
+    "weeklyWindow": 0,
+    "modelWindow": 0
+  },
+  "peakDay": {
+    "date": "2027-01-15",
+    "ms": 600000,
+    "tokens": 20100
+  },
+  "longestRun": {
+    "id": "c0ffee00-0000-4000-8000-00000000c0de",
+    "title": "Fix the parser so it trims its input",
+    "project": "",
+    "ms": 600000,
+    "startedAt": 1800000000000
+  },
+  "runOfDays": 1,
+  "projects": [
+    {
+      "name": "",
+      "path": "",
+      "ms": 600000,
+      "tokens": 20100,
+      "sessions": 3
+    }
+  ],
+  "trailing30": [
+    {
+      "date": "2026-12-17",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-18",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-19",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-20",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-21",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-22",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-23",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-24",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-25",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-26",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-27",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-28",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-29",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-30",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-12-31",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-01",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-02",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-03",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-04",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-05",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-06",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-07",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-08",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-09",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-10",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-11",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-12",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-13",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-14",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2027-01-15",
+      "ms": 600000,
+      "codexMs": 0,
+      "elapsedMs": 600000,
+      "tokens": 20100,
+      "sessions": 3,
+      "asked": 2
+    }
+  ],
+  "perAgent": {
+    "claude": {
+      "ms": 600000,
+      "tokens": 20100,
+      "sessions": 3,
+      "asked": 2,
+      "toolRuns": 12
+    }
+  },
+  "older": {
+    "from": "2020-03-01",
+    "firstCountedDay": "2027-01-15",
+    "sessions": 3,
+    "toolRuns": 5
+  }
+}

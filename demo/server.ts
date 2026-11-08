@@ -153,7 +153,7 @@ async function serve(name: string, port: number): Promise<void> {
     if (path === '/v2/activity') {
       const period = url.searchParams.get('period') ?? 'week'
       if (!/^(day|week|month|year|lifetime)$/.test(period)) throw new Refused(400, 'bad_period', 'No such period.')
-      return { ...(file('activity-week.json') as object), period }
+      return file(`activity-${period}.json`)
     }
     if (path === '/v2/deferred') return { items: [] }
     if (path === '/v1/models') return file('models.json')
