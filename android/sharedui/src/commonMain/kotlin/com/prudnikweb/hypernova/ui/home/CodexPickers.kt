@@ -37,7 +37,7 @@ import com.prudnikweb.hypernova.ui.theme.Type
 
 // Codex's choices (docs/PROTOCOL.md, "Codex (a second agent)"; data/Codex.kt): which agent, and
 // Codex's own models with their reasoning efforts. The new-session sheet, a session's panel, the
-// switch sheet and an automation's start step share them.
+// switch sheet share them.
 
 /** Which agent: "Claude Code | Codex", the house segmented choice. */
 @Composable
@@ -58,7 +58,7 @@ internal fun codexModelName(models: List<CodexModel>?, value: String?, fallback:
  * Codex's models as rows (the chosen one marked, its default with a DEFAULT chip, what each is for
  * under its name). [withEffort]: the chosen model's reasoning efforts under them as a segmented
  * choice, and Done takes both ([onDone] gets the model and the effort; null for the defaults);
- * without (an automation's start step has no effort), a tap on a row is the choice. [models] null:
+ * without, a tap on a row is the choice. [models] null:
  * still coming; empty: only Codex's default, with [note] saying why.
  */
 @Composable

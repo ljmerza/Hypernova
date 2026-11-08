@@ -15,9 +15,7 @@ import { MACHINE } from './platform.ts'
 export type Device = { id: string; name: string; model: string; createdAt: number; lastSeenAt: number; tokenHash: string; appVersion?: string; client?: string; certFingerprint?: string; certExpiresAt?: number; installId?: string }
 export type ProviderKind = 'anthropic' | 'openrouter' | 'custom'
 /**
- * `paid`: running on it costs money (automations ask before they do); unset counts as yes, and only
- * the owner says no (a model on this computer, say). `removed`: only on the stand-in [getProvider]
- * gives for an id that no longer exists, never kept.
+ * `removed`: only on the stand-in [getProvider] gives for an id that no longer exists, never kept.
  */
 export type ProviderRecord = {
   id: string
@@ -27,7 +25,6 @@ export type ProviderRecord = {
   apiKey: string | null
   models: { default?: string; opus?: string; sonnet?: string; haiku?: string }
   builtIn: boolean
-  paid?: boolean
   removed?: boolean
 }
 export type Settings = {
@@ -43,12 +40,6 @@ export type Settings = {
   claudeAgents?: boolean
   /** Settings → Browse outside projects (files.ts): sessions' folders in the home folder open to the phone, read-only. Unset: off. */
   browseOutsideProjects?: boolean
-  /**
-   * Hosts an automation's webhook output may reach on a private address, as written in its URL
-   * ("ntfy.home.lan", "192.168.1.20", "ntfy.tail1234.ts.net"): a self-hosted ntfy on the local
-   * network or the tailnet. Set by hand in settings.json (the daemon reads it at start). Unset: none.
-   */
-  webhookPrivateHosts?: string[]
   /** Codex as a second agent (codex/client.ts): `hypernova codex on`, or the first Codex session from the phone. Unset: off. */
   codex?: boolean
   /**
@@ -92,15 +83,6 @@ export type ManagedSession = {
   forkFrom?: string
   providerAt?: number
   providerFrom?: string
-  /** An automation's run started it (automations.ts): its badge, which survives restarts and the automation's deletion. */
-  automation?: { id: string; name: string; runId: string }
-  /**
-   * An automation's SDK session: its allow rules and its appended system prompt, sent with every
-   * query. A shared terminal's run keeps its rules (`--allowedTools`) here too, for the rules in
-   * effect (permission-rules.ts) only.
-   */
-  allowedTools?: string[]
-  appendSystemPrompt?: string
   /**
    * What a switch from another agent carried over (switch.ts): the conversation so far, given to
    * Claude Code with --append-system-prompt each time it starts or resumes, never as a prompt.
@@ -257,7 +239,8 @@ export function providerBalanceSource(f: (id: string) => ProviderBalance | null)
   balanceOf = f
 }
 export const listProviders = () =>
-  providers.map(({ apiKey, paid, ...p }) => ({ ...p, hasKey: !!apiKey, paid: !p.builtIn && paid !== false, status: p.builtIn ? null : (statusOf(p.id) ?? null), balance: p.builtIn ? null : (balanceOf(p.id) ?? null) }))
+  // A record kept from before may still have `paid` (the Automations' setting, gone): never said again.
+  providers.map(({ apiKey, paid: _paid, ...p }: ProviderRecord & { paid?: unknown }) => ({ ...p, hasKey: !!apiKey, status: p.builtIn ? null : (statusOf(p.id) ?? null), balance: p.builtIn ? null : (balanceOf(p.id) ?? null) }))
 
 // ── Addresses and keys (docs/PROTOCOL.md, "Providers") ──
 export const OPENROUTER_URL = 'https://openrouter.ai/api'
@@ -362,7 +345,6 @@ export function editProvider(input: Partial<ProviderRecord> & { name?: string; k
     apiKey: newKey ?? (keyDropped ? null : (existing?.apiKey ?? null)),
     models: clean(input.models ?? existing?.models ?? {}),
     builtIn: false,
-    ...((input.paid ?? existing?.paid) === false ? { paid: false } : {}),
   }
   providers = providers.filter((p) => p.id !== rec.id).concat(rec)
   writeJson(P.providers, providers)

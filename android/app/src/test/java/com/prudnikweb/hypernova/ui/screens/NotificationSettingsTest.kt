@@ -143,7 +143,7 @@ class NotificationSettingsTest {
         rule.onNodeWithText(str(R.string.nc_answers)).assertDoesNotExist()
         rule.snap("settings_notifications_folded")
         click(str(R.string.nc_which))
-        val rows = listOf(R.string.nc_answers, R.string.nc_finished, R.string.nc_waiting, R.string.nc_errors, R.string.nc_limits, R.string.nc_automations, R.string.nc_updates).map(::str)
+        val rows = listOf(R.string.nc_answers, R.string.nc_finished, R.string.nc_waiting, R.string.nc_errors, R.string.nc_limits, R.string.nc_later, R.string.nc_updates).map(::str)
         for (name in rows) rule.onNode(isSwitch(name)).assertIsOn()
         rule.snap("settings_notifications_unfolded")
     }

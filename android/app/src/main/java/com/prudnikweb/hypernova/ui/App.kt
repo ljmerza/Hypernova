@@ -99,7 +99,7 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
     val haze = remember { dev.chrisbanes.haze.HazeState() }
     val screens = rememberSaveableStateHolder()
     // Home's tab stays as the switcher changes the computer (HomeScreen.kt, rememberHomeTab).
-    val homeTab = com.prudnikweb.hypernova.ui.home.rememberHomeTab(if (vm.allServers) "home:all" else "home:${vm.pairing?.token?.hashCode()}")
+    val homeTab = com.prudnikweb.hypernova.ui.home.rememberHomeTab()
     // Counts the tabs tapped on Settings' pages: each starts the main Settings page again, at its top.
     val settingsFresh = rememberSaveable { mutableStateOf(0) }
     // The logo, wherever it's shown: Home goes to the top of Sessions and clears this.
@@ -117,8 +117,6 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
     var focusProject by rememberSaveable { mutableStateOf<String?>(null) }
     // An account banner was tapped: Home scrolls to the account card (and clears this).
     val toAccount = remember { mutableStateOf(false) }
-    // A note from several automations was tapped: Home shows the Automations tab (and clears this).
-    val toAutomations = remember { mutableStateOf(false) }
     val sessions = hub?.sessions.orEmpty()
     // Ended sessions live in History. A conversation that switched agents shows as its newest session.
     val alive = remember(sessions) { sessions.filter { it.phase != Phase.Ended && it.switchedTo == null } }
@@ -150,19 +148,6 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
     }
 
     // A tapped approval notification opens its session once the hub knows it.
-    // An automation's notification: its editor, or the Automations tab for several, once the hub
-    // knows the Mac's automations.
-    val pendingAutomation = vm.pendingAutomation
-    val autosKnown = hub?.automations?.state != null
-    LaunchedEffect(pendingAutomation, hub, autosKnown) {
-        val id = pendingAutomation ?: return@LaunchedEffect
-        if (hub == null || !autosKnown) return@LaunchedEffect
-        sheet = false
-        nav.reset()
-        if (hub.automations.automation(id) != null) nav.push(Route.AutomationEdit(id)) else toAutomations.value = true
-        vm.pendingAutomation = null
-    }
-
     val pendingOpen = vm.pendingOpen
     // With "All servers", a notification's session is on its own computer, visited as it opens.
     val pendingServer = vm.pendingServer
@@ -262,7 +247,6 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
                 sheet = false
                 nav.push(Route.ProviderEdit(id, kind))
             },
-            automation = { nav.push(Route.AutomationEdit(it)) },
             connectionLog = { nav.push(Route.ConnectionLog) },
             mcpServers = { nav.push(Route.McpServers(it)) },
             settings = { key ->
@@ -272,7 +256,6 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
                 nav.reset()
                 com.prudnikweb.hypernova.ui.settings.SettingsJump.show(key, server)
             },
-            runAtReset = { project -> nav.push(Route.AutomationEdit(null, com.prudnikweb.hypernova.ui.automations.Templates.RESET, project = project)) },
         )
     }
 
@@ -310,7 +293,7 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
                 } else if (!covered && hub != null) {
                     Screens(
                         hub, vm, route, nav.depth, screens, homeTab, settingsFresh, focusProject, { focusProject = null },
-                        { sheetProject = focusProject; sheetServer = null; sheet = true }, toAccount, toAutomations, toTop,
+                        { sheetProject = focusProject; sheetServer = null; sheet = true }, toAccount, toTop,
                         onNewSessionOn = { server -> sheetProject = focusProject; sheetServer = server; sheet = true },
                     )
                 }
@@ -448,13 +431,6 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
                                 sheet = false
                                 nav.openSession(id)
                             }
-                            // An automation's note with no session to open: the automation, or its tab.
-                            n.kind == Notice.Kind.Automation -> {
-                                sheet = false
-                                val aid = n.automationId
-                                if (!aid.isNullOrEmpty() && hub?.automations?.automation(aid) != null) nav.push(Route.AutomationEdit(aid))
-                                else { nav.reset(); toAutomations.value = true }
-                            }
                         }
                     },
                     onDismiss = vm::putAwayNotice,
@@ -488,7 +464,6 @@ private fun Screens(
     onClearProject: () -> Unit,
     onNewSession: () -> Unit,
     toAccount: androidx.compose.runtime.MutableState<Boolean>,
-    toAutomations: androidx.compose.runtime.MutableState<Boolean>,
     toTop: androidx.compose.runtime.MutableState<Boolean>,
     /** New session from "All servers", on the computer picked for it. */
     onNewSessionOn: (String) -> Unit = {},
@@ -507,8 +482,6 @@ private fun Screens(
     // Before the bar has been measured: about what it measures, so a page doesn't start short of it.
     val tabsRoom = if (tabsPx > 0) with(density) { tabsPx.toDp() } else navBottom + 60.dp
     val tabsAsk = remember { mutableStateOf<((go: () -> Unit) -> Unit)?>(null) }
-    val toast = LocalToast.current
-    val noAutomations = stringResource(R.string.all_servers_no_automations)
     AnimatedContent(
         targetState = route,
         transitionSpec = {
@@ -543,9 +516,7 @@ private fun Screens(
                     settings = { top -> androidx.compose.runtime.key(settingsFresh.value) { SettingsTab(vm, top) } },
                     tabState = homeTab,
                     toAccount = toAccount,
-                    toAutomations = toAutomations,
                     toTop = toTop,
-                    onAutomation = { id, template, runs -> nav.push(Route.AutomationEdit(id, template, runs)) },
                     servers = com.prudnikweb.hypernova.ui.home.ServerChoice(vm.servers, vm::switchServer, { vm.addServer(true) }, all = all, onAll = vm::showAll),
                     everywhere = if (!all) null else com.prudnikweb.hypernova.ui.home.Everywhere(
                         vm.everyHub,
@@ -556,11 +527,6 @@ private fun Screens(
                             nav.openSession(id)
                         },
                         onNewSession = onNewSessionOn,
-                        onRuns = { server, id ->
-                            // History's automation row: its runs on its own computer, as a card's session.
-                            vm.visit(server)
-                            nav.push(Route.AutomationEdit(id, null, true))
-                        },
                     ),
                 )
                 // Fork: a new route each time it's opened, so each opening lands at the latest (SessionScreen).
@@ -606,31 +572,21 @@ private fun Screens(
                 is Route.ServerSettings, Route.NotificationSettings, Route.TopBarSettings, Route.CardSwipeSettings, Route.TypingVoiceSettings, Route.LogSettings ->
                     com.prudnikweb.hypernova.ui.settings.SettingsSubPage(r, vm, onBack = { nav.pop() })
                 is Route.ProviderEdit -> ProviderEditScreen(shown, r.id, r.kind, onBack = { nav.pop() })
-                is Route.AutomationEdit -> com.prudnikweb.hypernova.ui.automations.AutomationEditor(
-                    shown, r.id, r.template, r.runs, r.project,
-                    onBack = { nav.pop() },
-                    // A new one, once saved, carries on as itself: its runs and Run now.
-                    onSaved = { id -> nav.replaceTop(Route.AutomationEdit(id)) },
-                    onOpenSession = opener.session,
-                )
             }
         } } }
     }
     com.prudnikweb.hypernova.ui.home.SettingsPageBar(
         visible = onPages,
         // A tab goes straight there, from any depth, and Settings is its main page from the top, the
-        // same rule from wherever it's tapped; Back is the way up one level. Automations with All
-        // servers says why not, as on Home; a page that asks before it loses what's typed asks first.
+        // same rule from wherever it's tapped; Back is the way up one level. A page that asks before it
+        // loses what's typed asks first.
         onSelect = { to ->
-            if (vm.allServers && to == com.prudnikweb.hypernova.ui.home.Tab.Automations) toast(noAutomations)
-            else {
-                val go = {
-                    nav.reset()
-                    settingsFresh.value++
-                    homeTab.value = to
-                }
-                tabsAsk.value?.invoke(go) ?: go()
+            val go = {
+                nav.reset()
+                settingsFresh.value++
+                homeTab.value = to
             }
+            tabsAsk.value?.invoke(go) ?: go()
         },
         modifier = Modifier.fillMaxSize().wrapContentHeight(androidx.compose.ui.Alignment.Bottom).onSizeChanged { if (it.height > 0) tabsPx = it.height },
     )

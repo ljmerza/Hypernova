@@ -86,7 +86,7 @@ private const val STOP_WAIT_MS = 20_000L
 private fun atWork(s: Session): Boolean = s.phase != Phase.Ended && (s.state != SessionState.Idle || s.phase == Phase.Starting || s.queued > 0)
 
 /**
- * Under a switched session's title, in the status line's place for automations: "CONTINUED FROM
+ * Under a switched session's title, in the status line's place: "CONTINUED FROM
  * CLAUDE ›" (the conversation before the switch, in this one's place) or, on the earlier one,
  * "CONTINUED IN CODEX ›" (the chat goes on there). Nothing for a session that never switched.
  */

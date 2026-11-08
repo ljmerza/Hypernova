@@ -5,7 +5,7 @@
 # metadata. Nothing here touches a real Hypernova install.
 #
 #   scripts/demo-shots.sh                  every shot
-#   scripts/demo-shots.sh home chat        just these (home chat changes all-servers statistics automations)
+#   scripts/demo-shots.sh home chat        just these (home chat changes all-servers statistics)
 #   DEMO_KEEP=1 scripts/demo-shots.sh      leave the emulator and the servers running afterwards
 #   DEMO_REBUILD=1 scripts/demo-shots.sh   build the APK even if there is one
 #
@@ -250,13 +250,6 @@ shot_statistics() {
   shoot statistics
 }
 
-shot_automations() {
-  home
-  tap_text 'AUTOMATIONS'
-  settle 6
-  shoot automations
-}
-
 shot_all_servers() {
   home
   tap_text 'atlas'
@@ -273,7 +266,7 @@ main() {
   command -v ffmpeg >/dev/null || die "ffmpeg is missing"
   local want=("$@")
   # All servers stays chosen once picked, so it goes last.
-  [ ${#want[@]} -gt 0 ] || want=(home chat changes statistics automations all-servers)
+  [ ${#want[@]} -gt 0 ] || want=(home chat changes statistics all-servers)
   build_apk
   start_servers
   start_emulator

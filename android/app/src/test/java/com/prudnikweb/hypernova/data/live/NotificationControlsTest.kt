@@ -265,24 +265,26 @@ class NotificationControlsTest {
         assertNull(nm.getNotification(noticeId(z2Id, "z1")))
     }
 
-    @Test fun anAutomationsNotesAndQuestionsFollowTheirSwitchAndServer() {
-        val note = { id: String, more: JSONObject.() -> Unit ->
-            JSONObject().put("id", id).put("automationId", "auto-$id").put("runId", "run-$id").put("name", "Nightly tests").put("text", "All pass.").put("to", "phone").put("at", System.currentTimeMillis()).apply(more)
+    @Test fun aWaitingMessagesNoteFollowsItsSwitchAndServer() {
+        val note = { id: String ->
+            JSONObject().put("id", id).put("automationId", JSONObject.NULL).put("runId", JSONObject.NULL).put("name", "Waiting message").put("text", "A waiting message needs you before it can go.").put("to", "phone").put("at", System.currentTimeMillis()).put("ask", JSONObject.NULL)
         }
-        val ask = JSONObject().put("stepId", "step-1").put("question", "Deploy now?").put("answers", JSONArray(listOf("Yes", "No"))).put("default", "No").put("until", System.currentTimeMillis() + 600_000)
-        fun automations() = nm.allNotifications.filter { it.channelId == "automations" }
-        // Off for gym: its note says nothing, and it's in the list.
-        Core.setNotifications(prefs().withCustom(gymId, NotifyGroup.Automations, on = false))
-        gym.push(msg("note") { put("note", note("n1") {}) })
-        gym.push(msg("note") { put("note", note("q1") { put("ask", ask) }) })
+        fun notes() = nm.allNotifications.filter { it.channelId == "notes" }
+        // Off for gym: its note says nothing.
+        Core.setNotifications(prefs().withCustom(gymId, NotifyGroup.Later, on = false))
+        gym.push(msg("note") { put("note", note("n1")) })
         approvalArrives(gym, "a1", "g1", gymId)
-        assertTrue(automations().isEmpty())
-        // On for z2: a note and a question, and both go when its switch does.
-        z2.push(msg("note") { put("note", note("n2") {}) })
-        z2.push(msg("note") { put("note", note("q2") { put("ask", ask) }) })
-        until("the note and the question") { automations().size == 2 }
-        Core.setNotifications(prefs().withDefault(NotifyGroup.Automations, on = false))
-        assertTrue(automations().isEmpty())
+        assertTrue(notes().isEmpty())
+        // On for z2, once however many times it's said.
+        z2.push(msg("note") { put("note", note("n2")) })
+        z2.push(msg("note") { put("note", note("n2")) })
+        until("the note") { notes().size == 1 }
+        // Off for all from now on: what it posted goes, and the next one isn't posted.
+        Core.setNotifications(prefs().withDefault(NotifyGroup.Later, on = false))
+        assertTrue(notes().isEmpty())
+        z2.push(msg("note") { put("note", note("n3")) })
+        approvalArrives(z2, "a2", "z9", z2Id)
+        assertTrue(notes().isEmpty())
     }
 
     @Test fun forgettingAServerRemovesItsOverride() {

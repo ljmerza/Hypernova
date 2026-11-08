@@ -1,3 +1,4 @@
+<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
     <!-- Codex as a second agent (data/Codex.kt; docs/PROTOCOL.md, "Codex (a second agent)", "Switching agents"). Nothing here shows on a Mac without Codex. -->
 
@@ -70,9 +71,5 @@
     <string name="cx_err_turn_on">Couldn’t turn Codex on.</string>
     <string name="cx_err_turn_off">Couldn’t turn Codex off.</string>
 
-    <!-- An automation's start step on Codex. -->
-    <string name="cx_au_read_only_body">Reads the folder and runs commands that change nothing.</string>
-    <string name="cx_au_can_edit_body">Edits files and runs commands in its folder, nothing outside it.</string>
-    <string name="cx_au_asks_nobody">In an automation Codex asks nobody: what its mode doesn’t allow, it doesn’t do.</string>
     <string name="cx_paid_body">Codex is signed in with an API key on your Mac, so every run costs money.</string>
 </resources>

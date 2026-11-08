@@ -110,7 +110,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": "@now-17m",
       "todo": null,
       "endedBy": null,
@@ -148,7 +147,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": "@now-12m",
       "turn": { "waitedMs": 0, "waitingSince": null, "tokens": 18400, "step": { "tool": "Bash", "command": "cd services/dedup && go vet ./... && go test -race -count=50 -timeout=20m ./dedup/... 2>&1 | tee /tmp/dedup-race.log | tail -n 40", "startedAt": "@now-2m", "running": 2 } },
       "todo": {
@@ -191,7 +189,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": "@now-26m",
       "todo": null,
       "endedBy": null,
@@ -229,7 +226,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": null,
       "todo": null,
       "endedBy": null,
@@ -290,7 +286,6 @@
       "models": {},
       "builtIn": true,
       "hasKey": false,
-      "paid": false,
       "status": null,
       "balance": null
     }
@@ -312,29 +307,6 @@
     "using": "phone",
     "macVoice": null,
     "rate": 1
-  },
-  "automations": {
-    "features": [
-      "steps",
-      "ask",
-      "shell",
-      "budget",
-      "step.output",
-      "trigger.webhook",
-      "trigger.cron",
-      "trigger.file",
-      "trigger.github",
-      "trigger.hook",
-      "trigger.after",
-      "output.webhook",
-      "output.file"
-    ],
-    "paused": false,
-    "list": [],
-    "running": 0,
-    "queued": 0,
-    "notes": [],
-    "hasBattery": false
   },
   "lan": null,
   "claude": {

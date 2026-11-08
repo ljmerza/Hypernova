@@ -79,8 +79,6 @@ data class WSession(
     val bypassAvailable: Boolean = true,
     /** Why it ended when nobody ended it: "mac_restart" (the Mac restarted with it open); null otherwise. */
     val endedBy: String? = null,
-    /** The automation that started it (data/Automations.kt); null for the owner's own. */
-    val automation: SessionAutomation? = null,
     /** Its folder can be browsed from the phone (an older Mac doesn't say: then yes). */
     val browsable: Boolean = true,
     /** Its folder is in the home folder, outside the projects folder: Browse outside projects would open it. */
@@ -462,7 +460,7 @@ data class WApproval(
     /** A MultiEdit's edits, old text to new ([input] has only their flattened text). */
     val edits: List<Pair<String, String>> = emptyList(),
     /**
-     * At [expiresAt] the Mac says no for nobody answering (Codex, an automation's run). Never for the
+     * At [expiresAt] the Mac says no for nobody answering (Codex). Never for the
      * owner's Claude Code sessions (docs/DECISIONS.md, "Never auto-deny"): their asks go back to the
      * terminal's dialog or wait for the phone, so they have no countdown.
      */
@@ -538,8 +536,6 @@ data class Provider(
     val status: ProviderStatus? = null,
     /** What's left to spend on it, where its API says (OpenRouter); null when unknown. */
     val balance: Balance? = null,
-    /** Running on it costs money (automations ask first); false only when the owner said so, and for the built-in one. */
-    val paid: Boolean = !builtIn,
 )
 
 /**
@@ -558,14 +554,13 @@ data class ProviderStatus(val state: String, val text: String, val since: Long?,
 }
 
 /** What the app sends to create or edit a provider. A null [apiKey] keeps the saved one; a null [paid] keeps what was said (new: it costs money). */
-data class ProviderInput(val name: String, val kind: String, val baseUrl: String?, val apiKey: String?, val models: ProviderModels, val paid: Boolean? = null) {
+data class ProviderInput(val name: String, val kind: String, val baseUrl: String?, val apiKey: String?, val models: ProviderModels) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("name", name.trim())
         put("kind", kind)
         baseUrl?.takeIf { it.isNotBlank() }?.let { put("baseUrl", it.trim()) }
         apiKey?.takeIf { it.isNotBlank() }?.let { put("apiKey", it.trim()) }
         put("models", models.toJson())
-        paid?.let { put("paid", it) }
     }
 }
 
@@ -579,8 +574,6 @@ data class Snapshot(
     val providers: List<Provider>,
     /** Claude Code's account on the Mac; null from a daemon that doesn't report it. */
     val account: Account? = null,
-    /** Automations (data/Automations.kt); null from a daemon without them. */
-    val automations: AutomationsState? = null,
     /** The Mac's local-network listener (data/LanRoute.kt); null when off, or from a daemon without one. */
     val lan: LanInfo? = null,
     /** Codex as a second agent (data/Codex.kt); null where it isn't installed, and from an older daemon. */
@@ -704,7 +697,6 @@ object Wire {
             monitorsRunning = o.int("monitorsRunning") ?: 0,
             blocked = runCatching { blocked(o.obj("blocked")) }.getOrNull(),
             endedBy = o.str("endedBy")?.takeIf { it.isNotBlank() },
-            automation = AutomationWire.sessionAutomation(o.obj("automation")),
             browsable = o.optBoolean("browsable", true),
             outsideProjects = o.bool("outsideProjects"),
             agent = o.str("agent")?.takeIf { it.isNotBlank() } ?: AgentKind.CLAUDE,
@@ -1030,7 +1022,6 @@ object Wire {
             status = ProviderWire.status(o.obj("status")),
             balance = ProviderWire.balance(o.obj("balance")),
             // An older Mac doesn't say: every provider but the built-in one costs money.
-            paid = if (o.has("paid")) o.bool("paid") else !o.bool("builtIn"),
         )
     }
 
@@ -1068,7 +1059,6 @@ object Wire {
         projects = o.arr("projects").mapObjects(::project),
         providers = o.arr("providers").mapObjects(::provider),
         account = o.obj("account")?.let { runCatching { account(it) }.getOrNull() },
-        automations = runCatching { AutomationWire.fromSnapshot(o) }.getOrNull(),
         lan = LanInfo.parse(o.obj("lan")),
         codex = runCatching { CodexWire.state(o.obj("codex")) }.getOrNull(),
         claude = runCatching { ClaudeState.parse(o.obj("claude")) }.getOrNull(),

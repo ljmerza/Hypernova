@@ -25,7 +25,6 @@
     "menu": null,
     "agentsRunning": 0,
     "blocked": null,
-    "automation": null,
     "turnStartedAt": null,
     "question": null,
     "endedBy": null,

@@ -244,7 +244,7 @@ object Core {
 
     /**
      * The switcher's "All servers": Home shows every paired computer's sessions together; History,
-     * Automations, Settings and Statistics stay on the one picked last.
+     * Settings and Statistics stay on the one picked last.
      */
     fun showAll() {
         if (servers.size < 2) return

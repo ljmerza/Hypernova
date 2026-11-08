@@ -118,19 +118,6 @@ export const CHECKLIST: { title: string; items: { id: string; title: string; how
     ],
   },
   {
-    title: 'Automations',
-    items: [
-      { id: 'au-brief', title: 'Morning brief from the template tells you what changed', how: 'Automations tab → Start from → Morning brief, pick a project, and for a quick try set the time two minutes ahead (today\'s day on). Save. When it\'s due, a session titled "Morning brief, <today>" with an AUTO chip starts by itself, and a notification brings its first sentence. Its card shows the result and Next.' },
-      { id: 'au-run-now', title: 'Run now', how: 'Open a saved automation and tap Run now. "Started", and its card says RUNNING with a turning mark; tap the status line to watch the session. Stop on its row ends it.' },
-      { id: 'au-asleep', title: 'The Mac asleep at the time, then woken', how: 'Set an automation a few minutes ahead, put the Mac to sleep (lid closed on power, or Apple menu → Sleep) past that time, then wake it. Within half a minute it runs, and its row says "Ran late · the Mac was asleep at …". Asleep more than 6 hours: "Missed".' },
-      { id: 'au-pause', title: 'Pause all', how: 'In the Automations tab, Pause all. The tab says Paused; nothing runs until you resume, and what fell due while paused isn\'t run later.' },
-      { id: 'au-bypass', title: '"No asking" asks you to confirm', how: 'In an automation\'s PERMISSIONS choose No asking: a red warning shows; Save asks you to confirm first.' },
-      { id: 'au-battery', title: 'Wrap up on low battery', how: 'On battery, with a session working, use the Wrap up on low battery template with the level just under the battery now (or wait for 15%). The working session gets "The Mac\'s battery is at …" typed in and wraps up; a notification says so. It fires once per discharge.' },
-      { id: 'au-allow-next', title: '"Allow next time" lets the next run through', how: 'Give an Allowed-only automation a prompt that needs a command it isn\'t allowed (say "run the tests"). Its run row shows Allow next time: [Bash(npm test)]. Tap it, then Run now: this time the command runs.' },
-      { id: 'au-limit', title: 'Carry on after the limit', how: 'Next time you hit the 5-hour limit with a session mid-task, have the Carry on after the limit template on. A minute after the reset the session carries on by itself (if Claude Code didn\'t already), and you get its result.' },
-    ],
-  },
-  {
     title: 'Overall',
     items: [
       { id: 'as-mcp', title: 'MCP servers: see, add, turn off, remove', how: 'Agents & providers → Claude Code → Settings → MCP servers. Tap one: it should say where it\'s defined, how it\'s set up with env names only, its status and its tools; tap a tool. Add a stdio one: it should show the whole command on a confirm. Turn it off and on, Reconnect, Remove, then Undo.' },

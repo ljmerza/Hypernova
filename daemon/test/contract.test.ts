@@ -513,7 +513,7 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   // also puts the account on the limit, comes after the snapshot).
   hub.upsertSession('sess-limit', { cwd, origin: 'terminal', title: 'Port the plugin', state: 'idle' })
   hub.setBlocked('sess-limit', { kind: 'limit', text: 'You’ve hit your session limit · resets 2am', resetsAt: Date.now() + 3600_000, autoResumeAt: null })
-  // A prompt held until Claude Code's input box is back, while a question waits (an automation's: it says no by itself).
+  // A prompt held until Claude Code's input box is back, while a question waits (it says no by itself).
   hub.upsertSession('sess-held', { cwd, origin: 'terminal', title: 'Answer the question', state: 'idle' })
   void hub.requestApproval({ sessionId: 'sess-held', kind: 'question', toolName: 'AskUserQuestion', summary: 'Which version?', input: {}, reason: null, canAlways: false, questions: [{ question: 'Which version comes first?', header: 'Version', multiSelect: false, options: [{ label: '1.0', description: 'The stable one' }, { label: '2.0', description: 'The new parser' }] }], plan: null }, 'toolu_q', undefined, 'deny')
   hold('sess-held', 'Also run the linter', 'client-held-1')
@@ -938,6 +938,19 @@ test('the /v2/deferred routes: a waiting message, every action, the refusals and
   for (const id of [added.id, repeat.id, copy.id]) await ok(call('DELETE', `/v2/deferred/${id}`))
   assert.equal((await call('DELETE', '/v2/deferred/nope')).status, 404)
   assert.equal((await ok(get('/v2/deferred'))).items.length, 0)
+})
+
+test('a waiting message that can’t go: {t:"note"} says so, with none of its words', async () => {
+  const { deferred } = await import('../src/deferred-link.ts')
+  const said = () => feed.filter((m) => m.t === 'note')
+  const before = said().length
+  const item = deferred().add({ sessionId: 'contract-note-gone', text: 'Never on the wire.', when: { kind: 'idle' } })
+  deferred().sessionChanged('contract-note-gone')
+  for (let i = 0; i < 100 && said().length === before; i++) await new Promise((r) => setTimeout(r, 20))
+  const heardNote = said().at(-1)
+  assert.ok(heardNote && !JSON.stringify(heardNote).includes('Never on the wire'))
+  contract('ws-note', { ...heardNote, note: { ...heardNote.note, id: 'no_0000000001' } })
+  deferred().cancel(item.id)
 })
 
 test('the /v2/deferred routes with files: never a mention to a client, kept through an edit, removed, and the refusals', async () => {
@@ -1747,77 +1760,7 @@ test('a Mac’s {t:"battery"}, {t:"awake"}, {t:"mac_backpack_ending"} and {t:"ma
   await k.settle()
 })
 
-// ── Automations, Codex, read aloud, files (docs/FEATURES.md, sections 10, 11, 13, 14) ───────────
-/**
- * The automations engine's own ids ("au_", "ru_", "no_" and 10 hex) as fixed ones, numbered in the
- * order they first appear; a time trigger's next due time and the check's next three, as [T].
- */
-function autoIds(v: unknown): unknown {
-  const seen = new Map<string, string>()
-  const walk = (x: any, key: string | null): any => {
-    if (typeof x === 'string') {
-      return x.replace(/\b(au|ru|no)_[0-9a-f]{10}\b/g, (id, kind) => {
-        if (!seen.has(id)) seen.set(id, `${kind}_${String([...seen.keys()].filter((k) => k.startsWith(kind)).length + 1).padStart(10, '0')}`)
-        return seen.get(id)!
-      })
-    }
-    if (typeof x === 'number' && (key === 'nextAt' || key === 'next')) return T
-    if (Array.isArray(x)) return x.map((y) => walk(y, key === 'next' ? 'next' : null))
-    if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y, k)]))
-    return x
-  }
-  return walk(v, null)
-}
-
-test('automations: create, an ask run answered, Stop, Retry, Pause all, the check, delete; {t:"automation"}, {t:"run"}, {t:"note"}, {t:"automations"}, {t:"automation.removed"}', async () => {
-  const body = {
-    name: 'Deploy check', enabled: true, onlyOnce: false,
-    trigger: { kind: 'time', at: '09:00', days: [1, 2, 3, 4, 5] },
-    steps: [
-      { id: 'st_q', kind: 'ask', question: 'Deploy now?', answers: ['Deploy', 'Not now'], default: 'Not now', timeoutMin: 10 },
-      { id: 'st_n', kind: 'notify', text: 'Deploying.', if: { on: 'answer', text: 'Deploy' } },
-    ],
-    outputs: [],
-  }
-  const created = await ok(post('/v1/automations', body))
-  const id = created.automation.id
-  contract('rest-automation', autoIds(created))
-  contract('ws-automation', autoIds(heard('automation', (m) => m.automation.id === id)))
-  contract('rest-automation-enabled', autoIds(await ok(post(`/v1/automations/${id}/enabled`, { enabled: false }))))
-  await ok(post(`/v1/automations/${id}/enabled`, { enabled: true }))
-
-  // Run now: it asks, so it needs the owner, and the phone gets a note with the question's answers.
-  const asked = await ok(post(`/v1/automations/${id}/run`, {}))
-  contract('rest-automation-run', autoIds(asked))
-  const runId = asked.run.id
-  contract('ws-note', autoIds(heard('note', (m) => m.note.runId === runId && !!m.note.ask)))
-  const answered = await ok(post(`/v1/automations/runs/${runId}/answer`, { stepId: 'st_q', answer: 'Deploy' }))
-  contract('rest-automation-answer', autoIds(answered))
-  // Answered: the notify step runs, the run ends done.
-  for (let i = 0; i < 100 && !heard('run', (m) => m.run.id === runId && m.run.state === 'done'); i++) await new Promise((r) => setTimeout(r, 20))
-  contract('ws-run', autoIds(heard('run', (m) => m.run.id === runId && m.run.state === 'done')))
-  // Answered again: nothing asks any more (409 not_asking, with the run as it is now).
-  const late = await post(`/v1/automations/runs/${runId}/answer`, { stepId: 'st_q', answer: 'Not now' })
-  assert.equal(late.status, 409)
-  contract('rest-automation-not-asking', autoIds(late.json))
-  contract('rest-automation-runs', autoIds(await ok(get(`/v1/automations/${id}/runs?limit=30`))))
-
-  // Stop a run that asks, then Retry it from its first step.
-  const second = (await ok(post(`/v1/automations/${id}/run`, {}))).run.id
-  contract('rest-automation-stop', autoIds(await ok(post(`/v1/automations/runs/${second}/stop`, {}))))
-  const again = await ok(post(`/v1/automations/runs/${second}/retry`, { fromStep: 'st_q' }))
-  contract('rest-automation-retry', autoIds(again))
-  await ok(post(`/v1/automations/runs/${again.run.id}/stop`, {}))
-
-  contract('rest-automations-paused', await ok(post('/v1/automations/paused', { paused: true })))
-  contract('ws-automations', heard('automations', (m) => m.paused === true))
-  await ok(post('/v1/automations/paused', { paused: false }))
-  contract('rest-automations-check', autoIds(await ok(post('/v1/automations/check', { trigger: { kind: 'time', at: '09:00', days: [1, 2, 3, 4, 5] } }))))
-
-  assert.equal((await call('DELETE', `/v1/automations/${id}`)).status, 200)
-  contract('ws-automation-removed', autoIds(heard('automation.removed', (m) => m.id === id)))
-})
-
+// ── Codex, read aloud, files (docs/FEATURES.md, sections 10, 11, 13, 14) ───────────
 test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a switch’s preview, two refusals and the switch', async () => {
   const { FakeCodex } = await import('./fake-codex/server.ts')
   const fake = new FakeCodex()

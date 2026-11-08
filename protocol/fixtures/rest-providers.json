@@ -8,7 +8,6 @@
       "models": {},
       "builtIn": true,
       "hasKey": false,
-      "paid": false,
       "status": null,
       "balance": null
     },
@@ -22,7 +21,6 @@
       },
       "builtIn": false,
       "hasKey": true,
-      "paid": true,
       "status": null,
       "balance": {
         "remaining": 4.2,
@@ -43,7 +41,6 @@
       },
       "builtIn": false,
       "hasKey": false,
-      "paid": true,
       "status": null,
       "balance": null
     }

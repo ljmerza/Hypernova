@@ -114,9 +114,6 @@ class MainActivity : ComponentActivity() {
             link == com.prudnikweb.hypernova.data.PairLinks.Kind.Pair -> vm.offerLink(intent.dataString)
             !command -> return
             intent.action == ACTION_OPEN_SESSION -> vm.pendingOpen = intent.getStringExtra(EXTRA_SESSION)
-            // An automation's note with no session to open: the automation, or the tab for several.
-            intent.action == com.prudnikweb.hypernova.data.AutomationNotes.ACTION_OPEN ->
-                vm.pendingAutomation = intent.getStringExtra(com.prudnikweb.hypernova.data.AutomationNotes.EXTRA_ID).orEmpty()
             // A launcher shortcut or Share to Hypernova: the new-session sheet (ui/share).
             com.prudnikweb.hypernova.ui.share.ShareLaunch.owns(intent) -> com.prudnikweb.hypernova.ui.share.ShareLaunch.handle(intent)
             // The "update available" notification: the update, downloaded and installed in the app.
@@ -134,7 +131,6 @@ class MainActivity : ComponentActivity() {
         intent.action = Intent.ACTION_MAIN
         intent.removeExtra(EXTRA_SESSION)
         intent.removeExtra(EXTRA_SERVER)
-        intent.removeExtra(com.prudnikweb.hypernova.data.AutomationNotes.EXTRA_ID)
         setIntent(intent)
     }
 

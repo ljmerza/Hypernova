@@ -17,8 +17,11 @@
     <string name="nc_errors_desc">A session or a job stopped on an error.</string>
     <string name="nc_limits">Limits and account</string>
     <string name="nc_limits_desc">Usage limits, sign-outs, credit, and a Mac about to sleep.</string>
-    <string name="nc_automations">Automations</string>
-    <string name="nc_automations_desc">What they found and what they ask.</string>
+    <string name="nc_later">Waiting messages</string>
+    <string name="nc_later_desc">When one can\'t go until you look at it.</string>
+    <string name="later_channel">Waiting messages</string>
+    <string name="later_channel_desc">A waiting message that can\'t go until you look at it.</string>
+    <string name="later_notice_label">Send later</string>
     <string name="nc_updates">Updates</string>
     <string name="nc_updates_desc">A newer app, or a server\'s update that failed.</string>
 

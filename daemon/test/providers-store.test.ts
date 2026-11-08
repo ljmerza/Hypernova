@@ -1,3 +1,4 @@
+// Modified by Leonardo Merza, 2026. See NOTICE.
 // Providers as kept (store.ts) and checked (providers-check.ts): addresses cleaned the way Claude
 // Code needs them, plain http only on this computer's networks, keys and names tidied, a key that
 // never follows an address to another host, a deleted provider that is never the subscription,
@@ -95,18 +96,6 @@ test('names: at most 40 characters, and never another provider’s', () => {
   assert.equal(store.saveProvider({ name: 'Studio', kind: 'custom' }, one.id).name, 'Studio')
   assert.equal(code(() => store.saveProvider({ name: 'x'.repeat(41), kind: 'custom', baseUrl: 'http://127.0.0.1:4003' })), 'bad_name')
   for (const p of [one, two, three]) store.deleteProvider(p.id)
-})
-
-test('a provider that costs nothing is the owner’s word; unset, every other provider costs money', () => {
-  const local = store.saveProvider({ name: 'Ollama', kind: 'custom', baseUrl: 'http://127.0.0.1:11434', paid: false })
-  const gw = store.saveProvider({ name: 'LiteLLM', kind: 'custom', baseUrl: 'http://127.0.0.1:4000' })
-  const listed = (id: string) => store.listProviders().find((p) => p.id === id)!
-  assert.deepEqual([listed(local.id).paid, listed(gw.id).paid, listed('anthropic').paid], [false, true, false])
-  // Kept through an edit that doesn't say, changed by one that does.
-  assert.equal(listed(store.saveProvider({ name: 'Ollama', kind: 'custom' }, local.id).id).paid, false)
-  assert.equal(listed(store.saveProvider({ name: 'Ollama', kind: 'custom', paid: true }, local.id).id).paid, true)
-  store.deleteProvider(local.id)
-  store.deleteProvider(gw.id)
 })
 
 test('a deleted provider is never the subscription: a stand-in, refused for a new start', () => {

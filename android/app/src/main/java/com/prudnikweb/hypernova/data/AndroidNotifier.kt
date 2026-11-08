@@ -164,7 +164,7 @@ class AndroidNotifier(private val context: Context) : Notifier {
             return
         }
         // Its title as a phrase ("cosmos renderer finished"), never "cosmos renderer · Finished". A
-        // limit's, the account's, a provider's, an automation's and an update's titles already say it.
+        // limit's, the account's, a provider's and an update's titles already say it.
         val title = when (n.kind) {
             Notice.Kind.Finished -> context.getString(R.string.notice_title_finished, n.title)
             Notice.Kind.Waiting -> context.getString(R.string.notice_title_waiting, n.title)

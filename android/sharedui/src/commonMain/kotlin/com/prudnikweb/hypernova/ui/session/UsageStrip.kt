@@ -14,8 +14,6 @@ import com.prudnikweb.hypernova.data.ChatRepo
 import com.prudnikweb.hypernova.data.ModelWeeks
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.WorkChanges
-import com.prudnikweb.hypernova.ui.automations.AutoGlyph
-import com.prudnikweb.hypernova.ui.automations.AutoIcon
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.flow.filter
@@ -62,6 +60,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
@@ -299,7 +298,7 @@ internal fun UsageStrip(
 @Composable
 private fun GitFigure(g: SheetGit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        AutoIcon(AutoGlyph.Branch, size = 12.dp, color = HN.inkDim, stroke = 1.1.dp)
+        BranchMark(HN.inkDim)
         Spacer(Modifier.width(4.dp))
         HText(
             g.branch ?: stringResource(Str.session_sheet_detached), style = Type.monoSmall, color = HN.inkMuted, maxLines = 1,
@@ -506,3 +505,19 @@ internal fun UsageDetails(hub: Hub) {
 
 /** The plan's windows are about [session] and known: the strip's meters and the sheet's Usage part show. */
 internal fun planShown(hub: Hub, session: Session): Boolean = builtIn(hub, session) && hub.usage.known && !hub.usage.stale
+
+/** The git branch mark in the strip, in the set's hairline stroke. */
+@Composable
+private fun BranchMark(color: Color) {
+    Canvas(Modifier.size(12.dp)) {
+        val w = size.width
+        val h = size.height
+        val st = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun p(x: Float, y: Float) = Offset(x * w, y * h)
+        drawCircle(color, .09f * w, p(.3f, .2f), style = st)
+        drawCircle(color, .09f * w, p(.3f, .8f), style = st)
+        drawCircle(color, .09f * w, p(.72f, .32f), style = st)
+        drawLine(color, p(.3f, .29f), p(.3f, .71f), st.width, StrokeCap.Round)
+        drawArc(color, 0f, 90f, false, topLeft = p(.3f - .42f, .41f - .3f), size = Size(.84f * w, .6f * h), style = st)
+    }
+}

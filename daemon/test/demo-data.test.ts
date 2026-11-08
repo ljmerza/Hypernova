@@ -110,29 +110,14 @@ const snapshotShape = () => {
   learn(top.get('sessions')!.shape.items!, (fixture('ws-session.json') as { session: unknown }).session)
   learn(top.get('sessions')!.shape.items!, (fixture('ws-session-limited.json') as { session: unknown }).session)
   learn(top.get('approvals')!.shape.items!, (fixture('ws-approval.json') as { approval: unknown }).approval)
-  // The snapshot's own list of automations is empty: their shape comes from the feed's.
-  const autos = top.get('automations')!.shape.variants.get('')!.keys.get('list')!.shape
-  const auto = (fixture('ws-automation.json') as { automation: Record<string, unknown> }).automation
-  learn(autos.items ?? (autos.items = blank()), { ...auto, lastRun: (fixture('ws-run.json') as { run: unknown }).run })
-  // Null in every fixture, so spelled out here from docs/PROTOCOL.md, "Types".
-  const session = (fixture('ws-session.json') as { session: object }).session
-  learn(top.get('sessions')!.shape.items!, { ...session, automation: { id: 'au', name: 'n', runId: 'ru' } })
   learn(top.get('usage')!.shape, { ...(fixture('rest-usage.json') as object), rate: { fiveHour: 0, sevenDay: 0, working: true } })
   return s
 }
 
 const allow: Record<string, Allow> = {
   snapshot: {
-    // docs/PROTOCOL.md, "Automations": each has its own fields, and no fixture shows these kinds of them.
     open: ['$.sessions[].term', '$.approvals[].input', '$.approvals[].why'],
-    extra: ['$.sessions[].agent', '$.automations.list[].lastRun.fired.detail'],
-    union: [
-      '$.automations.list[].trigger:cron', '$.automations.list[].trigger:github', '$.automations.list[].trigger:reset', '$.automations.list[].trigger:webhook',
-      '$.automations.list[].action:start', '$.automations.list[].action:continue',
-      '$.automations.list[].steps[]:start', '$.automations.list[].steps[]:continue',
-      '$.automations.list[].lastRun.steps[]:start', '$.automations.list[].lastRun.steps[]:continue',
-      '$.automations.list[].outputs[]:notify',
-    ],
+    extra: ['$.sessions[].agent'],
   },
   events: { open: ['$.events[].input'], extra: ['$.cursor', '$.full'] },
   agents: {},

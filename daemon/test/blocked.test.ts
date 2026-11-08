@@ -158,7 +158,7 @@ test('asks handed back to the terminal: one notice for the session, gone once ea
 
 test('a session the daemon runs through the SDK: its ask waits for the phone past 10 minutes, never a no, no notice, no countdown', async () => {
   const { sdkAwayRule } = await import('../src/runner.ts')
-  assert.equal(sdkAwayRule({}), 'never')
+  assert.equal(sdkAwayRule(), 'never')
   const sid = 'bl-sdk-wait'
   hub.upsertSession(sid, { cwd, origin: 'hypernova', state: 'working' })
   const feed = sent()
@@ -166,7 +166,7 @@ test('a session the daemon runs through the SDK: its ask waits for the phone pas
   mock.timers.enable({ apis: ['setTimeout'] })
   let asked: Promise<{ decision: string }>
   try {
-    asked = hub.requestApproval({ sessionId: sid, kind: 'tool', toolName: 'Bash', summary: 'Bash: npm publish', input: { command: 'npm publish' }, reason: null, canAlways: false, questions: null, plan: null }, 'toolu_sdk1', undefined, sdkAwayRule({}))
+    asked = hub.requestApproval({ sessionId: sid, kind: 'tool', toolName: 'Bash', summary: 'Bash: npm publish', input: { command: 'npm publish' }, reason: null, canAlways: false, questions: null, plan: null }, 'toolu_sdk1', undefined, sdkAwayRule())
     void asked.then(() => (settled = true))
     mock.timers.tick(hub.AWAY_MS)
     mock.timers.tick(10 * hub.AWAY_MS)
@@ -186,33 +186,6 @@ test('a session the daemon runs through the SDK: its ask waits for the phone pas
   // Answered from the phone an hour later: Claude gets that answer.
   assert.ok(hub.answerApproval(a!.id, { decision: 'allow' }, 'phone'))
   assert.equal((await asked!).decision, 'allow')
-})
-
-test('an automation’s run through the SDK waits for the owner too: no 10-minute "no", no countdown', async () => {
-  const { sdkAwayRule } = await import('../src/runner.ts')
-  const rule = sdkAwayRule({ automation: { id: 'a1', name: 'Morning brief', runId: 'r1' } })
-  assert.equal(rule, 'never')
-  const sid = 'bl-sdk-auto'
-  hub.upsertSession(sid, { cwd, origin: 'hypernova', state: 'working' })
-  let settled = false
-  mock.timers.enable({ apis: ['setTimeout'] })
-  let asked: Promise<{ decision: string }>
-  try {
-    asked = hub.requestApproval({ sessionId: sid, kind: 'tool', toolName: 'Bash', summary: 'Bash: npm publish', input: { command: 'npm publish' }, reason: null, canAlways: false, questions: null, plan: null }, 'toolu_sdk2', undefined, rule)
-    void asked.then(() => (settled = true))
-    const [a] = hub.pendingApprovals().filter((x) => x.sessionId === sid)
-    assert.deepEqual([a!.autoDeny, a!.expiresAt], [false, null])
-    mock.timers.tick(10 * hub.AWAY_MS)
-    await new Promise((r) => setImmediate(r))
-  } finally {
-    mock.timers.reset()
-  }
-  assert.equal(settled, false, 'still waiting')
-  assert.equal(hub.getSession(sid)?.stoppedForAway, false)
-  assert.equal(blocked.blockedCount(sid), 0)
-  const [a] = hub.pendingApprovals().filter((x) => x.sessionId === sid)
-  assert.ok(hub.answerApproval(a!.id, { decision: 'deny' }, 'phone'))
-  assert.equal((await asked!).decision, 'deny')
 })
 
 test('a call refused for want of an answer (Codex): Allow & retry says so, and its next ask is answered yes once', async () => {

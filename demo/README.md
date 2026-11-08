@@ -60,7 +60,6 @@ The six shots are of real screens, in `shot_*` in the script:
 | `shot-changes` | A diff under review in that session | `…/changes.json`, `…/diff-*.json` |
 | `shot-all-servers` | All servers: the three machines in one list | every `snapshot.json` |
 | `shot-statistics` | Hours, tokens, the 30-day chart | `atlas/activity-lifetime.json` |
-| `shot-automations` | Scheduled and triggered work | `atlas/snapshot.json`, `automations.list` |
 
 The chat's status line draws its dividers only while a session works. Waiting on an approval it's one
 solid amber line (`StatusLine` in `StatusBar.kt`), so a shot can't have both Allow and Deny and the

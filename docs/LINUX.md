@@ -48,16 +48,11 @@ Each command's flags are in the rows under it.
 | `--purge` | Paired phones, settings and logs too. |
 | `--yes` | Don't ask. |
 | **`hypernova run`** | The daemon in the foreground, its log on the terminal too. A container's command, and handy for debugging. Stop the service first: it holds the same ports. |
-| **`hypernova automation fire <id>`** | Fires an automation's webhook trigger on this computer, for git hooks, cron or CI. Exit 0: a run was made. 3: nothing happened (paused, off, fired too often). 1: an error. 2: wrong usage. |
-| `--data <text>` | The payload, as it is. |
-| `--data-file <file>` | The payload from a file; `-` for standard input. Not with `--data`. |
-| `--token <token>` | The automation's own token. Without it, `HYPERNOVA_FIRE_TOKEN`, then the admin token. |
 | **`hypernova integrate`** | Puts the hooks, the status line and the shell function in again. A container runs it at each start. |
 | **`hypernova version`** | The daemon's version. Also `--version`, `-v`. |
 | **`hypernova help`** | The list of commands. Also `--help`, `-h`. |
 
-Other names for the same command: `install` (setup), `log` (logs), `autoupdate` (auto-update),
-`automations` (automation).
+Other names for the same command: `install` (setup), `log` (logs), `autoupdate` (auto-update).
 
 Flags take `--from <dir>` or `--from=<dir>`. **Unknown flags are ignored, not refused**, so check the
 spelling: `hypernova uninstall --pruge` still uninstalls, and keeps your state.
@@ -169,7 +164,7 @@ Inside `<state>`:
 | Attachments from the phone, kept 30 days | `attachments/` |
 | Debug logs clients sent, 0700 and 0600, the newest 5 per device, kept 30 days | `client-logs/<device>/` |
 | Shared terminals | `terms/` |
-| `hn`, the status line script, a second `hypernova` for automations | `bin/` |
+| `hn`, the status line script | `bin/` |
 | The app, downloaded from the latest release for the phones | `android/` |
 | The server's own update | `updates/`, `server-update.json` |
 
@@ -236,7 +231,6 @@ The rest are read where they're set. For the service, that means a systemd drop-
 |---|---|
 | `HYPERNOVA_TAG` | `get.sh`: the release to install. |
 | `HYPERNOVA_OFF` | `1`: `claude` and `codex` skip the shared terminal for this run. |
-| `HYPERNOVA_FIRE_TOKEN` | `hypernova automation fire`: the automation's own token. |
 | `HYPERNOVA_CODEX` | The Codex program, instead of looking for it. |
 | `HYPERNOVA_LOG_STDOUT` | Log to standard output too. `hypernova run` sets it. |
 | `HYPERNOVA_APK_URL` | Where the pairing page sends a phone for the app. |
@@ -246,9 +240,8 @@ The rest are read where they're set. For the service, that means a systemd drop-
 | `HYPERNOVA_WSL_NETWORKING` | WSL's networking mode, instead of asking `wslinfo`. |
 | `CLAUDE_BIN` | The Claude Code program, instead of looking for it. |
 
-Hypernova sets `HYPERNOVA_TERM`, `HYPERNOVA_CLAUDE` and `HYPERNOVA_MANAGED` for its own sessions, and
-gives an automation's shell steps `HYPERNOVA_AUTOMATION`, `_RUN`, `_PROJECT`, `_TIME`, `_BATTERY`,
-`_PREV`, `_OUTPUT`, `_ANSWER`, `_EXIT`, `_PAYLOAD` and `_STEP_<id>`. These are stand-ins for tests:
+Hypernova sets `HYPERNOVA_TERM`, `HYPERNOVA_CLAUDE` and `HYPERNOVA_MANAGED` for its own sessions.
+These are stand-ins for tests:
 `HYPERNOVA_CLAUDE_INSTALLER`, `_NODE_DIST`, `_GITHUB_API`, `_NO_DEV_APK`, `_BOOTED_AT`,
 `_CODEX_SOCKET`, `_SUDO`, `_SUDOERS`, `_CAFFEINATE`, `_PMSET`, `_IOREG`, `_NOTIFYUTIL`, `_E2E_IMAGE`,
 `_E2E_PREFIX`, `_SYSTEMD_IMAGE`.
@@ -372,7 +365,6 @@ A line is a time, a tag and an event, then its fields:
 | `tls`, `pair` | Handshakes, connections dropped, codes shown, wrong or refused, a phone paired, a certificate issued. The first 8 characters of a fingerprint at most. |
 | `session`, `hook` | A session seen, its state changes, taken off Home. Each hook by name, and the tool's name. |
 | `proc` | Claude Code and Codex starting and ending: the program's name, its known sub-commands and its flags, the exit code, how long. Also `claude agents`, sign-in checks, MCP servers and an automation's shell. |
-| `automation` | A run and its steps starting and ending, with why. |
 | `usage`, `release`, `update` | The usage probe, the release check and the server's own update, step by step. |
 | `mcp`, `plugin` | Those routes, with their status. |
 | `error` | Uncaught errors and unhandled rejections with their stacks. A failed request's are under `http`. |
@@ -454,7 +446,7 @@ client can hide it and show the reason. Asked anyway, the API answers 501 with t
 | The computer's own voice (`say`) | None. The phone reads aloud with its own voice. |
 | Opening a terminal window from the phone | None: there's no screen. Use `hn attach` over SSH. |
 
-Everything else works: sessions, approvals, usage, attachments, automations, agents, statistics,
+Everything else works: sessions, approvals, usage, attachments, agents, statistics,
 shared terminals and Codex.
 
 ## Troubleshooting

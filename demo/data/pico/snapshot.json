@@ -108,7 +108,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": "@now-11m",
       "todo": null,
       "endedBy": null,
@@ -147,7 +146,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": null,
       "todo": null,
       "endedBy": null,
@@ -185,7 +183,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": null,
       "todo": null,
       "endedBy": null,
@@ -219,7 +216,6 @@
       "models": {},
       "builtIn": true,
       "hasKey": false,
-      "paid": false,
       "status": null,
       "balance": null
     }
@@ -241,29 +237,6 @@
     "using": "phone",
     "macVoice": null,
     "rate": 1
-  },
-  "automations": {
-    "features": [
-      "steps",
-      "ask",
-      "shell",
-      "budget",
-      "step.output",
-      "trigger.webhook",
-      "trigger.cron",
-      "trigger.file",
-      "trigger.github",
-      "trigger.hook",
-      "trigger.after",
-      "output.webhook",
-      "output.file"
-    ],
-    "paused": false,
-    "list": [],
-    "running": 0,
-    "queued": 0,
-    "notes": [],
-    "hasBattery": false
   },
   "lan": null,
   "claude": {

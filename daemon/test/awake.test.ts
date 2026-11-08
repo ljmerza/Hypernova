@@ -217,7 +217,7 @@ function setup(o: { battery?: Battery | null; file?: string; io?: FakeIO } = {})
   return { io, k, world, sent, warnings, states }
 }
 
-test('While working: held while a session works, a phone is connected or an automation runs, and 3 minutes after', async () => {
+test('While working: held while a session works or a phone is connected, and 3 minutes after', async () => {
   const { io, k, world, states } = setup()
   await k.read()
   assert.equal(k.state().mode, 'working')
@@ -249,12 +249,6 @@ test('While working: held while a session works, a phone is connected or an auto
   k.review()
   assert.equal(io.held, false, 'the phone gone, after the grace')
 
-  k.keep('automation:nightly', true)
-  assert.equal(io.held, true, 'an automation runs')
-  k.keep('automation:nightly', false)
-  world.now += LINGER_MS + 1
-  k.review()
-  assert.equal(io.held, false)
   assert.deepEqual(io.calls, [], 'While working never touches SleepDisabled')
 })
 

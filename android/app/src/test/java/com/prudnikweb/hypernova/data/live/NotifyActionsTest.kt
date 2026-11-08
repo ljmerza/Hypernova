@@ -10,14 +10,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
-import com.prudnikweb.hypernova.data.AutomationNotes
 import com.prudnikweb.hypernova.data.ComputerWords
 import com.prudnikweb.hypernova.data.Core
 import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.Notice
 import com.prudnikweb.hypernova.data.NotifyActions
 import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.RunAsk
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -41,7 +39,7 @@ import org.robolectric.Shadows.shadowOf
  * The notifications' buttons (data/NotifyActions.kt), as Android delivers them: a broadcast to the
  * receiver (not exported, so only the notifications' own PendingIntents reach it), which goes
  * through [Core] to the computer the notification names. Allow and Deny on an approval, Reply on a
- * session's notice, an automation's answer; what becomes of the notification each way.
+ * session's notice; what becomes of the notification each way.
  */
 @RunWith(RobolectricTestRunner::class)
 class NotifyActionsTest {
@@ -168,59 +166,6 @@ class NotifyActionsTest {
         reply("Yes")
         assertEquals(app.getString(R.string.notif_reply_failed), text(id))
         assertEquals(0, z2.count("POST", "/v1/sessions/s1/prompt"))
-    }
-
-    private fun askNotification(): Int {
-        val ask = RunAsk("step-1", "Deploy now?", listOf("Yes", "No"), "No", System.currentTimeMillis() + 600_000)
-        AutomationNotes(app, server).postAsk("run-1", "auto-1", "Nightly deploy", ask)
-        val id = ("ask:run-1").hashCode()
-        val n = nm.getNotification(id)
-        assertNotNull("the ask", n)
-        assertEquals(listOf("Yes", "No"), n!!.actions.map { it.title.toString() })
-        return id
-    }
-
-    private fun answer(a: String) = send(NotifyActions.ACTION_ANSWER) {
-        putExtra(NotifyActions.EXTRA_RUN, "run-1").putExtra(NotifyActions.EXTRA_STEP, "step-1").putExtra(NotifyActions.EXTRA_ANSWER, a)
-    }
-
-    private val answerPath = "/v1/automations/runs/run-1/answer"
-
-    @Test fun anAutomationsQuestionIsAnsweredFromItsNotification() {
-        val id = askNotification()
-        z2.ok("POST", answerPath, JSONObject().put("run", JSONObject().put("id", "run-1").put("automationId", "auto-1").put("state", "running").put("startedAt", 1_000L)))
-        answer("Yes")
-        until("the answer") { z2.count("POST", answerPath) == 1 }
-        val body = z2.calls("POST", answerPath).single().json
-        assertEquals("step-1", body.getString("stepId"))
-        assertEquals("Yes", body.getString("answer"))
-        until("the ask gone") { nm.getNotification(id) == null }
-    }
-
-    @Test fun anAnswerThatFailsLeavesTheQuestionToAnswerAgainUnlessNothingIsAsking() {
-        val id = askNotification()
-        z2.on("POST", answerPath) { refusal(500, "boom", "Something went wrong.") }
-        answer("No")
-        until("the try") { z2.count("POST", answerPath) == 1 }
-        // Settled: Core's scope has run the receiver's work to its end.
-        until("settled") { shadowOf(Looper.getMainLooper()).idle(); true }
-        Thread.sleep(200)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertNotNull("left to answer again", nm.getNotification(id))
-
-        // Answered elsewhere first: nothing to answer, and it goes.
-        z2.on("POST", answerPath) { refusal(409, "not_asking", "Nothing is asking any more.") }
-        answer("No")
-        until("the ask gone") { nm.getNotification(id) == null }
-    }
-
-    @Test fun anAnswerWithNoComputerLinkedLeavesTheNotification() {
-        val id = askNotification()
-        Core.forget(server)
-        shadowOf(Looper.getMainLooper()).idle()
-        answer("Yes")
-        assertNotNull(nm.getNotification(id))
-        assertEquals(0, z2.count("POST", answerPath))
     }
 
     @Test fun aFailedServerUpdateOpensThatServersSettings_andGoesOnceItsFine() {

@@ -206,7 +206,6 @@ test('routes keep their own words and sessions\' short ids, and nothing else', (
   assert.equal(scrub.routeOf(`/hooks/${hookSecret}`), '/hooks/:x')
   assert.equal(scrub.routeOf('/p/abcdef0123456789/some/deep/secret-file.html'), '/p/:x')
   assert.equal(scrub.routeOf(`/v1/terms/t-1/ws?ticket=${TICKET}`), '/v1/terms/:x/ws')
-  assert.equal(scrub.routeOf('/local/automations/abc/fire'), '/local/automations/:x/fire')
   assert.equal(scrub.routeOf(`/pair?c=${PAIR_CODE}`), '/pair')
   assert.equal(scrub.routeOf('/'), '/')
   assert.equal(scrub.routeOf('/v1/agents/mcp/my-private-server'), '/v1/agents/mcp/:x')

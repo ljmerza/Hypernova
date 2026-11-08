@@ -1,6 +1,6 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 // Paths, logging and small helpers shared by the daemon.
-import { appendFileSync, statSync, closeSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync, chmodSync, existsSync } from 'node:fs'
+import { appendFileSync, statSync, closeSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync, chmodSync, existsSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
@@ -211,6 +211,29 @@ export function outdatedClaude(runs: unknown, installed: string | null): { runs:
     if (a[i]! > b[i]!) return undefined
   }
   return undefined
+}
+
+/** A zone name Intl knows, else UTC. */
+function validZone(tz: string | null | undefined): string {
+  if (!tz) return 'UTC'
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz })
+    return tz
+  } catch {
+    return 'UTC'
+  }
+}
+
+/**
+ * The server's time zone now, read from /etc/localtime (macOS points it at the zone's file, and
+ * moves it when the zone changes), else what this process started with.
+ */
+export function systemZone(): string {
+  try {
+    const m = /zoneinfo\/(.+)$/.exec(readlinkSync('/etc/localtime'))
+    if (m) return validZone(m[1])
+  } catch {}
+  return validZone(Intl.DateTimeFormat().resolvedOptions().timeZone)
 }
 
 export function sleep(ms: number): Promise<void> {

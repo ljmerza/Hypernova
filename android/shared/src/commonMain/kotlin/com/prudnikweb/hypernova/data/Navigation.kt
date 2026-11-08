@@ -59,13 +59,6 @@ sealed interface Route {
     data object TypingVoiceSettings : Route { override val key = "settings-typing-voice" }
     data object LogSettings : Route { override val key = "settings-logs" }
     data class ProviderEdit(val id: String?, val kind: String) : Route { override val key = "provider:${id ?: "new-$kind"}" }
-    /**
-     * An automation's editor: [id] null for a new one, filled from [template] if given (in [project]
-     * when the template starts a session there, e.g. from a limited session); [runs]: opened at its runs.
-     */
-    data class AutomationEdit(val id: String?, val template: String? = null, val runs: Boolean = false, val project: String? = null) : Route {
-        override val key = "automation:${id ?: "new:${template.orEmpty()}:${project.orEmpty()}"}"
-    }
 }
 
 class Nav {
@@ -110,8 +103,7 @@ private val Route.ofSession: Boolean get() = this is Route.Session || this is Ro
  * The stack after opening session [id] on [stack]. Never a session over another session (owner,
  * 2026-10-30: Back always goes to the list of sessions): over a session's screens (its chat, agents,
  * terminal, and files or pages opened from them), or from outside the app ([fresh]: a notification,
- * a widget), it is Home and then the session. Already on it: unchanged. Otherwise (Home, an
- * automation's runs) it goes on top.
+ * a widget), it is Home and then the session. Already on it: unchanged. Otherwise it goes on top.
  */
 fun sessionStack(stack: List<Route>, id: String, fresh: Boolean = false): List<Route> {
     val r = Route.Session(id)
@@ -132,14 +124,13 @@ val Route.isSettingsPage: Boolean get() = when (this) {
     is Route.Plugins, is Route.PluginPage, is Route.PluginBrowse, is Route.Skills, is Route.AgentEnv, is Route.AgentRaw, is Route.AgentRules, is Route.AgentForm,
     Route.ConnectionLog, is Route.ServerSettings, Route.NotificationSettings, Route.TopBarSettings, Route.CardSwipeSettings,
     Route.TypingVoiceSettings, Route.LogSettings -> true
-    Route.Home, is Route.Session, is Route.Files, is Route.FileView, is Route.Web, is Route.Terminal, is Route.Agent, is Route.AutomationEdit -> false
+    Route.Home, is Route.Session, is Route.Files, is Route.FileView, is Route.Web, is Route.Terminal, is Route.Agent -> false
 }
 
 /**
  * Whether [stack] is inside Settings, so the bottom tabs stay on screen (owner, 2026-11-03): only
  * Settings' pages over Home, and a web page opened from one (the testing checklist, a link on a page).
- * A page opened over a session or an automation's editor isn't: a tab would throw away what it's a
- * detour from, an editor's unsaved words among them.
+ * A page opened over a session isn't: a tab would throw away what it's a detour from.
  */
 fun inSettings(stack: List<Route>): Boolean {
     val pages = stack.drop(1)

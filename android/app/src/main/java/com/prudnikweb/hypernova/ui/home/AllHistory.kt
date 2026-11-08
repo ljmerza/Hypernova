@@ -1,23 +1,23 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.data.HistoryEntry
 import com.prudnikweb.hypernova.data.HistorySearch
 import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.inHistory
-import com.prudnikweb.hypernova.ui.automations.HistoryEntry
 
 /*
  * History with "All servers" (docs/DECISIONS.md, "All servers on Home"): every paired computer's
  * ended sessions in one list, most recent first under the days they ended on, each row naming its
- * computer, and opening one (or an automation's runs) going to that computer. Merged by time rather
+ * computer, and opening one going to that computer. Merged by time rather
  * than grouped by computer: History's own structure is the days, and a computer's group would split
  * each day in two. One computer is the same list untagged, so History draws both the same way.
  * Pure, generic in the hub ([H]: a Hub in the app, anything in tests); ui/home/History.kt draws it.
  */
 
 /**
- * A History row: its [entry] (a session, or an automation's folded runs) and the computer it's on
+ * A History row: its [entry] (a session) and the computer it's on
  * ([server] null: History shows one computer, no tag). [live]: that computer's list is current
  * ([Servers.fresh]); otherwise the row is dimmed and tagged offline. [hit]: what that computer's
  * full-text search found inside it.
@@ -49,8 +49,8 @@ object AllHistory {
 
     /**
      * History's rows over [parts]: each computer's ended sessions that [query] finds, in [project]
-     * only when given, with that computer's own full-text hits merged in ([HistorySearch.rows]) and
-     * its automations' runs folded (each computer's on its own), then all of them most
+     * only when given, with that computer's own full-text hits merged in ([HistorySearch.rows]),
+     * then all of them most
      * recent first (the same moment on two computers in the order paired). [tagged] false: one
      * computer, its rows untagged, keyed and live as History always had them.
      */

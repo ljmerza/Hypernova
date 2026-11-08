@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { hostname, userInfo } from 'node:os'
 import { LAUNCH_LABEL, RELEASES, machineWord, shellRc } from '../platform.ts'
 import { createInterface } from 'node:readline'
-import { ApiError, health, local, localText, waitHealthy } from './api.ts'
+import { ApiError, health, local, waitHealthy } from './api.ts'
 import { clientLogLines, listClientLogs } from './client-logs.ts'
 import { bold, line, tilde, type Cli, UNIT } from './context.ts'
 import { CODEX_LOGIN, codexChecks, doctorChecks, type CodexState, type DoctorOptions } from './doctor.ts'
@@ -300,57 +300,6 @@ export async function pair(cli: Cli, flags: Flags): Promise<number> {
   }
   line(cli, 'warn', 'The code ran out before a phone used it.', 'hypernova pair makes a new one.')
   return 1
-}
-
-// ── automation ────────────────────────────────────────────────────────────
-
-/**
- * `hypernova automation fire <id> [--data <text> | --data-file <file> | --data-file -] [--token <t>]`:
- * an automation's webhook trigger, fired on this computer (git hooks, cron, CI). Through the local
- * API with the admin token, or the automation's own token (--token, or HYPERNOVA_FIRE_TOKEN).
- * `--data` is sent as it is, whatever it starts with: a script passes outside words there (a commit
- * message, a PR title), and "@~/.ssh/id_ed25519" must never make it read a file. Only
- * `--data-file` reads one (`-`: standard input).
- * Exits 0 when a run was made, 3 when nothing happened (paused, switched off, fired too often), 1
- * on an error.
- */
-export async function automation(cli: Cli, flags: Flags, rest: string[]): Promise<number> {
-  const [verb, id] = rest
-  const usage = () => {
-    cli.sys.say('Usage: hypernova automation fire <id> [--data <text> | --data-file <file> | --data-file -] [--token <token>]')
-    return 2
-  }
-  if (verb !== 'fire' || !id || !/^[\w-]{1,64}$/.test(id)) return usage()
-  const data = flags.data
-  const file = flags['data-file']
-  if (data !== undefined && file !== undefined) return usage()
-  if (data === true || file === true) return usage()
-  let text = typeof data === 'string' ? data : ''
-  if (typeof file === 'string') {
-    try {
-      text = file === '-' ? readFileSync(0, 'utf8') : readFileSync(file, 'utf8')
-    } catch (e) {
-      cli.sys.say(`hypernova: couldn’t read ${file === '-' ? 'standard input' : file}: ${(e as Error).message}`)
-      return 1
-    }
-  }
-  // An empty token (an unset variable in a script) is no token: the admin token is used.
-  const given = typeof flags.token === 'string' ? flags.token : cli.env.HYPERNOVA_FIRE_TOKEN
-  const token = given?.trim() ? given.trim() : null
-  try {
-    const r = await localText(cli, `/local/automations/${id}/fire`, text, token)
-    if (r.status === 200 && r.json?.run) {
-      const run = r.json.run
-      cli.sys.say(`Fired ${run.name}: ${run.state}${run.reason ? ` (${String(run.reason).replace(/_/g, ' ')})` : ''}, run ${run.id}.`)
-      return 0
-    }
-    const code = r.json?.error?.code
-    cli.sys.say(`hypernova: ${r.json?.error?.message ?? `the daemon answered ${r.status}.`}`)
-    return code === 'paused' || code === 'off' || code === 'too_often' ? 3 : 1
-  } catch (e) {
-    cli.sys.say(`hypernova: ${(e as Error).message}`)
-    return 1
-  }
 }
 
 // ── status ────────────────────────────────────────────────────────────────
@@ -651,8 +600,6 @@ export const HELP = `hypernova: a control room for Claude Code and Codex, on thi
                         this server installs newer releases by itself (on unless turned off)
   hypernova uninstall   remove it (--purge: paired phones and settings too; --yes)
   hypernova run         run the daemon in the foreground (containers, debugging)
-  hypernova automation fire <id>
-                        fire an automation's webhook trigger (--data <text> or --data-file <file|->: its payload)
 
 Shared terminals: \`claude\` (and \`codex\`, while it's on) in your shell runs in one your phone can see; hn ls, hn attach.
 Docs: docs/LINUX.md in https://github.com/ljmerza/Hypernova

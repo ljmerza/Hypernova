@@ -89,8 +89,6 @@ private fun deskOpener(shell: Shell): Opener {
         agent = { _, _ -> onPhone(Ui.desk_agent_on_phone) },
         providers = { onPhone(Ui.desk_settings_on_phone) },
         provider = { _, _ -> onPhone(Ui.desk_settings_on_phone) },
-        runAtReset = { onPhone(Ui.desk_settings_on_phone) },
-        automation = { onPhone(Ui.desk_settings_on_phone) },
         connectionLog = { onPhone(Ui.desk_settings_on_phone) },
         settings = { onPhone(Ui.desk_settings_on_phone) },
         signIn = { onPhone(Ui.desk_settings_on_phone) },

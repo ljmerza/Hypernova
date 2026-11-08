@@ -296,30 +296,6 @@ export function forgetModelLists(): void {
   catalogues.clear()
 }
 
-/** The names a model goes by in a list: what `--model` takes and the id it runs, lower case. */
-const names = (models: ModelOption[]) => [...new Set(models.flatMap((o) => [o.value, o.model]).filter((v): v is string => !!v).map((v) => v.toLowerCase()))]
-
-/**
- * A provider's models as already read (no reading now), for checking an automation's model: Claude
- * Code's own list for the subscription, the catalogue for OpenRouter. Null when there's no list to
- * go by: not read yet, or a custom provider (whose settings name what its gateway takes).
- */
-export function knownModels(providerId: string): string[] | null {
-  const p = listProviders().find((x) => x.id === providerId)
-  if (!p) return null
-  if (p.builtIn) return claude ? names(claude.models) : null
-  if (p.kind !== 'openrouter' || !p.baseUrl) return null
-  const url = catalogueUrl(p.baseUrl)
-  const c = url ? catalogues.get(url.href) : undefined
-  return c?.models.length ? names(mergeLists(settingsModels(p, c.models), c.models)) : null
-}
-
-/** [knownModels], reading the list first when it's due (an automation being saved). */
-export async function modelsNow(providerId: string): Promise<string[] | null> {
-  await listModels(providerId).catch(() => null)
-  return knownModels(providerId)
-}
-
 /** Every provider's models ([only]: just that provider's), in the providers' order. */
 export async function listModels(only?: string | null): Promise<ModelList[]> {
   const ps = listProviders().filter((p) => !only || p.id === only)

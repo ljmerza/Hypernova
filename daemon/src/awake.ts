@@ -2,8 +2,8 @@
 // Stay awake (docs/PROTOCOL.md, "Stay awake"; docs/DECISIONS.md, "Stay awake"): the Mac stays
 // awake while there is something to stay awake for, and is let go when there's a reason to.
 //
-// - While working (the default): held while sessions or their agents work, an automation asks for
-//   it, or a phone is connected, and for 3 minutes after the last of those. The
+// - While working (the default): held while sessions or their agents work, or a phone is
+//   connected, and for 3 minutes after the last of those. The
 //   grace is there because macOS sleeps the moment an assertion goes if the Mac has been idle long
 //   enough: a phone's socket blinking during a network change would otherwise put it to sleep.
 // - Backpack: held whatever happens, with the lid closed too, for 8 hours at most.
@@ -372,7 +372,6 @@ export class AwakeKeeper {
   private backpack: Saved['backpack'] = null
   private readings: Readings = { sleepDisabled: null, lid: null, hot: false, otherApp: null }
   private clients = 0
-  private keeps = new Set<string>()
   /** When the last reason to hold was seen (While working's grace runs from it). */
   private activeAt = -Infinity
   /** A guard counting down to letting go. */
@@ -506,14 +505,6 @@ export class AwakeKeeper {
     }
   }
 
-  /** Something else that wants the Mac awake while it runs (an automation): on, then off. */
-  keep(key: string, on: boolean): void {
-    if (on) this.keeps.add(key)
-    else this.keeps.delete(key)
-    if (on) this.activeAt = this.inputs.now()
-    this.review()
-  }
-
   /**
    * Choose a mode (and the battery guard's level). Backpack starts its 8 hours again each time it's
    * chosen; it needs a MacBook and the one-time setup.
@@ -548,7 +539,7 @@ export class AwakeKeeper {
 
   /** Something to hold for right now (While working). */
   private active(): boolean {
-    return this.clients > 0 || this.keeps.size > 0 || this.inputs.working()
+    return this.clients > 0 || this.inputs.working()
   }
 
   /** The guards in the way now, Backpack's hours aside, the battery first. */
@@ -795,10 +786,6 @@ const NOT_HERE: Awake = { mode: 'off', holding: false, lidClosedOk: false, backp
 export const awakeState = (): Awake => (has('awake') ? daemonKeeper().state() : { ...NOT_HERE })
 /** A phone connected to the live feed; call what it returns when it disconnects. */
 export const awakeClient = (): (() => void) => (has('awake') ? daemonKeeper().clientConnected() : () => {})
-/** For automations: keep the Mac awake while [key] runs (While working). */
-export const keepAwake = (key: string, on: boolean): void => {
-  if (has('awake')) daemonKeeper().keep(key, on)
-}
 
 /** `POST /v1/mac/awake`: `{mode?, minBattery?}` or `{extend: true}` → the new state, or why not. */
 export function setAwake(b: { mode?: unknown; minBattery?: unknown; extend?: unknown }): { ok: true; awake: Awake } | { ok: false; code: string; message: string } {

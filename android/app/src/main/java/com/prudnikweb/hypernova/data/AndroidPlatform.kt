@@ -341,7 +341,7 @@ class AndroidPlatform(context: Context) : Platform {
     override val speech: SpeechOutput get() = Speaker
     override val background: BackgroundLink = AndroidBackgroundLink(app)
     override fun retryAlarm(): RetryAlarm = AndroidRetryAlarm(app)
-    override fun automationNotes(server: String?): AutomationNotifier = AutomationNotes(app, server)
+    override fun notes(server: String?): NoteNotifier = NoteNotifications(app, server)
     override fun notifier(): Notifier = AndroidNotifier(app)
     override fun thumbOf(path: String): Any? = Thumbs.get(path)
     override fun started() = WidgetSync.start(app as android.app.Application)

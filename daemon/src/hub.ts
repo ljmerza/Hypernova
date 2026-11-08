@@ -100,8 +100,6 @@ export type Session = {
    * whenever it isn't ended.
    */
   endedBy: 'mac_restart' | null
-  /** An automation started it (automations.ts): its name and run, kept with the session's record. */
-  automation: { id: string; name: string; runId: string } | null
   /**
    * The phone can browse its folder (files.ts): it's there, inside the projects folder, or in the
    * home folder while "Browse outside projects" is on. Follows the setting live. False: the phone
@@ -198,8 +196,7 @@ export type ApprovalAsk = Omit<Approval, 'id' | 'createdAt' | 'expiresAt' | 'aut
 /**
  * What 10 minutes without an answer does to an ask (docs/DECISIONS.md, "Never auto-deny"):
  * `terminal`, Claude Code's hook hands it back to its own dialog (hooks.ts); `deny`, Hypernova says
- * no and the session stops until you're back (Codex, which has no dialog to fall back to, and an
- * automation's run through the SDK); `never`, nothing: it waits for the phone (a session the daemon
+ * no and the session stops until you're back (Codex, which has no dialog to fall back to); `never`, nothing: it waits for the phone (a session the daemon
  * runs through the SDK, which has no dialog either).
  */
 export type AwayRule = 'terminal' | 'deny' | 'never'
@@ -264,8 +261,7 @@ export function addClient(c: Client): () => void {
   return () => clients.delete(c)
 }
 /**
- * Who hears every message before it's sent: the automations (automations.ts), whose triggers are
- * sessions, approvals, usage, the account and the battery. A tap must be quick and never throw.
+ * Who hears every message before it's sent (waiting messages, the usage probe). A tap must be quick and never throw.
  */
 const taps: ((msg: object) => void)[] = []
 export function tapBroadcast(f: (msg: object) => void): void {
@@ -378,7 +374,6 @@ export function upsertSession(id: string, patch: Partial<Rec> & { cwd?: string }
       menu: null,
       agentsRunning: 0,
       blocked: null,
-      automation: m?.automation ?? null,
       transcriptPath: transcriptPathFor(cwd, id),
       parse: null,
       offset: 0,
@@ -1280,7 +1275,6 @@ function finish(id: string, ans: Answer, by: string): boolean {
   if (ans.decision === 'timeout') {
     if (p.away === 'deny') {
       // Codex's own approvals have no terminal dialog to fall back to: it stops until you're back.
-      // So does an automation's run through the SDK (Automations, "Following": a run never needs you all night).
       if (p.approval.kind === 'tool') noteBlocked(sid, { tool: p.approval.toolName, input: p.approval.input, reason: 'away', toolUseId: p.toolUseId })
       upsertSession(sid, { stoppedForAway: true })
       notice(sid, r && isCodexRec(r) ? 'Paused: nobody answered for 10 minutes, so Hypernova said no and stopped Codex until you’re back.' : 'Paused: nobody answered for 10 minutes, so Hypernova said no and asked Claude to wait for you.', 'warn')

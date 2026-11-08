@@ -4,7 +4,7 @@
 // foreground). The installed launcher (~/.local/bin/hypernova) runs this file with Hypernova's
 // own Node.js; from a checkout, `node daemon/src/cli/hypernova.ts setup` installs from there.
 import { cliContext } from './context.ts'
-import { HELP, autoUpdate, automation, clientLogs, codex, doctor, integrate, lan, logs, pair, parseArgs, setup, status, uninstall } from './commands.ts'
+import { HELP, autoUpdate, clientLogs, codex, doctor, integrate, lan, logs, pair, parseArgs, setup, status, uninstall } from './commands.ts'
 import { debug } from './debug.ts'
 
 const { cmd, flags, rest } = parseArgs(process.argv.slice(2))
@@ -39,9 +39,6 @@ async function main(): Promise<number> {
       return autoUpdate(cli, rest)
     case 'uninstall':
       return uninstall(cli, flags)
-    case 'automation':
-    case 'automations':
-      return automation(cli, flags, rest)
     case 'run':
       // The daemon itself, in this process: what the service runs, for a container's command or
       // for watching it work. Its log lines come to the terminal too.

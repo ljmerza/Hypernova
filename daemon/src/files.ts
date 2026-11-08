@@ -190,25 +190,6 @@ export function allowedPath(p: string): string | null {
   return c.ok ? c.full : null
 }
 
-/**
- * Where sessions work, for the daemon's own uses: automations' folders (automations.ts; an owner
- * decision of its own, LATER L73). The projects folder and each session's own folder that isn't too broad, as before the browsing
- * setting, whatever it says; never a key place. The phone's browsing goes by [allowedPath].
- */
-export function workPath(p: string): string | null {
-  if (!p) return null
-  const full = realOr(p)
-  if (keyPlace(full)) return null
-  const projects = projectsReal()
-  if (projects && within(full, projects)) return full
-  for (const s of listSessionRecs()) {
-    if (!s.cwd) continue
-    const real = realCached(s.cwd)
-    if (!tooBroad(real) && within(full, real)) return full
-  }
-  return null
-}
-
 /** What a session's folder is to the phone: [browsable] now, and [outsideProjects] (in the home folder, where the setting opens it). */
 export type FolderView = { browsable: boolean; outsideProjects: boolean }
 const NOT_SHOWN: FolderView = { browsable: false, outsideProjects: false }

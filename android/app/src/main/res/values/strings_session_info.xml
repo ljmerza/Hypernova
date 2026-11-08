@@ -32,4 +32,5 @@
     <string name="session_sheet_upstream_unknown_said">Tracks %1$s.</string>
     <string name="session_sheet_no_upstream_said">No upstream.</string>
     <string name="session_sheet_lines_said">%1$s, %2$d lines added and %3$d removed.</string>
+    <string name="session_info_day_time">%1$s %2$s</string>
 </resources>

@@ -73,28 +73,26 @@ import java.time.ZoneId
  * resumes it, and it's back on Home. A search finds one by its
  * title, project or last line, and from 3 characters by the words inside it, which the current
  * Mac looks for ([Hub.searchHistory]; a hit shows its snippet, [HitCard]); with several projects,
- * chips narrow it to one (audit P9). An
- * automation's sessions fold into one row where its newest is; [onRuns] opens its runs.
+ * chips narrow it to one (audit P9).
  */
 @Composable
-internal fun HistoryTab(hub: Hub, top: Dp, bottom: Dp, now: Long, onOpen: (String) -> Unit, onRuns: (String) -> Unit) {
+internal fun HistoryTab(hub: Hub, top: Dp, bottom: Dp, now: Long, onOpen: (String) -> Unit) {
     HistoryList(
         listOf(HistoryServer(null, null, hub.link.state, hub)), top, bottom, now,
-        onOpen = { onOpen(it.session.id) }, onRuns = { _, automation -> onRuns(automation) },
+        onOpen = { onOpen(it.session.id) },
     )
 }
 
 /**
  * History with "All servers" (AllHistory.kt): every computer's ended sessions in one list by time,
  * each row naming its computer ("z2 offline" and dimmed while that one isn't linked), searched on
- * every one of them, and a row opening (or an automation's runs) on its own computer.
+ * every one of them, and a row opening on its own computer.
  */
 @Composable
 internal fun AllHistoryTab(everywhere: Everywhere, top: Dp, bottom: Dp, now: Long) {
     HistoryList(
         everywhere.servers.map { (st, h) -> HistoryServer(st.id, st.name, st.state, h) }, top, bottom, now,
         onOpen = { row -> row.server?.let { everywhere.onOpen(it, row.session.id) } },
-        onRuns = { row, automation -> row.server?.let { everywhere.onRuns(it, automation) } },
     )
 }
 
@@ -104,7 +102,7 @@ private class HistoryServer(val id: String?, val name: String?, val state: LinkS
 @Composable
 private fun HistoryList(
     servers: List<HistoryServer>, top: Dp, bottom: Dp, now: Long,
-    onOpen: (HistoryItem<Hub>) -> Unit, onRuns: (HistoryItem<Hub>, automation: String) -> Unit,
+    onOpen: (HistoryItem<Hub>) -> Unit,
 ) {
     val haze = LocalHaze.current
     val tagged = servers.any { it.id != null }
@@ -206,13 +204,10 @@ private fun HistoryList(
                 val s = row.session
                 val hub = row.hub
                 val hit = row.hit
-                val automation = row.entry.automation
                 // "All servers": its computer's name (and "offline", dimmed, while that one isn't linked).
                 val tag = row.name?.let { if (row.offline) stringResource(R.string.servers_tag_offline, it) else it }
                 val dim = if (row.offline) Modifier.graphicsLayer { alpha = OFFLINE_ALPHA } else Modifier
-                if (automation != null) {
-                    com.prudnikweb.hypernova.ui.automations.AutomationHistoryRow(hub, row.entry, now, onClick = { onRuns(row, automation.id) }, modifier = Modifier.padding(horizontal = 16.dp).animateItem().then(dim), server = tag)
-                } else if (hit != null) {
+                if (hit != null) {
                     HitCard(s, hit, now, onClick = { onOpen(row) }, modifier = Modifier.padding(horizontal = 16.dp).animateItem().then(dim), server = tag)
                 } else {
                     SessionCard(s, now = now, scramble = false, onClick = { onOpen(row) }, modifier = Modifier.padding(horizontal = 16.dp).animateItem().then(dim), codex = s.codex && com.prudnikweb.hypernova.data.AgentLead.both(hub.claude, hub.codex), server = row.name, offline = row.offline)

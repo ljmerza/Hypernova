@@ -104,15 +104,6 @@ object ProviderForm {
     /** Save leaves the editor only when the key wasn't refused and wasn't dropped: else the verdict stays in view. */
     fun staysOpen(saved: ProviderSaved): Boolean = saved.keyDropped || saved.check?.state == ProviderCheck.BAD_KEY
 
-    /** The automations that run on a provider: start one there, or carry sessions on to it. */
-    fun automationsOn(id: String, list: List<Automation>): Int = list.count { a ->
-        when (val x = a.action) {
-            is Action.Start -> x.providerId == id
-            is Action.Continue -> x.providerId == id
-            else -> false
-        }
-    }
-
     /** The sessions on a provider that go on after it's deleted only once moved (ended ones too: they resume on it). */
     fun sessionsOn(id: String, sessions: List<Session>): Int = sessions.count { it.providerId == id }
 }

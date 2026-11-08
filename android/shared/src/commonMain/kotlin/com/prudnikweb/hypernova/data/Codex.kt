@@ -15,7 +15,7 @@ import org.json.JSONObject
 object AgentKind {
     const val CLAUDE = "claude"
     const val CODEX = "codex"
-    /** A Codex session's providerId, and an automation's start step that Codex runs. */
+    /** A Codex session's providerId. */
     const val CODEX_PROVIDER = "codex"
     /** Codex reads, and asks before it changes anything. The default. */
     const val READ_ONLY = "read-only"
@@ -54,7 +54,7 @@ data class CodexState(
 /** How Codex is signed in: [type] "chatgpt" or "apiKey" (null when it isn't), its plan. */
 @Immutable
 data class CodexAccount(val signedIn: Boolean, val type: String?, val planType: String?) {
-    /** On an API key every run costs money (automations ask first). */
+    /** On an API key every run costs money. */
     val paid: Boolean get() = type == "apiKey"
 }
 

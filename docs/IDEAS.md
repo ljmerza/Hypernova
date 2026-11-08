@@ -211,19 +211,6 @@ Today: folder browser, model, mode (default in Settings), Codex's model and effo
 | MS5 | Per-server notifications | Different sounds or mute per server. | S | app |
 | MS6 | Continue on another server | Move a conversation to another computer. Transcripts move; files don't, so it is only for some work. | L | both |
 
-## Automations
-
-| ID | Idea | What and why | Size | Where |
-|----|------|--------------|------|-------|
-| AU1 | Budget guard | Skip a run when the 5-hour window is over X% or the week over Y%. | M | daemon |
-| AU2 | Morning digest | One notice: "3 runs overnight: 2 done, 1 needs you". | S | both |
-| AU3 | Run once with changes | Run now with another prompt or model, without editing the automation. | S | app |
-| AU4 | Commands and skills as actions | Pick `/code-review` or a skill as a run's prompt. | S | app |
-| AU5 | Git trigger | When a branch gets new commits (local polling, no webhooks). | M | daemon |
-| AU6 | Runs as `claude agents` jobs | So they show in `claude agents` on the server too. Unsure whether they already do with `claudeAgents` on. | M | daemon |
-| AU7 | Next fire times | The next five times an automation fires, in the editor. | S | app |
-| AU8 | Round two, odds and ends | Already parked: L54, L73, L74, L62 (the server's time zone). | | |
-
 ## Voice (on the phone only)
 
 | ID | Idea | What and why | Size | Where |

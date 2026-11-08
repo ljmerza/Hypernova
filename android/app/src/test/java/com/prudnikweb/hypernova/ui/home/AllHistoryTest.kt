@@ -5,11 +5,9 @@ import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.MAC_RESTART
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionAutomation
 import com.prudnikweb.hypernova.data.SessionState
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.TextHits
-import com.prudnikweb.hypernova.ui.automations.foldRuns
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,17 +18,16 @@ import org.junit.Test
 class AllHistoryTest {
     private fun s(
         id: String, name: String, updatedAt: Long = 0L, project: String = "p", activity: String = "",
-        phase: Phase = Phase.Ended, endedBy: String? = null, automation: SessionAutomation? = null,
+        phase: Phase = Phase.Ended, endedBy: String? = null,
     ) = Session(
         hex = id.take(2), id = id, name = name, project = project, state = SessionState.Idle, model = "opus", mode = "default",
-        activity = activity, updatedAt = updatedAt, phase = phase, endedBy = endedBy, automation = automation,
+        activity = activity, updatedAt = updatedAt, phase = phase, endedBy = endedBy,
     )
 
     /** Each computer's hub is its name here: where a row's opening would go. */
     private fun part(id: String, name: String, sessions: List<Session>, state: LinkState = LinkState.Connected, hits: TextHits? = null) =
         ServerPart(id, name, state, hub = "hub-$name", sessions = sessions, hits = hits)
 
-    private val brief = SessionAutomation("au1", "Morning brief", null)
 
     private val z2 = part(
         "0", "z2",
@@ -38,8 +35,8 @@ class AllHistoryTest {
             s("a1", "fix the widget", updatedAt = 50),
             s("a2", "still working", updatedAt = 99, phase = Phase.Idle),
             s("a3", "old notes", updatedAt = 10),
-            s("a4", "brief one", updatedAt = 40, automation = brief),
-            s("a5", "brief two", updatedAt = 20, automation = brief),
+            s("a4", "brief one", updatedAt = 40),
+            s("a5", "brief two", updatedAt = 20),
         ),
     )
     private val gym = part(
@@ -47,7 +44,7 @@ class AllHistoryTest {
         listOf(
             s("b1", "backup check", updatedAt = 60),
             s("b2", "cut short", updatedAt = 70, endedBy = MAC_RESTART),
-            s("b3", "brief", updatedAt = 30, automation = brief),
+            s("b3", "brief", updatedAt = 30),
         ),
     )
 
@@ -55,18 +52,10 @@ class AllHistoryTest {
 
     @Test fun everyComputersEndedSessionsMostRecentFirst() {
         assertEquals(
-            // Live ones are Home's, and what a restart cut short stays there; runs fold per computer.
-            listOf("gym:backup check", "z2:fix the widget", "z2:brief one", "gym:brief", "z2:old notes"),
+            // Live ones are Home's, and what a restart cut short stays there.
+            listOf("gym:backup check", "z2:fix the widget", "z2:brief one", "gym:brief", "z2:brief two", "z2:old notes"),
             shape(AllHistory.rows(listOf(z2, gym))),
         )
-    }
-
-    @Test fun anAutomationsRunsFoldOnEachComputerOnItsOwn() {
-        val rows = AllHistory.rows(listOf(z2, gym)).filter { it.entry.automation != null }
-        // The same automation id on two computers is two automations: two rows, each with its own count.
-        assertEquals(listOf("0" to 2, "b" to 1), rows.map { it.server to it.entry.count })
-        assertEquals(2, rows.map { it.key }.toSet().size)
-        assertEquals(listOf("hub-z2", "hub-gym"), rows.map { it.hub })
     }
 
     @Test fun eachRowGoesToItsOwnComputer() {
@@ -90,7 +79,7 @@ class AllHistoryTest {
         assertTrue(rows.isEmpty())
         assertEquals(listOf("a1"), AllHistory.rows(listOf(z2, gym), "widget").map { it.session.id })
         assertEquals(listOf("b1"), AllHistory.rows(listOf(z2, gym), "backup").map { it.session.id })
-        assertEquals(5, AllHistory.rows(listOf(z2, gym), "  ").size)
+        assertEquals(6, AllHistory.rows(listOf(z2, gym), "  ").size)
     }
 
     @Test fun eachComputersFullTextHitsAreMergedIntoItsOwn() {
@@ -133,8 +122,8 @@ class AllHistoryTest {
         for ((query, project) in listOf("" to null, "notes" to null, "brief" to null, "" to "p")) {
             val rows = AllHistory.rows(listOf(one), query, project, tagged = false)
             val ended = AllHistory.ended(one.sessions)
-            val before = foldRuns(HistorySearch.merge(ended, HistorySearch.find(ended, query, project), hits, project))
-            assertEquals(before.map { it.key }, rows.map { it.key })
+            val before = HistorySearch.merge(ended, HistorySearch.find(ended, query, project), hits, project)
+            assertEquals(before.map { it.id }, rows.map { it.key })
             // No tag, never dimmed, whatever its link says.
             assertTrue(rows.all { it.server == null && it.name == null && !it.offline })
         }

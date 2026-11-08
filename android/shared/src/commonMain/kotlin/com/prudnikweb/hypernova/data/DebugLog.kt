@@ -443,5 +443,4 @@ val Route.debugWords: String
         Route.TypingVoiceSettings -> "typing and voice settings"
         Route.LogSettings -> "log settings"
         is Route.ProviderEdit -> "editing a provider"
-        is Route.AutomationEdit -> "automation ${id ?: "new"}"
     }

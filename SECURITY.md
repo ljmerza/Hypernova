@@ -31,7 +31,7 @@ Hypernova does not try to defend against someone who already runs code as you on
 that person can read the admin token and the provider keys directly. It also does not make Claude
 Code or Codex safer than they are: approvals, "Bypass" mode, Codex's sandbox and the permission
 rules are the agents' own, with a few extra guard rails (risky commands such as force pushes, `rm -rf` and deploys need their
-own spoken verb; automations never use paid credits without your yes).
+own spoken verb).
 
 There is no Hypernova server. Nothing is sent to us. Dictation is done by the phone's own on-device
 recognizer, so the audio never leaves the phone; provider keys go only to their own provider.

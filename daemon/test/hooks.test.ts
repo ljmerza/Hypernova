@@ -1,3 +1,4 @@
+// Modified by Leonardo Merza, 2026. See NOTICE.
 // The integration's settings.json and status line (docs/PROTOCOL.md, "Hooks"): any status line is
 // tapped (a bash script in place, anything else wrapped and given back on uninstall), settings.json
 // keeps its mode and its dotfiles symlink, and hooks with a stale secret are brought up to date.
@@ -124,27 +125,6 @@ test('the log folder and the log are the owner’s alone', async () => {
   log('a line')
   assert.equal(statSync(LOGS).mode & 0o777, 0o700)
   assert.equal(statSync(join(LOGS, 'daemon.log')).mode & 0o777, 0o600)
-})
-
-test('PreCompact goes in with the optional hooks, and a hook call hands it (and the others) to the automations', async () => {
-  write({})
-  hooks.installIntegration()
-  assert.ok(read().hooks.PreCompact, 'installed with the rest')
-  const s = read()
-  delete s.hooks.PreCompact
-  write(s)
-  assert.equal(hooks.addOptionalHooks(), true)
-  assert.ok(read().hooks.PreCompact)
-  const { onHookEvent } = await import('../src/hookevents.ts')
-  const heard: string[] = []
-  onHookEvent((event, sid, tool, line) => heard.push(`${event}|${sid}|${tool}|${line}`))
-  const cwd = join(scratch, 'proj')
-  mkdirSync(cwd, { recursive: true })
-  await hooks.handleHook({ session_id: 'sess-pc', hook_event_name: 'PreCompact', cwd, trigger: 'auto' }, {} as never, {} as never)
-  await hooks.handleHook({ session_id: 'sess-pc', hook_event_name: 'PostToolUseFailure', cwd, tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_use_id: 'tu1', error: 'exit 1\nmore' }, {} as never, {} as never)
-  await hooks.handleHook({ session_id: 'sess-pc', hook_event_name: 'Stop', cwd }, {} as never, {} as never)
-  assert.deepEqual(heard, ['PreCompact|sess-pc|null|Its context is about to be compacted (automatically).', 'PostToolUseFailure|sess-pc|Bash|Bash failed: npm test: exit 1', 'Stop|sess-pc|null|A turn ended.'])
-  hooks.uninstallIntegration()
 })
 
 test('the hooks’ route takes its own secret only (compared in constant time)', () => {

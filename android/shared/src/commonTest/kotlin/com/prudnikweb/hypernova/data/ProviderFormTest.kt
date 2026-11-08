@@ -58,11 +58,6 @@ class ProviderFormTest {
     }
 
     @Test fun deleteCountsWhatStillRunsOnIt() {
-        val start = Automation("au_1", "Brief", true, false, Trigger.Time("09:00", Trigger.WEEKDAYS), Action.Start("/p", "x", "p1", null, AutoMode.ALLOWED, emptyList(), Then.NONE), null)
-        val move = Automation("au_2", "Switch", true, false, Trigger.Limit(Trigger.FIVE_HOUR), Action.Continue(Action.Continue.LIMITED, "", Then.NONE, "p1"), "switch_provider")
-        val other = Automation("au_3", "Mine", true, false, Trigger.Plugged, Action.Start("/p", "x", "anthropic", null, AutoMode.ALLOWED, emptyList(), Then.NONE), null)
-        assertEquals(2, ProviderForm.automationsOn("p1", listOf(start, move, other)))
-        assertEquals(0, ProviderForm.automationsOn("p2", listOf(start, move, other)))
         val now = 1L
         val s = { id: String, provider: String -> Session("a1", id, "t", "p", SessionState.Idle, "m", "default", "", now, providerId = provider) }
         assertEquals(1, ProviderForm.sessionsOn("p1", listOf(s("s1", "p1"), s("s2", "anthropic"))))
@@ -78,15 +73,5 @@ class ProviderFormTest {
         assertEquals(listOf("gpt-5", "qwen3"), custom.models)
         assertNull(ProviderWire.check(JSONObject("""{"text":"x"}""")))
         assertNull(ProviderWire.check(null))
-    }
-
-    @Test fun readsWhatAProviderCosts() {
-        fun p(json: String) = Wire.provider(JSONObject(json))
-        assertTrue(p("""{"id":"p1","name":"OR","kind":"openrouter","hasKey":true,"builtIn":false}""").paid)
-        assertFalse(p("""{"id":"p1","name":"Local","kind":"custom","hasKey":true,"builtIn":false,"paid":false}""").paid)
-        assertFalse(p("""{"id":"anthropic","name":"Claude","kind":"anthropic","hasKey":false,"builtIn":true}""").paid)
-        // Sent only when said: an edit that doesn't touch it keeps it.
-        assertFalse(ProviderInput("x", "custom", "https://a", null, ProviderModels()).toJson().has("paid"))
-        assertFalse(ProviderInput("x", "custom", "https://a", null, ProviderModels(), paid = false).toJson().getBoolean("paid"))
     }
 }

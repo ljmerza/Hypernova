@@ -72,7 +72,7 @@ class HomeScreenTest {
         val server = androidx.compose.runtime.mutableStateOf("z2")
         rule.setContent {
             Harness(spy) {
-                val tab = com.prudnikweb.hypernova.ui.home.rememberHomeTab(server.value)
+                val tab = com.prudnikweb.hypernova.ui.home.rememberHomeTab()
                 val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 holder.SaveableStateProvider(server.value) {
                     HomeScreen(
@@ -101,15 +101,6 @@ class HomeScreenTest {
         server.value = "k1"
         rule.waitForIdle()
         rule.onNodeWithText("Settings page").assertExists()
-    }
-
-    @Config(qualifiers = "+h1900dp")
-    @Test fun switchingServersLeavesAutomationsForSessions() {
-        val server = homeOverServers()
-        openTab(R.string.au_tab)
-        server.value = "k1"
-        rule.waitForIdle()
-        rule.onNodeWithText("Zeta cleanup").assertExists()
     }
 
     @Config(qualifiers = "+h1900dp")
@@ -334,7 +325,6 @@ class HomeScreenTest {
             pickedName = "z2",
             onOpen = { server, id -> spy.opened += "$server:$id" },
             onNewSession = { server -> newSessions += server },
-            onRuns = { _, _ -> },
         )
         return z2 to e
     }

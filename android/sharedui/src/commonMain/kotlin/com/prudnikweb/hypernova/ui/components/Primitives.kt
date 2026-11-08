@@ -287,7 +287,7 @@ enum class PillKind { Primary, Outline, Ghost, Danger, Glass }
 
 /**
  * Pill button (Hyperscribe shape, 0stems colours). Light haptic tick on press. [PillKind.Glass] is
- * the floating action over the chart (New session, New automation): frosted glass like the state
+ * the floating action over the chart (New session): frosted glass like the state
  * chips, its glyph a mint point of light, the label in ink; a solid mint pill there looked like a
  * stock Material button, not part of the sky behind it then (owner, 2026-10-16).
  *

@@ -165,15 +165,11 @@ interface SpeechOutput {
     fun stopPlay(id: String)
 }
 
-/** Automations' notifications (their own channel on Android), for one paired computer. */
-interface AutomationNotifier {
-    fun shown(id: String): Boolean
+/** The server's notes as notifications (their own channel on Android), for one paired computer. */
+interface NoteNotifier {
     /** Marks [ids] shown; false when they all were already. */
     fun firstTime(ids: List<String>): Boolean
-    /** [automationId] "" opens the Automations tab (several folded into one). */
-    fun post(key: String, title: String, text: String, sessionId: String?, automationId: String?)
-    fun postAsk(runId: String, automationId: String?, name: String, ask: RunAsk)
-    fun cancelAsk(runId: String)
+    fun post(key: String, title: String, text: String)
 }
 
 /** The background link's keeper: on Android, the foreground service that keeps the sockets alive. */
@@ -226,7 +222,7 @@ interface Platform {
     val background: BackgroundLink
     /** A hub's own alarm. */
     fun retryAlarm(): RetryAlarm
-    fun automationNotes(server: String?): AutomationNotifier
+    fun notes(server: String?): NoteNotifier
     fun notifier(): Notifier
     /** The preview this device already has of an attached picture, by its path on the computer ([DraftFile.thumb]). */
     fun thumbOf(path: String): Any?

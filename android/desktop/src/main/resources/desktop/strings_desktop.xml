@@ -39,7 +39,6 @@
     <string name="desk_pane_gone_body">Choose another to see it here.</string>
     <string name="desk_pane_phone_only">The terminal isn\'t in this app yet. Open this session on your phone for it.</string>
     <string name="desk_pane_in_history">This session is in History. You can read it here, and writing in it resumes it.</string>
-    <string name="desk_pane_runs_phone">This is the newest run of %1$s. Its other runs are on your phone, under Automations.</string>
     <string name="desk_always_session">%1$s, for this session</string>
     <string name="desk_always_project">%1$s, in this project</string>
     <string name="desk_always_everywhere">%1$s, everywhere</string>

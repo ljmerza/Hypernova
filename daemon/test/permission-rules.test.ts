@@ -206,10 +206,10 @@ test('cut to size: 200 rules a list, 300 characters a rule, strings only, a big 
   assert.deepEqual(proj.allow, [])
 })
 
-test('the session’s own: an automation’s allow rules and "this session" answers', async () => {
+test('the session’s own: "this session" answers', async () => {
   const cwd = join(scratch, 'projects', 'own')
   mkdirSync(cwd, { recursive: true })
-  saveManaged({ id: 'perm-own', cwd, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term', automation: { id: 'a1', name: 'Nightly', runId: 'r1' }, allowedTools: ['Bash(git log:*)'] })
+  saveManaged({ id: 'perm-own', cwd, providerId: 'anthropic', model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
   hub.upsertSession('perm-own', { cwd })
   const asked = hub.requestApproval({ sessionId: 'perm-own', kind: 'tool', toolName: 'WebFetch', summary: 'WebFetch: x', input: {}, reason: null, canAlways: false, questions: null, plan: null }, null)
   const a = hub.pendingApprovals().find((p) => p.sessionId === 'perm-own')!
@@ -217,7 +217,7 @@ test('the session’s own: an automation’s allow rules and "this session" answ
   await asked
   const r = await call('GET', '/v1/sessions/perm-own/permissions')
   const own = r.json.permissions.sources.find((x: any) => x.source === 'session')
-  assert.deepEqual(own, { source: 'session', path: null, state: 'ok', allow: ['Bash(git log:*)', 'WebFetch'], ask: [], deny: [], defaultMode: null, additionalDirectories: [], clipped: false })
+  assert.deepEqual(own, { source: 'session', path: null, state: 'ok', allow: ['WebFetch'], ask: [], deny: [], defaultMode: null, additionalDirectories: [], clipped: false })
   // Before the project's files, after the managed policy.
   assert.deepEqual(r.json.permissions.sources.map((x: any) => x.source), ['session', 'local', 'project', 'user'])
 })

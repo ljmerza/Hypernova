@@ -67,7 +67,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     /** A session of [server] opens from "All servers" (a card, a new session, a notification): its screens are that computer's. */
     fun visit(server: String) = Core.visit(server)
 
-    /** Home is back in "All servers": History, Automations, Settings and Statistics are the one picked's again. */
+    /** Home is back in "All servers": History, Settings and Statistics are the one picked's again. */
     fun backToPicked() = Core.backToPicked()
 
     /** Every paired computer with its hub, for Home's "All servers". */
@@ -104,8 +104,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
      */
     var pendingServer by mutableStateOf<String?>(null)
 
-    /** Set by an automation's notification: open its editor ("" the Automations tab). */
-    var pendingAutomation by mutableStateOf<String?>(null)
 
     /** "Stay connected in the background". */
     val background: Boolean get() = Core.background

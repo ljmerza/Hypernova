@@ -631,7 +631,7 @@ class ContractTest {
         // saveProvider: the provider, the check its new key or address got, whether the key stayed behind.
         "rest-provider-save" to { o ->
             val p = Wire.provider(o.obj("provider")!!)
-            assertEquals(Provider("prov-gateway", "Gateway", "custom", "https://gateway.example.com", hasKey = true, models = ProviderModels(default = "gateway-large", haiku = "gateway-small"), builtIn = false, paid = true), p)
+            assertEquals(Provider("prov-gateway", "Gateway", "custom", "https://gateway.example.com", hasKey = true, models = ProviderModels(default = "gateway-large", haiku = "gateway-small"), builtIn = false), p)
             assertEquals(ProviderCheck("ok", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, T), ProviderWire.check(o.obj("check")))
             assertFalse(o.bool("keyDropped"))
         },
@@ -664,7 +664,6 @@ class ContractTest {
             val list = o.arr("providers").mapObjects(Wire::provider)
             assertEquals(listOf("anthropic", "prov-openrouter", "prov-gateway"), list.map { it.id })
             assertTrue(list.first().builtIn)
-            assertFalse(list.first().paid)
         },
         "rest-provider-delete" to { o -> assertTrue(o.bool("ok")) },
         // A session's folder: what each server may say, never its args, env or whole URL.
@@ -1411,7 +1410,6 @@ class ContractTest {
         assertEquals("anthropic", a.id)
         assertEquals("anthropic", a.kind)
         assertTrue(a.builtIn)
-        assertFalse(a.paid)
         assertFalse(a.hasKey)
         assertNull(a.status)
     }
@@ -1545,10 +1543,6 @@ class ContractTest {
         assertEquals(setOf("app", "app-parser-fix"), s.projects.map { it.name }.toSet())
         builtInProvider(s.providers)
         assertEquals(Account(), s.account)
-        val auto = s.automations!!
-        assertFalse(auto.paused)
-        assertEquals(emptyList<Automation>(), auto.list)
-        assertEquals("UTC", auto.tz)
         assertNull(s.lan)
         codexOff(s.codex)
         assertEquals(ClaudeState(true, "2.1.314", agents = true, loginContinue = true, startMode = "default"), s.claude)
