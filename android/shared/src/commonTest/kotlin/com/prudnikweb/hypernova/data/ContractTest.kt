@@ -48,6 +48,24 @@ class ContractTest {
 
     private val checks: Map<String, (JSONObject) -> Unit> = mapOf(
         "snapshot" to ::snapshot,
+        // ── Activity and messages sent later (the module's own parser; a sent-later item's fields: desktop's LaterContractTest) ──
+        "rest-activity" to { o ->
+            val r = com.prudnikweb.hypernova.data.activity.ReportParser.parse(o.toString())
+            assertEquals(com.prudnikweb.hypernova.data.activity.Period.Week, r.period)
+            assertEquals(3, r.newSessions)
+            assertEquals(30, r.trailing30.size)
+        },
+        "rest-activity-older" to { o -> assertEquals("2020-03-01", com.prudnikweb.hypernova.data.activity.ReportParser.parse(o.toString()).older!!.from) },
+        "rest-activity-bad-period" to { o -> assertEquals("bad_period", o.obj("error")!!.str("code")) },
+        "rest-deferred" to { o -> assertEquals(2, o.arr("items")!!.length()); assertTrue(o.has("paused")) },
+        "rest-deferred-added" to { o -> assertEquals("waiting", o.obj("item")!!.str("status")) },
+        "rest-deferred-edited" to { o -> assertEquals("Run the whole suite.", o.obj("item")!!.str("text")) },
+        "rest-deferred-retry" to { o -> assertTrue(o.has("item")) },
+        "rest-deferred-send-now" to { o -> assertTrue(o.has("item")) },
+        "rest-deferred-paused" to { o -> assertTrue(o.has("paused")) },
+        "rest-deferred-bad-text" to { o -> assertEquals("bad_text", o.obj("error")!!.str("code")) },
+        "rest-deferred-not-found" to { o -> assertEquals("not_found", o.obj("error")!!.str("code")) },
+        "ws-deferred" to { o -> assertTrue(ws(o, "deferred").arr("items")!!.length() > 0) },
         // ── The live feed ──
         "ws-session" to { o ->
             val s = Wire.session(ws(o, "session").obj("session")!!)

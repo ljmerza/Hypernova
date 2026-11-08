@@ -9,6 +9,7 @@ import {
   emptyCodexDay, emptyHostDay, emptyStore, importPrior, parseStore, writeAtomic,
   type ClaudeDay, type CodexDay, type HostDay, type LimitEpisode, type ProjectTotals, type Run, type StoreData,
 } from './store.ts'
+import { Ownership } from './copies.ts'
 import { addTally, groupTool, readAppended, tallySum, TranscriptFile, zeroTally, type Tally as TokenTally } from './transcript.ts'
 
 export type Period = 'day' | 'week' | 'month' | 'year' | 'lifetime'
@@ -122,6 +123,8 @@ export function openLedger(options: LedgerOptions): Ledger {
   let olderWarned = false
 
   const store: StoreData = loadStore()
+  const owners = new Ownership()
+  for (const [path, list] of Object.entries(store.copiedIds)) owners.loadGhosts(path, list)
 
   function loadStore(): StoreData {
     if (existsSync(storeFile)) {
@@ -204,10 +207,27 @@ export function openLedger(options: LedgerOptions): Ledger {
     }
   }
 
+  async function readFrom(f: TranscriptFile, st: { ino: number; size: number; mtimeMs: number }): Promise<void> {
+    f.ino = st.ino
+    f.size = st.size
+    f.mtimeMs = st.mtimeMs
+    if (st.size > f.offset) await readAppended(f, st.size)
+  }
+
   async function scan(): Promise<void> {
     const found = await listTranscripts()
     for (const path of files.keys()) if (!found.has(path)) files.delete(path)
+    // Oldest-written first, so a file is usually read after the files it copied from, and seldom read twice.
+    const listed: { path: string; info: { kind: 'main' | 'sub'; sessionId: string }; mtimeMs: number }[] = []
     for (const [path, info] of found) {
+      try {
+        listed.push({ path, info, mtimeMs: (await stat(path)).mtimeMs })
+      } catch {
+        files.delete(path)
+      }
+    }
+    listed.sort((a, b) => a.mtimeMs - b.mtimeMs || (a.path < b.path ? -1 : 1))
+    for (const { path, info } of listed) {
       try {
         const st = await stat(path)
         let f = files.get(path)
@@ -216,17 +236,49 @@ export function openLedger(options: LedgerOptions): Ledger {
         }
         if (f && st.size === f.size && st.mtimeMs === f.mtimeMs) continue
         if (!f) {
-          f = new TranscriptFile(path, info.kind, info.sessionId)
+          f = new TranscriptFile(path, info.kind, info.sessionId, owners)
           files.set(path, f)
         }
-        f.ino = st.ino
-        f.size = st.size
-        f.mtimeMs = st.mtimeMs
-        if (st.size > f.offset) await readAppended(f, st.size)
+        await readFrom(f, st)
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT') warn(`could not read ${path}: ${(e as Error).message}`)
         files.delete(path)
       }
+    }
+    // A file that counted lines as its own which an older file turned out to hold is read again from the start.
+    // Ownership only ever moves to older files, so this settles.
+    for (let round = 0; round <= files.size + 1 && (owners.allStale || owners.stale.size > 0); round++) {
+      const paths = owners.allStale ? [...files.keys()] : [...owners.stale].filter((p) => files.has(p))
+      owners.allStale = false
+      owners.stale.clear()
+      for (const path of paths) {
+        const old = files.get(path)!
+        const f = new TranscriptFile(path, old.kind, old.sessionId, owners)
+        files.set(path, f)
+        try {
+          await readFrom(f, { ino: old.ino, size: old.size, mtimeMs: old.mtimeMs })
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') warn(`could not read ${path}: ${(e as Error).message}`)
+          files.delete(path)
+        }
+      }
+    }
+    owners.stale.clear()
+    owners.allStale = false
+    keepGhosts()
+  }
+
+  /** Persists, per file, the ids it judged copied, so they stay copies after a restart even if the older file is gone. */
+  function keepGhosts(): void {
+    const next: StoreData['copiedIds'] = {}
+    for (const f of [...files.values()].sort((a, b) => (a.path < b.path ? -1 : 1))) {
+      if (f.foreign.size === 0) continue
+      next[f.path] = owners.ghostEntries(f.foreign)
+    }
+    for (const path of Object.keys(store.copiedIds)) if (!files.has(path)) owners.forget(path)
+    if (JSON.stringify(next) !== JSON.stringify(store.copiedIds)) {
+      store.copiedIds = next
+      markDirty()
     }
   }
 

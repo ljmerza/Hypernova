@@ -39,34 +39,11 @@ export function computeLive(files: Iterable<TranscriptFile>): LiveData {
 
   // group by session
   const groups = new Map<string, { main: TranscriptFile | null; subs: TranscriptFile[] }>()
-  const all: TranscriptFile[] = []
   for (const f of files) {
-    all.push(f)
     let g = groups.get(f.sessionId)
     if (!g) groups.set(f.sessionId, (g = { main: null, subs: [] }))
     if (f.kind === 'main') g.main = f
     else g.subs.push(f)
-  }
-
-  // forked copies: each copied message counts once, in the oldest file holding it
-  const holders = new Map<string, TranscriptFile[]>()
-  for (const f of all) for (const id of f.copies.keys()) {
-    const h = holders.get(id)
-    if (h) h.push(f)
-    else holders.set(id, [f])
-  }
-  const countedCopy = new Map<TranscriptFile, Set<string>>()
-  for (const [id, h] of holders) {
-    if (all.some((f) => f.ids.has(id))) continue
-    let owner = h[0]
-    for (const f of h) {
-      const a = f.firstTs ?? Infinity
-      const b = owner.firstTs ?? Infinity
-      if (a < b || (a === b && f.path < owner.path)) owner = f
-    }
-    let set = countedCopy.get(owner)
-    if (!set) countedCopy.set(owner, (set = new Set()))
-    set.add(id)
   }
 
   const sessions: LiveSession[] = []
@@ -114,11 +91,6 @@ export function computeLive(files: Iterable<TranscriptFile>): LiveData {
     }
     for (const f of members) {
       for (const [key, c] of f.days) contribute(key, c, proj)
-      const counted = countedCopy.get(f)
-      if (counted) for (const id of counted) {
-        const c = f.copies.get(id)
-        if (c) contribute(c.day, c, proj)
-      }
       limitEvents.push(...f.limits)
     }
     if (g.main && g.main.firstTs !== null) {

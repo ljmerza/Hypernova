@@ -4,6 +4,7 @@
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs'
 import { isDayKey } from './calendar.ts'
 import { zeroTally, type Tally } from './transcript.ts'
+import type { GhostEntry } from './copies.ts'
 
 export type Run = { id: string; title: string; project: string; ms: number; startedAt: number }
 export type ProjectTotals = { name: string; path: string; ms: number; tokens: number; sessions: number }
@@ -49,12 +50,14 @@ export type StoreData = {
   limitEpisodes: LimitEpisode[]
   longest: Run | null
   older: Record<string, { sessions: number; toolRuns: number }>
+  /** Per transcript path: hashed ids of the lines it holds that an older file holds too (see copies.ts). */
+  copiedIds: Record<string, GhostEntry[]>
 }
 
 export function emptyStore(now: number): StoreData {
   return {
     v: 1, localCountsSince: now, days: {}, host: {}, codex: {}, codexUsage: {}, codexThreads: {},
-    limitEpisodes: [], longest: null, older: {},
+    limitEpisodes: [], longest: null, older: {}, copiedIds: {},
   }
 }
 
@@ -166,6 +169,22 @@ function dayMap<T>(v: unknown, read: (x: any) => T): Record<string, T> {
   return out
 }
 
+function readGhosts(v: unknown): Record<string, GhostEntry[]> {
+  const out: Record<string, GhostEntry[]> = {}
+  if (!isObj(v)) return out
+  for (const [path, list] of Object.entries(v)) {
+    if (!Array.isArray(list)) continue
+    const entries: GhostEntry[] = []
+    for (const e of list) {
+      if (isObj(e) && typeof e.at === 'number' && Number.isFinite(e.at) && typeof e.ids === 'string') {
+        entries.push({ at: e.at, name: s(e.name), marked: e.marked === true, ids: e.ids })
+      }
+    }
+    if (entries.length > 0) out[path] = entries
+  }
+  return out
+}
+
 /** Parses this module's own file. Throws if it is not recognizably ours. */
 export function parseStore(text: string): StoreData {
   const v = JSON.parse(text)
@@ -193,6 +212,7 @@ export function parseStore(text: string): StoreData {
     limitEpisodes: readEpisodes(v.limitEpisodes),
     longest: readRun(v.longest),
     older,
+    copiedIds: readGhosts(v.copiedIds),
   }
 }
 

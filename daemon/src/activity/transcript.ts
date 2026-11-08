@@ -3,7 +3,9 @@
 
 import { open } from 'node:fs/promises'
 import { setImmediate as yieldToLoop } from 'node:timers/promises'
+import { basename } from 'node:path'
 import { dayKey, MINUTE, type Interval } from './calendar.ts'
+import { lineKey, messageKey, type Claimant, type Ownership } from './copies.ts'
 
 export const MAX_GAP = 15 * MINUTE
 const CHUNK = 1024 * 1024
@@ -31,9 +33,7 @@ export type Contribution = {
 }
 const newContribution = (): Contribution => ({ tally: zeroTally(), asked: 0, tools: new Map(), files: new Set() })
 
-type CopiedMessage = Contribution & { day: string; toolIds: Set<string> }
-
-type CurrentMessage = { id: string; day: string; usage: Tally; toolIds: Set<string>; target: Contribution }
+type CurrentMessage = { id: number; day: string; usage: Tally; toolIds: Set<string>; target: Contribution }
 
 const BUILTIN_COMMANDS = new Set([
   'effort', 'model', 'clear', 'compact', 'context', 'help', 'config', 'resume', 'exit', 'quit', 'login', 'logout',
@@ -125,6 +125,8 @@ export class TranscriptFile {
   readonly path: string
   readonly kind: 'main' | 'sub'
   readonly sessionId: string
+  readonly owners: Ownership
+  readonly claimant: Claimant
 
   size = 0
   mtimeMs = 0
@@ -134,6 +136,7 @@ export class TranscriptFile {
   firstTs: number | null = null // first line of its own (not copied)
   firstCwd: string | null = null
   promptTitle = ''
+  copyTitle = '' // first user text among copied lines: the title only if nothing of its own has one
   customTitle = ''
   aiTitle = ''
 
@@ -143,23 +146,48 @@ export class TranscriptFile {
   private pending: Interval[] = []
   intervals: Interval[] = []
 
-  ids = new Set<string>()
+  private ids = new Set<number>() // message ids counted in this file
+  /** Hashed ids of lines this file holds that an older file holds too. */
+  foreign = new Map<number, Claimant>()
   private cur: CurrentMessage | null = null
   days = new Map<string, Contribution>()
-  copies = new Map<string, CopiedMessage>()
   limits: LimitEvent[] = []
   private queued = new Map<string, number>()
   private lastSeenTs: number | null = null
 
-  constructor(path: string, kind: 'main' | 'sub', sessionId: string) {
+  constructor(path: string, kind: 'main' | 'sub', sessionId: string, owners: Ownership) {
     this.path = path
     this.kind = kind
     this.sessionId = sessionId
+    this.owners = owners
+    this.claimant = owners.claimant(path, basename(path))
   }
 
   title(): string {
-    return this.customTitle || this.aiTitle || this.promptTitle
+    return this.customTitle || this.aiTitle || this.promptTitle || this.copyTitle
   }
+
+  /**
+   * Decides whether a line is a copy of one held by an older file (by its uuid, or an assistant message's id),
+   * and otherwise claims its ids for this file. The first timestamped line fixes the file's age.
+   */
+  private isCopy(ts: number | null, marked: boolean, uuid: unknown, messageId: unknown): boolean {
+    if (ts !== null && !this.headSeen) {
+      this.headSeen = true
+      const was = this.owners.setHead(this.claimant, ts, marked)
+      // lines judged before the file's age was known may have been judged wrongly
+      if (was === 'first' && this.foreign.size > 0) this.owners.stale.add(this.path)
+    }
+    const keys: number[] = []
+    if (typeof uuid === 'string' && uuid !== '') keys.push(lineKey(uuid))
+    if (typeof messageId === 'string' && messageId !== '') keys.push(messageKey(messageId))
+    let holder: Claimant | undefined
+    for (const k of keys) holder ??= this.owners.olderHolder(this.claimant, k)
+    if (holder) for (const k of keys) this.foreign.set(k, this.owners.olderHolder(this.claimant, k) ?? holder)
+    else for (const k of keys) this.owners.claim(this.claimant, k)
+    return holder !== undefined
+  }
+  private headSeen = false
 
   private day(key: string): Contribution {
     let d = this.days.get(key)
@@ -177,10 +205,14 @@ export class TranscriptFile {
     }
   }
 
-  /** Feeds one time-bearing own line to the busy-time tracker. */
-  private timeLine(ts: number, start: boolean, endEligible: boolean): void {
+  /**
+   * Feeds one time-bearing line to the busy-time tracker. A copied line (`own` false) still moves the turn
+   * along (it can start a turn, and it is where the next step begins), but a step ending at it adds nothing,
+   * and it ends nothing: the time it covers is the older file's.
+   */
+  private timeLine(ts: number, start: boolean, endEligible: boolean, own: boolean): void {
     if (this.kind === 'sub') {
-      if (this.lastTs !== null && ts > this.lastTs && ts - this.lastTs <= MAX_GAP) this.addInterval(this.lastTs, ts)
+      if (own && this.lastTs !== null && ts > this.lastTs && ts - this.lastTs <= MAX_GAP) this.addInterval(this.lastTs, ts)
       if (this.lastTs === null || ts > this.lastTs) this.lastTs = ts
       return
     }
@@ -192,20 +224,21 @@ export class TranscriptFile {
     }
     if (!this.inTurn || this.lastTs === null) return
     if (ts > this.lastTs) {
-      if (ts - this.lastTs <= MAX_GAP) this.pending.push([this.lastTs, ts])
+      if (own && ts - this.lastTs <= MAX_GAP) this.pending.push([this.lastTs, ts])
       this.lastTs = ts
     }
-    if (endEligible) {
+    if (endEligible && own) {
       for (const [s, e] of this.pending) this.addInterval(s, e)
       this.pending = []
     }
   }
 
-  /** A line over 64 KB that is a tool result: only its timestamp is used. */
-  hugeToolResult(ts: number | null, copied: boolean): void {
-    if (copied || ts === null) return
-    this.noteOwnTime(ts, null)
-    this.timeLine(ts, false, true)
+  /** A line over 64 KB that is a tool result: only its timestamp (and uuid) is used. */
+  hugeToolResult(ts: number | null, marked: boolean, uuid: string | null): void {
+    const copy = this.isCopy(ts, marked, uuid, undefined) || marked
+    if (ts === null) return
+    if (!copy) this.noteOwnTime(ts, null)
+    this.timeLine(ts, false, true, !copy)
   }
 
   private noteOwnTime(ts: number, cwd: unknown): void {
@@ -225,19 +258,24 @@ export class TranscriptFile {
       if (typeof obj.aiTitle === 'string' && obj.aiTitle.trim()) this.aiTitle = normalizeText(obj.aiTitle)
       return
     }
-    const copied = obj.forkedFrom !== undefined && obj.forkedFrom !== null && obj.forkedFrom !== false
+    const marked = obj.forkedFrom !== undefined && obj.forkedFrom !== null && obj.forkedFrom !== false
     const parsedTs = parseTime(obj.timestamp)
+    const messageId = type === 'assistant' && obj.message && typeof obj.message === 'object' ? obj.message.id : undefined
+    // foreign: an older file holds this line or message. Such a line adds nothing here.
+    const foreign = this.isCopy(parsedTs, marked, obj.uuid, messageId)
+    // copied: foreign, or marked by a fork. A marked line no older file holds still counts its message once
+    // (its tokens, tools and files), but never as a prompt, busy time, or the session's start.
+    const copied = foreign || marked
     if (!copied && parsedTs !== null) this.noteOwnTime(parsedTs, obj.cwd)
     else if (!copied && this.firstCwd === null && typeof obj.cwd === 'string' && obj.cwd) this.firstCwd = obj.cwd
     const ts = parsedTs ?? (copied ? null : this.lastSeenTs)
 
     if (type === 'assistant') {
-      this.assistant(obj, ts, copied)
-      if (!copied && parsedTs !== null) this.timeLine(parsedTs, false, true)
+      if (!foreign) this.assistant(obj, ts, copied)
+      if (parsedTs !== null) this.timeLine(parsedTs, false, true, !copied)
       return
     }
     if (type === 'user') {
-      if (copied) return
       const { text, toolResult } = userContent(obj.message?.content)
       const isToolResult = toolResult || obj.toolUseResult !== undefined
       let start = false
@@ -245,19 +283,18 @@ export class TranscriptFile {
         const c = classifyUserText(text)
         if (c.kind === 'command') {
           start = true
-          if (c.asked && ts !== null) this.ask(ts, c.text)
+          if (c.asked && ts !== null) this.ask(ts, c.text, !copied)
         } else if (c.kind === 'notification') {
           start = true
         } else if (c.kind === 'prompt' && obj.isCompactSummary !== true && obj.isMeta !== true) {
           start = true
-          if (obj.promptSource !== 'system' && ts !== null) this.ask(ts, c.text)
+          if (obj.promptSource !== 'system' && ts !== null) this.ask(ts, c.text, !copied)
         }
       }
-      if (parsedTs !== null) this.timeLine(parsedTs, start, isToolResult)
+      if (parsedTs !== null) this.timeLine(parsedTs, start, isToolResult, !copied)
       return
     }
     if (type === 'attachment') {
-      if (copied) return
       const a = obj.attachment
       let start = false
       if (this.kind === 'main' && a && typeof a === 'object' && a.type === 'queued_command') {
@@ -268,30 +305,39 @@ export class TranscriptFile {
           const at = parseTime(a.timestamp) ?? ts
           const c = classifyUserText(promptText)
           if (at !== null && (c.kind === 'prompt' || (c.kind === 'command' && c.asked))) {
-            this.queue(at, c.text)
+            this.queue(at, c.text, !copied)
           }
         }
       }
-      if (parsedTs !== null) this.timeLine(parsedTs, start, false)
+      if (parsedTs !== null) this.timeLine(parsedTs, start, false, !copied)
       return
     }
-    if (!copied && parsedTs !== null) this.timeLine(parsedTs, false, false)
+    if (parsedTs !== null) this.timeLine(parsedTs, false, false, !copied)
   }
 
-  private queue(at: number, text: string): void {
+  /** A queued message. A copied one isn't counted, but its delivery is still recognised as a delivery. */
+  private queue(at: number, text: string, count: boolean): void {
     const key = normalizeText(text)
     this.queued.set(key, (this.queued.get(key) ?? 0) + 1)
+    if (!count) {
+      if (!this.copyTitle) this.copyTitle = key.slice(0, 200)
+      return
+    }
     this.day(dayKey(at)).asked++
     if (!this.promptTitle) this.promptTitle = key.slice(0, 200)
   }
 
-  private ask(ts: number, text: string): void {
+  private ask(ts: number, text: string, count: boolean): void {
     const key = normalizeText(text)
     const waiting = this.queued.get(key) ?? 0
     if (waiting > 0) {
       // the delivery of a message already counted when it was queued
       if (waiting === 1) this.queued.delete(key)
       else this.queued.set(key, waiting - 1)
+      return
+    }
+    if (!count) {
+      if (!this.copyTitle) this.copyTitle = key.slice(0, 200)
       return
     }
     this.day(dayKey(ts)).asked++
@@ -308,26 +354,15 @@ export class TranscriptFile {
       const lim = parseLimit(text)
       if (lim) this.limits.push({ ...lim, at: ts })
     }
-    const id: string | undefined = typeof msg.id === 'string' ? msg.id : typeof obj.uuid === 'string' ? obj.uuid : undefined
-    if (!id || ts === null) return
+    const raw: string | undefined = typeof msg.id === 'string' ? msg.id : typeof obj.uuid === 'string' ? obj.uuid : undefined
+    if (!raw || ts === null) return
+    const id = messageKey(raw)
     let cur: CurrentMessage
-    if (copied) {
-      if (this.ids.has(id)) return
-      let rec = this.copies.get(id)
-      if (!rec) {
-        rec = { ...newContribution(), day: dayKey(ts), toolIds: new Set() }
-        this.copies.set(id, rec)
-      }
-      cur = { id, day: rec.day, usage: { ...rec.tally }, toolIds: rec.toolIds, target: rec }
-      this.applyMessage(cur, msg)
-      return
-    }
     if (this.cur && this.cur.id === id) {
       cur = this.cur
     } else {
       if (this.ids.has(id)) return // a non-consecutive repeat of a message already counted
       this.ids.add(id)
-      this.copies.delete(id)
       const day = dayKey(ts)
       cur = { id, day, usage: zeroTally(), toolIds: new Set(), target: this.day(day) }
       this.cur = cur
@@ -368,15 +403,22 @@ export class TranscriptFile {
 }
 
 /** Cheap scan of a huge line: is it a tool result, and when was it written? */
-function scanHugeLine(buf: Buffer): { toolResult: boolean; ts: number | null; copied: boolean } {
+function scanHugeLine(buf: Buffer): { toolResult: boolean; ts: number | null; copied: boolean; uuid: string | null } {
   const s = buf.toString('latin1')
   const toolResult = s.includes('"type":"user"') && (s.includes('"toolUseResult"') || s.includes('"tool_result"'))
-  if (!toolResult) return { toolResult, ts: null, copied: false }
+  if (!toolResult) return { toolResult, ts: null, copied: false, uuid: null }
   let ts: number | null = null
-  const preferred = /"uuid":"[^"]*","timestamp":"([^"]+)"/.exec(s)
-  const any = preferred ?? /"timestamp":"(\d{4}-\d{2}-\d{2}T[^"]+)"/.exec(s)
-  if (any) ts = parseTime(any[1])
-  return { toolResult, ts, copied: s.includes('"forkedFrom":') && !s.includes('"forkedFrom":null') }
+  let uuid: string | null = null
+  const preferred = /"uuid":"([^"]*)","timestamp":"([^"]+)"/.exec(s)
+  if (preferred) {
+    uuid = preferred[1]
+    ts = parseTime(preferred[2])
+  } else {
+    const any = /"timestamp":"(\d{4}-\d{2}-\d{2}T[^"]+)"/.exec(s)
+    if (any) ts = parseTime(any[1])
+    uuid = /"uuid":"([^"]+)"/.exec(s)?.[1] ?? null
+  }
+  return { toolResult, ts, copied: s.includes('"forkedFrom":') && !s.includes('"forkedFrom":null'), uuid }
 }
 
 /** Reads what was appended to `f` since its offset, up to `size`, in ~1 MB pieces. */
@@ -419,7 +461,7 @@ function handleLine(f: TranscriptFile, line: Buffer): void {
   if (line.length > HUGE_LINE) {
     const scan = scanHugeLine(line)
     if (scan.toolResult) {
-      f.hugeToolResult(scan.ts, scan.copied)
+      f.hugeToolResult(scan.ts, scan.copied, scan.uuid)
       return
     }
   }
