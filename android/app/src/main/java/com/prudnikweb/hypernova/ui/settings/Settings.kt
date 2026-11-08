@@ -2,6 +2,7 @@
 package com.prudnikweb.hypernova.ui.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -526,20 +527,30 @@ private fun NotificationsSection(vm: HubViewModel) {
  */
 internal const val GITHUB_REPO = "https://github.com/ljmerza/Hypernova"
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AboutSection(offer: com.prudnikweb.hypernova.data.AppUpdate?, testing: Boolean, onTestingUnlocked: () -> Unit) {
     val context = LocalContext.current
     val res = context.resources
     val toast = LocalToast.current
     var taps by remember { mutableStateOf(0) }
+    val copier = com.prudnikweb.hypernova.ui.platform.rememberCopier()
     Spacer(Modifier.height(10.dp))
     Seam(stringResource(R.string.about), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            val build = stringResource(R.string.about_app_build, AboutBuild.name, AboutBuild.code)
             InfoRow(
-                stringResource(R.string.about_app), stringResource(R.string.about_app_build, AboutBuild.name, AboutBuild.code),
-                Modifier.clickable(remember { MutableInteractionSource() }, indication = null) {
-                    if (testing || BuildConfig.DEBUG) return@clickable
+                stringResource(R.string.about_app), build,
+                // A long press copies the whole build, to paste into a message (the owner, 2026-11-08).
+                Modifier.combinedClickable(
+                    remember { MutableInteractionSource() }, indication = null,
+                    onLongClick = {
+                        copier.copy(build, build)
+                        if (!copier.saysCopied) toast(res.getString(R.string.chat_copied))
+                    },
+                ) {
+                    if (testing || BuildConfig.DEBUG) return@combinedClickable
                     taps++
                     if (taps >= 7) {
                         onTestingUnlocked()

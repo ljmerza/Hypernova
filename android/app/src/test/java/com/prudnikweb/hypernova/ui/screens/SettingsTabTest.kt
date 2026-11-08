@@ -11,6 +11,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
@@ -143,6 +145,18 @@ class SettingsTabTest {
         val page = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
         assertEquals(android.content.Intent.ACTION_VIEW, page.action)
         assertEquals("https://github.com/ljmerza/Hypernova", page.dataString)
+    }
+
+    @Test fun holdingTheBuildCopiesItWhole() {
+        pair(server("z2", 47391) { files(false) })
+        linked()
+        show()
+        val words = str(R.string.about_app_build, "1.2.3", 4242)
+        rule.onNodeWithText(words).performScrollTo().performTouchInput { longClick() }
+        rule.waitForIdle()
+        val clip = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+        assertEquals(words, clip.getItemAt(0).text.toString())
     }
 
     @Config(qualifiers = "+h1500dp")
