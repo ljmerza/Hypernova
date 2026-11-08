@@ -102,7 +102,7 @@ class SettingsNavigationTest {
     }
 
     private fun settingsTab() {
-        rule.onNodeWithText(str(R.string.settings).uppercase()).performClick()
+        rule.onNodeWithText(str(R.string.settings)).performClick()
         rule.waitForIdle()
     }
 
@@ -140,7 +140,7 @@ class SettingsNavigationTest {
         rule.onNodeWithText(str(R.string.stats_title)).assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(Route.Statistics, vm.nav.top)
-        rule.onNodeWithText(str(R.string.sessions).uppercase()).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.sessions)).assertIsDisplayed()
         systemBack()
         assertEquals(Route.Home, vm.nav.top)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
@@ -213,7 +213,7 @@ class SettingsNavigationTest {
     // navigation bar [...] to always show", and "if somebody clicks settings again when you're in deeply nested
     // it just takes you back to the main settings page".
 
-    private fun tab(name: Int) = rule.onNode(hasText(str(name).uppercase()) and isSelectable())
+    private fun tab(name: Int) = rule.onNode(hasText(str(name)) and isSelectable())
 
     private fun tap(name: Int) {
         tab(name).performClick()
@@ -240,7 +240,7 @@ class SettingsNavigationTest {
     /** Down the main page, its first row gone off the top (on a short screen), and in through Logs and the row inside. */
     private fun intoTheConnectionLogByTheRows(vm: HubViewModel) {
         settingsTab()
-        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, with(rule.density) { 200.dp.toPx() }) }
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, with(rule.density) { 260.dp.toPx() }) }
         rule.waitForIdle()
         rule.onNodeWithText("z2").assertIsNotDisplayed()
         rule.onNodeWithText(str(R.string.st_logs)).assertIsDisplayed().performClick()

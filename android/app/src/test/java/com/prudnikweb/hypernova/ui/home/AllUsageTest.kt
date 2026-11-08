@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The usage cards under Home's sessions (UsageCards.kt, AllUsage): one computer's, or every computer's with "All servers". */
+/** The usage cards in Home's usage pop-up (UsageCards.kt, AllUsage): one computer's, or every computer's with "All servers". */
 class AllUsageTest {
     /** A computer's agents: what its hub would say. */
     private class FakeHub(val name: String, val claude: ClaudeState?, val codex: CodexState?)
@@ -90,24 +90,8 @@ class AllUsageTest {
         assertEquals(listOf(UsageAgent.Claude), AllUsage.of(hub, hub.claude, null).map { it.agent })
     }
 
-    @Test fun aJumpLandsOnThePickedComputersCardElseTheFirst() {
-        val slots = all(
-            part("0", FakeHub("z2", claude, null)),
-            part("b", FakeHub("gym", claude, codexOn)),
-            part("c", FakeHub("shed", noClaude, codexOn)),
-        )
-        // z2:Claude, gym:Claude, gym:Codex, shed:Codex
-        assertEquals(1, AllUsage.jumpTo(slots, UsageAgent.Claude, picked = "b"))
-        assertEquals(3, AllUsage.jumpTo(slots, UsageAgent.Codex, picked = "c"))
-        // The picked one has no card of that agent: that agent's first.
-        assertEquals(2, AllUsage.jumpTo(slots, UsageAgent.Codex, picked = "0"))
-        assertEquals(0, AllUsage.jumpTo(slots, UsageAgent.Claude, picked = "c"))
-        // No such agent anywhere: the first card; no cards: none.
-        assertEquals(0, AllUsage.jumpTo(all(part("0", FakeHub("z2", claude, null))), UsageAgent.Codex, picked = "0"))
-        assertEquals(-1, AllUsage.jumpTo(emptyList<UsageSlot<FakeHub>>(), UsageAgent.Claude))
-        // One computer: no server, the agent's own card.
+    @Test fun oneComputersCardsNameNoServerAndAreNeverOffline() {
         val one = AllUsage.of(FakeHub("z2", claude, codexOn), claude, codexOn)
-        assertEquals(1, AllUsage.jumpTo(one, UsageAgent.Codex))
         assertNull(one[1].server)
         assertFalse(one[1].offline)
     }

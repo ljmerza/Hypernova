@@ -415,6 +415,11 @@ class HomeMoreTest {
 
     // ─── H11: usage cards ───
 
+    private fun openUsage() {
+        rule.onNode(hasClickLabel(str(R.string.usage))).performClick()
+        rule.waitForIdle()
+    }
+
     @Test fun whereOnlyCodexIsInUseHomesUsageCardIsCodexs() {
         val base = FakeHub(sessions = only(Samples.MID))
         val codexHub = object : Hub by base {
@@ -425,6 +430,7 @@ class HomeMoreTest {
             override val claude = ClaudeState(available = false, version = null)
         }
         home(codexHub)
+        openUsage()
         rule.onAllNodes(hasText(str(R.string.five_hours), substring = true, ignoreCase = true) or androidx.compose.ui.test.hasContentDescription(str(R.string.five_hours), substring = true), useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue("Codex's five hours", it.isNotEmpty()) }
         rule.onAllNodes(hasText(str(R.string.seven_days), substring = true, ignoreCase = true) or androidx.compose.ui.test.hasContentDescription(str(R.string.seven_days), substring = true), useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue("Codex's week", it.isNotEmpty()) }
         rule.onNodeWithText(str(R.string.cx_usage_none)).assertDoesNotExist()
@@ -434,6 +440,7 @@ class HomeMoreTest {
     @Test fun theUsageCardSaysItsAgentAndPlan() {
         val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage())
         home(object : Hub by base { override val account get() = com.prudnikweb.hypernova.data.Account(plan = "max") })
+        openUsage()
         rule.onNodeWithText("Claude Code Max").assertExists()
         rule.onNodeWithText("official").assertDoesNotExist()
     }
@@ -441,11 +448,13 @@ class HomeMoreTest {
     @Test fun aPlanItDoesntKnowIsStillSaid() {
         val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage())
         home(object : Hub by base { override val account get() = com.prudnikweb.hypernova.data.Account(plan = "ultra") })
+        openUsage()
         rule.onNodeWithText("Claude Code Ultra").assertExists()
     }
 
     @Test fun theUsageCardSaysJustTheAgentWithoutAPlan() {
         home(FakeHub(sessions = only(Samples.MID), usage = Samples.usage()))
+        openUsage()
         rule.onNodeWithText("Claude Code").assertExists()
     }
 
@@ -459,6 +468,7 @@ class HomeMoreTest {
             )
             override val claude = ClaudeState(available = false, version = null)
         })
+        openUsage()
         rule.onNodeWithText("Codex Pro").assertExists()
     }
 
