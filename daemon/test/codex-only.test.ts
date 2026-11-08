@@ -90,24 +90,36 @@ test('the phone turns Codex off and on', async () => {
   assert.equal(on.body.codex.enabled, true)
 })
 
-test('Statistics count Codex’s turns: in the totals, per day, and split per agent', async () => {
+test('Activity counts Codex’s turns: in the totals, per day, and split per agent', async () => {
   const id = (await call('POST', '/v1/sessions', { agent: 'codex', projectPath: project, prompt: 'count me' })).body.session.id
   await until(() => listSessions().find((s) => s.id === id)?.state === 'idle')
   await sleep(50)
-  const s = (await call('GET', '/v1/stats?range=today')).body
-  assert.ok(s.byAgent.codex, JSON.stringify(s.byAgent))
-  assert.ok(s.byAgent.codex.ms > 0)
-  assert.equal(s.byAgent.codex.sessions, 2, 'both threads, each on the day of its first turn')
-  assert.equal(s.byAgent.codex.prompts, 2)
+  const s = (await call('GET', '/v2/activity?period=day')).body
+  assert.ok(s.perAgent.codex, JSON.stringify(s.perAgent))
+  assert.ok(s.perAgent.codex.ms > 0)
+  assert.equal(s.perAgent.codex.sessions, 2, 'both threads, each on the day of its first turn')
+  assert.equal(s.perAgent.codex.asked, 2)
   // 1000 in (200 cached) and 50 out per turn: 800 + 200 + 50.
-  assert.equal(s.byAgent.codex.tokens, 2 * 1050)
-  assert.equal(s.byAgent.claude.ms, 0)
-  assert.equal(s.claudeMs, s.byAgent.codex.ms, 'the totals hold Codex’s work too')
-  assert.equal(s.tokens.cacheRead, 400)
-  assert.equal(s.sessions, 2)
+  assert.equal(s.perAgent.codex.tokens, 2 * 1050)
+  assert.equal(s.perAgent.claude.ms, 0)
+  assert.equal(s.effort.summedMs, s.perAgent.codex.ms, 'the totals hold Codex’s work too')
+  assert.equal(s.usage.cacheRead, 400)
+  assert.equal(s.newSessions, 2)
   assert.equal(s.projects[0].name, 'solo')
   assert.equal(s.projects[0].path, project)
-  const today = s.days.at(-1)
-  assert.equal(today.codexMs, s.byAgent.codex.ms)
-  assert.ok(s.longestSession, 'a Codex session can be the longest')
+  const today = s.trailing30.at(-1)
+  assert.equal(today.codexMs, s.perAgent.codex.ms)
+  assert.ok(s.longestRun, 'a Codex session can be the longest')
+})
+
+test('Activity: a Codex thread only opened replays its total, which isn’t counted', async () => {
+  const { handleNotification, liveOf } = await import('../src/codex/events.ts')
+  const { ledger } = await import('../src/activity-link.ts')
+  const id = listSessions().find((s) => s.agent === 'codex')!.id
+  const before = (await ledger().report('day', { fresh: true })).perAgent.codex!.tokens
+  // Nothing running and the last turn long over: this is Codex replaying the thread's total.
+  liveOf(id).turn = null
+  liveOf(id).endedAt = 0
+  handleNotification({ method: 'thread/tokenUsage/updated', params: { threadId: id, tokenUsage: { total: { inputTokens: 5_000_000, cachedInputTokens: 1000, outputTokens: 50_000 } } } })
+  assert.equal((await ledger().report('day', { fresh: true })).perAgent.codex!.tokens, before)
 })

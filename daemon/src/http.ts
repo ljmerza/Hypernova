@@ -41,7 +41,10 @@ import { startAgentUpdates, versionRoute } from './agent-update.ts'
 import { mcpRoute } from './mcp-routes.ts'
 import { changeSetting, settingsReply, undoChange, type ModelList } from './agent-settings-edit.ts'
 import { changeFormSetting, settingsForm, undoFormChange } from './agent-settings-form.ts'
-import { getStats, noteApproval, notePrompt, parseRange } from './stats.ts'
+import { ledger, noteDecision, noteInbound } from './activity-link.ts'
+import { periodFrom } from './activity/ledger.ts'
+import { deferred, sendNow, useDeferredOps } from './deferred-link.ts'
+import { DeferredError } from './deferred/deferred.ts'
 import { getBattery } from './battery.ts'
 import { refreshUsage } from './usage-probe.ts'
 import { awakeClient, awakeState, setAwake } from './awake.ts'
@@ -635,12 +638,12 @@ async function api(c: Ctx): Promise<void> {
     if (typeof b?.on !== 'boolean') throw new HttpError(400, 'bad_value', 'Say on: true or false.')
     return json(res, 200, { debug: setDebug(b.on, DEBUG_HOURS, c.deviceId ?? 'cli') })
   }
-  if (path === '/v1/stats' && m === 'GET') {
-    // Statistics: how long Claude worked, tokens, sessions… (see stats.ts).
-    const range = parseRange(url.searchParams.get('range') ?? 'week')
-    if (!range) throw new HttpError(400, 'bad_range', 'Ask for today, week, month, ytd or all.')
-    return json(res, 200, await getStats(range))
+  if (path === '/v2/activity' && m === 'GET') {
+    const period = periodFrom(url.searchParams.get('period'))
+    if (!period) throw new HttpError(400, 'bad_period', 'Ask for day, week, month, year or lifetime.')
+    return json(res, 200, await ledger().report(period))
   }
+  if (path === '/v2/deferred' || path.startsWith('/v2/deferred/')) return await deferredRoutes(req, res, url, path, m)
   if (path === '/v1/history/search' && m === 'GET') {
     // Full-text search for History (search.ts): the words inside the conversations.
     const q = url.searchParams.get('q') ?? ''
@@ -830,7 +833,7 @@ async function api(c: Ctx): Promise<void> {
       const clientId = typeof b.clientId === 'string' && /^[\w-]{1,64}$/.test(b.clientId) ? b.clientId : undefined
       const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
       const id = await createCodexSession({ cwd: full, prompt: withAttachments(String(b.prompt ?? ''), files), clientId, model: text(b.model), effort: text(b.effort), mode })
-      notePrompt(c.deviceId, c.local, b.via)
+      noteInbound(c, b.via)
       return json(res, 200, { session: listSessions().find((s) => s.id === id) })
     }
     // Claude Code won't run bypass mode as root (it would exit at once): said now, with the way out.
@@ -845,7 +848,7 @@ async function api(c: Ctx): Promise<void> {
     // (on the subscription only: another provider's environment is the holder's to give).
     const agents = inTerminal && settings.claudeAgents === true && (b.providerId == null || b.providerId === 'anthropic')
     const id = agents ? await createAgentsSession(opts) : inTerminal ? createSharedSession(opts) : createSession(opts)
-    notePrompt(c.deviceId, c.local, b.via)
+    noteInbound(c, b.via)
     return json(res, 200, { session: listSessions().find((s) => s.id === id) })
   }
   // The MCP servers set up for a session's folder, from an allow-list (agent-settings.ts), for a paired phone.
@@ -1129,7 +1132,7 @@ async function api(c: Ctx): Promise<void> {
     }
     const r = allowSeveral(id, ids as string[], c.local ? 'mac' : 'phone')
     if (!r) throw new HttpError(400, 'bad_ids', 'Only this session’s commands can be allowed together.')
-    for (const _ of r.allowed) noteApproval(c.deviceId, c.local)
+    for (const _ of r.allowed) noteDecision(c)
     return json(res, 200, r)
   }
   // Fork: a held prompt's new words, or taken back (docs/PROTOCOL.md, "Held prompts").
@@ -1307,7 +1310,7 @@ async function api(c: Ctx): Promise<void> {
       if (holdIt && isClear(text.trim())) return clearThenFollow(at, text.trim(), clientId)
       return holdIt ? promptOrHold(at, text, clientId) : promptSession(at, text, { replace: b.replace === true, clientId })
     })
-    if (action === 'prompt') notePrompt(c.deviceId, c.local, b.via)
+    if (action === 'prompt') noteInbound(c, b.via)
     return json(res, 200, { session: listSessions().find((x) => x.id === r.id), ...(r.forked === undefined ? {} : { forked: r.forked }), queued: r.queued, ...('heldId' in r && r.heldId ? { held: true, heldId: r.heldId } : {}) })
   }
   const ap = /^\/v1\/approvals\/([\w-]+)$/.exec(path)
@@ -1327,7 +1330,7 @@ async function api(c: Ctx): Promise<void> {
     }
     const ok = answerApproval(ap[1]!, { decision, message: b.message, answers: b.answers, ...(always ? { always } : {}) }, c.local ? 'mac' : 'phone')
     if (!ok) throw new HttpError(409, 'resolved', 'This was already answered.')
-    noteApproval(c.deviceId, c.local)
+    noteDecision(c)
     return json(res, 200, { ok: true })
   }
   if (path === '/v1/attachments' && m === 'POST') {
@@ -1933,6 +1936,58 @@ export function unsentText(screen: string): string {
   const inBox = box ? boxText(lines, box).trim() : ''
   return inBox === 'continue' ? '' : inBox
 }
+
+// A waiting message's refusals, each its own status and plain words (deferred-link.ts).
+const DEFERRED_REFUSALS: Record<string, [number, string]> = {
+  bad_text: [400, 'Write the message: 1 to 100,000 characters.'],
+  bad_when: [400, 'That isn’t a time or condition it can wait for.'],
+  in_the_past: [400, 'That time has already passed.'],
+  too_many: [409, 'Too many messages are waiting already. Cancel some first.'],
+  in_flight: [409, 'That message is being sent right now.'],
+  not_found: [404, 'That message isn’t waiting any more.'],
+}
+
+async function deferredRoutes(req: IncomingMessage, res: ServerResponse, url: URL, path: string, m: string | undefined): Promise<void> {
+  const store = deferred()
+  try {
+    if (path === '/v2/deferred' && m === 'GET') return json(res, 200, { items: store.list(url.searchParams.get('session') ?? undefined), paused: store.paused() })
+    if (path === '/v2/deferred' && m === 'POST') {
+      const b = await readJsonBody(req)
+      if (typeof b?.sessionId !== 'string' || !b.sessionId) throw new HttpError(400, 'bad_session', 'Name the session it’s for.')
+      return json(res, 200, { item: store.add({ sessionId: b.sessionId, text: b.text, when: b.when }) })
+    }
+    if (path === '/v2/deferred/paused' && m === 'POST') {
+      const b = await readJsonBody(req)
+      if (typeof b?.paused !== 'boolean') throw new HttpError(400, 'bad_value', 'Say paused: true or false.')
+      store.pauseAll(b.paused)
+      return json(res, 200, { paused: store.paused() })
+    }
+    const one = /^\/v2\/deferred\/([\w-]+)(?:\/(retry|send-now))?$/.exec(path)
+    if (one && !one[2] && m === 'PUT') {
+      const b = await readJsonBody(req)
+      return json(res, 200, { item: store.edit(one[1]!, { ...(b?.text !== undefined ? { text: b.text } : {}), ...(b?.when !== undefined ? { when: b.when } : {}) }) })
+    }
+    if (one && !one[2] && m === 'DELETE') {
+      if (!store.cancel(one[1]!)) throw new DeferredError('not_found')
+      return json(res, 200, { ok: true })
+    }
+    if (one && one[2] === 'retry' && m === 'POST') return json(res, 200, { item: store.retry(one[1]!) })
+    if (one && one[2] === 'send-now' && m === 'POST') return json(res, 200, { item: sendNow(one[1]!) })
+  } catch (e) {
+    if (e instanceof DeferredError) {
+      const [status, words] = DEFERRED_REFUSALS[e.code] ?? [400, e.message]
+      throw new HttpError(status, e.code, words)
+    }
+    throw e
+  }
+  throw new HttpError(404, 'not_found', 'Unknown endpoint.')
+}
+
+// A waiting message goes the way a client's own message does, and never forks a session open elsewhere.
+useDeferredOps({
+  current: (id) => goesOnIn(wentOn(id)),
+  send: (id, text) => promptSession(goesOnIn(wentOn(id)), text, { noFork: true }),
+})
 
 // An automation sends its continues, and moves sessions, the routes' own way (automations.ts).
 useSessionOps({

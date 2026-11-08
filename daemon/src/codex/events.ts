@@ -9,7 +9,7 @@ import { tail, trimText } from '../util.ts'
 import { isCodex, patchThread } from './threads.ts'
 import { onCodexNotification } from './client.ts'
 import type { RpcMessage } from './rpc.ts'
-import { noteCodexTokens, noteCodexTurn, tokensOf as turnTokens } from './stats.ts'
+import { ledger } from '../activity-link.ts'
 
 const toolStatus = (s: unknown): ToolEv['status'] => (s === 'inProgress' ? 'running' : s === 'failed' || s === 'declined' ? 'error' : 'done')
 
@@ -146,7 +146,7 @@ export function historyEvents(thread: any): Ev[] {
  * what it dropped.
  */
 type Live = { turn: string | null; at: number; endedAt: number; sent: Map<string, number>; stopSaid: boolean; done: string[]; count: Count }
-/** What a turn did, for Statistics (codex/stats.ts): the owner's messages, tool calls by name, files changed. */
+/** What a turn did, for Activity (activity-link.ts): the owner's messages, tool calls by name, files changed. */
 type Count = { prompts: number; tools: Record<string, number>; files: number }
 const noCount = (): Count => ({ prompts: 0, tools: {}, files: 0 })
 const lives = new Map<string, Live>()
@@ -293,9 +293,9 @@ export function handleNotification(m: RpcMessage): void {
       const end = turnEnd({ ...turn, durationMs: turn?.durationMs ?? now - l.at }, now)
       if (end && !(stopped && l.stopSaid)) putEvent(id, end)
       if (turn?.id) l.done = [...l.done, String(turn.id)].slice(-8)
-      // Statistics: the turn's time, what it did, and the thread's tokens now.
+      // Activity: the turn's time and what it did.
       const r = getSession(id)!
-      noteCodexTurn({ thread: id, title: r.title, cwd: r.cwd, at: l.at || now, ms: typeof turn?.durationMs === 'number' ? turn.durationMs : now - (l.at || now), ...l.count })
+      ledger().noteCodexTurn({ thread: id, title: r.title, cwd: r.cwd, at: l.at || now, ms: typeof turn?.durationMs === 'number' ? turn.durationMs : now - (l.at || now), ownerMessages: l.count.prompts, tools: l.count.tools, filesEdited: l.count.files })
       l.count = noCount()
       l.endedAt = now
       l.turn = null
@@ -319,9 +319,10 @@ export function handleNotification(m: RpcMessage): void {
       const window = Number(t?.modelContextWindow)
       const used = Number(t?.last?.inputTokens)
       tokens.set(id, { total: t?.total ?? null, used: used >= 0 ? used : null, window: window > 0 ? window : null, at: now })
-      // Statistics: in a turn, or just after one (whichever Codex sends first).
+      // Activity: in a turn, or just after one (whichever Codex sends first). A thread only opened
+      // replays its whole total, which isn't work done now.
       const l = liveOf(id)
-      noteCodexTokens({ thread: id, cwd: getSession(id)!.cwd, at: l.at || now, total: turnTokens(t?.total), last: turnTokens(t?.last), inTurn: l.turn != null || now - l.endedAt < 10_000 })
+      if (t?.total && (l.turn != null || now - l.endedAt < 10_000)) ledger().noteCodexUsage({ thread: id, cwd: getSession(id)!.cwd, at: l.at || now, threadTotal: { input: Number(t.total.inputTokens) || 0, cached: Number(t.total.cachedInputTokens) || 0, output: Number(t.total.outputTokens) || 0 } })
       if (window > 0 && used >= 0) upsertSession(id, { contextPct: Math.min(100, Math.round((used / window) * 100)) })
       noteThreadOutput(id, Number(t?.total?.outputTokens), Number(t?.last?.outputTokens))
       return

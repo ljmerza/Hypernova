@@ -59,7 +59,7 @@ The six shots are of real screens, in `shot_*` in the script:
 | `shot-chat` | The invoice session: a denied push, the workflow's card, its status line with a divider per step | `atlas/sessions/5e550001-…/events.json`, `agents.json` |
 | `shot-changes` | A diff under review in that session | `…/changes.json`, `…/diff-*.json` |
 | `shot-all-servers` | All servers: the three machines in one list | every `snapshot.json` |
-| `shot-statistics` | Hours, tokens, the 30-day chart | `atlas/stats-all.json` |
+| `shot-statistics` | Hours, tokens, the 30-day chart | `atlas/activity-lifetime.json` |
 | `shot-automations` | Scheduled and triggered work | `atlas/snapshot.json`, `automations.list` |
 
 The chat's status line draws its dividers only while a session works. Waiting on an approval it's one
@@ -99,7 +99,7 @@ An iPhone version would probably need one for App Store review (`docs/LATER.md`,
 | File | The reply to |
 |---|---|
 | `snapshot.json` | `GET /v1/snapshot` and the feed's first message. `lan` stays `null`: the server fills in its own |
-| `stats-<range>.json` | `GET /v1/stats?range=<range>` |
+| `activity-<period>.json` | `GET /v2/activity?period=<period>` |
 | `models.json`, `commands.json` | `GET /v1/models`, `GET /v1/commands` |
 | `sessions/<id>/events.json` | `GET /v1/sessions/<id>/events` |
 | `sessions/<id>/agents.json` | `GET /v1/sessions/<id>/agents` |

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "bad_text",
+    "message": "Write the message: 1 to 100,000 characters."
+  }
+}

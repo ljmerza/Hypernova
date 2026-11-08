@@ -854,55 +854,90 @@ test('signing in from the phone: started, its page, cancelled, started again, it
   contract('rest-account-login-code-refused', noLogin.json)
 })
 
-test('GET /v1/stats: a week of the transcripts above', async () => {
-  // Days are the server's own: the file's zone (at its top) keeps these transcripts and counts in one day.
-  const tz = process.env.TZ
-  try {
-    const stable = (s: any): any => {
-      // The days as dates counted back from the normalised day (2027-01-15), so a fixture keeps its shape whatever today is.
-      const today = s.days.at(-1).day as string
-      const back = (d: string) => Math.round((Date.parse(today) - Date.parse(d)) / 86_400_000)
-      const date = (d: string) => new Date(Date.UTC(2027, 0, 15 - back(d))).toISOString().slice(0, 10)
-      for (const d of s.days) d.day = date(d.day)
-      if (s.busiestDay) s.busiestDay.day = date(s.busiestDay.day)
-      for (const k of ['from', 'to', 'computedAt', 'countingSince']) if (typeof s[k] === 'number') s[k] = T
-      // How long Claude worked runs up to now (a turn still open): any time worked is ten minutes here.
-      const minutes = (x: any): void => {
-        if (Array.isArray(x)) return x.forEach(minutes)
-        if (!x || typeof x !== 'object') return
-        for (const [k, v] of Object.entries(x)) {
-          if ((k === 'ms' || k.endsWith('Ms')) && typeof v === 'number' && v > 0) x[k] = 600_000
-          else minutes(v)
-        }
+test('GET /v2/activity: a week of the transcripts above, one period refused, and older days', async () => {
+  const stable = (s: any): any => {
+    // The days as dates counted back from the normalised day (2027-01-15), so a fixture keeps its shape whatever today is.
+    const today = s.trailing30.at(-1).date as string
+    const back = (d: string) => Math.round((Date.parse(today) - Date.parse(d)) / 86_400_000)
+    const date = (d: string) => new Date(Date.UTC(2027, 0, 15 - back(d))).toISOString().slice(0, 10)
+    for (const d of s.trailing30) d.date = date(d.date)
+    if (s.peakDay) s.peakDay.date = date(s.peakDay.date)
+    if (s.firstWorkDay) s.firstWorkDay = date(s.firstWorkDay)
+    if (s.older) s.older.firstCountedDay = date(s.older.firstCountedDay)
+    for (const k of ['periodStart', 'periodEnd', 'lookedAt', 'localCountsSince']) if (typeof s[k] === 'number') s[k] = T
+    // How long the work took runs up to now (a turn still open): any time worked is ten minutes here.
+    const minutes = (x: any): void => {
+      if (Array.isArray(x)) return x.forEach(minutes)
+      if (!x || typeof x !== 'object') return
+      for (const [k, v] of Object.entries(x)) {
+        if ((k === 'ms' || k.endsWith('Ms')) && typeof v === 'number' && v > 0) x[k] = 600_000
+        else minutes(v)
       }
-      minutes(s)
-      // Tools with the same count come in the order the files were read: by name here.
-      s.tools.sort((a: any, b: any) => b.count - a.count || a.name.localeCompare(b.name))
-      return s
     }
-    contract('rest-stats', stable(await ok(get('/v1/stats?range=week'))))
-    const bad = await get('/v1/stats?range=year')
-    assert.equal(bad.status, 400)
-    contract('rest-stats-bad-range', bad.json)
-    // Older days from Claude Code's own summary: a scratch file, long before the transcripts above.
-    const cache = join(process.env.CLAUDE_CONFIG_DIR!, 'stats-cache.json')
-    writeFileSync(cache, JSON.stringify({
-      version: 5, dailyModelTokensVersion: 5,
-      dailyActivity: [{ date: '2020-03-01', sessionCount: 3, toolCallCount: 5, messageCount: 40 }],
-      dailyModelTokens: [{ date: '2020-03-01', tokensByModel: { 'a-model': 7 } }],
-    }))
-    try {
-      const all = stable(await ok(get('/v1/stats?range=all')))
-      assert.deepEqual([all.backfill.sessions, all.backfill.toolCalls], [3, 5])
-      for (const k of ['since', 'hoursSince']) all.backfill[k] = T
-      contract('rest-stats-backfill', all)
-    } finally {
-      rmSync(cache)
-    }
-  } finally {
-    if (tz === undefined) delete process.env.TZ
-    else process.env.TZ = tz
+    minutes(s)
+    // Tools with the same count come in the order the files were read: by name here.
+    s.toolRuns.top.sort((a: any, b: any) => Number(a.tool === 'Other') - Number(b.tool === 'Other') || b.runs - a.runs || a.tool.localeCompare(b.tool))
+    return s
   }
+  contract('rest-activity', stable(await ok(get('/v2/activity?period=week'))))
+  assert.equal((await ok(get('/v2/activity'))).period, 'week', 'no period is a week')
+  const bad = await get('/v2/activity?period=fortnight')
+  assert.equal(bad.status, 400)
+  contract('rest-activity-bad-period', bad.json)
+  // Older days from Claude Code's own summary: a scratch file, long before the transcripts above.
+  const cache = join(process.env.CLAUDE_CONFIG_DIR!, 'stats-cache.json')
+  writeFileSync(cache, JSON.stringify({
+    version: 5, dailyModelTokensVersion: 5,
+    dailyActivity: [{ date: '2020-03-01', sessionCount: 3, toolCallCount: 5, messageCount: 40 }],
+    dailyModelTokens: [{ date: '2020-03-01', tokensByModel: { 'a-model': 7 } }],
+  }))
+  try {
+    const all = stable(await ok(get('/v2/activity?period=lifetime')))
+    assert.deepEqual([all.older.sessions, all.older.toolRuns], [3, 5])
+    contract('rest-activity-older', all)
+  } finally {
+    rmSync(cache)
+  }
+})
+
+test('the /v2/deferred routes: a waiting message, every action, the refusals and what clients hear', async () => {
+  /** The next time a message could go isn't the same from run to run. */
+  const timed = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'nextAt' && typeof x === 'number' ? T : x)))
+  const later = Date.now() + 3600_000
+  const added = (await ok(post('/v2/deferred', { sessionId: MAIN, text: 'Now run the tests.', when: { kind: 'at', at: later } }))).item
+  contract('rest-deferred-added', timed({ item: added }))
+  const repeat = (await ok(post('/v2/deferred', { sessionId: MAIN, text: 'Morning check.', when: { kind: 'repeat', days: [1, 2, 3, 4, 5], time: '09:00' } }))).item
+  contract('rest-deferred', timed(await ok(get(`/v2/deferred?session=${MAIN}`))))
+  assert.equal((await ok(get('/v2/deferred?session=nobody'))).items.length, 0)
+  assert.equal((await ok(get('/v2/deferred'))).items.length, 2, 'no session: all of them')
+  const edited = await ok(call('PUT', `/v2/deferred/${added.id}`, { text: 'Run the whole suite.', when: { kind: 'at', at: later + 60_000 } }))
+  contract('rest-deferred-edited', timed(edited))
+  assert.equal(edited.item.text, 'Run the whole suite.')
+  contract('ws-deferred', timed(heard('deferred', (m) => m.items.length === 2 && m.items[0].text === 'Run the whole suite.')))
+  // Not started here, so nothing goes: send-now moves its condition to now, and copies a repeating one.
+  const copy = (await ok(post(`/v2/deferred/${repeat.id}/send-now`, {}))).item
+  assert.equal(copy.when.kind, 'at')
+  assert.equal(copy.text, 'Morning check.')
+  assert.notEqual(copy.id, repeat.id)
+  assert.equal(((await ok(get('/v2/deferred'))).items as { id: string; status: string }[]).find((i) => i.id === repeat.id)!.status, 'waiting', 'its schedule stays')
+  const now = (await ok(post(`/v2/deferred/${added.id}/send-now`, {}))).item
+  assert.equal(now.status, 'ready')
+  contract('rest-deferred-send-now', timed({ item: now }))
+  contract('rest-deferred-retry', timed(await ok(post(`/v2/deferred/${added.id}/retry`, {}))))
+  contract('rest-deferred-paused', await ok(post('/v2/deferred/paused', { paused: true })))
+  assert.equal((await ok(get('/v2/deferred'))).paused, true)
+  await ok(post('/v2/deferred/paused', { paused: false }))
+  const noText = await post('/v2/deferred', { sessionId: MAIN, text: '   ', when: { kind: 'idle' } })
+  assert.equal(noText.status, 400)
+  contract('rest-deferred-bad-text', noText.json)
+  const missing = await post('/v2/deferred/nope/retry', {})
+  assert.equal(missing.status, 404)
+  contract('rest-deferred-not-found', missing.json)
+  assert.equal((await post('/v2/deferred', { text: 'x', when: { kind: 'idle' } })).status, 400)
+  assert.equal((await post('/v2/deferred/paused', { paused: 'yes' })).status, 400)
+  for (const id of [added.id, repeat.id, copy.id]) await ok(call('DELETE', `/v2/deferred/${id}`))
+  assert.equal((await call('DELETE', '/v2/deferred/nope')).status, 404)
+  assert.equal((await ok(get('/v2/deferred'))).items.length, 0)
 })
 
 test('GET /v1/qa: the testing checklist’s page', async () => {

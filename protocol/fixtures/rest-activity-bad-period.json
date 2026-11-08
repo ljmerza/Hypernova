@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "bad_period",
+    "message": "Ask for day, week, month, year or lifetime."
+  }
+}

@@ -137,8 +137,8 @@ const allow: Record<string, Allow> = {
   events: { open: ['$.events[].input'], extra: ['$.cursor', '$.full'] },
   agents: {},
   usage: {},
-  // docs/PROTOCOL.md, "Statistics": codex is absent only where Codex isn't installed, and the fixture's server hasn't.
-  stats: { extra: ['$.byAgent.codex'] },
+  // docs/PROTOCOL.md, "Activity": codex is absent while no Codex work has been recorded.
+  activity: { extra: ['$.perAgent.codex'] },
   changes: {},
   diff: {},
   todos: {},
@@ -151,7 +151,7 @@ function kindOf(rel: string): { shape: () => Shape; allow: Allow } | null {
   const name = rel.split('/').pop()!
   const one = (f: string, a: Allow) => ({ shape: () => learn(blank(), fixture(f)), allow: a })
   if (name === 'snapshot.json') return { shape: snapshotShape, allow: allow.snapshot! }
-  if (/^stats-(today|week|month|ytd|all)\.json$/.test(name)) return { shape: () => learn(learn(blank(), fixture('rest-stats.json')), fixture('rest-stats-backfill.json')), allow: allow.stats! }
+  if (/^activity-(day|week|month|year|lifetime)\.json$/.test(name)) return { shape: () => learn(learn(blank(), fixture('rest-activity.json')), fixture('rest-activity-older.json')), allow: allow.activity! }
   if (name === 'models.json') return one('rest-models.json', allow.models!)
   if (name === 'commands.json') return one('rest-commands.json', allow.commands!)
   if (!rel.includes('/sessions/')) return null
@@ -382,8 +382,8 @@ test('a phone pairs, gets its certificate, and only then sees anything', async (
     [`/v1/sessions/${session}/events?limit=40&output=4096`, `atlas/sessions/${session}/events.json`, 'events'],
     [`/v1/sessions/${session}/agents`, `atlas/sessions/${session}/agents.json`, 'agents'],
     [`/v1/sessions/${session}/changes`, `atlas/sessions/${session}/changes.json`, 'changes'],
-    ['/v1/stats?range=all', 'atlas/stats-all.json', 'days'],
-    ['/v1/stats', 'atlas/stats-week.json', 'days'],
+    ['/v2/activity?period=lifetime', 'atlas/activity-lifetime.json', 'trailing30'],
+    ['/v2/activity', 'atlas/activity-week.json', 'trailing30'],
     ['/v1/models', 'atlas/models.json', 'providers'],
   ] as const) {
     const r = await call(path, me)
@@ -395,7 +395,7 @@ test('a phone pairs, gets its certificate, and only then sees anything', async (
   const diff = await call(`/v1/sessions/${session}/changes/diff?path=${encodeURIComponent(changes[0]!.path)}`, me)
   assert.equal(diff.status, 200)
   assert.match(diff.body.diff, /^diff --git/)
-  assert.equal((await call('/v1/stats?range=decade', me)).body.error.code, 'bad_range')
+  assert.equal((await call('/v2/activity?period=decade', me)).body.error.code, 'bad_period')
   // Anything that would change something isn't there.
   assert.equal((await call(`/v1/sessions/${session}/stop`, { ...me, method: 'POST', body: {} })).status, 404)
 

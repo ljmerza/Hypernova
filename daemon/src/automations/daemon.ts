@@ -23,7 +23,7 @@ import { isCodex } from '../codex/threads.ts'
 import { createCodexSession, interruptCodex } from '../codex/sessions.ts'
 // Automations keep the folder rule they had before the browsing setting (files.ts workPath; LATER L73).
 import { workPath } from '../files.ts'
-import { getStats } from '../stats.ts'
+import { ledger } from '../activity-link.ts'
 import { onDenied } from '../denied.ts'
 import { onHookEvent } from '../hookevents.ts'
 import { appendOutput, checkOutputFile, fireCommand, ghLook, ghReady, githubRepo, postWebhook, runShell, watchFolder, writeHypernovaBin } from './io.ts'
@@ -196,7 +196,11 @@ function daemonIO(): AutoIO {
       }
       return null
     },
-    week: async () => weekText(await getStats('week')),
+    week: async () => {
+      const r = await ledger().report('week')
+      const l = r.limitsReached
+      return weekText({ claudeMs: r.effort.summedMs, sessions: r.newSessions, projects: r.projects, limitsHit: { fiveHour: l.shortWindow, sevenDay: l.weeklyWindow, model: l.modelWindow }, byAgent: r.perAgent })
+    },
     send: broadcast,
     keepAwake,
     load: () => ({ state: readJson(FILE, null), runs: readJson(RUNS_FILE, null) }),

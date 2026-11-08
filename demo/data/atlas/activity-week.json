@@ -1,0 +1,409 @@
+{
+  "period": "week",
+  "periodStart": "@now-6d",
+  "periodEnd": "@now",
+  "lookedAt": "@now-1m",
+  "firstWorkDay": null,
+  "localCountsSince": "@now-94d",
+  "effort": {
+    "summedMs": 195480000,
+    "elapsedMs": 121197600,
+    "helperMs": 136836000
+  },
+  "usage": {
+    "fresh": 4677180,
+    "written": 25724490,
+    "cacheRead": 2238030630,
+    "cacheStored": 70157700
+  },
+  "newSessions": 70,
+  "helpersStarted": 133,
+  "asked": {
+    "all": 463,
+    "viaApp": 190,
+    "dictated": 56
+  },
+  "toolRuns": {
+    "all": 5278,
+    "top": [
+      {
+        "tool": "Read",
+        "runs": 1636
+      },
+      {
+        "tool": "Bash",
+        "runs": 1267
+      },
+      {
+        "tool": "Edit",
+        "runs": 1003
+      },
+      {
+        "tool": "Grep",
+        "runs": 528
+      },
+      {
+        "tool": "Agent",
+        "runs": 317
+      },
+      {
+        "tool": "Write",
+        "runs": 211
+      },
+      {
+        "tool": "TodoWrite",
+        "runs": 158
+      },
+      {
+        "tool": "WebFetch",
+        "runs": 53
+      },
+      {
+        "tool": "Other",
+        "runs": 106
+      }
+    ]
+  },
+  "distinctFilesChanged": 264,
+  "decisions": {
+    "all": 324,
+    "onPhone": 287,
+    "onServer": 37
+  },
+  "limitsReached": {
+    "shortWindow": 0,
+    "weeklyWindow": 0,
+    "modelWindow": 0
+  },
+  "peakDay": {
+    "date": "@day-1",
+    "ms": 50760000,
+    "tokens": 594330000
+  },
+  "longestRun": {
+    "id": "5e550001-7a1c-4d2e-9b3f-000000000001",
+    "title": "Stream invoice exports instead of buffering",
+    "project": "ledgerline",
+    "ms": 26640000,
+    "startedAt": "@now-2h40m"
+  },
+  "runOfDays": 29,
+  "projects": [
+    {
+      "name": "ledgerline",
+      "path": "/home/dev/projects/ledgerline",
+      "ms": 74282400,
+      "tokens": 888664200,
+      "sessions": 27
+    },
+    {
+      "name": "orchard-sync",
+      "path": "/home/dev/projects/orchard-sync",
+      "ms": 52779600,
+      "tokens": 631419300,
+      "sessions": 19
+    },
+    {
+      "name": "quillpad",
+      "path": "/home/dev/projects/quillpad",
+      "ms": 41050800,
+      "tokens": 491103900,
+      "sessions": 15
+    },
+    {
+      "name": "tinroof",
+      "path": "/home/dev/projects/tinroof",
+      "ms": 27367200,
+      "tokens": 327402600,
+      "sessions": 10
+    }
+  ],
+  "trailing30": [
+    {
+      "date": "@day-29",
+      "ms": 25920000,
+      "codexMs": 1555200,
+      "elapsedMs": 16070400,
+      "tokens": 297360000,
+      "sessions": 9,
+      "asked": 61
+    },
+    {
+      "date": "@day-28",
+      "ms": 32760000,
+      "codexMs": 1965600,
+      "elapsedMs": 20311200,
+      "tokens": 387830000,
+      "sessions": 12,
+      "asked": 77
+    },
+    {
+      "date": "@day-27",
+      "ms": 2160000,
+      "codexMs": 129600,
+      "elapsedMs": 1339200,
+      "tokens": 48780000,
+      "sessions": 1,
+      "asked": 5
+    },
+    {
+      "date": "@day-26",
+      "ms": 3960000,
+      "codexMs": 237600,
+      "elapsedMs": 2455200,
+      "tokens": 45430000,
+      "sessions": 1,
+      "asked": 9
+    },
+    {
+      "date": "@day-25",
+      "ms": 30240000,
+      "codexMs": 1814400,
+      "elapsedMs": 18748800,
+      "tokens": 358920000,
+      "sessions": 11,
+      "asked": 71
+    },
+    {
+      "date": "@day-24",
+      "ms": 37080000,
+      "codexMs": 2224800,
+      "elapsedMs": 22989600,
+      "tokens": 449390000,
+      "sessions": 13,
+      "asked": 88
+    },
+    {
+      "date": "@day-23",
+      "ms": 22320000,
+      "codexMs": 1339200,
+      "elapsedMs": 13838400,
+      "tokens": 256060000,
+      "sessions": 8,
+      "asked": 53
+    },
+    {
+      "date": "@day-22",
+      "ms": 41040000,
+      "codexMs": 2462400,
+      "elapsedMs": 25444800,
+      "tokens": 482820000,
+      "sessions": 15,
+      "asked": 97
+    },
+    {
+      "date": "@day-21",
+      "ms": 35280000,
+      "codexMs": 2116800,
+      "elapsedMs": 21873600,
+      "tokens": 428740000,
+      "sessions": 13,
+      "asked": 83
+    },
+    {
+      "date": "@day-20",
+      "ms": 5760000,
+      "codexMs": 345600,
+      "elapsedMs": 3571200,
+      "tokens": 66080000,
+      "sessions": 2,
+      "asked": 14
+    },
+    {
+      "date": "@day-19",
+      "ms": 1440000,
+      "codexMs": 86400,
+      "elapsedMs": 892800,
+      "tokens": 28520000,
+      "sessions": 1,
+      "asked": 3
+    },
+    {
+      "date": "@day-18",
+      "ms": 27720000,
+      "codexMs": 1663200,
+      "elapsedMs": 17186400,
+      "tokens": 342010000,
+      "sessions": 10,
+      "asked": 65
+    },
+    {
+      "date": "@day-17",
+      "ms": 32040000,
+      "codexMs": 1922400,
+      "elapsedMs": 19864800,
+      "tokens": 367570000,
+      "sessions": 12,
+      "asked": 76
+    },
+    {
+      "date": "@day-16",
+      "ms": 43560000,
+      "codexMs": 2613600,
+      "elapsedMs": 27007200,
+      "tokens": 511730000,
+      "sessions": 16,
+      "asked": 103
+    },
+    {
+      "date": "@day-15",
+      "ms": 38160000,
+      "codexMs": 2289600,
+      "elapsedMs": 23659200,
+      "tokens": 461780000,
+      "sessions": 14,
+      "asked": 90
+    },
+    {
+      "date": "@day-14",
+      "ms": 24840000,
+      "codexMs": 1490400,
+      "elapsedMs": 15400800,
+      "tokens": 284970000,
+      "sessions": 9,
+      "asked": 59
+    },
+    {
+      "date": "@day-13",
+      "ms": 7560000,
+      "codexMs": 453600,
+      "elapsedMs": 4687200,
+      "tokens": 98730000,
+      "sessions": 3,
+      "asked": 18
+    },
+    {
+      "date": "@day-12",
+      "ms": 2880000,
+      "codexMs": 172800,
+      "elapsedMs": 1785600,
+      "tokens": 57040000,
+      "sessions": 1,
+      "asked": 7
+    },
+    {
+      "date": "@day-11",
+      "ms": 33840000,
+      "codexMs": 2030400,
+      "elapsedMs": 20980800,
+      "tokens": 388220000,
+      "sessions": 12,
+      "asked": 80
+    },
+    {
+      "date": "@day-10",
+      "ms": 42120000,
+      "codexMs": 2527200,
+      "elapsedMs": 26114400,
+      "tokens": 495210000,
+      "sessions": 15,
+      "asked": 99
+    },
+    {
+      "date": "@day-9",
+      "ms": 29880000,
+      "codexMs": 1792800,
+      "elapsedMs": 18525600,
+      "tokens": 366790000,
+      "sessions": 11,
+      "asked": 71
+    },
+    {
+      "date": "@day-8",
+      "ms": 47520000,
+      "codexMs": 2851200,
+      "elapsedMs": 29462400,
+      "tokens": 545160000,
+      "sessions": 17,
+      "asked": 112
+    },
+    {
+      "date": "@day-7",
+      "ms": 27000000,
+      "codexMs": 1620000,
+      "elapsedMs": 16740000,
+      "tokens": 321750000,
+      "sessions": 10,
+      "asked": 64
+    },
+    {
+      "date": "@day-6",
+      "ms": 5040000,
+      "codexMs": 302400,
+      "elapsedMs": 3124800,
+      "tokens": 81820000,
+      "sessions": 2,
+      "asked": 12
+    },
+    {
+      "date": "@day-5",
+      "ms": 6840000,
+      "codexMs": 410400,
+      "elapsedMs": 4240800,
+      "tokens": 78470000,
+      "sessions": 2,
+      "asked": 16
+    },
+    {
+      "date": "@day-4",
+      "ms": 36720000,
+      "codexMs": 2203200,
+      "elapsedMs": 22766400,
+      "tokens": 433260000,
+      "sessions": 13,
+      "asked": 87
+    },
+    {
+      "date": "@day-3",
+      "ms": 46080000,
+      "codexMs": 2764800,
+      "elapsedMs": 28569600,
+      "tokens": 552640000,
+      "sessions": 17,
+      "asked": 109
+    },
+    {
+      "date": "@day-2",
+      "ms": 34560000,
+      "codexMs": 2073600,
+      "elapsedMs": 21427200,
+      "tokens": 396480000,
+      "sessions": 12,
+      "asked": 82
+    },
+    {
+      "date": "@day-1",
+      "ms": 50760000,
+      "codexMs": 3045600,
+      "elapsedMs": 31471200,
+      "tokens": 594330000,
+      "sessions": 18,
+      "asked": 120
+    },
+    {
+      "date": "@day",
+      "ms": 15480000,
+      "codexMs": 928800,
+      "elapsedMs": 9597600,
+      "tokens": 201590000,
+      "sessions": 6,
+      "asked": 37
+    }
+  ],
+  "perAgent": {
+    "claude": {
+      "ms": 183751200,
+      "tokens": 2221660500,
+      "sessions": 66,
+      "asked": 435,
+      "toolRuns": 5014
+    },
+    "codex": {
+      "ms": 11728800,
+      "tokens": 116929500,
+      "sessions": 4,
+      "asked": 28,
+      "toolRuns": 264
+    }
+  }
+}

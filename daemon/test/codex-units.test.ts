@@ -159,27 +159,3 @@ test('the shell block: a stale `codex` function goes, and Codex on brings Hypern
   assert.match(text, /command codex "\$@"/)
   assert.equal(text.split('# >>> hypernova shared terminals').length, 2, 'one block')
 })
-
-test('Codex’s tokens in Statistics: a joined thread’s history isn’t today’s work, and a report just after the turn still counts', async () => {
-  const { noteCodexTokens, noteCodexTurn, codexDays } = await import('../src/codex/stats.ts')
-  const at = new Date(2026, 9, 22, 10).getTime()
-  const tok = (n: number) => ({ input: 800 * n, output: 50 * n, cacheRead: 200 * n, cacheWrite: 0 })
-  const day = () => codexDays()['2026-10-22']!
-  // An old thread joined from a terminal: Codex replays its total outside a turn. Nothing counts.
-  noteCodexTokens({ thread: 'old', cwd: '/p/solo', at, total: tok(40), last: tok(1), inTurn: false })
-  assert.equal(day()?.tokens.input ?? 0, 0)
-  // Its next turn adds one request: only that counts.
-  noteCodexTokens({ thread: 'old', cwd: '/p/solo', at, total: tok(41), last: tok(1), inTurn: true })
-  assert.deepEqual(day().tokens, tok(1))
-  // Another old thread whose first report comes in a turn: its last request, not its 30 before.
-  noteCodexTokens({ thread: 'older', cwd: '/p/solo', at, total: tok(30), last: tok(1), inTurn: true })
-  assert.deepEqual(day().tokens, tok(2))
-  assert.equal(day().projects.solo!.tokens, 2 * 1050)
-  // Sessions: a thread counts once, on its first turn.
-  noteCodexTurn({ thread: 'old', title: 't', cwd: '/p/solo', at, ms: 1000, prompts: 1, tools: { Bash: 2 }, files: 0 })
-  noteCodexTurn({ thread: 'old', title: 't', cwd: '/p/solo', at, ms: 2000, prompts: 1, tools: {}, files: 1 })
-  assert.equal(day().sessions, 1)
-  assert.equal(day().ms, 3000)
-  assert.equal(day().toolCalls, 2)
-  assert.equal(day().longest?.ms, 3000)
-})
