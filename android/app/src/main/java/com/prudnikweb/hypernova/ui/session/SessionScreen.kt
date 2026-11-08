@@ -477,8 +477,6 @@ fun SessionScreen(
                 }
                 // The main agent is done for now, but agents it started work on: say so, not "idle".
                 val agentsOnly = linked && !working && session.agentsRunning > 0 && session.state == SessionState.Idle && session.phase != Phase.Ended
-                // Started by an automation: the status line starts "AUTO · Morning brief", a way to it.
-                session.automation?.let { auto -> com.prudnikweb.hypernova.ui.automations.AutoLine(auto.name, { opener.automation(auto.id) }, Modifier.padding(start = 12.dp)) }
                 // It switched agents: "CONTINUED FROM CLAUDE ›", a way to the conversation before (or after) it.
                 SwitchLine(hub, session, Modifier.padding(start = 12.dp))
                 // Fork: no agents, queue or mode after the words (owner, 2026-10-29): those are the
@@ -850,11 +848,6 @@ private fun BlockedCard(hub: Hub, s: Session, b: Blocked, onMoved: (String) -> U
                 when {
                     other != null -> Pill(continueLabel(other), { act { hub.switchProvider(s.id, other.id) } }, kind = if (b.kind == Blocked.MODEL) PillKind.Outline else PillKind.Primary, height = 40.dp)
                     b.kind != Blocked.MODEL && !s.codex -> Pill(stringResource(R.string.account_add_provider), opener.providers, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Plus)
-                }
-                // A limit that will lift: the work can wait for it (the "reset" automation, in this folder).
-                val cwd = s.cwd
-                if (b.kind == Blocked.LIMIT && cwd != null && !s.codex) {
-                    Pill(stringResource(R.string.blocked_run_at_reset), { opener.runAtReset(cwd) }, kind = PillKind.Ghost, height = 40.dp, leading = Glyph.Play)
                 }
             }
         }

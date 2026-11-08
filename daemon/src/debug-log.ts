@@ -25,7 +25,7 @@ const QUEUE_MAX = 2 * 1024 * 1024
 
 export const debugFile = () => join(LOGS, 'debug.log')
 
-export type Tag = 'debug' | 'http' | 'ws' | 'tls' | 'pair' | 'session' | 'hook' | 'proc' | 'automation' | 'usage' | 'release' | 'update' | 'mcp' | 'plugin' | 'error'
+export type Tag = 'debug' | 'http' | 'ws' | 'tls' | 'pair' | 'session' | 'hook' | 'proc' | 'usage' | 'release' | 'update' | 'mcp' | 'plugin' | 'error'
 
 // ── The file ─────────────────────────────────────────────────────────────
 

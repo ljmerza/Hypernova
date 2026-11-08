@@ -202,7 +202,6 @@ private fun Details(hub: Hub, s: Session, shell: Shell, stale: Boolean, onBack: 
                     SessionActions(hub, s, shell, Modifier.fillMaxWidth())
                     val note = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                     HText(if (s.inHistory) Ui.desk_pane_in_history.text() else Ui.desk_pane_phone_only.text(), note, style = Type.small, color = HN.inkDim)
-                    s.automation?.takeIf { s.inHistory }?.let { HText(Ui.desk_pane_runs_phone.format(it.name), note, style = Type.small, color = HN.inkDim) }
                 }
                 // The status bar over the box, as on the phone; opened, it keeps to a share of the pane, and the chat has the rest.
                 ChatStatusBar(hub, s, status, Modifier.widthIn(max = PANE_MAX).fillMaxWidth().heightIn(max = statusMax))

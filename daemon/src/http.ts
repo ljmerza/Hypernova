@@ -8,7 +8,7 @@ import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer } from 'ws'
 import { createHash } from 'node:crypto'
-import { API_PORT, LOCAL_PORT, PROTOCOL, SUPPORT, VERSION, claudeCached, claudeVersion, findClaude, log, macName, randomToken, readJson, sha256, safeEqual, tail } from './util.ts'
+import { API_PORT, LOCAL_PORT, PROTOCOL, SUPPORT, VERSION, claudeCached, claudeVersion, findClaude, log, macName, randomToken, readJson, sha256, safeEqual, systemZone, tail } from './util.ts'
 import type { Ev } from './normalize.ts'
 import { speechFeed, speechRoute, speechState } from './readaloud.ts'
 import { adminToken, addDevice, deviceForToken, deleteProvider, editProvider, cleanBaseUrl, cleanKey, findProvider, getDevice, hasDeviceCert, identity, isSdk, listDevices, listProviders, removeDevice, setDeviceCert, settings, getManaged, saveManaged, saveSettings, setManagedProvider, OPENROUTER_URL, type ProviderSaved, getProvider, isClaudeEffort } from './store.ts'
@@ -16,7 +16,7 @@ import { lanDevice, lanInfo, lanOrigin, pairAllowed, pairFailed, pairingAddresse
 import { TlsError, issueDeviceCert, serverIdentity } from './tls.ts'
 import { addClient, agentJobOf, answerApproval, removeFromHome, broadcast, clearRestarting, resolveSession, clientCount, getSession, getUsage, isLiveTerminal, isRestarting, listSessions, markRestarting, noteEffortSet, pendingApprovals, upsertSession, ensureParsed } from './hub.ts'
 import { createSession, interrupt, isRunning, prepareFork, sendPrompt, setEffort, setMode } from './runner.ts'
-import { answerMenu, attachAgentsTerm, attachDrifted, createAgentsSession, createSharedSession, endTermAndWait, openCodexTerminal, openOnMac, pressKeys, redeemTicket, relayPhone, scanTerms, sharedTerminalsAvailable, switchTermMode, termChildPid, terminalTicket, termOf, termScreen, typeInto } from './terms.ts'
+import { answerMenu, attachAgentsTerm, attachDrifted, createAgentsSession, createSharedSession, endTermAndWait, openCodexTerminal, openOnMac, pressKeys, redeemTicket, relayPhone, scanTerms, sharedTerminalsAvailable, switchTermMode, termChildPid, terminalTicket, termOf, typeInto } from './terms.ts'
 import { agentJobCommand, ranAsJob, setClaudeAgents } from './claude-agents.ts'
 import { codexBinary, setCodexEnabled } from './codex/client.ts'
 import { codexModels, codexSessionUsage, codexState, refreshCodexAccount, sendCodex } from './codex/account.ts'
@@ -25,7 +25,6 @@ import { createCodexSession, ensureCodexHistory, interruptCodex, promptCodex, re
 import { SwitchError, commitSwitch, previewSwitch, useShared } from './switch.ts'
 import { linkOf } from './switch-links.ts'
 import { undelete } from './deleted.ts'
-import { boxLines, boxText } from './term/shared.ts'
 import { cancelLogin, clearProviderStatus, getAccount, noteProviderRemoved, providerKeyRefused, requestCheck, sendLoginCode, startLogin } from './account.ts'
 import { handleHook, hookPathOk, installIntegration, integrationStatus, uninstallIntegration } from './hooks.ts'
 import { createPreview, createProject, listProjects, sendFile, servePreview } from './services.ts'
@@ -69,8 +68,6 @@ import { searchHistory } from './search.ts'
 import { RewindError, rewindTo } from './rewind.ts'
 import { replacedOf, replacedSessions, wentOn } from './rewound.ts'
 import { SdkMissingError, claudeSdk, sdkState } from './sdk.ts'
-import { AutomationError, FIRE_BODY_MAX, automations, useSessionOps } from './automations.ts'
-import { systemZone } from './schedule.ts'
 import { MACHINE, PLATFORM, RELEASES, UNAVAILABLE, bypassBlockedByRoot, has, unavailable } from './platform.ts'
 import { randomUUID } from 'node:crypto'
 import { putEvent, tapBroadcast } from './hub.ts'
@@ -130,30 +127,6 @@ async function readBody(req: IncomingMessage, limit = 2 * 1024 * 1024): Promise<
     chunks.push(c as Buffer)
   }
   return Buffer.concat(chunks)
-}
-/** A webhook trigger's payload: text, 64 KB at most (413 `too_large`), UTF-8 (415 `not_text`). */
-async function readPayload(req: IncomingMessage): Promise<string> {
-  const b = await readBody(req, FIRE_BODY_MAX)
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(b)
-  } catch {
-    throw new HttpError(415, 'not_text', 'Send the payload as text (UTF-8).')
-  }
-}
-/**
- * An automation's webhook trigger fired, by a paired device (null) or with its fire token on
- * 127.0.0.1. A fire token is checked before the body is read, and a wrong one is 401 whether or
- * not the automation exists (no way to tell which ids do without a token).
- */
-async function fireAutomation(res: ServerResponse, req: IncomingMessage, id: string, token: string | null): Promise<void> {
-  try {
-    if (token != null) automations().fireAuth(id, token)
-    const payload = await readPayload(req)
-    return json(res, 200, { run: await automations().fireWebhook(id, payload, token) })
-  } catch (e) {
-    if (e instanceof AutomationError) throw new HttpError(e.status, e.code, e.message, e.extra)
-    throw e
-  }
 }
 /**
  * Codex's models for the agents' settings, or null when they can't be had soon: Codex off, not
@@ -422,8 +395,6 @@ function snapshot(deviceId: string | null) {
     account: getAccount(),
     // Read aloud: the Mac's voice (readaloud.ts).
     speech: speechState(),
-    // "When … → Do …" on the Mac (automations.ts).
-    automations: automations().snapshot(),
     // The local route (lan.ts): null while the listener is off.
     lan: lanSnapshot(deviceId),
     // The agents (docs/PROTOCOL.md, "Codex"): Claude Code here or not, and Codex (null: not installed).
@@ -554,19 +525,6 @@ async function api(c: Ctx): Promise<void> {
       return json(res, 200, { cert: issued.cert.toString('base64'), ca: issued.ca.toString('base64'), fingerprint: issued.fingerprint })
     } catch (e) {
       if (e instanceof TlsError) throw new HttpError(e.code === 'no_tls' ? 503 : 400, e.code, e.message)
-      throw e
-    }
-  }
-  // Automations: the cards, their runs, Run now, Pause all (automations.ts).
-  const fired = /^\/v1\/automations\/([\w-]+)\/fire$/.exec(path)
-  if (fired && m === 'POST') return fireAutomation(res, req, fired[1]!, null)
-  if (path === '/v1/automations' || path.startsWith('/v1/automations/')) {
-    try {
-      // Who answers an ask step: the admin token (the local API) or a phone.
-      const who = c.local ? 'mac' : 'phone'
-      return json(res, 200, await automations().api(path, m, url.searchParams, () => readJsonBody(req), who))
-    } catch (e) {
-      if (e instanceof AutomationError) throw new HttpError(e.status, e.code, e.message, e.extra)
       throw e
     }
   }
@@ -1110,14 +1068,14 @@ async function api(c: Ctx): Promise<void> {
   }
   // The Claude Code permission rules in effect, read-only (docs/PROTOCOL.md, "Rules in effect";
   // permission-rules.ts): only the permissions lists of the fixed settings files for the session's
-  // own folder, plus the rules Hypernova gave it (an automation's, "this session" answers).
+  // own folder, plus the rules Hypernova gave it ("this session" answers).
   const pr = /^\/v1\/sessions\/([\w-]+)\/permissions$/.exec(path)
   if (pr && m === 'GET') {
     const rec = getSession(pr[1]!)
     if (!rec) throw new HttpError(404, 'no_session', 'That session no longer exists.')
     if (isCodex(rec.id)) throw notForCodex()
     const managed = getManaged(rec.id)
-    const own = [...(managed?.automation ? (managed.allowedTools ?? []) : []), ...sessionAllowedTools(rec.id), ...sessionAlwaysRules(rec.id)]
+    const own = [...sessionAllowedTools(rec.id), ...sessionAlwaysRules(rec.id)]
     const effect = rulesInEffect(rec.cwd, { allow: [...new Set(own)] })
     // A rule can hold a secret, and secrets never reach a phone.
     const shown = (rules: string[]) => rules.map((r) => maskedRule(r).shown)
@@ -1592,14 +1550,13 @@ export async function dedupSend<T extends { id: string; queued: boolean; forked?
 }
 
 /**
- * Send [text] to session [id] the way `POST /v1/sessions/{id}/prompt` does (also its `continue`, and
- * an automation's continue, automations.ts): typed into its shared terminal, queued in the SDK
+ * Send [text] to session [id] the way `POST /v1/sessions/{id}/prompt` does (also its `continue`): typed into its shared terminal, queued in the SDK
  * runner, or, with neither, a fork of a session open elsewhere or a resume of one that ended (a
  * `claude agents` job again if it was one, typed into through `claude attach`).
  * Returns where it went (a fork's id), whether it waits in the queue, and (fork or resume) whether
  * it forked. Throws the route's errors: 404 `no_session`, 409 `needs_answer`, `waiting`, `typing`
  * (with `pending`), `starting`, `not_seen`, `not_sent`, `terminal_busy`; with [noFork], 409
- * `no_terminal` rather than a fork (an automation never copies a session open in a plain terminal).
+ * `no_terminal` rather than a fork (what the daemon sends by itself never copies a session open in a plain terminal).
  */
 export async function promptSession(id: string, text: string, o: { afterLimit?: boolean; replace?: boolean; clientId?: string; noFork?: boolean; typeOnly?: boolean } = {}): Promise<{ id: string; queued: boolean; forked?: boolean }> {
   const rec = getSession(id)
@@ -1771,12 +1728,11 @@ async function afterSave(saved: ProviderSaved): Promise<{ provider: unknown; che
 }
 
 /**
- * Move session [id] to provider [providerId], as `POST /v1/sessions/{id}/provider` (also an
- * automation's "Switch provider at the limit"). Returns the session it goes on in and whether
- * that's a fork. 404 `no_session`, `no_provider`; 409 `busy`, `same_provider`, `terminal_busy`;
- * with [noFork] (an automation's), also `no_terminal` and `typing` (automationMayMove).
+ * Move session [id] to provider [providerId], as `POST /v1/sessions/{id}/provider`. Returns the
+ * session it goes on in and whether that's a fork. 404 `no_session`, `no_provider`; 409 `busy`,
+ * `same_provider`, `terminal_busy`.
  */
-export async function moveSession(id: string, providerId: string, o: { noFork?: boolean } = {}): Promise<{ id: string; forked: boolean }> {
+export async function moveSession(id: string, providerId: string): Promise<{ id: string; forked: boolean }> {
   const rec = getSession(id)
   if (!rec) throw new HttpError(404, 'no_session', 'That session no longer exists.')
   if (isCodex(id)) throw notForCodex()
@@ -1791,7 +1747,6 @@ export async function moveSession(id: string, providerId: string, o: { noFork?: 
   const limitDialog = rec.state === 'needs_you' && !!rec.blocked && !pendingApprovals().some((a) => a.sessionId === id)
   if (rec.state === 'working' || (rec.state === 'needs_you' && !limitDialog) || rec.state === 'starting' || isRunning(id)) throw new HttpError(409, 'busy', 'Claude is still at work in this session. Try again once it stops.')
   const tid = termOf(id)
-  if (o.noFork) await automationMayMove(rec, tid)
   return switchProvider(rec, p.id, tid)
 }
 
@@ -1806,7 +1761,7 @@ const resumeModels = new Map<string, string | null>()
  * route; never into a holder that shows another session); a session the daemon runs takes it from
  * its next turn; an ended one when it resumes. A terminal Hypernova doesn't hold can't be typed
  * into. Nothing is recorded that wasn't applied. On a provider other than the subscription (it
- * costs money) only with `confirmPaid: true`, as automations ask.
+ * costs money) only with `confirmPaid: true`.
  */
 export async function setSessionModel(id: string, b: any, tid: string | null = termOf(id), agentsJob = false): Promise<{ model: string | null; session: ReturnType<typeof listSessions>[number] | undefined; applies: 'now' | 'next_turn' }> {
   const rec = getSession(id)
@@ -1915,32 +1870,6 @@ async function setSessionEffort(id: string, raw: unknown, tid: string | null, ag
 /** A shared terminal Hypernova started for this session itself (the phone's), which it may restart. */
 const heldHere = (rec: NonNullable<ReturnType<typeof getSession>>) => rec.origin === 'hypernova' && getManaged(rec.id)?.engine === 'term'
 
-/**
- * An automation moves a session only where that copies nothing and loses nothing: never a fork
- * (an automation never copies a session the owner has open in a terminal Hypernova doesn't hold:
- * 409 `no_terminal`), and never a restart over unsent text in its input box, which the owner may be
- * typing right then (409 `typing`, tried again later). The owner's own move on the phone does both.
- */
-async function automationMayMove(rec: NonNullable<ReturnType<typeof getSession>>, tid: string | null): Promise<void> {
-  if (isSdk(rec.id)) return
-  if (tid && heldHere(rec)) {
-    const screen = await termScreen(tid)
-    if (!screen) throw new HttpError(409, 'terminal_busy', 'The terminal didn’t answer. Try again in a moment.')
-    const typed = unsentText(screen.text)
-    if (typed) throw new HttpError(409, 'typing', `There’s unsent text in this session’s terminal on the ${MACHINE}. Send or clear it there first.`, { pending: typed.slice(0, 500) })
-    return
-  }
-  if (tid || isLiveTerminal(rec.id)) throw new HttpError(409, 'no_terminal', 'This session runs in a terminal Hypernova doesn’t hold.')
-}
-
-/** The text in Claude Code's input box on a terminal's screen, less its own "continue" after a limit ('' when none). */
-export function unsentText(screen: string): string {
-  const lines = screen.split('\n')
-  const box = boxLines(lines)
-  const inBox = box ? boxText(lines, box).trim() : ''
-  return inBox === 'continue' ? '' : inBox
-}
-
 // A waiting message's refusals, each its own status and plain words (deferred-link.ts).
 const DEFERRED_REFUSALS: Record<string, [number, string]> = {
   bad_text: [400, 'Write the message: 1 to 100,000 characters.'],
@@ -1998,21 +1927,6 @@ async function deferredRoutes(req: IncomingMessage, res: ServerResponse, url: UR
 useDeferredOps({
   current: (id) => goesOnIn(wentOn(id)),
   send: (id, text) => promptSession(goesOnIn(wentOn(id)), text, { noFork: true }),
-})
-
-// An automation sends its continues, and moves sessions, the routes' own way (automations.ts).
-useSessionOps({
-  async promptSession(id, text, afterLimit) {
-    try {
-      return { ok: true, sessionId: (await promptSession(id, text, { afterLimit, noFork: true })).id }
-    } catch (e) {
-      if (e instanceof HttpError) return { ok: false, code: e.code }
-      throw e
-    }
-  },
-  async moveSession(id, providerId) {
-    return (await moveSession(id, providerId, { noFork: true })).id
-  },
 })
 
 // ── Fork: held prompts (held.ts; docs/PROTOCOL.md, "Held prompts") ──────────
@@ -2230,15 +2144,6 @@ async function local(c: Ctx): Promise<void> {
   if (path === '/qa' || path.startsWith('/qa/')) return qa(c, true)
   if (path === '/v1/health') return json(res, 200, { ok: true, protocol: PROTOCOL, name: macName() })
   const auth = String(req.headers.authorization ?? '')
-  // An automation's webhook trigger, fired on this computer (git hooks, cron, CI, the `hypernova`
-  // command): its own token, or the admin token. The one route here that takes another token.
-  const fired = /^\/local\/automations\/([\w-]+)\/fire$/.exec(path)
-  if (fired && m === 'POST') {
-    const admin = safeEqual(auth, `Bearer ${adminToken}`)
-    const token = /^Bearer (\S+)$/.exec(auth)?.[1] ?? ''
-    if (!admin && !token) throw new HttpError(401, 'bad_token', 'Send its token: Authorization: Bearer <token>.')
-    return fireAutomation(res, req, fired[1]!, admin ? null : token)
-  }
   if (!safeEqual(auth, `Bearer ${adminToken}`)) throw new HttpError(401, 'unauthorized', 'Missing the admin token.')
   if (path === '/local/status') {
     const integ = integrationStatus()
@@ -2261,8 +2166,6 @@ async function local(c: Ctx): Promise<void> {
       // The server updating itself (server-update.ts; `hypernova auto-update`).
       update: updateView(),
       account: getAccount(),
-      // One line on them: what's next, what runs (automations.ts).
-      automations: automations().status(),
       // The local route (lan.ts).
       lan: lanSnapshot(null),
       // Where a phone gets the app right now (the base URL's page, or the local network's), and the APK's checksum to compare.

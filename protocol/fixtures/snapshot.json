@@ -113,7 +113,6 @@
       "menu": null,
       "agentsRunning": 1,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": 1800000000000,
       "turn": {
         "waitedMs": 0,
@@ -194,7 +193,6 @@
       },
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": 1800000000000,
       "turn": {
         "waitedMs": 0,
@@ -234,7 +232,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": null,
       "question": null,
       "endedBy": null,
@@ -321,7 +318,6 @@
       },
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": 1800000000000,
       "turn": {
         "waitedMs": 0,
@@ -363,7 +359,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": 1800000000000,
       "turn": {
         "waitedMs": 0,
@@ -411,7 +406,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": 1800000000000,
       "turn": {
         "waitedMs": 0,
@@ -465,7 +459,6 @@
         "autoResumeAt": null,
         "resume": null
       },
-      "automation": null,
       "turnStartedAt": null,
       "endedBy": null,
       "browsable": true,
@@ -501,7 +494,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": 1800000000000,
       "turn": {
         "waitedMs": 0,
@@ -631,7 +623,6 @@
       "models": {},
       "builtIn": true,
       "hasKey": false,
-      "paid": false,
       "status": null,
       "balance": null
     }
@@ -653,29 +644,6 @@
     "using": "mac",
     "macVoice": null,
     "rate": 1
-  },
-  "automations": {
-    "features": [
-      "steps",
-      "ask",
-      "shell",
-      "budget",
-      "step.output",
-      "trigger.webhook",
-      "trigger.cron",
-      "trigger.file",
-      "trigger.github",
-      "trigger.hook",
-      "trigger.after",
-      "output.webhook",
-      "output.file"
-    ],
-    "paused": false,
-    "list": [],
-    "running": 0,
-    "queued": 0,
-    "notes": [],
-    "hasBattery": null
   },
   "lan": null,
   "claude": {

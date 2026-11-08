@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.data.live
 
 import com.prudnikweb.hypernova.data.AppInfo
-import com.prudnikweb.hypernova.data.AutomationNotifier
+import com.prudnikweb.hypernova.data.NoteNotifier
 import com.prudnikweb.hypernova.data.BackgroundLink
 import com.prudnikweb.hypernova.data.ComputerWords
 import com.prudnikweb.hypernova.data.DeviceInfo
@@ -17,7 +17,6 @@ import com.prudnikweb.hypernova.data.PlayInfo
 import com.prudnikweb.hypernova.data.Prefs
 import com.prudnikweb.hypernova.data.PrefsEditor
 import com.prudnikweb.hypernova.data.RetryAlarm
-import com.prudnikweb.hypernova.data.RunAsk
 import com.prudnikweb.hypernova.data.ScreenWatcher
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.SpeechOutput
@@ -173,14 +172,11 @@ object FakeKeyStore {
     fun reset() = TestDevice.keys.delete()
 }
 
-/** What a hub's automations ask to notify: remembered as the phone's would be, shown nowhere. */
-class TestAutomationNotes : AutomationNotifier {
+/** What a hub's notes ask to notify: remembered as the phone's would be, shown nowhere. */
+class TestNotes : NoteNotifier {
     private val seen = LinkedHashSet<String>()
-    @Synchronized override fun shown(id: String): Boolean = id in seen
     @Synchronized override fun firstTime(ids: List<String>): Boolean = seen.addAll(ids)
-    override fun post(key: String, title: String, text: String, sessionId: String?, automationId: String?) = Unit
-    override fun postAsk(runId: String, automationId: String?, name: String, ask: RunAsk) = Unit
-    override fun cancelAsk(runId: String) = Unit
+    override fun post(key: String, title: String, text: String) = Unit
 }
 
 class FakePlatform : Platform {
@@ -216,7 +212,7 @@ class FakePlatform : Platform {
         override fun stop() = Unit
     }
     override fun retryAlarm(): RetryAlarm = TestAlarm().also { TestDevice.alarms += it }
-    override fun automationNotes(server: String?): AutomationNotifier = TestAutomationNotes()
+    override fun notes(server: String?): NoteNotifier = TestNotes()
     override fun notifier(): Notifier = object : Notifier {
         override fun canPost(): Boolean = true
         override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) = Unit

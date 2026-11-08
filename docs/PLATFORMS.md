@@ -38,10 +38,10 @@ the data layer into a Gradle module of its own, with the phone app's behaviour u
 
 | Where | What |
 |---|---|
-| `shared/src/commonMain/kotlin/.../data/` | The data layer, 74 files, package `com.prudnikweb.hypernova.data` as before: `LiveHub`, `Core`, `LanRoute`, `Protocol`, `Models`, `Api`, `Automations`, `ChatRepo`, `ChangesModel`, the words. `Seams.kt` is what it asks of the platform. `Str.kt` names the strings it uses. |
+| `shared/src/commonMain/kotlin/.../data/` | The data layer, 74 files, package `com.prudnikweb.hypernova.data` as before: `LiveHub`, `Core`, `LanRoute`, `Protocol`, `Models`, `Api`, `ServerNotes`, `ChatRepo`, `ChangesModel`, the words. `Seams.kt` is what it asks of the platform. `Str.kt` names the strings it uses. |
 | `shared/src/commonTest/` | Plain tests (run on both targets), and the off-Android device for the hub's tests: `live/TestDevice.kt`, `live/HubRig.kt`. |
 | `shared/src/hubTest/` | The tests of the real `LiveHub` against `FakeDaemon` that need nothing of Android. They compile twice: in `:shared` on `TestDevice`, and in `:app` on Robolectric with the app's own `HubRig`, so Android's side of every seam stays under them. |
-| `app/src/main/java/.../data/` | What is truly Android: `AndroidPlatform.kt` (the seams), `StringIds.kt` (`Str` to `R.string`), `ComputerResources`, `AndroidCore`, `AndroidNotifier`, `AutomationNotes`, `HubViewModel`, `NotifyActions`, `AppUpdater`, `Pasted`, `Picked` (with `Thumbs`), `PhoneDictation`, `ContinuousDictation`, `SpeechPlayer`, `SpeakingNotice`, `MarkReadOnScreen`, `BackpackExtend`. |
+| `app/src/main/java/.../data/` | What is truly Android: `AndroidPlatform.kt` (the seams), `StringIds.kt` (`Str` to `R.string`), `ComputerResources`, `AndroidCore`, `AndroidNotifier`, `NoteNotifications`, `HubViewModel`, `NotifyActions`, `AppUpdater`, `Pasted`, `Picked` (with `Thumbs`), `PhoneDictation`, `ContinuousDictation`, `SpeechPlayer`, `SpeakingNotice`, `MarkReadOnScreen`, `BackpackExtend`. |
 
 **The toolchain**, checked by building it (the warning in section 2 about Kotlin 2.4.21): Kotlin 2.4.21, AGP 9.2.0 with
 its `com.android.kotlin.multiplatform.library` plugin and `jvm("desktop")` all work together. JetBrains'
@@ -55,7 +55,7 @@ the module line (dozens of places).
 
 **The seams** (`Seams.kt`), each what the code called on Android before, with the same names where it can be:
 `Strings` (with `Str`, `Plural`), `Storage`/`Prefs`/`PrefsEditor`, `Ticks`, `MainThread`, `Log`, `AppInfo`, `DeviceInfo`,
-`NetworkWatcher`, `ScreenWatcher`, `RetryAlarm`, `DeviceKeys`, `SpeechOutput`, `AutomationNotifier`, `Notifier`,
+`NetworkWatcher`, `ScreenWatcher`, `RetryAlarm`, `DeviceKeys`, `SpeechOutput`, `NoteNotifier`, `Notifier`,
 `BackgroundLink`, with `Platform` to hand them over and `Watch` to stop a watch. `ComputerWords` is now plain Kotlin;
 its Android half, the Resources that reword themselves, is `ComputerResources`. `readableLine` and the markdown table
 parser came down from `ui/components`, and `ChatRepo` and `ChangesRepo` from `ui`, so `data` imports nothing of `ui`.
@@ -176,12 +176,12 @@ cd android && ./gradlew :app:writeRuntimeClasspath   # after a chosen change: co
 | `ScreenWatcher` | Nearest thing | The window getting the focus. The JVM isn't told about the screen |
 | `BackgroundLink` | Honest no-op | `running` is true: the process is the link, closing the window ends both |
 | `Notifier` | Real where there's a tray | `TrayNotifier` over AWT's tray: what needs input, while the window isn't in front. No tray: quiet, and the window's title counts it. `canPost` says which. DECISIONS, "Tray alerts on the desktop client" |
-| `AutomationNotifier` | No-op that logs | This window has no automations to open. Notes are still marked seen. LATER L123 |
+| `NoteNotifier` | No-op that logs | Nothing to open for a waiting message's note here. Notes are still marked seen. LATER L123 |
 | `SpeechOutput` | Null | Never speaking; a read-aloud that comes in is ignored |
 | `thumbOf` | Null | Nothing attaches pictures here |
 | `started` | Nothing | No widgets follow it |
 
-**Changed in `:shared` for it**, each with Android's behaviour the same: `AllowRule.kt` (the rule and `Secrets`, moved from `WidgetModel`, which calls them now), `Net.httpsOnly` (off on Android), `DeviceKeys.publicKey()` (null on Android, so `DeviceCertStore.identity()` checks nothing there), and for History `Session.inHistory`, `HistoryEntry`, `foldRuns`, `HistorySearch.rows` and `rememberFullText`, and for the session menu `DeleteKind`, `RestartKind`, `MenuOffer` and `SESSION_NAME_MAX`, and for the think-twice card `Incident` and `IncidentList`, each lifted whole from the phone's `ui/`, with `ui/automations/HistoryRow.kt`, `ui/home/SessionMenu.kt` and `ui/components/Incidents.kt` keeping the names for the phone's screens and tests.
+**Changed in `:shared` for it**, each with Android's behaviour the same: `AllowRule.kt` (the rule and `Secrets`, moved from `WidgetModel`, which calls them now), `Net.httpsOnly` (off on Android), `DeviceKeys.publicKey()` (null on Android, so `DeviceCertStore.identity()` checks nothing there), and for History `Session.inHistory`, `HistoryEntry`, `HistorySearch.rows` and `rememberFullText`, and for the session menu `DeleteKind`, `RestartKind`, `MenuOffer` and `SESSION_NAME_MAX`, and for the think-twice card `Incident` and `IncidentList`, each lifted whole from the phone's `ui/`, with `ui/home/SessionMenu.kt` and `ui/components/Incidents.kt` keeping the names for the phone's screens and tests.
 
 ### The parity list: what the desktop has of the phone's
 
@@ -211,7 +211,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Search, filter, sort | Not yet | The list is A to Z in each group |
 | Unread dot | Not yet | |
 | Usage cards | Not yet | Only the chart's week behind the list |
-| Cards above the sessions (account, providers, prompts for gone sessions, automation questions, outdated jobs) | Not yet | Tray alerts say an account needs its owner |
+| Cards above the sessions (account, providers, prompts for gone sessions, outdated jobs) | Not yet | Tray alerts say an account needs its owner |
 | The menu: Rename, Stop, Remove from list | There | As buttons in the pane, with the phone's confirm and words. No Rename in History: it would resume the session |
 | The menu: Restart session, MCP servers | Not yet | |
 | The session sheet's MCP tab: its own connections, reconnect, off and on, sign in (`GET`/`POST /v1/sessions/{id}/mcp/live`; `SessionMcpLive` is in `android/shared`) | Not yet | |
@@ -248,9 +248,8 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 
 | Phone | Desktop | |
 |---|---|---|
-| The list by day, search with full text, project chips, an automation's runs folded | There | One server's. The automation's row has its runs and Auto, not the last run's time |
+| The list by day, search with full text, project chips | There | One server's |
 | A tap opens it to read, and writing in it resumes it | There | In the pane, with the chat and the box: opening only reads, and the box and a note say that writing resumes |
-| An automation's runs from its row | Not yet | Needs the automation screens. The pane is its newest run, and says the rest are on the phone |
 
 **New session**
 
@@ -266,7 +265,6 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 
 | Phone | Desktop | |
 |---|---|---|
-| Automations: list, editor, runs, ask steps | Not yet | An automation's question isn't sent as an alert either: there's no screen to open (LATER L123) |
 | Files: browse, view, download, previews and the web page | Not yet | When the viewer comes it needs Markdown's Raw and Formatted switch, raw first, and to leave Share and Save off a file marked view only (docs/PROTOCOL.md, "Agents' plans"). The chat's Markdown is already in `sharedui`, with `markdownRows` for a long document |
 | What changed | Not yet | |
 | Statistics | There | The report (`ui.activity`), on a page of its own under the top bar, across the window instead of in the pane. All servers is a pill on that page: the desktop has it nowhere else |

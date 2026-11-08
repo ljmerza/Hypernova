@@ -5,7 +5,7 @@
 // approving a project's server, as Claude Code's own dialog does: it has no command for that.
 //
 // Adding or changing a stdio server is running a program on the server. The server can't see a person,
-// so the client's confirm is only a claim (`confirmRun`), as `confirmShell` is for an automation; it's refused without one.
+// so the client's confirm is only a claim (`confirmRun`); it's refused without one.
 
 import { dbgProc } from './debug-log.ts'
 import { execFile } from 'node:child_process'

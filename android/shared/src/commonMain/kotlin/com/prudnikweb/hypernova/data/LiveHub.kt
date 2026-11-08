@@ -122,8 +122,8 @@ class LiveHub(
 
     private val noticeFlow = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
     override val notices: SharedFlow<Notice> = noticeFlow
-    /** Automations (data/AutomationsLive.kt): the snapshot's, then the socket's; their notes as banners or notifications. */
-    override val automations = LiveAutomations(platform.strings, platform.automationNotes(serverId), api, isVisible, banner = { noticeFlow.tryEmit(it) }, fail = { e, r -> handle(e, r) }, sessionOf = { session(it) })
+    /** What the server says through notes (data/ServerNotes.kt): a banner while the app is open, else a notification. */
+    private val serverNotes = ServerNotes(platform.notes(serverId), isVisible) { noticeFlow.tryEmit(it) }
     override val appUpdate: AppUpdate?
         get() {
             val m = macInfo ?: return null
@@ -593,8 +593,8 @@ class LiveHub(
         class BackpackEndingMsg(val s: BackpackEnding) : Msg
         /** Read aloud: the setting, a stop (SpeechLink.kt). */
         class SpeechMsg(val o: JSONObject) : Msg
-        /** An automation, a run, a note, the counts (data/Automations.kt). */
-        class AutoMsgs(val m: AutoMsg) : Msg
+        /** A note from the server (data/ServerNotes.kt). */
+        class NoteMsg(val note: ServerNote) : Msg
         /** The Mac's local listener: its addresses changed (null: the listener is off). */
         class LanMsg(val lan: LanInfo?) : Msg
         /** Codex turned on or off, connected or not, its account or its windows (null: not installed). */
@@ -639,7 +639,7 @@ class LiveHub(
         "mac_sleep_soon" -> SleepSoon.parse(o)?.let { Msg.SleepSoonMsg(it) }
         "mac_backpack_ending" -> BackpackEnding.parse(o)?.let { Msg.BackpackEndingMsg(it) }
         "speech", "speech.stop" -> Msg.SpeechMsg(o)
-        "automation", "automation.removed", "automations", "run", "note" -> AutomationWire.message(o)?.let { Msg.AutoMsgs(it) }
+        "note" -> ServerNote.of(o.obj("note"))?.let { Msg.NoteMsg(it) }
         "ping" -> Msg.Ping
         "lan" -> Msg.LanMsg(LanInfo.parse(o.obj("lan")))
         "app" -> Msg.AppMsg(o.obj("app"))
@@ -718,7 +718,7 @@ class LiveHub(
             is Msg.SleepSoonMsg -> sleepSoon(m.s)
             is Msg.BackpackEndingMsg -> backpackEnding(m.s)
             is Msg.SpeechMsg -> speech.message(m.o)
-            is Msg.AutoMsgs -> automations.apply(m.m)
+            is Msg.NoteMsg -> serverNotes.arrived(m.note)
             // Addresses only: the message says nothing about the certificate.
             is Msg.LanMsg -> router.lan = m.lan?.copy(deviceCert = router.lan?.deviceCert ?: true)
             Msg.Ping -> socket.send("""{"t":"pong"}""")
@@ -921,7 +921,6 @@ class LiveHub(
         askedAgain(before.values)
         offerUpdate()
         // After the sessions, so a note found on reconnect can open its run's session.
-        automations.applySnapshot(s.automations)
         setLan(s.lan)
     }
 
@@ -1082,7 +1081,6 @@ class LiveHub(
             monitorsRunning = w.monitorsRunning,
             blocked = w.blocked,
             endedBy = w.endedBy,
-            automation = w.automation,
             browsable = w.browsable,
             outsideProjects = w.outsideProjects,
             agent = w.agent,

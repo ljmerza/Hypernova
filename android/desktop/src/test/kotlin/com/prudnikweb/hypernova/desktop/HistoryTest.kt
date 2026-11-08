@@ -62,9 +62,6 @@ class HistoryTest {
         session("e3", state = "ended", title = notes, lastActivityAt = at - 3 * day) { put("projectName", "hypernova") },
     )
 
-    private fun run(id: String, time: Long) = session(id, state = "ended", title = "Brief $id", lastActivityAt = time) {
-        put("projectName", "brief").put("automation", JSONObject().put("id", "au1").put("name", "Morning brief"))
-    }
 
     @Before fun fresh() {
         DesktopRig.reset()
@@ -216,20 +213,6 @@ class HistoryTest {
         onNode(hasText("site") and hasAnyAncestor(hasTestTag(LIST_TAG))).assertIsSelected().performClick()
         waitForIdle()
         row(fixed).assertIsDisplayed()
-    }
-
-    @Test fun anAutomationsRunsFoldIntoOneRowAndThePaneIsItsNewest() = runDesktopComposeUiTest(1200, 800) {
-        d.snapshot = snapshot("z2", sessions = sessions() + run("r1", at - 500) + run("r2", at - 900))
-        up()
-        toHistory()
-        row("MORNING BRIEF").assertIsDisplayed()
-        row("2 runs").assertIsDisplayed()
-        row(Ui.au_session_chip.text().uppercase()).assertIsDisplayed()
-        row("Brief r1").assertDoesNotExist()
-        choose("MORNING BRIEF")
-        inPane("Brief r1").assertIsDisplayed()
-        inPane(Ui.desk_pane_runs_phone.format("Morning brief")).assertIsDisplayed()
-        onNode(hasText(Ui.history_trail.format(5))).assertIsDisplayed()
     }
 
     @Test fun theArrowsWalkTheListFromTheSearchToo() = runDesktopComposeUiTest(1200, 800) {

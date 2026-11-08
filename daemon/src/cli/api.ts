@@ -47,31 +47,6 @@ export async function local<T = any>(cli: Cli, method: string, path: string, bod
   return json as T
 }
 
-/**
- * A text body to the local API ([bearer]: a token of its own, such as an automation's fire token;
- * else the admin token): its status and JSON answer, or ApiError status 0 when nothing answered.
- */
-export async function localText(cli: Cli, path: string, text: string, bearer: string | null = null, timeoutMs = 15_000): Promise<{ status: number; json: any }> {
-  const t = bearer ?? token(cli)
-  let res: Response
-  try {
-    res = await fetch(`http://127.0.0.1:${cli.localPort}${path}`, {
-      method: 'POST',
-      headers: { ...(t ? { authorization: `Bearer ${t}` } : {}), 'content-type': 'text/plain; charset=utf-8' },
-      body: text,
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-  } catch {
-    throw new ApiError(0, 'not_running', `The daemon isn’t answering on 127.0.0.1:${cli.localPort}.`)
-  }
-  const body = await res.text()
-  let json: any = null
-  try {
-    json = body ? JSON.parse(body) : null
-  } catch {}
-  return { status: res.status, json }
-}
-
 /** `GET /v1/health` on a port: the daemon's name, or null when nothing answers there. */
 export async function health(port: number, timeoutMs = 3000): Promise<{ ok: boolean; protocol: number; name: string } | null> {
   try {

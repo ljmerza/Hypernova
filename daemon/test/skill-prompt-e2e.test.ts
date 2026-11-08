@@ -1,6 +1,6 @@
 // A skill with words after it, with the real Claude Code in a throwaway home against the fake provider:
 // what reaches /v1/messages, by every way a prompt gets in. Started as arguments (a shared terminal, a
-// `claude agents` job, an automation's run), through the SDK, and typed into the box of a running session,
+// `claude agents` job), through the SDK, and typed into the box of a running session,
 // where Claude Code folds a long paste and a fold hid the "/name" (term/shared.ts, pasteParts). Nothing
 // reaches a model or the owner's own Claude Code. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
@@ -182,11 +182,6 @@ test('real Claude Code: a skill’s words reach the provider, started any way or
   await typed('chat, sentences', chat, SEVERAL)
   await typed('chat, lines', chat, LINES)
   await typed('chat, long', chat, LONG)
-
-  // ── An automation's run: its flags in front of the same words ──
-  const auto = createSharedSession({ cwd: proj, prompt: `/hn-plain ${LINES}`, title: 'Skill run', permissionMode: 'default', automation: { id: 'a1', name: 'Skill run', runId: 'r1' }, allowedTools: ['Bash(git log:*)', 'Read'], appendSystemPrompt: 'Started by an automation.' })
-  await until('the run’s reply', () => replies(auto) >= 1)
-  await ranWithWords('automation', auto, LINES, false)
 
   // ── A `claude agents` job, and its box through `claude attach` ──
   settings.claudeAgents = true

@@ -1545,7 +1545,7 @@ fun ApprovalBlock(item: Item.Approval, onAnswer: (Answer) -> Unit, modifier: Mod
 @Composable
 private fun Band(item: Item.Approval) {
     val res = wordsNow()
-    // A countdown only where the Mac will say no (Codex, an automation's run): the owner's Claude
+    // A countdown only where the Mac will say no (Codex): the owner's Claude
     // Code asks never get one (docs/DECISIONS.md, "Never auto-deny").
     val counts = item.autoDeny && item.expiresAt != null
     val now by produceState(System.currentTimeMillis(), counts, item.expiresAt) {

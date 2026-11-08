@@ -14,14 +14,13 @@ import com.prudnikweb.hypernova.MainActivity
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AndroidCore
 import com.prudnikweb.hypernova.data.AppUpdater
-import com.prudnikweb.hypernova.data.AutomationNotes
 import com.prudnikweb.hypernova.data.ComputerWords
 import com.prudnikweb.hypernova.data.Core
 import com.prudnikweb.hypernova.data.HubViewModel
 import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.NoteNotifications
 import com.prudnikweb.hypernova.data.Notice
 import com.prudnikweb.hypernova.data.Pairing
-import com.prudnikweb.hypernova.data.RunAsk
 import com.prudnikweb.hypernova.data.UpdatePolicy
 import com.prudnikweb.hypernova.data.UpdateState
 import com.prudnikweb.hypernova.data.live.FakeDaemon
@@ -146,7 +145,6 @@ class IntentGuardTest {
         "start the update" to { setAction(MainActivity.ACTION_UPDATE) },
         "+2 h" to { setAction(MainActivity.ACTION_EXTEND) },
         "a server's settings" to { setAction(MainActivity.ACTION_SERVER_UPDATE).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
-        "an automation" to { setAction(AutomationNotes.ACTION_OPEN).putExtra(AutomationNotes.EXTRA_ID, "a1") },
         "the new-session sheet" to { setAction(ShareLaunch.ACTION_NEW_SESSION).putExtra(ShareLaunch.EXTRA_PROJECT, "/somewhere/chosen") },
         "switch server, no action at all" to { putExtra(MainActivity.EXTRA_SERVER, z2Id) },
         "switch server, on a link that isn't a pairing link" to { setAction(Intent.ACTION_VIEW).setData(Uri.parse("https://example.com/")).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
@@ -158,7 +156,6 @@ class IntentGuardTest {
         assertEquals("$what: the server on screen stays", miniId, Core.activeId)
         assertNull("$what: no session opens", vm.pendingOpen)
         assertNull("$what: no other server's session opens", vm.pendingServer)
-        assertNull("$what: no automation opens", vm.pendingAutomation)
         assertNull("$what: no new-session sheet", ShareLaunch.newSession)
         assertNull("$what: Settings doesn't jump", SettingsJump.asked)
         assertEquals("$what: no update starts", UpdateState.Idle, AppUpdater.state)
@@ -226,10 +223,6 @@ class IntentGuardTest {
         Core.switchTo(miniId)
         run({ putExtra(MainActivity.EXTRA_SERVER, z2Id) }) { assertEquals("a widget's computer name", z2Id, Core.activeId) }
         Core.switchTo(miniId)
-        run({ setAction(AutomationNotes.ACTION_OPEN).putExtra(AutomationNotes.EXTRA_ID, "a1") }) { vm ->
-            assertEquals("a1", vm.pendingAutomation)
-            vm.pendingAutomation = null
-        }
         run({ setAction(ShareLaunch.ACTION_NEW_SESSION).putExtra(ShareLaunch.EXTRA_PROJECT, "/p/app") }) {
             assertEquals("/p/app", ShareLaunch.newSession?.projectPath)
         }
@@ -275,13 +268,8 @@ class IntentGuardTest {
         assertOwn("a failed server update's tap", notice(Notice("n3", Notice.Kind.ServerUpdateFailed, null, "z2", "Couldn't update.")).contentIntent)
         assertOwn("Backpack's +2 h", notice(Notice("n4", Notice.Kind.Backpack, null, "z2", "Backpack ends soon", action = Notice.ACTION_EXTEND)).actions.single().actionIntent)
 
-        val notes = AutomationNotes(app, z2Id)
-        notes.post("k1", "Done", "Its session.", "s-z2", null)
-        assertOwn("an automation's session", shown("Its session.").contentIntent)
-        notes.post("k2", "Done", "Its editor.", null, "a1")
-        assertOwn("an automation's editor", shown("Its editor.").contentIntent)
-        notes.postAsk("r1", "a1", "Nightly", RunAsk("step", "Go on?", listOf("Yes", "No"), "No", System.currentTimeMillis() + 60_000))
-        assertOwn("an automation's question", shown("Nightly").contentIntent)
+        NoteNotifications(app, z2Id).post("k1", "Waiting message", "It needs you.")
+        assertOwn("a server's note", shown("It needs you.").contentIntent)
     }
 
     @Test fun theLaunchersShortcutsTargetTheAlias() {

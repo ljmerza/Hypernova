@@ -584,7 +584,6 @@ for (const outside of [false, true]) {
       }
       // It stays a key place to everything that isn't the viewer.
       assert.equal(files.allowedPath(plan), null)
-      assert.equal(files.workPath(plan), null)
       assert.equal(files.keyPlace(realpathSync(plan)), true)
       assert.equal(files.reach(realpathSync(PLANS)), 'none')
       const c = files.checkPath(plan)

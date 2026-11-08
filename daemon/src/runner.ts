@@ -35,10 +35,6 @@ import { MACHINE, bypassBlockedByRoot } from './platform.ts'
 import { agentLabel, applyLinks, sdkTask } from './agents.ts'
 import { attachmentReadInput, readsAttachment } from './attachments.ts'
 import { isBuiltinCommand } from './commands.ts'
-import { automationHold, holdArgs } from './mcp-view.ts'
-import { noteDenied } from './denied.ts'
-import { noteHookEvent } from './hookevents.ts'
-import type { AutomationStart } from './terms.ts'
 import { SdkMissingError, claudeSdk, type ClaudeSdk } from './sdk.ts'
 import { alwaysUpdates, suggestedRules, suggestedScope } from './always.ts'
 import { rulesInEffect } from './permission-rules.ts'
@@ -47,13 +43,13 @@ import { whyFromRules, whyFromSdk, whyFromSuggestions, type SdkAsk, type Why } f
 /**
  * Why an SDK session's ask asked (IDEAS PA7): what the SDK says (its decision reason, the ask rule
  * that forced it, a blocked path), else its suggestion's folder, else Hypernova's reading of the
- * rules in effect, with an automation's allow rules as the session's own. Null if that can't be read.
+ * rules in effect. Null if that can't be read.
  */
 function sdkWhy(m: ManagedSession, toolName: string, input: Record<string, unknown>, opts: SdkAsk & { suggestions?: unknown }): Why | null {
   try {
     const said = whyFromSdk(opts) ?? whyFromSuggestions(opts.suggestions)
     if (said) return said
-    const own = [...(m.automation ? (m.allowedTools ?? []) : []), ...sessionAllowedTools(m.id), ...sessionAlwaysRules(m.id)]
+    const own = [...sessionAllowedTools(m.id), ...sessionAlwaysRules(m.id)]
     return whyFromRules(toolName, input, getSession(m.id)?.permissionMode ?? m.permissionMode ?? null, m.cwd, rulesInEffect(m.cwd, { allow: [...new Set(own)] }))
   } catch (e) {
     log('why it asked:', (e as Error).message)
@@ -88,10 +84,9 @@ export function childEnv(extra: Record<string, string>): Record<string, string> 
 }
 
 /**
- * A new session the daemon runs itself. An automation's run (automations.ts) names it (`title`)
- * and adds its badge, allow rules and appended system prompt, as a shared terminal would take them.
+ * A new session the daemon runs itself.
  */
-export function createSession(opts: { cwd: string; providerId?: string; model?: string | null; permissionMode?: string; effort?: string | null; prompt?: string; forkFrom?: string; title?: string; context?: string } & Omit<AutomationStart, 'settingsFile'>): string {
+export function createSession(opts: { cwd: string; providerId?: string; model?: string | null; permissionMode?: string; effort?: string | null; prompt?: string; forkFrom?: string; title?: string; context?: string }): string {
   // A provider deleted since the phone listed it: 404, never the subscription instead.
   const provider = useProvider(opts.providerId)
   const id = randomUUID()
@@ -103,12 +98,11 @@ export function createSession(opts: { cwd: string; providerId?: string; model?: 
     permissionMode: opts.permissionMode ?? 'default',
     createdAt: Date.now(),
     title: trimText(opts.title ?? promptTitle(opts.prompt ?? ''), 80) ?? 'New session',
-    ...(opts.automation ? { automation: opts.automation, allowedTools: opts.allowedTools ?? [], appendSystemPrompt: opts.appendSystemPrompt } : {}),
     ...(opts.context ? { context: opts.context } : {}),
     ...(opts.effort ? { effort: opts.effort } : {}),
   }
   saveManaged(m)
-  upsertSession(id, { cwd: m.cwd, origin: 'hypernova', state: 'starting', title: m.title ?? 'New session', providerId: m.providerId, model: m.model, effort: m.effort ?? null, permissionMode: m.permissionMode, createdAt: m.createdAt, lastActivityAt: Date.now(), automation: m.automation ?? null })
+  upsertSession(id, { cwd: m.cwd, origin: 'hypernova', state: 'starting', title: m.title ?? 'New session', providerId: m.providerId, model: m.model, effort: m.effort ?? null, permissionMode: m.permissionMode, createdAt: m.createdAt, lastActivityAt: Date.now() })
   ensureParsed(getSession(id)!)
   if (opts.forkFrom) seedFrom(id, opts.forkFrom)
   // A switch's session waits for its first prompt, with the context it carried over.
@@ -302,8 +296,6 @@ async function runOne(id: string, text: string, forkFrom?: string, clientId?: st
   run.interrupted = false
   run.stopSaid = false
   const sessionOpts = forkFrom ? { resume: forkFrom, forkSession: true, sessionId: id } : exists ? { resume: id } : { sessionId: id }
-  // An automation has nobody to say yes for a project's servers, and under the SDK they'd all count as approved: checked at each turn, so an approval since counts.
-  const hold = m.automation ? holdArgs(await automationHold(m.cwd)) : {}
   // Through the SDK: the program is Claude Code, the flags the SDK's own. A turn's prompt is its size.
   const turn = dbgProc(claude, [], { via: 'sdk', session: id, mode: m.permissionMode, prompt: text })
   let turnFailed = false
@@ -316,17 +308,12 @@ async function runOne(id: string, text: string, forkFrom?: string, clientId?: st
       // The effort chosen on the phone, with every query (each turn is one): none, Claude Code's default.
       ...(m.effort ? { effort: m.effort as never } : {}),
       permissionMode: m.permissionMode as never,
-      // An automation's run: its allow rules, what it tells Claude, and its name on the first query.
-      ...(m.automation
-        ? { allowedTools: m.allowedTools ?? [], ...(m.appendSystemPrompt ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: m.appendSystemPrompt } } : {}), ...(exists ? {} : { title: m.title }) }
-        : {}),
       // What a switch from another agent carried over, with every query (switch.ts).
       ...(m.context ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: m.context } } : {}),
       // Always allowed (it is only the permission to switch): the phone can move a session to
       // Bypass later, from its next turn, without a restart. It starts in the mode chosen.
       allowDangerouslySkipPermissions: !bypassBlockedByRoot(),
       settingSources: ['user', 'project', 'local'],
-      ...(Object.keys(hold).length ? { extraArgs: hold } : {}),
       includePartialMessages: true,
       env: childEnv(providerEnv(provider)),
       pathToClaudeCodeExecutable: claude,
@@ -356,7 +343,7 @@ async function runOne(id: string, text: string, forkFrom?: string, clientId?: st
           },
           (opts as { toolUseID?: string }).toolUseID ?? null,
           opts.signal,
-          sdkAwayRule(m),
+          sdkAwayRule(),
         )
         if (ans.decision === 'timeout') return { behavior: 'deny', message: AWAY_MESSAGE }
         if (ans.decision === 'terminal') return { behavior: 'deny', message: 'Cancelled.' }
@@ -408,11 +395,7 @@ async function runOne(id: string, text: string, forkFrom?: string, clientId?: st
       if (msg.parent_tool_use_id) continue // an agent's own turns: its card shows them
       switch (msg.type) {
         case 'system':
-          // A call refused without asking ("Allowed only"): the automation's run keeps it (denied.ts).
-          if (msg.subtype === 'permission_denied') {
-            const ev = st.byId.get(msg.tool_use_id)
-            noteDenied(id, String(msg.tool_name ?? ''), ev && ev.kind === 'tool' ? ev.input : {})
-          } else if (msg.subtype === 'init') upsertSession(id, { model: msg.model ?? rec.model, permissionMode: msg.permissionMode ?? rec.permissionMode })
+          if (msg.subtype === 'init') upsertSession(id, { model: msg.model ?? rec.model, permissionMode: msg.permissionMode ?? rec.permissionMode })
           // A failed request Claude Code tries again after a pause: say so rather than "Thinking".
           else if (msg.subtype === 'api_retry') setState(id, 'working', `Retrying (${msg.attempt ?? 1} of ${msg.max_retries ?? '?'})`)
           break
@@ -482,8 +465,6 @@ async function runOne(id: string, text: string, forkFrom?: string, clientId?: st
             if (ev && ev.kind === 'tool') {
               applyToolResult(ev, b, msg.tool_use_result, Date.now())
               emitEvent(id, ev.id)
-              // Automations' hook triggers: a failed call, as the PostToolUseFailure hook says it.
-              if (b.is_error) noteHookEvent('PostToolUseFailure', id, ev.name, `${ev.name} failed: ${ev.summary}`)
               // The agent or workflow run a launcher started.
               applyLinks(id, resultLinks(ev, b.tool_use_id, msg.tool_use_result, Date.now(), scripts.get(b.tool_use_id), b.content))
             }
@@ -563,8 +544,6 @@ async function runOne(id: string, text: string, forkFrom?: string, clientId?: st
   if (stopped && !run.stopSaid) notice(id, 'Stopped.', 'info')
   // Stopped by a usage limit or the account: idle with Session.blocked saying why, not an error.
   setState(id, ok || stopped || stop.by ? 'idle' : 'error')
-  // Automations' hook triggers: the turn ended (Stop), or an error ended it (StopFailure), as the hooks say it.
-  noteHookEvent(ok || stopped ? 'Stop' : 'StopFailure', id, null, ok || stopped ? 'A turn ended.' : 'An API error ended its turn.')
 }
 
 export const isRunning = (id: string) => !!runs.get(id)?.running
@@ -572,10 +551,9 @@ export const isRunning = (id: string) => !!runs.get(id)?.running
 /**
  * What 10 minutes without an answer does to an ask of a session run here: never a "no" for the
  * owner (docs/DECISIONS.md, "Never auto-deny"), and there is no dialog to hand it back to, so it
- * waits for the phone however long it takes (the SDK waits on canUseTool as long). An automation's
- * run still stops, away, after 10 minutes (Automations, "Following").
+ * waits for the phone however long it takes (the SDK waits on canUseTool as long).
  */
-export const sdkAwayRule = (_m: Pick<ManagedSession, 'automation'>): AwayRule => 'never'
+export const sdkAwayRule = (): AwayRule => 'never'
 
 /** A turn running in session [id] with query [q] (tests: a real one needs Claude Code). */
 export function testTurn(id: string, q: Pick<Query, 'setPermissionMode'> | null): void {

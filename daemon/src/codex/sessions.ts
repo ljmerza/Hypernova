@@ -1,5 +1,5 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
-// Codex sessions (docs/PROTOCOL.md, "Codex"): started from the phone, an automation or a switch,
+// Codex sessions (docs/PROTOCOL.md, "Codex"): started from the phone or a switch,
 // or found in a shared terminal; prompted, stopped and set up over Codex's app-server. A thread
 // is never resumed before Codex has written it down (docs/specs/codex-app-server.md, 1.2).
 import { randomUUID } from 'node:crypto'
@@ -17,7 +17,7 @@ import { refreshCodexAccount } from './account.ts'
 import { useCodexHolders } from '../terms.ts'
 
 /** What a Codex session shows that isn't Codex's to say: who it is, where, on what. */
-const base = (t: CodexThread) => ({ agent: 'codex' as const, cwd: t.cwd, title: t.title, origin: t.origin, providerId: 'codex', model: t.model, permissionMode: t.mode, createdAt: t.createdAt, automation: t.automation ?? null, transcriptPath: '', bypassAvailable: false })
+const base = (t: CodexThread) => ({ agent: 'codex' as const, cwd: t.cwd, title: t.title, origin: t.origin, providerId: 'codex', model: t.model, permissionMode: t.mode, createdAt: t.createdAt, transcriptPath: '', bypassAvailable: false })
 
 /** At start: the threads Hypernova knows, on Home or in History, before Codex is reached. */
 export function restoreCodex(): void {
@@ -172,7 +172,7 @@ const change = (id: string, patch: Record<string, unknown>) => next.set(id, { ..
 /** The sandbox and asking every turn Hypernova starts carries where Hypernova decides them (a terminal may have changed them). */
 function rules(t: CodexThread): Record<string, unknown> {
   if (!(t.origin === 'hypernova' || t.chosen)) return {}
-  return { sandboxPolicy: policyOf(t.mode), approvalPolicy: t.approvalPolicy ?? 'on-request', approvalsReviewer: 'user' }
+  return { sandboxPolicy: policyOf(t.mode), approvalPolicy: 'on-request', approvalsReviewer: 'user' }
 }
 
 export type CodexStart = {
@@ -184,11 +184,6 @@ export type CodexStart = {
   effort?: string | null
   mode?: CodexMode
   title?: string
-  /** An automation's run: its badge, and no one to ask (approvalPolicy "never"). */
-  automation?: { id: string; name: string; runId: string }
-  approvalPolicy?: 'on-request' | 'never'
-  /** Told to Codex for the whole thread (an automation's instructions). */
-  developerInstructions?: string
   /** What another agent's conversation carried over (switch.ts), put in before any turn. */
   context?: string
 }
@@ -204,10 +199,9 @@ export async function createCodexSession(o: CodexStart): Promise<string> {
   const r = await c.call('thread/start', {
     cwd: o.cwd,
     sandbox: mode,
-    approvalPolicy: o.approvalPolicy ?? 'on-request',
+    approvalPolicy: 'on-request',
     approvalsReviewer: 'user',
     ...(o.model ? { model: o.model } : {}),
-    ...(o.developerInstructions ? { developerInstructions: o.developerInstructions } : {}),
   })
   const id: string = r?.thread?.id
   if (typeof id !== 'string') throw new CodexError(502, 'codex_refused', 'Codex didn’t start a thread.')
@@ -225,8 +219,6 @@ export async function createCodexSession(o: CodexStart): Promise<string> {
     lastActivityAt: now,
     origin: 'hypernova',
     started: false,
-    ...(o.automation ? { automation: o.automation } : {}),
-    ...(o.approvalPolicy ? { approvalPolicy: o.approvalPolicy } : {}),
   })
   upsertSession(id, { ...base(t), state: 'starting', lastActivityAt: now })
   ensureParsed(getSession(id)!)

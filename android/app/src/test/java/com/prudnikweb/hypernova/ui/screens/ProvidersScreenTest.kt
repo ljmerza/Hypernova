@@ -201,7 +201,7 @@ class ProvidersScreenTest {
         click(str(R.string.save))
         rule.waitUntil(3_000) { back == 1 }
         assertEquals("saveProvider(null)", hub.calls.last())
-        assertEquals(ProviderInput("Local gateway", "custom", "https://gw.example.com", "gw-key-0123", ProviderModels("", "", "", ""), paid = true), hub.saved)
+        assertEquals(ProviderInput("Local gateway", "custom", "https://gw.example.com", "gw-key-0123", ProviderModels("", "", "", "")), hub.saved)
         assertEquals(listOf(str(R.string.pv_saved_verdict, "Key works. 2 models.")), spy.toasts)
     }
 

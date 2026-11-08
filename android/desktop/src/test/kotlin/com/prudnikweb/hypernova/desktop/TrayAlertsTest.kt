@@ -177,7 +177,7 @@ class TrayAlertsTest {
     @Test fun onlyWhatNeedsInputIsAnAlert() {
         val tray = StandTray()
         val n = notifier(tray)
-        for (k in listOf(Notice.Kind.Finished, Notice.Kind.Error, Notice.Kind.Update, Notice.Kind.Limit, Notice.Kind.Power, Notice.Kind.Backpack, Notice.Kind.Automation, Notice.Kind.ServerUpdateFailed)) {
+        for (k in listOf(Notice.Kind.Finished, Notice.Kind.Error, Notice.Kind.Update, Notice.Kind.Limit, Notice.Kind.Power, Notice.Kind.Backpack, Notice.Kind.Later, Notice.Kind.ServerUpdateFailed)) {
             n.notice(notice(k))
         }
         assertEquals(emptyList<Pair<String, String>>(), tray.shown.toList())

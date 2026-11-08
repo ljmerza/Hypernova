@@ -25,17 +25,13 @@ export type CodexThread = {
   chosen?: boolean
   createdAt: number
   lastActivityAt: number
-  /** Started from Hypernova (the phone, an automation, a switch) or in a terminal (`codex` in a shell). */
+  /** Started from Hypernova (the phone, a switch) or in a terminal (`codex` in a shell). */
   origin: 'hypernova' | 'terminal'
   /**
    * Codex has written it down (a first turn, or context put in by a switch): only then can it be
    * resumed (docs/specs/codex-app-server.md, 1.2). A thread that never was can't come back.
    */
   started: boolean
-  /** An automation's run started it (automations.ts). */
-  automation?: { id: string; name: string; runId: string }
-  /** "never": an automation's unattended run, which asks nobody. Unset: "on-request". */
-  approvalPolicy?: 'on-request' | 'never'
 }
 
 const FILE = join(SUPPORT, 'codex-threads.json')

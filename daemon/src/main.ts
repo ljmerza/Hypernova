@@ -19,7 +19,6 @@ import { startActivity } from './activity-link.ts'
 import { startDeferred, waitingAttachments } from './deferred-link.ts'
 import { startBattery } from './battery.ts'
 import { startAwake } from './awake.ts'
-import { startAutomations } from './automations.ts'
 import { startUsageProbe } from './usage-probe.ts'
 import { PLATFORM, has } from './platform.ts'
 import { startCodex } from './codex/client.ts'
@@ -73,8 +72,6 @@ startActivity()
 // 5-hour window and the week for the pace: while a client is connected, every 2 minutes while
 // something works, else every 15, and after a limit.
 startUsageProbe()
-// After the servers, the account, the battery and Stay awake: automations fire off all of them.
-void startAutomations()
 // The server updating itself (server-update.ts, settings.autoUpdate, on unless turned off): an
 // update this start is the result of is said now.
 const justUpdated = startServerUpdate({

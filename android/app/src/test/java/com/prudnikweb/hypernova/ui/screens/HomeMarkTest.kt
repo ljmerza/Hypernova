@@ -69,7 +69,7 @@ class HomeMarkTest {
 
     @Test fun fromEveryTabItGoesToSessions() {
         home()
-        for ((label, on) in listOf(R.string.settings to Tab.Settings, R.string.history to Tab.History, R.string.au_tab to Tab.Automations)) {
+        for ((label, on) in listOf(R.string.settings to Tab.Settings, R.string.history to Tab.History)) {
             tap(label)
             assertEquals(on, tab.value)
             mark()

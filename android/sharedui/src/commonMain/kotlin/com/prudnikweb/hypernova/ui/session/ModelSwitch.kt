@@ -71,7 +71,7 @@ internal fun ModelLine(model: String, onClick: () -> Unit) {
  * The Start sheet's model picker for a running session: only its own provider's models (moving
  * to another provider is the limit card's "carry on elsewhere"), the one it runs marked. A pick
  * switches it ([Hub.setModel]); on a provider that bills it, after the owner's yes ("This costs
- * money", as automations ask).
+ * money").
  */
 @Composable
 private fun SessionModelPicker(hub: Hub, s: Session, onDismiss: () -> Unit) {

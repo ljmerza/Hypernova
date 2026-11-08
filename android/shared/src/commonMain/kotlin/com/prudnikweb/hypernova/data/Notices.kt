@@ -19,15 +19,13 @@ data class Notice(
     val text: String,
     /** A button on the banner ([ACTION_EXTEND]: Backpack's "+2 h"); null: the banner only opens something. */
     val action: String? = null,
-    /** An automation's note (data/AutomationsLive.kt): a tap with no session opens it ("" its tab). */
-    val automationId: String? = null,
 ) {
     /**
      * [Limit]: Claude rests at a usage limit (calm, it carries on by itself). [Account]: the
      * account needs the owner (signed out, no plan, out of credits, on hold). One per episode.
      * [Power]: a Mac about to run out of battery or to sleep; on screen, a banner like an approval's.
      */
-    enum class Kind { Approval, Question, Plan, Waiting, Finished, Error, Update, Limit, Account, Power, Backpack, Automation, ServerUpdateFailed }
+    enum class Kind { Approval, Question, Plan, Waiting, Finished, Error, Update, Limit, Account, Power, Backpack, Later, ServerUpdateFailed }
 
     companion object {
         const val ACTION_EXTEND = "extend"

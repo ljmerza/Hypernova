@@ -22,9 +22,6 @@
     <string name="pv_saved_verdict">Saved. %1$s</string>
 
     <!-- What it costs. -->
-    <string name="pv_paid">Costs money</string>
-    <string name="pv_paid_on">Automations ask before they run on it.</string>
-    <string name="pv_paid_off">Free, like a model on your own computer: automations run on it without asking.</string>
 
     <!-- A slot's list of models. -->
     <string name="pv_models_pick">List</string>
@@ -40,10 +37,7 @@
         <item quantity="one">%1$d session is on it: it stops until you move it to another provider.</item>
         <item quantity="other">%1$d sessions are on it: they stop until you move them to another provider.</item>
     </plurals>
-    <plurals name="pv_delete_automations">
-        <item quantity="one">%1$d automation runs on it: its runs fail until you pick another provider.</item>
-        <item quantity="other">%1$d automations run on it: their runs fail until you pick another provider.</item>
-    </plurals>
+    <string name="pv_copy">Copy</string>
+    <string name="pv_copied">Copied</string>
     <string name="pv_deleted">Deleted</string>
-    <string name="pv_free_chip">No cost</string>
 </resources>

@@ -243,7 +243,7 @@ private val TAB_MIN_HEIGHT = 320.dp
  */
 private val SHEET_HEIGHT = 640.dp
 
-/** A part's seam, as the automation editor's blocks have them. */
+/** A part's seam. */
 @Composable
 internal fun SheetSeam(label: String, trail: String? = null) {
     Seam(label, Modifier.padding(top = 18.dp, bottom = 10.dp), trail = trail)

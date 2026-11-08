@@ -155,7 +155,6 @@ class HomeSortScreenTest {
             pickedName = "z2",
             onOpen = { server, id -> spy.opened += "$server:$id" },
             onNewSession = {},
-            onRuns = { _, _ -> },
         )
         return z2 to e
     }

@@ -16,7 +16,6 @@ several and all your agents show up in one list, with the ones that need you at 
     <td><img src="docs/images/shot-changes.jpg" width="150" alt="What changed: a file's diff under review, with its syntax coloured"></td>
     <td><img src="docs/images/shot-all-servers.jpg" width="150" alt="All servers: sessions from several machines in one list, each card naming its machine"></td>
     <td><img src="docs/images/shot-statistics.jpg" width="150" alt="Statistics: hours, tokens and the last 30 days"></td>
-    <td><img src="docs/images/shot-automations.jpg" width="150" alt="Automations: work on a schedule or when something happens"></td>
   </tr>
   <tr>
     <td>Home</td>
@@ -24,12 +23,11 @@ several and all your agents show up in one list, with the ones that need you at 
     <td>Code review</td>
     <td>All servers</td>
     <td>Statistics</td>
-    <td>Automations</td>
   </tr>
 </table>
 
 This is a real interface for your agents, not a terminal on a phone. You do far more than approve,
-with diffs, settings and automations on screens you tap and the live terminal there when you want it.
+with diffs and settings on screens you tap and the live terminal there when you want it.
 
 - **Run a fleet.** Choose All servers and every machine's sessions share one Home and one searchable
   History. Codex sits next to Claude Code, and a conversation can move from one to the other.
@@ -39,8 +37,6 @@ with diffs, settings and automations on screens you tap and the live terminal th
 - **Take the wheel.** Open the live terminal of a `claude` you started at your desk, read its diffs,
   switch its model or rewind it. You can also see each agent's settings and change a set list of them,
   or see which MCP servers a Claude Code session has set up and restart it to reload them.
-- **Put it on autopilot.** Each server runs its own automations, on a schedule or when a usage window
-  resets, a session finishes, a file changes or a GitHub PR opens. A run can stop and ask you something.
 - **Know your usage.** Every server gets a meter for each agent's limits, and Statistics adds up your
   hours and tokens. A Claude Code session stopped by a limit can carry on by itself after the reset.
 - **No cloud in between.** Today's Android app talks straight to your server over your Wi-Fi or your

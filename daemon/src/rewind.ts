@@ -160,7 +160,7 @@ export async function rewindTo(rec: Rec, eventId: string, shared: boolean, stops
   const model = m?.model ?? (getProvider(rec.providerId).builtIn ? rec.model : null) ?? null
   const now = Date.now()
   // The same session to the owner: started when it started, on what it ran on, with what a switch
-  // of agents carried over and an automation's badge and rules. Last active now, as one just used.
+  // of agents carried over. Last active now, as one just used.
   const createdAt = rec.createdAt
   // A record of its own, as for a session the phone started: on a Mac with shared terminals its
   // first prompt starts a terminal resuming it, else the SDK resumes it.
@@ -169,12 +169,9 @@ export async function rewindTo(rec: Rec, eventId: string, shared: boolean, stops
     ...(shared ? { engine: 'term' as const } : {}),
     ...(m?.context ? { context: m.context } : {}),
     ...(rec.effort ? { effort: rec.effort } : {}),
-    ...(m?.automation ? { automation: m.automation } : {}),
-    ...(m?.allowedTools ? { allowedTools: m.allowedTools } : {}),
-    ...(m?.appendSystemPrompt ? { appendSystemPrompt: m.appendSystemPrompt } : {}),
   })
   // The card shows the model it last ran on, whatever the record asks for next.
-  const r = upsertSession(id, { cwd: rec.cwd, transcriptPath, origin: 'hypernova', state: 'idle', title, providerId: rec.providerId, model: rec.model ?? model, effort: rec.effort, permissionMode: rec.permissionMode, createdAt, lastActivityAt: now, automation: rec.automation, costUsd: rec.costUsd })
+  const r = upsertSession(id, { cwd: rec.cwd, transcriptPath, origin: 'hypernova', state: 'idle', title, providerId: rec.providerId, model: rec.model ?? model, effort: rec.effort, permissionMode: rec.permissionMode, createdAt, lastActivityAt: now, costUsd: rec.costUsd })
   ensureParsed(r)
   // By hand: both ids in full, to find the original's transcript (docs/PROTOCOL.md, "Rewind").
   log('rewound', rec.id, 'to before', uuid, 'as', id, 'its transcript stays at', rec.transcriptPath)

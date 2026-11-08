@@ -24,7 +24,7 @@ class AskStackTest {
     }
 
     @Test fun onlyAnAskTheMacWillDenyCountsDown() {
-        // Codex, an automation's run: the Mac says no at expiresAt.
+        // Codex: the Mac says no at expiresAt.
         assertEquals(240_000L, Item.Approval("a", "Bash", "ls", "", expiresAt = 300_000L, autoDeny = true).autoDenyIn(60_000L))
         assertNull(Item.Approval("a", "Bash", "ls", "", expiresAt = 300_000L, autoDeny = true).autoDenyIn(300_000L))
         // The owner's Claude Code asks: never a no, so no countdown, whether they leave for the terminal or wait.

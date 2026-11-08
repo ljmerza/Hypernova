@@ -3,7 +3,6 @@ package com.prudnikweb.hypernova.desktop.ui
 import com.prudnikweb.hypernova.ui.components.Pill
 import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.components.StatusChip
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -67,18 +66,16 @@ import com.prudnikweb.hypernova.data.AgentLead
 import com.prudnikweb.hypernova.data.FullText
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.TextHit
-import com.prudnikweb.hypernova.desktop.DesktopStrings
 import com.prudnikweb.hypernova.desktop.HistoryLine
 import com.prudnikweb.hypernova.desktop.HistoryModel
 import com.prudnikweb.hypernova.desktop.HistoryView
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.desktop.agoWords
-import com.prudnikweb.hypernova.desktop.runsOf
 
 /**
  * History on the desktop's left pane, the phone's list (ui/home/History.kt): every ended session by the day it ended,
- * a search by title, project and last line and, from 3 characters, the words inside, project chips, and an automation's
- * runs in one row. "History acts like the resume slash command for all" (the owner). The search and chips stay put over the list.
+ * a search by title, project and last line and, from 3 characters, the words inside, and project chips.
+ * "History acts like the resume slash command for all" (the owner). The search and chips stay put over the list.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -146,7 +143,7 @@ internal fun HistoryList(
     }
 }
 
-/** A session: its project and age, its name, and its last line, or what the search found inside it. An automation's: its name, how many runs, and the Auto chip. */
+/** A session: its project and age, its name, and its last line, or what the search found inside it. */
 @Composable
 private fun HistoryRow(hub: Hub, line: HistoryLine.Row, now: Long, chosen: Boolean, marked: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier) {
     val e = line.entry
@@ -163,32 +160,16 @@ private fun HistoryRow(hub: Hub, line: HistoryLine.Row, now: Long, chosen: Boole
     }
     RowCard(chosen, marked, onChoose, modifier) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            val automation = e.automation
-            if (automation != null) {
-                val (runs, gone) = runsOf(hub, e)
-                Seam(hub.automations.automation(automation.id)?.name ?: automation.name, trailContent = trail)
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HText(DesktopStrings.quantityNamed("au_history_runs", runs).format(runs), style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
-                    if (gone) {
-                        Spacer(Modifier.width(12.dp))
-                        HText(Ui.au_history_deleted.text(), style = Type.small, color = HN.inkDim, maxLines = 1)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    StatusChip(Ui.au_session_chip.text(), HN.accentDim)
-                }
-            } else {
-                Seam(s.project, trailContent = trail)
-                Spacer(Modifier.height(6.dp))
-                HText(s.name, style = Type.heading, maxLines = 2)
-                val hit = line.hit
-                if (hit != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Snippet(hit)
-                } else if (s.activity.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    HText(s.activity, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
-                }
+            Seam(s.project, trailContent = trail)
+            Spacer(Modifier.height(6.dp))
+            HText(s.name, style = Type.heading, maxLines = 2)
+            val hit = line.hit
+            if (hit != null) {
+                Spacer(Modifier.height(4.dp))
+                Snippet(hit)
+            } else if (s.activity.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                HText(s.activity, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
             }
         }
     }

@@ -16,8 +16,8 @@
     <string name="state_rate_limited">Rate limited</string>
     <string name="state_not_answering">Not answering</string>
 
-    <!-- A provider's trouble as a sentence (ProviderWords.sentence): its card's title, a session's line,
-         an automation's skipped run. The others are Home's card headings (strings_sky.xml). -->
+    <!-- A provider's trouble as a sentence (ProviderWords.sentence): its card's title, a session's line.
+         The others are Home's card headings (strings_sky.xml). -->
     <string name="provider_is_bad_key">%1$s refused its key</string>
     <string name="provider_back_title">%1$s is back</string>
     <string name="provider_credit_back_title">%1$s has credit again</string>

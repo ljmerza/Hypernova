@@ -176,49 +176,7 @@ val Str.id: Int
         Str.attach_too_big -> R.string.attach_too_big
         Str.attach_too_big_named -> R.string.attach_too_big_named
         Str.attach_unreadable -> R.string.attach_unreadable
-        Str.au_and -> R.string.au_and
-        Str.au_channel -> R.string.au_channel
-        Str.au_channel_desc -> R.string.au_channel_desc
-        Str.au_err_action -> R.string.au_err_action
-        Str.au_err_active -> R.string.au_err_active
-        Str.au_err_answer -> R.string.au_err_answer
-        Str.au_err_battery -> R.string.au_err_battery
-        Str.au_err_confirm -> R.string.au_err_confirm
-        Str.au_err_days -> R.string.au_err_days
-        Str.au_err_delete -> R.string.au_err_delete
-        Str.au_err_gone -> R.string.au_err_gone
-        Str.au_err_mode -> R.string.au_err_mode
-        Str.au_err_name -> R.string.au_err_name
-        Str.au_err_no_model -> R.string.au_err_no_model
-        Str.au_err_no_run -> R.string.au_err_no_run
-        Str.au_err_outside -> R.string.au_err_outside
-        Str.au_err_paid -> R.string.au_err_paid
-        Str.au_err_past -> R.string.au_err_past
-        Str.au_err_pause -> R.string.au_err_pause
-        Str.au_err_placeholder -> R.string.au_err_placeholder
-        Str.au_err_project -> R.string.au_err_project
-        Str.au_err_prompt -> R.string.au_err_prompt
-        Str.au_err_provider -> R.string.au_err_provider
-        Str.au_err_rule -> R.string.au_err_rule
-        Str.au_err_rule_broad -> R.string.au_err_rule_broad
-        Str.au_err_run -> R.string.au_err_run
-        Str.au_err_running -> R.string.au_err_running
-        Str.au_err_runs -> R.string.au_err_runs
-        Str.au_err_save -> R.string.au_err_save
-        Str.au_err_session -> R.string.au_err_session
-        Str.au_err_stop -> R.string.au_err_stop
-        Str.au_err_target -> R.string.au_err_target
-        Str.au_err_template -> R.string.au_err_template
-        Str.au_err_time -> R.string.au_err_time
-        Str.au_err_too_many -> R.string.au_err_too_many
-        Str.au_err_trigger -> R.string.au_err_trigger
-        Str.au_now_daily_cap -> R.string.au_now_daily_cap
-        Str.au_now_limited_plain -> R.string.au_now_limited_plain
-        Str.au_now_no_credit -> R.string.au_now_no_credit
-        Str.au_now_no_plan -> R.string.au_now_no_plan
-        Str.au_now_on_hold -> R.string.au_now_on_hold
-        Str.au_now_signed_out -> R.string.au_now_signed_out
-        Str.au_when_day -> R.string.au_when_day
+        Str.session_info_day_time -> R.string.session_info_day_time
         Str.auto_deny_in -> R.string.auto_deny_in
         Str.awake_another_app -> R.string.awake_another_app
         Str.awake_backpack_ends_kept -> R.string.awake_backpack_ends_kept
@@ -1023,34 +981,6 @@ val Str.id: Int
         Str.waiting_save -> R.string.waiting_save
         Str.waiting_start_new -> R.string.waiting_start_new
         Str.waiting_too_late -> R.string.waiting_too_late
-        Str.wf_ask_notif_default -> R.string.wf_ask_notif_default
-        Str.wf_err_answers -> R.string.wf_err_answers
-        Str.wf_err_bad_answer -> R.string.wf_err_bad_answer
-        Str.wf_err_bot_token -> R.string.wf_err_bot_token
-        Str.wf_err_budget -> R.string.wf_err_budget
-        Str.wf_err_chat -> R.string.wf_err_chat
-        Str.wf_err_command -> R.string.wf_err_command
-        Str.wf_err_confirm_shell -> R.string.wf_err_confirm_shell
-        Str.wf_err_cron -> R.string.wf_err_cron
-        Str.wf_err_guard -> R.string.wf_err_guard
-        Str.wf_err_has_steps -> R.string.wf_err_has_steps
-        Str.wf_err_insecure -> R.string.wf_err_insecure
-        Str.wf_err_no_gh -> R.string.wf_err_no_gh
-        Str.wf_err_not_asking -> R.string.wf_err_not_asking
-        Str.wf_err_not_github -> R.string.wf_err_not_github
-        Str.wf_err_not_webhook -> R.string.wf_err_not_webhook
-        Str.wf_err_output -> R.string.wf_err_output
-        Str.wf_err_outputs -> R.string.wf_err_outputs
-        Str.wf_err_path -> R.string.wf_err_path
-        Str.wf_err_question -> R.string.wf_err_question
-        Str.wf_err_secret_file -> R.string.wf_err_secret_file
-        Str.wf_err_step -> R.string.wf_err_step
-        Str.wf_err_steps -> R.string.wf_err_steps
-        Str.wf_err_steps_changed -> R.string.wf_err_steps_changed
-        Str.wf_err_text -> R.string.wf_err_text
-        Str.wf_err_timeout -> R.string.wf_err_timeout
-        Str.wf_err_too_often -> R.string.wf_err_too_often
-        Str.wf_err_url -> R.string.wf_err_url
         Str.why_hypernova -> R.string.why_hypernova
         Str.why_it_matters -> R.string.why_it_matters
         Str.why_label -> R.string.why_label
@@ -1205,7 +1135,6 @@ val Plural.id: Int
         Plural.as_mcp_not_read -> R.plurals.as_mcp_not_read
         Plural.ask_show_all -> R.plurals.ask_show_all
         Plural.asks_waiting -> R.plurals.asks_waiting
-        Plural.au_away_title -> R.plurals.au_away_title
         Plural.awake_minutes -> R.plurals.awake_minutes
         Plural.awake_seconds -> R.plurals.awake_seconds
         Plural.blocked_chip -> R.plurals.blocked_chip

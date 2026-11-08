@@ -17,7 +17,7 @@
     <string name="rules_source_project">Project</string>
     <string name="rules_source_user">User</string>
     <!-- What the session's own rules are: no file. -->
-    <string name="rules_session_path">From Hypernova: an automation, or “this session” answers</string>
+    <string name="rules_session_path">From Hypernova: “this session” answers</string>
     <string name="rules_state_missing">no file</string>
     <string name="rules_state_unreadable">couldn’t read it</string>
     <string name="rules_state_invalid">not valid JSON</string>

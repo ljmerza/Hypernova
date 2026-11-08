@@ -353,9 +353,9 @@ internal fun ShellLine(key: String, command: String) {
         Spacer(Modifier.width(10.dp))
         HText(command, style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
-        Pill(stringResource(R.string.wf_copy), {
-            com.prudnikweb.hypernova.ui.automations.copy(context, command, sensitive = false)
-            toast(context.getString(R.string.wf_copied))
+        Pill(stringResource(R.string.pv_copy), {
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Hypernova", command))
+            toast(context.getString(R.string.pv_copied))
         }, kind = PillKind.Outline, height = 32.dp)
     }
 }
@@ -449,11 +449,6 @@ private fun ProviderCard(p: Provider, account: Account, onClick: (() -> Unit)?) 
                     // Amber when it needs the owner; a built-in account that only rests at a limit is quiet.
                     StatusChip(trouble, if (p.status == null && !account.needsYou) HN.inkMuted else HN.amber)
                 }
-                // Said free by the owner (a model on this computer): automations run on it without asking.
-                if (!p.builtIn && !p.paid) {
-                    Spacer(Modifier.width(6.dp))
-                    StatusChip(stringResource(R.string.pv_free_chip), HN.inkMuted)
-                }
                 // What's left on it, where its API says (OpenRouter): "$4.20 left", "$1.10 today".
                 // After a banknote, as the chat's strip draws what a session cost.
                 val left = ProviderWords.balance(LocalContext.current.strings, p.balance, p.status)
@@ -510,7 +505,6 @@ fun ProviderEditScreen(hub: Hub, id: String?, kind: String, onBack: () -> Unit) 
     var mOpus by rememberSaveable { mutableStateOf(existing?.models?.opus.orEmpty()) }
     var mSonnet by rememberSaveable { mutableStateOf(existing?.models?.sonnet.orEmpty()) }
     var mHaiku by rememberSaveable { mutableStateOf(existing?.models?.haiku.orEmpty()) }
-    var paid by rememberSaveable { mutableStateOf(existing?.paid ?: true) }
     var busy by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     // What Check (or Save) found; it goes stale as soon as the address or the key is typed over.
@@ -567,7 +561,7 @@ fun ProviderEditScreen(hub: Hub, id: String?, kind: String, onBack: () -> Unit) 
                 savedId,
                 ProviderInput(
                     name = name, kind = kind, baseUrl = baseUrl, apiKey = key.takeIf { it.isNotBlank() },
-                    models = ProviderModels(mDefault, mOpus, mSonnet, mHaiku), paid = paid,
+                    models = ProviderModels(mDefault, mOpus, mSonnet, mHaiku),
                 ),
             ).onSuccess { saved ->
                 savedId = saved.provider.id
@@ -638,8 +632,6 @@ fun ProviderEditScreen(hub: Hub, id: String?, kind: String, onBack: () -> Unit) 
                         HText(stringResource(R.string.pv_key_dropped), style = Type.small, color = HN.amber)
                     }
                     check?.let { CheckVerdict(it, openRouter) }
-                    Spacer(Modifier.height(10.dp))
-                    ToggleRow(stringResource(R.string.pv_paid), stringResource(if (paid) R.string.pv_paid_on else R.string.pv_paid_off), paid, { paid = it })
                     Spacer(Modifier.height(18.dp))
                     Seam(stringResource(R.string.provider_models))
                     Spacer(Modifier.height(10.dp))
@@ -847,13 +839,8 @@ private fun ModelIdSheet(providerName: String, ids: List<ModelId>, loading: Bool
     }
 }
 
-/** Delete's one line: the sessions and automations still on it, else what running ones do. */
+/** Delete's one line: the sessions still on it, else what running ones do. */
 private fun deleteLine(res: android.content.res.Resources, id: String, hub: Hub): String {
     val sessions = ProviderForm.sessionsOn(id, hub.sessions)
-    val automations = ProviderForm.automationsOn(id, hub.automations.state?.list.orEmpty())
-    val parts = listOfNotNull(
-        sessions.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.pv_delete_sessions, it, it) },
-        automations.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.pv_delete_automations, it, it) },
-    )
-    return parts.joinToString(" ").ifEmpty { res.getString(R.string.delete_provider_body) }
+    return sessions.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.pv_delete_sessions, it, it) } ?: res.getString(R.string.delete_provider_body)
 }

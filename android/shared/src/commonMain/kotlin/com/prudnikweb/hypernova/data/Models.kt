@@ -67,8 +67,6 @@ data class Session(
     val bypassAvailable: Boolean = true,
     /** Why it ended when nobody ended it (docs/PROTOCOL.md, Session.endedBy); null otherwise. */
     val endedBy: String? = null,
-    /** The automation that started it (data/Automations.kt): its card and status line say AUTO. */
-    val automation: SessionAutomation? = null,
     /** The Mac lets the phone browse its folder (docs/PROTOCOL.md, Session.browsable): the Folder button and file chips show. */
     val browsable: Boolean = true,
     /**
@@ -542,7 +540,7 @@ sealed interface Item {
          * whole: the card shows its start and the rest on "Show all". Null for other tools.
          */
         val change: List<DiffLine>? = null,
-        /** The Mac says no at [expiresAt] for nobody answering ([WApproval.autoDeny]): Codex, an automation's run. */
+        /** The Mac says no at [expiresAt] for nobody answering ([WApproval.autoDeny]): Codex. */
         val autoDeny: Boolean = false,
         /** Claude Code's rules for Always and where they'd go ([WApproval.alwaysRules]): the Always sheet's start. */
         val alwaysRules: List<String> = emptyList(),

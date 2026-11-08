@@ -31,10 +31,6 @@ class Opener(
     val providers: () -> Unit = {},
     /** One provider's settings (its key, its models): the way to fix its trouble. */
     val provider: (id: String, kind: String) -> Unit = { _, _ -> },
-    /** The editor on the "reset" template, in this folder: from a limited session. */
-    val runAtReset: (project: String) -> Unit = {},
-    /** An automation's editor (an automated session's status line opens the one that started it). */
-    val automation: (String) -> Unit = {},
     /** Settings › Logs › Connection log: what the app tried to reach the Mac (the offline card links to it). */
     val connectionLog: () -> Unit = {},
     /** The Settings tab, scrolled to one part ([com.prudnikweb.hypernova.ui.settings.SettingsJump]): "Turn on in Settings". */

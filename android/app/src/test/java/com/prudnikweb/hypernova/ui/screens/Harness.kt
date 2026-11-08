@@ -57,8 +57,6 @@ class AppSpy {
         agent = { s, a -> opened += "agent:$s/$a" },
         providers = { opened += "providers" },
         provider = { id, _ -> opened += "provider:$id" },
-        runAtReset = { opened += "runAtReset:$it" },
-        automation = { opened += "automation:$it" },
         connectionLog = { opened += "connectionLog" },
         settings = { opened += "settings:$it" },
         signIn = { opened += "signIn" },

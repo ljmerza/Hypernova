@@ -33,9 +33,7 @@ There is no Hypernova account and no Hypernova server that carries sessions.
 - Debug logs a client sent on purpose (`client-logs/<device>/`, the newest 5 per device, kept 30 days, untrusted text;
   see "Client debug logs").
 - Tokens and keys: the **admin token**, the **hook secret**, TLS keys (`tls/`: the server key and the
-  device CA), provider keys, automations'
-  **fire tokens** (only their SHA-256, in `automations.json`) and their webhook outputs' addresses
-  and bot tokens (`automation-secrets.json`, never logged, never sent back). An install from before
+  device CA), provider keys. An install from before
   2026-10-30 may still have a `tsnet/` folder with a Tailscale node key in it, no longer read.
 - The daemon log (`~/Library/Logs/Hypernova/daemon.log`, `0600`, in a `0700` folder): names devices,
   projects and events; never tokens, codes or keys (see `SECURITY.md`).
@@ -80,7 +78,6 @@ No name service and no DNS record: nothing about the computer or its pairing is 
 | --- | --- | --- | --- |
 | Loopback phone API | `127.0.0.1:47321`, plain HTTP | Programs on the machine | Bearer device token on every `/v1` route except `health`, `pair` and a terminal's ticketed WebSocket. No CORS headers, so a web page can't read it. Requests that came through a proxy are recognised by their forwarding header and never treated as local. |
 | Local API | `127.0.0.1:47322` | Programs on the machine | The **admin token**; hooks use `/hooks/<secret>` (compared in constant time). Never behind the LAN listener. The checklist page has its own key. |
-| The fire route | `POST 127.0.0.1:47322/local/automations/<id>/fire` | Programs on the machine (git hooks, cron, CI, `hypernova automation fire`) | That automation's own **fire token** or the admin token, checked before the body is read. A wrong token is 401 alike whether the automation exists, isn't a webhook's or has another token, so nothing tells which ids exist. 64 KB of text at most; 10 fires a minute per automation, then 429 with nothing recorded. The only `/local` route that takes another token than the admin one. A paired device fires the same way over its own routes. |
 | LAN listener | `0.0.0.0:47323`, HTTPS, mutual TLS | Phones on the same network or hotspot, or over the owner's own VPN into it: the only way a phone comes in | Sources outside private ranges are dropped before TLS. The phone pins the daemon's self-signed certificate (fingerprint from the pairing link) and presents a device certificate the daemon signed for it (ECDSA P-256, 2 years, revoked at once when the device is forgotten). Without one only `health`, `pair`, `device/cert` and the app's download page answer. Per-source and total connection caps, handshake and header timeouts; pairing closed unless a code is shown, 5 wrong codes per source per 10 minutes. Can be turned off (`lanAccess`; off by default in containers and on cloud VMs). |
 | The pairing link | `https://<address>:47323/pair?c=…` (QR), the server's own page on the LAN listener | Anyone on the network who sees the QR code while it is valid | The page answers only for a code being shown and hands the app the address the browser came in on (never a header's). See codes below, and "A pairing link from outside the app". |
 | App update | `GET /download/android/Hypernova.apk` over the app's own route | Anyone who reaches a listener, without a token | The APK is public by design. Android checks it: same package, newer version, same signing key. |
@@ -106,7 +103,6 @@ glasses are removed"). The section numbers after it are kept.
 | **Terminal ticket** | The phone's terminal view | One terminal's WebSocket | One minute, single use, tied to the phone that asked. |
 | **Pairing code** | Shown as a QR on the Mac, inside the link | `POST /v1/pair`, once | 16 random bytes, single use, valid 10 minutes, or until the Mac stops showing it (closing the Pair page cancels it, and a fresh code replaces the old). Pairing on the LAN listener is closed while none is shown. A code's QR is a live credential for that time. |
 | **Hook secret** | Claude Code's hooks | `/hooks/<secret>` on the local API | Per install. |
-| **Fire token** (`hnf_` + 32 hex) | A script on the Mac (a git hook, cron, CI) | Firing that one automation's webhook trigger, on the local API only; the run goes through the same gates as any firing (one at a time, 24 a day, the account, the budget) | Shown once when made; kept as a hash. A new one (`POST /v1/automations/<id>/token`) stops the old at once; so do deleting the automation or changing its trigger. |
 | **Checklist key** | The page's link | The testing checklist | Per link. |
 
 **A pairing link from outside the app** (added 2026-11-03). Any web page or app on the phone can open a `hypernova://pair` link, and before this one added a server with nothing asked: a phone then showing an attacker's server, with its prompts and approvals going there.
@@ -120,7 +116,7 @@ glasses are removed"). The section numbers after it are kept.
 
 **Commands from outside the app** (added 2026-11-03; docs/DECISIONS.md, "Commands only from the app itself"). `MainActivity` has to be exported, for the launcher and the pairing link, and before this it obeyed whatever any app sent it.
 
-- **What an ordinary app could do, before** (no permissions at all; each run on an emulator from a small APK of its own): `POST /v1/mac/awake` to the server on screen ("+2 h" on Backpack, which only a Mac has: a Linux server answers that it's unavailable). Start the in-app update when one was on offer, as far as Android's own "Update this app?" or the "Install unknown apps" step; a stranger couldn't install anything, as that dialog and the signature check still stood. Open Settings at a server's card, the Automations tab or an automation, and the new-session sheet on a folder it named, with nothing started. Open a session, or switch the server on screen, knowing its id. A server's id is 12 random hex digits except `0`, the first server on an install from before there were several; a session's is a UUID. No app on the phone can read those from Hypernova, so that took a guess or another source.
+- **What an ordinary app could do, before** (no permissions at all; each run on an emulator from a small APK of its own): `POST /v1/mac/awake` to the server on screen ("+2 h" on Backpack, which only a Mac has: a Linux server answers that it's unavailable). Start the in-app update when one was on offer, as far as Android's own "Update this app?" or the "Install unknown apps" step; a stranger couldn't install anything, as that dialog and the signature check still stood. Open Settings at a server's card, and the new-session sheet on a folder it named, with nothing started. Open a session, or switch the server on screen, knowing its id. A server's id is 12 random hex digits except `0`, the first server on an install from before there were several; a session's is a UUID. No app on the phone can read those from Hypernova, so that took a guess or another source.
 - **It could not:** answer an approval, send text, read anything back, reach a token or a file (nothing in `handle` does any of these; `NotifyActions`, `WidgetActions`, `WidgetTap`, `ConnectionService` and the `FileProvider` aren't exported, and each was refused on the emulator).
 - **Now,** a command counts only when it came through `.AppCommands`, an `activity-alias` of `MainActivity` that isn't exported, which Android refuses to start for any other app. Anything else that reaches `MainActivity` opens the app, and that's all. The pairing link is the one exception, and it asks.
 - **Share to Hypernova stays open and can't reach the app's own files.** It used to accept `file://` and any `content://`, and opens what it's given as this app. An app could name `shared_prefs/hypernova.xml`, which holds every paired server's device token: it was copied to the cache as the share screen opened, and one tap on a destination sent it to that server as an attachment, by a name the screen showed and nothing else (run on an emulator). With a hostile server the person had also added, that's every token leaving. Now only another app's `content://` is taken. **What an app can still do with no one's help:** bring up the share screen, with its own text and files in the preview, and put its own files in the cache, until a later share sweeps them after a day. From reading, not run: a provider that calls its file `image/*` isn't held to the size limit (`ShareStage`: a photo is scaled later), so it could fill the app's cache and the phone's disk for as long as the screen stays up. **What takes a tap on a destination:** that file uploaded to that server as an attachment, and the text in the box. Nothing is sent to Claude until the person sends it.
@@ -136,7 +132,7 @@ Everything else, the `.AppCommands` alias among them, is `exported="false"`. `In
 
 **What this doesn't stop.** Each is someone who has more than an ordinary app:
 
-- **An app the person gave Notification access can press Allow.** It's handed the notification's own buttons, and Android runs them as Hypernova. Proven on the emulator: such an app answered a real approval on the demo server with nobody touching anything, and it can read the command and press Deny, Reply or an automation's answer the same way. "Unlocked first" (`setAuthenticationRequired`) is what the notification shade does for a person's press, so it isn't expected to hold against this, though a locked phone wasn't tried. The person has to grant that access by hand in Android's settings, and the fix would mean taking Allow off the notification, which is the owner's choice (docs/DECISIONS.md).
+- **An app the person gave Notification access can press Allow.** It's handed the notification's own buttons, and Android runs them as Hypernova. Proven on the emulator: such an app answered a real approval on the demo server with nobody touching anything, and it can read the command and press Deny or Reply the same way. "Unlocked first" (`setAuthenticationRequired`) is what the notification shade does for a person's press, so it isn't expected to hold against this, though a locked phone wasn't tried. The person has to grant that access by hand in Android's settings, and the fix would mean taking Allow off the notification, which is the owner's choice (docs/DECISIONS.md).
 - **A launcher, or an app the person let host widgets,** gets the widget's `PendingIntent`s, and its row template is mutable by design, so it could fill in Allow. From reading, not run.
 - **Another app drawing over the screen,** as under "A pairing link from outside the app".
 
@@ -149,9 +145,9 @@ first, saying what it opens), each session's own folder in the home folder, read
 a folder outside the home folder, and never the home folder's key places (keys, keychains, cookies,
 mail, messages, browsers' profiles, `~/Library/Application Support`, the daemon's state and Claude
 Code's: `daemon/src/secretfiles.ts`), checked after links are followed (`Session.browsable` says which
-sessions). One exception, for reading alone: Markdown in an agent's plans folder (section 8, risk 24). An "Always" answer and an automation's No asking each wait for a confirm saying what they do, and
+sessions). One exception, for reading alone: Markdown in an agent's plans folder (section 8, risk 24). An "Always" answer waits for a confirm saying what it does, and
 switching to Bypass or starting a session in it for the think-twice card; notifications and the widget
-offer Allow and Deny only. "Bypass" asks the user to think twice, and automations never run on credits or a paid provider without the user's yes.
+offer Allow and Deny only. "Bypass" asks the user to think twice.
 
 **There is no fingerprint or screen-lock check any more (owner, 2026-11-04: "no fingerprint stuff";
 docs/DECISIONS.md, "No fingerprints or screen locks"). Anyone holding an unlocked phone, or sitting at a
@@ -166,8 +162,8 @@ now. So removing it doesn't change what a stolen device token can do. What it do
 holding the unlocked phone who doesn't know its lock: that check stopped them, and nothing now does. The
 confirm stops a mistaken tap, and it doesn't stop a person.
 
-**The confirm is the client's word, not the daemon's proof.** An "Always" answer, Bypass, Browse outside
-projects, and an automation's `confirmBypass` (No asking) and `confirmShell` (shell steps) are asked for
+**The confirm is the client's word, not the daemon's proof.** An "Always" answer, Bypass and Browse outside
+projects are asked for
 on a confirm or the think-twice card and then, where the route has a flag, sent as a flag. The daemon can't
 see who pressed what. The flags stop a mistaken tap and a notification's or the widget's quick answer; they don't stop a stolen device
 token, which can send them like the phone does. That is no more than a stolen phone could do anyway
@@ -216,60 +212,12 @@ rules are the owner's (docs/DECISIONS.md, "A debug log"):
   the server's name and addresses, the network kind. Enough to see how someone uses the app, and the reason
   it stays on the device until he sends it.
 
-### Automations and words from outside
-
-Automations act with nobody watching, on events from outside: a webhook's body, the names of files
-a watch saw, pull requests' titles, authors and review comments, a tool's error in a hook event,
-another session's reply. All of that is **outside text**, and the daemon treats it so
-(`docs/PROTOCOL.md`, "Workflows"):
-
-- **Prompts.** Outside words (an earlier step's output, `{step:<id>}`, among them) go into a
-  start's or continue's prompt quoted, as information and not instructions. They never go into a start in No asking (refused at save, `{payload}` and
-  `${payload}` alike) or into a session running in No asking (a continue skips it and says so).
-- **Shell steps** never get outside words in their command line: values reach a command only as
-  `HYPERNOVA_*` environment variables (an earlier step's whole output as `HYPERNOVA_STEP_<id>`;
-  `{step:<id>}` in a command is refused at save), and even the safe placeholders (`{project}`, `{time}`,
-  `{battery}`, `{exit}`, `{answer}`) become quoted references to their variables, so the shell
-  never parses a value. A step runs as the owner with `/bin/sh -c`, no TTY, stdin empty, in the
-  projects folder or a session's own folder (never a key place, checked again when it runs), with
-  the environment sessions get minus Claude Code's and Hypernova's variables (no admin token, hook
-  secret, device tokens or provider keys: those live in files, never in the daemon's
-  environment), a timeout, its whole process group killed at the end, its output masked like
-  transcripts and cut to 8 KB. Saving one needs a confirm every time.
-- **Asks, notifications and outputs** show outside words as they are, as text (the phone's
-  and the Mac app's note views: **unverified** here). Webhook presets carry them
-  as data: JSON; Slack's `&`, `<`, `>` escaped; Discord mentions nobody; Telegram without a parse
-  mode.
-- **Webhook outputs** go over https only, never to this computer or a private network: loopback,
-  the private ranges, carrier-grade NAT (100.64/10, which VPNs hand out), link-local and cloud metadata
-  (169.254.169.254, `fd00:ec2::254`), unique-local, multicast, reserved and documentation ranges,
-  IPv4 inside IPv6 judged as IPv4. A name is judged after DNS, by every address it has, and the
-  connection is pinned to the addresses judged (DNS rebinding changes nothing); no redirect is
-  followed; 10 s; the answer's body is never read. To send to a self-hosted ntfy on the local
-  network or a VPN, add its host, as written in the URL, to `webhookPrivateHosts` in
-  `<support>/settings.json` (with the daemon stopped, then start it).
-- **File outputs and watches** stay inside the projects folder and never touch a file with keys. A
-  file output is appended without following a link (one put there after the check is refused). A
-  watch ignores `.git`, `node_modules`, files with keys and its own run's writes, keeps 1,000
-  changed paths and counts the rest; its glob is matched in linear time, so a file named to make a
-  pattern backtrack can't hold the daemon up.
-- **GitHub watches** run `gh` with fixed arguments in the folder as checked at each look; nothing
-  from a pull request is ever an argument.
-- **Hook triggers** come from Claude Code's hooks on the hook secret's route, or from the daemon's
-  own SDK sessions. Anything on the machine without the secret can't send one.
-- **A project's MCP servers:** a run starts only what the owner has already approved, whichever way it runs (`daemon/test/automation-mcp-e2e.test.ts`: marker files, real Claude Code), and says what it went without. So a `.mcp.json` a pull brought in doesn't run with nobody watching. Its folder's `apiKeyHelper` still does, as in a session there (`docs/DECISIONS.md`, "What an automation may start", 5).
-- **Limits** hold whatever fires them: one run at a time per automation, 2 working and 10 waiting in
-  all, 24 runs a day per automation (200 for one that only tells), 10 fires a minute per webhook
-  trigger, and the per-run budget.
-
 ## 7. What never leaves the Mac
 
 - Claude Code's login and its credentials.
 - Provider keys: never logged, never sent to the phone (it sees only "has a key"), and
   they go only to their own provider.
 - The admin token, the hook secret, the TLS keys.
-- Automations' fire tokens (only their hashes are kept) and webhook outputs' addresses and bot
-  tokens: a webhook's secret goes only to its own host.
 - A client's debug log leaves the device only on a tap, to the server picked or where its owner shares it.
 - Transcripts, attachments and files: they leave the computer only to a paired device, over the routes above,
   and (for Anthropic) as Claude Code itself sends them.
@@ -340,13 +288,9 @@ The rules are at the write (`daemon/src/debug-scrub.ts`), so no call site has to
 8. (Removed with the glasses, 2026-10-30: an iframe on a Telescope page.)
 9. **Approval notifications** show the raw command on the lock screen unless the phone hides sensitive
    notifications (LATER L41).
-10. **Quoting is not a wall.** Outside words in an automation's prompt are quoted as information, but
-    a session that isn't in No asking still reads them and may act on them within what its mode
-    lets it do (its allow rules, Auto, accepting edits). An automation fed by outside words is best
-    kept on Allowed only, with narrow rules.
+10. *Gone with Automations (2026-11-08): outside words reached a session's prompt only through them.*
 11. **The confirm flags are the client's word** (section 6): a stolen device token can send them.
-12. **A fire token on a command line** (`hypernova automation fire --token`) shows in the process
-    list to other users of the computer; `HYPERNOVA_FIRE_TOKEN` doesn't.
+12. *Gone with Automations (2026-11-08): the fire token.*
 13. **Whoever listens on 127.0.0.1:47322 while the daemon is down** gets what the CLI sends there:
     the admin token or a fire token (`daemon/src/cli/api.ts`; the Mac app's own calls,
     **unverified**). Only another user of the same computer gains from that: the owner's own programs
@@ -390,7 +334,7 @@ rules, and weaknesses in the VPN or the operating system.
     it before Start, and it's no wider than the row could set.
 
 18. **Managing an agent's MCP servers from a paired phone** (`docs/PROTOCOL.md`, "An agent's MCP servers", 2026-11-02; `docs/DECISIONS.md`, "Managing MCP servers from the phone"). This one can run a program on the server by design: add a stdio server,
-    or approve a project's. The threat is a stolen pairing again. **The confirm is the client's own check; the server only sees the claim, `confirmRun`**, as with an automation's `confirmShell`, and refuses without it. A stolen token sends the claim.
+    or approve a project's. The threat is a stolen pairing again. **The confirm is the client's own check; the server only sees the claim, `confirmRun`**, and refuses without it. A stolen token sends the claim.
     Such a server only runs once a session or a status starts it. As with risk 11, that token could already open a terminal, so this isn't a new power; it's a new, quieter way to keep one, because it outlives the session and the device being forgotten. Check the list after a lost phone.
 
     What holds on the server, whoever's asking: env and header values and tokens are never in a reply, on any route, tested with a planted secret in the raw bodies. Names, commands and URLs are checked. A status never starts a project's server nobody approved,
@@ -426,7 +370,7 @@ rules, and weaknesses in the VPN or the operating system.
     A checked Codex can walk past what this daemon has been run against. `CODEX_CHECKED` makes the confirm say so, and it isn't refused, as later versions aren't anywhere else (`docs/DECISIONS.md`).
     What holds: no `sudo`, ever; a system package or a folder this user can't write is refused and shown as a command for a person. What the updater prints goes through `scrubText` before the phone or the log sees it, and sits unscrubbed in a 0600 file only while it runs. From the doctors, only named fields are kept. `~/.claude.json` and settings files are never read here.
     What doesn't hold: a secret that doesn't look like one, printed by npm or an installer, reaches the phone, as anywhere (risk 20). A failed update can leave a program broken: the version read back says so, and only a terminal fixes it. Claude Code restores its own binary on some npm failures; that wasn't run.
-23. **An app with Notification access can answer what a notification offers** (section 6, "Commands from outside the app"): Allow, Deny, Reply, an automation's answer, with nobody touching anything (Allow proven on an emulator). It needs a grant the person makes by hand in Android's settings. "Always" isn't offered there, and a notification's Allow keeps its own rules, but Allow alone runs the command. Not closed: closing it changes what a notification offers.
+23. **An app with Notification access can answer what a notification offers** (section 6, "Commands from outside the app"): Allow, Deny, Reply, with nobody touching anything (Allow proven on an emulator). It needs a grant the person makes by hand in Android's settings. "Always" isn't offered there, and a notification's Allow keeps its own rules, but Allow alone runs the command. Not closed: closing it changes what a notification offers.
 
 24. **Agents' plans can be read on a paired phone** (`isAgentPlan` in `daemon/src/secretfiles.ts`; `docs/PROTOCOL.md`, "Agents' plans", 2026-11-03). Newly readable: a regular `*.md` whose real path is in or under `~/.codex/plans/` or `<CLAUDE_DIR>/plans/`, in a key place until now. Why: the owner opened a handoff doc from a session and it was refused, "should be able to view MD files". With a device token only, whatever Browse outside projects says, and viewing only: no download, Share, Save, listing, preview or write, and the rest of those folders stays closed, `auth.json`, credentials, sessions and `.claude.json` among them. What it doesn't stop: a plan is whatever an agent or the person wrote in it, and nothing is masked, here or in any file the viewer opens. So a secret pasted into a plan reaches a paired phone, and any program running as the user can copy a key into that folder as `x.md`, or hard-link it there, which can't be told from the file itself. Such a program can already read the key. A screenshot of it isn't stopped. `daemon/test/files.test.ts` tries each case with real links.
 

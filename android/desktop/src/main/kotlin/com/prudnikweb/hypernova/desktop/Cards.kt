@@ -126,7 +126,7 @@ sealed interface HistoryLine {
  * project if it's still among [projects].
  */
 class HistoryModel(val endedCount: Int, val projects: List<String>, val narrowed: String?, val lines: List<HistoryLine>) {
-    /** The rows' sessions in the list's order, which the arrow keys walk. An automation's row is its newest run. */
+    /** The rows' sessions in the list's order, which the arrow keys walk. */
     val order: List<String> = lines.mapNotNull { (it as? HistoryLine.Row)?.entry?.session?.id }
 
     /** Where [id]'s row is among the list's items. */
@@ -151,13 +151,6 @@ fun historyModel(sessions: List<Session>, query: String, project: String?, hits:
         }
     }
     return HistoryModel(ended.size, projects, narrowed, lines)
-}
-
-/** How many runs an automation's History row says, and whether that automation has gone since (the phone's AutomationHistoryRow). */
-fun runsOf(hub: Hub, e: HistoryEntry): Pair<Int, Boolean> {
-    val id = e.automation?.id ?: return e.count to false
-    val live = hub.automations.automation(id)
-    return (live?.runCount?.takeIf { it > 0 } ?: e.count) to (live == null && hub.automations.state != null)
 }
 
 /**

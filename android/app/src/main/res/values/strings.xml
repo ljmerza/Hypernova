@@ -180,6 +180,7 @@
     <string name="activity_waiting">waiting for your next prompt</string>
     <string name="model_default">default model</string>
     <string name="mode_label_default">ask first</string>
+    <string name="mode_label_dont_ask">allowed only</string>
     <string name="mode_label_accept">accept edits</string>
     <string name="mode_label_plan">plan</string>
     <string name="mode_label_auto">auto</string>

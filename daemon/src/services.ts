@@ -129,7 +129,7 @@ export function createProject(name: string, git: boolean): Project {
 }
 
 // ── Files (files.ts) ─────────────────────────────────────────────────────
-// Kept here too for the callers from before the files moved (automations.ts).
+// Kept here too for the callers from before the files moved.
 export { allowedPath } from './files.ts'
 
 /** Serve a file as it is (a preview's, the checklist's screenshots); a folder serves its index.html. */

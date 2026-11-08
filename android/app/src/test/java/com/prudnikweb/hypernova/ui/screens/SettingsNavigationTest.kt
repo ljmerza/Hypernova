@@ -414,23 +414,6 @@ class SettingsNavigationTest {
         rule.onNodeWithText("typed name").assertExists()
     }
 
-    @Test fun withAllServersAutomationsSaysWhyNotAndThePageStays() {
-        pair("z2")
-        pair("mini")
-        val vm = show()
-        Core.showAll()
-        rule.waitForIdle()
-        settingsTab()
-        push(vm, Route.NotificationSettings)
-        tap(R.string.au_tab)
-        assertEquals(Route.NotificationSettings, vm.nav.top)
-        assertEquals(str(R.string.all_servers_no_automations), vm.toast?.text)
-        tabsOn()
-        tap(R.string.sessions)
-        assertEquals(listOf<Route>(Route.Home), vm.nav.stack.toList())
-        tab(R.string.sessions).assertIsSelected()
-    }
-
     @Config(qualifiers = "+h480dp")
     @Test fun aLongPagesLastRowClearsTheTabsWithoutRoomToSpare() {
         pair("z2")

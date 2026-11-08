@@ -1,7 +1,7 @@
 package com.prudnikweb.hypernova.desktop
 
 import com.prudnikweb.hypernova.data.AppInfo
-import com.prudnikweb.hypernova.data.AutomationNotifier
+import com.prudnikweb.hypernova.data.NoteNotifier
 import com.prudnikweb.hypernova.data.BackgroundLink
 import com.prudnikweb.hypernova.data.ComputerWords
 import com.prudnikweb.hypernova.data.ConnLog
@@ -16,7 +16,6 @@ import com.prudnikweb.hypernova.data.Notifier
 import com.prudnikweb.hypernova.data.Platform
 import com.prudnikweb.hypernova.data.PlayInfo
 import com.prudnikweb.hypernova.data.RetryAlarm
-import com.prudnikweb.hypernova.data.RunAsk
 import com.prudnikweb.hypernova.data.ScreenWatcher
 import com.prudnikweb.hypernova.data.SpeechOutput
 import com.prudnikweb.hypernova.data.Storage
@@ -293,17 +292,14 @@ object ProcessLink : BackgroundLink {
 }
 
 /**
- * Nothing is shown: this window has no automations to open, so an alert would lead nowhere (docs/DECISIONS.md, "Tray
- * alerts on the desktop client"). The rule that a note is told once still holds (what's marked shown stays marked), so
- * a later job's alerts won't repeat what this one has already passed over.
+ * Nothing is shown: an alert about a waiting message would lead nowhere from here (docs/DECISIONS.md, "Tray alerts on
+ * the desktop client"). A note is still marked seen, so what this window has passed over stays passed over.
  */
-class QuietAutomationNotes(private val log: Log, storage: Storage, server: String?) : AutomationNotifier {
+class QuietNotes(private val log: Log, storage: Storage, server: String?) : NoteNotifier {
     private val prefs = storage.prefs("hypernova")
-    private val key = "automationNotesSeen" + (server?.let { ".$it" } ?: "")
+    private val key = "notesSeen" + (server?.let { ".$it" } ?: "")
 
     private fun seen(): List<String> = prefs.getString(key, null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
-
-    override fun shown(id: String): Boolean = id in seen()
 
     override fun firstTime(ids: List<String>): Boolean {
         val had = seen()
@@ -313,13 +309,9 @@ class QuietAutomationNotes(private val log: Log, storage: Storage, server: Strin
         return true
     }
 
-    override fun post(key: String, title: String, text: String, sessionId: String?, automationId: String?) {
-        log.d("Notify", "an automation's note, not shown: this window has no automations")
+    override fun post(key: String, title: String, text: String) {
+        log.d("Notify", "a note, not shown: a waiting message, which this window doesn't alert about")
     }
-    override fun postAsk(runId: String, automationId: String?, name: String, ask: RunAsk) {
-        log.d("Notify", "an automation's question, not shown: this window has no automations")
-    }
-    override fun cancelAsk(runId: String) = Unit
 }
 
 /** Everything the data layer needs, on this computer, its files under [home]. */
@@ -357,7 +349,7 @@ class DesktopPlatform(
     override val speech: SpeechOutput = SilentSpeech(log)
     override val background: BackgroundLink = ProcessLink
     override fun retryAlarm(): RetryAlarm = DesktopRetryAlarm(ticks, main)
-    override fun automationNotes(server: String?): AutomationNotifier = QuietAutomationNotes(log, folder, server)
+    override fun notes(server: String?): NoteNotifier = QuietNotes(log, folder, server)
     override fun notifier(): Notifier = alerts
     override fun thumbOf(path: String): Any? = null
     override fun started() = Unit

@@ -11,7 +11,6 @@ import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SessionAutomation
 import com.prudnikweb.hypernova.data.SessionState
 import com.prudnikweb.hypernova.ui.fx.formatDuration
 import com.prudnikweb.hypernova.ui.home.AllHistoryTab
@@ -27,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * History (FEATURES Y1): ended sessions under their day, an automation's runs folded into one row,
+ * History (FEATURES Y1): ended sessions under their day,
  * each opening what it is, a session's tap starting nothing; and the session sheet's TIME part (S11), checked by its words, never
  * pictured (its Started is a wall-clock time).
  */
@@ -38,22 +37,18 @@ class HistoryTabTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun ended(id: String, name: String, agoMin: Long, automation: SessionAutomation? = null): Session =
-        Samples.session(id, name, SessionState.Idle, agoMin).copy(phase = Phase.Ended, automation = automation)
+    private fun ended(id: String, name: String, agoMin: Long): Session =
+        Samples.session(id, name, SessionState.Idle, agoMin).copy(phase = Phase.Ended)
 
-    @Test fun endedSessionsByDayAndAnAutomationsRunsFolded() {
-        val brief = SessionAutomation("au_1", "Morning brief", null)
+    @Test fun endedSessionsByDay() {
         val hub = FakeHub(
             sessions = Samples.sessions() + listOf(
                 ended("h-today", "Tidy the README", 1),
                 ended("h-yday", "Port the plugin", 24 * 60),
-                ended("h-run1", "Morning brief", 30, brief),
-                ended("h-run2", "Morning brief", 24 * 60 + 5, brief),
             ),
         )
         val opened = mutableListOf<String>()
-        val runs = mutableListOf<String>()
-        rule.setContent { Harness(spy) { HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = { opened += it }, onRuns = { runs += it }) } }
+        rule.setContent { Harness(spy) { HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = { opened += it }) } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.history_today).uppercase()).assertExists()
         rule.onNodeWithText(str(R.string.history_yesterday).uppercase()).assertExists()
@@ -63,12 +58,6 @@ class HistoryTabTest {
         rule.waitForIdle()
         assertEquals(listOf("h-today"), opened)
         assertTrue("a tap opens it to read, and starts nothing", hub.calls.isEmpty())
-        // The automation's two runs are one row, which opens its runs.
-        rule.onNode(hasText(context.resources.getQuantityString(R.plurals.au_history_runs, 2, 2), substring = true)).performClick()
-        rule.waitForIdle()
-        assertEquals(listOf("au_1"), runs)
-        assertTrue(opened.size == 1)
-        assertTrue(hub.calls.isEmpty())
     }
 
     @Test fun allServersOpensOnTheRowsOwnComputerAndStartsNothingLinkedOrNot() {
@@ -77,7 +66,7 @@ class HistoryTabTest {
         val opened = mutableListOf<Pair<String, String>>()
         val e = Everywhere(
             servers = listOf(ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true) to z2, ServerStatus("k1", "k1", LinkState.Reconnecting, needsYou = 0, active = false) to k1),
-            pickedName = "z2", onOpen = { s, id -> opened += s to id }, onNewSession = {}, onRuns = { _, _ -> },
+            pickedName = "z2", onOpen = { s, id -> opened += s to id }, onNewSession = {},
         )
         rule.setContent { Harness(spy) { AllHistoryTab(e, top = 0.dp, bottom = 0.dp, now = Samples.NOW) } }
         rule.onNodeWithText("Removed on z2").performClick()
@@ -89,7 +78,7 @@ class HistoryTabTest {
     }
 
     @Test fun nothingEndedYetSaysSo() {
-        rule.setContent { Harness(spy) { HistoryTab(FakeHub(), top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {}, onRuns = {}) } }
+        rule.setContent { Harness(spy) { HistoryTab(FakeHub(), top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {}) } }
         rule.onNodeWithText(str(R.string.history_empty)).assertExists()
     }
 

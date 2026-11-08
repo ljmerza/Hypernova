@@ -422,7 +422,7 @@ class SettingsCallsTest {
 
     private val gateway = ProviderInput(
         name = " Gateway ", kind = "custom", baseUrl = " https://gateway.example.com/v1 ", apiKey = " gw-key-0123 ",
-        models = ProviderModels(default = "gateway-large", haiku = "gateway-small"), paid = true,
+        models = ProviderModels(default = "gateway-large", haiku = "gateway-small"),
     )
 
     // ─── Providers ───
@@ -431,14 +431,13 @@ class SettingsCallsTest {
         connect()
         answer("POST", "/v1/providers", "rest-provider-save")
         val saved = rig.call { rig.hub.saveProvider(null, gateway) }.getOrThrow()
-        // What went: trimmed, the models by slot, paid said; never an id.
+        // What went: trimmed, the models by slot; never an id.
         val b = last("POST", "/v1/providers").json
         assertEquals("Gateway", b.getString("name"))
         assertEquals("custom", b.getString("kind"))
         assertEquals("https://gateway.example.com/v1", b.getString("baseUrl"))
         assertEquals("gw-key-0123", b.getString("apiKey"))
         assertEquals(JSONObject().put("default", "gateway-large").put("haiku", "gateway-small").toString(), b.getJSONObject("models").toString())
-        assertTrue(b.getBoolean("paid"))
         assertFalse(b.has("id"))
         // What came back: the provider (in the hub's list at once), its check, the key kept.
         assertEquals("prov-gateway", saved.provider.id)

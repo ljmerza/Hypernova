@@ -454,9 +454,8 @@ test('rewinding twice: the title never changes, each original goes, and the firs
 })
 
 test('the new session is the same session to look at: everything the card and the chat show', async () => {
-  const automation = { id: 'au_1', name: 'Nightly', runId: 'run_1' }
-  const { prompts, rec, sid, path } = conversation('Carried', 2, { createdAt: 1000, effort: 'high', permissionMode: 'acceptEdits', model: 'claude-opus-5-5', providerId: 'anthropic', automation, costUsd: 1.5 })
-  saveManaged({ id: sid, cwd, providerId: 'anthropic', model: 'opus', permissionMode: 'acceptEdits', createdAt: 1000, engine: 'term', context: 'From Codex.', automation, allowedTools: ['Read'], appendSystemPrompt: 'Be brief.' })
+  const { prompts, rec, sid, path } = conversation('Carried', 2, { createdAt: 1000, effort: 'high', permissionMode: 'acceptEdits', model: 'claude-opus-5-5', providerId: 'anthropic', costUsd: 1.5 })
+  saveManaged({ id: sid, cwd, providerId: 'anthropic', model: 'opus', permissionMode: 'acceptEdits', createdAt: 1000, engine: 'term', context: 'From Codex.' })
   addLink('codex-thread', sid)
   const t0 = Date.now()
   const r = await rewindTo(rec, prompts[1]!, true, fakeStops().stops)
@@ -469,14 +468,10 @@ test('the new session is the same session to look at: everything the card and th
   assert.equal(r.session.permissionMode, 'acceptEdits')
   assert.equal(r.session.model, 'claude-opus-5-5')
   assert.equal(r.session.providerId, 'anthropic')
-  assert.deepEqual(r.session.automation, automation)
   assert.equal(r.session.costUsd, 1.5)
   const m = getManaged(r.session.id)!
   assert.equal(m.context, 'From Codex.')
   assert.equal(m.effort, 'high')
-  assert.deepEqual(m.automation, automation)
-  assert.deepEqual(m.allowedTools, ['Read'])
-  assert.equal(m.appendSystemPrompt, 'Be brief.')
   // The switch of agents it came from is the new one's now.
   assert.equal(linkOf(r.session.id).from, 'codex-thread')
   assert.equal(linkOf('codex-thread').to, r.session.id)

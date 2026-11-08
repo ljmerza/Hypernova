@@ -40,27 +40,6 @@ class NotifyActions : BroadcastReceiver() {
                     }
                 })
             }
-            ACTION_ANSWER -> {
-                // An automation's question answered from its notification: the answer route, then the
-                // notification goes. Answered elsewhere first (not_asking) is fine: it goes too.
-                val runId = intent.getStringExtra(EXTRA_RUN) ?: return
-                val stepId = intent.getStringExtra(EXTRA_STEP) ?: return
-                val answer = intent.getStringExtra(EXTRA_ANSWER) ?: return
-                val notes = AutomationNotes(context.applicationContext)
-                // No connection to the Mac: the notification stays, so the answer can be given again.
-                val live = Core.hub(server) ?: return
-                val async = goAsync()
-                Core.scope.launch {
-                    try {
-                        val r = withTimeoutOrNull(9_000L) { live.automations.answer(runId, stepId, answer) }
-                        val code = (r?.exceptionOrNull() as? AutomationError)?.code
-                        // Answered, or nothing left to answer: it goes. A failure leaves it, to try again.
-                        if (r?.isSuccess == true || code == "not_asking" || code == "bad_step" || code == "no_run") notes.cancelAsk(runId)
-                    } finally {
-                        async.finish()
-                    }
-                }
-            }
             ACTION_REPLY -> {
                 val sessionId = intent.getStringExtra(EXTRA_SESSION) ?: return
                 val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()?.trim().orEmpty()
@@ -113,11 +92,6 @@ class NotifyActions : BroadcastReceiver() {
         const val ACTION_ALLOW = "com.prudnikweb.hypernova.notify.ALLOW"
         const val ACTION_DENY = "com.prudnikweb.hypernova.notify.DENY"
         const val ACTION_REPLY = "com.prudnikweb.hypernova.notify.REPLY"
-        /** An answer to an automation's ask step, from its notification (data/AutomationsLive.kt). */
-        const val ACTION_ANSWER = "com.prudnikweb.hypernova.notify.ANSWER"
-        const val EXTRA_RUN = "run"
-        const val EXTRA_STEP = "step"
-        const val EXTRA_ANSWER = "answer"
         const val EXTRA_APPROVAL = "approval"
         const val EXTRA_SESSION = "session"
         /** The paired computer the notification came from (data/Servers.kt): the answer goes there. */

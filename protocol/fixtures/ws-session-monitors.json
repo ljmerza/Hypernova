@@ -26,7 +26,6 @@
     "menu": null,
     "agentsRunning": 0,
     "blocked": null,
-    "automation": null,
     "turnStartedAt": null,
     "shellsRunning": 3,
     "monitorsRunning": 1,

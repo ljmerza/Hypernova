@@ -108,7 +108,6 @@
       "menu": null,
       "agentsRunning": 3,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": "@now-48m",
       "todo": null,
       "endedBy": null,
@@ -148,7 +147,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": "@now-19m",
       "todo": null,
       "endedBy": null,
@@ -188,7 +186,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": "@now-22m",
       "todo": null,
       "endedBy": null,
@@ -226,7 +223,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": "@now-14m",
       "todo": {
         "active": "Running the editor tests",
@@ -268,7 +264,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": "@now-9m",
       "todo": null,
       "endedBy": null,
@@ -306,7 +301,6 @@
       "menu": null,
       "agentsRunning": 3,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": "@now-31m",
       "todo": null,
       "endedBy": null,
@@ -344,7 +338,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": null,
       "todo": null,
       "endedBy": null,
@@ -382,7 +375,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": null,
       "turnStartedAt": null,
       "todo": null,
       "endedBy": null,
@@ -420,11 +412,6 @@
       "menu": null,
       "agentsRunning": 0,
       "blocked": null,
-      "automation": {
-        "id": "au_0a1c7e9b01",
-        "name": "Morning dependency check",
-        "runId": "ru_71c0a9e301"
-      },
       "turnStartedAt": null,
       "todo": null,
       "endedBy": null,
@@ -539,7 +526,6 @@
       "models": {},
       "builtIn": true,
       "hasKey": false,
-      "paid": false,
       "status": null,
       "balance": null
     }
@@ -561,641 +547,6 @@
     "using": "phone",
     "macVoice": null,
     "rate": 1
-  },
-  "automations": {
-    "features": [
-      "steps",
-      "ask",
-      "shell",
-      "budget",
-      "step.output",
-      "trigger.webhook",
-      "trigger.cron",
-      "trigger.file",
-      "trigger.github",
-      "trigger.hook",
-      "trigger.after",
-      "output.webhook",
-      "output.file"
-    ],
-    "paused": false,
-    "list": [
-      {
-        "id": "au_0a1c7e9b01",
-        "name": "Morning dependency check",
-        "enabled": true,
-        "onlyOnce": false,
-        "trigger": {
-          "kind": "time",
-          "at": "07:30",
-          "days": [
-            1,
-            2,
-            3,
-            4,
-            5
-          ]
-        },
-        "action": {
-          "kind": "start",
-          "projectPath": "/home/dev/projects/tinroof",
-          "prompt": "Check every project for outdated dependencies and security advisories. Open one PR per project with the safe updates. Say \"Nothing new.\" if there are none.",
-          "providerId": "anthropic",
-          "model": "claude-sonnet-5-5",
-          "permissionMode": "acceptEdits",
-          "allowedTools": [
-            "Bash(npm outdated:*)",
-            "Bash(gh pr create:*)"
-          ],
-          "then": "notify"
-        },
-        "steps": [
-          {
-            "id": "st_0",
-            "if": null,
-            "kind": "start",
-            "projectPath": "/home/dev/projects/tinroof",
-            "prompt": "Check every project for outdated dependencies and security advisories. Open one PR per project with the safe updates. Say \"Nothing new.\" if there are none.",
-            "providerId": "anthropic",
-            "model": "claude-sonnet-5-5",
-            "permissionMode": "acceptEdits",
-            "allowedTools": [
-              "Bash(npm outdated:*)",
-              "Bash(gh pr create:*)"
-            ]
-          }
-        ],
-        "outputs": [
-          {
-            "id": "out_0",
-            "kind": "notify"
-          }
-        ],
-        "budget": null,
-        "template": null,
-        "createdAt": "@now-60d",
-        "updatedAt": "@now-12d",
-        "nextAt": "@next 07:30 1-5",
-        "runCount": 41,
-        "paid": false,
-        "problem": null,
-        "lastRun": {
-          "id": "ru_71c0a9e301",
-          "automationId": "au_0a1c7e9b01",
-          "name": "Morning dependency check",
-          "fired": {
-            "by": "schedule",
-            "at": "@last 07:30 1-5",
-            "sessionId": null,
-            "detail": null
-          },
-          "state": "done",
-          "reason": null,
-          "until": null,
-          "sessionIds": [
-            "5e550008-7a1c-4d2e-9b3f-000000000008"
-          ],
-          "startedAt": "@last 07:30 1-5",
-          "endedAt": "@last 07:41 1-5",
-          "late": 0,
-          "missed": 0,
-          "lateWhy": null,
-          "result": "Three patch updates, all dev tools, none with advisories. A PR is open for them.",
-          "quiet": false,
-          "skippedTools": [],
-          "permissionMode": "acceptEdits",
-          "depth": 0,
-          "retryOf": null,
-          "steps": [
-            {
-              "id": "st_0",
-              "kind": "start",
-              "state": "done",
-              "reason": null,
-              "startedAt": "@last 07:30 1-5",
-              "endedAt": "@last 07:41 1-5",
-              "result": "Three patch updates, all dev tools, none with advisories. A PR is open for them.",
-              "quiet": false,
-              "sessionIds": [
-                "5e550008-7a1c-4d2e-9b3f-000000000008"
-              ],
-              "exit": null,
-              "answer": null,
-              "reused": false
-            }
-          ],
-          "step": 0,
-          "ask": null,
-          "outputs": [],
-          "retryFrom": null,
-          "budgetUsed": null
-        }
-      },
-      {
-        "id": "au_0a1c7e9b02",
-        "name": "Nightly test sweep",
-        "enabled": true,
-        "onlyOnce": false,
-        "trigger": {
-          "kind": "time",
-          "at": "02:00",
-          "days": [
-            1,
-            2,
-            3,
-            4,
-            5,
-            6,
-            7
-          ]
-        },
-        "action": {
-          "kind": "start",
-          "projectPath": "/home/dev/projects/ledgerline",
-          "prompt": "Run the full test suites of ledgerline and orchard-sync on their main branches. Report only the failures, with the commit that likely caused each.",
-          "providerId": "anthropic",
-          "model": "claude-opus-5-5",
-          "permissionMode": "dontAsk",
-          "allowedTools": [
-            "Bash(npm test:*)",
-            "Bash(cargo test:*)",
-            "Bash(git log:*)"
-          ],
-          "then": "notify"
-        },
-        "steps": [
-          {
-            "id": "st_0",
-            "if": null,
-            "kind": "start",
-            "projectPath": "/home/dev/projects/ledgerline",
-            "prompt": "Run the full test suites of ledgerline and orchard-sync on their main branches. Report only the failures, with the commit that likely caused each.",
-            "providerId": "anthropic",
-            "model": "claude-opus-5-5",
-            "permissionMode": "dontAsk",
-            "allowedTools": [
-              "Bash(npm test:*)",
-              "Bash(cargo test:*)",
-              "Bash(git log:*)"
-            ]
-          }
-        ],
-        "outputs": [
-          {
-            "id": "out_0",
-            "kind": "notify"
-          }
-        ],
-        "budget": null,
-        "template": null,
-        "createdAt": "@now-60d",
-        "updatedAt": "@now-12d",
-        "nextAt": "@next 02:00",
-        "runCount": 63,
-        "paid": false,
-        "problem": null,
-        "lastRun": {
-          "id": "ru_71c0a9e302",
-          "automationId": "au_0a1c7e9b02",
-          "name": "Nightly test sweep",
-          "fired": {
-            "by": "schedule",
-            "at": "@last 02:00",
-            "sessionId": null,
-            "detail": null
-          },
-          "state": "done",
-          "reason": null,
-          "until": null,
-          "sessionIds": [],
-          "startedAt": "@last 02:00",
-          "endedAt": "@last 02:38",
-          "late": 0,
-          "missed": 0,
-          "lateWhy": null,
-          "result": "All 2,914 tests pass on both branches. The slowest suite is 8% faster since Tuesday.",
-          "quiet": false,
-          "skippedTools": [],
-          "permissionMode": "dontAsk",
-          "depth": 0,
-          "retryOf": null,
-          "steps": [
-            {
-              "id": "st_0",
-              "kind": "start",
-              "state": "done",
-              "reason": null,
-              "startedAt": "@last 02:00",
-              "endedAt": "@last 02:38",
-              "result": "All 2,914 tests pass on both branches. The slowest suite is 8% faster since Tuesday.",
-              "quiet": false,
-              "sessionIds": [],
-              "exit": null,
-              "answer": null,
-              "reused": false
-            }
-          ],
-          "step": 0,
-          "ask": null,
-          "outputs": [],
-          "retryFrom": null,
-          "budgetUsed": null
-        }
-      },
-      {
-        "id": "au_0a1c7e9b03",
-        "name": "Review new pull requests",
-        "enabled": true,
-        "onlyOnce": false,
-        "trigger": {
-          "kind": "github",
-          "repoPath": "/home/dev/projects/ledgerline",
-          "events": [
-            "pr_opened"
-          ],
-          "every": 10
-        },
-        "action": {
-          "kind": "start",
-          "projectPath": "/home/dev/projects/ledgerline",
-          "prompt": "Review the pull request that was just opened. Look for bugs and missing tests, and post your findings as a review comment.",
-          "providerId": "anthropic",
-          "model": "claude-opus-5-5",
-          "permissionMode": "dontAsk",
-          "allowedTools": [
-            "Bash(gh pr view:*)",
-            "Bash(gh pr review:*)"
-          ],
-          "then": "notify"
-        },
-        "steps": [
-          {
-            "id": "st_0",
-            "if": null,
-            "kind": "start",
-            "projectPath": "/home/dev/projects/ledgerline",
-            "prompt": "Review the pull request that was just opened. Look for bugs and missing tests, and post your findings as a review comment.",
-            "providerId": "anthropic",
-            "model": "claude-opus-5-5",
-            "permissionMode": "dontAsk",
-            "allowedTools": [
-              "Bash(gh pr view:*)",
-              "Bash(gh pr review:*)"
-            ]
-          }
-        ],
-        "outputs": [
-          {
-            "id": "out_0",
-            "kind": "notify"
-          }
-        ],
-        "budget": null,
-        "template": null,
-        "createdAt": "@now-60d",
-        "updatedAt": "@now-12d",
-        "nextAt": null,
-        "runCount": 27,
-        "paid": false,
-        "problem": null,
-        "lastRun": {
-          "id": "ru_71c0a9e303",
-          "automationId": "au_0a1c7e9b03",
-          "name": "Review new pull requests",
-          "fired": {
-            "by": "github",
-            "at": "@now-4m",
-            "sessionId": null,
-            "detail": "PR #482 opened"
-          },
-          "state": "running",
-          "reason": null,
-          "until": null,
-          "sessionIds": [],
-          "startedAt": "@now-4m",
-          "endedAt": null,
-          "late": 0,
-          "missed": 0,
-          "lateWhy": null,
-          "result": null,
-          "quiet": false,
-          "skippedTools": [],
-          "permissionMode": "dontAsk",
-          "depth": 0,
-          "retryOf": null,
-          "steps": [
-            {
-              "id": "st_0",
-              "kind": "start",
-              "state": "running",
-              "reason": null,
-              "startedAt": "@now-4m",
-              "endedAt": null,
-              "result": null,
-              "quiet": false,
-              "sessionIds": [],
-              "exit": null,
-              "answer": null,
-              "reused": false
-            }
-          ],
-          "step": 0,
-          "ask": null,
-          "outputs": [],
-          "retryFrom": null,
-          "budgetUsed": null
-        }
-      },
-      {
-        "id": "au_0a1c7e9b04",
-        "name": "Carry on after the limit",
-        "enabled": true,
-        "onlyOnce": false,
-        "trigger": {
-          "kind": "reset",
-          "window": "five_hour",
-          "afterLimit": true,
-          "from": null,
-          "to": null
-        },
-        "action": {
-          "kind": "continue",
-          "target": "limited",
-          "prompt": "",
-          "providerId": null,
-          "then": "notify"
-        },
-        "steps": [
-          {
-            "id": "st_0",
-            "if": null,
-            "kind": "continue",
-            "target": "limited",
-            "prompt": "",
-            "providerId": null
-          }
-        ],
-        "outputs": [
-          {
-            "id": "out_0",
-            "kind": "notify"
-          }
-        ],
-        "budget": null,
-        "template": "carry-on",
-        "createdAt": "@now-60d",
-        "updatedAt": "@now-12d",
-        "nextAt": null,
-        "runCount": 6,
-        "paid": false,
-        "problem": null,
-        "lastRun": {
-          "id": "ru_71c0a9e304",
-          "automationId": "au_0a1c7e9b04",
-          "name": "Carry on after the limit",
-          "fired": {
-            "by": "reset",
-            "at": "@now-2d3h",
-            "sessionId": null,
-            "detail": null
-          },
-          "state": "done",
-          "reason": null,
-          "until": null,
-          "sessionIds": [],
-          "startedAt": "@now-2d3h",
-          "endedAt": "@now-2d3h",
-          "late": 0,
-          "missed": 0,
-          "lateWhy": null,
-          "result": "Picked up 2 sessions the limit had stopped.",
-          "quiet": false,
-          "skippedTools": [],
-          "permissionMode": null,
-          "depth": 0,
-          "retryOf": null,
-          "steps": [
-            {
-              "id": "st_0",
-              "kind": "continue",
-              "state": "done",
-              "reason": null,
-              "startedAt": "@now-2d3h",
-              "endedAt": "@now-2d3h",
-              "result": "Picked up 2 sessions the limit had stopped.",
-              "quiet": false,
-              "sessionIds": [],
-              "exit": null,
-              "answer": null,
-              "reused": false
-            }
-          ],
-          "step": 0,
-          "ask": null,
-          "outputs": [],
-          "retryFrom": null,
-          "budgetUsed": null
-        }
-      },
-      {
-        "id": "au_0a1c7e9b05",
-        "name": "Tidy changelog on release tag",
-        "enabled": true,
-        "onlyOnce": false,
-        "trigger": {
-          "kind": "webhook",
-          "last4": "c41d",
-          "createdAt": "@now-20d",
-          "url": "http://127.0.0.1:47341/v1/automations/au_0a1c7e9b05/fire",
-          "command": ""
-        },
-        "action": {
-          "kind": "start",
-          "projectPath": "/home/dev/projects/quillpad",
-          "prompt": "Group the commits since the last tag by feature, write the changelog entry and open a PR.",
-          "providerId": "anthropic",
-          "model": "claude-sonnet-5-5",
-          "permissionMode": "acceptEdits",
-          "allowedTools": [],
-          "then": "notify"
-        },
-        "steps": [
-          {
-            "id": "st_0",
-            "if": null,
-            "kind": "start",
-            "projectPath": "/home/dev/projects/quillpad",
-            "prompt": "Group the commits since the last tag by feature, write the changelog entry and open a PR.",
-            "providerId": "anthropic",
-            "model": "claude-sonnet-5-5",
-            "permissionMode": "acceptEdits",
-            "allowedTools": []
-          }
-        ],
-        "outputs": [
-          {
-            "id": "out_0",
-            "kind": "notify"
-          }
-        ],
-        "budget": null,
-        "template": null,
-        "createdAt": "@now-60d",
-        "updatedAt": "@now-12d",
-        "nextAt": null,
-        "runCount": 9,
-        "paid": false,
-        "problem": null,
-        "lastRun": {
-          "id": "ru_71c0a9e305",
-          "automationId": "au_0a1c7e9b05",
-          "name": "Tidy changelog on release tag",
-          "fired": {
-            "by": "webhook",
-            "at": "@now-3d",
-            "sessionId": null,
-            "detail": null
-          },
-          "state": "done",
-          "reason": null,
-          "until": null,
-          "sessionIds": [],
-          "startedAt": "@now-3d",
-          "endedAt": "@now-3d",
-          "late": 0,
-          "missed": 0,
-          "lateWhy": null,
-          "result": "Changelog for v2.4.0 is in PR #131, grouped under Editor, Export and Sync.",
-          "quiet": false,
-          "skippedTools": [],
-          "permissionMode": "acceptEdits",
-          "depth": 0,
-          "retryOf": null,
-          "steps": [
-            {
-              "id": "st_0",
-              "kind": "start",
-              "state": "done",
-              "reason": null,
-              "startedAt": "@now-3d",
-              "endedAt": "@now-3d",
-              "result": "Changelog for v2.4.0 is in PR #131, grouped under Editor, Export and Sync.",
-              "quiet": false,
-              "sessionIds": [],
-              "exit": null,
-              "answer": null,
-              "reused": false
-            }
-          ],
-          "step": 0,
-          "ask": null,
-          "outputs": [],
-          "retryFrom": null,
-          "budgetUsed": null
-        }
-      },
-      {
-        "id": "au_0a1c7e9b06",
-        "name": "Friday release notes",
-        "enabled": false,
-        "onlyOnce": false,
-        "trigger": {
-          "kind": "time",
-          "at": "16:00",
-          "days": [
-            5
-          ]
-        },
-        "action": {
-          "kind": "start",
-          "projectPath": "/home/dev/projects/quillpad",
-          "prompt": "Write the week's release notes from the merged pull requests.",
-          "providerId": "anthropic",
-          "model": "claude-sonnet-5-5",
-          "permissionMode": "default",
-          "allowedTools": [],
-          "then": "notify"
-        },
-        "steps": [
-          {
-            "id": "st_0",
-            "if": null,
-            "kind": "start",
-            "projectPath": "/home/dev/projects/quillpad",
-            "prompt": "Write the week's release notes from the merged pull requests.",
-            "providerId": "anthropic",
-            "model": "claude-sonnet-5-5",
-            "permissionMode": "default",
-            "allowedTools": []
-          }
-        ],
-        "outputs": [
-          {
-            "id": "out_0",
-            "kind": "notify"
-          }
-        ],
-        "budget": null,
-        "template": null,
-        "createdAt": "@now-60d",
-        "updatedAt": "@now-12d",
-        "nextAt": null,
-        "runCount": 12,
-        "paid": false,
-        "problem": null,
-        "lastRun": {
-          "id": "ru_71c0a9e306",
-          "automationId": "au_0a1c7e9b06",
-          "name": "Friday release notes",
-          "fired": {
-            "by": "schedule",
-            "at": "@now-9d",
-            "sessionId": null,
-            "detail": null
-          },
-          "state": "done",
-          "reason": null,
-          "until": null,
-          "sessionIds": [],
-          "startedAt": "@now-9d",
-          "endedAt": "@now-9d",
-          "late": 0,
-          "missed": 0,
-          "lateWhy": null,
-          "result": "Notes for the week are in docs/releases.",
-          "quiet": false,
-          "skippedTools": [],
-          "permissionMode": "default",
-          "depth": 0,
-          "retryOf": null,
-          "steps": [
-            {
-              "id": "st_0",
-              "kind": "start",
-              "state": "done",
-              "reason": null,
-              "startedAt": "@now-9d",
-              "endedAt": "@now-9d",
-              "result": "Notes for the week are in docs/releases.",
-              "quiet": false,
-              "sessionIds": [],
-              "exit": null,
-              "answer": null,
-              "reused": false
-            }
-          ],
-          "step": 0,
-          "ask": null,
-          "outputs": [],
-          "retryFrom": null,
-          "budgetUsed": null
-        }
-      }
-    ],
-    "running": 0,
-    "queued": 0,
-    "notes": [],
-    "hasBattery": false
   },
   "lan": null,
   "claude": {

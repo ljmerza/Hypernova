@@ -1,7 +1,7 @@
 // Sessions a rewind replaced (rewind.ts; docs/PROTOCOL.md, "Rewind"): the copy is the session now,
 // on every screen, and the original shows nowhere. Its transcript stays on disk, untouched; only
 // this list (<support>/rewound.json) hides it, or the next start would find it there again and put
-// it back in History. What still names the old id (a stale notification, an automation, another
+// it back in History. What still names the old id (a stale notification, another
 // phone) is followed to the session that replaced it. No imports from the hub, which asks this
 // file about every session it first sees.
 //

@@ -40,7 +40,7 @@ class NavTest {
     }
 
     @Test fun elsewhereItGoesOnTopUnlessFromOutside() {
-        val runs = listOf(home, Route.AutomationEdit("au1"))
+        val runs = listOf(home, Route.Statistics)
         assertEquals(runs + s("a"), sessionStack(runs, "a"))
         assertEquals(listOf(home, s("a")), sessionStack(runs, "a", fresh = true))
     }
@@ -88,10 +88,9 @@ class NavTest {
         assertEquals(false, inSettings(listOf(home, page)))
     }
 
-    @Test fun aSettingsPageOverASessionOrAnAutomationIsNot() {
+    @Test fun aSettingsPageOverASessionIsNot() {
         assertEquals(false, inSettings(listOf(home, s("a"))))
         assertEquals(false, inSettings(listOf(home, s("a"), Route.Providers)))
-        assertEquals(false, inSettings(listOf(home, Route.AutomationEdit("x"), Route.Providers)))
         assertEquals(false, inSettings(listOf(home, Route.ServerSettings("z2"), s("a"))))
         assertEquals(false, inSettings(listOf(home, Route.Files("/p", "p"))))
     }

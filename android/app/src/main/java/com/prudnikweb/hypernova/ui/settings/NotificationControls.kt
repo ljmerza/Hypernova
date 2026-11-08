@@ -69,7 +69,7 @@ private fun groupTitle(g: NotifyGroup): Int = when (g) {
     NotifyGroup.Waiting -> R.string.nc_waiting
     NotifyGroup.Errors -> R.string.nc_errors
     NotifyGroup.Limits -> R.string.nc_limits
-    NotifyGroup.Automations -> R.string.nc_automations
+    NotifyGroup.Later -> R.string.nc_later
     NotifyGroup.Updates -> R.string.nc_updates
 }
 
@@ -79,7 +79,7 @@ private fun groupBody(g: NotifyGroup): Int = when (g) {
     NotifyGroup.Waiting -> R.string.nc_waiting_desc
     NotifyGroup.Errors -> R.string.nc_errors_desc
     NotifyGroup.Limits -> R.string.nc_limits_desc
-    NotifyGroup.Automations -> R.string.nc_automations_desc
+    NotifyGroup.Later -> R.string.nc_later_desc
     NotifyGroup.Updates -> R.string.nc_updates_desc
 }
 

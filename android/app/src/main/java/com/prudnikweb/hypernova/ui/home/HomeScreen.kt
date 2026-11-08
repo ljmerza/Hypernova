@@ -159,43 +159,26 @@ import kotlinx.coroutines.flow.first
 
 /**
  * Home's bottom bar. Statistics isn't one of them: the mark in the top bar opens it, as a screen of its own.
- * Automations sit next to Sessions (docs/specs/spec-automations.md §5).
  */
-enum class Tab { Sessions, History, Automations, Settings }
+enum class Tab { Sessions, History, Settings }
 
-/**
- * Home's tab, kept across the switcher (owner, 2026-11-01: "the current page shouldn't be changed"):
- * [home] is the computer shown, or All servers, and Home's own saved state is per [home], so the
- * tab lives above it. The one exception, also the owner's: Automations goes back to Sessions.
- */
+/** Home's tab, kept across the switcher (owner, 2026-11-01: "the current page shouldn't be changed"). */
 @Composable
-fun rememberHomeTab(home: String): MutableState<Tab> {
-    val tab = rememberSaveable { mutableStateOf(Tab.Sessions) }
-    var seen by rememberSaveable { mutableStateOf(home) }
-    LaunchedEffect(home) {
-        if (seen != home) {
-            seen = home
-            if (tab.value == Tab.Automations) tab.value = Tab.Sessions
-        }
-    }
-    return tab
-}
+fun rememberHomeTab(): MutableState<Tab> = rememberSaveable { mutableStateOf(Tab.Sessions) }
 
 const val HOME_SOURCE = "home"
 
 /**
  * Home's "All servers" (AllHome.kt): every paired computer with its hub, in the order paired, and
- * where a card's opening and a new session go. History lists them all too (AllHistory.kt), its
- * automation rows opening their runs on their own computer ([onRuns]), and the usage cards are every
- * computer's (AllUsage), and Statistics adds them all up (ui/activity). The cards above the
- * sessions and Automations stay the one picked last's ([pickedName], the hub Home is given).
+ * where a card's opening and a new session go. History lists them all too (AllHistory.kt), and the
+ * usage cards are every computer's (AllUsage), and Statistics adds them all up (ui/activity). The
+ * cards above the sessions stay the one picked last's ([pickedName], the hub Home is given).
  */
 class Everywhere(
     val servers: List<Pair<com.prudnikweb.hypernova.data.ServerStatus, Hub>>,
     val pickedName: String,
     val onOpen: (server: String, id: String) -> Unit,
     val onNewSession: (server: String) -> Unit,
-    val onRuns: (server: String, automation: String) -> Unit,
 )
 
 @Composable
@@ -209,10 +192,6 @@ fun HomeScreen(
     settings: @Composable (top: Dp) -> Unit,
     /** Set when an account banner is tapped: Home shows the account card, then clears it. */
     toAccount: MutableState<Boolean>? = null,
-    /** Set by a note from several automations: Home shows the Automations tab, then clears it. */
-    toAutomations: MutableState<Boolean>? = null,
-    /** An automation's editor: [id] null for a new one (from a template, or blank); [runs]: at its runs. */
-    onAutomation: (id: String?, template: String?, runs: Boolean) -> Unit = { _, _, _ -> },
     /** The paired computers, for the chip's switcher (data/Servers.kt); null: the chip opens nothing. */
     servers: ServerChoice? = null,
     /** "All servers" chosen (two or more paired): the Sessions tab shows every computer's together. */
@@ -238,14 +217,11 @@ fun HomeScreen(
         ServerPicker(AllHome.picks(everywhere.servers.map { it.first }), everywhere.onNewSession, onDismiss = { pickingServer = false })
     }
     val newSession = if (everywhere != null) ({ pickingServer = true }) else onNewSession
-    // Fork (owner, 2026-10-30): Back from History, Automations or Settings goes to Sessions; on
+    // Fork (owner, 2026-10-30): Back from History or Settings goes to Sessions; on
     // Sessions it closes the app only when pressed twice, the first press says so.
     BackHandler(enabled = tab != Tab.Sessions) { tab = Tab.Sessions }
     val backToast = LocalToast.current
     val backAgain = stringResource(R.string.home_back_again)
-    val allNoAutomations = stringResource(R.string.all_servers_no_automations)
-    // Choosing All servers from Automations brings Sessions (History lists every server's).
-    LaunchedEffect(everywhere != null) { if (everywhere != null && tab == Tab.Automations) tab = Tab.Sessions }
     var backArmed by remember { mutableStateOf(false) }
     LaunchedEffect(backArmed) { if (backArmed) { delay(2_000); backArmed = false } }
     BackHandler(enabled = tab == Tab.Sessions && !backArmed) { backArmed = true; backToast(backAgain) }
@@ -365,12 +341,6 @@ fun HomeScreen(
     // Scrolled to, it sits just under the brand row rather than beneath it.
     val underBar = with(density) { -(top + 72.dp).roundToPx() }
     // An account banner was tapped: the Sessions tab, scrolled to the card that says what to do.
-    if (toAutomations != null) LaunchedEffect(toAutomations) {
-        snapshotFlow { toAutomations.value }.filter { it }.collect {
-            toAutomations.value = false
-            tab = Tab.Automations
-        }
-    }
     if (toAccount != null) LaunchedEffect(toAccount) {
         snapshotFlow { toAccount.value }.filter { it }.collect {
             toAccount.value = false
@@ -503,15 +473,6 @@ fun HomeScreen(
                         OutdatedJobsCard(hub, outdated, Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp).animateItem())
                     }
                 }
-                // An automation's question (an ask step): its answers right here, swiped away like the others.
-                for (r in if (typed) emptyList() else hub.automations.state?.asks.orEmpty()) {
-                    item(key = "ask:${r.id}") {
-                        com.prudnikweb.hypernova.ui.automations.AskCard(
-                            hub, r, Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp).animateItem(),
-                            onOpen = { onAutomation(r.automationId, null, false) },
-                        )
-                    }
-                }
                 if (project != null && !typed) {
                     val name = project
                     val path = hub.projects.firstOrNull { it.name == name }?.path ?: sessions.firstOrNull { it.cwd != null }?.cwd
@@ -626,13 +587,8 @@ fun HomeScreen(
                     }
                 }
             } }
-            Tab.Automations -> com.prudnikweb.hypernova.ui.automations.AutomationsTab(
-                hub, top, bottom, HOME_SOURCE,
-                onEdit = { id, template -> onAutomation(id, template, false) },
-                onOpenSession = onOpen,
-            )
             Tab.History -> if (everywhere != null) AllHistoryTab(everywhere, top, bottom, now)
-                else HistoryTab(hub, top, bottom, now, onOpen, onRuns = { id -> onAutomation(id, null, true) })
+                else HistoryTab(hub, top, bottom, now, onOpen)
             Tab.Settings -> settings(top)
         }
 
@@ -646,7 +602,7 @@ fun HomeScreen(
             ) {
                 // Fork: the mark alone (owner, 2026-10-30); the word "hypernova" made the bar crowded.
                 HomeMark(goHome)
-                // Fork: the new-session (and new-automation) pill sits up here, small, instead of
+                // Fork: the new-session pill sits up here, small, instead of
                 // over the tabs, so the bottom bar is just the tabs; 30dp, the Mac's chip's height.
                 if (tab == Tab.Sessions) {
                     // Home's filter (owner, 2026-11-01), the lens and New session, from the end, in the room
@@ -678,13 +634,8 @@ fun HomeScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                 } else Spacer(Modifier.weight(1f))
-                // A Mac with automations: a new one from here (an old Mac's tab only says to update).
-                if (tab == Tab.Automations && hub.automations.state != null) {
-                    Pill(stringResource(R.string.au_new), { onAutomation(null, null, false) }, kind = PillKind.Glass, height = 30.dp, leading = Glyph.Plus)
-                    Spacer(Modifier.width(8.dp))
-                }
                 // The switcher (owner, 2026-10-30): Settings is the bottom tab's alone now.
-                // "All" on every tab with "All servers" (owner, 2026-10-31: Settings said z2): Settings shows each server in its own block, Automations stays blocked.
+                // "All" on every tab with "All servers" (owner, 2026-10-31: Settings said z2): Settings shows each server in its own block.
                 LinkChip(hub, servers, all = everywhere, onClick = { if (servers != null) switching = true })
             }
             if (searchShown) {
@@ -703,8 +654,8 @@ fun HomeScreen(
         // Bottom: the text tabs (Hyperscribe's bottom nav). Fork: no pill over them (it's in the top
         // bar) and a short fade, so more of the list shows.
         BlurredBottom(haze, HOME_SOURCE, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), fade = 14.dp) {
-            // All servers (owner, 2026-10-31): Automations are one server's; History lists every server's; Settings shows what the phone keeps.
-            BottomTabs(tab) { to -> if (everywhere != null && to == Tab.Automations) backToast(allNoAutomations) else tab = to }
+            // All servers (owner, 2026-10-31): History lists every server's; Settings shows what the phone keeps.
+            BottomTabs(tab) { to -> tab = to }
         }
     }
 }
@@ -1013,15 +964,10 @@ fun SessionCard(
                         Spacer(Modifier.width(6.dp))
                         StatusChip(pluralStringResource(R.plurals.held_count, held, held), HN.inkMuted, glyph = Glyph.Clock)
                     }
-                    // Started by an automation: its title already says which and when.
-                    if (s.automation != null) {
-                        Spacer(Modifier.width(6.dp))
-                        com.prudnikweb.hypernova.ui.automations.AutoChip()
-                    }
-                    // Codex runs it (data/Codex.kt): a quiet outline chip, as AUTO is; Claude's cards have none.
+                    // Codex runs it (data/Codex.kt): a quiet outline chip; Claude's cards have none.
                     if (codex) {
                         Spacer(Modifier.width(6.dp))
-                        com.prudnikweb.hypernova.ui.automations.OutlineChip(stringResource(R.string.cx_agent_codex), HN.inkMuted)
+                        OutlineChip(stringResource(R.string.cx_agent_codex), HN.inkMuted)
                     }
                     // Plain background commands going on: words, not a chip, and nothing at none. An ask's pills keep their room.
                     if (ask == null && s.plainShells > 0) {
@@ -1992,3 +1938,17 @@ private fun finishedSaid(res: android.content.res.Resources, t: Long, now: Long)
 /** The sessions of [project] (a launcher shortcut's), or all of them when there's none. */
 private fun ofProject(sessions: List<Session>, project: String?): List<Session> =
     if (project == null) sessions else sessions.filter { it.project == project }
+
+/** A quiet outline chip on a card: its word, in tracking capitals. */
+@Composable
+private fun OutlineChip(text: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .frostedGlass(null, glowX = 11.dp, tint = color)
+            .heightIn(min = 22.dp)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        HText(text.uppercase(), style = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.75f), color = color, maxLines = 1)
+    }
+}

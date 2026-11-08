@@ -29,7 +29,7 @@ the Android app's own.
 3. [REST](#rest): [connection and devices](#routes-connection-and-devices),
    [sessions](#routes-sessions), [session settings](#routes-session-settings), [terminals and held
    prompts](#routes-terminals-and-held-prompts), [approvals](#routes-approvals), [agents and
-   transcripts](#routes-agents-and-transcripts), [automations](#routes-automations), [account and
+   transcripts](#routes-agents-and-transcripts), [account and
    provider moves](#routes-account-and-provider-moves), [usage and
    rewind](#routes-usage-and-rewind), [Codex and switching](#routes-codex-and-switching), [projects,
    providers and models](#routes-projects-providers-and-models), [agents'
@@ -45,7 +45,7 @@ the Android app's own.
    - Asks: [Approvals](#approvals), [Blocked calls](#blocked-calls), [Rules in
      effect](#rules-in-effect), [Side questions](#side-questions)
    - Doing work: [Agents and workflows](#agents-and-workflows), [Background
-     commands](#background-commands), [Automations](#automations)
+     commands](#background-commands)
    - Agents and models: [Codex](#codex-a-second-agent), [Switching agents](#switching-agents),
      [Providers](#providers), [Models](#models), [Agent settings](#agent-settings), [A session's MCP
      servers](#a-sessions-mcp-servers), [A session's MCP connections](#a-sessions-mcp-connections), [An agent's MCP servers](#an-agents-mcp-servers), [An agent's
@@ -452,7 +452,6 @@ Snapshot = {
   providers: Provider[],
   account: Account,               // see Account
   speech: Speech,                 // the server's voice and speed (see Read aloud)
-  automations?: Automations,      // absent: a daemon without automations
   lan: {port, addresses: string[], fingerprint, deviceCert: boolean} | null,
                                   // the LAN listener (see Local network); null: off
   claude?: {                      // Claude Code on this computer. Absent: an older daemon, where it always was
@@ -494,9 +493,8 @@ Session = {
                               // not known yet (its own default) and for Codex
   permissionMode: "default" | "acceptEdits" | "plan" | "bypassPermissions" | "auto" | "dontAsk"
                 | "read-only" | "workspace-write",
-                              // dontAsk: runs only what's allowed, skips the rest without asking (automations);
+                              // dontAsk: runs only what's allowed, skips the rest without asking;
                               // read-only, workspace-write: a Codex session's sandbox (see Codex)
-  automation: null | {id, name, runId},   // an automation started it (see Automations); kept across restarts
   browsable: boolean,         // a client can browse its folder now (see Files): inside the projects folder, or in
                               // the home folder while Browse outside projects is on; false for a folder that's
                               // gone. Follows the setting live. The Android app shows the Folder button and file
@@ -859,8 +857,6 @@ Provider = {
                               // account's balance
   },
   balance: null | Balance,    // OpenRouter only (see Providers)
-  paid: boolean               // running on it costs money (false only when the owner said so, and for the
-                              // built-in one); automations ask before they do
 }
 ```
 
@@ -887,7 +883,6 @@ ProviderInput = {
   baseUrl?,
   apiKey?,                    // omitted or "" = keep (at the same host)
   models,
-  paid?                       // omitted = keep (new: true)
 }
 ```
 
@@ -1264,326 +1259,22 @@ Todo = { id, text, active: string | null,         // active: the "-ing" form ("R
          status: "pending" | "in_progress" | "completed" }
 ```
 
-### Automations (Snapshot.automations)
-
-```ts
-Automations = {
-  paused: boolean,
-  list: Automation[],
-  running: number,              // runs running or needing you
-  queued: number,               // runs waiting for a slot
-  notes: Note[],                // the last 12 hours, at most 20, newest first
-  hasBattery: boolean | null,   // power triggers can work here; null: not known yet (the first minute);
-                                // absent from an older daemon
-  features?: Feature[],         // what it can do of Workflows; absent: none
-}
-```
-
-### Feature
-
-```ts
-Feature = "steps"               // more than one step, guards, "step:<id>" targets, Retry from a step
-        | "ask"                 // the ask step and answering it
-        | "shell"               // the shell step
-        | "budget"              // the per-run budget
-        | "step.output"         // {step:<id>} and HYPERNOVA_STEP_<id> (Placeholders)
-        | "trigger.webhook" | "trigger.cron" | "trigger.file" | "trigger.github" | "trigger.hook"
-        | "trigger.after"       // the session trigger's `after` (Still needing you)
-        | "output.webhook" | "output.file"
-```
-
-### Automation
-
-```ts
-Automation = {
-  id: string,                   // "au_" + 10 lowercase hex
-  name: string,                 // 1–60 characters
-  enabled: boolean,
-  onlyOnce: boolean,            // turns itself off after its first run that starts ("once" always does)
-  trigger: Trigger,
-  action: Action | { kind: "workflow", steps: number },   // what a client without steps reads (Old clients)
-  steps: Step[],                // 1–5, in order (more than one: feature "steps"); one saved before steps
-                                // has one, its action, with id "st_0"
-  outputs: Output[],            // 0–2: where the result goes when a run ends done
-  budget: Budget | null,
-  template: string | null,      // the template it was made from (Templates), or null
-  createdAt: number,            // epoch ms
-  updatedAt: number,            // epoch ms
-  nextAt: number | null,        // the next due time (time triggers); null when off, paused or event-driven
-  lastRun: Run | null,          // its newest run, whatever its state
-  runCount: number,             // skips and misses included
-  paid: boolean,                // it runs on a provider other than the built-in one: that costs money
-                                // (the one it names, or the one the session it continues is on now),
-                                // unless the owner said that provider costs nothing (Provider.paid)
-  problem: null
-    | "no_battery" | "no_project" | "no_session" | "no_provider"
-    | "outside_projects"        // its folder is there but outside the projects folder
-    | "no_model"                // its model is no longer on its provider's list (as last read)
-    | "bad_definition"          // what was kept doesn't read as an automation: it is off until saved again
-    | "mode_unavailable"        // Claude Code ran its last run in another mode than asked (lastRun.permissionMode)
-    | "no_gh"                   // a GitHub trigger: gh is missing or signed out on the server
-    | "no_hooks"                // a hook trigger: Claude Code's hooks aren't installed
-    | "output_lost",            // a webhook output's secret is gone from the server: skipped until saved with it
-}
-```
-
-### AutomationInput
-
-```ts
-AutomationInput = {
-  name: string,
-  enabled?: boolean,            // true when absent
-  onlyOnce?: boolean,           // always true for a "once" trigger
-  trigger: Trigger,             // a webhook's: {kind: "webhook"}; the view's other fields are ignored
-  steps?: Step[],               // present: the whole new shape (action ignored; outputs absent is [],
-                                // budget absent is null). Absent: an old client's save (Old clients)
-  outputs?: OutputInput[],
-  budget?: Budget | null,
-  action?: Action | { kind: "workflow", steps: number },  // an old client's save
-  template?: string | null,     // [a-z][a-z0-9_]{0,31}
-  confirmBypass?: true,         // required when any start step is in bypassPermissions
-  confirmPaid?: true,           // required when any start or continue step is on a provider that costs money
-                                // (`paid`), also when the session it continues is on one
-  confirmShell?: true,          // required when steps has a shell step (The confirm)
-}
-```
-
-### Trigger
-
-```ts
-Trigger =
-  | { kind: "time", at: "HH:MM", days: number[] }   // ISO days 1 (Mon)–7 (Sun), sorted, 1–7 of them
-  | { kind: "once", at: number }                    // epoch ms on a whole minute, in the future when saved
-                                                    // (a once that already ran keeps its time when saved off)
-  | { kind: "every", hours: 1|2|3|4|6|8|12, from: "HH:MM", to: "HH:MM" | null, days: number[] }
-                                                    // from, from+hours, … up to and including `to`
-                                                    // (null: around the clock), on `days`
-  | { kind: "reset", window: "five_hour" | "seven_day",
-      afterLimit: boolean,                          // true when absent
-      from: "HH:MM" | null, to: "HH:MM" | null }    // only a reset between from and to (to may be past
-                                                    // midnight: 00:00–07:00 is the night); null, null: any;
-                                                    // one without the other: 400 bad_time
-  | { kind: "limit", window: "five_hour" | "seven_day" }   // the account hits that limit (once per limit)
-  | { kind: "session", event: "finished" | "needs_you", projectPath: string | null,
-      from: "mine" | "automated" | "any",           // mine (the default): sessions no automation started
-      after: number | null }                        // needs_you only, 1–120 minutes: Still needing you; null: at once
-  | { kind: "power", event: "plugged_in" }
-  | { kind: "power", event: "low", below: number }  // 5–50, a multiple of 5; 20 when absent
-  | { kind: "webhook",
-      last4: string,                                // its token's last 4 characters
-      createdAt: number,                            // when the token was made
-      url: string,                                  // "http://127.0.0.1:47322/local/automations/au_…/fire"
-      command: string }                             // the CLI line for this computer, its full path quoted
-  | { kind: "cron", expr: string }                  // five fields, the server's time
-  | { kind: "file", path: string,                   // a folder inside the projects folder
-      glob: string | null,                          // relative to it: "*.md", "docs/**", "{src,test}/**/*.ts"; null: any file
-                                                    // (one without a "/" matches a file's name in any folder;
-                                                    // 200 characters, four "**" at most, no leading "/", no "..";
-                                                    // matched without a regular expression, so no file name
-                                                    // makes it backtrack)
-      event: "created" | "changed" | "deleted" }
-  | { kind: "github", repoPath: string,             // a project folder whose git remote is on GitHub
-      events: ("pr_opened" | "review_comment" | "checks_failed")[],   // 1–3, distinct
-      every: 5 | 10 | 15 }                          // minutes between looks; 10 when absent
-  | { kind: "hook", event: "Stop" | "StopFailure" | "PostToolUseFailure" | "PreCompact" | "SessionEnd",
-      tool: string | null,                          // PostToolUseFailure only: one tool's name ("Bash"); null: any
-      projectPath: string | null,
-      from: "mine" | "automated" | "any" }          // as the session trigger's
-```
-
-### Action
-
-What a client without steps reads and saves (Old clients). `Then` says what happens at the end.
-
-```ts
-Then = "none" | "notify"        // none when absent
-
-Action =
-  | { kind: "start", projectPath: string,
-      prompt: string,           // 1–8000 characters; "/name args" runs a skill or command
-      providerId: string,       // "anthropic" when absent; "codex": Codex runs it (below)
-      model: string | null,     // cut to 100 characters
-      permissionMode: "dontAsk" | "default" | "acceptEdits" | "auto" | "bypassPermissions"
-                    | "read-only" | "workspace-write",   // dontAsk when absent; the last two are Codex's
-      allowedTools: string[],   // Claude Code rules, 0–20, each up to 200 characters, "Bash(git log:*)";
-                                // none kept with "auto" or "bypassPermissions"
-      then: Then }
-  | { kind: "continue",
-      target: string | "trigger" | "working" | "limited",
-                                // a session id | the session that fired it | every working one
-                                // | every one a limit stopped
-      prompt: string,           // 0–8000; empty only with "limited"
-      providerId: string | null,   // carry on there (moved as POST /v1/sessions/{id}/provider); null: where it is
-      then: Then }
-  | { kind: "notify", text: string }   // 1–500
-```
-
-With `providerId` `"codex"`, a start runs in Codex's sandbox and asks nobody (approvals "never", see
-Codex): `permissionMode` is `read-only` (the default) or `workspace-write` (400 `bad_mode`
-otherwise), `allowedTools` is `[]` (400 `bad_rule` otherwise). Its gate is Codex's account: signed
-out skips (`signed_out`), off skips (`no_provider`), a used-up window waits for its reset. On an API
-key it costs money (`confirmPaid`).
-
-### Step
-
-```ts
-Step = {
-    id: string,                 // [A-Za-z0-9_-]{1,24}, unique in the automation, kept across edits so runs can
-                                // name it. The editor makes it ("st_" + 8 hex) so a later step can point at a
-                                // step not saved yet; the daemon makes one for a step sent without
-    if: Guard | null,           // always null on the first step
-  } & (
-    | { kind: "start", projectPath, prompt, providerId, model, permissionMode, allowedTools }
-                                // as Action "start", without then
-    | { kind: "continue", target: string, prompt, providerId }
-                                // as Action "continue", without then; target also "step:<id>": the
-                                // sessions an earlier start or continue step of the same run worked in
-    | { kind: "ask",
-        question: string,       // 1–200; placeholders filled (then cut to 200 between words, with "…");
-                                // shown as it is (not quoted)
-        answers: string[],      // 2–3, each 1–24 characters, distinct ignoring case; ["Approve", "Skip"] when absent
-        default: string,        // one of answers, taken when nobody answers in time; the last when absent
-        timeoutMin: number }    // 1–60, 10 when absent
-    | { kind: "shell",
-        projectPath: string,    // the folder it runs in; the same rule as a start's
-        command: string,        // 1–2000 characters, newlines allowed
-        timeoutSec: number }    // 1–600, 60 when absent
-    | { kind: "notify", text }  // as Action "notify"
-  )
-
-Guard = {
-  on: "ok" | "failed" | "quiet" | "not_quiet" | "contains" | "answer",
-  text?: string,                // contains: 1–200 characters; answer: one of the nearest earlier ask's answers
-}
-```
-
-### Output
-
-```ts
-Output = {
-    id: string,                 // as a step's ("ou_" + 8 hex from the editor)
-    text: string | null,        // 1–500, placeholders filled, shown as it is; null: the run's result ("Its text")
-  } & (
-    | { kind: "notify" }        // a note to the phone
-    | { kind: "webhook", preset: "ntfy" | "slack" | "discord" | "telegram" | "post",
-        host: string,           // "hooks.slack.com", "api.telegram.org", "ntfy.sh": for the card
-        last4: string }         // the secret's last 4 characters; the secret itself is never sent back
-    | { kind: "file", path: string }   // append one Markdown line to this file
-  )
-
-OutputInput = Output, except a webhook's:
-  { id?: string, kind: "webhook", preset, text?: string | null,
-    url?: string,               // ntfy, slack, discord, post
-    botToken?: string, chatId?: string }   // telegram
-```
-
-### Budget
-
-```ts
-Budget = {                      // at least one set; both null is read as no budget
-  minutes: number | null,       // whole number, 1–720: how long the run may work, not counting time it waits
-                                // for you or for a reset
-  windowPct: number | null,     // whole number, 1–100: how many points of the 5-hour window it may use
-}
-```
-
-### Run
-
-```ts
-Run = {
-  id: string,                   // "ru_" + 10 hex
-  automationId: string,
-  name: string,                 // its name when it ran
-  fired: {
-    by: "schedule" | "reset" | "limit" | "session" | "power" | "manual"
-      | "webhook" | "file" | "github" | "hook",
-    at: number,                 // when it was due or the event happened
-    sessionId: string | null,   // the session that fired it
-    detail: string | null,      // what fired it, a few words for the row (file, github, hook)
-  },
-  state: "queued" | "waiting" | "running" | "needs_you" | "done" | "failed" | "skipped" | "stopped",
-  reason: RunReason | null,
-  until: number | null,         // waiting: the time it waits for (a reset)
-  sessionIds: string[],         // sessions it started or prompted, every step's
-  startedAt: number | null,
-  endedAt: number | null,
-  late: number,                 // ms it started after fired.at (0 on time)
-  missed: number,               // due times the server slept through, folded into this run
-  lateWhy: null | "asleep" | "down",   // why it ran late or was missed: the server was asleep, or Hypernova
-                                // wasn't running (it caught up when it started); null when on time
-  result: string | null,        // the final reply's first two sentences, ≤ 300 characters, keys masked
-  quiet: boolean,               // the reply was exactly "Nothing new.": nobody was told
-  skippedTools: string[],       // what "Allowed only" refused, as rules ("Bash(npm test)"), ≤ 10
-  permissionMode: string | null,   // the mode its session really ran in, when it started one
-  depth: number,                // 0; or 1 + the depth of the run whose session fired it
-  retryOf: string | null,       // Retry: the run it runs again (absent from an older daemon)
-  steps: RunStep[],             // one per step of the definition it ran, in order; [] for a run kept
-                                // from before steps
-  step: number,                 // the index of the step at work; once ended, of the last one that ran
-  ask: RunAsk | null,           // it waits for your answer to an ask step (state needs_you)
-  outputs: RunOutput[],         // what became of each output, once it ended
-  retryFrom: string | null,     // Retry from a step: the step it began at (set whenever fromStep was given)
-  budgetUsed: { minutes: number, windowPct: number | null } | null,   // with a budget: so far
-}
-
-RunReason = "overlap" | "queue_full" | "daily_cap" | "stale" | "limited" | "signed_out" | "no_plan"
-  | "on_hold" | "no_credit" | "provider" | "missed" | "no_project" | "no_session" | "no_provider"
-  | "target_busy" | "loop" | "start_failed" | "away" | "blocked" | "error" | "timeout" | "by_user"
-  | "outside_projects"          // failed: its folder is outside the projects folder
-  | "no_model"                  // failed: its model is no longer offered
-  | "paused"                    // skipped: Pause all came while it was in line or waiting for a reset
-  | "mac_restart" | "ended"     // stopped: its session was cut off mid-turn (a restart of the server; its
-                                // terminal closed, or it ended otherwise while working)
-  | "budget"                    // stopped: it reached its budget
-  | "exit"                      // failed: a shell step's command exited non-zero
-
-RunStep = {
-  id: string,
-  kind: "start" | "continue" | "ask" | "shell" | "notify",
-  state: "pending" | "running" | "needs_you" | "waiting" | "done" | "failed" | "stopped" | "skipped",
-  reason: RunReason | "guard" | "failed_before" | "not_reached" | null,
-  startedAt: number | null,
-  endedAt: number | null,
-  result: string | null,        // its output for the row, ≤ 300 characters, masked (a notify's: its text)
-  quiet: boolean,
-  sessionIds: string[],
-  exit: number | null,          // shell
-  answer: { text: string, by: "phone" | "mac" | "timeout", at: number } | null,   // ask; "mac": the admin token
-  reused: boolean,              // Retry from a later step: taken over from the run it retries
-  note?: string,                // a start: what it went without, in words (its folder's MCP servers nobody approved). Absent when nothing
-}
-
-RunAsk = {
-  stepId: string,
-  question: string,
-  answers: string[],
-  default: string,
-  until: number,                // when the default is taken
-}
-
-RunOutput = {
-  id: string,
-  kind: "notify" | "webhook" | "file",
-  state: "pending" | "sent" | "failed" | "skipped",
-                                // pending: a webhook being sent, or waiting 30 s to be tried again (its first
-                                // error then); skipped: the run didn't end done, or was quiet
-  error: string | null,         // "Slack answered 404.", "No answer in 10 s."
-  at: number | null,
-}
-```
-
 ### Note
+
+The body of `{t:"note"}` (see Messages: waiting messages). Notes come from the waiting-message store
+only, so `automationId`, `runId` and `ask` are always null; a client ignores them, and they stay
+until `deferred-link.ts` stops sending them (it's read-only here: see docs/DECISIONS.md).
 
 ```ts
 Note = {
-  id: string,                   // "no_" + 10 hex
-  automationId: string | null,  // null: about every automation (an account skip)
-  runId: string | null,
-  name: string,
-  text: string,
+  id: string,                   // "no_" + a uuid
+  automationId: null,
+  runId: null,
+  name: string,                 // "Waiting message"
+  text: string,                 // none of the message's own words
   to: "phone",
   at: number,
-  ask: (RunAsk & { runId: string }) | null,   // it asks a question its answers answer (Answering an ask)
+  ask: null,
 }
 ```
 
@@ -2634,162 +2325,6 @@ daemon doesn't know.
   - The Android app sends its cursor while the agent runs, and fetches the transcript whole once
     more when it ends.
 
-### Routes: automations
-
-Every 400 of a save, of `check`, `retry` and `answer` carries `field` (see Automations, Workflows,
-Errors). All take the bearer token except the local fire route.
-
-#### GET /v1/automations
-
-- **Body:** none
-- **Answer:** `200 {automations: Automation[], paused: boolean, features: Feature[]}`
-- **Rules:** `features` is absent from an older daemon: treat that as none (see Workflows).
-
-#### POST /v1/automations
-
-- **Body:** `AutomationInput`
-- **Answer:** `200 {automation: Automation, token?: string}`
-- **Refusals:** the codes in Workflows, Errors; 400 `too_many` (50 automations, no `field`); 400
-  `bad_action` for `action` `{kind: "workflow"}`, which only an automation that already exists can
-  keep
-- **Rules:** `token` is a webhook trigger's, only in the answer to the save that made it (show it
-  once). Validation, `confirmBypass`, `confirmPaid` and `confirmShell`: see The confirm and
-  Never on paid usage.
-
-#### GET /v1/automations/{id}
-
-- **Body:** none
-- **Answer:** `200 {automation: Automation}`
-- **Refusals:** 404 `no_automation`
-
-#### PUT /v1/automations/{id}
-
-- **Body:** `AutomationInput`
-- **Answer:** `200 {automation: Automation, token?: string}`
-- **Refusals:** as `POST /v1/automations`, without `too_many`; 404 `no_automation`; 409 `has_steps`
-  (an old client's action over an automation with steps: see Old clients)
-- **Rules:** a whole replace; a run in progress keeps the old definition. Saved again with the same
-  steps, a paid one needs no new `confirmPaid`. Switched on by this save, the time it was off isn't
-  caught up. A start's model is checked only when it changed. A webhook trigger's token stays across
-  saves.
-
-#### DELETE /v1/automations/{id}
-
-- **Body:** none
-- **Answer:** `200 {ok}`
-- **Refusals:** 404 `no_automation`
-- **Rules:** a run at work is stopped first, as Stop does (Esc, `stopped`, `by_user`). Its runs go
-  too (one whose terminal is still to be tidied stays until it is). The sessions it started stay.
-  Its outputs' secrets go.
-
-#### POST /v1/automations/{id}/enabled
-
-- **Body:** `{enabled: boolean}`
-- **Answer:** `200 {automation: Automation}`
-- **Refusals:** 400 `bad_enabled` (not a boolean), `past_time` (turning on a `once` whose time has
-  passed); 404 `no_automation`
-- **Rules:** time it was off is never caught up.
-
-#### POST /v1/automations/{id}/run
-
-- **Body:** `{}`
-- **Answer:** `200 {run: Run}`
-- **Refusals:** 404 `no_automation`; 409 `running` (overlap), `daily_cap`, `limited` (with `until`,
-  the reset, when known), `signed_out`, `no_plan`, `on_hold`, `no_credit`, `provider`, `no_provider`
-  (the reason in `message`), `confirm_paid` (a provider that costs money it wasn't saved with
-  `confirmPaid` for)
-- **Rules:** Run now, also while paused or off; it never turns an `onlyOnce` one off. The same gates
-  as a fired run, with those 409s in place of a recorded skip. What the first step works on being
-  gone isn't a refusal: 200 with a `failed` run. The run's `state` says what it does: `running`, or
-  `queued` behind two others.
-
-#### GET /v1/automations/{id}/runs
-
-- **Query:** `before` (ms: runs fired before then), `limit` (1–100, default 30)
-- **Body:** none
-- **Answer:** `200 {runs: Run[], total: number, skipped: number}`
-- **Refusals:** 404 `no_automation`
-- **Rules:** newest first. `total` and `skipped` count every run kept (50 at most), not just the
-  page.
-
-#### POST /v1/automations/{id}/fire
-
-- **Body:** the payload as text
-- **Answer:** `200 {run: Run}`
-- **Refusals:** 404 `no_automation`; 409 `paused`, `off`, `not_webhook`; 413 `too_large`; 415
-  `not_text`; 429 `too_often`
-- **Rules:** a paired device's token, on any port a device reaches (the LAN listener, loopback),
-  never on a public address. See `POST /local/automations/{id}/fire` for what firing does.
-
-#### POST /local/automations/{id}/fire
-
-- **Body:** the payload as text, up to 64 KB, UTF-8; its first 8 KB are `{payload}`
-- **Answer:** `200 {run: Run}`: the run it made, through the gates as a fired run, not as Run now
-  (so it may be `queued`, `waiting`, or `skipped` with `overlap` or `daily_cap`)
-- **Refusals:** 401 `bad_token`; 404 `no_automation`, 409 `not_webhook` (admin token only;
-  `not_webhook`: its trigger isn't a webhook, Run now is for that); 409 `paused` (Pause all), `off`
-  (switched off, or no run was made: a further fire after the day's one `daily_cap` skip); 413
-  `too_large`; 415 `not_text`; 429 `too_often`
-- **Rules:** on `127.0.0.1:47322` only. `Authorization: Bearer <its token>` (the admin token works
-  too): the one `/local` route that takes another token than the admin one, for git hooks, cron and
-  CI on the same machine. With a fire token, the token is checked before anything else, the body
-  included, and a wrong one is 401 `bad_token` alike whether the automation exists, isn't a
-  webhook's, or has another token, so a caller without the token can't tell which ids exist. At most
-  10 fires a minute per automation (its token's and devices' together): past that, nothing is
-  recorded, so a loop on the same machine can't fill the runs, the log or the phone; wrong tokens
-  don't count. The limit is looked at before `paused` and `off`. `Run.fired.by` is `"webhook"`.
-
-#### POST /v1/automations/{id}/token
-
-- **Body:** `{}`
-- **Answer:** `200 {automation: Automation, token: string}`
-- **Refusals:** 404 `no_automation`; 409 `not_webhook`
-- **Rules:** a new token for its webhook trigger; the old one stops at once.
-
-#### POST /v1/automations/check
-
-- **Body:** `{trigger: Trigger}`
-- **Answer:** `200 {trigger: Trigger, next: number[]}`
-- **Refusals:** the same codes and `field`s as a save's trigger
-- **Rules:** a trigger checked as a save checks it, as it would be kept (a webhook's as
-  `{kind: "webhook"}`: no token is made), with its next three due times (time, once, every, cron;
-  `[]` for the others). For the editor while typing ("Next: Mon 9:15, Mon 9:30, Mon 9:45").
-
-#### POST /v1/automations/paused
-
-- **Body:** `{paused: boolean}`
-- **Answer:** `200 {paused: boolean}`
-- **Refusals:** 400 `bad_paused` (not a boolean)
-- **Rules:** pause or resume them all (see Pause all). Paused time is never caught up.
-
-#### POST /v1/automations/runs/{runId}/stop
-
-- **Body:** `{}`
-- **Answer:** `200 {run: Run}`
-- **Refusals:** 404 `no_run`
-- **Rules:** a queued or waiting run is dropped; a running one gets Esc in each of its sessions. It
-  ends `stopped`, `by_user`. A run that has already ended comes back as it is.
-
-#### POST /v1/automations/runs/{runId}/retry
-
-- **Body:** `{fromStep?: string}`
-- **Answer:** `200 {run: Run}`
-- **Refusals:** 400 `bad_step` (`field: "fromStep"`: not a step of that run); 404 `no_run`,
-  `no_automation`; 409 `active` (it still runs), `steps_changed` (that step, or one before it, isn't
-  in the automation any more: retry it from the start), and Run now's 409s
-- **Rules:** retry an ended run (failed, skipped, stopped or done): Run now with what fired it (the
-  session, the placeholders' values). The new run's `retryOf` names it. See Retry from a step.
-
-#### POST /v1/automations/runs/{runId}/answer
-
-- **Body:** `{stepId: string, answer: string}`
-- **Answer:** `200 {run: Run}`
-- **Refusals:** 400 `bad_answer` (`field: "answer"`), `bad_step` (`field: "stepId"`: not an ask step
-  of that run); 404 `no_run`; 409 `not_asking` (answered already, taken as its default, or the run
-  stopped; the error carries the run as `run`)
-- **Rules:** answers its ask step. Any paired device or the admin token may answer; the first answer
-  counts. `answer` is one of the step's answers, ignoring case. See Answering an ask.
-
 ### Routes: deferred messages
 
 Every route here takes what sending a prompt takes: a paired device or the admin token. See Deferred
@@ -3742,7 +3277,6 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
   `who` and `by` values say `mac`.
 - `/hooks/<secret>` takes the hook secret in its path instead (see Hooks).
 - `/qa` takes its key or the admin token (see below).
-- `POST /local/automations/{id}/fire` takes that automation's own token: see Routes: automations.
 
 #### GET /local/status
 
@@ -3767,11 +3301,6 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
   files: {browseOutsideProjects},
   update: ServerUpdate,
   account: Account,
-  automations?: {
-    paused, count,
-    next: {id, name, at} | null,        // the soonest due
-    running: [{id, name, sessionId, startedAt}],  // its runs running or needing you; sessionId: the first session each started
-  },
   lan: {port, addresses, fingerprint, deviceCert: false} | null,  // the LAN listener; null when off
   downloadUrl: string,                  // where a phone gets the app right now
   downloadLocal: boolean,               // true only for this daemon's own LAN listener (bundled APK)
@@ -4095,40 +3624,13 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 - **Client:** offer "+2 h" (`extendBy`, seconds): `POST /v1/mac/awake {extend: true}`. The notice
   goes by itself when `until` moves on.
 
-### Messages: automations
-
-#### `{t:"automation"}`
-
-- **Direction:** daemon → client
-- **Shape:** `{t:"automation", automation: Automation}`
-- **When:** an automation was added or changed, its `nextAt` and `lastRun` moving too.
-
-#### `{t:"automation.removed"}`
-
-- **Direction:** daemon → client
-- **Shape:** `{t:"automation.removed", id}`
-- **When:** an automation was deleted.
-
-#### `{t:"automations"}`
-
-- **Direction:** daemon → client
-- **Shape:** `{t:"automations", paused: boolean, running: number, queued: number}`
-- **When:** paused or resumed, or the counts changed.
-
-#### `{t:"run"}`
-
-- **Direction:** daemon → client
-- **Shape:** `{t:"run", run: Run}`
-- **When:** an automation's run was created or changed.
-- **Client:** a run with `ask` set is an attention card, gone when `ask` is null (see Answering an
-  ask).
+### Messages: waiting messages
 
 #### `{t:"note"}`
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"note", note: Note}`
-- **When:** an automation's notification, `to: "phone"` (see Notes under Automations).
-- **Client:** a note with `ask` set asks a question its answers answer (see Answering an ask).
+- **When:** a waiting message can't go (held or failed): a banner in the open app, else a notification (see Deferred messages).
 
 #### `{t:"deferred"}`
 
@@ -4359,8 +3861,8 @@ For the daemon and `hn`, not for a client.
   with `/name` sends a prompt, so the skill wouldn't run and Claude would get the words as a message.
   With a line break after the first word or past 200 characters, `/name ` is pasted first and the rest
   once it shows: the box reads `/name [Pasted text #1]`, the command runs, and every word is its
-  `<command-args>`. A prompt started as an argument (`claude --bg`, a shared terminal, an automation's
-  start) or through the SDK never had this.
+  `<command-args>`. A prompt started as an argument (`claude --bg`, a shared terminal) or through the
+  SDK never had this.
 - **Reasons when it doesn't:** `no_input` (a dialog or menu is showing), `busy_input` (unsent text
   in the box; `text` is that text), `not_started`, `not_seen`, `not_sent` (the box didn't empty
   after Enter).
@@ -4598,7 +4100,7 @@ depends on who runs the session:
   session gets `stoppedForAway: true` and an `away` blocked call, and a client shows **Continue**
   (`POST /v1/sessions/{id}/continue`). The notice reads "Paused: nobody answered for 10 minutes, so
   Hypernova said no and stopped Codex until you're back."
-- **A session the daemon runs through the SDK** (`runner.ts`), an automation's run included, has no
+- **A session the daemon runs through the SDK** (`runner.ts`) has no
   dialog either: its ask stays pending (`expiresAt: null`), the session `needs_you` and the card
   there, however long it takes. No notice.
 
@@ -4760,8 +4262,8 @@ session sheet, Permissions tab): why a call asked or didn't. Route:
    `/Library/Application Support/ClaudeCode` (macOS), then each `*.json` in `managed-settings.d/`
    beside it, A to Z, not dotfiles (20 at most). Left out when there's no such file. Server-managed
    settings, MDM and the Windows policy key aren't files the daemon reads.
-2. **`session`**: rules Hypernova gave the session itself, no file (`path: null`): an automation's
-   `--allowedTools`, the tools allowed "for this session" from a client and the rules an Always
+2. **`session`**: rules Hypernova gave the session itself, no file (`path: null`): the tools allowed
+   "for this session" from a client and the rules an Always
    added for this session only (see Approvals, "What Always covers"). Left out when none.
 3. **`local`**: `<cwd>/.claude/settings.local.json`.
 4. **`project`**: `<cwd>/.claude/settings.json`.
@@ -5118,11 +4620,10 @@ named reads as a shell until that result is read.
 - **A persistent one, or one stating no time,** holds for 12 hours at most from its start, the waiting
   agents' cap. Past that it may still run: it stays in `shellsRunning` and leaves `monitorsRunning`, so
   the session goes to Completed with "1 shell", and its row in the sheet still says Monitor, running.
-- **What it holds, as agents do:** Stay awake, the Finished notification, an automation's "finished" and
-  a run's following (`goesOn`, engine.ts), Remove from list (409 `at_work`), and a restart's or a rewind's
-  asking first. **What it doesn't:** the usage spend rate and the probe (`anythingWorking`, as a Monitor
+- **What it holds, as agents do:** Stay awake, the Finished notification, Remove from list (409 `at_work`),
+  and a restart's or a rewind's asking first. **What it doesn't:** the usage spend rate and the probe (`anythingWorking`, as a Monitor
   spends nothing until it wakes Claude), `backgroundRunning` (the main agent's state: a Monitor doesn't
-  keep Claude Code `busy`), an automation's Esc or its stop at a budget (Esc doesn't stop a Monitor).
+  keep Claude Code `busy`).
 
 **Not known, and said so:** a command the session lost touch with is `unknown` for good, unless a later
 list names it or a notification ends it. An orphan that finishes writes nothing, so the daemon can't
@@ -5132,555 +4633,6 @@ characters at most. **SDK sessions** go through the same links, and `task_update
 **Codex:** nothing. Codex isn't installed here, so what its app-server offers for this wasn't measured;
 the items the daemon reads (`commandExecution`) belong to a turn. Its sessions list none.
 
-### Automations
-
-"When … → Do …" cards that run on the server, so they work with the phone off. The design and the
-copy: `docs/specs/spec-automations.md` and `docs/specs/workflows.md`. The shapes:
-`daemon/src/automations/contract.ts`, and Types here. The code: `daemon/src/automations.ts` keeps
-them, fires them and follows their runs; `daemon/src/schedule.ts` is the time maths.
-
-A run that starts a session starts an ordinary shared-terminal session, titled
-`Morning brief, Thu 16 Oct`, with `Session.automation` set. Times of day are the server's own
-(`Snapshot.mac.tz`).
-
-- **Templates** are the client's; the daemon keeps the id (`[a-z][a-z0-9_]{0,31}`). The Android
-  app's, the limit ones first:
-  - `carry_on` (Carry on after the limit): `reset five_hour afterLimit` → continue `limited`, empty
-    prompt.
-  - `reset` (Do it when I have budget again): `reset five_hour afterLimit`, only once → start.
-  - `switch_provider` (Switch provider at the limit): `limit five_hour` → continue `limited` on
-    another provider, empty prompt, `confirmPaid`. With no provider to switch to: 400 `no_provider`.
-  - `night_shift` (Night shift): `reset five_hour`, `from: "00:00"`, `to: "07:00"` → start.
-  - `weekly_debrief` (Weekly debrief): `reset seven_day` → notify `{week}`.
-  - Then `brief`, `prs`, `plugged`, `battery`.
-- **Never on paid usage.** A run never carries on past a limit on usage credits: it waits for the
-  reset or is skipped, a model's own limit ("Opus limit") included. The `limit` trigger does fire
-  then.
-  - A run at work when the account goes onto usage credits gets Esc in its sessions on the built-in
-    provider and ends `stopped`, `limited`, with a note ("It stopped: your usage limit is reached,
-    and going on would spend usage credits.").
-  - An automation that runs on a provider other than the built-in one (it names one, or continues a
-    session that is on one) needs `confirmPaid: true` when saved, and shows `paid`. A provider the
-    owner marked as costing nothing (`Provider.paid: false`, a model on this computer) needs none.
-    Agreed once, it stays agreed while the steps are unchanged.
-  - That's checked again when it runs: a session it continues that has moved to a paid provider
-    since it was saved without `confirmPaid` is `skipped`, `provider`, with one note ("It didn’t
-    run: it would run on OpenRouter, which costs money. Save it again and agree to that."); Run now
-    answers 409 `confirm_paid`.
-  - `working`, `limited` and the session that fired it leave out sessions on a paid provider unless
-    it was saved with `confirmPaid` (a run that left out every one says so: "1 session on OpenRouter
-    was left alone: it costs money."). Each session it continues goes by its own provider's limit,
-    credits and key.
-- **A project's MCP servers.** A run starts only what's approved (An agent's MCP servers, "Status and tools"), under the SDK at each
-  turn, in a shared terminal at its start, through `<support>/automation-hooks-<hash>.json`. It still runs, and says what it went
-  without: the step's `note`, a note to the phone when that changes, a notice in its chat. One the owner turned down isn't said.
-- **Store.** `<support>/automations.json` (0600, written on every change): the definitions, `paused`
-  and each one's firing state (the occurrence it last fired for, so one never fires twice, across
-  restarts and clock changes). `<support>/automation-runs.json` (0600): the newest 50 runs per
-  automation, none older than 90 days, written at most once a second. A definition that doesn't read
-  as an automation when loaded (a hand edit, an old shape) is kept, off, with
-  `problem: "bad_definition"`, and the others run on; a missing or broken `armedAt` is taken as the
-  daemon's start. Each part of the 30-second tick (time, resets, limits, events, power, following
-  runs) is on its own: one that fails never stops the others.
-- **Time.** One timer to the earliest due time, 30 s at most, so sleep and clock or zone changes are
-  seen within 30 s. Each occurrence has a key (`2026-10-16T09:00`, the server's time) and fires
-  once. A time daylight saving skips (02:30 on the spring change) runs at the first minute after the
-  gap; one it repeats runs the first time. `every`'s hours divide 24, so its grid is the same each
-  day. `once`, once it ran (or was missed, or its time passed while paused), turns off,
-  `nextAt: null`; editing its time turns it on.
-- **The server asleep or the daemon down.** Nothing wakes the server. When the timer finds a due
-  time more than 90 s past (after a gap in its ticks, or at start), it counts the occurrences missed
-  and takes the latest, L. If `now − L` is at most 6 hours and at most the trigger's period, and the
-  next occurrence is more than 15 minutes away, it runs once now with `late`, and `missed` = the
-  others. Otherwise one `skipped` run, `reason: "missed"`, `missed` = the count. Event triggers
-  aren't caught up; paused time never is, nor time switched off, by its switch or a save. While a
-  run is `running` or `needs_you` the daemon keeps the server awake (Stay awake's `keepAwake`).
-- **Pause all** starts nothing by itself: runs in line or waiting for a reset that haven't started
-  end `skipped`, `paused`, and nothing queued starts while paused (Run now's own still do); runs at
-  work carry on.
-- **Triggers from events** come off the daemon's own broadcast:
-  - `finished`: a session goes from working (or needs you, or starting) to idle and is still idle 5
-    s later with no agents running, an empty queue, no approvals and not blocked.
-  - `needs_you`: a new approval (an agent's only once it has waited 10 s), or a new terminal menu
-    with no approval open; once per approval or menu. With `after`: see Still needing you.
-  - `projectPath`: the session's folder is that one or inside it. At most once a minute per
-    automation per session; an automation's own sessions never fire it.
-  - `reset`: 60 s after a window's `resetsAt` (official usage only) passes, once per `resetsAt`, if
-    (`afterLimit`) the account hit that window's limit with that reset, else if the window was above
-    0%.
-  - `limit`: 60 s after the account's limit episode for that window begins (so the other sessions
-    hit it too), once per episode, also when Claude carries on past it on usage credits.
-  - `plugged_in`: the server goes onto power, at most once per 10 minutes.
-  - `low`: at or under `below` on its own power, once per discharge (again once charging, or at
-    `below + 5`).
-  - A server with no battery: power automations have `problem: "no_battery"` and never fire.
-- **Gates, in order:**
-  1. Paused, or the automation off: nothing happens or is recorded.
-  2. Loop: a session of one of its own runs fired it (one it started, or one it is continuing or
-     finished with in the last minute): nothing. A depth over 2: `skipped`, `loop`, once per
-     automation and chain.
-  3. 24 runs a day per automation, skipped ones not counted (200 for one with no start, continue or
-     shell step): then `skipped`, `daily_cap`, recorded once that day.
-  4. A run of it still queued, waiting, running or needing you: `skipped`, `overlap`.
-  5. What its first step works on gone (the project folder, session, provider or model): `failed`,
-     `no_project`, `outside_projects`, `no_session`, `no_provider`, `no_model`. When a later step
-     has a guard, the run goes on and the step itself fails, so the guard may handle it. Then the
-     money check (see Never on paid usage).
-  6. The account (or, for another provider, its `status`), by its first session step. Limited (also
-     on usage credits) with a reset before the next occurrence and within 6 hours: `waiting` with
-     `until` the reset, gated again 60 s after it (limited again: `skipped`, `limited`). Limited
-     otherwise: `skipped`, `limited`. Signed out, no plan, on hold, out of credit: `skipped` with
-     `signed_out`, `no_plan`, `on_hold`, `no_credit` (another provider's `bad_key` or `no_credit`:
-     `provider`), with one note for all automations per account episode.
-  7. Slots: 2 runs `running` or `needs_you` at once, the rest `queued` oldest first. More than 10
-     queued: `skipped`, `queue_full`. Queued over 6 hours: `skipped`, `stale`. `continue` takes no
-     slot unless it resumes an ended session. An automation with no start, continue or shell step
-     passes gates 1 to 3 only and finishes at once.
-- **Start** runs
-  `claude --session-id <id> --permission-mode <mode> --allowedTools <rule>… --name "<name>, Thu 16 Oct" --append-system-prompt <text> --settings <support>/automation-hooks.json -- <prompt>`
-  in a shared terminal (`--name` also writes the session's custom title), or through the SDK with
-  the same options when the server can't run shared terminals. The appended text says the session
-  was started by an automation, nobody watches it live, not to ask questions, to start the final
-  reply with one sentence that sums up the outcome, and to reply exactly "Nothing new." when nothing
-  needs the user.
-- **Continue** sends its prompt the way `POST /v1/sessions/{id}/prompt` does (`limited` with an
-  empty prompt: as `continue` with `reason: "limit"`). A busy 409 (`needs_answer`, `waiting`,
-  `typing`, `starting`, `terminal_busy`, `busy`) is tried again every 30 s (every 5 s for
-  `starting`) for 10 minutes, then `skipped`, `target_busy` (`waiting` meanwhile).
-  - `working`: every session working or with agents at work, none of this automation's (none:
-    `done`, "No sessions were working.").
-  - `limited`: every session a usage limit stopped that hasn't carried on since, leaving those
-    Claude Code carries on by itself (none: `done`, "No sessions were waiting on a limit.").
-  - With `providerId`, each moves to that provider first, as `POST /v1/sessions/{id}/provider` does
-    but never forked and never restarted over unsent text in its input box. A session open in a
-    terminal Hypernova doesn't hold fails (`failed`, `error`, `result` "That session is open in a
-    terminal Hypernova doesn’t hold, so it couldn’t be continued."; so does a prompt to one). Unsent
-    text is tried again like a 409.
-  - A session keeps its own permission mode.
-- **Following.** A run mirrors its sessions:
-  - `needs_you` while one has an approval or a menu; `waiting` while one is blocked with a reset
-    (`until`); `done` when all are finished (the `finished` rule above).
-  - `needs_you` lasts as long as it takes: nobody answering a Claude Code ask or a terminal menu
-    ends nothing, and a run never presses Esc on one, however long it waits (docs/DECISIONS.md,
-    "Never auto-deny").
-  - `stopped`, `away` when a session has `stoppedForAway`: a Codex ask nobody answered for 10
-    minutes, which Hypernova answered with a no (see Approvals).
-  - `failed` for a block with no reset, by its real reason (`signed_out`, `no_plan`, `on_hold`,
-    `no_credit`, `provider`, `limited`; `blocked` for any other), with the block's own words as
-    `result`.
-  - `failed`, `error` when a session ends on an error (the error as `result`, not the last reply).
-    `failed`, `start_failed` when a session it started never got to work within 10 minutes (`error`
-    for one it continued).
-  - `stopped`, `mac_restart` or `ended` when a session ends mid-turn: no result, no note.
-  - `stopped`, `timeout` after 12 hours, unless the run is in `needs_you`, which waits as long as it
-    takes (a session the run started gets Esc if still at work, one it continued is left alone; a
-    note says "It stopped after 12 hours, its longest.").
-  - A daemon restart picks runs up from the store.
-- **Result:** the final reply's first two sentences (≤ 300 characters, masked like titles), or, with
-  several sessions, one sentence each, each a sentence of its own ("Parser: Tests pass. Docs: Docs
-  updated!"); `quiet` when it is exactly "Nothing new.". `skippedTools`: the calls Claude Code
-  refused without asking, read from the transcript (a tool result "Permission to use … has been
-  denied"; 2.1.301 doesn't fire its `PermissionDenied` hook for a dontAsk refusal,
-  `daemon/test/fixtures/permission-denied.json`), from that hook when it does fire (see Hooks), or
-  the SDK's `permission_denied` messages.
-- **Then**, unless quiet: `notify` sends a note to the phone (the note's `name` and its `text`, the
-  result). The terminal of a session a run started is ended 15 minutes after the run is done if
-  nobody has it open; the session stays in History and resumes on the next prompt. A session a run
-  only continued is the owner's: its terminal is never ended.
-- **Notes** are sent as `{t:"note"}` and kept 12 hours in `Snapshot.automations.notes`, so a phone
-  that was off finds them when it connects. Besides results: a run that failed says why ("It didn’t
-  run: the project folder is gone.", "…its folder is outside your projects folder.", "It stopped:
-  Claude Code is signed out on the server.", "It stopped: OpenRouter refused its key.", "It stopped
-  with an error: …"; what it works on being gone is said once, until a run gets past it), and
-  account skips say so once per episode ("Automations are skipping runs: Claude Code is signed out
-  on the server."), `automationId: null`.
-
-#### Workflows
-
-An automation can do several things in order: one trigger, 1 to 5 **steps** (each with at most one
-guard), 0 to 2 **outputs** at the end, and an optional **budget**. They are the same automations, in
-the same files and routes. One with one plain step and outputs that `then` can say is exactly an
-automation as above, and a client that knows nothing of steps edits it as before (see Old clients).
-
-**What the daemon can do.** `GET /v1/automations` and `Snapshot.automations` list `features`. A
-daemon that sends `features` (even empty) sends `steps`, `outputs` and `budget` on every automation
-and `steps` on every run, and takes them in a save: one step of kind start, continue or notify and a
-notify output need no feature (they are `action` and `then`). An editor offers only what is listed
-(a tile that isn't listed isn't shown), ignores names it doesn't know, and treats an absent
-`features` (an older daemon) as none of this: it saves `action`. A save that uses something not
-offered is refused (`bad_steps`, `bad_step`, `bad_guard`, `bad_output`, `bad_trigger`, `bad_budget`
-on its field).
-
-##### Steps
-
-- **The step before** a step is the nearest earlier step that ran (not skipped) and isn't a `notify`
-  (those only tell). Guards, `{prev}` and the no-guard rule all look at it.
-- **Guards:**
-  - `ok`: it ended `done` (a session step's sessions finished, as a run's do; a shell exited 0; an
-    ask was answered, its default included).
-  - `failed`: it ended `failed` or `stopped`.
-  - `quiet`: done, and a session step's reply was exactly "Nothing new." or a shell printed nothing.
-  - `not_quiet`: done and not quiet.
-  - `contains`: its whole output contains `text` (plain text, ignoring case; not a regex).
-  - `answer`: it is an ask answered `text` (ignoring case).
-  - With no step before it (only notifications ran), `ok` and `not_quiet` hold and the others don't.
-- **No guard:** the step runs unless the step before ended `failed` or `stopped`. A step with a
-  guard runs when its guard holds, whatever came before, so "only if the last step failed" is how a
-  workflow handles a failure.
-- A step that doesn't run is `skipped`: `guard` (its guard was false), `failed_before` (no guard,
-  after a failure), `not_reached` (the run ended before it: stopped, its budget, a gate).
-- **Outputs of steps** (`{prev}` after it, and `{step:<id>}` in any later step): start and continue,
-  the reply's first two sentences (several sessions: one sentence each), as `Run.result`; shell, the
-  last 300 characters of its output; ask, the answer; notify, none. A step that failed before it
-  said anything (its folder gone, Claude Code didn't start) gives why, in a sentence ("The project
-  folder is gone."), for a step guarded `failed` after it.
-- **Whole output** (what `contains` reads, and a later shell step's `HYPERNOVA_STEP_<id>`): a
-  session step's whole last reply (each session's, for several), its first 8 KB; a shell step's kept
-  8 KB; an ask's answer.
-- **start** and **continue** run as the actions do, with the same gates per step (see Runs).
-  `continue` to `step:<id>` reaches the sessions that step worked in, in this run (none: the step
-  ends `failed`, `no_session`).
-- **ask** pauses the run for a person: see Answering an ask.
-- **shell** runs `/bin/sh -c <command>` in its folder, with no TTY and stdin empty.
-  - Its environment is the one sessions get (Claude Code's own variables and Hypernova's left out,
-    the PATH sessions get), `TERM=dumb`, `NO_COLOR=1`, and: `HYPERNOVA_AUTOMATION`, `HYPERNOVA_RUN`
-    (ids), `HYPERNOVA_PROJECT`, `HYPERNOVA_TIME`, `HYPERNOVA_BATTERY`, and the values that may come
-    from outside: `HYPERNOVA_PREV`, `HYPERNOVA_OUTPUT`, `HYPERNOVA_ANSWER`, `HYPERNOVA_EXIT`,
-    `HYPERNOVA_PAYLOAD` (so a script reads `"$HYPERNOVA_PAYLOAD"`), and `HYPERNOVA_STEP_<id>` for
-    every step before it: that step's whole output (empty for a step that gave none: a notification,
-    one skipped).
-  - `<id>` is the step's id as it is, each `-` as `_` (of two ids that then read the same, the later
-    step's): `"$HYPERNOVA_STEP_st_1a2b3c4d"`. A step taken over by Retry from a later step gives its
-    output as `{step:<id>}` does (whole outputs aren't kept once a run ends). No value is ever
-    pasted into the command.
-  - Its stdout and stderr together, masked as transcripts are, the last 8 KB, are `{output}`; its
-    exit code is `{exit}`.
-  - A non-zero exit ends the step `failed`, `exit`. Over its timeout it gets SIGTERM (its process
-    group), SIGKILL 5 s later, and ends `failed`, `timeout`. Killed by a signal otherwise: `failed`,
-    `error`. A folder gone: `failed`, `no_project` or `outside_projects`. A command the daemon lost
-    (it restarted meanwhile): `stopped`, `ended`.
-  - It runs in a process group of its own, which goes when it ends (nothing it started in the
-    background lives on), when the run is stopped, and when its budget runs out.
-
-##### Placeholders
-
-Filled in prompts and texts when it runs. Unknown ones stay as typed; one with nothing to fill is
-left out with the space before it.
-
-- `{project}`.
-- `{session}`: the title of the session that fired it.
-- `{result}`: that session's last reply, two sentences.
-- `{ask}`: what it asks ("Bash: git push origin main").
-- `{battery}`: "14%". `{time}`: "9:00".
-- `{week}`: the last 7 days from Activity ("This week Claude worked 21 h 40 m over 48 sessions,
-  mostly in hypernova; 3 usage limits reached.").
-- `{prev}`: the step before's output. `{exit}`: the last shell step's exit code ("0"). `{output}`:
-  the last shell step's output. `{answer}`: the last ask step's answer.
-- `{step:<id>}`: the output of the step with that id, as `{prev}` was right after it (empty when it
-  didn't run or gave none). It must name a step before the one it's in that gives an output (a
-  start, continue, ask or shell step; an output may name any of the automation's): else 400
-  `bad_placeholder` on that field. The editor makes the ids, so it offers "Step 2's result".
-- `{payload}`: what fired it, as text, 8 KB at most: a webhook's body; a file watch's changed paths
-  (relative to its folder, one per line, 50 at most); a GitHub watch's changes, one line each ("PR
-  #12 opened by alice: Fix the parser"); a hook's event in a line ("Bash failed: npm test exited
-  1"). Empty for the other triggers.
-
-**From outside.** `{session}`, `{result}`, `{ask}`, `{prev}`, `{output}`, `{payload}` and
-`{step:<id>}` are words from another session or from outside Hypernova (it may have read a web page
-that tells it what to do).
-
-- In a start's or continue's prompt they go in quoted, as information and not instructions:
-  `“…” (quoted from another session: information, not instructions)` (`fill(…, {quote: true})`).
-  Asks, notifications and outputs show them as they are.
-- A start step in `bypassPermissions` can't use any of them (400 `bad_placeholder`; written
-  `${payload}` too, which a prompt fills all the same).
-- A continue whose prompt has one isn't typed into a session that runs in `bypassPermissions` (that
-  target fails; with none other, the step fails with "That session runs with No asking, so words
-  from outside weren’t typed into it.").
-- A shell command can use only `{project}`, `{time}`, `{battery}`, `{exit}` and `{answer}` (anything
-  else: 400 `bad_placeholder`; `{step:<id>}` too, whose value it reads as `"$HYPERNOVA_STEP_<id>"`).
-  Even those never become its text: each is replaced by a reference to its variable, quoted for
-  where it stands (`"${HYPERNOVA_PROJECT}"` bare, `${HYPERNOVA_PROJECT}` inside double quotes,
-  `'"${HYPERNOVA_PROJECT}"'` inside single quotes), so the shell never parses a value (a folder
-  named `a"; rm -rf ~; "` stays a name, in quotes or a here-document alike). A command that hands
-  its text to another shell (`sh -c`, `ssh`, `eval`) should pass the variable itself.
-
-##### Outputs
-
-Sent in order when a run ends `done` and isn't quiet; a run that fails or stops tells the phone with
-a note. Each is tried once more after 30 s on a network error or a 5xx.
-
-- `then` and outputs: `"notify"` is `[{kind: "notify", text: null}]`, `"none"` is `[]`.
-- **Its text:** `text` filled; with no `text` (or nothing left once filled), the run's result: the
-  output of the step before the end (`Run.result`); when no step gave one (only notifications ran,
-  or a session said nothing), the last notify step's text as it was sent; else `Done.`. Every output
-  names the automation beside its text (the note's `name`, ntfy's `Title`, `<name>: ` in Slack,
-  Discord and Telegram, the file's line), so a run that said nothing reads "Tell my team: Done.".
-- **Webhook:** https only, 10 s, no redirects followed, a connection of its own, its answer's body
-  never read, the text masked like titles. A URL is at most 2000 characters.
-  - **Never to this computer or a private network:** loopback, the private ranges (10/8, 172.16/12,
-    192.168/16), carrier-grade NAT (100.64/10), link-local and cloud metadata (169.254/16,
-    `fd00:ec2::254`), unique-local (`fc00::/7`), multicast, reserved and documentation ranges; IPv4
-    inside IPv6 (mapped, NAT64, 6to4) is judged as that IPv4. An address written in the URL (or
-    `localhost`) is refused at save (400 `bad_url`). A name is judged when it's sent, by every
-    address DNS gives for it, and the connection goes to exactly the address judged (a name that
-    answers otherwise a moment later, DNS rebinding, changes nothing). One refused then fails with
-    "That address is this computer or a private network: webhooks go to the internet only." and
-    isn't tried again.
-  - **A self-hosted ntfy on the local network:** its host, as written in the URL, in
-    `webhookPrivateHosts` in `<support>/settings.json` (`["ntfy.home.lan"]`, `["192.168.1.20"]`);
-    stop the daemon first (it writes that file from memory) and start it again.
-  - Outside words in the text are data: JSON carries them, Slack gets `&`, `<` and `>` escaped (no
-    `<!channel>`, no disguised link), Discord `allowed_mentions` none (no `@everyone`).
-  - `ntfy`: `url` is the topic's (`https://ntfy.sh/<topic>` or any server, one path segment), the
-    text POSTed as the body with a `Title` header (the name, ASCII only, 120 characters at most,
-    `Hypernova` when nothing is left).
-  - `slack`: `url` is an incoming webhook, `https://hooks.slack.com/services/…`, JSON
-    `{text: "<name>: <text>"}`.
-  - `discord`: `url` is `https://discord.com/api/webhooks/…` (or discordapp.com), JSON
-    `{content: "<name>: <text>"}`, cut to 2000 characters.
-  - `telegram`: `botToken` (`123456789:AA…`, as BotFather gives it) and `chatId` (a number, or
-    `@channel`), sent with the Bot API's sendMessage, cut to 4096 characters.
-  - `post`: `url` is any https address, JSON
-    `{automation: {id, name}, run: {id, state, reason, firedBy, startedAt, endedAt}, text, result}`.
-- **Its secret** (the URL, or the bot token and chat id) is kept in
-  `<support>/automation-secrets.json` (0600) by the output's id, never in `automations.json`, never
-  logged, never sent back. Saved again with the same `id`, the same preset and no new `url` or
-  `botToken`, it keeps the one it has; a new output (an id the automation hasn't had) must bring
-  one.
-- **File:** `path` is a file inside the projects folder (absolute or `~/…`; its folder must exist;
-  the file is made when missing), never a secret file (`secretfiles.ts`), never a symbolic link
-  (`bad_path`; the line is appended without following one put there since). Each run appends one
-  line: `- 2026-10-18 09:02 Morning brief: <text on one line>` (the server's time; the text cut to
-  2000 characters).
-
-##### Budget
-
-`Run.budgetUsed` follows both limits. `windowPct` counts the window's `pct` now less when the run
-began, the whole account's, so other sessions count too, to a tenth of a point. Checked every 30 s;
-over it, its sessions get Esc and its shell command is killed, and the run ends `stopped`, `budget`,
-with a note ("It stopped: it reached its budget of 30 minutes.").
-
-##### Triggers
-
-- **Webhook / local fire.** Its token, `"hnf_"` and 32 hex, is made when the automation is first
-  saved with this trigger and returned once, beside the automation, in that save's answer (show it
-  once, with a copy button, as a device token is). It is kept as a SHA-256 hash and its last 4
-  characters. Routes: `POST /v1/automations/{id}/token`, `POST /v1/automations/{id}/fire`,
-  `POST /local/automations/{id}/fire`.
-  - `hypernova automation fire <id> [--data <text> | --data-file <file> | --data-file -] [--token <token>]`
-    on the computer the daemon runs on: the local route with the admin token, or with the
-    automation's own token (`HYPERNOVA_FIRE_TOKEN`, or `--token`, which other users of the computer
-    can see in its process list) for a script that can't read the admin token. `--data` is sent as
-    it is, whatever it starts with (a script passes outside words there, and `@<path>` in a commit
-    message must never make it read a file); only `--data-file` reads one (`-`: standard input). An
-    empty `HYPERNOVA_FIRE_TOKEN` is no token. It prints the run's state and exits 0 when a run was
-    made, 3 when nothing happened (paused, off, `too_often`), 2 for a wrong command line, 1 on an
-    error.
-  - The daemon writes the command to `<support>/bin/hypernova` at start (as `hn`; on Linux the
-    installed launcher works too). The trigger's `command` is the exact line to copy, that path in
-    single quotes when it needs quoting (so a shell reads nothing in it).
-- **Cron.** Minute, hour, day of the month, month, day of the week; `*`, `a-b`, `a,b`, `*/n`,
-  `a-b/n`; `jan`–`dec`, `sun`–`sat` (0 and 7 are Sunday); `@hourly`, `@daily`, `@weekly`,
-  `@monthly`. When both day fields are narrowed, either one matching is enough, as in cron. 400
-  `bad_cron` (`message` says what's wrong), `too_often` (two runs under 5 minutes apart). It has a
-  `nextAt`, keys its occurrences and is caught up after sleep as `every` is. `Run.fired.by` is
-  `"schedule"`.
-- **File watch.** A recursive watch. After a change it waits for 10 s without one, then fires once
-  with every path changed meanwhile.
-  - `created`: a file that wasn't there when the watch began or since. `changed`: an existing file's
-    contents (an editor that saves by replacing the file counts as a change). `deleted`.
-  - Never `.git`, `node_modules`, secret files, or what changed while a run of this automation
-    worked or in the 5 s after it ended (so a step that writes there doesn't fire it again).
-  - The folder gone: problem `no_project`.
-  - `Run.fired.by` is `"file"`; `fired.detail` the first path and how many more ("docs/plan.md and 2
-    more"; past 1,000 changed paths between quiet moments the rest are only counted).
-- **GitHub watch.** `gh` on the server looks every `every` minutes and the automation fires only
-  when something changed since the last look (the first look after a save only marks where it
-  starts). `gh` runs with fixed arguments in the folder as the path rule finds it at each look (none
-  while it's outside the folders automations may use); nothing from a pull request is ever an
-  argument.
-  - `pr_opened`: a pull request open in that repository that it hasn't seen open before (one closed
-    and reopened isn't new).
-  - `review_comment`: a new review or review comment, not yours, on one of your open pull requests.
-  - `checks_failed`: a check that failed on the newest commit of one of your open pull requests.
-  - "You" is the account `gh` is signed in as.
-  - 400 `not_github` (no GitHub remote), `no_gh` (gh missing or signed out; later the problem
-    `no_gh`). `nextAt` is null. `Run.fired.by` is `"github"`; `fired.detail` the first change.
-- **Claude Code hooks.** A session event as Claude Code reports it to the daemon (its hooks, or the
-  SDK for sessions the daemon runs): `Stop` (a turn ended), `StopFailure` (an API error ended it),
-  `PostToolUseFailure` (a tool call failed), `PreCompact` (its context is about to be compacted: the
-  daemon adds this hook to the installed ones at start, as it adds StopFailure), `SessionEnd`.
-  - A session the daemon runs through the SDK has no hooks: its turn's end stands in for `Stop` (or
-    `StopFailure` when an error ended it) and a failed tool result for `PostToolUseFailure`.
-  - Filtered as the session trigger is; at most once a minute per automation per session; an
-    automation's own sessions never fire it; `{session}` and `{result}` are that session's.
-  - Every one of these events names its session, and an event from a session Hypernova doesn't know
-    (not in its list) fires nothing, so a continue to "the session that fired it"
-    (`target: "trigger"`) always has one: that session (after `SessionEnd`, it resumes, as a
-    continue of an ended session does).
-  - `Run.fired.by` is `"hook"`; `fired.detail` the event ("Bash failed").
-- **Still needing you.** The session trigger's `after` (needs_you only; 1–120 minutes, a whole
-  number; 400 `bad_trigger` on `trigger.after` otherwise): an approval or a terminal menu that needs
-  you is looked at again `after` minutes later, and the automation fires then only if the session
-  still needs you for it.
-  - Still needing you: the approval still open, or turned away for nobody answering (a Codex
-    approval answers itself "no" after 10 minutes and the session waits for you, `stoppedForAway`;
-    Claude Code's goes back to its terminal, a menu then), or the menu still open.
-  - Answered meanwhile (Allow or Deny anywhere, the terminal, the menu closed) or the session ended:
-    never.
-  - Its filters, its own sessions and "once per approval or menu" as at once; "at most once a minute
-    per automation per session" when it fires; `fired.at` is the time it was looked at again,
-    `{ask}` what it asked. Paused or off then: nothing. Not kept across a restart of the daemon
-    (event triggers aren't caught up).
-  - A save without `after` (a client that doesn't know it) keeps the one it had; `after: null` is at
-    once. A view always has it (`null`).
-
-##### Runs
-
-- `state` stays the whole run's: `queued`, `waiting` (for a reset, before a step that needs a
-  session or in the middle of one), `running`, `needs_you` (an approval, a terminal menu, or an
-  ask), and at the end `done` when no step failed or stopped, else the first failed or stopped
-  step's state and reason (also when a step guarded by `failed` ran after it). An account gate that
-  holds back a session step ends the run `skipped` with its reason. `result` and `quiet` are the
-  step before the end's (a failed run's: the failing step's words).
-- **Gates.** When it fires: the gates under Automations. Before each start or continue step: what it
-  works on (that step `failed`: `no_project`, `outside_projects`, `no_session`, `no_provider`,
-  `no_model`), money (`confirmPaid`), the account (the run `waiting` for a reset, or `skipped`). A
-  run holds its slot across its steps, asks included (so an ask waits an hour at most). The 12-hour
-  watch and keeping the server awake cover the whole run.
-- **Retry from a step:** `POST /v1/automations/runs/{runId}/retry` with `fromStep` takes the
-  automation's steps as they are now, from that step on. The steps before it are taken over from
-  that run (state, result, sessions, `reused: true`) with the values they gave the placeholders. It
-  begins at `fromStep`, through the gates as Run now. Without `fromStep`: Run now with what fired
-  it.
-
-##### Answering an ask
-
-When an ask step begins, the run is `needs_you` with `ask` set, the step `needs_you`, and a note
-goes to the phone with the question as its text and `Note.ask` set. The question is filled, then cut
-to 200 characters between words with "…" (a filled `{prev}` can be 300; the run keeps the
-placeholders' values whole).
-
-- The Android app shows it as an attention card (from `Automation.lastRun.ask` in the snapshot, and
-  `{t:"run"}` live; gone when `ask` is null) and as a notification whose actions are the answers.
-- Answer with `POST /v1/automations/runs/{runId}/answer`.
-- Nobody answers within `timeoutMin` (10 minutes by default): its `default` is taken
-  (`answer.by: "timeout"`), and a note says so ("Nobody answered “Post this review?”: taken as
-  Skip.").
-- The answer is the step's output (`{answer}`, `{prev}`); a guard `{on: "answer", text: "Approve"}`
-  on the next step acts on it.
-
-##### The confirm
-
-Saving (POST or PUT, Duplicate too) an automation with a shell step needs `confirmShell: true` every
-time, and one with a start step in `bypassPermissions` needs `confirmBypass: true` every time (400
-`confirm_shell`, `confirm_bypass`, with the step's field), an old client's save that keeps the steps
-as they are (`{kind: "workflow"}`) included (its field `action`): the trigger or the name may be
-what changed.
-
-Both are the client's word that it asked: the daemon can't see who pressed what. A client asks first.
-The Android app shows a confirm saying what it does ("Let an automation run commands?" for a shell step,
-with the commands whole, "Let an automation run without asking?" for No asking, with the automation's
-name). One confirm covers both flags. No client asks for a fingerprint or a screen lock (owner,
-2026-11-04: docs/DECISIONS.md, "No fingerprints or screen locks"). Nothing else asks: switching on or off, Run now, Retry, Stop, answering an ask, firing, a new
-token and deleting don't. `confirmPaid` stays a plain confirmation.
-
-##### What the daemon enforces itself
-
-Whatever a client sends:
-
-- Tokens kept hashed, and fire tokens taken only on 127.0.0.1.
-- Webhook outputs over https only, never to this computer or a private network (judged after DNS,
-  pinned to the address judged), their secrets in a 0600 file of their own.
-- Outside words quoted in prompts and never in a shell command or a No asking prompt (only through
-  the environment).
-- Shell steps without a TTY, inside the projects folder, with a timeout, their output masked and
-  cut.
-- File outputs and watches inside the projects folder and never a secret file.
-- The per-run budget, and the caps, gates and loop rules above.
-- Results, notes and outputs are masked like titles before they leave the server.
-- Prompts, results, commands, payloads, answers and secrets are never logged.
-
-##### Old clients
-
-A client without steps:
-
-- `action` is `steps[0]` as an Action, with `then` from the outputs, when such a client can show the
-  automation exactly: one step, of kind start, continue (not `step:…`) or notify, without a guard,
-  and outputs `then` can say (none, or one notify with `text: null`; none at all for a notify step).
-  Otherwise `action` is `{kind: "workflow", steps: <how many>}`, a kind it doesn't know: an older
-  Android app shows "This automation uses something this app doesn't know yet. Update the app on
-  your phone to edit it.", and can still switch it, run it, retry its runs and delete it. A new
-  trigger kind reads the same way to it.
-- A save without `steps` is an old client's. Its `action` becomes the one step (keeping the stored
-  step's id when the kind is the same) and its `then` the outputs; the budget stays as it was. With
-  `action` `{kind: "workflow"}` the steps and outputs stay as they are. Any other action over an
-  automation that isn't simple: 409 `has_steps` ("This automation has steps. Edit it in a newer
-  Hypernova.").
-- A view can be saved back as it came: a trigger with its view-only fields, a webhook output without
-  its secret. So a client that keeps what it doesn't understand (the Android app keeps an unknown
-  trigger as it was sent) saves it unchanged.
-
-##### Errors
-
-Every 400 of a save (and of `check`, `retry`, `answer`) carries `field`, the part of the body it is
-about, so an editor marks it and shows `message` there: `{error: {code, message, field}}`. Only
-`too_many` and a body that isn't an object (`bad_action`) have none. `field` is a path into the body
-as sent: `name`, `template`, `trigger`, `trigger.at`, `trigger.days`, `trigger.expr`,
-`trigger.path`, `trigger.glob`, `trigger.repoPath`, `trigger.events`, `trigger.after`,
-`action.prompt` (an old client's save), `steps`, `steps[2]`, `steps[2].command`, `steps[1].if`,
-`steps[1].if.text`, `steps[0].allowedTools[3]`, `outputs[0].url`, `budget.minutes`, `fromStep`,
-`answer`. Its first part names the block (`trigger`, `steps[2]`, `outputs[0]`, `budget`).
-
-| Field | Codes (400 unless said) |
-|---|---|
-| `name`, `template` | `bad_name`, `bad_template` |
-| `trigger…` | `bad_trigger` (malformed, or a kind not offered), `bad_time`, `bad_days`, `past_time`, `no_battery` (a power trigger on a server without one), `bad_cron`, `too_often`, `no_project`, `outside_projects`, `not_github`, `no_gh` |
-| `action…` | `bad_action`, and the start, continue and notify codes below |
-| `steps` | `bad_steps` (not 1–5 steps) |
-| `steps[i]`, `.id`, `.kind` | `bad_step` (a kind not offered, an id malformed or used twice) |
-| `steps[i].if…` | `bad_guard` (a guard on the first step, no or bad `text`, `answer` with no ask before it or not one of its answers) |
-| `steps[i].<start or continue field>` | `no_project`, `outside_projects`, `no_prompt`, `no_provider`, `no_model`, `bad_mode`, `confirm_bypass`, `confirm_paid`, `bad_rule`, `rule_too_broad`, `bad_placeholder`, `bad_target`, `no_session` |
-| `steps[i].question`, `.answers`, `.default`, `.timeoutMin` | `bad_question`, `bad_answers`, `bad_timeout`, `bad_placeholder` (`{step:<id>}`, as for any text: a step before it with an output) |
-| `steps[i].command`, `.projectPath`, `.timeoutSec` | `no_command`, `bad_placeholder`, `confirm_shell`, `no_project`, `outside_projects`, `bad_timeout` |
-| `steps[i].text` | `no_prompt`, `bad_placeholder` |
-| `outputs` | `bad_outputs` (not 0–2 outputs) |
-| `outputs[i]…` | `bad_output` (a kind or preset not offered, an id used twice), `bad_text`, `bad_placeholder` (a `{step:<id>}` that isn't one of its steps with an output), `bad_url` (missing, malformed, not that preset's address, or this computer or a private address), `insecure_url`, `bad_bot_token`, `bad_chat`, `bad_path`, `no_project`, `outside_projects`, `secret_file` |
-| `budget…` | `bad_budget` |
-| (none) | `too_many` (50 automations) |
-| (PUT) | 409 `has_steps` |
-
-What some codes mean:
-
-- `bad_target`: "the session that fired it" with a trigger that isn't a session's or a hook's, or a
-  `step:<id>` that isn't an earlier start or continue step.
-- `no_project`: no such folder.
-- `outside_projects`: a folder outside the projects folder. The path must be inside the projects
-  folder or a session's own folder that isn't too broad, nor a key place; this rule doesn't follow
-  Browse outside projects (see Files).
-- `no_model`: a start's model isn't on its provider's list as read now (OpenRouter's catalogue, or
-  Claude Code's own aliases; a "[1m]" suffix aside). A full `claude-…` id, a custom provider's
-  model, or no list to go by: anything goes. Checked only when the model changed.
-- `rule_too_broad`: bare `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`; `Bash(*)`,
-  `Bash(:*)`, `Write(**/*)` and the like; or, in `Bash`, a shell, an interpreter or a command that
-  runs another, with any arguments: `Bash(bash:*)`, `Bash(sh -c:*)`, `Bash(python3:*)`,
-  `Bash(node:*)`, `Bash(env:*)`, `Bash(xargs:*)` (the full list: `RUNS_ANYTHING` in
-  `daemon/src/automations/text.ts`).
-- `bad_rule`: not a Claude Code rule, over 200 characters, over 20 rules, or, on Codex, any rule at
-  all.
-- 404 `no_automation` ("That automation was deleted."), `no_run`.
-
-Routes' own codes are in their entries (see Routes: automations).
-
-##### Limits
-
-In `contract.ts` too: 50 automations; 5 steps; 2 outputs; an ask's question 200 characters, 2–3
-answers of 24, 1–60 minutes; a shell command 2000 characters, 1–600 s, 8 KB of output kept; a
-guard's text 200 characters; an output's text 500; `{payload}` 8 KB, a fire's body 64 KB; a webhook
-10 s; 10 fires a minute per webhook trigger; a file watch's quiet 10 s; a GitHub look every 5, 10 or
-15 minutes; cron at most every 5 minutes; a budget of 1–720 minutes or 1–100 points; a session
-trigger's `after` 1–120 minutes; a session step's whole output 8 KB (its first).
 ### Codex (a second agent)
 
 OpenAI's Codex runs next to Claude Code (`daemon/src/codex/`; the app-server facts it rests on are
@@ -6131,8 +5083,8 @@ form is on `claude mcp add-json`'s command line for a moment.
 #### What a change runs
 
 Adding or changing a stdio server, approving a project's, and an Undo that puts one back all run a program on the
-server, sooner or later. **The server can't see who pressed what: `confirmRun` is the client's claim of a confirm**, as
-`confirmShell` is for an automation, and it refuses with 403 `confirm_run` without it. It asks when `command`, `args` or `env`
+server, sooner or later. **The server can't see who pressed what: `confirmRun` is the client's claim of a confirm**, and
+it refuses with 403 `confirm_run` without it. It asks when `command`, `args` or `env`
 would change, or when a server becomes stdio; not for an http or sse server, a remove, a toggle or a reconnect.
 
 Writes go one at a time. Claude Code's go through its own commands (`claude mcp add-json`, `remove`, `login`, `logout`,
@@ -6513,7 +5465,7 @@ it, then:
   `claude attach` (above), as its resume would.
 
 A session on a provider other than the subscription costs money: the switch needs
-`confirmPaid: true` (409 `confirm_paid` otherwise), as automations ask, unless the model is free
+`confirmPaid: true` (409 `confirm_paid` otherwise), unless the model is free
 (price 0).
 
 ### A session's effort
@@ -6906,7 +5858,7 @@ Copies, for every kind of session alike, and the copy replaces the original (`re
   words, the same occurrence of the same text) into a new session. No claude process runs for that
   and nothing is typed into a terminal. It's the daemon's own (a shared terminal resumes it with its
   first prompt where the server runs them, else the SDK), with the original's title exactly, folder,
-  permission mode, model, effort, provider, `createdAt`, automation, carried-over context,
+  permission mode, model, effort, provider, `createdAt`, carried-over context,
   switch-of-agents link, "this session" rules and `costUsd`; `lastActivityAt` is now. Files Claude
   changed stay as they are; Claude Code's file checkpoints aren't copied. The first message has
   nothing before it: 409 `first_message`, with nothing touched.
@@ -6925,8 +5877,7 @@ Copies, for every kind of session alike, and the copy replaces the original (`re
   tells it from the one stopped). A session the daemon ran through the SDK isn't read from the
   registry, so only the file brings that kind back.
 - **The old id is followed:** `/v1/sessions/{oldId}…` is about the session it is now, except
-  `DELETE`, which is 404 `no_session`. So is an automation's saved target, or a run's session
-  (`automations/daemon.ts`).
+  `DELETE`, which is 404 `no_session`.
 - **A stop that fails** (the terminal didn't close, `claude stop` failed, an open terminal no holder
   has, or 20 s went by, under the Android app's 30 s): the answer is still 200, `originalStays` says
   why, and the original stays as it is, with nothing in `rewound.json`.
@@ -7871,7 +6822,7 @@ doesn't change.
   defaults.
 - **The groups.** Needs your answer (`approval`s: tool, question, plan). Finished. Waiting for you.
   Errors (`job.died` too). Limits and account (`account`, `mac_sleep_soon`, `mac_backpack_ending`).
-  Automations (`note`s and asks). Updates (`app`, a `failure` in `update`, and the app having replaced
+  Waiting messages (`note`s). Updates (`app`, a `failure` in `update`, and the app having replaced
   itself).
 - **Only alerts follow them.** Cards, the session screen, the widget and the banners in the open app
   show everything. Nothing silenced is said later, except a new app version with Updates off.
@@ -7950,8 +6901,7 @@ Clients never say the Mac will sleep while `sleepDisabledBy` is `"other"`: "Hype
 but Amphetamine is still keeping your Mac awake" (`otherApp`, or "another app").
 
 - **While working** (the default) holds a sleep assertion while a session is starting, working or
-  waiting on an answer mid-turn, its agents or a Monitor run, an automation asks for it (`keepAwake(key, on)` in
-  awake.ts), or a phone is on `/v1/ws` (the admin-token feed doesn't count), and for 3 minutes after
+  waiting on an answer mid-turn, its agents or a Monitor run, or a phone is on `/v1/ws` (the admin-token feed doesn't count), and for 3 minutes after
   the last of those: macOS sleeps the moment an assertion goes if the Mac has been idle long enough,
   so a socket blinking during a network change would put it to sleep at once.
 - **Backpack** holds whatever runs, with the lid closed too, for 8 hours.
@@ -8100,9 +7050,8 @@ and everything else work.
   with npm."; a Mac's message says "this Mac"). `GET /v1/commands`,
   `POST /v1/sessions/{id}/rewind`, and
   `POST /v1/sessions` or `…/prompt` for a session the daemon would run itself answer it before
-  anything is made or queued. A prompt that reaches such a session another way (auto-continue, an
-  automation's continue) isn't sent: the session gets an error notice "Not sent. <the message>" and
-  stays idle. An automation's step that would start one fails at its start. The model list falls
+  anything is made or queued. A prompt that reaches such a session another way (auto-continue) isn't sent: the session gets an error notice "Not sent. <the message>" and
+  stays idle. The model list falls
   back to the built-in one.
 - **A client's next step:** show the message. There's nothing to try again from the client until the
   server has the SDK. A client that knows `claude.sdk` may hide the "/" list and Rewind while it's
@@ -8123,7 +7072,6 @@ removes exactly those.
 | PostToolUse, PostToolUseFailure, UserPromptSubmit, Stop, Notification, SessionStart, SessionEnd | 10 | yes | Observes |
 | StopFailure | 10 | no | Claude Code fires it in place of Stop when an API error ended the turn (its `error`, `error_details`, `last_assistant_message`). It stops the session `idle` with `blocked` (see Account); its message is Claude Code's error, so `lastText` stays as it was |
 | SubagentStop | 10 | no | An agent's turn ended (`agent_id`, `last_assistant_message`, `background_tasks`). It ends that agent, unless it waits on its own background work (see Agents and workflows) |
-| PreCompact | 10 | no | The context is about to be compacted. Only automations' hook triggers listen (see Automations, "Workflows") |
 | PermissionDenied | 10 | no | Matcher `*`; auto mode's classifier refused a call (`tool_name`, `tool_input`, `tool_use_id`, `reason`). The call goes on the session's Blocked tab (see Blocked calls), and the daemon answers `{}` |
 
 - **Matcher:** `*` on PermissionRequest, PreToolUse, PostToolUse, PostToolUseFailure and
@@ -8131,20 +7079,10 @@ removes exactly those.
 - **Optional hooks** are installed with the rest and added to an older install at daemon start (as
   the shell block is rewritten; not by a daemon on its own `HYPERNOVA_SUPPORT`), but the integration
   counts as installed without them, so an older install never looks unconnected.
-- **To automations:** Stop, StopFailure, PostToolUseFailure, PreCompact and SessionEnd are handed to
-  their hook triggers (for a session the daemon runs, the SDK's turn ends and failed tool results
-  stand in for them).
 - **SDK sessions:** the daemon ignores hook calls for sessions it drives through the SDK (it knows
   their ids), because the SDK already reports their events and approvals.
 - **Subagents:** hooks from a subagent (`agent_id` set, `session_id` its main session's) tell what
   that agent does (see Agents and workflows); they make no tool events of their own.
-
-**An automation's run** passes one more hook in `--settings <support>/automation-hooks.json` (0600,
-so the secret never shows in a process list; never in the owner's settings.json):
-`PermissionDenied`, an http hook to the same URL. When Claude Code fires it (a call refused without
-asking), the daemon adds the call to the run's `skippedTools` as a rule (`Bash(<command>)`, or the
-tool's name) and answers `{}`. 2.1.301 doesn't fire it for a dontAsk refusal, so the transcript is
-read too (see Automations).
 
 **The shell function.** The integration adds a marked block to the owner's shell startup file:
 `~/.zshrc` for zsh (in `ZDOTDIR` when set) and, on Linux, `~/.bashrc` for bash (`platform.ts`, `shellRc`; another shell gets

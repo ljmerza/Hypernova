@@ -57,9 +57,7 @@ import { applyToolResult, isLauncher, toolSummary } from './normalize.ts'
 import { agentLabel, endSessionAgents, hookActivity, hookLaunched, hookStop, hookSubagentStop, hookToolDone } from './agents.ts'
 import { attachmentReadInput, readsAttachment } from './attachments.ts'
 import { noteCleared } from './cleared.ts'
-import { noteDenied } from './denied.ts'
 import { noteBlocked } from './blocked.ts'
-import { noteHookEvent } from './hookevents.ts'
 import { alwaysUpdates, suggestedRules, suggestedScope } from './always.ts'
 import { rulesInEffect } from './permission-rules.ts'
 import { replacedOf } from './rewound.ts'
@@ -104,7 +102,6 @@ export async function handleHook(ev: any, req: IncomingMessage, res: ServerRespo
       // goes on, and they may too: those settle once their files go quiet.
       if (ev.reason !== 'clear' && ev.reason !== 'resume') endSessionAgents(sid)
       if (ev.reason === 'clear') noteCleared(sid)
-      noteHookEvent('SessionEnd', sid, null, `The session ended${typeof ev.reason === 'string' && ev.reason ? ` (${ev.reason})` : ''}.`)
       return {}
     case 'UserPromptSubmit':
       upsertSession(sid, { stoppedForAway: false })
@@ -145,10 +142,6 @@ export async function handleHook(ev: any, req: IncomingMessage, res: ServerRespo
           applyToolResult(t, { is_error: failed, content: failed ? String(ev.error ?? 'Failed') : '' }, ev.tool_response, Date.now())
           emitEvent(sid, t.id)
         }
-        if (name === 'PostToolUseFailure') {
-          const tool = String(ev.tool_name ?? 'Tool')
-          noteHookEvent('PostToolUseFailure', sid, tool, `${tool} failed: ${toolSummary(tool, ev.tool_input ?? {})}${ev.error ? `: ${String(ev.error).split('\n')[0]}` : ''}`)
-        }
       }
       return {}
     }
@@ -161,7 +154,6 @@ export async function handleHook(ev: any, req: IncomingMessage, res: ServerRespo
       resolveSession(sid, true)
       if (ev.last_assistant_message) upsertSession(sid, { lastText: trimText(ev.last_assistant_message, 200) })
       setState(sid, 'idle')
-      noteHookEvent('Stop', sid, null, 'A turn ended.')
       return {}
     case 'SubagentStop':
       // An agent the main agent started has finished, unless it's waiting on its own background
@@ -184,23 +176,16 @@ export async function handleHook(ev: any, req: IncomingMessage, res: ServerRespo
       const at = Date.now()
       blockSession(sid, classifyApiError({ error: ev.error, text, builtIn: isSubscription(rec.providerId), at }), at)
       setState(sid, 'idle')
-      noteHookEvent('StopFailure', sid, null, `An API error ended its turn${text ? `: ${text.split('\n')[0]}` : '.'}`)
       return {}
     }
-    case 'PreCompact':
-      // Only automations' hook triggers listen: its context is about to be compacted.
-      noteHookEvent('PreCompact', sid, null, `Its context is about to be compacted (${ev.trigger === 'manual' ? 'by /compact' : 'automatically'}).`)
-      return {}
     case 'Notification':
       if (ev.notification_type === 'idle_prompt') setState(sid, 'idle')
       return {}
     case 'PermissionRequest':
       return permission(ev, sid, req, res)
     case 'PermissionDenied':
-      // A call refused without asking. An automation's run keeps it as a rule to allow next time
-      // (automations.ts). Auto mode's classifier fires it too: the call goes on the session's
-      // Blocked tab (blocked.ts), as the transcript would put it there a moment later.
-      noteDenied(sid, String(ev.tool_name ?? ''), ev.tool_input ?? {})
+      // Auto mode's classifier refused a call: it goes on the session's Blocked tab (blocked.ts), as
+      // the transcript would put it there a moment later.
       noteBlocked(sid, { tool: String(ev.tool_name ?? ''), input: ev.tool_input ?? {}, reason: 'auto_mode', why: typeof ev.reason === 'string' ? ev.reason : null, toolUseId: typeof ev.tool_use_id === 'string' ? ev.tool_use_id : null })
       return {}
   }
@@ -308,8 +293,6 @@ const EVENTS: [string, number][] = [
 const OPTIONAL_EVENTS: [string, number][] = [
   ['StopFailure', 10],
   ['SubagentStop', 10],
-  // Automations' hook triggers (docs/PROTOCOL.md, "Automations", "Workflows"): the context is about to be compacted.
-  ['PreCompact', 10],
   // Auto mode's classifier refused a call: the session's Blocked tab (blocked.ts; the transcript stays the fallback).
   ['PermissionDenied', 10],
 ]

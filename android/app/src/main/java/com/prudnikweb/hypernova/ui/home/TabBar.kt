@@ -43,7 +43,6 @@ internal fun BottomTabs(selected: Tab, onSelect: (Tab) -> Unit) {
             Tab.entries.map { t ->
                 when (t) {
                     Tab.Sessions -> stringResource(R.string.sessions)
-                    Tab.Automations -> stringResource(R.string.au_tab)
                     Tab.History -> stringResource(R.string.history)
                     Tab.Settings -> stringResource(R.string.settings)
                 }
@@ -69,10 +68,9 @@ internal fun SettingsPageBar(visible: Boolean, onSelect: (Tab) -> Unit, modifier
 }
 
 /**
- * Home's text tabs (Hyperscribe's bottom nav). With four labels of very different lengths
- * ("AUTOMATIONS" next to "HISTORY"), equal cells would crowd the long one: each tab is sized to its
- * label and the free width is shared evenly between them, the whole cell tappable. If the gap would
- * fall under 8dp (a narrow phone, a large font), every label drops from 0.18em to 0.08em tracking.
+ * Home's text tabs (Hyperscribe's bottom nav): three cells of the same width, the whole cell
+ * tappable, each label centred in its own. If a label wouldn't fit its cell with 8dp to spare (a
+ * narrow phone, a large font), every label drops from 0.18em to 0.08em tracking.
  */
 @Composable
 fun HomeTabBar(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
@@ -80,19 +78,15 @@ fun HomeTabBar(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val texts = labels.map { it.uppercase() }
-        fun widths(style: androidx.compose.ui.text.TextStyle) = texts.map { measurer.measure(it, style, maxLines = 1).size.width.toFloat() }
         val full = Type.label
-        val fullW = widths(full)
-        val tooTight = (constraints.maxWidth - fullW.sum()) / texts.size < with(density) { 8.dp.toPx() }
+        val cell = constraints.maxWidth.toFloat() / texts.size
+        val tooTight = texts.any { measurer.measure(it, full, maxLines = 1).size.width > cell - with(density) { 8.dp.toPx() } }
         val style = if (tooTight) full.copy(letterSpacing = 0.08.em) else full
-        val w = if (tooTight) widths(style) else fullW
-        val gap = ((constraints.maxWidth - w.sum()) / texts.size).coerceAtLeast(0f)
         Row(Modifier.fillMaxWidth()) {
             texts.forEachIndexed { i, label ->
                 Box(
                     Modifier
-                        // Label plus an even share of what's left: the label sits centred in its cell.
-                        .weight(w[i] + gap + 0.01f)
+                        .weight(1f)
                         .selectable(
                             selected = i == selected, role = Role.Tab,
                             interactionSource = remember { MutableInteractionSource() }, indication = null,

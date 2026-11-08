@@ -932,26 +932,11 @@ export async function createAgentsSession(o: { cwd: string; model?: string | nul
  */
 export const moveTerm = (from: string, to: string | null, text?: string) => send(from, { t: 'move', to, text: text ?? null })
 
-/** What an automation's run adds to a new session (automations.ts). */
-export type AutomationStart = {
-  /** Its badge, kept with the session's record. */
-  automation?: { id: string; name: string; runId: string }
-  /** Claude Code allow rules ("Bash(git log:*)"), for "Allowed only". */
-  allowedTools?: string[]
-  /** Told to Claude: started by an automation, nobody watching, the reply's shape. */
-  appendSystemPrompt?: string
-  /** The run's own hooks (PermissionDenied), a settings file passed with --settings. */
-  settingsFile?: string
-  /** An automation's run in a folder with a `.mcp.json` that can't be read: no MCP config at all. */
-  strictMcp?: boolean
-}
-
 /**
  * A session from the phone, in a new shared terminal: a new conversation, a fork of one that's
- * open elsewhere (`forkFrom`), or one that ended (`resume`). Returns the session id. An
- * automation's run starts one with its name (`title`, also Claude Code's `--name`) and [AutomationStart].
+ * open elsewhere (`forkFrom`), or one that ended (`resume`). Returns the session id.
  */
-export function createSharedSession(o: { cwd: string; providerId?: string; model?: string | null; permissionMode?: string; effort?: string | null; prompt?: string; forkFrom?: string; resume?: string; title?: string; context?: string } & AutomationStart): string {
+export function createSharedSession(o: { cwd: string; providerId?: string; model?: string | null; permissionMode?: string; effort?: string | null; prompt?: string; forkFrom?: string; resume?: string; title?: string; context?: string }): string {
   const id = o.resume ?? randomUUID()
   // Resumed: an ordinary session again, if the owner had taken it off Home (deleted.ts).
   if (o.resume) undelete(o.resume)
@@ -983,16 +968,6 @@ export function createSharedSession(o: { cwd: string; providerId?: string; model
   }
   // No --allow-dangerously-skip-permissions (owner, 2026-10-30: no bypass for agents): Shift+Tab
   // never reaches Bypass in a session started in another mode, and the phone doesn't offer it.
-  if (o.automation) {
-    // Checked against `claude --help` of 2.1.301: --allowedTools takes its rules as separate
-    // arguments (it reads until the next option), --name names the session in /resume and the
-    // terminal title, and --settings adds the run's hook file to the owner's settings.
-    if (o.allowedTools?.length) args.push('--allowedTools', ...o.allowedTools)
-    if (o.title) args.push('--name', o.title)
-    if (o.appendSystemPrompt) args.push('--append-system-prompt', o.appendSystemPrompt)
-    if (o.settingsFile) args.push('--settings', o.settingsFile)
-    if (o.strictMcp) args.push('--strict-mcp-config')
-  }
   // What a switch from another agent carried over (switch.ts): at its start, and every resume.
   const context = o.context ?? (o.resume ? getManaged(o.resume)?.context : undefined)
   if (context) args.push('--append-system-prompt', context)
@@ -1000,7 +975,7 @@ export function createSharedSession(o: { cwd: string; providerId?: string; model
   const existing = getSession(id)
   const title = trimText(o.title ?? (o.prompt && promptTitle(o.prompt)), 80) ?? 'New session'
   if (!o.resume) {
-    saveManaged({ id, cwd: o.cwd, providerId: provider.id, model: o.model || null, permissionMode: mode, createdAt: Date.now(), title, engine: 'term', ...(o.effort ? { effort: o.effort } : {}), ...(o.automation ? { automation: o.automation } : {}), ...(o.automation && o.allowedTools?.length ? { allowedTools: o.allowedTools } : {}), ...(o.context ? { context: o.context } : {}) })
+    saveManaged({ id, cwd: o.cwd, providerId: provider.id, model: o.model || null, permissionMode: mode, createdAt: Date.now(), title, engine: 'term', ...(o.effort ? { effort: o.effort } : {}), ...(o.context ? { context: o.context } : {}) })
   } else if (o.providerId) {
     const m = getManaged(id)
     const moved = { providerAt: Date.now(), providerFrom: m?.providerId ?? existing?.providerId ?? 'anthropic' }
@@ -1018,7 +993,7 @@ export function createSharedSession(o: { cwd: string; providerId?: string; model
     // new one registers, the old one's exit would read as the session ending.
     ...(o.resume
       ? { pid: null, ...(o.providerId ? { providerId: provider.id, model: null, blocked: null } : {}) }
-      : { title, providerId: provider.id, model: o.model || null, ...(o.effort ? { effort: o.effort } : {}), permissionMode: mode, createdAt: Date.now(), ...(o.automation ? { automation: o.automation } : {}) }),
+      : { title, providerId: provider.id, model: o.model || null, ...(o.effort ? { effort: o.effort } : {}), permissionMode: mode, createdAt: Date.now() }),
   })
   ensureParsed(r)
   return id

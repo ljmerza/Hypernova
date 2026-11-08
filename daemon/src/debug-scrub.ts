@@ -37,7 +37,7 @@ const PEM = /-----BEGIN [A-Z0-9 ]{1,40}-----[\s\S]*?(?:-----END [A-Z0-9 ]{1,40}-
 const HEADER = /\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token)(["']?\s{0,8}[:=]\s{0,8})(?:(?:Bearer|Basic|Token|Bot|Digest|OAuth|ApiKey)\s{1,8})?("[^"]*"|'[^']*'|\S+)/gi
 /** A value after a name that says it's a secret, however plain the value is ("PASSWORD=hunter"). A number isn't one ("tokens=12"). */
 const NAMED = /\b([\w.-]{0,40}(?:token|secret|password|passwd|passphrase|api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?key|credential|pairing[-_]?code)[\w.-]{0,40})(["']?\s{0,8}[:=]\s{0,8})("[^"]*"|'[^']*'|[^\s,;&]+)/gi
-/** Hypernova's own fire tokens, and any app link or URL: only its scheme and host are kept (a ticket, a webhook's secret and a pairing code all live in the rest). */
+/** Hypernova's own tokens, and any app link or URL: only its scheme and host are kept (a ticket and a pairing code live in the rest). */
 const FIRE = /\bhn[a-z]_[A-Za-z0-9]{8,}/g
 const URL_ANY = /\b([A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/)(?:[^\s/?#'"<>@]*@)?([^\s/?#'"<>]*)[^\s'"<>)\]]*/g
 /** A query on a bare route ("/pair?c=…", "/v1/terms/x/ws?ticket=…"). */
@@ -64,7 +64,7 @@ const SECRET_KEY = /token|secret|passw|pwd|cookie|authoriz|api.?key|private|cred
 /** A field's name that says its value is the owner's words or where he works: its size only, whatever it looks like. */
 const CONTENT_KEY = /prompt|text|reply|answer|message|msg|body|content|summary|args|argv|input|output|command|cmd|transcript|title|^name$|Name$|label|cwd|path|dir$|folder|file|project|url|host$|env|header|stdout|stderr|said|plan|question|screen/i
 /** An id: its first 8 characters are enough to find it in the everyday log, which cuts them the same. */
-const ID_KEY = /^(?:device|session|sid|run|automation|term|job|step|id|fp|by)$/
+const ID_KEY = /^(?:device|session|sid|run|term|job|step|id|fp|by)$/
 const PLAIN = /^[\w.:+%@-]+$/
 /** The fields that may hold a word of the daemon's own (a state, a reason, a program's name). In any other a string is only its size. */
 const WORD_KEYS = new Set(['method', 'via', 'kind', 'type', 'reason', 'state', 'from', 'to', 'origin', 'hook', 'tool', 'err', 'errno', 'syscall', 'signal', 'ip', 'proto', 'bin', 'sub', 'mode', 'tag', 'version', 'outcome', 'read', 'until', 'platform', 'client', 'agent'])
@@ -112,8 +112,8 @@ export function formatLine(at: number, tag: string, event: string, fields?: Fiel
 /** The route's own words (docs/PROTOCOL.md). Anything else in a path is an id, or something that must not be written. */
 const ROUTE_WORDS = new Set(
   `v1 local hooks p qa pair health snapshot download android Hypernova.apk account add agents allow answer approval approvals attachments
-   audio auto-continue automations available awake blocked btw cancel cert changes check claude code codex commands configure continue debug
-   detail device devices diff effort enabled env events file files finish fire folders held history install integration interrupt jobs login
+   audio auto-continue available awake blocked btw cancel cert changes check claude code codex commands configure continue debug
+   detail device devices diff effort enabled env events file files finish folders held history install integration interrupt jobs login
    logout mac marketplaces mcp me menu mode model models open paused permissions play plays plugins preview projects prompt provider providers
    prune raw reconnect refresh remove rename reset-choices respawn restart resume retry rewind run runs save search server servers sessions
    settings shot skills speech start state stats status stop switch terminal terms todos toggle token tools undo uninstall update usage voices

@@ -12,9 +12,6 @@
     <string name="share_title_codex">Send to Codex</string>
     <string name="share_title_both">Send to Claude or Codex</string>
 
-    <!-- Automations' intro with none yet (au_intro: Claude Code alone). -->
-    <string name="au_intro_codex">Let Codex work on a schedule, or when something happens on your Mac. They run on the Mac, so your phone can be off.</string>
-    <string name="au_intro_both">Let Claude or Codex work on a schedule, or when something happens on your Mac. They run on the Mac, so your phone can be off.</string>
 
     <!-- Stay awake, Backpack (awake_help_backpack: Claude Code alone). -->
     <string name="awake_help_backpack_codex">Awake with the lid closed, on battery, for up to 8 hours: Codex keeps working in your bag.</string>

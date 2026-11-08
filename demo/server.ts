@@ -158,8 +158,6 @@ async function serve(name: string, port: number): Promise<void> {
     if (path === '/v2/deferred') return { items: [] }
     if (path === '/v1/models') return file('models.json')
     if (path === '/v1/commands') return file('commands.json')
-    const runs = /^\/v1\/automations\/([\w-]+)\/runs$/.exec(path)
-    if (runs) return file(`automations/${runs[1]}-runs.json`, { runs: [], more: false })
     const s = /^\/v1\/sessions\/([\w-]+)\/(.+)$/.exec(path)
     if (s) return sessionReply(s[1]!, s[2]!, url)
     throw new Refused(404, 'not_in_demo', `The demo has no ${path}.`)
