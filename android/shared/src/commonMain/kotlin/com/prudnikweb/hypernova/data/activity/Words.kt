@@ -78,25 +78,29 @@ object Words {
 
     const val claude = "Claude"
     const val codex = "Codex"
-    const val yourAgents = "Your agents"
-    fun putIn(who: String) = "$who put in"
-    const val across = "across "
-    const val using = "using "
-    const val acrossUsingJoin = ", "
+    fun agentSplit(claude: String, codex: String) = "${this.claude} $claude and ${this.codex} $codex."
+    fun headlineSpoken(duration: String, figures: List<String>) =
+        (listOf("$duration worked") + figures).joinToString(", ") + "."
 
-    // ----- Strip -----
-    fun stripSummaryEmpty() = "The last 30 days, one bar a day: nothing ran."
-    fun stripSummary(busiestDaySpoken: String, msSpoken: String) =
-        "The last 30 days, one bar a day. The busiest was $busiestDaySpoken, at $msSpoken."
-    fun stripDayNothing(day: String) = "$day: nothing ran."
-    fun stripDay(day: String, duration: String, tokens: String?) =
+    // ----- Day charts -----
+    const val hoursChart = "Hours, last 30 days"
+    const val tokensChart = "Tokens, last 30 days"
+    const val thirtyDaysAgo = "30 days ago"
+    const val todayLabel = "Today"
+    fun hoursSummary(busiestDaySpoken: String?, msSpoken: String) =
+        if (busiestDaySpoken == null) "$hoursChart, one bar a day: nothing ran."
+        else "$hoursChart, one bar a day. The busiest was $busiestDaySpoken, at $msSpoken."
+    fun tokensSummary(daySpoken: String?, tokensSpoken: String) =
+        if (daySpoken == null) "$tokensChart, one bar a day: no tokens."
+        else "$tokensChart, one bar a day. The most was $daySpoken, with $tokensSpoken."
+    fun dayNothing(day: String) = "$day: nothing ran."
+    fun dayLine(day: String, duration: String, tokens: String?) =
         if (tokens == null) "$day: $duration." else "$day: $duration and $tokens."
+    const val busiest = "Busiest: "
+    fun busiestSpoken(day: String, duration: String) = "Busiest day: $day, $duration."
 
-    // ----- Where it went -----
-    const val mostWentTo = "Most of it went to "
-    const val then = ", then "
-    const val allWentTo = "It all went to "
-    fun seeAllProjects(n: Int) = "See all $n projects"
+    // ----- Projects -----
+    const val projects = "Projects"
     const val unnamedProject = "an unnamed project"
     fun projectDetail(sessions: Long, tokens: Long): String = listOfNotNull(
         if (sessions > 0) sessions(sessions) else null,
@@ -107,59 +111,63 @@ object Words {
         if (tokens > 0) tokensSpoken(tokens) else null,
     ).joinToString(" and ")
 
-    // ----- Biggest day, longest session -----
-    const val biggestDay = "Your biggest day was "
-    const val at = ", at "
-    const val longest = "The longest session was "
-    const val inProject = " in "
-
-    // ----- Runs and limits -----
-    const val onA = "You're on a "
-    fun dayRun(n: Long) = "${count(n)}-day run"
-    const val andHitALimit = " and hit a limit "
-    const val youHitALimit = "You hit a limit "
-    fun times(n: Long) = if (n == 1L) "once" else "${count(n)} times"
-    const val whichLimits = "Which limits"
-    const val shortWindow = "The 5-hour window"
-    const val weeklyWindow = "The weekly window"
-    const val modelWindow = "A model's limit"
-
-    // ----- What happened -----
-    const val youAsked = "You asked "
-    fun askedTimes(n: Long) = if (n == 1L) " time" else " times"
-    const val fromYourPhone = " from your phone"
-    const val ofThemSpoken = " of them spoken"
-    const val itRan = "ran "
-    fun toolsWord(n: Long) = if (n == 1L) " tool" else " tools"
-    const val mostly = ", mostly "
-    const val allOfThem = ", all "
-    const val edited = "edited "
-    fun filesWord(n: Long) = if (n == 1L) " file" else " files"
-    const val youApproved = "you approved "
-    fun requestsWord(n: Long) = if (n == 1L) " request" else " requests"
-    const val onYourPhone = " on your phone"
-    const val subject = "It "
-    const val mcp = "MCP"
-
-    // ----- Details -----
-    const val showDetails = "Show the details"
-    const val timeGroup = "Time"
-    const val hoursWorked = "Hours worked"
-    const val onTheClock = "On the clock"
-    const val helpers = "Helpers"
-    const val tokensGroup = "Tokens"
+    // ----- Token mix -----
+    const val tokenMix = "Token mix"
     const val fresh = "New"
     const val written = "Written"
     const val cacheRead = "Cache read"
     const val cacheStored = "Cache stored"
     const val mostlyCache = "Almost all of this is cache."
-    const val toolsGroup = "Tools"
-    const val allTools = "All tools"
-    const val startedGroup = "Agents started"
-    const val sessionsStarted = "Sessions"
-    const val helpersStarted = "Helpers"
-    fun tokenSplitSpoken(f: Long, w: Long, r: Long, s: Long) =
-        "Tokens: ${count(f)} new, ${count(w)} written, ${count(r)} cache read, ${count(s)} cache stored."
+
+    // ----- Tools -----
+    fun toolsHeading(n: Long) = "Tools, ${plural(n, "run", "runs")}"
+    fun runs(n: Long) = plural(n, "run", "runs")
+
+    // ----- Time -----
+    const val time = "Time"
+    const val worked = "Worked"
+    const val onTheClock = "On the clock"
+    const val helpers = "Helpers"
+    fun helpersStarted(n: Long) = "${plural(n, "helper agent", "helper agents")} started"
+
+    // ----- Agents -----
+    const val agents = "Agents"
+
+    // ----- You -----
+    const val you = "You"
+    const val asked = "Asked"
+    const val approved = "Approved"
+    const val phoneVoice = "On your phone by voice"
+    const val phoneOther = "On your phone otherwise"
+    const val elsewhere = "Elsewhere"
+    const val onYourPhone = "On your phone"
+    const val onTheServer = "On the server"
+    fun edited(n: Long) = "Edited ${plural(n, "file", "files")}."
+    fun splitSpoken(title: String, parts: List<String>) = "$title: ${parts.joinToString(", ")}."
+    fun partSpoken(label: String, amount: String) = "$label $amount"
+    fun tokenPartSpoken(label: String, amount: String) = "$amount ${label.lowercase()}"
+
+    // ----- Sentences -----
+    const val longest = "The longest session was "
+    const val inProject = " in "
+    const val onA = "You're on a "
+    fun dayRun(n: Long) = "${count(n)}-day run"
+    const val andHit = " and hit "
+    const val youHit = "You hit "
+    const val limitsWord = "limits "
+    fun times(n: Long) = when (n) {
+        1L -> "once"
+        2L -> "twice"
+        else -> "${count(n)} times"
+    }
+    /** The name of one kind of limit, after "hit". */
+    const val shortLimit = "the 5-hour limit"
+    const val weeklyLimit = "the weekly limit"
+    const val modelLimit = "a model's limit"
+    /** The kinds in a breakdown: "2 five-hour, 1 weekly". */
+    const val shortKind = "five-hour"
+    const val weeklyKind = "weekly"
+    const val modelKind = "model"
 
     // ----- Notes -----
     fun countedFrom(day: String) = "Prompts and approvals from the app are counted from $day."
@@ -258,6 +266,9 @@ object Words {
 
     fun tokens(n: Long): String = compact(n) + if (n == 1L) " token" else " tokens"
 
+    /** [compact] in words: "1.5 million". */
+    fun compactSpoken(n: Long): String = compactParts(n).let { (num, unit) -> num + (unitWords[unit] ?: "") }
+
     fun tokensSpoken(n: Long): String {
         val (num, unit) = compactParts(n)
         return num + (unitWords[unit] ?: "") + if (n == 1L) " token" else " tokens"
@@ -270,6 +281,9 @@ object Words {
 
     /** "Tue 27 Oct". */
     fun shortDay(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))
+
+    /** "Sat 10 Oct", with the year when it isn't this year. */
+    fun shortDayYear(d: LocalDate, today: LocalDate): String = withYear(d, today, "EEE d MMM")
 
     /** "Tuesday 27 October". */
     fun shortDaySpoken(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("EEEE d MMMM", locale))

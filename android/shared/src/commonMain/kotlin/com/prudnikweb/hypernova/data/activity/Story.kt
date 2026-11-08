@@ -24,75 +24,93 @@ data class Paragraph(val line: Line, val spoken: String) {
     val text: String get() = line.text
 }
 
-/** A label and a value in the expandable parts. */
-@Immutable
-data class Row(val label: String, val value: String, val spoken: String = "$label, $value")
-
 @Immutable
 data class Headline(
-    /** "Claude put in"; null when nothing ran. */
-    val who: String?,
-    /** The large figure; drawn with [Words.duration]. */
+    /** The large figure, drawn with [Words.exact]; 0 when nothing ran. */
     val durationMs: Long,
-    /** "across 3 sessions, using 2M tokens." */
-    val across: Line?,
+    /** The smaller figures beside it: "10 sessions", "4.2M tokens". */
+    val figures: List<String>,
     /** "Claude 5h 10m and Codex 1h 20m." when both agents worked. */
-    val split: Line?,
+    val split: String?,
     /** "Nothing ran this week." */
     val nothing: String?,
     val spoken: String,
 )
 
+/** One day of the trailing 30, shared by both day charts. */
 @Immutable
-data class StripDay(
+data class ChartDay(
     val date: LocalDate?,
     val ms: Long,
-    /** Bar height, 0 to 1, before the stub for days with work. */
-    val fraction: Float,
+    val tokens: Long,
     val isToday: Boolean,
+    /** "Tue 27 Oct: 5h 26m and 2M tokens." */
     val line: String,
     val spoken: String,
 )
 
+/** One bar chart over [Days.days]: [fractions] are bar heights from 0 to 1. */
 @Immutable
-data class Strip(val days: List<StripDay>, val summary: String)
+data class DayChart(val title: String, val fractions: List<Float>, val summary: String)
 
 @Immutable
-data class ProjectRow(val name: String, val fraction: Float, val duration: String, val detail: String, val spoken: String)
+data class Days(val days: List<ChartDay>, val hours: DayChart, val tokens: DayChart?)
 
+/** A row of a bar list: label, bar, and the exact value at the right. */
 @Immutable
-data class Where(val sentence: Paragraph, val toggle: String?, val rows: List<ProjectRow>)
-
-@Immutable
-data class Runs(val sentence: Paragraph, val toggle: String?, val rows: List<Row>)
-
-@Immutable
-data class Details(
-    val time: List<Row>,
-    /** fresh, written, cache read, cache stored; empty when there were no tokens. */
-    val tokenSplit: List<Long>,
-    val tokenSplitSpoken: String,
-    val tokens: List<Row>,
-    val cacheNote: String?,
-    val tools: List<Row>,
-    val started: List<Row>,
+data class BarRow(
+    val label: String,
+    /** 0 to 1, scaled to the list's largest. */
+    val fraction: Float,
+    val value: String,
+    /** Under the label, in small; null for none. */
+    val detail: String?,
+    val emphasised: Boolean,
+    val spoken: String,
 )
 
-/** Everything the report says, worked out once per answer. Absent paragraphs are null. */
+@Immutable
+data class BarList(val title: String, val rows: List<BarRow>)
+
+/** One part of a split bar, with its amount for the legend. */
+@Immutable
+data class Segment(val label: String, val amount: Long, val value: String)
+
+@Immutable
+data class Split(val segments: List<Segment>, val spoken: String)
+
+@Immutable
+data class TokenMix(val split: Split, val cacheNote: String?)
+
+@Immutable
+data class TimePart(val bars: BarList, val helpersNote: String?)
+
+/** "Asked 45" and its split. */
+@Immutable
+data class YouRow(val label: String, val total: String, val split: Split, val spoken: String)
+
+@Immutable
+data class YouPart(val rows: List<YouRow>, val edited: String?)
+
+/** Everything the report shows, worked out once per answer. Absent parts are null or empty. */
 @Immutable
 data class Story(
     val headline: Headline,
-    val strip: Strip,
-    val where: Where?,
-    val biggestDay: Paragraph?,
-    val longest: Paragraph?,
-    val runs: Runs?,
-    val happened: Paragraph?,
-    val details: Details?,
+    val days: Days,
+    /** "Busiest: Sat 10 Oct, 5h 26m"; never for Today. */
+    val peak: Paragraph?,
+    val projects: BarList?,
+    val tokenMix: TokenMix?,
+    val tools: BarList?,
+    val time: TimePart?,
+    val agents: Split?,
+    val you: YouPart?,
+    /** The longest session; the run and limits. */
+    val sentences: List<Paragraph>,
     val notes: List<Paragraph>,
 )
 
-/** Turns a report into words. */
+/** Turns a report into what the page shows. */
 object StoryWriter {
     fun write(
         r: ActivityReport,
@@ -101,72 +119,54 @@ object StoryWriter {
         serverName: String,
         zone: ZoneId,
         today: LocalDate,
-    ) = Story(
-        headline = headline(r, period),
-        strip = strip(r.trailing30, today),
-        where = where(r.projects),
-        biggestDay = if (period == Period.Day) null else biggestDay(r.peakDay, today),
-        longest = longest(r.longestRun),
-        runs = runs(r.runOfDays, r.limitsReached),
-        happened = happened(r),
-        details = details(r),
-        notes = notes(r, period, combined, serverName, zone, today),
-    )
+    ): Story {
+        val worked = r.effort.summedMs > 0
+        return Story(
+            headline = headline(r, period),
+            // With no work, the "nothing ran" sentence and the hours chart are all there is.
+            days = days(r.trailing30, today).let { if (worked) it else it.copy(tokens = null) },
+            peak = if (period == Period.Day || !worked) null else peak(r.peakDay, today),
+            projects = if (worked) projects(r.projects) else null,
+            tokenMix = if (worked) tokenMix(r.usage) else null,
+            tools = if (worked) tools(r.toolRuns) else null,
+            time = if (worked) time(r) else null,
+            agents = if (worked) agents(r.perAgent) else null,
+            you = if (worked) you(r) else null,
+            sentences = if (worked) listOfNotNull(longest(r.longestRun), runs(r.runOfDays, r.limitsReached)) else emptyList(),
+            notes = notes(r, period, combined, serverName, zone, today),
+        )
+    }
 
     private fun strong(s: String) = Bit(s, true)
     private fun plain(s: String) = Bit(s)
-    private fun para(vararg bits: Bit, spoken: String? = null): Paragraph {
-        val line = Line(bits.toList())
-        return Paragraph(line, spoken ?: line.text)
-    }
+    private fun fraction(v: Long, max: Long) = if (max <= 0 || v <= 0) 0f else (v.toDouble() / max).toFloat().coerceIn(0f, 1f)
 
     // 1. Headline
     fun headline(r: ActivityReport, period: Period): Headline {
         val ms = r.effort.summedMs
         if (ms <= 0) {
             val n = Words.nothingRan(period)
-            return Headline(null, 0, null, null, n, n)
+            return Headline(0, emptyList(), null, n, n)
         }
+        val figures = listOfNotNull(
+            r.newSessions.takeIf { it > 0 }?.let(Words::sessions),
+            r.usage.total.takeIf { it > 0 }?.let(Words::tokens),
+        )
+        val spokenFigures = listOfNotNull(
+            r.newSessions.takeIf { it > 0 }?.let(Words::sessions),
+            r.usage.total.takeIf { it > 0 }?.let(Words::tokensSpoken),
+        )
         val claudeMs = r.perAgent.claude.ms
         val codexMs = r.perAgent.codex?.ms ?: 0
-        val who = when {
-            claudeMs > 0 && codexMs > 0 -> Words.yourAgents
-            codexMs > 0 -> Words.codex
-            claudeMs > 0 -> Words.claude
-            r.perAgent.codex == null -> Words.claude
-            else -> Words.yourAgents
-        }
-        val sessions = r.newSessions
-        val tokens = r.usage.total
-        val bits = mutableListOf<Bit>()
-        val spokenBits = mutableListOf<String>()
-        if (sessions > 0) {
-            bits += plain(Words.across); bits += strong(Words.sessions(sessions))
-            spokenBits += Words.across + Words.sessions(sessions)
-        }
-        if (tokens > 0) {
-            if (bits.isNotEmpty()) { bits += plain(Words.acrossUsingJoin) }
-            bits += plain(Words.using); bits += strong(Words.tokens(tokens))
-            spokenBits += Words.using + Words.tokensSpoken(tokens)
-        }
-        val across = if (bits.isEmpty()) null else Line(bits + plain("."))
-        val split = if (claudeMs > 0 && codexMs > 0) Line.of(
-            plain("${Words.claude} "), strong(Words.exact(claudeMs)),
-            plain(" and ${Words.codex} "), strong(Words.exact(codexMs)), plain("."),
-        ) else null
-        val spoken = buildString {
-            append(Words.putIn(who)).append(' ').append(Words.durationSpoken(ms))
-            if (spokenBits.isNotEmpty()) append(' ').append(spokenBits.joinToString(Words.acrossUsingJoin))
-            append('.')
-            if (split != null) {
-                append(" ${Words.claude} ${Words.exactSpoken(claudeMs)} and ${Words.codex} ${Words.exactSpoken(codexMs)}.")
-            }
-        }
-        return Headline(Words.putIn(who), ms, across, split, null, spoken)
+        val both = claudeMs > 0 && codexMs > 0
+        val split = if (both) Words.agentSplit(Words.exact(claudeMs), Words.exact(codexMs)) else null
+        val spoken = Words.headlineSpoken(Words.exactSpoken(ms), spokenFigures) +
+            if (both) " " + Words.agentSplit(Words.exactSpoken(claudeMs), Words.exactSpoken(codexMs)) else ""
+        return Headline(ms, figures, split, null, spoken)
     }
 
-    // 2. Strip
-    fun strip(input: List<DayTally>, today: LocalDate): Strip {
+    // 2–3. Day charts
+    fun days(input: List<DayTally>, today: LocalDate): Days {
         val known = input.sortedBy { it.date }.takeLast(Combiner.DAYS)
         // Pad on the left so there are always thirty bars.
         val firstDate = known.firstOrNull()?.let { Words.parseDate(it.date) } ?: if (known.isEmpty()) today.plusDays(1) else null
@@ -174,69 +174,162 @@ object StoryWriter {
         val padded: List<Pair<LocalDate?, DayTally?>> =
             (missing downTo 1).map { k -> firstDate?.minusDays(k.toLong()) to null } +
                 known.map { Words.parseDate(it.date) to it }
-        val max = known.maxOfOrNull { it.ms } ?: 0
         val todayIndex = padded.indexOfLast { it.first == today }.takeIf { it >= 0 } ?: padded.lastIndex
         val days = padded.mapIndexed { i, (date, d) ->
             val ms = d?.ms ?: 0
             val tokens = d?.tokens ?: 0
             val label = date?.let(Words::shortDay) ?: d?.date ?: ""
             val labelSpoken = date?.let(Words::shortDaySpoken) ?: label
-            val line = if (ms <= 0) Words.stripDayNothing(label)
-            else Words.stripDay(label, Words.exact(ms), if (tokens > 0) Words.tokens(tokens) else null)
-            val spoken = if (ms <= 0) Words.stripDayNothing(labelSpoken)
-            else Words.stripDay(labelSpoken, Words.exactSpoken(ms), if (tokens > 0) Words.tokensSpoken(tokens) else null)
-            StripDay(date, ms, if (max > 0) (ms.toDouble() / max).toFloat() else 0f, i == todayIndex, line, spoken)
+            val line = if (ms <= 0 && tokens <= 0) Words.dayNothing(label)
+            else Words.dayLine(label, Words.exact(ms), if (tokens > 0) Words.tokens(tokens) else null)
+            val spoken = if (ms <= 0 && tokens <= 0) Words.dayNothing(labelSpoken)
+            else Words.dayLine(labelSpoken, Words.exactSpoken(ms), if (tokens > 0) Words.tokensSpoken(tokens) else null)
+            ChartDay(date, ms, tokens, i == todayIndex, line, spoken)
         }
+        fun spokenDay(d: ChartDay) = d.date?.let(Words::shortDaySpoken) ?: d.line.substringBefore(':')
+
+        val maxMs = days.maxOf { it.ms }
         val busiest = days.filter { it.ms > 0 }.maxByOrNull { it.ms }
-        val summary = if (busiest == null) Words.stripSummaryEmpty()
-        else Words.stripSummary(busiest.date?.let(Words::shortDaySpoken) ?: busiest.line.substringBefore(':'), Words.exactSpoken(busiest.ms))
-        return Strip(days, summary)
+        val hours = DayChart(
+            Words.hoursChart,
+            days.map { fraction(it.ms, maxMs) },
+            Words.hoursSummary(busiest?.let(::spokenDay), busiest?.let { Words.exactSpoken(it.ms) }.orEmpty()),
+        )
+        val maxTokens = days.maxOf { it.tokens }
+        val most = days.filter { it.tokens > 0 }.maxByOrNull { it.tokens }
+        val tokens = if (most == null) null else DayChart(
+            Words.tokensChart,
+            days.map { fraction(it.tokens, maxTokens) },
+            Words.tokensSummary(spokenDay(most), Words.tokensSpoken(most.tokens)),
+        )
+        return Days(days, hours, tokens)
     }
 
-    // 3. Where it went
-    private fun projectName(p: ProjectShare) = p.name.ifBlank { p.path.trimEnd('/').substringAfterLast('/').ifBlank { Words.unnamedProject } }
-
-    fun where(projects: List<ProjectShare>): Where? {
-        val all = projects.sortedByDescending { it.ms }
-        val worked = all.filter { it.ms > 0 }
-        if (worked.isEmpty()) return null
-        val sentence = if (worked.size == 1) {
-            para(plain(Words.allWentTo), strong(projectName(worked[0])), plain("."))
-        } else {
-            val (a, b) = worked
-            para(
-                plain(Words.mostWentTo), strong(projectName(a)), plain(" ("), strong(Words.exact(a.ms)), plain(")"),
-                plain(Words.then), strong(projectName(b)), plain(" ("), strong(Words.exact(b.ms)), plain(")."),
-                spoken = "${Words.mostWentTo}${projectName(a)}, ${Words.exactSpoken(a.ms)}${Words.then}${projectName(b)}, ${Words.exactSpoken(b.ms)}.",
-            )
-        }
-        if (all.size <= 2) return Where(sentence, null, emptyList())
-        val top = all[0].ms.coerceAtLeast(1)
-        val rows = all.map {
-            val detail = Words.projectDetail(it.sessions, it.tokens)
-            val spokenDetail = Words.projectDetailSpoken(it.sessions, it.tokens)
-            ProjectRow(
-                name = projectName(it),
-                fraction = (it.ms.toDouble() / top).toFloat().coerceIn(0f, 1f),
-                duration = Words.exact(it.ms),
-                detail = detail,
-                spoken = listOf(projectName(it), Words.exactSpoken(it.ms), spokenDetail).filter { s -> s.isNotEmpty() }.joinToString(", "),
-            )
-        }
-        return Where(sentence, Words.seeAllProjects(all.size), rows)
-    }
-
-    // 4. Biggest day
-    fun biggestDay(peak: PeakDay?, today: LocalDate): Paragraph? {
+    fun peak(peak: PeakDay?, today: LocalDate): Paragraph? {
         if (peak == null || peak.ms <= 0) return null
-        val day = Words.parseDate(peak.date)?.let { Words.longDay(it, today) } ?: peak.date
-        return para(
-            plain(Words.biggestDay), strong(day), plain(Words.at), strong(Words.duration(peak.ms)), plain("."),
-            spoken = "${Words.biggestDay}$day${Words.at}${Words.durationSpoken(peak.ms)}.",
+        val date = Words.parseDate(peak.date)
+        val day = date?.let { Words.shortDayYear(it, today) } ?: peak.date
+        val daySpoken = date?.let { Words.longDay(it, today) } ?: peak.date
+        return Paragraph(
+            Line.of(plain(Words.busiest), strong(day), plain(", "), strong(Words.exact(peak.ms))),
+            Words.busiestSpoken(daySpoken, Words.exactSpoken(peak.ms)),
         )
     }
 
-    // 5. Longest session
+    // 5. Projects
+    private fun projectName(p: ProjectShare) = p.name.ifBlank { p.path.trimEnd('/').substringAfterLast('/').ifBlank { Words.unnamedProject } }
+
+    fun projects(projects: List<ProjectShare>): BarList? {
+        val all = projects.sortedByDescending { it.ms }.take(Combiner.TOP_PROJECTS)
+        if (all.isEmpty()) return null
+        val max = all.maxOf { it.ms }
+        val rows = all.mapIndexed { i, p ->
+            val name = projectName(p)
+            val detail = Words.projectDetail(p.sessions, p.tokens)
+            BarRow(
+                label = name,
+                fraction = fraction(p.ms, max),
+                value = Words.exact(p.ms),
+                detail = detail.ifEmpty { null },
+                emphasised = i == 0 && p.ms > 0,
+                spoken = listOf(name, Words.exactSpoken(p.ms), Words.projectDetailSpoken(p.sessions, p.tokens))
+                    .filter { it.isNotEmpty() }.joinToString(", "),
+            )
+        }
+        return BarList(Words.projects, rows)
+    }
+
+    // 6. Token mix
+    fun tokenMix(u: Tally): TokenMix? {
+        if (u.total <= 0) return null
+        val kinds = listOf(Words.fresh to u.fresh, Words.written to u.written, Words.cacheRead to u.cacheRead, Words.cacheStored to u.cacheStored)
+        val segments = kinds.map { (label, n) -> Segment(label, n, Words.compact(n)) }
+        val spoken = Words.splitSpoken(
+            Words.tokenMix,
+            kinds.map { (label, n) -> Words.tokenPartSpoken(label, Words.compactSpoken(n)) },
+        )
+        val note = if (u.cache * 10 > u.total * 9) Words.mostlyCache else null
+        return TokenMix(Split(segments, spoken), note)
+    }
+
+    // 7. Tools
+    fun tools(t: ToolRuns): BarList? {
+        if (t.all <= 0) return null
+        val entries = t.top.filter { it.tool != Combiner.OTHER } + t.top.filter { it.tool == Combiner.OTHER }
+        val max = entries.maxOfOrNull { it.runs } ?: 0
+        val first = entries.filter { it.runs > 0 }.maxByOrNull { it.runs }
+        val rows = entries.map {
+            BarRow(
+                label = it.tool,
+                fraction = fraction(it.runs, max),
+                value = Words.count(it.runs),
+                detail = null,
+                emphasised = it === first,
+                spoken = "${it.tool}, ${Words.runs(it.runs)}",
+            )
+        }
+        return BarList(Words.toolsHeading(t.all), rows)
+    }
+
+    // 8. Time
+    fun time(r: ActivityReport): TimePart? {
+        val e = r.effort
+        val kinds = listOfNotNull(
+            Words.worked to e.summedMs,
+            Words.onTheClock to e.elapsedMs,
+            (Words.helpers to e.helperMs).takeIf { e.helperMs > 0 },
+        )
+        val max = kinds.maxOf { it.second }
+        if (max <= 0) return null
+        val rows = kinds.mapIndexed { i, (label, ms) ->
+            BarRow(label, fraction(ms, max), Words.exact(ms), null, i == 0, "$label, ${Words.exactSpoken(ms)}")
+        }
+        val note = if (r.helpersStarted > 0) Words.helpersStarted(r.helpersStarted) else null
+        return TimePart(BarList(Words.time, rows), note)
+    }
+
+    // 9. Agents
+    fun agents(a: PerAgent): Split? {
+        val claude = a.claude.ms
+        val codex = a.codex?.ms ?: 0
+        if (claude <= 0 || codex <= 0) return null
+        return Split(
+            listOf(Segment(Words.claude, claude, Words.exact(claude)), Segment(Words.codex, codex, Words.exact(codex))),
+            Words.splitSpoken(
+                Words.agents,
+                listOf(Words.partSpoken(Words.claude, Words.exactSpoken(claude)), Words.partSpoken(Words.codex, Words.exactSpoken(codex))),
+            ),
+        )
+    }
+
+    // 10. You
+    private fun youRow(label: String, total: Long, parts: List<Pair<String, Long>>): YouRow? {
+        if (total <= 0) return null
+        val shown = parts.map { it.first to it.second.coerceAtLeast(0) }.filter { it.second > 0 }
+        val split = Split(
+            shown.map { (l, n) -> Segment(l, n, Words.count(n)) },
+            Words.splitSpoken("$label ${Words.count(total)}", shown.map { (l, n) -> Words.partSpoken(l, Words.count(n)) }),
+        )
+        val spoken = if (shown.isEmpty()) "$label ${Words.count(total)}." else split.spoken
+        return YouRow(label, Words.count(total), split, spoken)
+    }
+
+    fun you(r: ActivityReport): YouPart? {
+        val a = r.asked
+        val d = r.decisions
+        val rows = listOfNotNull(
+            youRow(
+                Words.asked, a.all,
+                listOf(Words.phoneVoice to a.dictated, Words.phoneOther to a.viaApp - a.dictated, Words.elsewhere to a.all - a.viaApp),
+            ),
+            youRow(Words.approved, d.all, listOf(Words.onYourPhone to d.onPhone, Words.onTheServer to d.onServer)),
+        )
+        val edited = if (r.distinctFilesChanged > 0) Words.edited(r.distinctFilesChanged) else null
+        if (rows.isEmpty() && edited == null) return null
+        return YouPart(rows, edited)
+    }
+
+    // 11. Sentences
     fun longest(run: LongestRun?): Paragraph? {
         if (run == null || run.ms <= 0) return null
         val bits = mutableListOf(plain(Words.longest))
@@ -256,136 +349,51 @@ object StoryWriter {
         return Paragraph(Line(bits), spoken.toString())
     }
 
-    // 6. Runs and limits
-    fun runs(runOfDays: Long, limits: Limits): Runs? {
+    /** "the 5-hour limit once", or "limits 3 times: 2 five-hour, 1 weekly". */
+    private fun limitsClause(l: Limits): List<Bit> {
+        val kinds = listOf(
+            Triple(Words.shortLimit, Words.shortKind, l.shortWindow),
+            Triple(Words.weeklyLimit, Words.weeklyKind, l.weeklyWindow),
+            Triple(Words.modelLimit, Words.modelKind, l.modelWindow),
+        ).filter { it.third > 0 }
+        val one = kinds.singleOrNull()
+        if (one != null) return listOf(plain(one.first + " "), strong(Words.times(one.third)))
+        val total = kinds.sumOf { it.third }
+        return listOf(plain(Words.limitsWord), strong(Words.times(total)), plain(": ")) +
+            kinds.flatMapIndexed { i, (_, kind, n) ->
+                listOfNotNull(if (i > 0) plain(", ") else null, strong(Words.count(n)), plain(" $kind"))
+            }
+    }
+
+    fun runs(runOfDays: Long, limits: Limits): Paragraph? {
         val run = runOfDays >= 2
-        val hits = limits.total
-        if (!run && hits <= 0) return null
+        val hits = limits.total > 0
+        if (!run && !hits) return null
         val bits = mutableListOf<Bit>()
         if (run) {
             bits += plain(Words.onA); bits += strong(Words.dayRun(runOfDays))
-            if (hits > 0) { bits += plain(Words.andHitALimit); bits += strong(Words.times(hits)) }
+            if (hits) { bits += plain(Words.andHit); bits += limitsClause(limits) }
         } else {
-            bits += plain(Words.youHitALimit); bits += strong(Words.times(hits))
+            bits += plain(Words.youHit); bits += limitsClause(limits)
         }
         bits += plain(".")
-        if (hits <= 0) return Runs(Paragraph(Line(bits), Line(bits).text), null, emptyList())
-        val rows = listOf(
-            Words.shortWindow to limits.shortWindow,
-            Words.weeklyWindow to limits.weeklyWindow,
-            Words.modelWindow to limits.modelWindow,
-        ).filter { it.second > 0 }.map { (label, n) -> Row(label, Words.times(n)) }
-        return Runs(Paragraph(Line(bits), Line(bits).text), Words.whichLimits, rows)
+        val line = Line(bits)
+        return Paragraph(line, line.text)
     }
 
-    // 8. What happened
-    fun happened(r: ActivityReport): Paragraph? {
-        val sentences = mutableListOf<List<Bit>>()
-        val a = r.asked
-        if (a.all > 0) {
-            val s = mutableListOf(plain(Words.youAsked), strong(Words.count(a.all)), plain(Words.askedTimes(a.all)))
-            if (a.viaApp > 0) { s += plain(", "); s += strong(Words.count(a.viaApp)); s += plain(Words.fromYourPhone) }
-            if (a.dictated > 0) { s += plain(", "); s += strong(Words.count(a.dictated)); s += plain(Words.ofThemSpoken) }
-            s += plain(".")
-            sentences += s
-        }
-        val clauses = mutableListOf<MutableList<Bit>>()
-        var firstHasComma = false
-        val tools = r.toolRuns
-        if (tools.all > 0) {
-            val c = mutableListOf(plain(Words.itRan), strong(Words.count(tools.all)), plain(Words.toolsWord(tools.all)))
-            val top = topTool(tools)
-            if (top != null && tools.all > 1) {
-                c += plain(if (top.runs >= tools.all) Words.allOfThem else Words.mostly); c += strong(top.tool)
-                firstHasComma = true
-            }
-            clauses += c
-        }
-        if (r.distinctFilesChanged > 0) {
-            val n = r.distinctFilesChanged
-            clauses += mutableListOf(plain(Words.edited), strong(Words.count(n)), plain(Words.filesWord(n)))
-        }
-        if (clauses.isNotEmpty()) clauses[0].add(0, plain(Words.subject))
-        val d = r.decisions
-        if (d.all > 0) {
-            val c = mutableListOf(plain(Words.youApproved), strong(Words.count(d.all)), plain(Words.requestsWord(d.all)))
-            if (d.onPhone > 0) { c += plain(", "); c += strong(Words.count(d.onPhone)); c += plain(Words.onYourPhone) }
-            if (clauses.isEmpty()) c[0] = plain(c[0].text.replaceFirstChar { it.uppercase() })
-            clauses += c
-        }
-        if (clauses.isNotEmpty()) {
-            val s = mutableListOf<Bit>()
-            when (clauses.size) {
-                1 -> s += clauses[0]
-                2 -> { s += clauses[0]; s += plain(if (firstHasComma) ", and " else " and "); s += clauses[1] }
-                else -> {
-                    clauses.forEachIndexed { i, c ->
-                        if (i > 0) s += plain(if (i == clauses.lastIndex) ", and " else ", ")
-                        s += c
-                    }
-                }
-            }
-            s += plain(".")
-            sentences += s
-        }
-        if (sentences.isEmpty()) return null
-        val bits = sentences.flatMapIndexed { i, s -> if (i == 0) s else listOf(plain(" ")) + s }
-        return Paragraph(Line(bits), Line(bits).text)
-    }
-
-    /** The busiest named tool, avoiding "Other" and "MCP" when another is available. */
-    fun topTool(t: ToolRuns): ToolCount? {
-        val named = t.top.filter { it.runs > 0 }.sortedByDescending { it.runs }
-        return named.firstOrNull { it.tool != Combiner.OTHER && it.tool != Words.mcp } ?: named.firstOrNull()
-    }
-
-    // 9. Details
-    fun details(r: ActivityReport): Details? {
-        val u = r.usage
-        if (r.effort.summedMs <= 0 && r.effort.elapsedMs <= 0 && u.total <= 0 && r.toolRuns.all <= 0 &&
-            r.newSessions <= 0 && r.helpersStarted <= 0
-        ) return null
-        val time = buildList {
-            add(Row(Words.hoursWorked, Words.exact(r.effort.summedMs), "${Words.hoursWorked}, ${Words.exactSpoken(r.effort.summedMs)}"))
-            add(Row(Words.onTheClock, Words.exact(r.effort.elapsedMs), "${Words.onTheClock}, ${Words.exactSpoken(r.effort.elapsedMs)}"))
-            if (r.effort.helperMs > 0) add(Row(Words.helpers, Words.exact(r.effort.helperMs), "${Words.helpers}, ${Words.exactSpoken(r.effort.helperMs)}"))
-        }
-        val tokens = if (u.total <= 0) emptyList() else listOf(
-            Row(Words.fresh, Words.count(u.fresh)),
-            Row(Words.written, Words.count(u.written)),
-            Row(Words.cacheRead, Words.count(u.cacheRead)),
-            Row(Words.cacheStored, Words.count(u.cacheStored)),
-        )
-        val tools = if (r.toolRuns.all <= 0) emptyList() else
-            listOf(Row(Words.allTools, Words.count(r.toolRuns.all))) +
-                r.toolRuns.top.filter { it.runs > 0 }.map { Row(it.tool, Words.count(it.runs)) }
-        val started = listOf(
-            Row(Words.sessionsStarted, Words.count(r.newSessions)),
-            Row(Words.helpersStarted, Words.count(r.helpersStarted)),
-        )
-        return Details(
-            time = time,
-            tokenSplit = if (u.total <= 0) emptyList() else listOf(u.fresh, u.written, u.cacheRead, u.cacheStored),
-            tokenSplitSpoken = Words.tokenSplitSpoken(u.fresh, u.written, u.cacheRead, u.cacheStored),
-            tokens = tokens,
-            cacheNote = if (u.total > 0 && u.cache * 10 > u.total * 9) Words.mostlyCache else null,
-            tools = tools,
-            started = started,
-        )
-    }
-
-    // 10. Notes
+    // 12. Notes
     fun notes(r: ActivityReport, period: Period, combined: Boolean, server: String, zone: ZoneId, today: LocalDate): List<Paragraph> =
         buildList {
+            fun note(s: String) = Paragraph(Line.of(plain(s)), s)
             if (r.periodStart < r.localCountsSince) {
                 val d = Instant.ofEpochMilli(r.localCountsSince).atZone(zone).toLocalDate()
-                add(para(plain(Words.countedFrom(Words.dayMonth(d, today)))))
+                add(note(Words.countedFrom(Words.dayMonth(d, today))))
             }
             val o = r.older
             if (period == Period.Lifetime && o != null) {
                 fun day(s: String) = Words.parseDate(s)?.let { Words.dayMonth(it, today) } ?: s
-                add(para(plain(Words.olderTotals(day(o.firstCountedDay), o.sessions, o.toolRuns, day(o.from)))))
+                add(note(Words.olderTotals(day(o.firstCountedDay), o.sessions, o.toolRuns, day(o.from))))
             }
-            add(para(plain(if (combined) Words.countedOnAll else Words.countedOn(server))))
+            add(note(if (combined) Words.countedOnAll else Words.countedOn(server)))
         }
 }

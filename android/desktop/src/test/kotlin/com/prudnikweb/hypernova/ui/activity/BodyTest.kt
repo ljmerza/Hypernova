@@ -47,7 +47,9 @@ import com.prudnikweb.hypernova.data.activity.FakeServer
 import com.prudnikweb.hypernova.data.activity.Period
 import com.prudnikweb.hypernova.data.activity.Samples
 import com.prudnikweb.hypernova.data.activity.rememberActivityState
+import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.ui.semantics.LiveRegionMode
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -100,6 +102,10 @@ fun SemanticsNodeInteraction.description() = fetchSemanticsNode().config.getOrNu
 class BodyTest {
     private val full = { Samples.full().toString() }
 
+    private fun ComposeUiTest.menuItem(label: String) = onNode(hasText(label) and hasAnyAncestor(hasTestTag(ActivityTags.MenuList)))
+
+    private fun ComposeUiTest.hours() = onNodeWithTag(ActivityTags.Hours, useUnmergedTree = true)
+
     // ----- Loading, failure, stale -----
 
     @Test fun firstLoadIsCalm() {
@@ -110,7 +116,7 @@ class BodyTest {
             gate.complete(Fetched.Report(full()))
             waitForIdle()
             onNodeWithText("Adding it up…").assertDoesNotExist()
-            onNodeWithText("12 hours").assertExists()
+            hours().assert(hasText("12h 3m"))
         }
     }
 
@@ -126,7 +132,7 @@ class BodyTest {
             onNodeWithText("Try again").performClick()
             waitForIdle()
             onNodeWithText("Couldn't get this report").assertDoesNotExist()
-            onNodeWithText("Claude put in").assertExists()
+            hours().assert(hasText("12h 3m"))
             assertEquals(2, k1.asked.size)
         }
     }
@@ -135,25 +141,25 @@ class BodyTest {
         var clock = Samples.now
         val k1 = FakeServer.reporting("k1")
         page(servers = arrayOf(k1), clock = { clock }) {
-            onNodeWithText("12 hours").assertExists()
+            hours().assert(hasText("12h 3m"))
             clock += 45_000
             k1.answer = { Fetched.Failed("timeout") }
             onNodeWithTag(ActivityTags.Menu).performClick()
-            onNodeWithText("Today").performClick()
+            menuItem("Today").performClick()
             waitForIdle()
             onNodeWithText("Couldn't get this report").assertExists() // the day has no older answer
             onNodeWithTag(ActivityTags.Menu).performClick()
-            onNodeWithText("This week").performClick()
+            menuItem("This week").performClick()
             waitForIdle()
             val time = Instant.ofEpochMilli(Samples.now).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
             onNodeWithText("Couldn't update this. Showing the numbers from $time.").assertExists()
-            onNodeWithText("12 hours").assertExists()
+            hours().assert(hasText("12h 3m"))
         }
     }
 
     @Test fun tooOldWithOneSource() = page(servers = arrayOf(FakeServer("k1") { Fetched.TooOld })) {
         onNodeWithText("k1 needs an update to show this.").assertExists()
-        onNodeWithText("Claude put in").assertDoesNotExist()
+        onNodeWithTag(ActivityTags.Headline).assertDoesNotExist()
     }
 
     @Test fun combinedWarnings() = page(
@@ -162,147 +168,266 @@ class BodyTest {
     ) {
         onNodeWithText("m3 and z2 aren't responding, so they aren't counted.").assertExists()
         onNodeWithText("Counted from the history on all your servers.").assertExists()
-        onNodeWithText("12 hours").assertExists() // only k1 is counted
+        hours().assert(hasText("12h 3m")) // only k1 is counted
     }
 
-    // ----- Paragraphs -----
+    // ----- The parts -----
 
-    @Test fun everyParagraphOfABusyWeek() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
-        onNodeWithText("Claude put in").assertExists()
-        onNodeWithTag(ActivityTags.Hours, useUnmergedTree = true).assert(hasText("12 hours"))
-        onNodeWithText("across 3 sessions, using 2M tokens.").assertExists()
-        onNodeWithText("Most of it went to nebrio (5h 26m), then site (2h).").assertExists()
-        onNodeWithText("Your biggest day was Saturday 24 October, at 5½ hours.").assertExists()
+    private fun report(o: JSONObject) = arrayOf(FakeServer.reporting("k1") { o.toString() })
+    private fun inPart(tag: String) = hasAnyAncestor(hasTestTag(tag))
+    private val removed = listOf("Show the details", "See all", "Which limits")
+
+    @Test fun everyPartOfABusyWeek() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+        hours().assert(hasText("12h 3m"))
+        onNodeWithTag(ActivityTags.Headline).assert(hasText("3 sessions")).assert(hasText("2M tokens"))
+        onNodeWithText("Hours, last 30 days").assertExists()
+        onNodeWithText("Tokens, last 30 days").assertExists()
+        onAllNodesWithText("30 days ago").assertCountEquals(2)
+        onAllNodesWithTag(ActivityTags.HoursBar).assertCountEquals(30)
+        onAllNodesWithTag(ActivityTags.TokensBar).assertCountEquals(30)
+        onNodeWithTag(ActivityTags.Peak).assert(hasText("Busiest: Sat 24 Oct, 5h 26m"))
+        for (heading in listOf("Projects", "Token mix", "Tools, 420 runs", "Time", "You")) onNodeWithText(heading).assertExists()
+        onNodeWithTag(ActivityTags.Agents).assertDoesNotExist()
+        onNodeWithText("Almost all of this is cache.").assertDoesNotExist()
+        onNodeWithText("4 helper agents started").assertExists()
+        onNodeWithText("Edited 64 files.").assertExists()
         onNodeWithText("The longest session was Fix the login, 3 hours in nebrio.").assertExists()
-        onNodeWithText("You're on a 4-day run and hit a limit 3 times.").assertExists()
-        onNodeWithTag(ActivityTags.Rule).assertExists()
-        onNodeWithText(
-            "You asked 45 times, 12 from your phone, 3 of them spoken. It ran 420 tools, mostly Bash, edited 64 files, and you approved 40 requests, 25 on your phone.",
-        ).assertExists()
+        onNodeWithText("You're on a 4-day run and hit limits 3 times: 2 five-hour, 1 weekly.").assertExists()
         onNodeWithText("Counted from the history on k1.").assertExists()
         onAllNodesWithText("·", substring = true).assertCountEquals(0)
+        for (r in removed) onAllNodesWithText(r, substring = true).assertCountEquals(0)
     }
 
-    @Test fun nothingRanLeavesOutTheRest() =
-        page(servers = arrayOf(FakeServer.reporting("k1") { Samples.empty().toString() })) {
-            onNodeWithText("Nothing ran this week.").assertExists()
-            onAllNodesWithText("Most of it", substring = true).assertCountEquals(0)
-            onAllNodesWithText("biggest day", substring = true).assertCountEquals(0)
-            onAllNodesWithText("longest session", substring = true).assertCountEquals(0)
-            onAllNodesWithText("You asked", substring = true).assertCountEquals(0)
-            onNodeWithText("Show the details", substring = true).assertDoesNotExist()
-            onAllNodesWithTag(ActivityTags.StripBar).assertCountEquals(30)
-        }
+    @Test fun nothingRanLeavesTheSentenceAndTheFirstChart() = page(servers = report(Samples.empty())) {
+        onNodeWithText("Nothing ran this week.").assertExists()
+        onNodeWithTag(ActivityTags.Hours, useUnmergedTree = true).assertDoesNotExist()
+        onAllNodesWithTag(ActivityTags.HoursBar).assertCountEquals(30)
+        for (tag in listOf(
+            ActivityTags.TokensChart, ActivityTags.Peak, ActivityTags.Projects, ActivityTags.TokenMix, ActivityTags.Tools,
+            ActivityTags.Time, ActivityTags.Agents, ActivityTags.You, ActivityTags.Sentences,
+        )) onNodeWithTag(tag).assertDoesNotExist()
+        onNodeWithTag(ActivityTags.Notes).assertExists()
+    }
 
-    @Test fun headlineWithBothAgents() = page(
-        servers = arrayOf(FakeServer.reporting("k1") {
+    @Test fun bothAgents() = page(
+        servers = report(
             Samples.full().put(
                 "perAgent",
                 JSONObject().put("claude", Samples.agent(5 * Samples.H + 10 * Samples.M)).put("codex", Samples.agent(Samples.H + 20 * Samples.M)),
-            ).toString()
-        }),
+            ),
+        ),
     ) {
-        onNodeWithText("Your agents put in").assertExists()
-        onNodeWithText("Claude 5h 10m and Codex 1h 20m.").assertExists()
+        onNodeWithText("Claude 5h 10m and Codex 1h 20m.", useUnmergedTree = true).assertExists()
+        onNodeWithText("Agents").assertExists()
+        val split = onNode(hasTestTag(ActivityTags.Split) and inPart(ActivityTags.Agents))
+        assertEquals("Agents: Claude 5 hours 10 minutes, Codex 1 hour 20 minutes.", split.description())
+        split.assert(hasText("Claude")).assert(hasText("5h 10m")).assert(hasText("Codex")).assert(hasText("1h 20m"))
     }
 
-    @Test fun biggestDayNotForToday() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
-        onNodeWithText("Your biggest day", substring = true).assertExists()
+    @Test fun busiestLineNotForToday() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+        onNodeWithTag(ActivityTags.Peak).assertExists()
         onNodeWithTag(ActivityTags.Menu).performClick()
-        onNodeWithText("Today").performClick()
+        menuItem("Today").performClick()
         waitForIdle()
-        onNodeWithText("Your biggest day", substring = true).assertDoesNotExist()
-        onNodeWithText("12 hours").assertExists()
+        onNodeWithTag(ActivityTags.Peak).assertDoesNotExist()
+        onNodeWithTag(ActivityTags.HoursChart).assertExists()
+        hours().assert(hasText("12h 3m"))
     }
 
-    // ----- The strip -----
+    // ----- Choosing a day -----
 
-    @Test fun stripTapShowsTheDayWithoutMovingAnything() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
-        onAllNodesWithTag(ActivityTags.StripBar).assertCountEquals(30)
-        onNodeWithTag(ActivityTags.StripLine).assertDoesNotExist()
-        val stripBefore = onNodeWithTag(ActivityTags.Strip).getUnclippedBoundsInRoot()
-        val ruleBefore = onNodeWithTag(ActivityTags.Rule).getUnclippedBoundsInRoot()
-        onAllNodesWithTag(ActivityTags.StripBar)[27].performClick()
+    @Test fun choosingADaySelectsItInBothCharts() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+        val hoursBars = { onAllNodesWithTag(ActivityTags.HoursBar) }
+        val tokenBars = { onAllNodesWithTag(ActivityTags.TokensBar) }
+        val hoursChart = onNodeWithTag(ActivityTags.HoursChart).getUnclippedBoundsInRoot()
+        val tokensChart = onNodeWithTag(ActivityTags.TokensChart).getUnclippedBoundsInRoot()
+        val projects = onNodeWithTag(ActivityTags.Projects).getUnclippedBoundsInRoot()
+        assertEquals(120.dp, hoursChart.height)
+        assertEquals(72.dp, tokensChart.height)
+        onNodeWithTag(ActivityTags.HoursLine).assertDoesNotExist()
+        onNodeWithTag(ActivityTags.TokensLine).assertDoesNotExist()
+
+        hoursBars()[27].performClick()
         waitForIdle()
-        onNodeWithTag(ActivityTags.StripLine).assert(hasText("Sun 25 Oct: 5h 26m and 2M tokens."))
-        assertEquals(stripBefore, onNodeWithTag(ActivityTags.Strip).getUnclippedBoundsInRoot())
-        assertEquals(ruleBefore, onNodeWithTag(ActivityTags.Rule).getUnclippedBoundsInRoot())
-        onAllNodesWithTag(ActivityTags.StripBar)[27].assertIsSelected()
-        onAllNodesWithTag(ActivityTags.StripBar)[0].performClick()
-        onNodeWithTag(ActivityTags.StripLine).assert(hasText("Mon 28 Sep: nothing ran."))
-        onAllNodesWithTag(ActivityTags.StripBar)[27].assertIsNotSelected()
-        onAllNodesWithTag(ActivityTags.StripBar)[0].performClick()
-        onNodeWithTag(ActivityTags.StripLine).assertDoesNotExist()
-        assertEquals(ruleBefore, onNodeWithTag(ActivityTags.Rule).getUnclippedBoundsInRoot())
+        onNodeWithTag(ActivityTags.HoursLine).assert(hasText("Sun 25 Oct: 5h 26m and 2M tokens."))
+        onNodeWithTag(ActivityTags.TokensLine).assertDoesNotExist()
+        hoursBars()[27].assertIsSelected()
+        tokenBars()[27].assertIsSelected()
+        hoursBars()[26].assertIsNotSelected()
+        assertEquals(hoursChart, onNodeWithTag(ActivityTags.HoursChart).getUnclippedBoundsInRoot())
+        assertEquals(tokensChart, onNodeWithTag(ActivityTags.TokensChart).getUnclippedBoundsInRoot())
+        assertEquals(projects, onNodeWithTag(ActivityTags.Projects).getUnclippedBoundsInRoot())
+
+        // Touching the other chart moves the line under it.
+        tokenBars()[0].performClick()
+        waitForIdle()
+        onNodeWithTag(ActivityTags.TokensLine).assert(hasText("Mon 28 Sep: nothing ran."))
+        onNodeWithTag(ActivityTags.HoursLine).assertDoesNotExist()
+        hoursBars()[0].assertIsSelected()
+        hoursBars()[27].assertIsNotSelected()
+        tokenBars()[27].assertIsNotSelected()
+        assertEquals(hoursChart, onNodeWithTag(ActivityTags.HoursChart).getUnclippedBoundsInRoot())
+        assertEquals(tokensChart, onNodeWithTag(ActivityTags.TokensChart).getUnclippedBoundsInRoot())
+        assertEquals(projects, onNodeWithTag(ActivityTags.Projects).getUnclippedBoundsInRoot())
+
+        tokenBars()[0].performClick()
+        waitForIdle()
+        onNodeWithTag(ActivityTags.TokensLine).assertDoesNotExist()
+        hoursBars()[0].assertIsNotSelected()
+        assertEquals(projects, onNodeWithTag(ActivityTags.Projects).getUnclippedBoundsInRoot())
     }
 
-    @Test fun stripHover() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
-        onAllNodesWithTag(ActivityTags.StripBar)[29].performMouseInput { moveTo(center) }
+    @Test fun hoverChoosesADay() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+        onAllNodesWithTag(ActivityTags.TokensBar)[29].performMouseInput { moveTo(center) }
         waitForIdle()
-        onNodeWithTag(ActivityTags.StripLine).assert(hasText("Tue 27 Oct: 2h and 2M tokens."))
+        onNodeWithTag(ActivityTags.TokensLine).assert(hasText("Tue 27 Oct: 2h and 2M tokens."))
+        onAllNodesWithTag(ActivityTags.HoursBar)[29].assertIsSelected()
     }
 
-    @Test fun stripSemantics() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun chartSemantics() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
         assertEquals(
-            "The last 30 days, one bar a day. The busiest was Sunday 25 October, at 5 hours 26 minutes.",
-            onNodeWithTag(ActivityTags.Strip).description(),
+            "Hours, last 30 days, one bar a day. The busiest was Sunday 25 October, at 5 hours 26 minutes.",
+            onNodeWithTag(ActivityTags.HoursChart).description(),
         )
-        assertEquals("Sunday 25 October: 5 hours 26 minutes and 2 million tokens.", onAllNodesWithTag(ActivityTags.StripBar)[27].description())
-        assertEquals(Role.Button, onAllNodesWithTag(ActivityTags.StripBar)[27].role())
-        assertTrue(onAllNodesWithTag(ActivityTags.StripBar)[0].getUnclippedBoundsInRoot().height >= 48.dp)
-    }
-
-    @Test fun emptyStrip() = page(servers = arrayOf(FakeServer.reporting("k1") { Samples.empty().toString() })) {
-        assertEquals("The last 30 days, one bar a day: nothing ran.", onNodeWithTag(ActivityTags.Strip).description())
-        onAllNodesWithTag(ActivityTags.StripBar)[29].performClick()
-        onNodeWithTag(ActivityTags.StripLine).assert(hasText("Tue 27 Oct: nothing ran."))
-    }
-
-    // ----- Expandable parts -----
-
-    private fun ComposeUiTest.checkToggle(label: String, revealed: String) {
-        val toggle = onNode(hasText(label, substring = true) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Role))
-        assertEquals(Role.Button, toggle.role())
-        assertEquals("Collapsed", toggle.stateDescription())
-        assertTrue(toggle.getUnclippedBoundsInRoot().height >= 48.dp)
-        onAllNodesWithText(revealed, substring = true).assertCountEquals(0)
-        toggle.performClick()
+        assertEquals(
+            "Tokens, last 30 days, one bar a day. The most was Saturday 24 October, with 2 million tokens.",
+            onNodeWithTag(ActivityTags.TokensChart).description(),
+        )
+        val bar = onAllNodesWithTag(ActivityTags.HoursBar)[27]
+        assertEquals("Sunday 25 October: 5 hours 26 minutes and 2 million tokens.", bar.description())
+        assertEquals(Role.Button, bar.role())
+        assertTrue(onAllNodesWithTag(ActivityTags.TokensBar)[0].getUnclippedBoundsInRoot().height >= 48.dp)
+        bar.performClick()
         waitForIdle()
-        assertEquals("Expanded", toggle.stateDescription())
-        onAllNodesWithText(revealed, substring = true).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty(), revealed) }
-        toggle.performClick()
-        waitForIdle()
-        assertEquals("Collapsed", toggle.stateDescription())
-        onAllNodesWithText(revealed, substring = true).assertCountEquals(0)
+        val line = onNodeWithTag(ActivityTags.HoursLine)
+        assertEquals("Sunday 25 October: 5 hours 26 minutes and 2 million tokens.", line.description())
+        assertEquals(LiveRegionMode.Polite, line.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+        assertEquals("Busiest day: Saturday 24 October, 5 hours 26 minutes.", onNodeWithTag(ActivityTags.Peak).description())
     }
 
-    @Test fun expandableParts() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
-        checkToggle("See all 3 projects", "6 sessions and 2.9M tokens")
-        checkToggle("Which limits", "The 5-hour window")
-        checkToggle("Show the details", "Hours worked")
+    @Test fun emptyChart() = page(servers = report(Samples.empty())) {
+        assertEquals("Hours, last 30 days, one bar a day: nothing ran.", onNodeWithTag(ActivityTags.HoursChart).description())
+        onAllNodesWithTag(ActivityTags.HoursBar)[29].performClick()
+        onNodeWithTag(ActivityTags.HoursLine).assert(hasText("Tue 27 Oct: nothing ran."))
     }
 
-    @Test fun expandablePartsWithMotion() = page(look = testLook.copy(reducedMotion = false), servers = arrayOf(FakeServer.reporting("k1"))) {
-        checkToggle("Show the details", "Cache read")
+    // ----- Bar lists -----
+
+    private fun ComposeUiTest.fills(part: String): List<Float> {
+        val fills = onAllNodes(hasTestTag(ActivityTags.BarFill) and inPart(part), useUnmergedTree = true).fetchSemanticsNodes()
+        val tracks = onAllNodes(hasTestTag(ActivityTags.BarTrack) and inPart(part), useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(tracks.size, fills.size)
+        return fills.zip(tracks).map { (f, t) -> f.size.width.toFloat() / t.size.width }
     }
 
-    @Test fun detailsContent() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
-        onNode(hasText("Show the details", substring = true)).performClick()
-        waitForIdle()
-        onNodeWithText("12h 3m").assertExists()
-        onNodeWithText("1,500,000").assertExists()
-        onNode(hasContentDescription("Hours worked, 12 hours 3 minutes")).assertExists()
-        onNodeWithText("Agents started").assertExists()
-        onNodeWithTag(ActivityTags.Details).assertExists()
+    private fun assertNear(expected: List<Float>, actual: List<Float>) {
+        assertEquals(expected.size, actual.size, "$actual")
+        expected.zip(actual).forEach { (e, a) -> assertTrue(kotlin.math.abs(e - a) < 0.02f, "expected $expected, got $actual") }
     }
 
-    @Test fun twoProjectsHaveNoList() = page(
-        servers = arrayOf(FakeServer.reporting("k1") {
-            Samples.full().put("projects", org.json.JSONArray().put(Samples.project("a", Samples.H)).put(Samples.project("b", Samples.M))).toString()
-        }),
+    @Test fun barListsAreScaledToTheirLargest() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+        assertNear(listOf(1f, 120f / 326, 30f / 326), fills(ActivityTags.Projects))
+        assertNear(listOf(1f, 0.6f, 0.5f), fills(ActivityTags.Tools))
+        assertNear(listOf(1f, 540f / 723, 120f / 723), fills(ActivityTags.Time))
+    }
+
+    @Test fun listRowsAreOneUnitWithTheirExactNumber() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+        val projects = onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Projects))
+        projects.assertCountEquals(3)
+        projects[0].assert(hasText("nebrio")).assert(hasText("5h 26m")).assert(hasText("6 sessions and 2.9M tokens"))
+        assertEquals("nebrio, 5 hours 26 minutes, 6 sessions and 2.9 million tokens", projects[0].description())
+        val tools = onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Tools))
+        tools.assertCountEquals(3)
+        tools[2].assert(hasText("Other")).assert(hasText("100"))
+        assertEquals("Bash, 200 runs", tools[0].description())
+        val time = onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Time))
+        time.assertCountEquals(3)
+        time[1].assert(hasText("On the clock")).assert(hasText("9h"))
+        assertEquals("Worked, 12 hours 3 minutes", time[0].description())
+    }
+
+    @Test fun oneAndManyRows() {
+        val one = Samples.full()
+            .put("projects", JSONArray().put(Samples.project("solo", Samples.H)))
+            .put("toolRuns", JSONObject().put("all", 1).put("top", JSONArray().put(Samples.tool("Bash", 1))))
+            .put("effort", JSONObject().put("summedMs", Samples.H).put("elapsedMs", Samples.H).put("helperMs", 0))
+            .put("helpersStarted", 0)
+        page(servers = report(one)) {
+            onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Projects)).assertCountEquals(1)
+            onNodeWithText("Tools, 1 run").assertExists()
+            onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Tools)).assertCountEquals(1)
+            onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Time)).assertCountEquals(2)
+            onAllNodesWithText("Helpers").assertCountEquals(0)
+            onAllNodesWithText("helper agent", substring = true).assertCountEquals(0)
+            assertNear(listOf(1f, 1f), fills(ActivityTags.Time))
+        }
+        val nine = JSONArray().apply { for (i in 1..9) put(Samples.project("p$i", i * Samples.H)) }
+        val tools = JSONArray().apply { for (i in 1..8) put(Samples.tool("t$i", 10L * i)) }.put(Samples.tool("Other", 5))
+        page(servers = report(Samples.full().put("projects", nine).put("toolRuns", JSONObject().put("all", 365).put("top", tools)))) {
+            onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Projects)).assertCountEquals(8)
+            val rows = onAllNodes(hasTestTag(ActivityTags.BarRow) and inPart(ActivityTags.Tools))
+            rows.assertCountEquals(9)
+            rows[8].assert(hasText("Other"))
+            onNodeWithText("Tools, 365 runs").assertExists()
+        }
+        page(servers = report(Samples.full().put("projects", JSONArray()).put("toolRuns", JSONObject().put("all", 0).put("top", JSONArray())))) {
+            onNodeWithTag(ActivityTags.Projects).assertDoesNotExist()
+            onNodeWithTag(ActivityTags.Tools).assertDoesNotExist()
+        }
+    }
+
+    // ----- Split bars -----
+
+    @Test fun tokenMixSplit() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+        val split = onNode(hasTestTag(ActivityTags.Split) and inPart(ActivityTags.TokenMix))
+        assertEquals("Token mix: 100 thousand new, 200 thousand written, 1.5 million cache read, 200 thousand cache stored.", split.description())
+        split.assert(hasText("New")).assert(hasText("100k")).assert(hasText("Cache read")).assert(hasText("1.5M")).assert(hasText("Cache stored"))
+    }
+
+    @Test fun cacheNote() = page(
+        servers = report(Samples.full().put("usage", JSONObject().put("fresh", 5).put("written", 4).put("cacheRead", 90).put("cacheStored", 1))),
     ) {
-        onNodeWithText("Most of it went to a (1h), then b (1m).").assertExists()
-        onAllNodesWithText("See all", substring = true).assertCountEquals(0)
+        onNode(hasText("Almost all of this is cache.") and inPart(ActivityTags.TokenMix)).assertExists()
+    }
+
+    @Test fun youSplits() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+        val asked = onNode(hasText("Asked") and inPart(ActivityTags.You))
+        assertEquals("Asked 45: On your phone by voice 3, On your phone otherwise 9, Elsewhere 33.", asked.description())
+        asked.assert(hasText("45")).assert(hasText("33"))
+        val approved = onNode(hasText("Approved") and inPart(ActivityTags.You))
+        assertEquals("Approved 40: On your phone 25, On the server 15.", approved.description())
+        onNode(hasText("Edited 64 files.") and inPart(ActivityTags.You)).assertExists()
+    }
+
+    @Test fun youLeavesOutZeros() {
+        val zero = Samples.full()
+            .put("asked", JSONObject().put("all", 0).put("viaApp", 0).put("dictated", 0))
+            .put("decisions", JSONObject().put("all", 1).put("onPhone", 1).put("onServer", 0))
+        page(servers = report(zero)) {
+            onAllNodesWithText("Asked").assertCountEquals(0)
+            val approved = onNode(hasText("Approved") and inPart(ActivityTags.You))
+            approved.assert(hasText("1"))
+            assertEquals("Approved 1: On your phone 1.", approved.description())
+            onAllNodesWithText("On the server").assertCountEquals(0)
+        }
+        page(servers = report(zero.put("decisions", JSONObject().put("all", 0).put("onPhone", 0).put("onServer", 0)).put("distinctFilesChanged", 0))) {
+            onNodeWithTag(ActivityTags.You).assertDoesNotExist()
+        }
+    }
+
+    // ----- Sentences -----
+
+    @Test fun limitsWording() {
+        fun limits(s: Long, w: Long, m: Long) = JSONObject().put("shortWindow", s).put("weeklyWindow", w).put("modelWindow", m)
+        page(servers = report(Samples.full().put("runOfDays", 1).put("limitsReached", limits(0, 2, 0)))) {
+            onNodeWithText("You hit the weekly limit twice.").assertExists()
+        }
+        page(servers = report(Samples.full().put("limitsReached", limits(1, 0, 0)))) {
+            onNodeWithText("You're on a 4-day run and hit the 5-hour limit once.").assertExists()
+        }
+        page(servers = report(Samples.full().put("runOfDays", 0).put("limitsReached", limits(0, 0, 0)).put("longestRun", JSONObject.NULL))) {
+            onNodeWithTag(ActivityTags.Sentences).assertDoesNotExist()
+        }
     }
 
     // ----- Period menu -----
@@ -325,7 +450,7 @@ class BodyTest {
                 assertTrue(item.getUnclippedBoundsInRoot().height >= 48.dp)
             }
             onNode(hasText("This week") and hasAnyAncestor(hasTestTag(ActivityTags.MenuList))).assertIsSelected()
-            onNodeWithText("This year").performClick()
+            menuItem("This year").performClick()
             waitForIdle()
             onNodeWithTag(ActivityTags.MenuList).assertDoesNotExist()
             onNodeWithTag("title").assert(hasText("Your year"))
@@ -334,7 +459,7 @@ class BodyTest {
             val titles = mapOf("Today" to "Your day", "Last 30 days" to "Your month", "All time" to "All time")
             for ((label, title) in titles) {
                 onNodeWithTag(ActivityTags.Menu).performClick()
-                onNodeWithText(label).performClick()
+                menuItem(label).performClick()
                 waitForIdle()
                 onNodeWithTag("title").assert(hasText(title))
             }
@@ -347,18 +472,34 @@ class BodyTest {
         onNodeWithTag(ActivityTags.OneColumn).assertExists()
         onNodeWithTag(ActivityTags.TwoColumns).assertDoesNotExist()
         assertTrue(onNodeWithTag(ActivityTags.OneColumn).getUnclippedBoundsInRoot().width <= 560.dp)
+        // In order: charts, then the bar lists, then the sentences, then the notes.
+        val order = listOf(ActivityTags.Headline, ActivityTags.HoursChart, ActivityTags.TokensChart, ActivityTags.Projects,
+            ActivityTags.TokenMix, ActivityTags.Tools, ActivityTags.Time, ActivityTags.You, ActivityTags.Sentences, ActivityTags.Notes)
+        val tops = order.map { onNodeWithTag(it).getUnclippedBoundsInRoot().top }
+        assertEquals(tops.sorted(), tops)
     }
 
-    @Test fun wideIsTwoColumns() = page(width = 720.dp, servers = arrayOf(FakeServer.reporting("k1"))) {
+    @Test fun wideIsTwoColumnsWithNotesUnderBoth() = page(width = 720.dp, servers = arrayOf(FakeServer.reporting("k1"))) {
         onNodeWithTag(ActivityTags.TwoColumns).assertExists()
         onNodeWithTag(ActivityTags.OneColumn).assertDoesNotExist()
-        onNode(hasTestTag(ActivityTags.Headline) and hasAnyAncestor(hasTestTag(ActivityTags.Left))).assertExists()
-        onNode(hasText("Most of it", substring = true) and hasAnyAncestor(hasTestTag(ActivityTags.Left))).assertExists()
-        onNode(hasTestTag(ActivityTags.Strip) and hasAnyAncestor(hasTestTag(ActivityTags.Right))).assertExists()
-        onNode(hasText("You asked", substring = true) and hasAnyAncestor(hasTestTag(ActivityTags.Right))).assertExists()
-        val strip = onNodeWithTag(ActivityTags.Strip).getUnclippedBoundsInRoot()
+        for (tag in listOf(ActivityTags.Headline, ActivityTags.HoursChart, ActivityTags.TokensChart, ActivityTags.Peak)) {
+            onNode(hasTestTag(tag) and inPart(ActivityTags.Left)).assertExists()
+        }
+        for (tag in listOf(ActivityTags.Projects, ActivityTags.TokenMix, ActivityTags.Tools, ActivityTags.Time, ActivityTags.You, ActivityTags.Sentences)) {
+            onNode(hasTestTag(tag) and inPart(ActivityTags.Right)).assertExists()
+        }
+        val notes = onNodeWithTag(ActivityTags.Notes)
+        notes.assert(inPart(ActivityTags.Left).not()).assert(inPart(ActivityTags.Right).not())
+        val left = onNodeWithTag(ActivityTags.Left).getUnclippedBoundsInRoot()
         val right = onNodeWithTag(ActivityTags.Right).getUnclippedBoundsInRoot()
-        assertEquals(right.top, strip.top) // across the top of the right column
+        assertEquals(left.top, right.top)
+        assertTrue(notes.getUnclippedBoundsInRoot().top >= maxOf(left.bottom, right.bottom))
+        assertEquals(right.top, onNodeWithTag(ActivityTags.Projects).getUnclippedBoundsInRoot().top)
+        assertEquals(120.dp, onNodeWithTag(ActivityTags.HoursChart).getUnclippedBoundsInRoot().height)
+    }
+
+    @Test fun justUnderTheBreakIsOneColumn() = page(width = 719.dp, servers = arrayOf(FakeServer.reporting("k1"))) {
+        onNodeWithTag(ActivityTags.OneColumn).assertExists()
     }
 
     @Test fun veryWideIsCappedAndCentred() = page(width = 1700.dp, servers = arrayOf(FakeServer.reporting("k1"))) {
@@ -372,9 +513,9 @@ class BodyTest {
 
     // ----- Screen reader -----
 
-    @Test fun paragraphsReadInFullWords() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
-        assertEquals("Claude put in 12 hours across 3 sessions, using 2 million tokens.", onNodeWithTag(ActivityTags.Headline).description())
-        onNode(hasContentDescription("Most of it went to nebrio, 5 hours 26 minutes, then site, 2 hours.")).assertExists()
-        onNode(hasContentDescription("Your biggest day was Saturday 24 October, at 5 and a half hours.")).assertExists()
+    @Test fun partsReadInFullWords() = page(servers = arrayOf(FakeServer.reporting("k1"))) {
+        assertEquals("12 hours 3 minutes worked, 3 sessions, 2 million tokens.", onNodeWithTag(ActivityTags.Headline).description())
+        onNode(hasContentDescription("The longest session was Fix the login, 3 hours in nebrio.")).assertExists()
+        assertEquals("Counted from the history on k1.", onNode(hasText("Counted from the history on k1.")).description())
     }
 }

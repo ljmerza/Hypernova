@@ -3,7 +3,9 @@ package com.prudnikweb.hypernova.ui.activity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -96,16 +98,22 @@ private fun Failure(why: String, look: ActivityLook, retry: () -> Unit) {
     }
 }
 
+/** A day chosen in one of the charts: [chart] 0 is hours, 1 is tokens. */
+private data class Chosen(val day: Int, val chart: Int)
+
 @Composable
 private fun Report(v: ActivityView.Ready, look: ActivityLook, wide: Boolean) {
     val story = v.story
-    val period = v.report.period
-    var tapped by remember(story) { mutableStateOf<Int?>(null) }
-    var hovered by remember(story) { mutableStateOf<Int?>(null) }
-    var projectsOpen by remember(period) { mutableStateOf(false) }
-    var limitsOpen by remember(period) { mutableStateOf(false) }
-    var detailsOpen by remember(period) { mutableStateOf(false) }
-    val shownDay = hovered ?: tapped
+    var tapped by remember(story) { mutableStateOf<Chosen?>(null) }
+    var hovered by remember(story) { mutableStateOf<Chosen?>(null) }
+    val shown = hovered ?: tapped
+    fun tap(c: Chosen) {
+        // Tapping the day already chosen in that chart lets it go, even under a pointer.
+        if (tapped == c) { tapped = null; hovered = null } else tapped = c
+    }
+    fun hover(c: Chosen, inside: Boolean) {
+        hovered = if (inside) c else if (hovered == c) null else hovered
+    }
 
     val notices: @Composable () -> Unit = {
         if (v.warnings.isNotEmpty() || v.stale != null) {
@@ -115,64 +123,79 @@ private fun Report(v: ActivityView.Ready, look: ActivityLook, wide: Boolean) {
             }
         }
     }
-    val strip: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth()) {
-            StripView(
-                story.strip, look, shownDay,
-                onTap = { i ->
-                    // Tapping the day already shown hides its line, even under a pointer.
-                    if (tapped == i) { tapped = null; hovered = null } else tapped = i
-                },
-                onHover = { i, inside -> hovered = if (inside) i else if (hovered == i) null else hovered },
-            )
-            Spacer(Modifier.height(8.dp))
-            StripLine(story.strip, look, shownDay)
-        }
-    }
-    val lead = look.lead
+    val days = story.days
     val left: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(PARA_GAP.dp)) {
             HeadlineView(story.headline, look)
-            if (!wide) strip()
-            story.where?.let { w ->
-                Column {
-                    Para(w.sentence, lead, look.ink, look.muted)
-                    if (w.toggle != null) {
-                        Spacer(Modifier.height(4.dp))
-                        Toggle(w.toggle, projectsOpen, look) { projectsOpen = !projectsOpen }
-                        Reveal(projectsOpen, look) { ProjectList(w.rows, look) }
-                    }
-                }
+            Column(Modifier.fillMaxWidth()) {
+                Heading(days.hours.title, look)
+                DayChartView(
+                    days.days, days.hours, HoursChartHeight, look, shown?.day, ActivityTags.HoursChart, ActivityTags.HoursBar,
+                    onTap = { tap(Chosen(it, 0)) }, onHover = { i, inside -> hover(Chosen(i, 0), inside) },
+                )
+                AxisLabels(look)
+                DayLine(days.days, look, shown?.day?.takeIf { shown.chart == 0 }, ActivityTags.HoursLine)
+                story.peak?.let { Para(it, look.small, look.ink, look.muted, Modifier.testTag(ActivityTags.Peak)) }
             }
-            story.biggestDay?.let { Para(it, lead, look.ink, look.muted) }
-            story.longest?.let { Para(it, lead, look.ink, look.muted) }
-            story.runs?.let { r ->
-                Column {
-                    Para(r.sentence, lead, look.ink, look.muted)
-                    if (r.toggle != null) {
-                        Spacer(Modifier.height(4.dp))
-                        Toggle(r.toggle, limitsOpen, look) { limitsOpen = !limitsOpen }
-                        Reveal(limitsOpen, look) { InfoRows(r.rows, look, Modifier.testTag(ActivityTags.LimitList)) }
-                    }
+            days.tokens?.let { chart ->
+                Column(Modifier.fillMaxWidth()) {
+                    Heading(chart.title, look)
+                    DayChartView(
+                        days.days, chart, TokensChartHeight, look, shown?.day, ActivityTags.TokensChart, ActivityTags.TokensBar,
+                        onTap = { tap(Chosen(it, 1)) }, onHover = { i, inside -> hover(Chosen(i, 1), inside) },
+                    )
+                    AxisLabels(look)
+                    DayLine(days.days, look, shown?.day?.takeIf { shown.chart == 1 }, ActivityTags.TokensLine)
                 }
             }
         }
     }
     val right: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(PARA_GAP.dp)) {
-            if (wide) strip()
-            Rule(look)
-            story.happened?.let { Para(it, look.body, look.ink, look.muted) }
-            story.details?.let { d ->
-                Column {
-                    Toggle(Words.showDetails, detailsOpen, look) { detailsOpen = !detailsOpen }
-                    Reveal(detailsOpen, look) { DetailsView(d, look) }
+            story.projects?.let { BarListView(it, look, ActivityTags.Projects) }
+            story.tokenMix?.let { m ->
+                Column(Modifier.fillMaxWidth().testTag(ActivityTags.TokenMix)) {
+                    Heading(Words.tokenMix, look)
+                    SplitView(m.split, look)
+                    m.cacheNote?.let {
+                        Spacer(Modifier.height(6.dp))
+                        BasicText(it, style = look.small.copy(color = look.muted))
+                    }
                 }
             }
-            if (story.notes.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (n in story.notes) Para(n, look.small, look.faint, look.faint)
+            story.tools?.let { BarListView(it, look, ActivityTags.Tools) }
+            story.time?.let { t ->
+                BarListView(t.bars, look, ActivityTags.Time, below = t.helpersNote?.let { note ->
+                    { BasicText(note, style = look.small.copy(color = look.muted)) }
+                })
+            }
+            story.agents?.let { a ->
+                Column(Modifier.fillMaxWidth().testTag(ActivityTags.Agents)) {
+                    Heading(Words.agents, look)
+                    SplitView(a, look)
                 }
+            }
+            story.you?.let { y ->
+                Column(Modifier.fillMaxWidth().testTag(ActivityTags.You), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Heading(Words.you, look)
+                    for (r in y.rows) YouRowView(r, look)
+                    y.edited?.let { BasicText(it, style = look.small.copy(color = look.muted)) }
+                }
+            }
+            if (story.sentences.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().testTag(ActivityTags.Sentences), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (p in story.sentences) Para(p, look.body, look.ink, look.muted)
+                }
+            }
+        }
+    }
+    val notes: @Composable () -> Unit = {
+        if (story.notes.isNotEmpty()) {
+            Column(
+                Modifier.widthIn(max = TextMax).fillMaxWidth().testTag(ActivityTags.Notes),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (n in story.notes) Para(n, look.small, look.faint, look.faint)
             }
         }
     }
@@ -180,25 +203,32 @@ private fun Report(v: ActivityView.Ready, look: ActivityLook, wide: Boolean) {
     Column(Modifier.fillMaxWidth()) {
         notices()
         if (wide) {
-            Row(Modifier.fillMaxWidth().testTag(ActivityTags.TwoColumns)) {
-                Box(Modifier.weight(1f).testTag(ActivityTags.Left)) {
-                    Box(Modifier.widthIn(max = TextMax).fillMaxWidth()) { left() }
+            Column(Modifier.fillMaxWidth().testTag(ActivityTags.TwoColumns)) {
+                Row(Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(1f).testTag(ActivityTags.Left)) {
+                        Box(Modifier.widthIn(max = TextMax).fillMaxWidth()) { left() }
+                    }
+                    Spacer(Modifier.width(ColumnGap))
+                    Box(Modifier.weight(1f).testTag(ActivityTags.Right)) {
+                        Box(Modifier.widthIn(max = TextMax).fillMaxWidth()) { right() }
+                    }
                 }
-                Spacer(Modifier.width(ColumnGap))
-                Box(Modifier.weight(1f).testTag(ActivityTags.Right)) {
-                    Box(Modifier.widthIn(max = TextMax).fillMaxWidth()) { right() }
-                }
+                Spacer(Modifier.height(PARA_GAP.dp * 1.5f))
+                notes()
             }
         } else {
             Column(Modifier.widthIn(max = TextMax).fillMaxWidth().testTag(ActivityTags.OneColumn)) {
                 left()
                 Spacer(Modifier.height(PARA_GAP.dp))
                 right()
+                Spacer(Modifier.height(PARA_GAP.dp * 1.5f))
+                notes()
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeadlineView(h: Headline, look: ActivityLook) {
     val unit = Modifier.fillMaxWidth().testTag(ActivityTags.Headline)
@@ -215,16 +245,19 @@ private fun HeadlineView(h: Headline, look: ActivityLook) {
     )
     val ms = if (eased == target) h.durationMs else eased.toLong()
     Column(unit) {
-        BasicText(h.who.orEmpty(), style = look.lead.copy(color = look.muted))
-        BasicText(
-            Words.duration(ms),
-            Modifier.testTag(ActivityTags.Hours),
-            style = look.lead.sizedOr(default = 22f, times = 2.4f).copy(color = look.ink),
-        )
-        h.across?.let { BasicText(it.annotated(look.ink, look.muted), style = look.lead) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            BasicText(
+                Words.exact(ms),
+                Modifier.testTag(ActivityTags.Hours).alignByBaseline(),
+                style = look.lead.sizedOr(default = 22f, times = 2.4f).copy(color = look.ink),
+            )
+            for (f in h.figures) {
+                BasicText(f, Modifier.alignByBaseline(), style = look.lead.copy(color = look.muted))
+            }
+        }
         h.split?.let {
             Spacer(Modifier.height(6.dp))
-            BasicText(it.annotated(look.ink, look.muted), style = look.small)
+            BasicText(it, style = look.small.copy(color = look.muted))
         }
     }
 }

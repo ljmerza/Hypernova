@@ -20,21 +20,21 @@ class MotionAndRulesTest {
     private fun refresh(look: ActivityLook, expectEased: Boolean) {
         val k1 = FakeServer("k1") { Fetched.Report(hours(2)) }
         page(look = look, servers = arrayOf(k1)) { state ->
-            onNodeWithTag(ActivityTags.Hours, useUnmergedTree = true).assert(hasText("2 hours"))
+            onNodeWithTag(ActivityTags.Hours, useUnmergedTree = true).assert(hasText("2h"))
             k1.answer = { Fetched.Report(hours(40)) }
             mainClock.autoAdvance = false
             state().retry()
             repeat(15) { mainClock.advanceTimeByFrame() }
             val now = onNodeWithTag(ActivityTags.Hours, useUnmergedTree = true)
             if (expectEased) {
-                now.assert(hasText("2 hours").not())
-                now.assert(hasText("40 hours").not())
+                now.assert(hasText("2h").not())
+                now.assert(hasText("40h").not())
             } else {
-                now.assert(hasText("40 hours"))
+                now.assert(hasText("40h"))
             }
             mainClock.autoAdvance = true
             waitForIdle()
-            onNodeWithTag(ActivityTags.Hours, useUnmergedTree = true).assert(hasText("40 hours"))
+            onNodeWithTag(ActivityTags.Hours, useUnmergedTree = true).assert(hasText("40h"))
         }
     }
 
@@ -52,7 +52,7 @@ class MotionAndRulesTest {
             assertTrue(
                 what.startsWith("androidx.compose.runtime.") || what.startsWith("androidx.compose.foundation.") ||
                     what.startsWith("androidx.compose.animation.") || what.startsWith("androidx.compose.ui.") ||
-                    what.startsWith("nebrio.activity.data.") || what.startsWith("kotlin."),
+                    what.startsWith("com.prudnikweb.hypernova.data.activity.") || what.startsWith("kotlin."),
                 "${f.name}: $line",
             )
         }

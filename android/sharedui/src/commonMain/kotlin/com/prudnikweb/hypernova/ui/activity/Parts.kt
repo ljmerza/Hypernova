@@ -1,46 +1,62 @@
 package com.prudnikweb.hypernova.ui.activity
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.activity.Details
+import com.prudnikweb.hypernova.data.activity.BarList
+import com.prudnikweb.hypernova.data.activity.ChartDay
+import com.prudnikweb.hypernova.data.activity.DayChart
 import com.prudnikweb.hypernova.data.activity.Line
 import com.prudnikweb.hypernova.data.activity.Paragraph
-import com.prudnikweb.hypernova.data.activity.ProjectRow
-import com.prudnikweb.hypernova.data.activity.Row as InfoRow
+import com.prudnikweb.hypernova.data.activity.Split
 import com.prudnikweb.hypernova.data.activity.Words
+import com.prudnikweb.hypernova.data.activity.YouRow
+
+internal val HoursChartHeight: Dp = 120.dp
+internal val TokensChartHeight: Dp = 72.dp
+private val Stub: Dp = 3.dp
+private val Track: Dp = 2.dp
+private val BarThickness: Dp = 6.dp
+private val SplitThickness: Dp = 8.dp
 
 internal fun Line.annotated(strong: Color, quiet: Color): AnnotatedString = buildAnnotatedString {
     for (b in bits) withStyle(SpanStyle(color = if (b.strong) strong else quiet)) { append(b.text) }
@@ -48,13 +64,7 @@ internal fun Line.annotated(strong: Color, quiet: Color): AnnotatedString = buil
 
 /** One paragraph, read as one unit in full words. */
 @Composable
-internal fun Para(
-    p: Paragraph,
-    style: TextStyle,
-    strong: Color,
-    quiet: Color,
-    modifier: Modifier = Modifier,
-) {
+internal fun Para(p: Paragraph, style: TextStyle, strong: Color, quiet: Color, modifier: Modifier = Modifier) {
     BasicText(
         p.line.annotated(strong, quiet),
         modifier.fillMaxWidth().semantics { contentDescription = p.spoken },
@@ -62,128 +72,195 @@ internal fun Para(
     )
 }
 
-/** A quiet control that opens something in place. */
+/** A part's heading: small, muted, sentence case. */
 @Composable
-internal fun Toggle(label: String, open: Boolean, look: ActivityLook, onToggle: () -> Unit) {
-    Box(
-        Modifier
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onToggle)
-            .semantics { stateDescription = if (open) Words.expanded else Words.collapsed },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        BasicText(label + if (open) " ▴" else " ▾", style = look.body.copy(color = look.muted))
-    }
+internal fun Heading(text: String, look: ActivityLook) {
+    BasicText(text, Modifier.padding(bottom = 10.dp), style = look.small.copy(color = look.muted))
 }
 
-/** Shows [content] in place when [open]; eased unless motion is reduced. */
-@Composable
-internal fun Reveal(open: Boolean, look: ActivityLook, content: @Composable () -> Unit) {
-    if (look.reducedMotion) {
-        if (open) content()
-    } else {
-        AnimatedVisibility(
-            visible = open,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) { content() }
-    }
-}
+/** Colours for the parts of a split bar: the first in accent, the rest in shades of second. */
+internal fun splitColors(look: ActivityLook): List<Color> =
+    listOf(look.accent, look.second, look.second.copy(alpha = 0.6f), look.second.copy(alpha = 0.35f))
 
-@Composable
-internal fun ProjectList(rows: List<ProjectRow>, look: ActivityLook) {
-    Column(
-        Modifier.fillMaxWidth().testTag(ActivityTags.ProjectList).padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        for (r in rows) {
-            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = r.spoken }) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    BasicText(r.name, Modifier.weight(1f), style = look.body.copy(color = look.ink))
-                    BasicText(r.duration, style = look.figure.copy(color = look.muted))
-                }
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.fillMaxWidth().height(3.dp)) {
-                    if (r.fraction > 0f) {
-                        Box(
-                            Modifier.fillMaxWidth(r.fraction.coerceAtLeast(0.01f)).height(3.dp)
-                                .background(look.second, RoundedCornerShape(1.5.dp)),
-                        )
-                    }
-                }
-                if (r.detail.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    BasicText(r.detail, style = look.small.copy(color = look.muted))
-                }
-            }
-        }
-    }
-}
+// ----- Day charts -----
 
+/** A bar chart of the thirty days. Selection is shared between the two charts by index. */
 @Composable
-internal fun InfoRows(rows: List<InfoRow>, look: ActivityLook, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth()) {
-        for (r in rows) {
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 2.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = r.spoken },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(r.label, Modifier.weight(1f), style = look.small.copy(color = look.muted))
-                BasicText(r.value, style = look.figure.copy(color = look.ink, textAlign = TextAlign.End))
-            }
-        }
-    }
-}
-
-@Composable
-private fun Group(title: String, look: ActivityLook, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        BasicText(title, style = look.small.copy(color = look.faint))
-        Spacer(Modifier.height(4.dp))
-        content()
-    }
-}
-
-@Composable
-internal fun DetailsView(d: Details, look: ActivityLook) {
-    Column(
-        Modifier.fillMaxWidth().testTag(ActivityTags.Details).padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Group(Words.timeGroup, look) { InfoRows(d.time, look) }
-        if (d.tokenSplit.isNotEmpty()) {
-            Group(Words.tokensGroup, look) {
-                SplitBar(d.tokenSplit, listOf(look.accent, look.second, look.muted, look.faint), d.tokenSplitSpoken)
-                Spacer(Modifier.height(6.dp))
-                InfoRows(d.tokens, look)
-                if (d.cacheNote != null) {
-                    Spacer(Modifier.height(4.dp))
-                    BasicText(d.cacheNote, style = look.small.copy(color = look.muted))
-                }
-            }
-        }
-        if (d.tools.isNotEmpty()) Group(Words.toolsGroup, look) { InfoRows(d.tools, look) }
-        Group(Words.startedGroup, look) { InfoRows(d.started, look) }
-    }
-}
-
-@Composable
-private fun SplitBar(parts: List<Long>, colors: List<Color>, spoken: String) {
+internal fun DayChartView(
+    days: List<ChartDay>,
+    chart: DayChart,
+    height: Dp,
+    look: ActivityLook,
+    selected: Int?,
+    chartTag: String,
+    barTag: String,
+    onTap: (Int) -> Unit,
+    onHover: (Int, Boolean) -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().height(4.dp).semantics { contentDescription = spoken },
-        horizontalArrangement = Arrangement.spacedBy(1.dp),
+        Modifier.fillMaxWidth().height(height).testTag(chartTag).semantics { contentDescription = chart.summary },
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        parts.forEachIndexed { i, v ->
-            if (v > 0) Box(Modifier.weight(v.toFloat()).height(4.dp).background(colors[i % colors.size]))
+        days.forEachIndexed { i, day ->
+            val fraction = chart.fractions.getOrElse(i) { 0f }
+            val color = when {
+                selected == i -> look.ink
+                day.isToday -> look.accent
+                else -> look.second
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .testTag(barTag)
+                    .pointerInput(i) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                when (e.type) {
+                                    PointerEventType.Enter -> onHover(i, true)
+                                    PointerEventType.Exit -> onHover(i, false)
+                                }
+                            }
+                        }
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Button,
+                    ) { onTap(i) }
+                    .semantics {
+                        contentDescription = day.spoken
+                        this.selected = selected == i
+                    },
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                if (fraction > 0f) {
+                    Box(
+                        Modifier.fillMaxWidth().height(maxOf(height * fraction, Stub))
+                            .background(color, RoundedCornerShape(topStart = 1.dp, topEnd = 1.dp)),
+                    )
+                } else {
+                    Box(Modifier.fillMaxWidth().height(Track).background(if (selected == i) look.ink else look.rule))
+                }
+            }
         }
     }
 }
 
+/** "30 days ago" at the left and "Today" at the right. */
 @Composable
-internal fun Rule(look: ActivityLook) {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(look.rule).testTag(ActivityTags.Rule))
+internal fun AxisLabels(look: ActivityLook) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        BasicText(Words.thirtyDaysAgo, Modifier.weight(1f), style = look.small.copy(color = look.faint))
+        BasicText(Words.todayLabel, style = look.small.copy(color = look.faint))
+    }
 }
 
+/** The chosen day's line. Its space is kept when nothing's chosen, so nothing moves. */
 @Composable
-internal fun Gap(h: Int = 28) = Spacer(Modifier.height(h.dp).width(1.dp))
+internal fun DayLine(days: List<ChartDay>, look: ActivityLook, shown: Int?, tag: String) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 20.dp).padding(top = 4.dp)) {
+        BasicText("Mon 1 Jan", Modifier.alpha(0f).clearAndSetSemantics { }, style = look.small)
+        val day = shown?.let { days.getOrNull(it) }
+        if (day != null) {
+            BasicText(
+                day.line,
+                Modifier.testTag(tag).semantics {
+                    contentDescription = day.spoken
+                    liveRegion = LiveRegionMode.Polite
+                },
+                style = look.small.copy(color = look.ink),
+            )
+        }
+    }
+}
+
+// ----- Bar lists -----
+
+@Composable
+private fun HBar(fraction: Float, color: Color, look: ActivityLook, modifier: Modifier = Modifier) {
+    Box(modifier.height(BarThickness).testTag(ActivityTags.BarTrack).background(look.rule, RoundedCornerShape(3.dp))) {
+        if (fraction > 0f) {
+            Box(
+                Modifier.fillMaxWidth(fraction.coerceIn(0.01f, 1f)).height(BarThickness)
+                    .testTag(ActivityTags.BarFill)
+                    .background(color, RoundedCornerShape(3.dp)),
+            )
+        }
+    }
+}
+
+/** A heading, then one row each: label (and detail), a bar, the exact value at the right. */
+@Composable
+internal fun BarListView(list: BarList, look: ActivityLook, tag: String, below: (@Composable () -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().testTag(tag)) {
+        Heading(list.title, look)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (r in list.rows) {
+                Row(
+                    Modifier.fillMaxWidth().testTag(ActivityTags.BarRow)
+                        .semantics(mergeDescendants = true) { contentDescription = r.spoken },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(0.42f).padding(end = 12.dp)) {
+                        BasicText(r.label, style = look.body.copy(color = look.ink))
+                        if (r.detail != null) BasicText(r.detail, style = look.small.copy(color = look.muted))
+                    }
+                    HBar(r.fraction, if (r.emphasised) look.accent else look.second, look, Modifier.weight(0.58f))
+                    BasicText(r.value, Modifier.padding(start = 12.dp), style = look.figure.copy(color = look.ink))
+                }
+            }
+        }
+        if (below != null) {
+            Spacer(Modifier.height(8.dp))
+            below()
+        }
+    }
+}
+
+// ----- Split bars -----
+
+/** A split bar and its legend, read as one unit with its amounts in words. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SplitView(split: Split, look: ActivityLook, modifier: Modifier = Modifier, ownUnit: Boolean = true) {
+    val colors = splitColors(look)
+    val unit = if (ownUnit) Modifier.semantics(mergeDescendants = true) { contentDescription = split.spoken } else Modifier
+    Column(modifier.fillMaxWidth().testTag(ActivityTags.Split).then(unit)) {
+        Row(
+            Modifier.fillMaxWidth().height(SplitThickness).background(look.rule, RoundedCornerShape(2.dp)),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            split.segments.forEachIndexed { i, s ->
+                if (s.amount > 0) Box(Modifier.weight(s.amount.toFloat()).fillMaxHeight().background(colors[i % colors.size]))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            split.segments.forEachIndexed { i, s ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).background(colors[i % colors.size], RoundedCornerShape(2.dp)))
+                    Spacer(Modifier.width(5.dp))
+                    BasicText(s.label, style = look.small.copy(color = look.muted))
+                    Spacer(Modifier.width(4.dp))
+                    BasicText(s.value, style = look.figure.copy(color = look.ink))
+                }
+            }
+        }
+    }
+}
+
+/** "Asked 45", then its split. */
+@Composable
+internal fun YouRowView(row: YouRow, look: ActivityLook) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = row.spoken }) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            BasicText(row.label, style = look.body.copy(color = look.muted))
+            Spacer(Modifier.width(6.dp))
+            BasicText(row.total, style = look.figure.copy(color = look.ink))
+        }
+        Spacer(Modifier.height(6.dp))
+        if (row.split.segments.isNotEmpty()) SplitView(row.split, look, ownUnit = false)
+    }
+}
