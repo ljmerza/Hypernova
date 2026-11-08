@@ -74,7 +74,8 @@ internal fun rememberTodos(sessionId: String, items: List<Item>, load: suspend (
         if (key.isNotEmpty()) delay(300)
         load(sessionId).onSuccess { todos = it }
     }
-    return todos
+    // Every item ticked: the list is over, so nothing shows it. Claude Code's file for a session keeps its last list however old (the owner, 2026-11-08: "11/11" stuck for hours).
+    return todos.takeUnless { list -> list.isNotEmpty() && list.all { it.status == TodoStatus.Done } }.orEmpty()
 }
 
 private fun currentTodo(todos: List<Todo>): Todo? =

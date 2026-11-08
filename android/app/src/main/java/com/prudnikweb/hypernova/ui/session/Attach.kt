@@ -90,6 +90,7 @@ private fun AttachState.paste(context: Context, images: List<PastedImage>) {
     val at = Date()
     scope.launch {
         val kept = images.mapIndexed { i, image -> Pasted.keep(context, image, i + 1, at) }
+        com.prudnikweb.hypernova.data.DebugLog.i("paste") { "kept=${kept.map { it::class.simpleName }}" }
         if (kept.any { it is Pasted.Kept.Unreadable }) toast(context.getString(R.string.paste_failed))
         else if (kept.any { it is Pasted.Kept.NotImage }) pasteRefused()
         val saved = kept.filterIsInstance<Pasted.Kept.Saved>().map { it.uri }
@@ -127,6 +128,8 @@ internal fun pastedImages(
                 PasteTo.Refuse -> { refused = true; true }
             }
         }
+        // What arrived, for a paste that does nothing: its types and where it went, never its content.
+        com.prudnikweb.hypernova.data.DebugLog.i("paste") { "types=$clip images=${images.size} refused=$refused left=${rest != null}" }
         if (images.isNotEmpty()) onImages(images)
         if (refused) onRefused()
         return rest
