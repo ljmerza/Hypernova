@@ -297,7 +297,7 @@ internal fun Destinations(sessions: List<Session>, projects: List<Project>, onSe
             }
         }
         if (recent.isNotEmpty()) {
-            item("recent-h") { Heading(stringResource(R.string.share_recent)) }
+            item("recent-h") { ShareHeading(stringResource(R.string.share_recent)) }
             item("recent") {
                 GlassCard(Modifier.fillMaxWidth()) {
                     recent.forEachIndexed { i, s ->
@@ -319,7 +319,7 @@ internal fun Destinations(sessions: List<Session>, projects: List<Project>, onSe
             }
         }
         if (byActivity.isNotEmpty()) {
-            item("projects-h") { Heading(stringResource(R.string.share_projects)) }
+            item("projects-h") { ShareHeading(stringResource(R.string.share_projects)) }
             item("projects") {
                 GlassCard(Modifier.fillMaxWidth()) {
                     byActivity.forEachIndexed { i, p ->
@@ -343,4 +343,4 @@ internal fun Destinations(sessions: List<Session>, projects: List<Project>, onSe
 }
 
 @Composable
-private fun Heading(text: String) = HText(text.uppercase(), style = Type.label, color = HN.inkDim, modifier = Modifier.padding(top = 6.dp))
+private fun ShareHeading(text: String) = HText(text.uppercase(), style = Type.label, color = HN.inkDim, modifier = Modifier.padding(top = 6.dp))
