@@ -142,3 +142,65 @@ test('host counts survive a restart; flush writes synchronously', async () => {
   assert.equal(r.newSessions, 1)
   assert.equal(r.effort.summedMs, 2 * MIN)
 })
+
+const ZERO = { fresh: 0, written: 0, cacheRead: 0, cacheStored: 0 }
+
+test('noteCodexBaseline: a resumed thread adds only what comes after its starting point', async () => {
+  const t = tmp()
+  const l = ledger({ home: t.home, store: t.store, now: () => NOW })
+  l.noteCodexBaseline({ thread: 'old', threadTotal: { input: 50_000, cached: 30_000, output: 4_000 } })
+  const before = await l.report('lifetime', { fresh: true })
+  assert.deepEqual(before.usage, ZERO)
+  assert.equal(before.perAgent.codex, undefined, 'a baseline alone is not Codex work')
+  assert.equal(before.firstWorkDay, null)
+  l.noteCodexUsage({ thread: 'old', cwd: '/w/x', at: NOW - HOUR, threadTotal: { input: 50_300, cached: 30_100, output: 4_050 } })
+  const r = await l.report('day', { fresh: true })
+  assert.deepEqual(r.usage, { fresh: 200, written: 50, cacheRead: 100, cacheStored: 0 })
+  assert.equal(r.perAgent.codex?.tokens, 350)
+})
+
+test('noteCodexBaseline: never lowers a recorded figure, and raising one adds nothing', async () => {
+  const t = tmp()
+  const c = clock(L(2026, 3, 10, 9))
+  const l = ledger({ home: t.home, store: t.store, now: c.now })
+  const usage = (input: number, cached: number, output: number) =>
+    l.noteCodexUsage({ thread: 'T', cwd: '/w/x', at: c.now(), threadTotal: { input, cached, output } })
+  const base = (input: number, cached: number, output: number) =>
+    l.noteCodexBaseline({ thread: 'T', threadTotal: { input, cached, output } })
+  usage(1000, 600, 100) // counted: fresh 400, cached 600, output 100
+  base(500, 200, 50) // lower: changes nothing
+  usage(1100, 650, 110) // +50 fresh, +50 cached, +10 output
+  let r = await l.report('day', { fresh: true })
+  assert.deepEqual(r.usage, { fresh: 450, written: 110, cacheRead: 650, cacheStored: 0 })
+  base(2000, 1000, 300) // higher: moves the starting point up, adds nothing
+  r = await l.report('day', { fresh: true })
+  assert.deepEqual(r.usage, { fresh: 450, written: 110, cacheRead: 650, cacheStored: 0 })
+  usage(2100, 1000, 310) // only the increase over the raised point
+  r = await l.report('day', { fresh: true })
+  assert.deepEqual(r.usage, { fresh: 550, written: 120, cacheRead: 650, cacheStored: 0 })
+  usage(1500, 900, 200) // lower than the starting point: nothing
+  r = await l.report('day', { fresh: true })
+  assert.deepEqual(r.usage, { fresh: 550, written: 120, cacheRead: 650, cacheStored: 0 })
+  // a baseline also never lowers a figure set by an earlier baseline
+  l.noteCodexBaseline({ thread: 'U', threadTotal: { input: 100, cached: 0, output: 10 } })
+  l.noteCodexBaseline({ thread: 'U', threadTotal: { input: 10, cached: 0, output: 1 } })
+  l.noteCodexUsage({ thread: 'U', cwd: '/w/x', at: c.now(), threadTotal: { input: 120, cached: 0, output: 10 } })
+  r = await l.report('day', { fresh: true })
+  assert.deepEqual(r.usage, { fresh: 570, written: 120, cacheRead: 650, cacheStored: 0 })
+})
+
+test('noteCodexBaseline: persisted across a restart', async () => {
+  const t = tmp()
+  const l = ledger({ home: t.home, store: t.store, now: () => NOW })
+  l.noteCodexBaseline({ thread: 'T', threadTotal: { input: 900, cached: 400, output: 90 } })
+  l.flush()
+  const l2 = ledger({ home: t.home, store: t.store, now: () => NOW })
+  const r0 = await l2.report('day')
+  assert.equal(r0.perAgent.codex, undefined)
+  l2.noteCodexUsage({ thread: 'T', cwd: '/w/x', at: NOW - HOUR, threadTotal: { input: 1000, cached: 450, output: 100 } })
+  l2.flush()
+  const l3 = ledger({ home: t.home, store: t.store, now: () => NOW })
+  const r = await l3.report('day')
+  assert.deepEqual(r.usage, { fresh: 50, written: 10, cacheRead: 50, cacheStored: 0 })
+  assert.equal(r.perAgent.codex?.tokens, 110)
+})

@@ -11,6 +11,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "test"],
-  "exclude": ["test/activity"]
+  "include": ["src", "test"]
 }

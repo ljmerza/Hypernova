@@ -35,7 +35,8 @@ export type CodexDay = {
 
 export type HostDay = { viaApp: number; dictated: number; onPhone: number; onServer: number; limits: Limits }
 export type LimitEpisode = { kind: 'five_hour' | 'seven_day' | 'model'; at: number; lastAt: number; resetsAt: number | null }
-export type CodexThreadUsage = { fresh: number; cached: number; output: number }
+/** Highest whole-thread totals accounted for. `baselineOnly`: set only by noteCodexBaseline, never by a usage report. */
+export type CodexThreadUsage = { fresh: number; cached: number; output: number; baselineOnly?: true }
 
 export type StoreData = {
   v: 1
@@ -172,7 +173,7 @@ export function parseStore(text: string): StoreData {
   const usage: Record<string, CodexThreadUsage> = {}
   if (isObj(v.codexUsage)) {
     for (const [k, u] of Object.entries(v.codexUsage)) {
-      if (isObj(u)) usage[k] = { fresh: n(u.fresh), cached: n(u.cached), output: n(u.output) }
+      if (isObj(u)) usage[k] = { fresh: n(u.fresh), cached: n(u.cached), output: n(u.output), ...(u.baselineOnly === true ? { baselineOnly: true as const } : {}) }
     }
   }
   const older: StoreData['older'] = {}

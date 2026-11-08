@@ -322,7 +322,11 @@ export function handleNotification(m: RpcMessage): void {
       // Activity: in a turn, or just after one (whichever Codex sends first). A thread only opened
       // replays its whole total, which isn't work done now.
       const l = liveOf(id)
-      if (t?.total && (l.turn != null || now - l.endedAt < 10_000)) ledger().noteCodexUsage({ thread: id, cwd: getSession(id)!.cwd, at: l.at || now, threadTotal: { input: Number(t.total.inputTokens) || 0, cached: Number(t.total.cachedInputTokens) || 0, output: Number(t.total.outputTokens) || 0 } })
+      if (t?.total) {
+        const threadTotal = { input: Number(t.total.inputTokens) || 0, cached: Number(t.total.cachedInputTokens) || 0, output: Number(t.total.outputTokens) || 0 }
+        if (l.turn != null || now - l.endedAt < 10_000) ledger().noteCodexUsage({ thread: id, cwd: getSession(id)!.cwd, at: l.at || now, threadTotal })
+        else ledger().noteCodexBaseline({ thread: id, threadTotal })
+      }
       if (window > 0 && used >= 0) upsertSession(id, { contextPct: Math.min(100, Math.round((used / window) * 100)) })
       noteThreadOutput(id, Number(t?.total?.outputTokens), Number(t?.last?.outputTokens))
       return

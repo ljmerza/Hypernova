@@ -90,7 +90,7 @@ export function queued(ts: number, text: string, mode = 'prompt'): object {
 }
 
 /** A simple turn: prompt at `start`, assistant replies every `step` until `start + len`. */
-export function turn(start: number, len: number, o: Base & { step?: number; idPrefix?: string; text?: string } = {}): object[] {
+export function turn(start: number, len: number, o: Base & { step?: number; idPrefix?: string; text?: string; usage?: Usage } = {}): object[] {
   const step = o.step ?? MIN
   const out: object[] = [prompt(start, o.text ?? `do work ${start}`, o)]
   let i = 0
@@ -105,5 +105,6 @@ export function clock(start: number): { now: () => number; set: (ms: number) => 
 }
 
 export function ledger(o: Partial<LedgerOptions> & { home: string; store: string; now: () => number }, warnings: string[] = []): Ledger {
-  return openLedger({ claudeHome: o.home, storeFile: o.store, now: o.now, warn: (m) => warnings.push(m), ...o })
+  const { home, store, ...rest } = o
+  return openLedger({ claudeHome: home, storeFile: store, warn: (m) => warnings.push(m), ...rest })
 }

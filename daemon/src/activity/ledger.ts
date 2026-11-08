@@ -71,6 +71,7 @@ export type Ledger = {
   noteLimit(kind: string, at?: number, resetsAt?: number | null): boolean
   noteCodexTurn(turn: CodexTurn): void
   noteCodexUsage(usage: CodexUsage): void
+  noteCodexBaseline(input: { thread: string; threadTotal: { input: number; cached: number; output: number } }): void
   flush(): void
 }
 
@@ -482,7 +483,7 @@ export function openLedger(options: LedgerOptions): Ledger {
     }
 
     const codexEver = Object.keys(store.codex).length > 0 || Object.keys(store.codexThreads).length > 0 ||
-      Object.keys(store.codexUsage).length > 0
+      Object.values(store.codexUsage).some((u) => !u.baselineOnly)
 
     const report: ActivityReport = {
       period,
@@ -515,6 +516,13 @@ export function openLedger(options: LedgerOptions): Ledger {
 
   function hostDay(at: number): HostDay {
     return (store.host[dayKey(at)] ??= emptyHostDay())
+  }
+  function codexTotals(total: { input: number; cached: number; output: number }): { fresh: number; cached: number; output: number } {
+    return {
+      fresh: Math.max(0, fin(total.input) - fin(total.cached)),
+      cached: fin(total.cached),
+      output: fin(total.output),
+    }
   }
   function codexDay(at: number): CodexDay {
     return (store.codex[dayKey(at)] ??= emptyCodexDay())
@@ -632,12 +640,7 @@ export function openLedger(options: LedgerOptions): Ledger {
 
     noteCodexUsage(u) {
       if (!u || typeof u.thread !== 'string' || !u.threadTotal) return
-      const total = u.threadTotal
-      const next = {
-        fresh: Math.max(0, fin(total.input) - fin(total.cached)),
-        cached: fin(total.cached),
-        output: fin(total.output),
-      }
+      const next = codexTotals(u.threadTotal)
       const last = store.codexUsage[u.thread] ?? { fresh: 0, cached: 0, output: 0 }
       const delta = {
         fresh: Math.max(0, next.fresh - last.fresh),
@@ -655,6 +658,23 @@ export function openLedger(options: LedgerOptions): Ledger {
         d.tokens.written += delta.output
         codexProject(d, u.cwd).tokens += sum
       }
+      markDirty()
+    },
+
+    noteCodexBaseline(b) {
+      if (!b || typeof b.thread !== 'string' || !b.threadTotal) return
+      const next = codexTotals(b.threadTotal)
+      const last = store.codexUsage[b.thread]
+      if (!last) {
+        store.codexUsage[b.thread] = { ...next, baselineOnly: true }
+        markDirty()
+        return
+      }
+      // only ever raises the starting point, per kind; adds nothing to any day
+      if (next.fresh <= last.fresh && next.cached <= last.cached && next.output <= last.output) return
+      last.fresh = Math.max(last.fresh, next.fresh)
+      last.cached = Math.max(last.cached, next.cached)
+      last.output = Math.max(last.output, next.output)
       markDirty()
     },
 
