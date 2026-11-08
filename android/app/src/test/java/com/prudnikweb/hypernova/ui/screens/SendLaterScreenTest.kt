@@ -11,10 +11,14 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.data.Attachment
 import com.prudnikweb.hypernova.data.DeferredTooOld
+import com.prudnikweb.hypernova.data.DraftFile
 import com.prudnikweb.hypernova.ui.session.SessionScreen
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -33,10 +37,27 @@ class SendLaterScreenTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun item(key: String, text: String, status: String = "waiting", why: String? = null) = JSONObject()
+    @After fun clearBox() { AttachDrafts.take(id) }
+
+    private fun item(key: String, text: String, status: String = "waiting", why: String? = null, files: List<Attachment> = emptyList()) = JSONObject()
         .put("id", key).put("sessionId", id).put("text", text).put("status", status)
         .put("when", JSONObject().put("kind", "idle")).put("createdAt", 1).put("updatedAt", 1)
         .put("why", why ?: JSONObject.NULL)
+        .put("files", JSONArray(files.map { JSONObject().put("path", it.path).put("name", it.name).put("mime", it.mime).put("size", it.size) }))
+
+    private fun attachment(name: String) = Attachment("/support/attachments/0123456789ab/$name", name, "application/pdf", 1200)
+
+    /** A file in the box: on the server, or still on its way, or one that failed. */
+    private fun inBox(name: String = "notes.pdf", onServer: Boolean = true, failed: String? = null): DraftFile = DraftFile(AttachDrafts.nextId(), name, false).also {
+        if (onServer) it.attachment = attachment(name)
+        it.failed = failed
+        AttachDrafts.add(id, it)
+    }
+
+    private fun holdSend() {
+        rule.onNode(hasContentDescription(str(R.string.send))).performTouchInput { longClick() }
+        rule.waitForIdle()
+    }
 
     private fun chat() {
         rule.setContent { Harness(spy) { SessionScreen(hub, id, onBack = {}, usageOf = { _, _ -> null }) } }
@@ -75,6 +96,92 @@ class SendLaterScreenTest {
         rule.onNode(hasContentDescription(str(R.string.voice_mic))).performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNodeWithText("When this finishes").assertDoesNotExist()
+    }
+
+    @Test fun aFileWithNoWordsIsOfferedAndItsPathGoesWithTheMessageAndTheBoxEmpties() {
+        inBox("notes.pdf")
+        chat()
+        holdSend()
+        rule.onNodeWithText("When this finishes").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("addDeferred($id, , {\"kind\":\"idle\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
+        assertTrue("the files have gone from the box", AttachDrafts.of(id).isEmpty())
+        rule.onNodeWithText("notes.pdf").assertDoesNotExist()
+    }
+
+    @Test fun wordsAndAFileGoTogetherAndBothLeaveTheBox() {
+        inBox("notes.pdf")
+        chat()
+        longPressSend()
+        rule.onNodeWithText("When this finishes").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("addDeferred($id, later please, {\"kind\":\"idle\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
+        rule.onNode(hasSetTextAction()).assertTextEquals("")
+        assertTrue(AttachDrafts.of(id).isEmpty())
+    }
+
+    @Test fun aRefusalStaysInTheSheetAndTheWordsAndFilesStay() {
+        hub.deferredAnswer = Result.failure(Exception("Too many are waiting."))
+        val file = inBox("notes.pdf")
+        chat()
+        longPressSend()
+        rule.onNodeWithText("When this finishes").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Too many are waiting.").assertExists()
+        rule.onNode(hasSetTextAction()).assertTextEquals("later please")
+        assertEquals(listOf(file), AttachDrafts.of(id))
+    }
+
+    @Test fun whileAFileIsStillUploadingItIsNotOffered() {
+        inBox("big.pdf", onServer = false)
+        chat()
+        holdSend()
+        rule.onNodeWithText("When this finishes").assertDoesNotExist()
+        assertTrue(hub.calls.none { it.startsWith("addDeferred") })
+    }
+
+    @Test fun afterAFailedUploadItIsNotOffered() {
+        inBox("big.pdf", onServer = false, failed = "It didn't go.")
+        chat()
+        holdSend()
+        rule.onNodeWithText("When this finishes").assertDoesNotExist()
+        assertTrue(hub.calls.none { it.startsWith("addDeferred") })
+    }
+
+    @Test fun aRowShowsItsFilesAndARowOfNoWordsSaysTheirNames() {
+        hub.deferredList = JSONArray()
+            .put(item("d1", "read these", files = listOf(attachment("a.pdf"))))
+            .put(item("d2", "", files = listOf(attachment("b.pdf"), attachment("c.pdf"))))
+            .toString()
+        chat()
+        rule.onNodeWithText("read these").assertExists()
+        rule.onNodeWithText("a.pdf").assertExists()
+        // The row's line (never empty) and each tile's name.
+        rule.onNodeWithText("b.pdf, c.pdf").assertExists()
+        rule.onNodeWithText("b.pdf").assertExists()
+        rule.onNodeWithText("c.pdf").assertExists()
+    }
+
+    @Test fun inTheDetailEachFileCanBeRemovedAndARefusalShowsThere() {
+        hub.deferredList = JSONArray().put(item("d1", "the words", files = listOf(attachment("a.pdf"), attachment("b.pdf")))).toString()
+        chat()
+        rule.onNodeWithText("the words").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription(str(R.string.attach_remove, "a.pdf"))).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("editDeferred(d1, null, null, [${attachment("b.pdf").path}])"), hub.calls.filter { it.startsWith("editDeferred") })
+        hub.deferredAnswer = Result.failure(Exception("It needs words or a file."))
+        rule.onNode(hasContentDescription(str(R.string.attach_remove, "b.pdf"))).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("It needs words or a file.").assertExists()
+    }
+
+    @Test fun aSentMessageShowsItsFilesWithNoWayToRemoveThem() {
+        hub.deferredList = JSONArray().put(item("d1", "the words", status = "sent", files = listOf(attachment("a.pdf")))).toString()
+        chat()
+        rule.onNodeWithText("the words").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription(str(R.string.attach_remove, "a.pdf"))).assertDoesNotExist()
     }
 
     @Test fun aWaitingMessageIsListedAndSendsNow() {

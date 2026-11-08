@@ -14,11 +14,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.Attachment
 import com.prudnikweb.hypernova.data.Blocked
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Wire
 import com.prudnikweb.hypernova.data.later.LaterStatus
 import com.prudnikweb.hypernova.data.later.LaterTime
 import com.prudnikweb.hypernova.data.later.LaterWords
@@ -29,6 +31,8 @@ import com.prudnikweb.hypernova.data.later.toJson
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.platform.SharedUi
+import com.prudnikweb.hypernova.ui.session.AttachState
+import com.prudnikweb.hypernova.ui.session.SentFiles
 import com.prudnikweb.hypernova.ui.session.activeBlock
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -38,6 +42,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONException
 
 // What connects the send-later controls to this app: the sheets they sit in, and the hub's calls. The controls are this package's other files.
 
@@ -83,14 +89,42 @@ internal fun rememberWaitingLater(hub: Hub, sessionId: String): List<WaitingItem
     return remember(json) { parseWaitingItems(json) }
 }
 
-/** The chat's rows for them, beside the queued messages. */
+/** Each message's files, by its id, from the server's `files`. The words and times are the controls' own parser's ([parseWaitingItems]). */
+fun parseLaterFiles(json: String): Map<String, List<Attachment>> = try {
+    val items = JSONArray(json)
+    buildMap {
+        for (i in 0 until items.length()) {
+            val o = items.optJSONObject(i) ?: continue
+            val files = o.optJSONArray("files") ?: continue
+            val id = o.optString("id")
+            if (id.isNotEmpty()) put(id, (0 until files.length()).mapNotNull { j -> files.optJSONObject(j)?.let(Wire::attachment) })
+        }
+    }
+} catch (_: JSONException) {
+    emptyMap()
+}
+
 @Composable
-internal fun LaterRows(items: List<WaitingItem>, onOpen: (String) -> Unit) {
+private fun rememberLaterFiles(hub: Hub, sessionId: String): Map<String, List<Attachment>> {
+    val json = hub.deferredJson(sessionId)
+    return remember(json) { parseLaterFiles(json) }
+}
+
+/** The chat's rows for them, beside the queued messages. A row with files shows them under it; a tap on one opens the row, as a tap on the row does. */
+@Composable
+internal fun LaterRows(hub: Hub, sessionId: String, items: List<WaitingItem>, onOpen: (String) -> Unit) {
     val look = rememberLaterLook()
     val now = rememberNowMs()
+    val files = rememberLaterFiles(hub, sessionId)
     LaterTimes {
         Column(Modifier.fillMaxWidth()) {
-            for (item in items) WaitingRow(item, look, now, { onOpen(item.id) })
+            for (item in items) {
+                val attached = files[item.id].orEmpty()
+                // A message of files alone has no words for its line: their names.
+                val row = if (item.text.isBlank() && attached.isNotEmpty()) item.copy(text = attached.joinToString(", ") { it.name }) else item
+                WaitingRow(row, look, now, { onOpen(item.id) })
+                if (attached.isNotEmpty()) SentFiles(attached, hub, { onOpen(item.id) }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
+            }
         }
     }
 }
@@ -103,12 +137,16 @@ private fun LaterRefusal(text: String?) {
 
 private fun limitedNow(block: Blocked?) = block != null && (block.kind == Blocked.LIMIT || block.kind == Blocked.MODEL)
 
-/** The chooser for [text], from a long press on Send. Nothing leaves the box until the server has taken it ([onSent]). */
+/**
+ * The chooser for [text] and [attach]'s files, from a long press on Send. Nothing leaves the box until the server has taken it ([onSent]).
+ * It's offered with every file on the server ([AttachState.canWait]), and these are the files it opened with.
+ */
 @Composable
-internal fun SendLaterSheet(hub: Hub, session: Session, text: String, onSent: () -> Unit, onDismiss: () -> Unit) {
+internal fun SendLaterSheet(hub: Hub, session: Session, text: String, attach: AttachState, onSent: () -> Unit, onDismiss: () -> Unit) {
     val look = rememberLaterLook()
     val now = rememberNowMs()
     val scope = LocalAppScope.current
+    val files = remember(attach) { attach.files.toList() }
     var refused by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     val block = activeBlock(hub, session)
@@ -126,9 +164,10 @@ internal fun SendLaterSheet(hub: Hub, session: Session, text: String, onSent: ()
                         sending = true
                         refused = null
                         scope.launch {
-                            hub.addDeferred(session.id, text, chosen.toJson())
+                            hub.addDeferred(session.id, text, chosen.toJson(), files.mapNotNull { it.attachment?.path })
                                 .onSuccess {
                                     hub.loadDeferred(session.id)
+                                    files.forEach(attach::remove)
                                     onSent()
                                 }
                                 .onFailure { refused = it.message.orEmpty() }
@@ -176,9 +215,15 @@ internal fun WaitingLaterSheet(hub: Hub, session: Session, items: List<WaitingIt
         }
     }
     val block = activeBlock(hub, session)
+    val attached = rememberLaterFiles(hub, session.id)[id].orEmpty()
     GlassSheet(LaterWords.waitingMessage(), onClose) {
         LaterTimes {
             LaterRefusal(refused)
+            // Its files, around the controls: each can be taken off a message that hasn't gone, the words staying.
+            if (attached.isNotEmpty()) {
+                val remove = if (item.status == LaterStatus.Sent) null else ({ f: Attachment -> act(call = { hub.editDeferred(item.id, attachments = (attached - f).map { it.path }) }); Unit })
+                SentFiles(attached, hub, onOpen = null, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), onRemove = remove)
+            }
             if (changingWhen) {
                 SendLaterChooser(
                     look,

@@ -673,10 +673,21 @@ class SettingsCallsTest {
         assertEquals("s1", posted.getString("sessionId"))
         assertEquals("later please", posted.getString("text"))
         assertEquals(123L, posted.getJSONObject("when").getLong("at"))
+        assertFalse("no files, no list", posted.has("attachments"))
+
+        assertTrue(rig.call { rig.hub.addDeferred("s1", "", whenJson, listOf("/a/one.png", "/a/two.txt")) }.isSuccess)
+        val withFiles = last("POST", "/v2/deferred").json
+        assertEquals("", withFiles.getString("text"))
+        assertEquals(2, withFiles.getJSONArray("attachments").length())
+        assertEquals("/a/one.png", withFiles.getJSONArray("attachments").getString(0))
 
         assertTrue(rig.call { rig.hub.editDeferred("d1", text = "new words") }.isSuccess)
         assertEquals("new words", last("PUT", "/v2/deferred/d1").json.getString("text"))
         assertFalse(last("PUT", "/v2/deferred/d1").json.has("when"))
+        assertFalse("words alone leave the files", last("PUT", "/v2/deferred/d1").json.has("attachments"))
+        assertTrue(rig.call { rig.hub.editDeferred("d1", attachments = emptyList()) }.isSuccess)
+        assertEquals("the files all removed", 0, last("PUT", "/v2/deferred/d1").json.getJSONArray("attachments").length())
+        assertFalse(last("PUT", "/v2/deferred/d1").json.has("text"))
         assertTrue(rig.call { rig.hub.editDeferred("d1", whenJson = whenJson) }.isSuccess)
         assertEquals("at", last("PUT", "/v2/deferred/d1").json.getJSONObject("when").getString("kind"))
         assertFalse(last("PUT", "/v2/deferred/d1").json.has("text"))

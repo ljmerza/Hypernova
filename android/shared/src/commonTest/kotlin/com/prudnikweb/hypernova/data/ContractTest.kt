@@ -65,7 +65,11 @@ class ContractTest {
         "rest-deferred-paused" to { o -> assertTrue(o.has("paused")) },
         "rest-deferred-bad-text" to { o -> assertEquals("bad_text", o.obj("error")!!.str("code")) },
         "rest-deferred-not-found" to { o -> assertEquals("not_found", o.obj("error")!!.str("code")) },
+        "rest-deferred-files" to { o -> assertEquals(2, o.obj("item")!!.arr("files")!!.length()); assertEquals("Read these.", o.obj("item")!!.str("text")) },
+        "rest-deferred-files-only" to { o -> assertEquals(1, o.obj("item")!!.arr("files")!!.length()); assertEquals("", o.obj("item")!!.str("text")) },
+        "rest-deferred-file-removed" to { o -> assertEquals(1, o.obj("item")!!.arr("files")!!.length()); assertEquals("Read only these.", o.obj("item")!!.str("text")) },
         "ws-deferred" to { o -> assertTrue(ws(o, "deferred").arr("items")!!.length() > 0) },
+        "ws-deferred-files" to { o -> assertEquals("", ws(o, "deferred").arr("items")!!.getJSONObject(1).str("text")); assertEquals(1, o.arr("items")!!.getJSONObject(1).arr("files")!!.length()) },
         // ── The live feed ──
         "ws-session" to { o ->
             val s = Wire.session(ws(o, "session").obj("session")!!)

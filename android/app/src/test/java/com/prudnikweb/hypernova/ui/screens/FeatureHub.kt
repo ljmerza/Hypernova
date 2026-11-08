@@ -67,12 +67,12 @@ class FeatureHub(val base: FakeHub = FakeHub()) : Hub by base {
     var deferredAnswer: Result<Unit> = Result.success(Unit)
     override fun deferredJson(sessionId: String) = deferredList
     override suspend fun loadDeferred(sessionId: String) = Result.success(Unit)
-    override suspend fun addDeferred(sessionId: String, text: String, whenJson: String): Result<Unit> {
-        record("addDeferred", sessionId, text, whenJson)
+    override suspend fun addDeferred(sessionId: String, text: String, whenJson: String, attachments: List<String>): Result<Unit> {
+        if (attachments.isEmpty()) record("addDeferred", sessionId, text, whenJson) else record("addDeferred", sessionId, text, whenJson, attachments)
         return deferredAnswer
     }
-    override suspend fun editDeferred(id: String, text: String?, whenJson: String?): Result<Unit> {
-        record("editDeferred", id, text, whenJson)
+    override suspend fun editDeferred(id: String, text: String?, whenJson: String?, attachments: List<String>?): Result<Unit> {
+        if (attachments == null) record("editDeferred", id, text, whenJson) else record("editDeferred", id, text, whenJson, attachments)
         return deferredAnswer
     }
     override suspend fun cancelDeferred(id: String): Result<Unit> {

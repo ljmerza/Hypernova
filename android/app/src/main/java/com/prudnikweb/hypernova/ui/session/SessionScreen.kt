@@ -703,12 +703,12 @@ fun SessionScreen(
                     trayOpen = tray,
                     onTray = { tray = !tray },
                     voice = voice,
-                    onSendLater = if (draft.isNotBlank() && attach.files.isEmpty()) ({ schedulingDraft = draft }) else null,
+                    onSendLater = if (attach.canWait(draft)) ({ schedulingDraft = draft }) else null,
                 )
             }
         }
         schedulingDraft?.let { words ->
-            SendLaterSheet(hub, session, words, onSent = { draft = ""; schedulingDraft = null }, onDismiss = { schedulingDraft = null })
+            SendLaterSheet(hub, session, words, attach, onSent = { draft = ""; schedulingDraft = null }, onDismiss = { schedulingDraft = null })
         }
         laterOpen?.let { id -> WaitingLaterSheet(hub, session, later, id, onClose = { laterOpen = null }) }
         // A message's long-press menu (MessageMenu.kt); Quote puts the words at the head of the box.
@@ -1097,7 +1097,7 @@ private fun Composer(
     onTray: (() -> Unit)?,
     voice: VoiceInput,
     modifier: Modifier = Modifier,
-    /** A long press on Send, while the box has words that can go later. */
+    /** A long press on Send, while the box has words or files that can go later. */
     onSendLater: (() -> Unit)? = null,
 ) {
     val files = attach.files

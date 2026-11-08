@@ -16,7 +16,7 @@ import { pollAgents } from './agents.ts'
 import { pollClaudeAgents } from './claude-agents.ts'
 import { cleanSpeechTemp } from './speech.ts'
 import { startActivity } from './activity-link.ts'
-import { startDeferred } from './deferred-link.ts'
+import { startDeferred, waitingAttachments } from './deferred-link.ts'
 import { startBattery } from './battery.ts'
 import { startAwake } from './awake.ts'
 import { startAutomations } from './automations.ts'
@@ -65,7 +65,7 @@ startAccount()
 // The Mac's battery and Stay awake (pmset, caffeinate): nothing to read or hold on Linux.
 if (has('battery')) startBattery()
 startAwake()
-reapAttachments()
+reapAttachments(waitingAttachments())
 reapClientLogs()
 cleanSpeechTemp()
 startActivity()
@@ -100,7 +100,7 @@ setInterval(watchMenus, 800)
 // (terms.ts). A second look for a job the first poll of `claude agents` hadn't found yet.
 setTimeout(attachWaitingJobs, 4000)
 setTimeout(attachWaitingJobs, 20_000)
-setInterval(reapAttachments, 6 * 3600_000)
+setInterval(() => reapAttachments(waitingAttachments()), 6 * 3600_000)
 setInterval(reapClientLogs, 6 * 3600_000)
 
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {

@@ -43,7 +43,7 @@ import { changeSetting, settingsReply, undoChange, type ModelList } from './agen
 import { changeFormSetting, settingsForm, undoFormChange } from './agent-settings-form.ts'
 import { ledger, noteDecision, noteInbound } from './activity-link.ts'
 import { periodFrom } from './activity/ledger.ts'
-import { deferred, sendNow, useDeferredOps } from './deferred-link.ts'
+import { deferred, deferredView, editedText, sendNow, useDeferredOps } from './deferred-link.ts'
 import { DeferredError } from './deferred/deferred.ts'
 import { getBattery } from './battery.ts'
 import { refreshUsage } from './usage-probe.ts'
@@ -203,14 +203,18 @@ function eventsView(rec: Parameters<typeof ensureParsed>[0], q: URLSearchParams)
   return events
 }
 
-/** The files a prompt carries (paths from POST /v1/attachments), checked to be ours. */
-function attachments(b: any): string[] {
+/**
+ * The files a prompt carries (paths from POST /v1/attachments), checked to be ours. [known]: paths
+ * already accepted (a waiting message's): one of those removed since can stay in the list, so the
+ * others can still be removed one at a time.
+ */
+function attachments(b: any, known: readonly string[] = []): string[] {
   if (b?.attachments == null) return []
   if (!Array.isArray(b.attachments) || b.attachments.length > 10) throw new HttpError(400, 'bad_attachments', 'Attach up to 10 files.')
   return b.attachments.map((p: unknown) => {
     // The path as uploaded (not its real path), so the chat recognizes it in the transcript.
     const path = typeof p === 'string' ? resolve(p) : ''
-    if (!path.startsWith(ATTACH_DIR + '/') || !attachmentFile(path)) throw new HttpError(410, 'attachment_gone', `An attached file is no longer on the ${MACHINE}. Attach it again.`)
+    if (!known.includes(path) && (!path.startsWith(ATTACH_DIR + '/') || !attachmentFile(path))) throw new HttpError(410, 'attachment_gone', `An attached file is no longer on the ${MACHINE}. Attach it again.`)
     return path
   })
 }
@@ -1950,11 +1954,14 @@ const DEFERRED_REFUSALS: Record<string, [number, string]> = {
 async function deferredRoutes(req: IncomingMessage, res: ServerResponse, url: URL, path: string, m: string | undefined): Promise<void> {
   const store = deferred()
   try {
-    if (path === '/v2/deferred' && m === 'GET') return json(res, 200, { items: store.list(url.searchParams.get('session') ?? undefined), paused: store.paused() })
+    if (path === '/v2/deferred' && m === 'GET') return json(res, 200, { items: store.list(url.searchParams.get('session') ?? undefined).map(deferredView), paused: store.paused() })
     if (path === '/v2/deferred' && m === 'POST') {
       const b = await readJsonBody(req)
       if (typeof b?.sessionId !== 'string' || !b.sessionId) throw new HttpError(400, 'bad_session', 'Name the session it’s for.')
-      return json(res, 200, { item: store.add({ sessionId: b.sessionId, text: b.text, when: b.when }) })
+      const files = attachments(b)
+      // The words as they'd go, the store refusing what can't (no words and no files, a text that isn't one).
+      const text = files.length && (b.text == null || typeof b.text === 'string') ? withAttachments(String(b.text ?? '').trim(), files) : b.text
+      return json(res, 200, { item: deferredView(store.add({ sessionId: b.sessionId, text, when: b.when })) })
     }
     if (path === '/v2/deferred/paused' && m === 'POST') {
       const b = await readJsonBody(req)
@@ -1965,14 +1972,18 @@ async function deferredRoutes(req: IncomingMessage, res: ServerResponse, url: UR
     const one = /^\/v2\/deferred\/([\w-]+)(?:\/(retry|send-now))?$/.exec(path)
     if (one && !one[2] && m === 'PUT') {
       const b = await readJsonBody(req)
-      return json(res, 200, { item: store.edit(one[1]!, { ...(b?.text !== undefined ? { text: b.text } : {}), ...(b?.when !== undefined ? { when: b.when } : {}) }) })
+      const item = store.list().find((i) => i.id === one[1])
+      if (!item) throw new DeferredError('not_found')
+      const files = b?.attachments != null ? attachments(b, deferredView(item).files.map((f) => f.path)) : undefined
+      const text = b?.text !== undefined || files ? { text: editedText(item, b?.text, files) as string } : {}
+      return json(res, 200, { item: deferredView(store.edit(item.id, { ...text, ...(b?.when !== undefined ? { when: b.when } : {}) })) })
     }
     if (one && !one[2] && m === 'DELETE') {
       if (!store.cancel(one[1]!)) throw new DeferredError('not_found')
       return json(res, 200, { ok: true })
     }
-    if (one && one[2] === 'retry' && m === 'POST') return json(res, 200, { item: store.retry(one[1]!) })
-    if (one && one[2] === 'send-now' && m === 'POST') return json(res, 200, { item: sendNow(one[1]!) })
+    if (one && one[2] === 'retry' && m === 'POST') return json(res, 200, { item: deferredView(store.retry(one[1]!)) })
+    if (one && one[2] === 'send-now' && m === 'POST') return json(res, 200, { item: deferredView(sendNow(one[1]!)) })
   } catch (e) {
     if (e instanceof DeferredError) {
       const [status, words] = DEFERRED_REFUSALS[e.code] ?? [400, e.message]

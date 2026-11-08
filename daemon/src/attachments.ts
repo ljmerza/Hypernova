@@ -4,7 +4,7 @@
 // file itself (images as images, PDFs as documents), with no permission prompt, in a shared
 // terminal, an SDK session and a first prompt alike.
 import { createWriteStream, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
-import { basename, extname, join, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { SUPPORT, log } from './util.ts'
@@ -148,12 +148,14 @@ export function splitAttachments(text: string): { text: string; files: Attachmen
   return files.length ? { text: rest.trim(), files } : { text, files }
 }
 
-/** Remove attachments older than Claude Code's own transcripts. */
-export function reapAttachments(): void {
+/** Remove attachments older than Claude Code's own transcripts, except the folders of [keep] (paths still to be sent). */
+export function reapAttachments(keep: readonly string[] = []): void {
   if (!existsSync(ATTACH_DIR)) return
+  const kept = new Set(keep.map((p) => dirname(p)))
   let n = 0
   for (const d of readdirSync(ATTACH_DIR)) {
     const dir = join(ATTACH_DIR, d)
+    if (kept.has(dir)) continue
     try {
       if (Date.now() - statSync(dir).mtimeMs > KEEP_MS) {
         rmSync(dir, { recursive: true, force: true })

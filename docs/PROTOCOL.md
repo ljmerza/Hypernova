@@ -2794,8 +2794,8 @@ Errors). All take the bearer token except the local fire route.
 
 Every route here takes what sending a prompt takes: a paired device or the admin token. See Deferred
 messages for the `Deferred` type and what each state means. A refusal's `error.code` is one of:
-400 `bad_session`, `bad_text`, `bad_when`, `in_the_past`, `bad_value`; 404 `not_found`; 409
-`too_many`, `in_flight`.
+400 `bad_session`, `bad_text`, `bad_when`, `in_the_past`, `bad_value`, `bad_attachments`; 404
+`not_found`; 409 `too_many`, `in_flight`; 410 `attachment_gone`.
 
 #### GET /v2/deferred
 
@@ -2804,13 +2804,18 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 
 #### POST /v2/deferred
 
-- **Body:** `{sessionId: string, text: string, when: When}`
+- **Body:** `{sessionId: string, text: string, when: When, attachments?: string[]}`. `attachments` as a
+  prompt's: paths from `POST /v1/attachments`, up to 10 (see Attachments). `text` may be empty when there
+  are files.
 - **Answer:** `200 {item: Deferred}`
 - A session that doesn't exist isn't a refusal here: the item is made, and fails with `session_gone`.
 
 #### PUT /v2/deferred/{id}
 
-- **Body:** `{text?: string, when?: When}`
+- **Body:** `{text?: string, when?: When, attachments?: string[]}`. `text` alone keeps the files;
+  `attachments` replaces them (the list is what stays, so removing one sends the others) and keeps the
+  words. A path already on the item isn't refused for having gone, so the others can still be removed.
+  Leaving neither words nor files is refused with `bad_text`.
 - **Answer:** `200 {item: Deferred}`. Its failures and hold are cleared and its condition worked out again.
 
 #### DELETE /v2/deferred/{id}
@@ -7085,7 +7090,8 @@ returned paths with the prompt: `attachments`, up to 10 (400 `bad_attachments` o
 `attachment_gone` for one no longer there).
 
 - **Kept** in `<support>/attachments/<12 hex>/<name>` (folder 0700, file 0600), removed after 30
-  days, as long as Claude Code keeps transcripts.
+  days, as long as Claude Code keeps transcripts. A message still waiting to be sent keeps its files
+  past that (see Deferred messages), until it's sent or cancelled.
 - **The name:** its last path part; quotes, `:`, control and text-direction characters become `-`;
   leading dots and spaces go; at most 120 characters, keeping an extension of up to 12; an empty one
   is `file`.
@@ -7819,7 +7825,10 @@ When = {kind: "idle"}                                  // when this session next
      | {kind: "repeat", days: number[], time: "HH:MM"} // days 0 (Sunday) to 6, local time
 
 Deferred = {
-  id: string, sessionId: string, text: string, when: When,
+  id: string, sessionId: string,
+  text: string,                  // its words, apart from its files; "" for a message of files alone
+  files: Attachment[],           // [] with no files
+  when: When,
   status: "waiting" | "ready" | "held" | "sent" | "failed",
   why: string | null,            // a short code for held and failed: see below
   createdAt: number, updatedAt: number,
@@ -7838,8 +7847,14 @@ Deferred = {
 - **Sending** is the prompt route's own: a session that has ended resumes, and permission modes and
   approvals are untouched: a message never gets past an approval and never changes how a session may
   act. It's never sent as a fork of a session open in a terminal Hypernova doesn't hold.
+- **Files** go as a prompt's do: the same @-mentions before the words (see Attachments), so the prompt
+  is the one a normal send with those files would have typed. The server keeps them as those mentions
+  in the item's text and clients never see one: every answer and `{t:"deferred"}` carries `text` and
+  `files` apart. A file that has gone by then stops the message going rather than letting it go
+  without: delivery is refused and tried again as any failed delivery is, ending in `failed` with
+  `delivery_failed` (or `held` with `repeat_stopped` for a repeat) while the file stays gone.
 - **Limits** per session and overall: 20 unfinished per session, 200 altogether. Text is 1 to 100,000
-  characters.
+  characters, counting the mentions of its files.
 - **Notifications.** An item that becomes `held` or `failed` sends a `{t:"note"}` once, with none of its
   words.
 

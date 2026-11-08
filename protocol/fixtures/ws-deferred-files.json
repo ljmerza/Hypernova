@@ -1,0 +1,61 @@
+{
+  "t": "deferred",
+  "items": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
+      "text": "Read these.",
+      "when": {
+        "kind": "at",
+        "at": 1800000000000
+      },
+      "status": "waiting",
+      "why": null,
+      "createdAt": 1800000000000,
+      "updatedAt": 1800000000000,
+      "nextAt": 1800000000000,
+      "lastSentAt": null,
+      "timesSent": 0,
+      "failuresInARow": 0,
+      "files": [
+        {
+          "path": "/tmp/hn/support/attachments/0123456789ab/shot.png",
+          "name": "shot.png",
+          "mime": "image/png",
+          "size": 9
+        },
+        {
+          "path": "/tmp/hn/support/attachments/0123456789ab/notes.txt",
+          "name": "notes.txt",
+          "mime": "text/plain",
+          "size": 10
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
+      "text": "",
+      "when": {
+        "kind": "at",
+        "at": 1800000000000
+      },
+      "status": "waiting",
+      "why": null,
+      "createdAt": 1800000000000,
+      "updatedAt": 1800000000000,
+      "nextAt": 1800000000000,
+      "lastSentAt": null,
+      "timesSent": 0,
+      "failuresInARow": 0,
+      "files": [
+        {
+          "path": "/tmp/hn/support/attachments/0123456789ab/shot.png",
+          "name": "shot.png",
+          "mime": "image/png",
+          "size": 9
+        }
+      ]
+    }
+  ]
+}

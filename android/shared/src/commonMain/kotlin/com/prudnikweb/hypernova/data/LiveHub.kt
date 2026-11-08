@@ -2615,14 +2615,17 @@ class LiveHub(
         deferred[sessionId] = (if (text.startsWith("[")) JSONArray(text) else JSONObject(text).getJSONArray("items")).toString()
     }
 
-    override suspend fun addDeferred(sessionId: String, text: String, whenJson: String): Result<Unit> = deferredCall(tooOld = true) {
-        api.post("/v2/deferred", JSONObject().put("sessionId", sessionId).put("text", text).put("when", JSONObject(whenJson)))
+    override suspend fun addDeferred(sessionId: String, text: String, whenJson: String, attachments: List<String>): Result<Unit> = deferredCall(tooOld = true) {
+        api.post("/v2/deferred", JSONObject().put("sessionId", sessionId).put("text", text).put("when", JSONObject(whenJson)).apply {
+            if (attachments.isNotEmpty()) put("attachments", JSONArray(attachments))
+        })
     }
 
-    override suspend fun editDeferred(id: String, text: String?, whenJson: String?): Result<Unit> = deferredCall(tooOld = false) {
+    override suspend fun editDeferred(id: String, text: String?, whenJson: String?, attachments: List<String>?): Result<Unit> = deferredCall(tooOld = false) {
         api.put("/v2/deferred/${Api.q(id)}", JSONObject().apply {
             if (text != null) put("text", text)
             if (whenJson != null) put("when", JSONObject(whenJson))
+            if (attachments != null) put("attachments", JSONArray(attachments))
         })
     }
 

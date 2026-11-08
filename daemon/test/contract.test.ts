@@ -940,6 +940,66 @@ test('the /v2/deferred routes: a waiting message, every action, the refusals and
   assert.equal((await ok(get('/v2/deferred'))).items.length, 0)
 })
 
+test('the /v2/deferred routes with files: never a mention to a client, kept through an edit, removed, and the refusals', async () => {
+  const timed = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'nextAt' && typeof x === 'number' ? T : x)))
+  const paths = (item: { files: { path: string }[] }) => item.files.map((f) => f.path)
+  const when = { kind: 'at', at: Date.now() + 3600_000 }
+  const one = (await ok(upload('shot.png', Buffer.from('a picture')))).attachment.path as string
+  const two = (await ok(upload('notes.txt', Buffer.from('some notes')))).attachment.path as string
+  const added = await ok(post('/v2/deferred', { sessionId: MAIN, text: 'Read these.', attachments: [one, two], when }))
+  contract('rest-deferred-files', timed(added))
+  assert.equal(added.item.text, 'Read these.')
+  assert.deepEqual(paths(added.item), [one, two])
+  const id = added.item.id as string
+  // No words, only a file: its item has blank text, and comes back with the files.
+  const alone = await ok(post('/v2/deferred', { sessionId: MAIN, text: '   ', attachments: [one], when }))
+  contract('rest-deferred-files-only', timed(alone))
+  assert.equal(alone.item.text, '')
+  assert.deepEqual(paths(alone.item), [one])
+  const listed = await ok(get(`/v2/deferred?session=${MAIN}`))
+  assert.ok(!JSON.stringify(listed).includes('@"'), 'no mention in the list')
+  assert.ok(!JSON.stringify(added).includes('@"') && !JSON.stringify(alone).includes('@"'), 'none in the answers')
+  contract('ws-deferred-files', timed(heard('deferred', (m) => m.items.some((i: { id: string }) => i.id === alone.item.id))))
+  // Words edited: the files stay.
+  const reworded = (await ok(call('PUT', `/v2/deferred/${id}`, { text: 'Read only these.' }))).item
+  assert.equal(reworded.text, 'Read only these.')
+  assert.deepEqual(paths(reworded), [one, two])
+  // A file removed: the words stay and a list without it is what's kept.
+  const removed = await ok(call('PUT', `/v2/deferred/${id}`, { attachments: [two] }))
+  contract('rest-deferred-file-removed', timed(removed))
+  assert.equal(removed.item.text, 'Read only these.')
+  assert.deepEqual(paths(removed.item), [two])
+  assert.deepEqual(paths((await ok(get('/v2/deferred'))).items.find((i: { id: string }) => i.id === id)), [two], 'read back')
+  // A file on the message that has gone since doesn't stop the others being removed: it isn't checked again, but a new path is.
+  const gone = join(process.env.HYPERNOVA_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')
+  const old = (await ok(upload('old.txt', Buffer.from('old')))).attachment.path as string
+  await ok(call('PUT', `/v2/deferred/${alone.item.id}`, { attachments: [one, old] }))
+  rmSync(dirname(old), { recursive: true })
+  assert.deepEqual(paths((await ok(call('PUT', `/v2/deferred/${alone.item.id}`, { attachments: [old] }))).item), [old], 'the other one removed')
+  assert.equal((await call('PUT', `/v2/deferred/${alone.item.id}`, { attachments: [gone] })).status, 410)
+  await ok(call('PUT', `/v2/deferred/${alone.item.id}`, { attachments: [one] }))
+  // Removing every file from a message of no words: refused, so it's never empty.
+  const nothing = await call('PUT', `/v2/deferred/${alone.item.id}`, { attachments: [] })
+  assert.equal(nothing.status, 400)
+  assert.equal(nothing.json.error.code, 'bad_text')
+  assert.deepEqual(paths((await ok(get('/v2/deferred'))).items.find((i: { id: string }) => i.id === alone.item.id)), [one], 'kept')
+  // Removing the words from a message with files: allowed, the text goes blank.
+  assert.equal((await ok(call('PUT', `/v2/deferred/${id}`, { text: '' }))).item.text, '')
+  // The same refusals as the prompt route's.
+  assert.equal((await post('/v2/deferred', { sessionId: MAIN, text: '  ', when })).status, 400, 'no text and no files')
+  const goneNew = await post('/v2/deferred', { sessionId: MAIN, text: 'x', attachments: [gone], when })
+  assert.equal(goneNew.status, 410)
+  assert.equal(goneNew.json.error.code, 'attachment_gone')
+  assert.equal((await post('/v2/deferred', { sessionId: MAIN, text: 'x', attachments: Array(11).fill(one), when })).json.error.code, 'bad_attachments')
+  assert.equal((await post('/v2/deferred', { sessionId: MAIN, text: 'x', attachments: 'no', when })).json.error.code, 'bad_attachments')
+  // Send-now and retry answer with the files as well.
+  const now = await ok(post(`/v2/deferred/${alone.item.id}/send-now`, {}))
+  assert.equal(now.item.text, '')
+  assert.deepEqual(paths(now.item), [one])
+  for (const i of [id, alone.item.id]) await ok(call('DELETE', `/v2/deferred/${i}`))
+  assert.equal((await ok(get('/v2/deferred'))).items.length, 0)
+})
+
 test('GET /v1/qa: the testing checklist’s page', async () => {
   const r = await ok(get('/v1/qa'))
   assert.match(r.url, /^http:\/\/127\.0\.0\.1:\d+\/qa\?k=[0-9a-f]{32}$/)

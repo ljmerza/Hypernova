@@ -7,6 +7,7 @@ import { broadcast, getSession, listSessions, pendingApprovals, tapBroadcast, ty
 import { getAccount } from './account.ts'
 import { codexState } from './codex/account.ts'
 import { wentOn } from './rewound.ts'
+import { attachmentFile, splitAttachments, withAttachments, type Attachment } from './attachments.ts'
 import { DeferredError, openDeferred, type Deferred, type DeferredStore, type DeliverResult, type SessionView } from './deferred/deferred.ts'
 
 /** What http.ts lends: where a session's conversation is now, and the prompt route's own sending. */
@@ -56,12 +57,37 @@ const NEEDS_PERSON = new Set(['needs_answer', 'waiting'])
 const BUSY = new Set(['starting', 'typing', 'terminal_busy'])
 const GONE = new Set(['no_session', 'switched', 'folder_gone'])
 
+/** What a client sees of a message: the store keeps its files as mentions in the text, as the prompt will have them. */
+export type DeferredView = Deferred & { files: Attachment[] }
+export function deferredView(item: Deferred): DeferredView {
+  return { ...item, ...splitAttachments(item.text) }
+}
+
+/**
+ * The text to store for an edit, as the prompt route would build it. Left out, [text] keeps the
+ * words and [files] the files. What the store can't take (a text that isn't one, nothing at all) it refuses.
+ */
+export function editedText(item: Deferred, text: unknown, files?: string[]): unknown {
+  const was = splitAttachments(item.text)
+  const words = text === undefined ? was.text : text
+  return typeof words === 'string' ? withAttachments(words.trim(), files ?? was.files.map((f) => f.path)) : words
+}
+
+/** The files messages still to go will need: the 30-day cleanup leaves them. A sent or cancelled message's aren't here. */
+export function waitingAttachments(): string[] {
+  return deferred().list().filter((i) => i.status !== 'sent').flatMap((i) => splitAttachments(i.text).files.map((f) => f.path))
+}
+
 async function deliver(item: { sessionId: string; text: string }): Promise<DeliverResult> {
   // Never on the store's own stack: sending changes the session, and that comes back to it.
   await Promise.resolve()
   if (!ops) return { ok: false, code: 'error', message: 'Not ready yet.' }
+  const { text, files } = splitAttachments(item.text)
+  const gone = files.find((f) => !attachmentFile(f.path))
+  if (gone) return { ok: false, code: 'refused', message: `${gone.name} is no longer on this server.` }
   try {
-    await ops.send(item.sessionId, item.text)
+    // Built again rather than sent as stored: the store trims, and a prompt of files alone must end in its space.
+    await ops.send(item.sessionId, withAttachments(text, files.map((f) => f.path)))
     return { ok: true }
   } catch (e) {
     const code = (e as { code?: unknown }).code
@@ -89,7 +115,7 @@ export function deferred(): DeferredStore {
     deliver,
     session: sessionView,
     nextLimitReset,
-    onChange: (items) => broadcast({ t: 'deferred', items }),
+    onChange: (items) => broadcast({ t: 'deferred', items: items.map(deferredView) }),
     onHeld: notifyHeld,
     warn: (m) => log('deferred:', m),
   })

@@ -103,9 +103,9 @@ fun DraftStrip(files: List<DraftFile>, onRemove: (DraftFile) -> Unit, modifier: 
     }
 }
 
-/** Files a prompt carried, above its text. Tap one to open it. */
+/** Files a prompt carried, above its text. Tap one to open it. [onRemove]: each has a remove button too (a message that hasn't gone yet). */
 @Composable
-fun SentFiles(files: List<Attachment>, hub: Hub, onOpen: ((String) -> Unit)?, modifier: Modifier = Modifier) {
+fun SentFiles(files: List<Attachment>, hub: Hub, onOpen: ((String) -> Unit)?, modifier: Modifier = Modifier, onRemove: ((Attachment) -> Unit)? = null) {
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (f in files) {
             val label = stringResource(Str.attach_open, f.name)
@@ -113,17 +113,20 @@ fun SentFiles(files: List<Attachment>, hub: Hub, onOpen: ((String) -> Unit)?, mo
                 if (onOpen != null) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = label, role = Role.Button) { onOpen(f.path) }
                 else Modifier,
             )
-            if (f.isImage) {
-                val images = SharedUi.platform.images
-                val image by produceState(images.cached(f.path), f.path) {
-                    if (value != null) return@produceState
-                    hub.file(f.path).onSuccess { b ->
-                        withContext(Dispatchers.Default) { images.thumbnail(b.bytes) }?.let { images.keep(f.path, it); value = it }
+            Box {
+                if (f.isImage) {
+                    val images = SharedUi.platform.images
+                    val image by produceState(images.cached(f.path), f.path) {
+                        if (value != null) return@produceState
+                        hub.file(f.path).onSuccess { b ->
+                            withContext(Dispatchers.Default) { images.thumbnail(b.bytes) }?.let { images.keep(f.path, it); value = it }
+                        }
                     }
+                    Thumb(image, Modifier.size(88.dp).then(click).semantics { contentDescription = f.name })
+                } else {
+                    FileTile(f.name, f.size.takeIf { it > 0 }?.let { sizeText(it) }, Modifier.height(56.dp).then(click), end = if (onRemove != null) 36.dp else 16.dp)
                 }
-                Thumb(image, Modifier.size(88.dp).then(click).semantics { contentDescription = f.name })
-            } else {
-                FileTile(f.name, f.size.takeIf { it > 0 }?.let { sizeText(it) }, Modifier.height(56.dp).then(click))
+                if (onRemove != null) RemoveButton(stringResource(Str.attach_remove, f.name), { onRemove(f) }, Modifier.align(Alignment.TopEnd))
             }
         }
     }

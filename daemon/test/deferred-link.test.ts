@@ -3,7 +3,7 @@
 // notification, all with a stand-in for the send. A real session's "when this finishes" is checked by hand.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -16,7 +16,8 @@ process.env.CODEX_HOME = join(scratch, 'codex')
 
 import type { SessionState } from '../src/hub.ts'
 const hub = await import('../src/hub.ts')
-const { deferred, sendNow, startDeferred, useDeferredOps } = await import('../src/deferred-link.ts')
+const { deferred, deferredView, editedText, sendNow, startDeferred, useDeferredOps, waitingAttachments } = await import('../src/deferred-link.ts')
+const { ATTACH_DIR, reapAttachments, withAttachments } = await import('../src/attachments.ts')
 
 const sent: { id: string; text: string }[] = []
 let refuse: { code: string; message: string } | null = null
@@ -136,6 +137,118 @@ test('the send path’s refusals: needs_answer holds until it can try again', as
   await settle()
   assert.deepEqual(sent, [{ id, text: 'Try.' }])
   deferred().cancel(item.id)
+})
+
+/** A file as an upload leaves one, in its own folder, made long ago when [days] says so. */
+let folders = 0
+function attached(name: string, days = 0): string {
+  const dir = join(ATTACH_DIR, (++folders).toString(16).padStart(12, '0'))
+  mkdirSync(dir, { recursive: true })
+  const path = join(dir, name)
+  writeFileSync(path, 'contents')
+  const then = new Date(Date.now() - days * 24 * 3600_000)
+  utimesSync(dir, then, then)
+  return path
+}
+
+test('files: a client sees them apart from the words, on the feed too, and never a mention', async () => {
+  const id = 'session-files'
+  fresh(id, 'working')
+  const path = attached('shot.png')
+  const item = deferred().add({ sessionId: id, text: withAttachments('Look at this.', [path]), when: { kind: 'idle' } })
+  const view = deferredView(item)
+  assert.equal(view.text, 'Look at this.')
+  assert.deepEqual(view.files, [{ path, name: 'shot.png', mime: 'image/png', size: 8 }])
+  const heard = feed.filter((m) => m.t === 'deferred').at(-1)
+  const said = heard.items.find((i: any) => i.id === item.id)
+  assert.equal(said.text, 'Look at this.')
+  assert.deepEqual(said.files.map((f: any) => f.path), [path])
+  assert.ok(!JSON.stringify(heard).includes('@"'), 'no mention on the feed')
+  deferred().cancel(item.id)
+})
+
+test('delivery: what reaches the session is what a normal send with those files types, words or none', async () => {
+  sent.length = 0
+  const id = 'session-send-files'
+  fresh(id, 'idle')
+  const one = attached('a.png')
+  const two = attached('b.txt')
+  // As http.ts builds a normal send's prompt.
+  const normal = (text: string, files: string[]) => withAttachments(text.trim(), files)
+  const worded = deferred().add({ sessionId: id, text: normal('  Read both.  ', [one, two]), when: { kind: 'at', at: Date.now() } })
+  await settle()
+  assert.deepEqual(sent, [{ id, text: `@"${one}" @"${two}"\n\nRead both.` }])
+  assert.equal(statusOf(worded.id), 'sent')
+  sent.length = 0
+  // Its own session: one message at a time goes to a session, until it has been seen to take the last.
+  const other = 'session-send-files-only'
+  fresh(other, 'idle')
+  const alone = deferred().add({ sessionId: other, text: normal('', [one]), when: { kind: 'at', at: Date.now() } })
+  assert.equal(deferredView(alone).text, '', 'no words to show')
+  await settle()
+  // The store trims what it keeps; the space a prompt of files alone ends in comes back at delivery.
+  assert.deepEqual(sent, [{ id: other, text: `@"${one}" ` }])
+  deferred().cancel(worded.id)
+  deferred().cancel(alone.id)
+})
+
+test('an edit: the words alone keep the files, the files alone keep the words, and nothing left is refused', () => {
+  const path = attached('kept.png')
+  const other = attached('other.png')
+  const item = deferred().add({ sessionId: 'session-edit', text: withAttachments('The words.', [path]), when: { kind: 'idle' } })
+  assert.equal(editedText(item, '  New words.  '), `@"${path}"\n\nNew words.`)
+  assert.equal(editedText(item, undefined, [other]), `@"${other}"\n\nThe words.`)
+  assert.equal(editedText(item, undefined, []), 'The words.', 'every file removed: the words stay')
+  assert.equal(editedText(item, ''), `@"${path}" `, 'words removed: the file stays')
+  const blank = deferred().add({ sessionId: 'session-edit', text: withAttachments('', [path]), when: { kind: 'idle' } })
+  assert.equal(editedText(blank, undefined, []), '', 'neither left: the store refuses it')
+  assert.throws(() => deferred().edit(blank.id, { text: editedText(blank, undefined, []) as string }), /text must be/)
+  deferred().cancel(item.id)
+  deferred().cancel(blank.id)
+})
+
+test('a file gone at delivery: the message doesn’t go without it, and the store is told so', async () => {
+  sent.length = 0
+  const id = 'session-file-gone'
+  fresh(id, 'idle')
+  const path = attached('gone.pdf')
+  rmSync(join(path, '..'), { recursive: true })
+  const item = deferred().add({ sessionId: id, text: withAttachments('Read it.', [path]), when: { kind: 'at', at: Date.now() } })
+  await settle()
+  assert.equal(sent.length, 0, 'never sent without it')
+  const after = deferred().list().find((i) => i.id === item.id)!
+  assert.equal(after.status, 'waiting', 'a refusal, to be tried again')
+  assert.equal(after.failuresInARow, 1)
+  deferred().cancel(item.id)
+})
+
+test('the 30-day cleanup: an unfinished message keeps its old file, a sent or cancelled one doesn’t, and others go as before', async () => {
+  sent.length = 0
+  const id = 'session-reap'
+  fresh(id, 'working')
+  const waiting = attached('waiting.png', 40)
+  const going = attached('going.png', 40)
+  const cancelled = attached('cancelled.png', 40)
+  const unused = attached('unused.png', 40)
+  const young = attached('young.png', 2)
+  const keepItem = deferred().add({ sessionId: id, text: withAttachments('', [waiting]), when: { kind: 'repeat', days: [0, 1, 2, 3, 4, 5, 6], time: '09:00' } })
+  const goItem = deferred().add({ sessionId: id, text: withAttachments('Go.', [going]), when: { kind: 'idle' } })
+  const cancelItem = deferred().add({ sessionId: id, text: withAttachments('Gone.', [cancelled]), when: { kind: 'idle' } })
+  assert.deepEqual(waitingAttachments().sort(), [cancelled, going, waiting].sort())
+  reapAttachments(waitingAttachments())
+  for (const p of [waiting, going, cancelled]) assert.ok(existsSync(p), `${p} is kept while its message waits`)
+  assert.ok(!existsSync(unused), 'nothing waits for this one: the cleanup goes on')
+  assert.ok(existsSync(young), 'and leaves what isn’t old')
+  deferred().cancel(cancelItem.id)
+  hub.setState(id, 'idle')
+  await settle()
+  assert.equal(statusOf(goItem.id), 'sent')
+  reapAttachments(waitingAttachments())
+  assert.ok(existsSync(waiting), 'a repeat is never done')
+  assert.ok(!existsSync(going), 'sent: no longer kept')
+  assert.ok(!existsSync(cancelled), 'cancelled: no longer kept')
+  deferred().cancel(keepItem.id)
+  deferred().cancel(goItem.id)
 })
 
 test('send-now: a waiting one-time item goes as soon as the session is free; a repeat gets a copy and keeps its schedule', async () => {

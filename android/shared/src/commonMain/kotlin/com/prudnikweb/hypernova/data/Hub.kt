@@ -321,10 +321,10 @@ interface Hub {
     fun deferredJson(sessionId: String): String = "[]"
     /** Asks the server for them. A server without the route: [DeferredTooOld]. */
     suspend fun loadDeferred(sessionId: String): Result<Unit> = Result.failure(UnsupportedOperationException())
-    /** Keeps [text] on the server to send later. [whenJson] is the server's `when` object. A server without the route: [DeferredTooOld]. */
-    suspend fun addDeferred(sessionId: String, text: String, whenJson: String): Result<Unit> = Result.failure(UnsupportedOperationException())
-    /** New words, a new time, or both, for one that's waiting. */
-    suspend fun editDeferred(id: String, text: String? = null, whenJson: String? = null): Result<Unit> = Result.failure(UnsupportedOperationException())
+    /** Keeps [text] and [attachments] (paths on the server) to send later. [whenJson] is the server's `when` object. A server without the route: [DeferredTooOld]. */
+    suspend fun addDeferred(sessionId: String, text: String, whenJson: String, attachments: List<String> = emptyList()): Result<Unit> = Result.failure(UnsupportedOperationException())
+    /** New words, a new time, or both, for one that's waiting. [attachments] replaces its files; left out, they stay. */
+    suspend fun editDeferred(id: String, text: String? = null, whenJson: String? = null, attachments: List<String>? = null): Result<Unit> = Result.failure(UnsupportedOperationException())
     suspend fun cancelDeferred(id: String): Result<Unit> = Result.failure(UnsupportedOperationException())
     /** Tries a held or failed one again. */
     suspend fun retryDeferred(id: String): Result<Unit> = Result.failure(UnsupportedOperationException())

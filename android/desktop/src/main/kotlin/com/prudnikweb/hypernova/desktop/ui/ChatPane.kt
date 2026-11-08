@@ -362,7 +362,7 @@ internal fun ChatBox(hub: Hub, s: Session, shell: Shell, box: FocusRequester, mo
                 canSend = (draft.isNotBlank() || attach.files.isNotEmpty()) && !attach.uploading,
             )
             Spacer(Modifier.width(8.dp))
-            val canWait = draft.isNotBlank() && attach.files.isEmpty() && !attach.uploading
+            val canWait = attach.canWait(draft)
             Pill(
                 Ui.send.text(), { send(false) },
                 if (canWait) SharedUi.platform.input.messageMenu(Modifier, LaterWords.sendLater(), {}, { scheduling = ChatDrafts.of(sessionNow) }) else Modifier,
@@ -371,7 +371,7 @@ internal fun ChatBox(hub: Hub, s: Session, shell: Shell, box: FocusRequester, mo
         }
     }
     scheduling?.let { words ->
-        SendLaterSheet(hub, s, words, onSent = { ChatDrafts.set(sessionId, ""); scheduling = null }, onDismiss = { scheduling = null })
+        SendLaterSheet(hub, s, words, attach, onSent = { ChatDrafts.set(sessionId, ""); scheduling = null }, onDismiss = { scheduling = null })
     }
 }
 

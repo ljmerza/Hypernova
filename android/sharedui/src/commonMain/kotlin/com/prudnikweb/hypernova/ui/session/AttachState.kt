@@ -44,6 +44,8 @@ class AttachState(
     val uploading: Boolean get() = files.any { it.uploading }
     /** The first file whose upload failed, if any: Send waits until it's sent again or removed. */
     val failed: DraftFile? get() = files.firstOrNull { it.failed != null }
+    /** Send later can be offered for [text] and these files: something to send, and [FilesFirst]'s rule met now, as nothing waits for an upload afterwards. */
+    fun canWait(text: String): Boolean = (text.isNotBlank() || files.isNotEmpty()) && ready
 
     /** [temporary]: our own copy, deleted once it's on the server. */
     fun add(sources: List<Any>, temporary: Boolean = false) {

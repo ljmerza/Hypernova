@@ -2,6 +2,7 @@ package com.prudnikweb.hypernova.desktop
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -10,7 +11,10 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.data.Attachment
 import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.DraftFile
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
@@ -38,10 +42,20 @@ class SendLaterTest {
     private lateinit var d: FakeDaemon
     private val name = "Stream invoice exports"
 
-    private fun item(id: String, text: String, status: String = "waiting", why: String? = null) = JSONObject()
+    private fun item(id: String, text: String, status: String = "waiting", why: String? = null, files: List<Attachment> = emptyList()) = JSONObject()
         .put("id", id).put("sessionId", "s1").put("text", text).put("status", status)
         .put("when", JSONObject().put("kind", "idle")).put("createdAt", 1).put("updatedAt", 1)
         .put("why", why ?: JSONObject.NULL)
+        .put("files", JSONArray(files.map { JSONObject().put("path", it.path).put("name", it.name).put("mime", it.mime).put("size", it.size) }))
+
+    private fun attachment(name: String) = Attachment("/support/attachments/0123456789ab/$name", name, "application/pdf", 1200)
+
+    /** A file in the box: on the server, or still on its way, or one that failed. */
+    private fun inBox(name: String = "notes.pdf", onServer: Boolean = true, failed: String? = null): DraftFile = DraftFile(AttachDrafts.nextId(), name, false).also {
+        if (onServer) it.attachment = attachment(name)
+        it.failed = failed
+        AttachDrafts.add("s1", it)
+    }
 
     private fun answers(vararg items: JSONObject) = d.on("GET", "/v2/deferred") { json(200, JSONObject().put("items", JSONArray(items.toList()))) }
 
@@ -49,6 +63,7 @@ class SendLaterTest {
         DesktopRig.reset()
         // One for the whole process, kept per session.
         ChatDrafts.set("s1", "")
+        AttachDrafts.take("s1")
         d = FakeDaemon("z2", lan = true)
         d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name)))
         answers()
@@ -109,6 +124,91 @@ class SendLaterTest {
         onNodeWithText(Ui.send.text()).performMouseInput { rightClick(center) }
         waitForIdle()
         assertTrue(onAllNodesWithText("When this finishes").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun aFileWithNoWordsIsOfferedAndItsPathGoesWithTheMessageAndTheBoxEmpties() = runDesktopComposeUiTest(1200, 900) {
+        d.ok("POST", "/v2/deferred", JSONObject().put("item", item("d1", "", files = listOf(attachment("notes.pdf")))))
+        inBox("notes.pdf")
+        up()
+        chooser()
+        onNodeWithText("When this finishes").performClick()
+        until("it's kept") { d.count("POST", "/v2/deferred") == 1 }
+        val body = d.calls("POST", "/v2/deferred").last().json
+        assertEquals("", body.getString("text"))
+        assertEquals(attachment("notes.pdf").path, body.getJSONArray("attachments").getString(0))
+        assertEquals(1, body.getJSONArray("attachments").length())
+        until("the file has gone from the box") { AttachDrafts.of("s1").isEmpty() }
+    }
+
+    @Test fun wordsAndAFileGoTogetherAndBothLeaveTheBox() = runDesktopComposeUiTest(1200, 900) {
+        d.ok("POST", "/v2/deferred", JSONObject().put("item", item("d1", "later please", files = listOf(attachment("notes.pdf")))))
+        inBox("notes.pdf")
+        up()
+        typed("later please")
+        chooser()
+        onNodeWithText("When this finishes").performClick()
+        until("it's kept") { d.count("POST", "/v2/deferred") == 1 }
+        val body = d.calls("POST", "/v2/deferred").last().json
+        assertEquals("later please", body.getString("text"))
+        assertEquals(1, body.getJSONArray("attachments").length())
+        until("the box is cleared") { ChatDrafts.of("s1").isEmpty() && AttachDrafts.of("s1").isEmpty() }
+    }
+
+    @Test fun aRefusalStaysInTheSheetAndTheWordsAndFilesStay() = runDesktopComposeUiTest(1200, 900) {
+        d.on("POST", "/v2/deferred") { refusal(409, "too_many", "Too many messages are waiting already.") }
+        val file = inBox("notes.pdf")
+        up()
+        typed("later please")
+        chooser()
+        onNodeWithText("When this finishes").performClick()
+        seen("Too many messages are waiting already.")
+        assertEquals("later please", ChatDrafts.of("s1"))
+        assertEquals(listOf(file), AttachDrafts.of("s1"))
+    }
+
+    @Test fun whileAFileIsStillUploadingItIsNotOffered() = runDesktopComposeUiTest(1200, 900) {
+        inBox("big.pdf", onServer = false)
+        up()
+        typed("later please")
+        chooser()
+        assertTrue(onAllNodesWithText("When this finishes").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun afterAFailedUploadItIsNotOffered() = runDesktopComposeUiTest(1200, 900) {
+        inBox("big.pdf", onServer = false, failed = "It didn't go.")
+        up()
+        typed("later please")
+        chooser()
+        assertTrue(onAllNodesWithText("When this finishes").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun aRowShowsItsFilesAndARowOfNoWordsSaysTheirNames() = runDesktopComposeUiTest(1200, 900) {
+        answers(
+            item("d1", "read these", files = listOf(attachment("a.pdf"))),
+            item("d2", "", files = listOf(attachment("b.pdf"), attachment("c.pdf"))),
+        )
+        up()
+        seen("read these")
+        seen("a.pdf")
+        // The row's line (never empty) and each tile's name.
+        seen("b.pdf, c.pdf")
+        assertTrue(onAllNodesWithText("b.pdf").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(onAllNodesWithText("c.pdf").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun inTheDetailEachFileCanBeRemovedAndTheCallNamesWhatStays() = runDesktopComposeUiTest(1200, 900) {
+        answers(item("d1", "the words", files = listOf(attachment("a.pdf"), attachment("b.pdf"))))
+        d.ok("PUT", "/v2/deferred/d1", JSONObject().put("item", item("d1", "the words")))
+        up()
+        seen("the words")
+        onNodeWithText("the words").performClick()
+        waitForIdle()
+        onNode(hasContentDescription("Remove a.pdf")).performClick()
+        until("the edit") { d.count("PUT", "/v2/deferred/d1") == 1 }
+        val body = d.calls("PUT", "/v2/deferred/d1").last().json
+        assertEquals(1, body.getJSONArray("attachments").length())
+        assertEquals(attachment("b.pdf").path, body.getJSONArray("attachments").getString(0))
+        assertTrue("the words aren't sent", !body.has("text"))
     }
 
     @Test fun aWaitingMessageIsListedAndItsSheetSendsItNow() = runDesktopComposeUiTest(1200, 900) {

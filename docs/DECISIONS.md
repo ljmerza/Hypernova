@@ -4771,3 +4771,13 @@ The owner is replacing the Statistics client with code written separately from a
 2. **`data.later` and the activity report's `State.kt` are in `sharedui`, not `shared`.** They use Compose's `Composable`, `remember` and a composition local, which `shared-no-ui` doesn't allow in `:shared`, and the check wasn't to get new entries. `:shared`'s side of send later is the hub's calls, in the server's JSON.
 3. **A long press on Send opens the send-later chooser** when the box has words and no files. It takes the place of holding Send to dictate more while that's so, on the phone's chat only. The new session sheet's mic is unchanged.
 
+## Send later takes files (2026-11-08)
+
+The owner: "add attachments yes with inline screenshots and explicit attachments". Connecting code only: the modules above stay as they came.
+
+1. **A waiting message can carry files**, pasted or picked, and can be files alone. The chooser is offered once every file is on the server: not while one uploads or after one failed, as a normal send waits for them. This replaces "and no files" in the decision above.
+2. **The server keeps them as the mentions a normal send would type,** in the item's text, because the store has one text field and can't be changed. Clients only ever see `text` and `files` apart. The store trims what it keeps, so delivery builds the prompt again: a prompt of files alone has to end in its space.
+3. **A file that has gone stops the message going.** A message is never delivered without a file it was given. It's a refusal, retried and then failed as any other delivery is.
+4. **The 30-day cleanup leaves files a message still needs,** a repeating message for as long as it repeats, and stops once the message is sent or cancelled.
+5. **Words can't be blanked from the detail.** The controls' editor saves only non-blank text, so a message with files and words keeps some words unless it's cancelled and made again. The server allows it (`PUT` with `text: ""`). What's wrong with the module goes back to its authors.
+

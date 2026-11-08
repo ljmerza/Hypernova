@@ -14,6 +14,7 @@
     "nextAt": 1800000000000,
     "lastSentAt": null,
     "timesSent": 0,
-    "failuresInARow": 0
+    "failuresInARow": 0,
+    "files": []
   }
 }

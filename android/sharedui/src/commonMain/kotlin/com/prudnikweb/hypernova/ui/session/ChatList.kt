@@ -220,7 +220,7 @@ internal fun LazyListScope.chatRows(
     val asksAt = rows.indexOfFirst { it is ChatRow.Asks || it is ChatRow.TermAsk }.let { if (it < 0) rows.size else it }
     chatRowItems(hub, sessionId, rows.subList(0, asksAt), model, working, runOpen, known, onMenu, termAsk)
     // Send-later messages: beside the queued ones, above what's asked.
-    if (later.isNotEmpty()) item(key = "later") { LaterRows(later, onOpenLater) }
+    if (later.isNotEmpty()) item(key = "later") { LaterRows(hub, sessionId, later, onOpenLater) }
     chatRowItems(hub, sessionId, rows.subList(asksAt, rows.size), model, working, runOpen, known, onMenu, termAsk)
 }
 

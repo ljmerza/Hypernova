@@ -15,7 +15,8 @@
       "nextAt": 1800000000000,
       "lastSentAt": null,
       "timesSent": 0,
-      "failuresInARow": 0
+      "failuresInARow": 0,
+      "files": []
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -39,7 +40,8 @@
       "nextAt": 1800000000000,
       "lastSentAt": null,
       "timesSent": 0,
-      "failuresInARow": 0
+      "failuresInARow": 0,
+      "files": []
     }
   ],
   "paused": false
