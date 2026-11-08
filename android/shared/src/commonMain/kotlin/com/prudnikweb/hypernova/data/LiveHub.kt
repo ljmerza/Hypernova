@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.prudnikweb.hypernova.data.activity.Fetched
+import com.prudnikweb.hypernova.data.activity.Period
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -601,6 +603,8 @@ class LiveHub(
         class ClaudeMsg(val c: ClaudeState) : Msg
         /** The app the Mac hands out changed (a release fetched, a build put there, none any more): `app` null for none. */
         class AppMsg(val app: JSONObject?) : Msg
+        /** Every send-later message the server keeps, whole. */
+        class DeferredMsg(val items: JSONArray) : Msg
         data object Ping : Msg
     }
 
@@ -639,6 +643,7 @@ class LiveHub(
         "ping" -> Msg.Ping
         "lan" -> Msg.LanMsg(LanInfo.parse(o.obj("lan")))
         "app" -> Msg.AppMsg(o.obj("app"))
+        "deferred" -> o.arr("items")?.let { Msg.DeferredMsg(it) }
         else -> null
     }
 
@@ -709,6 +714,7 @@ class LiveHub(
                 macInfo = Wire.withApp(info, m.app)
                 offerUpdate()
             }
+            is Msg.DeferredMsg -> keepDeferred(m.items)
             is Msg.SleepSoonMsg -> sleepSoon(m.s)
             is Msg.BackpackEndingMsg -> backpackEnding(m.s)
             is Msg.SpeechMsg -> speech.message(m.o)
@@ -2571,6 +2577,60 @@ class LiveHub(
         val s = applySession(api.post("/v1/sessions/$sessionId/continue", JSONObject().put("reason", "limit")))
         Result.success(s?.id ?: sessionId)
     } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handle(e, Str.err_continue)) }
+
+    // ─── Statistics and send later (docs/PROTOCOL.md, "Activity" and "Send later") ───
+
+    override suspend fun activityReport(period: Period): Fetched = try {
+        Fetched.Report(String(api.bytes("/v2/activity?period=${period.name.lowercase()}").bytes))
+    } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+        if (Net.classify(e).status == 404) Fetched.TooOld else Fetched.Failed(handle(e, Str.err_generic).message.orEmpty())
+    }
+
+    /** The session's send-later messages by session, each the JSON array the screens read. */
+    private val deferred = mutableStateMapOf<String, String>()
+
+    override fun deferredJson(sessionId: String): String = deferred[sessionId] ?: "[]"
+
+    /** What the server sent is every one it keeps, so a session it no longer names has none left. */
+    private fun keepDeferred(items: JSONArray) {
+        val bySession = HashMap<String, JSONArray>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            bySession.getOrPut(item.str("sessionId") ?: continue) { JSONArray() }.put(item)
+        }
+        deferred.keys.retainAll(bySession.keys)
+        for ((id, list) in bySession) deferred[id] = list.toString()
+    }
+
+    /** [tooOld]: a 404 here means a server without the route; on one message's own route it means that message has gone. */
+    private suspend fun deferredCall(tooOld: Boolean, call: suspend () -> Unit): Result<Unit> = try {
+        call()
+        Result.success(Unit)
+    } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+        Result.failure(if (tooOld && Net.classify(e).status == 404) DeferredTooOld(res.getString(Str.deferred_too_old, mac.name)) else handle(e, Str.err_generic))
+    }
+
+    override suspend fun loadDeferred(sessionId: String): Result<Unit> = deferredCall(tooOld = true) {
+        val text = String(api.bytes("/v2/deferred?session=${Api.q(sessionId)}").bytes).trim()
+        deferred[sessionId] = (if (text.startsWith("[")) JSONArray(text) else JSONObject(text).getJSONArray("items")).toString()
+    }
+
+    override suspend fun addDeferred(sessionId: String, text: String, whenJson: String): Result<Unit> = deferredCall(tooOld = true) {
+        api.post("/v2/deferred", JSONObject().put("sessionId", sessionId).put("text", text).put("when", JSONObject(whenJson)))
+    }
+
+    override suspend fun editDeferred(id: String, text: String?, whenJson: String?): Result<Unit> = deferredCall(tooOld = false) {
+        api.put("/v2/deferred/${Api.q(id)}", JSONObject().apply {
+            if (text != null) put("text", text)
+            if (whenJson != null) put("when", JSONObject(whenJson))
+        })
+    }
+
+    override suspend fun cancelDeferred(id: String): Result<Unit> = deferredCall(tooOld = false) { api.delete("/v2/deferred/${Api.q(id)}") }
+
+    override suspend fun retryDeferred(id: String): Result<Unit> = deferredCall(tooOld = false) { api.post("/v2/deferred/${Api.q(id)}/retry") }
+
+    override suspend fun sendDeferredNow(id: String): Result<Unit> = deferredCall(tooOld = false) { api.post("/v2/deferred/${Api.q(id)}/send-now") }
 
     override suspend fun checkProvider(id: String): Result<Provider> = try {
         val p = Wire.provider(api.post("/v1/providers/$id/check").obj("provider") ?: throw ApiException(Problem.Server, 200, "no_provider"))

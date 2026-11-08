@@ -3,6 +3,11 @@ package com.prudnikweb.hypernova.data
 
 import org.json.JSONObject
 import androidx.compose.runtime.Immutable
+import com.prudnikweb.hypernova.data.activity.Fetched
+import com.prudnikweb.hypernova.data.activity.Period
+
+/** A server without the send-later routes: [message] says so. */
+class DeferredTooOld(message: String) : HubException(message)
 
 /** How the app is talking to the Mac right now. */
 enum class LinkState { Connecting, Connected, Reconnecting, Offline, Unpaired }
@@ -307,6 +312,24 @@ interface Hub {
     suspend fun autoContinue(sessionId: String, on: Boolean): Result<Unit> = Result.failure(UnsupportedOperationException())
     /** Carry a session on after a limit it didn't continue from by itself. Succeeds with the session that carries on. */
     suspend fun continueAfterLimit(sessionId: String): Result<String> = Result.failure(UnsupportedOperationException())
+
+    // ─── Statistics and send later (docs/PROTOCOL.md, "Activity" and "Send later") ───
+
+    /** This server's report for [period], as its JSON. A server without the route: [Fetched.TooOld]. */
+    suspend fun activityReport(period: Period): Fetched = Fetched.TooOld
+    /** The session's send-later messages as the server's JSON array, live once asked for. "[]" until then. */
+    fun deferredJson(sessionId: String): String = "[]"
+    /** Asks the server for them. A server without the route: [DeferredTooOld]. */
+    suspend fun loadDeferred(sessionId: String): Result<Unit> = Result.failure(UnsupportedOperationException())
+    /** Keeps [text] on the server to send later. [whenJson] is the server's `when` object. A server without the route: [DeferredTooOld]. */
+    suspend fun addDeferred(sessionId: String, text: String, whenJson: String): Result<Unit> = Result.failure(UnsupportedOperationException())
+    /** New words, a new time, or both, for one that's waiting. */
+    suspend fun editDeferred(id: String, text: String? = null, whenJson: String? = null): Result<Unit> = Result.failure(UnsupportedOperationException())
+    suspend fun cancelDeferred(id: String): Result<Unit> = Result.failure(UnsupportedOperationException())
+    /** Tries a held or failed one again. */
+    suspend fun retryDeferred(id: String): Result<Unit> = Result.failure(UnsupportedOperationException())
+    /** Sends one that's waiting now, without waiting for its time. */
+    suspend fun sendDeferredNow(id: String): Result<Unit> = Result.failure(UnsupportedOperationException())
     /**
      * Claude Code's and Codex's user-level settings on the server, the fixed list (docs/PROTOCOL.md,
      * "Agent settings"). Fails with [AgentSettingsTooOld] from a server without the route.

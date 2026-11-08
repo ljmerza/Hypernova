@@ -145,6 +145,9 @@ import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.later.SendLaterSheet
+import com.prudnikweb.hypernova.ui.later.WaitingLaterSheet
+import com.prudnikweb.hypernova.ui.later.rememberWaitingLater
 import com.prudnikweb.hypernova.ui.voice.DictationCapsuleHost
 import com.prudnikweb.hypernova.ui.voice.MicButton
 import com.prudnikweb.hypernova.ui.voice.VoiceHintHost
@@ -324,6 +327,10 @@ fun SessionScreen(
     // end, or "Jump to latest", resumes it.
     var follow by rememberSaveable { mutableStateOf(true) }
     FollowWithTheList(list) { follow = it }
+    // Send later (ui/later/LaterHost.kt): what waits on the server, the one opened, and the box's words being scheduled.
+    val later = rememberWaitingLater(hub, sessionId)
+    var laterOpen by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
+    var schedulingDraft by remember(sessionId) { mutableStateOf<String?>(null) }
     // Voice (ui/voice): the mic where Send is while the box is empty, its words into the draft.
     val voice = rememberVoiceInput(hub, text = { draft }, setText = { draft = it }, onSend = { send(false) })
     LaunchedEffect(voice.available) { if (voice.available) voice.firstSeen() }
@@ -356,7 +363,7 @@ fun SessionScreen(
         follow = true
         shownAsk = null
         // Rows, plus "Show earlier" above them (or the one "empty" row).
-        val end = if (items.isEmpty()) 0 else (rows.size - 1 + if (hub.hasEarlier(sessionId)) 1 else 0).coerceAtLeast(0)
+        val end = if (items.isEmpty()) 0 else (rows.size - 1 + (if (hub.hasEarlier(sessionId)) 1 else 0) + (if (later.isEmpty()) 0 else 1)).coerceAtLeast(0)
         SideEffect { list.requestScrollToItem(end, Int.MAX_VALUE) }
     }
     // Claude at work: the status line's string vibrates and says what it's doing, so a sent
@@ -392,7 +399,8 @@ fun SessionScreen(
     KeepPlaceOverEarlier(list, items, rows, earlierAnchor, above)
     val motion = LocalMotion.current
     val glideFps by rememberGlideFps()
-    FollowChatTail(list, items, model, working, following = { follow }, shownAsk = shownAskState, above = above, also = barPx)
+    // The asks' row comes after the send-later row, which is one more above it. A new send-later message is more at the end to follow.
+    FollowChatTail(list, items, model, working, following = { follow }, shownAsk = shownAskState, above = { above() + if (later.isEmpty()) 0 else 1 }, also = barPx to later.size)
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -412,6 +420,8 @@ fun SessionScreen(
                         modifier = rowModifier,
                     )
                 },
+                later = later,
+                onOpenLater = { laterOpen = it },
             )
         }
 
@@ -693,9 +703,14 @@ fun SessionScreen(
                     trayOpen = tray,
                     onTray = { tray = !tray },
                     voice = voice,
+                    onSendLater = if (draft.isNotBlank() && attach.files.isEmpty()) ({ schedulingDraft = draft }) else null,
                 )
             }
         }
+        schedulingDraft?.let { words ->
+            SendLaterSheet(hub, session, words, onSent = { draft = ""; schedulingDraft = null }, onDismiss = { schedulingDraft = null })
+        }
+        laterOpen?.let { id -> WaitingLaterSheet(hub, session, later, id, onClose = { laterOpen = null }) }
         // A message's long-press menu (MessageMenu.kt); Quote puts the words at the head of the box.
         ChatMenuHost(hub, session, items, menuKey, onQuote = { q -> draft = q + draft }, onDismiss = { menuKey = null })
         // The session sheet (SessionSheet.kt); the model picker and the switch open over it.
@@ -1082,6 +1097,8 @@ private fun Composer(
     onTray: (() -> Unit)?,
     voice: VoiceInput,
     modifier: Modifier = Modifier,
+    /** A long press on Send, while the box has words that can go later. */
+    onSendLater: (() -> Unit)? = null,
 ) {
     val files = attach.files
     val field = rememberComposerField(text, onText)
@@ -1150,7 +1167,7 @@ private fun Composer(
             val hasText = text.isNotBlank() || files.isNotEmpty()
             // Send as before (a tap sends; held, it dictates more), or the mic while the box is empty.
             // With a file that failed, a tap says what to do about it rather than nothing.
-            MicButton(voice, send = hasText, canSend = hasText && !uploading, uploading = uploading)
+            MicButton(voice, send = hasText, canSend = hasText && !uploading, uploading = uploading, onHold = onSendLater)
         }
     }
 }

@@ -1,0 +1,150 @@
+package com.prudnikweb.hypernova.desktop
+
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.rightClick
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.live.FakeDaemon
+import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
+import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
+import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
+import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
+import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
+import com.prudnikweb.hypernova.desktop.DesktopRig.choose
+import com.prudnikweb.hypernova.desktop.DesktopRig.pairedWith
+import com.prudnikweb.hypernova.desktop.DesktopRig.shell
+import com.prudnikweb.hypernova.desktop.DesktopRig.until
+import com.prudnikweb.hypernova.desktop.ui.App
+import com.prudnikweb.hypernova.desktop.ui.BOX_TAG
+import com.prudnikweb.hypernova.desktop.ui.ChatDrafts
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Send later on the desktop: the other mouse button on Send, the waiting rows and their sheet, through the real screen over mutual TLS. */
+@OptIn(ExperimentalTestApi::class)
+class SendLaterTest {
+    private lateinit var d: FakeDaemon
+    private val name = "Stream invoice exports"
+
+    private fun item(id: String, text: String, status: String = "waiting", why: String? = null) = JSONObject()
+        .put("id", id).put("sessionId", "s1").put("text", text).put("status", status)
+        .put("when", JSONObject().put("kind", "idle")).put("createdAt", 1).put("updatedAt", 1)
+        .put("why", why ?: JSONObject.NULL)
+
+    private fun answers(vararg items: JSONObject) = d.on("GET", "/v2/deferred") { json(200, JSONObject().put("items", JSONArray(items.toList()))) }
+
+    @Before fun fresh() {
+        DesktopRig.reset()
+        // One for the whole process, kept per session.
+        ChatDrafts.set("s1", "")
+        d = FakeDaemon("z2", lan = true)
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name)))
+        answers()
+    }
+
+    @After fun tearDown() {
+        DesktopRig.reset()
+        d.close()
+    }
+
+    private fun ComposeUiTest.up() {
+        setContent { App(shell, reduced = true) }
+        pairedWith(d)
+        until("the session") { (Core.live?.sessions?.size ?: 0) >= 1 }
+        waitForIdle()
+        choose(name)
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.typed(words: String) {
+        onNode(hasTestTag(BOX_TAG)).performTextInput(words)
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.chooser() {
+        onNodeWithText(Ui.send.text()).performMouseInput { rightClick(center) }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.seen(words: String) = until("\"$words\"") { onAllNodesWithText(words, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun theOtherButtonOnSendOffersItAndChoosingKeepsTheWordsOnTheServer() = runDesktopComposeUiTest(1200, 900) {
+        d.ok("POST", "/v2/deferred", JSONObject().put("item", item("d1", "later please")))
+        up()
+        typed("later please")
+        chooser()
+        onNodeWithText("When this finishes").performClick()
+        until("it's kept") { d.count("POST", "/v2/deferred") == 1 }
+        val body = d.calls("POST", "/v2/deferred").last().json
+        assertEquals("s1", body.getString("sessionId"))
+        assertEquals("later please", body.getString("text"))
+        assertEquals("idle", body.getJSONObject("when").getString("kind"))
+        until("the box is cleared") { ChatDrafts.of("s1").isEmpty() }
+    }
+
+    @Test fun aServerWithoutItSaysSoInTheSheetAndTheWordsStay() = runDesktopComposeUiTest(1200, 900) {
+        d.on("POST", "/v2/deferred") { json(404, JSONObject()) }
+        up()
+        typed("later please")
+        chooser()
+        onNodeWithText("When this finishes").performClick()
+        seen("needs updating before it can send later")
+        assertEquals("later please", ChatDrafts.of("s1"))
+    }
+
+    @Test fun nothingToSendOffersNothing() = runDesktopComposeUiTest(1200, 900) {
+        up()
+        onNodeWithText(Ui.send.text()).performMouseInput { rightClick(center) }
+        waitForIdle()
+        assertTrue(onAllNodesWithText("When this finishes").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun aWaitingMessageIsListedAndItsSheetSendsItNow() = runDesktopComposeUiTest(1200, 900) {
+        answers(item("d1", "the waiting words"))
+        d.ok("POST", "/v2/deferred/d1/send-now", JSONObject().put("ok", true))
+        up()
+        seen("the waiting words")
+        onNodeWithText("the waiting words").performClick()
+        waitForIdle()
+        onNodeWithText("Send now").performClick()
+        until("sent") { d.count("POST", "/v2/deferred/d1/send-now") == 1 }
+    }
+
+    @Test fun aHeldOneTriesAgainInsteadOfSendingNow() = runDesktopComposeUiTest(1200, 900) {
+        answers(item("d1", "the held words", status = "held", why = "limited"))
+        d.ok("POST", "/v2/deferred/d1/retry", JSONObject().put("ok", true))
+        up()
+        seen("the held words")
+        onNodeWithText("the held words").performClick()
+        waitForIdle()
+        onNodeWithText("Send it").performClick()
+        until("retried") { d.count("POST", "/v2/deferred/d1/retry") == 1 }
+        assertEquals(0, d.count("POST", "/v2/deferred/d1/send-now"))
+    }
+
+    @Test fun aLiveUpdateAddsARowAndARefusalIsShownInTheSheet() = runDesktopComposeUiTest(1200, 900) {
+        d.on("DELETE", "/v2/deferred/d2") { refusal(409, "too_late", "It has already gone.") }
+        up()
+        d.push(msg("deferred") { put("items", JSONArray().put(item("d2", "from elsewhere"))) })
+        seen("from elsewhere")
+        onNodeWithText("from elsewhere").performClick()
+        waitForIdle()
+        onNodeWithText("Cancel it").performClick()
+        waitForIdle()
+        onAllNodesWithText("Cancel it").fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
+        onNodeWithText("Cancel it").performClick()
+        seen("It has already gone.")
+    }
+}

@@ -222,8 +222,8 @@ internal fun NewSessionPane(hub: Hub, shell: Shell, server: String, onBack: (() 
                     if (offerCodex) {
                         Labelled(Ui.session_sheet_agent.text()) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Choice(Ui.claude.text(), !onCodex) { agent = AgentKind.CLAUDE; error = null }
-                                Choice(Ui.cx_agent_codex.text(), onCodex) { agent = AgentKind.CODEX; error = null }
+                                PaneChoice(Ui.claude.text(), !onCodex) { agent = AgentKind.CLAUDE; error = null }
+                                PaneChoice(Ui.cx_agent_codex.text(), onCodex) { agent = AgentKind.CODEX; error = null }
                             }
                         }
                     }
@@ -250,7 +250,7 @@ internal fun NewSessionPane(hub: Hub, shell: Shell, server: String, onBack: (() 
                         val now = if (onCodex) codexMode else mode
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (m in if (onCodex) AgentKind.CODEX_MODES else NewSessionMemory.START_MODES + "bypassPermissions") {
-                                Choice(paneModeTitle(m), m == now) {
+                                PaneChoice(paneModeTitle(m), m == now) {
                                     when {
                                         onCodex -> codexModePick = m
                                         m == mode -> Unit
@@ -306,7 +306,7 @@ private fun Labelled(label: String, content: @Composable ColumnScope.() -> Unit)
 
 /** One of a few, lit when it's the one. */
 @Composable
-private fun Choice(word: String, on: Boolean, onClick: () -> Unit) {
+private fun PaneChoice(word: String, on: Boolean, onClick: () -> Unit) {
     Pill(word, onClick, Modifier.semantics { selected = on }, kind = if (on) PillKind.Primary else PillKind.Ghost, height = 32.dp)
 }
 
@@ -386,7 +386,7 @@ private fun FolderPage(hub: Hub, selected: String, newName: String, onPick: (Str
         when {
             from != null -> FolderBrowser(from, selected, { p, h -> hub.folders(p, h) }, onPick) { browsing = null }
             naming -> NewProjectForm(newName, hub.projectsRoot, onNew) { naming = false }
-            else -> ProjectList(hub, selected, onPick, onNew, { naming = true }, { browsing = it }, onBack)
+            else -> PaneProjects(hub, selected, onPick, onNew, { naming = true }, { browsing = it }, onBack)
         }
     }
 }
@@ -402,7 +402,7 @@ private fun PageTop(title: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.ProjectList(hub: Hub, selected: String, onPick: (String) -> Unit, onNew: (String) -> Unit, onName: () -> Unit, onBrowse: (String) -> Unit, onBack: () -> Unit) {
+private fun ColumnScope.PaneProjects(hub: Hub, selected: String, onPick: (String) -> Unit, onNew: (String) -> Unit, onName: () -> Unit, onBrowse: (String) -> Unit, onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val projects = hub.projects
     val rootT = hub.projectsRoot?.let(ProjectPick::tilde) ?: "~"
@@ -555,7 +555,7 @@ private fun ColumnScope.FolderBrowser(from: String, selected: String, load: susp
         HText(it, style = Type.small, color = HN.danger)
     }
     Spacer(Modifier.height(6.dp))
-    Choice(Ui.ns_folder_hidden.text(), hidden) { jump = true; hidden = !hidden }
+    PaneChoice(Ui.ns_folder_hidden.text(), hidden) { jump = true; hidden = !hidden }
     Spacer(Modifier.height(6.dp))
     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
         if (current == null) {

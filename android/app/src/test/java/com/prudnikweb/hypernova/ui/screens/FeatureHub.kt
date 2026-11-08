@@ -13,6 +13,8 @@ import com.prudnikweb.hypernova.data.ModelSwitch
 import com.prudnikweb.hypernova.data.SwitchPreview
 import com.prudnikweb.hypernova.data.WEvent
 import com.prudnikweb.hypernova.data.Wire
+import com.prudnikweb.hypernova.data.activity.Fetched
+import com.prudnikweb.hypernova.data.activity.Period
 import com.prudnikweb.hypernova.data.mapObjects
 import org.json.JSONObject
 import java.io.File
@@ -53,6 +55,37 @@ class FeatureHub(val base: FakeHub = FakeHub()) : Hub by base {
     override fun interrupt(sessionId: String) {
         record("interrupt", sessionId)
         base.interrupt(sessionId)
+    }
+
+    // ─── Statistics and send later ───
+    var activity: (Period) -> Fetched = { Fetched.TooOld }
+    override suspend fun activityReport(period: Period): Fetched {
+        record("activityReport", period)
+        return activity(period)
+    }
+    var deferredList by mutableStateOf("[]")
+    var deferredAnswer: Result<Unit> = Result.success(Unit)
+    override fun deferredJson(sessionId: String) = deferredList
+    override suspend fun loadDeferred(sessionId: String) = Result.success(Unit)
+    override suspend fun addDeferred(sessionId: String, text: String, whenJson: String): Result<Unit> {
+        record("addDeferred", sessionId, text, whenJson)
+        return deferredAnswer
+    }
+    override suspend fun editDeferred(id: String, text: String?, whenJson: String?): Result<Unit> {
+        record("editDeferred", id, text, whenJson)
+        return deferredAnswer
+    }
+    override suspend fun cancelDeferred(id: String): Result<Unit> {
+        record("cancelDeferred", id)
+        return deferredAnswer
+    }
+    override suspend fun retryDeferred(id: String): Result<Unit> {
+        record("retryDeferred", id)
+        return deferredAnswer
+    }
+    override suspend fun sendDeferredNow(id: String): Result<Unit> {
+        record("sendDeferredNow", id)
+        return deferredAnswer
     }
 
     // ─── Agents ───

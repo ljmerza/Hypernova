@@ -150,11 +150,12 @@ async function serve(name: string, port: number): Promise<void> {
     if (m !== 'GET') throw new Refused(404, 'not_in_demo', 'The demo server only shows things.')
     if (path === '/v1/snapshot') return snapshotFor(deviceId)
     if (path === '/v1/usage') return (file('snapshot.json') as { usage: unknown }).usage
-    if (path === '/v1/stats') {
-      const range = url.searchParams.get('range') ?? 'week'
-      if (!/^(today|week|month|ytd|all)$/.test(range)) throw new Refused(400, 'bad_range', 'No such range.')
-      return file(`stats-${range}.json`)
+    if (path === '/v2/activity') {
+      const period = url.searchParams.get('period') ?? 'week'
+      if (!/^(day|week|month|year|lifetime)$/.test(period)) throw new Refused(400, 'bad_period', 'No such period.')
+      return { ...(file('activity-week.json') as object), period }
     }
+    if (path === '/v2/deferred') return { items: [] }
     if (path === '/v1/models') return file('models.json')
     if (path === '/v1/commands') return file('commands.json')
     const runs = /^\/v1\/automations\/([\w-]+)\/runs$/.exec(path)

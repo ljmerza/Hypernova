@@ -1227,55 +1227,6 @@ class ContractTest {
         "rest-usage-refresh" to { o -> staleUsage(Wire.usage(o.obj("usage"))!!) },
         // checklist(): the page's address, rebased onto the route in use.
         "rest-qa" to { o -> assertEquals("http://127.0.0.1:47321/qa?k=qa-key", o.str("url")) },
-        // ── Statistics (StatsSource.load) ──
-        "rest-stats" to { o ->
-            val s = StatsWire.parse(o)
-            assertEquals(StatsRange.Week, s.range)
-            assertEquals(T, s.from)
-            assertEquals(T, s.to)
-            assertEquals(T, s.since)
-            assertEquals(T, s.countingSince)
-            assertEquals(600_000L, s.claudeMs)
-            assertEquals(600_000L, s.wallMs)
-            assertEquals(600_000L, s.agentMs)
-            assertEquals(StatTokens(12, 88, 20_000, 0), s.tokens)
-            assertEquals(2, s.sessions)
-            assertEquals(2, s.prompts)
-            assertEquals(1, s.fromPhone)
-            assertEquals(0, s.byVoice)
-            assertEquals(7, s.toolCalls)
-            assertEquals(StatTool("Agent", 2), s.tools.first())
-            assertEquals(setOf("Agent", "Bash", "Edit", "Read", "TodoWrite", "Workflow"), s.tools.map { it.name }.toSet())
-            assertEquals(1, s.filesEdited)
-            assertEquals(1, s.agents)
-            assertEquals(listOf(3, 3, 0), listOf(s.approvals, s.approvalsPhone, s.approvalsMac))
-            assertEquals(listOf(1, 0, 0), listOf(s.limitsFiveHour, s.limitsWeek, s.limitsModel))
-            assertEquals(StatDay(java.time.LocalDate.of(2027, 1, 15), 600_000L, 0L, 20_100L, 0, 0), s.busiestDay)
-            assertEquals(StatSession(MAIN, "Fix the parser so it trims its input", "Unknown", 600_000L, T), s.longestSession)
-            assertEquals(1, s.streak)
-            assertEquals(listOf(StatProject("Unknown", null, 600_000L, 20_100L, 2)), s.projects)
-            // The last 30 days, oldest first, today's the only one worked.
-            assertEquals(30, s.days.size)
-            assertEquals(java.time.LocalDate.of(2026, 12, 17), s.days.first().day)
-            assertEquals(StatDay(java.time.LocalDate.of(2027, 1, 15), 600_000L, 600_000L, 20_100L, 2, 2), s.days.last())
-            assertTrue(s.days.dropLast(1).all { it.claudeMs == 0L && it.tokens == 0L })
-            assertEquals(StatAgent(600_000L, 20_100L, 2, 2, 7), s.claude)
-            assertNull(s.codex)
-            assertEquals(StatsAgents.Claude, s.agents(codexLeads = false))
-        },
-        // Older days from Claude Code's own summary: sessions and tool calls added, the start moved back, tokens left out.
-        "rest-stats-backfill" to { o ->
-            val s = StatsWire.parse(o)
-            assertEquals(StatsRange.All, s.range)
-            assertTrue(s.hoursSince != null)
-            assertTrue(s.since!! <= s.hoursSince!!)
-            assertEquals(o.getJSONObject("tokens").let { t -> t.getLong("input") + t.getLong("output") + t.getLong("cacheRead") + t.getLong("cacheWrite") }, s.tokens.total)
-            assertTrue(!o.getJSONObject("backfill").has("tokens"))
-            assertEquals(s.sessions, o.getInt("sessions") + 3)
-            assertEquals(s.toolCalls, o.getInt("toolCalls") + 5)
-            assertEquals(s.claude!!.sessions, o.getJSONObject("byAgent").getJSONObject("claude").getInt("sessions") + 3)
-        },
-        "rest-stats-bad-range" to { o -> assertEquals("bad_range", Api.errorOf(400, o.toString()).code) },
         // Pairing.pair reads these three.
         "rest-pair" to { o ->
             assertEquals("device-token", o.str("token"))

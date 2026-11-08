@@ -117,6 +117,7 @@ dependencies {
 
     testImplementation(compose.desktop.uiTestJUnit4)
     testImplementation(libs.junit)
+    testImplementation(kotlin("test"))
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.okhttp.tls)
 }
@@ -233,4 +234,9 @@ tasks.named<Test>("test") {
         slowestTestClasses.map { name -> classes.asFileTree.matching { include("**/$name.class") } },
         classes.asFileTree.matching { slowestTestClasses.forEach { exclude("**/$it.class") } },
     )
+    // The activity module's two checks of its own source layout: they read paths and a package name from the project it was written in.
+    filter {
+        excludeTestsMatching("*.MotionAndRulesTest.uiImportsNothingPlatformSpecific")
+        excludeTestsMatching("*.MotionAndRulesTest.dataUsesOnlyRuntimeFromCompose")
+    }
 }

@@ -187,7 +187,7 @@ const val HOME_SOURCE = "home"
  * Home's "All servers" (AllHome.kt): every paired computer with its hub, in the order paired, and
  * where a card's opening and a new session go. History lists them all too (AllHistory.kt), its
  * automation rows opening their runs on their own computer ([onRuns]), and the usage cards are every
- * computer's (AllUsage), and Statistics adds them all up (data/AllStats.kt). The cards above the
+ * computer's (AllUsage), and Statistics adds them all up (ui/activity). The cards above the
  * sessions and Automations stay the one picked last's ([pickedName], the hub Home is given).
  */
 class Everywhere(

@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -102,6 +103,11 @@ import com.prudnikweb.hypernova.ui.components.Field
 import com.prudnikweb.hypernova.ui.chat.ChatTimeLabel
 import com.prudnikweb.hypernova.ui.chat.TIME_LABEL_GAP
 import com.prudnikweb.hypernova.ui.chat.followTail
+import com.prudnikweb.hypernova.data.later.LaterWords
+import com.prudnikweb.hypernova.ui.later.SendLaterSheet
+import com.prudnikweb.hypernova.ui.later.WaitingLaterSheet
+import com.prudnikweb.hypernova.ui.later.rememberWaitingLater
+import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Motion
 import kotlinx.coroutines.launch
@@ -179,6 +185,9 @@ internal fun ChatList(hub: Hub, s: Session, shell: Shell, following: ChatFollowi
     // A tool's ask waiting isn't drawn here: Allow goes only beside the whole command, in the card above (PaneAsk, CardOffer).
     val showsAsk = { ask: Item.Approval -> ask.kind != ApprovalKind.Tool }
     val model = chatListRows(items, showsAsk = showsAsk)
+    // Send later (ui/later/LaterHost.kt): what waits on the server, and the one opened.
+    val later = rememberWaitingLater(hub, sessionId)
+    var laterOpen by remember(sessionId) { mutableStateOf<String?>(null) }
     val runOpen = remember(sessionId) { mutableStateMapOf<String, Boolean>() }
     // Which message's menu is open: the other mouse button on it (UiInput.messageMenu).
     var menuKey by remember(sessionId) { mutableStateOf<String?>(null) }
@@ -189,7 +198,8 @@ internal fun ChatList(hub: Hub, s: Session, shell: Shell, following: ChatFollowi
     val above = { 1 + if (hub.hasEarlier(sessionId)) 1 else 0 }
     KeepPlaceOverEarlier(list, items, model.rows, earlierAnchor, above, settled = true)
     val glideFps by rememberGlideFps()
-    FollowChatTail(list, items, model, working, following = { following.on }, shownAsk = shownAsk, above = above, showsAsk = showsAsk)
+    // The asks' row comes after the send-later row, one more above it. A new send-later message is more at the end to follow.
+    FollowChatTail(list, items, model, working, following = { following.on }, shownAsk = shownAsk, above = { above() + if (later.isEmpty()) 0 else 1 }, also = later.size, showsAsk = showsAsk)
     Box(
         modifier
             .testTag(CHAT_TAG)
@@ -212,9 +222,10 @@ internal fun ChatList(hub: Hub, s: Session, shell: Shell, following: ChatFollowi
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "head") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { head() } }
-            chatRows(hub, sessionId, items, model, working, runOpen, earlierAnchor, known = knownCommands(s.cwd), onMenu = { menuKey = it.key })
+            chatRows(hub, sessionId, items, model, working, runOpen, earlierAnchor, known = knownCommands(s.cwd), onMenu = { menuKey = it.key }, later = later, onOpenLater = { laterOpen = it })
         }
         ChatMenuHost(hub, s, items, menuKey, onQuote = { q -> ChatDrafts.set(sessionId, q + ChatDrafts.of(sessionId)) }, onDismiss = { menuKey = null })
+        laterOpen?.let { id -> WaitingLaterSheet(hub, s, later, id, onClose = { laterOpen = null }) }
         // Over the list and beside it, so nothing in the chat moves for it, and no pointer input, so a click goes through.
         val gap = with(androidx.compose.ui.platform.LocalDensity.current) { TIME_LABEL_GAP.roundToPx() }
         ChatTimeLabel(hub, sessionId, opening = 0, list, following = { following.on }, top = { gap }, modifier = Modifier.align(Alignment.TopCenter))
@@ -297,6 +308,9 @@ internal fun ChatBox(hub: Hub, s: Session, shell: Shell, box: FocusRequester, mo
         }
     }
     FilesFirstEffect(filesFirst, attach) { send(it) }
+    // Send later: the other mouse button on Send, as a mouse has no long press.
+    var scheduling by remember(sessionId) { mutableStateOf<String?>(null) }
+    val sessionNow by rememberUpdatedState(sessionId)
     val focus = LocalFocusManager.current
     // "/" opens the commands and skills Claude Code has in this project, as on the phone. (Claude Code's: a Codex session has none of them.)
     val query = if (s.codex) null else commandQuery(draft)
@@ -348,8 +362,16 @@ internal fun ChatBox(hub: Hub, s: Session, shell: Shell, box: FocusRequester, mo
                 canSend = (draft.isNotBlank() || attach.files.isNotEmpty()) && !attach.uploading,
             )
             Spacer(Modifier.width(8.dp))
-            Pill(Ui.send.text(), { send(false) }, kind = PillKind.Primary, height = 48.dp, enabled = (draft.isNotBlank() || attach.files.isNotEmpty()) && !attach.uploading)
+            val canWait = draft.isNotBlank() && attach.files.isEmpty() && !attach.uploading
+            Pill(
+                Ui.send.text(), { send(false) },
+                if (canWait) SharedUi.platform.input.messageMenu(Modifier, LaterWords.sendLater(), {}, { scheduling = ChatDrafts.of(sessionNow) }) else Modifier,
+                kind = PillKind.Primary, height = 48.dp, enabled = (draft.isNotBlank() || attach.files.isNotEmpty()) && !attach.uploading,
+            )
         }
+    }
+    scheduling?.let { words ->
+        SendLaterSheet(hub, s, words, onSent = { ChatDrafts.set(sessionId, ""); scheduling = null }, onDismiss = { scheduling = null })
     }
 }
 

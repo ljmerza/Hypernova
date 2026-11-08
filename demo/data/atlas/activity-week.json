@@ -1,0 +1,371 @@
+{
+  "period": "week",
+  "periodStart": 1793000000000,
+  "periodEnd": 1793600000000,
+  "lookedAt": 1793600000000,
+  "firstWorkDay": "2026-05-14",
+  "localCountsSince": 1780000000000,
+  "effort": {
+    "summedMs": 122400000,
+    "elapsedMs": 97200000,
+    "helperMs": 21600000
+  },
+  "usage": {
+    "fresh": 1200000,
+    "written": 2800000,
+    "cacheRead": 112000000,
+    "cacheStored": 4000000
+  },
+  "newSessions": 18,
+  "helpersStarted": 11,
+  "asked": {
+    "all": 92,
+    "viaApp": 41,
+    "dictated": 9
+  },
+  "toolRuns": {
+    "all": 1240,
+    "top": [
+      {
+        "tool": "Bash",
+        "runs": 610
+      },
+      {
+        "tool": "Edit",
+        "runs": 340
+      },
+      {
+        "tool": "Read",
+        "runs": 290
+      }
+    ]
+  },
+  "distinctFilesChanged": 128,
+  "decisions": {
+    "all": 64,
+    "onPhone": 38,
+    "onServer": 26
+  },
+  "limitsReached": {
+    "shortWindow": 2,
+    "weeklyWindow": 0,
+    "modelWindow": 0
+  },
+  "peakDay": {
+    "date": "2026-11-05",
+    "ms": 32400000,
+    "tokens": 18000000
+  },
+  "longestRun": {
+    "id": "demo-1",
+    "title": "Stream invoice exports",
+    "project": "payments",
+    "ms": 18000000,
+    "startedAt": 1793300000000
+  },
+  "runOfDays": 6,
+  "projects": [
+    {
+      "name": "payments",
+      "path": "/srv/payments",
+      "ms": 50400000,
+      "tokens": 52000000,
+      "sessions": 7
+    },
+    {
+      "name": "atlas-web",
+      "path": "/srv/atlas-web",
+      "ms": 39600000,
+      "tokens": 38000000,
+      "sessions": 6
+    },
+    {
+      "name": "infra",
+      "path": "/srv/infra",
+      "ms": 32400000,
+      "tokens": 30000000,
+      "sessions": 5
+    }
+  ],
+  "trailing30": [
+    {
+      "date": "2026-10-10",
+      "ms": 18000000,
+      "codexMs": 0,
+      "elapsedMs": 14400000,
+      "tokens": 36000,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-11",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-10-12",
+      "ms": 7200000,
+      "codexMs": 0,
+      "elapsedMs": 5760000,
+      "tokens": 14400,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-13",
+      "ms": 25200000,
+      "codexMs": 0,
+      "elapsedMs": 20160000,
+      "tokens": 50400,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-14",
+      "ms": 3600000,
+      "codexMs": 0,
+      "elapsedMs": 2880000,
+      "tokens": 7200,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-15",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-10-16",
+      "ms": 10800000,
+      "codexMs": 0,
+      "elapsedMs": 8640000,
+      "tokens": 21600,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-17",
+      "ms": 21600000,
+      "codexMs": 0,
+      "elapsedMs": 17280000,
+      "tokens": 43200,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-18",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-10-19",
+      "ms": 14400000,
+      "codexMs": 0,
+      "elapsedMs": 11520000,
+      "tokens": 28800,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-20",
+      "ms": 7200000,
+      "codexMs": 0,
+      "elapsedMs": 5760000,
+      "tokens": 14400,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-21",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-10-22",
+      "ms": 28800000,
+      "codexMs": 0,
+      "elapsedMs": 23040000,
+      "tokens": 57600,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-23",
+      "ms": 10800000,
+      "codexMs": 0,
+      "elapsedMs": 8640000,
+      "tokens": 21600,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-24",
+      "ms": 3600000,
+      "codexMs": 0,
+      "elapsedMs": 2880000,
+      "tokens": 7200,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-25",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-10-26",
+      "ms": 18000000,
+      "codexMs": 0,
+      "elapsedMs": 14400000,
+      "tokens": 36000,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-27",
+      "ms": 25200000,
+      "codexMs": 0,
+      "elapsedMs": 20160000,
+      "tokens": 50400,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-28",
+      "ms": 7200000,
+      "codexMs": 0,
+      "elapsedMs": 5760000,
+      "tokens": 14400,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-29",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-10-30",
+      "ms": 14400000,
+      "codexMs": 0,
+      "elapsedMs": 11520000,
+      "tokens": 28800,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-10-31",
+      "ms": 21600000,
+      "codexMs": 0,
+      "elapsedMs": 17280000,
+      "tokens": 43200,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-11-01",
+      "ms": 3600000,
+      "codexMs": 0,
+      "elapsedMs": 2880000,
+      "tokens": 7200,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-11-02",
+      "ms": 10800000,
+      "codexMs": 0,
+      "elapsedMs": 8640000,
+      "tokens": 21600,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-11-03",
+      "ms": 0,
+      "codexMs": 0,
+      "elapsedMs": 0,
+      "tokens": 0,
+      "sessions": 0,
+      "asked": 0
+    },
+    {
+      "date": "2026-11-04",
+      "ms": 32400000,
+      "codexMs": 0,
+      "elapsedMs": 25920000,
+      "tokens": 64800,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-11-05",
+      "ms": 7200000,
+      "codexMs": 0,
+      "elapsedMs": 5760000,
+      "tokens": 14400,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-11-06",
+      "ms": 18000000,
+      "codexMs": 0,
+      "elapsedMs": 14400000,
+      "tokens": 36000,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-11-07",
+      "ms": 3600000,
+      "codexMs": 0,
+      "elapsedMs": 2880000,
+      "tokens": 7200,
+      "sessions": 2,
+      "asked": 3
+    },
+    {
+      "date": "2026-11-08",
+      "ms": 14400000,
+      "codexMs": 0,
+      "elapsedMs": 11520000,
+      "tokens": 28800,
+      "sessions": 2,
+      "asked": 3
+    }
+  ],
+  "perAgent": {
+    "claude": {
+      "ms": 122400000,
+      "tokens": 120000000,
+      "sessions": 18,
+      "asked": 92,
+      "toolRuns": 1240
+    }
+  }
+}

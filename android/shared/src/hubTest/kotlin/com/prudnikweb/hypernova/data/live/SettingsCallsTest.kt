@@ -28,6 +28,10 @@ import com.prudnikweb.hypernova.data.mcpLive
 import com.prudnikweb.hypernova.data.mcpServer
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Account
+import com.prudnikweb.hypernova.data.DeferredTooOld
+import com.prudnikweb.hypernova.data.activity.Fetched
+import com.prudnikweb.hypernova.data.activity.Period
+import org.json.JSONArray
 import com.prudnikweb.hypernova.data.AgentSettingsFile
 import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.data.AgentSettingRefused
@@ -42,9 +46,6 @@ import com.prudnikweb.hypernova.data.ProviderCheck
 import com.prudnikweb.hypernova.data.ProviderInput
 import com.prudnikweb.hypernova.data.ProviderModels
 import com.prudnikweb.hypernova.data.ProviderRefused
-import com.prudnikweb.hypernova.data.StatsRange
-import com.prudnikweb.hypernova.data.StatsSource
-import com.prudnikweb.hypernova.data.refusedRange
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.json
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
@@ -609,32 +610,98 @@ class SettingsCallsTest {
         assertEquals("Bearer tok-z2", last("DELETE", "/v1/devices/me").auth)
     }
 
-    // ─── Statistics ───
+    // ─── Statistics (docs/PROTOCOL.md, "Activity") ───
 
-    @Test fun statisticsAreAskedForTheirRangeAndKeptForAMoment() {
+    @Test fun aReportIsAskedForItsPeriodAndHandedOverAsItsJson() {
         connect()
-        answer("GET", "/v1/stats", "rest-stats")
-        val s = rig.call { StatsSource.load(rig.hub, StatsRange.Week) }.getOrThrow()
-        val req = last("GET", "/v1/stats")
-        assertEquals("range=week", req.query)
-        assertEquals("Bearer tok-z2", req.auth)
-        assertEquals(600_000L, s.claudeMs)
-        assertEquals(30, s.days.size)
-        // Shown at once next time, while a fresh one comes; another range isn't.
-        assertEquals(s, StatsSource.cached(rig.hub, StatsRange.Week))
-        assertTrue(StatsSource.fresh(rig.hub, StatsRange.Week))
-        assertNull(StatsSource.cached(rig.hub, StatsRange.Month))
-        rig.call { StatsSource.load(rig.hub, StatsRange.All) }
-        assertEquals("range=all", last("GET", "/v1/stats").query)
+        daemon.ok("GET", "/v2/activity", JSONObject().put("period", "week").put("marker", 7))
+        val got = rig.call { rig.hub.activityReport(Period.Week) } as Fetched.Report
+        assertEquals(7, JSONObject(got.json).getInt("marker"))
+        assertEquals("period=week", last("GET", "/v2/activity").query)
+        assertEquals("Bearer tok-z2", last("GET", "/v2/activity").auth)
+        rig.call { rig.hub.activityReport(Period.Lifetime) }
+        assertEquals("period=lifetime", last("GET", "/v2/activity").query)
     }
 
-    @Test fun statisticsTheServerRefusesAreItsWords() {
+    @Test fun aServerWithoutTheReportIsTooOld() {
         connect()
-        answer("GET", "/v1/stats", "rest-stats-bad-range", status = 400)
-        val e = rig.call { StatsSource.load(rig.hub, StatsRange.Today) }.exceptionOrNull() as ApiException
-        assertEquals("bad_range", e.code)
-        assertEquals("Ask for today, week, month, ytd or all.", e.serverMessage)
-        assertTrue(e.refusedRange)
-        assertNull(StatsSource.cached(rig.hub, StatsRange.Today))
+        daemon.on("GET", "/v2/activity") { json(404, JSONObject()) }
+        assertEquals(Fetched.TooOld, rig.call { rig.hub.activityReport(Period.Day) })
+    }
+
+    @Test fun aReportTheServerRefusesIsFailedInItsWords() {
+        connect()
+        daemon.on("GET", "/v2/activity") { FakeDaemon.refusal(500, "boom", "It broke.") }
+        assertEquals(Fetched.Failed("It broke."), rig.call { rig.hub.activityReport(Period.Month) })
+    }
+
+    // ─── Send later (docs/PROTOCOL.md, "Send later") ───
+
+    private fun deferredItem(id: String, sessionId: String) = JSONObject()
+        .put("id", id).put("sessionId", sessionId).put("text", "hello").put("status", "waiting")
+        .put("when", JSONObject().put("kind", "idle")).put("createdAt", 1).put("updatedAt", 1)
+
+    @Test fun aSessionsSendLaterMessagesAreAskedForByItsId() {
+        connect()
+        daemon.ok("GET", "/v2/deferred", JSONObject().put("items", JSONArray().put(deferredItem("d1", "s1"))))
+        assertEquals("[]", rig.hub.deferredJson("s1"))
+        assertTrue(rig.call { rig.hub.loadDeferred("s1") }.isSuccess)
+        assertEquals("session=s1", last("GET", "/v2/deferred").query)
+        assertEquals("Bearer tok-z2", last("GET", "/v2/deferred").auth)
+        assertTrue(rig.hub.deferredJson("s1"), rig.hub.deferredJson("s1").contains("d1"))
+    }
+
+    @Test fun aLiveUpdateReplacesWhatsKeptAndASessionItNoLongerNamesHasNone() {
+        connect()
+        daemon.on("GET", "/v2/deferred") { json(200, JSONObject().put("items", JSONArray().put(deferredItem("d1", "gone")))) }
+        rig.call { rig.hub.loadDeferred("gone") }
+        assertTrue(rig.hub.deferredJson("gone"), rig.hub.deferredJson("gone").contains("d1"))
+        daemon.push(FakeDaemon.msg("deferred") { put("items", JSONArray().put(deferredItem("d2", "s1"))) })
+        rig.until("the live list") { rig.hub.deferredJson("s1").contains("d2") }
+        assertEquals("[]", rig.hub.deferredJson("gone"))
+    }
+
+    @Test fun whatsKeptAndChangedGoesToItsOwnRoute() {
+        connect()
+        for (route in listOf("POST /v2/deferred", "PUT /v2/deferred/d1", "DELETE /v2/deferred/d1", "POST /v2/deferred/d1/retry", "POST /v2/deferred/d1/send-now")) {
+            val (method, path) = route.split(" ")
+            daemon.ok(method, path, JSONObject().put("ok", true))
+        }
+        val whenJson = """{"kind":"at","at":123}"""
+        assertTrue(rig.call { rig.hub.addDeferred("s1", "later please", whenJson) }.isSuccess)
+        val posted = last("POST", "/v2/deferred").json
+        assertEquals("s1", posted.getString("sessionId"))
+        assertEquals("later please", posted.getString("text"))
+        assertEquals(123L, posted.getJSONObject("when").getLong("at"))
+
+        assertTrue(rig.call { rig.hub.editDeferred("d1", text = "new words") }.isSuccess)
+        assertEquals("new words", last("PUT", "/v2/deferred/d1").json.getString("text"))
+        assertFalse(last("PUT", "/v2/deferred/d1").json.has("when"))
+        assertTrue(rig.call { rig.hub.editDeferred("d1", whenJson = whenJson) }.isSuccess)
+        assertEquals("at", last("PUT", "/v2/deferred/d1").json.getJSONObject("when").getString("kind"))
+        assertFalse(last("PUT", "/v2/deferred/d1").json.has("text"))
+
+        assertTrue(rig.call { rig.hub.cancelDeferred("d1") }.isSuccess)
+        assertEquals(1, daemon.count("DELETE", "/v2/deferred/d1"))
+        assertTrue(rig.call { rig.hub.retryDeferred("d1") }.isSuccess)
+        assertEquals(1, daemon.count("POST", "/v2/deferred/d1/retry"))
+        assertTrue(rig.call { rig.hub.sendDeferredNow("d1") }.isSuccess)
+        assertEquals(1, daemon.count("POST", "/v2/deferred/d1/send-now"))
+    }
+
+    @Test fun aServerWithoutSendLaterSaysSoWhenAskedToKeepOne() {
+        connect()
+        daemon.on("POST", "/v2/deferred") { json(404, JSONObject()) }
+        val e = rig.call { rig.hub.addDeferred("s1", "later", """{"kind":"idle"}""") }.exceptionOrNull()
+        assertTrue(e is DeferredTooOld)
+        assertTrue(e!!.message.orEmpty(), e.message.orEmpty().contains("z2"))
+    }
+
+    @Test fun aMessageGoneFromItsOwnRouteIsNotAnOldServer() {
+        connect()
+        daemon.on("DELETE", "/v2/deferred/d9") { FakeDaemon.refusal(404, "no_such_message", "That message has gone.") }
+        val e = rig.call { rig.hub.cancelDeferred("d9") }.exceptionOrNull()
+        assertFalse(e is DeferredTooOld)
+        assertEquals("That message has gone.", e!!.message)
     }
 }

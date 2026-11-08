@@ -566,9 +566,9 @@ private fun Screens(
                 // Fork: a new route each time it's opened, so each opening lands at the latest (SessionScreen).
                 is Route.Session -> SessionScreen(shown, r.id, onBack = { nav.pop() }, opening = System.identityHashCode(r))
                 // The one on screen's, or with All servers every one's, whichever is chosen when it's opened.
-                Route.Statistics -> com.prudnikweb.hypernova.ui.stats.StatsScreen(
+                Route.Statistics -> com.prudnikweb.hypernova.ui.settings.StatisticsScreen(
                     shown, onBack = { nav.pop() },
-                    servers = if (all) vm.everyHub.map { (st, h) -> com.prudnikweb.hypernova.data.StatsServer(st.id, st.name, h) } else null,
+                    every = if (all) vm.everyHub else null,
                     onHome = {
                         nav.reset()
                         homeTab.value = com.prudnikweb.hypernova.ui.home.Tab.Sessions

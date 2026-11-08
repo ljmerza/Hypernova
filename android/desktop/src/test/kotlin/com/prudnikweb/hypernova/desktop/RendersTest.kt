@@ -242,18 +242,18 @@ class RendersTest {
 
     @Test fun twoPanesOnAWhole1080pScreen() = runDesktopComposeUiTest(1920, 1080) { panesWith("Wrong cursor position when pasting into a list", "37-panes-1080p-1x") }
 
-    // Statistics (StatsPaneTest says what it does).
+    // Statistics (ActivityPaneTest says what it does).
 
     private fun androidx.compose.ui.test.ComposeUiTest.statsAt(shot: String, scale: Float = 1f, all: Boolean = false) {
         val d = daemon("atlas")
         d.snapshot = snapshot("atlas", sessions = sessions())
-        d.on("GET", "/v1/stats") { req -> json(200, statsAnswer(req.query.substringAfter("range=", "week"))) }
+        d.on("GET", "/v2/activity") { json(200, com.prudnikweb.hypernova.data.activity.Samples.full()) }
         setContent { Scaled(scale) { App(shell, reduced = true) } }
         pairedWith(d)
         if (all) {
             val e = daemon("juniper")
             e.snapshot = snapshot("juniper", sessions = sessions().drop(3).take(2))
-            e.on("GET", "/v1/stats") { req -> json(200, statsAnswer(req.query.substringAfter("range=", "week"), 3)) }
+            e.on("GET", "/v2/activity") { json(200, com.prudnikweb.hypernova.data.activity.Samples.full()) }
             pairedWith(e)
             until("two servers") { Core.statuses.size == 2 }
         }
@@ -262,7 +262,7 @@ class RendersTest {
             shell.page = Page.Statistics
             shell.statsAll = all
         }
-        until("the numbers") { onAllNodes(androidx.compose.ui.test.hasText(Core.platform.strings.text(com.prudnikweb.hypernova.data.Str.stats_work).uppercase())).fetchSemanticsNodes().isNotEmpty() }
+        until("the numbers") { onAllNodes(androidx.compose.ui.test.hasTestTag(com.prudnikweb.hypernova.ui.activity.ActivityTags.Hours), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         waitForIdle()
         ok(render(shot))
         DesktopRig.main { shell.statsAll = false }

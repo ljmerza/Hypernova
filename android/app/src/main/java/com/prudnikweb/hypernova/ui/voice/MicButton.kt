@@ -59,8 +59,8 @@ private enum class Face { Send, SendOff, Uploading, Mic, MicDim, Listening, Hand
  * Send and the mic in one 44 dp circle (in a 48 dp target), where Send has always been.
  *
  * - Empty box, voice on the Mac: the mic, frosted glass with a mint light (dim and dark while the
- *   Mac can't be reached). Text or files in the box: Send, as before; holding it 400 ms dictates
- *   more. No voice: Send, disabled, as before.
+ *   Mac can't be reached). Text or files in the box: Send, as before; holding it 400 ms is
+ *   [onHold] where that's given, else it dictates more. No voice: Send, disabled, as before.
  * - Listening: mint, 12% bigger, a halo that swells with the voice; hands-free shows a check (a tap
  *   is Done). Let go with nothing heard yet: a small planet turns until the words come.
  * - [send]: the box has text or files. [canSend]: Send works now. [uploading]: a file is still on
@@ -71,10 +71,12 @@ private enum class Face { Send, SendOff, Uploading, Mic, MicDim, Listening, Hand
  * tap and hold is push-to-talk, as a long press is.
  */
 @Composable
-fun MicButton(voice: VoiceInput, send: Boolean, canSend: Boolean, modifier: Modifier = Modifier, uploading: Boolean = false) {
+fun MicButton(voice: VoiceInput, send: Boolean, canSend: Boolean, modifier: Modifier = Modifier, uploading: Boolean = false, onHold: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     val sendNow by rememberUpdatedState(send)
     val canSendNow by rememberUpdatedState(canSend)
+    val holdNow by rememberUpdatedState(onHold)
+    val haptics = com.prudnikweb.hypernova.ui.platform.SharedUi.platform.device.haptics()
     val face = when {
         voice.handsFree -> Face.HandsFree
         voice.listening -> Face.Listening
@@ -104,9 +106,17 @@ fun MicButton(voice: VoiceInput, send: Boolean, canSend: Boolean, modifier: Modi
                             voice = voice.available, linked = voice.linked, permitted = voice.permitted(),
                         ),
                     )
-                    // Send with text: a tap sends, 400 ms held dictates more.
+                    // Send with text: a tap sends; 400 ms held is [onHold] where it's given (send later), else dictates more.
                     var held: Job? = null
-                    if ((voice.gesture as? MicState.SendPressed)?.canDictate == true) {
+                    val hold = holdNow
+                    if (hold != null && voice.gesture is MicState.SendPressed) {
+                        held = scope.launch {
+                            delay(VoiceTiming.SEND_HOLD_MS)
+                            voice.on(MicEvent.PointerCancel)
+                            haptics.longPress()
+                            holdNow?.invoke()
+                        }
+                    } else if ((voice.gesture as? MicState.SendPressed)?.canDictate == true) {
                         held = scope.launch {
                             delay(VoiceTiming.SEND_HOLD_MS)
                             voice.on(MicEvent.SendHeld(SystemClock.elapsedRealtime()))
@@ -151,10 +161,12 @@ fun MicButton(voice: VoiceInput, send: Boolean, canSend: Boolean, modifier: Modi
                         CustomAccessibilityAction(stopLabel) { voice.leave(); true },
                         CustomAccessibilityAction(cancelLabel) { voice.on(MicEvent.Cancel); true },
                     )
-                    send && voiceOffered -> listOf(
-                        CustomAccessibilityAction(moreLabel) { voice.on(MicEvent.A11yStart(append = true, linked = voice.linked, permitted = voice.permitted())); true },
-                    )
-                    else -> emptyList()
+                    else -> buildList {
+                        if (send && voiceOffered) add(
+                            CustomAccessibilityAction(moreLabel) { voice.on(MicEvent.A11yStart(append = true, linked = voice.linked, permitted = voice.permitted())); true },
+                        )
+                        onHold?.let { later -> add(CustomAccessibilityAction(com.prudnikweb.hypernova.data.later.LaterWords.sendLater()) { later(); true }) }
+                    }
                 }
             },
         contentAlignment = Alignment.Center,

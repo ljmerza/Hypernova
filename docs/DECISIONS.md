@@ -4762,3 +4762,12 @@ The owner, of the session sheet: "don't need session title, folder, date in the 
 1. **The session sheet opens on its summary line** (the mode, the model, the agents, what's blocked), then its tabs. The session's name, folder and short id are gone from its top: the chat's top bar has them, right behind the sheet. On both clients, as the sheet is shared.
 2. **The opened working panel may take 65 in a hundred of the room between the header and the box,** up from half. Its other rules stand: the box is measured first, a short screen still gets the folded bar and a row, and it never takes more than is left.
 3. **The session sheet keeps one height from tab to tab** (the owner: "doesn't stay the same height when you change tabs it should"): a sheet's most, 640dp, shrunk to fit a short screen or the keyboard. Each tab's parts fill it and scroll in it, so a short tab leaves room under its parts and Close doesn't move. Beside the chat on a desktop, the panel already fills the window's height, and its Close stays at the bottom too.
+
+## Statistics and send later, from code written from a description (2026-11-08)
+
+The owner is replacing the Statistics client with code written separately from a description, to reduce what derives from the Apache-licensed original, in a new plain report design, and is adding send later.
+
+1. **The modules are kept as they came.** `ui.activity`, `data.activity`, `ui.later` and `data.later` differ from what their authors wrote only in `package` and `import` lines. What's wrong with them goes back to the authors, and the connecting code (`ActivityHost.kt`, `LaterHost.kt`, `StatisticsScreen.kt`, `ActivityPane.kt`) is written around them.
+2. **`data.later` and the activity report's `State.kt` are in `sharedui`, not `shared`.** They use Compose's `Composable`, `remember` and a composition local, which `shared-no-ui` doesn't allow in `:shared`, and the check wasn't to get new entries. `:shared`'s side of send later is the hub's calls, in the server's JSON.
+3. **A long press on Send opens the send-later chooser** when the box has words and no files. It takes the place of holding Send to dictate more while that's so, on the phone's chat only. The new session sheet's mic is unchanged.
+

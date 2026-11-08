@@ -44,6 +44,7 @@ import com.prudnikweb.hypernova.data.SessionState
 import com.prudnikweb.hypernova.data.SlashCommand
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.TerminalAsk
+import com.prudnikweb.hypernova.data.later.WaitingItem
 import com.prudnikweb.hypernova.ui.chat.AskStack
 import com.prudnikweb.hypernova.ui.chat.Asks
 import com.prudnikweb.hypernova.ui.chat.ChatRow
@@ -58,6 +59,7 @@ import com.prudnikweb.hypernova.ui.components.Pill
 import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.fx.FrameBudget
 import com.prudnikweb.hypernova.ui.fx.Pace
+import com.prudnikweb.hypernova.ui.later.LaterRows
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -200,6 +202,7 @@ internal fun ChatEmptyRow(hub: Hub, sessionId: String) {
 internal fun LazyListScope.chatRows(
     hub: Hub, sessionId: String, items: List<Item>, model: ChatListRows, working: Boolean, runOpen: SnapshotStateMap<String, Boolean>, anchor: MutableState<String?>,
     known: List<SlashCommand>? = null, onMenu: ((Item) -> Unit)? = null, termAsk: @Composable (ChatRow.TermAsk, Modifier) -> Unit = { _, _ -> },
+    later: List<WaitingItem> = emptyList(), onOpenLater: (String) -> Unit = {},
 ) {
     if (items.isEmpty()) {
         item(key = "empty") { ChatEmptyRow(hub, sessionId) }
@@ -213,7 +216,19 @@ internal fun LazyListScope.chatRows(
             }
         }
     }
-    items(model.rows, key = { it.key }) { row ->
+    val rows = model.rows
+    val asksAt = rows.indexOfFirst { it is ChatRow.Asks || it is ChatRow.TermAsk }.let { if (it < 0) rows.size else it }
+    chatRowItems(hub, sessionId, rows.subList(0, asksAt), model, working, runOpen, known, onMenu, termAsk)
+    // Send-later messages: beside the queued ones, above what's asked.
+    if (later.isNotEmpty()) item(key = "later") { LaterRows(later, onOpenLater) }
+    chatRowItems(hub, sessionId, rows.subList(asksAt, rows.size), model, working, runOpen, known, onMenu, termAsk)
+}
+
+private fun LazyListScope.chatRowItems(
+    hub: Hub, sessionId: String, rows: List<ChatRow>, model: ChatListRows, working: Boolean, runOpen: SnapshotStateMap<String, Boolean>,
+    known: List<SlashCommand>?, onMenu: ((Item) -> Unit)?, termAsk: @Composable (ChatRow.TermAsk, Modifier) -> Unit,
+) {
+    items(rows, key = { it.key }) { row ->
         // New items fade in, and nothing else moves by itself: with the list's default placement spring, a card under one that grows (a command's output streaming
         // in) glided after it and was drawn over it, and an item that left (a run replaced, a prompt delivered, an approval that moved to its own event) faded out
         // where it was while its successor slid over it: the same Bash card, "exit 0" and all, drawn twice, a little apart, while the tail followed Claude's output.

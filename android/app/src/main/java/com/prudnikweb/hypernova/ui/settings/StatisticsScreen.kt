@@ -1,0 +1,45 @@
+package com.prudnikweb.hypernova.ui.settings
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.ServerStatus
+import com.prudnikweb.hypernova.data.activity.rememberActivityState
+import com.prudnikweb.hypernova.ui.activity.ActivityPeriodMenu
+import com.prudnikweb.hypernova.ui.activity.ActivityReportBody
+import com.prudnikweb.hypernova.ui.activity.ActivityTitle
+import com.prudnikweb.hypernova.ui.activity.activitySources
+import com.prudnikweb.hypernova.ui.activity.rememberActivityLook
+import com.prudnikweb.hypernova.ui.components.HomeMark
+import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.components.screenBottom
+
+/**
+ * Statistics on the phone: a page of Settings with the bar every page has, the logo and the period in it, and the report under
+ * it. [every]: all servers, added up; null, the one on screen. [onHome]: the logo, to the Sessions list.
+ */
+@Composable
+fun StatisticsScreen(hub: Hub, onBack: () -> Unit, every: List<Pair<ServerStatus, Hub>>? = null, onHome: () -> Unit = {}) {
+    val state = rememberActivityState(activitySources(hub, every), combined = every != null)
+    val look = rememberActivityLook()
+    ScreenScaffold(
+        sourceKey = "statistics",
+        title = ActivityTitle(state),
+        onBack = onBack,
+        lead = {
+            Spacer(Modifier.width(4.dp))
+            HomeMark(onHome, target = 30.dp)
+        },
+        actions = { ActivityPeriodMenu(state, look) },
+    ) { top, source ->
+        ActivityReportBody(
+            state, look, Modifier.fillMaxSize().then(source),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = top + 8.dp, bottom = screenBottom() + 32.dp),
+        )
+    }
+}
