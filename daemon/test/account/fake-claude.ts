@@ -1,0 +1,156 @@
+// Writes the fake `claude` into a temp folder. It stands in for the real program's public interface:
+// `--version`, `auth status --json`, `auth login --claudeai|--console`. It never uses the network or a real home.
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { freshDir } from './sandbox.ts'
+
+const SCRIPT = String.raw`
+'use strict'
+const fs = require('fs')
+const path = require('path')
+const crypto = require('crypto')
+const dir = process.env.FAKE_CLAUDE_STATE
+if (!dir || !fs.existsSync(dir)) { process.stderr.write('fake claude: no state folder\n'); process.exit(2) }
+const home = process.env.HOME || ''
+const args = process.argv.slice(2)
+fs.appendFileSync(path.join(dir, 'calls.log'), JSON.stringify({ args, home, config: process.env.CLAUDE_CONFIG_DIR || null }) + '\n')
+const num = (name, d) => { const v = Number(process.env[name]); return Number.isFinite(v) && v >= 0 ? v : d }
+
+if (args[0] === '--version') {
+  process.stdout.write('9.9.9 (Fake Claude Code)\n')
+  process.exit(0)
+}
+
+if (args[0] === 'auth' && args[1] === 'status') {
+  const done = () => {
+    if (fs.existsSync(path.join(dir, 'signed-in'))) {
+      process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty',
+        email: 'secret.person@example.com', orgId: 'org-0000-secret', orgName: 'Secret Org Name', subscriptionType: 'max' }) + '\n')
+      process.exit(0)
+    }
+    process.stdout.write(JSON.stringify({ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty' }) + '\n')
+    process.exit(1)
+  }
+  const d = num('FAKE_CLAUDE_STATUS_DELAY_MS', 0)
+  if (d > 0) setTimeout(done, d); else done()
+  return
+}
+
+if (args[0] === 'auth' && args[1] === 'login') {
+  const flag = args.includes('--console') ? '--console' : args.includes('--claudeai') ? '--claudeai' : 'none'
+  const countFile = path.join(dir, 'logins')
+  const n = (fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, 'utf8')) || 0 : 0) + 1
+  fs.appendFileSync(path.join(dir, 'flags.log'), flag + '\n')
+  const state = 'st' + n + 'x' + crypto.randomBytes(16).toString('hex')
+  const base = flag === '--console' ? 'https://platform.claude.com/oauth/authorize' : 'https://claude.ai/oauth/authorize'
+  const url = base + '?code=true&client_id=00000000-fake-fake-fake-000000000000&response_type=code' +
+    '&redirect_uri=https%3A%2F%2Fconsole.anthropic.com%2Foauth%2Fcode%2Fcallback&scope=org%3Acreate_api_key+user%3Aprofile+user%3Ainference' +
+    '&code_challenge=' + crypto.randomBytes(32).toString('base64url') + '&code_challenge_method=S256&state=' + state
+  fs.writeFileSync(path.join(dir, 'login-' + n + '.json'), JSON.stringify({ n, state, url, flag, pid: process.pid }))
+  fs.writeFileSync(countFile + '.tmp', String(n))
+  fs.renameSync(countFile + '.tmp', countFile)
+
+  const out = (s) => process.stdout.write(s)
+  out('Opening the sign-in page in your browser…\n')
+  if (process.env.FAKE_CLAUDE_DECOY) out('Read our terms at https://example.com/terms before you sign in.\n')
+  const prompt = () => out('Paste code here if prompted > ')
+  const showAddress = () => {
+    let visit = "If the browser didn't open, visit: " + url
+    if (process.env.FAKE_CLAUDE_TRAILING) visit += ' (opens in your browser)'
+    const wrap = num('FAKE_CLAUDE_WRAP', 0)
+    if (wrap > 0) {
+      const parts = []
+      for (let i = 0; i < visit.length; i += wrap) parts.push(visit.slice(i, i + wrap))
+      out(parts.join('\n') + '\n')
+    } else out(visit + '\n')
+    if (!process.env.FAKE_CLAUDE_NO_PROMPT) prompt()
+  }
+  const urlDelay = num('FAKE_CLAUDE_URL_DELAY_MS', 0)
+  if (urlDelay > 0) setTimeout(showAddress, urlDelay); else showAddress()
+
+  const delay = num('FAKE_CLAUDE_DELAY_MS', 1500)
+  let busy = false
+  let buf = ''
+  process.stdin.setEncoding('utf8')
+  process.stdin.on('data', (chunk) => {
+    buf += chunk
+    let i
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).replace(/\r$/, '').trim()
+      buf = buf.slice(i + 1)
+      if (busy) continue
+      if (!line.includes('#') || line.startsWith('Bad')) {
+        out('Invalid code. Please make sure the full code was copied.\n')
+        prompt()
+        continue
+      }
+      busy = true
+      if (process.env.FAKE_CLAUDE_PROGRESS) out('Exchanging the code for a token, please wait\n')
+      setTimeout(() => {
+        const after = line.slice(line.indexOf('#') + 1)
+        if (line.startsWith('Wrong') || after !== state) {
+          process.stderr.write('Login failed: Authentication failed: Invalid authorization code\n')
+          process.exit(1)
+        }
+        if (line.startsWith('Held')) {
+          process.stderr.write("Your account is on hold and can't sign in to Claude Code. View details or appeal: https://claude.ai/settings/account\n")
+          process.exit(1)
+        }
+        fs.writeFileSync(path.join(dir, 'signed-in'), 'yes')
+        out('Login successful.\n')
+        process.exit(0)
+      }, delay)
+    }
+  })
+  process.stdin.on('end', () => { if (!busy) process.exit(1) })
+  return
+}
+
+process.stderr.write('fake claude: unknown command\n')
+process.exit(2)
+`
+
+export type Fake = {
+  path: string
+  stateDir: string
+  env: Record<string, string>
+  calls(): { args: string[]; home: string; config: string | null }[]
+  statusCalls(): number
+  flags(): string[]
+  login(n: number): { n: number; state: string; url: string; flag: string; pid: number }
+  logins(): number
+  signedIn(): boolean
+  signIn(): void
+}
+
+/** The fake program, in a folder of its own; `env` carries its state folder and a throwaway home. */
+export function makeFake(extraEnv: Record<string, string> = {}): Fake {
+  const bin = freshDir('bin')
+  const stateDir = freshDir('fake-state')
+  const home = freshDir('fake-home')
+  const path = join(bin, 'claude')
+  // Wrapped as a function body so `return` works at top level.
+  writeFileSync(path, `#!${process.execPath}\n;(function () {${SCRIPT}\n})()\n`)
+  chmodSync(path, 0o755)
+  const env: Record<string, string> = {
+    HOME: home,
+    CLAUDE_CONFIG_DIR: join(home, '.claude-config'),
+    FAKE_CLAUDE_STATE: stateDir,
+    FAKE_CLAUDE_DELAY_MS: '60',
+    ...extraEnv,
+  }
+  const read = (f: string) => (existsSync(join(stateDir, f)) ? readFileSync(join(stateDir, f), 'utf8') : '')
+  const calls = () => read('calls.log').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+  return {
+    path,
+    stateDir,
+    env,
+    calls,
+    statusCalls: () => calls().filter((c) => c.args[0] === 'auth' && c.args[1] === 'status').length,
+    flags: () => read('flags.log').split('\n').filter(Boolean),
+    login: (n) => JSON.parse(read(`login-${n}.json`)),
+    logins: () => Number(read('logins')) || 0,
+    signedIn: () => existsSync(join(stateDir, 'signed-in')),
+    signIn: () => writeFileSync(join(stateDir, 'signed-in'), 'yes'),
+  }
+}

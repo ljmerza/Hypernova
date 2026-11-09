@@ -5324,7 +5324,7 @@ There is no way back to "default" from here: the Android app offers the five lev
 ### Account
 
 Whether Claude can reply on this server, and why not: a usage limit, credit run out, signed out, the
-plan's end, a hold. `daemon/src/account.ts`; the classifier is `daemon/src/blockers.ts`. Type:
+plan's end, a hold. `daemon/src/account/` (connected in `daemon/src/account.ts`); the classifier is `daemon/src/blockers.ts`. Type:
 `Account`.
 
 #### Where it comes from
