@@ -772,44 +772,7 @@ async function api(c: Ctx): Promise<void> {
   }
   if (path === '/v1/sessions' && m === 'POST') {
     const b = await readJsonBody(req)
-    const files = attachments(b)
-    // Which agent: Claude Code (none, or "claude"), or Codex (codex/sessions.ts).
-    if (b.agent != null && b.agent !== 'claude' && b.agent !== 'codex') throw new HttpError(400, 'bad_agent', 'Pick Claude or Codex.')
-    // No agent named: Claude Code, or Codex on a computer without it.
-    const codex = b.agent === 'codex' || (b.agent == null && !claudeHere() && codexBinary().ok)
-    if (!String(b.prompt ?? '').trim() && !files.length) throw new HttpError(400, 'no_prompt', `Write what you want ${codex ? 'Codex' : 'Claude'} to do.`)
-    let cwd = b.projectPath as string | undefined
-    if (b.newProject?.name) cwd = createProject(String(b.newProject.name), b.newProject.git !== false).path
-    if (!cwd) throw new HttpError(400, 'no_project', 'Pick a project for the session.')
-    const full = allowedPath(cwd) ?? (existsSync(cwd) ? cwd : null)
-    // A path in the projects folder passes allowedPath whether or not it's there (a typed one, a
-    // folder deleted since): it has to be a folder that exists, or Claude Code can't start in it.
-    if (!full || !isDir(full)) throw new HttpError(400, 'bad_project', 'That project folder doesn’t exist.')
-    // A folder macOS guards (Documents, Desktop, iCloud Drive, an external disk) from the service:
-    // said now, not as a session stalled on a dialog on the Mac while its owner is away.
-    const opens = await folderOpens(full)
-    if (opens) throw new HttpError(409, opens.code, opens.message)
-    if (codex) {
-      const mode = b.permissionMode ?? 'read-only'
-      if (!isCodexMode(mode)) throw new HttpError(400, 'bad_mode', 'Codex runs read-only or workspace-write.')
-      const clientId = typeof b.clientId === 'string' && /^[\w-]{1,64}$/.test(b.clientId) ? b.clientId : undefined
-      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
-      const id = await createCodexSession({ cwd: full, prompt: withAttachments(String(b.prompt ?? ''), files), clientId, model: text(b.model), effort: text(b.effort), mode })
-      noteInbound(c, b.via)
-      return json(res, 200, { session: listSessions().find((s) => s.id === id) })
-    }
-    // Claude Code won't run bypass mode as root (it would exit at once): said now, with the way out.
-    if (b.permissionMode === 'bypassPermissions' && bypassBlockedByRoot()) throw new HttpError(409, 'bypass_root', 'Claude Code won’t skip permissions as root. Run Hypernova as a normal user (see docs/LINUX.md), or pick another mode.')
-    // Claude Code's reasoning effort for this session (`--effort`); none: its own default.
-    const effort = b.effort == null || b.effort === '' ? null : b.effort
-    if (effort !== null && !isClaudeEffort(effort)) throw new HttpError(400, 'unknown_effort', 'Claude Code’s effort is low, medium, high, xhigh or max.')
-    const opts = { cwd: full, providerId: b.providerId, model: b.model, permissionMode: b.permissionMode, effort, prompt: withAttachments(String(b.prompt ?? ''), files) }
-    const inTerminal = await shared()
-    if (!inTerminal) await needSdk()
-    // settings.claudeAgents: in Claude Code's background daemon, so it shows in `claude agents`
-    // (on the subscription only: another provider's environment is the holder's to give).
-    const agents = inTerminal && settings.claudeAgents === true && (b.providerId == null || b.providerId === 'anthropic')
-    const id = agents ? await createAgentsSession(opts) : inTerminal ? createSharedSession(opts) : createSession(opts)
+    const id = await startNewSession(b, attachments(b))
     noteInbound(c, b.via)
     return json(res, 200, { session: listSessions().find((s) => s.id === id) })
   }
@@ -1870,8 +1833,79 @@ async function setSessionEffort(id: string, raw: unknown, tid: string | null, ag
 /** A shared terminal Hypernova started for this session itself (the phone's), which it may restart. */
 const heldHere = (rec: NonNullable<ReturnType<typeof getSession>>) => rec.origin === 'hypernova' && getManaged(rec.id)?.engine === 'term'
 
+/** What's refused about a folder as New session refuses it: it must be there. Null: it's fine. */
+function folderRefusal(path: unknown): HttpError | null {
+  const cwd = typeof path === 'string' && path ? path : null
+  if (!cwd) return new HttpError(400, 'no_project', 'Pick a project for the session.')
+  const full = allowedPath(cwd) ?? (existsSync(cwd) ? cwd : null)
+  // A path in the projects folder passes allowedPath whether or not it's there (a typed one, a
+  // folder deleted since): it has to be a folder that exists, or Claude Code can't start in it.
+  return !full || !isDir(full) ? new HttpError(400, 'bad_project', 'That project folder doesn’t exist.') : null
+}
+
+/**
+ * New session, what the route and a scheduled message's start (below) share: which agent, the same folder and mode
+ * checks, in a shared terminal or as a `claude agents` job or through the SDK. Returns the session's id.
+ */
+async function startNewSession(b: any, files: string[], o: { title?: string | null; mcpArgs?: string[]; approvedMcpOnly?: boolean } = {}): Promise<string> {
+  // Which agent: Claude Code (none, or "claude"), or Codex (codex/sessions.ts).
+  if (b.agent != null && b.agent !== 'claude' && b.agent !== 'codex') throw new HttpError(400, 'bad_agent', 'Pick Claude or Codex.')
+  // No agent named: Claude Code, or Codex on a computer without it.
+  const codex = b.agent === 'codex' || (b.agent == null && !claudeHere() && codexBinary().ok)
+  if (!String(b.prompt ?? '').trim() && !files.length) throw new HttpError(400, 'no_prompt', `Write what you want ${codex ? 'Codex' : 'Claude'} to do.`)
+  let cwd = b.projectPath as string | undefined
+  if (b.newProject?.name) cwd = createProject(String(b.newProject.name), b.newProject.git !== false).path
+  const refused = folderRefusal(cwd)
+  if (refused) throw refused
+  const full = (allowedPath(cwd!) ?? cwd)!
+  // A folder macOS guards (Documents, Desktop, iCloud Drive, an external disk) from the service:
+  // said now, not as a session stalled on a dialog on the Mac while its owner is away.
+  const opens = await folderOpens(full)
+  if (opens) throw new HttpError(409, opens.code, opens.message)
+  const title = o.title ?? undefined
+  if (codex) {
+    const mode = b.permissionMode ?? 'read-only'
+    if (!isCodexMode(mode)) throw new HttpError(400, 'bad_mode', 'Codex runs read-only or workspace-write.')
+    const clientId = typeof b.clientId === 'string' && /^[\w-]{1,64}$/.test(b.clientId) ? b.clientId : undefined
+    const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+    return await createCodexSession({ cwd: full, prompt: withAttachments(String(b.prompt ?? ''), files), clientId, model: text(b.model), effort: text(b.effort), mode, ...(title ? { title } : {}) })
+  }
+  // Claude Code won't run bypass mode as root (it would exit at once): said now, with the way out.
+  if (b.permissionMode === 'bypassPermissions' && bypassBlockedByRoot()) throw new HttpError(409, 'bypass_root', 'Claude Code won’t skip permissions as root. Run Hypernova as a normal user (see docs/LINUX.md), or pick another mode.')
+  // Claude Code's reasoning effort for this session (`--effort`); none: its own default.
+  const effort = b.effort == null || b.effort === '' ? null : b.effort
+  if (effort !== null && !isClaudeEffort(effort)) throw new HttpError(400, 'unknown_effort', 'Claude Code’s effort is low, medium, high, xhigh or max.')
+  const opts = { cwd: full, providerId: b.providerId, model: b.model, permissionMode: b.permissionMode, effort, prompt: withAttachments(String(b.prompt ?? ''), files), ...(title ? { title } : {}) }
+  const inTerminal = await shared()
+  if (!inTerminal) await needSdk()
+  // settings.claudeAgents: in Claude Code's background daemon, so it shows in `claude agents`
+  // (on the subscription only: another provider's environment is the holder's to give).
+  const agents = inTerminal && settings.claudeAgents === true && (b.providerId == null || b.providerId === 'anthropic')
+  const held = { ...(o.mcpArgs ? { extraArgs: o.mcpArgs } : {}) }
+  return agents ? await createAgentsSession({ ...opts, ...held }) : inTerminal ? createSharedSession({ ...opts, ...held }) : createSession({ ...opts, ...(o.approvedMcpOnly ? { approvedMcpOnly: true } : {}) })
+}
+
+/** The modes a scheduled new session may name (null: the agent's own default, worked out when it goes). Bypass needs the same explicit yes the server wants for anything else that loosens permissions. */
+const CLAUDE_START_MODES = ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']
+function checkedNewSession(ns: any, confirmed: boolean): any {
+  // What isn't the right shape is the store's to refuse.
+  if (!ns || typeof ns !== 'object' || typeof ns.folder !== 'string') return ns
+  const mode = ns.permissionMode
+  if (mode != null) {
+    if (ns.agent === 'codex' ? !isCodexMode(mode) : !CLAUDE_START_MODES.includes(mode)) throw new HttpError(400, 'bad_mode', 'That isn’t a permission mode this can start in.')
+    if (mode === 'bypassPermissions') {
+      if (!confirmed) throw new HttpError(403, 'confirm_run', 'Starting this on its own in Bypass, with nobody watching, needs your confirmation. Confirm it first.')
+      if (bypassBlockedByRoot()) throw new HttpError(409, 'bypass_root', 'Claude Code won’t skip permissions as root. Run Hypernova as a normal user (see docs/LINUX.md), or pick another mode.')
+    }
+  }
+  const refused = folderRefusal(ns.folder)
+  if (refused) throw refused
+  return { ...ns, folder: allowedPath(ns.folder) ?? ns.folder }
+}
+
 // A waiting message's refusals, each its own status and plain words (deferred-link.ts).
 const DEFERRED_REFUSALS: Record<string, [number, string]> = {
+  bad_target: [400, 'Name the session it’s for, or a folder to start one in.'],
   bad_text: [400, 'Write the message: 1 to 100,000 characters.'],
   bad_when: [400, 'That isn’t a time or condition it can wait for.'],
   in_the_past: [400, 'That time has already passed.'],
@@ -1886,11 +1920,12 @@ async function deferredRoutes(req: IncomingMessage, res: ServerResponse, url: UR
     if (path === '/v2/deferred' && m === 'GET') return json(res, 200, { items: store.list(url.searchParams.get('session') ?? undefined).map(deferredView), paused: store.paused() })
     if (path === '/v2/deferred' && m === 'POST') {
       const b = await readJsonBody(req)
-      if (typeof b?.sessionId !== 'string' || !b.sessionId) throw new HttpError(400, 'bad_session', 'Name the session it’s for.')
+      if (b?.newSession == null && (typeof b?.sessionId !== 'string' || !b.sessionId)) throw new HttpError(400, 'bad_session', 'Name the session it’s for.')
+      const newSession = b.newSession != null ? checkedNewSession(b.newSession, b.confirmRun === true) : undefined
       const files = attachments(b)
       // The words as they'd go, the store refusing what can't (no words and no files, a text that isn't one).
       const text = files.length && (b.text == null || typeof b.text === 'string') ? withAttachments(String(b.text ?? '').trim(), files) : b.text
-      return json(res, 200, { item: deferredView(store.add({ sessionId: b.sessionId, text, when: b.when })) })
+      return json(res, 200, { item: deferredView(store.add({ ...(b.sessionId != null ? { sessionId: b.sessionId } : {}), ...(newSession != null ? { newSession } : {}), text, when: b.when })) })
     }
     if (path === '/v2/deferred/paused' && m === 'POST') {
       const b = await readJsonBody(req)
@@ -1905,7 +1940,8 @@ async function deferredRoutes(req: IncomingMessage, res: ServerResponse, url: UR
       if (!item) throw new DeferredError('not_found')
       const files = b?.attachments != null ? attachments(b, deferredView(item).files.map((f) => f.path)) : undefined
       const text = b?.text !== undefined || files ? { text: editedText(item, b?.text, files) as string } : {}
-      return json(res, 200, { item: deferredView(store.edit(item.id, { ...text, ...(b?.when !== undefined ? { when: b.when } : {}) })) })
+      const newSession = b?.newSession !== undefined ? { newSession: checkedNewSession(b.newSession, b.confirmRun === true) } : {}
+      return json(res, 200, { item: deferredView(store.edit(item.id, { ...text, ...(b?.when !== undefined ? { when: b.when } : {}), ...newSession })) })
     }
     if (one && !one[2] && m === 'DELETE') {
       if (!store.cancel(one[1]!)) throw new DeferredError('not_found')
@@ -1927,6 +1963,7 @@ async function deferredRoutes(req: IncomingMessage, res: ServerResponse, url: UR
 useDeferredOps({
   current: (id) => goesOnIn(wentOn(id)),
   send: (id, text) => promptSession(goesOnIn(wentOn(id)), text, { noFork: true }),
+  start: (o) => startNewSession({ agent: o.agent, projectPath: o.folder, permissionMode: o.permissionMode, prompt: o.prompt }, [], { title: o.title, ...(o.mcpArgs ? { mcpArgs: o.mcpArgs } : {}), approvedMcpOnly: true }),
 })
 
 // ── Fork: held prompts (held.ts; docs/PROTOCOL.md, "Held prompts") ──────────

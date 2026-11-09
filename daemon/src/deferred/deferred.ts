@@ -13,8 +13,14 @@ export type When =
 
 export type Status = 'waiting' | 'ready' | 'held' | 'sent' | 'failed'
 
+export type NewSession = { folder: string; agent: 'claude' | 'codex'; permissionMode: string | null; title: string | null }
+
 export type Deferred = {
-  id: string; sessionId: string; text: string; when: When
+  id: string
+  sessionId: string | null          // exactly one of sessionId and newSession is set
+  newSession: NewSession | null
+  lastSessionId: string | null      // for a new-session item: the session its last delivery started
+  text: string; when: When
   status: Status; why: string | null
   createdAt: number; updatedAt: number
   nextAt: number | null
@@ -30,14 +36,15 @@ export type SessionView = {
 }
 
 export type DeliverResult =
-  | { ok: true }
+  | { ok: true; sessionId?: string }
   | { ok: false; code: 'busy' | 'needs_person' | 'limited' | 'gone' | 'refused' | 'error'; message?: string }
 
 export type DeferredOptions = {
   storeFile: string
-  deliver: (item: { id: string; sessionId: string; text: string }) => Promise<DeliverResult>
+  deliver: (item: { id: string; sessionId: string | null; newSession: NewSession | null; text: string }) => Promise<DeliverResult>
   session: (sessionId: string) => SessionView
   nextLimitReset?: () => number | null
+  accountLimitedUntil?: () => number | null   // set while a usage limit stops work on the account, with the reset when known
   onChange?: (list: Deferred[]) => void
   onHeld?: (item: Deferred) => void
   warn?: (message: string) => void
@@ -47,8 +54,8 @@ export type DeferredOptions = {
 
 export type DeferredStore = {
   list(sessionId?: string): Deferred[]
-  add(input: { sessionId: string; text: string; when: When }): Deferred
-  edit(id: string, change: { text?: string; when?: When }): Deferred
+  add(input: { sessionId?: string; newSession?: NewSession; text: string; when: When }): Deferred
+  edit(id: string, change: { text?: string; when?: When; newSession?: NewSession }): Deferred
   cancel(id: string): boolean
   retry(id: string): Deferred
   pauseAll(paused: boolean): void
@@ -176,6 +183,30 @@ function validWhen(when: unknown): When {
   }
 }
 
+function validNewSession(ns: unknown): NewSession {
+  if (!ns || typeof ns !== 'object') throw new DeferredError('bad_target', 'newSession must be an object')
+  const n = ns as Record<string, unknown>
+  if (typeof n.folder !== 'string' || n.folder.trim() === '' || !path.isAbsolute(n.folder)) {
+    throw new DeferredError('bad_target', 'folder must be a non-empty absolute path')
+  }
+  if (n.agent !== 'claude' && n.agent !== 'codex') throw new DeferredError('bad_target', "agent must be 'claude' or 'codex'")
+  const opt = (x: unknown, name: string): string | null => {
+    if (x === undefined || x === null) return null
+    if (typeof x !== 'string') throw new DeferredError('bad_target', `${name} must be a string or null`)
+    return x
+  }
+  return { folder: n.folder, agent: n.agent, permissionMode: opt(n.permissionMode, 'permissionMode'), title: opt(n.title, 'title') }
+}
+
+function cloneNewSession(n: NewSession | null): NewSession | null {
+  return n ? { folder: n.folder, agent: n.agent, permissionMode: n.permissionMode, title: n.title } : null
+}
+
+/** Folders are compared resolved, so '/a/b/' and '/a/b' share the per-folder limit. */
+function folderKey(folder: string): string {
+  return path.resolve(folder)
+}
+
 function cloneWhen(w: When): When {
   return w.kind === 'repeat' ? { kind: 'repeat', days: [...w.days], time: w.time } : { ...w }
 }
@@ -193,6 +224,16 @@ type Rec = Deferred & {
 type Gate = null | 'sent' | 'busy' | 'needs_person' | 'limited'
 type SessionState = { inFlight: string | null; gate: Gate; sawBusy: boolean; gateSince: number }
 
+/**
+ * New-session items have no session; they all share one delivery lane under this key, so they go one at a time,
+ * oldest first. The NULs keep it from colliding with a real session id.
+ */
+const NEW_LANE = '\u0000new-session\u0000'
+
+function laneKey(r: { sessionId: string | null }): string {
+  return r.sessionId ?? NEW_LANE
+}
+
 const STATUSES: Status[] = ['waiting', 'ready', 'held', 'sent', 'failed']
 const VIEW_HOLDS = new Set(['needs_person', 'limited'])
 
@@ -203,14 +244,22 @@ function reviveRec(raw: unknown): Rec | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   if (typeof r.id !== 'string' || !r.id) return null
-  if (typeof r.sessionId !== 'string' || !r.sessionId) return null
+  const sessionId = typeof r.sessionId === 'string' && r.sessionId ? r.sessionId : null
+  let newSession: NewSession | null = null
+  if (r.newSession !== undefined && r.newSession !== null) {
+    try { newSession = validNewSession(r.newSession) } catch { return null }
+  }
+  if ((sessionId === null) === (newSession === null)) return null
   if (typeof r.text !== 'string' || !r.text.trim()) return null
   let when: When
   try { when = validWhen(r.when) } catch { return null }
+  if (newSession && when.kind === 'idle') return null
   if (!STATUSES.includes(r.status as Status)) return null
   if (!isNum(r.createdAt)) return null
   return {
-    id: r.id, sessionId: r.sessionId, text: r.text, when,
+    id: r.id, sessionId, newSession,
+    lastSessionId: typeof r.lastSessionId === 'string' && r.lastSessionId ? r.lastSessionId : null,
+    text: r.text, when,
     status: r.status as Status, why: typeof r.why === 'string' ? r.why : null,
     createdAt: r.createdAt, updatedAt: numOrNull(r.updatedAt) ?? r.createdAt,
     nextAt: numOrNull(r.nextAt), lastSentAt: numOrNull(r.lastSentAt),
@@ -223,7 +272,8 @@ function reviveRec(raw: unknown): Rec | null {
 
 function toPublic(r: Rec): Deferred {
   return {
-    id: r.id, sessionId: r.sessionId, text: r.text, when: cloneWhen(r.when),
+    id: r.id, sessionId: r.sessionId, newSession: cloneNewSession(r.newSession), lastSessionId: r.lastSessionId,
+    text: r.text, when: cloneWhen(r.when),
     status: r.status, why: r.why, createdAt: r.createdAt, updatedAt: r.updatedAt,
     nextAt: r.nextAt, lastSentAt: r.lastSentAt, timesSent: r.timesSent, failuresInARow: r.failuresInARow,
   }
@@ -266,7 +316,24 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     return s
   }
 
-  function view(sessionId: string): SessionView | null {
+  /** What stands in for a session's view for a lane: for the new-session lane, only the account's limit. */
+  function view(lane: string): SessionView | null {
+    if (lane === NEW_LANE) return { exists: true, busy: false, needsPerson: false, limitedUntil: accountLimited() }
+    return sessionView(lane)
+  }
+
+  function accountLimited(): number | null {
+    if (!options.accountLimitedUntil) return null
+    try {
+      const x = options.accountLimitedUntil()
+      return typeof x === 'number' && !Number.isNaN(x) ? x : null
+    } catch (e) {
+      warn(`accountLimitedUntil threw: ${String(e)}`)
+      return null
+    }
+  }
+
+  function sessionView(sessionId: string): SessionView | null {
     try {
       const v = options.session(sessionId)
       if (!v || typeof v !== 'object') return null
@@ -445,7 +512,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
   }
 
   function listAll(sessionId?: string): Deferred[] {
-    return sorted(items.filter(r => sessionId === undefined || r.sessionId === sessionId)).map(toPublic)
+    return sorted(items.filter(r => sessionId === undefined || (r.sessionId !== null && r.sessionId === sessionId))).map(toPublic)
   }
 
   /** Items that are still trying to go, in a state the session's view can change. */
@@ -478,14 +545,14 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     const w = r.when
     switch (w.kind) {
       case 'idle': {
-        const v = view(r.sessionId)
+        const v = view(laneKey(r))
         setNextAt(r, null)
         setStatus(r, v && v.exists && !v.busy ? 'ready' : 'waiting')
         break
       }
       case 'limit':
         setStatus(r, 'waiting')
-        evalLimit(r, view(r.sessionId), t)
+        evalLimit(r, view(laneKey(r)), t)
         break
       case 'at':
         setNextAt(r, w.at)
@@ -502,7 +569,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
   function evaluateSession(sessionId: string, v: SessionView | null, t: number): void {
     if (!v) return
     for (const r of items) {
-      if (r.sessionId !== sessionId || !active(r)) continue
+      if (laneKey(r) !== sessionId || !active(r)) continue
       if (!v.exists) { failGone(r); continue }
       if (r.status === 'waiting' && r.when.kind === 'limit' && !r.backoff) evalLimit(r, v, t)
     }
@@ -515,7 +582,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
   // ----- delivery ----------------------------------------------------------
 
   function pumpAll(opts?: { ignoreLimit?: boolean }): void {
-    const ids = new Set(items.map(r => r.sessionId))
+    const ids = new Set(items.map(laneKey))
     for (const id of ids) pump(id, opts)
   }
 
@@ -524,14 +591,14 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     const s = st(sessionId)
     if (s.inFlight) return
     if (s.gate && !(s.gate === 'sent' && sentGateExpired(sessionId, s))) return
-    const candidates = sorted(items.filter(r => r.sessionId === sessionId && !r.inFlight &&
+    const candidates = sorted(items.filter(r => laneKey(r) === sessionId && !r.inFlight &&
       (r.status === 'ready' || (r.status === 'held' && VIEW_HOLDS.has(r.why ?? '')))))
     if (candidates.length === 0) return
     const v = view(sessionId)
     if (!v) return
     const t = now()
     if (!v.exists) {
-      for (const r of items) if (r.sessionId === sessionId && active(r)) failGone(r)
+      for (const r of items) if (laneKey(r) === sessionId && active(r)) failGone(r)
       return
     }
     let chosen: Rec | null = null
@@ -561,7 +628,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
   }
 
   function startDelivery(r: Rec): void {
-    const s = st(r.sessionId)
+    const s = st(laneKey(r))
     r.inFlight = true
     if (!save()) {
       // Without the in-flight mark on disk a crash could resend; don't go until the store is writable.
@@ -572,7 +639,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     s.inFlight = r.id
     let p: Promise<DeliverResult>
     try {
-      p = Promise.resolve(options.deliver({ id: r.id, sessionId: r.sessionId, text: r.text }))
+      p = Promise.resolve(options.deliver({ id: r.id, sessionId: r.sessionId, newSession: cloneNewSession(r.newSession), text: r.text }))
     } catch (e) {
       p = Promise.resolve({ ok: false, code: 'error', message: String(e) })
     }
@@ -583,12 +650,14 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
   }
 
   function finishDelivery(r: Rec, res: DeliverResult): void {
-    const s = st(r.sessionId)
+    const lane = laneKey(r)
+    const isNew = lane === NEW_LANE
+    const s = st(lane)
     if (s.inFlight === r.id) s.inFlight = null
     const t = now()
     if (!items.includes(r)) {
       // Cancelled while it was being delivered: nothing more happens to it.
-      pump(r.sessionId)
+      pump(lane)
       return
     }
     r.inFlight = false
@@ -608,13 +677,29 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         setStatus(r, 'sent')
       }
       touch(r)
+      if (isNew) {
+        // Each delivery started its own session; there is nothing to wait on before the next new-session item.
+        const sid = (res as { sessionId?: unknown }).sessionId
+        if (typeof sid === 'string' && sid) r.lastSessionId = sid
+        pump(lane)
+        return
+      }
       s.gate = 'sent'
       s.gateSince = t
       s.sawBusy = false
       return
     }
 
-    const code = res.code
+    // With no session there is nothing to be busy or to need the person: those answers are failures.
+    const code = isNew && (res.code === 'busy' || res.code === 'needs_person') ? 'error' : res.code
+    if (isNew && code === 'gone') {
+      setStatus(r, r.when.kind === 'repeat' ? 'held' : 'failed', 'folder_gone')
+      if (r.when.kind === 'repeat') setNextAt(r, nextRepeat(r, t))
+      else setNextAt(r, null)
+      r.backoff = false
+      pump(lane)
+      return
+    }
     switch (code) {
       case 'busy':
         setStatus(r, 'ready')
@@ -626,13 +711,13 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         return
       case 'limited': {
         setStatus(r, 'held', 'limited')
-        setWake(r, limitTime(view(r.sessionId), t))
+        setWake(r, limitTime(view(lane), t))
         s.gate = 'limited'
         return
       }
       case 'gone':
         failGone(r)
-        pump(r.sessionId)
+        pump(lane)
         return
       default: {
         warn(`delivery of ${r.id} failed (${String(code)})${res.message ? `: ${res.message}` : ''}`)
@@ -650,7 +735,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
           setNextAt(r, t + LIMITS.retryDelays[Math.min(r.failuresInARow, LIMITS.retryDelays.length) - 1])
           setStatus(r, 'waiting')
         }
-        pump(r.sessionId)
+        pump(lane)
       }
     }
   }
@@ -717,13 +802,13 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         if (r.status === 'held' && r.why === 'limited' && r.wakeAt !== null && r.wakeAt <= t) {
           r.wakeAt = null
           changed = true
-          const s = st(r.sessionId)
+          const s = st(laneKey(r))
           if (s.gate === 'limited') s.gate = null
         }
       }
       const t2 = now()
-      for (const id of new Set(items.map(r => r.sessionId))) {
-        if (items.some(r => r.sessionId === id && active(r))) evaluateSession(id, view(id), t2)
+      for (const id of new Set(items.map(laneKey))) {
+        if (items.some(r => laneKey(r) === id && active(r))) evaluateSession(id, view(id), t2)
       }
       pumpAll()
     })
@@ -763,7 +848,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         continue
       }
       if (r.backoff) continue
-      if (r.when.kind === 'idle') {
+      if (r.when.kind === 'idle' && r.sessionId !== null) {
         const v = view(r.sessionId)
         if (v && v.exists && !v.busy) setStatus(r, 'ready')
       }
@@ -777,12 +862,22 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     return items.find(r => r.id === id)
   }
 
-  function checkRoom(sessionId: string): void {
+  function checkRoom(target: { sessionId: string | null; newSession: NewSession | null }): void {
     const unfinished = items.filter(r => r.status !== 'sent')
     if (unfinished.length >= LIMITS.total) throw new DeferredError('too_many', `at most ${LIMITS.total} items altogether`)
-    if (unfinished.filter(r => r.sessionId === sessionId).length >= LIMITS.perSession) {
+    if (target.newSession) {
+      const f = folderKey(target.newSession.folder)
+      if (unfinished.filter(r => r.newSession && folderKey(r.newSession.folder) === f).length >= LIMITS.perSession) {
+        throw new DeferredError('too_many', `at most ${LIMITS.perSession} new-session items per folder`)
+      }
+    } else if (unfinished.filter(r => r.sessionId === target.sessionId).length >= LIMITS.perSession) {
       throw new DeferredError('too_many', `at most ${LIMITS.perSession} items per session`)
     }
+  }
+
+  /** A new session has no session to wait for, so 'idle' can't be its condition. */
+  function checkWhenForTarget(when: When, newSession: NewSession | null): void {
+    if (newSession && when.kind === 'idle') throw new DeferredError('bad_when', "a new session has no session to wait for: 'idle' can't be used")
   }
 
   function checkNotPast(when: When, t: number): void {
@@ -799,16 +894,27 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
       return op(() => {
         ensureLoaded()
         if (!input || typeof input !== 'object') throw new DeferredError('bad_text', 'input is required')
-        if (typeof input.sessionId !== 'string' || input.sessionId.trim() === '') {
-          throw new DeferredError('not_found', 'sessionId is required')
+        const hasSession = input.sessionId !== undefined && input.sessionId !== null
+        const hasNew = input.newSession !== undefined && input.newSession !== null
+        if (hasSession === hasNew) throw new DeferredError('bad_target', 'give exactly one of sessionId and newSession')
+        let sessionId: string | null = null
+        let newSession: NewSession | null = null
+        if (hasSession) {
+          if (typeof input.sessionId !== 'string' || input.sessionId.trim() === '') {
+            throw new DeferredError('not_found', 'sessionId is required')
+          }
+          sessionId = input.sessionId
+        } else {
+          newSession = validNewSession(input.newSession)
         }
         const text = validText(input.text)
         const when = validWhen(input.when)
+        checkWhenForTarget(when, newSession)
         const t = now()
         checkNotPast(when, t)
-        checkRoom(input.sessionId)
+        checkRoom({ sessionId, newSession })
         const r: Rec = {
-          id: randomUUID(), sessionId: input.sessionId, text, when,
+          id: randomUUID(), sessionId, newSession, lastSessionId: null, text, when,
           status: 'waiting', why: null, createdAt: t, updatedAt: t, nextAt: null,
           lastSentAt: null, timesSent: 0, failuresInARow: 0,
           inFlight: false, backoff: false, wakeAt: null, notified: null,
@@ -816,8 +922,8 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         items.push(r)
         changed = true
         armCondition(r, t)
-        evaluateSession(r.sessionId, view(r.sessionId), t)
-        pump(r.sessionId)
+        evaluateSession(laneKey(r), view(laneKey(r)), t)
+        pump(laneKey(r))
         return toPublic(r)
       })
     },
@@ -831,23 +937,33 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         if (!change || typeof change !== 'object') throw new DeferredError('bad_text', 'nothing to change')
         const t = now()
         const text = change.text !== undefined ? validText(change.text) : r.text
+        let newSession = r.newSession
+        if (change.newSession !== undefined) {
+          if (!r.newSession) throw new DeferredError('bad_target', 'an item for an existing session cannot become a new-session item')
+          newSession = validNewSession(change.newSession)
+          if (folderKey(newSession.folder) !== folderKey(r.newSession.folder)) {
+            checkRoom({ sessionId: null, newSession })
+          }
+        }
         let when = r.when
         if (change.when !== undefined) {
           when = validWhen(change.when)
           checkNotPast(when, t)
         }
+        checkWhenForTarget(when, newSession)
         r.text = text
         r.when = when
+        r.newSession = newSession
         r.why = null
         r.failuresInARow = 0
         r.notified = null
         touch(r)
         if (r.status !== 'waiting') r.status = 'waiting' // recalculated below from the condition
         armCondition(r, t)
-        const s = st(r.sessionId)
+        const s = st(laneKey(r))
         if (s.gate && s.gate !== 'sent') s.gate = null
-        evaluateSession(r.sessionId, view(r.sessionId), t)
-        pump(r.sessionId)
+        evaluateSession(laneKey(r), view(laneKey(r)), t)
+        pump(laneKey(r))
         return toPublic(r)
       })
     },
@@ -871,7 +987,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         if (r.inFlight) throw new DeferredError('in_flight', 'it is being delivered right now')
         if (r.status !== 'held' && r.status !== 'failed') return toPublic(r)
         const t = now()
-        const wasStopped = r.why === 'repeat_stopped'
+        const wasStopped = r.why === 'repeat_stopped' || r.why === 'folder_gone'
         r.failuresInARow = 0
         r.backoff = false
         r.wakeAt = null
@@ -883,9 +999,9 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         } else {
           setStatus(r, 'ready')
         }
-        const s = st(r.sessionId)
+        const s = st(laneKey(r))
         if (s.gate && s.gate !== 'sent') s.gate = null
-        pump(r.sessionId)
+        pump(laneKey(r))
         return toPublic(r)
       })
     },
@@ -907,6 +1023,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     },
 
     sessionWentIdle(sessionId) {
+      if (sessionId === NEW_LANE) return
       op(() => {
         ensureLoaded()
         const s = st(sessionId)
@@ -924,6 +1041,7 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
     },
 
     sessionChanged(sessionId) {
+      if (sessionId === NEW_LANE) return
       op(() => {
         ensureLoaded()
         const v = view(sessionId)
@@ -974,8 +1092,8 @@ export function openDeferred(options: DeferredOptions): DeferredStore {
         started = true
         recoverOnStart()
         const t = now()
-        for (const id of new Set(items.map(r => r.sessionId))) {
-          if (items.some(r => r.sessionId === id && active(r))) evaluateSession(id, view(id), t)
+        for (const id of new Set(items.map(laneKey))) {
+          if (items.some(r => laneKey(r) === id && active(r))) evaluateSession(id, view(id), t)
         }
       })
       tick()

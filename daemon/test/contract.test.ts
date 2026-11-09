@@ -940,6 +940,47 @@ test('the /v2/deferred routes: a waiting message, every action, the refusals and
   assert.equal((await ok(get('/v2/deferred'))).items.length, 0)
 })
 
+test('the /v2/deferred routes for a new session: in every view, listed with everything, and the refusals', async () => {
+  const timed = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'nextAt' && typeof x === 'number' ? T : x)))
+  const later = Date.now() + 3600_000
+  const folder = join(scratch, 'later-folder')
+  mkdirSync(folder, { recursive: true })
+  const ns = { folder, agent: 'claude', permissionMode: 'plan', title: 'Weekly report' }
+  const added = await ok(post('/v2/deferred', { newSession: ns, text: 'Write the report.', when: { kind: 'repeat', days: [1, 2, 3, 4, 5], time: '09:00' } }))
+  contract('rest-deferred-new-session', timed(added))
+  const id = added.item.id
+  assert.equal(added.item.sessionId, null)
+  assert.deepEqual(added.item.newSession, ns)
+  assert.equal(added.item.lastSessionId, null)
+  const listed = (await ok(get('/v2/deferred'))).items as { id: string }[]
+  assert.ok(listed.some((i) => i.id === id), 'no session: new-session items too')
+  assert.equal((await ok(get(`/v2/deferred?session=${MAIN}`))).items.length, 0, 'a session’s own list leaves them out')
+  // PUT may change it; `heard` waits for the store's change to reach the feed.
+  const changed = (await ok(call('PUT', `/v2/deferred/${id}`, { newSession: { ...ns, permissionMode: null, title: null } }))).item
+  assert.equal(changed.newSession.permissionMode, null)
+  contract('ws-deferred-new-session', timed(heard('deferred', (m) => m.items.some((i: { id: string; newSession: { permissionMode: unknown } | null }) => i.id === id && i.newSession?.permissionMode === null))))
+  const refusal = (r: { status: number; json: any }) => [r.status, r.json.error.code]
+  const when = { kind: 'at', at: later }
+  const missing = join(scratch, 'no-such-folder')
+  const bypassBody = (extra: Record<string, unknown> = {}) => ({ newSession: { folder, agent: 'claude', permissionMode: 'bypassPermissions', title: null }, text: 'Go.', when, ...extra })
+  const refused = await post('/v2/deferred', bypassBody())
+  contract('rest-deferred-bypass-refused', refused.json)
+  assert.deepEqual(refusal(refused), [403, 'confirm_run'], 'Bypass needs its confirmation')
+  assert.deepEqual(refusal(await call('PUT', `/v2/deferred/${id}`, { newSession: { ...ns, permissionMode: 'bypassPermissions' } })), [403, 'confirm_run'], 'changing it to Bypass needs it too')
+  assert.equal((await ok(get('/v2/deferred'))).items.find((i: { id: string }) => i.id === id).newSession.permissionMode, null, 'nothing changed')
+  const confirmed = await ok(post('/v2/deferred', bypassBody({ confirmRun: true })))
+  assert.equal(confirmed.item.newSession.permissionMode, 'bypassPermissions', 'with it, the owner chose this')
+  await ok(call('DELETE', `/v2/deferred/${confirmed.item.id}`))
+  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: { ...ns, permissionMode: 'dontAsk' }, text: 'Go.', when })), [400, 'bad_mode'])
+  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: { ...ns, agent: 'codex', permissionMode: 'danger-full-access' }, text: 'Go.', when })), [400, 'bad_mode'], 'Codex’s two modes only')
+  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: { ...ns, folder: missing }, text: 'Go.', when })), [400, 'bad_project'], 'a folder New session would refuse')
+  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: { ...ns, folder: 'relative/path' }, text: 'Go.', when })), [400, 'bad_project'])
+  assert.deepEqual(refusal(await post('/v2/deferred', { sessionId: MAIN, newSession: ns, text: 'Go.', when })), [400, 'bad_target'], 'one target, not two')
+  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: ns, text: 'Go.', when: { kind: 'idle' } })), [400, 'bad_when'], 'nothing to wait on')
+  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: ns, text: '  ', when })), [400, 'bad_text'])
+  await ok(call('DELETE', `/v2/deferred/${id}`))
+})
+
 test('a waiting message that can’t go: {t:"note"} says so, with none of its words', async () => {
   const { deferred } = await import('../src/deferred-link.ts')
   const said = () => feed.filter((m) => m.t === 'note')

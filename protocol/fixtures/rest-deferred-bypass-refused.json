@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "confirm_run",
+    "message": "Starting this on its own in Bypass, with nobody watching, needs your confirmation. Confirm it first."
+  }
+}

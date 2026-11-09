@@ -4,6 +4,8 @@
     {
       "id": "00000000-0000-4000-8000-000000000001",
       "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
+      "newSession": null,
+      "lastSessionId": null,
       "text": "Read these.",
       "when": {
         "kind": "at",
@@ -35,6 +37,8 @@
     {
       "id": "00000000-0000-4000-8000-000000000002",
       "sessionId": "c0ffee00-0000-4000-8000-00000000c0de",
+      "newSession": null,
+      "lastSessionId": null,
       "text": "",
       "when": {
         "kind": "at",

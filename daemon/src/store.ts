@@ -90,6 +90,8 @@ export type ManagedSession = {
   context?: string
   /** Claude Code's reasoning effort it was started with (`--effort`) or last set to from the phone (`/effort`); none: Claude Code's default. */
   effort?: string | null
+  /** Started with nobody watching (deferred-link.ts): each turn gets only the MCP servers approved by then (mcp-view.ts). */
+  approvedMcpOnly?: boolean
 }
 
 /** Claude Code's reasoning efforts, lowest first (`claude --help` of 2.1.314: `--effort <level>`; `/effort <level>`). */

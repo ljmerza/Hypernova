@@ -326,6 +326,28 @@ export async function heldBack(folder: string): Promise<{ waiting: string[]; rej
   return { waiting, rejected, unread: notRead > 0 }
 }
 
+/** What a session nobody is watching gets of a folder's MCP servers (docs/DECISIONS.md, "What an automation may start"). [held]: approved by nobody yet, for it to say so. */
+export type ApprovedMcp = { settings: string; strict: boolean; held: string[] }
+
+/**
+ * Only what the owner has approved starts, asked at the moment it's needed: an approval since counts. Named in `disabledMcpjsonServers` by a
+ * flag, so Claude Code neither starts them nor stops at "New MCP server found", which nobody is there to answer. Nothing else here changes:
+ * hooks stay on and a folder's own `apiKeyHelper` still runs, as a session there does. What can't be read means no MCP servers at all.
+ */
+export async function approvedMcp(folder: string): Promise<ApprovedMcp> {
+  let found: Awaited<ReturnType<typeof heldBack>>
+  try {
+    found = await heldBack(folder)
+  } catch {
+    return { settings: '{}', strict: true, held: [] }
+  }
+  const names = [...new Set([...found.waiting, ...found.rejected])]
+  return { settings: JSON.stringify(names.length ? { disabledMcpjsonServers: names } : {}), strict: found.unread, held: found.waiting }
+}
+
+/** The same for Claude Code's command line. Nothing to say: no flags. */
+export const approvedMcpArgs = (a: ApprovedMcp): string[] => [...(a.settings === '{}' ? [] : ['--settings', a.settings]), ...(a.strict ? ['--strict-mcp-config'] : [])]
+
 /** GET /v1/agents/mcp, for Claude Code: every server in every scope a file says, with what shows on its row. Nothing is started. */
 export async function claudeList(others: readonly string[] = [], file: string = claudeConfigFile(), dirs: { claude?: string } = {}): Promise<McpList> {
   const { root, state } = await readClaudeConfig(file)
