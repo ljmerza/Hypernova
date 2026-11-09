@@ -1,16 +1,17 @@
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.ClaudeState
 import com.prudnikweb.hypernova.data.CodexState
 import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.ui.platform.ClockStyle
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The usage cards in Home's usage pop-up (UsageCards.kt, AllUsage): one computer's, or every computer's with "All servers". */
+/** The sections in Home's usage pop-up (UsageCards.kt, AllUsage): one computer's, or every computer's with "All servers"; and how a reset is said. */
 class AllUsageTest {
     /** A computer's agents: what its hub would say. */
     private class FakeHub(val name: String, val claude: ClaudeState?, val codex: CodexState?)
@@ -33,10 +34,9 @@ class AllUsageTest {
         // The same keys as before, no name in the seam, never offline.
         assertEquals(listOf("usage", "codex-usage"), slots.map { it.key })
         assertTrue(slots.all { it.name == null && !it.offline })
-        // Claude Code alone: one card, "Usage".
+        // Claude Code alone: one section.
         val alone = AllUsage.of(hub, claude, null).single()
         assertEquals(UsageAgent.Claude, alone.agent)
-        assertEquals(R.string.usage, alone.cards.claudeTitle)
     }
 
     @Test fun everyComputersCardsInTheOrderPairedEachByItsOwnRule() {
@@ -51,13 +51,28 @@ class AllUsageTest {
         assertEquals(listOf("0", "0", "b", "c"), slots.map { it.server })
     }
 
-    @Test fun whoseItIsOnlyWhereBothShowOnThatComputer() {
+    @Test fun eachSectionKnowsItsComputer() {
         val slots = all(part("0", FakeHub("z2", claude, codexOn)), part("b", FakeHub("gym", claude, null)))
-        // z2 has both: "Claude usage" and "Codex usage"; gym has Claude alone: "Usage", its name after it.
-        assertEquals(R.string.usage_claude, slots[0].cards.claudeTitle)
-        assertEquals(R.string.cx_usage, slots[1].cards.codexTitle)
-        assertEquals(R.string.usage, slots[2].cards.claudeTitle)
         assertEquals(listOf("z2", "z2", "gym"), slots.map { it.name })
+        assertEquals(listOf(UsageAgent.Claude, UsageAgent.Codex, UsageAgent.Claude), slots.map { it.agent })
+    }
+
+    // ─── The reset's words (usageClock) ───
+
+    private val at = java.time.ZonedDateTime.of(2026, 11, 10, 9, 5, 0, 0, java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+    private val sameDay = at - 3_600_000L
+    private val otherDay = at - 25 * 3_600_000L
+
+    @Test fun aResetTodayIsJustATimeInTwelveOrTwentyFourHours() {
+        val zone = java.time.ZoneOffset.UTC
+        assertEquals("9:05 AM", usageClock(ClockStyle(Locale.US, is24Hour = false), zone).resetWords(at, sameDay))
+        assertEquals("09:05", usageClock(ClockStyle(Locale.US, is24Hour = true), zone).resetWords(at, sameDay))
+    }
+
+    @Test fun aResetAnotherDayIsWeekdayAndTimeInTwelveOrTwentyFourHours() {
+        val zone = java.time.ZoneOffset.UTC
+        assertEquals("Tue 9:05 AM", usageClock(ClockStyle(Locale.US, is24Hour = false), zone).resetWords(at, otherDay))
+        assertEquals("Tue 09:05", usageClock(ClockStyle(Locale.US, is24Hour = true), zone).resetWords(at, otherDay))
     }
 
     @Test fun twoComputersOnTheSameAccountEachKeepTheirCard() {

@@ -2,16 +2,18 @@
 
 package com.prudnikweb.hypernova.ui.screens
 
+import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -19,19 +21,31 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.Account
 import com.prudnikweb.hypernova.data.ClaudeState
+import com.prudnikweb.hypernova.data.CodexAccount
 import com.prudnikweb.hypernova.data.CodexState
 import com.prudnikweb.hypernova.data.CodexUsage
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ModelWeek
+import com.prudnikweb.hypernova.data.ModelWeeks
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.Window
+import com.prudnikweb.hypernova.ui.home.AllUsage
 import com.prudnikweb.hypernova.ui.home.Everywhere
 import com.prudnikweb.hypernova.ui.home.HomeScreen
 import com.prudnikweb.hypernova.ui.home.ServerChoice
 import com.prudnikweb.hypernova.ui.home.SettingsPageBar
 import com.prudnikweb.hypernova.ui.home.Tab
+import com.prudnikweb.hypernova.ui.home.UsageSheetBody
+import com.prudnikweb.hypernova.ui.home.usageClock
+import com.prudnikweb.hypernova.ui.home.usageSection
+import com.prudnikweb.hypernova.ui.platform.ClockStyle
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -84,54 +98,96 @@ class HomeUsageSheetTest {
         usage = CodexUsage(Window(40.0, Samples.NOW + 2 * 3_600_000L + 30_000), Window(65.0, Samples.NOW + 5 * 3_600_000L + 30_000), limited = false, observedAt = Samples.NOW),
     )
 
-    private fun seam(text: Int) = str(text).uppercase()
+    private val codexAlone get() = ClaudeState(available = false, version = null)
 
-    /** A meter's label or the words TalkBack hears of it, in the pop-up. */
-    private fun assertMeter(name: Int) {
-        val found = rule.onAllNodes(hasText(str(name), substring = true, ignoreCase = true) or hasContentDescription(str(name), substring = true), useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue(str(name), found.isNotEmpty())
+    private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+
+    private fun assertShown(text: String) = assertTrue("shown: $text", shown(text).isNotEmpty())
+
+    private fun assertNotShown(text: String) = assertTrue("not shown: $text", shown(text).isEmpty())
+
+    /** What TalkBack hears of the row called [name] (its comma tells it from that row's line under Resets). */
+    private fun said(name: String): String =
+        rule.onNode(hasContentDescription("$name, ", substring = true)).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString(" ")
+
+    private val fixedNow = ZonedDateTime.of(2026, 11, 5, 14, 0, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    /** The real sheet over Home, at a fixed moment: a snapshot may show no clock made from real time ([Samples]). */
+    private fun snapPopUp(hub: Hub, name: String) {
+        val clock = usageClock(ClockStyle(Locale.US, is24Hour = false), ZoneOffset.UTC)
+        val sections = AllUsage.of(hub, hub.claude, hub.codex).mapNotNull { usageSection(it, Samples.NOW, context.resources, clock) }
+        rule.setContent {
+            Harness(spy) {
+                HomeScreen(hub, project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                UsageSheetBody(sections, Samples.NOW, clock, onDismiss = {})
+            }
+        }
+        rule.waitForIdle()
+        rule.snap(name)
     }
 
     // ─── The pop-up ───
 
     @Test fun theCardsAreGoneFromTheListAndTheButtonOpensClaudesAlone() {
         home(FakeHub(sessions = only(Samples.MID), usage = Samples.usage()))
-        // Under the sessions there's nothing of usage any more: no trail, no meters.
-        rule.onNodeWithText(str(R.string.usage_agent_claude)).assertDoesNotExist()
-        rule.onNodeWithText(seam(R.string.usage)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.five_hours).uppercase(), useUnmergedTree = true).assertDoesNotExist()
+        // Under the sessions there's nothing of usage any more.
+        assertNotShown(str(R.string.usage_agent_claude))
+        assertNotShown(str(R.string.five_hours))
         openUsage()
-        rule.onNodeWithText(str(R.string.usage_agent_claude)).assertExists()
-        rule.onNodeWithText(seam(R.string.usage)).assertExists()
-        assertMeter(R.string.five_hours)
-        assertMeter(R.string.seven_days)
-        rule.snap("home_usage_popup")
+        assertShown(str(R.string.usage_agent_claude))
+        assertNotShown(str(R.string.usage_agent_codex))
+        assertShown(str(R.string.five_hours))
+        assertShown(str(R.string.seven_days))
+        // The week is a section with its reset, and one section's name isn't in front of it.
+        assertShown("Resets")
+        assertShown("in 2h")
+        assertNotShown("Claude Code ${str(R.string.five_hours)}")
     }
 
-    @Test fun bothAgentsEachHaveTheirCardNamed() {
+    @Test fun theSnapshotsOfThePopUp() {
+        Samples.NOW = fixedNow
+        val models = listOf(ModelWeek("Fable", 0.4f, Samples.NOW + 5 * 24 * 3_600_000L))
+        val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage().copy(models = models))
+        snapPopUp(object : Hub by base {
+            override val account get() = Account(plan = "max")
+            override val codex = codexUsage.copy(
+                usage = codexUsage.usage!!.copy(
+                    fiveHour = Window(40.0, Samples.NOW + 2 * 3_600_000L),
+                    sevenDay = Window(65.0, Samples.NOW + 3 * 3_600_000L),
+                ),
+            )
+        }, "home_usage_popup_both")
+    }
+
+    @Test fun theSnapshotOfAWaitingPopUp() {
+        Samples.NOW = fixedNow
+        val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage().copy(known = false, weekReported = false))
+        snapPopUp(base, "home_usage_popup")
+    }
+
+    @Test fun bothAgentsEachHaveTheirSectionNamedAndInResets() {
         val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage())
         home(object : Hub by base { override val codex = codexUsage })
         openUsage()
-        rule.onNodeWithText(seam(R.string.usage_claude)).assertExists()
-        rule.onNodeWithText(seam(R.string.cx_usage)).assertExists()
-        rule.onNodeWithText(str(R.string.usage_agent_codex)).assertExists()
-        rule.snap("home_usage_popup_both")
+        assertShown(str(R.string.usage_agent_claude))
+        assertShown(str(R.string.usage_agent_codex))
+        assertShown("Claude Code ${str(R.string.five_hours)}")
+        assertShown("Codex ${str(R.string.seven_days)}")
     }
 
-    @Test fun codexAloneHasItsOwnCard() {
+    @Test fun codexAloneHasItsOwnSection() {
         val base = FakeHub(sessions = only(Samples.MID))
         home(object : Hub by base {
             override val codex = codexUsage
-            override val claude = ClaudeState(available = false, version = null)
+            override val claude = codexAlone
         })
         openUsage()
-        rule.onNodeWithText(seam(R.string.usage)).assertExists()
-        rule.onNodeWithText(str(R.string.usage_agent_claude)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.usage_agent_codex)).assertExists()
-        assertMeter(R.string.seven_days)
+        assertNotShown(str(R.string.usage_agent_claude))
+        assertShown(str(R.string.usage_agent_codex))
+        assertShown(str(R.string.seven_days))
     }
 
-    @Test fun allServersShowsEveryComputersCardsNamedAndTheOfflineOnesTagged() {
+    @Test fun allServersShowsEveryComputersSectionNamedAndTheOfflineOnesTagged() {
         val z2 = FakeHub(sessions = emptyList())
         val mini = FakeHub(sessions = emptyList())
         val e = Everywhere(
@@ -142,11 +198,31 @@ class HomeUsageSheetTest {
             pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
         )
         home(z2, e)
-        rule.onNodeWithText(str(R.string.servers_tag_offline, "mini")).assertDoesNotExist()
+        assertNotShown(str(R.string.servers_tag_offline, "mini"))
         openUsage()
-        assertEquals("each computer's card", 2, rule.onAllNodesWithText(seam(R.string.usage)).fetchSemanticsNodes().size)
-        rule.onNode(hasText("z2")).assertExists()
-        rule.onNodeWithText(str(R.string.servers_tag_offline, "mini")).assertExists()
+        assertEquals("each computer's section", 2, rule.onAllNodes(hasText(str(R.string.usage_agent_claude)) and isHeading(), useUnmergedTree = false).fetchSemanticsNodes().size)
+        assertShown("z2")
+        assertShown(str(R.string.servers_tag_offline, "mini"))
+    }
+
+    /** An offline computer's Codex numbers say when they're from, in the way the panel says a reset. */
+    @Test fun anOfflineCodexSaysWhenItsNumbersAreFrom() {
+        val from = Samples.NOW - 3_600_000L
+        val z2 = FakeHub(sessions = emptyList())
+        val mini = object : Hub by FakeHub(sessions = emptyList()) {
+            override val claude = codexAlone
+            override val codex = codexUsage.copy(usage = codexUsage.usage!!.copy(observedAt = from))
+        }
+        val e = Everywhere(
+            listOf(
+                ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true) to z2,
+                ServerStatus("mini", "mini", LinkState.Offline, needsYou = 0, active = false) to mini,
+            ),
+            pickedName = "z2", onOpen = { _, _ -> }, onNewSession = {},
+        )
+        home(z2, e)
+        openUsage()
+        assertShown(str(R.string.usage_numbers_from, usageClock(ClockStyle(Locale.getDefault(), is24Hour = false)).resetWords(from, Samples.NOW)))
     }
 
     /** Home's search hides nothing of the pop-up: it's Home's list the words narrow, and the button stays. */
@@ -155,10 +231,118 @@ class HomeUsageSheetTest {
         rule.onNode(hasContentDescription(str(R.string.home_search))).performClick()
         rule.waitForIdle()
         openUsage()
-        rule.onNodeWithText(str(R.string.usage_agent_claude)).assertExists()
+        assertShown(str(R.string.usage_agent_claude))
     }
 
-    /** More cards than the window has room for: the sheet scrolls to the last. */
+    // ─── Its rows ───
+
+    @Test fun aModelsWeekIsARowLikeTheOthers() {
+        val models = listOf(ModelWeek("Fable", 0.4f, Samples.NOW + 5 * 24 * 3_600_000L), ModelWeek("Sonnet", 1f, Samples.NOW + 2 * 24 * 3_600_000L))
+        home(FakeHub(sessions = only(Samples.MID), usage = Samples.usage().copy(models = models)))
+        openUsage()
+        assertShown(str(R.string.usage_model_week, "Fable", str(R.string.seven_days)))
+        assertShown("Sonnet, ${str(R.string.seven_days)}")
+        val row = said("Fable, 7 days")
+        assertTrue(row, row.contains("40 percent used"))
+        // A model at its limit reads as the others' windows do.
+        val full = said("Sonnet, 7 days")
+        assertTrue(full, full.contains("100 percent used") && full.contains("at its limit"))
+        assertShown("At its limit")
+    }
+
+    @Test fun aLimitedWindowSaysSo() {
+        val usage = Samples.usage().copy(fiveHour = 1f, limitedAt = Samples.NOW)
+        home(FakeHub(sessions = only(Samples.MID), usage = usage))
+        openUsage()
+        assertShown("At its limit")
+        val row = said(str(R.string.five_hours))
+        assertTrue(row, row.contains("100 percent used") && row.contains("at its limit"))
+    }
+
+    @Test fun aCodexWindowAtItsLimitSaysSo() {
+        val base = FakeHub(sessions = only(Samples.MID))
+        home(object : Hub by base {
+            override val claude = codexAlone
+            override val codex = codexUsage.copy(usage = CodexUsage(Window(100.0, Samples.NOW + 3_600_000L), Window(10.0, Samples.NOW + 3 * 24 * 3_600_000L), limited = true, observedAt = Samples.NOW))
+        })
+        openUsage()
+        assertShown("At its limit")
+        // The limit shows on its row, so no second word for it.
+        assertNotShown(str(R.string.cx_usage_limited))
+    }
+
+    /** Codex says it's limited with no one window used up: the note carries it. */
+    @Test fun codexLimitedWithNoFullWindowSaysSoInItsNote() {
+        val base = FakeHub(sessions = only(Samples.MID))
+        home(object : Hub by base {
+            override val claude = codexAlone
+            override val codex = codexUsage.copy(usage = codexUsage.usage!!.copy(limited = true))
+        })
+        openUsage()
+        assertShown(str(R.string.cx_usage_limited))
+    }
+
+    @Test fun waitingForNumbersSaysSoAndSaysNoResetItCantKnow() {
+        val usage = Samples.usage().copy(known = false, weekReported = false)
+        home(FakeHub(sessions = only(Samples.MID), usage = usage))
+        openUsage()
+        assertShown(str(R.string.usage_unknown_note))
+        assertShown(str(R.string.seven_days))
+        // The windows' stand-in resets aren't resets: no pace, no reset line.
+        assertNotShown("Day ")
+        assertNotShown("Resets")
+    }
+
+    @Test fun signedOutOrStoppedShowsNoNumbersAndWhy() {
+        val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage().copy(stale = true))
+        home(object : Hub by base { override val account get() = Account(state = Account.LOGGED_OUT) })
+        openUsage()
+        assertShown(str(R.string.usage_stale_signed_out))
+        assertNotShown(str(R.string.five_hours))
+        assertNotShown("Resets")
+    }
+
+    @Test fun codexSignedOutOrWithNoNumbersSaysOneQuietLine() {
+        val base = FakeHub(sessions = only(Samples.MID))
+        home(object : Hub by base {
+            override val claude = codexAlone
+            override val codex = CodexState(available = true, enabled = true, connected = true, account = CodexAccount(signedIn = false, type = null, planType = null))
+        })
+        openUsage()
+        assertShown(str(R.string.cx_usage_signed_out))
+        assertNotShown("Resets")
+    }
+
+    @Test fun codexWithNoNumbersYetSaysSo() {
+        val base = FakeHub(sessions = only(Samples.MID))
+        home(object : Hub by base {
+            override val claude = codexAlone
+            override val codex = CodexState(available = true, enabled = true, connected = true)
+        })
+        openUsage()
+        assertShown(str(R.string.cx_usage_none))
+        assertNotShown(str(R.string.five_hours))
+    }
+
+    // ─── A reset's time (usageClock's forms; the words themselves are in AllUsageTest) ───
+
+    private fun assertResetIsTheClocks(is24: Boolean) {
+        val usage = Samples.usage()
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, if (is24) "24" else "12")
+        try {
+            home(FakeHub(sessions = only(Samples.MID), usage = usage))
+            openUsage()
+            assertShown(ModelWeeks.weekdayTime(usage.sevenDayResetAt, is24))
+        } finally {
+            Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, null)
+        }
+    }
+
+    @Test fun aResetFollowsATwentyFourHourPhone() = assertResetIsTheClocks(true)
+
+    @Test fun aResetFollowsATwelveHourPhone() = assertResetIsTheClocks(false)
+
+    /** More sections than the window has room for: the sheet scrolls to the last. */
     @Config(qualifiers = "w392dp-h460dp-hdpi")
     @Test fun aTallPopUpScrolls() {
         val names = listOf("s0", "s1", "s2", "s3", "s4", "s5")
@@ -169,8 +353,8 @@ class HomeUsageSheetTest {
         )
         home(hubs.first().second, e)
         openUsage()
-        rule.onNode(hasText("s5")).performScrollTo()
-        rule.onNode(hasText("s5")).assertExists()
+        rule.onNode(hasText("s5"), useUnmergedTree = true).performScrollTo()
+        rule.onNode(hasText("s5"), useUnmergedTree = true).assertExists()
     }
 
     // ─── The top bar with one more button ───
@@ -221,7 +405,7 @@ class HomeUsageSheetTest {
         rule.waitForIdle()
         assertTrue("scrolled into view, past the mark", node(usageButton).boundsInRoot.let { it.width > 0f && it.left >= markRight() - 1f })
         openUsage()
-        rule.onNodeWithText(str(R.string.usage_agent_claude)).assertExists()
+        assertShown(str(R.string.usage_agent_claude))
     }
 
     @Config(qualifiers = "w360dp-h640dp-hdpi")

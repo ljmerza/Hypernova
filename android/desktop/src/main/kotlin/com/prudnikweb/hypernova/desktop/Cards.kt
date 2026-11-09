@@ -232,10 +232,10 @@ fun factsOf(s: Session, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<
     if (s.createdAt > 0L) {
         add(Fact(Ui.session_sheet_started.text(), clockWords(s.createdAt, now, zone)))
         val ran = ((if (ended) s.updatedAt else now) - s.createdAt).coerceAtLeast(0L)
-        add(Fact((if (ended) Ui.session_sheet_ran_for else Ui.session_sheet_running_for).text(), durationWords(ran)))
+        add(Fact((if (ended) Ui.session_sheet_ran_for else Ui.session_sheet_running_for).text(), cardDuration(ran)))
     }
     val inTurn = s.phase == Phase.Starting || s.phase == Phase.Working || s.phase == Phase.NeedsYou
-    if (inTurn && s.turnStartedAt > 0L) add(Fact(Ui.session_sheet_this_turn.text(), durationWords((now - s.turnStartedAt).coerceAtLeast(0L))))
+    if (inTurn && s.turnStartedAt > 0L) add(Fact(Ui.session_sheet_this_turn.text(), cardDuration((now - s.turnStartedAt).coerceAtLeast(0L))))
     if (s.updatedAt > 0L) add(Fact(Ui.session_sheet_last_activity.text(), agoWords((now - s.updatedAt).coerceAtLeast(0L))))
 }
 
@@ -266,7 +266,7 @@ fun clockWords(at: Long, now: Long, zone: ZoneId): String {
 }
 
 /** How long, in the phone's own words for it. */
-fun durationWords(ms: Long): String = formatDuration(DesktopStrings, ms)
+fun cardDuration(ms: Long): String = formatDuration(DesktopStrings, ms)
 
 /** How long ago, as a phone's Completed card says it. */
 fun agoWords(ms: Long): String {

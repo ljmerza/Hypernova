@@ -434,14 +434,14 @@ class HomeMoreTest {
         rule.onAllNodes(hasText(str(R.string.five_hours), substring = true, ignoreCase = true) or androidx.compose.ui.test.hasContentDescription(str(R.string.five_hours), substring = true), useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue("Codex's five hours", it.isNotEmpty()) }
         rule.onAllNodes(hasText(str(R.string.seven_days), substring = true, ignoreCase = true) or androidx.compose.ui.test.hasContentDescription(str(R.string.seven_days), substring = true), useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue("Codex's week", it.isNotEmpty()) }
         rule.onNodeWithText(str(R.string.cx_usage_none)).assertDoesNotExist()
-        rule.snap("home_codex_usage")
     }
 
     @Test fun theUsageCardSaysItsAgentAndPlan() {
         val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage())
         home(object : Hub by base { override val account get() = com.prudnikweb.hypernova.data.Account(plan = "max") })
         openUsage()
-        rule.onNodeWithText("Claude Code Max").assertExists()
+        rule.onNodeWithText("Claude Code", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Max", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("official").assertDoesNotExist()
     }
 
@@ -449,13 +449,13 @@ class HomeMoreTest {
         val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage())
         home(object : Hub by base { override val account get() = com.prudnikweb.hypernova.data.Account(plan = "ultra") })
         openUsage()
-        rule.onNodeWithText("Claude Code Ultra").assertExists()
+        rule.onNodeWithText("Ultra", useUnmergedTree = true).assertExists()
     }
 
     @Test fun theUsageCardSaysJustTheAgentWithoutAPlan() {
         home(FakeHub(sessions = only(Samples.MID), usage = Samples.usage()))
         openUsage()
-        rule.onNodeWithText("Claude Code").assertExists()
+        rule.onNodeWithText("Claude Code", useUnmergedTree = true).assertExists()
     }
 
     @Test fun codexsUsageCardSaysItsPlan() {
@@ -469,7 +469,8 @@ class HomeMoreTest {
             override val claude = ClaudeState(available = false, version = null)
         })
         openUsage()
-        rule.onNodeWithText("Codex Pro").assertExists()
+        rule.onNodeWithText("Codex", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Pro", useUnmergedTree = true).assertExists()
     }
 
     @Test fun eachModelsOwnWeekHasItsMeter() {

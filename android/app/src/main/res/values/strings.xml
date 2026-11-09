@@ -250,11 +250,12 @@
     <string name="empty_title">No sessions yet.</string>
     <string name="empty_body">Start one here, or run claude in a terminal on your Mac. It shows up here on its own.</string>
     <string name="usage_agent_claude">Claude Code</string>
-    <string name="usage_agent_claude_plan">Claude Code %1$s</string>
     <string name="usage_agent_codex">Codex</string>
-    <string name="usage_agent_codex_plan">Codex %1$s</string>
-    <string name="usage_waiting">no numbers yet</string>
     <string name="usage_unknown_note">Usage appears after Claude Code\'s next reply on your Mac.</string>
+    <!-- A model's own week in the usage pop-up: its name and the window's, "Fable, 7 days". -->
+    <string name="usage_model_week">%1$s, %2$s</string>
+    <!-- An offline computer's Codex numbers: when they were read, as the pop-up says a reset. -->
+    <string name="usage_numbers_from">These are from %1$s</string>
     <string name="browse_files">Browse files</string>
     <string name="history_empty">Sessions that have ended show up here.</string>
     <string name="history_trail">%1$d ended</string>
@@ -775,9 +776,7 @@
     <string name="headline_no_plan">No Claude plan</string>
     <string name="headline_on_hold">Account on hold</string>
     <string name="headline_no_credit">Out of usage credits</string>
-    <!-- Usage card while the account is signed out or stopped: the last numbers, not measured. -->
-    <string name="usage_stale_trail">not measured</string>
-    <string name="usage_dash">—</string>
+    <!-- Usage while the account is signed out or stopped: the last numbers, not measured. -->
     <string name="usage_stale_signed_out">Not measured while signed out.</string>
     <string name="usage_stale_no_plan">Not measured while there\'s no plan.</string>
     <string name="usage_stale_on_hold">Not measured while the account is on hold.</string>

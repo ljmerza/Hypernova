@@ -46,11 +46,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -88,7 +86,6 @@ import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.Finished
 import com.prudnikweb.hypernova.data.ReadState
-import com.prudnikweb.hypernova.data.CodexState
 import com.prudnikweb.hypernova.data.AgentLead
 import com.prudnikweb.hypernova.data.Usage
 import com.prudnikweb.hypernova.data.bothAgents
@@ -113,14 +110,10 @@ import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.StatusChip
 import com.prudnikweb.hypernova.ui.components.Z
-import com.prudnikweb.hypernova.data.UsageWindow
-import com.prudnikweb.hypernova.ui.components.UsageMeter
-import com.prudnikweb.hypernova.ui.components.usageSaid
 import com.prudnikweb.hypernova.ui.components.frostedGlass
 import com.prudnikweb.hypernova.ui.components.FitRow
 import com.prudnikweb.hypernova.ui.components.CountMark
 import com.prudnikweb.hypernova.ui.components.EclipseMark
-import com.prudnikweb.hypernova.ui.components.SeamWords
 import com.prudnikweb.hypernova.ui.components.ModeTag
 import com.prudnikweb.hypernova.ui.components.SessionStamp
 import com.prudnikweb.hypernova.ui.components.sessionSaid
@@ -132,6 +125,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.size
 import com.prudnikweb.hypernova.ui.fx.formatDuration
 import com.prudnikweb.hypernova.ui.fx.rememberCountdownNow
+import com.prudnikweb.hypernova.ui.platform.SharedUi
+import com.prudnikweb.hypernova.ui.usage.UsageClock
+import com.prudnikweb.hypernova.ui.usage.UsagePanel
+import com.prudnikweb.hypernova.ui.usage.UsageSection
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -1124,139 +1121,27 @@ private fun ScrambledName(name: String, scramble: Boolean) {
     HText(rememberScrambled(name, scramble), style = Type.heading, color = HN.ink, maxLines = 1)
 }
 
-/** A usage card's trail (owner, 2026-11-01): whose it is and on what plan, "Claude Code Max" or "Codex Pro"; just the agent while the plan isn't known. */
-@Composable
-private fun agentAndPlan(agent: Int, withPlan: Int, plan: String?): String =
-    com.prudnikweb.hypernova.ui.settings.planWord(plan)?.let { stringResource(withPlan, it) } ?: stringResource(agent)
-
 /**
- * The usage pop-up (owner, 2026-11-08): the usage cards (UsageCards.kt), Claude's, Codex's or both,
- * each saying whose it is only when both show. With "All servers", every computer's (AllUsage.all), in
- * the order paired, each with its name in its seam; an offline one's dimmed, its name saying offline.
+ * The usage pop-up (owner, 2026-11-08): [UsagePanel], one section per [UsageSlot] (UsageCards.kt),
+ * Claude's, Codex's or both; with "All servers", every computer's (AllUsage.all), in the order paired,
+ * each named. Its clock is the app's, moving at least once a minute while it's open.
  */
 @Composable
 private fun UsageSheet(slots: List<UsageSlot<Hub>>, onDismiss: () -> Unit) {
-    val title = stringResource(R.string.usage)
-    GlassSheet(title, onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (u in slots) key(u.key) {
-                val m = if (u.offline) Modifier.graphicsLayer { alpha = OFFLINE_ALPHA } else Modifier
-                val from = u.name?.let { if (u.offline) stringResource(R.string.servers_tag_offline, it) else it }
-                when (u.agent) {
-                    UsageAgent.Claude -> UsageCard(u.hub, u.cards, m, from)
-                    UsageAgent.Codex -> u.hub.codex?.let { CodexUsageCard(it, u.cards, m, from) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UsageCard(hub: Hub, cards: UsageCards, modifier: Modifier = Modifier, from: String? = null) {
-    val u = hub.usage
     val res = LocalContext.current.resources
-    // Each meter's countdown moves when its text changes, in step with the account card's.
-    val now = rememberCountdownNow(u.fiveHourResetAt, u.sevenDayResetAt)
-    // Announce limits as they happen (TalkBack), not only by colour.
-    GlassCard(modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-        Column(Modifier.padding(16.dp)) {
-            Seam(
-                stringResource(cards.claudeTitle),
-                after = from,
-                trail = when {
-                    u.stale -> stringResource(R.string.usage_stale_trail)
-                    u.known -> agentAndPlan(R.string.usage_agent_claude, R.string.usage_agent_claude_plan, hub.account.plan)
-                    else -> stringResource(R.string.usage_waiting)
-                },
-            )
-            Spacer(Modifier.height(14.dp))
-            if (u.stale) {
-                // Signed out or stopped: the last numbers would look live, so none, and why.
-                // The 5-hour window only while Claude Code reports one (owner, 2026-10-31).
-                if (u.fiveHourReported) {
-                    StaleMeter(stringResource(R.string.five_hours))
-                    Spacer(Modifier.height(14.dp))
-                }
-                StaleMeter(stringResource(R.string.seven_days))
-                Spacer(Modifier.height(14.dp))
-                HText(staleNote(hub.account), style = Type.small, color = HN.inkDim)
-                return@Column
-            }
-            // Each window as a meter: what's used, and one tag, its reset.
-            // The 5-hour window only while Claude Code reports one (owner, 2026-10-31: Max has none).
-            if (u.fiveHourReported) {
-                val five = UsageWindow.fiveHour(u, now)
-                PlanMeter(stringResource(R.string.five_hours), five, usageSaid(stringResource(cards.claudeFive), five))
-                Spacer(Modifier.height(14.dp))
-            }
-            val seven = UsageWindow.sevenDay(u, now)
-            PlanMeter(stringResource(R.string.seven_days), seven, usageSaid(stringResource(cards.claudeSeven), seven))
-            // Fable's week and the like, which only /usage on the Mac shows (ModelWeekMeters.kt).
-            ModelWeekMeters(u.models, now)
-            if (!u.known) {
-                Spacer(Modifier.height(14.dp))
-                HText(stringResource(R.string.usage_unknown_note), style = Type.small, color = HN.inkDim)
-            }
-        }
-    }
+    val now = rememberCountdownNow()
+    val style = SharedUi.platform.clock.style()
+    val clock = remember(style) { usageClock(style) }
+    UsageSheetBody(slots.mapNotNull { usageSection(it, now, res, clock) }, now, clock, onDismiss)
 }
 
-/**
- * Codex's own limits (data/Codex.kt), under Claude's while Codex is in use here: its 5-hour window
- * and its week as the same meters (a plan may have only the week). A window used up says LIMITED
- * in amber as the seam's trail; signed out, or
- * with no numbers yet, one quiet line instead. It moves with the live feed, never by asking.
- */
+/** The sheet's drawing; apart so a test can draw it at a fixed moment. The panel scrolls by itself. */
 @Composable
-private fun CodexUsageCard(c: CodexState, cards: UsageCards, modifier: Modifier = Modifier, from: String? = null) {
-    val u = c.usage
-    val res = LocalContext.current.resources
-    val now = rememberCountdownNow(u?.fiveHour?.resetsAt, u?.sevenDay?.resetsAt)
-    GlassCard(modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-        Column(Modifier.padding(16.dp)) {
-            Seam(
-                stringResource(cards.codexTitle),
-                after = from,
-                trail = agentAndPlan(R.string.usage_agent_codex, R.string.usage_agent_codex_plan, c.account?.planType),
-                trailContent = if (u?.limited == true) ({ SeamWords(stringResource(R.string.cx_usage_limited), color = HN.amber) }) else null,
-                color = if (u?.limited == true) HN.amber else HN.inkMuted,
-            )
-            Spacer(Modifier.height(14.dp))
-            val line = when {
-                c.account?.signedIn == false -> stringResource(R.string.cx_usage_signed_out)
-                // Where Codex leads, its card shows before it's turned on: its first session does that.
-                !c.enabled && c.available -> stringResource(R.string.cx_usage_off)
-                u == null || (u.fiveHour == null && u.sevenDay == null) -> c.problem ?: stringResource(R.string.cx_usage_none)
-                else -> null
-            }
-            if (line != null || u == null) {
-                HText(line.orEmpty(), style = Type.small, color = HN.inkDim)
-                return@Column
-            }
-            u.fiveHour?.let { w ->
-                val p = UsageWindow.of((w.pct / 100.0).toFloat(), w.resetsAt, now, limited = w.pct >= 100.0)
-                UsageMeter(stringResource(R.string.five_hours), p, usageSaid(res, stringResource(cards.codexFive), p))
-            }
-            u.sevenDay?.let { w ->
-                if (u.fiveHour != null) Spacer(Modifier.height(14.dp))
-                val p = UsageWindow.of((w.pct / 100.0).toFloat(), w.resetsAt, now, limited = w.pct >= 100.0)
-                UsageMeter(stringResource(R.string.seven_days), p, usageSaid(res, stringResource(cards.codexSeven), p))
-            }
-        }
+internal fun UsageSheetBody(sections: List<UsageSection>, now: Long, clock: UsageClock, onDismiss: () -> Unit) {
+    GlassSheet(stringResource(R.string.usage), onDismiss, scroll = false) {
+        // Announce limits as they happen (TalkBack), not only by colour.
+        UsagePanel(sections, now, clock, atlasUsageLook(), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
-}
-
-/** A usage meter that TalkBack reads as progress (it reads [spoken]). */
-@Composable
-private fun PlanMeter(label: String, p: UsageWindow, spoken: String) {
-    val value = p.used
-    UsageMeter(
-        label, p, spoken,
-        modifier = Modifier.semantics(mergeDescendants = true) {
-            // The meter's own sentence is its description; the progress adds only its value.
-            progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
-        },
-    )
 }
 
 /**
@@ -1380,30 +1265,6 @@ private fun OfflineCard(hub: Hub, modifier: Modifier = Modifier) {
         },
     )
 }
-
-/** A usage meter with nothing measured: its label, a dash, an empty track. */
-@Composable
-private fun StaleMeter(label: String) {
-    Column(Modifier.semantics(mergeDescendants = true) {}) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            HText(label.uppercase(), style = Type.label, color = HN.inkDim)
-            Spacer(Modifier.weight(1f))
-            HText(stringResource(R.string.usage_dash), style = Type.monoSmall, color = HN.inkDim)
-        }
-        Spacer(Modifier.height(7.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(HN.line))
-    }
-}
-
-@Composable
-private fun staleNote(a: Account): String = stringResource(
-    when (a.state) {
-        Account.LOGGED_OUT -> R.string.usage_stale_signed_out
-        Account.NO_SUBSCRIPTION -> R.string.usage_stale_no_plan
-        Account.ON_HOLD -> R.string.usage_stale_on_hold
-        else -> R.string.usage_stale
-    },
-)
 
 /** The account card's key in the list and for its dismissal. */
 internal const val ACCOUNT_CARD = "account"

@@ -1,38 +1,44 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import android.content.res.Resources
 import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.Account
 import com.prudnikweb.hypernova.data.AgentLead
 import com.prudnikweb.hypernova.data.ClaudeState
 import com.prudnikweb.hypernova.data.CodexState
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.ModelWeeks
 import com.prudnikweb.hypernova.data.Servers
+import com.prudnikweb.hypernova.data.UsageWindow
+import com.prudnikweb.hypernova.data.Window
+import com.prudnikweb.hypernova.ui.platform.ClockStyle
+import com.prudnikweb.hypernova.ui.settings.planWord
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.usage.UsageClock
+import com.prudnikweb.hypernova.ui.usage.UsageLook
+import com.prudnikweb.hypernova.ui.usage.UsageSection
+import com.prudnikweb.hypernova.ui.usage.UsageWindowRow
+import com.prudnikweb.hypernova.ui.usage.WindowKind
+import java.time.Instant
+import java.time.ZoneId
+import java.util.TimeZone
 
 /**
- * Which usage cards Home's usage pop-up shows, and what they're called (docs/DESIGN.md, "Codex
- * (a second agent)"; data/AgentLead.kt). Pure, unit-tested.
+ * Which agents Home's usage pop-up shows (docs/DESIGN.md, "Codex (a second agent)"; data/AgentLead.kt).
+ * Pure, unit-tested.
  *
- * - Claude Code alone (Codex not installed, or not in use): Claude's card, "Usage", as before Codex.
- * - Both in use: "Claude usage" and "Codex usage", and TalkBack names each window's agent
- *   ("Claude 5-hour window", "Codex 5-hour window").
- * - Codex alone (Claude Code isn't installed): Codex's card, "Usage", its windows plain; no Claude
- *   card (it would only wait for numbers that never come).
+ * - Claude Code alone (Codex not installed, or not in use): Claude's.
+ * - Both in use: both.
+ * - Codex alone (Claude Code isn't installed): Codex's; no Claude section (it would only wait for
+ *   numbers that never come).
  */
 internal data class UsageCards(val claude: Boolean, val codex: Boolean) {
-    /** Both cards show: each says whose it is. */
-    val named: Boolean get() = claude && codex
-
-    val claudeTitle: Int get() = if (named) R.string.usage_claude else R.string.usage
-    val codexTitle: Int get() = if (named) R.string.cx_usage else R.string.usage
-    /** What TalkBack calls each card's windows. */
-    val claudeFive: Int get() = if (named) R.string.usage_name_five_claude else R.string.usage_name_five
-    val claudeSeven: Int get() = if (named) R.string.usage_name_seven_claude else R.string.usage_name_seven
-    val codexFive: Int get() = if (named) R.string.cx_usage_name_five else R.string.usage_name_five
-    val codexSeven: Int get() = if (named) R.string.cx_usage_name_seven else R.string.usage_name_seven
-
     companion object {
         fun of(claude: ClaudeState?, codex: CodexState?): UsageCards {
             val claudeHere = AgentLead.claudeAvailable(claude)
-            // Codex's card while it's in use; where Claude Code isn't installed, whenever Codex is
+            // Codex's while it's in use; where Claude Code isn't installed, whenever Codex is
             // (it leads, and its first session turns it on).
             val codexCard = AgentLead.codexInUse(codex) || (!claudeHere && codex != null)
             // Claude's wherever it's installed, and on a computer with neither agent (as before Codex).
@@ -41,24 +47,22 @@ internal data class UsageCards(val claude: Boolean, val codex: Boolean) {
     }
 }
 
-/** Whose a usage card is. */
+/** Whose a usage section is. */
 internal enum class UsageAgent { Claude, Codex }
 
 /**
- * One usage card in Home's usage pop-up: [agent]'s on [hub], titled as [cards] has it. [server] and
- * [name]: the computer it's on, with "All servers" (null with one computer: no name in its seam).
- * [live]: that computer's link is current ([Servers.fresh]); otherwise its card is dimmed, its name
- * saying offline, as its sessions' cards are.
+ * One section in Home's usage pop-up: [agent]'s on [hub]. [server] and [name]: the computer it's on,
+ * with "All servers" (null with one computer: no name is shown). [live]: that computer's link is
+ * current ([Servers.fresh]); otherwise its section's place says offline.
  */
 internal class UsageSlot<H>(
     val server: String?,
     val name: String?,
     val hub: H,
     val agent: UsageAgent,
-    val cards: UsageCards,
     val live: Boolean = true,
 ) {
-    /** The card's key: "usage" and "codex-usage" with one computer; with several, the computer's id after it. */
+    /** The section's key: "usage" and "codex-usage" with one computer; with several, the computer's id after it. */
     val key: String get() {
         val base = if (agent == UsageAgent.Claude) "usage" else "codex-usage"
         return if (server == null) base else "$base:$server"
@@ -68,7 +72,7 @@ internal class UsageSlot<H>(
 }
 
 /**
- * Which usage cards Home's usage pop-up holds, in which order (docs/DECISIONS.md, "All
+ * Which sections Home's usage pop-up holds, in which order (docs/DECISIONS.md, "All
  * servers on Home"). Pure, generic in the hub ([H]: a Hub in the app, anything in tests).
  */
 internal object AllUsage {
@@ -79,16 +83,100 @@ internal object AllUsage {
     ): List<UsageSlot<H>> {
         val cards = UsageCards.of(claude, codex)
         return listOfNotNull(
-            if (cards.claude) UsageSlot(server, name, hub, UsageAgent.Claude, cards, live) else null,
-            if (cards.codex && codex != null) UsageSlot(server, name, hub, UsageAgent.Codex, cards, live) else null,
+            if (cards.claude) UsageSlot(server, name, hub, UsageAgent.Claude, live) else null,
+            if (cards.codex && codex != null) UsageSlot(server, name, hub, UsageAgent.Codex, live) else null,
         )
     }
 
     /**
-     * "All servers": each computer's cards in the order paired (the switcher's, and the order
+     * "All servers": each computer's sections in the order paired (the switcher's, and the order
      * [AllHome.cards] takes them in), each by its own [UsageCards.of]. Two computers on the same
-     * account each keep their card (one per instance, the owner's words); an offline one's stay.
+     * account each keep their section (one per instance, the owner's words); an offline one's stay.
      */
     fun <H> all(parts: List<ServerPart<H>>, claude: (H) -> ClaudeState?, codex: (H) -> CodexState?): List<UsageSlot<H>> =
         parts.flatMap { p -> of(p.hub, claude(p.hub), codex(p.hub), p.id, p.name, Servers.fresh(p.state)) }
 }
+
+/**
+ * The panel's section for [u], from the same data the cards showed; null when its agent's state has
+ * gone (Codex turned off this moment). [now]: "as of" and the windows; [clock]: said reset times.
+ */
+internal fun usageSection(u: UsageSlot<Hub>, now: Long, res: Resources, clock: UsageClock): UsageSection? {
+    val place = u.name?.let { if (u.offline) res.getString(R.string.servers_tag_offline, it) else it }
+    return when (u.agent) {
+        UsageAgent.Claude -> claudeSection(u.hub, u.key, place, now, res)
+        UsageAgent.Codex -> u.hub.codex?.let { codexSection(it, u.key, place, u.offline, now, res, clock) }
+    }
+}
+
+private fun claudeSection(hub: Hub, id: String, place: String?, now: Long, res: Resources): UsageSection {
+    val u = hub.usage
+    val title = res.getString(R.string.usage_agent_claude)
+    // Signed out or stopped: the last numbers would look live, so none, and why.
+    if (u.stale) return UsageSection(id, title, place, plan = null, note = res.getString(staleNote(hub.account)), rows = emptyList())
+    val seven = res.getString(R.string.seven_days)
+    val rows = buildList {
+        // The 5-hour window only while Claude Code reports one (owner, 2026-10-31: Max has none).
+        // A reset is only a reset once the numbers are real: until then fiveHourResetAt and sevenDayResetAt are stand-ins.
+        if (u.fiveHourReported) add(
+            UsageWindowRow(WindowKind.Short, res.getString(R.string.five_hours), UsageWindow.fiveHour(u, now).used, u.fiveHourResetAt.takeIf { it > 0 && u.known }, u.limited),
+        )
+        add(UsageWindowRow(WindowKind.Week, seven, UsageWindow.sevenDay(u, now).used, u.sevenDayResetAt.takeIf { it > 0 && u.weekReported }, u.weekLimited))
+        // Each model's own week (Fable's and the like).
+        for (w in u.models) {
+            add(UsageWindowRow(WindowKind.ModelWeek, res.getString(R.string.usage_model_week, w.label, seven), UsageWindow.of(w.pct, w.resetsAt ?: 0L, now, w.full).used, w.resetsAt, w.full))
+        }
+    }
+    val note = if (!u.known) res.getString(R.string.usage_unknown_note) else null
+    return UsageSection(id, title, place, planWord(hub.account.plan), note, rows)
+}
+
+private fun codexSection(c: CodexState, id: String, place: String?, offline: Boolean, now: Long, res: Resources, clock: UsageClock): UsageSection {
+    val u = c.usage
+    val title = res.getString(R.string.usage_agent_codex)
+    val plan = planWord(c.account?.planType)
+    val line = when {
+        c.account?.signedIn == false -> res.getString(R.string.cx_usage_signed_out)
+        // Where Codex leads, its section shows before it's turned on: its first session does that.
+        !c.enabled && c.available -> res.getString(R.string.cx_usage_off)
+        u == null || (u.fiveHour == null && u.sevenDay == null) -> c.problem ?: res.getString(R.string.cx_usage_none)
+        else -> null
+    }
+    if (line != null || u == null) return UsageSection(id, title, place, plan, note = line, rows = emptyList())
+    fun row(kind: WindowKind, name: Int, w: Window): UsageWindowRow {
+        val limited = w.pct >= 100.0
+        return UsageWindowRow(kind, res.getString(name), UsageWindow.of((w.pct / 100.0).toFloat(), w.resetsAt, now, limited = limited).used, w.resetsAt.takeIf { it > 0 }, limited)
+    }
+    val rows = listOfNotNull(u.fiveHour?.let { row(WindowKind.Short, R.string.five_hours, it) }, u.sevenDay?.let { row(WindowKind.Week, R.string.seven_days, it) })
+    val note = when {
+        // Limited, with no one window used up to show it.
+        u.limited && rows.none { it.limited } -> res.getString(R.string.cx_usage_limited)
+        offline && u.observedAt != null -> res.getString(R.string.usage_numbers_from, clock.resetWords(u.observedAt, now))
+        else -> null
+    }
+    return UsageSection(id, title, place, plan, note, rows)
+}
+
+private fun staleNote(a: Account): Int = when (a.state) {
+    Account.LOGGED_OUT -> R.string.usage_stale_signed_out
+    Account.NO_SUBSCRIPTION -> R.string.usage_stale_no_plan
+    Account.ON_HOLD -> R.string.usage_stale_on_hold
+    else -> R.string.usage_stale
+}
+
+/** A reset as the cards said it, honouring the phone's 12 or 24 hours: a time today, else weekday and time. */
+internal fun usageClock(style: ClockStyle, zone: ZoneId = ZoneId.systemDefault()): UsageClock {
+    val tz = TimeZone.getTimeZone(zone)
+    fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    return UsageClock { at, now ->
+        if (day(at) == day(now)) ModelWeeks.weekdayTimeSaid(at, style.is24Hour, style.locale, tz).second
+        else ModelWeeks.weekdayTime(at, style.is24Hour, style.locale, tz)
+    }
+}
+
+/** The panel in Atlas's colours and type. */
+internal fun atlasUsageLook() = UsageLook(
+    ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, bar = HN.accent, barTrack = HN.line,
+    warn = HN.amber, danger = HN.danger, rule = HN.line,
+    title = Type.heading, body = Type.body, small = Type.small, figure = Type.mono,
+)
