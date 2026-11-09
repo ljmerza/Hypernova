@@ -38,9 +38,10 @@ const { dbg, dbgError, dbgProc, debugFile, debugOn, debugView, DebugWriter, flus
 const scrub = await import('../src/debug-scrub.ts')
 const { startServers } = await import('../src/http.ts')
 const { addDevice, adminToken, hookSecret, settings } = await import('../src/store.ts')
-const { cliContext } = await import('../src/cli/context.ts')
+const { cmdLogs, openMachine } = await import('../src/cli/core/index.ts')
+const { cliHost } = await import('../src/cli/host.ts')
 const { debug, bundle } = await import('../src/cli/debug.ts')
-const { logs } = await import('../src/cli/commands.ts')
+const logs = (m: Parameters<typeof cmdLogs>[0], flags: Record<string, string | boolean>) => cmdLogs(m, cliHost, flags, [])
 
 const DEVICE_TOKEN = 'dGVzdC1kZXZpY2UtdG9rZW4tMDEyMzQ1Njc4OWFiY2RlZg'
 addDevice({ id: 'devicedev1', name: 'Ada’s Pixel', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, DEVICE_TOKEN)
@@ -426,17 +427,17 @@ test('no line is made from a string built at the call: every event is a fixed wo
 // ── The command ──────────────────────────────────────────────────────────
 
 type Say = { out: string[] }
-function ctx(o: { platform?: 'linux' | 'darwin'; localPort?: number; apiPort?: number } = {}): ReturnType<typeof cliContext> & { sys: Say } {
+function ctx(o: { platform?: 'linux' | 'darwin'; localPort?: number; apiPort?: number } = {}): ReturnType<typeof openMachine> & { tools: Say } {
   const home = join(scratch, `cli-${Math.random().toString(36).slice(2)}`)
   mkdirSync(home, { recursive: true })
   const out: string[] = []
-  const sys = { out, async run() { return { code: 0, out: '', err: '', missing: false } }, which: () => null, say: (l = '') => void out.push(l) }
+  const tools = { out, async exec() { return { code: 0, stdout: '', stderr: '', notFound: false } }, locate: () => null, print: (l = '') => void out.push(l), columns: () => undefined, stdinIsTerminal: () => false, ask: async () => '' }
   const support = join(home, 'state')
   const logsDir = join(home, 'logs')
   mkdirSync(support, { recursive: true })
   mkdirSync(logsDir, { recursive: true })
   // Ports nothing answers on, unless a test says.
-  return cliContext({ platform: o.platform ?? 'linux', home, env: { HOME: home, PATH: '/usr/bin:/bin' }, support, logs: logsDir, user: 'ada', uid: 1000, tty: false, wsl: null, sys, localPort: o.localPort ?? 1, apiPort: o.apiPort ?? 1 } as never) as never
+  return openMachine(cliHost, { os: o.platform ?? 'linux', home, env: { HOME: home, PATH: '/usr/bin:/bin' }, stateDir: support, logDir: logsDir, account: 'ada', uid: 1000, terminal: false, wsl: null, tools, localPort: o.localPort ?? 1, apiPort: o.apiPort ?? 1 }) as never
 }
 
 async function standIn(): Promise<{ port: number; bodies: any[]; view: { on: boolean; until: number | null }; server: Server }> {
@@ -465,16 +466,16 @@ test('hypernova debug on, --hours, status and off, through the daemon', async ()
   const c = ctx({ localPort: d.port })
   assert.equal(await debug(c, {}, ['on']), 0)
   assert.deepEqual(d.bodies.at(-1), { debugLog: true, debugHours: 24 })
-  assert.match(c.sys.out.join('\n'), /Debug logging is on until .*\(24h 0m left\), then it turns itself off/)
-  assert.match(c.sys.out.join('\n'), /debug\.log/)
+  assert.match(c.tools.out.join('\n'), /Debug logging is on until .*\(24h 0m left\), then it turns itself off/)
+  assert.match(c.tools.out.join('\n'), /debug\.log/)
   assert.equal(await debug(c, { hours: '2' }, ['on']), 0)
   assert.deepEqual(d.bodies.at(-1), { debugLog: true, debugHours: 2 })
-  c.sys.out.length = 0
+  c.tools.out.length = 0
   assert.equal(await debug(c, { json: true }, ['status']), 0)
-  const j = JSON.parse(c.sys.out.join('\n'))
+  const j = JSON.parse(c.tools.out.join('\n'))
   assert.equal(j.on, true)
   assert.equal(j.running, true)
-  assert.equal(j.log, join(c.logs, 'debug.log'))
+  assert.equal(j.log, join(c.logDir, 'debug.log'))
   assert.equal(await debug(c, {}, ['off']), 0)
   assert.deepEqual(d.bodies.at(-1), { debugLog: false })
   for (const hours of ['0', '25', 'lots']) {
@@ -488,17 +489,17 @@ test('hypernova debug on, --hours, status and off, through the daemon', async ()
 
 test('with the daemon down, it\'s written for its next start', async () => {
   const c = ctx()
-  writeFileSync(join(c.support, 'settings.json'), JSON.stringify({ projectsRoot: '/keep' }))
+  writeFileSync(join(c.stateDir, 'settings.json'), JSON.stringify({ projectsRoot: '/keep' }))
   assert.equal(await debug(c, { hours: '3' }, ['on']), 0)
-  let saved = JSON.parse(readFileSync(join(c.support, 'settings.json'), 'utf8'))
+  let saved = JSON.parse(readFileSync(join(c.stateDir, 'settings.json'), 'utf8'))
   assert.equal(saved.projectsRoot, '/keep')
   assert.ok(Math.abs(saved.debugUntil - (Date.now() + 3 * 3600_000)) < 5000)
-  assert.match(c.sys.out.join('\n'), /isn’t running: it starts logging when it starts/)
-  c.sys.out.length = 0
+  assert.match(c.tools.out.join('\n'), /isn’t running: it starts logging when it starts/)
+  c.tools.out.length = 0
   assert.equal(await debug(c, {}, ['status']), 0)
-  assert.match(c.sys.out.join('\n'), /Debug logging is on/)
+  assert.match(c.tools.out.join('\n'), /Debug logging is on/)
   assert.equal(await debug(c, {}, ['off']), 0)
-  saved = JSON.parse(readFileSync(join(c.support, 'settings.json'), 'utf8'))
+  saved = JSON.parse(readFileSync(join(c.stateDir, 'settings.json'), 'utf8'))
   assert.equal(saved.debugUntil, undefined)
   assert.equal(saved.projectsRoot, '/keep')
 })
@@ -506,28 +507,28 @@ test('with the daemon down, it\'s written for its next start', async () => {
 test('hypernova logs --debug reads the debug log, not the daemon\'s', async () => {
   const c = ctx()
   assert.equal(await logs(c, { debug: true }), 1)
-  assert.match(c.sys.out.join('\n'), /hypernova debug on starts one/)
-  writeFileSync(join(c.logs, 'daemon.log'), 'everyday\n')
-  writeFileSync(join(c.logs, 'debug.log'), 'one\ntwo\nthree\n')
-  c.sys.out.length = 0
+  assert.match(c.tools.out.join('\n'), /hypernova debug on starts one/)
+  writeFileSync(join(c.logDir, 'daemon.log'), 'everyday\n')
+  writeFileSync(join(c.logDir, 'debug.log'), 'one\ntwo\nthree\n')
+  c.tools.out.length = 0
   assert.equal(await logs(c, { debug: true, n: '2' }), 0)
-  assert.deepEqual(c.sys.out, ['two', 'three'])
+  assert.deepEqual(c.tools.out, ['two', 'three'])
 })
 
 /** Each kind planted, as the logs might hold it: a line of debug.log that's not in the writer's shape, and everyday lines. */
-function plant(c: { logs: string; support: string }): void {
+function plant(c: { logDir: string; stateDir: string }): void {
   const stamp = new Date().toISOString()
-  writeFileSync(join(c.support, 'admin-token'), `${adminToken}\n`)
-  writeFileSync(join(c.support, 'hook-secret'), `${hookSecret}\n`)
-  writeFileSync(join(c.support, 'devices.json'), JSON.stringify([{ id: 'devicedev1', name: 'Ada’s Pixel', model: 'Pixel 9' }]))
+  writeFileSync(join(c.stateDir, 'admin-token'), `${adminToken}\n`)
+  writeFileSync(join(c.stateDir, 'hook-secret'), `${hookSecret}\n`)
+  writeFileSync(join(c.stateDir, 'devices.json'), JSON.stringify([{ id: 'devicedev1', name: 'Ada’s Pixel', model: 'Pixel 9' }]))
   const secretLines = [`admin ${adminToken}`, `hook /hooks/${hookSecret}`, `device ${DEVICE_TOKEN}`, PEM_CERT.replace(/\n/g, ' '), PEM_KEY.replace(/\n/g, ' '), `code=${PAIR_CODE}`, `link https://192.168.1.20:47323/pair?c=${PAIR_CODE}&n=box`, `hypernova://pair?c=${PAIR_CODE}`, `Authorization: Bearer ${BEARER}`, `ticket /v1/terms/abc/ws?ticket=${TICKET}`, `provider ${PROVIDER_KEY}`, `fire ${FIRE}`, `MY_TOKEN=${ENV_VALUE}`, `PASSWORD=${SHORT_PASSWORD}`, WEBHOOK]
   const wordLines = ['[claude] 1a2b3c4d please deploy the plan', 'started shared terminal t1 for 1a2b3c4d in /home/ada/secret-project', 'attachment quarterly-report.pdf 12 KB', 'paired Ada’s Pixel Pixel 9', 'claude --bg started nothing: the reply from Claude', 'project created /home/ada/Payroll project', 'file send failed /home/ada/secret-project/contents of a file ENOENT', 'run failed x Error: please deploy the plan', 'Error: rm -rf /home/ada/secret-project failed']
   const lines = [...[...secretLines, ...wordLines].map((l) => `${stamp} ${l}`), '    at thing (/home/ada/secret-project/run.js:1:2)', 'Error: please deploy the plan']
-  writeFileSync(join(c.logs, 'debug.log'), [`${stamp} http request method=GET route=/v1/health status=200`, `${stamp} debug on until=x`, ...lines].join('\n') + '\n')
-  writeFileSync(join(c.logs, 'debug.log.1'), `${stamp} session state session=older1 from=idle to=working\n`)
-  writeFileSync(join(c.logs, 'daemon.log'), [`${stamp} hypernova daemon 1.2.3 starting on linux (pid 42, api 47321, local 47322)`, `${stamp} account: ok again`, ...lines].join('\n') + '\n')
-  writeFileSync(join(c.logs, 'terminals.log'), lines.join('\n') + '\n')
-  writeFileSync(join(c.logs, 'daemon.stderr.log'), lines.join('\n') + '\n')
+  writeFileSync(join(c.logDir, 'debug.log'), [`${stamp} http request method=GET route=/v1/health status=200`, `${stamp} debug on until=x`, ...lines].join('\n') + '\n')
+  writeFileSync(join(c.logDir, 'debug.log.1'), `${stamp} session state session=older1 from=idle to=working\n`)
+  writeFileSync(join(c.logDir, 'daemon.log'), [`${stamp} hypernova daemon 1.2.3 starting on linux (pid 42, api 47321, local 47322)`, `${stamp} account: ok again`, ...lines].join('\n') + '\n')
+  writeFileSync(join(c.logDir, 'terminals.log'), lines.join('\n') + '\n')
+  writeFileSync(join(c.logDir, 'daemon.stderr.log'), lines.join('\n') + '\n')
 }
 
 for (const platform of ['linux', 'darwin'] as const) {
@@ -535,11 +536,11 @@ for (const platform of ['linux', 'darwin'] as const) {
     const c = ctx({ platform })
     plant(c)
     assert.equal(await bundle(c, {}, { listeners: () => [] }), 0)
-    const printed = c.sys.out.join('\n')
-    const name = readdirSync(c.logs).find((f) => f.startsWith('debug-bundle-'))!
+    const printed = c.tools.out.join('\n')
+    const name = readdirSync(c.logDir).find((f) => f.startsWith('debug-bundle-'))!
     assert.ok(name, 'a file was written')
     assert.ok(printed.includes(name), `its path is printed: ${printed}`)
-    const file = join(c.logs, name)
+    const file = join(c.logDir, name)
     assert.equal(statSync(file).mode & 0o777, 0o600)
     const text = readFileSync(file, 'utf8')
     clean(text)
@@ -569,8 +570,8 @@ test('the bundle goes where it\'s told, and keeps only the newest few in the log
   assert.equal(statSync(out).mode & 0o777, 0o600)
   clean(readFileSync(out, 'utf8'))
   for (let i = 0; i < 5; i++) {
-    writeFileSync(join(c.logs, `debug-bundle-2020-01-0${i + 1}.txt`), 'old')
+    writeFileSync(join(c.logDir, `debug-bundle-2020-01-0${i + 1}.txt`), 'old')
   }
   assert.equal(await bundle(c, {}, { listeners: () => [] }), 0)
-  assert.equal(readdirSync(c.logs).filter((f) => f.startsWith('debug-bundle-')).length, 3)
+  assert.equal(readdirSync(c.logDir).filter((f) => f.startsWith('debug-bundle-')).length, 3)
 })

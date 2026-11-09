@@ -91,7 +91,7 @@ export const LINUX_REASONS: Record<Feature, string> = {
   openWindow: 'This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH.',
 }
 
-/** Under WSL on a Windows PC, the reasons that would point at a server's ways (cli/wsl.ts). */
+/** Under WSL on a Windows PC, the reasons that would point at a server's ways (cli/core/wsl.ts). */
 export const WSL_REASONS: Partial<Record<Feature, string>> = {
   openWindow: 'Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach.',
 }

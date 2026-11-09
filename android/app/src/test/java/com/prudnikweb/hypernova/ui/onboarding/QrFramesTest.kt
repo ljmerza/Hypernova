@@ -14,7 +14,7 @@ import kotlin.math.sin
 
 /**
  * The scanner against the real thing: the lines `hypernova pair` draws (protocol/pair-qr.json, which
- * daemon/test/linux-cli.test.ts holds to daemon/src/cli/qr.ts), turned into camera frames the way a
+ * daemon/test/cli/qr.test.ts holds to daemon/src/cli/core/qr.ts), turned into camera frames the way a
  * terminal puts them on a screen, read by [QrFrames], exactly what the camera's frames go through.
  * No real camera or real screen is in this: the "photographs" are drawn here.
  */

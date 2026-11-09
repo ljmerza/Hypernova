@@ -131,7 +131,7 @@ fi
 # ── 2. Node.js 24 ──────────────────────────────────────────────────────────
 NODE_MAJOR=24
 DIST="${HYPERNOVA_NODE_DIST:-https://nodejs.org/dist}"
-# The security floor: October 2026's release on each line, as daemon/src/cli/node.ts has it. Line 25 ended before it.
+# The security floor: October 2026's release on each line, as daemon/src/cli/core/node-runtime.ts has it. Line 25 ended before it.
 node_ok() { [ -x "$1" ] && "$1" -e "const [a,b,c]=process.versions.node.split('.').map(Number),at=(y,z)=>b>y||(b===y&&c>=z);process.exit((a===24&&at(22,1))||(a===26&&at(12,1))||a>26?0:1)" 2>/dev/null; }
 NODE=""
 if [ -f "$NODE_PATH_FILE" ] && node_ok "$(cat "$NODE_PATH_FILE")"; then

@@ -24,7 +24,7 @@ mkdirSync(process.env.HOME, { recursive: true })
 
 const { serverUpdater, installKind, semver, newer } = await import('../src/server-update.ts')
 const { releaseChecker, parseNote } = await import('../src/releases.ts')
-const { installSource } = await import('../src/cli/install.ts')
+const { installOrigin: installSource } = await import('../src/cli/core/index.ts')
 const { settings } = await import('../src/store.ts')
 type ApplyJob = import('../src/server-update.ts').ApplyJob
 
