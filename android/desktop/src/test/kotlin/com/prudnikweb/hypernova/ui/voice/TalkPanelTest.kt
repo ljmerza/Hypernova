@@ -2,10 +2,14 @@
 
 package com.prudnikweb.hypernova.ui.voice
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -14,11 +18,13 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.voice.BoxVoice
@@ -286,5 +292,122 @@ class TalkPanelTest {
         rule.runOnIdle { hearing.level = 0f }
         rule.mainClock.advanceTimeBy(500)
         text("Hearing you").assertExists()
+    }
+
+    // Change 3: real pointer sequences, with the small movement a finger makes during a tap.
+
+    /** Press at the middle of [label]'s button, wander a few pixels inside it, release. */
+    private fun wobblyTap(label: String) {
+        text(label).performTouchInput {
+            down(center)
+            advanceEventTime(30)
+            moveBy(Offset(2f, 1f))
+            advanceEventTime(30)
+            moveBy(Offset(-3f, 2f))
+            advanceEventTime(30)
+            moveBy(Offset(1f, -2f))
+            advanceEventTime(30)
+            up()
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun discardWorksWithAWobblyTap() {
+        openMic()
+        showPanel()
+        wobblyTap("Discard")
+        assertTrue(voice.discarded)
+        assertEquals(1, hearing.discards)
+    }
+
+    @Test fun sendItWorksWithAWobblyTap() {
+        box = "Hi"
+        openMic()
+        showPanel()
+        wobblyTap("Send it")
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, hearing.wrapUps)
+        assertFalse(keyboardShown)
+        rule.runOnIdle { hearing.emit(HearingPhase.Finished("there")) }
+        assertEquals(listOf("Hi there"), sends)
+    }
+
+    @Test fun finishWorksWithAWobblyTap() {
+        box = "Hi"
+        openMic()
+        rule.runOnIdle { voice.boxSends = false }
+        showPanel()
+        wobblyTap("Finish")
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, hearing.wrapUps)
+    }
+
+    private fun slideOff(label: String) {
+        text(label).performTouchInput {
+            down(center)
+            advanceEventTime(30)
+            moveBy(Offset(2f, 1f))
+            advanceEventTime(30)
+            moveBy(Offset(0f, -300f))
+            advanceEventTime(30)
+            moveBy(Offset(0f, -50f))
+            advanceEventTime(30)
+            up()
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun discardIgnoresAPressThatSlidesOff() {
+        openMic()
+        showPanel()
+        slideOff("Discard")
+        assertFalse(voice.discarded)
+        assertEquals(0, hearing.discards)
+        assertTrue(voice.micOpen)
+    }
+
+    @Test fun sendItIgnoresAPressThatSlidesOff() {
+        box = "Hi"
+        openMic()
+        showPanel()
+        slideOff("Send it")
+        assertEquals(0, hearing.wrapUps)
+        assertTrue(keyboardShown)
+        assertTrue(voice.micOpen)
+    }
+
+    @Test fun backgroundTouchesDoNotReachWhatIsBehind() {
+        openMic()
+        var behind = 0
+        rule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                Box(Modifier.width(360.dp).height(400.dp)) {
+                    Box(Modifier.fillMaxSize().testTag("behind").clickable { behind++ })
+                    TalkPanel(voice, testLook(), Modifier.testTag("panel"))
+                }
+            }
+        }
+        val panel = rule.onNodeWithTag("panel", useUnmergedTree = true)
+        // A still tap, then a wobbly one, on the panel's background (beside the loudness mark).
+        panel.performTouchInput { click(Offset(30.dp.toPx(), 30.dp.toPx())) }
+        panel.performTouchInput {
+            val at = Offset(30.dp.toPx(), 30.dp.toPx())
+            down(at)
+            advanceEventTime(30)
+            moveBy(Offset(2f, 2f))
+            advanceEventTime(30)
+            moveBy(Offset(-1f, 1f))
+            advanceEventTime(30)
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(0, behind)
+        assertTrue(voice.micOpen)
+        // The clickable behind does work where the panel isn't: the check above means something.
+        rule.onNodeWithTag("behind", useUnmergedTree = true).performTouchInput {
+            click(Offset(width / 2f, height - 1f))
+        }
+        rule.waitForIdle()
+        assertEquals(1, behind)
     }
 }

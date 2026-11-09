@@ -38,6 +38,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -154,13 +157,7 @@ fun TalkPanel(
             .clip(shape)
             .background(if (solid) look.panelSolid else look.panel, shape)
             .border(1.dp, look.line, shape)
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent().changes.forEach { it.consume() }
-                    }
-                }
-            }
+            .swallowBackgroundTouches()
             .padding(start = 10.dp, end = 16.dp, top = if (tight) 8.dp else 12.dp, bottom = if (tight) 8.dp else 12.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -185,6 +182,32 @@ fun TalkPanel(
                 Spacer(Modifier.height(4.dp))
                 HeardWords(words, about, look, maxLines, tight, frame)
                 WayOut(voice, look, about, tight)
+            }
+        }
+    }
+}
+
+/**
+ * Keeps touches on the panel's background from reaching anything behind or around it, without
+ * getting in the way of the buttons inside it.
+ *
+ * A press that no child claimed (its down arrives here unconsumed) belongs to the panel, and every
+ * change of that pointer is consumed until it lifts. A press a child claimed (a button consumed its
+ * down) is left to that child: its moves are not consumed, because a tap detector treats a consumed
+ * move as someone else taking the gesture and cancels the press. Only the lift is consumed, after
+ * the child has seen it, so nothing further out acts on it.
+ */
+private fun Modifier.swallowBackgroundTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        val ours = HashSet<PointerId>()
+        while (true) {
+            val event = awaitPointerEvent()
+            for (change in event.changes) {
+                if (change.changedToDownIgnoreConsumed()) {
+                    if (change.isConsumed) ours.remove(change.id) else ours.add(change.id)
+                }
+                if (change.id in ours || change.changedToUpIgnoreConsumed()) change.consume()
+                if (!change.pressed) ours.remove(change.id)
             }
         }
     }
