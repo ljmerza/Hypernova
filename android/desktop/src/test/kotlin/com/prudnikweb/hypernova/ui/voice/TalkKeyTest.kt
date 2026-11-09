@@ -425,4 +425,216 @@ class TalkKeyTest {
         rule.waitForIdle()
         assertTrue(sends.isEmpty())
     }
+
+    // Change 4: from the end of listening until its words land, the key is Send, never the mic.
+
+    /** The host's way: the key shows Send exactly when the box has words. */
+    private fun boxDrivesTheKey() {
+        voice.setBoxText = { box = it; showsSend = it.isNotEmpty() }
+    }
+
+    private fun tap() {
+        key.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(80)
+        key.performTouchInput { up() }
+        rule.waitForIdle()
+    }
+
+    /** Hold the empty key to talk, then let go: listening ends, the words are still to come. */
+    private fun holdAndLetGo() {
+        key.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(500)
+        key.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, hearings.single().wrapUps)
+        assertTrue(voice.wordsLanding)
+    }
+
+    @Test fun tapStraightAfterTalkingSendsOnceTheWordsLand() {
+        boxDrivesTheKey()
+        show()
+        holdAndLetGo()
+        assertFace("accent:filled", "glyph:Send:accent:16")
+        key.assertContentDescriptionEquals("Send message")
+        tap()
+        assertEquals(1, hearings.size)
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertTrue(sends.isEmpty())
+        rule.runOnIdle { hearings.single().emit(HearingPhase.WrappingUp("Hello there", 6)) }
+        rule.runOnIdle { assertTrue(sends.isEmpty()) }
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("Hello there")) }
+        rule.waitForIdle()
+        assertEquals(listOf("Hello there"), sends)
+        assertFalse(voice.wordsLanding)
+        delays.advance(10_000)
+        assertEquals(listOf("Hello there"), sends)
+    }
+
+    @Test fun tapAfterTappingToStopSendsDuringTheQuietWrapUp() {
+        boxDrivesTheKey()
+        show()
+        tap()
+        assertTrue(voice.openMic)
+        tap() // stops, keeps the words: unchanged
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, hearings.single().wrapUps)
+        rule.runOnIdle { hearings.single().emit(HearingPhase.WrappingUp("", 0)) }
+        assertFace("accent", "spinner")
+        tap()
+        assertEquals(1, hearings.size)
+        assertTrue(sends.isEmpty())
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("On my way")) }
+        rule.waitForIdle()
+        assertEquals(listOf("On my way"), sends)
+    }
+
+    @Test fun severalTapsSendOnce() {
+        boxDrivesTheKey()
+        show()
+        holdAndLetGo()
+        repeat(4) { tap() }
+        assertEquals(1, hearings.size)
+        assertTrue(sends.isEmpty())
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("Hello")) }
+        rule.waitForIdle()
+        delays.advance(10_000)
+        assertEquals(listOf("Hello"), sends)
+    }
+
+    @Test fun nothingHeardSendsNothingAndTheMicComesBack() {
+        boxDrivesTheKey()
+        show()
+        holdAndLetGo()
+        tap()
+        tap()
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("")) }
+        rule.waitForIdle()
+        delays.advance(10_000)
+        assertTrue(sends.isEmpty())
+        assertFalse(voice.wordsLanding)
+        assertFace("accent", "glyph:Mic:accent:20")
+        key.assertContentDescriptionEquals("Speak a message")
+        // And it is the microphone again.
+        key.performTouchInput { down(center) }
+        rule.waitForIdle()
+        assertEquals(2, hearings.size)
+        assertTrue(voice.fingerDown)
+        key.performTouchInput { up() }
+    }
+
+    @Test fun aTapOrAHoldNeverBeginsANewListenWhileWordsLand() {
+        boxDrivesTheKey()
+        withLongSend = true
+        show()
+        holdAndLetGo()
+        feels.clear()
+        tap()
+        key.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(1_500) // past SEND_HOLD_MS: nothing special
+        rule.waitForIdle()
+        assertEquals(1, hearings.size)
+        assertEquals(0, longSends)
+        assertFalse(voice.micOpen)
+        key.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(1, hearings.size)
+        assertEquals(0, longSends)
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertTrue(feels.isEmpty())
+        assertTrue(sends.isEmpty())
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("Hi")) }
+        rule.waitForIdle()
+        assertEquals(listOf("Hi"), sends)
+    }
+
+    @Test fun aTapWhileWordsLandWaitsNoLongerThanTheTimeLimit() {
+        boxDrivesTheKey()
+        show()
+        holdAndLetGo()
+        tap()
+        rule.runOnIdle { hearings.single().emit(HearingPhase.WrappingUp("Hi there", 2)) }
+        delays.advance(3_499)
+        assertTrue(sends.isEmpty())
+        delays.advance(1)
+        assertEquals(listOf("Hi there"), sends)
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("Hi there")) }
+        rule.waitForIdle()
+        assertEquals(listOf("Hi there"), sends)
+    }
+
+    @Test fun aTimedOutTapWithNothingHeardSendsNothing() {
+        boxDrivesTheKey()
+        show()
+        holdAndLetGo()
+        tap()
+        delays.advance(3_500)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun withTextAlreadyInTheBoxATapStillSendsOnce() {
+        box = "Hello"
+        showsSend = true
+        boxDrivesTheKey()
+        show()
+        // Hold Send to add by voice, then let go.
+        key.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(450)
+        rule.waitForIdle()
+        assertTrue(voice.fingerDown)
+        key.performTouchInput { up() }
+        rule.waitForIdle()
+        assertTrue(voice.wordsLanding)
+        assertFace("accent:filled", "glyph:Send:accent:16")
+        tap()
+        tap()
+        assertEquals(1, hearings.size)
+        assertTrue(sends.isEmpty())
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("there")) }
+        rule.waitForIdle()
+        delays.advance(10_000)
+        assertEquals(listOf("Hello there"), sends)
+    }
+
+    @Test fun withTextAlreadyInTheBoxItSendsEvenIfNothingWasHeard() {
+        box = "Hello"
+        showsSend = true
+        boxDrivesTheKey()
+        show()
+        key.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(450)
+        rule.waitForIdle()
+        key.performTouchInput { up() }
+        rule.waitForIdle()
+        tap()
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("")) }
+        rule.waitForIdle()
+        assertEquals(listOf("Hello"), sends)
+    }
+
+    @Test fun accessibilityClickWhileWordsLandSendsAndNeverListens() {
+        boxDrivesTheKey()
+        show()
+        holdAndLetGo()
+        key.performSemanticsAction(SemanticsActions.OnClick)
+        key.performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertEquals(1, hearings.size)
+        assertFalse(voice.micOpen)
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("Yes")) }
+        rule.waitForIdle()
+        assertEquals(listOf("Yes"), sends)
+    }
+
+    @Test fun aTapWhileListeningWithNoFingerStillStops() {
+        boxDrivesTheKey()
+        show()
+        tap()
+        assertTrue(voice.openMic)
+        tap()
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, hearings.single().wrapUps)
+        assertEquals(listOf(Feel.Began, Feel.Kept), feels)
+        assertTrue(sends.isEmpty())
+    }
 }

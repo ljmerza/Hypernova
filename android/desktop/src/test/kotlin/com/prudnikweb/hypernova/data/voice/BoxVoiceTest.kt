@@ -475,4 +475,68 @@ class BoxVoiceTest {
             assertEquals(if (dev) Recognizer.Local else null, local, "$std $dev")
         }
     }
+
+    // Change 4: a tap on the key while the last words are landing.
+
+    @Test fun wordsLandingFromTheEndOfListeningUntilTheWordsAreIn() {
+        assertFalse(voice.wordsLanding)
+        holdAndRelease()
+        assertTrue(voice.wordsLanding)
+        current.emit(WrappingUp("", 0))
+        assertTrue(voice.wordsLanding)
+        current.emit(Finished("Hi"))
+        assertFalse(voice.wordsLanding)
+    }
+
+    @Test fun sendOnceLandedWaitsAndSendsOnce() {
+        holdAndRelease()
+        voice.sendOnceLanded(needsWords = true)
+        voice.sendOnceLanded(needsWords = true)
+        voice.sendOnceLanded(needsWords = true)
+        assertTrue(sends.isEmpty())
+        assertEquals(1, delays.waiting)
+        current.emit(Finished("Hello"))
+        delays.advance(10_000)
+        assertEquals(listOf("Hello"), sends)
+    }
+
+    @Test fun sendOnceLandedSendsNothingWhenNothingWasHeardIntoAnEmptyBox() {
+        holdAndRelease()
+        voice.sendOnceLanded(needsWords = true)
+        current.emit(Finished(""))
+        assertTrue(sends.isEmpty())
+        holdAndRelease()
+        voice.sendOnceLanded(needsWords = true)
+        delays.advance(TalkLimits.BOX_WAIT_MS)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun sendOnceLandedWithContentAlreadyThereAlwaysSends() {
+        box = "Hello"
+        holdAndRelease()
+        voice.sendOnceLanded(needsWords = false)
+        voice.sendOnceLanded(needsWords = false)
+        current.emit(Finished(""))
+        assertEquals(listOf("Hello"), sends)
+    }
+
+    @Test fun sendOnceLandedTimesOutAfterTheBoxWait() {
+        holdAndRelease()
+        voice.sendOnceLanded(needsWords = true)
+        current.emit(WrappingUp("Hi", 2))
+        delays.advance(TalkLimits.BOX_WAIT_MS - 1)
+        assertTrue(sends.isEmpty())
+        delays.advance(1)
+        assertEquals(listOf("Hi"), sends)
+        current.emit(Finished("Hi"))
+        assertEquals(listOf("Hi"), sends)
+    }
+
+    @Test fun sendOnceLandedWithNothingFollowedSendsAtOnceUnlessEmpty() {
+        voice.sendOnceLanded(needsWords = true)
+        assertTrue(sends.isEmpty())
+        box = "Hi"
+        voice.sendOnceLanded(needsWords = true)
+        assertEquals(listOf("Hi"), sends)
+    }
 }

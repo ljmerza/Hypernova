@@ -35,7 +35,7 @@ import com.prudnikweb.hypernova.data.voice.KeyInput
 import com.prudnikweb.hypernova.data.voice.KeyPhase
 import com.prudnikweb.hypernova.data.voice.TalkLimits
 
-private enum class KeyFace { OpenMic, Holding, Uploading, Send, QuietWrapUp, Mic, Idle }
+private enum class KeyFace { OpenMic, Holding, Uploading, Send, QuietWrapUp, Landing, Mic, Idle }
 
 @Composable
 fun TalkKey(
@@ -57,6 +57,7 @@ fun TalkKey(
         showsSend && uploading -> KeyFace.Uploading
         showsSend -> KeyFace.Send
         voice.quietWrapUp -> KeyFace.QuietWrapUp
+        voice.wordsLanding -> KeyFace.Landing // words still to land: a tap sends, never a mic
         voice.speechAvailable -> KeyFace.Mic
         else -> KeyFace.Idle
     }
@@ -73,7 +74,7 @@ fun TalkKey(
     val currentSendAllowed by rememberUpdatedState(sendAllowed)
     val currentLongSend by rememberUpdatedState(onLongSend)
 
-    val label = if (showsSend && !micOpen) sendLabel else TalkWords.SPEAK
+    val label = if ((showsSend || voice.wordsLanding) && !micOpen) sendLabel else TalkWords.SPEAK
 
     Box(
         modifier = modifier
@@ -85,6 +86,8 @@ fun TalkKey(
                 onClick {
                     when {
                         voice.micOpen -> voice.input(KeyInput.End)
+                        voice.wordsLanding ->
+                            if (!currentShowsSend || currentSendAllowed) voice.sendOnceLanded(needsWords = !currentShowsSend)
                         currentShowsSend -> if (currentSendAllowed) voice.sendWhenReady()
                         else -> voice.input(KeyInput.ReaderStart(adding = false, micAllowed = voice.micAllowed()))
                     }
@@ -112,12 +115,18 @@ fun TalkKey(
                     val gestures = this
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        // Listening has ended but its words haven't landed: this press can only
+                        // be a tap on Send. It's held as a SendDown that neither sends by itself
+                        // nor offers anything on a hold; the lift sends once the words are in.
+                        val landing = voice.wordsLanding
+                        val landingSends = landing && (!currentShowsSend || currentSendAllowed)
+                        val needsWords = !currentShowsSend
                         voice.input(
                             KeyInput.Touch(
                                 atMs = voice.nowMs(),
-                                boxHasContent = currentShowsSend,
-                                sendAllowed = currentSendAllowed,
-                                speechAvailable = voice.speechAvailable,
+                                boxHasContent = landing || currentShowsSend,
+                                sendAllowed = !landing && currentSendAllowed,
+                                speechAvailable = !landing && voice.speechAvailable,
                                 micAllowed = voice.micAllowed(),
                             ),
                         )
@@ -125,7 +134,7 @@ fun TalkKey(
                         val phase = voice.keyPhase
                         val longSend = currentLongSend
                         var hold: Job? = null
-                        if (phase is KeyPhase.SendDown) {
+                        if (phase is KeyPhase.SendDown && !landing) {
                             if (longSend != null) {
                                 hold = gestures.launch {
                                     delay(TalkLimits.SEND_HOLD_MS)
@@ -150,6 +159,9 @@ fun TalkKey(
                                         voice.input(KeyInput.TouchTaken)
                                     } else {
                                         voice.input(KeyInput.Lift(voice.nowMs()))
+                                        if (landingSends && phase is KeyPhase.SendDown) {
+                                            voice.sendOnceLanded(needsWords)
+                                        }
                                     }
                                     break
                                 }
@@ -207,6 +219,7 @@ fun TalkKey(
                         parts.disc(null, false) { parts.glyph(TalkGlyph.Send, look.faint, 16.dp) }
                     }
                 KeyFace.QuietWrapUp -> parts.disc(look.accent, false) { parts.spinner() }
+                KeyFace.Landing -> parts.disc(look.accent, true) { parts.glyph(TalkGlyph.Send, look.accent, 16.dp) }
                 KeyFace.Mic -> parts.disc(look.accent, false) { parts.glyph(TalkGlyph.Mic, look.accent, 20.dp) }
                 KeyFace.Idle -> parts.disc(null, false) { parts.glyph(TalkGlyph.Send, look.faint, 16.dp) }
             }

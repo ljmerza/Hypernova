@@ -108,6 +108,13 @@ class BoxVoice(
             return p is HearingPhase.WrappingUp && p.allText.isEmpty()
         }
 
+    /**
+     * Listening has ended, but the hearing is still followed: its last words haven't all
+     * landed in the box yet, or it isn't yet clear there are none. The key must not act as
+     * a microphone now; a tap sends once the words are in ([sendOnceLanded]).
+     */
+    val wordsLanding: Boolean get() = hearing != null && !micOpen
+
     // What the box held the first time words were put in, and what we last put there.
     private var base: String? = null
     private var lastPut: String? = null
@@ -116,6 +123,10 @@ class BoxVoice(
     private var noteGeneration = 0
 
     private val waiters = mutableListOf<Waiter>()
+
+    // The one send remembered from taps on the key while words are landing.
+    private var landedSend: Waiter? = null
+    private var landedSendNeedsWords = true
 
     private inner class Waiter(val then: () -> Unit) {
         var done = false
@@ -149,6 +160,27 @@ class BoxVoice(
 
     fun sendWhenReady() {
         if (hearing == null || micOpen) sendBox() else whenHeard { sendBox() }
+    }
+
+    /**
+     * A tap on the key while [wordsLanding]: send the box once the words have landed (or after
+     * [TalkLimits.BOX_WAIT_MS]), once only however many taps there were. With [needsWords] (the
+     * box was empty when tapped), nothing is sent if the box is still empty by then.
+     */
+    fun sendOnceLanded(needsWords: Boolean) {
+        if (hearing == null || micOpen) {
+            if (!needsWords || boxText().isNotBlank()) sendBox()
+            return
+        }
+        if (landedSend != null) {
+            landedSendNeedsWords = landedSendNeedsWords && needsWords
+            return
+        }
+        landedSendNeedsWords = needsWords
+        landedSend = whenHeard {
+            landedSend = null
+            if (!landedSendNeedsWords || boxText().isNotBlank()) sendBox()
+        }
     }
 
     fun finishThen(then: () -> Unit) {
@@ -284,9 +316,10 @@ class BoxVoice(
         if (waiters.isNotEmpty()) waiters.toList().forEach { it.run() }
     }
 
-    private fun whenHeard(then: () -> Unit) {
+    private fun whenHeard(then: () -> Unit): Waiter {
         val waiter = Waiter(then)
         waiters += waiter
         waiter.timer = delays.after(TalkLimits.BOX_WAIT_MS) { waiter.run() }
+        return waiter
     }
 }
