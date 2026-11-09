@@ -71,7 +71,6 @@ import com.prudnikweb.hypernova.ui.settings.ProvidersScreen
 import com.prudnikweb.hypernova.ui.settings.SettingsTab
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Motion
-import com.prudnikweb.hypernova.ui.web.WebScreen
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import com.prudnikweb.hypernova.data.AgentLead
@@ -555,7 +554,7 @@ private fun Screens(
                 )
                 is Route.Files -> FilesScreen(shown, r, onBack = { nav.pop() })
                 is Route.FileView -> FileViewer(shown, r.path, onBack = { nav.pop() })
-                is Route.Web -> WebScreen(r.url, r.title, onBack = { nav.pop() }, preview = r.preview, port = r.port)
+                is Route.Web -> com.prudnikweb.hypernova.ui.web.WebPageHost(r.url, r.title, onBack = { nav.pop() }, preview = r.preview, port = r.port)
                 is Route.Terminal -> com.prudnikweb.hypernova.ui.term.TerminalScreen(shown, r.sessionId, onBack = { nav.pop() })
                 is Route.Agent -> com.prudnikweb.hypernova.ui.session.AgentScreen(shown, r.sessionId, r.agentId, onBack = { nav.pop() })
                 Route.Providers -> ProvidersScreen(shown, onBack = { nav.pop() }, onEdit = { id, kind -> nav.push(Route.ProviderEdit(id, kind)) }, onAgentSettings = { nav.push(Route.AgentSettings(it)) })

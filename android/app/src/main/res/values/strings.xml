@@ -409,9 +409,6 @@
     <string name="up_one">Up one folder</string>
 
     <!-- Web -->
-    <string name="open_in_browser">Open in browser</string>
-    <string name="reload">Reload</string>
-    <string name="page_failed">Couldn\'t load the page.</string>
     <string name="testing_checklist">Testing checklist</string>
 
     <!-- Providers -->

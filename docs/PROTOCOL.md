@@ -6099,8 +6099,8 @@ token, the loopback phone API.
 
 The Android app titles a preview with what was tapped (`localhost:5173`, or the file's name) and the
 page's own `<title>` under it when it has one, never the server's address the URL goes through. A
-502, 503 or 504 from a `{port}` preview reads "Nothing answers on port 5173 on your server. Is the
-dev server still running?".
+502, 503 or 504 from a `{port}` preview reads "Port 5173 isn't answering on your server. Start its dev
+server again.".
 
 ### What changed
 

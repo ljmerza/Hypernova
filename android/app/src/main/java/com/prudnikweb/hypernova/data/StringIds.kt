@@ -575,14 +575,6 @@ val Str.id: Int
         Str.other_hint -> R.string.other_hint
         Str.paste_unusable -> R.string.paste_unusable
         Str.percent -> R.string.percent
-        Str.pg_connect -> R.string.pg_connect
-        Str.pg_dev_server -> R.string.pg_dev_server
-        Str.pg_dev_server_port -> R.string.pg_dev_server_port
-        Str.pg_dns -> R.string.pg_dns
-        Str.pg_gone -> R.string.pg_gone
-        Str.pg_other -> R.string.pg_other
-        Str.pg_ssl -> R.string.pg_ssl
-        Str.pg_timeout -> R.string.pg_timeout
         Str.pick_many -> R.string.pick_many
         Str.pick_one -> R.string.pick_one
         Str.plan -> R.string.plan

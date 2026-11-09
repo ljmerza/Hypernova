@@ -14,12 +14,4 @@
     <string name="fl_ok">OK</string>
     <string name="fl_row_folder">Folder, %1$s</string>
     <string name="size_gb">%1$.1f GB</string>
-    <string name="pg_connect">Can\'t reach your server. Is it on, and is this phone on its network?</string>
-    <string name="pg_dns">This phone can\'t find your server. Join its Wi‑Fi or your VPN into it.</string>
-    <string name="pg_timeout">Your server took too long to answer. Is it on?</string>
-    <string name="pg_ssl">The secure connection to your server failed.</string>
-    <string name="pg_dev_server">Nothing answers behind this preview. Is the dev server still running on your server?</string>
-    <string name="pg_dev_server_port">Nothing answers on port %1$d on your server. Is the dev server still running?</string>
-    <string name="pg_gone">That page isn\'t on the server any more.</string>
-    <string name="pg_other">The page didn\'t load.</string>
 </resources>

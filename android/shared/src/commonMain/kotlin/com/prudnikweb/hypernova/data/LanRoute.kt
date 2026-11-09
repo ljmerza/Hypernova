@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.prudnikweb.hypernova.data.web.PinnedListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -89,7 +90,7 @@ enum class RouteKind { Local, Remote }
 
 /**
  * Where requests go: a base URL and the client that fits it (pinned for the local route, with the
- * pin and the device certificate it holds, which an in-app page there needs too: [LocalPage]).
+ * pin and the device certificate it holds, which an in-app page there needs too: [ActiveRoutes.listenerFor]).
  */
 class NetRoute(val base: String, val kind: RouteKind, val client: OkHttpClient, val fingerprint: String? = null, val identity: DeviceIdentity? = null) {
     /** Uploads queue on their own, so prompts and approvals never wait behind a big file. */
@@ -108,7 +109,7 @@ class NetRoute(val base: String, val kind: RouteKind, val client: OkHttpClient, 
  * the app builds from the base URL (pictures, downloads, previews, the terminal's
  * socket) follows the active route without each caller knowing about routes. The app's WebViews
  * can't use the pinned client, so on the local route the app steps in: a page's WebView asks it
- * about the certificate ([LocalPage]), and the terminal's socket, which a WebView never asks about,
+ * about the certificate ([ActiveRoutes.listenerFor]), and the terminal's socket, which a WebView never asks about,
  * the app opens itself ([TermTicket]).
  */
 object ActiveRoutes {
@@ -119,35 +120,14 @@ object ActiveRoutes {
     fun route(base: String): NetRoute = routers[base.trimEnd('/')]?.route ?: NetRoute.remote(base)
 
     /**
-     * The local route [url] is on, if any: an in-app page there carries that route's pin and
-     * device certificate (ui/web/WebScreen.kt).
+     * The local route [url] is on, if any: what an in-app page there is held to, and the device
+     * certificate it may show (ui/web/PageHost.kt).
      */
-    fun localPage(url: String): LocalPage? = routers.entries.firstNotNullOfOrNull { (base, r) ->
+    fun listenerFor(url: String): Pair<PinnedListener, DeviceIdentity?>? = routers.entries.firstNotNullOfOrNull { (base, r) ->
         val route = r.route
         val fp = route.fingerprint
-        if (route.kind == RouteKind.Local && fp != null && RoutePolicy.sameOrigin(url, route.base)) LocalPage(route.base, base, fp, route.identity) else null
+        if (route.kind == RouteKind.Local && fp != null && RoutePolicy.sameOrigin(url, route.base)) PinnedListener(route.base, base, fp) to route.identity else null
     }
-}
-
-/**
- * A page from the Mac's local listener in the app's own WebView (ui/web/WebScreen.kt), held to the
- * pinned client's rules: it trusts exactly the pinned certificate, and shows this phone's device
- * certificate to that listener alone. A browser outside the app can do neither, so it gets the
- * same page by the paired base URL ([outside]).
- */
-class LocalPage(val base: String, val remoteBase: String, val fingerprint: String, val identity: DeviceIdentity?) {
-    /** Whether to go on past a certificate error: only for the pinned certificate, in its dates. */
-    fun trusts(cert: X509Certificate?, now: Long = System.currentTimeMillis()): Boolean =
-        Pin.check(cert?.let { arrayOf(it) }, fingerprint, now) == PinResult.Ok
-
-    /** The identity for a server at [host]:[port] that asks for one: the local listener's own address only. */
-    fun identityFor(host: String?, port: Int): DeviceIdentity? {
-        val o = RoutePolicy.originOf(base) ?: return null
-        return identity?.takeIf { host != null && RoutePolicy.hostOf(host) == o.host && port == o.port }
-    }
-
-    /** [url] by the paired base URL when it's on this listener: for a browser outside the app. */
-    fun outside(url: String): String = if (RoutePolicy.sameOrigin(url, base)) RoutePolicy.rebase(url, remoteBase) else url
 }
 
 // ─── The pin ────────────────────────────────────────────────────────────────
