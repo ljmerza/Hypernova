@@ -6206,7 +6206,8 @@ once `state` is idle with no `failure`. An approval a snapshot no longer has, it
 Events for sessions that run in Claude Code itself (shared terminals, terminals) come from its
 transcript, `~/.claude/projects/<folder>/<session id>.jsonl`. Event ids are the entries' `uuid`s (a
 tool's is its `tool_use` id, Claude's text `t:<message id>`, a queued prompt's its `source_uuid`),
-so reading a file again changes nothing.
+so reading a file again changes nothing. The reader and the masking are `daemon/src/normalize/`,
+connected to the rest of the daemon in `daemon/src/normalize.ts` under the names below.
 
 #### Hidden entries
 
