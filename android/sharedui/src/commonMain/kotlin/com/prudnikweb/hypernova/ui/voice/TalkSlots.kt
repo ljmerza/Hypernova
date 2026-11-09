@@ -97,7 +97,7 @@ fun TalkNoteSlot(
         val dot = when (shown) {
             is TalkNote.Fault, is TalkNote.MicNeeded -> look.warn
             TalkNote.HeardNothing -> look.soft
-            TalkNote.FirstTip, TalkNote.MoreTip -> look.accent
+            TalkNote.FirstTip -> look.accent
         }
         val pill = RoundedCornerShape(22.dp)
         Column {

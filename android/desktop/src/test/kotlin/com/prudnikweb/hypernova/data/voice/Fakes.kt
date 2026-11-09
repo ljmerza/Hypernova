@@ -82,6 +82,5 @@ class FakeHearing(override val startedAtMs: Long = 0L) : Hearing {
 
 class FakeMemory(
     override var firstTipShown: Boolean = false,
-    override var moreTipShown: Boolean = false,
     override var micRequestedBefore: Boolean = false,
 ) : TalkMemory

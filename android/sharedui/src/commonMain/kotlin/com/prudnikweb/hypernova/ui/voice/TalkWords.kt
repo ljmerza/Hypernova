@@ -19,7 +19,6 @@ object TalkWords {
     const val SEND_IT = "Send it"
     const val FINISH = "Finish"
     const val FIRST_TIP = "Hold to speak, or tap once to keep the mic open."
-    const val MORE_TIP = "Keep holding Send to add more words."
     const val HEARD_NOTHING = "Heard nothing that time."
     const val MIC_WANTED = "Voice typing needs the microphone."
     const val TURN_ON = "Turn on"
@@ -52,7 +51,6 @@ object TalkWords {
         is TalkNote.Fault -> fault(note.fault)
         TalkNote.HeardNothing -> HEARD_NOTHING
         TalkNote.FirstTip -> FIRST_TIP
-        TalkNote.MoreTip -> MORE_TIP
         is TalkNote.MicNeeded -> if (note.permanentlyOff) MIC_OFF else MIC_WANTED
     }
 

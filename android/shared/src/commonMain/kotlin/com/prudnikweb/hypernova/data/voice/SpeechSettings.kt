@@ -22,9 +22,6 @@ class SpeechSettings private constructor(private val prefs: Prefs) : TalkMemory 
     override var firstTipShown: Boolean
         get() = prefs.getBoolean("firstHintShown", false)
         set(v) = prefs.edit().putBoolean("firstHintShown", v).apply()
-    override var moreTipShown: Boolean
-        get() = prefs.getBoolean("moreHintShown", false)
-        set(v) = prefs.edit().putBoolean("moreHintShown", v).apply()
     override var micRequestedBefore: Boolean
         get() = prefs.getBoolean("micAsked", false)
         set(v) = prefs.edit().putBoolean("micAsked", v).apply()

@@ -38,7 +38,6 @@ fun interface Delays { fun after(ms: Long, block: () -> Unit): TimerHandle }
 
 interface TalkMemory {
     var firstTipShown: Boolean
-    var moreTipShown: Boolean
     var micRequestedBefore: Boolean
 }
 
@@ -52,9 +51,6 @@ sealed interface TalkNote {
         override val showMs: Long get() = 2_500L
     }
     data object FirstTip : TalkNote {
-        override val showMs: Long get() = 6_000L
-    }
-    data object MoreTip : TalkNote {
         override val showMs: Long get() = 6_000L
     }
     data class MicNeeded(val permanentlyOff: Boolean) : TalkNote {
@@ -298,10 +294,6 @@ class BoxVoice(
         when {
             phase.fault != null -> showNote(TalkNote.Fault(phase.fault))
             text.isEmpty() -> showNote(TalkNote.HeardNothing)
-            !memory.moreTipShown -> {
-                memory.moreTipShown = true
-                showNote(TalkNote.MoreTip)
-            }
         }
         if (text.isNotEmpty()) readAloud(boxText())
     }

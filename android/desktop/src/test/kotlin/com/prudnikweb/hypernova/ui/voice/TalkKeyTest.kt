@@ -43,7 +43,7 @@ class TalkKeyTest {
     private val sends = mutableListOf<String>()
     private val feels = mutableListOf<Feel>()
     private var micRequests = 0
-    private val voice = BoxVoice(FakeMemory(firstTipShown = true, moreTipShown = true), delays) { rule.mainClock.currentTime }.apply {
+    private val voice = BoxVoice(FakeMemory(firstTipShown = true), delays) { rule.mainClock.currentTime }.apply {
         boxText = { box }
         setBoxText = { box = it }
         sendBox = { sends += box }

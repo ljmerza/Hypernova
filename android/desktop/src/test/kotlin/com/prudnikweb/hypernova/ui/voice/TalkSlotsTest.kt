@@ -37,7 +37,7 @@ class TalkSlotsTest {
 
     private val delays = FakeDelays()
     private val hearings = mutableListOf<FakeHearing>()
-    private val voice = BoxVoice(FakeMemory(firstTipShown = true, moreTipShown = true), delays) { rule.mainClock.currentTime }.apply {
+    private val voice = BoxVoice(FakeMemory(firstTipShown = true), delays) { rule.mainClock.currentTime }.apply {
         micAllowed = { true }
         speechAvailable = true
         startHearing = { FakeHearing(rule.mainClock.currentTime).also { hearings += it } }
@@ -94,7 +94,6 @@ class TalkSlotsTest {
         showNotes()
         val cases = listOf(
             TalkNote.FirstTip to "Hold to speak, or tap once to keep the mic open.",
-            TalkNote.MoreTip to "Keep holding Send to add more words.",
             TalkNote.HeardNothing to "Heard nothing that time.",
             TalkNote.MicNeeded(false) to "Voice typing needs the microphone.",
             TalkNote.MicNeeded(true) to "The microphone is switched off in system settings.",

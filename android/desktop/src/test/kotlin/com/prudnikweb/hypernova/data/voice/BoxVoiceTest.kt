@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 class BoxVoiceTest {
     private val delays = FakeDelays()
-    private val memory = FakeMemory(moreTipShown = true)
+    private val memory = FakeMemory()
     private var box = ""
     private var sends = mutableListOf<String>()
     private var micRequests = 0
@@ -185,7 +185,7 @@ class BoxVoiceTest {
         delays.advance(1)
         assertNull(voice.note)
 
-        voice.showNote(TalkNote.MoreTip)
+        voice.showNote(TalkNote.FirstTip)
         voice.dismissNote()
         assertNull(voice.note)
         voice.showNote(TalkNote.HeardNothing)
@@ -207,7 +207,6 @@ class BoxVoiceTest {
         assertEquals(4_000L, TalkNote.Fault(TalkFault.OverLimit).showMs)
         assertEquals(2_500L, TalkNote.HeardNothing.showMs)
         assertEquals(6_000L, TalkNote.FirstTip.showMs)
-        assertEquals(6_000L, TalkNote.MoreTip.showMs)
         assertEquals(8_000L, TalkNote.MicNeeded(true).showMs)
     }
 
@@ -229,16 +228,17 @@ class BoxVoiceTest {
         assertFalse(memory.firstTipShown)
     }
 
-    @Test fun theMoreTipOnceEver() {
-        memory.moreTipShown = false
+    @Test fun noNoteWhenWordsLandForTheFirstTimeEver() {
+        // A memory that has never shown anything: words landing still bring no note.
         holdAndRelease()
         current.emit(Finished("Hello"))
-        assertEquals(TalkNote.MoreTip, voice.note)
-        assertTrue(memory.moreTipShown)
-        voice.dismissNote()
+        assertEquals("Hello", box)
+        assertNull(voice.note)
+        delays.advance(10_000)
+        assertNull(voice.note)
         box = ""
         holdAndRelease()
-        current.emit(Finished("Hello"))
+        current.emit(Finished("Again"))
         assertNull(voice.note)
     }
 

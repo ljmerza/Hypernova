@@ -49,7 +49,7 @@ class TalkPanelTest {
     private val sends = mutableListOf<String>()
     /** Where the next hearing says it started, relative to now. */
     private var startedAgoMs = 0L
-    private val voice = BoxVoice(FakeMemory(firstTipShown = true, moreTipShown = true), delays) { rule.mainClock.currentTime }.apply {
+    private val voice = BoxVoice(FakeMemory(firstTipShown = true), delays) { rule.mainClock.currentTime }.apply {
         boxText = { box }
         setBoxText = { box = it }
         sendBox = { sends += box }
