@@ -666,7 +666,7 @@ class SettingsCallsTest {
         daemon.ok("GET", "/v2/deferred", JSONObject().put("items", both))
         assertTrue(rig.call { rig.hub.loadScheduled() }.isSuccess)
         assertTrue("no session: everything", last("GET", "/v2/deferred").query.isNullOrEmpty())
-        assertTrue(rig.hub.scheduledJson(), rig.hub.scheduledJson().contains("/p/a"))
+        assertTrue(rig.hub.scheduledJson(), rig.hub.scheduledJson().contains("d2"))
         daemon.push(FakeDaemon.msg("deferred") { put("items", JSONArray().put(JSONObject().put("id", "d3").put("sessionId", JSONObject.NULL).put("newSession", JSONObject().put("folder", "/p/b").put("agent", "codex")))) })
         rig.until("the feed reaches it") { rig.hub.scheduledJson().contains("d3") }
         assertFalse("the live list is every one there is", rig.hub.scheduledJson().contains("d1"))

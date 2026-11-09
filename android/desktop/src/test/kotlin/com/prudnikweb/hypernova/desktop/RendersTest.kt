@@ -197,7 +197,7 @@ class RendersTest {
         waitForIdle()
         choose("Add idempotency keys to the payments webhook")
         // Deny, then Always, then Allow, as the row reads. Enter on Always only opens its confirm.
-        onRoot().performKeyInput { repeat(8) { pressKey(Key.Tab) } }
+        onRoot().performKeyInput { repeat(9) { pressKey(Key.Tab) } }
         onNodeWithText(Ui.always.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
         onNodeWithText(Ui.allow.text()).assertIsFocused()
