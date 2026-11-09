@@ -471,7 +471,8 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
                                     starting = null
                                     // Started (also after the sheet was put away): the words kept for it aren't needed.
                                     NewSessionMemory.draft = ""
-                                    onStarted(id)
+                                    // Waited on, it's what's on screen next. Put away meanwhile, it just appears in the list.
+                                    if (open) onStarted(id)
                                 }.onFailure {
                                     error = it.message
                                     starting = null

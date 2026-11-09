@@ -314,7 +314,9 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
                                 hub = sheetHub,
                                 initialProject = sheetProject,
                                 launch = sheetLaunch,
-                                onStarted = { id ->
+                                onStarted = onStarted@{ id ->
+                                    // Closing, but still sliding away: already put away.
+                                    if (!sheet) return@onStarted
                                     sheet = false
                                     focusProject = null
                                     // Its screens are that computer's (Home stays on "All servers").

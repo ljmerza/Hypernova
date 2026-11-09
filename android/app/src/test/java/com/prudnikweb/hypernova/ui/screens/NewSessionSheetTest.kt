@@ -302,4 +302,42 @@ class NewSessionSheetTest {
         val call = hub.calls.single()
         assertTrue(call, call.startsWith("start(/home/owner/projects/hypernova, /code-review look at the auth changes.\n\nAlso check the migrations., "))
     }
+
+    // ─── Waiting for it to start: the chat opens only for someone still waiting ───
+
+    private class SlowStart : Hub by FakeHub() {
+        val answer = kotlinx.coroutines.CompletableDeferred<Result<String>>()
+        var asked by mutableStateOf(false)
+        override suspend fun start(req: NewSessionRequest): Result<String> {
+            asked = true
+            return answer.await()
+        }
+    }
+
+    private fun startSlowly(hub: SlowStart, shown: () -> Boolean) {
+        rule.setContent { Harness(spy) { if (shown()) NewSessionSheet(hub, initialProject = "/home/owner/projects/hypernova", onStarted = { started += it }) } }
+        rule.onNode(hasSetTextAction()).performTextInput("Go")
+        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.waitUntil(3_000) { hub.asked }
+    }
+
+    @Test fun stayingOnTheSheetOpensTheChatOnceItStarts() {
+        val hub = SlowStart()
+        startSlowly(hub) { true }
+        hub.answer.complete(Result.success("new-session"))
+        rule.waitUntil(3_000) { started.isNotEmpty() }
+        assertEquals(listOf("new-session"), started)
+    }
+
+    @Test fun closingTheSheetWhileItStartsLeavesYouWhereYouAre() {
+        val hub = SlowStart()
+        var shown by mutableStateOf(true)
+        startSlowly(hub) { shown }
+        shown = false
+        rule.waitForIdle()
+        hub.answer.complete(Result.success("new-session"))
+        rule.waitUntil(3_000) { NewSessionMemory.draft.isEmpty() }
+        rule.waitForIdle()
+        assertTrue(started.toString(), started.isEmpty())
+    }
 }

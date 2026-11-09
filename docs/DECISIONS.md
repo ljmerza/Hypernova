@@ -4976,3 +4976,10 @@ The owner is replacing code derived from the Apache-licensed original piece by p
 6. **The old tests ran first.** `account.test.ts` and `account-restart.test.ts` as they were passed against the new code, unchanged. Then the tests whose subject was the replaced code went: `account.test.ts` keeps what's about classifying errors, reading transcripts and the hub.
 7. **Not proven:** a real sign-in. Every test is through a fake `claude`, and the sandbox never ran the real one. A real `claude auth login` from the phone, a refused code, and a Console sign-in on the real command are for the owner to try.
 8. **The debug bundle keeps these lines' words.** It lets through only words from the daemon's own `log()` calls, found by reading its source, and the new module logs through `host.log`. `debug-scrub.ts` now reads those calls too, so a line like "account: ok again" stays in a bundle. It covers every module that logs through its host, and they are all the daemon's own quoted words.
+
+## Closing the New session sheet while it starts (2026-11-09)
+
+The owner: "if I close it to go back to the home page it should just create in the background and pop up in the homepage and not redirect me into the chats details".
+
+1. **Still on the sheet, the chat opens,** as before. Closed while it starts, the session is created anyway and appears in the list, and nothing moves. The desktop's form already did this.
+2. **Reopening the sheet in the meantime doesn't matter:** the answer belongs to the sheet that asked, so it neither opens the chat nor closes the new sheet.
