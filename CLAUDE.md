@@ -120,7 +120,7 @@ export JAVA_HOME=$HOME/Android/jdk-21 ANDROID_HOME=$HOME/Android/sdk PATH=$HOME/
 
 **Daemon:** `cd daemon && node src/main.ts`, on Node 22.23.4 or 24.22.1 or newer. On Linux, state lives in `~/.local/share/hypernova` and logs in `~/.local/state/hypernova/logs/daemon.log`. Ports: 47321 (the API on loopback), 47323 (the clients' local route, mutual TLS, the only way in), 47322 (the local API: the `hypernova` command, hooks, the checklist). When the owner says "check the logs", `hypernova client-logs` lists what a client sent, with their paths.
 
-**Shared terminals:** every interactive `claude` (through the `claude` function the integration adds to `~/.bashrc` or `~/.zshrc`) and every session from a client runs in a detached holder (`daemon/src/term/holder.ts`) that owns the PTY; `hn ls` and `hn attach <id>` from a shell. `docs/PROTOCOL.md`, "Shared terminals".
+**Shared terminals:** every interactive `claude` (through the `claude` function the integration adds to `~/.bashrc` or `~/.zshrc`) and every session from a client runs in a detached holder (`daemon/src/termkeep/keeper.ts`) that owns the PTY; `hn ls` and `hn attach <id>` from a shell. `docs/PROTOCOL.md`, "Shared terminals".
 
 **Codex** is a second agent (`daemon/src/codex/`; `docs/specs/codex-app-server.md`): the daemon is a client of Codex's own shared app-server while `settings.codex` is on, and the shell's `codex` runs in a shared terminal (`hn run-codex`) then. `docs/DEV-SETUP.md`, "Codex". The branch `archive/chatgpt-codex-2026-10-19` is reference only: never merge it.
 

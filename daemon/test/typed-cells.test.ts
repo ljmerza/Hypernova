@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import xterm from '@xterm/headless'
-import { typedOf } from '../src/term/shared.ts'
+import { typedOf } from '../src/term-link.ts'
 
 const INV = (s: string) => `\x1b[7m${s}\x1b[27m`
 const DIM = (s: string) => `\x1b[2m${s}\x1b[22m`

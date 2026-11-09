@@ -1,4 +1,4 @@
-// Claude Code's own permission dialog read off a terminal's screen (term/shared.ts, menuOf): the
+// Claude Code's own permission dialog read off a terminal's screen (term-link.ts, menuOf): the
 // screen the owner's phone couldn't answer (2026-10-30, a `claude agents` job seen through
 // `claude attach`, an ask rule over auto mode) is a menu with `permission`, its command whole;
 // another command makes another menu; menus that aren't one keep `permission: null`.
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const { menuOf } = await import('../src/term/shared.ts')
+const { menuOf } = await import('../src/term-link.ts')
 const fixtures = join(import.meta.dirname, 'fixtures')
 const screen = (path: string) => readFileSync(join(fixtures, path), 'utf8').split('\n')
 

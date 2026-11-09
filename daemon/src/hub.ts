@@ -11,7 +11,7 @@ import { recordReading, rateFor, type Rate } from './usage-rate.ts'
 import { applyLinks, backgroundRunning, endSessionAgents, launchedInBackground, noteProcess } from './agents.ts'
 import { getManaged, isSdk, isSubscription, managedSessions, listDevices, settings } from './store.ts'
 import type { TermView } from './terms.ts'
-import { registryBusy, type Menu } from './term/shared.ts'
+import { registryBusy, type Menu } from './term-link.ts'
 import { isHiddenCwd } from './term/hidden.ts'
 import type { PlanWindow } from './usage-screen.ts'
 import type { Blocked, Blocker, LimitNotice } from './blockers.ts'
@@ -84,7 +84,7 @@ export type Session = {
   term: TermView | null
   /** A menu or dialog its terminal shows in place of the input box (one with no approval card). */
   menu: Menu | null
-  /** Its terminal shows Claude Code's own sign-in (term/shared.ts, loginScreen): true only while it does. */
+  /** Its terminal shows Claude Code's own sign-in (term-link.ts, loginScreen): true only while it does. */
   loginScreen?: boolean
   /** How many agents its main agent started are running now (agents.ts). */
   agentsRunning: number
@@ -486,7 +486,7 @@ function refreshTurn(r: Rec): void {
 /** The least time between two readings of a spinner's tokens that reach the clients (the screen is looked at every 800 ms). */
 const SCREEN_TOKENS_MS = 5000
 /**
- * Tokens read off a shared terminal's spinner (term/shared.ts, spinnerOf): ahead of the transcript
+ * Tokens read off a shared terminal's spinner (term-link.ts, spinnerOf): ahead of the transcript
  * while a reply is being written, where the transcript has nothing of it until a block is whole.
  * One reading in 5 seconds at most, so a long reply isn't a broadcast per look. A reading whose own
  * time is well past this turn's was taken before the turn changed: it's the last turn's tokens.

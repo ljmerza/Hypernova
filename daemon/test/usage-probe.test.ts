@@ -39,7 +39,7 @@ process.env.CLAUDE_BIN = bin
 const hub = await import('../src/hub.ts')
 const terms = await import('../src/terms.ts')
 const probe = await import('../src/usage-probe.ts')
-const { TERMS } = await import('../src/term/shared.ts')
+const { TERMS } = await import('../src/term-link.ts')
 const { hiddenDir, deleteHiddenTranscript } = await import('../src/term/hidden.ts')
 
 after(() => rmSync(scratch, { recursive: true, force: true }))

@@ -69,7 +69,7 @@ ${env.map(([k, v]) => `    <key>${k}</key>\n    <string>${xml(v)}</string>`).joi
   <key>ProcessType</key>
   <string>Interactive</string>
   <!-- launchd kills what's left in a dead job's process group unless told not to: systemd's
-       KillMode=process here. Holders have a process group of their own (term/shared.ts), and this
+       KillMode=process here. Holders have a process group of their own (termkeep/wire.ts), and this
        leaves the daemon's other children alone too, as on Linux. -->
   <key>AbandonProcessGroup</key>
   <true/>

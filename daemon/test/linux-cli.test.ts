@@ -374,7 +374,7 @@ test('with no daemon running, the integration runs the daemon’s own code in a 
   const url = settings.hooks.PreToolUse[0].hooks[0].url as string
   assert.ok(url.startsWith(`http://127.0.0.1:${env.HYPERNOVA_LOCAL_PORT}/hooks/`), url)
   // The `claude` function's hn is there before the daemon's first start.
-  assert.match(readFileSync(join(env.HYPERNOVA_SUPPORT, 'bin', 'hn'), 'utf8'), /term\/cli\.ts/)
+  assert.match(readFileSync(join(env.HYPERNOVA_SUPPORT, 'bin', 'hn'), 'utf8'), /termkeep\/hn\.ts/)
   const off = await setIntegration(c, false)
   assert.equal(off.hooks.installed, false)
   assert.equal(JSON.stringify(JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8')).hooks ?? {}).includes('/hooks/'), false)

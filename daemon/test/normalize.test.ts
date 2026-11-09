@@ -917,7 +917,7 @@ test('a long paste the phone queued claims its send, shows as its text, and arri
 
 test('typed into a shared terminal while Claude works: prompts and "!" lines are queued, slash commands not, and a send not queued is forgotten', async () => {
   const { createServer } = await import('node:net')
-  const { Frames, MSG, msg, metaPath, sockPath } = await import('../src/term/shared.ts')
+  const { Frames, MSG, msg, metaPath, sockPath } = await import('../src/term-link.ts')
   const { scanTerms, typeInto } = await import('../src/terms.ts')
   const { claimPaste, claimRewritten } = await import('../src/hub.ts')
   const tid = 'fa4e0001aa'

@@ -23,7 +23,7 @@ for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFI
 
 const why = await import('../src/why.ts')
 const rules = await import('../src/permission-rules.ts')
-const { menuOf } = await import('../src/term/shared.ts')
+const { menuOf } = await import('../src/term-link.ts')
 const hub = await import('../src/hub.ts')
 const { handleHook } = await import('../src/hooks.ts')
 const { addDevice } = await import('../src/store.ts')

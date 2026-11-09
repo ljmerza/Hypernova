@@ -1,3 +1,4 @@
+// Modified by Leonardo Merza, 2026. See NOTICE.
 // A holder's end, as the daemon hears it (docs/PROTOCOL.md, "Shared terminals"): the exit code, and
 // for the control client the screen as the command left it, wrapped lines joined back. The sign-in
 // reads Claude Code's answer to a code there, printed just before it exits.
@@ -14,7 +15,7 @@ process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
 process.env.HOME = join(scratch, 'home')
 mkdirSync(process.env.HOME, { recursive: true })
 
-const { spawnHolder } = await import('../src/term/shared.ts')
+const { spawnHolder } = await import('../src/term-link.ts')
 const { ensureTerm, onTermExit, termAlive } = await import('../src/terms.ts')
 const { afterCode } = await import('../src/account.ts')
 
