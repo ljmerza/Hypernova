@@ -4941,3 +4941,7 @@ The next piece of the Apache-derived code to be replaced by the sealed process, 
 6. **Code lines wrap at the edge of the screen**, as they did before. The brief allowed them to scroll sideways; wrapping keeps a long line readable without a second direction to scroll in, and nothing is cut off.
 7. **New words throughout**, in `ChangesWords`, the sealed way (no `Str`), and the request sent for Commit is reworded too, asking for the same things: read the diff and the history first, match the repository's style, stage only this work, no credentials, no push. It names the files when the list is this session's own and holds 20 or fewer.
 8. **The desktop doesn't show this yet.** The part is shared and its tests run there; `docs/PLATFORMS.md` lists what's left.
+
+## Codex's live output is masked as it arrives (2026-11-09)
+
+Secrets never reach the phone, but a command's output streamed from Codex was masked only once the command finished. Live output now goes through the same masking as it arrives, holding back the last 256 characters so a secret split across pieces is caught, and letting held text out after 2 quiet seconds. The finished item still carries the whole masked output.

@@ -8,6 +8,7 @@ import { openThreadBook, OFFERED_MODES } from './threadbook.ts'
 import { rowsOfItem, rowOfTurnEnd, rowsOfHistory } from './timeline.ts'
 import { cardOf, replyTo } from './asks.ts'
 import { windowsOf, rolled } from './windows.ts'
+import { cutHeld, QUIET_MS } from './liveoutput.ts'
 import { CodexRefused, NO_CODEX_WORDS, messageOf, openConnection, type ConnectionTiming } from './connection.ts'
 import type {
   Account, ChatEvent, CodexHost, ModelRow, QueueItem, SessionState, StartOpts, State, ThreadRecord,
@@ -41,6 +42,8 @@ type Live = {
   draining: boolean
   queue: QueueItem[]
   once: { model?: string; effort?: string }
+  /** Live tool output not yet sent, per item (raw), with its quiet timer. */
+  held: Map<string, { text: string; timer: ReturnType<typeof setTimeout> | null }>
 }
 
 type TokenMemory = { total: any; used: number | null; window: number | null; at: number }
@@ -109,7 +112,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
       l = {
         turn: null, turnStart: 0, clockOf: null, lastEnd: 0, sentAt: new Map(), timers: new Map(),
         stopSpoke: false, doneTurns: [], count: { prompts: 0, tools: {}, files: 0 },
-        sending: false, stopAsked: false, draining: false, queue: [], once: {},
+        sending: false, stopAsked: false, draining: false, queue: [], once: {}, held: new Map(),
       }
       lives.set(id, l)
     }
@@ -127,7 +130,10 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
 
   function forgetLive(id: string): void {
     const l = lives.get(id)
-    if (l) for (const t of l.timers.values()) clearTimeout(t)
+    if (l) {
+      for (const t of l.timers.values()) clearTimeout(t)
+      dropHeld(l)
+    }
     lives.delete(id)
   }
 
@@ -170,6 +176,8 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   // ---- settling and abandoning turns ----
 
   function settle(id: string, stopped: boolean): void {
+    const lv = lives.get(id)
+    if (lv) dropHeld(lv)
     if (!host.session(id)) return
     const from = live(id).turnStart
     for (const ev of host.chatOf(id).events) {
@@ -192,6 +200,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
 
   function abandon(id: string): void {
     const lv = live(id)
+    dropHeld(lv)
     if (!lv.turn) return
     if (host.session(id)) settle(id, true)
     noteDone(lv, lv.turn)
@@ -369,10 +378,55 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     lv.timers.set(evId, timer)
   }
 
+  /** Drops what's held of live output: the finished item carries the full masked output. */
+  function dropHeld(lv: Live, itemId?: string): void {
+    for (const [k, h] of lv.held) {
+      if (itemId !== undefined && k !== itemId) continue
+      if (h.timer) clearTimeout(h.timer)
+      lv.held.delete(k)
+    }
+  }
+
+  /** Sends what can go out of an item's held output, masked; the rest stays held. */
+  function letOut(id: string, lv: Live, itemId: string, mode: 'piece' | 'quiet'): void {
+    const h = lv.held.get(itemId)
+    if (!h) return
+    const ev = host.session(id) ? host.chatOf(id).byId.get(itemId) : undefined
+    if (!ev || ev.kind !== 'tool') { dropHeld(lv, itemId); return }
+    const { send, keep } = cutHeld(h.text, (t) => host.maskSecrets(t), mode)
+    h.text = keep
+    if (!send) return
+    ev.output = host.keepTail(String(ev.output ?? '') + send)
+    throttled(id, itemId, 250)
+  }
+
+  /** A piece of live tool output: held, masked as a whole, and let out once no secret can still be arriving in it. */
+  function onOutputPiece(id: string, lv: Live, itemId: string, delta: string): void {
+    let h = lv.held.get(itemId)
+    if (!h) { h = { text: '', timer: null }; lv.held.set(itemId, h) }
+    h.text += delta
+    letOut(id, lv, itemId, 'piece')
+    const cur = lv.held.get(itemId)
+    if (!cur) return
+    if (cur.timer) clearTimeout(cur.timer)
+    cur.timer = null
+    if (!cur.text) { lv.held.delete(itemId); return }
+    const timer = setTimeout(() => {
+      if (lv.held.get(itemId) !== cur) return
+      cur.timer = null
+      if (lives.get(id) !== lv) { dropHeld(lv, itemId); return }
+      letOut(id, lv, itemId, 'quiet')
+      if (lv.held.get(itemId) === cur && !cur.text) lv.held.delete(itemId)
+    }, QUIET_MS)
+    timer.unref?.()
+    cur.timer = timer
+  }
+
   function onItem(id: string, p: any, done: boolean): void {
     const item = p?.item
     if (!item || typeof item !== 'object') return
     const lv = live(id)
+    if (done && item.id !== undefined) dropHeld(lv, String(item.id))
     if (done && item.type === 'userMessage') lv.count.prompts += 1
     const chat = host.chatOf(id)
     if (item.type === 'userMessage' && chat.byId.has('u:' + (item.clientId ?? item.id))) return
@@ -526,9 +580,8 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
       case 'item/commandExecution/outputDelta': {
         if (typeof p.itemId !== 'string' || typeof p.delta !== 'string') return
         const ev = host.chatOf(id).byId.get(p.itemId)
-        if (!ev || ev.kind !== 'tool') return
-        ev.output = host.keepTail(String(ev.output ?? '') + p.delta)
-        throttled(id, p.itemId, 250)
+        if (!ev || ev.kind !== 'tool' || ev.status !== 'running') return
+        onOutputPiece(id, lv, p.itemId, p.delta)
         return
       }
       case 'item/reasoning/summaryTextDelta':
@@ -558,6 +611,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
         if (type === 'systemError') setState(id, 'error')
         else if (type === 'idle' && s.state === 'working' && !lv.turn) setState(id, 'idle')
         else if (type === 'notLoaded' && s.state !== 'working') setState(id, 'ended')
+        if (type === 'notLoaded' || type === 'systemError') dropHeld(lv)
         return
       }
       case 'thread/tokenUsage/updated':
@@ -1014,7 +1068,12 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
 
   conn.onConnect(() => rejoinAll())
   conn.onConnect(() => { refreshAccount().catch(() => {}) })
-  conn.onConnectionChange(() => { if (!conn.isLinked()) abortAllAsks() })
+  conn.onConnectionChange(() => {
+    if (conn.isLinked()) return
+    abortAllAsks()
+    // No more pieces come for these items on the lost link.
+    for (const lv of lives.values()) dropHeld(lv)
+  })
   conn.onConnectionChange(() => announce())
 
   return {
@@ -1068,6 +1127,8 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
         lv.lastEnd = 0
       },
       turnOf: (id: string): string | null => lives.get(id)?.turn ?? null,
+      /** Live output held back per item: item id → raw characters held. */
+      heldOf: (id: string): Record<string, number> => Object.fromEntries([...(lives.get(id)?.held ?? new Map()).entries()].map(([k, h]) => [k, h.text.length])),
     },
   }
 }

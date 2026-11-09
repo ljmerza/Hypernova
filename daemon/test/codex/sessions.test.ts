@@ -396,7 +396,9 @@ test('live items: tool rows, activity, items outside a turn, deltas throttled, e
     for (let i = 0; i < 4; i++) r.fake.notify('item/reasoning/summaryTextDelta', { threadId: id, itemId: 'rs1', delta: 'abc' })
     await until(() => r.host.events(id).find((e) => e.id === 't:msg1')?.text === 'w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 ')
     assert.equal(r.host.session(id)!.activity, 'Writing')
-    assert.equal(r.host.events(id).find((e) => e.id === 'cmd1')!.output, 'line0\nline1\nline2\nline3\nline4\n')
+    // live output is held until no secret can still be arriving in it (Change 1; see liveoutput.test.ts)
+    assert.equal(r.host.events(id).find((e) => e.id === 'cmd1')!.output ?? null, null)
+    assert.deepEqual(r.codex.forTests.heldOf(id), { cmd1: 30 })
     assert.equal(r.host.events(id).find((e) => e.id === 'th:rs1')!.chars, 12)
     const sendsNow = r.host.resent.filter((x) => x.evId === 't:msg1').length
     assert.ok(sendsNow <= 1, `throttled: ${sendsNow}`)
