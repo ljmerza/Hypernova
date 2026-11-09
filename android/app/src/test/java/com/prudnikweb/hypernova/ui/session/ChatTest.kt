@@ -13,7 +13,7 @@ import org.junit.Test
 
 /**
  * The chat's quick wins on the phone (docs/PROTOCOL.md, "Session usage, the to-do list and
- * Rewind"): what's read from the Mac, how a quote and a reply read aloud are made, and money.
+ * Rewind"): what's read from the Mac, how a quote and a reply's words are made, and money.
  */
 class ChatTest {
     @Test fun readsTheUsage() {
@@ -61,7 +61,7 @@ class ChatTest {
 
     @Test fun readsARepliesWordsNotItsMarkdown() {
         val md = "## Done\n\nSplit into **billing** and `refunds`, see [the docs](https://x.y).\n\n```kotlin\nval x = 1\n```\n- one\n- two\n| a | b |\n|---|---|\n| 1 | 2 |"
-        assertEquals("Done.\nSplit into billing and refunds, see the docs.\none. two. a, b 1, 2", spokenText(md))
+        assertEquals("Done.\nSplit into billing and refunds, see the docs.\none. two. a, b 1, 2", plainWords(md))
     }
 
     @Test fun money() {

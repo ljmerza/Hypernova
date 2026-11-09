@@ -1448,7 +1448,7 @@ class ContractTest {
         assertEquals(true, mac.update!!.auto) // on by default (owner, 2026-11-01)
         assertEquals(false, mac.update!!.available)
         assertEquals(ServerDebug(false, null), mac.debug)
-        assertEquals(setOf("battery", "awake", "macVoice", "openWindow"), mac.unavailable.keys)
+        assertEquals(setOf("battery", "awake", "openWindow"), mac.unavailable.keys)
         usageWithoutFiveHours(s.usage)
 
         val sessions = s.sessions.associateBy { it.id }
@@ -1549,7 +1549,5 @@ class ContractTest {
         assertNull(s.lan)
         codexOff(s.codex)
         assertEquals(ClaudeState(true, "2.1.314", agents = true, loginContinue = true, startMode = "default"), s.claude)
-        // LiveHub hands the snapshot's `speech` to SpeechLink.snapshot, which reads it so.
-        assertNotNull(SpeechOut.parse(o.obj("speech")))
     }
 }

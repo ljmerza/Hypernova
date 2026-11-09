@@ -119,5 +119,5 @@ test('Stay awake on Linux: GET reads Off with nothing held; POST is 501 unavaila
   const snap = await call('GET', '/v1/snapshot')
   assert.equal(snap.json.mac.battery, null)
   assert.equal(snap.json.mac.awake.mode, 'off')
-  assert.deepEqual(Object.keys(snap.json.mac.unavailable).sort(), ['awake', 'battery', 'macVoice', 'openWindow'])
+  assert.deepEqual(Object.keys(snap.json.mac.unavailable).sort(), ['awake', 'battery', 'openWindow'])
 })

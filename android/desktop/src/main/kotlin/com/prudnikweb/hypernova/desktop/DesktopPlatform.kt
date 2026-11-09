@@ -14,15 +14,12 @@ import com.prudnikweb.hypernova.data.NetKind
 import com.prudnikweb.hypernova.data.NetworkWatcher
 import com.prudnikweb.hypernova.data.Notifier
 import com.prudnikweb.hypernova.data.Platform
-import com.prudnikweb.hypernova.data.PlayInfo
 import com.prudnikweb.hypernova.data.RetryAlarm
 import com.prudnikweb.hypernova.data.ScreenWatcher
-import com.prudnikweb.hypernova.data.SpeechOutput
 import com.prudnikweb.hypernova.data.Storage
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.Ticks
 import com.prudnikweb.hypernova.data.Watch
-import okhttp3.Call
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.nio.file.Path
@@ -271,16 +268,6 @@ class DesktopRetryAlarm(private val ticks: Ticks, private val main: MainThread) 
     }
 }
 
-/** Reading aloud isn't built here. It honestly isn't speaking, and a read-aloud the server starts stays silent on this computer. */
-class SilentSpeech(private val log: Log) : SpeechOutput {
-    override val speaking: Boolean = false
-    override fun play(info: PlayInfo, key: String?, label: String?, open: () -> Call, report: (String) -> Unit) {
-        log.d("Speech", "this app doesn't read aloud: ignored")
-    }
-    override fun stop(why: String) = Unit
-    override fun stopPlay(id: String) = Unit
-}
-
 /**
  * No background service: this app's process is the link, and it holds it for as long as it runs. So it says
  * it's running, and starting and stopping do nothing. Closing the window ends the process.
@@ -346,7 +333,6 @@ class DesktopPlatform(
     init {
         tokens.attach(folder, keys, main::post)
     }
-    override val speech: SpeechOutput = SilentSpeech(log)
     override val background: BackgroundLink = ProcessLink
     override fun retryAlarm(): RetryAlarm = DesktopRetryAlarm(ticks, main)
     override fun notes(server: String?): NoteNotifier = QuietNotes(log, folder, server)

@@ -12,7 +12,7 @@ folder it touches.
 
 | Folder | What | Tools |
 | --- | --- | --- |
-| `daemon/` | The daemon: sessions, hooks, shared terminals, the phone API, speech. TypeScript on Node 22.23.4 or 24.22.1 or newer, run directly with no build step | Node 24.22.1 or newer, npm |
+| `daemon/` | The daemon: sessions, hooks, shared terminals, the phone API. TypeScript on Node 22.23.4 or 24.22.1 or newer, run directly with no build step | Node 24.22.1 or newer, npm |
 | `android/` | The Android app, Kotlin and Jetpack Compose | JDK 21 (Android Studio's works), Gradle wrapper |
 | `scripts/` | The Linux install, the server package (`pack-linux.sh`), the Docker image's entrypoint and end-to-end checks | bash |
 | `docs/` | [`PROTOCOL.md`](docs/PROTOCOL.md) is the contract between the layers; [`DECISIONS.md`](docs/DECISIONS.md) is what is agreed; [`LATER.md`](docs/LATER.md) is what is parked; [`specs/`](docs/specs) are designs; [`INSTALL.md`](docs/INSTALL.md) is the install guide; [`RELEASING.md`](docs/RELEASING.md) is how a release is made | |
@@ -81,7 +81,7 @@ node src/main.ts
 - TypeScript is strict and erasable-syntax only (no enums, no namespaces), because the daemon runs
   without a build step: imports end in `.ts`.
 - New logic goes in a new file with a test, not into a file that is already long. Secrets, tokens
-  and the text a person speaks or reads aloud are never logged.
+  and the text a person speaks are never logged.
 - Small, focused changes. A change that adds a setting, a route or a screen also updates the
   protocol document and the tests.
 - Ideas for "later" go in `docs/LATER.md`, not into the code as half-done features.

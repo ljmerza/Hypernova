@@ -10,7 +10,6 @@ import { WebSocketServer } from 'ws'
 import { createHash } from 'node:crypto'
 import { API_PORT, LOCAL_PORT, PROTOCOL, SUPPORT, VERSION, claudeCached, claudeVersion, findClaude, log, macName, randomToken, readJson, sha256, safeEqual, systemZone, tail } from './util.ts'
 import type { Ev } from './normalize.ts'
-import { speechFeed, speechRoute, speechState } from './readaloud.ts'
 import { adminToken, addDevice, deviceForToken, deleteProvider, editProvider, cleanBaseUrl, cleanKey, findProvider, getDevice, hasDeviceCert, identity, isSdk, listDevices, listProviders, removeDevice, setDeviceCert, settings, getManaged, saveManaged, saveSettings, setManagedProvider, OPENROUTER_URL, type ProviderSaved, getProvider, isClaudeEffort } from './store.ts'
 import { lanDevice, lanInfo, lanOrigin, pairAllowed, pairFailed, pairingAddresses, pickLanAddress, plainIp, setLanAccess, startLan, stopLan } from './lan.ts'
 import { TlsError, issueDeviceCert, serverIdentity } from './tls.ts'
@@ -47,7 +46,6 @@ import { DeferredError } from './deferred/deferred.ts'
 import { getBattery } from './battery.ts'
 import { refreshUsage } from './usage-probe.ts'
 import { awakeClient, awakeState, setAwake } from './awake.ts'
-import { macFeed } from './mac-feed.ts'
 import { ChangeError, changesOf, diffOf } from './changes.ts'
 import { toolPath } from './normalize.ts'
 import { startMode } from './start-modes.ts'
@@ -382,7 +380,7 @@ function snapshot(deviceId: string | null) {
       // The server's debug log (debug-log.ts): on until when. The lines themselves never leave.
       debug: debugView(),
       // The server's system, and the Mac features it lacks with the reason to show (platform.ts):
-      // empty on a Mac; on Linux the battery, Stay awake, the Mac's voice, opening a window.
+      // empty on a Mac; on Linux the battery, Stay awake, opening a window.
       platform: PLATFORM, unavailable: UNAVAILABLE,
     },
     usage: getUsage(),
@@ -393,8 +391,6 @@ function snapshot(deviceId: string | null) {
     projects: listProjects(),
     providers: listProviders(),
     account: getAccount(),
-    // Read aloud: the Mac's voice (readaloud.ts).
-    speech: speechState(),
     // The local route (lan.ts): null while the listener is off.
     lan: lanSnapshot(deviceId),
     // The agents (docs/PROTOCOL.md, "Codex"): Claude Code here or not, and Codex (null: not installed).
@@ -688,9 +684,6 @@ async function api(c: Ctx): Promise<void> {
   // The models each provider offers, for the new-session sheet (models.ts): Claude Code's own list,
   // OpenRouter's catalogue, the providers' settings.
   if (path === '/v1/models' && m === 'GET') return json(res, 200, { providers: await listModels(url.searchParams.get('provider')) })
-  // Read aloud: the Mac's voice, whole clips, and plays the phone app streams (readaloud.ts).
-  const speaker = c.deviceId ?? 'mac'
-  if (path.startsWith('/v1/speech') && (await speechRoute(path, m, req, res, speaker, () => readJsonBody(req)))) return
   if (path === '/v1/commands' && m === 'GET') {
     // The "/" list: Claude Code's commands and skills in a project.
     const p = url.searchParams.get('project') ?? ''
@@ -2407,8 +2400,6 @@ export function startServers(): () => Promise<void> {
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       keep(ws)
-      // The admin feed (`client=mac`): what's for it alone, such as who is speaking (mac-feed.ts).
-      if (admin && url.searchParams.get('client') === 'mac') macFeed(ws)
       const sendSnapshot = () => {
         if (ws.readyState !== ws.OPEN) return
         const s = JSON.stringify({ t: 'snapshot', snapshot: snapshot(device?.id ?? null) })
@@ -2441,8 +2432,6 @@ export function startServers(): () => Promise<void> {
       ws.on('message', (d: Buffer) => {
         if (debugOn()) dbg('ws', 'in', { device: device?.id, type: wsType(d.toString('utf8', 0, 50)), size: d.length })
       })
-      // A phone app says how a play goes (readaloud.ts).
-      speechFeed(device?.id ?? null, ws)
     })
   }
   apiServer.on('upgrade', onUpgrade(false))

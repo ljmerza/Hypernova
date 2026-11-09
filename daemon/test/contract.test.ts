@@ -1801,7 +1801,7 @@ test('a Mac’s {t:"battery"}, {t:"awake"}, {t:"mac_backpack_ending"} and {t:"ma
   await k.settle()
 })
 
-// ── Codex, read aloud, files (docs/FEATURES.md, sections 10, 11, 13, 14) ───────────
+// ── Codex, files (docs/FEATURES.md, sections 10, 11, 14) ───────────
 test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a switch’s preview, two refusals and the switch', async () => {
   const { FakeCodex } = await import('./fake-codex/server.ts')
   const fake = new FakeCodex()
@@ -1861,43 +1861,6 @@ test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a 
     delete process.env.HYPERNOVA_CODEX_SOCKET
     await fake.close()
     if (hooked) installIntegration()
-  }
-})
-
-test('read aloud: the setting, the voices, a play for this phone and the Mac’s stop of one replaced; {t:"speech"}, {t:"speech.stop"}; the phone’s {t:"speech.progress"}', async () => {
-  const { WebSocket } = await import('ws')
-  // The phone's own live feed: speech.stop goes only to the phone whose play it was.
-  const ws = new WebSocket(`ws://127.0.0.1:${API}/v1/ws?token=${TOKEN}`)
-  const mine: any[] = []
-  ws.on('message', (d) => mine.push(JSON.parse(String(d))))
-  await new Promise((resolve, reject) => (ws.once('open', resolve), ws.once('error', reject)))
-  try {
-    contract('rest-speech-settings', await ok(post('/v1/speech/settings', { rate: 1.15 })))
-    contract('ws-speech', heard('speech', (m) => m.speech.rate === 1.15))
-    const voices = await ok(get('/v1/speech/voices'))
-    // `say`'s own list on a Mac: this machine's, so its shape is checked and the fixture's empty one compared.
-    if (MAC) {
-      assert.ok(voices.voices.every((v: { id: string; name: string; lang: string }) => v.id && v.name && v.lang), JSON.stringify(voices.voices.slice(0, 3)))
-      voices.voices = []
-    }
-    contract('rest-speech-voices', voices)
-    const first = await ok(post('/v1/speech/play', { text: 'Read this on the phone.', to: 'me', sessionId: MAIN }))
-    // A play's id is the daemon's own pick: one fixed name for it, in each fixture that carries it.
-    const playId = (v: any) => JSON.parse(JSON.stringify(v).split(first.play.id).join('play-0123456789'))
-    contract('rest-speech-play', playId(first))
-    // How the phone says a play went (SpeechPlayer.kt, progressMessage): the daemon takes it as written here.
-    const progress = { t: 'speech.progress', id: first.play.id, state: 'started', ms: 0, level: 0.42 }
-    ws.send(JSON.stringify(progress))
-    contract('ws-speech-progress', playId(progress))
-    // A newer play for the same phone replaces it: the phone is told to stop the first.
-    await ok(post('/v1/speech/play', { text: 'And then this.', to: 'me' }))
-    for (let i = 0; i < 100 && !mine.some((m) => m.t === 'speech.stop'); i++) await new Promise((r) => setTimeout(r, 20))
-    const stop = mine.find((m) => m.t === 'speech.stop')
-    assert.equal(stop?.id, first.play.id)
-    contract('ws-speech-stop', playId(stop))
-    await ok(post('/v1/speech/settings', { rate: 1 }))
-  } finally {
-    ws.close()
   }
 })
 

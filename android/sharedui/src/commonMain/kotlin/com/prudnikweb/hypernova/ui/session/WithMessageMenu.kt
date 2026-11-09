@@ -1,14 +1,12 @@
 package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.data.Str
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.data.Item
@@ -41,12 +39,7 @@ internal fun WithMessageMenu(item: Item, onMenu: ((Item) -> Unit)?, content: @Co
     val menu = remember(item.key, label) { SharedUi.platform.input.messageMenu(Modifier, label, haptics::longPress) { open?.invoke(latest) } }
     // Where a press is the menu, it can't be a selection too; where a mouse selects and the other button is the menu, it can.
     CompositionLocalProvider(LocalSelectableText provides !SharedUi.platform.input.menuTakesThePress) {
-        // The message being read aloud wears the speaking wave at its corner. Always in a box, so
-        // the message isn't rebuilt when reading starts or stops.
-        Box {
-            content(menu)
-            if (SharedUi.platform.reading.now == item.key) SharedUi.platform.reading.Mark(Modifier.align(Alignment.TopEnd))
-        }
+        content(menu)
     }
 }
 

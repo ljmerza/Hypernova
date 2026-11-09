@@ -1,6 +1,5 @@
 package com.prudnikweb.hypernova.data
 
-import okhttp3.Call
 import java.io.File
 import java.security.PrivateKey
 import java.security.PublicKey
@@ -157,14 +156,6 @@ interface DeviceKeys {
     fun delete()
 }
 
-/** This device reading aloud, for the hubs (the screens use what's behind it directly). */
-interface SpeechOutput {
-    val speaking: Boolean
-    fun play(info: PlayInfo, key: String?, label: String?, open: () -> Call, report: (String) -> Unit)
-    fun stop(why: String = "phone")
-    fun stopPlay(id: String)
-}
-
 /** The server's notes as notifications (their own channel on Android), for one paired computer. */
 interface NoteNotifier {
     /** Marks [ids] shown; false when they all were already. */
@@ -218,7 +209,6 @@ interface Platform {
     val network: NetworkWatcher
     val screen: ScreenWatcher
     val deviceKeys: DeviceKeys
-    val speech: SpeechOutput
     val background: BackgroundLink
     /** A hub's own alarm. */
     fun retryAlarm(): RetryAlarm

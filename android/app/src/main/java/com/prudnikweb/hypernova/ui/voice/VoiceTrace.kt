@@ -1,3 +1,4 @@
+// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.voice
 
 import androidx.compose.foundation.Canvas
@@ -97,7 +98,7 @@ private class TraceState {
     fun feed(t: Float, level: Float) {
         if (last.isNaN() || t < last) { last = t; return }
         val dt = (t - last).coerceAtMost(0.2f)
-        // Rise in ~40 ms, fall in ~220 ms, as the speaking wave does.
+        // Rise in ~40 ms, fall in ~220 ms.
         val k = if (level > meter) (dt / 0.04f) else (dt / 0.22f)
         meter += (level - meter) * k.coerceIn(0f, 1f)
         held += t - last

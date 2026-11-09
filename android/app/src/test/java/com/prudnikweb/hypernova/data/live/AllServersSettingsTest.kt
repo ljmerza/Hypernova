@@ -69,7 +69,7 @@ class AllServersSettingsTest {
 
             // The plan from every server's facts, as each server's page builds it: Files only on shed's.
             val hubs = Core.everyHub.associate { it.first.id to it.second }
-            val facts = Core.everyHub.map { (s, h) -> SettingsPlan.ServerFacts(h.serverId, s.state, h.speech.settings != null, h.mac.browseOutsideProjects != null) }
+            val facts = Core.everyHub.map { (s, h) -> SettingsPlan.ServerFacts(h.serverId, s.state, h.mac.browseOutsideProjects != null) }
             val parts = facts.flatMap { SettingsPlan.serverParts(it, all = true, testing = false) }
             val files = parts.filterIsInstance<SettingsPlan.Files>().single()
             assertEquals(shedId, files.server)

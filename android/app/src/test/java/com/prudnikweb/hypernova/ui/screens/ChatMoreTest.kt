@@ -131,7 +131,7 @@ class ChatMoreTest {
         val hub = FakeHub(transcripts = mapOf(Samples.ZETA to conversation))
         chat(hub, Samples.ZETA)
         longPress("Sketch the lexer")
-        for (a in listOf(R.string.chat_copy, R.string.chat_quote, R.string.chat_read, R.string.chat_select)) rule.onNodeWithText(str(a)).assertExists()
+        for (a in listOf(R.string.chat_copy, R.string.chat_quote, R.string.chat_select)) rule.onNodeWithText(str(a)).assertExists()
         // No Save as quick prompt: nothing on the chat shows quick prompts any more.
         rule.onNodeWithText(str(R.string.chat_save_prompt)).assertDoesNotExist()
         // The first message has nothing before it to go back to.

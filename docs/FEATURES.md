@@ -110,7 +110,7 @@ Test names, shortened:
 | C7 | Usage strip: context and cost, Compact at 85% | ChatTest.readsTheUsage, theStripNamesTheModelTheSessionRunsNow, money; RowFitTest (all); ChatMoreTest.aNearlyFullContextOffersCompactInOneTap, aContextWithRoomHasNoCompact; ChatRepoTest.theUsageStripReadsTheSessionsUsage; fixture rest-session-usage.json; chat.test.ts › "knows the models…", "prices a call…", "adds up a session and its agents…" | **covered** |
 | C8 | To-do list | ChatTest.readsTheTodoList; ChatMoreTest.theToDoListShowsWhatsDoneWhatsUnderWayAndWhatsLeft; ChatRepoTest.theToDoListReadsClaudesList; fixture rest-session-todos.json; chat.test.ts › "the to-do list TodoWrite last wrote", "the task list TaskCreate and TaskUpdate keep" | **covered** |
 | C9 | Rewind from a message: the copy replaces the session on every screen, the old transcript hidden on disk; asks first if it is at work; a stop that fails keeps both; whatever names the old id follows | ChatMoreTest.rewindAsksFirstSayingWhatGoesAndSaysWhenItCant; RewindSheetTest (all); ChatRepoTest.rewindGoesOnInTheNewSessionWithTheMessageForThePromptBox, aRewindSaysWhenTheEarlierSessionStaysInTheServersWordsOrThatTheServerIsOlder, whatTheyCantDoIsTheServersWordsOrSaysTheServerIsOlder; SocketEventsTest.aRewindsCopyReplacesTheSessionAndWhatThePhoneKeptGoesOnThere, anOlderServersPlainRemovalReplacesNothing, aPhoneThatWasAwayHearsOfTheRewindInTheSnapshotWithoutHidingLaterReplies; UnreadTest.aRewindMovesTheMarkOnceAndOnlyIfThereWasOne; OfflineQueueTest.whatWaitsForASessionARewindReplacedWaitsForTheNewOne; fixtures rest-session-rewind.json, ws-session-replaced.json; contract.test.ts › "POST …/rewind…" (first_message, the old id followed); chat.test.ts › "rewinds to just before a message…" and "Rewind: the copy replaces the original" (terminal, job, SDK, stop failures, twice, what carries over); resume.test.ts › "a session a rewind replaced…"; sdk-missing.test.ts › "what runs through it answers sdk_missing…" | **covered** |
-| C10 | Message menu: copy, quote, read aloud | ChatTest.quotesLineByLine, readsARepliesWordsNotItsMarkdown; ChatMoreTest.aMessagesMenuCopiesQuotesAndSavesItAsAQuickPrompt | **covered** |
+| C10 | Message menu: copy, quote | ChatTest.quotesLineByLine, readsARepliesWordsNotItsMarkdown; ChatMoreTest.aMessagesMenuCopiesQuotesAndSavesItAsAQuickPrompt | **covered** |
 | C11 | Live terminal: one-minute ticket, xterm in a WebView, the key bar | TermTicketTest (all); TermFramesTest (all); KeyBarTest (all); term-scroll.test.ts (all); SessionRoutesTest.theTerminalsTicketIsOnTheRouteInUse; fixture rest-session-terminal.json; contract.test.ts › "POST …/terminal and …/interrupt…" (and 409 no_terminal) | **partial**: `TerminalScreen` never runs (its xterm is a WebView, which Robolectric can't run) |
 | C12 | Never a session over a session: Back goes Home | NavTest (all) | **covered** |
 | C13 | Limits: the PAUSED notice, Continue, carry on by itself | ProvidersTest.aBlockStaysWhileItCarriesOnByItselfOrWaitsForContinue; SessionsTest.readsWhyItEnded; SessionRoutesTest.afterALimitContinueSaysWhyAndCarryingOnByItselfCanBeTurnedOff; ChatMoreTest.carryingOnByItselfCanBeTurnedOffOrDoneNow, carryingOnByItselfTurnedOffCanBeTurnedBackOn, aSessionStoppedWhileAwayContinues; fixtures ws-session-limited.json, ws-usage-limited.json, rest-session-auto-continue.json; contract.test.ts › "POST …/auto-continue and …/provider…" (bad_on, not_limited); resume.test.ts (all); account.test.ts (limit tests) | **covered** |
@@ -217,14 +217,12 @@ Test names, shortened:
 | G3 | An agent's own screen: its transcript, "Starting…", following by cursor | AgentsLiveTest (the `agentEvents` tests: cursor, merge, a whole read at the end, `starting`, an older Mac); AgentScreenTest (all 5: polling every 1.5 s on the compose clock, once more at the end, Starting, Try again); AgentEmptyTest (all); fixtures rest-agent-events.json, rest-agent-events-starting.json; agents.test.ts › "a phone following an agent gets only what changed since its cursor…", "an agent just started…" | **covered** |
 | G4 | An agent waiting on its background command stays at work, saying so; its finish, the cap and a restart mid-wait | agents.test.ts › "a background command and then SubagentStop…", "Claude Code's word that it waits…", "the wake-up carries on…", "a command that ended, was killed…", "a report handed back…", "the cap…", "a long Monitor…", "the main turn's Stop leaves…", "a daemon restart mid-wait…"; StatusModelTest.anAgentsWaitingLineIsSaidAsItIs; screens/SessionSheetTest.anAgentWaitingOnItsBackgroundCommandIsAtWorkAndSaysSo | **covered** |
 
-## 13. Read aloud and voice
+## 13. Voice
 
 | # | Capability | Tests | Status |
 |---|---|---|---|
 | V1 | Dictation: press and hold, hands-free, Send while dictating | MicGestureTest (all); VoiceTest (all) | **partial**: Android's `SpeechRecognizer` (`PhoneDictation`) never runs; the dictation capsule isn't drawn |
 | V2 | Which recognizer: the phone's, or on-device only | DictationChoiceTest (all); SettingsTest.voiceEngineOnDevice | **covered** |
-| V3 | Read aloud: the server's voice streamed as PCM, or the phone's own text-to-speech (a Linux server) | ReadAloudLiveTest (all 8: the phone's own engine on a Linux server, in pieces, its Stop and its failure; a play streamed into a fake `AudioTrack` with started and ended said to the server, the server's `speech.stop`, the phone's Stop, the fallback to the phone's voice; the setting); SpeakingBarTest (all 3: the bar, the app's bar following `Speaker`, its Stop); SpeechTest (all); ChatTest.readsARepliesWordsNotItsMarkdown; fixtures rest-speech-play.json, rest-speech-settings.json, rest-speech-voices.json, ws-speech.json, ws-speech-stop.json, ws-speech-progress.json; speech.test.ts (all) | **covered** |
-| V4 | Read aloud settings: voice, speed, Test | SpeechTest.speedsSnapToTheStepsSettingsOffers; speech.test.ts › "the setting: the Mac's voice only…" | **partial**: the Read aloud section isn't drawn and its Test never runs |
 | V5 | Dictation keeps listening through pauses until it's ended: words joined across the recognizer's sessions, segmented sessions from Android 13, a new session otherwise, real errors, the bound on sessions failing at once, the cap, Submit and letting go between sessions | ContinuousDictationTest (all); PhoneDictationTest (all, on Robolectric's stand-in recognizer); DictationChoiceTest.segmented_sessions_are_asked_for_from_android_13_as_long_as_the_cap | **partial**: no real recognizer runs: whether the phone's honours segmented sessions, how seamless a restart is and any beep need a phone (`adb logcat -s Hypernova` says "dictation: Segmented, n segments, n restarts" at each end) |
 
 ## 14. Files and changes
@@ -418,12 +416,10 @@ The daemon already tests most of these in its own suites. What is missing is the
 that both sides must agree on.
 
 - **WebSocket:** `pong` (the phone's constant answer, which the daemon takes and ignores:
-  ws-ping.test.ts). (`speaking` has none on purpose: it goes to the Mac app alone, which this
-  repository doesn't have, and the phone never reads it.)
+  ws-ping.test.ts).
 - **REST:** …/menu, GET /v1/codex and POST /v1/codex/refresh (the phone calls neither),
-  /v1/file (bytes, not JSON: FilesLiveTest and files.test.ts), /v1/preview, /v1/mac/files,
-  POST /v1/speech (the older whole clip) and /v1/speech/plays/{id}/stop (the phone stops by
-  `speech.progress`). …/open and POST /v1/mac/awake have their
+  /v1/file (bytes, not JSON: FilesLiveTest and files.test.ts), /v1/preview and /v1/mac/files.
+  …/open and POST /v1/mac/awake have their
   Linux refusals only (`rest-session-open-unavailable`, `rest-mac-awake-unavailable`): a Mac's
   answer can't be made on the Linux machine the daemon's suite runs on. Everything else has its
   fixture now.
@@ -448,9 +444,7 @@ Ktor; the screens move to Compose Multiplatform) and how soon the owner would no
 7. **Files and What changed** (F1, F2, F3, F5). **Done, 2026-10-31: covered** (see the rows). Whole screens with no screen test, and their routes
    never run from the phone. *Layer 3:* Files, FileViewer and ChangesScreen baselines; *layer 2:*
    `files`, `file`, `download` and `ChangesRepo`.
-8. **Read aloud playback** (V3). **Done, 2026-10-31: covered** (see the rows). Audio is per platform (`expect`/`actual`), and on the owner's Linux
-   server it is the phone's own text-to-speech, which nothing runs. *Layer 2:* the play routes with
-   a fake player; *layer 1:* fixtures for the speech routes and messages.
+8. *(Gone with Read aloud, 2026-11-08.)*
 9. **Codex flows on the phone** (X1, X4, X5). **Done, 2026-10-31: covered** (see the rows). The switch sheet, Codex's model switch and turning it
    on all go untested on the phone. *Layer 2:* `switchPreview`, `switchAgent`, `setCodexModel`,
    `setCodexEnabled`; *layer 1:* fixtures for …/switch/preview and /v1/codex/models.

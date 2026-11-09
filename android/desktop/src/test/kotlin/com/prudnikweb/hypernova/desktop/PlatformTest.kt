@@ -325,7 +325,6 @@ class PlatformTest {
     @Test fun whatADesktopHasntGotSaysSo() {
         DesktopPlatform(home(), log).use { p ->
             assertFalse("no notifications yet", p.notifier().canPost())
-            assertFalse(p.speech.speaking)
             assertNull(p.thumbOf("/x"))
             assertTrue("this process holds the link", p.background.running)
         }

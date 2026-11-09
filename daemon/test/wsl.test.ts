@@ -128,7 +128,6 @@ test('a WSL snapshot’s reasons point at Windows for Stay awake and windows; th
   assert.match(wsl.awake!, /On Windows, keep the PC from sleeping/)
   assert.match(wsl.openWindow!, /hn attach/)
   assert.equal(wsl.battery, LINUX_REASONS.battery)
-  assert.equal(wsl.macVoice, LINUX_REASONS.macVoice)
   assert.deepEqual(unavailableOn('linux'), { ...LINUX_REASONS })
   assert.deepEqual(unavailableOn('darwin', true), {})
 })

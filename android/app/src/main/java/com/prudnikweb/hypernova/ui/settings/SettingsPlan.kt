@@ -14,8 +14,6 @@ object SettingsPlan {
     data class ServerFacts(
         val id: String,
         val link: LinkState,
-        /** It reads aloud with its own voices (`hub.speech?.settings`). */
-        val readAloud: Boolean,
         /** It has the Browse outside projects setting (`hub.mac.browseOutsideProjects`). */
         val files: Boolean,
     )
@@ -58,7 +56,6 @@ object SettingsPlan {
      */
     data class Server(override val server: String, val waiting: Boolean = false) : ServerPart { override val key = SettingsJump.SERVER }
     data class Providers(override val server: String) : ServerPart { override val key = "providers" }
-    data class ReadAloud(override val server: String) : ServerPart { override val key = "readAloud" }
     data class Files(override val server: String) : ServerPart { override val key = SettingsJump.FILES }
     data class Checklist(override val server: String) : ServerPart { override val key = "qa" }
 
@@ -101,7 +98,6 @@ object SettingsPlan {
         add(Server(s.id, waiting))
         if (waiting) return@buildList
         add(Providers(s.id))
-        if (s.readAloud) add(ReadAloud(s.id))
         if (s.files) add(Files(s.id))
         if (testing) add(Checklist(s.id))
     }

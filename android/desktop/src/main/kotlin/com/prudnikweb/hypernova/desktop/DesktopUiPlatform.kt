@@ -94,7 +94,6 @@ import androidx.compose.ui.semantics.semantics
 import com.prudnikweb.hypernova.desktop.ui.DeskOverlays
 import com.prudnikweb.hypernova.ui.platform.UiImages
 import com.prudnikweb.hypernova.ui.platform.UiOverlays
-import com.prudnikweb.hypernova.ui.platform.UiReading
 
 /** The shared drawing on a computer: a pointer and a keyboard, no vibrations, this app's own copies of the fonts and the words. */
 object DesktopUiPlatform : UiPlatform {
@@ -106,7 +105,6 @@ object DesktopUiPlatform : UiPlatform {
     override val diagrams: UiDiagrams = DeskDiagrams
     override val overlays: UiOverlays = DeskOverlays
     override val images: UiImages = DeskImages
-    override val reading: UiReading = NoReading
     override val screens: UiScreens = DeskScreens
 }
 
@@ -359,17 +357,6 @@ private object DeskImages : UiImages {
     @Synchronized override fun keep(path: String, image: ImageBitmap) {
         kept[path] = image
     }
-}
-
-/** A computer's Read aloud isn't built: it needs a player, and the seam says none (`SpeechOutput`). LATER L135. */
-private object NoReading : UiReading {
-    override val canRead: Boolean = false
-    override val now: String? = null
-
-    override fun toggle(hub: Hub, key: String, text: String, scope: CoroutineScope, toast: (String) -> Unit, sessionId: String?) {}
-
-    @Composable
-    override fun Mark(modifier: Modifier) {}
 }
 
 /** No What changed here yet: it says so, and the row is ready to go on. */

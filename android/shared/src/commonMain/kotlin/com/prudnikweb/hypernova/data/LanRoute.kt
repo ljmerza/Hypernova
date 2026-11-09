@@ -105,7 +105,7 @@ class NetRoute(val base: String, val kind: RouteKind, val client: OkHttpClient, 
 
 /**
  * The routes in use, by paired base URL. Every [Api] made for a base looks here first, so whatever
- * the app builds from the base URL (pictures, downloads, previews, read aloud, the terminal's
+ * the app builds from the base URL (pictures, downloads, previews, the terminal's
  * socket) follows the active route without each caller knowing about routes. The app's WebViews
  * can't use the pinned client, so on the local route the app steps in: a page's WebView asks it
  * about the certificate ([LocalPage]), and the terminal's socket, which a WebView never asks about,

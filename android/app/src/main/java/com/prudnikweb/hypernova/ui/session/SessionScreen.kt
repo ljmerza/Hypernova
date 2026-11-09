@@ -530,8 +530,6 @@ fun SessionScreen(
                         .padding(start = 12.dp)
                         .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = stringResource(R.string.session_sheet_open), role = Role.Button) { sheetAtBlocked = false; sheetAtAgents = false; sheetOpen = true },
                 )
-                // Its reply being read aloud here: the speaking wave.
-                com.prudnikweb.hypernova.ui.voice.SpeakingStatus(session.id, Modifier.padding(start = 12.dp))
                 // Fork: no "what changed" row (git summary / written files) in the header; the room
                 // goes to the chat.
             }
@@ -640,7 +638,6 @@ fun SessionScreen(
                     Modifier.weight(1f, fill = false).statusPanelRoom(BAR_TOP) { topPx },
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ReadingPill(items)
                     Spacer(Modifier.weight(1f))
                     // Expands rather than popping in, so the bar never jumps a pill's height at once.
                     AnimatedVisibility(

@@ -19,7 +19,6 @@ import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.Upload
-import kotlinx.coroutines.CoroutineScope
 import java.util.Locale
 
 /*
@@ -38,7 +37,6 @@ interface UiPlatform {
     val diagrams: UiDiagrams
     val overlays: UiOverlays
     val images: UiImages
-    val reading: UiReading
     val screens: UiScreens
 }
 
@@ -187,17 +185,6 @@ interface UiImages {
     fun thumbnail(bytes: ByteArray): ImageBitmap?
     fun cached(path: String): ImageBitmap?
     fun keep(path: String, image: ImageBitmap)
-}
-
-/** A message read aloud here: the phone has a voice; what has none reads nothing and shows nothing ([canRead] false). */
-interface UiReading {
-    val canRead: Boolean
-    /** The message being read, by its key, or null. */
-    val now: String?
-    /** Reads it aloud, or stops if it's the one being read. */
-    fun toggle(hub: Hub, key: String, text: String, scope: CoroutineScope, toast: (String) -> Unit, sessionId: String?)
-    /** On the message being read: its wave. */
-    @Composable fun Mark(modifier: Modifier)
 }
 
 /** A screen the shared drawing opens and only some systems have yet. What hasn't one says where it is. */

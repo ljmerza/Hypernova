@@ -443,7 +443,6 @@ client can hide it and show the reason. Asked anyway, the API answers 501 with t
 |---|---|
 | Battery | Not shown. |
 | Stay awake | Off. A server stays on by itself; if a PC suspends, turn that off in its power settings. |
-| The computer's own voice (`say`) | None. The phone reads aloud with its own voice. |
 | Opening a terminal window from the phone | None: there's no screen. Use `hn attach` over SSH. |
 
 Everything else works: sessions, approvals, usage, attachments, agents, statistics,
