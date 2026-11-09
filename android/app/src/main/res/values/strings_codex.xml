@@ -33,12 +33,9 @@
     <string name="cx_model_effort_said">Model: %1$s, %2$s reasoning effort.</string>
 
     <!-- Home: Codex's own limits. -->
-    <string name="cx_usage">Codex usage</string>
-    <string name="cx_usage_limited">limited</string>
+    <string name="cx_usage_limited">Limited</string>
     <string name="cx_usage_none">No numbers from Codex yet.</string>
     <string name="cx_usage_signed_out">Codex is signed out on your Mac.</string>
-    <string name="cx_usage_name_five">Codex 5-hour window</string>
-    <string name="cx_usage_name_seven">Codex weekly window</string>
 
     <!-- A session that switched agents, and the switch from its panel. -->
     <string name="cx_continued_from">Continued from %1$s</string>

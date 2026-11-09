@@ -103,7 +103,7 @@ import com.prudnikweb.hypernova.desktop.Page
 import com.prudnikweb.hypernova.desktop.RowLine
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
-import com.prudnikweb.hypernova.desktop.durationWords
+import com.prudnikweb.hypernova.desktop.cardDuration
 import com.prudnikweb.hypernova.desktop.groupsOf
 import com.prudnikweb.hypernova.desktop.historyModel
 import com.prudnikweb.hypernova.desktop.itemIndexOf
@@ -458,7 +458,7 @@ private fun OfflineCard(hub: Hub, hasSessions: Boolean, modifier: Modifier = Mod
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val retry = when {
                     link.retrying -> Ui.retrying_now.text()
-                    link.retryAt != null && (link.retryAt ?: 0L) - now >= 1_000 -> Ui.retrying_in.format(durationWords((link.retryAt ?: 0L) - now))
+                    link.retryAt != null && (link.retryAt ?: 0L) - now >= 1_000 -> Ui.retrying_in.format(cardDuration((link.retryAt ?: 0L) - now))
                     link.retryAt != null -> Ui.retrying_now.text()
                     else -> null
                 }

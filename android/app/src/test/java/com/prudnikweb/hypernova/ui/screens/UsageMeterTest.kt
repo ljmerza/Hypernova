@@ -3,7 +3,6 @@ package com.prudnikweb.hypernova.ui.screens
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Usage
 import com.prudnikweb.hypernova.data.UsageRate
@@ -12,7 +11,6 @@ import com.prudnikweb.hypernova.ui.components.UsageMeter
 import com.prudnikweb.hypernova.ui.components.UsageMeterCompact
 import com.prudnikweb.hypernova.ui.components.usageSaid
 import com.prudnikweb.hypernova.ui.fx.formatDuration
-import com.prudnikweb.hypernova.ui.home.HomeScreen
 import com.prudnikweb.hypernova.ui.session.UsageDetails
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -75,26 +73,6 @@ class UsageMeterTest {
         val w = UsageWindow.sevenDay(working(), Samples.NOW)
         rule.setContent { Harness(spy) { UsageMeter("7 days", w, usageSaid(res, "Weekly window", w)) } }
         assertNoEstimate(said("Weekly window"))
-    }
-
-    @Test fun homesUsageCardWhileWorkRuns() {
-        rule.setContent {
-            Harness(spy) {
-                HomeScreen(
-                    FakeHub(sessions = Samples.sessions().filter { it.id == Samples.MID }, usage = working()),
-                    project = null, onClearProject = {},
-                    onOpen = {}, onNewSession = {}, settings = {},
-                )
-            }
-        }
-        rule.waitForIdle()
-        rule.onNode(hasClickLabel(str(R.string.usage))).performClick()
-        rule.waitForIdle()
-        for (name in listOf(R.string.usage_name_five, R.string.usage_name_seven)) {
-            val s = said(str(name) + " 12%")
-            org.junit.Assert.assertTrue(s, s.contains("resets in"))
-            assertNoEstimate(s)
-        }
     }
 
     @Test fun theSessionSheetsUsageWhileWorkRuns() {
