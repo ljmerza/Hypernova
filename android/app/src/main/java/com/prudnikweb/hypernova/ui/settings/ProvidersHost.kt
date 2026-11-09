@@ -65,6 +65,7 @@ import com.prudnikweb.hypernova.ui.theme.Type
 
 /** The phone's frame for the shared agents-and-providers pages (`ui/providers` in `:sharedui`): the top bar, the back gesture, and the hub's calls and models in the part's words. */
 private fun phoneProvidersLook() = ProvidersLook(
+    band = HN.ink.copy(alpha = 0.09f),
     ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent, warning = HN.amber, danger = HN.danger, rule = HN.line,
     heading = Type.body, body = Type.small, small = Type.small.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Type.monoSmall,
 )

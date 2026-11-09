@@ -80,11 +80,13 @@ fun AgentsAndBackendsPage(
     val openPage: (String) -> Unit = { url -> if (!host.openPage(url)) host.say(BackendWords.noBrowser) }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item(key = "agents-heading") { SectionHeading(BackendWords.codingAgents, look) }
         item(key = "claude") { ClaudeBlock(facts.claude, facts.server, look, host, openPage) }
-        item(key = "agents-rule") { Rule(look) }
-        item(key = "codex") { CodexBlock(facts.codex, facts.claude.installed, facts.server, look, host, openPage) }
-        item(key = "providers-heading") { SectionHeading(BackendWords.providersForClaudeCode, look) }
+        item(key = "codex") {
+            CodexBlock(facts.codex, facts.claude.installed, facts.server, look, host, openPage, Modifier.padding(top = BandGap))
+        }
+        item(key = "providers-band") {
+            HeaderBand(BackendWords.providersForClaudeCode, look, modifier = Modifier.padding(top = BandGap, bottom = 4.dp))
+        }
         if (!facts.claude.installed) {
             item(key = "providers-none") {
                 PageLine(BackendWords.withoutClaudeCode(facts.server), look.small, look.faint)
@@ -118,13 +120,16 @@ fun AgentsAndBackendsPage(
     }
 }
 
-/** The first row of an agent's block: its name, then its maker and version. */
+/** The start of an agent's block: a header band with its name, then its maker and version. */
 @Composable
 private fun AgentTopRow(name: String, present: Boolean, maker: String, version: String?, look: ProvidersLook) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = SidePadding, vertical = RowVertical)) {
-        PageWords(name, look.body, if (present) look.ink else look.muted)
-        PageWords(BackendWords.makerLine(maker, version), look.small, look.faint)
-    }
+    HeaderBand(name, look, if (present) look.ink else look.muted)
+    PageWords(
+        BackendWords.makerLine(maker, version),
+        look.small,
+        look.faint,
+        Modifier.fillMaxWidth().padding(start = SidePadding, end = SidePadding, top = RowVertical),
+    )
 }
 
 /** A switch that follows a tap at once while the server answers, then follows the server again. */
@@ -221,8 +226,9 @@ private fun CodexBlock(
     look: ProvidersLook,
     host: OverviewHost,
     openPage: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         AgentTopRow(BackendWords.codex, codex != null, BackendWords.openAi, codex?.version, look)
         if (codex == null) {
             PageLine(BackendWords.notOnServer(server), look.small, look.faint)

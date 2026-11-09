@@ -39,6 +39,7 @@ val TestLook = ProvidersLook(
     warning = Color(0xFF000005),
     danger = Color(0xFF000006),
     rule = Color(0xFF000007),
+    band = Color(0xFF00C0D0),
     heading = TextStyle(fontSize = 18.sp),
     body = TextStyle(fontSize = 15.sp),
     small = TextStyle(fontSize = 13.sp),
@@ -53,6 +54,7 @@ fun colourName(c: Color): String = when (c) {
     TestLook.warning -> "warning"
     TestLook.danger -> "danger"
     TestLook.rule -> "rule"
+    TestLook.band -> "band"
     else -> "other($c)"
 }
 

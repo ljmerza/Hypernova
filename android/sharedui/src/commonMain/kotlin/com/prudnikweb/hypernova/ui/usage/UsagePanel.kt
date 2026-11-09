@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,8 +42,9 @@ var SemanticsPropertyReceiver.drawnColor by DrawnColor
 object UsageTags {
     const val Panel = "usage-panel"
     const val Empty = "usage-empty"
-    const val Rule = "usage-rule"
     fun section(id: String) = "usage-section-$id"
+    /** The header band holding a section's heading line. */
+    fun band(id: String) = "usage-band-$id"
     fun row(sectionId: String, index: Int) = "usage-row-$sectionId-$index"
     fun bar(sectionId: String, index: Int) = "usage-bar-$sectionId-$index"
     /** The Resets part at the end of one section. */
@@ -51,6 +53,10 @@ object UsageTags {
 }
 
 private val SectionPadding = 20.dp
+private val SectionGap = 28.dp
+private val BandShape = RoundedCornerShape(10.dp)
+private val BandMinHeight = 44.dp
+private val BandPadding = 12.dp
 private val RowGap = 18.dp
 
 @Composable
@@ -74,10 +80,11 @@ fun UsagePanel(
         modifier
             .fillMaxWidth()
             .semantics { testTagFix(UsageTags.Panel) }
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = SectionPadding),
     ) {
         sections.forEachIndexed { i, section ->
-            if (i > 0) Rule(look)
+            if (i > 0) Spacer(Modifier.height(SectionGap))
             SectionBlock(section, nowMs, clock, look)
         }
     }
@@ -87,18 +94,21 @@ private fun SemanticsPropertyReceiver.testTagFix(tag: String) {
     testTag = tag
 }
 
+/** A section's heading line on a full-width rounded band; it grows taller if the heading wraps. */
 @Composable
-private fun Rule(look: UsageLook) {
+private fun Band(section: UsageSection, look: UsageLook) {
     Box(
-        Modifier.fillMaxWidth().height(1.dp).background(look.rule)
-            .semantics { testTagFix(UsageTags.Rule) },
-    )
-}
-
-@Composable
-private fun SectionBlock(section: UsageSection, nowMs: Long, clock: UsageClock, look: UsageLook) {
-    Column(
-        Modifier.fillMaxWidth().padding(SectionPadding).semantics { testTagFix(UsageTags.section(section.id)) },
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = BandMinHeight)
+            .clip(BandShape)
+            .background(look.band)
+            .semantics {
+                drawnColor = look.band
+                testTagFix(UsageTags.band(section.id))
+            }
+            .padding(BandPadding),
+        contentAlignment = Alignment.CenterStart,
     ) {
         WrapLine(
             endCount = if (section.plan != null) 1 else 0,
@@ -109,8 +119,24 @@ private fun SectionBlock(section: UsageSection, nowMs: Long, clock: UsageClock, 
             if (section.place != null) Label(section.place, look.body, look.muted)
             if (section.plan != null) Label(section.plan, look.body, look.muted)
         }
+    }
+}
+
+@Composable
+private fun SectionBlock(section: UsageSection, nowMs: Long, clock: UsageClock, look: UsageLook) {
+    Column(Modifier.fillMaxWidth().semantics { testTagFix(UsageTags.section(section.id)) }) {
+        Band(section, look)
+        Column(Modifier.fillMaxWidth().padding(horizontal = SectionPadding)) {
+            SectionBody(section, nowMs, clock, look)
+        }
+    }
+}
+
+@Composable
+private fun SectionBody(section: UsageSection, nowMs: Long, clock: UsageClock, look: UsageLook) {
+    Column(Modifier.fillMaxWidth()) {
         if (section.note != null) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             Label(section.note, look.small, look.warn)
         }
         section.rows.forEachIndexed { idx, row ->

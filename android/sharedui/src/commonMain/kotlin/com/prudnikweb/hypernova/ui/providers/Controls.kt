@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -63,6 +64,7 @@ data class ProvidersLook(
     val warning: Color,
     val danger: Color,
     val rule: Color,
+    val band: Color,
     val heading: TextStyle,
     val body: TextStyle,
     val small: TextStyle,
@@ -110,6 +112,42 @@ internal fun SectionHeading(text: String, look: ProvidersLook, modifier: Modifie
             .semantics { heading() },
     )
 }
+
+internal val BandGap = 28.dp
+
+/**
+ * The header band that starts a block on the overview: a full-width area filled with `band`,
+ * rounded by 10 dp, at least 44 dp tall, with 12 dp inside, holding the block's name in `heading`.
+ * Anything given as [trailing] sits at the right of the name, inside the band. The name wraps,
+ * so the band grows taller rather than cutting anything off.
+ */
+@Composable
+internal fun HeaderBand(
+    name: String,
+    look: ProvidersLook,
+    color: Color = look.ink,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = BandMinHeight)
+            .background(look.band, RoundedCornerShape(BandCorner))
+            .padding(BandPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PageWords(name, look.heading, color, Modifier.weight(1f).semantics { heading() })
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
+        }
+    }
+}
+
+internal val BandMinHeight = 44.dp
+internal val BandCorner = 10.dp
+internal val BandPadding = 12.dp
 
 /** Text in accent at small, 48 dp tall to touch, no background. */
 @Composable

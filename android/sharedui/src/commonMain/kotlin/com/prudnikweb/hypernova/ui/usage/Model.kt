@@ -26,7 +26,7 @@ fun interface UsageClock { fun resetWords(atMs: Long, nowMs: Long): String }
 
 data class UsageLook(
     val ink: Color, val muted: Color, val faint: Color, val bar: Color, val barTrack: Color,
-    val warn: Color, val danger: Color, val rule: Color,
+    val warn: Color, val danger: Color, val rule: Color, val band: Color,
     val title: TextStyle, val body: TextStyle, val small: TextStyle, val figure: TextStyle,
 )
 

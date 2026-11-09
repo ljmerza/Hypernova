@@ -101,8 +101,8 @@ class OverviewTest {
     @Test
     fun sectionsAndBlocksInOrder() {
         show(facts(claude = claude(background = true), backends = listOf(included, openRouter())))
+        assertFalse("Coding agents" in rule.texts(), "the bands say what each block is")
         assertInOrder(
-            "Coding agents",
             "Claude Code", "Anthropic, 2.1.0", "Using Claude Max.", "Account on the web", "claude.ai", "Agent settings",
             BackendWords.claudeSettingsDescription, "Run sessions under claude agents",
             "Codex", "OpenAI, 0.170.0", "Using ChatGPT Plus.", "Account on the web", "chatgpt.com", "Agent settings",

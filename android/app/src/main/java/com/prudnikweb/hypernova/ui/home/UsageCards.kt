@@ -177,6 +177,6 @@ internal fun usageClock(style: ClockStyle, zone: ZoneId = ZoneId.systemDefault()
 /** The panel in Atlas's colours and type. */
 internal fun atlasUsageLook() = UsageLook(
     ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, bar = HN.accent, barTrack = HN.line,
-    warn = HN.amber, danger = HN.danger, rule = HN.line,
+    warn = HN.amber, danger = HN.danger, rule = HN.line, band = HN.ink.copy(alpha = 0.09f),
     title = Type.body, body = Type.small, small = Type.small, figure = Type.monoSmall,
 )

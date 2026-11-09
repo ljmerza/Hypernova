@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -38,6 +40,7 @@ class PanelTest {
         ink = Color(0xFF111111), muted = Color(0xFF777777), faint = Color(0xFFBBBBBB),
         bar = Color(0xFF2266FF), barTrack = Color(0xFFDDDDDD),
         warn = Color(0xFFFF9900), danger = Color(0xFFDD0000), rule = Color(0xFFCCCCCC),
+        band = Color(0xFFEEF0F4),
         title = TextStyle(fontSize = 18.sp), body = TextStyle(fontSize = 15.sp),
         small = TextStyle(fontSize = 12.sp), figure = TextStyle(fontSize = 15.sp),
     )
@@ -183,8 +186,8 @@ class PanelTest {
         assertTrue(first.top >= labelNode.bottom && second.top >= first.bottom)
         val sec = rule.onNodeWithTag(UsageTags.section("cc")).fetchSemanticsNode()
         assertTrue(second.bottom <= sec.bottom)
-        // no panel-wide Resets: only the one section, so no rule at all
-        rule.onAllNodesWithTag(UsageTags.Rule, useUnmergedTree = true).assertCountEquals(0)
+        // no panel-wide Resets: only the one section, so only its own band
+        rule.onAllNodesWithTag(UsageTags.band("cc"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test fun resetsSeveralSectionsEachUnderItsOwnRows() {
@@ -200,18 +203,19 @@ class PanelTest {
         rule.onNode(hasText("in 12m, 8:40 PM") and inSectionResets("cc"), useUnmergedTree = true).assertExists()
         rule.onNode(hasText("5 hours") and inSectionResets("cx"), useUnmergedTree = true).assertExists()
         rule.onNode(hasText("in under a minute, 8:40 PM") and inSectionResets("cx"), useUnmergedTree = true).assertExists()
-        // Claude Code's resets come before the rule and Codex's heading
+        // Claude Code's resets come before Codex's band and heading
         val ccReset = rule.onNodeWithTag(UsageTags.reset("cc", 0)).fetchSemanticsNode()
-        val ruleNode = rule.onNodeWithTag(UsageTags.Rule, useUnmergedTree = true).fetchSemanticsNode()
+        val cxBand = rule.onNodeWithTag(UsageTags.band("cx"), useUnmergedTree = true).fetchSemanticsNode()
         val codex = textNode("Codex")
         val cxReset = rule.onNodeWithTag(UsageTags.reset("cx", 0)).fetchSemanticsNode()
-        assertTrue(ccReset.bottom <= ruleNode.top)
-        assertTrue(ruleNode.bottom <= codex.top && codex.bottom <= cxReset.top)
+        assertTrue(ccReset.bottom <= cxBand.top)
+        assertTrue(cxBand.top <= codex.top && codex.bottom <= cxBand.bottom && cxBand.bottom <= cxReset.top)
         val spoken = rule.onNodeWithTag(UsageTags.reset("cc", 0)).fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription].single()
         assertEquals("5 hours resets in 12 minutes, 8:40 PM.", spoken)
-        // two sections -> one rule, nothing after the last section
-        rule.onAllNodesWithTag(UsageTags.Rule, useUnmergedTree = true).assertCountEquals(1)
+        // two sections -> two bands, one each
+        rule.onAllNodesWithTag(UsageTags.band("cc"), useUnmergedTree = true).assertCountEquals(1)
+        rule.onAllNodesWithTag(UsageTags.band("cx"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test fun sectionWithoutKnownResetHasNoResetsLabel() {
@@ -372,5 +376,91 @@ class PanelTest {
         val row = rule.onNodeWithTag(UsageTags.row("cc", 0)).fetchSemanticsNode()
         assertEquals(row.boundsInRoot.right, pct.right, 1f)
         assertTrue(day.top < name.bottom && pct.top < name.bottom)
+    }
+
+    // ---- Change 4: each heading sits on a header band ----
+
+    private fun bandNode(id: String = "cc") =
+        rule.onNodeWithTag(UsageTags.band(id), useUnmergedTree = true).fetchSemanticsNode()
+    private fun px(dp: Int) = with(rule.density) { dp.dp.toPx() }
+
+    @Test fun bandHoldsTheHeadingLine() {
+        showAt(400, section(rows = listOf(UsageWindowRow(WindowKind.Week, "7 days", 0.365f, weekReset))))
+        val band = bandNode()
+        rule.onNodeWithTag(UsageTags.band("cc"), useUnmergedTree = true).assert(color(look.band))
+        val panel = rule.onNodeWithTag(UsageTags.Panel).fetchSemanticsNode()
+        // full width, at least 44 dp tall, first band has nothing above it
+        assertEquals(panel.left, band.left, 0.5f)
+        assertEquals(panel.right, band.right, 0.5f)
+        assertTrue(band.boundsInRoot.height >= px(44) - 0.5f, "band height ${band.boundsInRoot.height}")
+        assertEquals(panel.top, band.top, 0.5f)
+        // title, place and plan inside, 12 dp from the band's edges
+        val title = textNode("Claude Code"); val place = textNode("devbox"); val plan = textNode("Max")
+        listOf(title, place, plan).forEach {
+            assertTrue(it.left >= band.left + px(12) - 0.5f && it.right <= band.right - px(12) + 0.5f)
+            assertTrue(it.top >= band.top + px(12) - 0.5f && it.bottom <= band.bottom - px(12) + 0.5f)
+        }
+        assertEquals(band.left + px(12), title.left, 0.5f)
+        assertEquals(band.right - px(12), plan.right, 1f)
+        assertEquals(look.title.fontSize, layoutOf(title).layoutInput.style.fontSize)
+        rule.onNode(isHeading() and hasText("Claude Code")).assertExists()
+        // the content below stays where it was: inset 20 dp, below the band
+        val rowNode = rule.onNodeWithTag(UsageTags.row("cc", 0)).fetchSemanticsNode()
+        assertTrue(rowNode.top >= band.bottom)
+        assertEquals(panel.left + px(20), rowNode.left, 0.5f)
+        assertEquals(panel.right - px(20), rowNode.right, 0.5f)
+    }
+
+    @Test fun bandIsRounded() {
+        showAt(300, section(rows = emptyList()))
+        val img = rule.onNodeWithTag(UsageTags.band("cc"), useUnmergedTree = true).captureToImage().toPixelMap()
+        // corner pixel is outside the 10 dp rounding; the middle of the left edge is filled
+        assertTrue(img[0, 0] != look.band, "corner should be rounded")
+        assertEquals(look.band, img[1, img.height / 2])
+        assertEquals(look.band, img[img.width / 2, 1])
+    }
+
+    @Test fun noLineBetweenSectionsAndSpaceBeforeNextBand() {
+        show(
+            section(rows = listOf(UsageWindowRow(WindowKind.Short, "5 hours", 0.4f, now + HOUR_MS))),
+            section(id = "cx", title = "Codex", place = null, plan = null,
+                rows = listOf(UsageWindowRow(WindowKind.Short, "5 hours", 0.1f, null))),
+        )
+        val cc = rule.onNodeWithTag(UsageTags.section("cc")).fetchSemanticsNode()
+        val ccLast = rule.onNodeWithTag(UsageTags.reset("cc", 0)).fetchSemanticsNode()
+        val cxBand = bandNode("cx")
+        assertTrue(cxBand.top - ccLast.bottom >= px(28) - 0.5f, "gap ${cxBand.top - ccLast.bottom}")
+        assertTrue(cxBand.top - cc.bottom >= px(28) - 0.5f)
+        // and nothing drawn in that gap
+        val panel = rule.onNodeWithTag(UsageTags.Panel).fetchSemanticsNode()
+        fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+        val between = all(rule.onNodeWithTag(UsageTags.Panel, useUnmergedTree = true).fetchSemanticsNode())
+            .filter { it.id != panel.id && it.top >= cc.bottom - 0.5f && it.bottom <= cxBand.top + 0.5f && it.boundsInRoot.height > 0f }
+        assertTrue(between.isEmpty(), "something between sections: $between")
+    }
+
+    @Test fun noteStaysUnderTheBand() {
+        show(section(rows = listOf(UsageWindowRow(WindowKind.Short, "5 hours", 0.4f, null)), note = "These are from 14:05"))
+        val band = bandNode()
+        val note = textNode("These are from 14:05")
+        assertTrue(note.top >= band.bottom, "note below the band")
+        rule.onNodeWithText("These are from 14:05", useUnmergedTree = true).assert(color(look.warn))
+        val rowNode = rule.onNodeWithTag(UsageTags.row("cc", 0)).fetchSemanticsNode()
+        assertTrue(rowNode.top >= note.bottom)
+    }
+
+    @Test fun narrowBandGrowsWithItsHeading() {
+        showAt(160, section(rows = emptyList(), place = "a-very-long-server-name.example", plan = "Max"))
+        val band = bandNode()
+        val title = textNode("Claude Code")
+        val place = textNode("a-very-long-server-name.example")
+        val plan = textNode("Max")
+        listOf(title, place, plan).forEach {
+            assertWhole(it)
+            assertTrue(it.top >= band.top && it.bottom <= band.bottom - px(12) + 0.5f, "inside the band")
+            assertTrue(it.right <= band.right - px(12) + 0.5f)
+        }
+        assertTrue(band.boundsInRoot.height > px(44), "band grew: ${band.boundsInRoot.height}")
+        assertTrue(plan.top >= place.bottom && place.top >= title.bottom)
     }
 }
