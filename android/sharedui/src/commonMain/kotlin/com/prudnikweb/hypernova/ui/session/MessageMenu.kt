@@ -1,6 +1,11 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.chat.rememberChatClock
+import com.prudnikweb.hypernova.ui.platform.rememberHaptics
+import com.prudnikweb.hypernova.ui.message.MessageAction
+import com.prudnikweb.hypernova.ui.message.MessageActionsBody
+import com.prudnikweb.hypernova.ui.message.MessageLook
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.platform.rememberCopier
 import com.prudnikweb.hypernova.ui.platform.wordsNow
@@ -74,24 +79,51 @@ internal fun MessageMenu(
     var page by remember(item.key) { mutableStateOf(Page.Actions) }
     when (page) {
         Page.Actions -> ChatSheet(stringResource(Str.chat_menu_title), onDismiss) {
-            // When it was said, first; nothing for one with no real time (ChatTimeLabel.kt).
-            sessionId?.let { hub.chatTimes(it).at(item.key) }?.let { MessageTimeLine(it) }
+            val haptics = rememberHaptics()
+            val clock = rememberChatClock()
+            val now = remember { System.currentTimeMillis() }
+            // When it was said; nothing for one with no real time (ChatTimeLabel.kt).
+            val time = sessionId?.let { hub.chatTimes(it).at(item.key) }?.let { clock.exact(res, it, now) }
             val codex = sessionId?.let { hub.session(it)?.codex } == true
-            HText(stringResource(if (mine) Str.you else if (codex) Str.cx_agent_codex else Str.claude).uppercase(), style = Type.label, color = if (mine) HN.inkDim else HN.accentDim)
-            Spacer(Modifier.height(6.dp))
-            // Claude's reply as words, not its markdown.
-            HText(if (mine) text else plainWords(text).ifBlank { text }, style = Type.small, color = HN.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(12.dp))
-            SheetAction(ChatGlyph.Copy, stringResource(Str.chat_copy), {
-                copier.copy(res.getString(Str.chat_copy), text)
-                // Where the system doesn't show its own confirmation.
-                if (!copier.saysCopied) toast(res.getString(Str.chat_copied))
-                onDismiss()
-            })
-            SheetAction(ChatGlyph.Quote, stringResource(Str.chat_quote), { onQuote(quoted(text)); onDismiss() })
-            // Where the menu took the press that would have selected; a mouse selects the words where they are.
-            if (SharedUi.platform.input.menuTakesThePress) SheetAction(ChatGlyph.Select, stringResource(Str.chat_select), { page = Page.Select })
-            if (rewind != null) SheetAction(ChatGlyph.Rewind, stringResource(Str.chat_rewind), { page = Page.Rewind })
+            val author = stringResource(if (mine) Str.you else if (codex) Str.cx_agent_codex else Str.claude)
+            fun action(id: String, label: String, glyph: ChatGlyph, caution: Boolean = false) =
+                MessageAction(id, label, { tint -> ChatIcon(glyph, color = tint) }, caution)
+            val copy = stringResource(Str.chat_copy)
+            val quote = stringResource(Str.chat_quote)
+            val select = stringResource(Str.chat_select)
+            val rewindWord = stringResource(Str.chat_rewind)
+            val actions = buildList {
+                add(action("copy", copy, ChatGlyph.Copy))
+                add(action("quote", quote, ChatGlyph.Quote))
+                // Where the menu took the press that would have selected; a mouse selects the words where they are.
+                if (SharedUi.platform.input.menuTakesThePress) add(action("select", select, ChatGlyph.Select))
+                if (rewind != null) add(action("rewind", rewindWord, ChatGlyph.Rewind, caution = true))
+            }
+            MessageActionsBody(
+                author, time,
+                // Claude's reply as words, not its markdown.
+                if (mine) text else plainWords(text).ifBlank { text },
+                actions,
+                MessageLook(
+                    ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, caution = HN.amber, rule = HN.line, pressed = HN.ink.copy(alpha = 0.06f),
+                    title = Type.body, body = Type.small, small = Type.small,
+                ),
+                onAction = { id ->
+                    haptics.tick()
+                    when (id) {
+                        "copy" -> {
+                            copier.copy(res.getString(Str.chat_copy), text)
+                            // Where the system doesn't show its own confirmation.
+                            if (!copier.saysCopied) toast(res.getString(Str.chat_copied))
+                            onDismiss()
+                        }
+                        "quote" -> { onQuote(quoted(text)); onDismiss() }
+                        "select" -> page = Page.Select
+                        "rewind" -> page = Page.Rewind
+                    }
+                },
+            )
+            Spacer(Modifier.height(8.dp))
         }
         Page.Select -> ChatSheet(stringResource(Str.chat_select), onDismiss) {
             HText(stringResource(Str.chat_select_hint), style = Type.small, color = HN.inkDim)

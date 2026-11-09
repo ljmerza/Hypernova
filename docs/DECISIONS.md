@@ -4846,3 +4846,7 @@ The owner: "remove read out loud ... remove everywhere". Having a reply spoken, 
 3. **A reply's preview in the message menu stays.** It only ever shared a function with Read aloud; `spokenText` is `plainWords` now, the same code.
 4. **What's saved is ignored, not deleted.** `<support>/speech.json` is no longer read. The phone's "Reading aloud" notification channel stays in Android's settings until the app is reinstalled, and nothing else on a phone changes.
 5. **An older app on this server keeps working.** It sees a snapshot without `speech`, so its Settings has no Read aloud section. Its message menu still offers Read aloud: `POST /v1/speech` answers 404, and it falls back to the phone's own text-to-speech, as it does when the server can't speak. A newer app on an older server ignores `speech` and the old messages, which it doesn't know. No stubs were needed.
+
+## A message's long-press menu, drawn new (2026-11-08)
+
+The owner, of this menu and Read aloud: "remove read out loud also redesign to remove license tie in if needed". The body is `ui/message/MessageActionsBody`, written in the sandbox from a description: who said it and when on one line, a short preview, a thin line, then the actions side by side as icons with a word under each, not a list. Copy, Quote, Select text and Rewind do what they did, with Rewind in amber. Select text and the rewind confirmation stay as they were.
