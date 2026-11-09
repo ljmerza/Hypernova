@@ -92,8 +92,8 @@ Chromium. It needs `daemon/node_modules`, and takes Playwright's Chromium or `--
 ## The Linux server's tests
 
 - Unit: `cd daemon && npm test` includes `test/platform.test.ts` (where things live, what exists
-  on each system), `test/linux-cli.test.ts` (the command's pieces and commands against a stand-in
-  daemon and system).
+  on each system), `test/cli/` (the command's pieces and commands against a stand-in daemon and
+  system), `test/cli-link.test.ts` (the installed command run as a process, in a throwaway home).
 - End to end, in Docker: `scripts/test-linux-docker.sh` builds the image, starts the daemon, and
   checks `status`, `doctor`, `pair`, the API's health, pairing a stand-in phone, the Mac-only
   features answering 501, the LAN listener asking for device certificates, a shared terminal

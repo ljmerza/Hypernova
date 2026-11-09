@@ -417,7 +417,7 @@ How a client picks between the two ways to reach a server. This is the shared da
   newest 250 on disk (`files/connlog.jsonl`), logcat (`HypernovaConn`) in debug builds; Copy puts it
   on the clipboard as text. Never a token, key or code: a host and port at most.
 - **Tests:** on Android `LanRouteTest`, `LocalFirstTest`, `RouteRecheckTest`, `PairLinksTest` and
-  `ServersTest`; in the daemon `test/lan.test.ts` and `test/linux-cli.test.ts`.
+  `ServersTest`; in the daemon `test/lan.test.ts` and `test/cli/pair.test.ts`.
 
 
 ## Types

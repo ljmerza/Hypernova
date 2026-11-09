@@ -30,7 +30,7 @@ import { downloadTo, type ServerRelease } from './releases.ts'
 import { settings, saveSettings } from './store.ts'
 import { HOME, LOCAL_PORT, LOGS, SUPPORT, VERSION, log, readJson, writeJson } from './util.ts'
 import { PLATFORM, type Platform, inContainer, systemdUserDir } from './platform.ts'
-import { CARRIED, userBusEnv } from './cli/service.ts'
+import { CARRIED_VARS as CARRIED, userManagerEnv as userBusEnv } from './cli/core/index.ts'
 
 const run = promisify(execFile)
 
@@ -99,13 +99,13 @@ export function newer(a: [number, number, number], b: [number, number, number]):
   return false
 }
 
-/** Where the installer put the daemon (cli/context.ts: HYPERNOVA_APP, else <support>/app). */
+/** Where the installer put the daemon (cli/core/machine.ts: HYPERNOVA_APP, else <support>/app). */
 export function appDirOf(env: NodeJS.ProcessEnv = process.env, support = SUPPORT): string {
   const a = env.HYPERNOVA_APP
   return a && a.startsWith('/') ? a : join(support, 'app')
 }
 
-/** The marker `hypernova setup` leaves in the daemon it installs (cli/install.ts installDaemon). */
+/** The marker `hypernova setup` leaves in the daemon it installs (cli/core/program.ts placeDaemonFiles). */
 export type InstallMarker = { source: 'package' | 'checkout'; version?: string; at?: number }
 export const MARKER = 'install.json'
 

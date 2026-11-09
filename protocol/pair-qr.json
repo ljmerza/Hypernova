@@ -1,5 +1,5 @@
 {
- "about": "What `hypernova pair` draws (daemon/src/cli/qr.ts) for sample links: linux-cli.test.ts holds it to the encoder, the app's QrFramesTest reads it with its scanner.",
+ "about": "What `hypernova pair` draws (daemon/src/cli/core/qr.ts) for sample links: daemon/test/cli/qr.test.ts holds it to the encoder, the app's QrFramesTest reads it with its scanner.",
  "codes": [
   {
    "link": "https://192.168.1.48:47323/pair?c=tt_HXg765lYefvZF-4A2bQ&n=z2&fp=a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4&lan=192.168.1.48,192.168.1.76&lp=47323",

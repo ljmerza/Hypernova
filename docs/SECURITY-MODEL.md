@@ -292,7 +292,7 @@ The rules are at the write (`daemon/src/debug-scrub.ts`), so no call site has to
 11. **The confirm flags are the client's word** (section 6): a stolen device token can send them.
 12. *Gone with Automations (2026-11-08): the fire token.*
 13. **Whoever listens on 127.0.0.1:47322 while the daemon is down** gets what the CLI sends there:
-    the admin token or a fire token (`daemon/src/cli/api.ts`; the Mac app's own calls,
+    the admin token or a fire token (`daemon/src/cli/core/daemon-client.ts`; the Mac app's own calls,
     **unverified**). Only another user of the same computer gains from that: the owner's own programs
     can read the admin token anyway.
 14. **A shell step runs as the owner, with his environment** (an SSH agent, keys exported in the

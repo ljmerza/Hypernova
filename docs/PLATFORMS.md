@@ -520,7 +520,7 @@ The daemon knows when it runs in WSL (`isWsl()` and the networking mode from `ws
 `platform.ts`): behind WSL's NAT the LAN listener is off by default and its unreachable addresses
 are never advertised, so the phone comes in over the built-in Tailscale node; `hypernova doctor`,
 `pair`, `lan` and `setup` explain systemd, keeping WSL running and mirrored networking
-(`daemon/src/cli/wsl.ts`). Verified only on Linux and by unit tests that simulate WSL; nobody has
+(`daemon/src/cli/core/wsl.ts`). Verified only on Linux and by unit tests that simulate WSL; nobody has
 tried it on a real Windows PC (LATER L93). The native Windows host and its tray app below are still
 only this plan (LATER L92).
 

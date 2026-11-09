@@ -8,11 +8,12 @@
 import { chmodSync, existsSync, openSync, closeSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { hostname, release as osRelease } from 'node:os'
 import { join } from 'node:path'
-import { ApiError, health, local } from './api.ts'
-import { bold, line, tilde, type Cli } from './context.ts'
-import { doctorChecks, type DoctorOptions } from './doctor.ts'
+import { DaemonCallError as ApiError, allChecks, boldText as bold, daemonCall as local, daemonHealth as health, printRow as line, tildePath as tilde, type CommandFlags as Flags, type Machine as Cli } from './core/index.ts'
+import { cliHost } from './host.ts'
 import { stderrLog } from './launchd.ts'
-import type { Flags } from './commands.ts'
+
+/** Who listens on a port, for the doctor's lines in a bundle (tests stand in for /proc). */
+type DoctorOptions = { listeners?: (port: number) => string[] | null }
 
 const MAX_HOURS = 24
 const HOUR = 3600_000
@@ -33,7 +34,7 @@ const left = (ms: number) => {
 }
 const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
-const settingsFile = (cli: Cli) => join(cli.support, 'settings.json')
+const settingsFile = (cli: Cli) => join(cli.stateDir, 'settings.json')
 function readSettings(cli: Cli): Record<string, unknown> {
   try {
     const o = JSON.parse(readFileSync(settingsFile(cli), 'utf8'))
@@ -61,7 +62,7 @@ function logsSize(cli: Cli): number {
   let total = 0
   for (const f of DEBUG_FILES) {
     try {
-      total += statSync(join(cli.logs, f)).size
+      total += statSync(join(cli.logDir, f)).size
     } catch {}
   }
   return total
@@ -71,7 +72,7 @@ export async function debug(cli: Cli, flags: Flags, rest: string[]): Promise<num
   const word = rest[0] ?? 'status'
   if (word === 'bundle') return bundle(cli, flags)
   if (word !== 'on' && word !== 'off' && word !== 'status') {
-    cli.sys.say('hypernova debug on|off|status|bundle: much more in a log of its own, off by itself after 24 hours (on --hours <n>; bundle --out <file>).')
+    cli.tools.print('hypernova debug on|off|status|bundle: much more in a log of its own, off by itself after 24 hours (on --hours <n>; bundle --out <file>).')
     return 2
   }
   let hours = MAX_HOURS
@@ -86,7 +87,7 @@ export async function debug(cli: Cli, flags: Flags, rest: string[]): Promise<num
   let running = true
   try {
     if (word !== 'status') await local(cli, 'POST', '/local/settings', word === 'on' ? { debugLog: true, debugHours: hours } : { debugLog: false })
-    view = (await local<{ debug: View }>(cli, 'GET', '/v1/mac/debug')).debug
+    view = (await (local(cli, 'GET', '/v1/mac/debug') as Promise<{ debug: View }>)).debug
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 0) {
       line(cli, 'fail', e instanceof Error ? e.message : String(e))
@@ -96,9 +97,9 @@ export async function debug(cli: Cli, flags: Flags, rest: string[]): Promise<num
     if (word !== 'status') writeUntil(cli, word === 'on' ? Date.now() + hours * HOUR : null)
     view = viewOnDisk(cli)
   }
-  const file = join(cli.logs, 'debug.log')
+  const file = join(cli.logDir, 'debug.log')
   if (flags.json) {
-    cli.sys.say(JSON.stringify({ ...view, running, log: file, bytes: logsSize(cli) }, null, 2))
+    cli.tools.print(JSON.stringify({ ...view, running, log: file, bytes: logsSize(cli) }, null, 2))
     return 0
   }
   if (view.on) line(cli, 'ok', `Debug logging is on until ${new Date(view.until!).toLocaleString()} (${left(view.until! - Date.now())} left), then it turns itself off.`)
@@ -138,7 +139,7 @@ function recentDebug(cli: Cli, max: number): string[] {
   let room = max
   for (const f of DEBUG_FILES) {
     if (room <= 0) break
-    const lines = tailLines(join(cli.logs, f), room)
+    const lines = tailLines(join(cli.logDir, f), room)
     out.unshift(lines)
     room -= lines.reduce((n, l) => n + l.length + 1, 0)
   }
@@ -156,9 +157,9 @@ function sourceFiles(dir: string): string[] {
 
 /** Who this computer is, to take out by name, as whole words: its user, its name, its phones'. */
 function namesOf(cli: Cli, machine: string | null): RegExp | null {
-  const names = new Set<string>([cli.user, hostname(), ...(machine ? [machine] : [])])
+  const names = new Set<string>([cli.account, hostname(), ...(machine ? [machine] : [])])
   try {
-    const list = JSON.parse(readFileSync(join(cli.support, 'devices.json'), 'utf8'))
+    const list = JSON.parse(readFileSync(join(cli.stateDir, 'devices.json'), 'utf8'))
     for (const d of Array.isArray(list) ? list : []) for (const v of [d?.name, d?.model]) if (typeof v === 'string') names.add(v)
   } catch {}
   const parts = [...names].filter((n) => n.trim().length >= 2).sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
@@ -171,7 +172,7 @@ export async function bundle(cli: Cli, flags: Flags, o: DoctorOptions = {}): Pro
   // The live secrets, by value, whatever shape they turn up in.
   for (const f of ['admin-token', 'hook-secret']) {
     try {
-      knownSecret(readFileSync(join(cli.support, f), 'utf8').trim())
+      knownSecret(readFileSync(join(cli.stateDir, f), 'utf8').trim())
     } catch {}
   }
   const names = namesOf(cli, (await health(cli.apiPort))?.name ?? null)
@@ -185,13 +186,13 @@ export async function bundle(cli: Cli, flags: Flags, o: DoctorOptions = {}): Pro
   let view: View = viewOnDisk(cli)
   let daemon: string | null = null
   try {
-    view = (await local<{ debug: View }>(cli, 'GET', '/v1/mac/debug')).debug
+    view = (await (local(cli, 'GET', '/v1/mac/debug') as Promise<{ debug: View }>)).debug
   } catch {}
   try {
-    daemon = (await local<{ daemonVersion?: string }>(cli, 'GET', '/local/status')).daemonVersion ?? null
+    daemon = (await (local(cli, 'GET', '/local/status') as Promise<{ daemonVersion?: string }>)).daemonVersion ?? null
   } catch {}
   const { VERSION } = await import('../util.ts')
-  const checks = await doctorChecks(cli, o)
+  const checks = await allChecks(cli, cliHost, { listenersOn: o.listeners })
 
   const out: string[] = [
     'Hypernova debug bundle',
@@ -201,7 +202,7 @@ export async function bundle(cli: Cli, flags: Flags, o: DoctorOptions = {}): Pro
     '== Version and platform ==',
     `hypernova ${VERSION}`,
     `daemon running: ${daemon ?? 'no answer'}`,
-    `platform: ${cli.platform} ${cli.arch} (kernel ${osRelease()})${cli.wsl ? `, WSL ${cli.wsl.version}` : ''}`,
+    `platform: ${cli.os} ${cli.cpu} (kernel ${osRelease()})${cli.wsl ? `, WSL ${cli.wsl.version}` : ''}`,
     `node: ${process.version}`,
     `debug logging: ${view.on ? `on until ${new Date(view.until!).toISOString()}` : 'off'}`,
     '',
@@ -213,16 +214,16 @@ export async function bundle(cli: Cli, flags: Flags, o: DoctorOptions = {}): Pro
     ...recentDebug(cli, DEBUG_TAIL).map((l) => clean(bundleDebugLine(l))),
     '',
     '== daemon.log, recent lines ==',
-    ...everyday(join(cli.logs, 'daemon.log'), DAEMON_TAIL),
+    ...everyday(join(cli.logDir, 'daemon.log'), DAEMON_TAIL),
     '',
     '== terminals.log, recent lines ==',
-    ...everyday(join(cli.logs, 'terminals.log'), OTHER_TAIL),
+    ...everyday(join(cli.logDir, 'terminals.log'), OTHER_TAIL),
   ]
   // A Mac's service keeps what escapes the daemon's log in a file of its own (cli/launchd.ts).
-  if (cli.platform === 'darwin') out.push('', '== the service’s standard error, recent lines ==', ...everyday(stderrLog(cli), OTHER_TAIL))
+  if (cli.os === 'darwin') out.push('', '== the service’s standard error, recent lines ==', ...everyday(stderrLog(cli), OTHER_TAIL))
 
   const now = new Date().toISOString().replace(/[:.]/g, '-')
-  const file = typeof flags.out === 'string' ? flags.out : join(cli.logs, `debug-bundle-${now}.txt`)
+  const file = typeof flags.out === 'string' ? flags.out : join(cli.logDir, `debug-bundle-${now}.txt`)
   writeFileSync(file, out.join('\n') + '\n', { mode: 0o600 })
   chmodSync(file, 0o600)
   if (typeof flags.out !== 'string') prune(cli)
@@ -243,6 +244,6 @@ function scrubLine(l: string, scrubText: (s: string) => string): string {
 }
 
 function prune(cli: Cli): void {
-  const all = readdirSync(cli.logs).filter((f) => /^debug-bundle-.*\.txt$/.test(f)).sort()
-  for (const f of all.slice(0, Math.max(0, all.length - KEEP_BUNDLES))) rmSync(join(cli.logs, f), { force: true })
+  const all = readdirSync(cli.logDir).filter((f) => /^debug-bundle-.*\.txt$/.test(f)).sort()
+  for (const f of all.slice(0, Math.max(0, all.length - KEEP_BUNDLES))) rmSync(join(cli.logDir, f), { force: true })
 }

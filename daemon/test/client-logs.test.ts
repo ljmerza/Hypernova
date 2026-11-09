@@ -40,7 +40,9 @@ const { startServers } = await import('../src/http.ts')
 const { addDevice } = await import('../src/store.ts')
 const { CLIENT_LOGS_DIR, KEEP_PER_DEVICE, MAX_CLIENT_LOG, RATE_MAX, reapClientLogs, resetClientLogSlots } = await import('../src/client-logs.ts')
 const { clientLogLines, listClientLogs } = await import('../src/cli/client-logs.ts')
-const { clientLogs, parseArgs } = await import('../src/cli/commands.ts')
+const { cmdClientLogs, parseCommandLine } = await import('../src/cli/core/index.ts')
+const { cliHost } = await import('../src/cli/host.ts')
+const clientLogs = (m: any, flags: Record<string, string | boolean>) => cmdClientLogs(m, cliHost, flags, [])
 const TOKEN = 'client-logs-test-device-token-0123456789'
 const OTHER = 'client-logs-test-other-token-9876543210'
 addDevice({ id: 'phone1', name: 'Pixel‮', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
@@ -205,10 +207,10 @@ test('past 30 days they go, a stopped upload\'s leftovers and an emptied folder 
 })
 
 test('`hypernova client-logs` lists them newest first with their paths and never their contents', async () => {
-  assert.deepEqual(parseArgs(['client-logs', '--latest']), { cmd: 'client-logs', flags: { latest: true }, rest: [] })
+  assert.deepEqual(parseCommandLine(['client-logs', '--latest']), { command: 'client-logs', flags: { latest: true }, words: [] })
   const printed = () => {
     const out: string[] = []
-    return { out, cli: { support: SUPPORT, sys: { say: (l = '') => out.push(l) } } as any }
+    return { out, cli: { stateDir: SUPPORT, tools: { print: (l = '') => out.push(l) } } as any }
   }
   // Nothing yet: it says where to look and how they get here.
   const none = printed()

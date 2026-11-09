@@ -9,23 +9,22 @@
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { LAUNCH_LABEL } from '../platform.ts'
-import { UNIT, type Cli } from './context.ts'
-import { CARRIED, type ServiceState } from './service.ts'
+import { CARRIED_VARS as CARRIED, SERVICE_NAME as UNIT, type Machine as Cli, type ServiceFacts as ServiceState } from './core/index.ts'
 
 const LAUNCHCTL = '/bin/launchctl'
 
-export const launchctl = (cli: Pick<Cli, 'sys'>, ...args: string[]) => cli.sys.run(LAUNCHCTL, args, { timeout: 30_000 })
+export const launchctl = (cli: Pick<Cli, 'tools'>, ...args: string[]) => cli.tools.exec(LAUNCHCTL, args, { timeoutMs: 30_000 })
 
 /** The owner's login session at the screen, the domain a LaunchAgent lives in. */
 export const guiDomain = (cli: Pick<Cli, 'uid'>) => `gui/${cli.uid}`
 export const agentTarget = (cli: Pick<Cli, 'uid'>) => `${guiDomain(cli)}/${LAUNCH_LABEL}`
 
 /** What the commands call the service: its label on a Mac, its unit on Linux. */
-export const serviceName = (cli: Pick<Cli, 'platform'>) => (cli.platform === 'darwin' ? LAUNCH_LABEL : UNIT)
+export const serviceName = (cli: Pick<Cli, 'os'>) => (cli.os === 'darwin' ? LAUNCH_LABEL : UNIT)
 /** The line that starts a stopped daemon. */
-export const startHint = (cli: Pick<Cli, 'platform' | 'uid'>) => (cli.platform === 'darwin' ? `launchctl kickstart -k ${agentTarget(cli)}` : 'systemctl --user start hypernova')
+export const startHint = (cli: Pick<Cli, 'os' | 'uid'>) => (cli.os === 'darwin' ? `launchctl kickstart -k ${agentTarget(cli)}` : 'systemctl --user start hypernova')
 /** The line that restarts a daemon. */
-export const restartHint = (cli: Pick<Cli, 'platform' | 'uid'>) => (cli.platform === 'darwin' ? `launchctl kickstart -k ${agentTarget(cli)}` : 'systemctl --user restart hypernova')
+export const restartHint = (cli: Pick<Cli, 'os' | 'uid'>) => (cli.os === 'darwin' ? `launchctl kickstart -k ${agentTarget(cli)}` : 'systemctl --user restart hypernova')
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -37,10 +36,10 @@ export function agentPath(cli: Pick<Cli, 'home'>, node: string): string {
 }
 
 /** Where launchd sends what escapes the daemon's own log (a crash before it can write one). */
-export const stderrLog = (cli: Pick<Cli, 'logs'>) => join(cli.logs, 'daemon.stderr.log')
+export const stderrLog = (cli: Pick<Cli, 'logDir'>) => join(cli.logDir, 'daemon.stderr.log')
 
 /** The LaunchAgent's plist for [node] running the installed daemon. */
-export function plistText(cli: Pick<Cli, 'home' | 'daemonDir' | 'logs' | 'env'>, node: string): string {
+export function plistText(cli: Pick<Cli, 'home' | 'daemonDir' | 'logDir' | 'env'>, node: string): string {
   const env: [string, string][] = [['PATH', agentPath(cli, node)], ['HOME', cli.home], ['LANG', 'en_US.UTF-8'], ...CARRIED.flatMap((k): [string, string][] => (cli.env[k] ? [[k, cli.env[k]!]] : []))]
   const args = [node, '--disable-warning=ExperimentalWarning', join(cli.daemonDir, 'src', 'main.ts')]
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -98,16 +97,16 @@ export function disabledIn(text: string, label = LAUNCH_LABEL): boolean {
 }
 
 /** Whether this user has a login session at the screen: without one there's no domain for the agent (a Mac after a reboot, reached over ssh). */
-export async function guiSession(cli: Pick<Cli, 'sys' | 'uid'>): Promise<{ ok: boolean; why: string }> {
+export async function guiSession(cli: Pick<Cli, 'tools' | 'uid'>): Promise<{ ok: boolean; why: string }> {
   const r = await launchctl(cli, 'print', guiDomain(cli))
   if (r.code === 0) return { ok: true, why: '' }
-  return { ok: false, why: (r.err || r.out).trim().split('\n')[0] || `launchctl print ${guiDomain(cli)} answered ${r.code}.` }
+  return { ok: false, why: (r.stderr || r.stdout).trim().split('\n')[0] || `launchctl print ${guiDomain(cli)} answered ${r.code}.` }
 }
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** The agent stopped and unloaded, and launchd done with it: `bootstrap` right after fails with an I/O error otherwise. */
-async function bootout(cli: Pick<Cli, 'sys' | 'uid'>, stepMs: number): Promise<void> {
+async function bootout(cli: Pick<Cli, 'tools' | 'uid'>, stepMs: number): Promise<void> {
   await launchctl(cli, 'bootout', agentTarget(cli))
   for (let i = 0; i < 20; i++) {
     if ((await launchctl(cli, 'print', agentTarget(cli))).code !== 0) return
@@ -118,20 +117,20 @@ async function bootout(cli: Pick<Cli, 'sys' | 'uid'>, stepMs: number): Promise<v
 /** Writes the plist and (re)loads it, which starts the daemon. Holders keep running. Throws with launchctl's words. */
 export async function installAgent(cli: Cli, node: string, o: { stepMs?: number } = {}): Promise<void> {
   const stepMs = o.stepMs ?? 250
-  mkdirSync(cli.unitDir, { recursive: true })
-  mkdirSync(cli.logs, { recursive: true, mode: 0o700 })
-  writeFileSync(cli.unitFile, plistText(cli, node), { mode: 0o644 })
-  chmodSync(cli.unitFile, 0o644)
+  mkdirSync(cli.serviceDir, { recursive: true })
+  mkdirSync(cli.logDir, { recursive: true, mode: 0o700 })
+  writeFileSync(cli.serviceFile, plistText(cli, node), { mode: 0o644 })
+  chmodSync(cli.serviceFile, 0o644)
   await bootout(cli, stepMs)
   // A `launchctl disable` from before would keep it from loading; refusing isn't fatal by itself.
   await launchctl(cli, 'enable', agentTarget(cli))
-  let last = { code: 0 as number | null, out: '', err: '' }
+  let last = { code: 0 as number | null, stdout: '', stderr: '' }
   for (let attempt = 0; attempt < 4; attempt++) {
-    last = await launchctl(cli, 'bootstrap', guiDomain(cli), cli.unitFile)
+    last = await launchctl(cli, 'bootstrap', guiDomain(cli), cli.serviceFile)
     if (last.code === 0) return
     await pause(stepMs * 2 * (attempt + 1))
   }
-  throw new Error(`launchctl bootstrap ${guiDomain(cli)}: ${(last.err || last.out).trim() || `exit ${last.code}`}`)
+  throw new Error(`launchctl bootstrap ${guiDomain(cli)}: ${(last.stderr || last.stdout).trim() || `exit ${last.code}`}`)
 }
 
 /** Stops the agent and removes its plist. Returns what couldn't be done. */
@@ -141,16 +140,16 @@ export async function removeAgent(cli: Cli, o: { stepMs?: number } = {}): Promis
     await bootout(cli, o.stepMs ?? 250)
     if ((await launchctl(cli, 'print', agentTarget(cli))).code === 0) notes.push(`launchd still has ${LAUNCH_LABEL}: launchctl bootout ${agentTarget(cli)}`)
   }
-  rmSync(cli.unitFile, { force: true })
+  rmSync(cli.serviceFile, { force: true })
   return notes
 }
 
 /** The agent as `status` and `doctor` report it. `enabled`: it comes back at the next login. */
 export async function agentState(cli: Cli): Promise<ServiceState> {
-  const installed = existsSync(cli.unitFile)
+  const installed = existsSync(cli.serviceFile)
   const p = await launchctl(cli, 'print', agentTarget(cli))
   if (p.code !== 0) return { installed, enabled: false, active: false, pid: null }
-  const { state, pid } = parseLaunchPrint(p.out)
-  const disabled = disabledIn((await launchctl(cli, 'print-disabled', guiDomain(cli))).out)
+  const { state, pid } = parseLaunchPrint(p.stdout)
+  const disabled = disabledIn((await launchctl(cli, 'print-disabled', guiDomain(cli))).stdout)
   return { installed, enabled: installed && !disabled, active: state === 'running' || pid != null, pid }
 }

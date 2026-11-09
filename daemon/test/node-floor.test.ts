@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { nodeMeetsFloor, pickRelease } from '../src/cli/node.ts'
+import { chooseNodeRelease as pickRelease, nodeServiceable as nodeMeetsFloor } from '../src/cli/core/index.ts'
 
 const CASES: [string, boolean][] = [
   ['v22.23.4', false], // The daemon runs on it (engines); the installers stay on 24 and up.
