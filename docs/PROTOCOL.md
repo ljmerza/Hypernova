@@ -5867,7 +5867,8 @@ What a log holds and what keeps secrets out: `docs/SECURITY-MODEL.md`, "Client d
 ### Files
 
 A client browses folders (`GET /v1/files`), views a file (`GET /v1/file`) and saves or shares one
-(`GET /v1/file?download=1`), all with the device token (`daemon/src/files.ts`).
+(`GET /v1/file?download=1`), all with the device token (`daemon/src/files/`, connected in
+`daemon/src/files.ts`).
 
 #### What may be browsed
 
@@ -5897,7 +5898,8 @@ a look would bring up a dialog on the server: it counts as there, and the listin
 
 #### The key places
 
-`daemon/src/secretfiles.ts`, `KEY_PLACES`, in the home folder, their case ignored:
+`daemon/src/files/keep-back.ts`, `keyPlaceList` (`KEY_PLACES` to the rest of the daemon, through
+`secretfiles.ts`), in the home folder, their case ignored:
 
 - `.ssh`, `.gnupg`, `.aws`, `.azure`, `.config/gcloud`, `.config/gh`, `.kube`, `.docker`,
   `.password-store`, `.config/op`, `.terraform.d`, `.vault-token`, `.oci`, `.fly`, `.config/doctl`,
@@ -5946,7 +5948,8 @@ there since (404 `not_found`).
 
 The one way into a key place, for viewing alone: a regular file named `*.md` (any case) whose real
 path is in or under `~/.codex/plans/` or `<CLAUDE_DIR>/plans/`, `GET /v1/file` without `download=1`.
-The rule is `isAgentPlan` in `daemon/src/secretfiles.ts` and `agentPlan` in `daemon/src/files.ts`.
+The rule is `isReadablePlan` in `daemon/src/files/keep-back.ts` (`isAgentPlan` through
+`secretfiles.ts`), and `findFile` in `daemon/src/files/core.ts` checks that it's a regular file.
 "Browse outside projects" has no say in it, on or off, and neither does the session's folder.
 
 - The answer carries `X-Hypernova-View-Only: 1`, and a `too_large` refusal `viewOnly: true`, so a
