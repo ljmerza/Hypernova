@@ -3976,7 +3976,9 @@ The answer then says `scope` and `rules` (`daemon/src/always.ts`), and Claude Co
   `mcp__github__create_issue`), the pattern closing the rule, its `(`, `)` and `\` escaped with a
   backslash. `Tool()` and `Tool(*)` are the whole tool. No control characters.
 - The rest of Claude Code's suggestion (a folder to add, a mode) goes with it unchanged, but to the
-  session for `session`, so "this session" saves nothing.
+  session for `session`, so "this session" saves nothing. A mode other than `plan`, `default`,
+  `manual`, `dontAsk`, `acceptEdits` or `auto` is taken out of any allow the hook gives, so an Always
+  can't set Bypass anywhere.
 - Without `scope` (an older client, or a suggestion with no rule to show), Claude Code's suggestion
   goes as it came.
 - Rules an Always added for the session show in the rules in effect as the session's own.
@@ -5324,7 +5326,7 @@ There is no way back to "default" from here: the Android app offers the five lev
 ### Account
 
 Whether Claude can reply on this server, and why not: a usage limit, credit run out, signed out, the
-plan's end, a hold. `daemon/src/account/` (connected in `daemon/src/account.ts`); the classifier is `daemon/src/blockers.ts`. Type:
+plan's end, a hold. `daemon/src/account/` (connected in `daemon/src/account.ts`); the classifier is `daemon/src/blockers/` (connected in `daemon/src/blockers.ts`). Type:
 `Account`.
 
 #### Where it comes from
@@ -6771,7 +6773,13 @@ and everything else work.
 
 ### Hooks
 
-Installed by the integration step (`POST /local/integration/install`).
+Installed by the integration step (`POST /local/integration/install`). `daemon/src/hooks/` (connected
+in `daemon/src/hooks.ts`).
+
+An allow comes only from a person's answer: no paired device, nobody answering in time, the
+terminal answering, Claude Code hanging up, or an answer the daemon doesn't know is no decision
+(`{}`), never an allow. The one allow the daemon gives by itself is PreToolUse's, for Read of an
+attached file.
 
 **Global `http` hooks** in `~/.claude/settings.json`, all pointing at
 `http://127.0.0.1:47322/hooks/<secret>`. Each entry is recognised by the URL prefix, so uninstall
