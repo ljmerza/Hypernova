@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.performTouchInput
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentBoard
 import com.prudnikweb.hypernova.data.WAgent
@@ -85,6 +87,20 @@ class SessionSheetTest {
             tab(t)
             assertEquals("the sheet's top stays where it was on ${str(t)}", first, rowTop())
         }
+    }
+
+    @Test fun pullingASheetDownPutsItAway() {
+        sheet(FakeHub(), Samples.ZETA)
+        rule.onNodeWithText(str(R.string.chat_close)).performTouchInput { swipe(center, center.copy(y = center.y + 400f), 200L) }
+        rule.waitForIdle()
+        assertEquals(1, dismissed)
+    }
+
+    @Test fun aSmallPullLeavesASheetWhereItIs() {
+        sheet(FakeHub(), Samples.ZETA)
+        rule.onNodeWithText(str(R.string.chat_close)).performTouchInput { swipe(center, center.copy(y = center.y + 30f), 600L) }
+        rule.waitForIdle()
+        assertEquals(0, dismissed)
     }
 
     @Test fun aSheetKeepsTheAppsTextSize() {

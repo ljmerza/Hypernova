@@ -1,5 +1,17 @@
 package com.prudnikweb.hypernova.ui.components
 
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.core.Animatable
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.animation.AnimatedVisibility
@@ -107,6 +119,7 @@ fun GlassDialog(
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .heightIn(max = 720.dp)
+                    .swipeDownToDismiss(onDismiss)
                     .popupGlass(tint)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .verticalScroll(rememberScrollState())
@@ -181,6 +194,7 @@ fun GlassSheet(
                     .widthIn(max = 600.dp)
                     .fillMaxWidth()
                     .then(if (height != null) Modifier.height(height) else Modifier.heightIn(max = 640.dp))
+                    .swipeDownToDismiss(onDismiss)
                     .popupGlass(null)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
@@ -244,6 +258,70 @@ private fun PopupToast() {
         }
     }
 }
+
+/**
+ * A card that can be pulled down and let go to put it away (the owner, 2026-11-09), past [SWIPE_AWAY] or on a quick flick. Whatever scrolls
+ * inside it has first call: the card only moves once that's at its top. [onDismiss] is what a tap outside it calls, so a card that's busy can refuse.
+ */
+@Composable
+private fun Modifier.swipeDownToDismiss(onDismiss: () -> Unit): Modifier {
+    val scope = rememberCoroutineScope()
+    val pulled = remember { Animatable(0f) }
+    val reduced = LocalMotion.current.reduced
+    val away = with(LocalDensity.current) { SWIPE_AWAY.toPx() }
+    val flick = with(LocalDensity.current) { SWIPE_FLICK.toPx() }
+    val dismiss by rememberUpdatedState(onDismiss)
+    val velocity = remember { arrayOf(0f) }
+    fun letGo(speed: Float) {
+        scope.launch {
+            if (pulled.value <= 0f) return@launch
+            if (pulled.value > away || speed > flick) {
+                if (!reduced) pulled.animateTo(pulled.value + away * 2f, tween(Motion.FAST))
+                dismiss()
+                pulled.snapTo(0f)
+            } else if (reduced) pulled.snapTo(0f) else pulled.animateTo(0f, tween(Motion.DIALOG))
+        }
+    }
+    val nested = remember {
+        object : NestedScrollConnection {
+            // Going back up: the card closes the gap before the list scrolls.
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y >= 0f || pulled.value <= 0f) return Offset.Zero
+                val used = maxOf(available.y, -pulled.value)
+                scope.launch { pulled.snapTo((pulled.value + used).coerceAtLeast(0f)) }
+                return Offset(0f, used)
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                scope.launch { pulled.snapTo(pulled.value + available.y) }
+                return Offset(0f, available.y)
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pulled.value <= 0f) return Velocity.Zero
+                letGo(available.y)
+                return available
+            }
+        }
+    }
+    return this
+        .offset { IntOffset(0, pulled.value.roundToInt()) }
+        .nestedScroll(nested)
+        .pointerInput(Unit) {
+            detectVerticalDragGestures(
+                onDragStart = { velocity[0] = 0f },
+                onDragEnd = { letGo(velocity[0]) },
+                onDragCancel = { letGo(0f) },
+                onVerticalDrag = { change, amount ->
+                    change.consume()
+                    velocity[0] = amount / maxOf(1L, change.uptimeMillis - change.previousUptimeMillis) * 1000f
+                    scope.launch { pulled.snapTo((pulled.value + amount).coerceAtLeast(0f)) }
+                },
+            )
+        }
+}
+
+private val SWIPE_AWAY = 96.dp
+private val SWIPE_FLICK = 900.dp
 
 /** The card's arrival: a fade and a short rise with a hint of scale; nothing under Reduce Motion. */
 @Composable

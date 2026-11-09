@@ -4877,3 +4877,7 @@ The next piece of the Apache-derived code to be replaced by the sealed process, 
 4. **The desktop doesn't show Files yet.** The part is shared and its tests run there, but opening a file on a computer still says it's on the phone. Adding it was not part of this; `docs/PLATFORMS.md` lists what's left.
 5. **What's different from the old screens, besides the look:** a locked row says why under itself instead of in a dialog; the bar is in the flow at the bottom and not a floating card; a folder has `/` after its name in place of an icon; the words are new throughout (`Send to…`, `Save a copy`, `Open in…`, `Source` and `Reading`).
 6. **Decided while connecting:** the part's own source-layout test (`HouseRulesTest`) wasn't copied, because it reads the sandbox's folders; `scripts/arch-check.py` and a check of the imports hold the same rules here. `FolderBrowser` became `FilesBrowser`, and the helper `Words` became `PlainWords`, through a change to the description, because those names were taken in the shells. `markdownRows` gained an optional `rowModifier` so a row can have the file view's side margins.
+
+## Pull a pop-up down to put it away (2026-11-09)
+
+The owner: "also should be able to swipe down too dismiss pop up cards". Every glass sheet and card follows the finger down once what's inside it has scrolled to its top. Past 96 dp, or on a quick flick, it goes, through the same call as a tap outside it. A smaller pull springs back.
