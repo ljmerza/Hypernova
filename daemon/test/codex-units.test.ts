@@ -19,7 +19,7 @@ for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFI
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
 const { codexLaunch } = await import('../src/codex/launch.ts')
-const { codexTuiArgs, codexProxyPath } = await import('../src/term/shared.ts')
+const { codexTuiArgs, codexProxyPath } = await import('../src/term-link.ts')
 const { atLeast, newestCodex } = await import('../src/codex/binary.ts')
 const { itemEvents, historyEvents, diffOf, turnEnd } = await import('../src/codex/events.ts')
 const { usageOf, codexState } = await import('../src/codex/account.ts')

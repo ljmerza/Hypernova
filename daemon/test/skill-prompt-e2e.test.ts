@@ -1,7 +1,7 @@
 // A skill with words after it, with the real Claude Code in a throwaway home against the fake provider:
 // what reaches /v1/messages, by every way a prompt gets in. Started as arguments (a shared terminal, a
 // `claude agents` job), through the SDK, and typed into the box of a running session,
-// where Claude Code folds a long paste and a fold hid the "/name" (term/shared.ts, pasteParts). Nothing
+// where Claude Code folds a long paste and a fold hid the "/name" (term-link.ts, pasteParts). Nothing
 // reaches a model or the owner's own Claude Code. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -65,7 +65,7 @@ const { createSharedSession, scanTerms, termOf } = await import('../src/terms.ts
 const { pollClaudeAgents } = await import('../src/claude-agents.ts')
 const { startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
-const { pasteParts } = await import('../src/term/shared.ts')
+const { pasteParts } = await import('../src/term-link.ts')
 const TOKEN = 'test-device-token-skill-prompt-0123456789'
 addDevice({ id: 'phone', name: 'Phone', model: 'P', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
 

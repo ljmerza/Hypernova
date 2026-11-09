@@ -26,7 +26,7 @@ import { getAccount, providerStatus } from './account.ts'
 import { CONTINUE_TEXT, parseWhen, type Blocked, type BlockedKind, type LimitNotice, type Resume, type ResumeWhy } from './blockers.ts'
 import { answerMenu, attachAgentsTerm, attachDrifted, createSharedSession, pressKeys, sharedTerminalsAvailable, termChildPid, termOf, termScreen, typeInto, type Typed } from './terms.ts'
 import { sendPrompt } from './runner.ts'
-import { boxLines, boxText, isWorking, menuOf, registryBusy, type Menu } from './term/shared.ts'
+import { boxLines, boxText, isWorking, menuOf, registryBusy, type Menu } from './term-link.ts'
 import { MACHINE } from './platform.ts'
 
 const PATH = join(SUPPORT, 'resume.json')

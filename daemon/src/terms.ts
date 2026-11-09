@@ -22,7 +22,7 @@ import { promptTitle, typedCommand } from './normalize.ts'
 import { trialEnded } from './blockers.ts'
 import { noteTrialEnded } from './account.ts'
 import { fromBeforeBoot } from './reboot.ts'
-import { DATA, Frames, MSG, TERMS, boxLines, boxText, codexTuiArgs, frame, isWorking, loginScreen, menuOf, metaPath, modeOf, msg, newTermId, registryBusy, sessionEnv, sockPath, spawnHolder, spinnerOf, type Permission, type TermMeta, type TermState } from './term/shared.ts'
+import { DATA, Frames, MSG, TERMS, boxLines, boxText, codexTuiArgs, frame, isWorking, loginScreen, menuOf, metaPath, modeOf, msg, newTermId, registryBusy, sessionEnv, sockPath, spawnHolder, spinnerOf, type Permission, type TermMeta, type TermState } from './term-link.ts'
 import { CodexError, codexBinary, codexSocketPath, rpc } from './codex/client.ts'
 import { getThread } from './codex/threads.ts'
 import { isHiddenCwd } from './term/hidden.ts'
@@ -1116,7 +1116,7 @@ const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 /** Write <support>/bin/hn for this daemon's Node and sources (the `claude` function calls it). */
 export function writeHnBin(): void {
   mkdirSync(dirname(HN_BIN), { recursive: true })
-  const cli = join(dirname(fileURLToPath(import.meta.url)), 'term', 'cli.ts')
+  const cli = join(dirname(fileURLToPath(import.meta.url)), 'termkeep', 'hn.ts')
   // A daemon running on its own state folder (development) hands it to hn too.
   const env = ['HYPERNOVA_SUPPORT', 'HYPERNOVA_LOGS'].filter((k) => process.env[k]).map((k) => `export ${k}=${q(process.env[k]!)}\n`).join('')
   // 97 tells the `claude` shell function to run plain claude (say, after Node moved).

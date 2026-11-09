@@ -1,3 +1,4 @@
+// Modified by Leonardo Merza, 2026. See NOTICE.
 // A conversation that switched agents moves its terminal (switch.ts): the old holder tells its
 // clients where it went and ends, and a phone's relay follows to the new holder's screen
 // (docs/PROTOCOL.md, "Shared terminals", move).
@@ -14,7 +15,7 @@ process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
 process.env.HOME = join(scratch, 'home')
 mkdirSync(process.env.HOME, { recursive: true })
 
-const { spawnHolder } = await import('../src/term/shared.ts')
+const { spawnHolder } = await import('../src/term-link.ts')
 const { endTerm, moveTerm, relayPhone, termAlive, waitForTerm } = await import('../src/terms.ts')
 
 after(() => rmSync(scratch, { recursive: true, force: true }))

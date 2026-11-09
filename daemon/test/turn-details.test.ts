@@ -10,7 +10,7 @@ const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-turn-')))
 for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
 Object.assign(process.env, { HYPERNOVA_SUPPORT: join(scratch, 'support'), HYPERNOVA_LOGS: join(scratch, 'logs'), CLAUDE_CONFIG_DIR: join(scratch, 'claude'), HOME: join(scratch, 'home') })
 
-const { boxLines, spinnerOf } = await import('../src/term/shared.ts')
+const { boxLines, spinnerOf } = await import('../src/term-link.ts')
 const { feedLine, newParseState, turnOutput } = await import('../src/normalize.ts')
 const hub = await import('../src/hub.ts')
 

@@ -15,7 +15,7 @@ process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
 process.env.HOME = join(scratch, 'home')
 mkdirSync(process.env.HOME, { recursive: true })
 
-const { spawnHolder } = await import('../src/term/shared.ts')
+const { spawnHolder } = await import('../src/term-link.ts')
 const { endTerm, relayPhone, waitForTerm } = await import('../src/terms.ts')
 
 const require = createRequire(import.meta.url)

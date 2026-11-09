@@ -125,16 +125,16 @@ HN=/home/hypernova/.local/share/hypernova/bin/hn
 ls_out=""
 for _ in $(seq 1 20); do
   ls_out="$(in_box "$HN" ls 2>&1 || true)"
-  printf '%s' "$ls_out" | grep -q 'open here in a terminal' && break
+  printf '%s' "$ls_out" | grep -q 'window open' && break
   sleep 0.5
 done
-expect "hn ls lists the shared terminal the claude function started" "$ls_out" '^[0-9a-f]{10}  hypernova +[0-9]+s  open here in a terminal'
+expect "hn ls lists the shared terminal the claude function started" "$ls_out" '^[0-9a-f]{10}  hypernova +[0-9]+s  window open'
 # What the holder shows anyone joining (the phone gets the same screen): asked over its socket.
 probe='
 const { readdirSync } = await import("node:fs")
 const { join } = await import("node:path")
 const { connect } = await import("node:net")
-const shared = await import(process.env.HYPERNOVA_APP + "/daemon/src/term/shared.ts")
+const shared = await import(process.env.HYPERNOVA_APP + "/daemon/src/term-link.ts")
 const id = readdirSync(shared.TERMS).find((f) => f.endsWith(".json")).slice(0, -5)
 const s = connect(shared.sockPath(id))
 const frames = new shared.Frames((type, p) => {

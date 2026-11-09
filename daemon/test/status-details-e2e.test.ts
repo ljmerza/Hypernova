@@ -57,7 +57,7 @@ const { addDevice, settings } = await import('../src/store.ts')
 const { scanTerms, termOf, termScreen, watchMenus } = await import('../src/terms.ts')
 const { startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
-const { boxLines, spinnerOf } = await import('../src/term/shared.ts')
+const { boxLines, spinnerOf } = await import('../src/term-link.ts')
 const TOKEN = 'test-device-token-status-details-0123456789'
 addDevice({ id: 'phone', name: 'Phone', model: 'P', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
 

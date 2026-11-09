@@ -23,7 +23,7 @@ const hub = await import('../src/hub.ts')
 const store = await import('../src/store.ts')
 const account = await import('../src/account.ts')
 const resume = await import('../src/resume.ts')
-const { boxLines, boxText } = await import('../src/term/shared.ts')
+const { boxLines, boxText } = await import('../src/term-link.ts')
 
 after(() => rmSync(scratch, { recursive: true, force: true }))
 

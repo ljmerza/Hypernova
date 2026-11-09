@@ -1,5 +1,6 @@
+// Modified by Leonardo Merza, 2026. See NOTICE.
 // Which `codex …` command lines start Codex's interactive TUI, the only ones a shared terminal
-// takes (`hn run-codex`, term/cli.ts); everything else runs plain codex. Kept free of the daemon's
+// takes (`hn run-codex`, termkeep/hn.ts); everything else runs plain codex. Kept free of the daemon's
 // state, as `hn` loads it on every `codex` typed in a shell.
 import { join } from 'node:path'
 import { SUPPORT } from '../util.ts'

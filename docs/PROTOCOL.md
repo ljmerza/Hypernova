@@ -3689,7 +3689,7 @@ docs point to it.
 
 ### Shared terminals
 
-One **holder** process per session (`daemon/src/term/holder.ts`, started detached so it outlives the
+One **holder** process per session (`daemon/src/termkeep/keeper.ts`, started detached so it outlives the
 terminal window and daemon restarts). It owns claude's PTY and keeps the screen in a headless xterm,
 so anyone joining gets the current screen. A client talks to it through the daemon: see Terminal
 socket.
@@ -3727,6 +3727,10 @@ For the daemon and `hn`, not for a client.
   `{t:"pasted", id, ok, reason?, text?, queued?}`, `{t:"moded", id, ok, mode?, reason?}`,
   `{t:"screen", text, title}`. On `moved`, `hn attach` reconnects to holder `to` and draws its
   screen.
+- **This interface is fixed.** Holders outlive a server update, so a daemon and `hn` always have to work
+  with holders started by an earlier version. The socket path, the frames, the JSON messages, the meta
+  file and the spec file (`<id>.spec`, 0600, read and deleted by the holder) keep their shape. A new
+  field is optional, and nobody depends on a field an older holder didn't send.
 - **`caps`:** a holder's `hello` lists what it can do itself. For a holder without them (started
   before), the daemon does the same from outside: `screen` to read the box, `keys` for Ctrl+C and
   Shift+Tab, and two screens 0.7 s apart (still = idle).
@@ -3747,7 +3751,7 @@ For the daemon and `hn`, not for a client.
 - **Reasons when it doesn't:** `no_input` (a dialog or menu is showing), `busy_input` (unsent text
   in the box; `text` is that text), `not_started`, `not_seen`, `not_sent` (the box didn't empty
   after Enter).
-- **The spinner's tokens:** `spinnerOf` (`term/shared.ts`) reads the turn's time and tokens from the lines above the
+- **The spinner's tokens:** `spinnerOf` (`term-link.ts`, `termkeep/screen.ts`) reads the turn's time and tokens from the lines above the
   box, "✢ Moonwalking… (8m 16s · ↓ 2.9k tokens)", "✢ Brewing… (running PostToolUse hook · 27s · ↓ 3.8k tokens)" (2.1.317;
   `daemon/test/fixtures/spinner-screens`). A part that doesn't read is left out, whatever the wording does next. Only
   the tokens are used (`Session.turn.tokens`), the time only to tell a reading from before the turn changed.

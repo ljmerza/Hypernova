@@ -1,3 +1,4 @@
+<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Hypernova on the phone alone (no Mac)
 
 Research for the owner's question of 2026-10-14: "Can't we run Claude Code in a kind of
@@ -433,7 +434,7 @@ A small "platform" layer, about 2–3 days, which also makes the daemon run on a
   serve `/qa` there), or any app can get the checklist's key (section 3, "Loopback").
 - `terms.ts`: "Open on the Mac" (`open -a`, Alacritty's socket, `getconf DARWIN_USER_TEMP_DIR`)
   doesn't apply; the app hides the button for a phone host.
-- `term/holder.ts`: `/bin/ps` (package `procps` in Debian; not at that path in Termux).
+- `termkeep/keeper.ts`: `/bin/ps` (package `procps` in Debian; not at that path in Termux).
 - **A bug found on the way, now fixed:** `installIntegration()` failed with ENOENT when
   `~/.claude` didn't exist yet (a machine where Claude Code has never run), because `writeJson`
   didn't create the folder. That could happen on a fresh Mac too. Reproduced in the container,

@@ -158,7 +158,7 @@ expect "its holder (pid ${holder:-none}) runs in the service's own cgroup" "$in_
 probe='
 const { readdirSync } = await import("node:fs")
 const { connect } = await import("node:net")
-const shared = await import(process.env.HOME + "/.local/share/hypernova/app/daemon/src/term/shared.ts")
+const shared = await import(process.env.HOME + "/.local/share/hypernova/app/daemon/src/term-link.ts")
 const id = readdirSync(shared.TERMS).find((f) => f.endsWith(".json")).slice(0, -5)
 const s = connect(shared.sockPath(id))
 const frames = new shared.Frames((type, p) => {
