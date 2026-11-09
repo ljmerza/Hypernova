@@ -263,7 +263,7 @@ export function bundleEverydayLine(line: string, words: ReadonlySet<string>): st
 export function logWords(sources: Iterable<string>): Set<string> {
   const words = new Set<string>(['linux', 'darwin'])
   for (const src of sources) {
-    for (const m of src.matchAll(/(?<![\w.])(?:log|say|note|logLine)\((.*)$/gm)) {
+    for (const m of src.matchAll(/(?<![\w.])(?:host\.log|log|say|note|logLine)\((.*)$/gm)) {
       // Only what's quoted in the call: not a variable's name, not what a ${…} holds.
       for (const q of m[1]!.replace(/\$\{[^}]*\}/g, ' ').matchAll(/'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`|"((?:[^"\\]|\\.)*)"/g)) {
         for (const w of (q[1] ?? q[2] ?? q[3] ?? '').matchAll(/[A-Za-z][A-Za-z’'-]*/g)) words.add(w[0].toLowerCase())
