@@ -1,8 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 // What stops Claude from replying (docs/PROTOCOL.md, "Account"): Claude Code's API-error entries
-// and limit notices classified (pinned to the owner's real lines from his transcripts, Claude Code
-// 2.1.296 to 2.1.299) and read from a transcript. The account they feed is tested in test/account/
-// and account-link.test.ts.
+// and limit notices (the owner's real lines from his transcripts, Claude Code 2.1.296 to 2.1.299)
+// read from a transcript and through the hub. The classifier itself is tested in test/blockers/,
+// the account they feed in test/account/ and account-link.test.ts.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -29,7 +29,7 @@ copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'fake-cla
 chmodSync(fake, 0o755)
 process.env.CLAUDE_BIN = fake
 
-const { classifyApiError, classifyNotice, cleanText, parseWhen } = await import('../src/blockers.ts')
+const { classifyApiError } = await import('../src/blockers.ts')
 const { parseTranscript } = await import('../src/normalize.ts')
 const account = await import('../src/account.ts')
 const hub = await import('../src/hub.ts')
@@ -73,152 +73,6 @@ const AUTH_LINE = {
   error: 'authentication_failed', apiErrorStatus: 403, isApiErrorMessage: true,
   message: { id: '639e6459-4f4c-49fe-ad72-5b0b9aaa59c1', model: '<synthetic>', role: 'assistant', stop_reason: 'stop_sequence', content: [{ type: 'text', text: 'Please run /login · API Error: 403 Request not allowed' }] },
 }
-
-test("the owner's session limits: a 5-hour limit, its reset read from rate_limit_info and from the text alike", () => {
-  for (const r of REAL) {
-    const at = Date.parse(r.at)
-    const b = classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', status: 429, text: r.text, rateLimitInfo: info(r.resetsAt), builtIn: true, at })
-    assert.equal(b.kind, 'limit')
-    assert.equal(b.tone, 'warn')
-    assert.equal(b.text, r.text)
-    assert.deepEqual(b.account, { state: 'limited', reason: null, limit: { window: 'five_hour', label: 'session limit', resetsAt: r.resetsAt * 1000, autoResumeAt: null, usingCredits: false } })
-    assert.equal(b.check, false)
-    // A StopFailure hook carries only the error and the text: the same reset, read from "resets 2am (Europe/Moscow)".
-    const hook = classifyApiError({ error: 'rate_limit', text: r.text, builtIn: true, at })
-    assert.equal(hook.kind, 'limit')
-    assert.equal(hook.resetsAt, r.resetsAt * 1000, r.text)
-  }
-})
-
-test("the owner's sign-in error and his network error", () => {
-  const auth = classifyApiError({ error: 'authentication_failed', status: 403, text: 'Please run /login · API Error: 403 Request not allowed', builtIn: true, at: 0 })
-  assert.deepEqual(auth, { kind: 'logged_out', tone: 'error', text: 'Please run /login · API Error: 403 Request not allowed', account: { state: 'logged_out', reason: 'rejected', limit: null }, provider: null, resetsAt: null, check: true })
-  const net = classifyApiError({ error: 'server_error', text: 'API Error: Can’t reach the API server — check your internet or DNS (ENOTFOUND)', builtIn: true, at: 0 })
-  assert.equal(net.kind, null)
-  assert.equal(net.tone, 'error')
-  assert.equal(net.account, null)
-})
-
-test("the owner's limit notices: when Claude Code carries on, that it won't, and that it does now", () => {
-  const armed = classifyNotice('Usage limit reached · continuing automatically at 5:20pm · esc to cancel', Date.parse('2026-10-14T12:32:16.763Z'))
-  assert.deepEqual(armed, { kind: 'armed', autoResumeAt: 1791987600000, text: 'Usage limit reached · continuing automatically at 5:20pm' })
-  const again = classifyNotice('Usage limit reached again · continuing automatically at 10:20pm · esc to cancel', Date.parse('2026-10-14T17:56:50.839Z'))
-  assert.equal(again?.kind === 'armed' && again.autoResumeAt, 1792005600000)
-  // The terminal-only tail goes: the phone can't type /rate-limit-options (it has its own button).
-  assert.deepEqual(classifyNotice('Automatic continue cancelled · /rate-limit-options to re-arm', 0), { kind: 'cancelled', text: 'Automatic continue cancelled' })
-  assert.deepEqual(classifyNotice('Usage limit reset · continuing automatically', 0), { kind: 'reset', text: 'Usage limit reset · continuing automatically' })
-  // His other notice-level lines aren't the limit's.
-  assert.equal(classifyNotice('Compacted while idle, before the prompt cache expired', 0), null)
-  assert.equal(classifyNotice('Saved to /Users/x/.claude/settings.json (environment, soft_deny). Run `claude auto-mode config` to see the effective result.', 0), null)
-})
-
-// ── Claude Code's other wordings (2.1.300's own strings) ─────────────────
-test('weekly, model and credit limits, spend caps, and the 429s that are no quota', () => {
-  const at = Date.parse('2026-10-15T09:00:00Z')
-  const weekly = classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', text: "You've hit your weekly limit · resets Oct 17, 10am (Europe/Moscow)", rateLimitInfo: { status: 'rejected', rateLimitType: 'seven_day' }, builtIn: true, at })
-  assert.equal(weekly.account?.limit?.window, 'seven_day')
-  assert.equal(weekly.account?.limit?.label, 'weekly limit')
-  assert.equal(weekly.resetsAt, Date.parse('2026-10-17T07:00:00Z'))
-  const opus = classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', text: "You've hit your Opus limit · resets Oct 18, 9:30am", rateLimitInfo: { status: 'rejected', rateLimitType: 'seven_day_opus', resetsAt: 1792305000 }, builtIn: true, at })
-  assert.equal(opus.kind, 'model')
-  assert.deepEqual(opus.account?.limit, { window: 'model', label: 'Opus limit', resetsAt: 1792305000000, autoResumeAt: null, usingCredits: false })
-  const credits = classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', text: "You're out of usage credits · resets Nov 1, 3am", rateLimitInfo: { status: 'rejected', rateLimitType: 'overage', overageDisabledReason: 'out_of_credits', overageResetsAt: 1793491200 }, builtIn: true, at })
-  assert.equal(credits.kind, 'no_credit')
-  assert.deepEqual(credits.account, { state: 'no_credit', reason: 'out_of_credits', limit: { window: 'credits', label: 'usage credits', resetsAt: 1793491200000, autoResumeAt: null, usingCredits: false } })
-  const cap = classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', text: "You've hit your org's monthly spend limit · ask your admin to raise it", rateLimitInfo: { status: 'rejected', rateLimitType: 'five_hour', overageDisabledReason: 'org_spend_cap_reached' }, builtIn: true, at })
-  assert.equal(cap.account?.state, 'no_credit')
-  assert.equal(cap.account?.reason, 'spend_cap')
-  // Past the limit on usage credits Claude carries on: the account says so, the session isn't stopped.
-  const paid = classifyApiError({ error: 'rate_limit', rateLimitInfo: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1791932400, isUsingOverage: true }, builtIn: true, at })
-  assert.equal(paid.kind, null)
-  assert.equal(paid.account?.limit?.usingCredits, true)
-  const transient = classifyApiError({ error: 'rate_limit', status: 429, transient: true, text: 'API Error: Server is temporarily limiting requests (not your usage limit) · Rate limited', builtIn: true, at })
-  assert.deepEqual([transient.kind, transient.account, transient.tone], [null, null, 'warn'])
-  const creditsModel = classifyApiError({ error: 'rate_limit', apiError: 'model_requires_usage_credits', text: 'Fable 5 requires usage credits. Turn them on at claude.ai/settings/usage', builtIn: true, at })
-  assert.deepEqual([creditsModel.kind, creditsModel.account], ['model', null])
-  const legacy = classifyApiError({ text: 'Claude AI usage limit reached|1791932400', builtIn: true, at })
-  assert.deepEqual([legacy.kind, legacy.resetsAt, legacy.text], ['limit', 1791932400000, 'Claude AI usage limit reached'])
-})
-
-test('signed out, the plan, a hold, credit, and other providers', () => {
-  const k = (text: string, error = 'authentication_failed', builtIn = true, status?: number) => classifyApiError({ error, text, builtIn, status, at: 0 })
-  assert.equal(k('Login expired · Please run /login').account?.reason, 'expired')
-  assert.equal(k('Failed to authenticate: OAuth session expired and could not be refreshed').account?.reason, 'expired')
-  assert.equal(k('OAuth token revoked · Please run /login').account?.reason, 'revoked')
-  assert.equal(k('Not logged in · Please run /login').account?.reason, 'not_logged_in')
-  const org = k('Your organization has disabled Claude subscription access for Claude Code · …', 'oauth_org_not_allowed')
-  assert.deepEqual([org.kind, org.account?.state, org.account?.reason, org.check], ['no_subscription', 'no_subscription', 'org_disabled', true])
-  const hold = k("Your account is on hold and can't use Claude Code. View details or appeal: https://claude.ai/restricted", 'account_on_hold')
-  assert.equal(hold.account?.state, 'on_hold')
-  assert.match(hold.text, /claude\.ai\/restricted/)
-  const pro = k('Claude Opus is not available with the Claude Pro plan. If you have updated your subscription plan recently, run /logout and /login for the plan to take effect.', 'invalid_request')
-  assert.deepEqual([pro.kind, pro.account, pro.check], ['model', null, true])
-  assert.deepEqual([k('Credit balance is too low', 'billing_error').account?.reason], ['api_credit'])
-  // Another provider's trouble is its own: its key, its credit, its limits. The account hears nothing.
-  const key = k('Please run /login · API Error: 401 {"error":"invalid key"}', 'authentication_failed', false, 401)
-  assert.deepEqual([key.kind, key.provider, key.account], ['provider', 'bad_key', null])
-  assert.equal(k('API Error: 402 {"error":{"message":"Insufficient credits"}}', 'unknown', false, 402).provider, 'no_credit')
-  assert.equal(k('Credit balance is too low', 'billing_error', false).provider, 'no_credit')
-  assert.equal(k('API Error: 429 Too many requests', 'rate_limit', false, 429).provider, 'limited')
-})
-
-test('request ids are taken out of what the phone shows', () => {
-  assert.equal(cleanText('API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal"},"request_id":"req_011CVabcdefghij"}'), 'API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal"}}')
-  assert.equal(cleanText('API Error: Overloaded · request_id: req_011CVabcdefghij'), 'API Error: Overloaded')
-  assert.equal(cleanText('Failed (request id: req_011CVabcdefghij)'), 'Failed')
-  assert.equal(cleanText('Overloaded ·  request_id:\n req_011CVabcdefghij  · try later'), 'Overloaded · try later')
-  assert.equal(cleanText("You've hit your session limit ·  ·\n · "), "You've hit your session limit")
-  assert.equal(cleanText('x'.repeat(300)).length, 200)
-})
-
-test('cleaning a line stays linear, whatever the server put in it', () => {
-  // Two open-ended whitespace runs side by side took 12 s on 4000 spaces (cubic).
-  for (const s of [
-    'x' + ' '.repeat(200_000) + 'x',
-    ' '.repeat(200_000) + '·',
-    ' ·'.repeat(100_000) + ' ',
-    '\t\n '.repeat(60_000) + 'request id req_0123456789',
-    'request id: req_'.repeat(20_000),
-    ' · request_id: req_0123456789'.repeat(10_000),
-    ',"request_id":"req_'.repeat(20_000),
-    'req_' + 'a'.repeat(200_000),
-  ]) {
-    const t0 = performance.now()
-    cleanText(s, 1000)
-    assert.ok(performance.now() - t0 < 1500, `${JSON.stringify(s.slice(0, 12))}… took ${Math.round(performance.now() - t0)} ms`)
-  }
-})
-
-test('credits that ran out stop the session even while it ran on them; credits refused carry nothing on', () => {
-  const at = Date.parse('2026-10-15T09:00:00Z')
-  const base = { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1791932400 }
-  // Running on credits when they ran out: the account is out of credit, and the session stopped (not a failed run).
-  const out = classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', text: "You're out of usage credits · resets Nov 1, 3am", rateLimitInfo: { ...base, rateLimitType: 'overage', overageStatus: 'rejected', overageDisabledReason: 'out_of_credits', overageResetsAt: 1793491200, isUsingOverage: true }, builtIn: true, at })
-  assert.deepEqual([out.kind, out.account?.state, out.account?.reason, out.account?.limit?.usingCredits], ['no_credit', 'no_credit', 'out_of_credits', false])
-  // Credits refused: the limit stops it.
-  const refused = classifyApiError({ error: 'rate_limit', apiError: 'usage_limit_reached', text: "You've hit your session limit · resets 2am", rateLimitInfo: { ...base, isUsingOverage: true, overageStatus: 'rejected' }, builtIn: true, at })
-  assert.deepEqual([refused.kind, refused.account?.limit?.usingCredits], ['limit', false])
-  // Credits that still take it, warned or not: Claude carries on.
-  for (const overageStatus of ['allowed', 'allowed_warning']) {
-    const paid = classifyApiError({ error: 'rate_limit', rateLimitInfo: { ...base, isUsingOverage: true, overageStatus }, builtIn: true, at })
-    assert.deepEqual([paid.kind, paid.account?.limit?.usingCredits], [null, true], overageStatus)
-  }
-  // Another provider's limit says when it's over, when it can.
-  const gw = classifyApiError({ error: 'rate_limit', status: 429, text: "You've hit your limit · resets 2am (Europe/Moscow)", builtIn: false, at: Date.parse('2026-10-13T21:44:52.946Z') })
-  assert.deepEqual([gw.provider, gw.resetsAt], ['limited', 1791932400000])
-})
-
-test('times as Claude Code writes them', () => {
-  const now = Date.parse('2026-10-14T22:30:00Z') // 01:30 in Moscow
-  assert.equal(parseWhen('2am (Europe/Moscow)', now), Date.parse('2026-10-14T23:00:00Z'))
-  assert.equal(parseWhen('1am', now), Date.parse('2026-10-15T22:00:00Z')) // passed already: tomorrow's
-  assert.equal(parseWhen('Oct 17, 10:30am (Europe/Moscow)', now), Date.parse('2026-10-17T07:30:00Z'))
-  assert.equal(parseWhen('Jan 3, 9am (UTC)', Date.parse('2026-12-30T12:00:00Z')), Date.parse('2027-01-03T09:00:00Z'))
-  assert.equal(parseWhen('Jan 3, 2028, 9am (UTC)', now), Date.parse('2028-01-03T09:00:00Z'))
-  assert.equal(parseWhen('10pm (America/New_York)', Date.parse('2026-10-15T12:00:00Z')), Date.parse('2026-10-16T02:00:00Z'))
-  assert.equal(parseWhen('soon', now), null)
-  assert.equal(parseWhen('13pm', now), null)
-})
 
 // ── Reading a transcript ─────────────────────────────────────────────────
 const reply = (uuid: string, ts: string, text: string) => ({ type: 'assistant', uuid, parentUuid: 'p', timestamp: ts, isSidechain: false, message: { id: `m-${uuid}`, model: 'claude-opus-4-8', role: 'assistant', content: [{ type: 'text', text }] } })
