@@ -721,7 +721,7 @@ off on a VPS, a cloud VM and in a container). More: [LINUX.md, "Where things liv
 
 Hypernova never reads your Claude login: the service asks `claude auth status`. New sessions run as
 Claude Code's background sessions (`claude agents`), unless you turn that off in the app: Settings → your server →
-Agents & providers → Claude Code → **Sessions in claude agents**.
+Agents & providers → Claude Code → **Run sessions under claude agents**.
 
 ### The shell integration
 

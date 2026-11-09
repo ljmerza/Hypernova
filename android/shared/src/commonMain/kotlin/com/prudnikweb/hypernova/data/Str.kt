@@ -162,8 +162,6 @@ enum class Str {
     awake_why_time,
     back,
     balance_free,
-    balance_key_works,
-    balance_key_works_plain,
     balance_left,
     balance_today,
     bash,

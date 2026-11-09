@@ -63,51 +63,6 @@ data class ProviderSaved(val provider: Provider, val check: ProviderCheck?, val 
  */
 class ProviderRefused(val code: String?, message: String) : HubException(message)
 
-/** Which field of the provider editor a refusal belongs under. */
-enum class ProviderField { Name, Address, Key, Other }
-
-/** The provider editor's own sense of its fields and the Mac's answers; pure, unit-tested. */
-object ProviderForm {
-    fun field(code: String?): ProviderField = when (code) {
-        "bad_name" -> ProviderField.Name
-        "bad_url", "insecure_url", "missing_url" -> ProviderField.Address
-        "bad_key_format" -> ProviderField.Key
-        else -> ProviderField.Other
-    }
-
-    /**
-     * The address would carry the key unencrypted: plain http to anywhere but this computer, a
-     * private network, Tailscale or a .local name (the Mac refuses it then, `insecure_url`; the
-     * editor says so as it's typed). Null host or not http: false.
-     */
-    fun insecure(url: String): Boolean {
-        val u = url.trim()
-        if (!u.startsWith("http://", ignoreCase = true)) return false
-        val host = runCatching { java.net.URI(u).host }.getOrNull()?.lowercase()?.trim('[', ']') ?: return false
-        return !local(host)
-    }
-
-    /** This computer, a private network (10/8, 172.16/12, 192.168/16, link-local, fc00::/7), Tailscale (100.64/10, *.ts.net) or a .local name. */
-    fun local(host: String): Boolean {
-        val h = host.lowercase().trimEnd('.')
-        if (h == "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".ts.net")) return true
-        if (h == "::1" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")) return h.contains(':')
-        val p = h.split('.').mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..255 } }
-        if (p.size != 4 || h.split('.').size != 4) return false
-        return p[0] == 127 || p[0] == 10 || (p[0] == 172 && p[1] in 16..31) || (p[0] == 192 && p[1] == 168) ||
-            (p[0] == 169 && p[1] == 254) || (p[0] == 100 && p[1] in 64..127)
-    }
-
-    /** The address has a scheme the Mac takes: something to save or check. */
-    fun addressOk(url: String): Boolean = url.trim().let { (it.startsWith("https://", true) || it.startsWith("http://", true)) && it.length > 8 }
-
-    /** Save leaves the editor only when the key wasn't refused and wasn't dropped: else the verdict stays in view. */
-    fun staysOpen(saved: ProviderSaved): Boolean = saved.keyDropped || saved.check?.state == ProviderCheck.BAD_KEY
-
-    /** The sessions on a provider that go on after it's deleted only once moved (ended ones too: they resume on it). */
-    fun sessionsOn(id: String, sessions: List<Session>): Int = sessions.count { it.providerId == id }
-}
-
 /** Reading the providers' and resumes' parts of the protocol; anything malformed reads as absent. */
 object ProviderWire {
     /** `ProviderCheck`; null when it isn't one. */
@@ -200,14 +155,6 @@ object ProviderWords {
             return state(res, st) to true
         }
         return balance(res, p.balance)?.let { it to false }
-    }
-
-    /** After a new key is saved, what the Mac's read of it says: "Key works. $4.20 left.", or "Key refused". Null when it couldn't tell. */
-    fun keyVerdict(res: Strings, p: Provider): String? = when {
-        p.status?.state == ProviderStatus.BAD_KEY || p.balance?.error == "bad_key" -> res.getString(Str.provider_state_bad_key)
-        p.balance != null && p.balance.error == null ->
-            balance(res, p.balance)?.let { res.getString(Str.balance_key_works, it) } ?: res.getString(Str.balance_key_works_plain)
-        else -> null
     }
 
     /**

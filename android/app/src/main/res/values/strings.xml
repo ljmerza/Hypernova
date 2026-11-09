@@ -416,43 +416,10 @@
 
     <!-- Providers -->
     <string name="providers">Agents &amp; providers</string>
-    <string name="providers_intro">Sessions can run Claude Code through other Anthropic-compatible providers. Keys stay on your Mac and never come back to this phone.</string>
-    <string name="add_openrouter">Add OpenRouter</string>
-    <string name="add_custom">Add custom</string>
-    <string name="built_in">Built in</string>
-    <string name="key_saved">Key saved</string>
-    <string name="no_key">No key</string>
-    <string name="provider_name">Name</string>
-    <string name="provider_base_url">Base URL</string>
-    <string name="provider_api_key">API key</string>
-    <string name="provider_key_keep">Saved. Leave empty to keep it.</string>
-    <string name="provider_key_hint">Paste the key</string>
-    <string name="provider_models">Models</string>
-    <string name="provider_model_default">Default model</string>
-    <string name="provider_model_opus">Opus slot</string>
-    <string name="provider_model_sonnet">Sonnet slot</string>
-    <string name="provider_model_haiku">Haiku slot</string>
-    <string name="provider_models_help">Pick one from its list, or type an id as the provider names it, like openai/gpt-5. The slots stand in for Opus, Sonnet and Haiku when Claude Code asks for them.</string>
-    <string name="provider_model_hint_default">openai/gpt-5</string>
-    <string name="provider_model_hint_sonnet">anthropic/claude-sonnet-4.5</string>
-    <string name="provider_model_hint_any">optional</string>
-    <string name="provider_builtin_desc">Your normal Claude Code login on the Mac. Claude Code’s usage meters follow this one.</string>
-    <string name="provider_new_openrouter">New OpenRouter provider.</string>
-    <string name="provider_new_custom">New custom provider.</string>
-    <string name="provider_edit_title">Edit %1$s.</string>
-    <string name="provider_custom_help">Any Anthropic-compatible endpoint: LiteLLM, a local gateway, or another vendor\'s Anthropic API.</string>
-    <string name="provider_needs_name">Give it a name.</string>
-    <string name="provider_needs_url">Add the base URL (https://…).</string>
-    <string name="provider_needs_key">Add the API key.</string>
     <string name="save">Save</string>
     <string name="saving">Saving…</string>
     <string name="delete">Delete</string>
-    <string name="delete_provider_q">Delete %1$s?</string>
-    <string name="delete_provider_body">Sessions already running keep it until they finish.</string>
     <string name="cancel">Cancel</string>
-    <string name="kind_openrouter">OpenRouter</string>
-    <string name="kind_custom">Custom</string>
-    <string name="kind_anthropic">Anthropic</string>
 
     <!-- Settings -->
     <string name="mac">Mac</string>
@@ -788,10 +755,7 @@
     <string name="new_session_why">%1$s.</string>
     <string name="new_session_add_provider">%1$s. Add a provider to keep going.</string>
     <!-- Settings › Providers: a provider's trouble. -->
-    <string name="provider_status_other">Trouble</string>
-    <string name="provider_status_resting">At its limit</string>
     <string name="provider_add_credits">Add credits</string>
-    <string name="provider_edit_key">Edit the key</string>
     <!-- Account errors (toasts). -->
     <string name="err_check_account">Couldn\'t check the account.</string>
     <string name="err_sign_in">Couldn\'t start the sign-in.</string>
@@ -968,9 +932,6 @@
     <!-- The logo in a top bar, for TalkBack: wherever it's shown it goes to the Sessions list, at its top. -->
     <string name="home_mark_label">Go to the sessions list</string>
     <!-- An agent's settings on the server, to view (ui/settings/AgentSettings.kt). -->
-    <string name="as_row">Settings</string>
-    <string name="as_row_claude">Effort, permission mode and more, from the server\'s settings.json</string>
-    <string name="as_row_codex">Model, approvals, sandbox and more, from the server\'s config.toml</string>
     <string name="as_title_claude">Claude Code settings</string>
     <string name="as_title_codex">Codex settings</string>
     <string name="as_intro_claude">From %1$s\'s user-level settings.json. Some can be changed here, and a project\'s own settings can override them.</string>
