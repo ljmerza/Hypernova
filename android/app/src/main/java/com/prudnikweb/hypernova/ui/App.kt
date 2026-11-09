@@ -215,7 +215,7 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
         Opener(
             signIn = { signingIn = true },
             session = { nav.openSession(it) },
-            switchSession = { nav.openSession(it) },
+            switchSession = { nav.switchSession(it) },
             files = { root, title -> nav.push(Route.Files(root, title)) },
             file = { nav.push(Route.FileView(it)) },
             preview = { path, port, title ->

@@ -4983,3 +4983,4 @@ The owner: "if I close it to go back to the home page it should just create in t
 
 1. **Still on the sheet, the chat opens,** as before. Closed while it starts, the session is created anyway and appears in the list, and nothing moves. The desktop's form already did this.
 2. **Reopening the sheet in the meantime doesn't matter:** the answer belongs to the sheet that asked, so it neither opens the chat nor closes the new sheet.
+3. **The same for an ended session started again,** from History or anywhere: "same thing happened when I created a new session when I tried to take a session from history and start it again but went back to the list screen". Every "this session went on as another" comes through one call, and it moves you only while a session is still open on the phone. Back on the list, the session just appears there.

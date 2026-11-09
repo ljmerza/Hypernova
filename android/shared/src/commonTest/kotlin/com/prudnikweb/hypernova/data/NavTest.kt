@@ -9,6 +9,30 @@ class NavTest {
     private val home = Route.Home
     private fun s(id: String) = Route.Session(id)
 
+    private fun switched(from: List<Route>, to: String): List<Route> {
+        val nav = Nav()
+        nav.stack.clear()
+        nav.stack.addAll(from)
+        nav.switchSession(to)
+        return nav.stack.toList()
+    }
+
+    @Test fun aSessionThatWentOnAsAnotherSwapsIfStillOnIt() {
+        assertEquals(listOf(home, s("b")), switched(listOf(home, s("a")), "b"))
+    }
+
+    @Test fun andFromWhatThatSessionOpened() {
+        assertEquals(listOf(home, s("b")), switched(listOf(home, s("a"), Route.Files("/p", "p")), "b"))
+    }
+
+    @Test fun backOnTheListItLeavesYouThere() {
+        assertEquals(listOf(home), switched(listOf(home), "b"))
+    }
+
+    @Test fun onASettingsPageReachedFromTheListItLeavesYouThere() {
+        assertEquals(listOf(home, Route.Providers), switched(listOf(home, Route.Providers), "b"))
+    }
+
     @Test fun fromHomeItGoesOnTop() {
         assertEquals(listOf(home, s("a")), sessionStack(listOf(home), "a"))
     }

@@ -95,6 +95,14 @@ class Nav {
         stack.clear()
         stack.addAll(next)
     }
+
+    /**
+     * The session on screen went on as [id] (an ended one started again, a fork, a rewind). Left for the list in
+     * the meantime, nothing moves: it just appears there (owner, 2026-11-09).
+     */
+    fun switchSession(id: String) {
+        if (stack.any { it.ofSession }) openSession(id)
+    }
 }
 
 /** A session's own screens: its chat, its agents and its live terminal. */
