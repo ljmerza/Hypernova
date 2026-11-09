@@ -72,14 +72,14 @@ class StatusBarTest {
         assertEquals("a second Esc opens Claude Code's rewind menu", 1, d.count("POST", "/v1/sessions/s1/interrupt"))
     }
 
-    @Test fun theBarOpensToTheWholeCommand() = runDesktopComposeUiTest(1400, 1000) {
+    @Test fun theBarOpensWithoutRepeatingTheCommand() = runDesktopComposeUiTest(1400, 1000) {
         working()
         up()
         until("the bar") { runCatching { inPane(word(Str.status_stop)).assertIsDisplayed() }.isSuccess }
         // The last: the card over the chat says what it's doing too, and the bar is under it.
         onAllNodes(hasText("npm test", substring = true) and hasAnyAncestor(hasTestTag(PANE_TAG))).onLast().performClick()
         until("its details") { runCatching { inPane(word(Str.status_detail_turn)).assertIsDisplayed() }.isSuccess }
-        inPane("$ npm test && npm run build --workspace invoices").assertIsDisplayed()
+        inPane("$ npm test && npm run build --workspace invoices").assertDoesNotExist()
     }
 
     @Test fun itsTodosAreCountedAndListed() = runDesktopComposeUiTest(1400, 1000) {

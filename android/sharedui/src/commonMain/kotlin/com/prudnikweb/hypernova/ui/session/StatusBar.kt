@@ -518,7 +518,8 @@ private fun LazyListScope.detailRows(d: BarDetails) {
     item(key = "details") {
         val res = wordsNow()
         Column(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            d.doing?.let { HText(it, style = if (d.isCommand) Type.monoSmall else Type.small, color = HN.ink, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) }
+            // A command is in the chat already, where a tap opens it (the owner, 2026-11-09): only words of another kind say something here.
+            d.doing?.takeUnless { d.isCommand }?.let { HText(it, style = Type.small, color = HN.ink, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) }
             d.turnMs?.let { DetailRow(stringResource(Str.status_detail_turn), spinnerDuration(it), durationSaid(res, it)) }
             d.tokens?.let { DetailRow(stringResource(Str.status_detail_tokens), stringResource(Str.status_tokens_figure, ccTokens(it)), tokensSaid(res, it)) }
             d.stepMs?.let { DetailRow(stringResource(Str.status_detail_step), spinnerDuration(it), durationSaid(res, it)) }

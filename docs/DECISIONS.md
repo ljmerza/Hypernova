@@ -4854,3 +4854,7 @@ The owner, of this menu and Read aloud: "remove read out loud also redesign to r
 ## Settings is always every server's (2026-11-09)
 
 The owner: "remove the server selection in the settings screen ... always be all". The Settings tab has no server picker. It lists every paired server, each opening its own page, and Statistics and Scheduled opened from it cover them all. Sessions and History keep the picker.
+
+## The opened bar doesn't repeat the command (2026-11-09)
+
+The owner: "no need to add the command in the pop-up menu when it's showing in the main chat window and I can click on it to expand". The command's own row is gone from the opened status bar on both clients. Words of another kind, such as what an agent says it's doing, still show.

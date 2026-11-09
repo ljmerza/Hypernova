@@ -119,16 +119,12 @@ class StatusBarClockTest {
         assertEquals(with(rule.density) { 48.dp.roundToPx() }, expand().fetchSemanticsNode().size.height)
     }
 
-    @Test fun theWholeCommandWrapsAndIsMasked() {
+    @Test fun theCommandIsLeftToTheChat() {
         show(hub(rich()))
         expand().performClick()
         rule.waitForIdle()
-        val shown = text("gh run watch 123456789 --exit-status --interval 5 --repo owner/repository")
-        assertEquals("the command's own row, all of it", 1, shown.size)
-        val line = shown.single()
-        assertTrue("it wraps: taller than one line", line.size.height > with(rule.density) { 30.dp.roundToPx() })
-        assertTrue("its key is masked", text(key).isEmpty())
-        assertTrue(text("•••").isNotEmpty())
+        assertTrue("the chat's card has it, and a tap opens it", text("gh run watch 123456789 --exit-status --interval 5 --repo owner/repository").isEmpty())
+        assertTrue("its key isn't shown either", text(key).isEmpty())
     }
 
     @Test fun rowsItDoesntKnowArentThere() {
@@ -136,7 +132,7 @@ class StatusBarClockTest {
         show(hub(null))
         expand().performClick()
         rule.waitForIdle()
-        assertTrue(text("$ npm test").isNotEmpty())
+        assertTrue(text("$ npm test").isEmpty())
         assertTrue(text(str(R.string.status_detail_turn)).isNotEmpty())
         for (word in listOf(str(R.string.status_detail_tokens), str(R.string.status_detail_step), str(R.string.status_detail_at_once))) {
             assertTrue("$word with nothing to say", text(word).isEmpty())
