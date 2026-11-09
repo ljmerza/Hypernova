@@ -40,6 +40,18 @@ class ProvidersTest {
         assertEquals("$0.00", ProviderWords.usd(-0.001))
     }
 
+    @Test fun readsTheCheck() {
+        val c = ProviderWire.check(JSONObject("""{"state":"ok","text":"Key works. $4.20 left.","models":null,"balance":{"remaining":4.2,"checkedAt":3},"checkedAt":3}"""))!!
+        assertTrue(c.ok)
+        assertEquals("Key works. $4.20 left.", c.text)
+        assertEquals(4.2, c.balance!!.remaining!!, 1e-9)
+        assertNull(c.models)
+        val custom = ProviderWire.check(JSONObject("""{"state":"ok","text":"Key works. 2 models.","models":["gpt-5","qwen3"],"balance":null,"checkedAt":3}"""))!!
+        assertEquals(listOf("gpt-5", "qwen3"), custom.models)
+        assertNull(ProviderWire.check(JSONObject("""{"text":"x"}""")))
+        assertNull(ProviderWire.check(null))
+    }
+
     @Test fun aBlockStaysWhileItCarriesOnByItselfOrWaitsForContinue() {
         val past = now - 60_000
         // Its reset passed: without a resume it no longer stops anything.

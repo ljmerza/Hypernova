@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Account
 import com.prudnikweb.hypernova.data.Balance
 import com.prudnikweb.hypernova.data.ClaudeState
@@ -24,6 +23,7 @@ import com.prudnikweb.hypernova.data.ProviderModels
 import com.prudnikweb.hypernova.data.ProviderRefused
 import com.prudnikweb.hypernova.data.ProviderSaved
 import com.prudnikweb.hypernova.data.ProviderStatus
+import com.prudnikweb.hypernova.data.providers.BackendWords
 import com.prudnikweb.hypernova.ui.settings.ProviderEditScreen
 import com.prudnikweb.hypernova.ui.settings.ProvidersScreen
 import org.junit.Assert.assertEquals
@@ -76,9 +76,10 @@ private class ProvidersHub(private val base: FakeHub = FakeHub()) : Hub by base 
 }
 
 /**
- * Settings → Agents & providers (ui/settings/Providers.kt): the list (the agents, then every
- * provider; OpenRouter's balance read again as it opens), and the editor: Check, Save with the
- * server's verdict, a refusal under its field, a key left behind, Delete after asking.
+ * Settings, Agents and providers, through the phone's host (ui/settings/ProvidersHost.kt) over the
+ * shared pages (ui/providers): the list (the agents, then every provider; OpenRouter's balance read
+ * again as it opens), and the editor: its key test, Save with the server's verdict, a refusal under
+ * its field, a key left behind, removing one. What the pages do on their own is in `:desktop`'s tests.
  */
 @RunWith(RobolectricTestRunner::class)
 class ProvidersScreenTest {
@@ -119,7 +120,7 @@ class ProvidersScreenTest {
         rule.waitForIdle()
     }
 
-    private fun field(label: Int) = rule.onNode(hasSetTextAction() and hasContentDescription(str(label)))
+    private fun field(label: String) = rule.onNode(hasSetTextAction() and hasContentDescription(label))
 
     private fun click(text: String) {
         rule.onNodeWithText(text).performScrollTo().performClick()
@@ -132,37 +133,32 @@ class ProvidersScreenTest {
         // Only OpenRouter has a balance to read; the built-in one and a custom endpoint don't.
         assertEquals(listOf("checkProvider(prov-openrouter)"), hub.calls)
         rule.onNodeWithText("Gateway refused the key.").assertExists()
-        rule.onNodeWithText(str(R.string.providers_intro)).assertExists()
+        rule.onNodeWithText(BackendWords.providersIntro).assertExists()
         rule.snap("providers_list")
-        // Codex isn't installed here, so only Claude Code's card has the row.
-        assertEquals(1, rule.onAllNodesWithText(str(R.string.as_row)).fetchSemanticsNodes().size)
-        // The built-in one opens nothing; the others their editor; Add opens a new one of its kind.
+        // Codex isn't installed here, so only Claude Code has the row.
+        assertEquals(1, rule.onAllNodesWithText(BackendWords.agentSettings).fetchSemanticsNodes().size)
+        // The built-in one opens nothing; the others their editor; Connect opens a new one of its kind.
         click("Claude (your subscription)")
         assertTrue(edits.isEmpty())
         click("Gateway")
-        click(str(R.string.add_openrouter))
-        click(str(R.string.add_custom))
+        click(BackendWords.connectOpenRouter)
+        click(BackendWords.connectAnotherService)
         assertEquals(listOf("prov-gateway/custom", "null/openrouter", "null/custom"), edits)
     }
 
-    @Test fun theAgentsCardsLinkToTheirAccountPages() {
+    @Test fun theAgentsLinkToTheirAccountPagesAndTheirSettings() {
         val both = object : Hub by hub {
             override val codex get() = com.prudnikweb.hypernova.data.CodexState(available = true, enabled = true, connected = true, version = "0.164.0")
         }
         rule.setContent { Harness(spy) { ProvidersScreen(both, onBack = {}, onEdit = { _, _ -> }, onAgentSettings = { agents += it }) } }
         rule.waitForIdle()
         val app = org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication())
-        rule.onNodeWithText(str(R.string.ag_account_claude)).performScrollTo().performClick()
-        rule.waitForIdle()
+        click(BackendWords.claudeWeb)
         assertEquals("https://claude.ai/settings/usage", app.nextStartedActivity.dataString)
-        rule.onNodeWithText(str(R.string.ag_account_codex)).performScrollTo().performClick()
-        rule.waitForIdle()
+        click(BackendWords.codexWeb)
         assertEquals("https://chatgpt.com/#settings", app.nextStartedActivity.dataString)
-        // Each card's Settings row opens that agent's.
-        rule.onNodeWithText(str(R.string.as_row_claude)).performScrollTo().performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.as_row_codex)).performScrollTo().performClick()
-        rule.waitForIdle()
+        click(BackendWords.claudeSettingsDescription)
+        click(BackendWords.codexSettingsDescription)
         assertEquals(listOf("claude", "codex"), agents)
     }
 
@@ -172,47 +168,49 @@ class ProvidersScreenTest {
         }
         rule.setContent { Harness(spy) { ProvidersScreen(noClaude, onBack = {}, onEdit = { id, kind -> edits += "$id/$kind" }) } }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.ag_providers_without_claude)).assertExists()
-        rule.onNodeWithText(str(R.string.add_openrouter)).assertDoesNotExist()
+        rule.onNodeWithText(BackendWords.withoutClaudeCode(hub.mac.name)).assertExists()
+        rule.onNodeWithText(BackendWords.connectOpenRouter).assertDoesNotExist()
         rule.onNodeWithText("Gateway").assertDoesNotExist()
     }
 
     @Config(qualifiers = "+h1400dp")
-    @Test fun aNewCustomProviderIsCheckedThenSavedWithTheServersVerdict() {
+    @Test fun aNewCustomProviderIsTestedThenSavedWithTheServersVerdict() {
         hub.checkAnswer = Result.success(ProviderCheck("ok", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, 1L))
         editor(null, "custom")
         // Nothing typed: Save says what's missing and asks nothing.
-        click(str(R.string.save))
-        rule.onNodeWithText(str(R.string.provider_needs_name)).assertExists()
+        click(BackendWords.save)
+        rule.onNodeWithText(BackendWords.nameMissing).assertExists()
         assertTrue(hub.calls.isEmpty())
-        field(R.string.provider_name).performTextReplacement("Local gateway")
-        field(R.string.provider_base_url).performTextReplacement("https://gw.example.com")
-        field(R.string.provider_api_key).performTextReplacement("gw-key-0123")
+        field(BackendWords.nameLabel).performTextReplacement("Local gateway")
+        field(BackendWords.addressLabel).performTextReplacement("https://gw.example.com")
+        field(BackendWords.keyLabel).performTextReplacement("gw-key-0123")
         rule.waitForIdle()
-        click(str(R.string.provider_check))
+        click(BackendWords.testKey)
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         assertEquals(listOf("checkNewProvider(custom, https://gw.example.com, gw-key-0123, null)"), hub.calls)
         rule.onNodeWithText("Key works. 2 models.").assertExists()
+        // The key typed never shows.
+        rule.onNode(hasText("gw-key", substring = true)).assertDoesNotExist()
         // No cursor in the picture: it blinks.
         rule.runOnIdle { focus!!.clearFocus() }
         rule.snap("provider_edit_checked")
         val made = gateway.copy(id = "prov-new", name = "Local gateway", status = null)
         hub.saveAnswer = Result.success(ProviderSaved(made, ProviderCheck("ok", "Key works. 2 models.", null, null, 1L), keyDropped = false))
-        click(str(R.string.save))
+        click(BackendWords.save)
         rule.waitUntil(3_000) { back == 1 }
         assertEquals("saveProvider(null)", hub.calls.last())
         assertEquals(ProviderInput("Local gateway", "custom", "https://gw.example.com", "gw-key-0123", ProviderModels("", "", "", "")), hub.saved)
-        assertEquals(listOf(str(R.string.pv_saved_verdict, "Key works. 2 models.")), spy.toasts)
+        assertEquals(listOf(BackendWords.doneNote("Key works. 2 models.")), spy.toasts)
     }
 
     @Test fun aRefusalGoesUnderItsFieldAndTheEditorStays() {
         hub.saveAnswer = Result.failure(ProviderRefused("insecure_url", "The key would travel unencrypted. Use the https:// address."))
         editor("prov-gateway", "custom")
         // The saved key is never shown; the field keeps it unless a new one is typed.
-        field(R.string.provider_api_key).assertExists()
+        field(BackendWords.keyLabel).assertExists()
         rule.onNode(hasText("gw-key", substring = true)).assertDoesNotExist()
-        field(R.string.provider_base_url).performTextReplacement("http://gateway.example.com")
-        click(str(R.string.save))
+        field(BackendWords.addressLabel).performTextReplacement("http://gateway.example.com")
+        click(BackendWords.save)
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         assertEquals(listOf("saveProvider(prov-gateway)"), hub.calls)
         rule.onNodeWithText("The key would travel unencrypted. Use the https:// address.").assertExists()
@@ -224,33 +222,31 @@ class ProvidersScreenTest {
     @Test fun aKeyLeftBehindByANewHostKeepsTheEditorOpenAndSaysSo() {
         hub.saveAnswer = Result.success(ProviderSaved(gateway.copy(baseUrl = "https://other.example.com", hasKey = false, status = null), null, keyDropped = true))
         editor("prov-gateway", "custom")
-        field(R.string.provider_base_url).performTextReplacement("https://other.example.com")
-        click(str(R.string.save))
+        field(BackendWords.addressLabel).performTextReplacement("https://other.example.com")
+        click(BackendWords.save)
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
-        rule.onNodeWithText(str(R.string.pv_key_dropped)).assertExists()
+        rule.onNodeWithText(BackendWords.removedKey).assertExists()
         assertEquals(0, back)
         assertTrue(spy.toasts.isEmpty())
     }
 
     @Test fun deleteAsksFirstThenGoesBack() {
         editor("prov-gateway", "custom")
-        click(str(R.string.delete))
-        val ask = spy.confirms.single()
-        assertEquals(str(R.string.delete_provider_q, "Gateway"), ask.title)
-        assertTrue(ask.danger)
+        click(BackendWords.deleteProvider)
+        rule.onNodeWithText(BackendWords.removeQuestion("Gateway")).assertExists()
         assertTrue(hub.calls.isEmpty())
-        ask.onConfirm()
+        click(BackendWords.remove)
         rule.waitUntil(3_000) { back == 1 }
         assertEquals(listOf("deleteProvider(prov-gateway)"), hub.calls)
-        assertEquals(listOf(str(R.string.pv_deleted)), spy.toasts)
+        assertEquals(listOf(BackendWords.removed), spy.toasts)
         assertTrue(hub.list.none { it.id == "prov-gateway" })
     }
 
     @Test fun aDeleteTheServerRefusesSaysWhyAndStays() {
         hub.deleteAnswer = Result.failure(com.prudnikweb.hypernova.data.HubException("That provider isn’t set up on this server."))
         editor("prov-gateway", "custom")
-        click(str(R.string.delete))
-        spy.confirms.single().onConfirm()
+        click(BackendWords.deleteProvider)
+        click(BackendWords.remove)
         rule.waitUntil(3_000) { hub.calls.isNotEmpty() }
         rule.waitForIdle()
         rule.onNodeWithText("That provider isn’t set up on this server.").assertExists()

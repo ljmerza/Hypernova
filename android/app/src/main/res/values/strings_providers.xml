@@ -26,13 +26,7 @@
     <string name="balance_left">%1$s left</string>
     <string name="balance_today">%1$s today</string>
     <string name="balance_free">%1$d of %2$d free today</string>
-    <string name="balance_key_works">Key works. %1$s.</string>
-    <string name="balance_key_works_plain">Key works</string>
-    <!-- TalkBack, for a provider's models drawn as chips: "Models: openai/gpt-5 and anthropic/claude-sonnet-4.5." -->
-    <string name="provider_models_said">Models: %1$s.</string>
     <string name="provider_limited_back">Rate limited until %1$s</string>
-    <string name="provider_check">Check</string>
-    <string name="provider_checking">Checking…</string>
 
     <!-- The blocked card on another provider. -->
     <string name="provider_no_reset">It didn\'t say for how long.</string>

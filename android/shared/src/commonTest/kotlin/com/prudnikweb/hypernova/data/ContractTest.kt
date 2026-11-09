@@ -1219,7 +1219,7 @@ class ContractTest {
             assertEquals(Problem.Server, e.problem)
             assertEquals("insecure_url", e.code)
             assertEquals("The key would travel unencrypted. Use the https:// address.", e.serverMessage)
-            assertEquals(ProviderField.Address, ProviderForm.field(e.code))
+            assertEquals(com.prudnikweb.hypernova.data.providers.EditorPart.Address, com.prudnikweb.hypernova.data.providers.editorPartFor(e.code))
         },
         // checkAccount and signIn apply the account an answer carries.
         "rest-account-check" to { o ->

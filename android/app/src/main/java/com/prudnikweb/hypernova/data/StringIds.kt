@@ -213,8 +213,6 @@ val Str.id: Int
         Str.awake_why_time -> R.string.awake_why_time
         Str.back -> R.string.back
         Str.balance_free -> R.string.balance_free
-        Str.balance_key_works -> R.string.balance_key_works
-        Str.balance_key_works_plain -> R.string.balance_key_works_plain
         Str.balance_left -> R.string.balance_left
         Str.balance_today -> R.string.balance_today
         Str.bash -> R.string.bash

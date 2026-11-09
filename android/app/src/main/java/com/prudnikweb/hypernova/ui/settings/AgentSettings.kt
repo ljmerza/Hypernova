@@ -281,7 +281,7 @@ private fun whyNotWords(why: String): Int? = when (why) {
  */
 @Composable
 private fun ClaudeAccountCard(hub: Hub, server: String) {
-    val (line, trouble) = claudeAccountLine(hub.account, server)
+    val (line, trouble) = claudeAccountSummary(hub.account, server)
     val u = hub.usage
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -301,9 +301,9 @@ private fun CodexAccountCard(hub: Hub, server: String) {
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             val line = when {
-                c == null -> stringResource(R.string.ag_not_installed, server)
-                account?.signedIn == true -> codexAccountLine(account)
-                account != null -> stringResource(R.string.ag_codex_signed_out, server)
+                c == null -> com.prudnikweb.hypernova.data.providers.BackendWords.notOnServer(server)
+                account?.signedIn == true -> com.prudnikweb.hypernova.data.providers.BackendWords.codexAccountWords(codexSignIn(account))
+                account != null -> com.prudnikweb.hypernova.data.providers.BackendWords.codexSignedOut(server)
                 else -> stringResource(R.string.as_account_unknown)
             }
             HText(line, style = Type.small, color = if (account?.signedIn == false) HN.amber else HN.inkMuted, modifier = Modifier.padding(vertical = 4.dp))

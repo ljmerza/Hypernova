@@ -264,7 +264,7 @@ class AgentSettingsScreenTest {
         rule.setContent { Harness(spy) { AgentSettingsScreen(hub, com.prudnikweb.hypernova.data.AgentSettingsReply.CLAUDE, onBack = {}) } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.as_account).uppercase()).assertExists()
-        rule.onNodeWithText(str(R.string.ag_claude_signed_in_plan, "Max")).assertExists()
+        rule.onNodeWithText(com.prudnikweb.hypernova.data.providers.BackendWords.claudeAccountWords(com.prudnikweb.hypernova.data.providers.ClaudeAccountState.Fine, "max", "").text).assertExists()
     }
 
     // ─── One starting mode: the agent's own (docs/DECISIONS.md, "One starting mode, the agent's own") ───

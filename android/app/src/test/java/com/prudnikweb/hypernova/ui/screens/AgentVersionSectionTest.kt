@@ -232,7 +232,7 @@ class AgentVersionSectionTest {
     @Test fun notInstalledSaysSo() {
         hub.look = Result.success(version(installed = false, v = null))
         open(AgentSettingsReply.CODEX)
-        seen(str(R.string.ag_not_installed, hub.mac.name))
+        seen(com.prudnikweb.hypernova.data.providers.BackendWords.notOnServer(hub.mac.name))
         gone(str(R.string.av_check))
     }
 

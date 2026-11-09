@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,7 +88,7 @@ internal fun AgentVersionSection(hub: Hub, agent: String) {
                 return@Column
             }
             if (current != null && !current.installed) {
-                HText(stringResource(R.string.ag_not_installed, server), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 10.dp))
+                HText(com.prudnikweb.hypernova.data.providers.BackendWords.notOnServer(server), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 10.dp))
                 return@Column
             }
             if (current != null) {
@@ -101,7 +102,8 @@ internal fun AgentVersionSection(hub: Hub, agent: String) {
                 }
                 Words(current.problem, amber = true)
                 if (!updating) Words(current.why, amber = true)
-                if (!updating) current.command?.let { ShellLine(stringResource(R.string.av_run), it) }
+                // The row brings its own side margin, and this card has one already.
+                if (!updating) current.command?.let { PhoneCommandRow(stringResource(R.string.av_run), it, Modifier.offset(x = (-16).dp)) }
                 if (current.autoUpdates == true && current.canUpdate) Words(stringResource(R.string.av_also_itself, name), amber = false)
                 current.job?.let { job -> JobPart(job, showOutput) { showOutput = !showOutput } }
             }

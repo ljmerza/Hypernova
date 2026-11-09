@@ -12,8 +12,8 @@ import com.prudnikweb.hypernova.data.ModelWeeks
 import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.data.UsageWindow
 import com.prudnikweb.hypernova.data.Window
+import com.prudnikweb.hypernova.data.providers.BackendWords
 import com.prudnikweb.hypernova.ui.platform.ClockStyle
-import com.prudnikweb.hypernova.ui.settings.planWord
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.usage.UsageClock
@@ -128,13 +128,13 @@ private fun claudeSection(hub: Hub, id: String, place: String?, now: Long, res: 
         }
     }
     val note = if (!u.known) res.getString(R.string.usage_unknown_note) else null
-    return UsageSection(id, title, place, planWord(hub.account.plan), note, rows)
+    return UsageSection(id, title, place, BackendWords.planName(hub.account.plan), note, rows)
 }
 
 private fun codexSection(c: CodexState, id: String, place: String?, offline: Boolean, now: Long, res: Resources, clock: UsageClock): UsageSection {
     val u = c.usage
     val title = res.getString(R.string.usage_agent_codex)
-    val plan = planWord(c.account?.planType)
+    val plan = BackendWords.planName(c.account?.planType)
     val line = when {
         c.account?.signedIn == false -> res.getString(R.string.cx_usage_signed_out)
         // Where Codex leads, its section shows before it's turned on: its first session does that.
