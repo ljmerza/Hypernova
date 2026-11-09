@@ -19,15 +19,18 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.FileBytes
-import com.prudnikweb.hypernova.data.FileEntry
-import com.prudnikweb.hypernova.data.FileFailure
+import com.prudnikweb.hypernova.data.FileRefused
 import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.ui.session.TranscriptItem
-import com.prudnikweb.hypernova.data.Listing
 import com.prudnikweb.hypernova.data.Route
+import com.prudnikweb.hypernova.data.files.FilesWords
+import com.prudnikweb.hypernova.data.files.FolderPage
+import com.prudnikweb.hypernova.data.files.FolderRow
+import com.prudnikweb.hypernova.data.files.OpenedFile
+import com.prudnikweb.hypernova.data.files.Refusal
+import com.prudnikweb.hypernova.data.files.RowLock
 import com.prudnikweb.hypernova.ui.files.FileViewer
 import com.prudnikweb.hypernova.ui.files.FilesScreen
+import com.prudnikweb.hypernova.ui.session.TranscriptItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,10 +41,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Files and a file (ui/files/Files.kt, FileViewer.kt) over a scripted hub: a folder's rows, into a
- * folder and back up, a file opened, a key file's row explained; a text file in mono with its line
- * numbers, a file with no preview downloaded and handed to Share; Markdown raw first with its switch,
- * and an agent's plan, for reading only.
+ * The phone's frame around the shared folder browser and file view (ui/files/FilesHost.kt) over a scripted hub: into a folder and
+ * back up, a file opened, and what's the phone's own: its pictures, the share sheet, the Settings and project links. What the views
+ * do by themselves is tested in :desktop (data/files, ui/files).
  */
 @RunWith(RobolectricTestRunner::class)
 class FilesScreensTest {
@@ -55,15 +57,18 @@ class FilesScreensTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun entry(name: String, dir: Boolean = false, size: Long = 0, locked: String? = null, agoMin: Long = 3) =
-        FileEntry(name, "$ROOT/$name".replace("$ROOT/src/", "$ROOT/src/"), dir, size, Samples.NOW - agoMin * 60_000L, if (dir) null else "text/plain", locked)
+    private fun row(name: String, dir: Boolean = false, size: Long = 0, lock: RowLock? = null, agoMin: Long = 3) =
+        FolderRow(name, "$ROOT/$name", dir, size, Samples.NOW - agoMin * 60_000L, if (dir) null else "text/plain", lock)
+
+    private fun refused(status: Int, code: String, message: String, projectsRoot: String? = null, setting: String? = null, size: Long? = null, max: Long? = null, viewOnly: Boolean = false, reached: Boolean = true) =
+        FileRefused(Refusal(message, status, code, reached, size, max, projectsRoot, setting, viewOnly))
 
     private fun hub(): FeatureHub = FeatureHub().apply {
         listings = { path ->
             when (path) {
-                ROOT -> Result.success(Listing(ROOT, listOf(entry("src", dir = true), entry(".env", size = 23, locked = FileEntry.LOCKED_SECRET), entry("README.md", size = 1_250), entry("notes.txt", size = 8, agoMin = 90)), truncated = true, total = 120))
-                "$ROOT/src" -> Result.success(Listing(path, listOf(FileEntry("parser.ts", "$ROOT/src/parser.ts", false, 512, Samples.NOW - 60_000L, "text/plain"))))
-                else -> Result.failure(FileFailure("That folder is outside your projects.", code = "outside_projects", projectsRoot = "/home/owner/projects", setting = "browseOutsideProjects"))
+                ROOT -> Result.success(FolderPage(ROOT, listOf(row("src", dir = true), row(".env", size = 23, lock = RowLock.Secret), row("README.md", size = 1_250), row("notes.txt", size = 8, agoMin = 90)), cutShort = true, total = 120))
+                "$ROOT/src" -> Result.success(FolderPage(path, listOf(FolderRow("parser.ts", "$ROOT/src/parser.ts", false, 512, Samples.NOW - 60_000L, "text/plain")), false, 1))
+                else -> Result.failure(refused(403, "outside_projects", "That folder is outside your projects.", projectsRoot = "/home/owner/projects", setting = "browseOutsideProjects"))
             }
         }
     }
@@ -73,21 +78,21 @@ class FilesScreensTest {
         rule.waitForIdle()
     }
 
-    @Test fun aFoldersRowsFoldersFirstAndHowManyMore() {
+    @Test fun aFoldersRowsAndHowManyMore() {
         val hub = hub()
         files(hub)
         assertEquals(listOf("files($ROOT)"), hub.calls)
         rule.onNodeWithText("README.md", useUnmergedTree = true).assertExists()
-        rule.onNode(hasContentDescription(str(R.string.fl_row_folder, "src"))).assertExists()
-        rule.onNode(hasContentDescription(str(R.string.fl_row_locked, ".env"))).assertExists()
-        rule.onNodeWithText(str(R.string.fl_truncated, "4", "120")).assertExists()
+        rule.onNode(hasContentDescription("Folder src")).assertExists()
+        rule.onNode(hasContentDescription("File .env, private")).assertExists()
+        rule.onNodeWithText(FilesWords.cutShort(4, 120)).assertExists()
         rule.snap("files_folder")
     }
 
     @Test fun intoAFolderAndBackUpThenAFileOpens() {
         val hub = hub()
         files(hub)
-        rule.onNode(hasContentDescription(str(R.string.fl_row_folder, "src"))).performClick()
+        rule.onNode(hasContentDescription("Folder src")).performClick()
         rule.waitForIdle()
         assertEquals("files($ROOT/src)", hub.calls.last())
         rule.onNodeWithText("parser.ts", useUnmergedTree = true).assertExists()
@@ -102,9 +107,9 @@ class FilesScreensTest {
 
     @Test fun aKeyFilesRowSaysWhyItWontOpen() {
         files(hub())
-        rule.onNode(hasContentDescription(str(R.string.fl_row_locked, ".env"))).performClick()
+        rule.onNode(hasContentDescription("File .env, private")).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.fp_secret_body)).assertExists()
+        rule.onNodeWithText(FilesWords.lockExplanation(RowLock.Secret)).assertExists()
         assertTrue("nothing opened", spy.opened.isEmpty())
     }
 
@@ -112,7 +117,7 @@ class FilesScreensTest {
         val hub = hub()
         hub.base.macState = hub.base.macState.copy(browseOutsideProjects = false)
         files(hub, root = "/etc")
-        rule.onNodeWithText(str(R.string.fp_turn_on)).performClick()
+        rule.onNodeWithText(FilesWords.allowInSettings).performClick()
         assertEquals(listOf("settings:${com.prudnikweb.hypernova.ui.settings.SettingsJump.FILES}"), spy.opened)
     }
 
@@ -128,37 +133,35 @@ class FilesScreensTest {
 
     @Test fun aTextFileInMonoWithItsLineNumbers() {
         val hub = FeatureHub()
-        hub.fileAnswer = { Result.success(FileBytes("export const parse = (s: string) =>\n\ts.trim()\n".toByteArray(), "text/plain")) }
+        hub.fileAnswer = { Result.success(OpenedFile("export const parse = (s: string) =>\n\ts.trim()\n".toByteArray(), "text/plain", false)) }
         viewer(hub, "$ROOT/src/parser.ts")
         waitForText("export const parse = (s: string) =>")
         assertEquals(listOf("file($ROOT/src/parser.ts)"), hub.calls)
-        rule.onNodeWithText("export const parse = (s: string) =>").assertExists()
-        // Tabs as four spaces.
         rule.onNodeWithText("    s.trim()").assertExists()
-        rule.onNodeWithText(str(R.string.fv_share)).assertExists()
+        rule.onNodeWithText(FilesWords.sendTo).assertExists()
         rule.snap("file_text")
     }
 
-    @Test fun aFileTheServerWontShowSaysWhyWithTryAgain() {
+    @Test fun aFileTheServerWontShowSaysWhyWithRetry() {
         val hub = FeatureHub()
         var n = 0
-        hub.fileAnswer = { if (n++ == 0) Result.failure(FileFailure("The server isn’t answering.", problem = com.prudnikweb.hypernova.data.Problem.Unreachable)) else Result.success(FileBytes("back\n".toByteArray(), "text/plain")) }
+        hub.fileAnswer = { if (n++ == 0) Result.failure(FileRefused(Refusal("The server isn’t answering.", 0, null, reached = false))) else Result.success(OpenedFile("back\n".toByteArray(), "text/plain", false)) }
         viewer(hub, "$ROOT/notes.txt")
-        waitForText(str(R.string.try_again))
-        rule.onNodeWithText(str(R.string.try_again)).performClick()
+        waitForText(FilesWords.retry)
+        rule.onNodeWithText(FilesWords.retry).performClick()
         waitForText("back")
         assertEquals(2, hub.calls.count { it.startsWith("file(") })
     }
 
-    @Test fun aFileWithNoPreviewIsDownloadedThenShared() {
+    @Test fun aFileWithNoPreviewIsDownloadedThenSent() {
         val hub = FeatureHub()
         hub.downloadBytes = "%PDF-1.7 not really".toByteArray()
         viewer(hub, "$ROOT/report.pdf")
-        waitForText(str(R.string.fv_noview_title))
+        waitForText(FilesWords.noPreviewHeading)
         // Not asked for to show: there's no preview of it.
         assertTrue(hub.calls.none { it.startsWith("file(") })
         rule.snap("file_no_preview")
-        rule.onNodeWithText(str(R.string.fv_share)).performClick()
+        rule.onNodeWithText(FilesWords.sendTo).performClick()
         rule.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); shadowOf(context as Application).peekNextStartedActivity() != null }
         assertEquals(listOf("download($ROOT/report.pdf)"), hub.calls)
         val chooser = shadowOf(context as Application).nextStartedActivity
@@ -166,72 +169,53 @@ class FilesScreensTest {
         val send = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         assertEquals(Intent.ACTION_SEND, send.action)
         assertEquals("application/pdf", send.type)
-        // Shared again: the file that's here, not downloaded twice.
-        rule.onNodeWithText(str(R.string.fv_share)).performClick()
+        // Sent again: the file that's here, not downloaded twice.
+        rule.onNodeWithText(FilesWords.sendTo).performClick()
         rule.waitForIdle()
         assertEquals(1, hub.calls.count { it.startsWith("download(") })
     }
 
-    // ─── Markdown: raw first, with the switch to formatted ───
+    // ─── Markdown: source first, with the switch to reading ───
 
     private val MD = "# Handoff\n\nWhere **things** stand.\n\n- First step\n- Second step\n\n| Step | Who |\n|---|---|\n| Build | Codex |\n\n```\nnpm test\n```\n"
 
     private fun markdown(hub: FeatureHub = FeatureHub(), viewOnly: Boolean = false, text: String = MD) =
-        hub.apply { fileAnswer = { Result.success(FileBytes(text.toByteArray(), "text/markdown", viewOnly)) } }
+        hub.apply { fileAnswer = { Result.success(OpenedFile(text.toByteArray(), "text/markdown", viewOnly)) } }
 
-    @Test fun markdownOpensRawAndSwitchesToFormattedAndBack() {
+    @Test fun markdownOpensOnSourceAndSwitchesToReadingAndBack() {
         viewer(markdown(), "$ROOT/PLAN.md")
-        // Raw first: the source as written, line by line in mono, and the switch.
         waitForText("# Handoff")
         rule.onNodeWithText("- First step").assertExists()
-        rule.onNodeWithText(str(R.string.fv_raw)).assertIsSelected()
-        rule.onNodeWithText(str(R.string.fv_formatted)).assertIsNotSelected()
-        rule.onNodeWithText(str(R.string.fv_share)).assertExists()
+        rule.onNodeWithText(FilesWords.sourceTab).assertIsSelected()
+        rule.onNodeWithText(FilesWords.readingTab).assertIsNotSelected()
+        rule.onNodeWithText(FilesWords.sendTo).assertExists()
         rule.snap("file_markdown_raw")
-        // Formatted: the chat's own drawing, the marks gone.
-        rule.onNodeWithText(str(R.string.fv_formatted)).performClick()
+        // Reading: the chat's own drawing, the marks gone.
+        rule.onNodeWithText(FilesWords.readingTab).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Handoff").assertExists()
         rule.onNodeWithText("First step").assertExists()
         rule.onNodeWithText("npm test").assertExists()
         assertEquals(0, rule.onAllNodesWithText("# Handoff").fetchSemanticsNodes().size)
-        rule.onNodeWithText(str(R.string.fv_formatted)).assertIsSelected()
+        rule.onNodeWithText(FilesWords.readingTab).assertIsSelected()
         rule.snap("file_markdown_formatted")
-        rule.onNodeWithText(str(R.string.fv_raw)).performClick()
+        rule.onNodeWithText(FilesWords.sourceTab).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("# Handoff").assertExists()
     }
 
-    @Test fun openingMarkdownAgainStartsRawWhateverWasChosenBefore() {
+    @Test fun openingMarkdownAgainStartsOnSourceWhateverWasChosenBefore() {
         val hub = markdown()
         var opening by mutableIntStateOf(0)
         rule.setContent { Harness(spy) { key(opening) { FileViewer(hub, "$ROOT/PLAN.md", onBack = {}) } } }
         waitForText("# Handoff")
-        rule.onNodeWithText(str(R.string.fv_formatted)).performClick()
+        rule.onNodeWithText(FilesWords.readingTab).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.fv_formatted)).assertIsSelected()
+        rule.onNodeWithText(FilesWords.readingTab).assertIsSelected()
         opening++
         rule.waitForIdle()
         waitForText("# Handoff")
-        rule.onNodeWithText(str(R.string.fv_raw)).assertIsSelected()
-    }
-
-    @Test fun theSwitchIsThereForAnUppercaseName() {
-        viewer(markdown(), "$ROOT/NOTES.MD")
-        waitForText("# Handoff")
-        rule.onNodeWithText(str(R.string.fv_raw)).assertIsSelected()
-    }
-
-    @Test fun theSwitchIsThereForTheLongerName() {
-        viewer(markdown(), "$ROOT/notes.markdown")
-        waitForText("# Handoff")
-        rule.onNodeWithText(str(R.string.fv_raw)).assertIsSelected()
-    }
-
-    @Test fun aTextFileHasNoSwitch() {
-        viewer(FeatureHub().apply { fileAnswer = { Result.success(FileBytes("# not markdown\n".toByteArray(), "text/plain")) } }, "$ROOT/notes.txt")
-        waitForText("# not markdown")
-        assertEquals(0, rule.onAllNodesWithText(str(R.string.fv_formatted)).fetchSemanticsNodes().size)
+        rule.onNodeWithText(FilesWords.sourceTab).assertIsSelected()
     }
 
     @Test fun aLongDocumentScrollsToItsEndInBothViewsAndDrawsOnlyWhatsInView() {
@@ -239,7 +223,7 @@ class FilesScreensTest {
         viewer(markdown(text = long), "$ROOT/LONG.md")
         waitForText("## Part 1")
         // A list, not one long column: the far end isn't drawn until it's scrolled to.
-        rule.onNodeWithText(str(R.string.fv_formatted)).performClick()
+        rule.onNodeWithText(FilesWords.readingTab).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Part 1").assertExists()
         assertEquals(0, rule.onAllNodesWithText("Part 4000").fetchSemanticsNodes().size)
@@ -247,10 +231,10 @@ class FilesScreensTest {
         rule.onNodeWithText("Part 4000").assertExists()
         assertEquals(0, rule.onAllNodesWithText("Part 1").fetchSemanticsNodes().size)
         // The other view keeps its own place, at the top; back here is still at the end.
-        rule.onNodeWithText(str(R.string.fv_raw)).performClick()
+        rule.onNodeWithText(FilesWords.sourceTab).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("## Part 1").assertExists()
-        rule.onNodeWithText(str(R.string.fv_formatted)).performClick()
+        rule.onNodeWithText(FilesWords.readingTab).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Part 4000").assertExists()
     }
@@ -259,37 +243,31 @@ class FilesScreensTest {
         val hub = markdown(viewOnly = true)
         viewer(hub, "/home/owner/.codex/plans/handoff.md")
         waitForText("# Handoff")
-        rule.onNodeWithText(str(R.string.fv_raw)).assertIsSelected()
-        rule.onNodeWithText(str(R.string.fv_view_only)).assertExists()
-        for (s in listOf(R.string.fv_share, R.string.fv_save, R.string.fv_open_with)) assertEquals(0, rule.onAllNodesWithText(str(s)).fetchSemanticsNodes().size)
+        rule.onNodeWithText(FilesWords.sourceTab).assertIsSelected()
+        rule.onNodeWithText(FilesWords.viewOnlyNote).assertExists()
+        for (s in listOf(FilesWords.sendTo, FilesWords.saveACopy, FilesWords.openIn)) assertEquals(0, rule.onAllNodesWithText(s).fetchSemanticsNodes().size)
         rule.snap("file_agent_plan")
-        rule.onNodeWithText(str(R.string.fv_formatted)).performClick()
+        rule.onNodeWithText(FilesWords.readingTab).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Handoff").assertExists()
-        assertEquals(0, rule.onAllNodesWithText(str(R.string.fv_share)).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText(FilesWords.sendTo).fetchSemanticsNodes().size)
         assertTrue(hub.calls.none { it.startsWith("download(") })
-    }
-
-    @Test fun aProjectsMarkdownSaysNothingOfPlans() {
-        viewer(markdown(), "$ROOT/PLAN.md")
-        waitForText("# Handoff")
-        assertEquals(0, rule.onAllNodesWithText(str(R.string.fv_view_only)).fetchSemanticsNodes().size)
     }
 
     @Test fun aPlanTooLargeToShowOffersNoDownload() {
         val hub = FeatureHub()
-        hub.fileAnswer = { Result.failure(FileFailure("Too large.", status = 413, code = "too_large", size = 30_000_000, max = 20_971_520, viewOnly = true)) }
+        hub.fileAnswer = { Result.failure(refused(413, "too_large", "Too large.", size = 30_000_000, max = 20_971_520, viewOnly = true)) }
         viewer(hub, "/home/owner/.codex/plans/huge.md")
-        waitForText(str(R.string.fp_toolarge_title))
-        assertEquals(0, rule.onAllNodesWithText(str(R.string.fp_download_instead)).fetchSemanticsNodes().size)
-        assertEquals(0, rule.onAllNodesWithText(str(R.string.fv_raw)).fetchSemanticsNodes().size)
+        waitForText("This file is too big to open here")
+        assertEquals(0, rule.onAllNodesWithText(FilesWords.downloadIt).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText(FilesWords.sourceTab).fetchSemanticsNodes().size)
     }
 
     @Test fun aFileTooLargeToShowStillOffersADownload() {
         val hub = FeatureHub()
-        hub.fileAnswer = { Result.failure(FileFailure("Too large.", status = 413, code = "too_large", size = 30_000_000, max = 20_971_520)) }
+        hub.fileAnswer = { Result.failure(refused(413, "too_large", "Too large.", size = 30_000_000, max = 20_971_520)) }
         viewer(hub, "$ROOT/huge.md")
-        waitForText(str(R.string.fp_download_instead))
+        waitForText(FilesWords.downloadIt)
     }
 
     @Test fun aPlansRowOpensFromASessionWhoseFolderIsClosed() {

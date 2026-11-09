@@ -642,8 +642,8 @@ class MarkdownDocument internal constructor(internal val blocks: List<Block>)
 fun markdownDocument(text: String): MarkdownDocument = MarkdownDocument(blocks(text))
 
 /** [doc] as a list's rows, a block to a row and drawn as [Markdown] draws it, so a long document scrolls as a list does. */
-fun LazyListScope.markdownRows(doc: MarkdownDocument, color: Color = HN.inkMuted) {
-    items(doc.blocks.size) { MarkdownBlock(doc.blocks[it], color) }
+fun LazyListScope.markdownRows(doc: MarkdownDocument, color: Color = HN.inkMuted, rowModifier: Modifier = Modifier) {
+    items(doc.blocks.size) { Box(rowModifier) { MarkdownBlock(doc.blocks[it], color) } }
 }
 
 @Composable

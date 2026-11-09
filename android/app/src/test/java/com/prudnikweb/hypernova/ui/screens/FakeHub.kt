@@ -7,14 +7,12 @@ import com.prudnikweb.hypernova.data.Answer
 import com.prudnikweb.hypernova.data.Aside
 import com.prudnikweb.hypernova.data.Attachment
 import com.prudnikweb.hypernova.data.ChatTimes
-import com.prudnikweb.hypernova.data.FileBytes
 import com.prudnikweb.hypernova.data.Folders
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.HubException
 import com.prudnikweb.hypernova.data.Item
 import com.prudnikweb.hypernova.data.Link
 import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.data.Listing
 import com.prudnikweb.hypernova.data.Mac
 import com.prudnikweb.hypernova.data.ModelList
 import com.prudnikweb.hypernova.data.NewSessionRequest
@@ -163,10 +161,10 @@ class FakeHub(
         return Result.success("new-session")
     }
 
-    override suspend fun files(path: String): Result<Listing> = Result.success(Listing(path, emptyList()))
+    override suspend fun files(path: String): Result<com.prudnikweb.hypernova.data.files.FolderPage> = Result.success(com.prudnikweb.hypernova.data.files.FolderPage(path, emptyList(), false, 0))
     override suspend fun folders(path: String?, hidden: Boolean): Result<Folders> =
         Result.success(Folders(path ?: "/home/owner", "/home", "/home/owner", emptyList()))
-    override suspend fun file(path: String): Result<FileBytes> = Result.failure(HubException("no files in tests"))
+    override suspend fun file(path: String): Result<com.prudnikweb.hypernova.data.files.OpenedFile> = Result.failure(HubException("no files in tests"))
     override suspend fun preview(path: String?, port: Int?): Result<String> = Result.failure(HubException("no previews in tests"))
     override suspend fun saveProvider(id: String?, input: ProviderInput): Result<ProviderSaved> = Result.failure(HubException("read-only"))
     override suspend fun deleteProvider(id: String): Result<Unit> = Result.failure(HubException("read-only"))

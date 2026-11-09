@@ -5,7 +5,7 @@ import com.prudnikweb.hypernova.data.AgentKind
 import com.prudnikweb.hypernova.data.Answer
 import com.prudnikweb.hypernova.data.Attachment
 import com.prudnikweb.hypernova.data.BlockedWire
-import com.prudnikweb.hypernova.data.FileFailure
+import com.prudnikweb.hypernova.data.FileRefused
 import com.prudnikweb.hypernova.data.FolderPick
 import com.prudnikweb.hypernova.data.Item
 import com.prudnikweb.hypernova.data.LinkState
@@ -175,9 +175,9 @@ class SessionRoutesTest {
         rig.call { rig.hub.folders(null) }.getOrThrow()
         assertEquals("", last("GET", "/v1/folders").query)
         daemon.on("GET", "/v1/folders") { refusal(403, "outside_projects", "That folder is outside your projects.") }
-        val e = rig.call { rig.hub.folders("/etc") }.exceptionOrNull() as FileFailure
-        assertEquals("outside_projects", e.code)
-        assertEquals(403, e.status)
+        val e = rig.call { rig.hub.folders("/etc") }.exceptionOrNull() as FileRefused
+        assertEquals("outside_projects", e.refusal.code)
+        assertEquals(403, e.refusal.status)
         assertEquals("That folder is outside your projects.", e.message)
     }
 

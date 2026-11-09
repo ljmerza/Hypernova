@@ -5,6 +5,10 @@ import org.json.JSONObject
 import androidx.compose.runtime.Immutable
 import com.prudnikweb.hypernova.data.activity.Fetched
 import com.prudnikweb.hypernova.data.activity.Period
+import com.prudnikweb.hypernova.data.files.FetchResult
+import com.prudnikweb.hypernova.data.files.FolderPage
+import com.prudnikweb.hypernova.data.files.OpenedFile
+import com.prudnikweb.hypernova.data.files.ResumePoint
 
 /** A server without the send-later routes: [message] says so. */
 class DeferredTooOld(message: String) : HubException(message)
@@ -252,18 +256,18 @@ interface Hub {
      * older Mac has no list: empty, and the sheet offers what it knows (ModelCatalog.of).
      */
     suspend fun models(): Result<List<ModelList>> = Result.success(emptyList())
-    suspend fun files(path: String): Result<Listing>
+    suspend fun files(path: String): Result<FolderPage>
     /**
      * A folder's own folders, for the new-session sheet's folder browser (`GET /v1/folders`): [path] a
-     * full path, `~` or `~/…` (null: the home folder); dot-folders with [hidden]. Failures are [FileFailure]s.
+     * full path, `~` or `~/…` (null: the home folder); dot-folders with [hidden]. Failures are [FileRefused]s.
      */
     suspend fun folders(path: String?, hidden: Boolean = false): Result<Folders> = Result.failure(UnsupportedOperationException())
-    suspend fun file(path: String): Result<FileBytes>
+    suspend fun file(path: String): Result<OpenedFile>
     /**
      * Streams a file ([source]: a Mac path, or a full page URL the Mac handed out) into [target], carrying on from
-     * [resume] when the Mac still has the same file. Failures are [FileFailure]s; a cancel stops the call.
+     * [resume] when the Mac still has the same file. Failures are [FileRefused]s; a cancel stops the call.
      */
-    suspend fun download(source: String, target: java.io.File, resume: DownloadResume?, onStart: (etag: String?) -> Unit, onProgress: (done: Long, total: Long) -> Unit): Result<Downloaded> =
+    suspend fun download(source: String, target: java.io.File, resume: ResumePoint?, onStart: (etag: String?) -> Unit, onProgress: (done: Long, total: Long) -> Unit): Result<FetchResult> =
         Result.failure(UnsupportedOperationException())
     /** A signed URL a WebView can load: an HTML file ([path]) or a dev server ([port]). */
     suspend fun preview(path: String? = null, port: Int? = null): Result<String>

@@ -8,6 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.prudnikweb.hypernova.data.activity.Fetched
 import com.prudnikweb.hypernova.data.activity.Period
+import com.prudnikweb.hypernova.data.files.FetchResult
+import com.prudnikweb.hypernova.data.files.FolderPage
+import com.prudnikweb.hypernova.data.files.OpenedFile
+import com.prudnikweb.hypernova.data.files.ResumePoint
+import com.prudnikweb.hypernova.data.files.parseFolderPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -2666,11 +2671,8 @@ class LiveHub(
         }
     }
 
-    override suspend fun files(path: String): Result<Listing> = try {
-        val o = api.get("/v1/files?path=${Api.q(path)}")
-        val entries = o.arr("entries").mapObjects(Wire::entry)
-            .sortedWith(compareByDescending<FileEntry> { it.isDir }.thenBy { it.name.lowercase() })
-        Result.success(Listing(o.str("path") ?: path, entries, o.optBoolean("truncated"), o.optInt("total", entries.size)))
+    override suspend fun files(path: String): Result<FolderPage> = try {
+        Result.success(parseFolderPage(api.get("/v1/files?path=${Api.q(path)}"), path))
     } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handleFile(e, Str.err_files)) }
 
     override suspend fun folders(path: String?, hidden: Boolean): Result<Folders> = try {
@@ -2678,12 +2680,12 @@ class LiveHub(
         Result.success(FolderPick.wire(api.get("/v1/folders" + if (q.isEmpty()) "" else "?$q")))
     } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handleFile(e, Str.err_files)) }
 
-    override suspend fun file(path: String): Result<FileBytes> = try {
+    override suspend fun file(path: String): Result<OpenedFile> = try {
         // Attachments can be up to 30 MB.
         Result.success(api.bytes("/v1/file?path=${Api.q(path)}", max = 32L * 1024 * 1024))
     } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handleFile(e, Str.err_file)) }
 
-    override suspend fun download(source: String, target: java.io.File, resume: DownloadResume?, onStart: (String?) -> Unit, onProgress: (Long, Long) -> Unit): Result<Downloaded> = try {
+    override suspend fun download(source: String, target: java.io.File, resume: ResumePoint?, onStart: (String?) -> Unit, onProgress: (Long, Long) -> Unit): Result<FetchResult> = try {
         val from = if (source.startsWith("http")) source else "/v1/file?path=${Api.q(source)}&download=1"
         Result.success(api.download(from, target, resume, onStart, onProgress))
     } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handleFile(e, Str.err_download)) }
@@ -2800,11 +2802,11 @@ class LiveHub(
     }
 
     /** Like [handle], but keeps what the Mac said (status, code, sizes) for the files screens to explain. */
-    private fun handleFile(e: Throwable, fallback: Str): FileFailure {
+    private fun handleFile(e: Throwable, fallback: Str): FileRefused {
         DebugLog.w("error", e) { "a file request didn't go through" }
         val ex = Net.classify(e)
         if (ex.problem == Problem.Unauthorized) unpaired()
-        return FileFailure.of(ex, message(ex, fallback)).let { if (ex.problem != Problem.Server && !hasNetwork()) FileFailure(it.message.orEmpty(), Problem.NoNetwork, ex.status, ex.code) else it }
+        return FileRefused.of(ex, message(ex, fallback))
     }
 
     private fun message(ex: ApiException, fallback: Str): String = when (ex.problem) {

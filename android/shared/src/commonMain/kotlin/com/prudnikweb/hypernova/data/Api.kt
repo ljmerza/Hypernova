@@ -1,6 +1,10 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
+import com.prudnikweb.hypernova.data.files.FetchResult
+import com.prudnikweb.hypernova.data.files.OpenedFile
+import com.prudnikweb.hypernova.data.files.ResumePoint
+import com.prudnikweb.hypernova.data.files.writePlaceFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -166,10 +170,10 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
     }
 
     /** Raw bytes (files), with the server's content type. */
-    suspend fun bytes(path: String, max: Long = 20L * 1024 * 1024): FileBytes {
+    suspend fun bytes(path: String, max: Long = 20L * 1024 * 1024): OpenedFile {
         val r = execute(request(path).get().build(), max)
         if (r.code !in 200..299) throw errorOf(r.code, String(r.body))
-        return FileBytes(r.body, r.type, r.viewOnly)
+        return OpenedFile(r.body, r.type, r.viewOnly)
     }
 
     /**
@@ -177,10 +181,10 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
      * through memory. With [resume] it asks for the rest (`Range` + `If-Range`) and appends when the Mac answers 206
      * from exactly that byte; otherwise it starts over. [onProgress] gets (written, total) as bytes arrive.
      */
-    suspend fun download(pathOrUrl: String, target: File, resume: DownloadResume?, onStart: (etag: String?) -> Unit = {}, onProgress: (done: Long, total: Long) -> Unit): Downloaded =
+    suspend fun download(pathOrUrl: String, target: File, resume: ResumePoint?, onStart: (etag: String?) -> Unit = {}, onProgress: (done: Long, total: Long) -> Unit): FetchResult =
         suspendCancellableCoroutine { cont ->
             val req = (if (pathOrUrl.startsWith("http")) Request.Builder().url(pathOrUrl).apply { if (token != null) header("Authorization", "Bearer $token") } else request(pathOrUrl))
-                .apply { if (resume != null) { header("Range", "bytes=${resume.from}-"); header("If-Range", resume.etag) } }
+                .apply { if (resume != null) { header("Range", "bytes=${resume.fromByte}-"); header("If-Range", resume.tag) } }
                 .get().build()
             val call = route().client.newCall(req)
             cont.invokeOnCancellation { call.cancel() }
@@ -194,14 +198,14 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
                         }
                         if (r.code !in 200..299) throw errorOf(r.code, r.body?.string().orEmpty())
                         val len = r.body?.contentLength() ?: -1L
-                        val place = Downloads.place(r.code, resume?.from ?: 0L, r.header("Content-Range"), len)
+                        val place = writePlaceFor(r.code, resume?.fromByte ?: 0L, r.header("Content-Range"), len)
                             ?: run { target.delete(); throw ApiException(Problem.Unreachable, r.code, "bad_range") }
                         val total = if (place.total > 0) place.total else -1L
-                        var done = place.offset
+                        var done = place.startAt
                         onStart(r.header("ETag"))
                         target.parentFile?.mkdirs()
-                        java.io.FileOutputStream(target, place.offset > 0).use { out ->
-                            if (place.offset == 0L) out.channel.truncate(0)
+                        java.io.FileOutputStream(target, place.startAt > 0).use { out ->
+                            if (place.startAt == 0L) out.channel.truncate(0)
                             val src = r.body!!.source()
                             val buf = ByteArray(64 * 1024)
                             var lastTick = 0L
@@ -217,7 +221,7 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
                         }
                         onProgress(done, total)
                         if (total > 0 && done < total) throw java.io.EOFException("The connection dropped.")
-                        Downloaded(done, r.header("ETag"))
+                        FetchResult(done, r.header("ETag"))
                     }
                     if (cont.isActive) cont.resume(result)
                 } catch (e: Throwable) {

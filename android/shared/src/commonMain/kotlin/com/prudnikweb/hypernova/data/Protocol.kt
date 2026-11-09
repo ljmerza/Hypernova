@@ -491,29 +491,6 @@ data class WUsage(val fiveHour: Window?, val sevenDay: Window?, val source: Stri
 data class Project(val path: String, val name: String, val lastActivityAt: Long?, val sessionCount: Int)
 
 @Immutable
-data class FileEntry(
-    val name: String, val path: String, val isDir: Boolean, val size: Long, val mtime: Long, val mime: String?,
-    /**
-     * Listed but not openable: [LOCKED_SECRET] (keys and passwords stay on the Mac), [LOCKED_OUTSIDE] (a link
-     * out of the allowed folders) or [LOCKED_FOLDER] (a key place such as ~/.ssh or ~/Library/Keychains).
-     */
-    val locked: String? = null,
-) {
-    companion object {
-        const val LOCKED_SECRET = "secret"
-        const val LOCKED_OUTSIDE = "outside"
-        const val LOCKED_FOLDER = "folder"
-    }
-}
-
-/** A folder's entries; [truncated] says there are [total] and only the first (2,000) are here. */
-@Immutable
-data class Listing(val path: String, val entries: List<FileEntry>, val truncated: Boolean = false, val total: Int = entries.size)
-
-/** [viewOnly]: the server shows it but won't download it (an agent's plan; docs/PROTOCOL.md, "Agents' plans"). */
-class FileBytes(val bytes: ByteArray, val mime: String?, val viewOnly: Boolean = false)
-
-@Immutable
 data class ProviderModels(val default: String? = null, val opus: String? = null, val sonnet: String? = null, val haiku: String? = null) {
     fun toJson(): JSONObject = JSONObject().apply {
         default?.takeIf { it.isNotBlank() }?.let { put("default", it.trim()) }
@@ -1040,16 +1017,6 @@ object Wire {
         val path = o.str("path") ?: return null
         return Attachment(path, o.str("name") ?: path.substringAfterLast('/'), o.str("mime"), o.long("size") ?: 0)
     }
-
-    fun entry(o: JSONObject) = FileEntry(
-        name = o.str("name") ?: o.getString("path").substringAfterLast('/'),
-        path = o.getString("path"),
-        isDir = o.str("kind") == "dir",
-        size = o.long("size") ?: 0L,
-        mtime = o.long("mtime") ?: 0L,
-        mime = o.str("mime"),
-        locked = o.str("locked"),
-    )
 
     fun snapshot(o: JSONObject) = Snapshot(
         mac = mac(o.obj("mac") ?: JSONObject()),

@@ -6,9 +6,11 @@ import androidx.compose.runtime.setValue
 import com.prudnikweb.hypernova.data.AgentBoard
 import com.prudnikweb.hypernova.data.CodexModel
 import com.prudnikweb.hypernova.data.CodexState
-import com.prudnikweb.hypernova.data.FileBytes
+import com.prudnikweb.hypernova.data.files.FetchResult
+import com.prudnikweb.hypernova.data.files.FolderPage
+import com.prudnikweb.hypernova.data.files.OpenedFile
+import com.prudnikweb.hypernova.data.files.ResumePoint
 import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Listing
 import com.prudnikweb.hypernova.data.ModelSwitch
 import com.prudnikweb.hypernova.data.SwitchPreview
 import com.prudnikweb.hypernova.data.WEvent
@@ -113,24 +115,24 @@ class FeatureHub(val base: FakeHub = FakeHub()) : Hub by base {
     }
 
     // ─── Files ───
-    var listings: (String) -> Result<Listing> = { Result.success(Listing(it, emptyList())) }
-    override suspend fun files(path: String): Result<Listing> {
+    var listings: (String) -> Result<FolderPage> = { Result.success(FolderPage(it, emptyList(), false, 0)) }
+    override suspend fun files(path: String): Result<FolderPage> {
         record("files", path)
         return listings(path)
     }
-    var fileAnswer: (String) -> Result<FileBytes> = { Result.success(FileBytes("one\ntwo\n".toByteArray(), "text/plain")) }
-    override suspend fun file(path: String): Result<FileBytes> {
+    var fileAnswer: (String) -> Result<OpenedFile> = { Result.success(OpenedFile("one\ntwo\n".toByteArray(), "text/plain", false)) }
+    override suspend fun file(path: String): Result<OpenedFile> {
         record("file", path)
         return fileAnswer(path)
     }
     var downloadBytes: ByteArray = ByteArray(0)
-    override suspend fun download(source: String, target: File, resume: com.prudnikweb.hypernova.data.DownloadResume?, onStart: (String?) -> Unit, onProgress: (Long, Long) -> Unit): Result<com.prudnikweb.hypernova.data.Downloaded> {
+    override suspend fun download(source: String, target: File, resume: ResumePoint?, onStart: (String?) -> Unit, onProgress: (Long, Long) -> Unit): Result<FetchResult> {
         record("download", source)
         target.parentFile?.mkdirs()
         target.writeBytes(downloadBytes)
         onStart("\"v1\"")
         onProgress(downloadBytes.size.toLong(), downloadBytes.size.toLong())
-        return Result.success(com.prudnikweb.hypernova.data.Downloaded(downloadBytes.size.toLong(), "\"v1\""))
+        return Result.success(FetchResult(downloadBytes.size.toLong(), "\"v1\""))
     }
 }
 

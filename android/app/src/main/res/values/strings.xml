@@ -402,15 +402,11 @@
     <string name="think_use_bypass">Use Bypass anyway</string>
 
     <!-- Files -->
-    <string name="folder_empty">This folder is empty.</string>
-    <string name="file_too_big">This file is too big to show here.</string>
-    <string name="open_as_page">Open as a web page</string>
     <string name="loading">Loading…</string>
     <string name="size_b">%1$d B</string>
     <string name="size_kb">%1$.1f KB</string>
     <string name="size_mb">%1$.1f MB</string>
     <string name="up_one">Up one folder</string>
-    <string name="image_zoom_hint">Pinch to zoom, double-tap to reset</string>
 
     <!-- Web -->
     <string name="open_in_browser">Open in browser</string>
