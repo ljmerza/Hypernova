@@ -7,8 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
 /**
- * The contract fixtures of Codex, Read aloud and Files (docs/FEATURES.md, sections 11, 13 and 14;
- * daemon/test/contract.test.ts, "Codex, read aloud, files"), each run
+ * The contract fixtures of Codex and Files (docs/FEATURES.md, sections 11 and 14;
+ * daemon/test/contract.test.ts, "Codex, files"), each run
  * through the parser the app's own code calls for it. [ContractTest] adds these to its own checks.
  */
 object FeatureContracts {
@@ -64,19 +64,6 @@ object FeatureContracts {
             assertEquals(AgentKind.CLAUDE, s.agent)
             assertEquals("00000000-0000-4000-8000-000000000002", s.switchedFrom)
             assertEquals("idle", s.state)
-        },
-        // ── Read aloud (PhoneSpeech, data/SpeechLink.kt; Speaker, data/SpeechPlayer.kt) ──
-        "rest-speech-settings" to { o -> assertEquals(SpeechOut(null, 1.15f), SpeechOut.parse(o.obj("speech"))) },
-        "ws-speech" to { o -> assertEquals(SpeechOut(null, 1.15f), SpeechOut.parse(ws(o, "speech").obj("speech"))) },
-        // A Linux server has none of the Mac's voices.
-        "rest-speech-voices" to { o -> assertEquals(emptyList<SpeechVoice>(), SpeechVoice.list(o)) },
-        "rest-speech-play" to { o -> assertEquals(PlayInfo("play-0123456789", MAIN, "phone", "mac", 24_000, 23), PlayInfo.parse(o.obj("play"))) },
-        "ws-speech-stop" to { o -> assertEquals("play-0123456789", ws(o, "speech.stop").str("id")) },
-        // From the phone: the very message progressMessage writes.
-        "ws-speech-progress" to { o ->
-            val mine = JSONObject(progressMessage("play-0123456789", PlayState.Started, 0, 0.42f))
-            assertEquals(o.keys().asSequence().toSortedSet(), mine.keys().asSequence().toSortedSet())
-            for (k in o.keys()) assertEquals(k, o.get(k).toString(), mine.get(k).toString())
         },
         // ── Files (LiveHub.files) ──
         "rest-files" to { o ->

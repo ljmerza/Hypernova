@@ -138,7 +138,7 @@ switcher, usage cards, account and offline cards, the long-press menu.
 
 ## Chat
 
-Today: the chat from the transcript, folded tool runs, diffs, mermaid, the message menu (copy, quote, read aloud,
+Today: the chat from the transcript, folded tool runs, diffs, mermaid, the message menu (copy, quote,
 select, save as quick prompt, Rewind), held and queued prompts, quick prompts, attachments, menu cards, the to-do
 panel, the status bar with agents.
 
@@ -217,8 +217,6 @@ Today: folder browser, model, mode (default in Settings), Codex's model and effo
 |----|------|--------------|------|-------|
 | VO1 | Spoken commands | "slash compact" dictated becomes `/compact`. | S | app |
 | VO2 | Recognizer check | Say when the on-device recognizer isn't installed, and how to get it. | S | app |
-| VO3 | Voice and speed | Choose the phone's text-to-speech voice and speed for Read aloud. | S | app |
-| VO4 | Hands-free | Read new replies aloud while a headset is connected. | M | app |
 
 ## Files, diffs and previews
 

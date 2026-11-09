@@ -86,7 +86,7 @@ internal fun SheetAction(glyph: ChatGlyph, label: String, onClick: () -> Unit, h
 }
 
 /** The chat's own hairline glyphs, drawn in the same stroke as the app's (components/Icons.kt). */
-enum class ChatGlyph { Copy, Quote, Speaker, Stop, Rewind, Bookmark, Select, Edit, Remove, NewSession, Restart, Servers }
+enum class ChatGlyph { Copy, Quote, Stop, Rewind, Bookmark, Select, Edit, Remove, NewSession, Restart, Servers }
 
 @Composable
 internal fun ChatIcon(glyph: ChatGlyph, modifier: Modifier = Modifier, size: Dp = 18.dp, color: Color = HN.ink, stroke: Dp = 1.5.dp) {
@@ -107,11 +107,6 @@ internal fun ChatIcon(glyph: ChatGlyph, modifier: Modifier = Modifier, size: Dp 
                 line(.40f, .34f, .82f, .34f)
                 line(.40f, .50f, .82f, .50f)
                 line(.40f, .66f, .66f, .66f)
-            }
-            ChatGlyph.Speaker -> {
-                drawPath(Path().apply { moveTo(.14f * w, .40f * h); lineTo(.30f * w, .40f * h); lineTo(.50f * w, .22f * h); lineTo(.50f * w, .78f * h); lineTo(.30f * w, .60f * h); lineTo(.14f * w, .60f * h); close() }, color, style = st)
-                drawArc(color, -45f, 90f, false, p(.48f, .36f), Size(.20f * w, .28f * h), style = st)
-                drawArc(color, -50f, 100f, false, p(.48f, .22f), Size(.38f * w, .56f * h), style = st)
             }
             ChatGlyph.Stop -> rect(.28f, .28f, .44f, .44f)
             ChatGlyph.Rewind -> {

@@ -109,8 +109,7 @@ from both the tarball and the `.pkg`:
 | | `get.sh` against a real release on a Mac (only with stand-ins so far), and attaching the files to a release |
 
 A Mac doesn't update itself until it's been run on a person's own Mac (`installKind`,
-`daemon/src/server-update.ts`). A whole clip of read aloud, `POST /v1/speech`, hung on that runner's `say`:
-docs/LATER.md, L108.
+`daemon/src/server-update.ts`).
 
 ### The desktop client's packages
 

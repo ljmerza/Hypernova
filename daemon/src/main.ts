@@ -14,7 +14,6 @@ import { reapAttachments } from './attachments.ts'
 import { reapClientLogs } from './client-logs.ts'
 import { pollAgents } from './agents.ts'
 import { pollClaudeAgents } from './claude-agents.ts'
-import { cleanSpeechTemp } from './speech.ts'
 import { startActivity } from './activity-link.ts'
 import { startDeferred, waitingAttachments } from './deferred-link.ts'
 import { startBattery } from './battery.ts'
@@ -66,7 +65,6 @@ if (has('battery')) startBattery()
 startAwake()
 reapAttachments(waitingAttachments())
 reapClientLogs()
-cleanSpeechTemp()
 startActivity()
 // The per-model weeks (Fable, Sonnet) only Claude Code's /usage screen shows, and readings of the
 // 5-hour window and the week for the pace: while a client is connected, every 2 minutes while

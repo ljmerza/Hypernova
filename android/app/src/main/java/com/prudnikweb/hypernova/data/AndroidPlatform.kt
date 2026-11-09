@@ -338,7 +338,6 @@ class AndroidPlatform(context: Context) : Platform {
     override val network: NetworkWatcher = AndroidNetwork(app)
     override val screen: ScreenWatcher = AndroidScreen(app)
     override val deviceKeys: DeviceKeys = AndroidDeviceKeys
-    override val speech: SpeechOutput get() = Speaker
     override val background: BackgroundLink = AndroidBackgroundLink(app)
     override fun retryAlarm(): RetryAlarm = AndroidRetryAlarm(app)
     override fun notes(server: String?): NoteNotifier = NoteNotifications(app, server)

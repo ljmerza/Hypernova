@@ -171,25 +171,6 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: daemon/package-lock.json
-      # What this machine's `say` can make, to read: its AAC hung on the macOS 26 image while its WAV
-      # took a second or two. This says which formats it is, and whether afconvert could stand in.
-      - name: What say renders here
-        continue-on-error: true
-        run: |
-          try() {
-            out=$1; shift
-            start=$SECONDS
-            perl -e 'alarm shift; exec @ARGV' 20 "$@" </dev/null
-            echo "exit $? in $((SECONDS - start)) s, $(wc -c <"$out" 2>/dev/null || echo no) bytes: $*"
-          }
-          sw_vers -productVersion
-          t=$RUNNER_TEMP
-          try "$t/a.wav" say -o "$t/a.wav" --file-format=WAVE --data-format=LEI16@24000 'Hello there.'
-          try "$t/b.m4a" say -o "$t/b.m4a" --file-format=m4af --data-format=aac 'Hello there.'
-          try "$t/c.m4a" say -o "$t/c.m4a" --file-format=m4af --data-format=aac@22050 'Hello there.'
-          try "$t/d.m4a" say -o "$t/d.m4a" --file-format=m4af --data-format=alac 'Hello there.'
-          try "$t/e.caf" say -o "$t/e.caf" --file-format=caff --data-format=aac 'Hello there.'
-          try "$t/f.m4a" afconvert -f m4af -d aac "$t/a.wav" "$t/f.m4a"
       - run: npm ci
       - run: npx tsc -p .
       # Not plain `npm test`: a run that hung took the job's 25 minutes with it, and every result. Here a

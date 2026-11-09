@@ -134,7 +134,6 @@ class MacOnlyTest {
         assertFalse(m.isMac)
         assertFalse(m.has(Mac.FEATURE_AWAKE))
         assertFalse(m.has(Mac.FEATURE_OPEN_WINDOW))
-        assertTrue("nothing said about the voice: it has it", m.has(Mac.FEATURE_MAC_VOICE))
         assertEquals(lacks.getString(Mac.FEATURE_AWAKE), m.unavailable[Mac.FEATURE_AWAKE])
 
         // Asked anyway (an older app's way): the server's own sentence, nothing unpaired.
@@ -150,6 +149,6 @@ class MacOnlyTest {
     @Test fun aMacHasEveryFeature() {
         mac(Mac.DARWIN, JSONObject())
         assertTrue(rig.hub.mac.isMac)
-        for (f in listOf(Mac.FEATURE_AWAKE, Mac.FEATURE_OPEN_WINDOW, Mac.FEATURE_MAC_VOICE)) assertTrue(f, rig.hub.mac.has(f))
+        for (f in listOf(Mac.FEATURE_AWAKE, Mac.FEATURE_OPEN_WINDOW)) assertTrue(f, rig.hub.mac.has(f))
     }
 }

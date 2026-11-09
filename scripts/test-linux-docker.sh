@@ -109,7 +109,7 @@ if [ -n "$token" ]; then ok "the pairing code pairs a phone"; else bad "pairing 
 snap="$(in_box curl -fsS --max-time 5 -H "authorization: Bearer $token" http://127.0.0.1:47321/v1/snapshot || true)"
 expect "the snapshot says Linux, no battery, and each Mac-only feature with its reason" \
   "$(printf '%s' "$snap" | json "' '.join([d['mac']['platform'], str(d['mac']['battery']), d['mac']['awake']['mode']] + sorted(d['mac']['unavailable'].keys()))" 2>&1)" \
-  '^linux None off appWindow awake battery macVoice openWindow simulator$'
+  '^linux None off appWindow awake battery openWindow simulator$'
 awake="$(in_box curl -sS --max-time 5 -w ' HTTP %{http_code}' -H "authorization: Bearer $token" -H 'content-type: application/json' -d '{"mode":"working"}' http://127.0.0.1:47321/v1/mac/awake || true)"
 expect "Stay awake answers 501 unavailable, with the reason to show" "$awake" '"code":"unavailable"' 'Stay awake is for a Mac' 'HTTP 501'
 lanSnap="$(in_box curl -sk --max-time 3 -w ' HTTP %{http_code}' -H "authorization: Bearer $token" "https://$IP:47323/v1/snapshot" || true)"

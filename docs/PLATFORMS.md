@@ -41,7 +41,7 @@ the data layer into a Gradle module of its own, with the phone app's behaviour u
 | `shared/src/commonMain/kotlin/.../data/` | The data layer, 74 files, package `com.prudnikweb.hypernova.data` as before: `LiveHub`, `Core`, `LanRoute`, `Protocol`, `Models`, `Api`, `ServerNotes`, `ChatRepo`, `ChangesModel`, the words. `Seams.kt` is what it asks of the platform. `Str.kt` names the strings it uses. |
 | `shared/src/commonTest/` | Plain tests (run on both targets), and the off-Android device for the hub's tests: `live/TestDevice.kt`, `live/HubRig.kt`. |
 | `shared/src/hubTest/` | The tests of the real `LiveHub` against `FakeDaemon` that need nothing of Android. They compile twice: in `:shared` on `TestDevice`, and in `:app` on Robolectric with the app's own `HubRig`, so Android's side of every seam stays under them. |
-| `app/src/main/java/.../data/` | What is truly Android: `AndroidPlatform.kt` (the seams), `StringIds.kt` (`Str` to `R.string`), `ComputerResources`, `AndroidCore`, `AndroidNotifier`, `NoteNotifications`, `HubViewModel`, `NotifyActions`, `AppUpdater`, `Pasted`, `Picked` (with `Thumbs`), `PhoneDictation`, `ContinuousDictation`, `SpeechPlayer`, `SpeakingNotice`, `MarkReadOnScreen`, `BackpackExtend`. |
+| `app/src/main/java/.../data/` | What is truly Android: `AndroidPlatform.kt` (the seams), `StringIds.kt` (`Str` to `R.string`), `ComputerResources`, `AndroidCore`, `AndroidNotifier`, `NoteNotifications`, `HubViewModel`, `NotifyActions`, `AppUpdater`, `Pasted`, `Picked` (with `Thumbs`), `PhoneDictation`, `ContinuousDictation`, `MarkReadOnScreen`, `BackpackExtend`. |
 
 **The toolchain**, checked by building it (the warning in section 2 about Kotlin 2.4.21): Kotlin 2.4.21, AGP 9.2.0 with
 its `com.android.kotlin.multiplatform.library` plugin and `jvm("desktop")` all work together. JetBrains'
@@ -55,7 +55,7 @@ the module line (dozens of places).
 
 **The seams** (`Seams.kt`), each what the code called on Android before, with the same names where it can be:
 `Strings` (with `Str`, `Plural`), `Storage`/`Prefs`/`PrefsEditor`, `Ticks`, `MainThread`, `Log`, `AppInfo`, `DeviceInfo`,
-`NetworkWatcher`, `ScreenWatcher`, `RetryAlarm`, `DeviceKeys`, `SpeechOutput`, `NoteNotifier`, `Notifier`,
+`NetworkWatcher`, `ScreenWatcher`, `RetryAlarm`, `DeviceKeys`, `NoteNotifier`, `Notifier`,
 `BackgroundLink`, with `Platform` to hand them over and `Watch` to stop a watch. `ComputerWords` is now plain Kotlin;
 its Android half, the Resources that reword themselves, is `ComputerResources`. `readableLine` and the markdown table
 parser came down from `ui/components`, and `ChatRepo` and `ChangesRepo` from `ui`, so `data` imports nothing of `ui`.
@@ -95,14 +95,13 @@ Step 2 is below, "The desktop app". `HubViewModel` is still Android's. The drawi
 | `UiOverlays` | The window a floating card comes up in. The card is shared | `GlassWindow`: Android's dialog window, the app behind blurred | A popup over the window, dimmed, in the middle |
 | `UiOwner` | The owner's own check, and why what's behind it isn't offered | `OwnerCheck`: the fingerprint or the screen lock | None: it never calls `onOk`, and says to use the phone. A check that can't pass, so nothing is weakened |
 | `UiImages` | A picture's preview, and those kept by path | `Picked`, `Thumbs` | Skia's decoder, and the last 40 |
-| `UiReading` | A message being read aloud | `ReadAloud`, `SpeakingMark` | Nothing reads here (`canRead` false) |
 
 **The toolchain, checked with a dependency report before anything moved:** a new Kotlin Multiplatform module with JetBrains' Compose coordinates added six modules to `:app`'s runtime classpath, each only a pointer to AndroidX's same 1.12.1 artifact: `foundation`, `foundation-android`, `foundation-layout`, `foundation-layout-android`, `animation` and `animation-android` under `org.jetbrains.compose`, a `.pom` and a `.module` with no jar or aar. `:sharedui` takes those two as `compileOnly` in `commonMain`, AndroidX's in `androidMain` at the app's BOM and JetBrains' in `desktopMain`. `:app`'s classpath is then the same list, debug and release, plus the project itself, compared line by line. JetBrains' `ui`, `runtime` and `runtime-saveable` were already there, through Haze. The release APK went from 10163069 to 10179521 bytes: the words' `Str` entries and their ids, and the seams' classes.
 
 **A new string in the shared drawing** is a line in `Str.kt` (or `Plural`) and in `StringIds.kt`, as for the data layer, and `WordsTest` holds it to the phone's text. `:app` and `:desktop` are the module's Kotlin friends, as `:app` is `:shared`'s.
 
-**What the desktop's chat doesn't have yet,** for the parity list: the terminal, the usage strip and the session sheet's tabs, a message's menu (Copy, Quote, Read aloud, Rewind, its exact time), the "/" list, `/btw` and its card, voice, attaching files and their pictures, This session on an ask, a terminal's other menus (`MenuCard`), the status bar and to-do list, a blocked session's card and Continue, the switch line, an agent's own screen, opening a file, previews. What opens one of these from the chat says it's on the phone.
-**What the desktop's session doesn't have yet,** for the parity list: the terminal, Read aloud, `/btw` and its card, voice, Always and This session on an ask, a terminal's other menus (`MenuCard`), a blocked session's card and Continue, the switch line and the switch itself, an agent's own screen, opening a file, What changed, previews. What opens one of these says it's on the phone.
+**What the desktop's chat doesn't have yet,** for the parity list: the terminal, the usage strip and the session sheet's tabs, a message's menu (Copy, Quote, Rewind, its exact time), the "/" list, `/btw` and its card, voice, attaching files and their pictures, This session on an ask, a terminal's other menus (`MenuCard`), the status bar and to-do list, a blocked session's card and Continue, the switch line, an agent's own screen, opening a file, previews. What opens one of these from the chat says it's on the phone.
+**What the desktop's session doesn't have yet,** for the parity list: the terminal, `/btw` and its card, voice, Always and This session on an ask, a terminal's other menus (`MenuCard`), a blocked session's card and Continue, the switch line and the switch itself, an agent's own screen, opening a file, What changed, previews. What opens one of these says it's on the phone.
 
 **The session screen's size on the phone:** the release APK went from 10284273 to 10349813 bytes (65540 more): the words' `Str` entries and their ids, and the seams' classes.
 
@@ -179,7 +178,6 @@ cd android && ./gradlew :app:writeRuntimeClasspath   # after a chosen change: co
 | `BackgroundLink` | Honest no-op | `running` is true: the process is the link, closing the window ends both |
 | `Notifier` | Real where there's a tray | `TrayNotifier` over AWT's tray: what needs input, while the window isn't in front. No tray: quiet, and the window's title counts it. `canPost` says which. DECISIONS, "Tray alerts on the desktop client" |
 | `NoteNotifier` | No-op that logs | Nothing to open for a waiting message's note here. Notes are still marked seen. LATER L123 |
-| `SpeechOutput` | Null | Never speaking; a read-aloud that comes in is ignored |
 | `thumbOf` | Null | Nothing attaches pictures here |
 | `started` | Nothing | No widgets follow it |
 
@@ -233,7 +231,6 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Session sheet: switch model, effort or mode; Blocked; rules in effect; why it asked; agents tab; commands tab; git; another provider or agent | Not yet | Each needs a request of its own |
 | Chat (transcript, prompt box, queue, offline queue, held prompts, rewind, message menu, attachments, quick prompts) | Partly | The transcript, the box, the queue and the offline queue are there, the phone's own drawing (`:sharedui`). No quick prompts: "The shared drawing" lists what isn't |
 | A message's menu: Copy, Quote, Rewind, its exact time, a waiting prompt's Edit and Remove | There | The phone's own (`MessageMenu.kt`, `WaitingMenu.kt`), on the other mouse button. No Select page: a mouse selects the words where they are |
-| Read aloud from a message | Not yet | LATER L135: it needs a player and a voice |
 | The "/" list in the box, its hint | There | The phone's own (`Commands.kt`), and Tab puts the best match in |
 | Attaching files to a prompt: uploaded at once, shown, retried, waited for; a picture from the clipboard | There | `AttachState` is shared, with the phone's rules (`DeskAttach.kt` scales a photo as `Picked.kt` does). The system's file dialog for the paperclip, Ctrl+V for a picture. No camera. Whether Skia keeps a photo's location and turns it upright isn't checked: LATER L136 |
 | A prompt's sent pictures and files | There | Their pictures come from the server (`SentFiles`). Opening a file says it's on the phone |
@@ -279,7 +276,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Settings: providers, account and sign-in, agents' settings, MCP, plugins, skills, environment, versions | Not yet | |
 | Settings: every one of an agent's settings, the form (`ui.settings` in `sharedui`, `AgentFormPane.kt`) | There | Same rows and same one-tap confirm as the phone, what runs code included: there's no fingerprint to wait for (DECISIONS, "Every setting, from the agents' own schemas"). A row with a screen of its own only says which, until those screens come |
 | Settings: providers, account and sign-in, the short list of agents' settings, MCP, plugins, skills, environment, versions | Not yet | |
-| Settings: notifications per group, Read aloud, top bar, typing, display, the server's switches (auto-update, debug, Browse outside projects, Stay awake), checklist, connection log | Not yet | |
+| Settings: notifications per group, top bar, typing, display, the server's switches (auto-update, debug, Browse outside projects, Stay awake), checklist, connection log | Not yet | |
 
 **What only a phone is for**
 
@@ -288,7 +285,6 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Notifications | Partly | Tray alerts for what needs input, saying who and never what, with no Allow on them. No Reply, Answer or finished alerts |
 | The widget | Not meant to be | Android's home screen |
 | Haptics, the pulse of a needs-you mark, the grain, blur | Not meant to be | No motor, and left out of Atlas here (rule 8 of "The desktop app") |
-| Read aloud | Not yet | `SpeechOutput` is null here |
 | The app's update offer | Not meant to be | A server offers the phone's APK. The desktop updates by its packages (docs/RELEASING.md) |
 | Glasses | Not meant to be | Lens has left this repository, and the phone has no screen for them now |
 
@@ -312,7 +308,7 @@ This is the part that makes the plan cheap in some places and costly in others.
 - **The daemon is mostly portable.** About 12,000 lines of TypeScript. The Mac-only parts are
   few and sit in known files: `battery.ts` (`pmset`, `ioreg`), `awake.ts` (`caffeinate`,
   `pmset`), `hooks.ts` and `util.ts` (`~/Library` folders, `zsh`), `shots.ts` (Chrome as a Mac
-  app), `speech.ts` (`say`), `terms.ts` ("Open on the Mac"). `ON-DEVICE.md`, section 4, lists
+  app), `terms.ts` ("Open on the Mac"). `ON-DEVICE.md`, section 4, lists
   them one by one and ran the rest of the daemon on Linux arm64 with no changes.
 - **The Android app splits cleanly in two.** About 6,300 lines in `data/` (models, the live
   hub, pairing, stats, items) and about 16,400 in `ui/` (screens, the cosmos effects). Only 31
@@ -549,7 +545,6 @@ interface and never `pmset` directly.
 | Keep awake with the lid closed (Backpack) | `pmset disablesleep`, with a sudoers rule | `HandleLidSwitch=ignore` through a systemd-logind inhibitor of type `handle-lid-switch` | A power-plan setting (`powercfg`) needing admin; probably "not at first" |
 | Terminals (PTY) | `node-pty` and the holder | same, `node-pty` builds on Linux (proven in `ON-DEVICE.md`) | `node-pty` uses ConPTY; the holder's process and signal tricks (`ps`, `SIGWINCH`, detached children) need rework. The hardest line here. |
 | Screenshots for Telescope | headless Chrome found in `/Applications` | Chrome or Chromium on `PATH`, usually with `--no-sandbox` | Chrome in `Program Files` |
-| Read aloud | `say` | `espeak-ng` or Piper | Windows speech through PowerShell |
 | Windows of other apps ("show me" for native windows) | `WindowCapture.swift` | skip | skip |
 | Run at login, restart if it dies | LaunchAgent | a systemd **user** service | a Scheduled Task at logon (no admin needed) |
 | Where files live | `~/Library/Application Support/Hypernova` | `~/.local/share/hypernova`, logs in `~/.local/state/hypernova` | `%APPDATA%\Hypernova` |

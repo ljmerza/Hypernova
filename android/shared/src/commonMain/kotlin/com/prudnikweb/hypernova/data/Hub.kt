@@ -281,11 +281,6 @@ interface Hub {
     /** Open the session's terminal in a window on the Mac: the app's name, and whether it was open already. */
     suspend fun openOnMac(sessionId: String): Result<Pair<String, Boolean>> = Result.failure(UnsupportedOperationException())
 
-    // ─── Voice (data/VoiceApi.kt) ──────────────────────────────────────────────
-
-    /** Read aloud with the Mac's voices, played here; null where there are none (SpeechLink.kt). */
-    val speech: PhoneSpeech? get() = null
-
     // ─── Account (docs/PROTOCOL.md, "Account") ───────────────────────────────
 
     /** Claude Code's account on the Mac: fine, resting at a limit, or stopped until the owner acts. */

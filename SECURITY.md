@@ -84,9 +84,9 @@ created `0700`, with each secret file `0600`.
   never sent to the phone (the phone sees only "has a key"), and only go to their own provider.
   Treat the support folder as secret.
 - **Never logged** (`~/.local/state/hypernova/logs/daemon.log`): tokens, pairing codes, the admin token,
-  provider keys, the text read aloud, Claude sign-in codes, and the output
-  of Claude's account commands. Tests check several of these (for example "the key and the text
-  never reach the log"). The log does name devices, projects and what happened, so look through it
+  provider keys, Claude sign-in codes, and the output
+  of Claude's account commands. Tests check several of these (for example "nothing a value holds
+  reaches the log"). The log does name devices, projects and what happened, so look through it
   before attaching it to a public issue. For sharing, `hypernova debug bundle` writes a scrubbed file
   (docs/SECURITY-MODEL.md, "The server's debug log").
 

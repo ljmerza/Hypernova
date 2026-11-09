@@ -371,10 +371,6 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
 
                 ToastHost(vm.toast, onDismiss = vm::dismissToast)
 
-                // "Speaking · Stop" while anything is read aloud on this phone; a session's chat shows
-                // its own beside Interrupt (ui/voice/Speaking.kt).
-                if (hub != null && !covered) com.prudnikweb.hypernova.ui.voice.SpeakingBarHost(hidden = route is Route.Session)
-
                 // Banners for what happens elsewhere: not for the session that's on screen.
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val onScreen by androidx.compose.runtime.rememberUpdatedState(

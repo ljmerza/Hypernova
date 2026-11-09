@@ -84,13 +84,12 @@ class MessageMenuTest {
         waitForIdle()
     }
 
-    @Test fun theOtherButtonOpensItWithCopyQuoteAndNoReadAloudOrSelect() = runDesktopComposeUiTest(1200, 900) {
+    @Test fun theOtherButtonOpensItWithCopyQuoteAndNoSelect() = runDesktopComposeUiTest(1200, 900) {
         up()
         menuOn("The first answer")
         onNodeWithText(word(Str.chat_copy)).assertIsDisplayed()
         onNodeWithText(word(Str.chat_quote)).assertIsDisplayed()
-        // Not here: a voice (LATER L135), and a page to select in, as a mouse selects the words where they are.
-        onNodeWithText(word(Str.chat_read)).assertDoesNotExist()
+        // Not here: a page to select in, as a mouse selects the words where they are.
         onNodeWithText(word(Str.chat_select)).assertDoesNotExist()
         // A reply has no rewind of its own.
         onNodeWithText(word(Str.chat_rewind)).assertDoesNotExist()

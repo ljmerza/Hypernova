@@ -4,10 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 /**
- * What's worth hearing of a reply: its words without the markdown. Code blocks are left out
- * (a voice spelling out code helps nobody), links read as their text, a table's cells as a list.
+ * A reply's words without its markdown, for its preview in the message menu. Code blocks are left
+ * out, links read as their text, a table's cells as a list.
  */
-internal fun spokenText(markdown: String): String {
+internal fun plainWords(markdown: String): String {
     val out = StringBuilder()
     var fence = false
     for (raw in markdown.lines()) {

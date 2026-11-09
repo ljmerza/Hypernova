@@ -4837,3 +4837,12 @@ The owner: "have another agent start on the general automation stuff that we agr
 ## Continue after signing in is per server (2026-11-08)
 
 The owner: "remove the all service setting for continuing I only want that for each server", "I mean the continuing after signing in". The switch that set every connected server at once is gone from the Settings tab. Each server's own page keeps its switch.
+## Read aloud is gone (2026-11-08)
+
+The owner: "remove read out loud ... remove everywhere". Having a reply spoken, in the server's voice or the phone's, came with the original app, and it's deleted here rather than rewritten: nothing of it is left to carry.
+
+1. **Removed:** `daemon/src/speech.ts`, `readaloud.ts` and `mac-feed.ts` (its only use was telling the Mac app who was speaking), the `/v1/speech*` routes, the snapshot's `speech`, `{t:"speech"}`, `{t:"speech.stop"}`, `{t:"speech.progress"}` and `{t:"speaking"}`, the `macVoice` feature, and the Mac's `say`, the CI step that tried it included. In the apps: the message menu's row, the speaking wave and its bar, the Settings section, the notification and its Stop, `UiReading`, `SpeechOutput`, `Speaker`, `PhoneSpeech`, the phone's own text-to-speech, and the `WAKE_LOCK` permission, which only the player held.
+2. **Voice input is another feature and stays.** Dictation, `PhoneDictation`, `VoiceInput` and the phone's recognizer use none of this. The server has no transcription to keep (`/v1/stt*` already answered 404).
+3. **A reply's preview in the message menu stays.** It only ever shared a function with Read aloud; `spokenText` is `plainWords` now, the same code.
+4. **What's saved is ignored, not deleted.** `<support>/speech.json` is no longer read. The phone's "Reading aloud" notification channel stays in Android's settings until the app is reinstalled, and nothing else on a phone changes.
+5. **An older app on this server keeps working.** It sees a snapshot without `speech`, so its Settings has no Read aloud section. Its message menu still offers Read aloud: `POST /v1/speech` answers 404, and it falls back to the phone's own text-to-speech, as it does when the server can't speak. A newer app on an older server ignores `speech` and the old messages, which it doesn't know. No stubs were needed.

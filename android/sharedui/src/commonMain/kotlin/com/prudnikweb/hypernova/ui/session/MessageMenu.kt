@@ -46,7 +46,7 @@ internal fun quoted(text: String, max: Int = 1200): String {
 }
 
 /**
- * What a long-press on a message offers: Copy, Quote (into the prompt box), Read aloud, Select
+ * What a long-press on a message offers: Copy, Quote (into the prompt box), Select
  * text, and for the owner's own messages Rewind to here (no Save as quick prompt: the chips that
  * showed them left the chat in 8a36f54, so it saved to a list nothing shows). [rewind]: the
  * session can go back to before this message (null when it can't: the first message, one not on
@@ -60,16 +60,14 @@ internal fun MessageMenu(
     onQuote: (String) -> Unit,
     onRewound: (Rewound) -> Unit,
     onDismiss: () -> Unit,
-    /** The session it's in: what the Mac's speaking wave and this phone's status line show it on. */
+    /** The session it's in. */
     sessionId: String? = null,
     /** A waiting message opened to change ([WaitingEditSheet]). */
     onWaitingEdit: (com.prudnikweb.hypernova.data.WaitingEdit) -> Unit = {},
 ) {
     val res = wordsNow()
     val copier = rememberCopier()
-    val reading = SharedUi.platform.reading
     val toast = LocalToast.current
-    val appScope = LocalAppScope.current
     if (item is Item.User && item.changeable) return WaitingMenu(hub, item, onDismiss, sessionId, onWaitingEdit)
     val text = item.menuText() ?: return onDismiss()
     val mine = item is Item.User
@@ -82,7 +80,7 @@ internal fun MessageMenu(
             HText(stringResource(if (mine) Str.you else if (codex) Str.cx_agent_codex else Str.claude).uppercase(), style = Type.label, color = if (mine) HN.inkDim else HN.accentDim)
             Spacer(Modifier.height(6.dp))
             // Claude's reply as words, not its markdown.
-            HText(if (mine) text else spokenText(text).ifBlank { text }, style = Type.small, color = HN.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            HText(if (mine) text else plainWords(text).ifBlank { text }, style = Type.small, color = HN.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
             SheetAction(ChatGlyph.Copy, stringResource(Str.chat_copy), {
                 copier.copy(res.getString(Str.chat_copy), text)
@@ -91,15 +89,6 @@ internal fun MessageMenu(
                 onDismiss()
             })
             SheetAction(ChatGlyph.Quote, stringResource(Str.chat_quote), { onQuote(quoted(text)); onDismiss() })
-            if (reading.canRead) {
-                val readingThis = reading.now == item.key
-                SheetAction(
-                    if (readingThis) ChatGlyph.Stop else ChatGlyph.Speaker,
-                    stringResource(if (readingThis) Str.chat_read_stop else Str.chat_read),
-                    { reading.toggle(hub, item.key, text, appScope, toast, sessionId); onDismiss() },
-                    hint = if (readingThis) null else stringResource(Str.chat_read_hint),
-                )
-            }
             // Where the menu took the press that would have selected; a mouse selects the words where they are.
             if (SharedUi.platform.input.menuTakesThePress) SheetAction(ChatGlyph.Select, stringResource(Str.chat_select), { page = Page.Select })
             if (rewind != null) SheetAction(ChatGlyph.Rewind, stringResource(Str.chat_rewind), { page = Page.Rewind })

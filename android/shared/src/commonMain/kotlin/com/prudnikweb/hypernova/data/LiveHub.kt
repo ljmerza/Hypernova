@@ -117,8 +117,6 @@ class LiveHub(
     private var macUpdate by mutableStateOf<ServerUpdate?>(null)
     /** The server's debug log as last heard (the snapshot, then `{t:"debug"}`); null from a daemon too old to have one. */
     private var macDebug by mutableStateOf<ServerDebug?>(null)
-    /** Read aloud: the Mac's voice setting and this phone's own reads (SpeechLink.kt). */
-    override val speech = PhoneSpeech(pairing, api, send = { ws?.send(it) == true }, labelOf = { id -> id?.let { i -> sessions.firstOrNull { it.id == i }?.project } }, speaker = platform.speech)
 
     private val noticeFlow = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
     override val notices: SharedFlow<Notice> = noticeFlow
@@ -275,8 +273,6 @@ class LiveHub(
 
     override fun close() {
         closed = true
-        // Another Mac, or none: what this one was reading stops.
-        if (platform.speech.speaking) platform.speech.stop("closed")
         unschedule()
         loop?.cancel(); watchdog?.cancel(); usageTimer?.cancel()
         ws?.cancel(); ws = null
@@ -561,7 +557,7 @@ class LiveHub(
     // ─── Messages ──────────────────────────────────────────────────────────
 
     private sealed interface Msg {
-        class Snap(val s: Snapshot, val speech: JSONObject? = null) : Msg
+        class Snap(val s: Snapshot) : Msg
         class SessionMsg(val s: WSession) : Msg
         /** [replacedBy]: a rewind's copy took its place (docs/PROTOCOL.md, "Rewind"). */
         class Removed(val id: String, val replacedBy: String? = null) : Msg
@@ -591,8 +587,6 @@ class LiveHub(
         data object AgentSettingsChanged : Msg
         class SleepSoonMsg(val s: SleepSoon) : Msg
         class BackpackEndingMsg(val s: BackpackEnding) : Msg
-        /** Read aloud: the setting, a stop (SpeechLink.kt). */
-        class SpeechMsg(val o: JSONObject) : Msg
         /** A note from the server (data/ServerNotes.kt). */
         class NoteMsg(val note: ServerNote) : Msg
         /** The Mac's local listener: its addresses changed (null: the listener is off). */
@@ -609,7 +603,7 @@ class LiveHub(
     }
 
     private fun parse(o: JSONObject): Msg? = when (o.str("t")) {
-        "snapshot" -> o.obj("snapshot")?.let { Msg.Snap(Wire.snapshot(it), it.obj("speech")) }
+        "snapshot" -> o.obj("snapshot")?.let { Msg.Snap(Wire.snapshot(it)) }
         "session" -> o.obj("session")?.let { Msg.SessionMsg(Wire.session(it)) }
         "session.removed" -> o.str("id")?.let { Msg.Removed(it, o.str("replacedBy")?.takeIf { to -> to.isNotBlank() }) }
         "job.died" -> JobDied.parse(o)?.let { Msg.Died(it) }
@@ -638,7 +632,6 @@ class LiveHub(
         "agent_settings" -> Msg.AgentSettingsChanged
         "mac_sleep_soon" -> SleepSoon.parse(o)?.let { Msg.SleepSoonMsg(it) }
         "mac_backpack_ending" -> BackpackEnding.parse(o)?.let { Msg.BackpackEndingMsg(it) }
-        "speech", "speech.stop" -> Msg.SpeechMsg(o)
         "note" -> ServerNote.of(o.obj("note"))?.let { Msg.NoteMsg(it) }
         "ping" -> Msg.Ping
         "lan" -> Msg.LanMsg(LanInfo.parse(o.obj("lan")))
@@ -651,7 +644,6 @@ class LiveHub(
         when (m) {
             is Msg.Snap -> {
                 applySnapshot(m.s)
-                speech.snapshot(m.speech)
                 // A resync: the open session may have missed events while we were away.
                 openId?.let { load(it) }
             }
@@ -717,7 +709,6 @@ class LiveHub(
             is Msg.DeferredMsg -> keepDeferred(m.items)
             is Msg.SleepSoonMsg -> sleepSoon(m.s)
             is Msg.BackpackEndingMsg -> backpackEnding(m.s)
-            is Msg.SpeechMsg -> speech.message(m.o)
             is Msg.NoteMsg -> serverNotes.arrived(m.note)
             // Addresses only: the message says nothing about the certificate.
             is Msg.LanMsg -> router.lan = m.lan?.copy(deviceCert = router.lan?.deviceCert ?: true)

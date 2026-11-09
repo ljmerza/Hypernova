@@ -13,19 +13,16 @@ import com.prudnikweb.hypernova.data.NetworkWatcher
 import com.prudnikweb.hypernova.data.Notice
 import com.prudnikweb.hypernova.data.Notifier
 import com.prudnikweb.hypernova.data.Platform
-import com.prudnikweb.hypernova.data.PlayInfo
 import com.prudnikweb.hypernova.data.Prefs
 import com.prudnikweb.hypernova.data.PrefsEditor
 import com.prudnikweb.hypernova.data.RetryAlarm
 import com.prudnikweb.hypernova.data.ScreenWatcher
 import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SpeechOutput
 import com.prudnikweb.hypernova.data.Storage
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.Ticks
 import com.prudnikweb.hypernova.data.WApproval
 import com.prudnikweb.hypernova.data.Watch
-import okhttp3.Call
 import org.junit.runners.BlockJUnit4ClassRunner
 import org.junit.runners.model.FrameworkMethod
 import org.junit.runner.notification.RunNotifier
@@ -200,12 +197,6 @@ class FakePlatform : Platform {
     override val network: NetworkWatcher get() = TestDevice.network
     override val screen: ScreenWatcher get() = TestDevice.screen
     override val deviceKeys: DeviceKeys get() = TestDevice.keys
-    override val speech: SpeechOutput = object : SpeechOutput {
-        override val speaking: Boolean = false
-        override fun play(info: PlayInfo, key: String?, label: String?, open: () -> Call, report: (String) -> Unit) = Unit
-        override fun stop(why: String) = Unit
-        override fun stopPlay(id: String) = Unit
-    }
     override val background: BackgroundLink = object : BackgroundLink {
         override val running: Boolean = false
         override fun start() = Unit

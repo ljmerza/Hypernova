@@ -373,7 +373,6 @@ data class Mac(
         /** A terminal window on the computer's own screen ("Sign in on the Mac", "Open on the Mac"). */
         const val FEATURE_OPEN_WINDOW = "openWindow"
         const val FEATURE_AWAKE = "awake"
-        const val FEATURE_MAC_VOICE = "macVoice"
 
         /** [via]: the Mac's own address on this network (data/LanRoute.kt). */
         const val VIA_LOCAL = "local"

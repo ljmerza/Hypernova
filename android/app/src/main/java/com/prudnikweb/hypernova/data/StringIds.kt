@@ -255,10 +255,6 @@ val Str.id: Int
         Str.chat_quiet_on -> R.string.chat_quiet_on
         Str.chat_quiet_yesterday -> R.string.chat_quiet_yesterday
         Str.chat_quote -> R.string.chat_quote
-        Str.chat_read -> R.string.chat_read
-        Str.chat_read_failed -> R.string.chat_read_failed
-        Str.chat_read_hint -> R.string.chat_read_hint
-        Str.chat_read_stop -> R.string.chat_read_stop
         Str.chat_rewind -> R.string.chat_rewind
         Str.chat_rewind_body -> R.string.chat_rewind_body
         Str.chat_rewind_both -> R.string.chat_rewind_both

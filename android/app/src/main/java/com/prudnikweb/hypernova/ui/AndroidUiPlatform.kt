@@ -1,6 +1,5 @@
 package com.prudnikweb.hypernova.ui
 
-import kotlinx.coroutines.CoroutineScope
 
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.Session
@@ -24,9 +23,6 @@ import com.prudnikweb.hypernova.data.Thumbs
 import com.prudnikweb.hypernova.ui.components.GlassWindow
 import com.prudnikweb.hypernova.ui.platform.UiImages
 import com.prudnikweb.hypernova.ui.platform.UiOverlays
-import com.prudnikweb.hypernova.ui.platform.UiReading
-import com.prudnikweb.hypernova.ui.session.ReadAloud
-import com.prudnikweb.hypernova.ui.voice.SpeakingMark
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -89,7 +85,6 @@ object AndroidUiPlatform : UiPlatform {
     override val diagrams: UiDiagrams = PhoneDiagrams
     override val overlays: UiOverlays = PhoneOverlays
     override val images: UiImages = PhoneImages
-    override val reading: UiReading = PhoneReading
     override val screens: UiScreens = PhoneScreens
 }
 
@@ -254,17 +249,6 @@ private object PhoneImages : UiImages {
     override fun thumbnail(bytes: ByteArray): ImageBitmap? = Picked.thumbnail(bytes)
     override fun cached(path: String): ImageBitmap? = Thumbs.get(path)
     override fun keep(path: String, image: ImageBitmap) = Thumbs.put(path, image)
-}
-
-private object PhoneReading : UiReading {
-    override val canRead: Boolean = true
-    override val now: String? get() = ReadAloud.reading
-
-    override fun toggle(hub: Hub, key: String, text: String, scope: CoroutineScope, toast: (String) -> Unit, sessionId: String?) =
-        ReadAloud.toggle(hub, key, text, scope, toast, sessionId)
-
-    @Composable
-    override fun Mark(modifier: Modifier) = SpeakingMark(modifier)
 }
 
 private object PhoneScreens : UiScreens {

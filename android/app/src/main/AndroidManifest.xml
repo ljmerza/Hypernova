@@ -14,8 +14,6 @@
     <!-- Voice: the mic in the composer, only between a press and the end (asked at the first press);
          the phone's recognizer hears it, or Android's on-device one (Settings → Voice). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Read aloud: the CPU stays up while the phone plays a reply with the screen off, for that play only. -->
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The in-app update (data/AppUpdater.kt): the APK the paired computer hands out, installed with
          PackageInstaller after Android's own "Update this app?" (and, once, "Install unknown apps"). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

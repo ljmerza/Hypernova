@@ -84,12 +84,11 @@ export const userBinDir = (home: string): string => join(home, '.local', 'bin')
  * may show its sentence (Snapshot.mac.unavailable, docs/PROTOCOL.md); the rest of the API answers
  * 501 `unavailable` with the same sentence when asked anyway.
  */
-export type Feature = 'battery' | 'awake' | 'macVoice' | 'openWindow'
+export type Feature = 'battery' | 'awake' | 'openWindow'
 
 export const LINUX_REASONS: Record<Feature, string> = {
   battery: 'Hypernova shows the battery of a Mac only.',
   awake: 'Stay awake is for a Mac. A Linux server stays on by itself; if this PC suspends, turn that off in its power settings.',
-  macVoice: 'The phone reads aloud with its own voice.',
   openWindow: 'This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH.',
 }
 

@@ -36,7 +36,7 @@ the Android app's own.
    settings](#routes-agents-settings), [agents' MCP servers](#routes-agents-mcp-servers), [agents'
    plugins](#routes-agents-plugins), [agents' skills](#routes-agents-skills), [updating an
    agent](#routes-updating-an-agent), [files, attachments and
-   previews](#routes-files-attachments-and-previews), [read aloud](#routes-read-aloud), [activity and history search](#routes-activity-and-history-search), [deferred messages](#routes-deferred-messages), [the server's own
+   previews](#routes-files-attachments-and-previews), [activity and history search](#routes-activity-and-history-search), [deferred messages](#routes-deferred-messages), [the server's own
    update](#routes-the-servers-own-update), [Mac-only](#routes-mac-only), [Local API](#local-api)
 4. [WebSocket messages](#websocket-messages): the [live feed](#live-feed) and the [terminal
    socket](#terminal-socket)
@@ -54,7 +54,7 @@ the Android app's own.
    - Account and limits: [Account](#account), [Auto-continue](#auto-continue), [Session usage and
      Rewind](#session-usage-the-to-do-list-and-rewind), [Per-model
      weeks](#per-model-weeks-the-usage-probe)
-   - Content: [Read aloud](#read-aloud), [Attachments](#attachments), [Client logs](#client-logs), [Files](#files), [Artifacts
+   - Content: [Dictation](#dictation), [Attachments](#attachments), [Client logs](#client-logs), [Files](#files), [Artifacts
      and previews](#artifacts-and-previews), [What changed](#what-changed)
    - Updates: [The app update](#the-app-update), [The server's own update](#the-servers-own-update)
    - Reading: [Reading transcripts](#reading-transcripts), [History search](#history-search),
@@ -441,7 +441,7 @@ Snapshot = {
     tz: string,                                // the server's time zone (IANA, "Europe/Moscow")
     platform?: "darwin" | "linux",             // the server's system; absent: an older daemon (a Mac)
     unavailable?: {[feature]: string}          // Mac-only features this server lacks, each with the sentence to
-                                               // show: `battery`, `awake`, `macVoice`, `openWindow` on Linux,
+                                               // show: `battery`, `awake`, `openWindow` on Linux,
                                                // empty on a Mac (see Mac-only features)
   },
   usage: Usage,
@@ -451,7 +451,6 @@ Snapshot = {
   projects: Project[],
   providers: Provider[],
   account: Account,               // see Account
-  speech: Speech,                 // the server's voice and speed (see Read aloud)
   lan: {port, addresses: string[], fingerprint, deviceCert: boolean} | null,
                                   // the LAN listener (see Local network); null: off
   claude?: {                      // Claude Code on this computer. Absent: an older daemon, where it always was
@@ -1344,35 +1343,6 @@ FileDiff = {
   diff: string,             // unified diff against HEAD, cut at 256 KB on a whole line
   truncated: boolean,
   binary: boolean
-}
-```
-
-### Speech
-
-The snapshot's `speech`. Rules: see Read aloud.
-
-```ts
-Speech = {
-  engine: "mac",            // always "mac"; kept for clients that read it
-  using: "mac",             // always "mac"; kept for clients that read it
-  macVoice: string | null,  // the server's voice; null: the system voice
-  rate: number              // 0.5–2; the voice gets round(185 × rate) words a minute
-}
-```
-
-### Play
-
-One read aloud being made and played. Rules: see Read aloud, "Plays".
-
-```ts
-Play = {
-  id: string,
-  sessionId: string | null,
-  source: "phone",
-  engine: "mac",
-  sampleRate: 24000,
-  format: "pcm_s16le",
-  of: number                // the text's length
 }
 ```
 
@@ -3151,66 +3121,6 @@ else is 403 `outside_projects`, or `locked_folder` for a key place. The one exce
   changes); 500 `git_failed`
 - **Rules:** see What changed.
 
-### Routes: read aloud
-
-#### GET /v1/speech/voices
-
-- **Body:** none
-- **Answer:** `200 {engine: "mac", voices: [{id, name, lang}]}`. `lang` like `en-US`. None without
-  `say`
-- **Rules:** see Read aloud, "Which voice".
-
-#### GET /v1/speech/settings
-
-- **Body:** none
-- **Answer:** `200 {speech: Speech}`
-
-#### POST /v1/speech/settings
-
-- **Body:** `{engine?, macVoice?, rate?}`. `macVoice` null or empty: the system voice
-- **Answer:** `200 {speech: Speech}`
-- **Refusals:** 400 `bad_engine` (anything but `"mac"`), `bad_voice` (not one of `say`'s),
-  `bad_rate` (not a number; out of range is clamped to 0.5–2)
-- **Rules:** every client hears `{t:"speech"}`.
-
-#### POST /v1/speech
-
-- **Body:** `{text, voice?, rate?}`. `text` plain text, at most 8,000 characters as JavaScript
-  counts them. `voice` a voice's `id`: unknown is the system voice, none is the setting's. A `rate`
-  other than 1 is used instead of the setting's
-- **Answer:** `200` the whole clip, `audio/mp4` (AAC in M4A), `X-Speech-Engine: mac`
-- **Refusals:** 400 `empty` (blank); 409 `replaced` (a newer request from this device stopped it);
-  413 `too_long`; 501 `no_voice` (no `say`); 502 `speech_failed`
-- **Rules:** a client's older way, a whole clip at a time. One clip per paired device: a new request
-  stops the one being made, and a client that stops waiting stops it too.
-
-#### POST /v1/speech/play
-
-- **Body:** `{text, sessionId?, to?: "me"}`. `text` up to 40,000 characters. `sessionId` of
-  `[\w-]{1,80}`, else null. `to` isn't read: the device that asks always plays it
-- **Answer:** `200 {play: Play & {to: {id, name}}}`
-- **Refusals:** 400 `empty`; 400 `bad_target` (the admin token: only a paired device plays); 413
-  `too_long`
-- **Rules:** one play at a time per device: a new one ends the old (`stopped`, `replaced`). See Read
-  aloud, "Plays".
-
-#### GET /v1/speech/plays/{id}/audio
-
-- **Body:** none
-- **Answer:** `200 audio/pcm`, 24 kHz 16-bit mono, with `X-Sample-Rate: 24000` and
-  `X-Speech-Engine`: what's made so far at once, the rest as it's made, the end when all is made
-- **Refusals:** 404 `no_play` (none, or asked by another device); 410 `play_over` (stopped before
-  any audio); 502 `speech_failed` or `no_voice` (it failed before any audio)
-- **Rules:** the device playing it, or the admin token. Waits for the first audio before answering.
-
-#### POST /v1/speech/plays/{id}/stop
-
-- **Body:** `{}`
-- **Answer:** `200 {ok: true, state}`
-- **Refusals:** 404 `no_play`
-- **Rules:** the device playing it, or the admin token. The making stops, and the device gets
-  `{t:"speech.stop"}` unless it stopped the play itself.
-
 ### Routes: activity and history search
 
 #### GET /v2/activity
@@ -3430,9 +3340,8 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
 `GET /v1/ws`: the server pushes everything, and there are no subscriptions. Messages are JSON
 objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
-- **Auth:** a device token, by header or `?token=`. The admin token works over a direct loopback,
-  and `?client=mac` then marks it as the admin feed, the only one that hears `speaking`. Anything
-  else gets a plain 401 on the upgrade. On the LAN listener the certificate must be a certified
+- **Auth:** a device token, by header or `?token=`. The admin token works over a direct loopback.
+  Anything else gets a plain 401 on the upgrade. On the LAN listener the certificate must be a certified
   device's, and the token that device's own.
 - **First message:** always `snapshot`.
 - **Keep-alive:** `ping` every 25 s. The Android app calls a socket that has been silent for 70 s
@@ -3700,44 +3609,6 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 - **Shape:** `{t:"files", files: {browseOutsideProjects: boolean}}`
 - **When:** Browse outside projects was turned on or off (see Files, "The setting"). A
   `{t:"session"}` follows for each session whose `browsable` changed.
-
-### Messages: read aloud
-
-#### `{t:"speech"}`
-
-- **Direction:** daemon → client
-- **Shape:** `{t:"speech", speech: Speech}`
-- **When:** the server's voice or speed changed.
-
-#### `{t:"speech.stop"}`
-
-- **Direction:** daemon → client, only the device playing that play
-- **Shape:** `{t:"speech.stop", id}`
-- **When:** a play ended `stopped` or `failed` with any `why` but `phone`: another client stopped
-  it, a newer play replaced it, or a watchdog ended it (see Read aloud, "Plays").
-
-#### `{t:"speech.progress"}`
-
-- **Direction:** client → daemon, on `/v1/ws`
-- **Shape:**
-  `{t:"speech.progress", id, state: "started" | "playing" | "ended" | "stopped" | "failed", ms, level, why?}`
-- **When:** `started` when the voice starts, then `playing` with the position (`ms` played, at most
-  an hour) and the loudness of what plays now (`level` 0..1) every 150 ms or so. `ended` once the
-  speaker played the last of it. `stopped` with `why`: `phone` (its Stop, the notification or a
-  headset's button), `focus` (a call or another player takes the audio), `unplugged` (headphones),
-  `network`. `failed` when it never played, with `why`: `focus`, `http_<status>`, `unreachable`.
-- **Client:** a text frame of at most 4,096 characters; `why` is cut to 40. Only the device playing
-  a play is heard about it. `ended` after the making broke off counts as `stopped`, `cut`: not heard
-  whole.
-
-#### `{t:"speaking"}`
-
-- **Direction:** daemon → the admin-token feed only (`/v1/ws?client=mac`)
-- **Shape:**
-  `{t:"speaking", speaking: {id, sessionId, source, state: "making" | "playing" | "ended" | "stopped" | "failed", level, engine}}`
-- **When:** at most every 120 ms while a play goes, and at once when its state changes.
-- **Client:** draws the speaking wave on that session's row; `ended`, `stopped` or `failed` takes it
-  away. A paired device never hears it.
 
 ### Terminal socket
 
@@ -5987,62 +5858,11 @@ brings no readings and the spend pace (`Usage.rate`) would go flat. The probe's 
   2.1.302 lays out the tab; a photograph of the real one belongs in `max-fable.txt`, taken with
   hooks off in a scratch folder, where nothing calls the model.
 
-### Read aloud
-
-Replies read aloud (`readaloud.ts`). The server makes the voice with its own voices (`say`); the
-Android app plays it natively. A server without `say` (a Linux server) has no voice of its own
-(`unavailable.macVoice`): the client then reads with its own text-to-speech.
+### Dictation
 
 Speech to text isn't on the server: `/v1/stt*` answer 404, and the snapshot's `stt` and `{t:"stt"}` are
 gone. A client dictates with what its own device has, and `via: "voice"` only counts that (see
 Activity).
-
-#### Which voice
-
-`Speech`, in the snapshot as `speech` and `{t:"speech"}` on each change; kept in
-`<support>/speech.json`. An older file's other fields are not read, and go with the next save.
-
-`GET /v1/speech/voices` comes from `say -v '?'`, listed once per daemon run (a listing that failed
-is tried again). A line is `Samantha            en_US    # Hello! …`: the language is the last word
-before `#` and the name is everything before it (long names such as `Eddy (English (US))` have a
-single space there).
-
-#### The server's voice
-
-`/usr/bin/say [-v <voice>] -r <wpm> -o <support>/tmp/say-<random>.<m4a|wav>`, no shell, 40 s at
-most. It renders to the file and plays nothing on the server: AAC in M4A for a whole clip
-(`--file-format=m4af --data-format=aac`), 24 kHz 16-bit PCM for a play
-(`--file-format=WAVE --data-format=LEI16@24000`, read from its `data` chunk).
-
-- The text goes in on its standard input, never as an argument, so it doesn't show in the process
-  list. `[[` becomes `[ [` (it opens one of `say`'s embedded commands).
-- The temp folder is 0700 and the file is deleted once read (leftovers at start-up too).
-- A play's text is read in pieces cut after a sentence: the first at most 400 characters, so the
-  voice starts at once, the rest at most 2,000.
-
-#### Plays
-
-Speech the server makes and the device that asked streams and plays: `POST /v1/speech/play`,
-`GET /v1/speech/plays/{id}/audio`, `POST /v1/speech/plays/{id}/stop`, reported on the feed as
-`{t:"speech.progress"}`.
-
-Watchdogs:
-
-- No `started` within 12 s of the first audio (24 s while none is made): `failed`, `no_start`, and
-  the device is told to stop.
-- No word from a playing device for 15 s: `stopped`, `lost`.
-- Its feed gone and not back within 4 s: `stopped`, `lost`.
-
-A play is forgotten a minute after it ends.
-
-#### Privacy
-
-The text is never logged or written down. The log has one line a play
-(`speech play phone mac 9.2s ended`: the source, the engine, how long, how it ended). Recent reads
-stay in memory only, never on disk, by a hash of the voice, rate and text, so the same reply read
-again starts at once: the last 6 whole clips, and the last 6 plays as PCM, 32 MB at most each, the
-oldest dropped first, every one dropped exactly 10 minutes after it was made, on a timer of its own
-(which never keeps the daemon running).
 
 ### Attachments
 
@@ -6883,7 +6703,6 @@ own update).
 |---|---|---|
 | `battery` | the Mac's battery (`mac.battery` is `null`) | "Hypernova shows the battery of a Mac only." |
 | `awake` | Stay awake (`mac.awake` reads Off, nothing held) | "Stay awake is for a Mac. A Linux server stays on by itself; if this PC suspends, turn that off in its power settings." Under WSL: "Stay awake is for a Mac. On Windows, keep the PC from sleeping in its power settings, and WSL running (docs/INSTALL.md, “Windows (experimental)”)." |
-| `macVoice` | the Mac's voice (`say`) for read aloud | "The phone reads aloud with its own voice." |
 | `openWindow` | a terminal window on the server's screen | "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH." Under WSL: "Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach." |
 
 Clients that know a key hide that feature (or show it disabled with its sentence). A client that
@@ -6892,8 +6711,6 @@ doesn't know the field keeps working, because every route answers plainly when a
 - `POST /v1/mac/awake` → 501 `unavailable` `{feature: "awake"}`; `GET` answers `{awake}` (Off).
 - `POST /v1/sessions/{id}/open` and `POST /v1/account/login {where: "mac"}` → 501 `unavailable`
   `{feature: "openWindow"}`. Signing in with `where: "phone"` works.
-- Read aloud with the Mac's voice → 501 `no_voice` with the `macVoice` sentence; the phone reads
-  with its own voice.
 
 `unavailable`'s sentences are in English, like the daemon's other messages. A client may use its own
 words for a key it knows.

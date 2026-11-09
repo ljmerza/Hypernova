@@ -140,7 +140,7 @@ import java.util.Locale
 /** A message's text: a step above body, as the owner's own words. */
 /**
  * Whether a long-press on a message selects its text. A session's chat turns it off for the
- * messages it gives a long-press menu of their own (Copy, Quote, Read aloud…), whose "Select text"
+ * messages it gives a long-press menu of their own (Copy, Quote…), whose "Select text"
  * brings selection back; an agent's transcript keeps it.
  */
 val LocalSelectableText = androidx.compose.runtime.staticCompositionLocalOf { true }

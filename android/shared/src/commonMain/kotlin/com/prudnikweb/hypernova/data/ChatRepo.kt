@@ -3,21 +3,7 @@ package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import org.json.JSONObject
-import java.io.IOException
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * A session's usage as the chat's strip shows it (docs/PROTOCOL.md, "Session usage, the to-do list and Rewind"). [contextExact]
@@ -57,8 +43,7 @@ data class Todo(val id: String, val text: String, val active: String?, val statu
 data class Rewound(val sessionId: String, val text: String, val files: List<Attachment>, val originalStays: String? = null)
 
 /**
- * The chat's own calls to the Mac: the usage strip, Claude's to-do list, "Rewind to here" and
- * the Mac's voice for "Read aloud".
+ * The chat's own calls to the Mac: the usage strip, Claude's to-do list and "Rewind to here".
  */
 object ChatRepo {
     private fun api(): Api {
@@ -66,13 +51,13 @@ object ChatRepo {
         return Api(p.baseUrl, p.token)
     }
 
-    private fun fail(e: Throwable, fallback: Str = Str.chat_err_mac): Throwable = when {
+    private fun fail(e: Throwable): Throwable = when {
         e is CancellationException -> e
         e is ApiException && e.serverMessage != null -> HubException(e.serverMessage)
         // A Mac that doesn't have these yet answers 404 with no message of its own.
         e is ApiException && e.status == 404 -> HubException(Core.platform.strings.getString(Str.chat_err_old_mac))
         e is HubException -> e
-        else -> HubException(Core.platform.strings.getString(fallback))
+        else -> HubException(Core.platform.strings.getString(Str.chat_err_mac))
     }
 
     suspend fun usage(sessionId: String): Result<SessionUsage> = try {
@@ -104,47 +89,6 @@ object ChatRepo {
         throw e
     } catch (e: Throwable) {
         Result.failure(fail(e))
-    }
-
-    /** The Mac's voice reading [text] (docs/PROTOCOL.md, "Read aloud"): an M4A clip, whole. */
-    suspend fun speech(text: String): Result<ByteArray> = try {
-        val p = Core.pairing ?: throw HubException(Core.platform.strings.getString(Str.chat_err_mac))
-        // By the active route (data/LanRoute.kt): the Mac's own address on this network, or the base URL.
-        val route = ActiveRoutes.route(p.baseUrl)
-        val req = Request.Builder()
-            .url(route.base.trimEnd('/') + "/v1/speech")
-            .header("Authorization", "Bearer ${p.token}")
-            .post(JSONObject().put("text", text).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .build()
-        Result.success(fetch(req, speechClient(route)))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        Result.failure(fail(e, Str.chat_read_failed))
-    }
-
-    /** A long reply takes the Mac a while to read into a clip: a minute before giving up. */
-    private fun speechClient(route: NetRoute): OkHttpClient = route.client.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
-
-    private suspend fun fetch(req: Request, client: OkHttpClient): ByteArray = suspendCancellableCoroutine { cont ->
-        val call = client.newCall(req)
-        cont.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (cont.isActive) cont.resumeWithException(Net.classify(e))
-            }
-            override fun onResponse(call: Call, response: Response) {
-                try {
-                    response.use { r ->
-                        val bytes = r.body?.bytes() ?: ByteArray(0)
-                        if (r.code !in 200..299) throw Api.errorOf(r.code, String(bytes))
-                        if (cont.isActive) cont.resume(bytes)
-                    }
-                } catch (e: Throwable) {
-                    if (cont.isActive) cont.resumeWithException(Net.classify(e))
-                }
-            }
-        })
     }
 
     fun parseUsage(o: JSONObject): SessionUsage {

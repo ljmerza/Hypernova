@@ -359,8 +359,6 @@ private fun ServerSettingsScreen(vm: HubViewModel, server: String, onBack: () ->
                         if (allMode) vm.visit(part.server)
                         vm.nav.push(Route.Providers)
                     }
-                    // Its Read aloud (ReadAloudSection.kt): its voices and speed, from a server that reads aloud this way.
-                    is SettingsPlan.ReadAloud -> ReadAloudSection(h)
                     // Files: Browse outside projects (FilesSection below), from a server that has it.
                     is SettingsPlan.Files -> {
                         Spacer(Modifier.height(10.dp))
@@ -377,7 +375,6 @@ private fun ServerSettingsScreen(vm: HubViewModel, server: String, onBack: () ->
 private fun serverFacts(h: LiveHub, link: LinkState) = SettingsPlan.ServerFacts(
     id = h.serverId,
     link = link,
-    readAloud = h.speech.settings != null,
     files = h.mac.browseOutsideProjects != null,
 )
 

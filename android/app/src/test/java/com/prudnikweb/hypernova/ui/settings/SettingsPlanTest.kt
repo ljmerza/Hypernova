@@ -10,8 +10,8 @@ import org.junit.Test
 
 /** Settings' parts (ui/settings/SettingsPlan.kt): one tab, a row per server, and each server's own page. */
 class SettingsPlanTest {
-    private val z2 = ServerFacts("z2", LinkState.Connected, readAloud = true, files = true)
-    private val shed = ServerFacts("shed", LinkState.Connected, readAloud = false, files = true)
+    private val z2 = ServerFacts("z2", LinkState.Connected, files = true)
+    private val shed = ServerFacts("shed", LinkState.Connected, files = true)
 
     private fun tab(servers: List<String>, testing: Boolean = false) = SettingsPlan.parts(servers, testing).map { it.key }
     private fun page(s: ServerFacts, all: Boolean = false, testing: Boolean = false) = SettingsPlan.serverParts(s, all, testing).map { it.key }
@@ -48,8 +48,8 @@ class SettingsPlanTest {
     }
 
     @Test fun aServersPageHoldsItsOwnParts() {
-        assertEquals(listOf("mac", "providers", "readAloud", "files", "qa"), page(z2, testing = true))
-        // No Read aloud from a server without voices, no Files without the setting, no checklist until it's unlocked.
+        assertEquals(listOf("mac", "providers", "files", "qa"), page(z2, testing = true))
+        // No Files without the setting, no checklist until it's unlocked.
         assertEquals(listOf("mac", "providers", "files"), page(shed))
         assertEquals(listOf("mac", "providers"), page(shed.copy(files = false)))
         // The page is the same whichever way it was opened, for a server that's connected.

@@ -13,7 +13,7 @@ import kotlin.math.max
  * needs no frames at all.
  */
 enum class Pace {
-    /** Something is happening: a timeline plays, a voice speaks, a dictation listens. */
+    /** Something is happening: a timeline plays, a dictation listens. */
     Live,
     /** Something signals in place: a working mark's arcs turn, a needs-you mark pulses, a cursor blinks. */
     Calm,
