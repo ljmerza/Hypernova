@@ -4,12 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -27,8 +25,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 
 /** The colour a text or bar is drawn in, exposed to semantics so tests can check it. */
 val DrawnColor = SemanticsPropertyKey<Color>("DrawnColor")
@@ -39,10 +42,11 @@ object UsageTags {
     const val Panel = "usage-panel"
     const val Empty = "usage-empty"
     const val Rule = "usage-rule"
-    const val Resets = "usage-resets"
     fun section(id: String) = "usage-section-$id"
     fun row(sectionId: String, index: Int) = "usage-row-$sectionId-$index"
     fun bar(sectionId: String, index: Int) = "usage-bar-$sectionId-$index"
+    /** The Resets part at the end of one section. */
+    fun resets(sectionId: String) = "usage-resets-$sectionId"
     fun reset(sectionId: String, index: Int) = "usage-reset-$sectionId-$index"
 }
 
@@ -74,26 +78,7 @@ fun UsagePanel(
     ) {
         sections.forEachIndexed { i, section ->
             if (i > 0) Rule(look)
-            SectionBlock(section, nowMs, look)
-        }
-        val resets = sections.flatMap { s ->
-            s.rows.mapIndexedNotNull { idx, r -> if (r.resetsAtMs != null) Triple(s, idx, r) else null }
-        }
-        if (resets.isNotEmpty()) {
-            Rule(look)
-            Column(
-                Modifier.fillMaxWidth().padding(SectionPadding).semantics { testTagFix(UsageTags.Resets) },
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
-                    Label("Resets", look.title, look.ink)
-                }
-                Spacer(Modifier.height(2.dp))
-                val many = sections.size > 1
-                resets.forEach { (s, idx, r) ->
-                    ResetLine(s, idx, r, many, nowMs, clock, look)
-                }
-            }
+            SectionBlock(section, nowMs, clock, look)
         }
     }
 }
@@ -111,24 +96,18 @@ private fun Rule(look: UsageLook) {
 }
 
 @Composable
-private fun SectionBlock(section: UsageSection, nowMs: Long, look: UsageLook) {
+private fun SectionBlock(section: UsageSection, nowMs: Long, clock: UsageClock, look: UsageLook) {
     Column(
         Modifier.fillMaxWidth().padding(SectionPadding).semantics { testTagFix(UsageTags.section(section.id)) },
     ) {
-        Row(
-            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() },
-            verticalAlignment = Alignment.Bottom,
+        WrapLine(
+            endCount = if (section.plan != null) 1 else 0,
+            gap = 8.dp,
+            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() },
         ) {
             Label(section.title, look.title, look.ink)
-            if (section.place != null) {
-                Spacer(Modifier.width(8.dp))
-                Label(section.place, look.body, look.muted, Modifier.weight(1f, fill = false))
-            }
-            Spacer(Modifier.weight(1f))
-            if (section.plan != null) {
-                Spacer(Modifier.width(8.dp))
-                Label(section.plan, look.body, look.muted)
-            }
+            if (section.place != null) Label(section.place, look.body, look.muted)
+            if (section.plan != null) Label(section.plan, look.body, look.muted)
         }
         if (section.note != null) {
             Spacer(Modifier.height(4.dp))
@@ -137,6 +116,19 @@ private fun SectionBlock(section: UsageSection, nowMs: Long, look: UsageLook) {
         section.rows.forEachIndexed { idx, row ->
             Spacer(Modifier.height(RowGap))
             RowBlock(section.id, idx, row, nowMs, look)
+        }
+        val resets = section.rows.withIndex().filter { it.value.resetsAtMs != null }
+        if (resets.isNotEmpty()) {
+            Spacer(Modifier.height(RowGap))
+            Column(
+                Modifier.fillMaxWidth().semantics { testTagFix(UsageTags.resets(section.id)) },
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
+                    Label("Resets", look.small, look.muted)
+                }
+                resets.forEach { (idx, r) -> ResetLine(section.id, idx, r, nowMs, clock, look) }
+            }
         }
     }
 }
@@ -158,11 +150,10 @@ private fun RowBlock(
             testTagFix(UsageTags.row(sectionId, index))
         },
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label(row.name, look.body, look.ink, Modifier.weight(1f))
+        WrapLine(endCount = if (pace != null) 2 else 1, gap = 12.dp, modifier = Modifier.fillMaxWidth()) {
+            Label(row.name, look.body, look.ink)
             if (pace != null) {
                 Label("Day ${pace.dayOfWindow} of ${pace.daysInWindow}", look.small, look.muted)
-                Spacer(Modifier.width(12.dp))
             }
             Label("$percent%", look.figure, look.ink)
         }
@@ -200,31 +191,30 @@ private fun RowBlock(
 
 @Composable
 private fun ResetLine(
-    section: UsageSection,
+    sectionId: String,
     index: Int,
     row: UsageWindowRow,
-    withTitle: Boolean,
     nowMs: Long,
     clock: UsageClock,
     look: UsageLook,
 ) {
     val reset = row.resetsAtMs ?: return
-    val left = if (withTitle) "${section.title} ${row.name}" else row.name
+    val left = row.name
     val delta = reset - nowMs
     val shown = durationWords(delta)
     val right = if (shown == null) "Resetting now" else "$shown, ${clock.resetWords(reset, nowMs)}"
     val spoken = durationSpoken(delta)
     val description = if (spoken == null) "$left, resetting now." else "$left resets $spoken, ${clock.resetWords(reset, nowMs)}."
-    Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+    WrapLine(
+        endCount = 1,
+        gap = 12.dp,
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
             contentDescription = description
-            testTagFix(UsageTags.reset(section.id, index))
+            testTagFix(UsageTags.reset(sectionId, index))
         },
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Label(left, look.body, look.ink, Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        Label(right, look.body, look.muted, align = TextAlign.End)
+        Label(left, look.body, look.ink)
+        Label(right, look.body, look.muted)
     }
 }
 
@@ -241,7 +231,93 @@ private fun Label(
         text = text,
         modifier = modifier.semantics { drawnColor = color },
         style = merged,
-        overflow = TextOverflow.Ellipsis,
-        maxLines = if (align == TextAlign.Center) Int.MAX_VALUE else 2,
+        softWrap = true,
     )
+}
+
+/**
+ * One logical line of texts that never cuts anything off.
+ *
+ * The children are laid out in order. The last [endCount] children form the end group, which
+ * sits at the right of the line when it fits there beside the start items. Anything that does
+ * not fit moves, whole, to a line of its own below, left-aligned; a child wider than the full
+ * width wraps onto several lines. The end group moves as a unit first, then flows item by item.
+ * Items on one line share a first baseline, and stacked lines are [lineGap] apart.
+ */
+@Composable
+private fun WrapLine(
+    endCount: Int,
+    gap: Dp,
+    modifier: Modifier = Modifier,
+    lineGap: Dp = 2.dp,
+    content: @Composable () -> Unit,
+) {
+    Layout(content, modifier) { measurables, constraints ->
+        val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+        val gapPx = gap.roundToPx()
+        val lineGapPx = lineGap.roundToPx()
+        val firstEnd = (measurables.size - endCount).coerceIn(0, measurables.size)
+        val natural = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+
+        class Line { val items = mutableListOf<Pair<Placeable, Boolean>>(); var used = 0 }
+        val lines = mutableListOf(Line())
+        fun fits(line: Line, w: Int) = line.items.isEmpty() || line.used + gapPx + w <= maxW
+
+        val endNatural = (firstEnd until measurables.size).sumOf { natural[it] } +
+            gapPx * (measurables.size - firstEnd - 1).coerceAtLeast(0)
+        measurables.forEachIndexed { i, m ->
+            var line = lines.last()
+            val isEnd = i >= firstEnd
+            // The end group starts a new line unless all of it fits beside what is already there.
+            val needed = if (isEnd && i == firstEnd) endNatural else natural[i]
+            if (!fits(line, needed)) { line = Line(); lines += line }
+            val p = m.measure(Constraints(minWidth = 0, maxWidth = maxW))
+            line.used += (if (line.items.isEmpty()) 0 else gapPx) + p.width
+            line.items += p to isEnd
+            // A wrapped item fills its lines; nothing goes beside it.
+            if (natural[i] > maxW) lines += Line()
+        }
+        val filled = lines.filter { it.items.isNotEmpty() }
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth
+        else (filled.maxOfOrNull { it.used } ?: 0).coerceAtLeast(constraints.minWidth)
+
+        data class Metrics(val above: Int, val below: Int)
+        val metrics = filled.map { line ->
+            val above = line.items.maxOf { (p, _) -> baselineOf(p) }
+            val below = line.items.maxOf { (p, _) -> p.height - baselineOf(p) }
+            Metrics(above, below)
+        }
+        val height = (metrics.sumOf { it.above + it.below } + lineGapPx * (filled.size - 1).coerceAtLeast(0))
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+
+        layout(width, height) {
+            var y = 0
+            filled.forEachIndexed { li, line ->
+                val m = metrics[li]
+                val hasStart = line.items.any { !it.second }
+                var x = 0
+                line.items.forEach { (p, isEnd) ->
+                    if (isEnd && hasStart) return@forEach
+                    p.placeRelative(x, y + m.above - baselineOf(p))
+                    x += p.width + gapPx
+                }
+                if (hasStart) {
+                    // End items that share a line with start items sit at the right.
+                    var right = width
+                    line.items.asReversed().forEach { (p, isEnd) ->
+                        if (!isEnd) return@forEach
+                        right -= p.width
+                        p.placeRelative(right, y + m.above - baselineOf(p))
+                        right -= gapPx
+                    }
+                }
+                y += m.above + m.below + lineGapPx
+            }
+        }
+    }
+}
+
+private fun baselineOf(p: Placeable): Int {
+    val b = p[FirstBaseline]
+    return if (b == AlignmentLine.Unspecified) p.height else b
 }

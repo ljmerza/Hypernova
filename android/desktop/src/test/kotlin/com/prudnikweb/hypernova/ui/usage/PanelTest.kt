@@ -17,11 +17,19 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 class PanelTest {
     @get:Rule val rule = createComposeRule()
@@ -146,42 +154,83 @@ class PanelTest {
         assertEquals(1, structures.map { it.second }.distinct().size, structures.toString())
     }
 
+    private fun inSectionResets(id: String = "cc") = hasAnyAncestor(hasTestTag(UsageTags.resets(id)))
+
     @Test fun resetsOneSection() {
         show(section(rows = listOf(
             UsageWindowRow(WindowKind.Short, "5 hours", 0.4f, now + 2 * HOUR_MS + 50 * MINUTE_MS),
             UsageWindowRow(WindowKind.Week, "7 days", 0.4f, null),
             UsageWindowRow(WindowKind.ModelWeek, "Fable, 7 days", 0.4f, now + 5 * DAY_MS + HOUR_MS),
         )))
-        rule.onNode(isHeading() and hasText("Resets")).assertExists()
-        val inResets = hasAnyAncestor(hasTestTag(UsageTags.Resets))
+        val label = rule.onNode(hasText("Resets") and inSectionResets(), useUnmergedTree = true)
+        label.assert(color(look.muted))
+        rule.onAllNodesWithText("Resets", useUnmergedTree = true).assertCountEquals(1)
+        val labelStyle = layoutOf(label.fetchSemanticsNode()).layoutInput.style
+        assertEquals(look.small.fontSize, labelStyle.fontSize)
+        val inResets = inSectionResets()
         rule.onNode(hasText("5 hours") and inResets, useUnmergedTree = true).assertExists()
         rule.onNode(hasText("in 2h 50m, 8:40 PM") and inResets, useUnmergedTree = true).assertExists()
         rule.onNode(hasText("Fable, 7 days") and inResets, useUnmergedTree = true).assertExists()
         rule.onNode(hasText("in 5d 1h, Sat 9:00 AM") and inResets, useUnmergedTree = true).assertExists()
         rule.onAllNodesWithTag(UsageTags.reset("cc", 1), useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithText("Claude Code 5 hours", useUnmergedTree = true).assertCountEquals(0)
+        // in order, and after the section's last row, inside the section
+        val lastRow = rule.onNodeWithTag(UsageTags.row("cc", 2)).fetchSemanticsNode()
+        val labelNode = label.fetchSemanticsNode()
+        val first = rule.onNodeWithTag(UsageTags.reset("cc", 0)).fetchSemanticsNode()
+        val second = rule.onNodeWithTag(UsageTags.reset("cc", 2)).fetchSemanticsNode()
+        assertTrue(labelNode.top >= lastRow.bottom)
+        assertTrue(first.top >= labelNode.bottom && second.top >= first.bottom)
+        val sec = rule.onNodeWithTag(UsageTags.section("cc")).fetchSemanticsNode()
+        assertTrue(second.bottom <= sec.bottom)
+        // no panel-wide Resets: only the one section, so no rule at all
+        rule.onAllNodesWithTag(UsageTags.Rule, useUnmergedTree = true).assertCountEquals(0)
     }
 
-    @Test fun resetsSeveralSectionsInOrderWithTitles() {
+    @Test fun resetsSeveralSectionsEachUnderItsOwnRows() {
         show(
             section(rows = listOf(UsageWindowRow(WindowKind.Short, "5 hours", 0.4f, now + 12 * MINUTE_MS))),
             section(id = "cx", title = "Codex", place = null, plan = null,
                 rows = listOf(UsageWindowRow(WindowKind.Short, "5 hours", 0.1f, now + 30_000))),
         )
-        text("Claude Code 5 hours").assertExists()
-        text("in 12m, 8:40 PM").assertExists()
-        text("Codex 5 hours").assertExists()
-        text("in under a minute, 8:40 PM").assertExists()
-        val a = rule.onNodeWithTag(UsageTags.reset("cc", 0)).fetchSemanticsNode().positionInRoot.y
-        val b = rule.onNodeWithTag(UsageTags.reset("cx", 0)).fetchSemanticsNode().positionInRoot.y
-        assertTrue(a < b)
-        // two sections + resets -> two rules
-        rule.onAllNodesWithTag(UsageTags.Rule, useUnmergedTree = true).assertCountEquals(2)
+        rule.onAllNodesWithText("Claude Code 5 hours", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Codex 5 hours", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Resets", useUnmergedTree = true).assertCountEquals(2)
+        rule.onNode(hasText("5 hours") and inSectionResets("cc"), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("in 12m, 8:40 PM") and inSectionResets("cc"), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("5 hours") and inSectionResets("cx"), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("in under a minute, 8:40 PM") and inSectionResets("cx"), useUnmergedTree = true).assertExists()
+        // Claude Code's resets come before the rule and Codex's heading
+        val ccReset = rule.onNodeWithTag(UsageTags.reset("cc", 0)).fetchSemanticsNode()
+        val ruleNode = rule.onNodeWithTag(UsageTags.Rule, useUnmergedTree = true).fetchSemanticsNode()
+        val codex = textNode("Codex")
+        val cxReset = rule.onNodeWithTag(UsageTags.reset("cx", 0)).fetchSemanticsNode()
+        assertTrue(ccReset.bottom <= ruleNode.top)
+        assertTrue(ruleNode.bottom <= codex.top && codex.bottom <= cxReset.top)
+        val spoken = rule.onNodeWithTag(UsageTags.reset("cc", 0)).fetchSemanticsNode()
+            .config[SemanticsProperties.ContentDescription].single()
+        assertEquals("5 hours resets in 12 minutes, 8:40 PM.", spoken)
+        // two sections -> one rule, nothing after the last section
+        rule.onAllNodesWithTag(UsageTags.Rule, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test fun sectionWithoutKnownResetHasNoResetsLabel() {
+        show(
+            section(rows = listOf(UsageWindowRow(WindowKind.Week, "7 days", 0.4f, null))),
+            section(id = "cx", title = "Codex", place = null, plan = null,
+                rows = listOf(UsageWindowRow(WindowKind.Short, "5 hours", 0.1f, now + HOUR_MS))),
+        )
+        rule.onAllNodesWithTag(UsageTags.resets("cc"), useUnmergedTree = true).assertCountEquals(0)
+        rule.onNodeWithTag(UsageTags.resets("cx"), useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText("Resets", useUnmergedTree = true).assertCountEquals(1)
+        text("in 1h 0m, 8:40 PM").assertExists()
     }
 
     @Test fun pastReset() {
         show(section(rows = listOf(UsageWindowRow(WindowKind.Short, "5 hours", 0.4f, now - MINUTE_MS))))
         text("Resetting now").assertExists()
+        rule.onNode(hasText("Resetting now") and hasAnyAncestor(hasTestTag(UsageTags.resets("cc"))), useUnmergedTree = true)
+            .assertExists()
         rule.onAllNodesWithText("8:40 PM", substring = true, useUnmergedTree = true).assertCountEquals(0)
     }
 
@@ -201,5 +250,127 @@ class PanelTest {
         val reset = rule.onNodeWithTag(UsageTags.reset("cc", 0)).fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription].single()
         assertTrue(reset.startsWith("7 days resets in 4 days"), reset)
+    }
+
+    // ---- Change 2: nothing is cut off; what doesn't fit moves to its own line ----
+
+    private fun showAt(widthDp: Int, vararg sections: UsageSection) {
+        rule.setContent { Box(Modifier.width(widthDp.dp)) { UsagePanel(sections.toList(), now, clock, look) } }
+    }
+
+    private fun inResetsNode(t: String): SemanticsNode =
+        rule.onNode(hasText(t) and hasAnyAncestor(hasTestTag(UsageTags.resets("cc"))), useUnmergedTree = true).fetchSemanticsNode()
+
+    private fun textNode(t: String): SemanticsNode = text(t).fetchSemanticsNode()
+
+    private fun layoutOf(n: SemanticsNode): TextLayoutResult {
+        val out = mutableListOf<TextLayoutResult>()
+        n.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(out)
+        return out.single()
+    }
+
+    /** The text is drawn whole: not ellipsised, not clipped. */
+    private fun assertWhole(n: SemanticsNode) {
+        val l = layoutOf(n)
+        val t = l.layoutInput.text
+        for (i in 0 until l.lineCount) {
+            assertFalse(l.isLineEllipsized(i), "ellipsis in $t")
+            assertTrue(l.getLineRight(i) <= l.size.width + 0.5f, "line $i of $t wider than drawn: ${l.getLineRight(i)} > ${l.size.width}")
+            assertTrue(l.getLineBottom(i) <= l.size.height + 0.5f, "line $i of $t below drawn height")
+        }
+        assertEquals(l.layoutInput.text.length, l.getLineEnd(l.lineCount - 1))
+    }
+
+    private val SemanticsNode.top get() = boundsInRoot.top
+    private val SemanticsNode.bottom get() = boundsInRoot.bottom
+    private val SemanticsNode.left get() = boundsInRoot.left
+    private val SemanticsNode.right get() = boundsInRoot.right
+
+    private val longName = "Fable and every other model together, 7 days"
+
+    @Test fun resetLineFitsOnOneLineWhenWide() {
+        showAt(600, section(rows = listOf(UsageWindowRow(WindowKind.Short, "5 hours", 0.4f, now + 2 * HOUR_MS + 50 * MINUTE_MS))))
+        val name = inResetsNode("5 hours")
+        val time = inResetsNode("in 2h 50m, 8:40 PM")
+        assertWhole(name); assertWhole(time)
+        assertTrue(time.top < name.bottom && name.top < time.bottom, "same line")
+        assertTrue(time.left > name.right, "time at the right")
+        val line = rule.onNodeWithTag(UsageTags.reset("cc", 0)).fetchSemanticsNode()
+        assertEquals(line.boundsInRoot.right, time.right, 1f)
+    }
+
+    @Test fun narrowResetLineWrapsNameAndPutsTimeBelowLeftAligned() {
+        showAt(160, section(rows = listOf(
+            UsageWindowRow(WindowKind.ModelWeek, longName, 0.4f, now + 5 * DAY_MS + HOUR_MS),
+            UsageWindowRow(WindowKind.Short, "5 hours", 0.4f, now + 2 * HOUR_MS + 50 * MINUTE_MS),
+        )))
+        val name = inResetsNode(longName)
+        val time = inResetsNode("in 5d 1h, Sat 9:00 AM")
+        assertWhole(name); assertWhole(time)
+        assertTrue(layoutOf(name).lineCount > 1, "long name wraps")
+        assertTrue(time.top >= name.bottom, "time below the name")
+        assertEquals(name.left, time.left, 0.5f)
+        // the next reset line keeps its usual spacing, below the time
+        val next = inResetsNode("5 hours")
+        assertTrue(next.top >= time.bottom + 9f, "spacing kept: ${next.top} vs ${time.bottom}")
+        // nothing spills past the panel
+        val panel = rule.onNodeWithTag(UsageTags.resets("cc")).fetchSemanticsNode()
+        assertTrue(name.right <= panel.boundsInRoot.right && time.right <= panel.boundsInRoot.right)
+    }
+
+    @Test fun narrowResetLineWithShortNameStacksTimeWhole() {
+        showAt(150, section(rows = listOf(UsageWindowRow(WindowKind.Short, "5 hours", 0.4f, now + 5 * DAY_MS + HOUR_MS))))
+        val name = inResetsNode("5 hours")
+        val time = inResetsNode("in 5d 1h, Sat 9:00 AM")
+        assertWhole(name); assertWhole(time)
+        assertEquals(1, layoutOf(name).lineCount)
+        assertTrue(time.top >= name.bottom)
+        assertEquals(name.left, time.left, 0.5f)
+    }
+
+    @Test fun narrowHeadingWrapsInsteadOfCutting() {
+        showAt(160, section(rows = emptyList(), place = "a-very-long-server-name.example", plan = "Max"))
+        val title = textNode("Claude Code")
+        val place = textNode("a-very-long-server-name.example")
+        val plan = textNode("Max")
+        listOf(title, place, plan).forEach { assertWhole(it) }
+        assertTrue(place.top >= title.bottom, "place on its own line")
+        assertTrue(plan.top >= place.bottom, "plan on its own line")
+        assertEquals(title.left, place.left, 0.5f)
+        assertEquals(title.left, plan.left, 0.5f)
+        rule.onNode(isHeading() and hasText("Claude Code")).assertExists()
+    }
+
+    @Test fun wideHeadingStaysOnOneLine() {
+        showAt(600, section(rows = emptyList()))
+        val title = textNode("Claude Code"); val place = textNode("devbox"); val plan = textNode("Max")
+        assertTrue(place.left > title.right && plan.left > place.right)
+        assertTrue(place.top < title.bottom && plan.top < title.bottom)
+    }
+
+    @Test fun narrowRowWrapsNameAndMovesDayAndPercentBelow() {
+        showAt(160, section(rows = listOf(UsageWindowRow(WindowKind.ModelWeek, longName, 0.365f, weekReset))))
+        val inRow = hasAnyAncestor(hasTestTag(UsageTags.row("cc", 0)))
+        val name = rule.onNode(hasText(longName) and inRow, useUnmergedTree = true).fetchSemanticsNode()
+        val day = textNode("Day 3 of 7")
+        val pct = textNode("37%")
+        listOf(name, day, pct).forEach { assertWhole(it) }
+        assertTrue(layoutOf(name).lineCount > 1)
+        assertTrue(day.top >= name.bottom && pct.top >= name.bottom)
+        assertEquals(name.left, day.left, 0.5f)
+        // the bar still comes after the whole first line
+        val bar = rule.onNodeWithTag(UsageTags.bar("cc", 0), useUnmergedTree = true).fetchSemanticsNode()
+        assertTrue(bar.top >= maxOf(day.bottom, pct.bottom))
+    }
+
+    @Test fun wideRowKeepsDayAndPercentAtTheRight() {
+        showAt(600, section(rows = listOf(UsageWindowRow(WindowKind.Week, "7 days", 0.365f, weekReset))))
+        val inRow = hasAnyAncestor(hasTestTag(UsageTags.row("cc", 0)))
+        val name = rule.onNode(hasText("7 days") and inRow, useUnmergedTree = true).fetchSemanticsNode()
+        val day = textNode("Day 3 of 7"); val pct = textNode("37%")
+        assertTrue(day.left > name.right && pct.left > day.right)
+        val row = rule.onNodeWithTag(UsageTags.row("cc", 0)).fetchSemanticsNode()
+        assertEquals(row.boundsInRoot.right, pct.right, 1f)
+        assertTrue(day.top < name.bottom && pct.top < name.bottom)
     }
 }
