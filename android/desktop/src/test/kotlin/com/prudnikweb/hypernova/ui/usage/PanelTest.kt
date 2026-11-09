@@ -87,8 +87,7 @@ class PanelTest {
         text("37%").assert(color(look.ink))
         text("Day 3 of 7").assert(color(look.muted))
         text("5% over pace").assert(color(look.warn))
-        // 36.5% after 53 h reaches 100% at about 145 h, before the 168 h reset
-        text("Runs out Sat at this pace").assert(color(look.warn))
+        rule.onAllNodesWithText("Runs out", substring = true, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test fun underAndOnPace() {
@@ -101,15 +100,13 @@ class PanelTest {
         rule.onAllNodesWithText("Runs out", substring = true, useUnmergedTree = true).assertCountEquals(0)
     }
 
-    @Test fun runsOutWithDayName() {
-        // 90% used on day 3 -> runs out well before reset, more than a day away
+    @Test fun noRunOutEstimateFarOverPace() {
+        // 60% used on day 3 would once have shown a run-out day; now only the pace words
         show(section(rows = listOf(UsageWindowRow(WindowKind.Week, "7 days", 0.6f, weekReset))))
-        text("Runs out Sat at this pace").assert(color(look.warn))
-    }
-
-    @Test fun runsOutEarlyWhenNoDayName() {
-        show(section(rows = listOf(UsageWindowRow(WindowKind.Week, "7 days", 0.6f, weekReset))), clk = { _, _ -> "8:40 PM" })
-        text("Runs out early at this pace").assert(color(look.warn))
+        text("Day 3 of 7").assert(color(look.muted))
+        text("28% over pace").assert(color(look.warn))
+        rule.onAllNodesWithText("Runs out", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("at this pace", substring = true, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test fun limitedLineAlone() {
@@ -197,10 +194,10 @@ class PanelTest {
         )))
         fun desc(i: Int) = rule.onNodeWithTag(UsageTags.row("cc", i)).fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription].single()
-        assertEquals("7 days, 37 percent used, day 3 of 7, 5 percent over pace, runs out Sat at this pace.", desc(0))
+        assertEquals("7 days, 37 percent used, day 3 of 7, 5 percent over pace.", desc(0))
         assertEquals("5 hours, 24 percent used.", desc(1))
         assertEquals("7 days, 100 percent used, day 3 of 7, at its limit.", desc(2))
-        assertEquals("7 days, 60 percent used, day 3 of 7, 28 percent over pace, runs out Sat at this pace.", desc(3))
+        assertEquals("7 days, 60 percent used, day 3 of 7, 28 percent over pace.", desc(3))
         val reset = rule.onNodeWithTag(UsageTags.reset("cc", 0)).fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription].single()
         assertTrue(reset.startsWith("7 days resets in 4 days"), reset)

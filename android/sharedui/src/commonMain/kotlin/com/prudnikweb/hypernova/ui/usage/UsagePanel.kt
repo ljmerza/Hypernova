@@ -74,7 +74,7 @@ fun UsagePanel(
     ) {
         sections.forEachIndexed { i, section ->
             if (i > 0) Rule(look)
-            SectionBlock(section, nowMs, clock, look)
+            SectionBlock(section, nowMs, look)
         }
         val resets = sections.flatMap { s ->
             s.rows.mapIndexedNotNull { idx, r -> if (r.resetsAtMs != null) Triple(s, idx, r) else null }
@@ -111,7 +111,7 @@ private fun Rule(look: UsageLook) {
 }
 
 @Composable
-private fun SectionBlock(section: UsageSection, nowMs: Long, clock: UsageClock, look: UsageLook) {
+private fun SectionBlock(section: UsageSection, nowMs: Long, look: UsageLook) {
     Column(
         Modifier.fillMaxWidth().padding(SectionPadding).semantics { testTagFix(UsageTags.section(section.id)) },
     ) {
@@ -136,7 +136,7 @@ private fun SectionBlock(section: UsageSection, nowMs: Long, clock: UsageClock, 
         }
         section.rows.forEachIndexed { idx, row ->
             Spacer(Modifier.height(RowGap))
-            RowBlock(section.id, idx, row, nowMs, clock, look)
+            RowBlock(section.id, idx, row, nowMs, look)
         }
     }
 }
@@ -147,12 +147,11 @@ private fun RowBlock(
     index: Int,
     row: UsageWindowRow,
     nowMs: Long,
-    clock: UsageClock,
     look: UsageLook,
 ) {
     val pace = forecast(row, nowMs)
     val percent = percentOf(row.used)
-    val description = rowDescription(row, nowMs, clock)
+    val description = rowDescription(row, nowMs)
     Column(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
             contentDescription = description
@@ -192,15 +191,8 @@ private fun RowBlock(
             }
             pace != null -> {
                 Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    val paceColor = if (paceTone(pace.overPercent) == PaceTone.Over) look.warn else look.muted
-                    Label(paceWords(pace.overPercent), look.small, paceColor, Modifier.weight(1f))
-                    val runsOut = pace.runsOutAtMs
-                    if (runsOut != null) {
-                        Spacer(Modifier.width(12.dp))
-                        Label(runsOutWords(runsOut, nowMs, clock), look.small, look.warn, align = TextAlign.End)
-                    }
-                }
+                val paceColor = if (paceTone(pace.overPercent) == PaceTone.Over) look.warn else look.muted
+                Label(paceWords(pace.overPercent), look.small, paceColor, Modifier.fillMaxWidth())
             }
         }
     }

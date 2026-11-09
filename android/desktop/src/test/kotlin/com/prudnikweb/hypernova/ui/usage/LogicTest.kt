@@ -32,7 +32,6 @@ class LogicTest {
         val before = forecast(week(0.3f), start - 5 * DAY_MS)!!
         assertEquals(1, before.dayOfWindow)
         assertEquals(30, before.overPercent)
-        assertNull(before.runsOutAtMs)
         val after = forecast(week(0.3f), reset + 3 * DAY_MS)!!
         assertEquals(7, after.dayOfWindow)
         assertEquals(-70, after.overPercent)
@@ -45,25 +44,12 @@ class LogicTest {
         assertEquals(0, forecast(week(0.5f), start + WEEK_MS / 2)!!.overPercent)
     }
 
-    @Test fun under12HoursNoRunsOut() {
-        assertNull(forecast(week(0.9f), start + 12 * HOUR_MS - 1)!!.runsOutAtMs)
-        val p = forecast(week(0.9f), start + 12 * HOUR_MS)!!
-        assertEquals(start + (12 * HOUR_MS / 0.9f.toDouble()).toLong(), p.runsOutAtMs)
+    @Test fun zeroUsed() {
+        assertEquals(-43, forecast(week(0f), start + 3 * DAY_MS)!!.overPercent)
     }
 
-    @Test fun runsOutOnlyStrictlyBeforeReset() {
-        // used 50% at half the window: runs out exactly at reset -> null
-        assertNull(forecast(week(0.5f), start + WEEK_MS / 2)!!.runsOutAtMs)
-        // under pace: after reset -> null
-        assertNull(forecast(week(0.2f), start + 3 * DAY_MS)!!.runsOutAtMs)
-        // over pace: 50% after 2 days -> runs out at day 4
-        assertEquals(start + 4 * DAY_MS, forecast(week(0.5f), start + 2 * DAY_MS)!!.runsOutAtMs)
-    }
-
-    @Test fun zeroUsedNeverRunsOut() {
-        val p = forecast(week(0f), start + 3 * DAY_MS)!!
-        assertNull(p.runsOutAtMs)
-        assertEquals(-43, p.overPercent)
+    @Test fun paceHasNoRunOutEstimate() {
+        assertEquals(Pace(3, 7, 21), forecast(week(0.5f), start + 2 * DAY_MS))
     }
 
     @Test fun durations() {
@@ -86,16 +72,6 @@ class LogicTest {
         assertEquals(BarTone.Warn, t(0.80f))
         assertEquals(BarTone.Danger, t(1.0f))
         assertEquals(BarTone.Danger, t(0.1f, limited = true))
-    }
-
-    @Test fun dayWords() {
-        assertEquals("Sat", dayWordFrom("Sat 9:00 AM"))
-        assertEquals("Thu", dayWordFrom("Thu, 9:00"))
-        assertEquals("tomorrow", dayWordFrom("Tomorrow 9:00"))
-        assertNull(dayWordFrom("8:40 PM"))
-        assertNull(dayWordFrom(""))
-        assertEquals("Runs out early at this pace", runsOutWords(0, 0) { _, _ -> "8:40 PM" })
-        assertEquals("Runs out Sat at this pace", runsOutWords(0, 0) { _, _ -> "Sat 8:40 PM" })
     }
 
     @Test fun paceWording() {

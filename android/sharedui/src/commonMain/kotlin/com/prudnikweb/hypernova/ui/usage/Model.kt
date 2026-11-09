@@ -30,4 +30,4 @@ data class UsageLook(
     val title: TextStyle, val body: TextStyle, val small: TextStyle, val figure: TextStyle,
 )
 
-data class Pace(val dayOfWindow: Int, val daysInWindow: Int, val overPercent: Int, val runsOutAtMs: Long?)
+data class Pace(val dayOfWindow: Int, val daysInWindow: Int, val overPercent: Int)
