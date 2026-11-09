@@ -370,18 +370,6 @@ interface Hub {
     suspend fun checkNewProvider(kind: String, baseUrl: String?, apiKey: String?, id: String?): Result<ProviderCheck> = Result.failure(UnsupportedOperationException())
 
     /**
-     * Stay awake on the Mac: [MacAwake.WORKING], [MacAwake.BACKPACK] or [MacAwake.OFF]. Backpack
-     * fails until its one-time setup is done on the Mac ([Mac.awake]'s backpackReady says).
-     */
-    suspend fun setAwake(mode: String): Result<Unit> = Result.failure(UnsupportedOperationException())
-
-    /**
-     * Backpack's "+2 h": its end moves 2 hours on. Only in its last 10 minutes ([MacAwake.extendable]);
-     * the Mac's other guards (battery, heat) still apply.
-     */
-    suspend fun extendAwake(): Result<Unit> = Result.failure(UnsupportedOperationException())
-
-    /**
      * Settings → Browse outside projects on the Mac ([Mac.browseOutsideProjects]). The screen confirms
      * before turning it on.
      */

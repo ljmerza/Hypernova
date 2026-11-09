@@ -19,7 +19,6 @@ after(() => rmSync(scratch, { recursive: true, force: true }))
 const hub = await import('../src/hub.ts')
 const agents = await import('../src/agents.ts')
 const { handleHook } = await import('../src/hooks.ts')
-const { sessionsWorking } = await import('../src/awake.ts')
 const here = dirname(fileURLToPath(import.meta.url))
 
 let n = 0
@@ -85,7 +84,6 @@ test('a plain shell alone: counted as a shell, no Monitor on the wire, nothing h
   assert.equal(s.state, 'idle')
   assert.equal(s.shellsRunning, 1)
   assert.equal('monitorsRunning' in s, false, 'an older client and a session with none see no field')
-  assert.equal(sessionsWorking(), false, 'a dev server keeps nothing awake')
 })
 
 test('a Monitor alone: it counts as a Monitor, among the shells so an older client reads the same', () => {
@@ -97,7 +95,6 @@ test('a Monitor alone: it counts as a Monitor, among the shells so an older clie
   assert.equal(s.shellsRunning, 1)
   assert.equal(s.monitorsRunning, 1)
   assert.equal(row(id, 'bmon00001').kind, 'monitor')
-  assert.equal(sessionsWorking(), true, 'Stay awake holds while it watches')
   hub.upsertSession(id, { state: 'ended' })
   agents.pollAgents()
 })
@@ -122,7 +119,6 @@ test('a Monitor ends: its stream, not its events', () => {
   s.add([ended('bmon00003')])
   assert.equal('monitorsRunning' in wire(id), false)
   assert.equal(row(id, 'bmon00003').status, 'done')
-  assert.equal(sessionsWorking(), false)
 })
 
 test('a Monitor past its stated time stops counting by itself, with no word from Claude Code', () => {
@@ -182,7 +178,6 @@ test('the session ending, however it goes, leaves no Monitor: not known, not cou
   hub.upsertSession(id, { state: 'ended' })
   agents.pollAgents()
   assert.equal('monitorsRunning' in wire(id), false)
-  assert.equal(sessionsWorking(), false)
 })
 
 test('a process newer than the Monitor means it\'s not known any more, so a resume brings no old Working back', () => {
@@ -212,7 +207,6 @@ test('a persistent Monitor holds its session for 12 hours at most, then it is on
     assert.equal(s.shellsRunning, 1, 'it may well still run, so it stays counted')
     assert.equal(row(id, 'bmon00010').status, 'running')
     assert.equal(row(id, 'bmon00010').kind, 'monitor')
-    assert.equal(sessionsWorking(), false, 'nor awake')
   })
   hub.upsertSession(id, { state: 'ended' })
   agents.pollAgents()

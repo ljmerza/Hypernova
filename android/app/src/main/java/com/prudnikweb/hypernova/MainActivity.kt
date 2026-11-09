@@ -19,7 +19,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import com.prudnikweb.hypernova.data.HubViewModel
-import com.prudnikweb.hypernova.data.extendBackpack
 import com.prudnikweb.hypernova.ui.App
 import com.prudnikweb.hypernova.ui.theme.HypernovaTheme
 
@@ -120,8 +119,6 @@ class MainActivity : ComponentActivity() {
             intent.action == ACTION_UPDATE -> com.prudnikweb.hypernova.data.Core.live?.appUpdate?.let {
                 com.prudnikweb.hypernova.data.AppUpdater.start(this, it)
             }
-            // The Backpack notification's "+2 h" button.
-            intent.action == ACTION_EXTEND -> vm.extendBackpack()
             // A server's update that failed: that server's section of Settings.
             intent.action == ACTION_SERVER_UPDATE -> vm.openServerSettings(intent.getStringExtra(EXTRA_SERVER))
             else -> return
@@ -157,7 +154,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_OPEN_SESSION = "com.prudnikweb.hypernova.OPEN_SESSION"
         const val ACTION_UPDATE = "com.prudnikweb.hypernova.UPDATE"
-        const val ACTION_EXTEND = "com.prudnikweb.hypernova.EXTEND_BACKPACK"
         const val ACTION_SERVER_UPDATE = "com.prudnikweb.hypernova.SERVER_UPDATE"
         const val EXTRA_SESSION = "session"
         /** The paired computer a notification came from (data/Servers.kt): a tap switches to it. */

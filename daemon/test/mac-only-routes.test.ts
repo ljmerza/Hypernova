@@ -1,7 +1,7 @@
 // The Mac-only features' routes on a Linux server (docs/PROTOCOL.md, "Mac-only features"): asked
 // anyway, each answers 501 `unavailable` naming its feature, with the snapshot's sentence, rather
-// than failing. A terminal window on the server's screen (POST …/open, signing in "on the Mac") and
-// Stay awake. On a Mac these open windows and change sleep, so the file runs on Linux only.
+// than failing: a terminal window on the server's screen (POST …/open, signing in "on the Mac"). On
+// a Mac these open windows, so the file runs on Linux only.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -100,24 +100,17 @@ test('signing in "on the Mac" on Linux: 501 unavailable {feature: "openWindow"};
   assert.equal((await call('POST', '/v1/account/login', { where: 'tv' })).json.error.code, 'bad_where')
 })
 
-test('Stay awake on Linux: GET reads Off with nothing held; POST is 501 unavailable {feature: "awake"}, whatever it asks', { skip }, async () => {
-  const g = await call('GET', '/v1/mac/awake')
-  assert.equal(g.status, 200)
-  assert.equal(g.json.awake.mode, 'off')
-  assert.equal(g.json.awake.holding, false)
-  assert.equal(g.json.awake.backpackReady, false)
-  assert.equal(g.json.awake.laptop, false)
-  for (const body of [{ mode: 'backpack' }, { mode: 'working' }, { extend: true }, { minBattery: 20 }]) {
-    const p = await call('POST', '/v1/mac/awake', body)
-    assert.equal(p.status, 501, JSON.stringify(body))
-    assert.equal(p.json.error.code, 'unavailable')
-    assert.equal(p.json.error.feature, 'awake')
-    assert.equal(p.json.error.message, UNAVAILABLE.awake)
-  }
-  // Still Off after all that.
-  assert.equal((await call('GET', '/v1/mac/awake')).json.awake.mode, 'off')
+test('the snapshot on Linux: no battery, and the Mac-only features each named', { skip }, async () => {
   const snap = await call('GET', '/v1/snapshot')
   assert.equal(snap.json.mac.battery, null)
-  assert.equal(snap.json.mac.awake.mode, 'off')
-  assert.deepEqual(Object.keys(snap.json.mac.unavailable).sort(), ['awake', 'battery', 'openWindow'])
+  assert.deepEqual(Object.keys(snap.json.mac.unavailable).sort(), ['battery', 'openWindow'])
+})
+
+test('Stay awake is gone: its route is an unknown endpoint and the snapshot has no field for it, which is what an older app reads as a server without it', async () => {
+  for (const [method, body] of [['GET', undefined], ['POST', { mode: 'working' }], ['POST', { extend: true }]] as const) {
+    const r = await call(method, '/v1/mac/awake', body)
+    assert.equal(r.status, 404, `${method} ${JSON.stringify(body)}`)
+    assert.equal(r.json.error.code, 'not_found')
+  }
+  assert.equal('awake' in (await call('GET', '/v1/snapshot')).json.mac, false)
 })

@@ -114,8 +114,6 @@ class LiveHub(
     private var macInfo by mutableStateOf<MacInfo?>(null)
     /** The Mac's battery as last heard (the snapshot, then `{t:"battery"}`); null without one. */
     private var macBattery by mutableStateOf<MacBattery?>(null)
-    /** Stay awake as last heard (the snapshot, then `{t:"awake"}`); null from a Mac too old to say. */
-    private var macAwake by mutableStateOf<MacAwake?>(null)
     /** Browse outside projects as last heard (the snapshot, then `{t:"files"}`); null from a Mac too old to have it. */
     private var macBrowse by mutableStateOf<Boolean?>(null)
     /** The server updating itself as last heard (the snapshot, then `{t:"update"}`); null from a daemon too old to. */
@@ -146,7 +144,6 @@ class LiveHub(
             daemonVersion = macInfo?.daemonVersion,
             claudeVersion = macInfo?.claudeVersion,
             battery = macBattery,
-            awake = macAwake,
             platform = macInfo?.platform ?: Mac.DARWIN,
             browseOutsideProjects = macBrowse,
             update = macUpdate,
@@ -582,7 +579,6 @@ class LiveHub(
         class Providers(val p: List<Provider>) : Msg
         class AccountMsg(val a: Account) : Msg
         class BatteryMsg(val b: MacBattery?) : Msg
-        class AwakeMsg(val a: MacAwake?) : Msg
         /** Browse outside projects turned on or off (the sessions it changes come as their own messages). */
         class FilesMsg(val browseOutsideProjects: Boolean) : Msg
         /** The server updating itself: the setting, waiting, installing (data/ServerUpdate.kt). */
@@ -590,8 +586,6 @@ class LiveHub(
         /** The server's debug log: on until when, or off (data/ServerDebug.kt). */
         class DebugMsg(val d: ServerDebug) : Msg
         data object AgentSettingsChanged : Msg
-        class SleepSoonMsg(val s: SleepSoon) : Msg
-        class BackpackEndingMsg(val s: BackpackEnding) : Msg
         /** A note from the server (data/ServerNotes.kt). */
         class NoteMsg(val note: ServerNote) : Msg
         /** The Mac's local listener: its addresses changed (null: the listener is off). */
@@ -630,13 +624,10 @@ class LiveHub(
         "codex" -> Msg.CodexMsg(runCatching { CodexWire.state(o.obj("codex")) }.getOrNull())
         "claude" -> ClaudeState.parse(o.obj("claude"))?.let { Msg.ClaudeMsg(it) }
         "battery" -> Msg.BatteryMsg(Wire.battery(o.obj("battery")))
-        "awake" -> Msg.AwakeMsg(MacAwake.parse(o.obj("awake")))
         "files" -> Msg.FilesMsg(o.obj("files")?.bool("browseOutsideProjects") == true)
         "update" -> ServerUpdate.parse(o.obj("update"))?.let { Msg.UpdateMsg(it) }
         "debug" -> ServerDebug.parse(o.obj("debug"))?.let { Msg.DebugMsg(it) }
         "agent_settings" -> Msg.AgentSettingsChanged
-        "mac_sleep_soon" -> SleepSoon.parse(o)?.let { Msg.SleepSoonMsg(it) }
-        "mac_backpack_ending" -> BackpackEnding.parse(o)?.let { Msg.BackpackEndingMsg(it) }
         "note" -> ServerNote.of(o.obj("note"))?.let { Msg.NoteMsg(it) }
         "ping" -> Msg.Ping
         "lan" -> Msg.LanMsg(LanInfo.parse(o.obj("lan")))
@@ -700,7 +691,6 @@ class LiveHub(
             is Msg.CodexMsg -> codexChanged(m.c)
             is Msg.ClaudeMsg -> claude = m.c
             is Msg.BatteryMsg -> setBattery(m.b)
-            is Msg.AwakeMsg -> macAwake = m.a
             is Msg.FilesMsg -> macBrowse = m.browseOutsideProjects
             is Msg.UpdateMsg -> setServerUpdate(m.u)
             is Msg.DebugMsg -> macDebug = m.d
@@ -712,8 +702,6 @@ class LiveHub(
                 offerUpdate()
             }
             is Msg.DeferredMsg -> keepDeferred(m.items)
-            is Msg.SleepSoonMsg -> sleepSoon(m.s)
-            is Msg.BackpackEndingMsg -> backpackEnding(m.s)
             is Msg.NoteMsg -> serverNotes.arrived(m.note)
             // Addresses only: the message says nothing about the certificate.
             is Msg.LanMsg -> router.lan = m.lan?.copy(deviceCert = router.lan?.deviceCert ?: true)
@@ -888,7 +876,6 @@ class LiveHub(
         // active computer's (Core says the next one's when the switcher changes it).
         if (isActive()) ComputerWords.set(platform.storage, s.mac.platform)
         setBattery(s.mac.battery)
-        macAwake = s.mac.awake
         macBrowse = s.mac.browseOutsideProjects
         setServerUpdate(s.mac.update)
         macDebug = s.mac.debug
@@ -976,27 +963,6 @@ class LiveHub(
         prefs.edit().putBoolean(key, true).apply()
         // Amber and "Needs you", as an approval: only the owner can plug it in.
         notice(Notice("battery", Notice.Kind.Power, null, mac.name, res.getString(Str.notice_mac_battery, b.percent)))
-    }
-
-    /**
-     * The Mac lets itself sleep in about two minutes (a guard: the battery, the heat, Backpack's
-     * hours): a banner, or a notification with the app in the background. About the battery, it
-     * takes the place of the battery's own notice (the same id): one says what happens next.
-     */
-    private fun sleepSoon(s: SleepSoon) {
-        val text = AwakeWords.sleepSoon(res, s.inSeconds.toLong(), s.reason, s.percent ?: macBattery?.percent, s.stillAwake, s.otherApp)
-        notice(Notice(if (s.reason == MacAwake.BATTERY) "battery" else "mac_sleep", Notice.Kind.Power, null, mac.name, text))
-    }
-
-    /**
-     * Backpack ends in about ten minutes: a banner (or, in the background, a notification) with a
-     * "+2 h" button. It is the one notice for this end; extending moves the end on and the Mac's own
-     * sleep warning later is a different notice.
-     */
-    private fun backpackEnding(b: BackpackEnding) {
-        val mins = ((b.inSeconds + 30) / 60).coerceAtLeast(1)
-        val text = res.getQuantityString(Plural.notice_backpack_ends, mins, mins)
-        notice(Notice("backpack-ending", Notice.Kind.Backpack, null, mac.name, text, action = Notice.ACTION_EXTEND))
     }
 
     private fun sortProjects(p: List<Project>) = p.sortedByDescending { it.lastActivityAt ?: 0L }
@@ -2215,12 +2181,6 @@ class LiveHub(
         Result.success(Unit)
     } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handle(e, Str.err_generic)) }
 
-    override suspend fun extendAwake(): Result<Unit> = try {
-        val r = api.post("/v1/mac/awake", JSONObject().put("extend", true))
-        MacAwake.parse(r.obj("awake"))?.let { macAwake = it }
-        Result.success(Unit)
-    } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handle(e, Str.err_awake)) }
-
     override suspend fun setBrowseOutsideProjects(on: Boolean): Result<Unit> = try {
         val r = api.post("/v1/mac/files", JSONObject().put("browseOutsideProjects", on))
         macBrowse = r.obj("files")?.bool("browseOutsideProjects") ?: on
@@ -2238,12 +2198,6 @@ class LiveHub(
         macDebug = ServerDebug.parse(r.obj("debug")) ?: macDebug?.copy(on = on)
         Result.success(Unit)
     } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handle(e, Str.err_server_debug)) }
-
-    override suspend fun setAwake(mode: String): Result<Unit> = try {
-        val r = api.post("/v1/mac/awake", JSONObject().put("mode", mode))
-        MacAwake.parse(r.obj("awake"))?.let { macAwake = it }
-        Result.success(Unit)
-    } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handle(e, Str.err_awake)) }
 
     override suspend fun setMode(sessionId: String, mode: String): Result<Boolean> = try {
         val r = api.post("/v1/sessions/$sessionId/mode", JSONObject().put("permissionMode", mode))

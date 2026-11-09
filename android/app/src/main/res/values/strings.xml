@@ -430,7 +430,6 @@
     <string name="mac_battery_left">%1$s left</string>
     <string name="mac_battery_draining">on battery</string>
     <string name="mac_battery_said">Battery %1$d%%, %2$s.</string>
-    <string name="mac_battery_said_short">%1$s, battery %2$d%%</string>
     <string name="forget_mac">Forget this Mac</string>
     <string name="forget_q">Forget %1$s?</string>
     <string name="forget_body">This phone stops seeing its sessions. To pair again, run hypernova pair on your Mac and scan the new code.</string>
@@ -463,7 +462,6 @@
     <string name="notice_title_waiting">%1$s is waiting for you</string>
     <string name="notice_title_error">%1$s stopped on an error</string>
     <string name="notice_title_needs_you">%1$s needs you</string>
-    <string name="notice_title_backpack">Backpack mode on %1$s</string>
     <!-- Between the last two of a list said as a phrase ("2 working and 1 needs you"). -->
     <string name="list_and">" and "</string>
 

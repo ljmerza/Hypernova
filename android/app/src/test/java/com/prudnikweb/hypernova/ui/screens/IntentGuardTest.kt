@@ -100,7 +100,6 @@ class IntentGuardTest {
             getJSONObject("mac").put("app", org.json.JSONObject().put("versionCode", BuildConfig.VERSION_CODE + 1).put("versionName", "9.9.9"))
         }
         d.on("GET", UpdatePolicy.APK_PATH) { MockResponse().setResponseCode(200).setBody(Buffer().write(apk)) }
-        d.ok("POST", "/v1/mac/awake")
         return d
     }
 
@@ -143,7 +142,6 @@ class IntentGuardTest {
     private fun commands(): List<Pair<String, Intent.() -> Intent>> = listOf(
         "open a session" to { setAction(MainActivity.ACTION_OPEN_SESSION).putExtra(MainActivity.EXTRA_SERVER, z2Id).putExtra(MainActivity.EXTRA_SESSION, "s-z2") },
         "start the update" to { setAction(MainActivity.ACTION_UPDATE) },
-        "+2 h" to { setAction(MainActivity.ACTION_EXTEND) },
         "a server's settings" to { setAction(MainActivity.ACTION_SERVER_UPDATE).putExtra(MainActivity.EXTRA_SERVER, z2Id) },
         "the new-session sheet" to { setAction(ShareLaunch.ACTION_NEW_SESSION).putExtra(ShareLaunch.EXTRA_PROJECT, "/somewhere/chosen") },
         "switch server, no action at all" to { putExtra(MainActivity.EXTRA_SERVER, z2Id) },
@@ -160,7 +158,6 @@ class IntentGuardTest {
         assertNull("$what: Settings doesn't jump", SettingsJump.asked)
         assertEquals("$what: no update starts", UpdateState.Idle, AppUpdater.state)
         assertEquals("$what: nothing is downloaded", 0, daemons.sumOf { it.count("GET", UpdatePolicy.APK_PATH) })
-        assertEquals("$what: no +2 h", 0, daemons.sumOf { it.count("POST", "/v1/mac/awake") })
     }
 
     @Test fun anOutsideIntentStartingTheAppDoesNothingButOpenIt() {
@@ -226,9 +223,6 @@ class IntentGuardTest {
         run({ setAction(ShareLaunch.ACTION_NEW_SESSION).putExtra(ShareLaunch.EXTRA_PROJECT, "/p/app") }) {
             assertEquals("/p/app", ShareLaunch.newSession?.projectPath)
         }
-        run({ setAction(MainActivity.ACTION_EXTEND) }) {
-            until("+2 h reached the server") { mini.count("POST", "/v1/mac/awake") == 1 }
-        }
         run({ setAction(MainActivity.ACTION_UPDATE) }) {
             until("the update started") { AppUpdater.state != UpdateState.Idle }
         }
@@ -266,7 +260,6 @@ class IntentGuardTest {
         assertOwn("the update's tap", update)
         assertEquals(MainActivity.ACTION_UPDATE, shadowOf(update).savedIntent.action)
         assertOwn("a failed server update's tap", notice(Notice("n3", Notice.Kind.ServerUpdateFailed, null, "z2", "Couldn't update.")).contentIntent)
-        assertOwn("Backpack's +2 h", notice(Notice("n4", Notice.Kind.Backpack, null, "z2", "Backpack ends soon", action = Notice.ACTION_EXTEND)).actions.single().actionIntent)
 
         NoteNotifications(app, z2Id).post("k1", "Waiting message", "It needs you.")
         assertOwn("a server's note", shown("It needs you.").contentIntent)
@@ -287,7 +280,7 @@ class IntentGuardTest {
 
     /** Anything new that sends a command through the exported name is caught here, whichever file it's in. */
     @Test fun nothingInTheAppSendsACommandThroughTheExportedName() {
-        val commandWords = Regex("""ACTION_OPEN_SESSION|ACTION_UPDATE|ACTION_EXTEND|ACTION_SERVER_UPDATE|ACTION_OPEN\b|ACTION_NEW_SESSION|EXTRA_SERVER|EXTRA_SESSION|EXTRA_PROJECT""")
+        val commandWords = Regex("""ACTION_OPEN_SESSION|ACTION_UPDATE|ACTION_SERVER_UPDATE|ACTION_OPEN\b|ACTION_NEW_SESSION|EXTRA_SERVER|EXTRA_SESSION|EXTRA_PROJECT""")
         val offenders = File("src/main/java").walkTopDown().filter { it.extension == "kt" && it.name != "MainActivity.kt" }.flatMap { f ->
             val lines = f.readLines()
             lines.indices.filter { "MainActivity::class.java" in lines[it] }

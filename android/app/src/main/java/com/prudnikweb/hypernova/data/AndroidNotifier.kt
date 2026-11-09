@@ -169,7 +169,6 @@ class AndroidNotifier(private val context: Context) : Notifier {
             Notice.Kind.Finished -> context.getString(R.string.notice_title_finished, n.title)
             Notice.Kind.Waiting -> context.getString(R.string.notice_title_waiting, n.title)
             Notice.Kind.Error -> context.getString(R.string.notice_title_error, n.title)
-            Notice.Kind.Backpack -> context.getString(R.string.notice_title_backpack, n.title)
             Notice.Kind.Approval, Notice.Kind.Question, Notice.Kind.Plan, Notice.Kind.Power -> context.getString(R.string.notice_title_needs_you, n.title)
             else -> n.title
         }
@@ -199,13 +198,6 @@ class AndroidNotifier(private val context: Context) : Notifier {
                 // Reply from the notification (after unlocking): the words go to the session as a
                 // prompt, as from its composer.
                 if ((n.kind == Notice.Kind.Finished || n.kind == Notice.Kind.Waiting) && n.sessionId != null) addAction(reply(n.sessionId, server))
-                // Backpack's "+2 h" without opening the app first (it extends and stays in the background).
-                if (n.action == Notice.ACTION_EXTEND) {
-                    val i = MainActivity.command(context).setAction(MainActivity.ACTION_EXTEND).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    if (server != null) i.putExtra(MainActivity.EXTRA_SERVER, server)
-                    val extend = PendingIntent.getActivity(context, 8, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                    addAction(0, context.getString(R.string.notice_extend), extend)
-                }
             }
             .build()
         runCatching { nm.notify(noticeId(server, n.sessionId ?: n.id), notif) }

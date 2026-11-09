@@ -13,10 +13,6 @@
     <string name="share_title_both">Send to Claude or Codex</string>
 
 
-    <!-- Stay awake, Backpack (awake_help_backpack: Claude Code alone). -->
-    <string name="awake_help_backpack_codex">Awake with the lid closed, on battery, for up to 8 hours: Codex keeps working in your bag.</string>
-    <string name="awake_help_backpack_both">Awake with the lid closed, on battery, for up to 8 hours: Claude and Codex keep working in your bag.</string>
-
     <!-- Claude Code's account trouble while Codex is in use too: said as Claude's, not every session's
          (the permanent notification's first line and the account notice; Claude alone: headline_*, notice_*). -->
     <string name="headline_signed_out_claude">Claude Code signed out on %1$s</string>

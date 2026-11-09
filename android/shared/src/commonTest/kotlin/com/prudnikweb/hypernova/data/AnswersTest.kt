@@ -1,7 +1,6 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The owner's answers of 2026-10-16 that live on the phone: the one low-battery rule (20%),
- * Backpack's "+2 h" as the Mac says it, and the thinking label's state in the transcript.
+ * The owner's answers of 2026-10-16 that live on the phone: the one low-battery rule (20%), and
+ * the thinking label's state in the transcript.
  */
 class AnswersTest {
     private fun battery(p: Int, charging: Boolean = false, onAC: Boolean = false) = MacBattery(p, charging, onAC)
@@ -22,17 +21,6 @@ class AnswersTest {
         assertFalse(battery(12, charging = true, onAC = true).low)
         // Plugged in but not charging (optimised charging) isn't running down either.
         assertFalse(battery(10, onAC = true).low)
-    }
-
-    @Test fun readsWhetherBackpackCanBeExtended() {
-        val on = MacAwake.parse(JSONObject("""{"mode":"backpack","holding":true,"until":1800000000000,"extendable":true}"""))!!
-        assertTrue(on.extendable)
-        // An older Mac doesn't say: no button.
-        assertFalse(MacAwake.parse(JSONObject("""{"mode":"backpack","holding":true,"until":1800000000000}"""))!!.extendable)
-        val ending = BackpackEnding.parse(JSONObject("""{"t":"mac_backpack_ending","inSeconds":600,"until":1800000000000,"extendBy":7200}"""))!!
-        assertEquals(600, ending.inSeconds)
-        assertEquals(1_800_000_000_000L, ending.until)
-        assertNull(BackpackEnding.parse(JSONObject("""{"t":"mac_backpack_ending"}""")))
     }
 
     private fun build(events: List<WEvent>, active: Boolean) =

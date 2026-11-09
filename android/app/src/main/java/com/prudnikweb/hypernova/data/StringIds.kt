@@ -178,39 +178,6 @@ val Str.id: Int
         Str.attach_unreadable -> R.string.attach_unreadable
         Str.session_info_day_time -> R.string.session_info_day_time
         Str.auto_deny_in -> R.string.auto_deny_in
-        Str.awake_another_app -> R.string.awake_another_app
-        Str.awake_backpack_ends_kept -> R.string.awake_backpack_ends_kept
-        Str.awake_backpack_until -> R.string.awake_backpack_until
-        Str.awake_but_kept -> R.string.awake_but_kept
-        Str.awake_dot -> R.string.awake_dot
-        Str.awake_help_backpack -> R.string.awake_help_backpack
-        Str.awake_help_backpack_both -> R.string.awake_help_backpack_both
-        Str.awake_help_backpack_codex -> R.string.awake_help_backpack_codex
-        Str.awake_help_off -> R.string.awake_help_off
-        Str.awake_help_working -> R.string.awake_help_working
-        Str.awake_let_go_battery -> R.string.awake_let_go_battery
-        Str.awake_let_go_battery_kept -> R.string.awake_let_go_battery_kept
-        Str.awake_let_go_hot -> R.string.awake_let_go_hot
-        Str.awake_let_go_hot_kept -> R.string.awake_let_go_hot_kept
-        Str.awake_lets_go_in -> R.string.awake_lets_go_in
-        Str.awake_mode_backpack -> R.string.awake_mode_backpack
-        Str.awake_mode_off -> R.string.awake_mode_off
-        Str.awake_mode_working -> R.string.awake_mode_working
-        Str.awake_problem_failed -> R.string.awake_problem_failed
-        Str.awake_problem_setup -> R.string.awake_problem_setup
-        Str.awake_sleep_soon -> R.string.awake_sleep_soon
-        Str.awake_state_awake -> R.string.awake_state_awake
-        Str.awake_state_awake_lid -> R.string.awake_state_awake_lid
-        Str.awake_state_idle -> R.string.awake_state_idle
-        Str.awake_state_kept_by -> R.string.awake_state_kept_by
-        Str.awake_state_let_go -> R.string.awake_state_let_go
-        Str.awake_state_lets_go_in -> R.string.awake_state_lets_go_in
-        Str.awake_state_off -> R.string.awake_state_off
-        Str.awake_state_sleeps_in -> R.string.awake_state_sleeps_in
-        Str.awake_why_battery -> R.string.awake_why_battery
-        Str.awake_why_battery_low -> R.string.awake_why_battery_low
-        Str.awake_why_hot -> R.string.awake_why_hot
-        Str.awake_why_time -> R.string.awake_why_time
         Str.back -> R.string.back
         Str.balance_free -> R.string.balance_free
         Str.balance_left -> R.string.balance_left
@@ -369,7 +336,6 @@ val Str.id: Int
         Str.err_already_answered -> R.string.err_already_answered
         Str.err_answer -> R.string.err_answer
         Str.err_auto_update -> R.string.err_auto_update
-        Str.err_awake -> R.string.err_awake
         Str.err_browse_setting -> R.string.err_browse_setting
         Str.err_check_account -> R.string.err_check_account
         Str.err_checklist -> R.string.err_checklist
@@ -448,11 +414,9 @@ val Str.id: Int
         Str.link_open -> R.string.link_open
         Str.link_open_title -> R.string.link_open_title
         Str.link_reconnecting -> R.string.link_reconnecting
-        Str.link_said_awake_lid -> R.string.link_said_awake_lid
         Str.link_said_battery -> R.string.link_said_battery
         Str.link_said_charging -> R.string.link_said_charging
         Str.link_said_named -> R.string.link_said_named
-        Str.link_said_sleep_soon -> R.string.link_said_sleep_soon
         Str.link_said_via -> R.string.link_said_via
         Str.link_unpaired -> R.string.link_unpaired
         Str.loading_conversation -> R.string.loading_conversation
@@ -1120,8 +1084,6 @@ val Plural.id: Int
         Plural.as_mcp_not_read -> R.plurals.as_mcp_not_read
         Plural.ask_show_all -> R.plurals.ask_show_all
         Plural.asks_waiting -> R.plurals.asks_waiting
-        Plural.awake_minutes -> R.plurals.awake_minutes
-        Plural.awake_seconds -> R.plurals.awake_seconds
         Plural.blocked_chip -> R.plurals.blocked_chip
         Plural.blocked_mark_said -> R.plurals.blocked_mark_said
         Plural.changes_files -> R.plurals.changes_files
@@ -1131,7 +1093,6 @@ val Plural.id: Int
         Plural.chat_rewind_yours -> R.plurals.chat_rewind_yours
         Plural.lines -> R.plurals.lines
         Plural.more_lines -> R.plurals.more_lines
-        Plural.notice_backpack_ends -> R.plurals.notice_backpack_ends
         Plural.notice_provider_no_credit -> R.plurals.notice_provider_no_credit
         Plural.ns_models_count -> R.plurals.ns_models_count
         Plural.phase_done -> R.plurals.phase_done

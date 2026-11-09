@@ -57,7 +57,7 @@ import kotlin.math.abs
  * replacing the last.
  */
 @Composable
-fun NoticeHost(notice: Notice?, onOpen: (Notice) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier, onAction: (Notice) -> Unit = {}) {
+fun NoticeHost(notice: Notice?, onOpen: (Notice) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
@@ -112,11 +112,6 @@ fun NoticeHost(notice: Notice?, onOpen: (Notice) -> Unit, onDismiss: () -> Unit,
                     Spacer(Modifier.height(3.dp))
                     HText(n.text, style = Type.small, color = HN.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                // Backpack's "+2 h": one tap on the banner itself, no screen to open first.
-                if (n.action == Notice.ACTION_EXTEND) {
-                    Spacer(Modifier.width(12.dp))
-                    Pill(stringResource(R.string.notice_extend), { onAction(n) }, kind = PillKind.Primary, height = 36.dp)
-                }
                 // Fork: × puts it away (the owner couldn't swipe it away; a tap is sure, and TalkBack's).
                 val dismiss = stringResource(R.string.notice_dismiss)
                 Box(
@@ -154,7 +149,6 @@ fun noticeLabel(kind: Notice.Kind): String = stringResource(
         Notice.Kind.Limit -> R.string.notice_kind_limit
         Notice.Kind.Account -> R.string.notice_kind_account
         Notice.Kind.Power -> R.string.notice_kind_needs_you
-        Notice.Kind.Backpack -> R.string.notice_kind_backpack
         Notice.Kind.Later -> R.string.later_notice_label
         Notice.Kind.ServerUpdateFailed -> R.string.su_notice_label
     },

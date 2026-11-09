@@ -1285,37 +1285,7 @@ class ContractTest {
         "ws-battery" to { o ->
             assertEquals(MacBattery(84, charging = false, onAC = false, minutesLeft = 312), Wire.battery(ws(o, "battery").obj("battery")))
         },
-        "ws-awake" to { o ->
-            val a = MacAwake.parse(ws(o, "awake").obj("awake"))!!
-            assertEquals(MacAwake.BACKPACK, a.mode)
-            assertTrue(a.holding && a.lidClosedOk && a.backpackReady && a.extendable && a.laptop)
-            assertEquals(T, a.until)
-            assertEquals(false, a.lidClosed)
-            assertEquals("backpack", a.sleepDisabledBy)
-            assertNull(a.sleepAt)
-            assertEquals(15, a.minBattery)
-        },
-        "rest-mac-awake" to { o ->
-            val a = MacAwake.parse(o.obj("awake"))!!
-            assertEquals(MacAwake.OFF, a.mode)
-            assertFalse(a.holding)
-            assertFalse(a.laptop)
-            assertNull(a.until)
-        },
-        "ws-mac-sleep-soon" to { o ->
-            assertEquals(SleepSoon(120, MacAwake.BATTERY, 15, stillAwake = false, otherApp = null), SleepSoon.parse(ws(o, "mac_sleep_soon")))
-        },
-        "ws-mac-backpack-ending" to { o ->
-            assertEquals(BackpackEnding(540, T), BackpackEnding.parse(ws(o, "mac_backpack_ending")))
-        },
-        // A Linux server's refusals: Api.errorOf keeps the sentence the phone shows, and the feature.
-        "rest-mac-awake-unavailable" to { o ->
-            val e = Api.errorOf(501, o.toString())
-            assertEquals(Problem.Server, e.problem)
-            assertEquals("unavailable", e.code)
-            assertTrue(e.serverMessage!!.startsWith("Stay awake is for a Mac."))
-            assertEquals(Mac.FEATURE_AWAKE, e.error?.str("feature"))
-        },
+        // A Linux server's refusal: Api.errorOf keeps the sentence the phone shows, and the feature.
         "rest-session-open-unavailable" to { o ->
             val e = Api.errorOf(501, o.toString())
             assertEquals(Problem.Server, e.problem)
@@ -1446,13 +1416,12 @@ class ContractTest {
         assertEquals(4200, mac.appVersionCode)
         assertEquals("0.42.0", mac.appVersionName)
         assertNull(mac.battery)
-        assertEquals(MacAwake.OFF, mac.awake!!.mode)
         assertEquals(Mac.LINUX, mac.platform)
         assertEquals(false, mac.browseOutsideProjects)
         assertEquals(true, mac.update!!.auto) // on by default (owner, 2026-11-01)
         assertEquals(false, mac.update!!.available)
         assertEquals(ServerDebug(false, null), mac.debug)
-        assertEquals(setOf("battery", "awake", "openWindow"), mac.unavailable.keys)
+        assertEquals(setOf("battery", "openWindow"), mac.unavailable.keys)
         usageWithoutFiveHours(s.usage)
 
         val sessions = s.sessions.associateBy { it.id }

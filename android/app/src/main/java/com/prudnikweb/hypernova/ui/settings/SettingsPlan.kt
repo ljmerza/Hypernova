@@ -51,7 +51,7 @@ object SettingsPlan {
     }
 
     /**
-     * The server's card: its link, address, versions, battery and Stay awake, Retry, Forget. [waiting]
+     * The server's card: its link, address, versions, battery, Retry, Forget. [waiting]
      * says it isn't connected: its other settings are left out until it is.
      */
     data class Server(override val server: String, val waiting: Boolean = false) : ServerPart { override val key = SettingsJump.SERVER }

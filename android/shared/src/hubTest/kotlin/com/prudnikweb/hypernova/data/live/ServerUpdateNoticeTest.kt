@@ -56,7 +56,6 @@ class ServerUpdateNoticeTest {
         assertEquals(SERVER_UPDATE_NOTICE, n.id)
         assertEquals(Notice.Kind.ServerUpdateFailed, n.kind)
         assertEquals("z2", n.title)
-        assertNull("a banner opens Settings, it has no button", n.action)
         assertTrue(n.text, n.text.startsWith(rig.res.getString(Str.su_failed_why, "0.9.0", "the new daemon didn’t answer, so the old one is back; still 0.5.0")))
         assertTrue(n.text, n.text.endsWith(rig.res.getString(Str.su_failed_again)))
         assertTrue("no notification while on screen", rig.notices.isEmpty())

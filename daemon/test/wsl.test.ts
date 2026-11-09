@@ -123,9 +123,8 @@ test('behind WSL’s NAT no address is advertised; otherwise the local network�
   assert.deepEqual(advertisedAddresses(home, false), lanAddresses(home))
 })
 
-test('a WSL snapshot’s reasons point at Windows for Stay awake and windows; the rest as on Linux', () => {
+test('a WSL snapshot’s reason points at Windows for windows; the rest as on Linux', () => {
   const wsl = unavailableOn('linux', true)
-  assert.match(wsl.awake!, /On Windows, keep the PC from sleeping/)
   assert.match(wsl.openWindow!, /hn attach/)
   assert.equal(wsl.battery, LINUX_REASONS.battery)
   assert.deepEqual(unavailableOn('linux'), { ...LINUX_REASONS })

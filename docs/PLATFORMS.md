@@ -41,7 +41,7 @@ the data layer into a Gradle module of its own, with the phone app's behaviour u
 | `shared/src/commonMain/kotlin/.../data/` | The data layer, 74 files, package `com.prudnikweb.hypernova.data` as before: `LiveHub`, `Core`, `LanRoute`, `Protocol`, `Models`, `Api`, `ServerNotes`, `ChatRepo`, `ChangesModel`, the words. `Seams.kt` is what it asks of the platform. `Str.kt` names the strings it uses. |
 | `shared/src/commonTest/` | Plain tests (run on both targets), and the off-Android device for the hub's tests: `live/TestDevice.kt`, `live/HubRig.kt`. |
 | `shared/src/hubTest/` | The tests of the real `LiveHub` against `FakeDaemon` that need nothing of Android. They compile twice: in `:shared` on `TestDevice`, and in `:app` on Robolectric with the app's own `HubRig`, so Android's side of every seam stays under them. |
-| `app/src/main/java/.../data/` | What is truly Android: `AndroidPlatform.kt` (the seams), `StringIds.kt` (`Str` to `R.string`), `ComputerResources`, `AndroidCore`, `AndroidNotifier`, `NoteNotifications`, `HubViewModel`, `NotifyActions`, `AppUpdater`, `Pasted`, `Picked` (with `Thumbs`), `voice/` (the recognizer: `AndroidSpeech`, `SpokenSession`, `SpeechCalls`), `MarkReadOnScreen`, `BackpackExtend`. |
+| `app/src/main/java/.../data/` | What is truly Android: `AndroidPlatform.kt` (the seams), `StringIds.kt` (`Str` to `R.string`), `ComputerResources`, `AndroidCore`, `AndroidNotifier`, `NoteNotifications`, `HubViewModel`, `NotifyActions`, `AppUpdater`, `Pasted`, `Picked` (with `Thumbs`), `voice/` (the recognizer: `AndroidSpeech`, `SpokenSession`, `SpeechCalls`), `MarkReadOnScreen`. |
 
 **The toolchain**, checked by building it (the warning in section 2 about Kotlin 2.4.21): Kotlin 2.4.21, AGP 9.2.0 with
 its `com.android.kotlin.multiplatform.library` plugin and `jvm("desktop")` all work together. JetBrains'
@@ -282,7 +282,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | Settings: providers, account and sign-in, agents' settings, MCP, plugins, skills, environment, versions | Not yet | |
 | Settings: every one of an agent's settings, the form (`ui.settings` in `sharedui`, `AgentFormPane.kt`) | There | Same rows and same one-tap confirm as the phone, what runs code included: there's no fingerprint to wait for (DECISIONS, "Every setting, from the agents' own schemas"). A row with a screen of its own only says which, until those screens come |
 | Settings: providers, account and sign-in, the short list of agents' settings, MCP, plugins, skills, environment, versions | Not yet | |
-| Settings: notifications per group, top bar, typing, display, the server's switches (auto-update, debug, Browse outside projects, Stay awake), checklist, connection log | Not yet | |
+| Settings: notifications per group, top bar, typing, display, the server's switches (auto-update, debug, Browse outside projects), checklist, connection log | Not yet | |
 
 **What only a phone is for**
 
@@ -312,8 +312,7 @@ This is the part that makes the plan cheap in some places and costly in others.
   and hands a terminal a one-minute ticket URL. All three were added for Lens, which was a web
   app running in the glasses' WebView (since removed). So the protocol is already browser-ready.
 - **The daemon is mostly portable.** About 12,000 lines of TypeScript. The Mac-only parts are
-  few and sit in known files: `battery.ts` (`pmset`, `ioreg`), `awake.ts` (`caffeinate`,
-  `pmset`), `hooks.ts` and `util.ts` (`~/Library` folders, `zsh`), `shots.ts` (Chrome as a Mac
+  few and sit in known files: `battery.ts` (`pmset`, `ioreg`), `hooks.ts` and `util.ts` (`~/Library` folders, `zsh`), `shots.ts` (Chrome as a Mac
   app), `terms.ts` ("Open on the Mac"). `ON-DEVICE.md`, section 4, lists
   them one by one and ran the rest of the daemon on Linux arm64 with no changes.
 - **The Android app splits cleanly in two.** About 6,300 lines in `data/` (models, the live
@@ -338,7 +337,7 @@ browser, or "Add to Home Screen" and it looks and acts like an app.
 
 ### What it reuses
 - **The protocol.** All of it, unchanged: sessions, approvals, chat, stats, files,
-  attachments, awake, battery, Telescope screenshots.
+  attachments, battery, Telescope screenshots.
 - **The look.** `hyper-cosmos.css`, `cosmos.js`, and the same tokens as the Android app.
 - **Tailscale, as today.** `tailscale serve` already gives the daemon a real HTTPS address
   with a public certificate. That matters: browsers only allow the install, the background
@@ -433,8 +432,8 @@ Measured on this repo:
 - **`data/`** (about 6,300 lines): models, the protocol, the live hub, items, stats, agents,
   demo data. Mostly plain Kotlin. Needs two swaps: OkHttp (Android and desktop only) becomes
   Ktor, which runs everywhere, and `java.*` calls (time, files) move to Kotlin's own libraries.
-  Eight files in `data/` import Android classes (`AppModel`, `Core`, `LiveHub`, `Pairing`,
-  `Awake`, `Notices`, `Attachments`, `FakeHub`); those are the ones to split.
+  Seven files in `data/` import Android classes (`AppModel`, `Core`, `LiveHub`, `Pairing`,
+  `Notices`, `Attachments`, `FakeHub`); those are the ones to split.
 - **`ui/`** (about 16,400 lines): the screens and the cosmos effects. The effects are drawn
   with Compose's own `Canvas`, which Compose Multiplatform has on iOS. The blur library Haze
   (2.0.1 here) supports iOS too.
@@ -547,8 +546,6 @@ interface and never `pmset` directly.
 | Job | Mac today | Linux | Windows |
 |---|---|---|---|
 | Battery and "minutes left" | `pmset`, `ioreg` | `/sys/class/power_supply` (a plain file read) or `upower` | `Get-CimInstance Win32_Battery` (PowerShell) |
-| Keep awake while working | `caffeinate -i -s -w <pid>` | `systemd-inhibit --what=sleep` held by a child process | the `SetThreadExecutionState` call, via a tiny helper process (it must stay running) |
-| Keep awake with the lid closed (Backpack) | `pmset disablesleep`, with a sudoers rule | `HandleLidSwitch=ignore` through a systemd-logind inhibitor of type `handle-lid-switch` | A power-plan setting (`powercfg`) needing admin; probably "not at first" |
 | Terminals (PTY) | `node-pty` and the holder | same, `node-pty` builds on Linux (proven in `ON-DEVICE.md`) | `node-pty` uses ConPTY; the holder's process and signal tricks (`ps`, `SIGWINCH`, detached children) need rework. The hardest line here. |
 | Screenshots for Telescope | headless Chrome found in `/Applications` | Chrome or Chromium on `PATH`, usually with `--no-sandbox` | Chrome in `Program Files` |
 | Windows of other apps ("show me" for native windows) | `WindowCapture.swift` | skip | skip |
@@ -557,8 +554,7 @@ interface and never `pmset` directly.
 | Hooks and the `claude` shell function | zsh | bash and zsh (L15 becomes real) | PowerShell profile |
 | Tailscale | the Mac app helped (Tailscale was removed since) | the `tailscale` command | the Tailscale app |
 
-What the layer does **not** need to chase on day one: window capture, Backpack with the lid
-closed on Windows, "Open on the Mac" (hide the button; the phone is told which host it is).
+What the layer does **not** need to chase on day one: window capture, "Open on the Mac" (hide the button; the phone is told which host it is).
 
 **Effort.** Linux: **2 to 3 weeks**, and it is the cheaper half because `ON-DEVICE.md` already
 did the reading and the container test; the layer written for a Linux server is the same one a
@@ -620,7 +616,7 @@ side by side if there were two people.
      step 3?
 2. **Run the three spikes** (step 0). They need no decisions beyond the four above.
 3. **Write one line in LATER** for what is parked here: widgets and always-on connection on
-   iPhone, Windows window capture, and Backpack with the lid closed on Windows.
+   iPhone and Windows window capture.
 
 ### Risks across the whole plan
 - **Too many surfaces for one person.** Each platform adds a test pass for every release. The

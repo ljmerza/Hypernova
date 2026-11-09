@@ -388,7 +388,7 @@ private fun GroupHeading(text: String, first: Boolean) {
 }
 
 /**
- * A server's card, the first thing on its page: Stay awake and its battery, the route and address,
+ * A server's card, the first thing on its page: the route and address, its battery,
  * its daemon, Claude Code and Codex versions, its update and debug switches, its notifications, Retry
  * while it can't be reached, Forget. [waiting]: it isn't connected, so its other settings are left
  * out and one line says they come back (Retry and Forget stay).
@@ -399,13 +399,6 @@ private fun ServerCard(live: LiveHub, waiting: Boolean, onForget: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             val link = live.link
-            // Stay awake in one line ("Awake with the lid closed" and the battery drawn), while
-            // linked; a Linux server has no Stay awake (Mac.FEATURE_AWAKE).
-            val awake = live.mac.awake?.takeIf { link.state == LinkState.Connected && live.mac.has(com.prudnikweb.hypernova.data.Mac.FEATURE_AWAKE) }
-            if (awake != null) {
-                AwakeStatus(awake, live.mac.battery)
-                Spacer(Modifier.height(10.dp))
-            }
             // The route in use, drawn: Local or Remote (and its address below).
             if (link.state == LinkState.Connected && routeWord(live.mac.via) != null) {
                 com.prudnikweb.hypernova.ui.onboarding.RouteRow(stringResource(R.string.mac_route), live.mac.via)
@@ -419,7 +412,6 @@ private fun ServerCard(live: LiveHub, waiting: Boolean, onForget: () -> Unit) {
             // linked: one that can't be reached may have been plugged in or run down since.
             val battery = live.mac.battery?.takeIf { link.state == LinkState.Connected }
             if (battery != null) BatteryRow(battery)
-            if (awake != null) StayAwakeBlock(live, awake, live.mac.battery)
             // The server updating itself (AutoUpdateRow.kt), from a daemon that can say; not from a last snapshot.
             if (!waiting) live.mac.update?.let { AutoUpdateRow(live, it) }
             // Carrying on after signing in again (LoginContinueRow.kt), or that it needs updating for that.
