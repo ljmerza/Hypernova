@@ -121,7 +121,7 @@ private fun ServerRow(name: String, state: LinkState, needsYou: Int, ticked: Boo
             if (ticked) Icon(Glyph.Check, size = 16.dp, color = HN.accent, stroke = 2.dp)
         }
         Spacer(Modifier.width(12.dp))
-        HText(name, style = Type.body, color = if (ticked) HN.ink else HN.inkMuted, maxLines = 1, modifier = Modifier.weight(1f))
+        HText(name, style = Type.body, color = if (ticked) HN.ink else HN.inkMuted, maxLines = 2, modifier = Modifier.weight(1f))
         if (needsYou > 0) {
             // Only the number (owner, 2026-10-31: "4 NEED YOU" pushed the names out); TalkBack still hears the words.
             val words = pluralStringResource(R.plurals.notif_needs_you, needsYou, needsYou)

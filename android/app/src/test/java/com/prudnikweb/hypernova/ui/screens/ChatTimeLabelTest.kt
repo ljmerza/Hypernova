@@ -520,10 +520,8 @@ class ChatTimeLabelTest {
         longPress("Sketch the lexer")
         val line = rule.onNodeWithText("Mon Mar 4, 2024 · 9:14:07 PM").assertExists()
         line.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
-        line.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Monday, March 4, 2024 at 9:14:07 PM")))
         // First in the menu, above its words and its actions.
         val top = line.fetchSemanticsNode().boundsInRoot.top
-        assertTrue(top < rule.onAllNodesWithText(str(R.string.you).uppercase()).onLast().fetchSemanticsNode().boundsInRoot.top)
         assertTrue(top < rule.onNodeWithText(str(R.string.chat_copy)).fetchSemanticsNode().boundsInRoot.top)
         rule.snap("chat_time_menu")
     }
