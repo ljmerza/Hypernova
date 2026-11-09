@@ -165,14 +165,16 @@ class HomeUsageSheetTest {
         snapPopUp(base, "home_usage_popup")
     }
 
-    @Test fun bothAgentsEachHaveTheirSectionNamedAndInResets() {
+    @Test fun bothAgentsEachHaveTheirSectionWithItsOwnResets() {
         val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage())
         home(object : Hub by base { override val codex = codexUsage })
         openUsage()
         assertShown(str(R.string.usage_agent_claude))
         assertShown(str(R.string.usage_agent_codex))
-        assertShown("Claude Code ${str(R.string.five_hours)}")
-        assertShown("Codex ${str(R.string.seven_days)}")
+        // Each section's resets name only the window: its heading says whose it is.
+        assertNotShown("Claude Code ${str(R.string.five_hours)}")
+        assertNotShown("Codex ${str(R.string.seven_days)}")
+        assertEquals(2, rule.onAllNodes(androidx.compose.ui.test.hasText("Resets"), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test fun codexAloneHasItsOwnSection() {
