@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private fun phoneTermLook() = TermLook(
-    background = HN.bg, keyFill = HN.bg950, keyFillAccent = HN.bg900,
+    background = HN.bg, keyFill = HN.ink.copy(alpha = 0.14f), keyFillAccent = HN.accent.copy(alpha = 0.18f),
     ink = HN.ink, inkMuted = HN.inkDim, inkDisabled = HN.inkGhost, accent = HN.accent, scrim = HN.bg.copy(alpha = 0.72f),
     body = Type.body, keyLabel = Type.monoSmall,
 )
