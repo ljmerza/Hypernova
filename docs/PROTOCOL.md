@@ -6813,13 +6813,12 @@ Deferred = {
 
 The Android app's own, and nothing on the wire: a phone chooses what reaches it, the server doesn't
 know, and it works while a server can't be reached (`data/NotificationPrefs.kt`,
-`ui/settings/NotificationControls.kt`; docs/DECISIONS.md, "Which notifications"). What the feed sends
-doesn't change.
+`ui/settings/NotificationControls.kt`; docs/DECISIONS.md, "Which notifications" and "Notifications for
+all servers only"). What the feed sends doesn't change.
 
-- **Which ones.** A master switch, and a switch per group as the defaults for all servers, all on until
-  the owner says otherwise. A server can follow them (Same as all), have its own switches (Custom), or
-  be Off. The master off is nothing from any server; otherwise the server's choice wins, then the
-  defaults.
+- **Which ones.** A master switch, and a switch per group, one set for all servers, all on until the
+  owner says otherwise. The master off is nothing from any server; otherwise each group's switch
+  decides, whichever server a notification is from.
 - **The groups.** Needs your answer (`approval`s: tool, question, plan). Finished. Waiting for you.
   Errors (`job.died` too). Limits and account (`account`, `mac_sleep_soon`, `mac_backpack_ending`).
   Waiting messages (`note`s). Updates (`app`, a `failure` in `update`, and the app having replaced

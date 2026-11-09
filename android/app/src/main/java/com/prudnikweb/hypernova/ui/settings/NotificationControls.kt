@@ -2,11 +2,9 @@ package com.prudnikweb.hypernova.ui.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -29,23 +27,21 @@ import com.prudnikweb.hypernova.data.Core
 import com.prudnikweb.hypernova.data.NotificationPrefs
 import com.prudnikweb.hypernova.data.NotificationPrefsStore
 import com.prudnikweb.hypernova.data.NotifyGroup
-import com.prudnikweb.hypernova.data.ServerNotify
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.Segmented
 import com.prudnikweb.hypernova.ui.components.ToggleRow
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
 
 /**
- * Which notifications this phone posts (docs/DECISIONS.md, "Which notifications";
- * data/NotificationPrefs.kt): the defaults for all servers in Settings' Notifications section, a row
- * in each server's card. Anything that would leave a server silent about approvals asks first,
- * whichever switch does it ([NotificationPrefs.silencesAnswers]).
+ * Which notifications this phone posts (docs/DECISIONS.md, "Which notifications" and "Notifications
+ * for all servers only"; data/NotificationPrefs.kt): one set of switches for all servers, in
+ * Settings' Notifications section. Anything that would leave a paired server silent about approvals
+ * asks first, whichever switch does it ([NotificationPrefs.silencesAnswers]).
  */
 @Composable
 private fun rememberNotifyChange(): (NotificationPrefs, String) -> Unit {
@@ -54,7 +50,7 @@ private fun rememberNotifyChange(): (NotificationPrefs, String) -> Unit {
     val res = context.resources
     return remember(confirm) {
         { next, title ->
-            if (NotificationPrefsStore.get(context.storage).silencesAnswers(next, Core.servers.map { it.id })) {
+            if (Core.servers.isNotEmpty() && NotificationPrefsStore.get(context.storage).silencesAnswers(next)) {
                 confirm(Confirm(title, res.getString(R.string.nc_ask_body), res.getString(R.string.nc_ask_action), danger = true) { Core.setNotifications(next) })
             } else {
                 Core.setNotifications(next)
@@ -83,7 +79,7 @@ private fun groupBody(g: NotifyGroup): Int = when (g) {
     NotifyGroup.Updates -> R.string.nc_updates_desc
 }
 
-/** A switch per group, [off] the ones turned off: the defaults' and a server's Custom. */
+/** A switch per group, [off] the ones turned off. */
 @Composable
 private fun GroupSwitches(off: Set<NotifyGroup>, onChange: (NotifyGroup, Boolean) -> Unit) {
     for (g in NotifyGroup.entries) {
@@ -135,52 +131,4 @@ internal fun NotificationDefaults() {
         }
     }
     Hairline(Modifier.fillMaxWidth())
-}
-
-/**
- * A server's own row, in its card: Same as all, Custom or Off, kept on the phone, so it's here too
- * while the server can't be reached. Custom shows the same switches for this server only.
- */
-@Composable
-internal fun ServerNotifyRow(server: String, name: String) {
-    val context = LocalContext.current
-    val res = context.resources
-    val prefs by remember { NotificationPrefsStore.state(context.storage) }
-    val change = rememberNotifyChange()
-    val mode = prefs.modeOf(server)
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        HText(stringResource(R.string.notifications), style = Type.body, color = HN.ink)
-        Spacer(Modifier.height(2.dp))
-        HText(
-            stringResource(
-                when {
-                    !prefs.master -> R.string.nc_server_master_off
-                    mode == ServerNotify.Custom -> R.string.nc_server_custom_desc
-                    mode == ServerNotify.Off -> R.string.nc_server_off_desc
-                    else -> R.string.nc_server_same_desc
-                },
-            ),
-            style = Type.small,
-            color = HN.inkDim,
-        )
-        Spacer(Modifier.height(10.dp))
-        Segmented(
-            listOf(
-                ServerNotify.Same to stringResource(R.string.nc_same),
-                ServerNotify.Custom to stringResource(R.string.nc_custom),
-                ServerNotify.Off to stringResource(R.string.nc_off),
-            ),
-            mode,
-            { m ->
-                val title = if (m == ServerNotify.Off) R.string.nc_ask_server else R.string.nc_ask_answers_server
-                change(prefs.withMode(server, m), res.getString(title, name))
-            },
-        )
-        if (mode == ServerNotify.Custom) {
-            Spacer(Modifier.height(8.dp))
-            GroupSwitches(prefs.customOf(server)) { g, want ->
-                change(prefs.withCustom(server, g, want), res.getString(R.string.nc_ask_answers_server, name))
-            }
-        }
-    }
 }

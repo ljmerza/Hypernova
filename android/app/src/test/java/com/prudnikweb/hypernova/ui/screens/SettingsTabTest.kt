@@ -204,7 +204,7 @@ class SettingsTabTest {
             rule.onNode(hasText(str(text).uppercase())).assertExists("the tab: $section")
         }
         val pages = listOf(
-            "z2" to (Route.ServerSettings(id) to listOf(R.string.mac_address, R.string.forget_mac, R.string.providers, R.string.st_browse_title, R.string.testing_checklist, R.string.nc_same, R.string.about_daemon)),
+            "z2" to (Route.ServerSettings(id) to listOf(R.string.mac_address, R.string.forget_mac, R.string.providers, R.string.st_browse_title, R.string.testing_checklist, R.string.about_daemon)),
             str(R.string.notifications) to (Route.NotificationSettings to listOf(R.string.bg_title, R.string.nc_which)),
             str(R.string.st_top_bar) to (Route.TopBarSettings to listOf(R.string.st_top_bar_context, R.string.st_top_bar_desc, R.string.st_top_bar_model_week)),
             str(R.string.st_card_swipes) to (Route.CardSwipeSettings to listOf(R.string.st_swipe_left, R.string.st_swipe_right)),

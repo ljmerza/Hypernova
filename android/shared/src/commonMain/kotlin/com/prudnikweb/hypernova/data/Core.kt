@@ -306,7 +306,6 @@ object Core {
         // The key stays while another computer's certificate is for it.
         DeviceCertStore(platform.storage, platform.deviceKeys, id).clear(dropKey = left.isEmpty())
         notifier.cancelAllApprovals(id)
-        NotificationPrefsStore.set(platform.storage, NotificationPrefsStore.get(platform.storage).without(id))
         if (next == null) {
             // Unpaired: the Mac's words again until the next computer says what it is.
             ComputerWords.clear(platform.storage)

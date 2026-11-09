@@ -849,7 +849,7 @@ class LiveHub(
      */
     private fun offerUpdate() {
         val u = appUpdate ?: return
-        if (isVisible() || !NotificationPrefsStore.get(platform.storage).allows(serverId, Notice.Kind.Update) || !updateNoticed(platform.storage, u.versionCode)) return
+        if (isVisible() || !NotificationPrefsStore.get(platform.storage).allows(Notice.Kind.Update) || !updateNoticed(platform.storage, u.versionCode)) return
         onNotice(updateNotice(platform.strings, u))
     }
 

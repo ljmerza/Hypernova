@@ -19,7 +19,6 @@ import com.prudnikweb.hypernova.data.NotifyActions
 import com.prudnikweb.hypernova.data.NotifyGroup
 import com.prudnikweb.hypernova.data.Pairing
 import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.ServerNotify
 import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
@@ -114,35 +113,37 @@ class NotificationControlsTest {
         until("the error arrives") { Core.hub(server)!!.session(session)?.phase == Phase.Error }
     }
 
-    @Test fun aWatchedServerTurnedOffPostsNothingWhileItsStateStillArrives() {
-        Core.setNotifications(prefs().withMode(gymId, ServerNotify.Off))
-        approvalArrives(gym, "a1", "g1", gymId)
-        errorArrives(gym, "g1", gymId)
-        assertNull(nm.getNotification("a1".hashCode()))
-        assertNull(nm.getNotification(noticeId(gymId, "g1")))
-        // The app and the widget read this: the approval is there to answer.
-        assertEquals(listOf("a1"), Core.hub(gymId)!!.pendingApprovals.map { it.id })
-        // The other server is another matter.
-        approvalArrives(z2, "a2", "z1", z2Id)
-        errorArrives(z2, "z1", z2Id)
-        assertNotNull(nm.getNotification("a2".hashCode()))
-        assertNotNull(nm.getNotification(noticeId(z2Id, "z1")))
+    @Test fun switchesOffPostNothingFromAnyServerWhileItsStateStillArrives() {
+        Core.setNotifications(prefs().withDefault(NotifyGroup.Answers, on = false).withDefault(NotifyGroup.Errors, on = false))
+        // The server being looked at and the one watched in the background alike.
+        for ((d, session, server) in listOf(Triple(gym, "g1", gymId), Triple(z2, "z1", z2Id))) {
+            val approval = "a-$session"
+            approvalArrives(d, approval, session, server)
+            errorArrives(d, session, server)
+            assertNull(nm.getNotification(approval.hashCode()))
+            assertNull(nm.getNotification(noticeId(server, session)))
+            // The app and the widget read this: the approval is there to answer.
+            assertEquals(listOf(approval), Core.hub(server)!!.pendingApprovals.map { it.id })
+        }
     }
 
-    @Test fun aServersCustomSetGatesByKind() {
-        Core.setNotifications(prefs().withCustom(gymId, NotifyGroup.Errors, on = false))
-        approvalArrives(gym, "a1", "g1", gymId)
-        errorArrives(gym, "g1", gymId)
-        assertNotNull("approvals stay on", nm.getNotification("a1".hashCode()))
-        assertNull("errors are off", nm.getNotification(noticeId(gymId, "g1")))
-    }
-
-    @Test fun aServerOnSameAsAllFollowsTheDefaults() {
+    @Test fun aSwitchGatesByKindOnEveryServer() {
         Core.setNotifications(prefs().withDefault(NotifyGroup.Errors, on = false))
-        errorArrives(gym, "g1", gymId)
-        assertNull(nm.getNotification(noticeId(gymId, "g1")))
+        for ((d, session, server) in listOf(Triple(gym, "g1", gymId), Triple(z2, "z1", z2Id))) {
+            val approval = "a-$session"
+            approvalArrives(d, approval, session, server)
+            errorArrives(d, session, server)
+            assertNotNull("approvals stay on", nm.getNotification(approval.hashCode()))
+            assertNull("errors are off", nm.getNotification(noticeId(server, session)))
+        }
+    }
+
+    @Test fun aSwitchBackOnReachesEveryServer() {
+        Core.setNotifications(prefs().withDefault(NotifyGroup.Errors, on = false))
         Core.setNotifications(prefs().withDefault(NotifyGroup.Errors, on = true))
+        errorArrives(gym, "g1", gymId)
         errorArrives(z2, "z1", z2Id)
+        assertNotNull(nm.getNotification(noticeId(gymId, "g1")))
         assertNotNull(nm.getNotification(noticeId(z2Id, "z1")))
     }
 
@@ -179,15 +180,14 @@ class NotificationControlsTest {
     private fun showing(server: String, kind: Notice.Kind, session: String) =
         Core.notifier.notice(Notice("$kind:$session", kind, session, "A session", "Words"), server = server)
 
-    @Test fun aGroupTurnedOffCancelsWhatsShowingFromThatGroupAlone() {
+    @Test fun aGroupTurnedOffCancelsWhatsShowingFromThatGroupAloneOnEveryServer() {
         showing(z2Id, Notice.Kind.Finished, "z1")
         showing(gymId, Notice.Kind.Finished, "g1")
         showing(z2Id, Notice.Kind.Error, "z2")
         approvalArrives(z2, "a1", "z1", z2Id)
-        // A server with Custom keeps its own: it isn't following the defaults.
-        Core.setNotifications(prefs().withMode(gymId, ServerNotify.Custom).withDefault(NotifyGroup.Finished, on = false))
+        Core.setNotifications(prefs().withDefault(NotifyGroup.Finished, on = false))
         assertNull(nm.getNotification(noticeId(z2Id, "z1")))
-        assertNotNull(nm.getNotification(noticeId(gymId, "g1")))
+        assertNull(nm.getNotification(noticeId(gymId, "g1")))
         assertNotNull(nm.getNotification(noticeId(z2Id, "z2")))
         assertNotNull(nm.getNotification("a1".hashCode()))
     }
@@ -209,22 +209,22 @@ class NotificationControlsTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
     }
 
-    @Test fun aServerTurnedOffCancelsItsOwnAndItsApprovalsGoOnWorking() {
+    @Test fun needsYourAnswerOffCancelsEveryServersAndTheirApprovalsGoOnWorking() {
         approvalArrives(gym, "m1", "g1", gymId)
         approvalArrives(z2, "m2", "z1", z2Id)
         assertNotNull(nm.getNotification("m1".hashCode()))
-        Core.setNotifications(prefs().withMode(gymId, ServerNotify.Off))
+        Core.setNotifications(prefs().withDefault(NotifyGroup.Answers, on = false))
         assertNull(nm.getNotification("m1".hashCode()))
-        assertNotNull(nm.getNotification("m2".hashCode()))
+        assertNull(nm.getNotification("m2".hashCode()))
         // An Allow on the notification, tapped just before: it still reaches the server.
         gym.ok("POST", "/v1/approvals/m1")
         allowFromTheNotification("m1", gymId)
         assertEquals("allow", gym.calls("POST", "/v1/approvals/m1").single().json.getString("decision"))
     }
 
-    @Test fun anAnswerThatFailedSaysNothingFromAServerTurnedOffSinceItsCardHasIt() {
+    @Test fun anAnswerThatFailedSaysNothingWithNeedsYourAnswerOffSinceItsCardHasIt() {
         approvalArrives(gym, "m3", "g1", gymId)
-        Core.setNotifications(prefs().withMode(gymId, ServerNotify.Off))
+        Core.setNotifications(prefs().withDefault(NotifyGroup.Answers, on = false))
         gym.on("POST", "/v1/approvals/m3") { FakeDaemon.refusal(500, "oops", "No") }
         allowFromTheNotification("m3", gymId)
         assertEquals(1, gym.count("POST", "/v1/approvals/m3"))
@@ -265,33 +265,29 @@ class NotificationControlsTest {
         assertNull(nm.getNotification(noticeId(z2Id, "z1")))
     }
 
-    @Test fun aWaitingMessagesNoteFollowsItsSwitchAndServer() {
+    @Test fun aWaitingMessagesNoteFollowsItsSwitchOnEveryServer() {
         val note = { id: String ->
             JSONObject().put("id", id).put("automationId", JSONObject.NULL).put("runId", JSONObject.NULL).put("name", "Waiting message").put("text", "A waiting message needs you before it can go.").put("to", "phone").put("at", System.currentTimeMillis()).put("ask", JSONObject.NULL)
         }
         fun notes() = nm.allNotifications.filter { it.channelId == "notes" }
-        // Off for gym: its note says nothing.
-        Core.setNotifications(prefs().withCustom(gymId, NotifyGroup.Later, on = false))
+        // Off: neither server's note says anything.
+        Core.setNotifications(prefs().withDefault(NotifyGroup.Later, on = false))
         gym.push(msg("note") { put("note", note("n1")) })
         approvalArrives(gym, "a1", "g1", gymId)
+        z2.push(msg("note") { put("note", note("n0")) })
+        approvalArrives(z2, "a0", "z1", z2Id)
         assertTrue(notes().isEmpty())
-        // On for z2, once however many times it's said.
+        // On, once however many times it's said.
+        Core.setNotifications(prefs().withDefault(NotifyGroup.Later, on = true))
         z2.push(msg("note") { put("note", note("n2")) })
         z2.push(msg("note") { put("note", note("n2")) })
         until("the note") { notes().size == 1 }
-        // Off for all from now on: what it posted goes, and the next one isn't posted.
+        // Off from now on: what it posted goes, and the next one isn't posted.
         Core.setNotifications(prefs().withDefault(NotifyGroup.Later, on = false))
         assertTrue(notes().isEmpty())
         z2.push(msg("note") { put("note", note("n3")) })
         approvalArrives(z2, "a2", "z9", z2Id)
         assertTrue(notes().isEmpty())
-    }
-
-    @Test fun forgettingAServerRemovesItsOverride() {
-        Core.setNotifications(prefs().withMode(gymId, ServerNotify.Off).withMode(z2Id, ServerNotify.Custom))
-        Core.forget(gymId)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(setOf(z2Id), prefs().servers.keys)
     }
 
     // ─── With the hub's own view: banners, and what's remembered once. ───
@@ -309,8 +305,8 @@ class NotificationControlsTest {
         }
     }
 
-    @Test fun aBannerStillShowsWithTheServerOffAndTheApprovalStaysInTheHub() = rig { rig, d ->
-        NotificationPrefsStore.set(app.storage, prefs().withMode("shed", ServerNotify.Off).copy(master = false))
+    @Test fun aBannerStillShowsWithTheMasterOffAndTheApprovalStaysInTheHub() = rig { rig, d ->
+        NotificationPrefsStore.set(app.storage, prefs().copy(master = false))
         rig.push(msg("approval") { put("approval", approval("a1", "s1")) }) { rig.banners.any { it.id == "a:a1" } }
         assertEquals(listOf("a1"), rig.hub.pendingApprovals.map { it.id })
         // An error on screen too.
@@ -319,7 +315,7 @@ class NotificationControlsTest {
     }
 
     @Test fun anUpdateSilencedOffScreenIsntUsedUpForTheBannerOrAnotherServer() = rig { rig, _ ->
-        NotificationPrefsStore.set(app.storage, prefs().withCustom("shed", NotifyGroup.Updates, on = false))
+        NotificationPrefsStore.set(app.storage, prefs().withDefault(NotifyGroup.Updates, on = false))
         rig.visible = false
         val code = 2_000_000_101
         val offer = JSONObject().put("versionCode", code).put("versionName", "9.9.11")

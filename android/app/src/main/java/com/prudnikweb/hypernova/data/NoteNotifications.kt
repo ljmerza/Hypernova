@@ -38,7 +38,7 @@ class NoteNotifications(private val context: Context, private val server: String
     override fun post(key: String, title: String, text: String) {
         val can = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (!can || nm == null || !NotificationPrefsStore.get(context.storage).allows(server, Notice.Kind.Later)) return
+        if (!can || nm == null || !NotificationPrefsStore.get(context.storage).allows(Notice.Kind.Later)) return
         val open = MainActivity.command(context).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (server != null) open.putExtra(MainActivity.EXTRA_SERVER, server)
         val tag = "note:${server.orEmpty()}:$key"
@@ -51,7 +51,7 @@ class NoteNotifications(private val context: Context, private val server: String
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, tag.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-            .addExtras(AndroidNotifier.silenceable(server, Notice.Kind.Later))
+            .addExtras(AndroidNotifier.silenceable(Notice.Kind.Later))
             .build()
         runCatching { nm.notify(tag.hashCode(), n) }
     }

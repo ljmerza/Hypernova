@@ -36,7 +36,6 @@ import com.prudnikweb.hypernova.data.NotificationPrefsStore
 import com.prudnikweb.hypernova.data.NotifyGroup
 import com.prudnikweb.hypernova.data.Pairing
 import com.prudnikweb.hypernova.data.Route
-import com.prudnikweb.hypernova.data.ServerNotify
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
@@ -44,7 +43,6 @@ import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.components.ConfirmDialog
 import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.settings.NotificationDefaults
-import com.prudnikweb.hypernova.ui.settings.ServerNotifyRow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,9 +58,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Settings' notification controls (ui/settings/NotificationControls.kt): the defaults on the
- * Notifications page, a row in each server's card, and the confirm that says a prompt would wait
- * silently. The tab itself in SettingsTabTest; here its rows, on their own so the pictures show them.
+ * Settings' notification controls (ui/settings/NotificationControls.kt): the switches for all
+ * servers on the Notifications page, and the confirm that says a prompt would wait silently. The
+ * tab itself in SettingsTabTest; here its rows, on their own so the pictures show them.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "+h1000dp")
@@ -123,15 +121,6 @@ class NotificationSettingsTest {
         rule.waitForIdle()
     }
 
-    private fun serverRow(id: String, name: String) {
-        rule.setContent {
-            Harness(spy) {
-                GlassCard(Modifier.fillMaxWidth().padding(16.dp)) { Column(Modifier.padding(horizontal = 16.dp)) { ServerNotifyRow(id, name) } }
-            }
-        }
-        rule.waitForIdle()
-    }
-
     // ─── The defaults ───
 
     @Test fun theGroupsFoldUnderTheMasterAndAllSevenAreThere() {
@@ -172,16 +161,24 @@ class NotificationSettingsTest {
         assertEquals(str(R.string.nc_ask_body), ask.body)
         assertTrue(ask.body, ask.body.contains("wait silently"))
         assertTrue(ask.danger)
-        assertTrue("not yet", prefs().allows(Core.activeId, Notice.Kind.Approval))
+        assertTrue("not yet", prefs().allows(Notice.Kind.Approval))
         rule.onNode(isSwitch(str(R.string.nc_answers))).assertIsOn()
         ask.onConfirm()
         rule.waitForIdle()
-        assertFalse(prefs().allows(Core.activeId, Notice.Kind.Question))
+        assertFalse(prefs().allows(Notice.Kind.Question))
         rule.onNode(isSwitch(str(R.string.nc_answers))).assertIsOff()
         // Back on needs no asking.
         flip(str(R.string.nc_answers))
         assertEquals(1, spy.confirms.size)
-        assertTrue(prefs().allows(Core.activeId, Notice.Kind.Plan))
+        assertTrue(prefs().allows(Notice.Kind.Plan))
+    }
+
+    @Test fun withNoServerPairedNothingNeedsAskingAbout() {
+        defaults()
+        click(str(R.string.nc_which))
+        flip(str(R.string.nc_answers))
+        assertTrue(spy.confirms.isEmpty())
+        assertFalse(prefs().allows(Notice.Kind.Approval))
     }
 
     @Test fun theMasterAsksFirstThenSaysWhatStillShowsAndHidesTheGroups() {
@@ -226,77 +223,12 @@ class NotificationSettingsTest {
         rule.onNode(isDialog()).snap("settings_notifications_confirm")
     }
 
-    // ─── A server's own ───
-
-    @Test fun aServerStartsSameAsAllAndCustomShowsItsOwnSwitches() {
-        val id = pair("z2")
-        linked()
-        serverRow(id, "z2")
-        assertEquals(ServerNotify.Same, prefs().modeOf(id))
-        rule.onNodeWithText(str(R.string.nc_server_same_desc)).assertExists()
-        rule.onNodeWithText(str(R.string.nc_answers)).assertDoesNotExist()
-        rule.snap("settings_server_notifications_same")
-        click(str(R.string.nc_custom))
-        assertTrue("Custom alone silences nothing", spy.confirms.isEmpty())
-        assertEquals(ServerNotify.Custom, prefs().modeOf(id))
-        rule.onNode(isSwitch(str(R.string.nc_answers))).assertIsOn()
-        flip(str(R.string.nc_finished))
-        assertTrue(spy.confirms.isEmpty())
-        assertFalse(prefs().allows(id, Notice.Kind.Finished))
-        assertTrue("the defaults aren't touched", prefs().off.isEmpty())
-        rule.onNode(isSwitch(str(R.string.nc_finished))).assertIsOff()
-        rule.snap("settings_server_notifications_custom")
-    }
-
-    @Test fun aServerCustomSetAsksBeforeNeedsYourAnswerGoesNamingTheServer() {
-        val id = pair("z2")
-        linked()
-        serverRow(id, "z2")
-        click(str(R.string.nc_custom))
-        flip(str(R.string.nc_answers))
-        val ask = spy.confirms.single()
-        assertEquals(str(R.string.nc_ask_answers_server, "z2"), ask.title)
-        assertTrue(prefs().allows(id, Notice.Kind.Approval))
-        ask.onConfirm()
-        rule.waitForIdle()
-        assertFalse(prefs().allows(id, Notice.Kind.Approval))
-    }
-
-    @Test fun aServerOffAsksFirstNamingTheServer() {
-        val id = pair("z2")
-        linked()
-        serverRow(id, "z2")
-        click(str(R.string.nc_off))
-        val ask = spy.confirms.single()
-        assertEquals(str(R.string.nc_ask_server, "z2"), ask.title)
-        assertEquals(str(R.string.nc_ask_body), ask.body)
-        assertEquals("not yet", ServerNotify.Same, prefs().modeOf(id))
-        ask.onConfirm()
-        rule.waitForIdle()
-        assertEquals(ServerNotify.Off, prefs().modeOf(id))
-        assertFalse(prefs().allows(id, Notice.Kind.Finished))
-        rule.onNodeWithText(str(R.string.nc_server_off_desc)).assertExists()
-        rule.snap("settings_server_notifications_off")
-        // Same as all again: nothing to ask.
-        click(str(R.string.nc_same))
-        assertEquals(1, spy.confirms.size)
-        assertTrue(prefs().allows(id, Notice.Kind.Finished))
-    }
-
-    @Test fun withTheMasterOffAServerSaysSo() {
-        val id = pair("z2")
-        linked()
-        NotificationPrefsStore.set(AndroidCore.app.storage, prefs().copy(master = false))
-        serverRow(id, "z2")
-        rule.onNodeWithText(str(R.string.nc_server_master_off)).assertExists()
-    }
-
     // ─── In the tab ───
 
     @Config(qualifiers = "+h2000dp")
-    @Test fun inAllServersEachServersPageHasItsRowAndThePermissionsAskStays() {
+    @Test fun oneSetOfSwitchesForAllServersAndNoneOnAServersPage() {
         val z2 = pair("z2")
-        val shed = pair("shed")
+        pair("shed")
         linked()
         Core.switchTo(z2)
         Core.showAll()
@@ -310,45 +242,13 @@ class NotificationSettingsTest {
         rule.onNodeWithText(str(R.string.notif_allow)).performScrollTo().assertExists()
         vm.nav.reset()
         rule.waitForIdle()
-        // Custom on shed's page is shed's alone.
-        click("shed")
-        assertEquals(1, rule.onAllNodesWithText(str(R.string.nc_same)).fetchSemanticsNodes().size)
-        click(str(R.string.nc_custom))
-        assertEquals(ServerNotify.Custom, prefs().modeOf(shed))
-        assertEquals(ServerNotify.Same, prefs().modeOf(z2))
-        rule.onNode(isSwitch(str(R.string.nc_finished))).performScrollTo().performClick()
-        rule.waitForIdle()
-        assertFalse(prefs().allows(shed, Notice.Kind.Finished))
-        assertTrue(prefs().allows(z2, Notice.Kind.Finished))
-        vm.nav.reset()
-        rule.waitForIdle()
-        // Off on z2's page names z2.
-        click("z2")
-        rule.onNodeWithText(str(R.string.nc_off)).performScrollTo().performClick()
-        rule.waitForIdle()
-        assertEquals(str(R.string.nc_ask_server, "z2"), spy.confirms.single().title)
-    }
-
-    @Config(qualifiers = "+h3300dp")
-    @Test fun aServerThatCantBeReachedKeepsItsRow() {
-        val id = pair("z2")
-        linked()
-        daemons.single().down = true
-        daemons.single().closeSocket()
-        val deadline = System.nanoTime() + 10_000_000_000
-        while (Core.statuses.single().state == LinkState.Connected) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (System.nanoTime() > deadline) fail("z2 away")
-            Thread.sleep(3)
+        // A server's own page has no notifications row of any kind.
+        for (server in listOf("shed", "z2")) {
+            click(server)
+            rule.onNodeWithText(str(R.string.mac_address)).assertExists()
+            rule.onNodeWithText(str(R.string.notifications)).assertDoesNotExist()
+            vm.nav.reset()
+            rule.waitForIdle()
         }
-        val vm = HubViewModel(AndroidCore.app)
-        rule.setContent { Harness(spy) { SettingsHost(vm) } }
-        rule.waitForIdle()
-        click("z2")
-        rule.onNodeWithText(str(R.string.nc_off)).performScrollTo().performClick()
-        rule.waitForIdle()
-        spy.confirms.single().onConfirm()
-        rule.waitForIdle()
-        assertEquals(ServerNotify.Off, prefs().modeOf(id))
     }
 }

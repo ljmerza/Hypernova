@@ -3027,6 +3027,9 @@ still starts at the top.
 
 ## Which notifications (2026-11-01)
 
+(The per-server choice in 3, and what 4, 5 and 9 say about it, went on 2026-11-08: "Notifications for
+all servers only".)
+
 The owner: "ability to control notifications, what kind of notifications, or even notifications at all
 that you would get, on a per server and all server basis." He chose the design; decided
 (`data/NotificationPrefs.kt`, `ui/settings/NotificationControls.kt`):
@@ -4800,3 +4803,13 @@ The owner, on Home: "instead of having this at the bottom of the list make a new
 2. **Nothing jumped to the cards.** `usageIndex` and `AllUsage.jumpTo` had no caller: only their own test reached them, and the code that once scrolled to a card was already gone. They are removed, and no jump opens the pop-up because none exists. The account banner still scrolls to the account card, which stays in the list.
 3. **The bar keeps its way of giving way, with one step more.** The five 40dp targets don't squeeze and nothing runs over the mark. New session still steps down to its plus. Below that the buttons scroll sideways, New session first in view, as the chat's usage strip does; the 8dp before the chip goes first, so a 360dp phone at the usual font shows every button whole. On 320dp the usage button starts out of view until the row is dragged, and nothing hints at it. At 320dp the four buttons before this already ran about 9dp into the mark's target.
 4. **The bottom navigation** (`ui/nav/BottomNav.kt`) was written in a sealed sandbox from a description, as Statistics and send later were, and came in with only its `package` and `import` lines changed. Its look is the phone's, in `home/TabBar.kt`: `HN.ink`, `HN.inkMuted`, `HN.accent` at 14%, `Type.small`. So the tabs are now sentence case at 13sp, not 10sp tracked caps, as the description says. The old `HomeTabBar` is deleted. The desktop has no such row and isn't changed.
+
+## Notifications for all servers only (2026-11-08)
+
+The owner: "remove custom notifications for each server only do all servers". This takes the per-server part out of "Which notifications"; the rest of that decision stands.
+
+1. **Removed:** Same as all / Custom / Off, Off included, the row on a server's own page and its words. `NotificationPrefs.allows(kind)` no longer takes a server: the master, then the group's switch, whichever server a notification is from.
+2. **Anyone who had a server on Custom or Off now follows the all-servers switches.** What was saved is not read, and `notifyServers` is removed from the phone's preferences the next time the app starts. So a server that was Off can start notifying again, and that's what was asked for.
+3. **The warning stays.** Turning off Needs your answer or the master still asks first. As before, with no server paired there's nothing to ask about. The server's name is gone from its title, as there's no one server to name.
+4. **A notification no longer carries its server for the switches' sake.** Clearing the shade only needs its kind. One already showing from an older version still clears by its kind.
+5. **The desktop's alerts** follow the same switches, as they did.

@@ -119,7 +119,7 @@ class TrayNotifier(
     override fun canPost(): Boolean = surface.available
 
     override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) {
-        if (!allowed(server, Notice.Kind.Approval) || !firstTime("approval:$server:${a.id}")) return
+        if (!allowed(Notice.Kind.Approval) || !firstTime("approval:$server:${a.id}")) return
         val untitled = Ui.untitled_session.text()
         val who = (s?.name?.takeIf { it.isNotBlank() && it != untitled } ?: s?.project)?.takeIf { it.isNotBlank() }
         val title = when (a.kind) {
@@ -136,7 +136,7 @@ class TrayNotifier(
             log.d(TAG, "a notice, not shown: ${n.kind}")
             return
         }
-        if (!allowed(server, n.kind)) return
+        if (!allowed(n.kind)) return
         // The hub says the account's once per episode, under one id, so only a session's are held to their id.
         if (n.sessionId != null && !firstTime("notice:$server:${n.id}")) return
         when (n.kind) {
@@ -146,7 +146,7 @@ class TrayNotifier(
         }
     }
 
-    private fun allowed(server: String?, kind: Notice.Kind) = NotificationPrefsStore.get(storage).allows(server, kind)
+    private fun allowed(kind: Notice.Kind) = NotificationPrefsStore.get(storage).allows(kind)
 
     private fun firstTime(key: String): Boolean {
         if (!told.add(key)) return false

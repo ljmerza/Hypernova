@@ -84,7 +84,7 @@ class AndroidNotifier(private val context: Context) : Notifier {
      */
     override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) {
         if (!canPost() || nm == null) return
-        if (!NotificationPrefsStore.get(context.storage).allows(server, Notice.Kind.Approval)) return
+        if (!NotificationPrefsStore.get(context.storage).allows(Notice.Kind.Approval)) return
         // The session's name, as on its card (owner, 2026-10-31); its folder only when it has none.
         val untitled = context.getString(R.string.untitled_session)
         val project = (s?.name?.takeIf { it.isNotBlank() && it != untitled } ?: s?.project)?.takeIf { it.isNotBlank() }
@@ -121,7 +121,7 @@ class AndroidNotifier(private val context: Context) : Notifier {
             .setOnlyAlertOnce(failed)
             .setAutoCancel(true)
             .setContentIntent(openApp(a.sessionId, a.id.hashCode(), server))
-            .addExtras(silenceable(server, Notice.Kind.Approval))
+            .addExtras(silenceable(Notice.Kind.Approval))
             .apply {
                 if (a.kind == "tool") {
                     addAction(answer(a.id, allow = false, server))
@@ -159,7 +159,7 @@ class AndroidNotifier(private val context: Context) : Notifier {
      */
     override fun notice(n: Notice, server: String?) {
         if (!canPost() || nm == null) return
-        if (!NotificationPrefsStore.get(context.storage).allows(server, n.kind)) {
+        if (!NotificationPrefsStore.get(context.storage).allows(n.kind)) {
             runCatching { nm.cancel(noticeId(server, n.sessionId ?: n.id)) }
             return
         }
@@ -192,7 +192,7 @@ class AndroidNotifier(private val context: Context) : Notifier {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
             .setContentIntent(open)
-            .addExtras(silenceable(server, n.kind))
+            .addExtras(silenceable(n.kind))
             // Another computer's (while several are paired): its name under the title.
             .setSubText(Core.notifyLabel(server))
             .apply {
@@ -238,8 +238,8 @@ class AndroidNotifier(private val context: Context) : Notifier {
 
     /**
      * What the switches now silence goes from the shade: read from Android's own list, each with the
-     * server and kind it was posted with ([silenceable]), so it holds for one posted before the
-     * process last ended. The permanent notification, the voice's and a failed reply carry neither.
+     * kind it was posted with ([silenceable]), so it holds for one posted before the process last
+     * ended. The permanent notification, the voice's and a failed reply carry none.
      */
     override fun cancelSilenced() {
         val manager = nm ?: return
@@ -248,7 +248,7 @@ class AndroidNotifier(private val context: Context) : Notifier {
         for (sbn in active) {
             val extras = sbn.notification.extras
             val kind = extras.getString(EXTRA_KIND)?.let { k -> Notice.Kind.entries.firstOrNull { it.name == k } } ?: continue
-            if (prefs.allows(extras.getString(EXTRA_SERVER), kind)) continue
+            if (prefs.allows(kind)) continue
             runCatching { manager.cancel(sbn.tag, sbn.id) }
             shown.keys.removeAll { it.hashCode() == sbn.id }
         }
@@ -330,12 +330,10 @@ class AndroidNotifier(private val context: Context) : Notifier {
         const val NOTIFY_MAX = 240
         const val NOTIFY_LINES = 4
         private const val EXTRA_KIND = "hypernova.kind"
-        private const val EXTRA_SERVER = "hypernova.server"
 
-        /** What a notification carries so [cancelSilenced] can tell whose it is and what kind. */
-        fun silenceable(server: String?, kind: Notice.Kind): android.os.Bundle = android.os.Bundle().apply {
+        /** What a notification carries so [cancelSilenced] can tell what kind it is. */
+        fun silenceable(kind: Notice.Kind): android.os.Bundle = android.os.Bundle().apply {
             putString(EXTRA_KIND, kind.name)
-            if (server != null) putString(EXTRA_SERVER, server)
         }
     }
 }
