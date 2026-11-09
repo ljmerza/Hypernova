@@ -77,7 +77,6 @@ import kotlin.math.abs
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.Mac
-import com.prudnikweb.hypernova.data.MacAwake
 import com.prudnikweb.hypernova.data.MacBattery
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -533,8 +532,6 @@ private fun Modifier.filledGlass(color: Color): Modifier = drawWithCache {
  *   Mac without a battery (null) shows nothing about power.
  * - [via]: the route as a glyph at the end: Wi-Fi's fan on the Mac's own network, a globe over the
  *   internet (the paired base URL as it is). No "· Local".
- * - [awake]: a small crescent at the end while the Mac is kept awake with its lid closed (Stay awake,
- *   in a bag most likely), amber while it's about to be let sleep.
  * The mark's colour and the light in the glass ease together. The glyph reads the clock only while
  * the arcs move, so a steady link costs nothing; under Reduce Motion they stay at rest.
  * TalkBack hears one line: "Connected to Studio", "Reconnecting", "Connected to MacBook Air,
@@ -546,7 +543,6 @@ fun ConnectionChip(
     modifier: Modifier = Modifier,
     name: String? = null,
     battery: MacBattery? = null,
-    awake: MacAwake? = null,
     via: String? = null,
     /** Several computers are paired: the name shows in every state (the mark and its colour say the state). */
     named: Boolean = false,
@@ -580,21 +576,8 @@ fun ConnectionChip(
         power.charging -> stringResource(Str.link_said_charging, base, power.percent)
         else -> stringResource(Str.link_said_battery, base, power.percent)
     }
-    // Only while linked, as the battery: the crescent says how the Mac is now.
-    val moon = awake?.takeIf { state == LinkState.Connected }?.let {
-        when {
-            it.sleepAt != null -> HN.amber
-            it.awakeLidClosed -> HN.accentDim
-            else -> null
-        }
-    }
     val routeSaid = if (route != null) stringResource(Str.link_said_via, powerSaid, route) else powerSaid
-    val awakeSaid = when {
-        moon == null -> routeSaid
-        awake?.sleepAt != null -> stringResource(Str.link_said_sleep_soon, routeSaid)
-        else -> stringResource(Str.link_said_awake_lid, routeSaid)
-    }
-    val linkSaid = said ?: awakeSaid
+    val linkSaid = said ?: routeSaid
     val allSaid = if (elsewhere > 0) "$linkSaid. " + pluralStringResource(Plural.servers_elsewhere, elsewhere, elsewhere) else linkSaid
     val target = linkTone(state)
     // Read while drawing, so the 800ms ease redraws the chip without recomposing it. The greys have
@@ -639,10 +622,6 @@ fun ConnectionChip(
         if (route != null && via != null) {
             Spacer(Modifier.width(7.dp))
             Icon(routeGlyph(via), size = 12.dp, color = HN.inkDim, stroke = 1.2.dp)
-        }
-        if (moon != null) {
-            Spacer(Modifier.width(5.dp))
-            Crescent(moon)
         }
         if (elsewhere > 0) {
             Spacer(Modifier.width(7.dp))
@@ -696,19 +675,6 @@ fun BatteryMark(percent: Int, color: Color, modifier: Modifier = Modifier) {
         val inner = body - 4f * u
         val fill = (inner * percent.coerceIn(0, 100) / 100f).coerceAtLeast(u)
         drawRoundRect(color, topLeft = Offset(2f * u, 2f * u), size = androidx.compose.ui.geometry.Size(fill, size.height - 4f * u), cornerRadius = androidx.compose.ui.geometry.CornerRadius(0.6f * u))
-    }
-}
-
-/** A small crescent, 8dp: the Mac is kept awake with its lid closed. */
-@Composable
-private fun Crescent(color: Color) {
-    Canvas(Modifier.size(8.dp)) {
-        val r = size.minDimension / 2f
-        val c = Offset(size.width / 2f, size.height / 2f)
-        // A disc with a smaller one taken out of its upper right.
-        val moon = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
-        val bite = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(c.x + r * 0.45f, c.y - r * 0.35f), r * 0.82f)) }
-        drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, moon, bite), color)
     }
 }
 

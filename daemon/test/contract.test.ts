@@ -29,19 +29,13 @@ const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-contract-')))
 /**
  * The fixtures are a Linux server's, which is what the phone's parsers are checked against. On a Mac this
  * file still compares everything; the few things a Mac says differently on purpose are checked and then
- * set to what the fixture has ([fixed], [asLinux]). Written for a desktop Mac, as CI's is: a MacBook's
- * battery and lid would differ too.
+ * set to what the fixture has ([fixed]). Written for a desktop Mac, as CI's is: a MacBook's battery
+ * would differ too.
  */
 const MAC = process.platform === 'darwin'
 const linuxSays = MAC ? JSON.parse(readFileSync(join(FIXTURES, 'snapshot.json'), 'utf8')).mac : null
 /** The daemon's messages call this computer "the Mac" there and "the server" on Linux (platform.ts, machineWord). */
 const asServer = <T>(v: T): T => (MAC ? (JSON.parse(JSON.stringify(v).replaceAll('the Mac', 'the server')) as T) : v)
-/** Stay awake on a Mac reads While working by default; on Linux, Off with nothing held. */
-function asLinux<T extends { awake: Record<string, unknown> }>(v: T): T {
-  if (!MAC) return v
-  assert.equal(v.awake.mode, 'working')
-  return { ...v, awake: { ...v.awake, mode: 'off', holding: false } }
-}
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -542,7 +536,7 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   // The order of sessions and projects is the app's own to choose (it sorts them); ties in time aren't.
   snap.sessions.sort((a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id))
   snap.projects.sort((a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path))
-  contract('snapshot', { ...snap, mac: asLinux(snap.mac) })
+  contract('snapshot', snap)
 })
 
 // ── Live messages ────────────────────────────────────────────────────────
@@ -1745,17 +1739,13 @@ test('{t:"devices"} on a pairing, and DELETE /v1/devices/me (a phone forgetting 
   assert.equal((await get('/v1/snapshot')).status, 200)
 })
 
-test('Linux: GET /v1/mac/awake reads Off; POST /v1/mac/awake and POST …/open are 501 unavailable with their feature', async (t) => {
-  contract('rest-mac-awake', asLinux(await ok(get('/v1/mac/awake'))))
+test('Linux: POST …/open is 501 unavailable with its feature', async (t) => {
   if (MAC) {
-    // A Mac has both features, so these two refusals are Linux's alone: nothing to compare here.
-    for (const name of ['rest-mac-awake-unavailable', 'rest-session-open-unavailable']) checked.add(name)
-    t.diagnostic('a Mac has these features: the 501s are checked on Linux only')
+    // A Mac has the feature, so this refusal is Linux's alone: nothing to compare here.
+    checked.add('rest-session-open-unavailable')
+    t.diagnostic('a Mac has this feature: the 501 is checked on Linux only')
     return
   }
-  const awake = await post('/v1/mac/awake', { mode: 'backpack' })
-  assert.equal(awake.status, 501)
-  contract('rest-mac-awake-unavailable', awake.json)
   // A session in a shared terminal: the feature is checked before the terminal itself.
   hub.upsertSession('sess-open', { cwd, origin: 'terminal', title: 'Open it on the server', state: 'idle', term: { id: 'f0f0f0f0f0', mac: 0, phone: 0 } })
   const open = await post('/v1/sessions/sess-open/open')
@@ -1764,41 +1754,12 @@ test('Linux: GET /v1/mac/awake reads Off; POST /v1/mac/awake and POST …/open a
   hub.forgetSession('sess-open')
 })
 
-test('a Mac’s {t:"battery"}, {t:"awake"}, {t:"mac_backpack_ending"} and {t:"mac_sleep_soon"}, from its battery reading and its keeper', async () => {
+test('a Mac’s {t:"battery"}, from its battery reading', async () => {
   // The battery as pmset reports it on a MacBook, through the daemon's reading (battery.ts).
   const { readBattery, noteBattery } = await import('../src/battery.ts')
   await readBattery(async () => ({ pmset: "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=7209059)\t84%; discharging; 5:12 remaining present: true\n", ioreg: null }))
   contract('ws-battery', heard('battery', (m) => m.battery))
   noteBattery(null)
-
-  // Stay awake's keeper (awake.ts) on a stand-in MacBook (the system's programs never run), heard
-  // as the daemon's own keeper is: through the hub's broadcast.
-  const { AwakeKeeper, EXTEND_WINDOW_MS } = await import('../src/awake.ts')
-  const world = { now: Date.now(), battery: { percent: 80, charging: false, onAC: false, minutesLeft: 300 } as import('../src/battery.ts').Battery }
-  let sleepDisabled: 0 | 1 = 0
-  const io: import('../src/awake.ts').AwakeIO = {
-    read: async () => ({ sleepDisabled, lid: false, hot: false, otherApp: null }),
-    sleepDisabled: async () => sleepDisabled,
-    setSleepDisabled: async (v) => ((sleepDisabled = v), true),
-    setSleepDisabledSync: (v) => ((sleepDisabled = v), true),
-    hold: () => {},
-    ruleInstalled: () => true,
-  }
-  const k = new AwakeKeeper(io, { now: () => world.now, battery: () => world.battery, working: () => false, send: hub.broadcast })
-  await k.read()
-  assert.deepEqual(k.setMode('backpack'), { ok: true })
-  await k.settle()
-  // Backpack's last ten minutes: +2 h offered, said once.
-  world.now = k.state().until! - EXTEND_WINDOW_MS + 60_000
-  k.review()
-  contract('ws-mac-backpack-ending', heard('mac_backpack_ending'))
-  contract('ws-awake', heard('awake', (m) => m.awake.extendable))
-  // The battery at its guard's level: two minutes' warning before the Mac is let go.
-  world.battery = { percent: 15, charging: false, onAC: false, minutesLeft: 28 }
-  k.review()
-  contract('ws-mac-sleep-soon', heard('mac_sleep_soon'))
-  k.setMode('off')
-  await k.settle()
 })
 
 // ── Codex, files (docs/FEATURES.md, sections 10, 11, 14) ───────────

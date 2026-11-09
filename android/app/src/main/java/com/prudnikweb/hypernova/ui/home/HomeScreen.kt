@@ -1170,7 +1170,7 @@ private fun LinkChip(hub: Hub, servers: ServerChoice?, all: Everywhere? = null, 
             return@Box
         }
         ConnectionChip(
-            hub.link.state, name = hub.mac.name, battery = hub.mac.battery, awake = hub.mac.awake, via = hub.mac.via,
+            hub.link.state, name = hub.mac.name, battery = hub.mac.battery, via = hub.mac.via,
             named = servers?.several == true, elsewhere = servers?.elsewhere ?: 0,
         )
     }

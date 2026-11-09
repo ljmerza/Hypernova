@@ -34,7 +34,6 @@ class NotificationPrefsTest {
             Notice.Kind.Limit to NotifyGroup.Limits,
             Notice.Kind.Account to NotifyGroup.Limits,
             Notice.Kind.Power to NotifyGroup.Limits,
-            Notice.Kind.Backpack to NotifyGroup.Limits,
             Notice.Kind.Later to NotifyGroup.Later,
             Notice.Kind.Update to NotifyGroup.Updates,
             Notice.Kind.ServerUpdateFailed to NotifyGroup.Updates,

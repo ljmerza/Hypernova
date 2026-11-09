@@ -181,15 +181,4 @@ class NotifyActionsTest {
         Core.notifier.cancelServerUpdate(server)
         org.junit.Assert.assertNull(nm.getNotification(id))
     }
-
-    @Test fun backpacksNoticeOffersTwoHoursMoreWithoutOpeningTheApp() {
-        Core.notifier.notice(Notice("backpack-ending", Notice.Kind.Backpack, null, "z2", "Backpack ends in 9 minutes", action = Notice.ACTION_EXTEND), server = server)
-        val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) "backpack-ending" else "$server:backpack-ending")).hashCode()
-        val n = nm.getNotification(id)!!
-        val extend = n.actions.single()
-        assertEquals(app.getString(R.string.notice_extend), extend.title.toString())
-        val sent = shadowOf(extend.actionIntent).savedIntent
-        assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_EXTEND, sent.action)
-        assertEquals(server, sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SERVER))
-    }
 }

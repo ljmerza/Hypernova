@@ -60,8 +60,8 @@ the Android app's own.
    - Reading: [Reading transcripts](#reading-transcripts), [History search](#history-search),
      [Activity](#activity), [Deferred messages](#deferred-messages)
    - The phone: [Notifications](#notifications)
-   - The machine: [Mac-only features](#mac-only-features), [Battery](#battery), [Stay
-     awake](#stay-awake), [After a restart of the Mac](#after-a-restart-of-the-mac), [Claude Code's
+   - The machine: [Mac-only features](#mac-only-features), [Battery](#battery), [After a restart of the
+     Mac](#after-a-restart-of-the-mac), [Claude Code's
      SDK](#claude-codes-sdk-fetched-not-bundled), [Hooks](#hooks)
 
 ## Overview
@@ -434,14 +434,13 @@ Snapshot = {
     id, name, daemonVersion, claudeVersion, projectsRoot,
     app: {versionCode, versionName} | null,    // the Android app it hands out (see The app update)
     battery: Battery | null,                   // null: no battery (see Battery)
-    awake: Awake,                              // see Stay awake
     files: {browseOutsideProjects: boolean},   // see Files, The setting
     update: ServerUpdate,                      // the server updating itself (see The server's own update)
     debug?: ServerDebug,                       // the server's debug log: on until when (see The server's debug log); absent from an older daemon
     tz: string,                                // the server's time zone (IANA, "Europe/Moscow")
     platform?: "darwin" | "linux",             // the server's system; absent: an older daemon (a Mac)
     unavailable?: {[feature]: string}          // Mac-only features this server lacks, each with the sentence to
-                                               // show: `battery`, `awake`, `openWindow` on Linux,
+                                               // show: `battery`, `openWindow` on Linux,
                                                // empty on a Mac (see Mac-only features)
   },
   usage: Usage,
@@ -1198,31 +1197,6 @@ Battery = { percent: number,             // 0–100
             onAC: boolean,               // on the power adapter, charging or not
             minutesLeft: number | null } // discharging: until empty; charging: until full;
                                          // else, or while macOS estimates, null
-```
-
-### Awake
-
-`Snapshot.mac.awake`. See Stay awake.
-
-```ts
-Awake = { mode: "working" | "backpack" | "off",
-          holding: boolean,        // keeping the Mac awake right now
-          lidClosedOk: boolean,    // a closed lid won't put it to sleep now: macOS's SleepDisabled is on
-                                   // (Backpack's, or the owner's own, e.g. Amphetamine's)
-          backpackReady: boolean,  // a MacBook with Backpack's one-time setup done
-          until: number | null,    // Backpack ends by itself then (epoch ms); null outside Backpack
-          extendable: boolean,     // Backpack ends within 10 minutes: offer "+2 h"
-          reason: string | null,   // what stands in the way; null: nothing. A guard: "battery", "hot", "time"
-                                   // (counting down while sleepAt is set, in force once it's past). Backpack's
-                                   // switch failing: "setup" (the rule is gone), "failed" (sudo or pmset said no;
-                                   // also after Backpack, while what it changed can't be put back)
-          sleepAt: number | null,  // a guard lets the Mac sleep then ({t:"mac_sleep_soon"} said so)
-          lidClosed: boolean | null, // null: no lid (a desktop), or not read yet
-          laptop: boolean,         // a battery or a lid: Backpack and the battery guard apply
-          minBattery: number,      // the battery guard's level, 15 unless changed
-          sleepDisabledBy: "backpack" | "other" | null, // whose SleepDisabled is on; "other" (e.g.
-                                   // Amphetamine's) keeps the Mac awake even once Hypernova lets go
-          otherApp: string | null } // the app macOS names as keeping it awake, with "other"
 ```
 
 ### SessionUsage
@@ -3173,21 +3147,6 @@ else is 403 `outside_projects`, or `locked_folder` for a key place. The one exce
 There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"battery"}`.
 `/v1/mac/files` and `/v1/mac/update` work on Linux too and are under their own areas.
 
-#### GET /v1/mac/awake
-
-- **Body:** none
-- **Answer:** `200 {awake: Awake}`. On Linux it reads Off, nothing held. See Stay awake.
-
-#### POST /v1/mac/awake
-
-- **Body:** `{mode?: "working" | "backpack" | "off", minBattery?: 5–50}` or `{extend: true}`
-- **Answer:** `200 {awake: Awake}`
-- **Refusals:** 400 `bad_mode`, `bad_battery`; 409 `needs_setup` (Backpack's sudoers rule isn't
-  there), `no_battery` (a desktop Mac), `too_early` (`extend` before Backpack's last 10 minutes),
-  `not_backpack` (`extend` outside Backpack); 501 `unavailable` `{feature: "awake"}` (Linux)
-- **Rules:** Backpack starts its 8 hours again each time it's chosen. `extend` is Backpack's "+2 h".
-  See Stay awake.
-
 ### Local API
 
 `http://127.0.0.1:47322`, with `Authorization: Bearer <admin token>`. The admin token is in
@@ -3350,8 +3309,7 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
   then every 30 s (27 to 30 s with its spread: `data/Retry.kt`).
 - **Close codes:** 4001 `unpaired` (the device was forgotten); 4002 `certificate replaced`
   (reconnect with the new certificate).
-- **Who counts:** every feed is in `connectedClients`. A device's feed keeps the server awake While
-  working (Mac only, see Stay awake); the admin feed doesn't.
+- **Who counts:** every feed is in `connectedClients`.
 
 #### `{t:"snapshot"}`
 
@@ -3516,32 +3474,6 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 - **When:** the Mac's battery percentage changed by 1 or more, `charging` or `onAC` changed, or a
   battery appeared or went. Minutes left alone send nothing; the snapshot has the latest. See
   Battery.
-
-#### `{t:"awake"}`
-
-- **Direction:** daemon → client
-- **Shape:** `{t:"awake", awake: Awake}`
-- **When:** Stay awake changed: the mode, holding or not, the lid, a guard. See Stay awake.
-
-#### `{t:"mac_sleep_soon"}`
-
-- **Direction:** daemon → client
-- **Shape:**
-  `{t:"mac_sleep_soon", inSeconds, reason: "battery" | "hot" | "time", percent: number | null, stillAwake: boolean, otherApp: string | null}`
-- **When:** about two minutes before the daemon lets the Mac sleep. `percent` is the battery's.
-  `stillAwake`: another app's SleepDisabled (`otherApp` when macOS names it, e.g. "Amphetamine")
-  keeps the Mac awake all the same. See Stay awake.
-- **Client:** with `stillAwake`, say "Hypernova lets go…, but Amphetamine is still keeping your Mac
-  awake", never that it will sleep.
-
-#### `{t:"mac_backpack_ending"}`
-
-- **Direction:** daemon → client
-- **Shape:** `{t:"mac_backpack_ending", inSeconds, until, extendBy}`
-- **When:** Backpack ends in about ten minutes (`until`, epoch ms). Sent once per end, again for an
-  extended one. See Stay awake.
-- **Client:** offer "+2 h" (`extendBy`, seconds): `POST /v1/mac/awake {extend: true}`. The notice
-  goes by itself when `until` moves on.
 
 ### Messages: waiting messages
 
@@ -4260,7 +4192,7 @@ the same file). It hasn't finished, so its `status` stays `running`, and `activi
 "Waiting for its background command" ("… its 2 background commands", "Waiting for the agents it
 started", or "Waiting for its background work" when mixed or when only Claude Code's word is to go
 on). There is no new status and no change on the wire: everything that counts running agents counts
-it (`agentsRunning`, Home, the widget, Stay awake).
+it (`agentsRunning`, Home, the widget).
 
 - **What counts as waiting.** Read from the agent's own file (Claude Code 2.1.316's shapes): its
   turn has ended (its last reply's `stop_reason: "end_turn"`, the SubagentStop hook or its
@@ -4487,7 +4419,7 @@ optional here.
   `running` if the process turns up again after one read of the registry missed it.
 - A daemon restart reads it all again from the transcripts, in order. Commands aren't logged.
 - `shellsRunning` counts every one running, Monitors too, so an older client reads as it did. Plain
-  shells change no session's state, keep nothing awake, and a turn isn't "working" because of them: such
+  shells change no session's state, and a turn isn't "working" because of them: such
   a session stays in Completed, and a list says "1 shell" on its row.
 
 **Monitors hold a session in Working** (`monitorsRunning`, part of `shellsRunning`; the working rule in
@@ -4505,7 +4437,7 @@ named reads as a shell until that result is read.
 - **A persistent one, or one stating no time,** holds for 12 hours at most from its start, the waiting
   agents' cap. Past that it may still run: it stays in `shellsRunning` and leaves `monitorsRunning`, so
   the session goes to Completed with "1 shell", and its row in the sheet still says Monitor, running.
-- **What it holds, as agents do:** Stay awake, the Finished notification, Remove from list (409 `at_work`),
+- **What it holds, as agents do:** the Finished notification, Remove from list (409 `at_work`),
   and a restart's or a rewind's asking first. **What it doesn't:** the usage spend rate and the probe (`anythingWorking`, as a Monitor
   spends nothing until it wakes Claude), `backgroundRunning` (the main agent's state: a Monitor doesn't
   keep Claude Code `busy`).
@@ -6678,7 +6610,7 @@ all servers only"). What the feed sends doesn't change.
   owner says otherwise. The master off is nothing from any server; otherwise each group's switch
   decides, whichever server a notification is from.
 - **The groups.** Needs your answer (`approval`s: tool, question, plan). Finished. Waiting for you.
-  Errors (`job.died` too). Limits and account (`account`, `mac_sleep_soon`, `mac_backpack_ending`).
+  Errors (`job.died` too). Limits and account (`account`, and a low `battery`).
   Waiting messages (`note`s). Updates (`app`, a `failure` in `update`, and the app having replaced
   itself).
 - **Only alerts follow them.** Cards, the session screen, the widget and the banners in the open app
@@ -6697,7 +6629,7 @@ client can show. On a Mac it is `{}`, so the routes below answer there as their 
 daemons send neither field.
 
 The Mac's side has run on GitHub's Mac runners, not yet on a person's own Mac: what a real battery,
-lid, reboot and macOS's privacy prompts do is written from the code and from before the Mac app left
+reboot and macOS's privacy prompts do is written from the code and from before the Mac app left
 this repository.
 
 A Mac doesn't update itself: `Snapshot.mac.update` says `available: false` and why (see The server's
@@ -6706,18 +6638,21 @@ own update).
 | Feature key | What's missing | Its sentence |
 |---|---|---|
 | `battery` | the Mac's battery (`mac.battery` is `null`) | "Hypernova shows the battery of a Mac only." |
-| `awake` | Stay awake (`mac.awake` reads Off, nothing held) | "Stay awake is for a Mac. A Linux server stays on by itself; if this PC suspends, turn that off in its power settings." Under WSL: "Stay awake is for a Mac. On Windows, keep the PC from sleeping in its power settings, and WSL running (docs/INSTALL.md, “Windows (experimental)”)." |
 | `openWindow` | a terminal window on the server's screen | "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH." Under WSL: "Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach." |
 
 Clients that know a key hide that feature (or show it disabled with its sentence). A client that
 doesn't know the field keeps working, because every route answers plainly when asked anyway:
 
-- `POST /v1/mac/awake` → 501 `unavailable` `{feature: "awake"}`; `GET` answers `{awake}` (Off).
 - `POST /v1/sessions/{id}/open` and `POST /v1/account/login {where: "mac"}` → 501 `unavailable`
   `{feature: "openWindow"}`. Signing in with `where: "phone"` works.
 
 `unavailable`'s sentences are in English, like the daemon's other messages. A client may use its own
 words for a key it knows.
+
+Stay awake (2026-11-09, DECISIONS, "Stay awake is gone") is no longer here: `Snapshot.mac.awake`,
+`/v1/mac/awake` and `{t:"awake"}`, `{t:"mac_sleep_soon"}` and `{t:"mac_backpack_ending"}` are gone.
+An older app reads the missing field as a server too old to say and shows nothing for it; asked
+anyway, the route is 404 `not_found`.
 
 ### Battery
 
@@ -6744,83 +6679,6 @@ Mac-only features). `daemon/src/battery.ts`. Type: `Battery`.
   Mac's battery, signing in again, and one rule for secrets"): it counts only without ioreg's
   numbers, and then "(no estimate)", "0:00" and "20:00" (the cap) are no time.
 - **Sent** as `{t:"battery"}`; `Snapshot.mac.battery` always has the latest reading.
-
-### Stay awake
-
-Keeps the Mac awake while there's something to stay awake for, including in a closed backpack, and
-lets it sleep when there's a reason to. Linux answers `unavailable` (see Mac-only features).
-`daemon/src/awake.ts`. Type: `Awake`. Route: `POST /v1/mac/awake`.
-
-Clients never say the Mac will sleep while `sleepDisabledBy` is `"other"`: "Hypernova let go at 15%,
-but Amphetamine is still keeping your Mac awake" (`otherApp`, or "another app").
-
-- **While working** (the default) holds a sleep assertion while a session is starting, working or
-  waiting on an answer mid-turn, its agents or a Monitor run, or a phone is on `/v1/ws` (the admin-token feed doesn't count), and for 3 minutes after
-  the last of those: macOS sleeps the moment an assertion goes if the Mac has been idle long enough,
-  so a socket blinking during a network change would put it to sleep at once.
-- **Backpack** holds whatever runs, with the lid closed too, for 8 hours.
-- **Off** holds nothing.
-- The mode, the battery level and Backpack's end are kept in `<support>/awake.json`.
-- **Extend.** `POST /v1/mac/awake {extend: true}` moves Backpack's end 2 hours on (`until` += 7200
-  s), each time it's asked, but only while `extendable` is true (Backpack, 10 minutes or less left).
-  The other guards (battery, heat) go on applying, so an extended Backpack still lets go when they
-  say so. About ten minutes out the daemon sends `{t:"mac_backpack_ending"}` once and
-  `awake.extendable` turns true.
-- **The assertion** is `/usr/bin/caffeinate -i -s -w <daemon pid>`, a child of the daemon: `-w` ends
-  the assertion with the daemon, so a daemon that dies (even by SIGKILL) never leaves the Mac unable
-  to sleep. A caffeinate that ends by itself is started again within 5 s.
-- **A closed lid** sleeps a MacBook on battery whatever assertions say. Only macOS's system-wide
-  SleepDisabled (`pmset -a disablesleep 1`, root only) keeps it awake. Backpack runs
-  `sudo -n /usr/bin/pmset -a disablesleep 1` (and `0`) against a rule in `/etc/sudoers.d/hypernova`
-  (`<user> ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1`,
-  nothing else). Nothing in this repository installs that rule now: the Mac app did, so it's added by
-  hand, or another rule that allows the command counts (see Ready). `-n` never prompts: without the
-  rule it fails at once (`reason: "setup"`), and any other failure is `"failed"`; it's tried again
-  after 30 s.
-- **Putting back what was there.** Before turning SleepDisabled on, Backpack reads it (`pmset -g`).
-  macOS lists it only once someone has set it: pmset's output without the line is 0, its default.
-  - Found at 1 (the owner's Amphetamine), Backpack never touches it, then or after.
-  - Found at 0, it writes `{prev: 0, applied: true}` to awake.json *before* switching, and switches
-    back to 0 when Backpack ends (the mode changes, a guard lets go, the 8 hours are up), so a
-    daemon that dies in between finds the record and puts 0 back once Backpack is over.
-  - If it goes back to 0 during Backpack (Amphetamine ending its own session), Backpack switches it
-    on itself and puts 0 back after.
-  - On the daemon's way out it's put back only with the lid open: with it closed this is most likely
-    a restart (launchd brings it back in seconds and it carries on), and putting it back would put a
-    Mac in a bag to sleep at once. A switch still under way then (its sudo outlives the daemon)
-    keeps the record, so the next start puts back whatever landed.
-- **Ready** (`backpackReady`): the daemon asks `sudo -n -l /usr/bin/pmset -a disablesleep 1`, which
-  lists and never runs, every 5 minutes and at once when `/etc/sudoers.d/hypernova` comes or goes
-  (the file is believed until sudo answers). So a rule of another user's doesn't count, and another
-  rule that already allows the command (Amphetamine's Enhancer allows it to every admin) does, with
-  no setup needed.
-- **Guards:** the battery at `minBattery` or less on its own power (any mode but Off); in Backpack,
-  macOS's thermal pressure at "heavy" or worse
-  (`notifyutil -g com.apple.system.thermalpressurelevel` ≥ 2, the value `ProcessInfo.thermalState`
-  is made from, or `pmset -g therm` reporting a thermal warning level of 5 or more or the CPU held
-  at 60% or less on an Intel Mac); and Backpack's 8 hours.
-  - While the Mac is held, a guard first counts down two minutes (`reason` set, `sleepAt` when,
-    `{t:"mac_sleep_soon"}` sent once) and then lets go (`holding: false`, `reason` stays while the
-    guard does; Backpack's SleepDisabled is put back).
-  - The guard clearing first calls it off, but only once it has stayed clear for a minute (plugging
-    in counts at once): heat swings between heavy and moderate while a Mac throttles, and each swing
-    must not restart the countdown.
-  - After letting go for heat, the hold comes back once it has been cool for 5 minutes; for the
-    battery, a minute (or plugged in).
-  - The same guard's warning isn't sent again within 10 minutes.
-  - A guard that comes while nothing is held just keeps it from being held, with no warning.
-  - When Backpack's 8 hours are up the mode goes back to `working`, which a closed lid doesn't keep
-    awake. So their warning (`reason: "time"`, `sleepAt`) comes only with the lid closed: with it
-    open the Mac stays awake for a connected phone.
-- **Read** every 20 s: `pmset -g` (SleepDisabled), `ioreg -r -k AppleClamshellState -d 1` (the lid,
-  for "lid closed"; no key: no lid), and in Backpack the two heat readings. The decisions run every
-  5 s and at once when a phone connects or goes, or the mode changes. A desktop Mac (no battery, no
-  lid) has `laptop: false`: no Backpack (409 `no_battery`), no battery guard.
-- **A test copy** (`HYPERNOVA_SUPPORT` set) never changes the real SleepDisabled, or asks the real
-  sudo, unless a stand-in sudo is named, and holds no real assertion unless a stand-in caffeinate
-  is. Stand-ins for tests: `HYPERNOVA_SUDO`, `HYPERNOVA_PMSET` (its `-g` reads; the rule always
-  names `/usr/bin/pmset`), `HYPERNOVA_IOREG`, `HYPERNOVA_NOTIFYUTIL`, `HYPERNOVA_CAFFEINATE`,
-  `HYPERNOVA_SUDOERS` (the rule's path, for `backpackReady`).
 
 ### After a restart of the Mac
 

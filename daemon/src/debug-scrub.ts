@@ -112,7 +112,7 @@ export function formatLine(at: number, tag: string, event: string, fields?: Fiel
 /** The route's own words (docs/PROTOCOL.md). Anything else in a path is an id, or something that must not be written. */
 const ROUTE_WORDS = new Set(
   `v1 local hooks p qa pair health snapshot download android Hypernova.apk account add agents allow answer approval approvals attachments
-   auto-continue available awake blocked btw cancel cert changes check claude code codex commands configure continue debug
+   auto-continue available blocked btw cancel cert changes check claude code codex commands configure continue debug
    detail device devices diff effort enabled env events file files finish folders held history install integration interrupt jobs login
    logout mac marketplaces mcp me menu mode model models open paused permissions plugins preview projects prompt provider providers
    prune raw reconnect refresh remove rename reset-choices respawn restart resume retry rewind run runs save search server servers sessions

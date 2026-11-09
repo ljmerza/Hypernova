@@ -7,21 +7,6 @@
     "projectsRoot": "/home/dev/projects",
     "app": null,
     "battery": null,
-    "awake": {
-      "mode": "off",
-      "holding": false,
-      "lidClosedOk": false,
-      "backpackReady": false,
-      "until": null,
-      "extendable": false,
-      "reason": null,
-      "sleepAt": null,
-      "lidClosed": null,
-      "laptop": false,
-      "minBattery": 15,
-      "sleepDisabledBy": null,
-      "otherApp": null
-    },
     "tz": "America/New_York",
     "files": {
       "browseOutsideProjects": false
@@ -42,7 +27,6 @@
     "platform": "linux",
     "unavailable": {
       "battery": "Hypernova shows the battery of a Mac only.",
-      "awake": "Stay awake is for a Mac. A Linux server stays on by itself; if this PC suspends, turn that off in its power settings.",
       "openWindow": "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH."
     }
   },

@@ -71,7 +71,7 @@ test('the systemd unit folder and the command folder', () => {
 test('a Mac lacks nothing; Linux lacks the Mac-only features, each with a sentence to show', () => {
   assert.deepEqual(unavailableOn('darwin'), {})
   const linux = unavailableOn('linux')
-  assert.deepEqual(Object.keys(linux).sort(), ['awake', 'battery', 'openWindow'])
+  assert.deepEqual(Object.keys(linux).sort(), ['battery', 'openWindow'])
   for (const [k, v] of Object.entries(linux)) {
     assert.equal(v, LINUX_REASONS[k as keyof typeof LINUX_REASONS])
     assert.ok(v && v.length > 20 && v.endsWith('.'), `${k}: a whole sentence`)

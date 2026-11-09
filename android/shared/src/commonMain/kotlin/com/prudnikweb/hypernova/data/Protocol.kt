@@ -25,8 +25,6 @@ data class MacInfo(
     val appVersionName: String? = null,
     /** Null for a Mac without a battery, or a daemon too old to say. */
     val battery: MacBattery? = null,
-    /** Stay awake (data/Awake.kt); null from a daemon too old to say. */
-    val awake: MacAwake? = null,
     /** The computer's system: [Mac.DARWIN] (also an older daemon, which doesn't say) or [Mac.LINUX]. */
     val platform: String = Mac.DARWIN,
     /** Settings → Browse outside projects (docs/PROTOCOL.md, "Files"); null from a daemon too old to have it. */
@@ -621,7 +619,6 @@ object Wire {
         appVersionCode = o.obj("app")?.int("versionCode"),
         appVersionName = o.obj("app")?.str("versionName"),
         battery = battery(o.obj("battery")),
-        awake = MacAwake.parse(o.obj("awake")),
         platform = if (o.str("platform") == Mac.LINUX) Mac.LINUX else Mac.DARWIN,
         browseOutsideProjects = o.obj("files")?.bool("browseOutsideProjects"),
         update = ServerUpdate.parse(o.obj("update")),

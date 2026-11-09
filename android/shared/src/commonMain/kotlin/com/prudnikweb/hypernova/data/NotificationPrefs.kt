@@ -26,7 +26,7 @@ enum class NotifyGroup(val key: String) {
             Notice.Kind.Waiting -> Waiting
             Notice.Kind.Error -> Errors
             // What stops the sessions from outside: a limit, the account, a Mac about to sleep.
-            Notice.Kind.Limit, Notice.Kind.Account, Notice.Kind.Power, Notice.Kind.Backpack -> Limits
+            Notice.Kind.Limit, Notice.Kind.Account, Notice.Kind.Power -> Limits
             Notice.Kind.Later -> Later
             Notice.Kind.Update, Notice.Kind.ServerUpdateFailed -> Updates
         }

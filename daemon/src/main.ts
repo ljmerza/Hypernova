@@ -17,7 +17,6 @@ import { pollClaudeAgents } from './claude-agents.ts'
 import { startActivity } from './activity-link.ts'
 import { startDeferred, waitingAttachments } from './deferred-link.ts'
 import { startBattery } from './battery.ts'
-import { startAwake } from './awake.ts'
 import { startUsageProbe } from './usage-probe.ts'
 import { PLATFORM, has } from './platform.ts'
 import { startCodex } from './codex-link.ts'
@@ -60,9 +59,8 @@ startServers()
 // Codex's shared app-server, only when the owner uses Codex (codex-link.ts).
 startCodex()
 startAccount()
-// The Mac's battery and Stay awake (pmset, caffeinate): nothing to read or hold on Linux.
+// The Mac's battery (pmset): nothing to read on Linux.
 if (has('battery')) startBattery()
-startAwake()
 reapAttachments(waitingAttachments())
 reapClientLogs()
 startActivity()

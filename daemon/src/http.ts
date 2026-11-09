@@ -45,7 +45,6 @@ import { deferred, deferredView, editedText, sendNow, useDeferredOps } from './d
 import { DeferredError } from './deferred/deferred.ts'
 import { getBattery } from './battery.ts'
 import { refreshUsage } from './usage-probe.ts'
-import { awakeClient, awakeState, setAwake } from './awake.ts'
 import { ChangeError, changesOf, diffOf } from './changes.ts'
 import { toolPath } from './normalize.ts'
 import { startMode } from './start-modes.ts'
@@ -372,7 +371,7 @@ const startModeMoved = (where: string) => new HttpError(400, 'start_mode_moved',
 function snapshot(deviceId: string | null) {
   return {
     mac: {
-      id: identity.id, name: macName(), daemonVersion: VERSION, claudeVersion: claudeVersion(), projectsRoot: settings.projectsRoot, app: appInfo(), battery: getBattery(), awake: awakeState(), tz: systemZone(),
+      id: identity.id, name: macName(), daemonVersion: VERSION, claudeVersion: claudeVersion(), projectsRoot: settings.projectsRoot, app: appInfo(), battery: getBattery(), tz: systemZone(),
       // Settings → Browse outside projects (files.ts).
       files: filesState(),
       // The server updating itself (server-update.ts): the setting, whether it can here, the last one.
@@ -380,7 +379,7 @@ function snapshot(deviceId: string | null) {
       // The server's debug log (debug-log.ts): on until when. The lines themselves never leave.
       debug: debugView(),
       // The server's system, and the Mac features it lacks with the reason to show (platform.ts):
-      // empty on a Mac; on Linux the battery, Stay awake, opening a window.
+      // empty on a Mac; on Linux the battery, opening a window.
       platform: PLATFORM, unavailable: UNAVAILABLE,
     },
     usage: getUsage(),
@@ -560,13 +559,6 @@ async function api(c: Ctx): Promise<void> {
   if (path === '/v1/codex/models' && m === 'GET') return json(res, 200, { models: await codexModels(url.searchParams.get('fresh') === '1') })
   // A fresh look at the per-model weeks on Claude Code's /usage screen (usage-probe.ts): waits for it.
   if (path === '/v1/usage/refresh' && m === 'POST') return json(res, 200, { usage: await refreshUsage() })
-  // Stay awake (awake.ts): While working, Backpack or Off, and the battery guard's level.
-  if (path === '/v1/mac/awake' && m === 'GET') return json(res, 200, { awake: awakeState() })
-  if (path === '/v1/mac/awake' && m === 'POST') {
-    const r = setAwake((await readJsonBody(req)) ?? {})
-    if (!r.ok) throw new HttpError(r.code === 'bad_mode' || r.code === 'bad_battery' ? 400 : r.code === 'unavailable' ? 501 : 409, r.code, r.message, r.code === 'unavailable' ? { feature: 'awake' } : undefined)
-    return json(res, 200, { awake: r.awake })
-  }
   // Browse outside projects (files.ts): sessions' folders in the home folder, read-only. The phone
   // confirms before it turns it on.
   if (path === '/v1/mac/files' && m === 'GET') return json(res, 200, { files: filesState() })
@@ -2418,14 +2410,10 @@ export function startServers(): () => Promise<void> {
       const t0 = performance.now()
       dbg('ws', 'open', { kind: 'feed', device: device?.id, admin: admin || undefined, via: lan ? 'lan' : 'api' })
       sendSnapshot()
-      // A phone on the live feed keeps the Mac awake While working (the admin feed doesn't).
-      // After the snapshot, which is always a client's first message.
-      const awake = device ? awakeClient() : null
       const ping = setInterval(() => ws.readyState === ws.OPEN && ws.send('{"t":"ping"}'), wsTiming.pingMs)
       ws.on('close', (code, reason) => {
         clearInterval(ping)
         remove()
-        awake?.()
         dbg('ws', 'close', { kind: 'feed', device: device?.id, code, reason: reason.toString('utf8').replace(/\s+/g, '_'), ms: Math.round(performance.now() - t0) })
       })
       ws.on('error', () => {})

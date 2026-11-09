@@ -39,7 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.HubViewModel
-import com.prudnikweb.hypernova.data.extendBackpack
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.LinkState
 import kotlinx.coroutines.flow.first
@@ -414,8 +413,6 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
                         when {
                             // The update itself, in the app (data/AppUpdater.kt): its banner takes over.
                             n.kind == Notice.Kind.Update -> hub?.appUpdate?.let { com.prudnikweb.hypernova.data.AppUpdater.start(context, it) }
-                            // Backpack ending: the button is the point; the banner itself just goes.
-                            n.kind == Notice.Kind.Backpack -> Unit
                             // A server's update that failed: its section of Settings says what and what next.
                             n.kind == Notice.Kind.ServerUpdateFailed -> opener.settings(com.prudnikweb.hypernova.ui.settings.SettingsJump.SERVER)
                             // A limit or a sign-out: Home's account card says why and what to do.
@@ -431,10 +428,6 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
                         }
                     },
                     onDismiss = vm::putAwayNotice,
-                    onAction = { n ->
-                        vm.dismissNotice()
-                        if (n.action == Notice.ACTION_EXTEND) vm.extendBackpack(vm::showToast)
-                    },
                 )
                 // The update under way (its progress, Install, what stopped it), where a notice's banner sits, giving way to one.
                 com.prudnikweb.hypernova.ui.update.UpdateBannerHost(covered = vm.notice != null)

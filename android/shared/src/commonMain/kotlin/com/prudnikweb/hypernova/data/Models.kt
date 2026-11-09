@@ -342,8 +342,6 @@ data class Mac(
     val claudeVersion: String? = null,
     /** Null for a Mac without a battery (a Mac mini, an iMac, a Studio), which shows nothing about power. */
     val battery: MacBattery? = null,
-    /** Stay awake (data/Awake.kt); null from a Mac too old to say. */
-    val awake: MacAwake? = null,
     /** The computer's system: [DARWIN] (a Mac, or a daemon too old to say) or [LINUX] (a server or a PC). */
     val platform: String = DARWIN,
     /**
@@ -372,7 +370,6 @@ data class Mac(
         const val LINUX = "linux"
         /** A terminal window on the computer's own screen ("Sign in on the Mac", "Open on the Mac"). */
         const val FEATURE_OPEN_WINDOW = "openWindow"
-        const val FEATURE_AWAKE = "awake"
 
         /** [via]: the Mac's own address on this network (data/LanRoute.kt). */
         const val VIA_LOCAL = "local"

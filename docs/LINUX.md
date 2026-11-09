@@ -243,7 +243,7 @@ The rest are read where they're set. For the service, that means a systemd drop-
 Hypernova sets `HYPERNOVA_TERM`, `HYPERNOVA_CLAUDE` and `HYPERNOVA_MANAGED` for its own sessions.
 These are stand-ins for tests:
 `HYPERNOVA_CLAUDE_INSTALLER`, `_NODE_DIST`, `_GITHUB_API`, `_NO_DEV_APK`, `_BOOTED_AT`,
-`_CODEX_SOCKET`, `_SUDO`, `_SUDOERS`, `_CAFFEINATE`, `_PMSET`, `_IOREG`, `_NOTIFYUTIL`, `_E2E_IMAGE`,
+`_CODEX_SOCKET`, `_E2E_IMAGE`,
 `_E2E_PREFIX`, `_SYSTEMD_IMAGE`.
 
 ## The service
@@ -442,7 +442,6 @@ client can hide it and show the reason. Asked anyway, the API answers 501 with t
 | Feature | On Linux |
 |---|---|
 | Battery | Not shown. |
-| Stay awake | Off. A server stays on by itself; if a PC suspends, turn that off in its power settings. |
 | Opening a terminal window from the phone | None: there's no screen. Use `hn attach` over SSH. |
 
 Everything else works: sessions, approvals, usage, attachments, agents, statistics,
