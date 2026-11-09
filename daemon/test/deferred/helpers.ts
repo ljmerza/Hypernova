@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { openDeferred } from '../../src/deferred/deferred.ts'
-import type { Deferred, DeferredOptions, DeferredStore, DeliverResult, SessionView } from '../../src/deferred/deferred.ts'
+import type { NewSession, Deferred, DeferredOptions, DeferredStore, DeliverResult, SessionView } from '../../src/deferred/deferred.ts'
 
 export const MIN = 60_000
 export const HOUR = 60 * MIN
@@ -18,14 +18,14 @@ export async function settle(): Promise<void> {
   for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r))
 }
 
-type Pending = { id: string; sessionId: string; text: string; resolve: (r: DeliverResult) => void }
+type Pending = { id: string; sessionId: string | null; newSession: NewSession | null; text: string; resolve: (r: DeliverResult) => void }
 
 export type Harness = {
   store: DeferredStore
   clock: { t: number }
   sessions: Map<string, SessionView>
   setSession(id: string, v: Partial<SessionView>): void
-  delivered: { id: string; sessionId: string; text: string; at: number }[]
+  delivered: { id: string; sessionId: string | null; newSession: NewSession | null; text: string; at: number }[]
   pending: Pending[]
   /** Results to return, in order; when empty, `defaultResult` is used. */
   results: (DeliverResult | 'pending' | Error)[]
@@ -46,6 +46,7 @@ export type Harness = {
   options: DeferredOptions
   reopen(extra?: Partial<DeferredOptions>): Harness
   limitReset: { value: number | null }
+  accountLimited: { value: number | null }
 }
 
 export function harness(opts: { start?: number; storeFile?: string; extra?: Partial<DeferredOptions>; clock?: { t: number }; sessions?: Map<string, SessionView> } = {}): Harness {
@@ -53,8 +54,9 @@ export function harness(opts: { start?: number; storeFile?: string; extra?: Part
   const sessions = opts.sessions ?? new Map<string, SessionView>()
   const storeFile = opts.storeFile ?? tmpFile()
   const limitReset = { value: null as number | null }
+  const accountLimited = { value: null as number | null }
   const h = {
-    clock, sessions, storeFile, limitReset,
+    clock, sessions, storeFile, limitReset, accountLimited,
     delivered: [], pending: [], results: [], defaultResult: { ok: true },
     changes: [], held: [], warnings: [], timers: [],
   } as unknown as Harness
@@ -70,6 +72,7 @@ export function harness(opts: { start?: number; storeFile?: string; extra?: Part
     now: () => clock.t,
     session: id => sessions.get(id) ?? { exists: true, busy: false, needsPerson: false, limitedUntil: null },
     nextLimitReset: () => limitReset.value,
+    accountLimitedUntil: () => accountLimited.value,
     deliver: item => {
       const r = h.results.length ? h.results.shift()! : h.defaultResult
       if (r === 'pending') {
@@ -126,6 +129,7 @@ export function harness(opts: { start?: number; storeFile?: string; extra?: Part
   h.reopen = extra => {
     const h2 = harness({ storeFile, clock, sessions, extra })
     h2.limitReset.value = limitReset.value
+    h2.accountLimited.value = accountLimited.value
     return h2
   }
   h.store = openDeferred(options)

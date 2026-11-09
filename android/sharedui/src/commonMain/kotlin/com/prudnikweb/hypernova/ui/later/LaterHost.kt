@@ -1,6 +1,7 @@
 package com.prudnikweb.hypernova.ui.later
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -18,6 +19,7 @@ import com.prudnikweb.hypernova.data.Attachment
 import com.prudnikweb.hypernova.data.Blocked
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.SessionState
 import com.prudnikweb.hypernova.data.Wire
@@ -192,6 +194,32 @@ internal fun WaitingLaterSheet(hub: Hub, session: Session, items: List<WaitingIt
         LaunchedEffect(id) { onClose() }
         return
     }
+    val block = activeBlock(hub, session)
+    LaterItemSheet(
+        hub, item, rememberLaterFiles(hub, session.id)[id].orEmpty(),
+        sessionBusy = session.state == SessionState.Working || hub.sending(session.id),
+        limited = limitedNow(block), limitResetsAtMs = block?.resetsAt,
+        reload = { hub.loadDeferred(session.id) }, onClose = onClose,
+    )
+}
+
+/**
+ * One item's sheet, the same wiring from a session's own rows and from the Scheduled page: edit, change when, cancel, send or start now, try
+ * again, remove a file, and refusals inside it. [onOpenLast]: `Open the last one`, for a repeat that has started a new session.
+ */
+@Composable
+private fun LaterItemSheet(
+    hub: Hub,
+    item: WaitingItem,
+    attached: List<Attachment>,
+    sessionBusy: Boolean,
+    limited: Boolean,
+    limitResetsAtMs: Long?,
+    reload: suspend () -> Unit,
+    onClose: () -> Unit,
+    onOpenLast: (() -> Unit)? = null,
+) {
+    val id = item.id
     val look = rememberLaterLook()
     val now = rememberNowMs()
     val scope = LocalAppScope.current
@@ -207,15 +235,13 @@ internal fun WaitingLaterSheet(hub: Hub, session: Session, items: List<WaitingIt
             if (after != null && !after.await()) return@async false
             call()
                 .onSuccess {
-                    hub.loadDeferred(session.id)
+                    reload()
                     then()
                 }
                 .onFailure { refused = it.message.orEmpty() }
                 .isSuccess
         }
     }
-    val block = activeBlock(hub, session)
-    val attached = rememberLaterFiles(hub, session.id)[id].orEmpty()
     GlassSheet(LaterWords.waitingMessage(), onClose) {
         LaterTimes {
             LaterRefusal(refused)
@@ -227,11 +253,12 @@ internal fun WaitingLaterSheet(hub: Hub, session: Session, items: List<WaitingIt
             if (changingWhen) {
                 SendLaterChooser(
                     look,
-                    sessionBusy = session.state == SessionState.Working || hub.sending(session.id),
-                    limited = limitedNow(block),
-                    limitResetsAtMs = block?.resetsAt,
+                    sessionBusy = sessionBusy,
+                    limited = limited,
+                    limitResetsAtMs = limitResetsAtMs,
                     nowMs = now,
                     initial = item.whenToSend,
+                    forNewSession = item.isNewSession,
                     onChoose = { chosen -> act(call = { hub.editDeferred(item.id, whenJson = chosen.toJson()) }, then = { changingWhen = false }) },
                     onCancel = { changingWhen = false },
                 )
@@ -245,6 +272,105 @@ internal fun WaitingLaterSheet(hub: Hub, session: Session, items: List<WaitingIt
                         act(after = tap.saving, call = { if (item.status == LaterStatus.Held || item.status == LaterStatus.Failed) hub.retryDeferred(item.id) else hub.sendDeferredNow(item.id) })
                     },
                     onClose = onClose,
+                    onOpenLast = onOpenLast,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The chooser for a new session, from a held Start. [post] sends what the form holds with the chosen time: the folder, agent, mode, words and
+ * files are its own. What the server refuses is said inside the sheet; [onSent] closes the form.
+ */
+@Composable
+fun StartLaterSheet(hub: Hub, post: suspend (String) -> Result<Unit>, onSent: () -> Unit, onDismiss: () -> Unit) {
+    val look = rememberLaterLook()
+    val now = rememberNowMs()
+    val scope = LocalAppScope.current
+    var refused by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    val limit = hub.account.resting(now)?.takeIf { it.window != "model" && !it.usingCredits }
+    GlassSheet(LaterWords.startLater(), onDismiss) {
+        LaterTimes {
+            LaterRefusal(refused)
+            SendLaterChooser(
+                look,
+                sessionBusy = false,
+                limited = limit != null,
+                limitResetsAtMs = limit?.resetsAt,
+                nowMs = now,
+                forNewSession = true,
+                onChoose = { chosen ->
+                    if (!sending) {
+                        sending = true
+                        refused = null
+                        scope.launch {
+                            post(chosen.toJson())
+                                .onSuccess { onSent() }
+                                .onFailure { refused = it.message.orEmpty() }
+                            sending = false
+                        }
+                    }
+                },
+                onCancel = onDismiss,
+            )
+        }
+    }
+}
+
+/**
+ * The Scheduled page's list: [ScheduledList] over [hub], or every server of [every] when given, as Statistics does, live from each server's
+ * feed. Each row's sheet is the session's own rows' wiring. [onOpenSession]: `Open the last one`, the server and the session it started.
+ */
+@Composable
+fun ScheduledBody(
+    hub: Hub,
+    every: List<Pair<ServerStatus, Hub>>?,
+    onOpenSession: (Hub, String) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    val hubs = every?.map { it.second } ?: listOf(hub)
+    for (h in hubs) {
+        val linked = h.link.state == LinkState.Connected
+        LaunchedEffect(h, linked) { if (linked) h.loadScheduled() }
+    }
+    val look = rememberLaterLook()
+    val now = rememberNowMs()
+    val lists = hubs.map { h -> h to remember(h.scheduledJson()) { parseWaitingItems(h.scheduledJson()) } }
+    val filesByHub = hubs.map { h -> h to remember(h.scheduledJson()) { parseLaterFiles(h.scheduledJson()) } }
+    val owner = remember(lists) { buildMap { for ((h, l) in lists) for (i in l) put(i.id, h) } }
+    val items = remember(lists, filesByHub) {
+        lists.flatMap { (h, l) ->
+            val names = filesByHub.first { it.first === h }.second
+            l.map { i -> names[i.id].orEmpty().takeIf { i.text.isBlank() && it.isNotEmpty() }?.let { f -> i.copy(text = f.joinToString(", ") { it.name }) } ?: i }
+        }
+    }
+    var open by remember { mutableStateOf<String?>(null) }
+    LaterTimes {
+        ScheduledList(
+            items,
+            sessionName = { id -> hubs.firstNotNullOfOrNull { it.session(id)?.name?.takeIf(String::isNotBlank) } },
+            look, now, onOpen = { open = it.id },
+            modifier = modifier, contentPadding = contentPadding,
+        )
+        open?.let { id ->
+            val h = owner[id]
+            val item = h?.let { lists.first { (candidate, _) -> candidate === it }.second.firstOrNull { i -> i.id == id } }
+            if (h == null || item == null) LaunchedEffect(id) { open = null }
+            else {
+                val session = item.sessionId?.let(h::session)
+                val block = session?.let { activeBlock(h, it) }
+                val limit = if (item.isNewSession) h.account.resting(now)?.takeIf { it.window != "model" && !it.usingCredits } else null
+                LaterItemSheet(
+                    h, item, filesByHub.first { it.first === h }.second[id].orEmpty(),
+                    sessionBusy = session != null && (session.state == SessionState.Working || h.sending(session.id)),
+                    limited = limit != null || limitedNow(block),
+                    limitResetsAtMs = limit?.resetsAt ?: block?.resetsAt,
+                    reload = { h.loadScheduled() },
+                    onClose = { open = null },
+                    onOpenLast = item.lastSessionId?.let { sid -> ({ open = null; onOpenSession(h, sid) }) },
                 )
             }
         }

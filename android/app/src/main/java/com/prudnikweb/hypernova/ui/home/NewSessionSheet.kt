@@ -90,8 +90,10 @@ import com.prudnikweb.hypernova.data.ProviderWords
 import com.prudnikweb.hypernova.data.healthyOther
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.data.storage
+import com.prudnikweb.hypernova.data.later.LaterWords
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
+import com.prudnikweb.hypernova.ui.later.StartLaterSheet
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphButton
@@ -158,7 +160,7 @@ private enum class Picking { Project, Model, Mode, Effort }
  * that server (Fork: NewSessionMemory.startsIn; never Bypass). Frosted over the chart.
  */
 @Composable
-fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Unit, launch: Long = 0L) {
+fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Unit, launch: Long = 0L, onScheduled: () -> Unit = {}) {
     val haze = LocalHaze.current
     val appScope = LocalAppScope.current
     val context = LocalContext.current
@@ -205,6 +207,8 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf<Picking?>(null) }
+    // The sheet's own chooser for starting later (a held Start).
+    var scheduling by remember { mutableStateOf(false) }
     val (attach, pickers) = rememberAttach(DRAFT, hub)
     // Text shared to Hypernova for a new session (ui/share) opens in the box. A launcher shortcut or
     // a share that comes while the sheet is open brings its project (and text) to it too.
@@ -495,9 +499,47 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
                     start,
                     // Nothing to start with yet: a disabled pill, as TalkBack says (P14); "Starting…" stays lit.
                     kind = PillKind.Primary, height = 44.dp, leading = Glyph.Send, enabled = (ready && !away && !voice.held) || busy,
+                    // Held, the same form starts it later instead (ui/later/LaterHost.kt). Words being dictated go with it, as with Start.
+                    onLongClick = { if (ready && !away && !busy && !voice.held) voice.finishing { scheduling = true } },
+                    longClickLabel = LaterWords.startLater(),
                 )
             }
         }
+    }
+
+    if (scheduling) {
+        StartLaterSheet(
+            hub,
+            post = { whenJson ->
+                val name = newName.trim()
+                val folder = project.takeIf { it != NEW_PROJECT }
+                val target = if (folder != null) Result.success(folder) else hub.createProject(name)
+                target.fold(
+                    onSuccess = { path ->
+                        hub.addDeferredNewSession(
+                            folder = path,
+                            agent = if (onCodex) AgentKind.CODEX else AgentKind.CLAUDE,
+                            permissionMode = if (onCodex) codexMode else mode,
+                            text = prompt,
+                            whenJson = whenJson,
+                            attachments = attach.files.mapNotNull { it.attachment?.path },
+                            confirmRun = !onCodex && mode == "bypassPermissions",
+                        )
+                    },
+                    onFailure = { Result.failure(it) },
+                )
+            },
+            onSent = {
+                scheduling = false
+                AttachDrafts.take(DRAFT)
+                prompt = ""
+                newName = ""
+                starting = null
+                NewSessionMemory.draft = ""
+                onScheduled()
+            },
+            onDismiss = { scheduling = false },
+        )
     }
 
     when (picking) {

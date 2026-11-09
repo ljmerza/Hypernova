@@ -83,6 +83,7 @@ fun SendLaterChooser(
     initial: SendWhen? = null,
     onChoose: (SendWhen) -> Unit,
     onCancel: () -> Unit,
+    forNewSession: Boolean = false,
 ) {
     val t = LocalLaterTime.current
     var step by remember {
@@ -110,12 +111,13 @@ fun SendLaterChooser(
             if (step != ChooserStep.Choices) {
                 LaterButton(LaterWords.back(), look, onClick = { step = ChooserStep.Choices }, filled = false, color = look.accent)
             }
-            LText(LaterWords.sendLater(), look.title, look.ink, Modifier.semantics { heading() })
+            LText(if (forNewSession) LaterWords.startLater() else LaterWords.sendLater(), look.title, look.ink, Modifier.semantics { heading() })
         }
         LaterSwitch(step, look) { s ->
             when (s) {
                 ChooserStep.Choices -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Choice(
+                    // A new session has no current work to wait for.
+                    if (!forNewSession) Choice(
                         LaterWords.whenThisFinishes(),
                         if (sessionBusy) LaterWords.whenThisFinishesBusy() else LaterWords.whenThisFinishesIdle(),
                         look,
@@ -124,8 +126,11 @@ fun SendLaterChooser(
                     Choice(
                         LaterWords.whenMyLimitResets(),
                         when {
-                            limitResetsAtMs != null -> LaterWords.aboutTime(aboutPhrase(limitResetsAtMs, nowMs, t))
+                            limitResetsAtMs != null -> aboutPhrase(limitResetsAtMs, nowMs, t).let {
+                                if (forNewSession) LaterWords.startsAbout(it) else LaterWords.aboutTime(it)
+                            }
                             limited -> LaterWords.limitTimeUnknown()
+                            forNewSession -> LaterWords.noLimitRightNowStarts()
                             else -> LaterWords.noLimitRightNow()
                         },
                         look,

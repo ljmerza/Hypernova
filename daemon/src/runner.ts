@@ -34,6 +34,7 @@ import { classifyApiError, cleanText, type Blocker } from './blockers.ts'
 import { MACHINE, bypassBlockedByRoot } from './platform.ts'
 import { agentLabel, applyLinks, sdkTask } from './agents.ts'
 import { attachmentReadInput, readsAttachment } from './attachments.ts'
+import { approvedMcp } from './mcp-view.ts'
 import { isBuiltinCommand } from './commands.ts'
 import { SdkMissingError, claudeSdk, type ClaudeSdk } from './sdk.ts'
 import { alwaysUpdates, suggestedRules, suggestedScope } from './always.ts'
@@ -86,7 +87,7 @@ export function childEnv(extra: Record<string, string>): Record<string, string> 
 /**
  * A new session the daemon runs itself.
  */
-export function createSession(opts: { cwd: string; providerId?: string; model?: string | null; permissionMode?: string; effort?: string | null; prompt?: string; forkFrom?: string; title?: string; context?: string }): string {
+export function createSession(opts: { cwd: string; providerId?: string; model?: string | null; permissionMode?: string; effort?: string | null; prompt?: string; forkFrom?: string; title?: string; context?: string; approvedMcpOnly?: boolean }): string {
   // A provider deleted since the phone listed it: 404, never the subscription instead.
   const provider = useProvider(opts.providerId)
   const id = randomUUID()
@@ -100,6 +101,7 @@ export function createSession(opts: { cwd: string; providerId?: string; model?: 
     title: trimText(opts.title ?? promptTitle(opts.prompt ?? ''), 80) ?? 'New session',
     ...(opts.context ? { context: opts.context } : {}),
     ...(opts.effort ? { effort: opts.effort } : {}),
+    ...(opts.approvedMcpOnly ? { approvedMcpOnly: true } : {}),
   }
   saveManaged(m)
   upsertSession(id, { cwd: m.cwd, origin: 'hypernova', state: 'starting', title: m.title ?? 'New session', providerId: m.providerId, model: m.model, effort: m.effort ?? null, permissionMode: m.permissionMode, createdAt: m.createdAt, lastActivityAt: Date.now() })
@@ -299,11 +301,14 @@ async function runOne(id: string, text: string, forkFrom?: string, clientId?: st
   // Through the SDK: the program is Claude Code, the flags the SDK's own. A turn's prompt is its size.
   const turn = dbgProc(claude, [], { via: 'sdk', session: id, mode: m.permissionMode, prompt: text })
   let turnFailed = false
+  // Started with nobody watching: only what's approved by this turn (the SDK starts anything otherwise).
+  const onlyApproved = m.approvedMcpOnly ? await approvedMcp(m.cwd) : null
   const q = query({
     prompt: text,
     options: {
       cwd: m.cwd,
       ...sessionOpts,
+      ...(onlyApproved ? { extraArgs: { ...(onlyApproved.settings !== '{}' ? { settings: onlyApproved.settings } : {}), ...(onlyApproved.strict ? { 'strict-mcp-config': null } : {}) } } : {}),
       model: m.model ?? undefined,
       // The effort chosen on the phone, with every query (each turn is one): none, Claude Code's default.
       ...(m.effort ? { effort: m.effort as never } : {}),

@@ -67,6 +67,20 @@ class FeatureHub(val base: FakeHub = FakeHub()) : Hub by base {
     var deferredAnswer: Result<Unit> = Result.success(Unit)
     override fun deferredJson(sessionId: String) = deferredList
     override suspend fun loadDeferred(sessionId: String) = Result.success(Unit)
+    var scheduledList by mutableStateOf("[]")
+    override fun scheduledJson() = scheduledList
+    override suspend fun loadScheduled(): Result<Unit> {
+        record("loadScheduled")
+        return Result.success(Unit)
+    }
+    override suspend fun createProject(name: String): Result<String> {
+        record("createProject", name)
+        return Result.success("/created/$name")
+    }
+    override suspend fun addDeferredNewSession(folder: String, agent: String, permissionMode: String?, text: String, whenJson: String, attachments: List<String>, confirmRun: Boolean): Result<Unit> {
+        record("addDeferredNewSession", folder, agent, permissionMode, text, whenJson, attachments, confirmRun)
+        return deferredAnswer
+    }
     override suspend fun addDeferred(sessionId: String, text: String, whenJson: String, attachments: List<String>): Result<Unit> {
         if (attachments.isEmpty()) record("addDeferred", sessionId, text, whenJson) else record("addDeferred", sessionId, text, whenJson, attachments)
         return deferredAnswer

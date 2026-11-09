@@ -48,6 +48,8 @@
     <!-- The row that opens Statistics: the server on screen's, or with All servers every one's added up. -->
     <string name="st_stats_desc">Hours, tokens and projects on %1$s</string>
     <string name="st_stats_desc_all">Every server\'s hours and tokens, added up</string>
+    <string name="st_scheduled_desc">What\'s waiting to go on %1$s</string>
+    <string name="st_scheduled_desc_all">What\'s waiting to go, on every server</string>
     <string name="st_all_phone">This phone</string>
     <string name="st_typing_voice">Typing and voice</string>
     <string name="st_logs">Logs</string>

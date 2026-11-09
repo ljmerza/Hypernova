@@ -2,6 +2,7 @@
 <!-- Figures and durations in words, used by the chat, the status bar and the Statistics entry. -->
 <resources>
     <string name="stats_title">Statistics</string>
+    <string name="scheduled_title">Scheduled</string>
     <string name="stats_k">%1$sk</string>
     <string name="stats_mn">%1$sM</string>
     <string name="stats_bn">%1$sB</string>

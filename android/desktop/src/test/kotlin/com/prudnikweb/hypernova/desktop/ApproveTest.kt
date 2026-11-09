@@ -337,6 +337,8 @@ class ApproveTest {
         onRoot().performKeyInput { pressKey(Key.Tab) }
         onNodeWithText(Ui.stats_title.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
+        onNodeWithText(Ui.scheduled_title.text()).assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.Tab) }
         onNodeWithText(Ui.desk_settings.text()).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Tab) }
         onNodeWithText(Ui.desk_pair_another.text()).assertIsFocused()

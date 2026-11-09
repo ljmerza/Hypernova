@@ -35,9 +35,17 @@ private fun bad(): Nothing = throw Bad()
 private fun parseItem(o: JSONObject): WaitingItem {
     val status = LaterStatus.fromWire(o.reqString("status")) ?: bad()
     val whyRaw = o.optString2("why")
+    val sessionId = o.optString2("sessionId")
+    val newSession = when (val ns = o.opt("newSession")) {
+        null, JSONObject.NULL -> null
+        is JSONObject -> parseNewSession(ns)
+        else -> bad()
+    }
+    // An item has to go somewhere: an existing session or a new one.
+    if (sessionId.isNullOrEmpty() && newSession == null) bad()
     return WaitingItem(
         id = o.reqString("id").ifEmpty { bad() },
-        sessionId = o.reqString("sessionId"),
+        sessionId = sessionId,
         text = o.reqString("text"),
         whenToSend = parseWhen(o.opt("when") as? JSONObject ?: bad()),
         status = status,
@@ -48,8 +56,17 @@ private fun parseItem(o: JSONObject): WaitingItem {
         lastSentAt = o.optLong2("lastSentAt"),
         timesSent = (o.optLong2("timesSent") ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
         failuresInARow = (o.optLong2("failuresInARow") ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+        newSession = newSession,
+        lastSessionId = o.optString2("lastSessionId"),
     )
 }
+
+private fun parseNewSession(o: JSONObject): NewSession = NewSession(
+    folder = o.reqString("folder").ifBlank { bad() },
+    agent = LaterAgent.fromWire(o.reqString("agent")) ?: bad(),
+    permissionMode = o.optString2("permissionMode"),
+    title = o.optString2("title"),
+)
 
 private val TIME = Regex("""^(\d{1,2}):(\d{2})$""")
 

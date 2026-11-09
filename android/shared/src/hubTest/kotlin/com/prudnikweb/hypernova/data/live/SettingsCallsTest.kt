@@ -660,6 +660,39 @@ class SettingsCallsTest {
         assertEquals("[]", rig.hub.deferredJson("gone"))
     }
 
+    @Test fun everythingScheduledIsKeptWholeFromTheFeedAndTheRoute() {
+        connect()
+        val both = JSONArray().put(deferredItem("d1", "s1")).put(JSONObject().put("id", "d2").put("sessionId", JSONObject.NULL).put("newSession", JSONObject().put("folder", "/p/a").put("agent", "claude")))
+        daemon.ok("GET", "/v2/deferred", JSONObject().put("items", both))
+        assertTrue(rig.call { rig.hub.loadScheduled() }.isSuccess)
+        assertTrue("no session: everything", last("GET", "/v2/deferred").query.isNullOrEmpty())
+        assertTrue(rig.hub.scheduledJson(), rig.hub.scheduledJson().contains("d2"))
+        daemon.push(FakeDaemon.msg("deferred") { put("items", JSONArray().put(JSONObject().put("id", "d3").put("sessionId", JSONObject.NULL).put("newSession", JSONObject().put("folder", "/p/b").put("agent", "codex")))) })
+        rig.until("the feed reaches it") { rig.hub.scheduledJson().contains("d3") }
+        assertFalse("the live list is every one there is", rig.hub.scheduledJson().contains("d1"))
+        assertEquals("[]", rig.hub.deferredJson("s1"))
+    }
+
+    @Test fun aNewSessionLaterPostsTheFormAndBypassSaysItWasConfirmed() {
+        connect()
+        daemon.ok("POST", "/v2/deferred", JSONObject().put("item", JSONObject()))
+        daemon.ok("POST", "/v1/projects", JSONObject().put("project", JSONObject().put("path", "/p/new")))
+        val whenJson = """{"kind":"limit"}"""
+        assertTrue(rig.call { rig.hub.addDeferredNewSession("/p/a", "codex", "read-only", "Do it.", whenJson, listOf("/a/one.png")) }.isSuccess)
+        val body = last("POST", "/v2/deferred").json
+        assertEquals("Do it.", body.getString("text"))
+        assertEquals("limit", body.getJSONObject("when").getString("kind"))
+        assertEquals(listOf("/a/one.png"), List(body.getJSONArray("attachments").length()) { body.getJSONArray("attachments").getString(it) })
+        val ns = body.getJSONObject("newSession")
+        assertEquals(listOf("/p/a", "codex", "read-only"), listOf(ns.getString("folder"), ns.getString("agent"), ns.getString("permissionMode")))
+        assertTrue(ns.isNull("title"))
+        assertFalse(body.has("confirmRun"))
+        assertFalse(body.has("sessionId"))
+        assertTrue(rig.call { rig.hub.addDeferredNewSession("/p/a", "claude", "bypassPermissions", "Do it.", whenJson, confirmRun = true) }.isSuccess)
+        assertEquals(true, last("POST", "/v2/deferred").json.getBoolean("confirmRun"))
+        assertEquals("/p/new", rig.call { rig.hub.createProject("new") }.getOrThrow())
+    }
+
     @Test fun whatsKeptAndChangedGoesToItsOwnRoute() {
         connect()
         for (route in listOf("POST /v2/deferred", "PUT /v2/deferred/d1", "DELETE /v2/deferred/d1", "POST /v2/deferred/d1/retry", "POST /v2/deferred/d1/send-now")) {

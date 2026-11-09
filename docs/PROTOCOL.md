@@ -2329,25 +2329,35 @@ daemon doesn't know.
 
 Every route here takes what sending a prompt takes: a paired device or the admin token. See Deferred
 messages for the `Deferred` type and what each state means. A refusal's `error.code` is one of:
-400 `bad_session`, `bad_text`, `bad_when`, `in_the_past`, `bad_value`, `bad_attachments`; 404
-`not_found`; 409 `too_many`, `in_flight`; 410 `attachment_gone`.
+400 `bad_session`, `bad_text`, `bad_when`, `in_the_past`, `bad_value`, `bad_attachments`, `bad_target`
+(neither a session nor a new session, both, or `newSession` not a folder and an agent), `bad_mode`,
+`no_project`, `bad_project` (a folder New session would refuse); 403 `confirm_run` (see the route);
+404 `not_found`; 409 `too_many`, `in_flight`, `bypass_root`; 410 `attachment_gone`.
 
 #### GET /v2/deferred
 
-- **Query:** `session`: one session's id. Without it, all of them.
+- **Query:** `session`: one session's id. Without it, all of them, new-session items included.
 - **Answer:** `200 {items: Deferred[], paused: boolean}`, oldest first.
 
 #### POST /v2/deferred
 
-- **Body:** `{sessionId: string, text: string, when: When, attachments?: string[]}`. `attachments` as a
-  prompt's: paths from `POST /v1/attachments`, up to 10 (see Attachments). `text` may be empty when there
-  are files.
+- **Body:** `{sessionId: string, text: string, when: When, attachments?: string[]}`, or instead of
+  `sessionId` `newSession: {folder, agent, permissionMode, title}`. `attachments` as a prompt's: paths
+  from `POST /v1/attachments`, up to 10 (see Attachments). `text` may be empty when there are files.
 - **Answer:** `200 {item: Deferred}`
 - A session that doesn't exist isn't a refusal here: the item is made, and fails with `session_gone`.
+- **`newSession`** is checked as New session checks a folder and a mode: the folder must exist
+  (`bad_project`), the mode must be one of Claude Code's five or Codex's two (`bad_mode`, which refuses
+  a mode New session itself would pass through, such as `dontAsk`). `permissionMode: null` means the
+  agent's own default as New session offers it, never Bypass (below). **`bypassPermissions` needs
+  `confirmRun: true`** beside it, else 403 `confirm_run`, on POST and PUT alike: the app's Bypass
+  think-twice card is what sends it.
 
 #### PUT /v2/deferred/{id}
 
-- **Body:** `{text?: string, when?: When, attachments?: string[]}`. `text` alone keeps the files;
+- **Body:** `{text?: string, when?: When, attachments?: string[], newSession?: NewSession, confirmRun?: boolean}`.
+  `newSession` changes where a new-session item starts; an item can't change between the two kinds
+  (`bad_target`). `text` alone keeps the files;
   `attachments` replaces them (the list is what stays, so removing one sends the others) and keeps the
   words. A path already on the item isn't refused for having gone, so the others can still be removed.
   Leaving neither words nor files is refused with `bad_text`.
@@ -6767,7 +6777,8 @@ ActivityReport = {
 ### Deferred messages
 
 A message held on the server until a condition is met, then sent to its session as if the owner had sent
-it then. It holds one message and one condition: there are no steps. Kept in `<support>/deferred.json`.
+it then, or used to start a new session (below, "A new session"). It holds one message and one condition:
+there are no steps. Kept in `<support>/deferred.json`.
 
 ```ts
 When = {kind: "idle"}                                  // when this session next finishes what it's doing
@@ -6776,7 +6787,10 @@ When = {kind: "idle"}                                  // when this session next
      | {kind: "repeat", days: number[], time: "HH:MM"} // days 0 (Sunday) to 6, local time
 
 Deferred = {
-  id: string, sessionId: string,
+  id: string,
+  sessionId: string | null,      // null: it starts a new session instead
+  newSession: {folder: string, agent: "claude" | "codex", permissionMode: string | null, title: string | null} | null,
+  lastSessionId: string | null,  // the session it last started, when it starts one
   text: string,                  // its words, apart from its files; "" for a message of files alone
   files: Attachment[],           // [] with no files
   when: When,
@@ -6808,6 +6822,26 @@ Deferred = {
   characters, counting the mentions of its files.
 - **Notifications.** An item that becomes `held` or `failed` sends a `{t:"note"}` once, with none of its
   words.
+
+**A new session.** An item may instead name a `newSession`: when its condition is met, the server starts a
+session there with the text as its first message, through `POST /v1/sessions`'s own path: the same folder
+and mode checks, a shared terminal or a `claude agents` job or the SDK as settings say. It's an ordinary
+session, with nothing marking it. Its conditions are `at`, `repeat` and `limit`: `idle` has no session to
+wait for (`bad_when`). Its failure code for a folder that's gone is `folder_gone`.
+
+- **With nobody watching.** This is an agent starting on its own, so it takes only what's already
+  approved (docs/DECISIONS.md, "What an automation may start"; `approvedMcp` in `mcp-view.ts`): a server
+  in a `.mcp.json` not yet approved or turned down is off for this session and nothing stops to ask; a
+  `.mcp.json` that can't be read means no MCP servers at all (`--strict-mcp-config`). What was held back
+  is said in the session's chat every time, and in a `{t:"note"}` when the words change. Codex reads MCP
+  servers from its own user file only, so there's nothing of a folder's to hold back there.
+- **Its mode.** `permissionMode` null is the agent's own default for a new form (`start-modes.ts`, the
+  mode the form opens on), so it can never become Bypass unless the owner chose Bypass for this item.
+- **Each firing starts its own session:** a repeat keeps no conversation between runs, and
+  `lastSessionId` names the newest.
+- **Limits:** one at a time across new-session items; held `limited` while a limit stops the account
+  (`account.state` limited or out of credit, not a single model's limit or usage credits still paying)
+  and released at the reset. A Codex item under a Codex limit is held the same way when it comes to go.
 
 ### Notifications
 

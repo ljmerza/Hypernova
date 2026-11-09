@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.desktop
 
+import com.prudnikweb.hypernova.data.later.LaterAgent
 import com.prudnikweb.hypernova.data.later.SendWhen
 import com.prudnikweb.hypernova.data.later.parseWaitingItems
 import com.prudnikweb.hypernova.ui.later.parseLaterFiles
@@ -19,6 +20,27 @@ class LaterContractTest {
         assertEquals(2, items.size)
         assertIs<SendWhen.At>(items[0].whenToSend)
         assertIs<SendWhen.Repeat>(items[1].whenToSend)
+    }
+
+    @Test fun aNewSessionItemReadsItsFolderAndHasNoSession() {
+        val item = parseWaitingItems("[${fixture("rest-deferred-new-session").getJSONObject("item")}]").single()
+        assertEquals(null, item.sessionId)
+        assertEquals("later-folder", item.newSession?.folderName)
+        assertEquals("plan", item.newSession?.permissionMode)
+        assertEquals(LaterAgent.Claude, item.newSession?.agent)
+        assertEquals(null, item.lastSessionId)
+        assertIs<SendWhen.Repeat>(item.whenToSend)
+    }
+
+    @Test fun anExistingSessionItemHasNoNewSession() {
+        val items = parseWaitingItems(fixture("rest-deferred").getJSONArray("items").toString())
+        assertEquals(listOf(null, null), items.map { it.newSession })
+        assertEquals(true, items.all { it.sessionId != null })
+    }
+
+    @Test fun theLiveMessageReadsANewSession() {
+        val items = parseWaitingItems(fixture("ws-deferred-new-session").getJSONArray("items").toString())
+        assertEquals(true, items.any { it.newSession != null })
     }
 
     @Test fun aMessageWithFilesReadsItsWordsAndItsFiles() {

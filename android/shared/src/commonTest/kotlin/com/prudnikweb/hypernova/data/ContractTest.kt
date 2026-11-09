@@ -68,6 +68,9 @@ class ContractTest {
         "rest-deferred-files" to { o -> assertEquals(2, o.obj("item")!!.arr("files")!!.length()); assertEquals("Read these.", o.obj("item")!!.str("text")) },
         "rest-deferred-files-only" to { o -> assertEquals(1, o.obj("item")!!.arr("files")!!.length()); assertEquals("", o.obj("item")!!.str("text")) },
         "rest-deferred-file-removed" to { o -> assertEquals(1, o.obj("item")!!.arr("files")!!.length()); assertEquals("Read only these.", o.obj("item")!!.str("text")) },
+        "rest-deferred-new-session" to { o -> val i = o.obj("item")!!; assertTrue(i.isNull("sessionId")); assertEquals("claude", i.obj("newSession")!!.str("agent")); assertTrue(i.isNull("lastSessionId")) },
+        "rest-deferred-bypass-refused" to { o -> assertEquals("confirm_run", o.obj("error")!!.str("code")) },
+        "ws-deferred-new-session" to { o -> assertTrue(ws(o, "deferred").arr("items")!!.getJSONObject(0).obj("newSession")!!.isNull("permissionMode")) },
         "ws-deferred" to { o -> assertTrue(ws(o, "deferred").arr("items")!!.length() > 0) },
         "ws-deferred-files" to { o -> assertEquals("", ws(o, "deferred").arr("items")!!.getJSONObject(1).str("text")); assertEquals(1, o.arr("items")!!.getJSONObject(1).arr("files")!!.length()) },
         // ── The live feed ──

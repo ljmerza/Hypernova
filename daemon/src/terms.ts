@@ -885,7 +885,7 @@ function registryWaiting(pid: number | null | undefined): boolean {
  * id, as /resume in the agent view does (`--bg --resume <id>`, no prompt needed; a copy under a new id
  * when it's running already, which Claude Code says, and whose id this returns).
  */
-export async function createAgentsSession(o: { cwd: string; model?: string | null; permissionMode?: string; effort?: string | null; prompt?: string; resume?: string; name?: string }): Promise<string> {
+export async function createAgentsSession(o: { cwd: string; model?: string | null; permissionMode?: string; effort?: string | null; prompt?: string; resume?: string; name?: string; extraArgs?: string[] }): Promise<string> {
   const file = findClaude()
   if (!file) throw Object.assign(new Error('Claude Code isn’t installed on this computer.'), { status: 409 })
   const args = ['--bg']
@@ -895,6 +895,7 @@ export async function createAgentsSession(o: { cwd: string; model?: string | nul
   if (o.model) args.push('--model', o.model)
   if (o.permissionMode) args.push('--permission-mode', o.permissionMode)
   if (o.effort) args.push('--effort', o.effort)
+  if (o.extraArgs?.length) args.push(...o.extraArgs)
   if (o.prompt?.trim()) args.push('--', o.prompt)
   const started = dbgProc(file, args)
   const out = await new Promise<string>((ok) =>
@@ -936,7 +937,7 @@ export const moveTerm = (from: string, to: string | null, text?: string) => send
  * A session from the phone, in a new shared terminal: a new conversation, a fork of one that's
  * open elsewhere (`forkFrom`), or one that ended (`resume`). Returns the session id.
  */
-export function createSharedSession(o: { cwd: string; providerId?: string; model?: string | null; permissionMode?: string; effort?: string | null; prompt?: string; forkFrom?: string; resume?: string; title?: string; context?: string }): string {
+export function createSharedSession(o: { cwd: string; providerId?: string; model?: string | null; permissionMode?: string; effort?: string | null; prompt?: string; forkFrom?: string; resume?: string; title?: string; context?: string; extraArgs?: string[] }): string {
   const id = o.resume ?? randomUUID()
   // Resumed: an ordinary session again, if the owner had taken it off Home (deleted.ts).
   if (o.resume) undelete(o.resume)
@@ -971,6 +972,8 @@ export function createSharedSession(o: { cwd: string; providerId?: string; model
   // What a switch from another agent carried over (switch.ts): at its start, and every resume.
   const context = o.context ?? (o.resume ? getManaged(o.resume)?.context : undefined)
   if (context) args.push('--append-system-prompt', context)
+  // What a session nobody is watching may start (mcp-view.ts, approvedMcp).
+  if (o.extraArgs?.length) args.push(...o.extraArgs)
   if (o.prompt?.trim()) args.push('--', o.prompt)
   const existing = getSession(id)
   const title = trimText(o.title ?? (o.prompt && promptTitle(o.prompt)), 80) ?? 'New session'

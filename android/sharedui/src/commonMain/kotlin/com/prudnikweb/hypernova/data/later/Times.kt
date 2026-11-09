@@ -95,29 +95,42 @@ private fun nextDayPhrase(d: LocalDate, today: LocalDate): String {
     }
 }
 
-private fun problemWords(item: WaitingItem): String = when (item.why) {
-    LaterWhy.NeedsPerson -> LaterWords.waitingForYou()
-    LaterWhy.Limited -> LaterWords.waitingForLimit()
-    LaterWhy.Missed -> LaterWords.missedItsTime()
-    LaterWhy.RepeatStopped -> LaterWords.stoppedAfter(item.failuresInARow)
-    LaterWhy.UnknownDelivery -> LaterWords.mayHaveSent()
-    LaterWhy.SessionGone -> LaterWords.sessionEnded()
-    LaterWhy.DeliveryFailed -> LaterWords.couldNotSend()
-    null -> if (item.status == LaterStatus.Failed) LaterWords.couldNotSend() else LaterWords.onHold()
+private fun problemWords(item: WaitingItem): String {
+    val starts = item.isNewSession
+    return when (item.why) {
+        LaterWhy.NeedsPerson -> LaterWords.waitingForYou()
+        LaterWhy.Limited -> LaterWords.waitingForLimit()
+        LaterWhy.Missed -> if (starts) LaterWords.missedItsTimeStart() else LaterWords.missedItsTime()
+        LaterWhy.RepeatStopped -> LaterWords.stoppedAfter(item.failuresInARow)
+        LaterWhy.UnknownDelivery -> if (starts) LaterWords.mayHaveStarted() else LaterWords.mayHaveSent()
+        LaterWhy.SessionGone -> LaterWords.sessionEnded()
+        LaterWhy.FolderGone -> LaterWords.folderGone()
+        LaterWhy.DeliveryFailed -> if (starts) LaterWords.couldNotStart() else LaterWords.couldNotSend()
+        null -> when {
+            item.status != LaterStatus.Failed -> LaterWords.onHold()
+            starts -> LaterWords.couldNotStart()
+            else -> LaterWords.couldNotSend()
+        }
+    }
 }
 
 private fun sentWords(item: WaitingItem, nowMs: Long, t: LaterTime): String {
     val at = item.lastSentAt ?: item.updatedAt
     val ago = nowMs - at
-    if (ago < MINUTE_MS) return LaterWords.sentJustNow()
-    if (ago < HOUR_MS) return LaterWords.sentMinutesAgo((ago / MINUTE_MS).toInt())
+    val starts = item.isNewSession
+    if (ago < MINUTE_MS) return if (starts) LaterWords.startedJustNow() else LaterWords.sentJustNow()
+    if (ago < HOUR_MS) {
+        val minutes = (ago / MINUTE_MS).toInt()
+        return if (starts) LaterWords.startedMinutesAgo(minutes) else LaterWords.sentMinutesAgo(minutes)
+    }
     val z = zdt(at, t)
     val today = zdt(nowMs, t).toLocalDate()
     val clock = clockOf(z, t)
+    val on: (String, String) -> String = if (starts) LaterWords::startedOn else LaterWords::sentOn
     return when (ChronoUnit.DAYS.between(today, z.toLocalDate())) {
-        0L -> LaterWords.sentAt(clock)
-        -1L -> LaterWords.sentOn(LaterWords.lowerYesterday(), clock)
-        else -> LaterWords.sentOn(dateWords(z.toLocalDate(), today), clock)
+        0L -> if (starts) LaterWords.startedAt(clock) else LaterWords.sentAt(clock)
+        -1L -> on(LaterWords.lowerYesterday(), clock)
+        else -> on(dateWords(z.toLocalDate(), today), clock)
     }
 }
 
@@ -125,7 +138,7 @@ private fun sentWords(item: WaitingItem, nowMs: Long, t: LaterTime): String {
 fun whenTone(item: WaitingItem): LaterTone = when (item.status) {
     LaterStatus.Waiting -> LaterTone.Muted
     LaterStatus.Ready -> LaterTone.Accent
-    LaterStatus.Held -> if (item.why == LaterWhy.SessionGone) LaterTone.Danger else LaterTone.Warning
+    LaterStatus.Held -> if (item.why == LaterWhy.SessionGone || item.why == LaterWhy.FolderGone) LaterTone.Danger else LaterTone.Warning
     LaterStatus.Failed -> LaterTone.Danger
     LaterStatus.Sent -> LaterTone.Faint
 }
@@ -133,8 +146,52 @@ fun whenTone(item: WaitingItem): LaterTone = when (item.status) {
 /** Whether the detail offers `Send now` / `Send it`. */
 fun canSendNow(item: WaitingItem): Boolean = when (item.status) {
     LaterStatus.Waiting, LaterStatus.Ready -> true
-    LaterStatus.Held, LaterStatus.Failed -> item.why != LaterWhy.SessionGone
+    LaterStatus.Held, LaterStatus.Failed -> when (item.why) {
+        LaterWhy.FolderGone -> false
+        // A new-session item has no session to lose, so session_gone doesn't stop it.
+        LaterWhy.SessionGone -> item.isNewSession
+        else -> true
+    }
     LaterStatus.Sent -> false
+}
+
+/** Where an item goes, for lists: the session's name (or `A session`), or a new session's folder name. */
+fun placeWords(item: WaitingItem, sessionName: (String) -> String?): String =
+    item.newSession?.folderName
+        ?: item.sessionId?.let(sessionName)?.takeIf { it.isNotBlank() }
+        ?: LaterWords.aSession()
+
+/** The row's first line: a new session's title when it has one, otherwise the message. */
+fun rowTitle(item: WaitingItem): String = item.newSession?.title?.takeIf { it.isNotBlank() } ?: item.text
+
+/** The three groups of the list of everything scheduled; sent items are left out. */
+data class ScheduledGroups(val needsYou: List<WaitingItem>, val repeating: List<WaitingItem>, val once: List<WaitingItem>) {
+    val isEmpty: Boolean get() = needsYou.isEmpty() && repeating.isEmpty() && once.isEmpty()
+}
+
+fun groupScheduled(items: List<WaitingItem>): ScheduledGroups {
+    val needs = items.filter { it.status == LaterStatus.Held || it.status == LaterStatus.Failed }
+        .sortedWith(compareBy<WaitingItem> { it.createdAt }.thenBy { it.id })
+    val unfinished = items.filter { it.status == LaterStatus.Waiting || it.status == LaterStatus.Ready }
+    val (repeats, once) = unfinished.partition { it.whenToSend is SendWhen.Repeat }
+    val repeating = repeats.sortedWith(
+        compareBy<WaitingItem>({ it.nextAt == null }, { it.nextAt ?: 0L }, { it.createdAt }, { it.id })
+    )
+    val onceSorted = once.sortedWith(
+        compareBy<WaitingItem>({ onceTime(it) == null }, { onceTime(it) ?: 0L }, { it.createdAt }, { it.id })
+    )
+    return ScheduledGroups(needs, repeating, onceSorted)
+}
+
+/** When a one-off item goes, or null when it has no time (idle, or limit without a known time). Ready goes first. */
+private fun onceTime(item: WaitingItem): Long? = when {
+    item.status == LaterStatus.Ready -> Long.MIN_VALUE
+    else -> when (val w = item.whenToSend) {
+        is SendWhen.At -> w.epochMs
+        SendWhen.WhenLimitResets -> item.nextAt
+        SendWhen.WhenFinished -> null
+        is SendWhen.Repeat -> item.nextAt
+    }
 }
 
 // ---- Chooser arithmetic ----

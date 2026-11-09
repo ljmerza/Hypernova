@@ -198,6 +198,9 @@ Colour-blind safety: the concept measured working against needs you in OKLab und
 ## Statistics
 A written report, not a dashboard (`ui/activity/`, the owner's "plain report"): large sentences with the figures picked out, one idea to a paragraph, a slim 30-day strip, and the details behind Show the details. Under 720dp one column; from 720dp two, the sentences on the left and the strip and what happened on the right. The colours and type come from the theme through `ActivityLook` (`ui/activity/ActivityHost.kt`), and the bar, the logo and the back arrow are each app's own.
 
+## Scheduled
+The list of everything waiting to go (`ui/later/Scheduled.kt`, written from a description and kept as it came; `ScheduledBody` in `LaterHost.kt`): small muted headings, Needs you, Repeating and Once, and rows of two lines, the words or title over where it goes and when in a tone that says how it stands (muted, accent for going next, amber for held, red for failed). No boxes and no separators. On the phone it's a page of Settings with the usual bar and the logo beside the title; on the desktop a page of the top bar, at most 800 wide, with All servers beside the server pills. Each row opens the same glass sheet as a session's waiting rows. Holding Start on the phone, and the other mouse button on the desktop, opens the same chooser in a glass sheet, headed Start later.
+
 ## Speaking wave
 - Five bars 2.5 dp wide (2 dp on small marks), 2.5 dp apart, round caps, height 14 dp (12 dp in the status line and on a message). Mint `accent`; `accentDim` while the voice is starting. At rest a bar is its caps alone (a dot); the loudest fills the height.
 - Motion: loudness is RMS of 20 ms of the PCM at the track's play head, dBFS −60…−10 onto 0..1. Rise 40 ms, fall 220 ms (a meter); the history moves one slot outward every 90 ms; outer bars ×(1 − 0.16·d). Driven by the shared ambient clock (30 fps, 20 on battery saver), read in draw only.

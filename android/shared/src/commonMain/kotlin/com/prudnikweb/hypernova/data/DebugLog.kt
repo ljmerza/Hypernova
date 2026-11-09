@@ -422,6 +422,7 @@ val Route.debugWords: String
         is Route.Terminal -> "terminal of session $sessionId"
         is Route.Agent -> "agent $agentId of session $sessionId"
         Route.Statistics -> "statistics"
+        Route.Scheduled -> "scheduled"
         Route.Providers -> "providers"
         is Route.AgentSettings -> "agent settings"
         is Route.McpServers -> "MCP servers"

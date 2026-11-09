@@ -1,0 +1,248 @@
+package com.prudnikweb.hypernova.ui.screens
+
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.NewSessionMemory
+import com.prudnikweb.hypernova.data.ServerStatus
+import com.prudnikweb.hypernova.ui.home.NewSessionSheet
+import com.prudnikweb.hypernova.ui.settings.ScheduledScreen
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Scheduled on the phone: a held Start, and the page of everything waiting, with a fake hub. */
+@RunWith(RobolectricTestRunner::class)
+class ScheduledScreenTest {
+    @get:Rule val rule = createComposeRule()
+    private val spy = AppSpy()
+    private val hub = FeatureHub()
+    private val project = "/home/owner/projects/hypernova"
+
+    @Before fun setUp() {
+        resetPrefs()
+        NewSessionMemory.draft = ""
+    }
+
+    private fun item(id: String, text: String, whenJson: JSONObject, status: String = "waiting", why: String? = null, session: String? = null, folder: String? = "/home/owner/projects/dashboard", last: String? = null, nextAt: Long? = null, files: List<String> = emptyList()) = JSONObject()
+        .put("id", id).put("sessionId", session ?: JSONObject.NULL).put("text", text).put("status", status)
+        .put("when", whenJson).put("createdAt", 1).put("updatedAt", 1).put("why", why ?: JSONObject.NULL)
+        .put("lastSessionId", last ?: JSONObject.NULL).put("nextAt", nextAt ?: JSONObject.NULL)
+        .put("newSession", if (session != null) JSONObject.NULL else JSONObject().put("folder", folder).put("agent", "claude").put("permissionMode", JSONObject.NULL).put("title", JSONObject.NULL))
+        .put("files", JSONArray(files.map { JSONObject().put("path", "/support/attachments/0123456789ab/$it").put("name", it).put("mime", "application/pdf").put("size", 1200) }))
+
+    private val later = System.currentTimeMillis() + 3_600_000
+    private val atLater = JSONObject().put("kind", "at").put("at", later)
+    private val every = JSONObject().put("kind", "repeat").put("days", JSONArray(listOf(1, 2, 3, 4, 5))).put("time", "09:00")
+    private fun list(vararg items: JSONObject) { hub.scheduledList = JSONArray(items.toList()).toString() }
+
+    private fun page(allServers: List<Pair<ServerStatus, Hub>>? = null, onOpen: (Hub, String) -> Unit = { _, _ -> }) {
+        rule.setContent { Harness(spy) { ScheduledScreen(hub, onBack = {}, every = allServers, onOpenSession = onOpen) } }
+        rule.waitForIdle()
+    }
+
+    @Test fun nothingScheduledSaysSoAndHow() {
+        page()
+        rule.onNodeWithText("Nothing is scheduled.").assertExists()
+        rule.onNodeWithText("Hold Send on a message, or Start on a new session, to pick when.").assertExists()
+    }
+
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    @Test fun threeGroupsAcrossItemsFromEachKind() {
+        list(
+            // No clock on any row: this is a picture, and it mustn't move with the hour it's drawn.
+            item("held", "Fix the build", atLater, status = "held", why = "limited"),
+            item("rep", "Check the deploy", every),
+            item("once", "Run the report", JSONObject().put("kind", "limit"), folder = "/home/owner/projects/reports"),
+            item("mine", "After this one", JSONObject().put("kind", "idle"), session = Samples.BUILD),
+        )
+        page()
+        rule.onNodeWithText("Needs you").assertExists()
+        rule.onNodeWithText("Repeating").assertExists()
+        rule.onNodeWithText("Once").assertExists()
+        rule.onNodeWithText("Check the deploy").assertExists()
+        rule.onNodeWithText("Run the report").assertExists()
+        rule.snap("scheduled")
+    }
+
+    @Test fun everyServerMeansEachOnesItems() {
+        list(item("a", "From this one", atLater))
+        val other = FeatureHub()
+        other.scheduledList = JSONArray().put(item("b", "From another server", atLater)).toString()
+        page(listOf(ServerStatus("s1", "z2", LinkState.Connected, 0, true) to hub, ServerStatus("s2", "gym", LinkState.Connected, 0, false) to other))
+        rule.onNodeWithText("From this one").assertExists()
+        rule.onNodeWithText("From another server").assertExists()
+        assertTrue(hub.calls.contains("loadScheduled()") && other.calls.contains("loadScheduled()"))
+    }
+
+    private fun open(text: String) {
+        rule.onNodeWithText(text).performClick()
+        rule.waitForIdle()
+    }
+
+    @Test fun aRowOpensTheDetailAndStartingNowGoesToTheServer() {
+        list(item("a", "Do it", atLater))
+        page()
+        open("Do it")
+        rule.onNodeWithText("Start now").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("sendDeferredNow(a)"), hub.calls.filter { it.startsWith("sendDeferred") })
+    }
+
+    @Test fun aHeldOneIsTriedAgain() {
+        list(item("a", "Do it", atLater, status = "held", why = "limited"))
+        page()
+        open("Do it")
+        rule.onNodeWithText("Start it").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("retryDeferred(a)"), hub.calls.filter { it.startsWith("retry") })
+    }
+
+    @Test fun editingAndChangingWhen() {
+        list(item("a", "Do it", atLater))
+        page()
+        open("Do it")
+        rule.onNode(hasSetTextAction()).performTextInput("Now ")
+        rule.waitForIdle()
+        rule.onNodeWithText("Save").performClick()
+        rule.waitForIdle()
+        assertTrue(hub.calls.any { it.startsWith("editDeferred(a, Now Do it") })
+        rule.onNodeWithText("Change when").performClick()
+        rule.waitForIdle()
+        // It opens on its own kind of time, and Back goes to the list of them.
+        rule.onNodeWithText("Back").performClick()
+        rule.waitForIdle()
+        // forNewSession: it starts, and "When this finishes" isn't offered.
+        rule.onNodeWithText("Start later").assertExists()
+        rule.onNodeWithText("When this finishes").assertDoesNotExist()
+        rule.onNodeWithText("When my limit resets").performClick()
+        rule.waitForIdle()
+        assertTrue(hub.calls.any { it.startsWith("editDeferred(a, null, {\"kind\":\"limit\"}") })
+    }
+
+    @Test fun cancellingAsksFirst() {
+        list(item("a", "Do it", atLater))
+        page()
+        open("Do it")
+        rule.onNodeWithText("Cancel it").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Cancel this message?").assertExists()
+        assertTrue(hub.calls.none { it.startsWith("cancelDeferred") })
+        rule.onNodeWithText("Cancel it").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("cancelDeferred(a)"), hub.calls.filter { it.startsWith("cancelDeferred") })
+    }
+
+    @Test fun aFileComesOffAndTheWordsStay() {
+        list(item("a", "Do it", atLater, files = listOf("notes.pdf")))
+        page()
+        open("Do it")
+        rule.onNodeWithContentDescription(str(R.string.attach_remove, "notes.pdf")).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("editDeferred(a, null, null, [])"), hub.calls.filter { it.startsWith("editDeferred") })
+    }
+
+    @Test fun aRefusalStaysInTheSheet() {
+        hub.deferredAnswer = Result.failure(Exception("It went already."))
+        list(item("a", "Do it", atLater))
+        page()
+        open("Do it")
+        rule.onNodeWithText("Start now").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("It went already.").assertExists()
+        rule.onNodeWithText("Start now").assertExists()
+    }
+
+    @Test fun openTheLastOneOpensTheSessionItStarted() {
+        list(item("a", "Do it", every, last = "s-started", nextAt = later))
+        val opened = mutableListOf<String>()
+        page { _, id -> opened += id }
+        open("Do it")
+        rule.onNodeWithText("Open the last one").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("s-started"), opened)
+    }
+
+    @Test fun aRowOfFilesAloneShowsTheirNames() {
+        list(item("a", "", atLater, files = listOf("notes.pdf")))
+        page()
+        rule.onNodeWithText("notes.pdf").assertExists()
+    }
+
+    // ── A held Start ──
+
+    private fun sheet(onScheduled: () -> Unit = {}) {
+        rule.setContent { Harness(spy) { NewSessionSheet(hub, initialProject = project, onStarted = {}, onScheduled = onScheduled) } }
+        rule.waitForIdle()
+    }
+
+    private fun holdStart(prompt: String = "Run the report") {
+        rule.onNode(hasSetTextAction()).performTextInput(prompt)
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.start)).performTouchInput { longClick() }
+        rule.waitForIdle()
+    }
+
+    @Test fun holdingStartOpensTheChooserAndChoosingPostsTheFormThenClosesIt() {
+        var closed = 0
+        sheet { closed++ }
+        holdStart()
+        rule.onNodeWithText("Start later").assertExists()
+        rule.onNodeWithText("When this finishes").assertDoesNotExist()
+        rule.onNodeWithText("When my limit resets").performClick()
+        rule.waitForIdle()
+        assertEquals(1, hub.calls.count { it.startsWith("addDeferredNewSession") })
+        val call = hub.calls.first { it.startsWith("addDeferredNewSession") }
+        assertTrue(call, call.startsWith("addDeferredNewSession($project, claude, default, Run the report, {\"kind\":\"limit\"}, [], false"))
+        assertEquals(1, closed)
+    }
+
+    @Test fun aHoldWithNothingWrittenOpensNothing() {
+        sheet()
+        rule.onNodeWithText(str(R.string.start)).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Start later").assertDoesNotExist()
+    }
+
+    @Test fun aRefusalStaysInTheSheetAndTheFormStays() {
+        hub.deferredAnswer = Result.failure(Exception("Too many are waiting."))
+        var closed = 0
+        sheet { closed++ }
+        holdStart()
+        rule.onNodeWithText("When my limit resets").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Too many are waiting.").assertExists()
+        assertEquals(0, closed)
+    }
+
+    @Test fun bypassHereComesWithTheThinkTwiceCardsConfirmation() {
+        sheet()
+        rule.onNode(hasContentDescription(str(R.string.ns_mode_said, str(R.string.mode_label_default)), substring = true) and isPlaced()).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription(str(R.string.mode_title_bypass) + ".", substring = true) and isPlaced()).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.think_use_bypass)).performClick()
+        rule.waitForIdle()
+        holdStart()
+        rule.onNodeWithText("When my limit resets").performClick()
+        rule.waitForIdle()
+        val call = hub.calls.first { it.startsWith("addDeferredNewSession") }
+        assertTrue(call, call.contains("bypassPermissions") && call.endsWith("true)"))
+    }
+}

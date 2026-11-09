@@ -303,6 +303,9 @@ fun Pill(
     height: Dp = 44.dp,
     leading: Glyph? = null,
     enabled: Boolean = true,
+    /** A long press, where one does something else; [longClickLabel] is what assistive tech calls it. */
+    onLongClick: (() -> Unit)? = null,
+    longClickLabel: String? = null,
 ) {
     val haptics = rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
@@ -327,10 +330,26 @@ fun Pill(
     Box(
         modifier
             .pillPointer(interaction, enabled)
-            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button) {
-                haptics.tick()
-                onClick()
-            }
+            .then(
+                if (onLongClick == null) Modifier.clickable(interaction, indication = null, enabled = enabled, role = Role.Button) {
+                    haptics.tick()
+                    onClick()
+                } else Modifier.combinedClickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onLongClickLabel = longClickLabel,
+                    onLongClick = {
+                        haptics.tick()
+                        onLongClick()
+                    },
+                    onClick = {
+                        haptics.tick()
+                        onClick()
+                    },
+                ),
+            )
             .padding(vertical = touchPad),
         propagateMinConstraints = true,
     ) {
