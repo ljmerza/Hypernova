@@ -343,12 +343,12 @@ class HomeScreenTest {
     }
 
     /** Owner, 2026-10-31: with All servers chosen, Settings' chip said "z2". It says All on every tab. */
-    @Test fun allServersChipSaysAllOnSettingsToo() {
+    @Test fun settingsHasNoServerPicker() {
         val (z2, e) = everywhere()
         home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         rule.onAllNodes(hasText(str(R.string.settings), ignoreCase = true), useUnmergedTree = true).onFirst().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.servers_all_chip), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.servers_all_chip), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun allServersNewSessionAsksWhichComputer() {

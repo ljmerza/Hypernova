@@ -144,8 +144,8 @@ private suspend fun scrollToKey(list: androidx.compose.foundation.lazy.LazyListS
 @Composable
 fun SettingsTab(vm: HubViewModel, top: Dp) {
     val haze = LocalHaze.current
-    // All servers (owner, 2026-10-31): nothing here acts on the server picked last; each server's settings are its own page.
-    val allMode = vm.allServers
+    // Always every server's (owner, 2026-11-09: "always be all"): nothing here acts on the server picked last; each server's settings are its own page.
+    val allMode = vm.everyHub.size > 1
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val live = vm.live
     val hub = vm.hub
@@ -298,7 +298,7 @@ private fun ServerSettingsScreen(vm: HubViewModel, server: String, onBack: () ->
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
     val bottom = screenBottom()
-    val allMode = vm.allServers
+    val allMode = vm.everyHub.size > 1
     val entry = vm.everyHub.firstOrNull { it.first.id == server }
     if (entry == null) {
         // Forgotten, here or by the server: there's nothing left of it to show.

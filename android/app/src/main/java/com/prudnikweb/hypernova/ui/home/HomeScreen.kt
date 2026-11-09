@@ -636,7 +636,8 @@ fun HomeScreen(
                 } else Spacer(Modifier.weight(1f))
                 // The switcher (owner, 2026-10-30): Settings is the bottom tab's alone now.
                 // "All" on every tab with "All servers" (owner, 2026-10-31: Settings said z2): Settings shows each server in its own block.
-                LinkChip(hub, servers, all = everywhere, onClick = { if (servers != null) switching = true })
+                // Settings is always every server's, so it has no picker (the owner, 2026-11-09).
+                if (tab != Tab.Settings) LinkChip(hub, servers, all = everywhere, onClick = { if (servers != null) switching = true })
             }
             if (searchShown) {
                 // Under the bar, over the top of the list; the keyboard comes up with it.

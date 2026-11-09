@@ -4850,3 +4850,7 @@ The owner: "remove read out loud ... remove everywhere". Having a reply spoken, 
 ## A message's long-press menu, drawn new (2026-11-08)
 
 The owner, of this menu and Read aloud: "remove read out loud also redesign to remove license tie in if needed". The body is `ui/message/MessageActionsBody`, written in the sandbox from a description: who said it and when on one line, a short preview, a thin line, then the actions side by side as icons with a word under each, not a list. Copy, Quote, Select text and Rewind do what they did, with Rewind in amber. Select text and the rewind confirmation stay as they were.
+
+## Settings is always every server's (2026-11-09)
+
+The owner: "remove the server selection in the settings screen ... always be all". The Settings tab has no server picker. It lists every paired server, each opening its own page, and Statistics and Scheduled opened from it cover them all. Sessions and History keep the picker.

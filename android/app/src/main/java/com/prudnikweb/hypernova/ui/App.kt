@@ -198,7 +198,8 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
     val allServers = vm.allServers
     val activeNow = com.prudnikweb.hypernova.data.Core.activeId
     LaunchedEffect(route == Route.Home, allServers, activeNow) {
-        if (route == Route.Home && allServers) vm.backToPicked()
+        // Settings visits a server's screens whichever Home shows, so this holds for one server on Home too.
+        if (route == Route.Home) vm.backToPicked()
     }
 
     BackHandler(enabled = sheet || nav.depth > 1 || focusProject != null) {
@@ -531,7 +532,7 @@ private fun Screens(
                 // The one on screen's, or with All servers every one's, whichever is chosen when it's opened.
                 Route.Statistics -> com.prudnikweb.hypernova.ui.settings.StatisticsScreen(
                     shown, onBack = { nav.pop() },
-                    every = if (all) vm.everyHub else null,
+                    every = vm.everyHub.takeIf { it.size > 1 },
                     onHome = {
                         nav.reset()
                         homeTab.value = com.prudnikweb.hypernova.ui.home.Tab.Sessions
@@ -541,7 +542,7 @@ private fun Screens(
                 // The same choice of whose, and each row's "Open the last one" reaches that server's session.
                 Route.Scheduled -> com.prudnikweb.hypernova.ui.settings.ScheduledScreen(
                     shown, onBack = { nav.pop() },
-                    every = if (all) vm.everyHub else null,
+                    every = vm.everyHub.takeIf { it.size > 1 },
                     onHome = {
                         nav.reset()
                         homeTab.value = com.prudnikweb.hypernova.ui.home.Tab.Sessions
