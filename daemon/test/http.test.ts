@@ -169,7 +169,7 @@ test("a session's agents, and one agent's own transcript, only by an agent's id 
 test("a session's Blocked tab: the list, Dismiss, and Allow & retry through the prompt route (its errors keep the row)", async () => {
   const { upsertSession } = await import('../src/hub.ts')
   const { noteBlocked } = await import('../src/blocked.ts')
-  const { addLink } = await import('../src/switch-links.ts')
+  const { addLink } = await import('../src/switch-book.ts')
   const id = 'ffffffff-0000-4000-8000-0000000000b1'
   upsertSession(id, { cwd: '/tmp/routes', origin: 'terminal', state: 'idle' })
   noteBlocked(id, { tool: 'Bash', input: { command: 'git push origin main' }, reason: 'auto_mode', why: 'Pushes to the default branch', toolUseId: 'toolu_http1' })

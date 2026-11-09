@@ -4,8 +4,9 @@
 import { CLAUDE_DIR, LOGS, SUPPORT, findClaude, readJson, rollLog, writeJson } from '../util.ts'
 import { ON_MAC } from '../platform.ts'
 import { isHiddenCwd } from '../term/hidden.ts'
-import { CODEX_STATE, codexLaunch } from '../codex/launch.ts'
-import { unixWebSocket } from '../codex/rpc.ts'
+import { join } from 'node:path'
+import { terminalStart } from '../codex/commandline.ts'
+import { connectToSocket } from '../codex/appserver.ts'
 
 export const supportDir: string = SUPPORT
 export const logDir: string = LOGS
@@ -16,9 +17,6 @@ export const writeJsonFile: (path: string, value: unknown) => void = writeJson
 export const rotateLog: (path: string) => void = rollLog
 export const findAgentBinary: () => string | null = () => findClaude() ?? null
 export const isHiddenFolder: (cwd: string) => boolean = isHiddenCwd
-export const codexStartInfo = (args: string[]): { resume: string | null } | null => {
-  const launch = codexLaunch(args)
-  return launch ? { resume: launch.resume ?? null } : null
-}
-export const codexStateFile: string = CODEX_STATE
-export const connectCodexSocket = (path: string) => unixWebSocket(path)
+export const codexStartInfo = (args: string[]): { resume: string | null } | null => terminalStart(args)
+export const codexStateFile: string = join(SUPPORT, 'codex-state.json')
+export const connectCodexSocket = (path: string) => connectToSocket(path)

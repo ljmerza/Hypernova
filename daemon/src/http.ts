@@ -17,12 +17,12 @@ import { addClient, agentJobOf, answerApproval, removeFromHome, broadcast, clear
 import { createSession, interrupt, isRunning, prepareFork, sendPrompt, setEffort, setMode } from './runner.ts'
 import { answerMenu, attachAgentsTerm, attachDrifted, createAgentsSession, createSharedSession, endTermAndWait, openCodexTerminal, openOnMac, pressKeys, redeemTicket, relayPhone, scanTerms, sharedTerminalsAvailable, switchTermMode, termChildPid, terminalTicket, termOf, typeInto } from './terms.ts'
 import { agentJobCommand, ranAsJob, setClaudeAgents } from './claude-agents.ts'
-import { codexBinary, setCodexEnabled } from './codex/client.ts'
-import { codexModels, codexSessionUsage, codexState, refreshCodexAccount, sendCodex } from './codex/account.ts'
-import { isCodex, isCodexMode } from './codex/threads.ts'
-import { createCodexSession, ensureCodexHistory, interruptCodex, promptCodex, removeCodex, renameCodex, resumeCodex, setCodexMode, setCodexModel } from './codex/sessions.ts'
-import { SwitchError, commitSwitch, previewSwitch, useShared } from './switch.ts'
-import { linkOf } from './switch-links.ts'
+import { codexBinary, setCodexEnabled } from './codex-link.ts'
+import { codexModels, codexSessionUsage, codexState, refreshCodexAccount, sendCodex } from './codex-link.ts'
+import { isCodex, isCodexMode } from './codex-link.ts'
+import { createCodexSession, ensureCodexHistory, interruptCodex, promptCodex, removeCodex, renameCodex, resumeCodex, setCodexMode, setCodexModel } from './codex-link.ts'
+import { SwitchError, commitSwitch, previewSwitch, useShared } from './switch-link.ts'
+import { linkOf } from './switch-book.ts'
 import { undelete } from './deleted.ts'
 import { cancelLogin, clearProviderStatus, getAccount, noteProviderRemoved, providerKeyRefused, requestCheck, sendLoginCode, startLogin } from './account.ts'
 import { handleHook, hookPathOk, installIntegration, integrationStatus, uninstallIntegration } from './hooks.ts'
@@ -525,7 +525,7 @@ async function api(c: Ctx): Promise<void> {
     }
   }
   if (path === '/v1/usage') return json(res, 200, getUsage())
-  // Codex (codex/account.ts): its state, a fresh look at its account and limits, its models.
+  // Codex (codex-link.ts): its state, a fresh look at its account and limits, its models.
   if (path === '/v1/codex' && m === 'GET') return json(res, 200, { codex: codexState() })
   // Codex on or off for Hypernova from the phone (Settings → Agents & providers).
   if (path === '/v1/codex' && m === 'POST') {
@@ -847,7 +847,7 @@ async function api(c: Ctx): Promise<void> {
       throw e
     }
   }
-  // Switching agents (switch.ts): what would be carried over, then the switch itself.
+  // Switching agents (switch-link.ts): what would be carried over, then the switch itself.
   const sw = /^\/v1\/sessions\/([\w-]+)\/switch(\/preview)?$/.exec(path)
   if (sw && m === 'POST') {
     const b = (await readJsonBody(req)) ?? {}
@@ -925,7 +925,7 @@ async function api(c: Ctx): Promise<void> {
   // /rename, typed in, so it shows in `claude agents` and the transcript keeps it), and for a
   // `claude agents` job, stop it or take it out of there, or restart it on the installed Claude Code
   // (`claude respawn`, for a job on an older one: session.agentOutdated). A Codex session: rename
-  // and stop over Codex's app-server (codex/sessions.ts). DELETE takes any of them off Home: the
+  // and stop over Codex's app-server (codex-link.ts). DELETE takes any of them off Home: the
   // conversation stays, in History (deleted.ts).
   const menu = /^\/v1\/sessions\/([\w-]+)(?:\/(rename|stop|respawn|restart))?$/.exec(path)
   if (menu && ((menu[2] && m === 'POST') || (!menu[2] && m === 'DELETE'))) {
@@ -1517,7 +1517,7 @@ export async function dedupSend<T extends { id: string; queued: boolean; forked?
 export async function promptSession(id: string, text: string, o: { afterLimit?: boolean; replace?: boolean; clientId?: string; noFork?: boolean; typeOnly?: boolean } = {}): Promise<{ id: string; queued: boolean; forked?: boolean }> {
   const rec = getSession(id)
   if (!rec) throw new HttpError(404, 'no_session', 'That session no longer exists.')
-  // A conversation that switched agents goes on in its new session (switch.ts).
+  // A conversation that switched agents goes on in its new session (switch-link.ts).
   const moved = linkOf(id).to
   if (moved) throw new HttpError(409, 'switched', 'This conversation went on in another session. Write there.', { to: moved })
   // Writing is what resumes one from History: said now if it can't, and it stays there.
@@ -1841,7 +1841,7 @@ function folderRefusal(path: unknown): HttpError | null {
  * checks, in a shared terminal or as a `claude agents` job or through the SDK. Returns the session's id.
  */
 async function startNewSession(b: any, files: string[], o: { title?: string | null; mcpArgs?: string[]; approvedMcpOnly?: boolean } = {}): Promise<string> {
-  // Which agent: Claude Code (none, or "claude"), or Codex (codex/sessions.ts).
+  // Which agent: Claude Code (none, or "claude"), or Codex (codex-link.ts).
   if (b.agent != null && b.agent !== 'claude' && b.agent !== 'codex') throw new HttpError(400, 'bad_agent', 'Pick Claude or Codex.')
   // No agent named: Claude Code, or Codex on a computer without it.
   const codex = b.agent === 'codex' || (b.agent == null && !claudeHere() && codexBinary().ok)
@@ -2240,7 +2240,7 @@ async function local(c: Ctx): Promise<void> {
     }
     // Browse outside projects (files.ts): every phone hears of it, with the sessions it opens or closes.
     if (typeof b.browseOutsideProjects === 'boolean') setBrowseOutside(b.browseOutsideProjects)
-    // Codex for Hypernova (codex/client.ts): connects, and the shell's `codex` function comes with it.
+    // Codex for Hypernova (codex-link.ts): connects, and the shell's `codex` function comes with it.
     if (typeof b.codex === 'boolean') setCodexEnabled(b.codex)
     // The LAN listener starts or stops at once (lan.ts).
     if (typeof b.lanAccess === 'boolean') setLanAccess(b.lanAccess)

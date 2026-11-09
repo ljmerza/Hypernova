@@ -55,7 +55,7 @@ let lastChannel = ''
 let server: Server
 const mod = await import('../src/agent-update.ts')
 const { versionRoute, planClaude, planCodex, planOldCodex, parseClaudeDoctor, parseCodexDoctor, claudeKindOf, npmFolderOf, caskOf, effectOf, codexWarning, onNetworkDisk, cleanLines, outcomeOf, isNewer, forgetAgentUpdates, startAgentUpdates, tellingLine } = mod
-const { CODEX_CHECKED, CODEX_MIN } = await import('../src/codex/binary.ts')
+const { CODEX_CHECKED, CODEX_MIN } = await import('../src/codex-link.ts')
 
 before(async () => {
   server = createServer((req, res) => {

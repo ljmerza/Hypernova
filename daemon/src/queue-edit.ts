@@ -10,7 +10,7 @@ import { holdFirst } from './held.ts'
 import { splitAttachments } from './attachments.ts'
 import { isSdk, settings } from './store.ts'
 import { takeQueued } from './runner.ts'
-import { takeCodexQueued } from './codex/sessions.ts'
+import { takeCodexQueued } from './codex-link.ts'
 import type { QueueEntry } from './normalize.ts'
 
 export type Taken =

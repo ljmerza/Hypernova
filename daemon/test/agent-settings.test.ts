@@ -48,7 +48,7 @@ const { scanToml, OTHER, TomlError } = await import('../src/toml-reader.ts')
 const { startServers } = await import('../src/http.ts')
 const { addDevice, settings } = await import('../src/store.ts')
 const { upsertSession } = await import('../src/hub.ts')
-const { saveThread, removeThread } = await import('../src/codex/threads.ts')
+const { saveThread, removeThread } = await import('../src/codex-link.ts')
 settings.lanAccess = false
 const TOKEN = 'agent-settings-test-device-token-0123456789'
 addDevice({ id: 'phone', name: 'Pixel', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)

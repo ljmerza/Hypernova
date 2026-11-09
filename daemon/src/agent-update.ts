@@ -13,7 +13,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { accessSync, closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statfsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { CODEX_CHECKED, CODEX_MIN, atLeast, findCodex } from './codex/binary.ts'
+import { CODEX_CHECKED, CODEX_MIN, atLeast, findCodex } from './codex-link.ts'
 import { dbgProc } from './debug-log.ts'
 import { scrubText } from './debug-scrub.ts'
 import { McpRefused, runCli } from './mcp-edit.ts'

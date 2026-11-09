@@ -27,7 +27,7 @@ function stripBlock(text: string): string {
 }
 import { hookSecret, isSdk, isSubscription, settings } from './store.ts'
 import { dbg } from './debug-log.ts'
-import { onCodexChange, onCodexEnabled } from './codex/client.ts'
+import { onCodexChange, onCodexEnabled } from './codex-link.ts'
 import { classifyApiError } from './blockers.ts'
 import {
   blockSession,
@@ -380,7 +380,7 @@ function shellBlock(sep: number, created: boolean): string {
   // $commands[claude] hands hn the same claude this shell would run; bash's `type -P` is the same
   // lookup there (the file on PATH, never this function). The rest is the same in both shells.
   const which = RC?.kind === 'bash' ? '$(type -P claude)' : '${commands[claude]}'
-  // With Codex on for Hypernova (codex/client.ts), `codex` the same way: its TUI in a shared terminal.
+  // With Codex on for Hypernova (codex-link.ts), `codex` the same way: its TUI in a shared terminal.
   const codexWhich = RC?.kind === 'bash' ? '$(type -P codex)' : '${commands[codex]}'
   const codex = settings.codex
     ? `function codex {

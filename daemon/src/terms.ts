@@ -23,8 +23,8 @@ import { trialEnded } from './blockers.ts'
 import { noteTrialEnded } from './account.ts'
 import { fromBeforeBoot } from './reboot.ts'
 import { DATA, Frames, MSG, TERMS, boxLines, boxText, codexTuiArgs, frame, isWorking, loginScreen, menuOf, metaPath, modeOf, msg, newTermId, registryBusy, sessionEnv, sockPath, spawnHolder, spinnerOf, type Permission, type TermMeta, type TermState } from './term-link.ts'
-import { CodexError, codexBinary, codexSocketPath, rpc } from './codex/client.ts'
-import { getThread } from './codex/threads.ts'
+import { CodexError, codexBinary, codexSocketPath, rpc } from './codex-link.ts'
+import { getThread } from './codex-link.ts'
 import { isHiddenCwd } from './term/hidden.ts'
 import { MACHINE, has, unavailable } from './platform.ts'
 
@@ -249,7 +249,7 @@ function link(): void {
 }
 
 /**
- * What Codex's sessions do with a terminal's thread: take it on, and follow it (codex/sessions.ts
+ * What Codex's sessions do with a terminal's thread: take it on, and follow it (codex-link.ts
  * hands them over; importing it here would close a loop through the hub).
  */
 type CodexHolders = { follow: (id: string, cwd: string, origin: 'terminal' | 'hypernova') => Promise<boolean> }
@@ -668,7 +668,7 @@ export function endLoginTerms(): void {
   }
 }
 
-/** The holder each session the daemon started last went into, by session id (switch.ts hands a terminal over to it). */
+/** The holder each session the daemon started last went into, by session id (switch-link.ts hands a terminal over to it). */
 const started = new Map<string, string>()
 export const startedTerm = (sessionId: string): string | null => started.get(sessionId) ?? null
 
@@ -969,7 +969,7 @@ export function createSharedSession(o: { cwd: string; providerId?: string; model
   }
   // No --allow-dangerously-skip-permissions (owner, 2026-10-30: no bypass for agents): Shift+Tab
   // never reaches Bypass in a session started in another mode, and the phone doesn't offer it.
-  // What a switch from another agent carried over (switch.ts): at its start, and every resume.
+  // What a switch from another agent carried over (switch-link.ts): at its start, and every resume.
   const context = o.context ?? (o.resume ? getManaged(o.resume)?.context : undefined)
   if (context) args.push('--append-system-prompt', context)
   // What a session nobody is watching may start (mcp-view.ts, approvedMcp).

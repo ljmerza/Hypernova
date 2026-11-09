@@ -25,7 +25,7 @@ import { randomUUID } from 'node:crypto'
 import { agentJobOf, getSession, pendingApprovals } from './hub.ts'
 import { attachAgentsTerm, attachDrifted, pressKeys, termOf, termScreen, typeInto } from './terms.ts'
 import { isSdk, settings } from './store.ts'
-import { isCodex } from './codex/threads.ts'
+import { isCodex } from './codex-link.ts'
 import { log } from './util.ts'
 import { MACHINE } from './platform.ts'
 

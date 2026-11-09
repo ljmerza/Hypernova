@@ -40,7 +40,7 @@ export type Settings = {
   claudeAgents?: boolean
   /** Settings → Browse outside projects (files.ts): sessions' folders in the home folder open to the phone, read-only. Unset: off. */
   browseOutsideProjects?: boolean
-  /** Codex as a second agent (codex/client.ts): `hypernova codex on`, or the first Codex session from the phone. Unset: off. */
+  /** Codex as a second agent (codex-link.ts): `hypernova codex on`, or the first Codex session from the phone. Unset: off. */
   codex?: boolean
   /**
    * The app's GitHub releases (releases.ts): the daemon looks for a newer one at start and every 6
@@ -84,7 +84,7 @@ export type ManagedSession = {
   providerAt?: number
   providerFrom?: string
   /**
-   * What a switch from another agent carried over (switch.ts): the conversation so far, given to
+   * What a switch from another agent carried over (switch-link.ts): the conversation so far, given to
    * Claude Code with --append-system-prompt each time it starts or resumes, never as a prompt.
    */
   context?: string

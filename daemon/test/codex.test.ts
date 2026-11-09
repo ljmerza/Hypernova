@@ -44,7 +44,7 @@ await codex.start(process.env.HYPERNOVA_CODEX_SOCKET)
 const { startServers } = await import('../src/http.ts')
 const { adminToken, settings } = await import('../src/store.ts')
 const { listSessions } = await import('../src/hub.ts')
-const { dropCodexForTests } = await import('../src/codex/client.ts')
+const { codexForTests } = await import('../src/codex-link.ts')
 
 let close: () => Promise<void>
 before(async () => {
@@ -340,7 +340,7 @@ test('a turn Codex lost while the daemon was away ends when Codex is reached aga
     await until(() => session(id)?.state === 'working')
     // Codex restarts under it: the turn is gone, nothing says it ended.
     codex.running.delete(id)
-    dropCodexForTests()
+    codexForTests.dropLink()
     await call('POST', '/v1/codex/refresh', {})
     await until(() => session(id)?.state === 'idle')
     const n = codex.count('turn/start')

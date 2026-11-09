@@ -1,0 +1,121 @@
+// Codex (docs/PROTOCOL.md, "Codex"), connected to this daemon under the names the rest of it uses.
+// The piece itself is codex/, written from a description and kept as it came; this file only says
+// where it reaches the hub, the settings, the ledger and the system, and opens it.
+import { HOME, SUPPORT, VERSION, log, readJson, tail, trimText, writeJson } from './util.ts'
+import { saveSettings, settings } from './store.ts'
+import { broadcast, emitEvent, ensureParsed, forgetSession, getSession, loadHistory, noteThreadOutput, notice, putEvent, removeFromHome, requestApproval, resolveSession, setState, upsertSession, type ApprovalAsk } from './hub.ts'
+import { maskSecrets, newToolEvent, promptTitle, queueView, toolSummary, unsentPrompts, userEvent, type Ev, type QueueEntry } from './normalize.ts'
+import { splitAttachments, withAttachments } from './attachments.ts'
+import { deletedOf, undelete } from './deleted.ts'
+import { ledger } from './activity-link.ts'
+import { startMode } from './start-modes.ts'
+import { PLATFORM, isWsl, loginShell, onWindowsDrive, packageBinDirs } from './platform.ts'
+import { dbg, exitOf } from './debug-log.ts'
+import { flagsOf, subOf, type Fields } from './debug-scrub.ts'
+import { openCodex, type Codex } from './codex/core.ts'
+import type { CodexHost, ThreadRecord } from './codex/contract.ts'
+
+export { FLOOR_VERSION as CODEX_MIN, CHECKED_VERSION as CODEX_CHECKED, versionAtLeast as atLeast } from './codex/install.ts'
+export { CodexRefused as CodexError } from './codex/core.ts'
+
+const host: CodexHost = {
+  stateDir: SUPPORT,
+  homeDir: HOME,
+  appVersion: VERSION,
+  platform: PLATFORM,
+  readJsonFile: readJson,
+  writeJsonFile: (path, value) => writeJson(path, value),
+  clip: trimText,
+  keepTail: (text) => tail(text),
+  maskSecrets,
+  splitPrompt: (text) => splitAttachments(text),
+  joinFiles: withAttachments,
+  toolRow: newToolEvent,
+  userRow: userEvent,
+  toolLine: toolSummary,
+  titleOfPrompt: promptTitle,
+  queueRows: (items) => queueView(items as QueueEntry[]),
+  unsentOf: (items) => unsentPrompts(items as QueueEntry[]),
+  session: (id) => getSession(id) as ReturnType<CodexHost['session']>,
+  updateSession: (id, patch) => upsertSession(id, patch) as ReturnType<CodexHost['updateSession']>,
+  setState: (id, state, activity) => setState(id, state, activity),
+  chatOf: (id) => ensureParsed(getSession(id)!) as ReturnType<CodexHost['chatOf']>,
+  putEvent: (id, ev) => putEvent(id, ev as Ev),
+  resendEvent: emitEvent,
+  setHistory: (id, events) => loadHistory(id, events as Ev[]),
+  addNotice: notice,
+  noteOutputTokens: noteThreadOutput,
+  forgetSession,
+  takeOffHome: (id) => removeFromHome(id, null),
+  bringBackOntoHome: undelete,
+  isOffHome: (id) => !!deletedOf(id),
+  broadcast,
+  askOwner: (card, toolUseId, signal) => requestApproval(card as unknown as ApprovalAsk, toolUseId, signal),
+  settleAsksOf: (id) => resolveSession(id),
+  isCodexOn: () => settings.codex === true,
+  setCodexOn: (on) => {
+    settings.codex = on
+    saveSettings()
+  },
+  startMode: () => startMode('codex'),
+  activity: {
+    noteCodexTurn: (turn) => ledger().noteCodexTurn(turn),
+    noteCodexUsage: (usage) => ledger().noteCodexUsage(usage),
+    noteCodexBaseline: (baseline) => ledger().noteCodexBaseline(baseline),
+  },
+  packageManagerDirs: packageBinDirs,
+  underWsl: () => isWsl(),
+  onWindowsDrive,
+  loginShell: () => loginShell(PLATFORM),
+  log,
+  // Each event a fixed word, as the debug log requires (debug-log.test.ts).
+  trace: (_area, event, fields) => {
+    if (event === 'exit') dbg('proc', 'exit', fields as Fields)
+    else if (event === 'codex-connected') dbg('proc', 'codex-connected', fields as Fields)
+    else if (event === 'codex-disconnected') dbg('proc', 'codex-disconnected', fields as Fields)
+  },
+  describeExit: exitOf,
+  describeArgs: (args) => ({ sub: subOf(args), flags: flagsOf(args) as unknown as string[] }),
+}
+
+const codex: Codex = openCodex(host)
+
+export type CodexMode = 'read-only' | 'workspace-write'
+export type CodexThread = ThreadRecord
+
+export const codexBinary = codex.check
+export const findCodex = codex.locate
+export const connected = codex.liveLink
+export const rpc = codex.needLink
+export const codexSocketPath = codex.socketInUse
+export const codexConnected = codex.isLinked
+export const onCodexChange = codex.onConnectionChange
+export const onCodexEnabled = codex.onTurnedOn
+export const startCodex = codex.startLink
+export const setCodexEnabled = codex.setEnabled
+export const isCodex = codex.knows
+export const getThread = codex.record
+export const listThreads = codex.records
+export const saveThread = codex.saveRecord
+export const removeThread = codex.dropRecord
+export const isCodexMode = (m: unknown): m is CodexMode => codex.isOfferedMode(m)
+export const restoreCodex = codex.restoreOnBoot
+export const createCodexSession = codex.startConversation
+export const promptCodex = codex.sendPrompt
+export const takeCodexQueued = codex.takeFromQueue
+export const interruptCodex = codex.stopTurn
+export const setCodexModel = codex.setModelFor
+export const setCodexMode = codex.setSandboxFor
+export const renameCodex = codex.renameThread
+export const removeCodex = codex.removeFromList
+export const resumeCodex = codex.bringBack
+export const ensureCodexHistory = codex.loadHistory
+export const leave = codex.stopFollowing
+export const followTerminal = codex.followTerminal
+export const codexState = codex.describe
+export const sendCodex = codex.announce
+export const tickCodex = codex.everyFewSeconds
+export const refreshCodexAccount = codex.refreshAccount
+export const codexModels = codex.listModels
+export const codexSessionUsage = codex.usageStrip
+export const codexForTests = codex.forTests

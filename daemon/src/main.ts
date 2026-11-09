@@ -20,9 +20,9 @@ import { startBattery } from './battery.ts'
 import { startAwake } from './awake.ts'
 import { startUsageProbe } from './usage-probe.ts'
 import { PLATFORM, has } from './platform.ts'
-import { startCodex } from './codex/client.ts'
-import { tickCodex } from './codex/account.ts'
-import { restoreCodex } from './codex/sessions.ts'
+import { startCodex } from './codex-link.ts'
+import { tickCodex } from './codex-link.ts'
+import { restoreCodex } from './codex-link.ts'
 import { dbg, dbgError } from './debug-log.ts'
 
 log(`hypernova daemon ${VERSION} starting on ${PLATFORM} (pid ${process.pid}, api ${API_PORT}, local ${LOCAL_PORT})`)
@@ -50,14 +50,14 @@ discover()
 // The rest of what /resume would offer, for History, without holding the start up.
 // Deferred messages start after it: an item must never find its session missing because it isn't read yet.
 void discoverOlder().then((n) => n && log('history: read', n, 'older conversations')).catch((e) => log('history: reading older conversations failed', e)).finally(startDeferred)
-// Codex's threads Hypernova knows (codex/sessions.ts), before the terminals link to them.
+// Codex's threads Hypernova knows (codex-link.ts), before the terminals link to them.
 restoreCodex()
 scanTerms()
 pollRegistry()
 pollClaudeAgents()
 pollStatusLine()
 startServers()
-// Codex's shared app-server, only when the owner uses Codex (codex/client.ts).
+// Codex's shared app-server, only when the owner uses Codex (codex-link.ts).
 startCodex()
 startAccount()
 // The Mac's battery and Stay awake (pmset, caffeinate): nothing to read or hold on Linux.

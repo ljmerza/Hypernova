@@ -313,7 +313,7 @@ async function runOne(id: string, text: string, forkFrom?: string, clientId?: st
       // The effort chosen on the phone, with every query (each turn is one): none, Claude Code's default.
       ...(m.effort ? { effort: m.effort as never } : {}),
       permissionMode: m.permissionMode as never,
-      // What a switch from another agent carried over, with every query (switch.ts).
+      // What a switch from another agent carried over, with every query (switch-link.ts).
       ...(m.context ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: m.context } } : {}),
       // Always allowed (it is only the permission to switch): the phone can move a session to
       // Bypass later, from its next turn, without a restart. It starts in the mode chosen.

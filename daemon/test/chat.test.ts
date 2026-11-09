@@ -26,7 +26,7 @@ const { rewindTo, RewindError } = await import('../src/rewind.ts')
 const { addClient, applyAgentList, discover, emitEvent, ensureParsed, getSession, listSessions, pendingApprovals, pollRegistry, requestApproval, setState, upsertSession, view } = await import('../src/hub.ts')
 const { getManaged, saveManaged, settings } = await import('../src/store.ts')
 const { replacedOf, replacedSessions, wentOn } = await import('../src/rewound.ts')
-const { linkOf, addLink } = await import('../src/switch-links.ts')
+const { linkOf, addLink } = await import('../src/switch-book.ts')
 const { projectSlug } = await import('../src/util.ts')
 type Ev = import('../src/normalize.ts').Ev
 

@@ -45,8 +45,8 @@ process.env.HYPERNOVA_LAN_PORT = '0'
 
 const { startServers } = await import('../src/http.ts')
 const { addDevice, settings } = await import('../src/store.ts')
-const { CODEX_MIN, findCodex } = await import('../src/codex/binary.ts')
-const { codexBinary } = await import('../src/codex/client.ts')
+const { CODEX_MIN, findCodex } = await import('../src/codex-link.ts')
+const { codexBinary } = await import('../src/codex-link.ts')
 settings.lanAccess = false
 const TOKEN = 'codex-too-old-test-device-token-0123456789'
 addDevice({ id: 'phone', name: 'Pixel', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)

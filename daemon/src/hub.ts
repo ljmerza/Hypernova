@@ -22,7 +22,7 @@ import { offeredByResume } from './resume-offer.ts'
 import { getAccount, noteBlocker, noteHealthy, noteLimitNotice, noteLogin, stillBlocks, usageStale } from './account.ts'
 import { folderView } from './files.ts'
 import { bypassBlockedByRoot } from './platform.ts'
-import { linkOf } from './switch-links.ts'
+import { linkOf } from './switch-book.ts'
 import { blockedCount, forgetBlocked, noteBlocked, onBlockedChange, sawToolResult, takeRetryGrant } from './blocked.ts'
 import { heldView, moveHeld, type HeldView } from './held.ts'
 import { linkCleared } from './cleared.ts'
@@ -108,9 +108,9 @@ export type Session = {
   browsable: boolean
   /** Its folder is in the home folder, outside the projects folder (not a key place): the setting opens it. */
   outsideProjects: boolean
-  /** "codex": an OpenAI Codex session (codex/sessions.ts). Absent for Claude Code's, as before Codex. */
+  /** "codex": an OpenAI Codex session (codex-link.ts). Absent for Claude Code's, as before Codex. */
   agent?: 'codex'
-  /** The session this conversation came from when it switched agents, and the one it went on in (switch.ts). */
+  /** The session this conversation came from when it switched agents, and the one it went on in (switch-link.ts). */
   switchedFrom?: string
   switchedTo?: string
   /** A `claude agents` job's id (settings.claudeAgents): the phone can stop or delete it there. Absent otherwise. */
@@ -578,7 +578,7 @@ function publishQueue(r: Rec): void {
   if (!st?.queueChanged) return
   st.queueChanged = false
   // An SDK session's queue is the runner's own (its transcript logs no prompt text), a Codex one's
-  // the daemon's (codex/sessions.ts).
+  // the daemon's (codex-link.ts).
   if (isSdk(r.id) || isCodexRec(r)) return
   const queue = queueView(queueNow(st))
   upsertSession(r.id, { queue, queued: queue.length })

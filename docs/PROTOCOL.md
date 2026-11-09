@@ -4520,7 +4520,7 @@ the items the daemon reads (`commandExecution`) belong to a turn. Its sessions l
 
 ### Codex (a second agent)
 
-OpenAI's Codex runs next to Claude Code (`daemon/src/codex/`; the app-server facts it rests on are
+OpenAI's Codex runs next to Claude Code (`daemon/src/codex/`, connected in `daemon/src/codex-link.ts`; the app-server facts it rests on are
 in `docs/specs/codex-app-server.md`). On a server without Codex the snapshot's `codex` is `null` and
 no session has an `agent` field. Types: `Codex`, `CodexModel`.
 
@@ -4548,7 +4548,7 @@ A Codex thread: `Session.agent: "codex"`, `providerId: "codex"`, `permissionMode
 `read-only` or `workspace-write`, with Codex asking for anything more ("on request").
 `POST /v1/sessions` with `agent: "codex"` starts the thread and its first turn at once. A thread is
 never resumed before Codex has written it down (its first turn, or a switch's context), as Codex
-refuses that.
+refuses that. When Codex refuses `thread/start`, the answer is 502 `codex_refused` with its message.
 
 - **Prompts** (`POST /v1/sessions/{id}/prompt`, `continue`): a turn, or queued in `session.queue`
   behind the one running (Codex would mix it into the running turn). Attachments go as pictures or
@@ -4583,7 +4583,7 @@ refuses that.
 
 A conversation can go on with the other agent. The owner picks what to carry over, reads and edits
 it, and confirms. The other agent starts a session of its own in the same folder with that text as
-background, and runs nothing until the next message (`daemon/src/switch.ts`). Routes:
+background, and runs nothing until the next message (`daemon/src/codex/switchover.ts`, connected in `daemon/src/switch-link.ts`). Routes:
 `POST /v1/sessions/{id}/switch/preview`, `POST /v1/sessions/{id}/switch`.
 
 - The Android app shows the draft in an editable field with its size.
@@ -5277,7 +5277,7 @@ or off (`POST /v1/claude {agents}`); the daemon takes it without a restart (each
 
 #### A Codex session
 
-`daemon/src/codex/sessions.ts`. It takes rename and stop over Codex's app-server, with or without a
+`daemon/src/codex/core.ts`. It takes rename and stop over Codex's app-server, with or without a
 terminal. The Android app offers Rename always, Remove from list while it's on Home, Stop while it works
 or waits on the owner, never Restart (409 `not_agents`, for `respawn` and `restart` alike).
 

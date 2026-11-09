@@ -22,7 +22,7 @@ const { useProbe, useSaveWait } = await import('../src/mcp-probe.ts')
 const { useCodex, useThreadRpc } = await import('../src/mcp-codex.ts')
 const { testTurn } = await import('../src/runner.ts')
 const { saveManaged } = await import('../src/store.ts')
-const { saveThread } = await import('../src/codex/threads.ts')
+const { saveThread } = await import('../src/codex-link.ts')
 const { McpRefused } = await import('../src/mcp-edit.ts')
 
 useMcpTimes({ poll: 1, open: 200, act: 100, settle: 30, settlePoll: 1 })

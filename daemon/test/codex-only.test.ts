@@ -113,13 +113,13 @@ test('Activity counts Codex’s turns: in the totals, per day, and split per age
 })
 
 test('Activity: a Codex thread only opened replays its total, which isn’t counted', async () => {
-  const { handleNotification, liveOf } = await import('../src/codex/events.ts')
+  const { codexForTests } = await import('../src/codex-link.ts')
   const { ledger } = await import('../src/activity-link.ts')
   const id = listSessions().find((s) => s.agent === 'codex')!.id
   const before = (await ledger().report('day', { fresh: true })).perAgent.codex!.tokens
   // Nothing running and the last turn long over: this is Codex replaying the thread's total.
-  liveOf(id).turn = null
-  liveOf(id).endedAt = 0
-  handleNotification({ method: 'thread/tokenUsage/updated', params: { threadId: id, tokenUsage: { total: { inputTokens: 5_000_000, cachedInputTokens: 1000, outputTokens: 50_000 } } } })
+  codexForTests.forgetTurnClock(id)
+  codex.notify('thread/tokenUsage/updated', { threadId: id, tokenUsage: { total: { inputTokens: 5_000_000, cachedInputTokens: 1000, outputTokens: 50_000 } } })
+  await sleep(150)
   assert.equal((await ledger().report('day', { fresh: true })).perAgent.codex!.tokens, before)
 })
