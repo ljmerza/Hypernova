@@ -2589,8 +2589,14 @@ class LiveHub(
 
     override fun deferredJson(sessionId: String): String = deferred[sessionId] ?: "[]"
 
+    /** The whole list, sessions' and new sessions' alike: the Scheduled page's. */
+    private var scheduled by mutableStateOf("[]")
+
+    override fun scheduledJson(): String = scheduled
+
     /** What the server sent is every one it keeps, so a session it no longer names has none left. */
     private fun keepDeferred(items: JSONArray) {
+        scheduled = items.toString()
         val bySession = HashMap<String, JSONArray>()
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
@@ -2611,6 +2617,27 @@ class LiveHub(
     override suspend fun loadDeferred(sessionId: String): Result<Unit> = deferredCall(tooOld = true) {
         val text = String(api.bytes("/v2/deferred?session=${Api.q(sessionId)}").bytes).trim()
         deferred[sessionId] = (if (text.startsWith("[")) JSONArray(text) else JSONObject(text).getJSONArray("items")).toString()
+    }
+
+    override suspend fun loadScheduled(): Result<Unit> = deferredCall(tooOld = true) {
+        val text = String(api.bytes("/v2/deferred").bytes).trim()
+        scheduled = (if (text.startsWith("[")) JSONArray(text) else JSONObject(text).getJSONArray("items")).toString()
+    }
+
+    override suspend fun createProject(name: String): Result<String> = try {
+        val p = api.post("/v1/projects", JSONObject().put("name", name).put("git", true)).obj("project")
+            ?: throw ApiException(Problem.Server, 200, "no_project")
+        Result.success(p.getString("path"))
+    } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+        Result.failure(handle(e, Str.err_generic))
+    }
+
+    override suspend fun addDeferredNewSession(folder: String, agent: String, permissionMode: String?, text: String, whenJson: String, attachments: List<String>, confirmRun: Boolean): Result<Unit> = deferredCall(tooOld = true) {
+        val newSession = JSONObject().put("folder", folder).put("agent", agent).put("permissionMode", permissionMode ?: JSONObject.NULL).put("title", JSONObject.NULL)
+        api.post("/v2/deferred", JSONObject().put("newSession", newSession).put("text", text).put("when", JSONObject(whenJson)).apply {
+            if (attachments.isNotEmpty()) put("attachments", JSONArray(attachments))
+            if (confirmRun) put("confirmRun", true)
+        })
     }
 
     override suspend fun addDeferred(sessionId: String, text: String, whenJson: String, attachments: List<String>): Result<Unit> = deferredCall(tooOld = true) {

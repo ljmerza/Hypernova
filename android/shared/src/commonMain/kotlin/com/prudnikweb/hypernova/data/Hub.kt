@@ -321,6 +321,14 @@ interface Hub {
     fun deferredJson(sessionId: String): String = "[]"
     /** Asks the server for them. A server without the route: [DeferredTooOld]. */
     suspend fun loadDeferred(sessionId: String): Result<Unit> = Result.failure(UnsupportedOperationException())
+    /** Everything scheduled on this server, sessions' and new sessions' alike: the JSON array the Scheduled page reads. */
+    fun scheduledJson(): String = "[]"
+    /** Asks the server for all of it. A server without the route: [DeferredTooOld]. */
+    suspend fun loadScheduled(): Result<Unit> = Result.failure(UnsupportedOperationException())
+    /** A new project's folder, made before a scheduled session names it; its path. */
+    suspend fun createProject(name: String): Result<String> = Result.failure(UnsupportedOperationException())
+    /** Keeps [text] and [attachments] (paths on the server) to start a new session later. [whenJson] is the server's `when` object; [confirmRun] says the owner has already gone through Bypass's confirmation. A server without the route: [DeferredTooOld]. */
+    suspend fun addDeferredNewSession(folder: String, agent: String, permissionMode: String?, text: String, whenJson: String, attachments: List<String> = emptyList(), confirmRun: Boolean = false): Result<Unit> = Result.failure(UnsupportedOperationException())
     /** Keeps [text] and [attachments] (paths on the server) to send later. [whenJson] is the server's `when` object. A server without the route: [DeferredTooOld]. */
     suspend fun addDeferred(sessionId: String, text: String, whenJson: String, attachments: List<String> = emptyList()): Result<Unit> = Result.failure(UnsupportedOperationException())
     /** New words, a new time, or both, for one that's waiting. [attachments] replaces its files; left out, they stay. */

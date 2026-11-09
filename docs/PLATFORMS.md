@@ -270,6 +270,7 @@ The owner, 2026-11-03: "let's keep working on the desktop version to have parity
 | What changed | Not yet | |
 | Statistics | There | The report (`ui.activity`), on a page of its own under the top bar, across the window instead of in the pane. All servers is a pill on that page: the desktop has it nowhere else |
 | Send later | There | The other mouse button on Send, where the phone has a long press; the waiting rows and their sheet are shared (`ui/later/LaterHost.kt`) |
+| Start later (a held Start) and Scheduled | There | The other mouse button on New session's Start; Scheduled is a page of the top bar with All servers beside the server pills, as Statistics is (`desktop/.../ui/ScheduledPane.kt`, `ScheduledBody` is shared) |
 | Agents boards, an agent's own screen | Not yet | Only a count in the pane |
 | Settings: debug logging | There | The desktop's only part of the phone's Settings |
 | Settings: where the key and tokens are, alerts | Desktop only | |

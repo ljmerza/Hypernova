@@ -32,13 +32,21 @@ import com.prudnikweb.hypernova.data.later.LocalLaterTime
 import com.prudnikweb.hypernova.data.later.SendWhen
 import com.prudnikweb.hypernova.data.later.WaitingItem
 import com.prudnikweb.hypernova.data.later.canSendNow
+import com.prudnikweb.hypernova.data.later.rowTitle
 import com.prudnikweb.hypernova.data.later.whenLine
 import com.prudnikweb.hypernova.data.later.whenTone
 
 /** One compact row in the chat's list of waiting messages. The whole row is a single button. */
 @Composable
 fun WaitingRow(item: WaitingItem, look: LaterLook, nowMs: Long, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    LaterRow(item, look, nowMs, item.newSession?.folderName, onOpen, modifier)
+}
+
+/** A row; [place], when given, leads the second line (`dashboard, weekdays at 9:00 AM`). */
+@Composable
+internal fun LaterRow(item: WaitingItem, look: LaterLook, nowMs: Long, place: String?, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val t = LocalLaterTime.current
+    val line = whenLine(item, nowMs, t)
     Column(
         modifier
             .fillMaxWidth()
@@ -47,8 +55,11 @@ fun WaitingRow(item: WaitingItem, look: LaterLook, nowMs: Long, onOpen: () -> Un
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        LText(item.text, look.body, look.ink, maxLines = 1)
-        LText(whenLine(item, nowMs, t), look.small, look.toneColor(whenTone(item)), maxLines = 1)
+        LText(rowTitle(item), look.body, look.ink, maxLines = 1)
+        LText(
+            if (place != null) LaterWords.placeAndWhen(place, line) else line,
+            look.small, look.toneColor(whenTone(item)), maxLines = 1,
+        )
     }
 }
 
@@ -64,8 +75,10 @@ fun WaitingDetail(
     onCancelIt: () -> Unit,
     onTryAgain: () -> Unit,
     onClose: () -> Unit,
+    onOpenLast: (() -> Unit)? = null,
 ) {
     val t = LocalLaterTime.current
+    val newSession = item.newSession
     var draft by remember(item.id, item.text) { mutableStateOf(item.text) }
     var confirming by remember(item.id) { mutableStateOf(false) }
     val sent = item.status == LaterStatus.Sent
@@ -90,6 +103,7 @@ fun WaitingDetail(
                 cursorBrush = SolidColor(look.accent),
             )
         }
+        if (newSession != null) LText(LaterWords.inFolder(newSession.folder), look.small, look.muted)
         LText(whenLine(item, nowMs, t), look.small, look.toneColor(whenTone(item)))
         if (item.whenToSend is SendWhen.Repeat && item.timesSent > 0) {
             LText(LaterWords.sentSoFar(item.timesSent), look.small, look.muted)
@@ -102,8 +116,10 @@ fun WaitingDetail(
                     LaterButton(LaterWords.save(), look, onClick = { onSaveText(draft) }, color = look.accent)
                 }
                 if (canSendNow(item)) {
-                    val words = when (item.status) {
-                        LaterStatus.Waiting, LaterStatus.Ready -> LaterWords.sendNow()
+                    val now = item.status == LaterStatus.Waiting || item.status == LaterStatus.Ready
+                    val words = when {
+                        newSession != null -> if (now) LaterWords.startNow() else LaterWords.startIt()
+                        now -> LaterWords.sendNow()
                         else -> LaterWords.sendIt()
                     }
                     LaterButton(words, look, onClick = {
@@ -111,6 +127,9 @@ fun WaitingDetail(
                         if (changed) onSaveText(draft)
                         onTryAgain()
                     })
+                }
+                if (onOpenLast != null && newSession != null && item.whenToSend is SendWhen.Repeat && item.lastSessionId != null) {
+                    LaterButton(LaterWords.openTheLastOne(), look, onClick = onOpenLast)
                 }
             }
             LaterSwitch(confirming, look) { asking ->

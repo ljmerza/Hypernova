@@ -140,7 +140,7 @@ fun SessionsScreen(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
     // As the phone's Home: what's ended is in History (Session.onHome).
     val groups = groupsOf(hub.sessions.filter { it.onHome })
     val onSessions = shell.page == Page.Sessions
-    val onStats = shell.page == Page.Statistics
+    val onStats = shell.page == Page.Statistics || shell.page == Page.Scheduled
     val history = shell.historyOf(server)
     val full = rememberFullText(hub, if (shell.page == Page.History) history.query else "")
     val now by produceState(System.currentTimeMillis()) {
@@ -246,7 +246,7 @@ fun SessionsScreen(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 val form = @Composable { m: Modifier, back: (() -> Unit)? -> NewSessionPane(hub, shell, server, back, m) }
                 when {
-                    onStats -> ActivityPane(hub, shell)
+                    onStats -> if (shell.page == Page.Statistics) ActivityPane(hub, shell) else ScheduledPane(hub, shell)
                     !twoPanes && shell.newSession -> form(Modifier.fillMaxSize().widthIn(max = PANE_MAX)) { shell.newSession = false; runCatching { keys.requestFocus() } }
                     !twoPanes && chosenId != null -> SessionPane(hub, chosenId, chosen, shell, stale, onBack = { choose(null); runCatching { keys.requestFocus() } }, Modifier.fillMaxSize().widthIn(max = PANE_MAX))
                     !twoPanes || (nothing && !shell.newSession) -> sessionList(Modifier.fillMaxSize())
@@ -315,8 +315,8 @@ private fun TopBar(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
             Pill(
                 Ui.new_session.text(),
                 {
-                    // Over Statistics it has no pane to go in.
-                    if (shell.page == Page.Statistics) shell.page = Page.Sessions
+                    // Over Statistics and Scheduled it has no pane to go in.
+                    if (shell.page == Page.Statistics || shell.page == Page.Scheduled) shell.page = Page.Sessions
                     shell.newSession = true
                 },
                 kind = PillKind.Outline, height = 32.dp,
@@ -328,6 +328,7 @@ private fun TopBar(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
                         Page.Sessions -> Ui.sessions
                         Page.History -> Ui.history
                         Page.Statistics -> Ui.stats_title
+                        Page.Scheduled -> Ui.scheduled_title
                     }.text(),
                     { shell.page = page },
                     Modifier.semantics { selected = on }, kind = if (on) PillKind.Primary else PillKind.Ghost, height = 32.dp,
@@ -370,9 +371,10 @@ private fun Identity(hub: Hub, shell: Shell, modifier: Modifier = Modifier) {
 @Composable
 private fun Switcher(statuses: List<ServerStatus>, shell: Shell) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Added up across every server: for Statistics only, as nothing else here shows several at once.
-        val adding = shell.page == Page.Statistics && shell.statsAll
-        if (shell.page == Page.Statistics) {
+        // Across every server: for Statistics and Scheduled only, as nothing else here shows several at once.
+        val everyServerPage = shell.page == Page.Statistics || shell.page == Page.Scheduled
+        val adding = everyServerPage && shell.statsAll
+        if (everyServerPage) {
             Pill(Ui.servers_all.text(), { shell.statsAll = true }, Modifier.semantics { selected = adding }, kind = if (adding) PillKind.Primary else PillKind.Ghost, height = 32.dp)
         }
         // In the order they were paired, so a pill doesn't jump when it's picked.

@@ -13,6 +13,9 @@ object LaterWords {
     fun whenMyLimitResets() = "When my limit resets"
     fun aboutTime(phrase: String) = "About $phrase"
     fun noLimitRightNow() = "No limit right now, so this sends at once."
+    fun startLater() = "Start later"
+    fun startsAbout(phrase: String) = "Starts about $phrase"
+    fun noLimitRightNowStarts() = "No limit right now, so this starts at once."
     fun limitTimeUnknown() = "As soon as it resets."
     fun atATime() = "At a time…"
     fun repeatChoice() = "Repeat…"
@@ -106,6 +109,26 @@ object LaterWords {
     fun sentMinutesAgo(minutes: Int) = "Sent $minutes ${if (minutes == 1) "minute" else "minutes"} ago"
     fun sentAt(clock: String) = "Sent at $clock"
     fun sentOn(dayPhrase: String, clock: String) = "Sent $dayPhrase at $clock"
+    fun folderGone() = "That folder is gone"
+    fun missedItsTimeStart() = "Missed its time. Start it or cancel it?"
+    fun mayHaveStarted() = "May have started already. Check, then start or cancel."
+    fun couldNotStart() = "Couldn't start it"
+    fun startedJustNow() = "Started just now"
+    fun startedMinutesAgo(minutes: Int) = "Started $minutes ${if (minutes == 1) "minute" else "minutes"} ago"
+    fun startedAt(clock: String) = "Started at $clock"
+    fun startedOn(dayPhrase: String, clock: String) = "Started $dayPhrase at $clock"
+
+    /**
+     * A row's second line with where it goes in front: `dashboard, weekdays at 9:00 AM`.
+     * The status line's first letter drops to lower case unless it starts with a day or month name.
+     */
+    fun placeAndWhen(place: String, line: String) = "$place, ${lowerFirst(line)}"
+
+    private fun lowerFirst(line: String): String {
+        val first = line.substringBefore(' ')
+        val proper = first in SHORT_DAYS || first in LONG_DAYS || first in SHORT_MONTHS
+        return if (proper || line.isEmpty()) line else line[0].lowercaseChar() + line.substring(1)
+    }
 
     // Row and detail
     fun open() = "Open"
@@ -119,6 +142,18 @@ object LaterWords {
     fun cancelThisMessage() = "Cancel this message?"
     fun keepIt() = "Keep it"
     fun close() = "Close"
+    fun startNow() = "Start now"
+    fun startIt() = "Start it"
+    fun inFolder(folder: String) = "In $folder"
+    fun openTheLastOne() = "Open the last one"
+
+    // Everything scheduled
+    fun needsYou() = "Needs you"
+    fun repeating() = "Repeating"
+    fun once() = "Once"
+    fun aSession() = "A session"
+    fun nothingScheduled() = "Nothing is scheduled."
+    fun nothingScheduledHint() = "Hold Send on a message, or Start on a new session, to pick when."
     fun sentSoFar(times: Int) = when (times) {
         1 -> "Sent once so far."
         else -> "Sent $times times so far."

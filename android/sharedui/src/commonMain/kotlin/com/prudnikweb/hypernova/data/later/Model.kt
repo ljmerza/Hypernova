@@ -26,7 +26,8 @@ enum class LaterWhy(val wire: String) {
     DeliveryFailed("delivery_failed"),
     RepeatStopped("repeat_stopped"),
     UnknownDelivery("unknown_delivery"),
-    Missed("missed");
+    Missed("missed"),
+    FolderGone("folder_gone");
 
     companion object {
         fun fromWire(s: String): LaterWhy? = entries.firstOrNull { it.wire == s }
@@ -36,7 +37,8 @@ enum class LaterWhy(val wire: String) {
 /** One deferred message as the server describes it. */
 data class WaitingItem(
     val id: String,
-    val sessionId: String,
+    /** The session it goes to; null for an item that starts a new session ([newSession]). */
+    val sessionId: String?,
     val text: String,
     val whenToSend: SendWhen,
     val status: LaterStatus = LaterStatus.Waiting,
@@ -48,7 +50,33 @@ data class WaitingItem(
     val lastSentAt: Long? = null,
     val timesSent: Int = 0,
     val failuresInARow: Int = 0,
-)
+    /** Set when the item starts a new session instead of going to an existing one. */
+    val newSession: NewSession? = null,
+    /** For a repeating new-session item, the session it started last time. */
+    val lastSessionId: String? = null,
+) {
+    val isNewSession: Boolean get() = newSession != null
+}
+
+enum class LaterAgent(val wire: String) {
+    Claude("claude"), Codex("codex");
+
+    companion object {
+        fun fromWire(s: String): LaterAgent? = entries.firstOrNull { it.wire == s }
+    }
+}
+
+/** What a new-session item will start. */
+data class NewSession(
+    val folder: String,
+    val agent: LaterAgent,
+    val permissionMode: String? = null,
+    val title: String? = null,
+) {
+    /** The folder's last component: `/home/me/dashboard/` → `dashboard`. */
+    val folderName: String
+        get() = folder.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { folder }
+}
 
 /** The colour a status line takes; the UI maps it onto [nebrio.later.ui.LaterLook]. */
 enum class LaterTone { Muted, Accent, Warning, Danger, Faint }

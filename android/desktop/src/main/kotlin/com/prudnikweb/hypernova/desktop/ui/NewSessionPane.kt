@@ -84,12 +84,15 @@ import com.prudnikweb.hypernova.data.NewSessionRequest
 import com.prudnikweb.hypernova.data.Project
 import com.prudnikweb.hypernova.data.ProjectPick
 import com.prudnikweb.hypernova.data.healthyOther
+import com.prudnikweb.hypernova.data.later.LaterWords
 import com.prudnikweb.hypernova.desktop.DeskIncidents
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.desktop.paneModeLine
 import com.prudnikweb.hypernova.desktop.paneModeTitle
 import com.prudnikweb.hypernova.desktop.whyWords
+import com.prudnikweb.hypernova.ui.later.StartLaterSheet
+import com.prudnikweb.hypernova.ui.platform.SharedUi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -139,6 +142,8 @@ internal fun NewSessionPane(hub: Hub, shell: Shell, server: String, onBack: (() 
     var error by remember { mutableStateOf<String?>(null) }
     var pickingFolder by remember { mutableStateOf(false) }
     var thinking by remember { mutableStateOf<DeskIncidents.Asked?>(null) }
+    // The chooser for starting later, over the form (the other mouse button on Start).
+    var scheduling by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     DisposableEffect(Unit) {
         onDispose {
@@ -283,7 +288,12 @@ internal fun NewSessionPane(hub: Hub, shell: Shell, server: String, onBack: (() 
                     error?.let { HText(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, style = Type.small, color = HN.danger) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                         Pill(Ui.cancel.text(), { shell.newSession = false }, kind = PillKind.Ghost)
-                        Pill(if (busy) Ui.starting.text() else Ui.start.text(), ::start, kind = PillKind.Primary, enabled = canStart || busy)
+                        // The other mouse button starts it later, as Send's does in a session (ui/later/LaterHost.kt).
+                        Pill(
+                            if (busy) Ui.starting.text() else Ui.start.text(), ::start,
+                            if (canStart) SharedUi.platform.input.messageMenu(Modifier, LaterWords.startLater(), {}, { scheduling = true }) else Modifier,
+                            kind = PillKind.Primary, enabled = canStart || busy,
+                        )
                     }
                 }
             }
@@ -291,6 +301,38 @@ internal fun NewSessionPane(hub: Hub, shell: Shell, server: String, onBack: (() 
     }
     thinking?.let { asked ->
         ThinkTwice(asked, onKeep = { thinking = null }, onGoOn = { modePick = asked.mode; thinking = null })
+    }
+    if (scheduling) {
+        val words = prompt.text
+        StartLaterSheet(
+            hub,
+            post = { whenJson ->
+                val name = newName.trim()
+                val folder = project.takeIf { it != NEW_PROJECT }
+                val target = if (folder != null) Result.success(folder) else hub.createProject(name)
+                target.fold(
+                    onSuccess = { path ->
+                        hub.addDeferredNewSession(
+                            folder = path,
+                            agent = if (onCodex) AgentKind.CODEX else AgentKind.CLAUDE,
+                            permissionMode = if (onCodex) codexMode else mode,
+                            text = words,
+                            whenJson = whenJson,
+                            confirmRun = !onCodex && mode == "bypassPermissions",
+                        )
+                    },
+                    onFailure = { Result.failure(it) },
+                )
+            },
+            onSent = {
+                scheduling = false
+                prompt = TextFieldValue("")
+                newName = ""
+                NewSessionMemory.draft = ""
+                shell.newSession = false
+            },
+            onDismiss = { scheduling = false },
+        )
     }
 }
 

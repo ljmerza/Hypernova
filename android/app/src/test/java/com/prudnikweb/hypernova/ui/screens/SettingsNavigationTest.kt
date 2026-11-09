@@ -146,6 +146,16 @@ class SettingsNavigationTest {
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
     }
 
+    @Test fun scheduledIsARowBesideStatisticsAndOpensItsPage() {
+        pair("z2")
+        val vm = show()
+        settingsTab()
+        rule.onNodeWithText(str(R.string.st_scheduled_desc, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.scheduled_title)).performClick()
+        rule.waitForIdle()
+        assertEquals(Route.Scheduled, vm.nav.top)
+    }
+
     @Test fun theLogoOnStatisticsGoesToTheSessionsList() {
         pair("z2", sessions = listOf(session("s1", state = "working", title = "On z2")))
         val vm = show()
@@ -240,7 +250,7 @@ class SettingsNavigationTest {
     /** Down the main page, its first row gone off the top (on a short screen), and in through Logs and the row inside. */
     private fun intoTheConnectionLogByTheRows(vm: HubViewModel) {
         settingsTab()
-        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, with(rule.density) { 260.dp.toPx() }) }
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, with(rule.density) { 350.dp.toPx() }) }
         rule.waitForIdle()
         rule.onNodeWithText("z2").assertIsNotDisplayed()
         rule.onNodeWithText(str(R.string.st_logs)).assertIsDisplayed().performClick()

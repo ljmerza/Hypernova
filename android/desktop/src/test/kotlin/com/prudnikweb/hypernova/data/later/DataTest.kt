@@ -263,7 +263,7 @@ class WhenLineTest {
         assertEquals(LaterTone.Muted, whenTone(item()))
         assertEquals(LaterTone.Muted, whenTone(item(SendWhen.Repeat(WEEKDAYS, 9, 0))))
         assertEquals(LaterTone.Accent, whenTone(item(status = LaterStatus.Ready)))
-        LaterWhy.entries.filter { it != LaterWhy.SessionGone }.forEach {
+        LaterWhy.entries.filter { it != LaterWhy.SessionGone && it != LaterWhy.FolderGone }.forEach {
             assertEquals(LaterTone.Warning, whenTone(item(status = LaterStatus.Held, why = it)))
         }
         assertEquals(LaterTone.Danger, whenTone(item(status = LaterStatus.Failed, why = LaterWhy.SessionGone)))

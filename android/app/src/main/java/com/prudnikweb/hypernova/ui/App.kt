@@ -322,6 +322,7 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
                                     if (onServer != null) vm.visit(onServer)
                                     nav.openSession(id)
                                 },
+                                onScheduled = { sheet = false; focusProject = null },
                             )
                         }
                     }
@@ -539,6 +540,20 @@ private fun Screens(
                         nav.reset()
                         homeTab.value = com.prudnikweb.hypernova.ui.home.Tab.Sessions
                         toTop.value = true
+                    },
+                )
+                // The same choice of whose, and each row's "Open the last one" reaches that server's session.
+                Route.Scheduled -> com.prudnikweb.hypernova.ui.settings.ScheduledScreen(
+                    shown, onBack = { nav.pop() },
+                    every = if (all) vm.everyHub else null,
+                    onHome = {
+                        nav.reset()
+                        homeTab.value = com.prudnikweb.hypernova.ui.home.Tab.Sessions
+                        toTop.value = true
+                    },
+                    onOpenSession = { server, id ->
+                        vm.everyHub.firstOrNull { it.second === server }?.let { (status, _) -> if (status.id != vm.live?.serverId) vm.visit(status.id) }
+                        nav.openSession(id)
                     },
                 )
                 is Route.Files -> FilesScreen(shown, r, onBack = { nav.pop() })
