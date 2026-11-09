@@ -121,12 +121,10 @@ import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.ui.voice.DictationCapsule
-import com.prudnikweb.hypernova.ui.voice.MicButton
-import com.prudnikweb.hypernova.ui.voice.VoiceHintHost
-import com.prudnikweb.hypernova.ui.voice.askAgain
-import com.prudnikweb.hypernova.ui.voice.openAppSettings
-import com.prudnikweb.hypernova.ui.voice.rememberVoiceInput
+import com.prudnikweb.hypernova.ui.voice.VoiceKey
+import com.prudnikweb.hypernova.ui.voice.VoiceNote
+import com.prudnikweb.hypernova.ui.voice.VoicePanelOver
+import com.prudnikweb.hypernova.ui.voice.rememberVoiceBox
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -323,16 +321,17 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
             Spacer(Modifier.height(12.dp))
 
             // ─── The prompt: what grows scrolls; the choices and Start below it stay put ───
-            val voice = rememberVoiceInput(hub, text = { prompt }, setText = { prompt = it; error = null })
+            val voiceBox = rememberVoiceBox(hub, text = { prompt }, setText = { prompt = it; error = null })
+            val voice = voiceBox.voice
             // Start (the pill's, set at the foot below); the prompt's Enter is it too (Settings' Enter key).
             lateinit var start: () -> Unit
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                VoiceHintHost(voice.hint, voice::dismissHint, onAllow = { askAgain(voice) }, onSettings = { openAppSettings(context) })
+                VoiceNote(voiceBox)
                 // The field stays (hidden) under the capsule, so a keyboard that was open stays open.
-                val fieldAlpha by animateFloatAsState(if (voice.listening) 0f else 1f, tween(Motion.DIALOG), label = "field")
+                val fieldAlpha by animateFloatAsState(if (voice.micOpen) 0f else 1f, tween(Motion.DIALOG), label = "field")
                 // Held, the capsule takes exactly the field's place; hands-free it takes the room it
                 // needs, growing the sheet upward, so the mic under the finger at its foot never moves.
-                Box(Modifier.zIndex(if (voice.listening) 1f else 0f)) {
+                Box(Modifier.zIndex(if (voice.micOpen) 1f else 0f)) {
                     PromptField(
                         prompt, { prompt = it; error = null }, attach,
                         modifier = Modifier
@@ -343,10 +342,10 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
                         label = stringResource(R.string.prompt),
                         onSend = { start() }, canSend = ready && !away,
                     )
-                    if (voice.listening) DictationCapsule(
-                        voice,
-                        (if (voice.handsFree) Modifier.fillMaxWidth() else Modifier.matchParentSize()).graphicsLayer { alpha = 1f - fieldAlpha },
-                        maxLines = 4, compact = !voice.handsFree, opaque = voice.handsFree,
+                    if (voice.micOpen) VoicePanelOver(
+                        voiceBox,
+                        (if (voice.openMic) Modifier.fillMaxWidth() else Modifier.matchParentSize()).graphicsLayer { alpha = 1f - fieldAlpha },
+                        maxLines = 4, tight = !voice.openMic, solid = voice.openMic,
                     )
                 }
                 // "/" lists the project's commands and skills here too: a skill makes a good first prompt.
@@ -423,8 +422,8 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
                 GlyphButton(Glyph.Camera, stringResource(R.string.attach_camera), pickers.camera, color = HN.inkMuted)
                 GlyphButton(Glyph.File, stringResource(R.string.attach_files), pickers.files, color = HN.inkMuted)
                 Spacer(Modifier.weight(1f))
-                if (voice.available || voice.listening) {
-                    MicButton(voice, send = false, canSend = false)
+                if (voice.speechAvailable || voice.micOpen) {
+                    VoiceKey(voiceBox, send = false, canSend = false)
                     Spacer(Modifier.width(6.dp))
                 }
                 val go: () -> Unit = go@{
@@ -487,20 +486,20 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
                     }
                 start = start@{
                     // busy read now too: two Enters before the sheet redraws start one session.
-                    if (!ready || busy || voice.held) return@start
+                    if (!ready || busy || voice.fingerDown) return@start
                     busy = true
                     error = null
                     // Words being dictated go with it: only the box has counted so far, so with a
                     // "/skill" in it Start left them behind (owner, 2026-11-02).
-                    voice.finishing(go)
+                    voice.finishThen(go)
                 }
                 Pill(
                     if (busy) stringResource(R.string.starting) else stringResource(R.string.start),
                     start,
                     // Nothing to start with yet: a disabled pill, as TalkBack says (P14); "Starting…" stays lit.
-                    kind = PillKind.Primary, height = 44.dp, leading = Glyph.Send, enabled = (ready && !away && !voice.held) || busy,
+                    kind = PillKind.Primary, height = 44.dp, leading = Glyph.Send, enabled = (ready && !away && !voice.fingerDown) || busy,
                     // Held, the same form starts it later instead (ui/later/LaterHost.kt). Words being dictated go with it, as with Start.
-                    onLongClick = { if (ready && !away && !busy && !voice.held) voice.finishing { scheduling = true } },
+                    onLongClick = { if (ready && !away && !busy && !voice.fingerDown) voice.finishThen { scheduling = true } },
                     longClickLabel = LaterWords.startLater(),
                 )
             }

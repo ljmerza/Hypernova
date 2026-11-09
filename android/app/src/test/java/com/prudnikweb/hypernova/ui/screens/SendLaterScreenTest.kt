@@ -93,7 +93,7 @@ class SendLaterScreenTest {
 
     @Test fun aLongPressOnAnEmptyBoxOffersNothing() {
         chat()
-        rule.onNode(hasContentDescription(str(R.string.voice_mic))).performTouchInput { longClick() }
+        rule.onNode(hasContentDescription(com.prudnikweb.hypernova.ui.voice.TalkWords.SPEAK)).performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNodeWithText("When this finishes").assertDoesNotExist()
     }

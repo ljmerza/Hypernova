@@ -4858,3 +4858,12 @@ The owner: "remove the server selection in the settings screen ... always be all
 ## The opened bar doesn't repeat the command (2026-11-09)
 
 The owner: "no need to add the command in the pop-up menu when it's showing in the main chat window and I can click on it to expand". The command's own row is gone from the opened status bar on both clients. Words of another kind, such as what an agent says it's doing, still show.
+## Voice typing, written anew (2026-11-09)
+
+The owner is replacing code derived from the Apache-licensed original piece by piece. Speaking into the box is the next piece: the mic and its panel, the words Android hears, and how they reach the box, written in the sandbox from a description.
+
+1. **The modules are kept as they came.** `data.voice` (`:shared`), `ui.voice` (`:sharedui`) and `data/voice/` (`:app`, the only part that names `android.speech`) differ from what their author wrote only in `package` lines. What's wrong with them goes back to the author. What connects them is `ui/voice/VoiceHost.kt` and `SpeechSettings.kt`, which keeps the same preferences file and keys, so a saved choice of recognizer stays.
+2. **Behaviour is as it was**, down to the numbers: hold 350 ms, Send held 400 ms, slide 80 dp, the last words 1.5 s, the limit 2 minutes, segmented sessions from Android 13 and a new session at each pause before that. The words the panel and notes show are new. **Words land where they always have: at the end of the box**, with the cursor placed after them, not at the cursor.
+3. **Allow on the microphone note now asks Android again.** Before, a second press after "no" showed the note, and the note's Allow only showed it again, so it did nothing. A note saying the permission is off for good still opens the system page.
+4. **Not settled, one tip:** "Keep holding Send to add more words" is still shown once, but since send later took the long press, holding Send only adds words while something in the box is still uploading. Owner to say whether it should go.
+5. **`:app`'s tests take `kotlin("test-junit")`**, for the adapter's tests as written. Test scope only: `:app:checkRuntimeClasspath` is unchanged.

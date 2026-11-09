@@ -1,0 +1,191 @@
+package com.prudnikweb.hypernova.ui.voice
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.later.LaterWords
+import com.prudnikweb.hypernova.data.storage
+import com.prudnikweb.hypernova.data.voice.AndroidSpeech
+import com.prudnikweb.hypernova.data.voice.BoxVoice
+import com.prudnikweb.hypernova.data.voice.Delays
+import com.prudnikweb.hypernova.data.voice.KeyInput
+import com.prudnikweb.hypernova.data.voice.SpeechSettings
+import com.prudnikweb.hypernova.data.voice.TalkNote
+import com.prudnikweb.hypernova.data.voice.TimerHandle
+import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.frostedGlass
+import com.prudnikweb.hypernova.ui.platform.SharedUi
+import com.prudnikweb.hypernova.ui.session.Spinner
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.theme.Type
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** The phone's half of voice typing: what `data.voice` and this package's drawing ask of Android and of Atlas. */
+@Stable
+class VoiceBox internal constructor(val voice: BoxVoice, internal val askAgain: () -> Unit)
+
+private class ScopeDelays(private val scope: CoroutineScope) : Delays {
+    override fun after(ms: Long, block: () -> Unit): TimerHandle {
+        val job = scope.launch {
+            delay(ms)
+            block()
+        }
+        return TimerHandle { job.cancel() }
+    }
+}
+
+/** Voice for one text box: [text] and [setText] reach the box, [onSend] is its Send (none: the box doesn't send). */
+@Composable
+fun rememberVoiceBox(hub: Hub, text: () -> String, setText: (String) -> Unit, onSend: (() -> Unit)? = null): VoiceBox {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val settings = remember { SpeechSettings.of(context.storage) }
+    val voice = remember(hub) { BoxVoice(settings, ScopeDelays(scope), SystemClock::elapsedRealtime) }
+    val choice = settings.choice
+    val canListen = remember(hub, choice) { AndroidSpeech.canListen(context, choice) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        voice.showNote(if (granted) TalkNote.FirstTip else TalkNote.MicNeeded(permanentlyOff = !mayAskAgain(context)))
+    }
+    val box = remember(voice) {
+        VoiceBox(voice) {
+            voice.dismissNote()
+            ask.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    SideEffect {
+        voice.boxText = text
+        voice.setBoxText = setText
+        voice.sendBox = onSend ?: {}
+        voice.boxSends = onSend != null
+        voice.speechAvailable = canListen
+        voice.startHearing = { AndroidSpeech.startHearing(context, settings.choice) }
+        voice.micAllowed = { AndroidSpeech.micGranted(context) }
+        voice.requestMic = {
+            // The first press asks; after a refusal the note offers it again, or the settings page once Android won't.
+            if (!settings.micRequestedBefore) {
+                settings.micRequestedBefore = true
+                ask.launch(Manifest.permission.RECORD_AUDIO)
+            } else voice.showNote(TalkNote.MicNeeded(permanentlyOff = !mayAskAgain(context)))
+        }
+        voice.haptic = { AndroidSpeech.buzz(view, it) }
+        voice.readAloud = { AndroidSpeech.say(view, TalkWords.inTheBox(it)) }
+    }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, voice) {
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) voice.appLeft() }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            voice.boxGone()
+        }
+    }
+    BackHandler(enabled = voice.micOpen) { voice.input(KeyInput.End) }
+    return box
+}
+
+private fun mayAskAgain(context: Context): Boolean = context.activity()?.let(AndroidSpeech::mayAskMicAgain) ?: true
+
+private tailrec fun Context.activity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.activity()
+    else -> null
+}
+
+@Composable
+private fun talkLook(): TalkLook {
+    val reduced = LocalMotion.current.reduced
+    return remember(reduced) {
+        TalkLook(
+            ink = HN.ink,
+            soft = HN.inkMuted,
+            faint = HN.inkDim,
+            accent = HN.accent,
+            danger = HN.danger,
+            warn = HN.amber,
+            line = HN.line,
+            panel = HN.bg800.copy(alpha = 0.86f),
+            panelSolid = HN.bg900,
+            noteFill = HN.bg900.copy(alpha = 0.94f),
+            body = Type.body,
+            label = Type.label,
+            small = Type.small,
+            figure = Type.monoSmall,
+            reducedMotion = reduced,
+        )
+    }
+}
+
+private val atlasParts = TalkParts(
+    glyph = { glyph, tint, size ->
+        when (glyph) {
+            TalkGlyph.Send -> Icon(Glyph.Send, size = size, color = tint, stroke = 1.8.dp)
+            TalkGlyph.Mic -> Icon(Glyph.Mic, size = size, color = tint, stroke = 1.5.dp)
+            TalkGlyph.Tick -> Icon(Glyph.Check, size = size, color = tint, stroke = 2.dp)
+        }
+    },
+    disc = { lit, filled, content ->
+        Box(Modifier.size(44.dp).frostedGlass(lit, glowX = 22.dp, dense = true, tint = if (filled) lit else null), contentAlignment = Alignment.Center) { content() }
+    },
+    spinner = { Spinner(Modifier.size(18.dp)) },
+)
+
+/** The note above the box: why listening stopped, a tip, the microphone. */
+@Composable
+fun VoiceNote(box: VoiceBox, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    TalkNoteSlot(box.voice.note, talkLook(), box.voice::dismissNote, box.askAgain, { AndroidSpeech.openAppSettings(context) }, modifier)
+}
+
+/** The panel over the box while listening: it adds itself above the box, so the box never moves. */
+@Composable
+fun VoicePanelAbove(box: VoiceBox, modifier: Modifier = Modifier) = TalkPanelSlot(box.voice, talkLook(), modifier)
+
+/** The panel laid over a field that stays (the new-session sheet). */
+@Composable
+fun VoicePanelOver(box: VoiceBox, modifier: Modifier = Modifier, maxLines: Int = 5, tight: Boolean = false, solid: Boolean = false) =
+    TalkPanel(box.voice, talkLook(), modifier, maxLines, tight, solid)
+
+/** Send and the microphone in one key. [onHold]: a long press on Send (send later); without it, holding Send adds more by voice. */
+@Composable
+fun VoiceKey(box: VoiceBox, send: Boolean, canSend: Boolean, modifier: Modifier = Modifier, uploading: Boolean = false, onHold: (() -> Unit)? = null) {
+    val haptics = SharedUi.platform.device.haptics()
+    TalkKey(
+        box.voice, send, canSend, stringResource(R.string.send), talkLook(), atlasParts, modifier, uploading,
+        onLongSend = onHold?.let { hold ->
+            {
+                haptics.longPress()
+                hold()
+            }
+        },
+        longSendLabel = if (onHold != null) LaterWords.sendLater() else null,
+    )
+}

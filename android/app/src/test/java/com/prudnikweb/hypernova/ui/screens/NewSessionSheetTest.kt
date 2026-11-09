@@ -274,7 +274,7 @@ class NewSessionSheetTest {
         val hub = FakeHub()
         sheet(hub, project = "/home/owner/projects/hypernova")
         rule.onNode(hasSetTextAction()).performTextInput("/code-review ")
-        rule.onNode(hasContentDescription(str(R.string.voice_mic))).performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNode(hasContentDescription(com.prudnikweb.hypernova.ui.voice.TalkWords.SPEAK)).performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         val rec = Shadow.extract<ShadowSpeechRecognizer>(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
         rec.triggerOnReadyForSpeech(Bundle())

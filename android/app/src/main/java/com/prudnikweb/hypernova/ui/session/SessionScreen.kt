@@ -148,13 +148,13 @@ import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.later.SendLaterSheet
 import com.prudnikweb.hypernova.ui.later.WaitingLaterSheet
 import com.prudnikweb.hypernova.ui.later.rememberWaitingLater
-import com.prudnikweb.hypernova.ui.voice.DictationCapsuleHost
-import com.prudnikweb.hypernova.ui.voice.MicButton
-import com.prudnikweb.hypernova.ui.voice.VoiceHintHost
-import com.prudnikweb.hypernova.ui.voice.VoiceInput
-import com.prudnikweb.hypernova.ui.voice.askAgain
-import com.prudnikweb.hypernova.ui.voice.openAppSettings
-import com.prudnikweb.hypernova.ui.voice.rememberVoiceInput
+import com.prudnikweb.hypernova.data.voice.KeyInput
+import com.prudnikweb.hypernova.ui.voice.TalkWords
+import com.prudnikweb.hypernova.ui.voice.VoiceBox
+import com.prudnikweb.hypernova.ui.voice.VoiceKey
+import com.prudnikweb.hypernova.ui.voice.VoiceNote
+import com.prudnikweb.hypernova.ui.voice.VoicePanelAbove
+import com.prudnikweb.hypernova.ui.voice.rememberVoiceBox
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -332,8 +332,8 @@ fun SessionScreen(
     var laterOpen by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
     var schedulingDraft by remember(sessionId) { mutableStateOf<String?>(null) }
     // Voice (ui/voice): the mic where Send is while the box is empty, its words into the draft.
-    val voice = rememberVoiceInput(hub, text = { draft }, setText = { draft = it }, onSend = { send(false) })
-    LaunchedEffect(voice.available) { if (voice.available) voice.firstSeen() }
+    val voiceBox = rememberVoiceBox(hub, text = { draft }, setText = { draft = it }, onSend = { send(false) })
+    LaunchedEffect(voiceBox.voice.speechAvailable) { if (voiceBox.voice.speechAvailable) voiceBox.voice.firstAppearance() }
     // Keep the tail pinned while the keyboard slides in. Only growth needs a scroll:
     // when the padding shrinks, the list's own clamping keeps the tail in place.
     LaunchedEffect(list, imeInsets, navInsets, density) {
@@ -688,8 +688,8 @@ fun SessionScreen(
                 // Fork: no quick-prompt chips over the box (fixed defaults, rarely the reply wanted).
                 // Voice: a one-line note (why it stopped, a tip, the microphone), and the capsule
                 // while listening, both added above the box so it never moves under the finger.
-                VoiceHintHost(voice.hint, voice::dismissHint, onAllow = { askAgain(voice) }, onSettings = { openAppSettings(context) })
-                DictationCapsuleHost(voice)
+                VoiceNote(voiceBox)
+                VoicePanelAbove(voiceBox)
                 Composer(
                     text = draft,
                     hint = chatBoxHint(hub, session, block),
@@ -697,7 +697,7 @@ fun SessionScreen(
                     attach = attach,
                     trayOpen = tray,
                     onTray = { tray = !tray },
-                    voice = voice,
+                    voiceBox = voiceBox,
                     onSendLater = if (attach.canWait(draft)) ({ schedulingDraft = draft }) else null,
                 )
             }
@@ -1085,11 +1085,12 @@ private fun Composer(
     attach: AttachState,
     trayOpen: Boolean,
     onTray: (() -> Unit)?,
-    voice: VoiceInput,
+    voiceBox: VoiceBox,
     modifier: Modifier = Modifier,
     /** A long press on Send, while the box has words or files that can go later. */
     onSendLater: (() -> Unit)? = null,
 ) {
+    val voice = voiceBox.voice
     val files = attach.files
     val field = rememberComposerField(text, onText)
     // A pasted image (the clipboard's, a keyboard's) is an attachment, as the paperclip adds one;
@@ -1101,14 +1102,14 @@ private fun Composer(
     // Done and then Send (the words go in first, as Send waits for them); held, the finger decides.
     val enterKey = remember { com.prudnikweb.hypernova.ui.components.EnterKeyPref.state(context) }.value
     val canEnter = when {
-        voice.handsFree -> true
-        voice.listening -> false
-        else -> voice.current != null || ((text.isNotBlank() || files.isNotEmpty()) && !attach.uploading)
+        voice.openMic -> true
+        voice.micOpen -> false
+        else -> voice.hearing != null || ((text.isNotBlank() || files.isNotEmpty()) && !attach.uploading)
     }
     val canEnterNow by rememberUpdatedState(canEnter)
     val enter: () -> Unit = {
-        if (voice.handsFree) voice.on(com.prudnikweb.hypernova.ui.voice.MicEvent.Done)
-        voice.sendNow()
+        if (voice.openMic) voice.input(KeyInput.End)
+        voice.sendWhenReady()
     }
     val enterNow by rememberUpdatedState(enter)
     val enterScope = rememberCoroutineScope()
@@ -1132,9 +1133,9 @@ private fun Composer(
             if (onTray != null) AttachButton(trayOpen, onTray)
             // As tall as the buttons for one line, so it lines up with them; taller lines grow upward.
             Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-                if (text.isEmpty()) HText(if (voice.listening) stringResource(R.string.voice_waiting) else hint, style = Type.body, color = HN.inkDim, maxLines = 1)
+                if (text.isEmpty()) HText(if (voice.micOpen) TalkWords.GO_AHEAD else hint, style = Type.body, color = HN.inkDim, maxLines = 1)
                 // A TextFieldState field: only it takes content from the keyboard (an image) as well as text.
-                val look = remember(voice.tail, files.isEmpty()) { ComposerLook(voice.tail, files.isEmpty()) }
+                val look = remember(voice.dimRange, files.isEmpty()) { ComposerLook(voice.dimRange, files.isEmpty()) }
                 BasicTextField(
                     state = field,
                     textStyle = Type.body.copy(color = HN.ink),
@@ -1157,7 +1158,7 @@ private fun Composer(
             val hasText = text.isNotBlank() || files.isNotEmpty()
             // Send as before (a tap sends; held, it dictates more), or the mic while the box is empty.
             // With a file that failed, a tap says what to do about it rather than nothing.
-            MicButton(voice, send = hasText, canSend = hasText && !uploading, uploading = uploading, onHold = onSendLater)
+            VoiceKey(voiceBox, send = hasText, canSend = hasText && !uploading, uploading = uploading, onHold = onSendLater)
         }
     }
 }

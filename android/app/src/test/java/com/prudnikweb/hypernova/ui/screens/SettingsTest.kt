@@ -19,10 +19,10 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AboutUpdate
 import com.prudnikweb.hypernova.data.AppUpdate
-import com.prudnikweb.hypernova.data.DictationEngine
 import com.prudnikweb.hypernova.data.EnterKey
-import com.prudnikweb.hypernova.data.VoicePrefs
 import com.prudnikweb.hypernova.data.storage
+import com.prudnikweb.hypernova.data.voice.SpeechChoice
+import com.prudnikweb.hypernova.data.voice.SpeechSettings
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
 import com.prudnikweb.hypernova.ui.home.CardSwipePref
 import com.prudnikweb.hypernova.ui.home.CardSwipes
@@ -107,7 +107,7 @@ class SettingsTest {
         parts()
         rule.onNodeWithText(str(R.string.voice_engine_on_device)).performClick()
         rule.waitForIdle()
-        assertEquals(DictationEngine.OnDevice, VoicePrefs.of(context.storage).dictationEngine)
+        assertEquals(SpeechChoice.LocalOnly, SpeechSettings.of(context.storage).choice)
     }
 
     @Test fun cardSwipeRightPicksOpen() {
