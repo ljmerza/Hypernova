@@ -13,7 +13,7 @@ import com.prudnikweb.hypernova.data.SessionUsage
 import com.prudnikweb.hypernova.data.ChatRepo
 import com.prudnikweb.hypernova.data.ModelWeeks
 import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.WorkChanges
+import com.prudnikweb.hypernova.data.changes.ChangeList
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.flow.filter
@@ -134,7 +134,7 @@ private const val GIT_TURN_GAP_MS = 60_000L
  * Bash changes (`sed`, `git commit`) shows when the turn ends.
  */
 @Composable
-internal fun rememberTopBarGit(session: Session, edits: Int, linked: Boolean, load: suspend (String) -> Result<WorkChanges>): SheetGit? {
+internal fun rememberTopBarGit(session: Session, edits: Int, linked: Boolean, load: suspend (String) -> Result<ChangeList>): SheetGit? {
     val choice by remember { TopBarPref.state() }
     val on = TopBarItem.GIT in choice.items && session.cwd != null
     val inTurn = session.phase == Phase.Working || session.phase == Phase.Starting || session.phase == Phase.NeedsYou
