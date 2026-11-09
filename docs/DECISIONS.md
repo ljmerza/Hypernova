@@ -4850,3 +4850,13 @@ The owner: "remove read out loud ... remove everywhere". Having a reply spoken, 
 ## A message's long-press menu, drawn new (2026-11-08)
 
 The owner, of this menu and Read aloud: "remove read out loud also redesign to remove license tie in if needed". The body is `ui/message/MessageActionsBody`, written in the sandbox from a description: who said it and when on one line, a short preview, a thin line, then the actions side by side as icons with a word under each, not a list. Copy, Quote, Select text and Rewind do what they did, with Rewind in amber. Select text and the rewind confirmation stay as they were.
+
+## Voice typing, written anew (2026-11-09)
+
+The owner is replacing code derived from the Apache-licensed original piece by piece. Speaking into the box is the next piece: the mic and its panel, the words Android hears, and how they reach the box, written in the sandbox from a description.
+
+1. **The modules are kept as they came.** `data.voice` (`:shared`), `ui.voice` (`:sharedui`) and `data/voice/` (`:app`, the only part that names `android.speech`) differ from what their author wrote only in `package` lines. What's wrong with them goes back to the author. What connects them is `ui/voice/VoiceHost.kt` and `SpeechSettings.kt`, which keeps the same preferences file and keys, so a saved choice of recognizer stays.
+2. **Behaviour is as it was**, down to the numbers: hold 350 ms, Send held 400 ms, slide 80 dp, the last words 1.5 s, the limit 2 minutes, segmented sessions from Android 13 and a new session at each pause before that. The words the panel and notes show are new. **Words land where they always have: at the end of the box**, with the cursor placed after them, not at the cursor.
+3. **Allow on the microphone note now asks Android again.** Before, a second press after "no" showed the note, and the note's Allow only showed it again, so it did nothing. A note saying the permission is off for good still opens the system page.
+4. **Not settled, one tip:** "Keep holding Send to add more words" is still shown once, but since send later took the long press, holding Send only adds words while something in the box is still uploading. Owner to say whether it should go.
+5. **`:app`'s tests take `kotlin("test-junit")`**, for the adapter's tests as written. Test scope only: `:app:checkRuntimeClasspath` is unchanged.

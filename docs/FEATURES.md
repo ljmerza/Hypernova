@@ -221,9 +221,9 @@ Test names, shortened:
 
 | # | Capability | Tests | Status |
 |---|---|---|---|
-| V1 | Dictation: press and hold, hands-free, Send while dictating | MicGestureTest (all); VoiceTest (all) | **partial**: Android's `SpeechRecognizer` (`PhoneDictation`) never runs; the dictation capsule isn't drawn |
-| V2 | Which recognizer: the phone's, or on-device only | DictationChoiceTest (all); SettingsTest.voiceEngineOnDevice | **covered** |
-| V5 | Dictation keeps listening through pauses until it's ended: words joined across the recognizer's sessions, segmented sessions from Android 13, a new session otherwise, real errors, the bound on sessions failing at once, the cap, Submit and letting go between sessions | ContinuousDictationTest (all); PhoneDictationTest (all, on Robolectric's stand-in recognizer); DictationChoiceTest.segmented_sessions_are_asked_for_from_android_13_as_long_as_the_cap | **partial**: no real recognizer runs: whether the phone's honours segmented sessions, how seamless a restart is and any beep need a phone (`adb logcat -s Hypernova` says "dictation: Segmented, n segments, n restarts" at each end) |
+| V1 | Voice typing: press and hold, open mic with no finger, slide to discard, Send while listening, adding by voice from Send, the key's TalkBack actions, the panel, the notes | NextKeyStepTest, BoxVoiceTest, TalkKeyTest, TalkPanelTest, TalkSlotsTest (`:desktop`, all); SendLaterScreenTest; NewSessionSheetTest.startWhileDictatingTakesTheWordsWithTheSkill | **partial**: a real microphone, real pointer input on a phone and TalkBack itself never run |
+| V2 | Which recognizer: the phone's, or on-device only | BoxVoiceTest's `pickRecognizer` cases, SpeechHelpersTest; SettingsTest.voiceEngineOnDevice | **covered** |
+| V5 | Listening goes on through pauses until it's ended: words joined across the recognizer's sessions, segmented sessions from Android 13, a new session otherwise, real errors, the bound on sessions failing at once, the two-minute limit, sending and letting go between sessions | StitcherTest (`:desktop`, all); SpokenSessionTest, SpeechHelpersTest (`:app`, all, against a fake recognizer) | **partial**: no real recognizer runs: whether the phone's honours segmented sessions, how seamless a restart is and any beep need a phone (`adb logcat -s NebrioVoice` says "voice: style=…, segments=…, restarts=…" at each end) |
 
 ## 14. Files and changes
 

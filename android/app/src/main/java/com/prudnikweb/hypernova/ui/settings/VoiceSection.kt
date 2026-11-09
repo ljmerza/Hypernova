@@ -13,9 +13,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.DictationEngine
-import com.prudnikweb.hypernova.data.VoicePrefs
 import com.prudnikweb.hypernova.data.storage
+import com.prudnikweb.hypernova.data.voice.SpeechChoice
+import com.prudnikweb.hypernova.data.voice.SpeechSettings
 import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.Segmented
@@ -24,14 +24,14 @@ import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
 
 /**
- * Settings → Voice: which recognizer dictation uses (data/PhoneDictation.kt, [DictationEngine]),
- * kept on this phone (VoicePrefs) and used from the next dictation on. The line says where the
+ * Settings → Voice: which recognizer voice typing uses ([SpeechChoice]),
+ * kept on this phone ([SpeechSettings]) and used from the next one on. The line says where the
  * audio goes for each.
  */
 @Composable
 fun VoiceRecognitionSection() {
     val context = LocalContext.current
-    val prefs = remember { VoicePrefs.of(context.storage) }
+    val settings = remember { SpeechSettings.of(context.storage) }
     Spacer(Modifier.height(10.dp))
     Seam(stringResource(R.string.voice_settings), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
@@ -42,11 +42,11 @@ fun VoiceRecognitionSection() {
             Spacer(Modifier.height(12.dp))
             Segmented(
                 listOf(
-                    DictationEngine.Phone to stringResource(R.string.voice_engine_phone),
-                    DictationEngine.OnDevice to stringResource(R.string.voice_engine_on_device),
+                    SpeechChoice.Standard to stringResource(R.string.voice_engine_phone),
+                    SpeechChoice.LocalOnly to stringResource(R.string.voice_engine_on_device),
                 ),
-                prefs.dictationEngine,
-                { prefs.chooseDictationEngine(it) },
+                settings.choice,
+                { settings.choose(it) },
             )
         }
     }

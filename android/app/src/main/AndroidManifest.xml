@@ -24,7 +24,7 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <queries>
-        <!-- Fork: the phone's own speech recognizer (data/PhoneDictation.kt), the default for dictation. -->
+        <!-- Fork: the phone's own speech recognizer (data/voice/AndroidSpeech.kt), the default for voice typing. -->
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

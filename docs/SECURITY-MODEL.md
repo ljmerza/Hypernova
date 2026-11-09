@@ -51,7 +51,7 @@ saves them.
 **The desktop client.** Its device key and each paired server's token are in the system's keychain where one answers: the Secret Service on Linux, the login keychain on a Mac, DPAPI on Windows, the last two **not yet run outside CI**. Otherwise they're in owner-only files in its own folder (`~/.local/share/hypernova-client` on Linux), and Settings says so. The certificates are in that folder either way, and aren't secret. The key and tokens are in the process's memory on every system, and any program running as the user can get them from any of these: on Linux and a Mac it can simply ask once the keychain is unlocked. What a keychain adds is that **a copy of the client's folder alone holds no working token** where one is working, nor the key. It doesn't reach a backup from before the move, a token that fell back to the file, or a copy of the whole login with its password. On Windows the same login can open what's sealed in a copied folder (docs/DECISIONS.md, "The desktop client's tokens in the keychain", 7). A token still gets a certificate for any key; that's why it's the token that mustn't be left lying about.
 
 **Dictation's audio** never goes to the Mac. The phone's speech recognizer hears it, as Settings →
-Typing and voice chooses (`data/PhoneDictation.kt`; docs/DECISIONS.md, 2026-10-31): **Phone's recognizer**
+Typing and voice chooses (`data/voice/AndroidSpeech.kt`; docs/DECISIONS.md, 2026-10-31): **Phone's recognizer**
 (the default) is the phone's default recognition service, the one the keyboard's voice typing uses,
 normally Google's, which may send the audio to Google's servers; **On-device only** is Android's
 on-device recognizer, and the audio never leaves the phone (no fallback to the other: a phone

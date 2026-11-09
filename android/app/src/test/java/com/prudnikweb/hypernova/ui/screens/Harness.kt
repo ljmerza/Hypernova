@@ -122,7 +122,7 @@ fun resetPrefs() {
     com.prudnikweb.hypernova.ui.home.HomeFilterPref.set(context, com.prudnikweb.hypernova.ui.home.HomeFilter.NONE)
     com.prudnikweb.hypernova.ui.term.TermEnginePref.set(context, com.prudnikweb.hypernova.ui.term.TermEngine.Xterm)
     com.prudnikweb.hypernova.ui.home.HomeSortPref.set(context, com.prudnikweb.hypernova.ui.home.HomeSort.DEFAULT)
-    com.prudnikweb.hypernova.data.VoicePrefs.of(context.storage).chooseDictationEngine(com.prudnikweb.hypernova.data.DictationEngine.of(null))
+    com.prudnikweb.hypernova.data.voice.SpeechSettings.of(context.storage).choose(com.prudnikweb.hypernova.data.voice.SpeechChoice.Standard)
     com.prudnikweb.hypernova.data.NotificationPrefsStore.set(context.storage, com.prudnikweb.hypernova.data.NotificationPrefs())
 }
 
