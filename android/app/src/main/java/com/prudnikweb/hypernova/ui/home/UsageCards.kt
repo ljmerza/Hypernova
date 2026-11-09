@@ -178,5 +178,5 @@ internal fun usageClock(style: ClockStyle, zone: ZoneId = ZoneId.systemDefault()
 internal fun atlasUsageLook() = UsageLook(
     ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, bar = HN.accent, barTrack = HN.line,
     warn = HN.amber, danger = HN.danger, rule = HN.line,
-    title = Type.heading, body = Type.body, small = Type.small, figure = Type.mono,
+    title = Type.body, body = Type.small, small = Type.small, figure = Type.monoSmall,
 )

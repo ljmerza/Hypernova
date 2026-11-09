@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -117,7 +118,10 @@ internal fun GlassWindow(onDismiss: () -> Unit, pane: String, tint: Color?, cont
     val reduced = LocalMotion.current.reduced
     val blurPx = with(LocalDensity.current) { BLUR.toPx() }
     val canBlur = Build.VERSION.SDK_INT >= 31
+    // A dialog is a window of its own and starts from the system's density, which would lose the app's text size (Theme.kt; the owner, 2026-11-08).
+    val appDensity = LocalDensity.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        CompositionLocalProvider(LocalDensity provides appDensity) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.let(::clearWindow) }
         var shown by remember { mutableStateOf(reduced) }
@@ -159,6 +163,7 @@ internal fun GlassWindow(onDismiss: () -> Unit, pane: String, tint: Color?, cont
             contentAlignment = Alignment.BottomCenter,
         ) {
             content(shown)
+        }
         }
     }
 }

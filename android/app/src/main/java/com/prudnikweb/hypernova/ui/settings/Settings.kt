@@ -185,11 +185,6 @@ fun SettingsTab(vm: HubViewModel, top: Dp) {
                                 if (i > 0) Hairline(Modifier.fillMaxWidth())
                                 NavRow(status.name, stringResource(R.string.st_server_row_desc), { vm.nav.push(Route.ServerSettings(status.id)) }, end = { ConnectionChip(status.state) })
                             }
-                            // Continue after signing in on every server at once (LoginContinueRow.kt).
-                            if (listed.size > 1) {
-                                Hairline(Modifier.fillMaxWidth())
-                                LoginContinueAllRow(listed.filter { it.first.state == LinkState.Connected }.map { it.second })
-                            }
                         }
                     }
                 }

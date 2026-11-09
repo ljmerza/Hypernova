@@ -57,35 +57,3 @@ internal fun LoginContinueRow(live: LiveHub) {
         }
     }, Modifier.alpha(if (asked != null) 0.6f else 1f))
 }
-
-/**
- * The same switch for every server at once, on the Settings tab's list of servers. It only asks
- * [connected]: one that can't be reached keeps what it has, and so does one too old to have it.
- */
-@Composable
-internal fun LoginContinueAllRow(connected: List<LiveHub>) {
-    val toast = LocalToast.current
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    var asked by remember { mutableStateOf<Boolean?>(null) }
-    val having = connected.filter { it.claude?.available != false }
-    val all = SettingsPlan.allSwitch(having.map { it.claude?.loginContinue })
-    val line = when {
-        all.can == 0 -> stringResource(R.string.lc_all_none)
-        all.mixed -> stringResource(R.string.lc_all_some, all.on, all.can)
-        all.checked -> stringResource(R.string.lc_all_on)
-        else -> stringResource(R.string.lc_all_off)
-    }
-    val body = if (all.can > 0 && all.old > 0) line + " " + stringResource(R.string.lc_all_old) else line
-    ToggleRow(stringResource(R.string.lc_all_title), body, asked ?: all.checked, { want ->
-        if (asked != null || all.can == 0) return@ToggleRow
-        asked = want
-        scope.launch {
-            for (hub in having) {
-                if (hub.claude?.loginContinue == null) continue
-                hub.setLoginContinue(want).onFailure { toast(it.message?.takeIf { m -> m.isNotBlank() } ?: context.getString(R.string.ag_claude_agents_err)) }
-            }
-            asked = null
-        }
-    }, Modifier.alpha(if (asked != null) 0.6f else 1f))
-}

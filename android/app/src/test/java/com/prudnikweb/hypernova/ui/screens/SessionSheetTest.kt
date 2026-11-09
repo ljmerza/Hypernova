@@ -87,6 +87,22 @@ class SessionSheetTest {
         }
     }
 
+    @Test fun aSheetKeepsTheAppsTextSize() {
+        var seen = 0f
+        rule.setContent {
+            Harness(spy) {
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 0.85f)) {
+                    com.prudnikweb.hypernova.ui.components.GlassSheet("A sheet", {}) {
+                        seen = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(0.85f, seen, 0.001f)
+    }
+
     @Test fun theAppsMessageShowsOnTheSheetAndATapPutsItAway() {
         val words = "The terminal didn’t answer. Try again in a moment."
         val said = mutableStateOf<String?>(null)
