@@ -50,15 +50,18 @@ import com.prudnikweb.hypernova.data.id
 import com.prudnikweb.hypernova.data.ActiveRoutes
 import com.prudnikweb.hypernova.data.Api
 import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.DlState
-import com.prudnikweb.hypernova.data.FileFailure
+import com.prudnikweb.hypernova.data.FileRefused
 import com.prudnikweb.hypernova.data.Net
 import com.prudnikweb.hypernova.data.PageError
 import com.prudnikweb.hypernova.data.WebTitle
-import com.prudnikweb.hypernova.ui.files.DownloadDock
-import com.prudnikweb.hypernova.ui.files.DownloadJob
-import com.prudnikweb.hypernova.ui.files.downloadDir
-import com.prudnikweb.hypernova.ui.files.rememberFileActions
+import com.prudnikweb.hypernova.data.files.FileTransfer
+import com.prudnikweb.hypernova.data.files.TransferState
+import com.prudnikweb.hypernova.ui.components.Hairline
+import com.prudnikweb.hypernova.ui.files.HandOff
+import com.prudnikweb.hypernova.ui.files.TransferBar
+import com.prudnikweb.hypernova.ui.files.downloadFolder
+import com.prudnikweb.hypernova.ui.files.phoneFilesLook
+import com.prudnikweb.hypernova.ui.files.rememberPhoneHandOff
 import kotlinx.coroutines.CancellationException
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphButton
@@ -91,9 +94,9 @@ fun WebScreen(url: String, title: String, onBack: () -> Unit, preview: Boolean =
     var progress by remember { mutableFloatStateOf(0f) }
     // A failed page, in words: a string resource (data/PageError.kt), never the web view's "net::ERR_…".
     var failed by remember { mutableStateOf<Int?>(null) }
-    var download by remember { mutableStateOf<DownloadJob?>(null) }
+    var download by remember { mutableStateOf<FileTransfer?>(null) }
     val scope = rememberCoroutineScope()
-    val fileActions = rememberFileActions()
+    val handOff = rememberPhoneHandOff()
     var pageTitle by remember { mutableStateOf<String?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
@@ -199,14 +202,14 @@ fun WebScreen(url: String, title: String, onBack: () -> Unit, preview: Boolean =
                                 val pairing = Core.pairing ?: return@setDownloadListener
                                 val api = Api(pairing.baseUrl, null)
                                 val fileName = URLUtil.guessFileName(dlUrl, disposition, mime)
-                                val job = DownloadJob(scope, fileName, mime, downloadDir(ctx, dlUrl)) { t, r, st, p ->
+                                val job = FileTransfer(scope, fileName, mime, downloadFolder(ctx.cacheDir, dlUrl), { t, r, st, p ->
                                     try { Result.success(api.download(dlUrl, t, r, st, p)) }
                                     catch (e: CancellationException) { throw e }
-                                    catch (e: Throwable) { Result.failure(FileFailure.of(Net.classify(e), null)) }
-                                }
-                                download?.cancel()
+                                    catch (e: Throwable) { Result.failure(FileRefused.of(Net.classify(e), null)) }
+                                })
+                                download?.stop()
                                 download = job
-                                job.run()
+                                job.start()
                             }
                             webChromeClient = object : WebChromeClient() {
                                 override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -248,8 +251,11 @@ fun WebScreen(url: String, title: String, onBack: () -> Unit, preview: Boolean =
                     }
                 }
                 download?.let { job ->
-                    androidx.compose.runtime.LaunchedEffect(job.state) { if (job.state is DlState.Idle) download = null }
-                    DownloadDock(job, fileActions, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+                    androidx.compose.runtime.LaunchedEffect(job.state) { if (job.state is TransferState.Idle) download = null }
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(HN.bg)) {
+                        Hairline(Modifier.fillMaxWidth())
+                        TransferBar(job, phoneFilesLook(), handOff.note, HandOff.entries.toSet(), handOff::run, handOff::openSaved, handOff::clear)
+                    }
                 }
             }
         }

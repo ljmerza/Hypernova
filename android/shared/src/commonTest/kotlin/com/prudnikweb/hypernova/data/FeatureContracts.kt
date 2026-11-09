@@ -67,17 +67,18 @@ object FeatureContracts {
         },
         // ── Files (LiveHub.files) ──
         "rest-files" to { o ->
-            val e = o.arr("entries").mapObjects(Wire::entry)
-            assertEquals("/home/me/Projects/files-demo", o.str("path"))
+            val page = com.prudnikweb.hypernova.data.files.parseFolderPage(o, "/asked")
+            val e = page.rows
+            assertEquals("/home/me/Projects/files-demo", page.path)
             assertEquals(listOf("src", ".env", "notes.txt", "README.md"), e.map { it.name })
-            assertEquals(listOf(true, false, false, false), e.map { it.isDir })
-            assertEquals(FileEntry.LOCKED_SECRET, e[1].locked)
-            assertNull(e[2].locked)
+            assertEquals(listOf(true, false, false, false), e.map { it.isFolder })
+            assertEquals(com.prudnikweb.hypernova.data.files.RowLock.Secret, e[1].lock)
+            assertNull(e[2].lock)
             assertEquals(8L, e[2].size)
-            assertEquals(T, e[2].mtime)
-            assertEquals("text/plain; charset=utf-8", e[2].mime)
-            assertFalse(o.optBoolean("truncated"))
-            assertEquals(4, o.int("total"))
+            assertEquals(T, e[2].changedAt)
+            assertEquals("text/plain; charset=utf-8", e[2].type)
+            assertFalse(page.cutShort)
+            assertEquals(4, page.total)
         },
     )
 }

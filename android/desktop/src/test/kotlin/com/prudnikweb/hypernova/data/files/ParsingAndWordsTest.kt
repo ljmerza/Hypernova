@@ -1,0 +1,207 @@
+package com.prudnikweb.hypernova.data.files
+
+import org.json.JSONObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ParsingTest {
+    @Test
+    fun absentOptionalPartsGetDefaults() {
+        val page = parseFolderPage(
+            JSONObject("""{"entries":[{"path":"/p/notes.txt","kind":"file"}]}"""),
+            "/p",
+        )
+        assertEquals("/p", page.path)
+        assertEquals(1, page.rows.size)
+        val row = page.rows[0]
+        assertEquals("notes.txt", row.name)
+        assertEquals(0L, row.size)
+        assertEquals(0L, row.changedAt)
+        assertNull(row.type)
+        assertNull(row.lock)
+        assertFalse(row.isFolder)
+        assertFalse(page.cutShort)
+        assertEquals(1, page.total)
+    }
+
+    @Test
+    fun nameFromPathWithTrailingSlashAndRealPathUsed() {
+        val page = parseFolderPage(
+            JSONObject("""{"path":"/real","entries":[{"path":"/real/sub/","kind":"dir","mime":null}]}"""),
+            "/link",
+        )
+        assertEquals("/real", page.path)
+        assertEquals("sub", page.rows[0].name)
+        assertTrue(page.rows[0].isFolder)
+        assertNull(page.rows[0].type)
+    }
+
+    @Test
+    fun entryWithoutPathIsSkipped() {
+        val page = parseFolderPage(
+            JSONObject("""{"path":"/p","entries":[{"name":"ghost","kind":"file"},{"path":"/p/a","name":"a","kind":"file","size":5,"mtime":10,"mime":"text/plain"}]}"""),
+            "/p",
+        )
+        assertEquals(listOf("a"), page.rows.map { it.name })
+        assertEquals(5L, page.rows[0].size)
+        assertEquals(10L, page.rows[0].changedAt)
+        assertEquals("text/plain", page.rows[0].type)
+    }
+
+    @Test
+    fun locksIncludingUnknownValues() {
+        val page = parseFolderPage(
+            JSONObject(
+                """{"entries":[
+                {"path":"/a","kind":"file","locked":"secret"},
+                {"path":"/b","kind":"dir","locked":"outside"},
+                {"path":"/c","kind":"dir","locked":"folder"},
+                {"path":"/d","kind":"file","locked":"weird"},
+                {"path":"/e","kind":"file","locked":true},
+                {"path":"/f","kind":"file","locked":null}
+                ]}""",
+            ),
+            "/",
+        )
+        val byName = page.rows.associateBy { it.name }
+        assertEquals(RowLock.Secret, byName["a"]!!.lock)
+        assertEquals(RowLock.LeadsOutside, byName["b"]!!.lock)
+        assertEquals(RowLock.KeyFolder, byName["c"]!!.lock)
+        assertEquals(RowLock.Secret, byName["d"]!!.lock)
+        assertEquals(RowLock.Secret, byName["e"]!!.lock)
+        assertNull(byName["f"]!!.lock)
+    }
+
+    @Test
+    fun foldersFirstThenNameIgnoringCase() {
+        val page = parseFolderPage(
+            JSONObject(
+                """{"entries":[
+                {"path":"/b.txt","kind":"file"},{"path":"/Zed","kind":"dir"},{"path":"/A.txt","kind":"file"},
+                {"path":"/alpha","kind":"dir"},{"path":"/c.txt","kind":"file"}]}""",
+            ),
+            "/",
+        )
+        assertEquals(listOf("alpha", "Zed", "A.txt", "b.txt", "c.txt"), page.rows.map { it.name })
+    }
+
+    @Test
+    fun cutShortWithTotal() {
+        val page = parseFolderPage(
+            JSONObject("""{"path":"/p","entries":[{"path":"/p/a","kind":"file"}],"truncated":true,"total":51234}"""),
+            "/p",
+        )
+        assertTrue(page.cutShort)
+        assertEquals(51234, page.total)
+    }
+
+    @Test
+    fun parentPaths() {
+        assertEquals("/a", parentPath("/a/b"))
+        assertEquals("/a", parentPath("/a/b/"))
+        assertEquals("/", parentPath("/a"))
+        assertEquals("/", parentPath("/"))
+        assertEquals("/", parentPath("a"))
+    }
+}
+
+class WordsTest {
+    @Test
+    fun counts() {
+        assertEquals("0", FilesWords.count(0))
+        assertEquals("999", FilesWords.count(999))
+        assertEquals("2,040", FilesWords.count(2040))
+        assertEquals("51,234", FilesWords.count(51234))
+        assertEquals("1,234,567", FilesWords.count(1234567))
+        assertEquals("Showing 2,000 of 51,234. The rest are further in.", FilesWords.cutShort(2000, 51234))
+    }
+
+    @Test
+    fun sizesAtBoundaries() {
+        assertEquals("0 B", FilesWords.size(0))
+        assertEquals("512 B", FilesWords.size(512))
+        assertEquals("1023 B", FilesWords.size(1023))
+        assertEquals("1.0 KB", FilesWords.size(1024))
+        assertEquals("1.5 KB", FilesWords.size(1536))
+        assertEquals("12.4 KB", FilesWords.size(12_700))
+        assertEquals("1.0 MB", FilesWords.size(1024L * 1024 - 1))
+        assertEquals("1.0 MB", FilesWords.size(1024L * 1024))
+        assertEquals("12.4 MB", FilesWords.size((12.4 * 1024 * 1024).toLong()))
+        assertEquals("2.0 GB", FilesWords.size(2L * 1024 * 1024 * 1024))
+    }
+
+    @Test
+    fun agesAtBoundaries() {
+        val now = 1_000_000_000_000L
+        val min = 60_000L
+        val hour = 60 * min
+        val day = 24 * hour
+        assertEquals("just now", FilesWords.age(now, now))
+        assertEquals("just now", FilesWords.age(now - 59_999, now))
+        assertEquals("just now", FilesWords.age(now + day, now))
+        assertEquals("1 min ago", FilesWords.age(now - min, now))
+        assertEquals("59 min ago", FilesWords.age(now - hour + 1, now))
+        assertEquals("1 h ago", FilesWords.age(now - hour, now))
+        assertEquals("23 h ago", FilesWords.age(now - day + 1, now))
+        assertEquals("1 day ago", FilesWords.age(now - day, now))
+        assertEquals("5 days ago", FilesWords.age(now - 5 * day, now))
+        assertEquals("29 days ago", FilesWords.age(now - 30 * day + 1, now))
+        assertEquals("1 mo ago", FilesWords.age(now - 30 * day, now))
+        assertEquals("2 mo ago", FilesWords.age(now - 60 * day, now))
+        assertEquals("12 mo ago", FilesWords.age(now - 364 * day, now))
+        assertEquals("1 yr ago", FilesWords.age(now - 365 * day, now))
+        assertEquals("2 yr ago", FilesWords.age(now - 730 * day, now))
+    }
+
+    @Test
+    fun rowLinesAndDescriptions() {
+        val now = 10_000_000L
+        val file = FolderRow("a.txt", "/a.txt", false, 12_700, now - 3 * 60_000, null)
+        assertEquals("12.4 KB, 3 min ago", FilesWords.rowLine(file, now))
+        assertEquals("File a.txt, 12.4 KB, changed 3 min ago", FilesWords.rowDescription(file, now))
+        val unknownAge = file.copy(changedAt = 0)
+        assertEquals("12.4 KB", FilesWords.rowLine(unknownAge, now))
+        assertEquals("File a.txt, 12.4 KB", FilesWords.rowDescription(unknownAge, now))
+        val folder = FolderRow("src", "/src", true, 0, now, null)
+        assertNull(FilesWords.rowLine(folder, now))
+        assertEquals("Folder src", FilesWords.rowDescription(folder, now))
+        assertEquals("src/", FilesWords.rowName(folder))
+        assertEquals("Private", FilesWords.rowLine(folder.copy(lock = RowLock.KeyFolder), now))
+        assertEquals("Folder src, private", FilesWords.rowDescription(folder.copy(lock = RowLock.KeyFolder), now))
+        assertEquals("Link to outside", FilesWords.rowLine(folder.copy(lock = RowLock.LeadsOutside), now))
+        assertEquals("Folder src, link to outside", FilesWords.rowDescription(folder.copy(lock = RowLock.LeadsOutside), now))
+        assertEquals("Private", FilesWords.rowLine(file.copy(lock = RowLock.Secret), now))
+        assertEquals("File a.txt, private", FilesWords.rowDescription(file.copy(lock = RowLock.Secret), now))
+    }
+
+    @Test
+    fun failureWords() {
+        val noConn = Trouble(TroubleKind.NoConnection, true, "Timed out")
+        assertEquals("Stopped after 2.0 KB. Retry picks up where it left off.", FilesWords.failure(noConn, 2048))
+        assertEquals("Timed out", FilesWords.failure(noConn, 0))
+        assertEquals("Couldn't finish downloading this.", FilesWords.failure(noConn.copy(message = " "), 0))
+        assertEquals("Couldn't finish downloading this.", FilesWords.failure(Trouble(TroubleKind.Gone, false, "x"), 10))
+        assertEquals(
+            "Too big to download: it's 3.0 GB, and downloads stop at 2.0 GB.",
+            FilesWords.failure(Trouble(TroubleKind.TooBig, false, "", size = 3L shl 30, max = 2L shl 30), 0),
+        )
+        assertEquals("Couldn't finish downloading this.", FilesWords.failure(Trouble(TroubleKind.TooBig, false, "", size = 5), 0))
+    }
+
+    @Test
+    fun noWordIsAllCapitals() {
+        val values = FilesWords::class.java.declaredFields
+            .filter { it.type == String::class.java }
+            .mapNotNull { it.isAccessible = true; it.get(FilesWords) as? String }
+        assertTrue(values.size > 20)
+        for (v in values) {
+            val letters = v.filter { it.isLetter() }
+            assertFalse(letters.length > 1 && letters == letters.uppercase(), "all capitals: $v")
+            assertFalse(Regex("""\b\p{L} \p{L} \p{L}\b""").containsMatchIn(v), "letter-spaced: $v")
+            assertFalse('·' in v, "middle dot: $v")
+        }
+    }
+}

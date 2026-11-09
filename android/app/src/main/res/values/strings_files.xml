@@ -1,43 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <!-- Files: why something can't be opened, and what to do next. -->
-    <string name="fp_outside_title">Outside your projects</string>
-    <string name="fp_outside_body">Hypernova only opens folders inside %1$s.</string>
-    <string name="fp_outside_body_none">Hypernova only opens folders inside your projects folder and your sessions\' own folders.</string>
-    <string name="fp_open_projects">Open projects</string>
-    <string name="fp_secret_title">Stays on the server</string>
-    <string name="fp_secret_body">This holds keys or passwords, so Hypernova never sends it to the phone.</string>
-    <string name="fp_toolarge_title">Too large to show</string>
-    <string name="fp_toolarge_body">This file is %1$s, more than the phone previews (%2$s).</string>
-    <string name="fp_toolarge_body_plain">This file is too large to show on the phone.</string>
-    <string name="fp_toolarge_dl_title">Too large to download</string>
-    <string name="fp_toolarge_dl_body">This file is %1$s. The phone downloads files up to %2$s.</string>
-    <string name="fp_download_instead">Download instead</string>
-    <string name="fp_notfound_file_title">It\'s gone from the server</string>
-    <string name="fp_notfound_file_body">This file was moved or deleted after the list was made.</string>
-    <string name="fp_notfound_dir_title">That folder is gone</string>
-    <string name="fp_notfound_dir_body">It was moved or deleted on the server.</string>
-    <string name="fp_up_folder">Go up a folder</string>
-    <string name="fp_attach_title">The attachment is gone</string>
-    <string name="fp_attach_body">The server keeps attachments for 30 days. Attach the file again.</string>
-    <string name="fp_privacy_title">macOS is keeping Hypernova out</string>
-    <string name="fp_privacy_body">Allow it on the Mac, then open this again.</string>
-    <string name="fp_privacy_steps">System Settings → Privacy &amp; Security → Files and Folders (or Full Disk Access) → node</string>
-    <string name="fp_unreadable_title">Can\'t be read</string>
-    <string name="fp_unreadable_body">Hypernova isn\'t allowed to open this on the server.</string>
-    <string name="fp_wrong_dir_title">That\'s a folder</string>
-    <string name="fp_wrong_file_title">That\'s a file</string>
-    <string name="fp_wrong_body">It opens the other way.</string>
-    <string name="fp_open_folder">Open the folder</string>
-    <string name="fp_open_file">Open the file</string>
-    <string name="fp_network_title">Can\'t reach the server</string>
-    <string name="fp_other_title">Couldn\'t open it</string>
-
-    <string name="fp_locked_title">Stays on the server</string>
-    <string name="fp_locked_body">Keys, passwords and private data live here, so Hypernova never opens it on the phone.</string>
-    <string name="fp_turn_on">Turn on in Settings</string>
-
     <!-- Settings → Files: Browse outside projects (docs/PROTOCOL.md, "Files"). -->
     <string name="st_files">Files</string>
     <string name="st_browse_title">Browse outside projects</string>
@@ -47,38 +10,9 @@
     <string name="st_browse_check_sub">Read only. Keys and private folders stay locked.</string>
     <string name="st_browse_check_action">Open them</string>
     <string name="err_browse_setting">Couldn\'t change Browse outside projects.</string>
-    <string name="fl_locked_folder_row">Folder, %1$s, stays on the server</string>
 
-    <string name="fl_truncated">First %1$s of %2$s. Open a subfolder to see the rest.</string>
-    <string name="fl_locked_secret">Stays on the server</string>
-    <string name="fl_locked_outside">Leads outside your projects</string>
-    <string name="fl_locked_outside_body">This link points outside the folders Hypernova opens.</string>
     <string name="fl_ok">OK</string>
     <string name="fl_row_folder">Folder, %1$s</string>
-    <string name="fl_row_file">File, %1$s, %2$s, changed %3$s</string>
-    <string name="fl_row_file_nodate">File, %1$s, %2$s</string>
-    <string name="fl_row_locked">File, %1$s, stays on the server</string>
-
-    <!-- The viewer and downloads. -->
-    <string name="fv_raw">Raw</string>
-    <string name="fv_formatted">Formatted</string>
-    <string name="fv_view_only">An agent’s plan: you can read it here, but not share or save it.</string>
-    <string name="fv_share">Share</string>
-    <string name="fv_save">Save</string>
-    <string name="fv_open_with">Open with</string>
-    <string name="fv_cancel">Cancel</string>
-    <string name="fv_noview_title">Not shown on the phone</string>
-    <string name="fv_noview_body">Share it, open it with another app, or save it to a folder.</string>
-    <string name="fv_downloading">Downloading %1$s</string>
-    <string name="fv_progress">%1$s of %2$s</string>
-    <string name="fv_progress_unknown">%1$s so far</string>
-    <string name="fv_ready">Ready, %1$s</string>
-    <string name="fv_saved">Saved to the folder you picked.</string>
-    <string name="fv_save_failed">Couldn\'t save it there. Pick another folder.</string>
-    <string name="fv_open">Open</string>
-    <string name="fv_no_app">No app on this phone opens this kind of file. Share it or save it instead.</string>
-    <string name="fv_dl_interrupted">The download stopped at %1$s. It carries on from there.</string>
-    <string name="fv_dl_stopped">The download stopped.</string>
     <string name="size_gb">%1$.1f GB</string>
     <string name="pg_connect">Can\'t reach your server. Is it on, and is this phone on its network?</string>
     <string name="pg_dns">This phone can\'t find your server. Join its Wi‑Fi or your VPN into it.</string>
