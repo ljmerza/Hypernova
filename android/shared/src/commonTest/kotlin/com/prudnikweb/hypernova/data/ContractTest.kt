@@ -1,5 +1,9 @@
 package com.prudnikweb.hypernova.data
 
+import com.prudnikweb.hypernova.data.changes.FileState
+import com.prudnikweb.hypernova.data.changes.RowKind
+import com.prudnikweb.hypernova.data.changes.readChangeList
+import com.prudnikweb.hypernova.data.changes.readDiffRows
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -317,29 +321,29 @@ class ContractTest {
         // LiveHub.agentEvents reads it so: AgentStarting, nothing kept.
         "rest-agent-events-starting" to { o -> assertTrue(o.has("starting") && o.bool("starting")) },
         "rest-changes" to { o ->
-            val c = ChangesRepo.parseChanges(o.getJSONObject("changes"))
-            assertTrue(c.git)
+            val c = readChangeList(o.getJSONObject("changes"))
+            assertTrue(c.inRepository)
             assertEquals("parser-fix", c.branch)
-            assertTrue(c.scoped)
+            assertTrue(c.justThisSession)
             val f = c.files.single()
             assertEquals("parser.ts", f.path)
-            assertEquals('M', f.status)
-            assertEquals(1, f.add)
-            assertEquals(1, f.del)
-            assertTrue(f.touched)
+            assertEquals(FileState.Edited, f.state)
+            assertEquals(1, f.added)
+            assertEquals(1, f.removed)
+            assertTrue(f.bySession)
             assertFalse(f.untracked)
-            assertEquals(2, c.others)
-            assertEquals(0, c.hidden)
+            assertEquals(2, c.elsewhereCount)
+            assertEquals(0, c.secretCount)
             assertEquals("origin/main", c.upstream)
             assertEquals(2, c.ahead)
             assertEquals(1, c.behind)
-            assertEquals(3, c.dirty)
+            assertEquals(3, c.uncommitted)
             assertEquals("app-parser-fix", c.worktree)
         },
         "rest-changes-diff" to { o ->
-            val lines = ChangesRepo.parseDiff(o.optString("diff"))
-            assertEquals(listOf(LineKind.Hunk, LineKind.Del, LineKind.Add), lines.map { it.kind })
-            assertEquals("export const parse = (s: string) => s.trim()", lines.last().text)
+            val rows = readDiffRows(o.optString("diff"))
+            assertEquals(listOf(RowKind.Section, RowKind.Removed, RowKind.Added), rows.map { it.kind })
+            assertEquals("export const parse = (s: string) => s.trim()", rows.last().text)
             assertFalse(o.optBoolean("truncated"))
             assertFalse(o.optBoolean("binary"))
         },

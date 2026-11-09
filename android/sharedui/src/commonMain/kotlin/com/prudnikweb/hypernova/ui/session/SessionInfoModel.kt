@@ -7,7 +7,7 @@ import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.clockTime
 import com.prudnikweb.hypernova.data.dayClock
-import com.prudnikweb.hypernova.data.WorkChanges
+import com.prudnikweb.hypernova.data.changes.ChangeList
 import java.time.ZoneId
 
 /*
@@ -81,17 +81,17 @@ internal data class SheetGit(
 }
 
 /** The GIT part from the changes route's answer; null for a folder that isn't a repository. */
-internal fun sheetGit(c: WorkChanges): SheetGit? = if (!c.git) null else SheetGit(
+internal fun sheetGit(c: ChangeList): SheetGit? = if (!c.inRepository) null else SheetGit(
     branch = c.branch?.takeIf { it.isNotBlank() },
     upstream = c.upstream,
     ahead = c.ahead,
     behind = c.behind,
     worktree = c.worktree,
-    dirty = c.dirty,
+    dirty = c.uncommitted,
     files = c.files.size,
-    add = c.totalAdd,
-    del = c.totalDel,
-    scoped = c.scoped,
+    add = c.linesAdded,
+    del = c.linesRemoved,
+    scoped = c.justThisSession,
 )
 
 /** Commits ahead of and behind the upstream as marks: "↑2 ↓1"; a side with none left out; null for none either way. */

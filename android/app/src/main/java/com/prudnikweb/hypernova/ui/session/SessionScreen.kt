@@ -116,7 +116,7 @@ import com.prudnikweb.hypernova.ui.home.SignInPanel
 import com.prudnikweb.hypernova.ui.home.continueLabel
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.ChangesRepo
-import com.prudnikweb.hypernova.data.WorkChanges
+import com.prudnikweb.hypernova.data.changes.ChangeList
 import com.prudnikweb.hypernova.data.Item
 import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.Phase
@@ -171,7 +171,7 @@ fun SessionScreen(
     /** Claude's to-do list for the status bar: the Mac's (ChatRepo); a screen test passes its own. */
     todosOf: suspend (String) -> Result<List<Todo>> = ChatRepo::todos,
     /** The changes route for the top bar's git item: the Mac's (ChangesRepo); a screen test passes its own. */
-    gitOf: suspend (String) -> Result<WorkChanges> = { ChangesRepo.load(it) },
+    gitOf: suspend (String) -> Result<ChangeList> = { ChangesRepo.load(it) },
 ) {
     val haze = LocalHaze.current
     val opener = LocalOpener.current

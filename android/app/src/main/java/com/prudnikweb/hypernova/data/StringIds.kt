@@ -237,7 +237,6 @@ val Str.id: Int
         Str.by_mac -> R.string.by_mac
         Str.by_terminal -> R.string.by_terminal
         Str.changes_entry -> R.string.changes_entry
-        Str.changes_err -> R.string.changes_err
         Str.chat_close -> R.string.chat_close
         Str.chat_compact -> R.string.chat_compact
         Str.chat_context_about_said -> R.string.chat_context_about_said

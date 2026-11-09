@@ -4918,3 +4918,16 @@ The owner is replacing code derived from the Apache-licensed original piece by p
 ## Sections you can't miss (2026-11-09)
 
 The owner, of Agent settings and the usage pop-up: "there's only divider and a lot of information so it's easy to look over the divider we need to somehow make sections more obvious". Offered a header band, a side stripe or tabs, they chose the band: each of Claude Code, Codex and Providers for Claude Code, and each usage section, starts on a full-width tinted band with its name, with more space above.
+
+## Changes, drawn new (2026-11-09)
+
+The next piece of the Apache-derived code to be replaced by the sealed process, with the brief: "plain rows and thin dividers, no cards or tracked capitals, sentence case, compact styles for the owner's small text size, tight things wrapping rather than ellipsising (a diff's own code lines may scroll sideways as they need to). Use the same header-band idea as Agent settings where a file starts, so sections are easy to see." Before this, 93.5% of `ui/changes/ChangesScreen.kt`, 97.6% of `Highlight.kt` and 63.3% of `data/ChangesModel.kt` were the original's lines.
+
+1. **The list, one file's differences, the colouring and reading the server's answers are a new part, written in the sandbox from a description and kept as it came** (only `package` and `import` lines changed): `ui/changes/` in `sharedui`, `data/changes/` in `:shared`, its 72 tests in `:desktop`. What it replaced is deleted, with its strings, test and pictures: `ChangesScreen.kt`, `Highlight.kt`, `ChangesModel.kt`, `HighlightTest`, the old baselines. Its look comes from the host (`ChangesLook`, `phoneChangesLook()`).
+2. **The wire didn't change.** The changes routes and their answers are as they were. `data/ChangesRepo.kt` (new, hand-written) makes the two requests; `app/.../ui/changes/ChangesHost.kt` (new, hand-written) is the window, the top bar and the send. `ContractTest` and the rest of the app read the answers through the new part.
+3. **What the rest of the app read of the old model now reads the new one:** the session sheet's git part and the top bar's git item, by a few field names, and their tests.
+4. **The chip that opened it from the session's header is gone** (`ChangesEntry`). Nothing in the app used it any more, only its test. The session sheet's git line is still the way in.
+5. **The band is where a file starts**, which on this screen means the top of one file's differences: the list stays plain rows, as the brief says. The band carries the file's name and folder, so the top bar says `Changes` and the branch on both pages instead of naming the file.
+6. **Code lines wrap at the edge of the screen**, as they did before. The brief allowed them to scroll sideways; wrapping keeps a long line readable without a second direction to scroll in, and nothing is cut off.
+7. **New words throughout**, in `ChangesWords`, the sealed way (no `Str`), and the request sent for Commit is reworded too, asking for the same things: read the diff and the history first, match the repository's style, stage only this work, no credentials, no push. It names the files when the list is this session's own and holds 20 or fewer.
+8. **The desktop doesn't show this yet.** The part is shared and its tests run there; `docs/PLATFORMS.md` lists what's left.

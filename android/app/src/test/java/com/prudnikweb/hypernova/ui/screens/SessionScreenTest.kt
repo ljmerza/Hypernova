@@ -42,9 +42,10 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AgentBoard
 import com.prudnikweb.hypernova.data.Aside
 import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.ChangedFile
+import com.prudnikweb.hypernova.data.changes.ChangedPath
+import com.prudnikweb.hypernova.data.changes.FileState
 import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.WorkChanges
+import com.prudnikweb.hypernova.data.changes.ChangeList
 import com.prudnikweb.hypernova.data.DraftFile
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.Item
@@ -88,7 +89,7 @@ class SessionScreenTest {
         input = 12_000, output = 3_400, cacheRead = 60_000, cacheWrite = 8_000, agentTokens = 0, costUsd = null, costExact = false,
     )
 
-    private fun chat(hub: FakeHub, id: String, withUsage: Boolean = true, gitOf: suspend (String) -> Result<WorkChanges> = { gitAsks++; gitAnswer }) {
+    private fun chat(hub: FakeHub, id: String, withUsage: Boolean = true, gitOf: suspend (String) -> Result<ChangeList> = { gitAsks++; gitAnswer }) {
         rule.setContent {
             Harness(spy) {
                 SessionScreen(hub, id, onBack = { backs++ }, usageOf = { _, _ -> if (withUsage) usage else null }, gitOf = gitOf)
@@ -100,10 +101,10 @@ class SessionScreenTest {
     /** What the changes route is asked, and answers, for the top bar's git item. */
     private var gitAsks = 0
     private var gitAnswer = Result.success(
-        WorkChanges(
-            git = true, branch = "main", scoped = true,
-            files = List(2) { ChangedFile("f$it.kt", 'M', false, 60, 15, false, true) },
-            others = 0, hidden = 0, more = false, totalAdd = 120, totalDel = 30, worktree = "topbar-items",
+        ChangeList(
+            inRepository = true, branch = "main", justThisSession = true,
+            files = List(2) { ChangedPath("f$it.kt", FileState.Edited, false, 60, 15, false, true) },
+            elsewhereCount = 0, secretCount = 0, cutShort = false, linesAdded = 120, linesRemoved = 30, worktree = "topbar-items",
         ),
     )
 
@@ -401,7 +402,7 @@ class SessionScreenTest {
 
     @Test fun topBarGitLeavesOutLinesThatDidNotChange() {
         gitOn()
-        gitAnswer = gitAnswer.map { it.copy(files = emptyList(), totalAdd = 0, totalDel = 0, worktree = null) }
+        gitAnswer = gitAnswer.map { it.copy(files = emptyList(), linesAdded = 0, linesRemoved = 0, worktree = null) }
         chat(FakeHub(), Samples.ZETA)
         val said = stripSaid()
         assertTrue(said, said.contains(str(R.string.session_sheet_branch_said, "main")))
@@ -452,7 +453,7 @@ class SessionScreenTest {
 
     @Test fun topBarGitDrawsNothingOutsideARepository() {
         gitOn()
-        gitAnswer = gitAnswer.map { it.copy(git = false) }
+        gitAnswer = gitAnswer.map { it.copy(inRepository = false) }
         chat(FakeHub(), Samples.ZETA)
         assertEquals(1, gitAsks)
         val said = stripSaid()

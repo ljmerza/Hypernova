@@ -4,9 +4,10 @@ import com.prudnikweb.hypernova.data.Finished
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.SessionState
-import com.prudnikweb.hypernova.data.ChangedFile
-import com.prudnikweb.hypernova.data.ChangesRepo
-import com.prudnikweb.hypernova.data.WorkChanges
+import com.prudnikweb.hypernova.data.changes.ChangeList
+import com.prudnikweb.hypernova.data.changes.ChangedPath
+import com.prudnikweb.hypernova.data.changes.FileState
+import com.prudnikweb.hypernova.data.changes.readChangeList
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,11 +80,11 @@ class SessionInfoTest {
         assertEquals("+0" to "−0", lineCounts(0, 0))
     }
 
-    private fun changes(scoped: Boolean, files: Int, dirty: Int?, git: Boolean = true) = WorkChanges(
-        git = git, branch = "main", scoped = scoped,
-        files = List(files) { ChangedFile("f$it.kt", 'M', false, 10, 3, false, scoped) },
-        others = 0, hidden = 0, more = false, totalAdd = 10 * files, totalDel = 3 * files,
-        upstream = "origin/main", ahead = 2, behind = 1, dirty = dirty, worktree = "sheet-info",
+    private fun changes(scoped: Boolean, files: Int, dirty: Int?, git: Boolean = true) = ChangeList(
+        inRepository = git, branch = "main", justThisSession = scoped,
+        files = List(files) { ChangedPath("f$it.kt", FileState.Edited, false, 10, 3, false, scoped) },
+        elsewhereCount = 0, secretCount = 0, cutShort = false, linesAdded = 10 * files, linesRemoved = 3 * files,
+        upstream = "origin/main", ahead = 2, behind = 1, uncommitted = dirty, worktree = "sheet-info",
     )
 
     @Test fun theGitPartFromTheChanges() {
@@ -111,14 +112,14 @@ class SessionInfoTest {
     }
 
     @Test fun theGitFieldsAreReadAndAnOlderMacHasNone() {
-        val c = ChangesRepo.parseChanges(
+        val c = readChangeList(
             JSONObject("""{"git":true,"branch":"main","scope":"session","files":[],"others":0,"hidden":0,"more":false,"totalAdd":0,"totalDel":0,
                 "upstream":"origin/main","ahead":3,"behind":0,"dirty":5,"worktree":"sheet-info"}"""),
         )
-        assertEquals(listOf<Any?>("origin/main", 3, 0, 5, "sheet-info"), listOf(c.upstream, c.ahead, c.behind, c.dirty, c.worktree))
-        val gone = ChangesRepo.parseChanges(JSONObject("""{"git":true,"branch":"topic","upstream":"origin/topic","ahead":null,"behind":null,"dirty":0,"worktree":null}"""))
-        assertEquals(listOf<Any?>("origin/topic", null, null, 0, null), listOf(gone.upstream, gone.ahead, gone.behind, gone.dirty, gone.worktree))
-        val old = ChangesRepo.parseChanges(JSONObject("""{"git":true,"branch":"main"}"""))
-        assertEquals(listOf<Any?>(null, null, null, null, null), listOf(old.upstream, old.ahead, old.behind, old.dirty, old.worktree))
+        assertEquals(listOf<Any?>("origin/main", 3, 0, 5, "sheet-info"), listOf(c.upstream, c.ahead, c.behind, c.uncommitted, c.worktree))
+        val gone = readChangeList(JSONObject("""{"git":true,"branch":"topic","upstream":"origin/topic","ahead":null,"behind":null,"dirty":0,"worktree":null}"""))
+        assertEquals(listOf<Any?>("origin/topic", null, null, 0, null), listOf(gone.upstream, gone.ahead, gone.behind, gone.uncommitted, gone.worktree))
+        val old = readChangeList(JSONObject("""{"git":true,"branch":"main"}"""))
+        assertEquals(listOf<Any?>(null, null, null, null, null), listOf(old.upstream, old.ahead, old.behind, old.uncommitted, old.worktree))
     }
 }

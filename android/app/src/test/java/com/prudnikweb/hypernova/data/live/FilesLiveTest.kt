@@ -16,7 +16,7 @@ import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.ChangesRepo
-import com.prudnikweb.hypernova.data.LineKind
+import com.prudnikweb.hypernova.data.changes.RowKind
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.SocketPolicy
@@ -235,7 +235,7 @@ class FilesLiveTest {
             untilMain("linked") { Core.live?.link?.state == LinkState.Connected }
 
             val c = runBlocking { ChangesRepo.load("s1") }.getOrThrow()
-            assertTrue(c.scoped)
+            assertTrue(c.justThisSession)
             assertEquals(listOf("parser.ts"), c.files.map { it.path })
             assertEquals("", mac.calls("GET", "/v1/sessions/s1/changes").last().query)
             assertEquals("Bearer tok-gym", mac.calls("GET", "/v1/sessions/s1/changes").last().auth)
@@ -244,8 +244,8 @@ class FilesLiveTest {
 
             val d = runBlocking { ChangesRepo.diff("s1", "src/a b.ts") }.getOrThrow()
             assertEquals("src/a b.ts", pathOf(mac.calls("GET", "/v1/sessions/s1/changes/diff").single()))
-            assertEquals(listOf(LineKind.Hunk, LineKind.Del, LineKind.Add), d.lines.map { it.kind })
-            assertEquals(1, d.lines[2].newNo)
+            assertEquals(listOf(RowKind.Section, RowKind.Removed, RowKind.Added), d.rows.map { it.kind })
+            assertEquals(1, d.rows[2].newNumber)
 
             // Refused: the Mac's words.
             mac.on("GET", "/v1/sessions/s1/changes") { refusal(404, "no_session", "That session is gone.") }

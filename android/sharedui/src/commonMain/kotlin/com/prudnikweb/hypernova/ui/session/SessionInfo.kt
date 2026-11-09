@@ -38,7 +38,7 @@ import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.ChangesRepo
-import com.prudnikweb.hypernova.data.WorkChanges
+import com.prudnikweb.hypernova.data.changes.ChangeList
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.InfoRow
@@ -97,7 +97,7 @@ private fun agoWords(f: Finished): String = when (f) {
 @Composable
 internal fun GitPart(hub: Hub, s: Session, seam: @Composable () -> Unit) {
     if (s.cwd == null) return
-    var changes by remember(s.id) { mutableStateOf<WorkChanges?>(null) }
+    var changes by remember(s.id) { mutableStateOf<ChangeList?>(null) }
     var open by remember(s.id) { mutableStateOf(false) }
     val inTurn = s.phase == Phase.Working || s.phase == Phase.Starting || s.phase == Phase.NeedsYou
     LaunchedEffect(s.id, inTurn, open) {

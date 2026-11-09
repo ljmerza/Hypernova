@@ -187,7 +187,6 @@ enum class Str {
     by_terminal,
     cancel,
     changes_entry,
-    changes_err,
     chat_close,
     chat_compact,
     chat_context_about_said,
