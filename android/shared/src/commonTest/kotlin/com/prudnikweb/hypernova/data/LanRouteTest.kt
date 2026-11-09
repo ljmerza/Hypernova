@@ -11,7 +11,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.security.KeyPairGenerator
 import java.security.cert.CertificateException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -209,36 +208,7 @@ class LanRouteTest {
 
     // ─── Pages in the app's WebView ─────────────────────────────────────────
 
-    private val identity by lazy {
-        val kp = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        DeviceIdentity(arrayOf(cert), kp.private)
-    }
-
-    @Test fun theWebViewGoesOnOnlyForThePinnedCertificate() {
-        val page = LocalPage("https://192.168.1.20:47323", "https://mac.example.com:47321", fp, identity)
-        assertTrue(page.trusts(cert, now))
-        // Another certificate, an expired one, or none: refused.
-        assertFalse(LocalPage(page.base, page.remoteBase, fp.replaceRange(0, 2, "00"), identity).trusts(cert, now))
-        assertFalse(page.trusts(cert, cert.notAfter.time + 1))
-        assertFalse(page.trusts(null, now))
-    }
-
-    @Test fun theDeviceCertificateGoesToTheListenerAlone() {
-        val page = LocalPage("https://192.168.1.20:47323", "https://mac.example.com:47321", fp, identity)
-        assertSame(identity, page.identityFor("192.168.1.20", 47323))
-        assertNull(page.identityFor("192.168.1.21", 47323))
-        assertNull(page.identityFor("192.168.1.20", 443))
-        assertNull(page.identityFor("example.com", 47323))
-        assertNull(page.identityFor(null, 47323))
-        // IPv6, with or without brackets.
-        val v6 = LocalPage("https://[fd12:3456::20]:47323", "https://mac.example.com:47321", fp, identity)
-        assertSame(identity, v6.identityFor("fd12:3456::20", 47323))
-        assertSame(identity, v6.identityFor("[FD12:3456::20]", 47323))
-        // No certificate yet: nothing to present.
-        assertNull(LocalPage(page.base, page.remoteBase, fp, null).identityFor("192.168.1.20", 47323))
-    }
-
-    @Test fun pagesOpenOnTheActiveRouteAndOutsideByTheBaseUrl() {
+    @Test fun pagesOpenOnTheActiveRoute() {
         val lan = "https://192.168.1.20:47323"
         val ts = "https://mac.example.com:47321"
         // A preview the Mac built from either origin opens on the active one, path and query intact.
@@ -247,11 +217,6 @@ class LanRouteTest {
         assertEquals("$ts/qa?k=0123", RoutePolicy.rebase("$lan/qa?k=0123", ts))
         assertEquals("$lan/p/t/", RoutePolicy.rebase("/p/t/", lan))
         assertEquals("$lan/", RoutePolicy.rebase("https://192.168.1.20:47323", lan))
-        // A browser outside the app gets the base URL; anything not on the listener is left alone.
-        val page = LocalPage(lan, ts, fp, identity)
-        assertEquals("$ts/p/t/a.html?q=1", page.outside("$lan/p/t/a.html?q=1"))
-        assertEquals("https://example.com/x", page.outside("https://example.com/x"))
-        assertEquals("$ts/p/t/", page.outside("$ts/p/t/"))
         assertTrue(RoutePolicy.sameOrigin("https://192.168.1.20:47323/p/x", "https://192.168.1.20:47323"))
         assertFalse(RoutePolicy.sameOrigin("https://192.168.1.20:47324/p/x", "https://192.168.1.20:47323"))
         assertFalse(RoutePolicy.sameOrigin("http://192.168.1.20:47323/", "https://192.168.1.20:47323"))

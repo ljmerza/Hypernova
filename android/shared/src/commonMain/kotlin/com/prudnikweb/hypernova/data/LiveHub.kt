@@ -2789,7 +2789,7 @@ class LiveHub(
     /**
      * A page the Mac handed out (a preview, the checklist; relative, or on either of its origins) on
      * the route active now: the in-app WebView carries the local route's pin and device certificate
-     * (ui/web/WebScreen.kt), and its "Open in browser" goes by the base URL.
+     * (ui/web/PageHost.kt), and what it hands outside the app goes by the base URL.
      */
     private fun page(url: String): String = RoutePolicy.rebase(url, api.url(""))
 
