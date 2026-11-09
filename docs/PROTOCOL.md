@@ -5545,7 +5545,7 @@ claude starts).
 
 ### Auto-continue
 
-Whether a session a limit stopped carries on by itself (`daemon/src/resume.ts`), as
+Whether a session a limit stopped carries on by itself (`daemon/src/resume/`), as
 `Session.blocked.resume` (type: `Resume`).
 
 - **Who decides.** Claude Code decides for its own terminal sessions on the subscription: it carries
@@ -5605,7 +5605,7 @@ Whether a session a limit stopped carries on by itself (`daemon/src/resume.ts`),
 A session the lost login stopped (`blocked.kind: "logged_out"`) carries on by itself once the account
 is back, with `settings.loginContinue` on (the default; `POST /v1/claude`, Settings → the server's
 page, or Settings' switch for all servers, which sets each connected one). The same machinery as a
-limit's (`daemon/src/resume.ts`), with an entry marked `login`; `blocked.resume` stays null until
+limit's (`daemon/src/resume/`), with an entry marked `login`; `blocked.resume` stays null until
 there's a `ready` to show.
 
 - **Back means:** the account isn't signed out any more and says `ok`: "Login successful" from a
