@@ -5843,7 +5843,8 @@ tools runs or ends. Types: `SessionUsage`, `Todo`.
 #### Rewind
 
 Copies, for every kind of session alike, and the copy replaces the original (`rewind.ts`,
-`rewound.ts`; docs/DECISIONS.md, "A rewind replaces the session").
+`rewound.ts`; docs/DECISIONS.md, "A rewind replaces the session"). Claude Code's own `/rewind` typed
+in a terminal is another thing: Reading transcripts, "A rewind in the terminal".
 
 - **The copy.** The Agent SDK's `forkSession` copies the transcript up to the entry before the
   message (its `parentUuid`; a prompt the daemon logged itself under its own id is found by its
@@ -6413,6 +6414,39 @@ transcript, `~/.claude/projects/<folder>/<session id>.jsonl`. Event ids are the 
 tool's is its `tool_use` id, Claude's text `t:<message id>`, a queued prompt's its `source_uuid`),
 so reading a file again changes nothing. The reader and the masking are `daemon/src/normalize/`,
 connected to the rest of the daemon in `daemon/src/normalize.ts` under the names below.
+
+#### A rewind in the terminal
+
+Claude Code's own `/rewind`, typed in a session's terminal, is not the app's Rewind (see Rewind):
+nothing is copied and the daemon isn't asked. What it does, measured on 2.1.322 against the fake
+provider, in a session where Claude changed no files:
+
+- **The menu:** `/rewind` lists the owner's messages, newest at the bottom ("(current)"); Up and Down
+  pick one, Enter. Then "Confirm you want to restore to the point before you sent this message:" with
+  1. Restore conversation, 2. Summarize from here, 3. Summarize up to here, 4. Never mind. Restore
+  puts that message back in the input box.
+- **The session id and the file stay.** The registry keeps the same `sessionId`, and no hook fires.
+- **Nothing is written at the rewind.** The next line (the next message, or the caveat before a
+  command) has as its `parentUuid` the entry that came just before the message rewound to. The turns
+  after that point stay in the file, off the conversation. Claude Code's `/resume` shows the
+  conversation from the newest entry back through the parents, so it leaves them out.
+- **The daemon follows the parents too.** When a `user` line goes on from an earlier entry than the
+  last one, and a message of the owner's stood after that entry, every event after it is taken out:
+  `{t:"event.removed"}` for each, gone from `events`, and the card's `lastText` is the last reply left.
+  The title stays. Lines that point back with no message of the owner's in between (results of tool
+  calls made in parallel, hook lines) change nothing. A restarted daemon reading the file gets the
+  same.
+- **Until the next line, the card still shows the later turns:** Claude Code writes nothing to say it
+  rewound. The next message, typed in the terminal or sent from a client, takes them out.
+- **Rewound to before the very first message,** 2.1.322 logs the next one after the old last entry,
+  so its own `/resume` shows the earlier messages before it, and so does the app.
+- **Summarize from here / up to here** write a compaction (a `compact_boundary` with a null parent,
+  then a summary), as `/compact` does: the later messages stay in the chat, as after any compaction.
+- **What isn't followed:** agents started in the turns taken out keep their cards, History's search
+  reads the file as it is, and the session's cost counts them (it was spent).
+- **`/clear` and `/resume` in the terminal** are new session ids or another session's: the terminal's
+  registry entry names the session it runs, and the card moves with it (Shared terminals, "Reading the
+  screen"; After /clear). `/resume` of a session goes on in its own file, from its newest entry.
 
 #### Hidden entries
 

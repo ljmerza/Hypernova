@@ -22,7 +22,7 @@ test('openState', () => {
   const { r } = newReader()
   const st = r.openState()
   assert.equal(JSON.stringify(st), JSON.stringify({
-    events: [], byId: {}, changed: {}, title: null, firstPrompt: null, lastText: null, model: null, modelAt: 0, queue: [], queueChanged: false,
+    events: [], byId: {}, changed: {}, dropped: [], title: null, firstPrompt: null, lastText: null, model: null, modelAt: 0, queue: [], queueChanged: false,
     absorbed: {}, claim: null, claimRewritten: null, links: [], turnAt: 0, builtIn: true, movedAt: 0, builtInBefore: true, blocker: null, account: [],
   }))
   assert.equal('popCatch' in st, false)
