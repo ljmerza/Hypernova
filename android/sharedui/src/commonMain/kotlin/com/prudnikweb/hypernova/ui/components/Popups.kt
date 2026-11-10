@@ -115,7 +115,7 @@ fun GlassDialog(
         PopupEnter(shown) {
             Column(
                 modifier
-                    .padding(horizontal = 12.dp)
+                    .screenSides()
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .heightIn(max = 720.dp)
@@ -190,7 +190,7 @@ fun GlassSheet(
         PopupEnter(shown) {
             Column(
                 Modifier
-                    .padding(horizontal = 10.dp)
+                    .screenSides()
                     .widthIn(max = 600.dp)
                     .fillMaxWidth()
                     .then(if (height != null) Modifier.height(height) else Modifier.heightIn(max = 640.dp))
@@ -246,7 +246,7 @@ private fun PopupToast() {
     ) {
         Box(
             Modifier
-                .padding(horizontal = 20.dp)
+                .screenSides()
                 .offset(y = (-24).dp)
                 .background(HN.bg900, RoundedCornerShape(18.dp))
                 .popupGlass(null, radius = 18.dp)

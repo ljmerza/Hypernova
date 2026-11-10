@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prudnikweb.hypernova.data.files.CarriesRefusal
 import com.prudnikweb.hypernova.data.files.Refusal
@@ -22,6 +23,7 @@ val testLook = FilesLook(
     body = TextStyle(fontSize = 15.sp),
     small = TextStyle(fontSize = 13.sp),
     code = TextStyle(fontSize = 13.sp, fontFamily = FontFamily.Monospace),
+    side = 16.dp,
 )
 
 class Refused(override val refusal: Refusal) : Exception(refusal.message), CarriesRefusal

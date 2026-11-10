@@ -2,6 +2,7 @@
 
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.screenPadding
 import com.prudnikweb.hypernova.data.id
 
 import androidx.compose.foundation.clickable
@@ -135,13 +136,13 @@ fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
     ScreenScaffold(sourceKey = "agent-env:$agent", title = stringResource(R.string.env_title), subtitle = server, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
-            contentPadding = PaddingValues(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "when") { HText(stringResource(if (codex) R.string.env_when_codex else R.string.env_when_claude), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
+            item(key = "when") { HText(stringResource(if (codex) R.string.env_when_codex else R.string.env_when_claude), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(vertical = 4.dp)) }
             val r = reply
             when {
-                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
+                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
                 r.isFailure -> item(key = "failure") { McpFailure(r.exceptionOrNull(), R.string.env_err) { attempt++ } }
                 else -> {
                     val data = r.getOrThrow()
@@ -156,9 +157,9 @@ fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                         }
                     }
                     for (f in data.files) {
-                        if (!f.changeable) item(key = "trouble-${f.scope}") { HText(stringResource(R.string.env_file_trouble, f.where), style = Type.small, color = HN.amber, modifier = Modifier.padding(horizontal = 4.dp)) }
+                        if (!f.changeable) item(key = "trouble-${f.scope}") { HText(stringResource(R.string.env_file_trouble, f.where), style = Type.small, color = HN.amber) }
                     }
-                    trouble?.let { t -> item(key = "trouble") { HText(t, style = Type.small, color = HN.amber, modifier = Modifier.padding(horizontal = 4.dp)) } }
+                    trouble?.let { t -> item(key = "trouble") { HText(t, style = Type.small, color = HN.amber) } }
                     item(key = "list") {
                         GlassCard(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -210,7 +211,7 @@ fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                             }
                         }
                     }
-                    if (busy) item(key = "busy") { LoadingLine(stringResource(R.string.as_saving), Modifier.padding(horizontal = 4.dp)) }
+                    if (busy) item(key = "busy") { LoadingLine(stringResource(R.string.as_saving), Modifier) }
                 }
             }
         }

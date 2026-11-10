@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.changes
 
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,6 +38,7 @@ internal fun phoneChangesLook() = ChangesLook(
     addedWash = HN.accent.copy(alpha = 0.10f), removedWash = HN.danger.copy(alpha = 0.10f),
     codeKeyword = HN.accentBright, codeText = HN.amber, codeNumber = HN.amber.copy(alpha = 0.7f), codeComment = HN.inkDim,
     heading = Type.body, body = Type.small, small = Type.small.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Type.monoSmall,
+    side = Spacing.side,
 )
 
 private fun <T> Result<T>.toAnswer(): Answer<T> = fold({ Answer.Got(it) }, { Answer.Failed(it.message) })

@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.providers.BackendWords
 
@@ -69,11 +70,16 @@ data class ProvidersLook(
     val body: TextStyle,
     val small: TextStyle,
     val code: TextStyle,
+    /** The screen's side margin, supplied by the host: everything that starts at a side of the screen sits this far in. */
+    val side: Dp,
 )
 
 enum class AgentId { Claude, Codex }
 
-internal val SidePadding = 16.dp
+/** The space between two things side by side (a field and its `Choose`, a button's touch area beyond its words). */
+internal val Gap = 16.dp
+/** The space between the words of things that wrap side by side in a row of buttons. */
+internal val FlowGap = 32.dp
 internal val RowVertical = 8.dp
 internal val MinTouch = 48.dp
 
@@ -85,12 +91,12 @@ internal fun PageWords(text: String, style: TextStyle, color: Color, modifier: M
 
 /** A line of words inside the page's side padding. */
 @Composable
-internal fun PageLine(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+internal fun PageLine(text: String, style: TextStyle, color: Color, side: Dp, modifier: Modifier = Modifier) {
     PageWords(
         text,
         style,
         color,
-        modifier.fillMaxWidth().padding(horizontal = SidePadding, vertical = 2.dp),
+        modifier.fillMaxWidth().padding(horizontal = side, vertical = 2.dp),
     )
 }
 
@@ -108,7 +114,7 @@ internal fun SectionHeading(text: String, look: ProvidersLook, modifier: Modifie
         look.ink,
         modifier
             .fillMaxWidth()
-            .padding(start = SidePadding, end = SidePadding, top = 20.dp, bottom = 4.dp)
+            .padding(start = look.side, end = look.side, top = 20.dp, bottom = 4.dp)
             .semantics { heading() },
     )
 }
@@ -116,7 +122,8 @@ internal fun SectionHeading(text: String, look: ProvidersLook, modifier: Modifie
 internal val BandGap = 28.dp
 
 /**
- * The header band that starts a block on the overview: a full-width area filled with `band`,
+ * The header band that starts a block on the overview: an area filled with `band` across the width between
+ * the side margins (`look.side` in from each side),
  * rounded by 10 dp, at least 44 dp tall, with 12 dp inside, holding the block's name in `heading`.
  * Anything given as [trailing] sits at the right of the name, inside the band. The name wraps,
  * so the band grows taller rather than cutting anything off.
@@ -132,6 +139,7 @@ internal fun HeaderBand(
     Row(
         modifier
             .fillMaxWidth()
+            .padding(horizontal = look.side)
             .heightIn(min = BandMinHeight)
             .background(look.band, RoundedCornerShape(BandCorner))
             .padding(BandPadding),
@@ -149,7 +157,10 @@ internal val BandMinHeight = 44.dp
 internal val BandCorner = 10.dp
 internal val BandPadding = 12.dp
 
-/** Text in accent at small, 48 dp tall to touch, no background. */
+/**
+ * Text in accent at small, 48 dp tall to touch, no background. [start] and [end] are the touch area beyond the
+ * words: by default the side margin at the start (a button that starts at the side) and [Gap] at the end.
+ */
 @Composable
 internal fun QuietButton(
     text: String,
@@ -159,13 +170,15 @@ internal fun QuietButton(
     enabled: Boolean = true,
     color: Color = look.accent,
     description: String? = null,
+    start: Dp = look.side,
+    end: Dp = Gap,
 ) {
     Box(
         modifier
             .heightIn(min = MinTouch)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .padding(horizontal = SidePadding),
+            .padding(start = start, end = end),
         contentAlignment = Alignment.CenterStart,
     ) {
         PageWords(text, look.small, if (enabled) color else look.faint)
@@ -180,7 +193,7 @@ internal fun LinkRow(title: String, subtitle: String, look: ProvidersLook, onCli
             .fillMaxWidth()
             .heightIn(min = MinTouch)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = SidePadding, vertical = RowVertical),
+            .padding(horizontal = look.side, vertical = RowVertical),
         verticalArrangement = Arrangement.Center,
     ) {
         PageWords(title, look.body, look.ink)
@@ -217,7 +230,7 @@ internal fun SwitchRow(
             .heightIn(min = MinTouch)
             .alpha(if (waiting) 0.6f else 1f)
             .toggleable(value = on, enabled = !waiting, role = Role.Switch, onValueChange = onToggle)
-            .padding(horizontal = SidePadding, vertical = RowVertical),
+            .padding(horizontal = look.side, vertical = RowVertical),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -240,9 +253,9 @@ fun CommandToCopy(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        PageWords(label, look.small, look.muted, Modifier.padding(horizontal = SidePadding))
-        FlowRow(verticalArrangement = Arrangement.Center) {
-            Box(Modifier.heightIn(min = MinTouch).padding(start = SidePadding), contentAlignment = Alignment.CenterStart) {
+        PageWords(label, look.small, look.muted, Modifier.padding(horizontal = look.side))
+        SideFlowRow(look) {
+            Box(Modifier.heightIn(min = MinTouch), contentAlignment = Alignment.CenterStart) {
                 PageWords(command, look.code, look.ink)
             }
             QuietButton(
@@ -252,8 +265,25 @@ fun CommandToCopy(
                     copy(command)
                     say(BackendWords.copied)
                 },
+                start = 0.dp,
+                end = 0.dp,
             )
         }
+    }
+}
+
+/**
+ * Things side by side that wrap onto new lines, every line starting at the side margin, with [FlowGap] between
+ * them. Buttons inside take `start = 0.dp, end = 0.dp`, so the gap between words is the same as it always was.
+ */
+@Composable
+internal fun SideFlowRow(look: ProvidersLook, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    FlowRow(
+        modifier.fillMaxWidth().padding(horizontal = look.side),
+        horizontalArrangement = Arrangement.spacedBy(FlowGap),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        content()
     }
 }
 
@@ -304,6 +334,7 @@ internal fun Field(
     maxLength: Int? = null,
     labelExtra: String? = null,
     focusRequester: FocusRequester? = null,
+    end: Dp = look.side,
 ) {
     val focus = LocalFocusManager.current
     val isKey = kind == FieldKind.Key
@@ -316,7 +347,7 @@ internal fun Field(
     var edited by remember { mutableStateOf(TextFieldValue(expected, TextRange(expected.length))) }
     // What the field shows: the last edit with its selection, unless the value was changed from outside.
     val shown = if (edited.text == expected) edited else TextFieldValue(expected, TextRange(expected.length))
-    Column(modifier.padding(horizontal = SidePadding, vertical = RowVertical)) {
+    Column(modifier.padding(start = look.side, end = end, top = RowVertical, bottom = RowVertical)) {
         if (label.isNotEmpty()) {
             Row {
                 PageWords(label, look.small, look.muted)

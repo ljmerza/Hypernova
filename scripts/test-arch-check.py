@@ -83,6 +83,13 @@ BREACHES = [
     ("biometric: the manifest's permission", "no-biometric", {"android/app/src/main/AndroidManifest.xml": '<uses-permission android:name="android.permission.USE_BIOMETRIC" />\n'}),
     ("biometric: the dependency", "no-biometric", {"android/app/build.gradle.kts": 'dependencies { implementation("androidx.biometric:biometric:1.1.0") }\n'}),
     ("biometric: on the classpath", "no-biometric", {"android/app/classpath-release.txt": "androidx.biometric:biometric:1.1.0\n"}),
+    ("margin: a list's own side content padding", "screen-side-margin", {f"{APP}/home/M1.kt": "package x\n\nfun m1() = LazyColumn(contentPadding = PaddingValues(top = 8.dp, start = 16.dp, end = 16.dp)) {}\n"}),
+    ("margin: a list item's sides", "screen-side-margin", {f"{APP}/home/M2.kt": "package x\n\nfun m2() = SessionCard(s, modifier = Modifier.padding(horizontal = 16.dp).animateItem())\n"}),
+    ("margin: a section's label, in sharedui", "screen-side-margin", {f"{SHAREDUI}/session/M3.kt": in_ui("session", "fun m3() = Seam(\"Working\", Modifier.padding(horizontal = 20.dp))")}),
+    ("margin: a card's outer edge", "screen-side-margin", {f"{APP}/settings/M4.kt": "package x\n\nfun m4() = GlassCard(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp)) {}\n"}),
+    ("margin: a bar under the status bar", "screen-side-margin", {f"{APP}/session/M5.kt": "package x\n\nfun m5() = Row(\n    Modifier\n        .fillMaxWidth()\n        .padding(top = top + 10.dp, start = 20.dp, end = 16.dp),\n) {}\n"}),
+    ("margin: a scrolling column, on all sides", "screen-side-margin", {f"{APP}/onboarding/M6.kt": "package x\n\nfun m6() = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {}\n"}),
+    ("allowlist: a margin exception no longer needed", "allowlist", {f"{SHAREDUI}/session/TodoPanel.kt": None}),
     ("allowlist: the breach is gone, and the entry isn't", "allowlist", {f"{DESK}/HistoryList.kt": None}),
     ("allowlist: its row in LATER is gone", "allowlist", {"docs/LATER.md": None}),
 ]
@@ -103,6 +110,10 @@ NOT_BREACHES = [
     ("a notification's button that needs unlocking", {f"{APP}/N12.kt": "package x\n\nfun n12(b: B) = b.setAuthenticationRequired(true)\n"}),
     ("a certificate's fingerprint", {f"{SHARED}/N13.kt": SHARED_DATA + "fun fingerprint(cert: String): String = cert\n"}),
     ("the same file name in another package", {f"android/app/src/main/java/{PKG}/ui/home/Tokens.kt": f"package {UI}.home\n"}),
+    ("margin: padding inside a card", {f"{APP}/home/MN1.kt": "package x\n\nfun mn1() = GlassCard(Modifier.screenSides()) {\n    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {}\n}\n"}),
+    ("margin: padding after a surface is drawn, in a list item", {f"{APP}/home/MN2.kt": "package x\n\nfun mn2() = Row(Modifier.animateItem().screenSides().clip(Shape).background(C).padding(horizontal = 14.dp)) {}\n"}),
+    ("margin: the pieces themselves, and a vertical number", {f"{APP}/home/MN3.kt": "package x\n\nfun mn3() = LazyColumn(contentPadding = screenPadding(top = top + 8.dp)) { item { Seam(\"A\", Modifier.screenSides().padding(top = 12.dp)) } }\n"}),
+    ("margin: the desktop's own window", {f"{DESK}/MN4.kt": "package x\n\nfun mn4() = LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp)) {}\n"}),
     ("the same file name in one module's tests and another's", {f"android/app/src/test/java/{PKG}/ui/theme/Tokens.kt": f"package {UI}.theme\n"}),
 ]
 

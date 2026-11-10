@@ -2,6 +2,7 @@ package com.prudnikweb.hypernova.ui.changes
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 
 /** Colours and type for both pages, supplied by the host. */
 data class ChangesLook(
@@ -27,4 +28,6 @@ data class ChangesLook(
     val small: TextStyle,
     /** Monospaced. */
     val code: TextStyle,
+    /** The screen's side margin, supplied by the host: the space at each side of the page's text, rows and band. */
+    val side: Dp,
 )

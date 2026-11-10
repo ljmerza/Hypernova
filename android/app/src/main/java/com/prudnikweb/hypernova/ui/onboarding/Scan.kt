@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.onboarding
 
+import com.prudnikweb.hypernova.ui.components.screenSides
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Size
@@ -137,7 +138,7 @@ fun ScanScreen(camera: ScanCamera, onCode: (String) -> Unit, onPaste: () -> Unit
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 12.dp),
+                .padding(top = 24.dp, bottom = 12.dp).screenSides(),
         ) {
             HText(stringResource(R.string.scan_title), style = Type.display, color = HN.ink)
             Spacer(Modifier.height(20.dp))

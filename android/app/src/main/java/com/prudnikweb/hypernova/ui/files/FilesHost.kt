@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.files
 
+import com.prudnikweb.hypernova.ui.theme.Spacing
+import com.prudnikweb.hypernova.ui.components.screenSides
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,6 +51,7 @@ import java.io.File
 internal fun phoneFilesLook() = FilesLook(
     ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent, warning = HN.amber, danger = HN.danger, rule = HN.line,
     heading = Type.body, body = Type.small, small = Type.small.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Type.monoSmall,
+    side = Spacing.side,
 )
 
 private fun troubleSteps(hub: Hub, opener: Opener) = TroubleSteps(
@@ -95,7 +98,7 @@ fun FileViewer(hub: Hub, path: String, onBack: () -> Unit) {
         decodePicture = ::decodeForScreen,
         prepareReading = { text ->
             val document = markdownDocument(text);
-            { markdownRows(document, rowModifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            { markdownRows(document, rowModifier = Modifier.screenSides().padding(vertical = 4.dp)) }
         },
         transfer = transfer,
     )

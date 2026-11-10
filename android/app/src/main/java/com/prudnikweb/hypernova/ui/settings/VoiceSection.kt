@@ -33,7 +33,7 @@ fun VoiceRecognitionSection() {
     val context = LocalContext.current
     val settings = remember { SpeechSettings.of(context.storage) }
     Spacer(Modifier.height(10.dp))
-    Seam(stringResource(R.string.voice_settings), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+    Seam(stringResource(R.string.voice_settings), modifier = Modifier.padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             HText(stringResource(R.string.voice_engine), style = Type.body, color = HN.ink)

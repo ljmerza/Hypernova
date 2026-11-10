@@ -74,10 +74,10 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
             Field(form.query, { form.query = it }, placeholder = stringResource(Str.sf_search), label = stringResource(Str.sf_search))
         }
         when {
-            r == null -> item(key = "loading") { LoadingLine(stringResource(Str.loading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
+            r == null -> item(key = "loading") { LoadingLine(stringResource(Str.loading), Modifier.padding(vertical = 8.dp)) }
             r.isFailure -> item(key = "failure") {
                 val e = r.exceptionOrNull()
-                Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(vertical = 8.dp)) {
                     HText(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.sf_err), style = Type.small, color = HN.amber)
                     // Trying again can't make an older server newer.
                     if (e !is AgentSettingsTooOld) {
@@ -108,15 +108,15 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
                         }
                     }
                 }
-                if (groups.isEmpty() && data.rows.isNotEmpty()) item(key = "none") { HText(stringResource(Str.sf_none), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
+                if (groups.isEmpty() && data.rows.isNotEmpty()) item(key = "none") { HText(stringResource(Str.sf_none), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(vertical = 8.dp)) }
                 for (group in groups) {
-                    item(key = "group:${group.id}") { Seam(group.title, modifier = Modifier.padding(horizontal = 4.dp).padding(top = 10.dp, bottom = 2.dp)) }
+                    item(key = "group:${group.id}") { Seam(group.title, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)) }
                     items(group.rows, key = { "row:${it.key}" }) { row ->
                         FormRowView(row, form, data.canChange, onScreen)
                         Hairline(Modifier.fillMaxWidth())
                     }
                 }
-                if (data.hiddenKeys > 0) item(key = "hidden-keys") { HText(stringResource(Str.sf_hidden_keys, data.hiddenKeys), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
+                if (data.hiddenKeys > 0) item(key = "hidden-keys") { HText(stringResource(Str.sf_hidden_keys, data.hiddenKeys), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 8.dp)) }
             }
         }
     }
@@ -124,7 +124,7 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
 
 @Composable
 private fun About(data: SettingsFormReply, codex: Boolean, server: String) {
-    Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when (data.whyNot) {
             AgentSettingsFile.LINK -> HText(stringResource(Str.as_why_link, server), style = Type.small, color = HN.amber)
             AgentSettingsFile.READ_ONLY -> HText(stringResource(Str.as_why_read_only, server), style = Type.small, color = HN.amber)

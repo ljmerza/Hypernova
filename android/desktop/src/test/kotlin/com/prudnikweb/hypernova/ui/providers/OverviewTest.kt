@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.providers
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -365,7 +366,7 @@ class OverviewTest {
         assertEquals("accent", rule.colourOf("Included"))
         // The others open the editor, labelled Change.
         val row = rule.onNode(hasText("My OpenRouter") and hasClickAction())
-        row.assert(SemanticsMatcher("click label Change") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Change" })
+        row.assert(SemanticsMatcher("click label Change") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Change" })
         row.tap()
         rule.onNode(hasText("LiteLLM box") and hasClickAction()).tap()
         assertEquals(listOf<Pair<String?, BackendKind>>("or" to BackendKind.OpenRouter, "lite" to BackendKind.Compatible), rec.editors)

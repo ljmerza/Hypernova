@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.prudnikweb.hypernova.ui.platform.SharedUi
@@ -96,6 +98,20 @@ object HN {
 
     /** The chart's stipple (fx/Atlas.kt). */
     val chartLight = p.light
+}
+
+/**
+ * Space tokens (docs/DESIGN.md, "Spacing"). Screens take them through the layout pieces in
+ * `components/ScreenEdges.kt`, never as numbers of their own (scripts/arch-check.py, `screen-side-margin`).
+ */
+object Spacing {
+    /**
+     * The screen's side margin, the same at both sides of every screen (owner, 2026-11-09): where a screen's
+     * outermost edges sit, so they line up with the status bar's clock and battery above them. 12dp is read
+     * off a screenshot of the owner's phone (the clock about 13dp in, the battery about 11dp), so it's an
+     * estimate, and this is the one place it's set.
+     */
+    val side: Dp = 12.dp
 }
 
 /** Motion tokens. */

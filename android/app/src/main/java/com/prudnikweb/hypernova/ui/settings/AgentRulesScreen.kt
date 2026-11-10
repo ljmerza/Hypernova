@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +37,7 @@ fun AgentRulesScreen(hub: Hub, agent: String, onBack: () -> Unit) {
     ScreenScaffold(sourceKey = "agent-rules:$agent", title = stringResource(R.string.as_rules), subtitle = server, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
-            contentPadding = PaddingValues(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             agentRulesItems(state, server)

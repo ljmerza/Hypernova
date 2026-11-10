@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -102,22 +103,22 @@ fun SkillsScreen(hub: Hub, agent: String, onBack: () -> Unit) {
     ScreenScaffold(sourceKey = "skills:$agent", title = stringResource(if (codex) R.string.sk_title_codex else R.string.sk_title_claude), subtitle = server, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
-            contentPadding = PaddingValues(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val r = reply
             when {
-                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
+                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
                 r.isFailure -> item(key = "failure") { McpFailure(r.exceptionOrNull(), R.string.sk_err) { attempt++ } }
                 else -> {
                     val data = r.getOrThrow()
-                    item(key = "intro") { HText(stringResource(if (codex) R.string.sk_intro_codex else R.string.sk_intro_claude), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
+                    item(key = "intro") { HText(stringResource(if (codex) R.string.sk_intro_codex else R.string.sk_intro_claude), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(vertical = 4.dp)) }
                     if (!codex) item(key = "folder") { FolderCard(data.folders.firstOrNull { it.id == folder }?.let { mcpFolderName(it) } ?: stringResource(R.string.mcp_home)) { picking = true } }
-                    trouble?.let { t -> item(key = "trouble") { HText(t, style = Type.small, color = HN.amber, modifier = Modifier.padding(horizontal = 4.dp)) } }
-                    if (data.skills.isEmpty()) item(key = "none") { HText(stringResource(R.string.sk_none), style = Type.body, color = HN.inkMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
+                    trouble?.let { t -> item(key = "trouble") { HText(t, style = Type.small, color = HN.amber) } }
+                    if (data.skills.isEmpty()) item(key = "none") { HText(stringResource(R.string.sk_none), style = Type.body, color = HN.inkMuted, modifier = Modifier.padding(vertical = 8.dp)) }
                     val groups = data.skills.groupBy { it.source ?: "" }
                     for ((from, rows) in groups) {
-                        item(key = "seam-$from") { Seam(from.ifEmpty { stringResource(R.string.sk_elsewhere) }, modifier = Modifier.padding(horizontal = 4.dp).padding(top = 8.dp, bottom = 2.dp)) }
+                        item(key = "seam-$from") { Seam(from.ifEmpty { stringResource(R.string.sk_elsewhere) }, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) }
                         item(key = "card-$from") {
                             GlassCard(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {

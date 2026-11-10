@@ -1,5 +1,8 @@
 package com.prudnikweb.hypernova.ui.providers
 
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -45,6 +48,7 @@ val TestLook = ProvidersLook(
     body = TextStyle(fontSize = 15.sp),
     small = TextStyle(fontSize = 13.sp),
     code = TextStyle(fontSize = 13.sp, fontFamily = FontFamily.Monospace),
+    side = 16.dp,
 )
 
 fun colourName(c: Color): String = when (c) {
@@ -111,7 +115,7 @@ fun SemanticsNodeInteractionsProvider.assertPlainText() {
         assertEquals(Int.MAX_VALUE, input.maxLines, "maxLines on ${input.text}")
         assertTrue(input.overflow != TextOverflow.Ellipsis, "Ellipsis on ${input.text}")
         assertTrue(input.softWrap, "softWrap off on ${input.text}")
-        assertTrue(input.style.letterSpacing == androidx.compose.ui.unit.TextUnit.Unspecified || input.style.letterSpacing.value == 0f, "Letter-spaced: ${input.text}")
+        assertTrue(input.style.letterSpacing == TextUnit.Unspecified || input.style.letterSpacing.value == 0f, "Letter-spaced: ${input.text}")
     }
     assertTrue(checked > 0)
 }
@@ -129,8 +133,8 @@ fun SemanticsNodeInteractionsProvider.assertNowhere(secret: String) {
 }
 
 /** A page tall enough to compose everything, laid from the top. */
-val Tall: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier
-    .wrapContentHeight(androidx.compose.ui.Alignment.Top, unbounded = true)
+val Tall: Modifier = Modifier
+    .wrapContentHeight(Alignment.Top, unbounded = true)
     .requiredHeight(6000.dp)
 
 /** Taps through the node's click action, wherever it is on the page. Does nothing on a disabled node. */

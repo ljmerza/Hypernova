@@ -1,6 +1,10 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.screenSides
+import com.prudnikweb.hypernova.ui.components.barSides
+import com.prudnikweb.hypernova.ui.components.TargetInset
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.ui.chat.AskStack
 import com.prudnikweb.hypernova.ui.chat.Asks
 import com.prudnikweb.hypernova.ui.chat.ChatTimeLabel
@@ -316,7 +320,7 @@ fun SessionScreen(
         TranscriptPadding(
             // Just below the header (its blur fades over its own bottom padding), as in M1.
             top = { if (topPx == 0) top + 132.dp else with(density) { topPx.toDp() } + 8.dp },
-            side = 20.dp,
+            side = Spacing.side,
         ) {
             val lift = (imeInsets.getBottom(density) - navInsets.getBottom(density)).coerceAtLeast(0)
             with(density) { (barPx + lift).toDp() } + 8.dp
@@ -437,7 +441,8 @@ fun SessionScreen(
 
         // Fork: a shorter header (less padding and fade under it) leaves more of the chat in view.
         BlurredTop(haze, sourceKey, Modifier.fillMaxWidth().onSizeChanged { topPx = it.height }, fade = 16.dp) {
-            Column(Modifier.fillMaxWidth().padding(top = top + 4.dp, start = 8.dp, end = 12.dp, bottom = 14.dp)) {
+            // Back's circle and the last button's on the side margin, their touch targets reaching into it.
+            Column(Modifier.fillMaxWidth().padding(top = top + 4.dp, bottom = 14.dp).barSides(startInset = TargetInset, endInset = TargetInset)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GlyphButton(Glyph.Back, stringResource(R.string.back), onBack)
                     Spacer(Modifier.width(8.dp))
@@ -479,7 +484,8 @@ fun SessionScreen(
                 // The main agent is done for now, but agents it started work on: say so, not "idle".
                 val agentsOnly = linked && !working && session.agentsRunning > 0 && session.state == SessionState.Idle && session.phase != Phase.Ended
                 // It switched agents: "CONTINUED FROM CLAUDE ›", a way to the conversation before (or after) it.
-                SwitchLine(hub, session, Modifier.padding(start = 12.dp))
+                // The status line's planet on the side margin, under Back's circle.
+                SwitchLine(hub, session, Modifier.padding(start = TargetInset))
                 // Fork: no agents, queue or mode after the words (owner, 2026-10-29): those are the
                 // session sheet's, and TalkBack hears them on the strip. The planet before them is
                 // back (owner, 2026-10-30): it turns while Claude works, holds amber when it needs you.
@@ -528,7 +534,7 @@ fun SessionScreen(
                         else -> HN.inkMuted
                     },
                     modifier = Modifier
-                        .padding(start = 12.dp)
+                        .padding(start = TargetInset)
                         .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = stringResource(R.string.session_sheet_open), role = Role.Button) { sheetAtBlocked = false; sheetAtAgents = false; sheetOpen = true },
                 )
                 // Fork: no "what changed" row (git summary / written files) in the header; the room
@@ -545,7 +551,7 @@ fun SessionScreen(
                 .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
                 .onSizeChanged { barPx = it.height },
         ) {
-            Column(Modifier.padding(top = BAR_TOP, bottom = nav + 12.dp, start = 16.dp, end = 16.dp)) {
+            Column(Modifier.padding(top = BAR_TOP, bottom = nav + 12.dp).screenSides()) {
                 // A menu or dialog only the terminal shows: its options as buttons here, or (one
                 // that doesn't read as a menu) a way to the terminal.
                 val noCard = items.none { it is Item.Approval && it.resolved == null }
@@ -743,7 +749,7 @@ internal fun WaitingForMac(hub: Hub, onBack: () -> Unit) {
     val res = LocalContext.current.resources
     val link = hub.link
     com.prudnikweb.hypernova.ui.components.ScreenScaffold(sourceKey = "waiting", title = stringResource(R.string.waiting_mac_title), onBack = onBack) { top, source ->
-        Column(Modifier.fillMaxSize().then(source).padding(top = top + 8.dp, start = 20.dp, end = 20.dp)) {
+        Column(Modifier.fillMaxSize().then(source).padding(top = top + 8.dp).screenSides()) {
             if (link.state == LinkState.Connecting || (link.state == LinkState.Reconnecting && link.problem == null) || link.retrying) {
                 LoadingLine(stringResource(R.string.waiting_mac_body))
             } else {

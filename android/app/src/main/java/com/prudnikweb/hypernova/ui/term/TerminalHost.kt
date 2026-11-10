@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.term
 
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ApplicationInfo
@@ -60,6 +61,7 @@ private fun phoneTermLook() = TermLook(
     background = HN.bg, keyFill = HN.ink.copy(alpha = 0.14f), keyFillAccent = HN.accent.copy(alpha = 0.18f),
     ink = HN.ink, inkMuted = HN.inkDim, inkDisabled = HN.inkGhost, accent = HN.accent, scrim = HN.bg.copy(alpha = 0.72f),
     body = Type.body, keyLabel = Type.monoSmall,
+    side = Spacing.side,
 )
 
 /** The page's names for the keys in [TermKey] (assets/term/index.html, `hn.key`). */

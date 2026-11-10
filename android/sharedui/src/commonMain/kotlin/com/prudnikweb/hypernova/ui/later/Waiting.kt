@@ -52,13 +52,13 @@ internal fun LaterRow(item: WaitingItem, look: LaterLook, nowMs: Long, place: St
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClickLabel = LaterWords.open(), onClick = onOpen)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = look.side, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        LText(rowTitle(item), look.body, look.ink, maxLines = 1)
+        LText(rowTitle(item), look.body, look.ink, Modifier.fillMaxWidth(), maxLines = 1)
         LText(
             if (place != null) LaterWords.placeAndWhen(place, line) else line,
-            look.small, look.toneColor(whenTone(item)), maxLines = 1,
+            look.small, look.toneColor(whenTone(item)), Modifier.fillMaxWidth(), maxLines = 1,
         )
     }
 }

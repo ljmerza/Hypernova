@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.screenSides
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
@@ -59,15 +61,15 @@ internal fun BottomTabs(selected: Tab, settingsDot: Boolean = false, onSelect: (
     }
     Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = bottom + 6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            BottomNav(labels, selected.ordinal, { i -> onSelect(Tab.entries[i]) }, look, Modifier.padding(horizontal = TABS_SIDE))
+            BottomNav(labels, selected.ordinal, { i -> onSelect(Tab.entries[i]) }, look, Modifier.screenSides())
             if (settingsDot) {
                 // Each tab has an equal share of the bar and its word is centred in it: the dot sits just after the word's end, at its top.
                 val measured = rememberTextMeasurer().measure(labels[Tab.Settings.ordinal], look.label)
                 val density = LocalDensity.current
                 val word = with(density) { measured.size.width.toDp() }
                 val wordHeight = with(density) { measured.size.height.toDp() }
-                val share = (maxWidth - TABS_SIDE * 2) / labels.size
-                val start = TABS_SIDE + share * Tab.Settings.ordinal
+                val share = (maxWidth - Spacing.side * 2) / labels.size
+                val start = Spacing.side + share * Tab.Settings.ordinal
                 val x = minOf(start + share / 2 + word / 2 + 3.dp, start + share - DOT)
                 val y = (NAV_HEIGHT - wordHeight) / 2
                 val said = stringResource(R.string.tab_update_dot)
@@ -77,7 +79,6 @@ internal fun BottomTabs(selected: Tab, settingsDot: Boolean = false, onSelect: (
     }
 }
 
-private val TABS_SIDE = 12.dp
 /** BottomNav's own height (ui/nav/BottomNav.kt): its words are centred in it. */
 private val NAV_HEIGHT = 52.dp
 private val DOT = 6.dp

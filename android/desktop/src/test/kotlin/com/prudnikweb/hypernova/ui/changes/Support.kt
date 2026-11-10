@@ -39,6 +39,7 @@ val testLook = ChangesLook(
     codeComment = Color(0xFF777777),
     heading = TextStyle(fontSize = 20.sp), body = TextStyle(fontSize = 16.sp), small = TextStyle(fontSize = 13.sp),
     code = TextStyle(fontSize = 13.sp, fontFamily = FontFamily.Monospace),
+    side = 16.dp,
 )
 
 fun path(p: String, state: FileState = FileState.Edited, add: Int? = 3, del: Int? = 1, binary: Boolean = false) =
@@ -91,6 +92,7 @@ class Inputs {
     var agentAtWork by mutableStateOf(false)
     var agent by mutableStateOf("Claude")
     var width by mutableStateOf<Dp?>(null)
+    var look by mutableStateOf(testLook)
 
     // A stand-in for a restored screen: everything is thrown away except what was saved.
     private var saved: Map<String, List<Any?>>? = null
@@ -121,7 +123,7 @@ class Inputs {
                 state = s
                 val w = width
                 Box(if (w == null) Modifier.fillMaxSize() else Modifier.width(w)) {
-                    ChangesView(s, testLook)
+                    ChangesView(s, look)
                 }
             }
         }

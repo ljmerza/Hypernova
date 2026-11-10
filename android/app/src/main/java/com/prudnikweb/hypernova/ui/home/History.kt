@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.screenSides
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -136,7 +137,7 @@ private fun HistoryList(
             Seam(
                 stringResource(R.string.history),
                 trail = stringResource(R.string.history_trail, endedCount),
-                modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp),
+                modifier = Modifier.screenSides().padding(bottom = 8.dp),
             )
         }
         // "All servers": the ones not linked are named, never silently missing.
@@ -145,7 +146,7 @@ private fun HistoryList(
                 HText(
                     pluralStringResource(R.plurals.history_all_offline, offline.size, offline.joinToString(", ")),
                     style = Type.small, color = HN.inkDim,
-                    modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 4.dp),
+                    modifier = Modifier.screenSides().padding(bottom = 4.dp),
                 )
             }
         }
@@ -153,13 +154,13 @@ private fun HistoryList(
             item(key = "empty") {
                 HText(
                     stringResource(R.string.history_empty), style = Type.title, color = HN.inkMuted,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    modifier = Modifier.screenSides().padding(vertical = 12.dp),
                 )
             }
             return@LazyColumn
         }
         item(key = "search") {
-            SearchField(query, { query = it }, stringResource(R.string.history_search), Modifier.padding(horizontal = 16.dp))
+            SearchField(query, { query = it }, stringResource(R.string.history_search), Modifier.screenSides())
         }
         if (projects.isNotEmpty()) {
             item(key = "projects") { ProjectChips(projects, narrowed) { project = if (narrowed == it) null else it } }
@@ -174,7 +175,7 @@ private fun HistoryList(
             item(key = "searching") {
                 HText(
                     stringResource(note), style = Type.small, color = HN.inkDim,
-                    modifier = Modifier.padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    modifier = Modifier.screenSides().semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }
@@ -183,7 +184,7 @@ private fun HistoryList(
                 HText(
                     if (query.isBlank()) stringResource(R.string.history_none_in, narrowed.orEmpty()) else stringResource(R.string.history_no_match, query.trim()),
                     style = Type.small, color = HN.inkDim,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+                    modifier = Modifier.screenSides().padding(vertical = 10.dp),
                 )
             }
         }
@@ -196,7 +197,7 @@ private fun HistoryList(
                     HText(
                         HistorySearch.label(day, today, todayWord, yesterdayWord, locale).uppercase(),
                         style = Type.label, color = HN.inkDim, maxLines = 1,
-                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp).semantics { heading() }.animateItem(),
+                        modifier = Modifier.screenSides().padding(top = 8.dp).semantics { heading() }.animateItem(),
                     )
                 }
             }
@@ -208,9 +209,9 @@ private fun HistoryList(
                 val tag = row.name?.let { if (row.offline) stringResource(R.string.servers_tag_offline, it) else it }
                 val dim = if (row.offline) Modifier.graphicsLayer { alpha = OFFLINE_ALPHA } else Modifier
                 if (hit != null) {
-                    HitCard(s, hit, now, onClick = { onOpen(row) }, modifier = Modifier.padding(horizontal = 16.dp).animateItem().then(dim), server = tag)
+                    HitCard(s, hit, now, onClick = { onOpen(row) }, modifier = Modifier.screenSides().animateItem().then(dim), server = tag)
                 } else {
-                    SessionCard(s, now = now, scramble = false, onClick = { onOpen(row) }, modifier = Modifier.padding(horizontal = 16.dp).animateItem().then(dim), codex = s.codex && com.prudnikweb.hypernova.data.AgentLead.both(hub.claude, hub.codex), server = row.name, offline = row.offline)
+                    SessionCard(s, now = now, scramble = false, onClick = { onOpen(row) }, modifier = Modifier.screenSides().animateItem().then(dim), codex = s.codex && com.prudnikweb.hypernova.data.AgentLead.both(hub.claude, hub.codex), server = row.name, offline = row.offline)
                 }
             }
         }
@@ -258,7 +259,7 @@ private fun HitCard(s: Session, hit: TextHit, now: Long, onClick: () -> Unit, mo
 private fun ProjectChips(projects: List<String>, chosen: String?, onPick: (String) -> Unit) {
     val view = LocalView.current
     Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Modifier.horizontalScroll(rememberScrollState()).screenSides(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

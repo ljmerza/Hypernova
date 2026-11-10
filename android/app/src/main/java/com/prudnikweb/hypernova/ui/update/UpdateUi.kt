@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.update
 
+import com.prudnikweb.hypernova.ui.components.screenSides
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -151,7 +152,7 @@ fun UpdateBannerHost(covered: Boolean, modifier: Modifier = Modifier) {
             val shape = RoundedCornerShape(18.dp)
             Column(
                 Modifier
-                    .padding(top = top + 8.dp, start = 12.dp, end = 12.dp)
+                    .padding(top = top + 8.dp).screenSides()
                     .fillMaxWidth()
                     .graphicsLayer { translationY = drag.coerceAtMost(0f) }
                     .clip(shape)

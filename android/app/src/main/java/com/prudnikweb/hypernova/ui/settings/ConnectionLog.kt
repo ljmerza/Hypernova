@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.screenPadding
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +89,8 @@ fun ConnectionLogScreen(onBack: () -> Unit) {
         title = stringResource(R.string.connlog_title),
         onBack = onBack,
         subtitle = stringResource(R.string.connlog_subtitle, entries.size),
+        // Copy is a pill, drawn to its edge: it ends on the side margin.
+        endInset = 0.dp,
         actions = {
             Pill(
                 stringResource(R.string.connlog_copy),
@@ -102,7 +105,7 @@ fun ConnectionLogScreen(onBack: () -> Unit) {
     ) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
-            contentPadding = PaddingValues(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (entries.isEmpty()) {

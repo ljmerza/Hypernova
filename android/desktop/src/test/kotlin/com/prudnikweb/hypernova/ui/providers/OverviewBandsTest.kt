@@ -72,15 +72,17 @@ class OverviewBandsTest {
     private fun rowHas(map: PixelMap, y: Int, colour: Color): Boolean = (0 until map.width).any { map[it, y] == colour }
 
     @Test
-    fun eachBlockStartsWithAFullWidthRoundedBand() {
+    fun eachBlockStartsWithARoundedBandBetweenTheSideMargins() {
         show(facts(claude = claude(background = true), backends = listOf(included, openRouter())))
         val map = rule.onRoot().captureToImage().toPixelMap()
         val width = px(400.dp)
         val bands = names.map { name ->
             val text = headingNode(name).boundsInRoot
             val band = bandAround(text, map)
-            assertEquals(0f, band.left, "$name: band starts at the left edge")
-            assertEquals((width - 1).toFloat(), band.right, "$name: band reaches the right edge")
+            // Change 5: the band spans the width between the host's side margins.
+            val side = px(TestLook.side)
+            assertEquals(side.toFloat(), band.left, "$name: band starts at the side margin")
+            assertEquals((width - side - 1).toFloat(), band.right, "$name: band ends at the side margin")
             assertTrue(band.height + 1 >= px(44.dp), "$name: band at least 44 dp tall, was ${band.height + 1}")
             assertTrue(text.left - band.left >= px(12.dp) - 1, "$name: 12 dp inside at the start")
             assertTrue(text.top - band.top >= px(12.dp) - 1, "$name: 12 dp inside at the top")

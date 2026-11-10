@@ -48,7 +48,7 @@ fun TransferBar(
     modifier: Modifier = Modifier,
 ) {
     val state = transfer.state
-    Column(modifier.fillMaxWidth().padding(horizontal = SideRoom, vertical = RowRoom)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = look.side, vertical = RowRoom)) {
         when {
             state is TransferState.Running -> {
                 PlainWords(FilesWords.getting(transfer.fileName), look.small, look.ink, Modifier.semantics { heading() })

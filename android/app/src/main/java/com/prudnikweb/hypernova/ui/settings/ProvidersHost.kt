@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import androidx.compose.ui.unit.Dp
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
@@ -71,10 +73,11 @@ import com.prudnikweb.hypernova.ui.theme.Type
 import kotlinx.coroutines.launch
 
 /** The phone's frame for the shared agents-and-providers pages (`ui/providers` in `:sharedui`): the top bar, the back gesture, and the hub's calls and models in the part's words. */
-private fun phoneProvidersLook() = ProvidersLook(
+private fun phoneProvidersLook(side: Dp = Spacing.side) = ProvidersLook(
     band = HN.ink.copy(alpha = 0.09f),
     ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent, warning = HN.amber, danger = HN.danger, rule = HN.line,
     heading = Type.body, body = Type.small, small = Type.small.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Type.monoSmall,
+    side = side,
 )
 
 private fun kindOf(kind: String) = when (kind) {
@@ -158,12 +161,15 @@ private fun <T, R> Result<T>.reply(map: (T) -> R): Reply<R> = fold(
 private fun open(context: android.content.Context, url: String): Boolean =
     runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isSuccess
 
-/** A command to run on the server, as the agents' pages show it, for the phone's other pages. */
+/**
+ * A command to run on the server, as the agents' pages show it, for the phone's other pages. [side]: where its words start,
+ * the screen's side margin unless it sits in a card, where it's the card's own padding.
+ */
 @Composable
-internal fun PhoneCommandRow(label: String, command: String, modifier: Modifier = Modifier) {
+internal fun PhoneCommandRow(label: String, command: String, modifier: Modifier = Modifier, side: Dp = Spacing.side) {
     val copier = rememberCopier()
     val toast = LocalToast.current
-    CommandToCopy(label, command, remember { phoneProvidersLook() }, { copier.copy("Hypernova", it) }, { toast(it) }, modifier)
+    CommandToCopy(label, command, remember(side) { phoneProvidersLook(side) }, { copier.copy("Hypernova", it) }, { toast(it) }, modifier)
 }
 
 @Composable

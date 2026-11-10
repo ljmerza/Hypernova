@@ -80,7 +80,7 @@ fun FilesBrowser(
                     item(key = "empty") {
                         PlainWords(
                             FilesWords.nothingHere, look.body, look.muted,
-                            Modifier.padding(horizontal = SideRoom, vertical = RowRoom).alpha(if (dimmed) 0.35f else 1f),
+                            Modifier.padding(horizontal = look.side, vertical = RowRoom).alpha(if (dimmed) 0.35f else 1f),
                         )
                     }
                 }
@@ -103,7 +103,7 @@ fun FilesBrowser(
                         if (lock != null && shownLock == row.path) {
                             PlainWords(
                                 FilesWords.lockExplanation(lock), look.small, look.muted,
-                                Modifier.padding(start = SideRoom, end = SideRoom, bottom = RowRoom),
+                                Modifier.padding(start = look.side, end = look.side, bottom = RowRoom),
                             )
                         }
                         Rule(look)
@@ -113,7 +113,7 @@ fun FilesBrowser(
                     item(key = "cutShort") {
                         PlainWords(
                             FilesWords.cutShort(page.rows.size, page.total), look.small, look.muted,
-                            Modifier.padding(horizontal = SideRoom, vertical = RowRoom),
+                            Modifier.padding(horizontal = look.side, vertical = RowRoom),
                         )
                     }
                 }
@@ -124,7 +124,7 @@ fun FilesBrowser(
 
 @Composable
 internal fun OpeningLine(look: FilesLook, modifier: Modifier = Modifier) {
-    PlainWords(FilesWords.opening, look.small, look.muted, modifier.padding(horizontal = SideRoom, vertical = RowRoom))
+    PlainWords(FilesWords.opening, look.small, look.muted, modifier.padding(horizontal = look.side, vertical = RowRoom))
 }
 
 @Composable
@@ -137,7 +137,7 @@ private fun FolderRowView(row: FolderRow, look: FilesLook, nowMs: Long, enabled:
             .semantics(mergeDescendants = true) { contentDescription = description }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .defaultMinSize(minHeight = MinTouch)
-            .padding(horizontal = SideRoom, vertical = RowRoom),
+            .padding(horizontal = look.side, vertical = RowRoom),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         horizontalAlignment = Alignment.Start,
     ) {

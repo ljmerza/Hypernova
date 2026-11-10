@@ -173,7 +173,7 @@ internal fun McpLoginSheet(l: McpLogin, onCancel: () -> Unit, onFinish: (String,
 /** What an agent's settings couldn't fetch, and another try, unless the server is too old for them. */
 @Composable
 internal fun AgentSettingsFailure(e: Throwable?, fallback: String, onRetry: () -> Unit) {
-    Column(Modifier.padding(horizontal = 4.dp)) {
+    Column(Modifier) {
         HText(e?.message?.takeIf { it.isNotBlank() } ?: fallback, style = Type.small, color = HN.amber)
         if (e !is com.prudnikweb.hypernova.data.AgentSettingsTooOld) {
             Spacer(Modifier.height(10.dp))

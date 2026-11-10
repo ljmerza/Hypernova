@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.web.PageState
 import com.prudnikweb.hypernova.data.web.PageTrouble
@@ -40,6 +41,8 @@ data class WebLook(
     val heading: TextStyle,
     val body: TextStyle,
     val address: TextStyle,
+    /** The screen's side margin, supplied by the host: the failure panel's start and end padding. */
+    val side: Dp,
 )
 
 /** Test tags for the parts of the frame. */
@@ -113,7 +116,7 @@ private fun TroublePanel(trouble: PageTrouble, look: WebLook, onTryAgain: () -> 
             }
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag(PageTags.Trouble)
-            .padding(24.dp)
+            .padding(horizontal = look.side, vertical = 24.dp)
     ) {
         BasicText(
             WebWords.troubleHeading,

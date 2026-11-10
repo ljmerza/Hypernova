@@ -1,8 +1,8 @@
 package com.prudnikweb.hypernova.ui.providers
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -452,7 +452,7 @@ fun BackendEditorPage(
 private fun Form(
     state: BackendEditorState,
     look: ProvidersLook,
-    scroll: androidx.compose.foundation.ScrollState,
+    scroll: ScrollState,
     keyFocus: FocusRequester,
     modifier: Modifier,
     contentPadding: PaddingValues,
@@ -460,7 +460,7 @@ private fun Form(
     val openPage: (String) -> Unit = { url -> state.host.openPage(url) }
     Column(modifier.fillMaxSize().verticalScroll(scroll).padding(contentPadding)) {
         if (state.kind == BackendKind.Compatible) {
-            PageLine(BackendWords.compatibleHelp, look.small, look.muted, Modifier.padding(top = 8.dp))
+            PageLine(BackendWords.compatibleHelp, look.small, look.muted, look.side, Modifier.padding(top = 8.dp))
         }
         Field(
             label = BackendWords.nameLabel,
@@ -484,7 +484,7 @@ private fun Form(
         )
         RefusalLine(state.refusalOn(EditorPart.Address), look)
         if (sendsKeyInTheClear(state.address) && state.refusalOn(EditorPart.Address) == null) {
-            PageLine(BackendWords.clearTextWarning, look.small, look.warning)
+            PageLine(BackendWords.clearTextWarning, look.small, look.warning, look.side)
         }
 
         Field(
@@ -499,7 +499,7 @@ private fun Form(
             focusRequester = keyFocus,
         )
         RefusalLine(state.refusalOn(EditorPart.Key), look)
-        if (state.keyRemoved) PageLine(BackendWords.removedKey, look.small, look.warning)
+        if (state.keyRemoved) PageLine(BackendWords.removedKey, look.small, look.warning, look.side)
 
         QuietButton(
             if (state.checking) BackendWords.testing else BackendWords.testKey,
@@ -521,6 +521,7 @@ private fun Form(
                 words,
                 look.small,
                 color,
+                look.side,
                 Modifier.semantics {
                     liveRegion = LiveRegionMode.Polite
                     contentDescription = description
@@ -532,7 +533,7 @@ private fun Form(
         }
 
         SectionHeading(BackendWords.modelsHeading, look)
-        PageLine(BackendWords.modelsHelp, look.small, look.muted)
+        PageLine(BackendWords.modelsHelp, look.small, look.muted, look.side)
         val hasChoices = state.choices.isNotEmpty()
         ModelRole.entries.forEach { r ->
             val label = BackendWords.roleLabel(r)
@@ -546,6 +547,8 @@ private fun Form(
                     modifier = Modifier.weight(1f),
                     placeholder = BackendWords.rolePlaceholder(r),
                     imeAction = if (r == ModelRole.Haiku) ImeAction.Done else ImeAction.Next,
+                    // With `Choose` beside it, the field ends a gap before the button, which ends at the side.
+                    end = if (hasChoices) Gap else look.side,
                 )
                 if (hasChoices) {
                     QuietButton(
@@ -553,6 +556,8 @@ private fun Form(
                         look,
                         onClick = { state.openPicker(r) },
                         description = BackendWords.chooseDescription(label),
+                        start = Gap,
+                        end = look.side,
                     )
                 }
             }
@@ -560,7 +565,7 @@ private fun Form(
 
         val problem = state.generalProblem
         if (!problem.isNullOrBlank()) {
-            PageLine(problem, look.small, look.danger, Modifier.padding(top = 8.dp))
+            PageLine(problem, look.small, look.danger, look.side, Modifier.padding(top = 8.dp))
         }
         QuietButton(
             if (state.saving) BackendWords.saving else BackendWords.save,
@@ -577,17 +582,19 @@ private fun Form(
             } else {
                 val n = remember(existing.id) { state.host.sessionsUsing(existing.id) }
                 Column(Modifier.fillMaxWidth().padding(vertical = RowVertical)) {
-                    PageLine(BackendWords.removeQuestion(existing.name), look.body, look.ink)
-                    PageLine(BackendWords.sessionsUsing(n), look.small, look.muted)
-                    FlowRow {
+                    PageLine(BackendWords.removeQuestion(existing.name), look.body, look.ink, look.side)
+                    PageLine(BackendWords.sessionsUsing(n), look.small, look.muted, look.side)
+                    SideFlowRow(look) {
                         QuietButton(
                             if (state.removing) BackendWords.removing else BackendWords.remove,
                             look,
                             onClick = state::remove,
                             enabled = !state.removing,
                             color = look.danger,
+                            start = 0.dp,
+                            end = 0.dp,
                         )
-                        QuietButton(BackendWords.keepIt, look, onClick = state::keepIt, color = look.muted)
+                        QuietButton(BackendWords.keepIt, look, onClick = state::keepIt, color = look.muted, start = 0.dp, end = 0.dp)
                     }
                 }
             }
@@ -599,7 +606,7 @@ private fun Form(
 @Composable
 private fun RefusalLine(refusal: Refusal?, look: ProvidersLook) {
     if (refusal != null && refusal.message.isNotBlank()) {
-        PageLine(refusal.message, look.small, look.danger)
+        PageLine(refusal.message, look.small, look.danger, look.side)
     }
 }
 
@@ -615,7 +622,7 @@ private fun ModelList(
     LazyColumn(modifier.fillMaxSize(), contentPadding = contentPadding) {
         item(key = "back") { QuietButton(BackendWords.backToForm, look, onClick = state::closePicker) }
         item(key = "heading") { SectionHeading(state.pickerHeading, look) }
-        item(key = "help") { PageLine(BackendWords.notListed, look.small, look.muted) }
+        item(key = "help") { PageLine(BackendWords.notListed, look.small, look.muted, look.side) }
         item(key = "search") {
             Field(
                 label = "",
@@ -629,9 +636,9 @@ private fun ModelList(
         }
         if (shown.isEmpty()) {
             if (state.loadingOffers) {
-                item(key = "loading") { PageLine(BackendWords.loadingList, look.small, look.faint) }
+                item(key = "loading") { PageLine(BackendWords.loadingList, look.small, look.faint, look.side) }
             } else if (state.search.isNotBlank()) {
-                item(key = "none") { PageLine(BackendWords.nothingMatches(state.search), look.small, look.faint) }
+                item(key = "none") { PageLine(BackendWords.nothingMatches(state.search), look.small, look.faint, look.side) }
             }
         }
         itemsIndexed(shown, key = { _, c -> "model-${c.id}" }) { i, c ->
@@ -642,7 +649,7 @@ private fun ModelList(
                         .fillMaxWidth()
                         .heightIn(min = MinTouch)
                         .clickable(role = Role.Button) { state.pick(c.id) }
-                        .padding(horizontal = SidePadding, vertical = RowVertical),
+                        .padding(horizontal = look.side, vertical = RowVertical),
                 ) {
                     if (c.name != null) {
                         PageWords(c.name, look.body, look.ink)

@@ -183,7 +183,7 @@ fun rememberAgentRulesState(hub: Hub, agent: String, server: String, host: Rules
     return state
 }
 
-private val PAD = Modifier.padding(horizontal = 4.dp)
+private val PAD = Modifier
 
 @Composable
 private fun listName(list: String) = stringResource(

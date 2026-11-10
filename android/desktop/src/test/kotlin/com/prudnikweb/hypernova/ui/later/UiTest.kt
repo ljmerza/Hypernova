@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prudnikweb.hypernova.data.later.EVERY_DAY
@@ -50,11 +51,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-fun look(reducedMotion: Boolean = true) = LaterLook(
+fun look(reducedMotion: Boolean = true, side: Dp = 16.dp) = LaterLook(
     ink = Color(0xFF111111), muted = Color(0xFF666666), faint = Color(0xFF999999), accent = Color(0xFF2255DD),
     warning = Color(0xFFB07000), danger = Color(0xFFC02020), rule = Color(0xFFDDDDDD), raised = Color(0xFFF0F0F0),
     title = TextStyle(fontSize = 20.sp), body = TextStyle(fontSize = 16.sp), small = TextStyle(fontSize = 13.sp),
-    figure = TextStyle(fontSize = 24.sp), reducedMotion = reducedMotion,
+    figure = TextStyle(fontSize = 24.sp), reducedMotion = reducedMotion, side = side,
 )
 
 private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
