@@ -1,0 +1,40 @@
+❯ [Hypernova test] long                                                                   
+  Line 74 of a long reply.
+
+  Line 75 of a long reply.
+
+  Line 76 of a long reply.
+
+  Line 77 of a long reply.
+
+  Line 78 of a long reply.
+
+  Line 79 of a long reply.
+
+✻ Brewed for 0s · done 3:14 PM
+
+❯ [Hypernova test] agent                                                                  
+
+● Agent(Wait in the background)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● All done.
+
+✻ Waiting for 1 background agent to finish
+
+❯ [Hypernova test] c                                                                      
+
+● All done.
+
+✻ Waiting for 1 background agent to finish
+
+────────────────────────────────────────────────────────────────── pax-floater-step14-qa ─
+❯ check if the tests pass now
+──────────────────────────────────────────────────────────────────────────────────────────
+  Session: [██      ] 14.0% | Weekly: [███     ] 48.0% | M: fake
+  Context: [█       ] 138k/1.0M (14%) | ⎇main | Thinking: high
+  Weekly Reset: 3d 2hr 32m | 4:32 hr | D4/7: Cool -8%
+  ⏸ manual mode on
+
+  ● main
+  ◯ general-purpose  Wait in the background                                          17s

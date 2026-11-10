@@ -3754,6 +3754,19 @@ For the daemon and `hn`, not for a client.
   once it shows: the box reads `/name [Pasted text #1]`, the command runs, and every word is its
   `<command-args>`. A prompt started as an argument (`claude --bg`, a shared terminal) or through the
   SDK never had this.
+- **The prompt suggestion** Claude Code offers in an idle box after a turn ("❯ check if the tests pass
+  now", its first letter inverse and the rest dim, measured on 2.1.322) is an empty box: what's typed
+  replaces it, as at the keyboard (`test/fixtures/suggestion-screens`).
+- **A `claude agents` job drawn for another size:** Claude Code draws a job for one size, the last of
+  its `claude attach` clients to attach or resize, and sends every client the same frames. A holder of
+  another size then shows the job with its box below its last row (or wrapped), and nothing to answer
+  (measured on 2.1.322). So when a `claude attach` holder answers `no_input` and Claude Code's registry
+  doesn't say it waits on the owner, the daemon makes Claude Code draw it for its own size, and types
+  once more: it connects as a phone for a moment, one row shorter and back (only a viewer sizes a holder;
+  the size ends as it was, and the phone count shows 1 for that moment), then waits up to 3 s for a box.
+  Before `/model`, `/effort` and `/mcp`, which read the screen first, it does the same for a holder
+  showing no box. A plain `claude` owns its terminal's size and is never resized for this. Any holder
+  gets it, one started before this included: it's the daemon's doing, over the fixed protocol.
 - **Reasons when it doesn't:** `no_input` (a dialog or menu is showing), `busy_input` (unsent text
   in the box; `text` is that text), `not_started`, `not_seen`, `not_sent` (the box didn't empty
   after Enter).

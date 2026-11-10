@@ -1,0 +1,59 @@
+[?1049h[H
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[0m [2C[1mClaude Code[1C[38;2;153;153;153;22mv2.1.322
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[2C[38;2;153;153;153mOpus 5.5 · API Usage Billing
+[38;2;215;119;87m ▝▝   ▝▝ [2C[38;2;153;153;153m/tmp/hn-ps-ZS1xF0/proj
+
+[38;2;215;119;87m▎[1C[39;1mAuto mode is now Claude Code's default permission mode.
+[38;2;215;119;87;22m▎[1C[38;2;153;153;153mAuto mode lets Claude handle permission prompts automatically. Claude checks each 
+[38;2;215;119;87m▎[1C[38;2;153;153;153mtool call for risky actions and prompt injection before executing, runs the ones 
+[38;2;215;119;87m▎[1C[38;2;153;153;153mit assesses as lower-risk, and blocks the rest.
+[38;2;215;119;87m▎[1C[38;2;153;153;153mhttps://code.claude.com/docs/en/permission-modes
+
+[48;2;55;55;55m❯ [38;2;255;255;255m[Hypernova test] a[39m                                                                [0m
+
+[38;2;255;255;255m●[1C[0mAll[1Cdone.
+
+[38;2;153;153;153m✻[1CBrewed for 0s · done 2:50 PM
+
+[48;2;55;55;55m❯[39m [38;2;255;255;255m/rename pax-floater-step14-qa[39m [0m
+[38;2;153;153;153m  ⎿  [0mSession[1Crenamed[1Cto:[1Cpax-floater-step14-qa
+
+[38;2;153;153;153;48;2;55;55;55m❯ [38;2;255;255;255m[Hypernova test] b[39m                                                                [0m
+
+[38;2;255;255;255m●[1C[0mAll[1Cdone.
+
+[38;2;153;153;153m✻[1CBaked for 0s · done 2:50 PM
+
+[48;2;55;55;55m❯ [38;2;255;255;255m[Hypernova test] c[39m                                                                [0m
+
+[38;2;255;255;255m●[1C[0mAll[1Cdone.
+
+[38;2;153;153;153m✻[1CBaked for 0s · done 2:50 PM
+
+※[1C[1mrecap: [22;3mAll done. (disable recaps in /config)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;2;136;136;136;23m──────────────────────────────────────────────────────────── pax-floater-step14-qa ─
+[0m❯ [2mcheck if the tests pass now
+[38;2;136;136;136;22m────────────────────────────────────────────────────────────────────────────────────
+[2C[38;2;153;153;153mSession: [██      ] 14.0% | Weekly: [███     ] 48.0% | M: fake
+[2CContext: [█       ] 138k/1.0M (14%) | ⎇main | Thinking: high
+[2CWeekly Reset: 3d 2hr 32m | 4:32 hr | D4/7: Cool -8%
+[2C[38;2;255;193;7m⏵⏵ auto mode on[38;2;153;153;153m (shift+tab to cycle)[5A[36D[0m[?2004h[?1004h[?1003h

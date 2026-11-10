@@ -13,7 +13,7 @@
 
 import { agentJobOf, getSession } from './hub.ts'
 import { claudeConfigFile, sessionMcp, type SessionMcpServer } from './agent-settings.ts'
-import { attachAgentsTerm, attachDrifted, menusQuiet, pressKeys, termOf, termScreen, typeInto, type Typed } from './terms.ts'
+import { attachAgentsTerm, attachDrifted, drawnForTyping, menusQuiet, pressKeys, termOf, termScreen, typeInto, type Typed } from './terms.ts'
 import { isSdk, settings } from './store.ts'
 import { isCodex } from './codex-link.ts'
 import { MACHINE } from './platform.ts'
@@ -68,8 +68,10 @@ export type TermOps = {
   type: (tid: string, text: string) => Promise<Typed>
   keys: (tid: string, data: string) => boolean
   screen: (tid: string) => Promise<string | null>
+  /** Before the first look: a `claude attach` drawn for another client's size is drawn for its own (terms.ts). */
+  ready?: (tid: string) => Promise<void>
 }
-const realOps: TermOps = { type: (tid, text) => typeInto(tid, text), keys: pressKeys, screen: async (tid) => (await termScreen(tid))?.text ?? null }
+const realOps: TermOps = { type: (tid, text) => typeInto(tid, text), keys: pressKeys, screen: async (tid) => (await termScreen(tid))?.text ?? null, ready: drawnForTyping }
 let ops = realOps
 /** Tests play a terminal here. */
 export const useTermOps = (o: TermOps | null) => {
@@ -146,6 +148,7 @@ async function closeDialog(tid: string): Promise<void> {
 
 /** Opens /mcp and hands [work] its list's first screen. Null: this session has no servers at all. It's closed again whatever happens. */
 async function withDialog<T>(tid: string, work: (first: string) => Promise<T>): Promise<T | null> {
+  await ops.ready?.(tid)
   const before = noneOn(await ops.screen(tid))
   const typed = await ops.type(tid, '/mcp')
   if (!typed.ok) throw typedRefusal(typed)

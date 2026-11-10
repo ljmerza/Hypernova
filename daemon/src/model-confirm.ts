@@ -6,7 +6,7 @@
 // 4.6 and Sonnet 4.6 ask, Opus, Sonnet and Haiku 5.5 don't). "1. Yes, switch to …" changes it, "2. No, go back" (or Esc)
 // keeps what it had. It draws no footer and no light rule above it, so the menu reader (termkeep/screen.ts) doesn't read
 // it as a menu.
-import { menusQuiet, pressKeys, termScreen, typeInto, type Typed } from './terms.ts'
+import { drawnForTyping, menusQuiet, pressKeys, termScreen, typeInto, type Typed } from './terms.ts'
 
 /** The dialog as read: its title, Claude Code's own warning (one entry per paragraph, wrapped lines joined), its options and which the cursor is on. */
 export type SwitchDialog = { title: string; warning: string[]; options: string[]; cursor: number }
@@ -105,6 +105,8 @@ export async function typeAsking(tid: string, kind: AskKind, command: string, co
   const dialog = (L: string[]) => switchDialogOf(L, kind)
   menusQuiet.add(tid)
   try {
+    // Counted on a screen drawn for this terminal's size, as what comes after it will be.
+    await drawnForTyping(tid)
     const before = typedLines(await linesOf(tid), line)
     const typed = await typeInto(tid, command)
     if (!typed.ok) return { typed, asked: null }

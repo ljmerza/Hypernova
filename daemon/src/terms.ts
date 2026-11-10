@@ -302,6 +302,69 @@ const QUEUED_CLAIM_MS = 5000
 const REWRITTEN_CLAIM_MS = 20_000
 
 /**
+ * Holder [id] runs `claude attach`, shows no input box, and Claude doesn't wait on the owner: make Claude
+ * Code draw the job for this holder's size. A `claude agents` job is drawn for one size, the last of its
+ * clients to attach or resize, and every other client gets those frames as they are: the box falls below
+ * its last row, or lands mid-screen, and typing there finds none (`no_input`), with nothing on the screen to
+ * answer (measured on 2.1.322: two holders on one job, 100 by 34 and 84 by 59; the owner, 2026-11-10). A
+ * row less and back makes `claude attach` say its size again. Through a short-lived phone connection,
+ * since only a viewer can size a holder: its size ends as it was. True once a box shows (3 s at most).
+ */
+async function redrawAttach(id: string): Promise<boolean> {
+  const t = terms.get(id)
+  if (!t || t.meta.agent === 'codex' || t.meta.args?.[0] !== 'attach') return false
+  const sid = sessionOf(t)
+  if (sid && registryWaiting(getSession(sid)?.pid)) return false
+  const cols = t.state?.cols ?? 100
+  const rows = t.state?.rows ?? 34
+  const other = rows > 6 ? rows - 1 : rows + 1
+  const ok = await new Promise<boolean>((resolve) => {
+    const s = connect(sockPath(id))
+    const end = (v: boolean) => {
+      clearTimeout(timer)
+      s.destroy()
+      resolve(v)
+    }
+    const timer = setTimeout(() => end(false), 3000)
+    s.on('error', () => end(false))
+    s.on('data', () => {})
+    s.on('connect', () => {
+      s.write(msg({ t: 'hello', v: 1, role: 'phone', cols, rows: other }))
+      // A resize marks it the one in use even with a window attached, which the hello alone doesn't.
+      s.write(msg({ t: 'resize', cols, rows: other }))
+      setTimeout(() => {
+        s.write(msg({ t: 'resize', cols, rows }))
+        setTimeout(() => end(true), 200)
+      }, 200)
+    })
+  })
+  if (!ok) return false
+  for (let i = 0; i < 15; i++) {
+    await sleep(200)
+    const lines = (await screenOf(id))?.split('\n')
+    if (lines && boxLines(lines)) return true
+  }
+  return false
+}
+
+/**
+ * Before a typing that reads the screen first (model-confirm.ts, mcp-session.ts count what's on it to tell the
+ * command's answer from an older one): a `claude attach` holder with no box is drawn for its own size.
+ */
+export async function drawnForTyping(id: string): Promise<void> {
+  const lines = (await screenOf(id))?.split('\n')
+  if (lines && !boxLines(lines)) await redrawAttach(id)
+}
+
+/** [ask], and once more after [redrawAttach] when the holder found no input box. */
+async function askDrawn(id: string, m: Record<string, unknown>): Promise<Typed> {
+  const r = await ask(id, m)
+  if (r.ok || r.reason !== 'no_input' || !(await redrawAttach(id))) return r
+  log('drew', id, 'for its own size, then typed again')
+  return ask(id, m)
+}
+
+/**
  * Type a prompt into the live session, as if pasted, and press Enter. The holder only does it
  * into Claude Code's empty input box and says why not otherwise; [replace] clears what's there
  * (so does a leftover of the phone's own last prompt). A holder started before it could do
@@ -321,7 +384,7 @@ export async function typeInto(id: string, text: string, replace = false, client
   if (clientId) notePaste(id, clientId, text)
   // Ending on an @-mention opens file suggestions (newer holders add this space themselves).
   if (old && /(^|\s)@\S*$/.test(text)) text += ' '
-  let r = await ask(id, { t: 'paste', text, replace })
+  let r = await askDrawn(id, { t: 'paste', text, replace })
   if (old && r.reason === 'busy_input') {
     const lines = (await screenOf(id))?.split('\n') ?? []
     const at = boxLines(lines)
@@ -367,12 +430,12 @@ export async function typeInto(id: string, text: string, replace = false, client
  */
 export async function unqueue(id: string): Promise<Typed> {
   if (!(terms.get(id)?.caps ?? []).includes('unqueue')) return { ok: false, reason: 'unreachable' }
-  return ask(id, { t: 'unqueue' })
+  return askDrawn(id, { t: 'unqueue' })
 }
 
 /** Switch a shared session's permission mode (Shift+Tab until Claude Code's mode line shows it). */
 export async function switchTermMode(id: string, mode: string): Promise<Typed> {
-  if ((terms.get(id)?.caps ?? []).includes('mode')) return ask(id, { t: 'mode', mode })
+  if ((terms.get(id)?.caps ?? []).includes('mode')) return askDrawn(id, { t: 'mode', mode })
   // A holder started before: read its screen here.
   const read = async (): Promise<string | null | undefined> => {
     const lines = (await screenOf(id))?.split('\n') ?? []
@@ -389,7 +452,8 @@ export async function switchTermMode(id: string, mode: string): Promise<Typed> {
     }
     return false
   }
-  const start = await read()
+  let start = await read()
+  if (start === undefined && (await redrawAttach(id))) start = await read()
   if (start === undefined) return { ok: false, reason: 'no_input' }
   if (await cycleTo(mode)) return { ok: true, mode }
   if (start) await cycleTo(start)

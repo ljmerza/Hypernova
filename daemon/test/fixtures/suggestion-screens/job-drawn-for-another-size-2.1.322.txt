@@ -1,0 +1,34 @@
+❯ [Hypernova test] long                                                             
+
+  Line 65 of a long reply.
+
+  Line 66 of a long reply.
+
+  Line 67 of a long reply.
+
+  Line 68 of a long reply.
+
+  Line 69 of a long reply.
+
+  Line 70 of a long reply.
+
+  Line 71 of a long reply.
+
+  Line 72 of a long reply.
+
+  Line 73 of a long reply.
+
+  Line 74 of a long reply.
+
+  Line 75 of a long reply.
+
+  Line 76 of a long reply.
+
+  Line 77 of a long reply.
+
+  Line 78 of a long reply.
+
+  Line 79 of a long reply.
+
+✻ Brewed for 0s · done 3:14 PM
+  ◯ general-purpos                                                             11
