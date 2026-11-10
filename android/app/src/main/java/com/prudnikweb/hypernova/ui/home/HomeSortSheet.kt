@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -54,7 +56,7 @@ internal fun sortWord(sort: HomeSort): String = stringResource(
 internal fun HomeSortSheet(sort: HomeSort, offered: List<HomeSort>, onPick: (HomeSort) -> Unit, onDismiss: () -> Unit) {
     val title = stringResource(R.string.sort_title)
     GlassSheet(title, onDismiss) {
-        HText(title.uppercase(), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(title), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(8.dp))
         for (s in offered) {
             SortRow(sortWord(s), ticked = s == sort) {
@@ -77,7 +79,7 @@ private fun SortRow(text: String, ticked: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .choiceShape(14.dp)
             .background(if (pressed) HN.ink.copy(alpha = 0.06f) else if (ticked) HN.accent.copy(alpha = 0.06f) else Color.Transparent)
             .selectable(ticked, interaction, indication = null, role = Role.RadioButton) {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

@@ -27,6 +27,8 @@ import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import androidx.compose.ui.graphics.RectangleShape
 
 /* A picker's rows, on both systems. */
 
@@ -34,7 +36,7 @@ import com.prudnikweb.hypernova.ui.theme.HN
 @Composable
 internal fun ChosenMark(selected: Boolean) {
     Box(Modifier.width(28.dp), contentAlignment = Alignment.CenterEnd) {
-        if (selected) Icon(Glyph.Check, size = 16.dp, color = HN.accent, stroke = 1.8.dp)
+        if (selected) Icon(Glyph.Check, size = 16.dp, color = LocalConsole.current?.live ?: HN.accent, stroke = 1.8.dp)
     }
 }
 
@@ -42,11 +44,14 @@ internal fun ChosenMark(selected: Boolean) {
 @Composable
 internal fun Modifier.pickRow(selected: Boolean, said: String, onClick: () -> Unit, min: Dp = 56.dp): Modifier {
     val haptics = rememberHaptics()
+    // In the Console look every row is a box (ConsoleRow's), the chosen one washed and outlined in the accent; 8dp between.
+    val console = LocalConsole.current
     return this
         .fillMaxWidth()
+        .then(if (console != null) Modifier.padding(bottom = 8.dp) else Modifier)
         .heightIn(min = min)
-        .clip(RoundedCornerShape(12.dp))
-        .then(if (selected) Modifier.glassChoice(true, 12.dp) else Modifier)
+        .clip(if (console != null) RectangleShape else RoundedCornerShape(12.dp))
+        .then(if (selected || console != null) Modifier.glassChoice(selected, 12.dp) else Modifier)
         .selectable(selected, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton) {
             haptics.tick()
             onClick()

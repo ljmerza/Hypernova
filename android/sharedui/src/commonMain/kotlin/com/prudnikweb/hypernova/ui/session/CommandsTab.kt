@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
@@ -164,7 +166,7 @@ private fun AsideAnswer(a: Aside, terminal: Boolean, onTerminal: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .choiceShape(14.dp)
             .glassChoice(false, 14.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -349,7 +351,7 @@ private fun CommandsPart(hub: Hub, s: Session, onDismiss: () -> Unit, onModel: (
 
 @Composable
 private fun CommandsHeading(text: String) {
-    HText(text.uppercase(), style = Type.label, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 4.dp))
+    HText(consoleCase(text), style = Type.label, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 4.dp))
 }
 
 /** A command as the "/" list draws it ("/name  hint", its description under it); a mark for a terminal one. */
@@ -361,7 +363,7 @@ private fun CommandLine(c: SlashCommand, pinned: Boolean, dim: Boolean, onClick:
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .choiceShape(10.dp)
             .combinedClickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onLongClickLabel = pinLabel, onLongClick = onLongClick, onClick = onClick)
             .alpha(if (dim) 0.45f else 1f)
             .padding(horizontal = 4.dp, vertical = 7.dp),
@@ -424,7 +426,7 @@ private fun EffortLine(current: String?, names: Map<String, String>, enabled: Bo
                         .alpha(if (enabled) 1f else 0.45f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.clip(CircleShape).glassChoice(on).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Box(Modifier.choiceShape(null).glassChoice(on).padding(horizontal = 14.dp, vertical = 8.dp)) {
                         HText(names[level] ?: level, style = Type.small, color = if (on) HN.accent else HN.inkMuted, maxLines = 1)
                     }
                 }

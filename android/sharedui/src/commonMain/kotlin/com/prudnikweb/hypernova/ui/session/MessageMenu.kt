@@ -1,6 +1,9 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.chat.rememberChatClock
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.message.MessageAction
@@ -104,7 +107,14 @@ internal fun MessageMenu(
                 // Claude's reply as words, not its markdown.
                 if (mine) text else plainWords(text).ifBlank { text },
                 actions,
-                MessageLook(
+                LocalConsole.current?.let { look ->
+                    // The Console look (owner, 2026-11-10): each action a square box, 8dp apart, its words in the one face.
+                    MessageLook(
+                        ink = look.ink, muted = look.muted, faint = look.dim, caution = look.ask, rule = look.line, pressed = look.pressed,
+                        title = look.strong, body = look.body, small = look.body,
+                        box = look.panel, line = look.line, square = true, gap = 8.dp,
+                    )
+                } ?: MessageLook(
                     ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, caution = HN.amber, rule = HN.line, pressed = HN.ink.copy(alpha = 0.06f),
                     title = Type.body, body = Type.small, small = Type.small,
                 ),

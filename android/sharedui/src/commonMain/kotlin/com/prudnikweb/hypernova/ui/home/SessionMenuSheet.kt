@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
 import com.prudnikweb.hypernova.data.Str
@@ -63,7 +64,7 @@ internal fun SessionMenu(hub: Hub, s: Session, onDismiss: () -> Unit, start: Men
     var page by rememberSaveable(s.id) { mutableStateOf(start) }
     when (page) {
         MenuPage.Actions -> GlassSheet(s.name, onDismiss) {
-            HText(s.project.uppercase(), style = Type.label, color = HN.inkDim)
+            HText(consoleCase(s.project), style = Type.label, color = HN.inkDim)
             Spacer(Modifier.height(6.dp))
             HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))

@@ -45,8 +45,10 @@ internal class BandState(
 /**
  * A session's status band under its top bar, the Console look (owner, 2026-11-10; docs/DESIGN.md, "The Console look"):
  * the state as a reversed tag and its words, then what Settings → Session top bar chose, in its order, as keys and
- * values (`ctx 42%`, `mode ask first`, `effort high`, `5h 42% ↻2h 10m`, `7d 18% ↻3d 5h`), split by thin rules and
- * wrapping onto further lines rather than scrolling sideways (ConsoleStatus). The whole band opens the session sheet
+ * values (`ctx 42%`, `mode ask first`, `5h 42% ↻2h 10m`, `7d 18% ↻3d 5h`), the model and the effort by their words alone
+ * (`Opus 5.5`, `high`; owner, 2026-11-10: "we don't need the word model that's obvious"), split by thin rules on one line
+ * that scrolls sideways when it's too long, fading at an edge with more beyond it (ConsoleStatus; owner, 2026-11-10:
+ * "don't like that the top session bar also wraps"). The whole band opens the session sheet
  * ([onOpen]); the agents at work, the blocked calls and Compact are keys of their own, 48dp to the touch, opening the
  * sheet on Agents ([onAgents]) or Permissions ([onBlocked]), or sending /compact ([onCompact]). Nothing of the usage
  * shows until the server has answered ([usage] null), as before. TalkBack hears the state, then the strip's one
@@ -71,6 +73,21 @@ internal fun ChatStatusBand(
             }
         }
     }
+    // While calls refused without the owner wait: how many, a key that opens them in the sheet (as the Home card's count),
+    // straight after the state, so it's in view on the one line that scrolls (owner, 2026-11-10).
+    val blocked = session.blockedCalls
+    if (blocked > 0) segments += {
+        val said = pluralStringResource(Plural.blocked_mark_said, blocked, blocked)
+        ConsoleKey(stringResource(Str.blocked_mark_open), onBlocked, look, lit = look.ask, wide = true, modifier = Modifier.semantics { contentDescription = said }) {
+            ConsoleValue(ConsolePair(stringResource(Str.console_blocked), blocked.toString(), look.ask), look)
+        }
+    }
+    // /compact is Claude Code's: a Codex session has no Compact.
+    val pct = strip?.pct
+    val compact: (@Composable () -> Unit)? = if (pct != null && pct >= COMPACT_AT && !session.codex) ({
+        ConsoleKey(stringResource(Str.chat_compact), onCompact, look, lit = look.ask, wide = true) { HText(stringResource(Str.chat_compact), style = look.strong, color = look.ask) }
+    }) else null
+    var compactPlaced = false
     if (strip != null && usage != null) for (part in strip.parts) {
         val segment: (@Composable () -> Unit)? = when (part) {
             TopBarItem.CONTEXT -> {
@@ -82,10 +99,10 @@ internal fun ChatStatusBand(
                 seg
             }
             TopBarItem.MODE -> { { Plain(ConsolePair(stringResource(Str.console_mode), strip.mode), look) } }
-            TopBarItem.EFFORT -> strip.effort?.let { e -> { Plain(ConsolePair(stringResource(Str.console_effort), e.lowercase()), look) } }
+            TopBarItem.EFFORT -> strip.effort?.let { e -> { Plain(ConsolePair("", e.lowercase()), look) } }
             TopBarItem.FIVE_HOUR -> { { Plain(windowPair(stringResource(Str.usage_five_short), strip.five, null, look), look) } }
             TopBarItem.SEVEN_DAY -> { { Plain(windowPair(stringResource(Str.usage_seven_short), strip.seven, null, look), look) } }
-            TopBarItem.MODEL -> { { Plain(ConsolePair(stringResource(Str.console_model), ModelNames.chip(strip.model)), look) } }
+            TopBarItem.MODEL -> { { Plain(ConsolePair("", ModelNames.chip(strip.model)), look) } }
             TopBarItem.TOKENS -> { { Plain(ConsolePair(stringResource(Str.console_tokens), compactCount(res, usage.tokens)), look) } }
             TopBarItem.COST -> { { Plain(ConsolePair(stringResource(Str.console_cost), costWords(usage)), look) } }
             TopBarItem.AGENTS -> {
@@ -124,20 +141,10 @@ internal fun ChatStatusBand(
             }
         }
         if (segment != null) segments += segment
+        if (part == TopBarItem.CONTEXT && segment != null && compact != null) { segments += compact; compactPlaced = true }
     }
-    // While calls refused without the owner wait: how many, a key that opens them in the sheet (as the Home card's count).
-    val blocked = session.blockedCalls
-    if (blocked > 0) segments += {
-        val said = pluralStringResource(Plural.blocked_mark_said, blocked, blocked)
-        ConsoleKey(stringResource(Str.blocked_mark_open), onBlocked, look, lit = look.ask, wide = true, modifier = Modifier.semantics { contentDescription = said }) {
-            ConsoleValue(ConsolePair(stringResource(Str.console_blocked), blocked.toString(), look.ask), look)
-        }
-    }
-    // /compact is Claude Code's: a Codex session has no Compact.
-    val pct = strip?.pct
-    if (pct != null && pct >= COMPACT_AT && !session.codex) segments += {
-        ConsoleKey(stringResource(Str.chat_compact), onCompact, look, lit = look.ask, wide = true) { HText(stringResource(Str.chat_compact), style = look.strong, color = look.ask) }
-    }
+    // Compact after the context's share, or after the state without it, so it's in view on one line however many parts follow.
+    if (!compactPlaced && compact != null) segments.add(if (blocked > 0) 2 else 1, compact)
     val said = listOfNotNull(state.said, strip?.said).joinToString(". ")
     val agentsLabel = stringResource(Str.top_bar_agents_open)
     val showsAgents = strip != null && TopBarItem.AGENTS in strip.parts

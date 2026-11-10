@@ -2,13 +2,15 @@
 package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.ui.components.screenSides
+import androidx.compose.runtime.CompositionLocalProvider
 import com.prudnikweb.hypernova.ui.console.ConsoleBar
 import com.prudnikweb.hypernova.ui.console.ConsoleKey
 import com.prudnikweb.hypernova.ui.console.ConsoleMessageBox
 import com.prudnikweb.hypernova.ui.console.ConsoleTitle
 import com.prudnikweb.hypernova.ui.console.ConsoleWhere
 import com.prudnikweb.hypernova.ui.console.body
-import com.prudnikweb.hypernova.ui.home.atlasConsoleLook
+import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.components.barSides
 import com.prudnikweb.hypernova.ui.components.TargetInset
 import com.prudnikweb.hypernova.ui.theme.Spacing
@@ -648,13 +650,8 @@ fun SessionScreen(
                     onTerminal = { opener.terminal(sessionId) },
                     onDismiss = { Asides.dismiss(sessionId, it.id) },
                 )
-                // The agent status bar and, opened, Claude's to-do list (StatusBar.kt), while a turn runs.
-                // Of weight, so it's measured last and has only what the box and the rest leave
-                // (owner, 2026-11-01): the box wins, keyboard or not, however long the lists are.
-                ChatStatusBar(
-                    hub, session, statusBar,
-                    Modifier.weight(1f, fill = false).statusPanelRoom(BAR_TOP) { topPx },
-                )
+                // Jump to latest above the working panel, not between it and the box (owner, 2026-11-10: "jump to latest should
+                // be above the menu not in the middle"): the messages, Jump to latest, the panel, the box.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.weight(1f))
                     // Expands rather than popping in, so the bar never jumps a pill's height at once.
@@ -670,6 +667,13 @@ fun SessionScreen(
                         )
                     }
                 }
+                // The agent status bar and, opened, Claude's to-do list (StatusBar.kt), while a turn runs.
+                // Of weight, so it's measured last and has only what the box and the rest leave
+                // (owner, 2026-11-01): the box wins, keyboard or not, however long the lists are.
+                ChatStatusBar(
+                    hub, session, statusBar,
+                    Modifier.weight(1f, fill = false).statusPanelRoom(BAR_TOP) { topPx },
+                )
                 // A shared terminal needs no note (what you send is typed there); a terminal session
                 // that isn't shared forks when you write, which is worth saying, once you start to
                 // (owner, 2026-10-30: not while it only waits on you).
@@ -701,7 +705,7 @@ fun SessionScreen(
                     enter = fadeIn(tween(Motion.FAST)) + expandVertically(tween(Motion.DIALOG, easing = Motion.Expo)),
                     exit = fadeOut(tween(Motion.FAST)) + shrinkVertically(tween(Motion.DIALOG, easing = Motion.Expo)),
                 ) {
-                    AttachTray(pickers, Modifier.padding(start = 4.dp, bottom = 10.dp), onPicked = { tray = false })
+                    AttachTray(pickers, Modifier.padding(bottom = 10.dp), onPicked = { tray = false })
                 }
                 // Fork: no quick-prompt chips over the box (fixed defaults, rarely the reply wanted).
                 // Voice: a one-line note (why it stopped, a tip, the microphone), and the capsule
@@ -1196,8 +1200,9 @@ private fun Composer(
     ConsoleMessageBox(
         console,
         modifier = modifier.fillMaxWidth().animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
-        top = if (files.isNotEmpty()) ({ DraftStrip(files, attach::remove, Modifier.padding(top = 10.dp), onRetry = attach::retry) }) else null,
-        start = if (onTray != null) ({ AttachButton(trayOpen, onTray) }) else null,
+        // The files waiting and the paperclip in the box's square look too.
+        top = if (files.isNotEmpty()) ({ CompositionLocalProvider(LocalConsole provides console) { DraftStrip(files, attach::remove, Modifier.padding(top = 10.dp), onRetry = attach::retry) } }) else null,
+        start = if (onTray != null) ({ CompositionLocalProvider(LocalConsole provides console) { AttachButton(trayOpen, onTray) } }) else null,
         field = {
             Box(contentAlignment = Alignment.CenterStart) {
                 if (text.isEmpty()) HText(if (voice.micOpen) TalkWords.GO_AHEAD else hint, style = words, color = console.dim)

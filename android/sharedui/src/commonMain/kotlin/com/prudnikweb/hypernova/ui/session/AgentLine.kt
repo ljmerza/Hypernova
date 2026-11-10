@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import androidx.compose.foundation.clickable
@@ -63,14 +65,14 @@ internal fun AgentLine(codex: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .choiceShape(12.dp)
             .glassChoice(false, 12.dp)
             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = target, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = target }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(stringResource(Str.cx_agent).uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+        HText(consoleCase(stringResource(Str.cx_agent)), style = Type.label, color = HN.inkDim, maxLines = 1)
         Spacer(Modifier.width(10.dp))
         TagChip(agentName(codex))
         Spacer(Modifier.width(10.dp))

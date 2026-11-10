@@ -3,6 +3,7 @@ package com.prudnikweb.hypernova.ui.screens
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -83,7 +84,8 @@ class HomeMarkTest {
         val top = atTheTop
         rule.onNode(hasScrollAction()).performScrollToIndex(6)
         rule.waitForIdle()
-        rule.onNodeWithText(firstCard).assertDoesNotExist()
+        // The cards are shorter since 2026-11-10, so the first may still be kept just above the screen: moved up is what counts.
+        assertTrue("the list scrolled", rule.onAllNodesWithText(firstCard).fetchSemanticsNodes().isEmpty() || atTheTop < top - 1f)
         mark()
         assertEquals(top, atTheTop, 0.5f)
     }

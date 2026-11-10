@@ -50,6 +50,21 @@ class ConsoleShotsTest {
         rule.snap("console_home_over_chart")
     }
 
+    /** Home at the owner's width (about 378dp) and small text: the cards as the owner sees them. */
+    @Config(qualifiers = "w378dp-h1100dp")
+    @Test fun homeAtTheOwnersWidth() {
+        rule.setContent {
+            Harness(spy) {
+                Box(Modifier.fillMaxSize()) {
+                    AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
+                    HomeScreen(FakeHub(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.snap("console_home_owner_width")
+    }
+
     @Test fun aChatOverTheChart() {
         val reply = """
             |Found it: `split` drops the empty strings at the end, so a file's last blank lines vanish.

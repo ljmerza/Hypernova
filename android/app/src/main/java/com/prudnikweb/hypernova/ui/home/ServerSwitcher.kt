@@ -1,5 +1,9 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.compositeOver
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -80,7 +84,7 @@ internal fun ServerSwitcher(
     onAll: () -> Unit = {},
 ) {
     GlassSheet(stringResource(R.string.servers_title), onDismiss) {
-        HText(stringResource(R.string.servers_title).uppercase(), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(stringResource(R.string.servers_title)), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(8.dp))
         if (servers.size > 1) {
             // Its link the worst of theirs, its count all of theirs.
@@ -142,7 +146,7 @@ private fun ServerRow(name: String, state: LinkState, needsYou: Int, ticked: Boo
 @Composable
 internal fun ServerPicker(picks: List<ServerPick>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     GlassSheet(stringResource(R.string.servers_new_on), onDismiss) {
-        HText(stringResource(R.string.servers_new_on).uppercase(), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(stringResource(R.string.servers_new_on)), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(8.dp))
         for (p in picks) {
             PickRow(
@@ -169,19 +173,27 @@ private fun PickRow(onClick: () -> Unit, label: String? = null, selected: Boolea
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val shape = RoundedCornerShape(14.dp)
+    // In the pop-up's Console look: a row's square box, 8dp apart, the chosen one washed and outlined in the accent.
+    val console = LocalConsole.current
     Row(
         Modifier
             .fillMaxWidth()
+            .then(if (console != null) Modifier.padding(bottom = 8.dp) else Modifier)
             .heightIn(min = 56.dp)
-            .clip(shape)
-            .background(if (pressed) HN.ink.copy(alpha = 0.06f) else if (selected) HN.accent.copy(alpha = 0.06f) else Color.Transparent)
+            .clip(if (console != null) androidx.compose.ui.graphics.RectangleShape else shape)
+            .then(
+                if (console != null) Modifier
+                    .background(if (pressed) console.pressed else if (selected) console.live.copy(alpha = 0.10f).compositeOver(console.panel) else console.panel)
+                    .border(1.dp, if (selected) console.live.copy(alpha = 0.6f) else console.line)
+                else Modifier.background(if (pressed) HN.ink.copy(alpha = 0.06f) else if (selected) HN.accent.copy(alpha = 0.06f) else Color.Transparent),
+            )
             .semantics { this.selected = selected }
             .then(if (enabled) Modifier else Modifier.alpha(0.55f))
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClickLabel = label) {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 onClick()
             }
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = if (console != null) 12.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )

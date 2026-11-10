@@ -11,10 +11,10 @@ import com.prudnikweb.hypernova.ui.console.ConsoleHeading
 import com.prudnikweb.hypernova.ui.console.ConsoleKey
 import com.prudnikweb.hypernova.ui.console.ConsoleLine
 import com.prudnikweb.hypernova.ui.console.ConsolePair
-import com.prudnikweb.hypernova.ui.console.ConsoleValue
-import com.prudnikweb.hypernova.ui.console.ConsoleStateLine
-import com.prudnikweb.hypernova.ui.console.ConsoleTitle
-import com.prudnikweb.hypernova.ui.console.ConsoleWhere
+import com.prudnikweb.hypernova.ui.console.ConsolePairs
+import com.prudnikweb.hypernova.ui.console.ConsoleTitleLine
+import com.prudnikweb.hypernova.data.ModelCatalog
+import com.prudnikweb.hypernova.data.HomeFolds
 import com.prudnikweb.hypernova.ui.console.strong
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -66,6 +66,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
@@ -168,6 +170,7 @@ import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -316,6 +319,11 @@ fun HomeScreen(
         else -> narrowed.orEmpty()
     }
     val searching = if (everywhere != null) fullBy.values.any { it.searching } else full.searching
+    // What each server says its agents' defaults are, for the cards on one.
+    val defaults = rememberDefaultNames(cards)
+    // The groups folded away by a tap on their heading, kept for this view of Home (All servers, or this server).
+    val foldView = if (everywhere != null) HomeFolds.ALL else ReadState.server(hub) ?: HomeFolds.ONE
+    val folded = HomeFoldPref.folded(context, foldView)
     val partial = if (everywhere != null) fullBy.values.any { it.hits?.partial == true } else full.hits?.partial == true
     // The matches start at the top.
     LaunchedEffect(searchOpen, searchQuery) { if (searchOpen) list.scrollToItem(0) }
@@ -543,10 +551,13 @@ fun HomeScreen(
                 // offline computer's are dimmed and only open.
                 val groups = if (everywhere != null) AllHome.groups(cards, homeSort) else homeGroupsOf(cards, { it.session }, sort = homeSort)
                 for ((group, members) in groups) {
+                    val fold = group.key in folded
                     item(key = group.key) {
-                        // On the side margin by itself, with its own room above and below (ConsoleHeading).
-                        GroupHeading(group, members.size, Modifier.animateItem())
+                        // On the side margin by itself, with its own room above and below (ConsoleHeading); a tap folds it.
+                        GroupHeading(group, members.size, Modifier.animateItem(), folded = fold, onToggle = { HomeFoldPref.toggle(context, foldView, group.key) })
                     }
+                    // Folded: its heading and count only; what arrives in it waits there, counted.
+                    if (fold) continue
                     items(members, key = { it.key }) { c ->
                         val s = c.session
                         val hub = c.hub
@@ -596,8 +607,9 @@ fun HomeScreen(
                             hit = hits?.of(s.id),
                             server = c.name,
                             offline = c.offline,
-                            // `project@z2`: with one computer, its name.
+                            // `title@z2`: with one computer, its name.
                             place = c.name ?: hub.mac.name.takeIf { it.isNotBlank() },
+                            defaultModel = defaults[hub]?.let { if (s.codex) it.codex else it.claude },
                         )
                     }
                 }
@@ -651,6 +663,10 @@ fun HomeScreen(
                 // Fork: the mark alone (owner, 2026-10-30); the word "hypernova" made the bar crowded.
                 lead = { HomeMark(goHome) },
                 keys = keys,
+                // One line (owner, 2026-11-10: "don't put the servers drop down in a new line keep it all on one line"): the gaps
+                // close first, then the chip's name wraps inside it. On a phone narrower than the owner's 378dp, where the mark and
+                // six 44dp keys can't fit at all, the keys still wrap onto a second line rather than run off the screen.
+                oneLine = LocalConfiguration.current.screenWidthDp >= ONE_LINE_FROM,
                 modifier = Modifier.fillMaxWidth().padding(top = top + 10.dp, bottom = if (searchShown) 8.dp else 20.dp)
                     .onSizeChanged { barHeight = with(density) { it.height.toDp() } + top + 30.dp },
             )
@@ -682,11 +698,14 @@ fun HomeScreen(
  */
 internal fun homeHeadIndex(filter: Boolean, offline: Boolean): Int = (if (filter) 1 else 0) + (if (offline) 1 else 0)
 
+/** The narrowest phone (dp) whose top bar keeps to one line: the owner's, 378dp. */
+private const val ONE_LINE_FROM = 378
+
 /** How much lower Home's list starts while the search field shows under the top bar (the field and its gap). */
 private val SEARCH_ROOM = 52.dp
 
 /**
- * One of the top bar's keys (owner, 2026-11-10, the Console look): the glyph in a 36dp square box in a 48dp target
+ * One of the top bar's keys (owner, 2026-11-10, the Console look): the glyph in a 32dp square box in a 44dp target
  * (ConsoleKey), a tick under the finger. [lit]: the filter, the sort or the search is on, so the box takes the accent;
  * the filter and the sort carry a point as well. [tint]: the glyph's own colour (New session's plus in the accent).
  */
@@ -708,7 +727,9 @@ private fun BarKey(
         lit = if (lit) look.live else null,
         dot = if (dot) look.live else null,
         clickLabel = clickLabel,
-    ) { t -> Icon(glyph, size = 15.dp, color = tint ?: t, stroke = 1.4.dp) }
+        // 44dp targets and 32dp squares, so the whole bar is one line on the owner's phone (owner, 2026-11-10).
+        small = true,
+    ) { t -> Icon(glyph, size = 14.dp, color = tint ?: t, stroke = 1.4.dp) }
 }
 
 /**
@@ -787,6 +808,8 @@ fun SessionCard(
      * (and "z2 offline" while that one isn't linked); with one computer, that computer's.
      */
     place: String? = server,
+    /** What the server says its agent's default is, for a session on it ([Session.modelDefault]); null: not known, "default". */
+    defaultModel: String? = null,
 ) {
     val needs = s.state == SessionState.NeedsYou
     val res = LocalContext.current.resources
@@ -795,7 +818,7 @@ fun SessionCard(
     if (menuOpen && menu != null) menu { menuOpen = false }
     val haptics = com.prudnikweb.hypernova.ui.platform.rememberHaptics()
     // The Console look (owner, 2026-11-10; docs/DESIGN.md, "The Console look"): a square box, the state as a reversed tag
-    // with its words, the title, `project@server`, what it's doing, and its model, effort and mode as keys and values.
+    // with the title and `@server` beside it, what it's doing in two lines at most, then `Opus 5.5 / high` and the mode.
     ConsoleCard(
         look, modifier.fillMaxWidth(), edge = if (needs) look.ask else null,
         onClick = onClick, onClickLabel = stringResource(R.string.open_session),
@@ -804,19 +827,12 @@ fun SessionCard(
         // Its age at the end (no short id: owner, 2026-11-01, "1d" read like an age). Completed: when it finished.
         val age = if (completed) finishedAgo(s.updatedAt, now) else ago(s.updatedAt, now)
         val ageSaid = if (completed) finishedSaid(res, s.updatedAt, now) else sessionSaid(res, s.updatedAt, now)
-        CardStateLine(s, block, ask, age, ageSaid, look)
+        // One line: the tag, the title and `@server` (no state words, no project: owner, 2026-11-10, "it's probably a bit
+        // redundant to put ask and need you", "we can get rid of the folder name in the session list"), the age at the end.
+        // TalkBack still hears all of it: the state in words, the title, the project and the server, the age.
+        val where = place?.let { if (offline) stringResource(R.string.servers_tag_offline, it) else it }
+        CardTitleLine(s, block, ask, age, ageSaid, scramble, unread, where, look)
         Spacer(Modifier.height(6.dp))
-        if (unread) {
-            // A reply he hasn't read: a mint point before the title, nothing more.
-            val said = stringResource(R.string.unread_said)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).background(look.live, androidx.compose.foundation.shape.CircleShape).semantics { contentDescription = said })
-                Spacer(Modifier.width(8.dp))
-                ScrambledName(s.name, scramble, look)
-            }
-        } else ScrambledName(s.name, scramble, look)
-        ConsoleWhere(s.project, look, place = place?.let { if (offline) stringResource(R.string.servers_tag_offline, it) else it })
-        Spacer(Modifier.height(4.dp))
         // Only a plain last line gives way to a search's snippet (an ask's stays: it says what it waits on).
         val plainLine = block == null && ask !is CardAsk.Terminal && ask !is CardAsk.Exact && (needs || !s.busy) && !s.diedLine
         if (hit != null) {
@@ -830,7 +846,7 @@ fun SessionCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 EclipseMark(tone, size = 11.dp)
                 Spacer(Modifier.width(7.dp))
-                ConsoleLine(s.activity, look, tone = tone)
+                ConsoleLine(s.activity, look, tone = tone, maxLines = CARD_LINE_MAX)
             }
         } else if (ask is CardAsk.Terminal) {
             // Claude Code's own dialog in the terminal: what it would run, whole, after `$` for a command or the tool's name.
@@ -844,57 +860,98 @@ fun SessionCard(
         } else if (!needs && s.busy) {
             // Working: the to-do under way ("Running the tests 3/7"), else what it does now (CardNow.kt); how long is in the state line.
             when (val line = WorkingLine.of(s)) {
-                is WorkingLine.Todo -> ConsoleLine(line.text, look, mark = ">", after = line.tally)
-                is WorkingLine.Doing -> ConsoleLine(line.text, look, mark = ">")
+                is WorkingLine.Todo -> ConsoleLine(line.text, look, mark = ">", after = line.tally, maxLines = CARD_LINE_MAX)
+                is WorkingLine.Doing -> ConsoleLine(line.text, look, mark = ">", maxLines = CARD_LINE_MAX)
             }
         } else if (s.diedLine) {
             // Its `claude agents` job died (a crash, an error exit): said plainly, in place of its
             // last words (data/JobDied.kt). Its chat shows nothing of it.
             ConsoleLine(stringResource(R.string.card_job_died), look, tone = look.stop)
         } else if (hit == null || needs) {
-            ConsoleLine(s.activity, look, tone = if (needs) look.ask else look.muted, mark = if (needs && ask is CardAsk.Open) "?" else null, markTone = look.ask)
+            ConsoleLine(s.activity, look, tone = if (needs) look.ask else look.muted, mark = if (needs && ask is CardAsk.Open) "?" else null, markTone = look.ask, maxLines = CARD_LINE_MAX)
         }
         if (ask != null) {
             Spacer(Modifier.height(12.dp))
             CardAnswers(ask, onAnswer, onOpen = onClick, look = look)
         }
         Spacer(Modifier.height(8.dp))
-        // The model and the effort (owner, 2026-11-09, LATER L151), the mode, then what's waiting on it.
-        CardFacts(cardPairs(s, waiting, held, codex, ask == null, look), look)
+        // The model and the effort (owner, 2026-11-09, LATER L151) as `Opus 5.5 / high`, then what's waiting on it, and the
+        // mode's words against the end (owner, 2026-11-10: "the mode will be right aligned we don't need the mode label").
+        CardFacts(s, defaultModel, cardPairs(s, waiting, held, codex, ask == null, look), look)
     }
 }
 
 /**
- * The card's keys and values, wrapping between pairs as ConsolePairs lays them out (12dp apart, 2dp between lines), each
- * with what TalkBack hears of it in words ("Permission mode: ask first.", "2 background commands running").
+ * How many lines a card's line of what it's doing shows at most, cut with "…" after (owner, 2026-11-10, of a 13-line command:
+ * "make it at most 2 or 3 lines"): the one place the list cuts words. Its chat, and what TalkBack hears, keep them whole.
+ * An ask's exact command ([ConsoleCommand]) is never cut: Allow only beside the whole command.
  */
-@OptIn(ExperimentalLayoutApi::class)
+private const val CARD_LINE_MAX = 2
+
+/**
+ * The card's last row (ConsolePairs): `Opus 5.5 / high`, by the model's name ([Session.modelDefault]: the default the server
+ * reports, else `default`; never the word as an id) and its effort's alone (none until Claude Code says, and none for
+ * Codex), then [more]'s keys and values, and the mode's words against the end, on a line of its own when they don't fit.
+ * TalkBack hears it as one sentence: "Model: Opus 5.5. Effort: high. Permission mode: ask first." and the rest.
+ */
 @Composable
-private fun CardFacts(facts: List<Pair<ConsolePair, String?>>, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        for ((pair, said) in facts) {
-            ConsoleValue(pair, look, if (said != null) Modifier.clearAndSetSemantics { contentDescription = said } else Modifier)
+private fun CardFacts(s: Session, defaultModel: String?, more: List<Pair<ConsolePair, String?>>, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
+    val res = LocalContext.current.resources
+    val model = cardModel(s, defaultModel, res.getString(R.string.console_effort_default))
+    val effort = s.effort?.takeIf { it.isNotBlank() && !s.codex }
+    val mode = modeLabel(s.mode)
+    val first = listOfNotNull(model, effort).joinToString(" / ").takeIf { it.isNotEmpty() }?.let { ConsolePair("", it) }
+    val said = listOfNotNull(
+        model?.let { res.getString(R.string.meta_model_said, it) },
+        effort?.let { res.getString(R.string.console_effort_said, it) },
+    ) + more.map { (pair, words) -> words ?: "${pair.key} ${pair.value}." } + res.getString(R.string.meta_mode_said, mode)
+    ConsolePairs(
+        listOfNotNull(first) + more.map { it.first }, look,
+        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said.joinToString(" ") },
+        end = ConsolePair("", mode),
+    )
+}
+
+/**
+ * The model a card names: the session's own by its name ("Opus 5.5"); on its agent's default, what the server says that is
+ * ([defaultModel]), else [word] ("default"). Null with nothing to say.
+ */
+internal fun cardModel(s: Session, defaultModel: String?, word: String): String? =
+    if (s.modelDefault) defaultModel ?: word
+    else s.model.takeIf { it.isNotBlank() }?.let { com.prudnikweb.hypernova.data.ModelNames.chip(it) }
+
+/** What each server says its agents' defaults are, by name, for the cards on a default ([ModelCatalog.defaultName]). */
+private class DefaultNames(val claude: String?, val codex: String?)
+
+/**
+ * Asks each server with a card on its default for its model lists, once (the hub keeps them ten minutes): Claude Code's, and
+ * Codex's only where a Codex card is on its default. Until they answer, those cards say `default`.
+ */
+@Composable
+private fun rememberDefaultNames(cards: List<HomeCard<Hub>>): Map<Hub, DefaultNames> {
+    val onDefault = cards.filter { it.session.modelDefault }
+    val hubs = onDefault.map { it.hub }.distinct()
+    val codexHubs = onDefault.filter { it.session.codex }.map { it.hub }.toSet()
+    val names by produceState(emptyMap<Hub, DefaultNames>(), hubs, codexHubs) {
+        value = hubs.associateWith { h ->
+            DefaultNames(
+                ModelCatalog.defaultName(h.models().getOrNull(), null, isCodex = false),
+                if (h in codexHubs) ModelCatalog.defaultName(null, h.codexModels().getOrNull(), isCodex = true) else null,
+            )
         }
     }
+    return names
 }
 
 /**
- * A card's keys and values: its model (the session's own, as the model chip names it, `opus-5.5`), its effort (Claude Code's
- * reasoning effort as the session reports it; `default` while Claude Code hasn't said, none for Codex), its mode in the
- * app's words, then only what's there: calls blocked without the owner, prompts waiting on this phone, prompts the server
- * holds, Codex as its agent, and background commands.
+ * A card's keys and values after its model and effort: only what's there: calls blocked without the owner, prompts waiting
+ * on this phone, prompts the server holds, Codex as its agent, and background commands.
  */
 @Composable
 private fun cardPairs(s: Session, waiting: Int, held: Int, codex: Boolean, shells: Boolean, look: com.prudnikweb.hypernova.ui.console.ConsoleLook): List<Pair<ConsolePair, String?>> {
-    val model = s.model.takeIf { it.isNotBlank() }?.let { com.prudnikweb.hypernova.data.ModelNames.chip(it) }
-    val effort = s.effort ?: if (s.codex) null else stringResource(R.string.console_effort_default)
-    val mode = modeLabel(s.mode)
     val res = LocalContext.current.resources
     val k = { id: Int -> res.getString(id) }
     return listOfNotNull(
-        model?.let { ConsolePair(k(R.string.console_model), it.lowercase().replace(' ', '-')) to res.getString(R.string.meta_model_said, it) },
-        effort?.let { ConsolePair(k(R.string.console_effort), it) to null },
-        ConsolePair(k(R.string.console_mode), mode) to res.getString(R.string.meta_mode_said, mode),
         s.blockedCalls.takeIf { it > 0 }?.let { n -> ConsolePair(k(R.string.console_blocked), n.toString(), look.ask) to res.getQuantityString(R.plurals.blocked_mark_said, n, n) },
         waiting.takeIf { it > 0 }?.let { n -> ConsolePair(k(R.string.console_waiting), n.toString()) to res.getString(R.string.waiting_a11y, n) },
         held.takeIf { it > 0 }?.let { n -> ConsolePair(k(R.string.console_held), n.toString()) to null },
@@ -904,12 +961,18 @@ private fun cardPairs(s: Session, waiting: Int, held: Int, codex: Boolean, shell
 }
 
 /**
- * A card's first line: its state as a reversed tag and in words, and its age at the end. What stops it replying wins
- * (a limit, signed out: WAIT), then the phase (starting, an error, ended), then the state. A Working card says how long
- * its turn has run ("working for 12 min"), ticking on the turn's own minute in this scope only (CardNow.kt).
+ * A card's first line (ConsoleTitleLine): its state as a reversed tag, its title with `@server` after it, quieter (the
+ * point before the title while a reply is unread), and its age at the end. What stops it replying wins (a limit, signed
+ * out: WAIT), then the phase (starting, an error, ended), then the state. The state's words are no longer drawn beside the
+ * tag (owner, 2026-11-10) but TalkBack still hears them first, a Working card's how long its turn has run ("working for 12
+ * min"), ticking on the turn's own minute in this scope only (CardNow.kt), then the title, the project on its server and
+ * the age.
  */
 @Composable
-private fun CardStateLine(s: Session, block: Blocked?, ask: CardAsk?, age: String, ageSaid: String, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
+private fun CardTitleLine(
+    s: Session, block: Blocked?, ask: CardAsk?, age: String, ageSaid: String, scramble: Boolean, unread: Boolean, where: String?,
+    look: com.prudnikweb.hypernova.ui.console.ConsoleLook,
+) {
     val res = LocalContext.current.resources
     val working = s.state != SessionState.NeedsYou && s.busy && block == null && s.phase != Phase.Starting && s.phase != Phase.Error && s.phase != Phase.Ended
     val since = s.turnStartedAt
@@ -961,10 +1024,15 @@ private fun CardStateLine(s: Session, block: Blocked?, ask: CardAsk?, age: Strin
         }
         else -> Shown(R.string.console_tag_idle, look.idle, true, stringResource(R.string.console_finished))
     }
-    val said = "${shown.said}. $ageSaid"
-    ConsoleStateLine(
-        stringResource(shown.tag), shown.tone, shown.words, look, filled = shown.filled, end = age,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = said },
+    // The words the tag no longer has beside it, the project the card no longer shows, and the unread point, all still heard.
+    val name = rememberScrambled(s.name, scramble)
+    val project = if (where != null) stringResource(R.string.console_where_said, s.project, where) else s.project
+    val said = listOfNotNull(shown.said, s.name, project, stringResource(R.string.unread_said).takeIf { unread }, ageSaid).joinToString(". ")
+    ConsoleTitleLine(
+        stringResource(shown.tag), shown.tone, name, look, filled = shown.filled, place = where, end = age,
+        point = if (unread) look.live else null,
+        // TalkBack reads the sentence; the line's text is the title alone, as the card's name.
+        modifier = Modifier.clearAndSetSemantics { contentDescription = said; text = androidx.compose.ui.text.AnnotatedString(s.name) },
     )
 }
 
@@ -1030,7 +1098,7 @@ private fun CardAnswers(ask: CardAsk, onAnswer: suspend (id: String, answer: Ans
  * TalkBack: "Working, 3 sessions."
  */
 @Composable
-private fun GroupHeading(group: HomeGroup, count: Int, modifier: Modifier = Modifier) {
+private fun GroupHeading(group: HomeGroup, count: Int, modifier: Modifier = Modifier, folded: Boolean = false, onToggle: () -> Unit = {}) {
     val look = atlasConsoleLook()
     val label = stringResource(
         when (group) {
@@ -1040,14 +1108,13 @@ private fun GroupHeading(group: HomeGroup, count: Int, modifier: Modifier = Modi
         },
     )
     val said = stringResource(R.string.group_said, label, pluralStringResource(R.plurals.sessions_count, count, count))
-    ConsoleHeading(label, count, look, modifier, tone = if (group == HomeGroup.NeedsInput) look.ask else look.ink, said = said)
+    ConsoleHeading(
+        label, count, look, modifier, tone = if (group == HomeGroup.NeedsInput) look.ask else look.ink, said = said,
+        folded = folded, onToggle = onToggle,
+        foldedWords = stringResource(R.string.group_folded), openWords = stringResource(R.string.group_open),
+    )
 }
 
-/** Its own restartable scope, so the 700ms scramble recomposes only the name, not the card. */
-@Composable
-private fun ScrambledName(name: String, scramble: Boolean, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
-    ConsoleTitle(rememberScrambled(name, scramble), look)
-}
 
 /**
  * The usage pop-up (owner, 2026-11-08): [UsagePanel], one section per [UsageSlot] (UsageCards.kt),
@@ -1081,7 +1148,7 @@ internal fun UsageSheetBody(sections: List<UsageSection>, now: Long, clock: Usag
 @Composable
 private fun LinkChip(hub: Hub, servers: ServerChoice?, look: com.prudnikweb.hypernova.ui.console.ConsoleLook, all: Everywhere? = null, onClick: () -> Unit) {
     // The bar's last key, as wide as what it says (ConsoleKey): the chip's own drawing without its glass or the route's glyph, in the key's box.
-    ConsoleKey(stringResource(R.string.servers_chip_label), onClick, look, wide = true) {
+    ConsoleKey(stringResource(R.string.servers_chip_label), onClick, look, wide = true, small = true) {
         if (all != null) {
             // "All servers": "All", its mark the worst of their links; every one is on screen, so no count elsewhere.
             val states = all.servers.map { it.first.state }

@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import com.prudnikweb.hypernova.ui.components.glassChoice
@@ -53,14 +55,14 @@ internal fun ModelLine(model: String, onClick: () -> Unit) {
     Row(
         Modifier
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .choiceShape(12.dp)
             .glassChoice(false, 12.dp)
             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(Str.model_change), onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = said }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(stringResource(Str.model).uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+        HText(consoleCase(stringResource(Str.model)), style = Type.label, color = HN.inkDim, maxLines = 1)
         Spacer(Modifier.width(10.dp))
         com.prudnikweb.hypernova.ui.components.ModelChip(name)
         Spacer(Modifier.width(10.dp))

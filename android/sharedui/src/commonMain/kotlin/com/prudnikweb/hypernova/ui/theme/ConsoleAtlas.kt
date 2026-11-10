@@ -1,12 +1,15 @@
-package com.prudnikweb.hypernova.ui.home
+package com.prudnikweb.hypernova.ui.theme
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.prudnikweb.hypernova.ui.console.ConsoleLook
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.JetBrainsMono
-import com.prudnikweb.hypernova.ui.theme.Spacing
 
 /**
  * The Console look in Atlas's colours (docs/DESIGN.md, "The Console look"; owner, 2026-11-10): D's square boxes and one
@@ -38,3 +41,51 @@ fun atlasConsoleLook(): ConsoleLook = remember {
 
 /** How much of the chart a box hides: see [atlasConsoleLook]. */
 private const val PANEL = 0.9f
+
+/**
+ * Inside a pop-up (docs/DESIGN.md, "The Console look", pop-ups): the window is a solid box of the page's colour, so its
+ * boxes are solid bg900, as Home's cards read over the page, and nothing under the window can be read through it. The
+ * window's own padding is its edge, so the pieces' side margin is none.
+ */
+@Composable
+fun popupConsoleLook(): ConsoleLook {
+    val base = atlasConsoleLook()
+    return remember(base) { base.copy(panel = HN.bg900, pressed = HN.bg700, side = 0.dp) }
+}
+
+/** The pop-up window's own fill: the page's colour, solid. */
+val PopupGround get() = HN.bg
+
+/**
+ * The Console look where it's provided, null elsewhere (Atlas). The pop-ups' window provides it, so the kit's parts inside one
+ * (words, buttons, rows, choices, switches, fields) draw as the Console's pieces; the screens not yet moved keep Atlas's.
+ */
+val LocalConsole = staticCompositionLocalOf<ConsoleLook?> { null }
+
+/**
+ * Atlas's type in the Console look: the one monospaced face, no tracking or Manrope features, and the sizes the pieces use
+ * (docs/DESIGN.md, "The Console look"): display and title 17/22 bold, heading 14/19 bold, body 13/19, small and mono 12/17,
+ * a label 11/14 bold. A weight of 600 or more stays bold; the rest is 400. A style already in the one face is left as it is.
+ */
+fun ConsoleLook.restyle(style: TextStyle): TextStyle {
+    // Already the one face (Type.mono, a piece's own style): as it is.
+    if (style.fontFamily == mono) return style
+    val size = if (style.fontSize.isSp) style.fontSize.value else 15f
+    val (to, line, bold) = when {
+        style.letterSpacing.isEm && style.letterSpacing.value >= 0.1f -> Triple(11f, 14f, true)
+        size >= 20f -> Triple(17f, 22f, true)
+        size >= 16f -> Triple(14f, 19f, true)
+        size >= 14f -> Triple(13f, 19f, false)
+        size >= 12f -> Triple(12f, 17f, false)
+        else -> Triple(11f, 16f, false)
+    }
+    val heavy = bold || (style.fontWeight?.weight ?: 400) >= 600
+    return style.copy(
+        fontFamily = mono,
+        fontWeight = if (heavy) FontWeight.Bold else FontWeight.Normal,
+        fontSize = (to * textScale).sp,
+        lineHeight = (line * textScale).sp,
+        letterSpacing = 0.em,
+        fontFeatureSettings = null,
+    )
+}

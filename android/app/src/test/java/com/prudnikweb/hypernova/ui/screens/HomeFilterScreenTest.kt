@@ -100,15 +100,15 @@ class HomeFilterScreenTest {
         // Off: nothing over the list, and the button isn't lit.
         rule.onNodeWithContentDescription(str(R.string.filter_button_on)).assertDoesNotExist()
         openSheet()
-        rule.onNodeWithText(str(R.string.filter_title).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.filter_title)).assertExists()
         toggle(str(R.string.filter_active)).assertExists()
         for (g in listOf(R.string.filter_needs_you, R.string.filter_working, R.string.filter_completed)) toggle(str(g)).assertIsOn()
         // Three projects on Home (hypernova, infra, notes): their row, All chosen. One computer: no server row.
         choice("infra").assertExists()
-        rule.onNodeWithText(str(R.string.filter_project).uppercase()).assertExists()
-        rule.onNodeWithText(str(R.string.filter_server).uppercase()).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.filter_project)).assertExists()
+        rule.onNodeWithText(str(R.string.filter_server)).assertDoesNotExist()
         // Claude Code alone here: no agent row.
-        rule.onNodeWithText(str(R.string.filter_agent).uppercase()).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.filter_agent)).assertDoesNotExist()
         rule.snap("home_filter_sheet")
     }
 
@@ -214,7 +214,7 @@ class HomeFilterScreenTest {
         val (z2, e) = everywhere()
         home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         openSheet()
-        rule.onNodeWithText(str(R.string.filter_server).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.filter_server)).assertExists()
         // Both computers' projects: backup (mini's) and hypernova (z2's).
         choice("backup").assertExists()
         choice("mini").performClick()
@@ -263,7 +263,7 @@ class HomeFilterScreenTest {
 
     /**
      * The Console look's bar (2026-11-10): usage, the filter, the sort, the lens, New session's plus and the chip, each a
-     * whole 48dp target, in reading order (left to right on a line, or on a later line where they wrap), none over the
+     * whole 44dp target, in reading order (left to right on a line, or on a later line where they wrap), none over the
      * next or over the mark, the chip's name whole and on screen. Returns the targets in order.
      */
     private fun assertBarInOrder(chip: String): List<androidx.compose.ui.geometry.Rect> {
@@ -279,7 +279,8 @@ class HomeFilterScreenTest {
         val mark = placed(hasContentDescription(str(R.string.home_mark_label)))
         val width = rule.onNode(isRoot()).fetchSemanticsNode().boundsInRoot.right
         for (k in keys) {
-            assertTrue("a whole 48dp target: $k", k.width >= 48 * px - 1f && k.height >= 48 * px - 1f)
+            // 44dp since 2026-11-10, so the bar is one line on the owner's 378dp phone (ConsoleKey's small).
+            assertTrue("a whole 44dp target: $k", k.width >= 44 * px - 1f && k.height >= 44 * px - 1f)
             assertTrue("on screen: $k of $width", k.left >= 0f && k.right <= width + 0.5f)
             assertTrue("not over the mark: $k, $mark", !k.overlaps(mark) || k.top >= mark.bottom - 1f)
         }
@@ -308,6 +309,27 @@ class HomeFilterScreenTest {
         val (z2, e) = everywhere()
         home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         assertOneLine(assertBarInOrder(str(R.string.servers_all_chip)))
+    }
+
+    /** At the owner's width (about 378dp, 354dp between the margins), with All servers: one line (owner, 2026-11-10). */
+    @Config(qualifiers = "w378dp-h840dp")
+    @Test fun theTopBarIsOneLineAtTheOwnersWidthWithAllServers() {
+        val (z2, e) = everywhere()
+        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
+        rule.snap("home_top_bar_owner_all")
+        assertOneLine(assertBarInOrder(str(R.string.servers_all_chip)))
+    }
+
+    /** At the owner's width with one server shown and another needing the owner (the chip's badge): one line. */
+    @Config(qualifiers = "w378dp-h840dp")
+    @Test fun theTopBarIsOneLineAtTheOwnersWidthWithABadge() {
+        val servers = listOf(
+            ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true),
+            ServerStatus("k1", "k1", LinkState.Connected, needsYou = 1, active = false),
+        )
+        home(FakeHub(), servers = ServerChoice(servers, {}, {}))
+        rule.snap("home_top_bar_owner_badge")
+        assertOneLine(assertBarInOrder("z2"))
     }
 
     /**

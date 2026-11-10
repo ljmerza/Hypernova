@@ -24,7 +24,7 @@ data class MotionPrefs(val reduced: Boolean = false, val powerSave: Boolean = fa
 
 val LocalMotion = staticCompositionLocalOf { MotionPrefs() }
 
-/** The one text primitive: BasicText with our defaults. */
+/** The one text primitive: BasicText with our defaults; inside a pop-up ([LocalConsole]) in the Console look's type, wrapping. */
 @Composable
 fun HText(
     text: String,
@@ -34,12 +34,14 @@ fun HText(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {
+    val console = LocalConsole.current
     BasicText(
         text = text,
         modifier = modifier,
-        style = style.copy(color = color),
-        maxLines = maxLines,
-        overflow = overflow,
+        style = (if (console != null) console.restyle(style) else style).copy(color = color),
+        // In the Console look nothing is cut: every line wraps (owner, 2026-11-08, the small text size).
+        maxLines = if (console != null) Int.MAX_VALUE else maxLines,
+        overflow = if (console != null) TextOverflow.Clip else overflow,
     )
 }
 
@@ -52,11 +54,13 @@ fun HText(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {
+    val console = LocalConsole.current
     BasicText(
         text = text,
         modifier = modifier,
-        style = style.copy(color = color),
-        maxLines = maxLines,
-        overflow = overflow,
+        style = (if (console != null) console.restyle(style) else style).copy(color = color),
+        // In the Console look nothing is cut: every line wraps (owner, 2026-11-08, the small text size).
+        maxLines = if (console != null) Int.MAX_VALUE else maxLines,
+        overflow = if (console != null) TextOverflow.Clip else overflow,
     )
 }

@@ -53,27 +53,27 @@ class SessionSheetTest {
     }
 
     private fun tab(label: Int) {
-        // The tabs scroll sideways on a narrow phone: the last ones come into view first.
-        rule.onNode(hasText(str(label)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performScrollTo().performClick()
+        // The tabs wrap onto a second line on a narrow phone (the Console look, 2026-11-10): every one is in view.
+        rule.onNode(hasText(str(label)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
         rule.waitForIdle()
     }
 
     @Test fun opensOnOverviewAndEachTabSwitches() {
         sheet(FakeHub(), Samples.ZETA)
         // Overview: the model part, and the plan's windows (it runs on the subscription).
-        rule.onNodeWithText(str(R.string.session_sheet_usage).uppercase(), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.session_sheet_usage), useUnmergedTree = true).assertExists()
         rule.snap("sheet_overview")
         tab(R.string.session_sheet_permissions)
-        rule.onNodeWithText(str(R.string.rules_seam).uppercase(), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.rules_seam), useUnmergedTree = true).assertExists()
         tab(R.string.session_sheet_agents)
         rule.onNodeWithText(str(R.string.session_sheet_no_agents)).assertExists()
         tab(R.string.session_sheet_tab_mcp)
-        rule.onNodeWithText(str(R.string.smt_seam).uppercase(), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.smt_seam), useUnmergedTree = true).assertExists()
         tab(R.string.session_sheet_tab_commands)
         rule.onNodeWithText("/compact", substring = true, useUnmergedTree = true).assertExists()
         rule.snap("sheet_commands")
         tab(R.string.session_sheet_title)
-        rule.onNodeWithText(str(R.string.session_sheet_where).uppercase(), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.session_sheet_where), useUnmergedTree = true).assertExists()
         rule.onNodeWithText("j-zeta", useUnmergedTree = true).assertExists()
         // No picture of this tab: its "Started" is a wall-clock time.
     }
@@ -81,7 +81,7 @@ class SessionSheetTest {
     @Test fun itKeepsOneHeightFromTabToTab() {
         sheet(FakeHub(), Samples.ZETA)
         // The sheet rises from the bottom, so its height shows at its top: the tab row's.
-        fun rowTop() = rule.onNodeWithText(str(R.string.session_sheet_agents)).getUnclippedBoundsInRoot().top
+        fun rowTop() = rule.onNode(hasText(str(R.string.session_sheet_agents)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).getUnclippedBoundsInRoot().top
         val first = rowTop()
         for (t in listOf(R.string.session_sheet_agents, R.string.session_sheet_tab_mcp, R.string.session_sheet_permissions, R.string.session_sheet_title, R.string.session_sheet_tab_commands)) {
             tab(t)
@@ -192,7 +192,7 @@ class SessionSheetTest {
         }
         rule.waitForIdle()
         tab(R.string.session_sheet_agents)
-        rule.onNodeWithText(str(R.string.session_sheet_shells).uppercase(), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.session_sheet_shells), useUnmergedTree = true).assertExists()
         rule.onNodeWithText("npm run dev", useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.session_sheet_shell_running), useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.session_sheet_shell_finished), useUnmergedTree = true).assertExists()
@@ -205,7 +205,7 @@ class SessionSheetTest {
     @Test fun noBackgroundCommandsNoSeam() {
         sheet(FakeHub(), Samples.ZETA)
         tab(R.string.session_sheet_agents)
-        rule.onNodeWithText(str(R.string.session_sheet_shells).uppercase(), useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.session_sheet_shells), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun closeDismisses() {
@@ -230,13 +230,13 @@ class SessionSheetTest {
         val hub = FakeHub()
         sheet(hub, Samples.BUILD)
         tab(R.string.session_sheet_permissions)
-        rule.onNodeWithText(str(R.string.several_seam).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.several_seam)).assertExists()
         rule.onNodeWithText("npm run lint", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Lint fixer", useUnmergedTree = true).assertExists()
         // Why each asked, under its command (two waiting: no separate part).
         rule.onNodeWithText("overrides auto mode", substring = true, useUnmergedTree = true).assertExists()
         rule.onNodeWithText("No allow rule matches", substring = true, useUnmergedTree = true).assertExists()
-        rule.onNodeWithText(str(R.string.why_seam).uppercase()).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.why_seam)).assertDoesNotExist()
         rule.snap("sheet_allow_these")
         val allow = context.resources.getQuantityString(R.plurals.several_allow, 2, 2)
         rule.onNodeWithText(allow).performClick()
@@ -251,11 +251,11 @@ class SessionSheetTest {
     @Test fun whyItAskedForTheTerminalDialog() {
         sheet(FakeHub(), Samples.DEPLOY)
         tab(R.string.session_sheet_permissions)
-        rule.onNodeWithText(str(R.string.why_seam).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.why_seam)).assertExists()
         rule.onNodeWithText("kubectl get pods -n prod", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Ask rule Bash(kubectl:*) overrides auto mode", substring = true, useUnmergedTree = true).assertExists()
         // One ask: no "Allow these".
-        rule.onNodeWithText(str(R.string.several_seam).uppercase()).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.several_seam)).assertDoesNotExist()
         rule.snap("sheet_why_asked")
     }
 

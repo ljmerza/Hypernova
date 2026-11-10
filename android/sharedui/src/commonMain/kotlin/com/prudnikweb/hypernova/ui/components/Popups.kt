@@ -26,6 +26,13 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.CompositionLocalProvider
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.theme.PopupGround
+import com.prudnikweb.hypernova.ui.theme.popupConsoleLook
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -120,13 +127,14 @@ fun GlassDialog(
                     .fillMaxWidth()
                     .heightIn(max = 720.dp)
                     .swipeDownToDismiss(onDismiss)
-                    .popupGlass(tint)
+                    .background(PopupGround).border(1.dp, windowLine(tint))
                     .pointerInput(Unit) { detectTapGestures { } }
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 18.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 16.dp),
             ) {
                 if (eyebrow != null) {
-                    HText(eyebrow.uppercase(), style = Type.label, color = tint ?: HN.inkMuted)
+                    // Sentence case, as given (the Console look): the colour is the dialog's one accent.
+                    HText(eyebrow, style = Type.label, color = tint ?: HN.inkMuted)
                     Spacer(Modifier.height(10.dp))
                 }
                 HText(title, style = Type.title, color = HN.ink, modifier = Modifier.semantics { heading() })
@@ -146,9 +154,10 @@ fun GlassDialog(
                     }
                 }
                 Spacer(Modifier.height(if (more != null) 14.dp else 22.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (secondary != null) Pill(secondary.text, secondary.onClick, Modifier.weight(1f), kind = secondary.kind, height = 48.dp, enabled = secondary.enabled)
-                    Pill(primary.text, primary.onClick, Modifier.weight(1f), kind = primary.kind, height = 48.dp, enabled = primary.enabled)
+                // Two square buttons, a clear 16dp apart, the same height when one's words wrap.
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (secondary != null) Pill(secondary.text, secondary.onClick, Modifier.weight(1f).fillMaxHeight(), kind = secondary.kind, height = 48.dp, enabled = secondary.enabled)
+                    Pill(primary.text, primary.onClick, Modifier.weight(1f).fillMaxHeight(), kind = primary.kind, height = 48.dp, enabled = primary.enabled)
                 }
             }
         }
@@ -195,13 +204,14 @@ fun GlassSheet(
                     .fillMaxWidth()
                     .then(if (height != null) Modifier.height(height) else Modifier.heightIn(max = 640.dp))
                     .swipeDownToDismiss(onDismiss)
-                    .popupGlass(null)
+                    .background(PopupGround).border(1.dp, windowLine(null))
                     .pointerInput(Unit) { detectTapGestures { } }
                     .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = if (scroll) 16.dp else 0.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = if (scroll) 16.dp else 0.dp),
             ) {
+                // The handle that says it can be pulled down: a short square bar.
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(HN.ink.copy(alpha = 0.18f)))
+                    Box(Modifier.size(width = 36.dp, height = 4.dp).background(HN.ink.copy(alpha = 0.22f)))
                 }
                 Spacer(Modifier.height(14.dp))
                 content()
@@ -221,9 +231,12 @@ val LocalToastNow = staticCompositionLocalOf<ToastNow?> { null }
 @Composable
 private fun PopupWindow(onDismiss: () -> Unit, pane: String, tint: Color?, content: @Composable (shown: Boolean) -> Unit) {
     SharedUi.platform.overlays.Window(onDismiss, pane, tint) { shown ->
-        Box(contentAlignment = Alignment.TopCenter) {
-            content(shown)
-            PopupToast()
+        // Inside, the kit draws in the Console look (docs/DESIGN.md, "The Console look", pop-ups).
+        CompositionLocalProvider(LocalConsole provides popupConsoleLook()) {
+            Box(contentAlignment = Alignment.TopCenter) {
+                content(shown)
+                PopupToast()
+            }
         }
     }
 }
@@ -248,11 +261,12 @@ private fun PopupToast() {
             Modifier
                 .screenSides()
                 .offset(y = (-24).dp)
-                .background(HN.bg900, RoundedCornerShape(18.dp))
-                .popupGlass(null, radius = 18.dp)
+                .background(HN.bg900)
+                .border(1.dp, LocalConsole.current?.line ?: HN.lineStrong)
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = now.dismiss)
                 .semantics { liveRegion = LiveRegionMode.Polite }
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                // Tighter in the one face, whose words take two lines where Manrope's took one: it still covers only the handle.
+                .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
             HText(last[0].orEmpty(), style = Type.small, color = HN.ink)
         }
@@ -334,6 +348,14 @@ private fun PopupEnter(shown: Boolean, content: @Composable () -> Unit) {
             scaleIn(tween(Motion.REVEAL, easing = Motion.Expo), initialScale = 0.96f),
     ) { content() }
 }
+
+/**
+ * A pop-up's box in the Console look (owner, 2026-11-10): square, the page's colour, solid, so a pop-up over another hides
+ * it rather than letting its words show through, and a 1dp outline ([tint] at 55% when the choice has a colour: amber for
+ * Auto, red for Bypass and a destructive confirmation).
+ */
+@Composable
+private fun windowLine(tint: Color?): Color = tint?.copy(alpha = 0.55f) ?: LocalConsole.current?.line ?: HN.lineStrong
 
 /**
  * The pop-up's glass: the state chips' and pills' frosted body at a card's size (denser, so the

@@ -2,6 +2,13 @@
 package com.prudnikweb.hypernova.ui.components
 
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.console.ConsoleButton
+import com.prudnikweb.hypernova.ui.console.ConsoleTag
+import com.prudnikweb.hypernova.ui.console.ConsoleKey
+import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.ui.console.body
+import androidx.compose.ui.graphics.compositeOver
 import com.prudnikweb.hypernova.ui.platform.blurredOutside
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.platform.pillHovered
@@ -111,6 +118,25 @@ fun Seam(
     thinking: Boolean = false,
     trailContent: (@Composable () -> Unit)? = null,
 ) {
+    // In the Console look: the label as given (sentence case) in the one face, its trail quiet after it; no mark, no rule.
+    LocalConsole.current?.let { look ->
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            if (label.isNotEmpty()) HText(label, style = look.strong, color = if (activity == Activity.Alert) look.ask else look.muted)
+            if (after != null) {
+                Spacer(Modifier.width(8.dp))
+                HText(after, style = look.body, color = look.dim)
+            }
+            Spacer(Modifier.weight(1f))
+            if (trailContent != null) {
+                Spacer(Modifier.width(10.dp))
+                trailContent()
+            } else if (trail != null) {
+                Spacer(Modifier.width(10.dp))
+                HText(trail, style = look.body, color = look.dim)
+            }
+        }
+        return
+    }
     // The label's colour eases with the mark's when the state changes.
     val labelColor by animateColorAsState(color, tween(900), label = "seam")
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -226,6 +252,25 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val haptics = rememberHaptics()
+    // In the Console look: a square box, its fill and outline the pieces' (the edge's colour at 55% for one that needs a look).
+    LocalConsole.current?.let { look ->
+        val held = remember { MutableInteractionSource() }
+        val down by held.collectIsPressedAsState()
+        Column(
+            modifier
+                .background(if (down) look.pressed else look.panel)
+                .border(1.dp, edge?.copy(alpha = 0.55f) ?: look.line)
+                .then(
+                    if (onClick != null && onLongClick != null) Modifier.combinedClickable(
+                        held, indication = null, onClickLabel = onClickLabel, role = Role.Button, onLongClickLabel = onLongClickLabel,
+                        onLongClick = { haptics.longPress(); onLongClick() }, onClick = onClick,
+                    ) else if (onClick != null) Modifier.clickable(held, indication = null, onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+                    else Modifier,
+                ),
+            content = content,
+        )
+        return
+    }
     val ring = edge?.copy(alpha = 0.12f) ?: HN.ink.copy(alpha = 0.08f)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -307,6 +352,21 @@ fun Pill(
     longClickLabel: String? = null,
 ) {
     val haptics = rememberHaptics()
+    // In the Console look (a pop-up), a square button with the same words, tap and long press (docs/DESIGN.md, "The Console look").
+    LocalConsole.current?.let { look ->
+        val (tone, filled) = when (kind) {
+            PillKind.Primary -> look.live to true
+            PillKind.Danger -> look.stop to false
+            PillKind.Ghost -> look.muted to false
+            PillKind.Outline, PillKind.Glass -> look.ink to false
+        }
+        ConsoleButton(
+            text, { haptics.tick(); onClick() }, tone, look, modifier, filled = filled, enabled = enabled,
+            onLongClick = onLongClick?.let { long -> { haptics.tick(); long() } }, longClickLabel = longClickLabel,
+            mark = leading?.let { g -> { tint -> Icon(g, size = 13.dp, color = tint) } },
+        )
+        return
+    }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     // Every kind is frosted glass, as the state chips are; they differ in the light inside it.
@@ -387,6 +447,11 @@ fun Pill(
  */
 @Composable
 fun StatusChip(text: String, color: Color, modifier: Modifier = Modifier, live: Boolean = false, filled: Boolean = false, hollow: Boolean = false, glyph: Glyph? = null) {
+    // In the Console look: a tag, filled for the one solid state, else an outline in its colour.
+    LocalConsole.current?.let { look ->
+        ConsoleTag(text.uppercase(), color, look, modifier, filled = filled)
+        return
+    }
     val lit = color != HN.inkDim && color != HN.inkMuted && color != HN.inkGhost
     Row(
         modifier
@@ -458,8 +523,13 @@ internal fun Modifier.frostedGlass(glow: Color?, glowX: Dp, dense: Boolean = fal
  * when on, with no outline either way. [radius] null is a capsule. The shared look for toggles and
  * pickers, so they match the buttons.
  */
-internal fun Modifier.glassChoice(on: Boolean, radius: Dp? = null, color: Color = HN.accent): Modifier =
-    frostedGlass(null, glowX = 0.dp, dense = true, tint = if (on) color else null, radius = radius)
+@Composable
+internal fun Modifier.glassChoice(on: Boolean, radius: Dp? = null, color: Color = HN.accent): Modifier {
+    // In the Console look: a square box, washed and outlined in the colour while on (ConsoleRow's chosen look).
+    val look = LocalConsole.current ?: return frostedGlass(null, glowX = 0.dp, dense = true, tint = if (on) color else null, radius = radius)
+    return if (on) background(color.copy(alpha = 0.10f).compositeOver(look.panel)).border(1.dp, color.copy(alpha = 0.6f))
+    else background(look.panel).border(1.dp, look.line)
+}
 
 /**
  * As above, with a glow that can ease: [glow] is read while the cache is built, so as it changes
@@ -600,7 +670,8 @@ fun ConnectionChip(
         modifier
             .clearAndSetSemantics { contentDescription = allSaid }
             .then(
-                if (glass) Modifier.frostedGlass({ glow.value }, glowX = 15.dp, dense = true).heightIn(min = 30.dp).padding(start = 5.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
+                // In a pop-up's Console look the chip is its mark and words alone, no glass.
+                if (glass && LocalConsole.current == null) Modifier.frostedGlass({ glow.value }, glowX = 15.dp, dense = true).heightIn(min = 30.dp).padding(start = 5.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
                 else Modifier,
             ),
         verticalAlignment = Alignment.CenterVertically,
@@ -608,7 +679,8 @@ fun ConnectionChip(
         MacMoon(state, tone)
         Spacer(Modifier.width(6.dp))
         // Measured after the battery (a weight), so a long name is cut rather than the percentage.
-        HText(mac ?: word, style = Type.small, color = textColor, maxLines = 1, modifier = Modifier.weight(1f, fill = false).widthIn(max = 160.dp))
+        // In a key of Home's Console bar (no glass) a long name wraps inside the key rather than being cut (owner, 2026-11-10).
+        HText(mac ?: word, style = Type.small, color = textColor, maxLines = if (glass) 1 else Int.MAX_VALUE, modifier = Modifier.weight(1f, fill = false).widthIn(max = 160.dp))
         if (power != null) {
             val ink = when {
                 power.critical -> HN.danger
@@ -904,7 +976,8 @@ fun Wordmark(modifier: Modifier = Modifier) {
 
 @Composable
 fun Hairline(modifier: Modifier = Modifier, color: Color = HN.line) {
-    Box(modifier.height(1.dp).background(color))
+    // In the Console look a rule is the pieces' line.
+    Box(modifier.height(1.dp).background(LocalConsole.current?.line?.takeIf { color == HN.line } ?: color))
 }
 
 /**
@@ -930,6 +1003,11 @@ fun HomeMark(onClick: () -> Unit, modifier: Modifier = Modifier, target: Dp = 48
 /** Round icon button: 48dp touch target, 40dp visual, labelled for TalkBack. */
 @Composable
 fun GlyphButton(glyph: Glyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = HN.ink) {
+    // In the Console look: a square key (ConsoleKey).
+    LocalConsole.current?.let { look ->
+        ConsoleKey(label, onClick, look, modifier) { tint -> Icon(glyph, size = 16.dp, color = if (color == HN.ink || color == HN.inkMuted) tint else color) }
+        return
+    }
     Box(
         modifier
             .size(48.dp)

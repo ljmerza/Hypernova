@@ -1,6 +1,12 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import androidx.compose.ui.graphics.ImageBitmap
 import com.prudnikweb.hypernova.data.Upload
 import com.prudnikweb.hypernova.data.strings
@@ -202,13 +208,19 @@ private fun cameraFile(context: Context): Uri {
     return FileProvider.getUriForFile(context, "${context.packageName}.files", f)
 }
 
-/** Photos, Camera, Files. */
+/**
+ * Photos, Camera, Files: in the Console look (owner, 2026-11-10: "I don't think all the buttons were adjusted like the
+ * attachment buttons"), three square buttons sharing the row, 48dp tall and 12dp apart, their words wrapping, never cut.
+ */
 @Composable
 fun AttachTray(pickers: AttachPickers, modifier: Modifier = Modifier, kind: PillKind = PillKind.Outline, height: Dp = 40.dp, onPicked: () -> Unit = {}) {
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill(stringResource(R.string.attach_photos), { onPicked(); pickers.photos() }, kind = kind, height = height, leading = Glyph.Image)
-        Pill(stringResource(R.string.attach_camera), { onPicked(); pickers.camera() }, kind = kind, height = height, leading = Glyph.Camera)
-        Pill(stringResource(R.string.attach_files), { onPicked(); pickers.files() }, kind = kind, height = height, leading = Glyph.File)
+    CompositionLocalProvider(LocalConsole provides atlasConsoleLook()) {
+        Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val share = Modifier.weight(1f).fillMaxHeight()
+            Pill(stringResource(R.string.attach_photos), { onPicked(); pickers.photos() }, share, kind = kind, height = height, leading = Glyph.Image)
+            Pill(stringResource(R.string.attach_camera), { onPicked(); pickers.camera() }, share, kind = kind, height = height, leading = Glyph.Camera)
+            Pill(stringResource(R.string.attach_files), { onPicked(); pickers.files() }, share, kind = kind, height = height, leading = Glyph.File)
+        }
     }
 }
 

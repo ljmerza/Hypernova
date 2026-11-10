@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Plural
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +54,7 @@ internal fun SessionMcpSheet(hub: Hub, s: Session, onDismiss: () -> Unit) {
         reply = hub.sessionMcp(s.id)
     }
     GlassSheet(s.name, onDismiss) {
-        HText(stringResource(Str.sm_label, s.project).uppercase(), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(stringResource(Str.sm_label, s.project)), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(6.dp))
         HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))

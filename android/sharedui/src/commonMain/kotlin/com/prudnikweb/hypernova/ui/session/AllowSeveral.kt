@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
 import com.prudnikweb.hypernova.data.Str
@@ -82,7 +84,7 @@ internal fun AllowSeveralPart(hub: Hub, s: Session) {
         Hairline(Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HText(stringResource(Str.several_seam).uppercase(), style = Type.label, color = HN.inkDim, modifier = Modifier.weight(1f))
+            HText(consoleCase(stringResource(Str.several_seam)), style = Type.label, color = HN.inkDim, modifier = Modifier.weight(1f))
             HText("$n", style = Type.monoSmall, color = HN.amber, maxLines = 1)
         }
         Spacer(Modifier.height(8.dp))
@@ -101,7 +103,7 @@ internal fun AllowSeveralPart(hub: Hub, s: Session) {
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .widthIn(max = 110.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .choiceShape(8.dp)
                             .background(HN.ink.copy(alpha = 0.06f))
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     )

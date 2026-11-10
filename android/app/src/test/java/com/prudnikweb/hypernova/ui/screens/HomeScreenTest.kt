@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -30,6 +31,12 @@ import com.prudnikweb.hypernova.ui.home.HomeScreen
 import com.prudnikweb.hypernova.ui.home.ServerChoice
 import com.prudnikweb.hypernova.ui.home.SessionCard
 import com.prudnikweb.hypernova.ui.home.SwipeChoice
+import com.prudnikweb.hypernova.ui.home.HomeFoldPref
+import com.prudnikweb.hypernova.ui.home.HomeGroup
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.getBoundsInRoot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -133,7 +140,8 @@ class HomeScreenTest {
 
     /** The mark as TalkBack has it: its text sits under this, so a look for the words alone would find none and prove nothing. */
     private fun shellsSaid(n: Int) = context.resources.getQuantityString(R.plurals.session_sheet_shells_said, n, n)
-    private fun marks(n: Int) = rule.onAllNodesWithContentDescription(shellsSaid(n), useUnmergedTree = true)
+    // The card's last row is one sentence to TalkBack (2026-11-10): the shells' words are in it.
+    private fun marks(n: Int) = rule.onAllNodesWithContentDescription(shellsSaid(n), substring = true, useUnmergedTree = true)
     private fun seamOf(group: Int) = str(R.string.group_said, str(group), context.resources.getQuantityString(R.plurals.sessions_count, 1, 1))
 
     @Test fun aPlainShellStaysInCompletedWithAQuietMark() {
@@ -224,6 +232,112 @@ class HomeScreenTest {
         assertEquals(listOf("answerMenu(${Samples.DEPLOY}, m-deploy, 2, false)"), hub.calls)
     }
 
+    // ─── The card, shorter (owner, 2026-11-10) ───
+
+    private fun said(node: androidx.compose.ui.test.SemanticsNodeInteraction) =
+        node.fetchSemanticsNode().config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }.joinToString(" ")
+
+    /** The first line is the tag, the title and `@server`, the age: no state words and no project drawn, all of it heard. */
+    @Test fun theFirstLineIsTheTagTheTitleAndItsServer() {
+        val s = Samples.session("s-one", "Tidy the parser", SessionState.Working, 3, project = "pkgx")
+        rule.setContent { Harness(spy) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } }
+        rule.waitForIdle()
+        // The line is one thing to TalkBack: its text the title, its words the state, the title, the project on its server, the age.
+        val line = rule.onNode(hasText("Tidy the parser") and hasContentDescription(str(R.string.console_where_said, "pkgx", "z2"), substring = true), useUnmergedTree = true)
+        val words = said(line)
+        assertTrue(words, words.startsWith(str(R.string.console_working)) && words.contains("Tidy the parser"))
+        // Nothing else on the card says the project or the state's words any more (the picture shows the rest).
+        rule.onAllNodesWithText("pkgx", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText(str(R.string.console_working), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** `Opus 5.5 / high`, then the mode's words alone against the end, heard as "Model: … Effort: … Permission mode: …". */
+    @Test fun theModelAndEffortReadAsAPairAndTheModeIsAtTheEnd() {
+        val s = Samples.session("s-one", "Tidy the parser", SessionState.Idle, 3).copy(effort = "high")
+        rule.setContent { Harness(spy) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}) } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Opus 5.5 / high", useUnmergedTree = true).assertExists()
+        val mode = rule.onNodeWithText(str(R.string.mode_label_default), useUnmergedTree = true).assertExists().getBoundsInRoot()
+        val card = rule.onNode(hasClickLabel(str(R.string.open_session))).getBoundsInRoot()
+        // Against the card's end: its 12dp padding and the mode's words, nothing after them.
+        assertEquals(card.right.value - 12f, mode.right.value, 1f)
+        rule.onAllNodesWithText(str(R.string.console_model), useUnmergedTree = true).assertCountEquals(0)
+        val facts = said(rule.onNode(hasContentDescription(str(R.string.meta_model_said, "Opus 5.5"), substring = true), useUnmergedTree = true))
+        assertTrue(facts, facts.contains(str(R.string.console_effort_said, "high")) && facts.contains(str(R.string.meta_mode_said, str(R.string.mode_label_default))))
+    }
+
+    /**
+     * The owner saw `model default-model` on a card whose session runs its default: it's named by what the server says the default is
+     * (the New session sheet's Default), else `default`, never the word as an id. Failed before the fix: the card said `default-model`.
+     */
+    @Test fun aCardOnTheDefaultModelNamesWhatTheServerSays() {
+        val word = context.getString(R.string.model_default)
+        val s = Samples.session("s-def", "On the default", SessionState.Idle, 3).copy(model = word, modelDefault = true)
+        val hub = FakeHub(sessions = listOf(s))
+        hub.models = listOf(com.prudnikweb.hypernova.data.ModelList("anthropic", "claude", com.prudnikweb.hypernova.data.ModelCatalog.CLAUDE, setDefault = com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5")))
+        home(hub)
+        rule.waitUntil(3_000) { rule.onAllNodesWithText("Sonnet 5.5", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithText("default-model", substring = true, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test fun aCardOnTheDefaultModelSaysDefaultWhenTheServerHasntSaid() {
+        val word = context.getString(R.string.model_default)
+        val s = Samples.session("s-def", "On the default", SessionState.Idle, 3).copy(model = word, modelDefault = true)
+        home(FakeHub(sessions = listOf(s)))
+        rule.onNodeWithText(str(R.string.console_effort_default), useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText("default-model", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText(word, substring = true, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** What a card is doing is two lines at most, cut with "…" (owner, 2026-11-10); TalkBack hears it whole. */
+    @Config(qualifiers = "w378dp-h840dp")
+    @Test fun aLongCommandOnACardIsTwoLinesAtMost() {
+        val command = (1..13).joinToString(" && ") { "echo step $it of a long script that keeps going" }
+        val s = Samples.session("s-long", "A long script", SessionState.Working, 0, activity = "Bash: $command")
+        rule.setContent { Harness(spy) { androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}, place = "z2") } } }
+        rule.waitForIdle()
+        val line = rule.onNode(hasText("Bash: echo step 1", substring = true), useUnmergedTree = true)
+        val lines = line.fetchSemanticsNode().let { n ->
+            val result = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(result)
+            result.first().lineCount
+        }
+        assertTrue("two lines at most: $lines", lines <= 2)
+        // The whole of it is still there to be heard.
+        line.assert(hasText("echo step 13", substring = true))
+        rule.snap("home_card_long_command")
+    }
+
+    // ─── Folding a group (owner, 2026-11-10) ───
+
+    private fun heading(label: Int, n: Int) = hasContentDescription(str(R.string.group_said, str(label), context.resources.getQuantityString(R.plurals.sessions_count, n, n)))
+
+    @Test fun aTapOnAGroupsHeadingFoldsItAndItStaysFolded() {
+        val hub = FakeHub(sessions = only(Samples.BUILD, Samples.PARSER, Samples.MID))
+        home(hub)
+        val working = Samples.sessions().first { it.id == Samples.PARSER }.name
+        rule.onNodeWithText(working).assertExists()
+        rule.onNode(heading(R.string.group_working, 1)).assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, str(R.string.group_open))).performClick()
+        rule.waitForIdle()
+        // Folded: its cards go, its heading and count stay, and it says so.
+        rule.onNodeWithText(working).assertDoesNotExist()
+        rule.onNode(heading(R.string.group_working, 1)).assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, str(R.string.group_folded)))
+        // Another group is untouched.
+        rule.onNodeWithText(Samples.sessions().first { it.id == Samples.BUILD }.name).assertExists()
+        // A session arriving in it leaves it folded, counted.
+        rule.runOnIdle { hub.sessionList = hub.sessionList + Samples.session("s-new", "Arrived working", SessionState.Working, 0) }
+        rule.waitForIdle()
+        rule.onNode(heading(R.string.group_working, 2)).assertExists()
+        rule.onNodeWithText("Arrived working").assertDoesNotExist()
+        rule.snap("home_group_folded")
+        // Kept on the phone: after the app's own memory is gone it reads back folded.
+        HomeFoldPref.forgetKept()
+        assertEquals(setOf(HomeGroup.Working.key), HomeFoldPref.folded(context, com.prudnikweb.hypernova.data.HomeFolds.ONE))
+        rule.onNode(heading(R.string.group_working, 2)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Arrived working").assertExists()
+    }
+
     // ─── The unread dot ───
 
     @Test fun unreadCompletedCardHasTheDot() {
@@ -236,7 +350,8 @@ class HomeScreenTest {
                 }
             }
         }
-        assertEquals(1, rule.onAllNodesWithContentDescription(str(R.string.unread_said), useUnmergedTree = true).fetchSemanticsNodes().size)
+        // In the first line's sentence since 2026-11-10.
+        assertEquals(1, rule.onAllNodesWithContentDescription(str(R.string.unread_said), substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
         rule.snap("home_card_unread")
     }
 
@@ -336,9 +451,9 @@ class HomeScreenTest {
         val (z2, e) = everywhere()
         home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         rule.onNodeWithText(str(R.string.servers_all_chip), useUnmergedTree = true).assertExists()
-        // `project@z2` (the Console look, 2026-11-10): the computer after the project.
-        rule.onNode(hasText("Fix the build")).assert(hasText("@z2", substring = true))
-        rule.onNode(hasText("Mini backup")).assert(hasText("@" + str(R.string.servers_tag_offline, "mini"), substring = true))
+        // `title@z2` (2026-11-10): the computer after the title; TalkBack hears the project on it.
+        rule.onNode(hasText("Fix the build")).assert(hasContentDescription("on z2", substring = true))
+        rule.onNode(hasText("Mini backup")).assert(hasContentDescription("on " + str(R.string.servers_tag_offline, "mini"), substring = true))
         // A card opens on its own computer.
         rule.onNodeWithText("Mini backup").performClick()
         assertEquals(listOf("mini:s-mini"), spy.opened)
@@ -359,7 +474,7 @@ class HomeScreenTest {
         home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         rule.onNode(newSessionButton()).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.servers_new_on).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.servers_new_on)).assertExists()
         // Only a linked computer can be picked.
         rule.onNode(hasClickLabel(str(R.string.servers_new_on_label, "mini"))).assertIsNotEnabled()
         rule.snap("home_server_picker")

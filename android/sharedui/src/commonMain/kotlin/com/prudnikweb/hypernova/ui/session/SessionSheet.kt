@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 
 import com.prudnikweb.hypernova.data.Str
@@ -88,6 +89,10 @@ import com.prudnikweb.hypernova.ui.home.SessionMenu
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.components.consoleCase
+import com.prudnikweb.hypernova.ui.console.ConsoleChoices
+import com.prudnikweb.hypernova.ui.console.ConsoleRow
 import kotlinx.coroutines.launch
 
 /**
@@ -197,13 +202,13 @@ internal fun ColumnScope.SessionSheetBody(
                         if (!session.codex) RulesPart(hub, session)
                     }
                     SheetTab.Agents -> {
-                        SheetSeam(stringResource(Str.session_sheet_agents), trail = if (atWork > 0) stringResource(Str.agents_running, atWork).uppercase() else null)
+                        SheetSeam(stringResource(Str.session_sheet_agents), trail = if (atWork > 0) consoleCase(stringResource(Str.agents_running, atWork)) else null)
                         AgentsPart(agents, atWork, onOpen = { id -> onDismiss(); opener.agent(session.id, id) })
                         // Its background commands (ShellsPart.kt): no seam when it has none, or the Mac doesn't say.
                         val shells = sheetShells(hub.agents(session.id))
                         if (shells.isNotEmpty()) {
                             val going = shellsAtWork(session, shells)
-                            SheetSeam(stringResource(Str.session_sheet_shells), trail = if (going > 0) stringResource(Str.agents_running, going).uppercase() else null)
+                            SheetSeam(stringResource(Str.session_sheet_shells), trail = if (going > 0) consoleCase(stringResource(Str.agents_running, going)) else null)
                             ShellsPart(shells)
                         }
                     }
@@ -228,7 +233,7 @@ internal fun ColumnScope.SessionSheetBody(
                 Spacer(Modifier.height(8.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), horizontalArrangement = Arrangement.End) {
             Pill(stringResource(Str.chat_close), onDismiss, kind = PillKind.Ghost, height = 44.dp)
         }
     }
@@ -299,6 +304,13 @@ private fun SummaryLine(sum: SheetSummary) {
  */
 @Composable
 private fun SheetTabs(tab: SheetTab, onTab: (SheetTab) -> Unit) {
+    // In the Console look (the phone's pop-up): square tabs, the open one reversed, wrapping onto a second line rather than
+    // scrolling sideways, every tab whole (owner, 2026-11-10).
+    LocalConsole.current?.let { look ->
+        val tabs = SheetTab.entries
+        ConsoleChoices(tabs.map { stringResource(it.label) }, tabs.indexOf(tab), { i -> onTab(tabs[i]) }, look, Modifier.fillMaxWidth(), tabs = true)
+        return
+    }
     val bring = remember { SheetTab.entries.associateWith { BringIntoViewRequester() } }
     LaunchedEffect(tab) {
         withFrameNanos { }
@@ -307,7 +319,7 @@ private fun SheetTabs(tab: SheetTab, onTab: (SheetTab) -> Unit) {
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
+            .choiceShape(null)
             .frostedGlass(null, glowX = 0.dp)
             .padding(4.dp),
     ) {
@@ -320,7 +332,7 @@ private fun SheetTabs(tab: SheetTab, onTab: (SheetTab) -> Unit) {
                         Modifier
                             .bringIntoViewRequester(bring.getValue(t))
                             .heightIn(min = 40.dp)
-                            .clip(CircleShape)
+                            .choiceShape(null)
                             .glassChoice(on)
                             .selectable(on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onTab(t) }
                             .padding(vertical = 9.dp, horizontal = 14.dp),
@@ -330,7 +342,7 @@ private fun SheetTabs(tab: SheetTab, onTab: (SheetTab) -> Unit) {
                     }
                 }
             },
-            modifier = Modifier.clip(CircleShape).horizontalScroll(rememberScrollState()).selectableGroup(),
+            modifier = Modifier.choiceShape(null).horizontalScroll(rememberScrollState()).selectableGroup(),
         ) { measurables, constraints ->
             val widths = tabWidths(IntArray(measurables.size) { measurables[it].maxIntrinsicWidth(Constraints.Infinity) }, room)
             val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints(minWidth = widths[i], maxWidth = widths[i], maxHeight = constraints.maxHeight)) }
@@ -447,7 +459,8 @@ private fun PermissionsPart(hub: Hub, s: Session, change: Boolean, atBlocked: Bo
         Hairline(Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HText(stringResource(Str.session_sheet_blocked).uppercase(), style = Type.label, color = HN.inkDim, modifier = Modifier.weight(1f))
+            val blockedWords = stringResource(Str.session_sheet_blocked)
+            HText(if (LocalConsole.current != null) blockedWords else blockedWords.uppercase(), style = Type.label, color = HN.inkDim, modifier = Modifier.weight(1f))
             if (s.blockedCalls > 0) HText("${s.blockedCalls}", style = Type.monoSmall, color = HN.amber, maxLines = 1)
         }
         Spacer(Modifier.height(8.dp))
@@ -489,7 +502,7 @@ private fun WorkflowRow(w: SheetWorkflow) {
         Modifier.fillMaxWidth().heightIn(min = 36.dp).clearAndSetSemantics { contentDescription = said }.padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(w.name.uppercase(), style = Type.label, color = HN.accentDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        HText(if (LocalConsole.current != null) w.name else w.name.uppercase(), style = Type.label, color = HN.accentDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(10.dp))
         HText("${w.done}/${w.started}", style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
     }
@@ -502,11 +515,20 @@ private fun SheetAgentRow(a: WAgent, now: Long, indent: Boolean, onOpen: () -> U
     val doing = a.activity?.takeIf { it.isNotBlank() } ?: stringResource(Str.session_sheet_agent_working)
     val time = formatDuration(res, now - a.startedAt)
     val said = stringResource(Str.session_sheet_agent_said, a.label, doing, time)
+    LocalConsole.current?.let { look ->
+        ConsoleRow(
+            a.label, look, Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp, bottom = 8.dp).semantics(mergeDescendants = true) { contentDescription = said },
+            detail = doing, end = time, lead = { _ -> Box(Modifier.size(7.dp).background(look.live)) },
+            trail = { tint -> Icon(Glyph.Chevron, size = 10.dp, color = tint) },
+            onClick = onOpen, onClickLabel = stringResource(Str.session_sheet_open_agent),
+        )
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .choiceShape(10.dp)
             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(Str.session_sheet_open_agent), onClick = onOpen)
             .semantics(mergeDescendants = true) { contentDescription = said }
             .padding(start = if (indent) 14.dp else 4.dp, end = 4.dp),
@@ -576,11 +598,18 @@ private fun OutdatedNotice(v: OutdatedClaude) {
 /** A way somewhere from the sheet, as the model's line: its words, a quiet [trail], a chevron. */
 @Composable
 internal fun SheetLink(text: String, trail: String?, onClick: () -> Unit, dim: Boolean = false) {
+    LocalConsole.current?.let { look ->
+        ConsoleRow(
+            text, look, Modifier.fillMaxWidth().padding(bottom = 8.dp), tone = if (dim) look.dim else look.ink, end = trail,
+            trail = { tint -> Icon(Glyph.Chevron, size = 11.dp, color = tint) }, onClick = onClick,
+        )
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .choiceShape(12.dp)
             .glassChoice(false, 12.dp)
             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),

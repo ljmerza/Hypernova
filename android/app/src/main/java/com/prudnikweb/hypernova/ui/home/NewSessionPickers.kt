@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.components.choiceShape
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -122,12 +124,17 @@ internal fun PickChip(said: String, onClick: () -> Unit, modifier: Modifier = Mo
             .clearAndSetSemantics { contentDescription = said }
             .padding(vertical = 6.dp),
     ) {
+        // The Console look: a square box (its outline the chip's colour, Auto's amber and Bypass's red), lighter while held.
+        val console = LocalConsole.current
         Row(
             Modifier
-                .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f; alpha = if (pressed) 0.8f else 1f }
-                .height(36.dp)
-                .frostedGlass(null, glowX = 0.dp, dense = true, tint = tint)
-                .padding(start = 12.dp, end = 10.dp),
+                .graphicsLayer { translationY = if (pressed && console == null) 1.dp.toPx() else 0f; alpha = if (pressed && console == null) 0.8f else 1f }
+                .heightIn(min = 36.dp)
+                .then(
+                    if (console != null) Modifier.background(if (pressed) console.pressed else console.panel).border(1.dp, tint?.copy(alpha = 0.6f) ?: console.line)
+                    else Modifier.height(36.dp).frostedGlass(null, glowX = 0.dp, dense = true, tint = tint),
+                )
+                .padding(start = 12.dp, end = 10.dp, top = if (console != null) 4.dp else 0.dp, bottom = if (console != null) 4.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             content()
@@ -152,6 +159,18 @@ internal fun ChipText(text: String, color: Color = HN.ink, modifier: Modifier = 
  */
 @Composable
 internal fun ChipRow(project: @Composable () -> Unit, model: List<@Composable () -> Unit>, mode: List<@Composable () -> Unit>, modifier: Modifier = Modifier, gap: Dp = 8.dp, effort: List<@Composable () -> Unit> = emptyList()) {
+    // In the Console look every chip keeps its whole words (the widest of each), and short of room they wrap onto a second
+    // line rather than cutting the project's name or giving way (owner, 2026-11-10: nothing ellipsised at the small text size).
+    if (LocalConsole.current != null) {
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(gap)) {
+            project()
+            model.firstOrNull()?.invoke()
+            effort.firstOrNull()?.invoke()
+            mode.firstOrNull()?.invoke()
+        }
+        return
+    }
     Layout(content = { project(); model.forEach { it() }; effort.forEach { it() }; mode.forEach { it() } }, modifier = modifier) { ms, c ->
         val loose = Constraints(maxHeight = c.maxHeight)
         val modelP = model.indices.map { ms[1 + it].measure(loose) }
@@ -381,7 +400,7 @@ private fun ProjectLine(p: Project, selected: Boolean, onClick: () -> Unit) {
 private fun NewProjectRow(sub: String, selected: Boolean, onClick: () -> Unit) {
     val title = stringResource(R.string.new_project)
     Row(Modifier.pickRow(selected, "$title, $sub", onClick), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(28.dp).clip(CircleShape).frostedGlass(HN.accent, glowX = 14.dp, dense = true), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(28.dp).choiceShape(null).frostedGlass(HN.accent, glowX = 14.dp, dense = true), contentAlignment = Alignment.Center) {
             Icon(Glyph.Plus, size = 12.dp, color = HN.accent)
         }
         Spacer(Modifier.width(12.dp))
@@ -454,7 +473,7 @@ private fun FoldHeader(label: String, mono: Boolean, count: Int, open: Boolean, 
 private fun BrowseRow(sub: String, onClick: () -> Unit) {
     val title = stringResource(R.string.ns_browse)
     Row(Modifier.pickRow(false, "$title, $sub", onClick), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(28.dp).clip(CircleShape).frostedGlass(HN.accent, glowX = 14.dp, dense = true), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(28.dp).choiceShape(null).frostedGlass(HN.accent, glowX = 14.dp, dense = true), contentAlignment = Alignment.Center) {
             Icon(Glyph.Folder, size = 14.dp, color = HN.accent, stroke = 1.3.dp)
         }
         Spacer(Modifier.width(12.dp))
@@ -514,7 +533,7 @@ private fun ColumnScope.FolderBrowser(from: String, selected: String?, load: sus
         ) {
             HText(
                 stringResource(R.string.ns_folder_hidden), style = Type.small, color = if (hidden) HN.accent else HN.inkMuted,
-                modifier = Modifier.clip(RoundedCornerShape(14.dp)).glassChoice(hidden, 14.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+                modifier = Modifier.choiceShape(14.dp).glassChoice(hidden, 14.dp).padding(horizontal = 12.dp, vertical = 7.dp),
             )
         }
     }
@@ -631,7 +650,7 @@ private fun FolderLine(name: String, sub: String?, glyph: Glyph, selected: Boole
         Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .choiceShape(12.dp)
             .then(if (selected) Modifier.glassChoice(true, 12.dp) else Modifier)
             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -692,7 +711,7 @@ private fun ModeRow(mode: String, selected: Boolean, onClick: () -> Unit) {
     val tone = modeTone(mode)
     Row(Modifier.pickRow(selected, "$name. $line", onClick).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(36.dp).clip(CircleShape).frostedGlass(tone ?: if (selected) HN.accent else null, glowX = 18.dp, dense = true).clearAndSetSemantics { },
+            Modifier.size(36.dp).choiceShape(null).frostedGlass(tone ?: if (selected) HN.accent else null, glowX = 18.dp, dense = true).clearAndSetSemantics { },
             contentAlignment = Alignment.Center,
         ) {
             Icon(modeGlyph(mode), size = 18.dp, color = tone ?: if (selected) HN.accent else HN.inkMuted, stroke = 1.4.dp)

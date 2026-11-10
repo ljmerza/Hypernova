@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import androidx.compose.foundation.clickable
@@ -67,7 +69,7 @@ internal fun EffortPart(hub: Hub, s: Session) {
     Row(
         Modifier
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .choiceShape(12.dp)
             .glassChoice(false, 12.dp)
             .then(
                 if (change) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(Str.ns_change)) { picking = true }
@@ -77,7 +79,7 @@ internal fun EffortPart(hub: Hub, s: Session) {
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(stringResource(Str.effort).uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+        HText(consoleCase(stringResource(Str.effort)), style = Type.label, color = HN.inkDim, maxLines = 1)
         Spacer(Modifier.width(10.dp))
         TagChip(name)
         if (change) {

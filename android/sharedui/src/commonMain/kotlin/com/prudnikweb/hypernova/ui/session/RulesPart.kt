@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -82,7 +84,7 @@ internal fun RulesPart(hub: Hub, s: Session) {
         trailContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (view != null) {
-                    if (view.none) HText(stringResource(Str.rules_none).uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+                    if (view.none) HText(consoleCase(stringResource(Str.rules_none)), style = Type.label, color = HN.inkDim, maxLines = 1)
                     else RuleCounts(view.counts)
                     Spacer(Modifier.width(8.dp))
                 }
@@ -122,7 +124,7 @@ private fun RuleCounts(c: RuleCounts) {
             if (n == 0) continue
             if (!first) Spacer(Modifier.width(8.dp))
             first = false
-            HText("$n ${stringResource(label).uppercase()}", style = Type.monoSmall, color = color, maxLines = 1)
+            HText("$n ${consoleCase(stringResource(label))}", style = Type.monoSmall, color = color, maxLines = 1)
         }
     }
 }
@@ -139,7 +141,7 @@ private fun SourceRow(g: RuleGroup, open: Boolean, onToggle: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .choiceShape(10.dp)
                 .then(
                     if (g.expandable) Modifier.clickable(
                         remember { MutableInteractionSource() }, indication = null, role = Role.Button,

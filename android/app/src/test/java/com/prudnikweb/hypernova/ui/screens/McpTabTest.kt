@@ -49,7 +49,7 @@ class McpTabTest {
     private fun open() {
         rule.setContent { Harness(spy) { SessionSheet(hub, session, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = {}) } }
         rule.waitForIdle()
-        rule.onNode(hasText(str(R.string.session_sheet_tab_mcp)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performScrollTo().performClick()
+        rule.onNode(hasText(str(R.string.session_sheet_tab_mcp)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
         rule.waitForIdle()
     }
     private fun seen(text: String) = rule.onNodeWithText(text, substring = true, useUnmergedTree = true).performScrollTo().assertExists()
@@ -339,7 +339,7 @@ class McpTabTest {
     @Test fun theTabRowScrollsToItOnANarrowPhone() {
         hub.on(GET, reply("terminal", CONNECTED))
         open()
-        seen(str(R.string.smt_seam).uppercase())
+        seen(str(R.string.smt_seam))
         rule.snap("mcp_tab_narrow")
     }
 }

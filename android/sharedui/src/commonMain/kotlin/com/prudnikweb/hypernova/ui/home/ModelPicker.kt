@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.ui.platform.wordsNow
@@ -108,7 +109,7 @@ internal fun ModelPicker(
                             ModelCatalog.Part.Own -> Str.ns_own_models
                             else -> Str.ns_all_models
                         }
-                        HText(stringResource(sub).uppercase(), style = Type.label, color = HN.inkDim)
+                        HText(consoleCase(stringResource(sub)), style = Type.label, color = HN.inkDim)
                         if (e.part == ModelCatalog.Part.Catalogue) {
                             Spacer(Modifier.width(8.dp))
                             HText(pluralStringResource(Plural.ns_models_count, e.count, e.count), style = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.5f), color = HN.inkGhost)

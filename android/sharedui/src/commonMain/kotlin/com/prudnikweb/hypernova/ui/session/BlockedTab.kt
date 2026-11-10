@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 
 import com.prudnikweb.hypernova.data.Str
@@ -170,7 +171,7 @@ private fun BlockedRow(call: BlockedCall, now: Long, enabled: Boolean, onRetry: 
                     text, style = Type.mono, maxLines = TARGET_LINES, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .choiceShape(10.dp)
                         .background(HN.bg.copy(alpha = 0.9f))
                         .border(1.dp, HN.line, RoundedCornerShape(10.dp))
                         .padding(horizontal = 12.dp, vertical = 10.dp),

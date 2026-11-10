@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 
 import com.prudnikweb.hypernova.data.Str
@@ -180,7 +181,7 @@ private fun FilesLine(g: SheetGit, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .choiceShape(12.dp)
             .glassChoice(false, 12.dp)
             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(Str.changes_entry), onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = said }

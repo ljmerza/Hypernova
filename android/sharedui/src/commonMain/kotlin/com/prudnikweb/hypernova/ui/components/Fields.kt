@@ -52,6 +52,11 @@ import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.theme.restyle
+import com.prudnikweb.hypernova.ui.console.ConsoleCheck
+import com.prudnikweb.hypernova.ui.console.ConsoleSwitch
+import androidx.compose.ui.graphics.RectangleShape
 
 /** Quiet "something is loading" line: live bars and a label. */
 @Composable
@@ -131,8 +136,12 @@ fun Field(
     onSend: (() -> Unit)? = null,
     canSend: Boolean = true,
 ) {
-    val style: TextStyle = (if (mono) Type.mono.copy(fontSize = Type.body.fontSize, lineHeight = Type.body.lineHeight) else Type.body).copy(color = HN.ink)
-    val shape = RoundedCornerShape(14.dp)
+    val console = LocalConsole.current
+    val style: TextStyle = (if (mono) Type.mono.copy(fontSize = Type.body.fontSize, lineHeight = Type.body.lineHeight) else Type.body)
+        .let { if (console != null) console.restyle(Type.body) else it }
+        .copy(color = HN.ink)
+    // The Console look's box is square, the pieces' panel and line.
+    val shape = if (console != null) RectangleShape else RoundedCornerShape(14.dp)
     val field = rememberFieldValue(value)
     val sends = onSend != null && enterSetting() == com.prudnikweb.hypernova.data.EnterKey.Send
     // A Shift+Enter let through to the field: its one new line goes in.
@@ -177,9 +186,9 @@ fun Field(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(shape)
-                    .background(HN.bg800.copy(alpha = 0.6f))
-                    .border(1.dp, if (error) HN.danger.copy(alpha = 0.6f) else HN.ink.copy(alpha = 0.10f), shape)
-                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                    .background(console?.panel ?: HN.bg800.copy(alpha = 0.6f))
+                    .border(1.dp, if (error) HN.danger.copy(alpha = 0.6f) else console?.line ?: HN.ink.copy(alpha = 0.10f), shape)
+                    .padding(horizontal = if (console != null) 12.dp else 14.dp, vertical = 13.dp),
                 // A box of several lines starts its words, and its hint, at the top, where the cursor is.
                 contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
             ) {
@@ -195,6 +204,7 @@ fun Field(
 /** A switch in the house style: a glass track that washes mint, a mint knob. */
 @Composable
 fun SwitchMark(checked: Boolean, modifier: Modifier = Modifier) {
+    LocalConsole.current?.let { look -> ConsoleSwitch(checked, look, modifier); return }
     val x by androidx.compose.animation.core.animateDpAsState(if (checked) 18.dp else 0.dp, tween(Motion.DIALOG, easing = Motion.Expo), label = "knob")
     Box(
         modifier
@@ -210,6 +220,7 @@ fun SwitchMark(checked: Boolean, modifier: Modifier = Modifier) {
 /** Radio circle: 18dp ring, 10dp fill. */
 @Composable
 fun Radio(selected: Boolean, color: Color = HN.accent) {
+    LocalConsole.current?.let { look -> ConsoleCheck(selected, look, one = true); return }
     val fill by animateColorAsState(if (selected) color else HN.bg.copy(alpha = 0f), tween(Motion.FAST), label = "r")
     Box(
         Modifier.size(18.dp).clip(CircleShape).border(1.dp, if (selected) color else HN.lineStrong, CircleShape).padding(4.dp),
@@ -221,6 +232,7 @@ fun Radio(selected: Boolean, color: Color = HN.accent) {
 /** Checkbox for multi-select: a rounded square that fills with a drawn check. */
 @Composable
 fun CheckBox(checked: Boolean, color: Color = HN.accent) {
+    LocalConsole.current?.let { look -> ConsoleCheck(checked, look); return }
     val fill by animateColorAsState(if (checked) color else HN.bg.copy(alpha = 0f), tween(Motion.FAST), label = "c")
     Box(
         Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(fill).border(1.dp, if (checked) color else HN.lineStrong, RoundedCornerShape(5.dp)),

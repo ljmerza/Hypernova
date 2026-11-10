@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +78,7 @@ internal fun HomeFilterSheet(
 ) {
     val title = stringResource(R.string.filter_title)
     GlassSheet(title, onDismiss) {
-        HText(title.uppercase(), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(title), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(10.dp))
         FilterChoice(stringResource(R.string.filter_active), filter.active, check = true) { onChange(filter.toggleActive()) }
         Section(stringResource(R.string.filter_state)) {
@@ -122,7 +124,7 @@ internal fun HomeFilterSheet(
 @Composable
 private fun ColumnScope.Section(label: String, choices: @Composable () -> Unit) {
     Spacer(Modifier.height(14.dp))
-    HText(label.uppercase(), style = Type.label, color = HN.inkDim)
+    HText(consoleCase(label), style = Type.label, color = HN.inkDim)
     Spacer(Modifier.height(2.dp))
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { choices() }
 }
@@ -149,7 +151,7 @@ private fun FilterChoice(text: String, on: Boolean, check: Boolean = false, onCl
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.clip(CircleShape).glassChoice(on).heightIn(min = 36.dp).padding(horizontal = 14.dp),
+            Modifier.choiceShape(null).glassChoice(on).heightIn(min = 36.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (check && on) {

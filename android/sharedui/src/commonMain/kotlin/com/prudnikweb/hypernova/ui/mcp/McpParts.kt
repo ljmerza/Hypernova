@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.mcp
 
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
@@ -118,7 +119,7 @@ internal fun McpAnnotationLines(readOnly: Boolean?, destructive: Boolean?, idemp
     )
     if (lines.isEmpty()) return
     Spacer(Modifier.height(12.dp))
-    HText(stringResource(Str.mcp_tool_says).uppercase(), style = Type.label, color = HN.inkDim)
+    HText(consoleCase(stringResource(Str.mcp_tool_says)), style = Type.label, color = HN.inkDim)
     Spacer(Modifier.height(4.dp))
     lines.forEach { HText(it, style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(vertical = 1.dp)) }
 }
