@@ -136,16 +136,18 @@ private object DeskWords : UiWords {
 /** Loaded from the resources the build copies from the app's res/font (their licence: third_party/fonts). */
 private object DeskFonts : UiFonts {
     @OptIn(ExperimentalTextApi::class)
-    private fun font(file: String, weight: Int): Font = Font(
+    private fun font(file: String, weight: Int, variable: Boolean = true): Font = Font(
         identity = "$file-$weight",
         getData = { checkNotNull(DeskFonts::class.java.classLoader.getResourceAsStream("fonts/$file")) { "no font $file" }.use { it.readBytes() } },
         weight = FontWeight(weight),
         style = FontStyle.Normal,
-        variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
+        variationSettings = if (variable) FontVariation.Settings(FontVariation.weight(weight)) else FontVariation.Settings(),
     )
 
     override fun sans(weight: Int): Font = font("manrope.ttf", weight)
     override fun mono(weight: Int): Font = font("jetbrains_mono.ttf", weight)
+    // Static files: Regular for up to 500, Bold from 600.
+    override fun noto(weight: Int): Font = if (weight >= 600) font("noto_sans_bold.ttf", 700, variable = false) else font("noto_sans_regular.ttf", 400, variable = false)
 
     /** JetBrains Mono joins `--`, `->` and such by default: a command must read as the characters it is. */
     override val monoFeatures: String? = "liga 0, calt 0"

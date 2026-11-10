@@ -461,7 +461,7 @@ stop_app() { :; }
 under_keychain() { "$@"; }
 "install_$kind"
 
-for f in LICENSE NOTICE THIRD-PARTY-NOTICES.md OFL-Manrope.txt OFL-JetBrainsMono.txt LICENSES-skia-bundled.txt; do
+for f in LICENSE NOTICE THIRD-PARTY-NOTICES.md OFL-Manrope.txt OFL-JetBrainsMono.txt OFL-NotoSans.txt LICENSES-skia-bundled.txt; do
   [ -s "$APPDIR/resources/legal/$f" ] || die "no $f in the install's legal folder, $APPDIR/resources/legal"
 done
 [ -n "$(find "$ROOT" -path '*legal/java.base/LICENSE' | head -n 1)" ] || die "no licence of the Java it carries"

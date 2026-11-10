@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +39,7 @@ import com.prudnikweb.hypernova.ui.reply.ReplyBody
 import com.prudnikweb.hypernova.ui.reply.ReplyLine
 import com.prudnikweb.hypernova.ui.reply.ToolLine
 import com.prudnikweb.hypernova.ui.reply.ToolState
+import com.prudnikweb.hypernova.ui.theme.Faces
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Spacing
@@ -56,17 +58,22 @@ import com.prudnikweb.hypernova.ui.theme.Type
  */
 val LocalChatSide = staticCompositionLocalOf { Spacing.side }
 
-/** The chat's text: one monospaced face, sized for the owner's small text (the app's text size scales it as it does everything). */
-private val ChatText: TextStyle = Type.mono.copy(fontSize = 13.sp, lineHeight = 19.sp)
-private val ChatSmall: TextStyle = Type.mono.copy(fontSize = 12.sp, lineHeight = 17.sp)
-private val ChatHeading: TextStyle = Type.mono.copy(fontSize = 14.sp, lineHeight = 20.sp)
+/**
+ * The chat's text, sized for the owner's small text (the app's text size scales it as it does everything): the words in the
+ * Font setting's face ([Faces.words]: JetBrains Mono with Console, as Type.mono is), code always JetBrains Mono.
+ */
+private fun chatWords(face: FontFamily, size: Int, line: Int): TextStyle =
+    if (face == Faces.code) Type.mono.copy(fontSize = size.sp, lineHeight = line.sp)
+    else Type.mono.copy(fontFamily = face, fontFeatureSettings = null, fontSize = size.sp, lineHeight = line.sp)
+private val ChatCode: TextStyle = Type.mono.copy(fontSize = 12.sp, lineHeight = 17.sp)
 
 /** The chat's look on the star background, from the app's tokens. */
 @Composable
 fun chatLook(): ChatLook {
     val still = LocalMotion.current.reduced
     val side = LocalChatSide.current
-    return remember(still, side) {
+    val words = Faces.words
+    return remember(still, side, words) {
         ChatLook(
             ink = HN.ink,
             muted = HN.inkMuted,
@@ -80,9 +87,10 @@ fun chatLook(): ChatLook {
             ownerBand = HN.ink.copy(alpha = 0.05f),
             codeFill = HN.bg950.copy(alpha = 0.6f),
             headerFill = HN.ink.copy(alpha = 0.05f),
-            text = ChatText,
-            small = ChatSmall,
-            heading = ChatHeading,
+            text = chatWords(words, 13, 19),
+            small = chatWords(words, 12, 17),
+            heading = chatWords(words, 14, 20),
+            code = ChatCode,
             side = side,
             still = still,
         )
@@ -176,14 +184,14 @@ fun UserMessage(
         // Claude Code's own command ("/effort ultracode") and a "!" line: one stop for TalkBack saying what it is.
         CommandKind.Local -> OwnerLine(
             cmd.args.trim(), look, calls, you, modifier,
-            lead = "/" + cmd.bare, links = false, pending = item.pending, status = status, note = hint,
+            lead = "/" + cmd.bare, links = false, command = true, pending = item.pending, status = status, note = hint,
             spoken = spoken(stringResource(Str.command_desc, ("/" + cmd.bare + " " + cmd.args).trim()), status),
             selectable = selectable, files = attached,
             below = outputs(item, tail = false),
         )
         CommandKind.Bash -> OwnerLine(
             cmd.args, look, calls, you, modifier,
-            mark = "!", links = false, pending = item.pending, status = status, note = hint,
+            mark = "!", links = false, command = true, pending = item.pending, status = status, note = hint,
             spoken = spoken(stringResource(Str.shell_desc, cmd.args), status),
             selectable = selectable, files = attached,
             below = outputs(item, tail = true),

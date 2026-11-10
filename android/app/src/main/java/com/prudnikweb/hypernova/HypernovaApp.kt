@@ -14,6 +14,8 @@ class HypernovaApp : Application() {
     override fun onCreate() {
         // Before anything draws: what the shared drawing asks of this app.
         com.prudnikweb.hypernova.ui.platform.SharedUi.install(com.prudnikweb.hypernova.ui.AndroidUiPlatform)
+        // The Font setting the owner picked (Settings → Display → Font).
+        com.prudnikweb.hypernova.ui.theme.FontPref.load(this)
         super.onCreate()
         Core.applicationStarted()
         // The paired computer's words ("your Mac", "your server") before anything is said.

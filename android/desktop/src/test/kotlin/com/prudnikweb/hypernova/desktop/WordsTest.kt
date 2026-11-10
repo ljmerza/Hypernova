@@ -81,6 +81,9 @@ class WordsTest {
         val cl = WordsTest::class.java.classLoader
         assertTrue(cl.getResource("fonts/manrope.ttf") != null)
         assertTrue(cl.getResource("fonts/jetbrains_mono.ttf") != null)
+        // The Font setting's third choice: Noto Sans, Regular and Bold.
+        assertTrue(cl.getResource("fonts/noto_sans_regular.ttf") != null)
+        assertTrue(cl.getResource("fonts/noto_sans_bold.ttf") != null)
         // Compiled from the app's own file, not a copy of it.
         Class.forName("com.prudnikweb.hypernova.ui.components.MarksKt")
     }

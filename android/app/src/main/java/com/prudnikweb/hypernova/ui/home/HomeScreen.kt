@@ -834,13 +834,14 @@ fun SessionCard(
             }
         } else if (ask is CardAsk.Terminal) {
             // Claude Code's own dialog in the terminal: what it would run, whole, after `$` for a command or the tool's name.
+            // In the code's face whatever the Font setting gives the words (consoleCodeLook).
             ConsoleCommand(
-                ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), look,
+                ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), consoleCodeLook(look),
                 mark = if (ask.ask.isBash) "$" else ask.ask.tool ?: stringResource(R.string.menu_in_terminal),
             )
         } else if (ask is CardAsk.Exact) {
             // Allow promises this exact command: all of it as it will run, line breaks and all, never cut (CardAsk, the widget's rule).
-            ConsoleCommand(ask.text, look, mark = if (ask.tool == "Bash") "$" else ask.tool)
+            ConsoleCommand(ask.text, consoleCodeLook(look), mark = if (ask.tool == "Bash") "$" else ask.tool)
         } else if (!needs && s.busy) {
             // Working: the to-do under way ("Running the tests 3/7"), else what it does now (CardNow.kt); how long is in the state line.
             when (val line = WorkingLine.of(s)) {

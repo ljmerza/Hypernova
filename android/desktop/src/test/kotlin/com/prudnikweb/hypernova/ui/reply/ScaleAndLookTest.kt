@@ -49,16 +49,19 @@ class ScaleAndLookTest {
     private val message = "The parser drops blank lines at the end of a file. Can you fix it and add a test? " +
         "It lives in $path and the screenshot is at ~/shots/before.png."
 
+    private val commandLine = "grep -rn --include='*.kt' 'fun parseBlocks' $path ~/shots/before.png | sort -u | head -n 20"
+
     private fun overlap(a: Rect, b: Rect): Float =
         max(0f, min(a.right, b.right) - max(a.left, b.left)) * max(0f, min(a.bottom, b.bottom) - max(a.top, b.top))
 
-    private fun checkAt(scale: Float) = runComposeUiTest {
+    private fun checkAt(scale: Float, look: ChatLook = testLook()) = runComposeUiTest {
         setContent {
             Page(width = 320.dp, fontScale = scale) {
                 Column {
-                    OwnerLine(message, testLook(), Recorder().calls(), who = "You", status = "Sending…", note = "Taken next")
-                    ToolLine("Read", path, testLook(), note = "error: $path: permission denied while reading", noteTone = NoteTone.Danger)
-                    ReplyLine(reply, testLook(), Recorder().calls(), who = "Claude")
+                    OwnerLine(message, look, Recorder().calls(), who = "You", status = "Sending…", note = "Taken next")
+                    OwnerLine(commandLine, look, Recorder().calls(), who = "You", mark = "!", command = true)
+                    ToolLine("Read", path, look, note = "error: $path: permission denied while reading", noteTone = NoteTone.Danger)
+                    ReplyLine(reply, look, Recorder().calls(), who = "Claude")
                 }
             }
         }
@@ -82,13 +85,14 @@ class ScaleAndLookTest {
         }
         // Every text drawn, the rows' marks included.
         val boxes = nodes.map { it.shownText() to it.boundsInRoot }
-        assertTrue(boxes.any { it.first == ">" } && boxes.count { it.first == "●" } == 2)
+        assertTrue(boxes.any { it.first == ">" } && boxes.any { it.first == "!" } && boxes.count { it.first == "●" } == 2)
         for (i in boxes.indices) for (j in i + 1 until boxes.size) {
             assertTrue(overlap(boxes[i].second, boxes[j].second) < 1f,
                 "\"${boxes[i].first.take(30)}\" overlaps \"${boxes[j].first.take(30)}\" at $scale")
         }
         // The long path wrapped rather than ran past the edge.
         assertTrue(textNode("Read($path)").layout()!!.lineCount > 1)
+        assertTrue(textNode(commandLine).layout()!!.lineCount > 1)
     }
 
     @Test
@@ -99,6 +103,15 @@ class ScaleAndLookTest {
 
     @Test
     fun `nothing is cut off or overlaps at font scale 2 on a narrow screen`() = checkAt(2f)
+
+    @Test
+    fun `with words in a proportional face, nothing is cut off or overlaps at font scale 0_85`() = checkAt(0.85f, mixedLook())
+
+    @Test
+    fun `with words in a proportional face, nothing is cut off or overlaps at font scale 1`() = checkAt(1f, mixedLook())
+
+    @Test
+    fun `with words in a proportional face, nothing is cut off or overlaps at font scale 2`() = checkAt(2f, mixedLook())
 
     @Test
     fun `no text anywhere is upper-cased`() = runComposeUiTest {

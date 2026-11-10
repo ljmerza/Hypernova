@@ -25,6 +25,8 @@ data class ChatLook(
     val text: TextStyle,
     val small: TextStyle,
     val heading: TextStyle,
+    /** Code, commands, paths and tool rows; always monospaced. text, small and heading are the words: any face. */
+    val code: TextStyle,
     val side: Dp,
     val still: Boolean,
 )
