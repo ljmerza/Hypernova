@@ -24,16 +24,21 @@ import { CLAUDE_DIR, log, SUPPORT } from './util.ts'
 export type Agent = 'claude' | 'codex'
 export type Value = string | boolean
 
-/** What can be set. [of]: the accepted values, tightest first; 'models': Codex's own list, or nothing at all without one. */
-type Rule = { agent: Agent; key: string; of: readonly Value[] | 'models' }
+/**
+ * What can be set. [of]: the accepted values, tightest first; 'models': the agent's own list (Codex's from Codex,
+ * Claude Code's as its `/model` picker lists them), or nothing at all without one. [clears]: null takes the key out.
+ */
+type Rule = { agent: Agent; key: string; of: readonly Value[] | 'models'; clears?: true }
 
 export const EDITABLE: readonly Rule[] = [
+  // Its default model: one of its own picker's values, or none, so Claude Code chooses (docs/DECISIONS.md, "A default model for each agent").
+  { agent: 'claude', key: 'model', of: 'models', clears: true },
   // `manual` is `default` under another name; `bypassPermissions` never.
   { agent: 'claude', key: 'permissions.defaultMode', of: ['plan', 'default', 'dontAsk', 'acceptEdits', 'auto'] },
   { agent: 'claude', key: 'showThinkingSummaries', of: [true, false] },
   // Not `rc`: the schema takes it, the docs don't name it, and `claude install rc` saves it as `stable`.
   { agent: 'claude', key: 'autoUpdatesChannel', of: ['latest', 'stable'] },
-  { agent: 'codex', key: 'model', of: 'models' },
+  { agent: 'codex', key: 'model', of: 'models', clears: true },
   { agent: 'codex', key: 'model_reasoning_effort', of: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
   // `never` is too open. Codex 0.164.0 fails to start a thread on `untrusted` ("no longer supported; remove this
   // setting") and reads `on-failure` as `on-request`, so this is what's left: the way off any of them.
@@ -94,6 +99,7 @@ const changed = () => new EditRefused(409, 'file_changed', 'That file changed on
 const shape = () => new EditRefused(409, 'unsupported_shape', 'That setting is written in a way this can’t safely edit. Change it on the server.')
 const malformed = () => new EditRefused(409, 'file_malformed', 'That file isn’t valid, so nothing was written. Fix it on the server.')
 const failed = () => new EditRefused(500, 'write_failed', 'That couldn’t be written. Nothing changed.')
+export const modelsUnavailable = (agent: Agent) => new EditRefused(409, 'models_unavailable', `${agent === 'claude' ? 'Claude Code' : 'Codex'}’s models aren’t known right now, so this can’t be changed.`)
 
 // ── Reading, without following a link ────────────────────────────────────
 
@@ -551,7 +557,11 @@ export function jsonListEdit(t: string, path: readonly string[], change: ListCha
 function edited(agent: Agent, text: string | null, key: string, value: Value | null): string {
   const model = agent === 'claude' ? effortModel(key) : null
   if (model) return jsonEditPath(text ?? '{}\n', ['modelSettings', model, 'effortLevel'], value)
-  if (value === null) throw shape()
+  if (value === null) {
+    // Only a key whose rule says null takes it out, and only at the top level.
+    if (!ruleOf(agent, key)?.clears || key.includes('.')) throw shape()
+    return agent === 'claude' ? jsonEditPath(text ?? '{}\n', [key], null) : tomlRemove(text ?? '', key)
+  }
   if (agent === 'claude') return jsonEdit(text ?? '{}\n', key.split('.'), value)
   return tomlEdit(text ?? '', key, String(value))
 }
@@ -710,7 +720,7 @@ export function rulesUndo(hash: string | null, dirs: Dirs = {}): { needsConfirm:
 
 // ── The routes ───────────────────────────────────────────────────────────
 
-/** One of Codex's models, as the daemon knows them (`GET /v1/codex/models`). Null: no list right now. */
+/** An agent's models, as the daemon knows them: Codex's (`GET /v1/codex/models`), Claude Code's `/model` list (models.ts). Null: no list right now. */
 export type ModelList = { value: string; name: string }[] | null
 
 /** One of Claude Code's models, for its effort rows. */
@@ -781,7 +791,9 @@ export function fieldsOf(agent: Agent, dirs: Dirs, models: ModelList): EditField
     } catch {
       continue
     }
-    editable.push({ key: rule.key, choices: list.map((c) => ({ ...c, loosens: loosens(rule.key, before, c.value) })) })
+    // Taking it out comes first, as the agent's own picker puts its Default.
+    const clear: Choice[] = rule.clears ? [{ value: null, loosens: loosens(rule.key, before, null) }] : []
+    editable.push({ key: rule.key, choices: [...clear, ...list.map((c) => ({ ...c, loosens: loosens(rule.key, before, c.value) }))] })
   }
   return { hash, editable, undo: undoOffer(agent, hash), whyNot: null }
 }
@@ -793,8 +805,8 @@ export type EditableReply = { scope: 'user'; claude: AgentSettingsReply['claude'
  * file changes between the two, the phone's `expected` is older than what it saw and gets a 409,
  * never a write over something it didn't see.
  */
-export async function settingsReply(models: ModelList, dirs: Dirs = {}, effortModels: readonly EffortModel[] = []): Promise<EditableReply> {
-  const claude = fieldsOf('claude', dirs, models)
+export async function settingsReply(models: ModelList, dirs: Dirs = {}, effortModels: readonly EffortModel[] = [], claudeModels: ModelList = null): Promise<EditableReply> {
+  const claude = fieldsOf('claude', dirs, claudeModels)
   const codex = fieldsOf('codex', dirs, models)
   const view = await agentSettings(dirs)
   const reply: EditableReply = { ...view, claude: { ...view.claude, ...claude }, codex: { ...view.codex, ...codex } }
@@ -875,7 +887,7 @@ function checked(body: unknown): { rule: Rule; agent: Agent; key: string; value:
   if (agent !== 'claude' && agent !== 'codex') throw new EditRefused(400, 'bad_agent', 'That isn’t an agent with settings here.')
   const rule = typeof key === 'string' ? ruleOf(agent, key) : undefined
   if (!rule) throw new EditRefused(403, 'key_not_editable', 'That setting can’t be changed from a phone.')
-  if (value === null && effortModel(rule.key) !== null && rule.agent === 'claude') {
+  if (value === null && ((effortModel(rule.key) !== null && rule.agent === 'claude') || rule.clears)) {
     if (expected !== null && typeof expected !== 'string') throw new EditRefused(400, 'bad_expected', 'Say which version of the file this is for.')
     return { rule, agent, key: rule.key, value: null, expected }
   }
@@ -890,11 +902,12 @@ function checked(body: unknown): { rule: Rule; agent: Agent; key: string; value:
  * can't interleave here; another program can only be caught by [hash] looked at again last thing.
  * [testHooks]: a test's way into that last moment.
  */
-export async function changeSetting(body: unknown, models: () => Promise<ModelList>, dirs: Dirs = {}, testHooks: { beforeRename?: () => void } = {}): Promise<Change> {
+export async function changeSetting(body: unknown, models: (agent: Agent) => Promise<ModelList>, dirs: Dirs = {}, testHooks: { beforeRename?: () => void } = {}): Promise<Change> {
   const { rule, agent, key, value, expected } = checked(body)
-  if (rule.of === 'models') {
-    const list = await models().catch(() => null)
-    if (!list) throw new EditRefused(409, 'models_unavailable', 'Codex’s models aren’t known right now, so this can’t be changed.')
+  // Taking a model out needs no list: the agent's own default is always there.
+  if (rule.of === 'models' && value !== null) {
+    const list = await models(agent).catch(() => null)
+    if (!list) throw modelsUnavailable(agent)
     if (typeof value !== 'string' || !modelIdFits(value) || !list.some((m) => m.value === value)) throw new EditRefused(403, 'value_not_allowed', 'That value can’t be chosen from a phone.')
   }
 

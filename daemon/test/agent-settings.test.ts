@@ -267,6 +267,7 @@ test('every shown value is its type and shape; anything else is unrecognised, no
     autoUpdatesChannel: ['latest'],
     inputNeededNotifEnabled: null,
     agentPushNotifEnabled: true,
+    model: secret('Model'), // looks like a secret: never a model's id
   })
   assert.deepEqual(r.values.map((v) => [v.key, v.state]), [
     ['effortLevel', 'unrecognised'],
@@ -277,6 +278,7 @@ test('every shown value is its type and shape; anything else is unrecognised, no
     ['autoUpdatesChannel', 'unrecognised'],
     ['inputNeededNotifEnabled', 'unrecognised'],
     ['agentPushNotifEnabled', 'set'],
+    ['model', 'unrecognised'],
   ])
   const text = JSON.stringify(r)
   assert.ok(!text.includes('ultra-mega') && !text.includes('sk-ant') && !text.includes('yes'), text)
@@ -516,8 +518,9 @@ test('the route: a secret anywhere in ~/.claude.json or a .mcp.json, and none of
       { name: 'local-one', scope: 'local', project: 'routed' },
       { name: 'project-one', scope: 'project', project: 'routed' },
     ])
-    // What a phone can change adds only these, each a hash, a word on the fixed list or a flag (agent-settings-edit.ts).
-    const allowed = new Set(['effort', 'rows', 'model', 'hash', 'editable', 'choices', 'loosens', 'undo', 'whyNot', 'state', 'values', 'summary', 'key', 'value', 'rules', 'allow', 'ask', 'deny', 'plugins', 'name', 'on', 'mcpServers', 'hookEvents', 'hidden', 'hiddenHooks', 'mcp', 'servers', 'scope', 'project', 'foldersNotRead'])
+    // What a phone can change adds only these, each a hash, a word on the fixed list or a flag (agent-settings-edit.ts),
+    // and the names of Claude Code's own models for its default.
+    const allowed = new Set(['label', 'effort','rows', 'model', 'hash', 'editable', 'choices', 'loosens', 'undo', 'whyNot', 'state', 'values', 'summary', 'key', 'value', 'rules', 'allow', 'ask', 'deny', 'plugins', 'name', 'on', 'mcpServers', 'hookEvents', 'hidden', 'hiddenHooks', 'mcp', 'servers', 'scope', 'project', 'foldersNotRead'])
     for (const k of everyKey(body.claude)) assert.ok(allowed.has(k), `an unexpected key: ${k}`)
   } finally {
     rmSync(join(CLAUDE, '.claude.json'))

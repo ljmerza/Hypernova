@@ -235,6 +235,8 @@ class AgentSettingsScreenTest {
         for (more in 2..7) rule.onNodeWithText(quantity(R.plurals.as_hidden, more)).assertDoesNotExist()
         seen(str(R.string.as_mcp_manage))
         seen(str(R.string.as_plugins_manage))
+        // A server that sends no default model: no card for it, rather than a guess.
+        rule.onNodeWithText(str(R.string.as_dm_title).uppercase()).assertDoesNotExist()
         rule.snap("agent_settings_claude")
     }
 
@@ -617,7 +619,8 @@ class AgentSettingsScreenTest {
     @Test fun codexSaysItAppliesToNewThreadsAndModelStaysViewOnlyWithoutAList() {
         hub.answer = Result.success(AgentSettingsReply(file(AgentSettingsFile.MISSING), codex))
         open(AgentSettingsReply.CODEX)
-        rule.onNodeWithText(str(R.string.as_k_model), substring = true).performScrollTo().performClick()
+        // Its default model is the card at the top, only shown with no list of Codex's.
+        rule.onNodeWithText("gpt-6.1-sol").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertDoesNotExist()
         row(R.string.as_k_sandbox)
@@ -647,6 +650,128 @@ class AgentSettingsScreenTest {
         assertEquals(R.string.as_when_new_threads_everywhere, whenWords("sandbox_mode"))
         for (k in listOf("effortLevel", "includeCoAuthoredBy", "autoDreamEnabled", "inputNeededNotifEnabled", "agentPushNotifEnabled", "personality")) assertNull(k, whenWords(k))
     }
+
+    // ─── A default model for each agent (docs/DECISIONS.md, "A default model for each agent") ───
+
+    private val claudeModels = EditableSetting(
+        "model",
+        listOf(
+            SettingChoice(null, null, false, null),
+            SettingChoice("opus", null, false, "Opus 5.5"),
+            SettingChoice("sonnet", null, false, "Sonnet 5.5"),
+            SettingChoice("claude-opus-4-1", null, false, "Opus 4.1"),
+        ),
+    )
+    private fun withModel(value: ShownSetting, undo: SettingUndo? = null) = claude.copy(values = claude.values + value, editable = listOf(claudeModels) + claude.editable, undo = undo)
+
+    @Config(qualifiers = "+h1800dp")
+    @Test fun claudesDefaultModelIsAtTheTopByItsNameWithWhatsSavedAndWhatTheDefaultMeans() {
+        hub.answer = Result.success(AgentSettingsReply(withModel(set("model", "opus")), file(AgentSettingsFile.MISSING)))
+        open(AgentSettingsReply.CLAUDE)
+        rule.onNodeWithText(str(R.string.as_dm_title).uppercase()).assertExists()
+        rule.onNodeWithText("Opus 5.5").assertExists()
+        rule.onNodeWithText("opus").assertExists()
+        // What it's for, what its default means, and when it applies, on the card itself. A tap reads the file again first (below).
+        rule.onNode(hasText("Opus 5.5") and hasText(str(R.string.as_dm_claude_body)) and hasText(str(R.string.as_when_new_sessions))).assertExists()
+        // Above the account, not again in the list below.
+        val top = rule.onNodeWithText("Opus 5.5").fetchSemanticsNode().boundsInRoot.top
+        assert(top < rule.onNodeWithText(str(R.string.as_account).uppercase()).fetchSemanticsNode().boundsInRoot.top)
+        rule.onNodeWithText(str(R.string.as_k_model)).assertDoesNotExist()
+        rule.snap("agent_settings_default_model")
+    }
+
+    @Config(qualifiers = "+h1500dp")
+    @Test fun claudesModelPickerOffersItsOwnListAndItsDefaultAndSavesTheValue() {
+        hub.answer = Result.success(AgentSettingsReply(withModel(set("model", "opus")), file(AgentSettingsFile.MISSING)))
+        open(AgentSettingsReply.CLAUDE)
+        rule.onNodeWithText("Opus 5.5").performClick()
+        rule.waitForIdle()
+        choiceText("Opus 5.5").assertIsSelected()
+        choiceText(str(R.string.as_dm_claude_default)).assertIsNotSelected()
+        rule.onNodeWithText(str(R.string.as_dm_claude_clear)).assertExists()
+        // What's saved under each name.
+        rule.onNodeWithText("claude-opus-4-1").assertExists()
+        rule.onAllNodes(isRoot()).onLast().snap("agent_settings_default_model_picker")
+        choiceText("Sonnet 5.5").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("claude model sonnet hash-claude"), hub.changes)
+        assertEquals(0, spy.confirms.size)
+        rule.onNodeWithText("Opus 5.5").performClick()
+        rule.waitForIdle()
+        choiceText(str(R.string.as_dm_claude_default)).performClick()
+        rule.waitForIdle()
+        assertEquals("claude model null hash-claude", hub.changes.last())
+    }
+
+    @Config(qualifiers = "+h1500dp")
+    @Test fun notSetIsTheAgentsOwnDefaultAndAModelOffTheListIsShownAsSaved() {
+        hub.answer = Result.success(AgentSettingsReply(withModel(unset("model")), file(AgentSettingsFile.MISSING)))
+        open(AgentSettingsReply.CLAUDE)
+        rule.onNodeWithText(str(R.string.as_dm_claude_default)).performClick()
+        rule.waitForIdle()
+        choiceText(str(R.string.as_dm_claude_default)).assertIsSelected()
+        // Tapping the one it already is only closes it.
+        choiceText(str(R.string.as_dm_claude_default)).performClick()
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), hub.changes)
+        hub.answer = Result.success(AgentSettingsReply(withModel(set("model", "claude-opus-4-0")), file(AgentSettingsFile.MISSING)))
+        hub.heard()
+        rule.waitForIdle()
+        rule.onNodeWithText("claude-opus-4-0").assertExists()
+    }
+
+    /** A /model in any session saves the same key, and no message says so: a tap reads the file again, and the picker ticks what's there now. */
+    @Config(qualifiers = "+h1500dp")
+    @Test fun aTapReadsTheFileAgainSoASwitchInASessionIsWhatsTicked() {
+        hub.answer = Result.success(AgentSettingsReply(withModel(set("model", "opus")), file(AgentSettingsFile.MISSING)))
+        open(AgentSettingsReply.CLAUDE)
+        assertEquals(1, hub.asked)
+        // Meanwhile a session's /model sonnet saved it.
+        hub.answer = Result.success(AgentSettingsReply(withModel(set("model", "sonnet")).copy(hash = "hash-after-switch"), file(AgentSettingsFile.MISSING)))
+        rule.onNodeWithText("Opus 5.5").performClick()
+        rule.waitForIdle()
+        assertEquals(2, hub.asked)
+        choiceText("Sonnet 5.5").assertIsSelected()
+        choiceText("Opus 5.5").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("claude model opus hash-after-switch"), hub.changes)
+    }
+
+    @Config(qualifiers = "+h1500dp")
+    @Test fun codexsDefaultModelIsTheSameCardWithItsOwnWords() {
+        val models = EditableSetting("model", listOf(SettingChoice(null, null, false, null), SettingChoice("gpt-6.1-sol", null, false, "GPT 6.1 Sol")))
+        hub.answer = Result.success(AgentSettingsReply(file(AgentSettingsFile.MISSING), codex.copy(editable = listOf(models) + codex.editable)))
+        open(AgentSettingsReply.CODEX)
+        rule.onNode(hasText("GPT 6.1 Sol") and hasText(str(R.string.as_dm_codex_body)) and hasText(str(R.string.as_when_new_threads))).assertExists()
+        rule.onNodeWithText("GPT 6.1 Sol").performClick()
+        rule.waitForIdle()
+        choiceText(str(R.string.as_dm_codex_default)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("codex model null hash-codex"), hub.changes)
+    }
+
+    @Config(qualifiers = "+h2600dp")
+    @Test fun undoOfADefaultModelSaysItInTheseWords() {
+        hub.answer = Result.success(AgentSettingsReply(withModel(set("model", "sonnet"), SettingUndo("model", null, null, false)), file(AgentSettingsFile.MISSING)))
+        open(AgentSettingsReply.CLAUDE)
+        seen(str(R.string.as_undo_to, str(R.string.as_dm_title), str(R.string.as_dm_claude_default)))
+    }
+
+    @Config(qualifiers = "+h1500dp")
+    @Test fun aMissingFileHasTheCardNotSetAndARefusalStaysUnderIt() {
+        val missing = AgentSettingsFile(AgentSettingsFile.MISSING, emptyList(), null, null, editable = listOf(claudeModels))
+        hub.answer = Result.success(AgentSettingsReply(missing, file(AgentSettingsFile.MISSING)))
+        hub.changing = Result.failure(AgentSettingRefused("file_read_only", "That file is read-only on the server. Nothing was written."))
+        open(AgentSettingsReply.CLAUDE)
+        rule.onNodeWithText(str(R.string.as_dm_claude_default)).performClick()
+        rule.waitForIdle()
+        choiceText("Opus 5.5").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("claude model opus null"), hub.changes)
+        rule.onNodeWithText("That file is read-only on the server. Nothing was written.").assertExists()
+    }
+
+    private fun choiceText(text: String) = rule.onNode(hasText(text) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
 
     // ─── Effort per model (docs/DECISIONS.md, "Effort per model") ───
 

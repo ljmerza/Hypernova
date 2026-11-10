@@ -1363,8 +1363,9 @@ AgentSettings = {
   values: ShownValue[],     // [] unless "ok"
   summary: … | null,        // null unless "ok"
   hash: string | null,      // the file's sha256 as it was read, sent back as `expected`; null: no file, or unreadable
-  editable: {key, choices: {value: string | boolean, loosens: boolean, label?: string}[]}[],
-                            // what can be changed now, and to what; [] when nothing can; absent from an older daemon
+  editable: {key, choices: {value: string | boolean | null, loosens: boolean, label?: string}[]}[],
+                            // what can be changed now, and to what; [] when nothing can; absent from an older daemon.
+                            // value null: take the key out (only `model`'s first choice); label: the agent's name for a model
   undo: {key, to: string | boolean | null, loosens: boolean} | null,   // to null: back to not being set
   whyNot: "link" | "read_only" | "no_folder" | "unreadable" | null,
                             // why nothing's editable, when the file itself isn't the trouble
@@ -2622,12 +2623,13 @@ An older daemon answers 404 to each. The first three: see Agent settings.
 - **Answer:** `200 AgentSettingsReply`: a fixed list of Claude Code's and Codex's user-level settings,
   and what can be changed, with Claude Code's effort per model beside the list. Always a 200, whatever
   state the files are in.
-- **Rules:** waits up to 3 s for Codex's models; without them, Codex's `model` isn't offered.
+- **Rules:** waits up to 3 s for Codex's models; without them, Codex's `model` isn't offered. Claude Code's
+  are whatever's known at once, never waited for.
 
 #### PUT /v1/agents/settings
 
 - **Body:** `{agent, key, value, expected}`. `expected` is the reply's `hash`, or null for a file
-  that isn't there yet. `value` may be null only for a model's effort, to take it out. Or, for a
+  that isn't there yet. `value` may be null only for a model's effort or either agent's `model`, to take it out. Or, for a
   permission rule, `{agent, rule, expected, confirmed?, asTyped?}`: see Permission rules.
 - **Answer:** `200 SettingChange`. A change goes out as `{t:"agent_settings"}`.
 - **Refusals:** see Agent settings, "Changing one", and Permission rules.
@@ -4692,6 +4694,7 @@ agents' settings. Types: `AgentSettingsReply`, `SettingChange`.
 | | `showThinkingSummaries`, `autoDreamEnabled`, `includeCoAuthoredBy` | boolean |
 | | `autoUpdatesChannel` | `latest`, `stable`, `rc` |
 | | `inputNeededNotifEnabled`, `agentPushNotifEnabled` | boolean |
+| | `model` | a model id's shape (an alias such as `opus` or `fable[1m]`, or a full id) |
 | Codex | `model` | a model id's shape |
 | | `model_reasoning_effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
 | | `approval_policy` | `untrusted`, `on-failure`, `on-request`, `never` (the granular table is `unrecognised`) |
@@ -4745,10 +4748,11 @@ folder; an older `<config dir>/.config.json` with something in it wins, as it do
 
 | Agent | Key | Accepted |
 |---|---|---|
-| Claude Code | `permissions.defaultMode` | `plan`, `default`, `dontAsk`, `acceptEdits`, `auto` |
+| Claude Code | `model` | a value Claude Code's own `/model` picker lists (`GET /v1/models`'s subscription list, its Default left out; the built-in aliases until Claude Code has answered), or null to take it out |
+| | `permissions.defaultMode` | `plan`, `default`, `dontAsk`, `acceptEdits`, `auto` |
 | | `showThinkingSummaries` | boolean |
 | | `autoUpdatesChannel` | `latest`, `stable` |
-| Codex | `model` | one `GET /v1/codex/models` lists; with no list, not offered, and 409 `models_unavailable` |
+| Codex | `model` | one `GET /v1/codex/models` lists; with no list, not offered, and 409 `models_unavailable`. Or null to take it out, which needs no list |
 | | `model_reasoning_effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
 | | `approval_policy` | `on-request` |
 | | `sandbox_mode` | `read-only`, `workspace-write` |
@@ -4756,6 +4760,11 @@ folder; an older `<config dir>/.config.json` with something in it wins, as it do
 
 `loosened` says this allows more than before (`loosens()`; each choice's `loosens` is the same answer in
 advance). The server flags it and logs it; confirming with the owner is the client's part.
+
+**Each agent's default model** (docs/DECISIONS.md, "A default model for each agent"): `model` in `editable` has a
+choice with `value: null` first, then the agent's list, each with its `label`. Null takes `model` out of the file, so
+the agent chooses, as `/model`'s Default does. A `/model` in a Claude Code session writes the same key, with no
+`{t:"agent_settings"}`, so a client reads again before showing the choice. Nothing here loosens anything.
 
 | Status | Code | When (nothing is written in any of them) |
 |---|---|---|
@@ -4767,7 +4776,7 @@ advance). The server flags it and logs it; confirming with the owner is the clie
 | 409 | `file_malformed` | Not JSON or TOML, or not an object |
 | 409 | `unsupported_shape` | The key isn't a plain value on one line (a TOML table, dotted key, inline table, array, number or multi-line string; a JSON object or array), or the file isn't UTF-8 |
 | 409 | `file_is_link`, `file_read_only`, `file_unreadable`, `no_folder` | As they say. A link is refused, not followed; no folder is created |
-| 409 | `models_unavailable` | Codex's list can't be had |
+| 409 | `models_unavailable` | That agent's list of models can't be had |
 | 500 | `write_failed` | The write itself failed; the file is as it was |
 
 Words a client shows, and never a quote of the file or of what it sent.
@@ -4807,7 +4816,9 @@ server doesn't know. Those stay in the backup, for doing by hand.
 #### The Android app
 
 `ui/settings/AgentSettings.kt`. A key it has no words for shows its raw name. A row in `editable` opens a
-picker of its choices; one whose choice `loosens` confirms first. On a 404 to the GET it
+picker of its choices; one whose choice `loosens` confirms first. `model` isn't in that list: it's the Default model
+card first on the page, by the choice's `label` with the value under it, the agent's default when it isn't set, and a
+tap reads the settings again before its picker ticks one. A server that sends no `model` for Claude Code has no card. On a 404 to the GET it
 says the server needs updating; on a 404 to a change, the same, and its rows stay view-only. The MCP row groups
 `claude.mcp`: "On this server" (user), then each project's by name (local and project), with 12 names per
 group, 12 projects and "n more". An older daemon's reply has no `mcp`: the row shows `summary.mcpServers`. An
@@ -5148,7 +5159,7 @@ Enterprise-only keys are left out unless the file has them, then `readonly`. Cod
 | `managed_only`, `own_screen`, `read_only_here`, `key_not_editable` | 403 | Those rows, or a key in neither the schema nor the file |
 | `bad_value`, `bad_json`, `placeholder_unknown` | 400 | Not what the schema takes; not JSON, with its line and column; a mask where nothing's hidden |
 | `file_changed`, `file_is_link`, `file_read_only`, `file_malformed`, `unsupported_shape`, `no_folder` | 409 | As "Agent settings", "Changing one" |
-| `models_unavailable` | 409 | Codex's `model` with no list from Codex |
+| `models_unavailable` | 409 | Either agent's `model` with no list of its models. Claude Code's `model` is a pick of its own `/model` list, never free text |
 
 A value left as its `placeholder` is `changed: false`, and nothing is written.
 

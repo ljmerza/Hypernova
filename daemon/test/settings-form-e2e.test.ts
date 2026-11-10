@@ -42,7 +42,8 @@ function doctor(doc: unknown): string[] {
 test('every value the form offers, the real Claude Code accepts', { skip }, async () => {
   writeFileSync(FILE, '{}')
   const { rows } = await settingsForm('claude', noModels, dirs)
-  const picks = rows.filter((r) => r.of)
+  // Its model's pick is empty with no list of Claude Code's here: what that list offers is default-model-e2e's.
+  const picks = rows.filter((r) => r.of?.length)
   assert.ok(picks.length >= 15, 'there are pickers to try')
   const rounds = Math.max(...picks.map((r) => r.of!.length))
   for (let i = 0; i < rounds; i++) {
