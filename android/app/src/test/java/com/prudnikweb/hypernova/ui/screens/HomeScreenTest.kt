@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -125,7 +126,8 @@ class HomeScreenTest {
         home(FakeHub(sessions = only(Samples.PARSER)))
         rule.onNodeWithText("Running the tests", substring = true).assertExists()
         rule.onNodeWithText("3/7", substring = true).assertExists()
-        rule.onNodeWithContentDescription(str(R.string.working_for_said, context.resources.getQuantityString(R.plurals.working_minutes, 12, 12)), useUnmergedTree = true).assertExists()
+        // The state line says it with the card's age after it (the Console look's one line).
+        rule.onNodeWithContentDescription(str(R.string.working_for_said, context.resources.getQuantityString(R.plurals.working_minutes, 12, 12)), substring = true, useUnmergedTree = true).assertExists()
         rule.snap("home_working_card")
     }
 
@@ -149,7 +151,8 @@ class HomeScreenTest {
     @Test fun aMonitorIsWorkingAndNotInTheMark() {
         home(FakeHub(sessions = only(Samples.MID).map { it.copy(shellsRunning = 1, monitorsRunning = 1, activity = "Waiting for its Monitor") }))
         rule.onNodeWithContentDescription(seamOf(R.string.group_working), useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Waiting for its Monitor").assertExists()
+        // After the working line's `>` mark (the Console look).
+        rule.onNodeWithText("> Waiting for its Monitor").assertExists()
         marks(1).assertCountEquals(0)
     }
 
@@ -162,17 +165,16 @@ class HomeScreenTest {
 
     @Config(qualifiers = "w320dp-h640dp")
     @Test fun theMarkFitsANarrowPhoneWithoutMakingTheCardTaller() {
-        fun chip() = rule.onNodeWithText(str(R.string.state_idle).uppercase(), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        // The Console look (2026-11-10): the mark is `shells 2` among the card's keys and values, which wrap between
+        // pairs, so on a narrow phone it may take a line of its own; it's whole and inside the card, never cut.
+        fun card() = rule.onNode(hasText("Mid sprint notes") and hasClickAction()).fetchSemanticsNode().boundsInRoot
         val hub = FakeHub(sessions = only(Samples.MID))
         home(hub)
-        val before = chip()
         hub.sessionList = only(Samples.MID).map { it.copy(shellsRunning = 2) }
         rule.waitForIdle()
         val mark = marks(2).onFirst().fetchSemanticsNode().boundsInRoot
-        val width = rule.onRoot().fetchSemanticsNode().boundsInRoot.right
-        assertTrue("it isn't cut off: ${mark.right} of $width", mark.width > 0f && mark.right < width)
-        assertTrue("on the chips' line: $mark, $before", mark.top >= before.top && mark.bottom <= before.bottom)
-        assertEquals("the card is no taller", before.bottom, chip().bottom, 0.5f)
+        val box = card()
+        assertTrue("it isn't cut off: $mark in $box", mark.width > 0f && mark.left >= box.left && mark.right <= box.right && mark.bottom <= box.bottom)
         rule.snap("home_card_shell_mark_narrow")
     }
 
@@ -334,8 +336,9 @@ class HomeScreenTest {
         val (z2, e) = everywhere()
         home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         rule.onNodeWithText(str(R.string.servers_all_chip), useUnmergedTree = true).assertExists()
-        rule.onNode(hasText("Fix the build")).assert(hasText("z2", substring = false))
-        rule.onNode(hasText("Mini backup")).assert(hasText(str(R.string.servers_tag_offline, "mini")))
+        // `project@z2` (the Console look, 2026-11-10): the computer after the project.
+        rule.onNode(hasText("Fix the build")).assert(hasText("@z2", substring = true))
+        rule.onNode(hasText("Mini backup")).assert(hasText("@" + str(R.string.servers_tag_offline, "mini"), substring = true))
         // A card opens on its own computer.
         rule.onNodeWithText("Mini backup").performClick()
         assertEquals(listOf("mini:s-mini"), spy.opened)

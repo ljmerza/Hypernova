@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Console look's words (docs/DESIGN.md, "The Console look"): the state tags, what a card's state line says, and the keys of its key and value rows. -->
+<resources>
+    <!-- The state as a reversed tag: short, in capitals, as a terminal's. -->
+    <string name="console_tag_ask">ASK</string>
+    <string name="console_tag_run">RUN</string>
+    <string name="console_tag_idle">IDLE</string>
+    <string name="console_tag_end">END</string>
+    <string name="console_tag_err">ERR</string>
+    <string name="console_tag_wait">WAIT</string>
+    <string name="console_tag_off">OFF</string>
+
+    <!-- A Home card's state in words, beside its tag. -->
+    <string name="console_needs_allow">needs you to allow</string>
+    <string name="console_needs_answer">needs your answer</string>
+    <string name="console_working">working</string>
+    <!-- %1$s: how long its turn has run, "for 12 min". -->
+    <string name="console_working_for">working %1$s</string>
+    <string name="console_finished">finished its turn</string>
+    <string name="console_ended">no longer running</string>
+    <string name="console_restarted">ended by a restart</string>
+    <string name="console_starting">starting</string>
+    <string name="console_error">stopped on an error</string>
+    <string name="console_paused">paused</string>
+    <string name="console_signed_out">signed out</string>
+    <string name="console_no_plan">no plan</string>
+    <string name="console_on_hold">on hold</string>
+    <string name="console_no_credit">no credit</string>
+
+    <!-- Keys of a key and value: a card's last rows and the chat's status band. -->
+    <string name="console_model">model</string>
+    <string name="console_effort">effort</string>
+    <string name="console_mode">mode</string>
+    <string name="console_effort_default">default</string>
+    <string name="console_blocked">blocked</string>
+    <string name="console_waiting">waiting</string>
+    <string name="console_held">held</string>
+    <string name="console_agent">agent</string>
+    <string name="console_shells">shells</string>
+    <string name="console_ctx">ctx</string>
+    <string name="console_tokens">tokens</string>
+    <string name="console_cost">cost</string>
+    <string name="console_agents">agents</string>
+    <string name="console_turn">turn</string>
+    <string name="console_pace">pace</string>
+    <string name="console_git">git</string>
+</resources>

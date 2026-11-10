@@ -1,25 +1,10 @@
 package com.prudnikweb.hypernova.ui.home
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
-import kotlinx.coroutines.delay
 
 /*
  * What a Working card says it's doing now, and for how long (docs/IDEAS.md, HM1 and HM7;
@@ -75,53 +60,19 @@ internal sealed interface Elapsed {
 }
 
 /**
- * The Working card's second line: one line, quiet (mono small, muted). The to-do's words give way
- * (an ellipsis) before its tally does; "for 12 min" stays at the end, dimmer.
+ * "for 12 min", "for 1 h 5 min", "for 1 d 3 h": how long a Working card's turn has run, as its state line says it
+ * ("working for 12 min"; HomeScreen.kt's CardStateLine, which ticks it on the turn's own minute).
  */
 @Composable
-internal fun WorkingNow(s: Session) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            when (val line = WorkingLine.of(s)) {
-                is WorkingLine.Todo -> {
-                    HText(line.text, Modifier.weight(1f, fill = false), style = Type.monoSmall, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.width(6.dp))
-                    HText(line.tally, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-                }
-                is WorkingLine.Doing -> HText(line.text, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (s.turnStartedAt > 0L) {
-            Spacer(Modifier.width(10.dp))
-            WorkingFor(s.turnStartedAt)
-        }
-    }
+internal fun elapsedWords(e: Elapsed): String = when (e) {
+    is Elapsed.Minutes -> stringResource(R.string.working_for_m, e.n)
+    is Elapsed.Hours -> if (e.m == 0) stringResource(R.string.working_for_h, e.h) else stringResource(R.string.working_for_hm, e.h, e.m)
+    is Elapsed.Days -> if (e.h == 0) stringResource(R.string.working_for_d, e.d) else stringResource(R.string.working_for_dh, e.d, e.h)
 }
 
-/**
- * "for 12 min", in its own scope: it ticks on the minute since the turn began, so only this text
- * recomposes, once a minute, not the card or the list.
- */
-@Composable
-private fun WorkingFor(since: Long) {
-    val now by produceState(System.currentTimeMillis(), since) {
-        while (true) {
-            delay(Elapsed.nextTick(since, System.currentTimeMillis()) + 50)
-            value = System.currentTimeMillis()
-        }
-    }
-    val e = Elapsed.of(since, now) ?: return
-    val res = LocalContext.current.resources
-    val shown = when (e) {
-        is Elapsed.Minutes -> stringResource(R.string.working_for_m, e.n)
-        is Elapsed.Hours -> if (e.m == 0) stringResource(R.string.working_for_h, e.h) else stringResource(R.string.working_for_hm, e.h, e.m)
-        is Elapsed.Days -> if (e.h == 0) stringResource(R.string.working_for_d, e.d) else stringResource(R.string.working_for_dh, e.d, e.h)
-    }
-    val said = when (e) {
-        is Elapsed.Minutes -> res.getQuantityString(R.plurals.working_minutes, e.n, e.n)
-        is Elapsed.Hours -> listOfNotNull(res.getQuantityString(R.plurals.working_hours, e.h, e.h), e.m.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.working_minutes, it, it) }).joinToString(" ")
-        is Elapsed.Days -> listOfNotNull(res.getQuantityString(R.plurals.working_days, e.d, e.d), e.h.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.working_hours, it, it) }).joinToString(" ")
-    }
-    val spoken = stringResource(R.string.working_for_said, said)
-    HText(shown, Modifier.clearAndSetSemantics { contentDescription = spoken }, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+/** The same for TalkBack, in words: "1 hour 5 minutes". */
+internal fun elapsedSaid(res: Resources, e: Elapsed): String = when (e) {
+    is Elapsed.Minutes -> res.getQuantityString(R.plurals.working_minutes, e.n, e.n)
+    is Elapsed.Hours -> listOfNotNull(res.getQuantityString(R.plurals.working_hours, e.h, e.h), e.m.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.working_minutes, it, it) }).joinToString(" ")
+    is Elapsed.Days -> listOfNotNull(res.getQuantityString(R.plurals.working_days, e.d, e.d), e.h.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.working_hours, it, it) }).joinToString(" ")
 }
