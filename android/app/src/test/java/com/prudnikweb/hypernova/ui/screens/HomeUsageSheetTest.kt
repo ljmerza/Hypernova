@@ -363,51 +363,48 @@ class HomeUsageSheetTest {
 
     // ─── The top bar with one more button ───
 
-    private val buttonW = 40.dp
-
     private fun node(m: SemanticsMatcher): SemanticsNode = rule.onNode(m and isPlaced(), useUnmergedTree = true).fetchSemanticsNode()
 
     private fun bar() = listOf(
         usageButton,
         hasClickLabel(str(R.string.filter_title)),
         hasClickLabel(str(R.string.sort_title)),
-        hasContentDescription(str(R.string.home_search)),
+        hasClickLabel(str(R.string.home_search)),
+        hasClickLabel(str(R.string.new_session)),
     )
 
     private fun markRight() = node(hasContentDescription(str(R.string.home_mark_label))).boundsInRoot.right
 
-    /** Every round button keeps its 40dp target, in order, never running over the mark or the chip's name. */
+    /**
+     * The Console look's bar (2026-11-10): every key keeps its whole 48dp target, in order, never running over the mark
+     * or the chip's name; short of room the keys wrap onto a second line rather than scrolling or squeezing.
+     */
     private fun assertBarWhole(chip: String) {
-        val px = with(Density(context.resources.displayMetrics.density)) { buttonW.toPx() }
-        val buttons = bar().map { node(it) }
-        for (b in buttons) assertEquals("a button's target isn't squeezed", px, b.size.width.toFloat(), 1f)
+        val px = rule.density.density
+        val keys = bar().map { node(it).boundsInRoot }
+        for (k in keys) assertTrue("a key's target isn't squeezed: $k", k.width >= 48 * px - 1f && k.height >= 48 * px - 1f)
         val mark = markRight()
+        val width = rule.onRoot().fetchSemanticsNode().boundsInRoot.right
+        for (k in keys) assertTrue("on screen and past the mark, or under it: $k", k.right <= width + 0.5f && (k.left >= mark - 1f || k.top > keys.first().top))
         val name = node(hasText(chip)).boundsInRoot
-        // A button scrolled wholly out of view has empty bounds: the first that shows is the one to check.
-        val first = buttons.map { it.boundsInRoot }.first { !it.isEmpty }
-        assertTrue("the mark isn't run over: $mark, $first", first.left >= mark - 1f)
-        val new = rule.onNode(newSessionButton()).fetchSemanticsNode().boundsInRoot
-        assertTrue("in order, before the chip", new.right <= name.left + 1f)
-        assertTrue("the chip's name is on screen", name.width > 0f && name.right <= rule.onRoot().fetchSemanticsNode().boundsInRoot.right)
+        val new = keys.last()
+        assertTrue("in order, before the chip", (kotlin.math.abs(new.top - name.top) < 48 * px && new.right <= name.left + 1f) || name.top >= new.bottom - 1f)
+        assertTrue("the chip's name is on screen", name.width > 0f && name.right <= width)
     }
 
     @Config(qualifiers = "w360dp-h640dp-hdpi")
     @Test fun aNarrowPhoneKeepsEveryButtonsTargetAndItsCircle() {
         home(FakeHub(sessions = only(Samples.MID)))
         assertBarWhole("z2")
-        val usage = node(usageButton).boundsInRoot
-        val px = context.resources.displayMetrics.density
-        assertTrue("the usage button is on screen: $usage", usage.width >= 30 * px)
         rule.snap("home_top_bar_narrow")
     }
 
     @Config(qualifiers = "w320dp-h640dp-hdpi")
     @Test fun aVeryNarrowPhoneScrollsTheButtonsRatherThanRunningOverTheMark() {
+        // The Console bar wraps its keys onto a second line here instead of scrolling them (2026-11-10): every one in view.
         home(FakeHub(sessions = only(Samples.MID)))
         assertBarWhole("z2")
-        rule.onNode(usageButton).performScrollTo()
-        rule.waitForIdle()
-        assertTrue("scrolled into view, past the mark", node(usageButton).boundsInRoot.let { it.width > 0f && it.left >= markRight() - 1f })
+        assertTrue("the usage key is in view", node(usageButton).boundsInRoot.width > 0f)
         openUsage()
         assertShown(str(R.string.usage_agent_claude))
     }
@@ -417,7 +414,6 @@ class HomeUsageSheetTest {
         home(FakeHub(sessions = only(Samples.MID)), fontScale = 2f)
         assertBarWhole("z2")
     }
-
     // ─── The bottom navigation ───
 
     private fun tab(name: Int) = hasText(str(name)) and isSelectable()
@@ -449,14 +445,10 @@ class HomeUsageSheetTest {
         var dot by androidx.compose.runtime.mutableStateOf(true)
         rule.setContent { Harness(spy) { SettingsPageBar(visible = true, onSelect = {}, settingsDot = dot) } }
         rule.waitForIdle()
-        val said = hasContentDescription(str(R.string.tab_update_dot))
-        val mark = rule.onNode(said).fetchSemanticsNode().boundsInRoot
-        val word = rule.onNode(hasText(str(R.string.settings)), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val share = rule.onNode(tab(R.string.settings)).fetchSemanticsNode().boundsInRoot
-        val px = rule.density.density
-        assertEquals("small", 6f * px, mark.width, 1f)
-        assertTrue("after the word's end: $mark, $word", mark.left >= word.right - 1f)
-        assertTrue("within its tab: $mark, $share", mark.right <= share.right + 1f && mark.top >= share.top - 1f && mark.bottom <= word.bottom + 1f)
+        // The Console tabs' mark (2026-11-10): a 6dp square after Settings' word, its words in the tab's own sentence
+        // (where it's drawn is ConsoleTabs' own test's, in :desktop; the picture shows it).
+        val said = tab(R.string.settings) and hasContentDescription(str(R.string.tab_update_dot), substring = true)
+        rule.onNode(said).assertExists()
         rule.snap("home_bottom_nav_update_dot")
         dot = false
         rule.waitForIdle()

@@ -9,6 +9,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -189,12 +192,36 @@ fun VoicePanelAbove(box: VoiceBox, modifier: Modifier = Modifier) = TalkPanelSlo
 fun VoicePanelOver(box: VoiceBox, modifier: Modifier = Modifier, maxLines: Int = 5, tight: Boolean = false, solid: Boolean = false) =
     TalkPanel(box.voice, talkLook(), modifier, maxLines, tight, solid)
 
-/** Send and the microphone in one key. [onHold]: a long press on Send (send later); without it, holding Send adds more by voice. */
+/**
+ * The key's surface in the Console look (the chat's message box; owner, 2026-11-10): a square of the box's own fill with a
+ * 1dp outline, washed and outlined in its light's colour when lit, filled with it when `filled`. The rest is [atlasParts].
+ */
+private val consoleParts = TalkParts(
+    glyph = atlasParts.glyph,
+    disc = { lit, filled, content ->
+        val look = com.prudnikweb.hypernova.ui.home.atlasConsoleLook()
+        val fill = when {
+            lit == null -> look.panel
+            filled -> lit.copy(alpha = 0.85f)
+            else -> lit.copy(alpha = 0.10f).compositeOver(look.panel)
+        }
+        Box(
+            Modifier.size(44.dp).background(fill).border(1.dp, lit?.copy(alpha = 0.6f) ?: look.line),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    },
+    spinner = atlasParts.spinner,
+)
+
+/**
+ * Send and the microphone in one key. [onHold]: a long press on Send (send later); without it, holding Send adds more by voice.
+ * [square]: the Console look's square surface ([consoleParts]), for the chat's box; the round one elsewhere.
+ */
 @Composable
-fun VoiceKey(box: VoiceBox, send: Boolean, canSend: Boolean, modifier: Modifier = Modifier, uploading: Boolean = false, onHold: (() -> Unit)? = null) {
+fun VoiceKey(box: VoiceBox, send: Boolean, canSend: Boolean, modifier: Modifier = Modifier, uploading: Boolean = false, onHold: (() -> Unit)? = null, square: Boolean = false) {
     val haptics = SharedUi.platform.device.haptics()
     TalkKey(
-        box.voice, send, canSend, stringResource(R.string.send), talkLook(), atlasParts, modifier, uploading,
+        box.voice, send, canSend, stringResource(R.string.send), talkLook(), if (square) consoleParts else atlasParts, modifier, uploading,
         onLongSend = onHold?.let { hold ->
             {
                 haptics.longPress()

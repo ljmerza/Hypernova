@@ -966,6 +966,10 @@ enum class Str {
     sf_hidden, sf_hidden_json, sf_hidden_keys, sf_remove, sf_add, sf_item_hint, sf_item_remove, sf_change_action, sf_open, sf_own_screen_rules, sf_ro_managed, sf_ro_not_offered, sf_ro_shape, sf_ro_too_big,
     sf_not_read, sf_not_in_schema, sf_asks_runs, sf_asks_loosens, sf_asks_reach, sf_asks_unknown, sf_p_needed, sf_p_short, sf_p_long, sf_p_form, sf_p_nan, sf_p_whole, sf_p_below, sf_p_above, sf_p_not_over,
     sf_p_many, sf_p_few, sf_p_twice, sf_none, sf_err, sf_state_malformed, sf_state_unreadable,
+    // The Console look (owner, 2026-11-10): the state tags and the keys of the chat's status band.
+    console_tag_ask, console_tag_run, console_tag_idle, console_tag_end, console_tag_err, console_tag_wait, console_tag_off,
+    console_ctx, console_mode, console_effort, console_model, console_tokens, console_cost, console_agents, console_shells,
+    console_turn, console_pace, console_git, console_blocked,
 }
 
 enum class Plural {

@@ -249,8 +249,7 @@ class HomeFilterScreenTest {
     // ─── The top bar still fits ───
 
     /**
-     * [text] is drawn whole: as wide as its words and not cut in height (a part of a FitRow is
-     * measured with no width limit, where hasVisualOverflow says "overflow" for any text).
+     * [text] is drawn whole: as wide as its words and not cut in height.
      */
     private fun assertWhole(text: String) {
         val node = rule.onNode(hasText(text) and isPlaced() and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNode()
@@ -262,78 +261,76 @@ class HomeFilterScreenTest {
 
     private fun placed(matcher: SemanticsMatcher) = rule.onNode(matcher and isPlaced(), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
-    /** New session has given way all it can: neither its words nor "New" are placed, only its plus. */
-    private fun assertNewIsItsPlus() {
-        rule.onNode(newSessionButton()).assertExists()
-        for (words in listOf(R.string.new_session, R.string.new_session_short)) rule.onNode(hasText(str(words)) and isPlaced(), useUnmergedTree = true).assertDoesNotExist()
-    }
-
-    /** At the usual font, on the tests' 392dp phone, New session keeps its words beside the filter and the lens. */
     /**
-     * The top bar left to right: usage, the filter, the sort, the lens, New session (its words, "New" or its
-     * plus) and the chip, each wholly on screen and none over the next.
+     * The Console look's bar (2026-11-10): usage, the filter, the sort, the lens, New session's plus and the chip, each a
+     * whole 48dp target, in reading order (left to right on a line, or on a later line where they wrap), none over the
+     * next or over the mark, the chip's name whole and on screen. Returns the targets in order.
      */
-    private fun assertBarInOrder(chip: String): androidx.compose.ui.geometry.Rect {
-        val usage = placed(hasClickLabel(str(R.string.usage)))
-        val filter = placed(hasClickLabel(str(R.string.filter_title)))
-        val sort = placed(hasClickLabel(str(R.string.sort_title)))
-        val lens = placed(hasContentDescription(str(R.string.home_search)))
-        val new = rule.onNode(newSessionButton()).fetchSemanticsNode().boundsInRoot
-        val name = placed(hasText(chip))
+    private fun assertBarInOrder(chip: String): List<androidx.compose.ui.geometry.Rect> {
+        val keys = listOf(
+            placed(hasClickLabel(str(R.string.usage))),
+            placed(hasClickLabel(str(R.string.filter_title))),
+            placed(hasClickLabel(str(R.string.sort_title))),
+            placed(hasClickLabel(str(R.string.home_search))),
+            placed(hasClickLabel(str(R.string.new_session))),
+            placed(hasClickLabel(str(R.string.servers_chip_label))),
+        )
+        val px = rule.density.density
+        val mark = placed(hasContentDescription(str(R.string.home_mark_label)))
         val width = rule.onNode(isRoot()).fetchSemanticsNode().boundsInRoot.right
-        assertTrue("in order: usage, filter, sort, lens, New session, the chip", usage.right <= filter.left && filter.right <= sort.left && sort.right <= lens.left && lens.right <= new.left && new.right <= name.left)
+        for (k in keys) {
+            assertTrue("a whole 48dp target: $k", k.width >= 48 * px - 1f && k.height >= 48 * px - 1f)
+            assertTrue("on screen: $k of $width", k.left >= 0f && k.right <= width + 0.5f)
+            assertTrue("not over the mark: $k, $mark", !k.overlaps(mark) || k.top >= mark.bottom - 1f)
+        }
+        for ((a, b) in keys.zipWithNext()) {
+            val sameLine = kotlin.math.abs(a.top - b.top) < 1f
+            assertTrue("in order, none over the next: $a, $b", (sameLine && a.right <= b.left + 0.5f) || b.top >= a.bottom - 1f)
+        }
+        val name = placed(hasText(chip))
         assertTrue("the chip's name is on screen", name.right <= width && name.width > 0f)
         assertWhole(chip)
-        return new
+        return keys
     }
 
-    /**
-     * At the usual font, on the tests' 392dp phone, four round buttons and usage leave New session its
-     * plus (TalkBack still hears "New session"), never squeezing the server's name.
-     */
+    /** All on one line: every key's target at the first one's height. */
+    private fun assertOneLine(keys: List<androidx.compose.ui.geometry.Rect>) =
+        assertTrue("one line: $keys", keys.all { kotlin.math.abs(it.top - keys.first().top) < 1f })
+
+    /** At the usual font, on the tests' 392dp phone, the six keys fit on one line beside the mark. */
     @Test fun theTopBarFitsAtTheUsualFont() {
         home(FakeHub())
-        assertBarInOrder("z2")
-        assertNewIsItsPlus()
+        assertOneLine(assertBarInOrder("z2"))
     }
 
-    /**
-     * With All servers the chip is shorter ("All"), and since the bar starts and ends on the side margin
-     * (Spacing.side, 2026-11-09) that leaves "New" room on the same 392dp phone.
-     */
+    /** With All servers the chip says "All", on one line too. */
     @Test fun theTopBarFitsAtTheUsualFontWithAllServers() {
         val (z2, e) = everywhere()
         home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
-        assertBarInOrder(str(R.string.servers_all_chip))
-        assertWhole(str(R.string.new_session_short))
-    }
-
-    /** At 420dp (the emulator DEV-SETUP sizes as the Nothing Phone 3), "All" leaves room for "New". */
-    @Config(qualifiers = "+w420dp")
-    @Test fun aWiderPhoneSaysNewWithAllServers() {
-        val (z2, e) = everywhere()
-        home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
-        assertBarInOrder(str(R.string.servers_all_chip))
-        assertWhole(str(R.string.new_session_short))
-    }
-
-    /** The same width with one server: its chip is wider ("z2" and the route's glyph), so "New". */
-    @Config(qualifiers = "+w420dp")
-    @Test fun aWiderPhoneSaysNewWithOneServer() {
-        home(FakeHub())
-        assertBarInOrder("z2")
-        assertWhole(str(R.string.new_session_short))
+        assertOneLine(assertBarInOrder(str(R.string.servers_all_chip)))
     }
 
     /**
-     * The owner's rule (the server menu had names squeezed out before): at a large font, with All,
-     * the chip still says "All" whole, on screen; New session gives way to its plus.
+     * At 420dp (the emulator DEV-SETUP sizes as the Nothing Phone 3) there's room for the full gaps: 6dp between targets,
+     * 18dp clear between the drawn squares.
+     */
+    @Config(qualifiers = "+w420dp")
+    @Test fun aWiderPhoneHasTheFullGapsBetweenKeys() {
+        home(FakeHub())
+        val keys = assertBarInOrder("z2")
+        assertOneLine(keys)
+        val px = rule.density.density
+        for ((a, b) in keys.take(5).zipWithNext()) assertEquals("6dp between targets", 6 * px, b.left - a.right, 1f)
+    }
+
+    /**
+     * The owner's rule (the server menu had names squeezed out before): at a large font, with All, the chip still says
+     * "All" whole, on screen; the keys keep their targets and wrap rather than squeeze.
      */
     @Test fun theTopBarFitsAtALargeFontWithAllServers() {
         val (z2, e) = everywhere()
         home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true), fontScale = 1.3f)
         assertBarInOrder(str(R.string.servers_all_chip))
-        assertNewIsItsPlus()
         rule.snap("home_filter_top_bar_large_font")
     }
 }

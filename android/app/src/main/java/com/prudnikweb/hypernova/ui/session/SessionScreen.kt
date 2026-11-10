@@ -2,6 +2,13 @@
 package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.ui.components.screenSides
+import com.prudnikweb.hypernova.ui.console.ConsoleBar
+import com.prudnikweb.hypernova.ui.console.ConsoleKey
+import com.prudnikweb.hypernova.ui.console.ConsoleMessageBox
+import com.prudnikweb.hypernova.ui.console.ConsoleTitle
+import com.prudnikweb.hypernova.ui.console.ConsoleWhere
+import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.home.atlasConsoleLook
 import com.prudnikweb.hypernova.ui.components.barSides
 import com.prudnikweb.hypernova.ui.components.TargetInset
 import com.prudnikweb.hypernova.ui.theme.Spacing
@@ -442,30 +449,38 @@ fun SessionScreen(
 
         // Fork: a shorter header (less padding and fade under it) leaves more of the chat in view.
         BlurredTop(haze, sourceKey, Modifier.fillMaxWidth().onSizeChanged { topPx = it.height }, fade = 16.dp) {
-            // Back's circle and the last button's on the side margin, their touch targets reaching into it.
-            Column(Modifier.fillMaxWidth().padding(top = top + 4.dp, bottom = 14.dp).barSides(startInset = TargetInset, endInset = TargetInset)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlyphButton(Glyph.Back, stringResource(R.string.back), onBack)
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        HText(session.name, style = Type.title, color = HN.ink, maxLines = 1)
-                        // Its project, and its short id as a quiet mark after it (not "c7 · project").
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            HText(session.project, style = Type.monoSmall, color = HN.inkDim, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                            Spacer(Modifier.width(8.dp))
-                            HText(session.hex, style = Type.monoSmall.copy(fontSize = 10.sp), color = HN.inkDim.copy(alpha = 0.75f), maxLines = 1)
-                        }
-                    }
-                    // A Codex session gets a terminal when it's asked for (`codex resume` on the Mac).
-                    if (session.term != null || session.codex) {
-                        GlyphButton(Glyph.Terminal, stringResource(R.string.open_terminal), { opener.terminal(sessionId) }, color = if ((session.term?.mac ?: 0) > 0) HN.accent else HN.ink)
+            // The Console look (owner, 2026-11-10; docs/DESIGN.md, "The Console look"): Back and the buttons as square keys in
+            // 48dp targets, their boxes on the side margin; the title and `project@server c7` between them, wrapping; then the
+            // status band from edge to edge.
+            val look = atlasConsoleLook()
+            Column(Modifier.fillMaxWidth().padding(top = top + 4.dp, bottom = 8.dp)) {
+                val keys = buildList<@Composable () -> Unit> {
+                    // A Codex session gets a terminal when it's asked for (`codex resume` on the Mac). Lit while the Mac has it open too.
+                    if (session.term != null || session.codex) add {
+                        val live = (session.term?.mac ?: 0) > 0
+                        ConsoleKey(stringResource(R.string.open_terminal), { opener.terminal(sessionId) }, look) { t -> Icon(Glyph.Terminal, size = 15.dp, color = if (live) look.live else t, stroke = 1.4.dp) }
                     }
                     // Where the Mac lets the phone browse; quieter where only Browse outside projects would
                     // (its page says why, with Open projects and Turn on in Settings). Elsewhere, none.
-                    if (cwd != null && (session.browsable || session.outsideProjects)) {
-                        GlyphButton(Glyph.Folder, stringResource(R.string.files), { opener.files(cwd, session.project) }, color = if (session.browsable) HN.ink else HN.inkDim)
+                    if (cwd != null && (session.browsable || session.outsideProjects)) add {
+                        ConsoleKey(stringResource(R.string.files), { opener.files(cwd, session.project) }, look) { t -> Icon(Glyph.Folder, size = 15.dp, color = if (session.browsable) t else look.dim, stroke = 1.4.dp) }
                     }
                 }
+                ConsoleBar(
+                    look,
+                    lead = { ConsoleKey(stringResource(R.string.back), onBack, look) { t -> Icon(Glyph.Back, size = 15.dp, color = t, stroke = 1.4.dp) } },
+                    keys = keys,
+                    leadIsKey = true,
+                    middle = {
+                        // Its title, whole, then its project, the computer and its short id as quiet marks (`hypernova@z2 c7`).
+                        Column {
+                            ConsoleTitle(session.name, look)
+                            ConsoleWhere(session.project, look, place = hub.mac.name.takeIf { it.isNotBlank() }, after = session.hex)
+                        }
+                    },
+                )
+                // It switched agents: "CONTINUED FROM CLAUDE ›", a way to the conversation before (or after) it.
+                SwitchLine(hub, session, Modifier.screenSides())
                 Spacer(Modifier.height(6.dp))
                 // While Claude works: what it's doing ("Bash: npm run build" → BASH), and for how long.
                 var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -484,12 +499,8 @@ fun SessionScreen(
                 }
                 // The main agent is done for now, but agents it started work on: say so, not "idle".
                 val agentsOnly = linked && !working && session.agentsRunning > 0 && session.state == SessionState.Idle && session.phase != Phase.Ended
-                // It switched agents: "CONTINUED FROM CLAUDE ›", a way to the conversation before (or after) it.
-                // The status line's planet on the side margin, under Back's circle.
-                SwitchLine(hub, session, Modifier.padding(start = TargetInset))
-                // Fork: no agents, queue or mode after the words (owner, 2026-10-29): those are the
-                // session sheet's, and TalkBack hears them on the strip. The planet before them is
-                // back (owner, 2026-10-30): it turns while Claude works, holds amber when it needs you.
+                // Fork: no agents, queue or mode in the state's words (owner, 2026-10-29): those are the
+                // session sheet's, and the band's keys and values. While the status bar shows, the tag alone.
                 val atWork = agentsAtWork(session, sheetAgents(hub.agents(sessionId)))
                 val more = stripMore(session)
                 val words = when {
@@ -498,45 +509,44 @@ fun SessionScreen(
                     working -> doing
                     agentsOnly -> stringResource(R.string.agents_label)
                     block != null -> blockLabel(block, hub.providers.firstOrNull { it.id == session.providerId }?.status)
+                    // The tag says it: IDLE needs no "Idle" beside it.
+                    session.phase == Phase.Idle || (session.state == SessionState.Idle && session.phase != Phase.Ended && session.phase != Phase.Error && session.phase != Phase.Starting) -> ""
                     else -> phaseLabel(session)
                 }
-                Seam(
-                    line = false,
-                    label = words,
-                    activity = when {
-                        !linked -> Activity.Rest
-                        session.state == SessionState.Working -> Activity.Live
-                        session.state == SessionState.NeedsYou -> Activity.Alert
-                        agentsOnly -> Activity.Live
-                        else -> Activity.Rest
+                val tone = when {
+                    !linked -> look.dim
+                    block?.needsYou == true -> look.ask
+                    session.phase == Phase.Error -> look.stop
+                    session.state == SessionState.NeedsYou -> look.ask
+                    working || agentsOnly -> look.live
+                    block != null -> look.dim
+                    else -> look.idle
+                }
+                val tag = stringResource(
+                    when {
+                        !linked -> R.string.console_tag_off
+                        session.phase == Phase.Error -> R.string.console_tag_err
+                        block != null -> R.string.console_tag_wait
+                        session.state == SessionState.NeedsYou -> R.string.console_tag_ask
+                        working || agentsOnly -> R.string.console_tag_run
+                        session.phase == Phase.Ended -> R.string.console_tag_end
+                        else -> R.string.console_tag_idle
                     },
-                    after = if (working && !statusBar.visible) elapsedText(now - workingSince) else null,
-                    // "Thinking" is the daemon's word for Claude between tools: the label breathes.
-                    thinking = !statusBar.visible && working && sending.not() && session.phase == Phase.Working && session.activity.substringBefore(':') == "Thinking",
-                    // The session's top bar in the rest of the row: what Settings → Session top bar
-                    // chose (UsageStrip.kt, TopBar.kt); a tap opens the session sheet, the agents
-                    // count its Agents tab. Then the blocked mark while calls wait, a tap to them in the sheet.
-                    trailContent = {
-                        ChatUsage(
-                            hub, session, usage, atWork, git, onCompact = { quickSend("/compact") },
-                            onOpen = { sheetAtBlocked = false; sheetAtAgents = false; sheetOpen = true },
-                            onAgents = { sheetAtBlocked = false; sheetAtAgents = true; sheetOpen = true },
-                            onBlocked = { sheetAtBlocked = true; sheetAtAgents = false; sheetOpen = true },
-                            // No words while the status bar shows: the planet's gap is enough.
-                            more = more, Modifier.padding(start = if (words.isEmpty()) 0.dp else 10.dp),
-                        )
-                    },
-                    color = when {
-                        !linked -> HN.inkMuted
-                        block?.needsYou == true -> HN.amber
-                        session.phase == Phase.Error -> HN.danger
-                        session.state == SessionState.NeedsYou -> HN.amber
-                        working || agentsOnly -> HN.accentDim
-                        else -> HN.inkMuted
-                    },
-                    modifier = Modifier
-                        .padding(start = TargetInset)
-                        .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = stringResource(R.string.session_sheet_open), role = Role.Button) { sheetAtBlocked = false; sheetAtAgents = false; sheetOpen = true },
+                )
+                // The session's top bar as the band's keys and values: what Settings → Session top bar chose (UsageStrip.kt,
+                // TopBar.kt); a tap opens the session sheet, the agents its Agents tab, the blocked calls its Permissions.
+                ChatStatusBand(
+                    hub, session, usage, atWork, git,
+                    BandState(
+                        tag, tone, filled = linked && session.phase != Phase.Ended, words = words,
+                        after = if (working && !statusBar.visible) elapsedText(now - workingSince) else null,
+                        said = words.ifEmpty { if (!linked) linkWord(hub.link.state) else if (working) doing else phaseLabel(session) },
+                    ),
+                    onCompact = { quickSend("/compact") },
+                    onOpen = { sheetAtBlocked = false; sheetAtAgents = false; sheetOpen = true },
+                    onAgents = { sheetAtBlocked = false; sheetAtAgents = true; sheetOpen = true },
+                    onBlocked = { sheetAtBlocked = true; sheetAtAgents = false; sheetOpen = true },
+                    more = more, look = look,
                 )
                 // Fork: no "what changed" row (git summary / written files) in the header; the room
                 // goes to the chat.
@@ -1179,28 +1189,24 @@ private fun Composer(
     val guard = remember(sends) {
         if (sends) EnterGuard(shiftEnter) { enterScope.launch { if (canEnterNow) enterNow() } } else null
     }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .glassChoice(false, 24.dp)
-            .animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
-    ) {
-        if (files.isNotEmpty()) DraftStrip(files, attach::remove, Modifier.padding(top = 10.dp), onRetry = attach::retry)
-        Row(
-            Modifier.fillMaxWidth().padding(start = if (onTray != null) 3.dp else 18.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            if (onTray != null) AttachButton(trayOpen, onTray)
-            // As tall as the buttons for one line, so it lines up with them; taller lines grow upward.
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-                if (text.isEmpty()) HText(if (voice.micOpen) TalkWords.GO_AHEAD else hint, style = Type.body, color = HN.inkDim, maxLines = 1)
+    // The Console look's box (owner, 2026-11-10; ConsoleMessageBox): square, attach at the start and the mic (or Send)
+    // at the end, each a 48dp target, the box's width apart, the words between them in the one monospaced face after a `>`.
+    val console = atlasConsoleLook()
+    val words = console.body.copy(fontSize = console.body.fontSize * (13f / 12f), lineHeight = console.body.lineHeight * (19f / 17f))
+    ConsoleMessageBox(
+        console,
+        modifier = modifier.fillMaxWidth().animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
+        top = if (files.isNotEmpty()) ({ DraftStrip(files, attach::remove, Modifier.padding(top = 10.dp), onRetry = attach::retry) }) else null,
+        start = if (onTray != null) ({ AttachButton(trayOpen, onTray) }) else null,
+        field = {
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (text.isEmpty()) HText(if (voice.micOpen) TalkWords.GO_AHEAD else hint, style = words, color = console.dim)
                 // A TextFieldState field: only it takes content from the keyboard (an image) as well as text.
                 val look = remember(voice.dimRange, files.isEmpty()) { ComposerLook(voice.dimRange, files.isEmpty()) }
                 BasicTextField(
                     state = field,
-                    textStyle = Type.body.copy(color = HN.ink),
-                    cursorBrush = SolidColor(HN.accent),
+                    textStyle = words.copy(color = console.ink),
+                    cursorBrush = SolidColor(console.live),
                     // The "/command" (or "!") it starts with, marked as Claude Code will read it; with
                     // files attached it goes as a plain prompt, so nothing is marked.
                     outputTransformation = look,
@@ -1216,14 +1222,15 @@ private fun Composer(
                         .then(if (receiver != null) Modifier.contentReceiver(receiver) else Modifier),
                 )
             }
-            Spacer(Modifier.width(8.dp))
+        },
+        end = {
             val uploading = attach.uploading
             val hasText = text.isNotBlank() || files.isNotEmpty()
             // Send as before (a tap sends; held, it dictates more), or the mic while the box is empty.
-            // With a file that failed, a tap says what to do about it rather than nothing.
-            VoiceKey(voiceBox, send = hasText, canSend = hasText && !uploading, uploading = uploading, onHold = onSendLater)
-        }
-    }
+            // With a file that failed, a tap says what to do about it rather than nothing. Square, as the box is.
+            VoiceKey(voiceBox, send = hasText, canSend = hasText && !uploading, uploading = uploading, onHold = onSendLater, square = true)
+        },
+    )
 }
 
 /**

@@ -2,7 +2,21 @@
 package com.prudnikweb.hypernova.ui.home
 
 import com.prudnikweb.hypernova.ui.components.screenSides
-import com.prudnikweb.hypernova.ui.components.barSides
+import com.prudnikweb.hypernova.ui.console.ConsoleAnswers
+import com.prudnikweb.hypernova.ui.console.ConsoleBar
+import com.prudnikweb.hypernova.ui.console.ConsoleButton
+import com.prudnikweb.hypernova.ui.console.ConsoleCard
+import com.prudnikweb.hypernova.ui.console.ConsoleCommand
+import com.prudnikweb.hypernova.ui.console.ConsoleHeading
+import com.prudnikweb.hypernova.ui.console.ConsoleKey
+import com.prudnikweb.hypernova.ui.console.ConsoleLine
+import com.prudnikweb.hypernova.ui.console.ConsolePair
+import com.prudnikweb.hypernova.ui.console.ConsoleValue
+import com.prudnikweb.hypernova.ui.console.ConsoleStateLine
+import com.prudnikweb.hypernova.ui.console.ConsoleTitle
+import com.prudnikweb.hypernova.ui.console.ConsoleWhere
+import com.prudnikweb.hypernova.ui.console.strong
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -396,6 +410,10 @@ fun HomeScreen(
 
     if (usageOpen && tab == Tab.Sessions) UsageSheet(usageSlots, onDismiss = { usageOpen = false })
 
+    // The top bar's height, without the search field: its keys wrap onto a second line short of room (ConsoleBar), and
+    // the list starts under it.
+    var barHeight by remember { mutableStateOf(0.dp) }
+
     Box(Modifier.fillMaxSize()) {
         when (tab) {
             // With "All servers" the cards above the sessions are the one picked last's, and say so.
@@ -404,8 +422,8 @@ fun HomeScreen(
                 state = list,
                 // The first card starts under the top bar; the last
                 // clears the bottom bar (fork: tabs only).
-                contentPadding = PaddingValues(top = top + 80.dp + (if (searchOpen) SEARCH_ROOM else 0.dp), bottom = bottom + 84.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(top = maxOf(barHeight, top + 80.dp) + (if (searchOpen) SEARCH_ROOM else 0.dp), bottom = bottom + 84.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Home is the sessions in their groups (owner, 2026-10-30). Statistics opens
                 // from the mark in the top bar.
@@ -526,10 +544,8 @@ fun HomeScreen(
                 val groups = if (everywhere != null) AllHome.groups(cards, homeSort) else homeGroupsOf(cards, { it.session }, sort = homeSort)
                 for ((group, members) in groups) {
                     item(key = group.key) {
-                        GroupSeam(
-                            group, members.size,
-                            Modifier.animateItem().screenSides().padding(top = 12.dp, bottom = 4.dp),
-                        )
+                        // On the side margin by itself, with its own room above and below (ConsoleHeading).
+                        GroupHeading(group, members.size, Modifier.animateItem())
                     }
                     items(members, key = { it.key }) { c ->
                         val s = c.session
@@ -580,6 +596,8 @@ fun HomeScreen(
                             hit = hits?.of(s.id),
                             server = c.name,
                             offline = c.offline,
+                            // `project@z2`: with one computer, its name.
+                            place = c.name ?: hub.mac.name.takeIf { it.isNotBlank() },
                         )
                     }
                 }
@@ -593,57 +611,49 @@ fun HomeScreen(
         BlurredTop(haze, HOME_SOURCE, Modifier.fillMaxWidth()) {
             val searchShown = searchOpen && tab == Tab.Sessions
             Column {
-            Row(
-                // The logo and the chip are drawn to their own edges, so they start and end on the side margin.
-                Modifier.fillMaxWidth().padding(top = top + 10.dp, bottom = if (searchShown) 8.dp else 28.dp).barSides(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Fork: the mark alone (owner, 2026-10-30); the word "hypernova" made the bar crowded.
-                HomeMark(goHome)
-                // Fork: the new-session pill sits up here, small, instead of
-                // over the tabs, so the bottom bar is just the tabs; 30dp, the Mac's chip's height.
+            // The Console look's bar (owner, 2026-11-10): the mark at the start, then square keys from the end, each 36dp
+            // drawn in a 48dp target with 18dp clear between them (ConsoleBar). Short of room the gaps close, then the keys
+            // wrap onto a second line; none is squeezed, cut or scrolled away, and the list starts under the bar.
+            val consoleLook = atlasConsoleLook()
+            val keys = buildList<@Composable () -> Unit> {
                 if (tab == Tab.Sessions) {
-                    // Home's filter (owner, 2026-11-01), the lens and New session, from the end, in the room
-                    // the chip leaves (the Row measures it first). Short of room (a large font, a narrow
-                    // phone) New session keeps only its plus, whole, so the chip's name is never squeezed out.
-                    // Shorter still, the five buttons keep their size and scroll sideways, New session
-                    // first in view, rather than running over the mark; the gap before the chip goes first.
-                    BoxWithConstraints(Modifier.weight(1f)) {
-                    val buttons = BAR_BUTTON_W * 5
-                    FitRow(
-                        parts = listOf(
-                            // Usage (owner, 2026-11-08): its pop-up, the cards that sat under the sessions.
-                            listOf({ UsageButton(onClick = { usageOpen = true }) }),
-                            // Home's filter: its sheet; lit while a filter is on.
-                            listOf({ FilterButton(homeFilter.on, onClick = { filtering = true }) }),
-                            // Home's sort (owner, 2026-11-01): its sheet; lit while it isn't by name.
-                            listOf({ SortButton(homeSort, onClick = { sorting = true }) }),
-                            // The lens: searching Home's sessions (idea HM8); lit while the field is open.
-                            listOf({ SearchButton(searchOpen, onClick = { if (searchOpen) closeSearch() else searchOpen = true }) }),
-                            listOf(
-                                { Pill(stringResource(R.string.new_session), newSession, kind = PillKind.Glass, height = 30.dp, leading = Glyph.Plus) },
-                                {
-                                    // "New" short of room; TalkBack still hears "New session".
-                                    val said = stringResource(R.string.new_session)
-                                    Pill(stringResource(R.string.new_session_short), newSession, Modifier.semantics { contentDescription = said }, kind = PillKind.Glass, height = 30.dp, leading = Glyph.Plus)
-                                },
-                                { NewSessionButton(newSession) },
-                            ),
-                        ),
-                        // New session steps down twice: "New", then its plus alone.
-                        giveWay = intArrayOf(4, 4),
-                        modifier = if (maxWidth - BAR_CHIP_GAP >= buttons) Modifier.fillMaxWidth().padding(end = BAR_CHIP_GAP)
-                            else Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true).width(buttons),
-                        gap = 0.dp,
-                        end = true,
-                    )
+                    // Usage (owner, 2026-11-08): its pop-up, the cards that sat under the sessions.
+                    add { BarKey(stringResource(R.string.usage), Glyph.Usage, consoleLook, onClick = { usageOpen = true }) }
+                    // Home's filter (owner, 2026-11-01): its sheet; lit, with a point, while a filter is on.
+                    add {
+                        BarKey(
+                            stringResource(if (homeFilter.on) R.string.filter_button_on else R.string.filter_title), Glyph.Filter, consoleLook,
+                            lit = homeFilter.on, onClick = { filtering = true }, clickLabel = stringResource(R.string.filter_title),
+                        )
                     }
-                } else Spacer(Modifier.weight(1f))
+                    // Home's sort (owner, 2026-11-01): its sheet; lit while it isn't by name.
+                    add {
+                        val title = stringResource(R.string.sort_title)
+                        BarKey(if (homeSort.changed) stringResource(R.string.sort_button_on, sortWord(homeSort)) else title, Glyph.Sort, consoleLook, lit = homeSort.changed, onClick = { sorting = true }, clickLabel = title)
+                    }
+                    // The lens: searching Home's sessions (idea HM8); lit while the field is open, when a tap closes it.
+                    add {
+                        BarKey(
+                            stringResource(if (searchOpen) R.string.home_search_close else R.string.home_search), Glyph.Search, consoleLook,
+                            lit = searchOpen, dot = false, onClick = { if (searchOpen) closeSearch() else searchOpen = true },
+                        )
+                    }
+                    // New session: the plus in the accent, the main action.
+                    add { BarKey(stringResource(R.string.new_session), Glyph.Plus, consoleLook, tint = consoleLook.live, dot = false, onClick = newSession) }
+                }
                 // The switcher (owner, 2026-10-30): Settings is the bottom tab's alone now.
                 // "All" on every tab with "All servers" (owner, 2026-10-31: Settings said z2): Settings shows each server in its own block.
                 // Settings is always every server's, so it has no picker (the owner, 2026-11-09).
-                if (tab != Tab.Settings) LinkChip(hub, servers, all = everywhere, onClick = { if (servers != null) switching = true })
+                if (tab != Tab.Settings) add { LinkChip(hub, servers, consoleLook, all = everywhere, onClick = { if (servers != null) switching = true }) }
             }
+            ConsoleBar(
+                consoleLook,
+                // Fork: the mark alone (owner, 2026-10-30); the word "hypernova" made the bar crowded.
+                lead = { HomeMark(goHome) },
+                keys = keys,
+                modifier = Modifier.fillMaxWidth().padding(top = top + 10.dp, bottom = if (searchShown) 8.dp else 20.dp)
+                    .onSizeChanged { barHeight = with(density) { it.height.toDp() } + top + 30.dp },
+            )
             if (searchShown) {
                 // Under the bar, over the top of the list; the keyboard comes up with it.
                 val focus = remember { FocusRequester() }
@@ -672,143 +682,33 @@ fun HomeScreen(
  */
 internal fun homeHeadIndex(filter: Boolean, offline: Boolean): Int = (if (filter) 1 else 0) + (if (offline) 1 else 0)
 
-/**
- * The width of the top bar's round buttons (the filter, the lens, New session's plus): their 30dp
- * circle in a 40dp-wide, 48dp-tall target (Compose widens a touch to 48dp where nothing else is),
- * so New session keeps its words beside the filter and the lens on a 392dp phone.
- */
-private val BAR_BUTTON_W = 40.dp
-
-/** The top bar's gap between its buttons and the chip, while there's room for it. */
-private val BAR_CHIP_GAP = 8.dp
-
 /** How much lower Home's list starts while the search field shows under the top bar (the field and its gap). */
 private val SEARCH_ROOM = 52.dp
 
 /**
- * The top bar's lens (idea HM8): a 30dp circle of dense frosted glass, the Glass pill's family, in a
- * 40 by 48dp target (BAR_BUTTON_W); lit mint while the search is open, when a tap closes it.
+ * One of the top bar's keys (owner, 2026-11-10, the Console look): the glyph in a 36dp square box in a 48dp target
+ * (ConsoleKey), a tick under the finger. [lit]: the filter, the sort or the search is on, so the box takes the accent;
+ * the filter and the sort carry a point as well. [tint]: the glyph's own colour (New session's plus in the accent).
  */
 @Composable
-private fun SearchButton(open: Boolean, onClick: () -> Unit) {
+private fun BarKey(
+    label: String, glyph: Glyph, look: com.prudnikweb.hypernova.ui.console.ConsoleLook, onClick: () -> Unit,
+    lit: Boolean = false, dot: Boolean = lit, tint: androidx.compose.ui.graphics.Color? = null,
+    /** What its tap does, where its words say a state ("Filter on": its tap still "Filter sessions"). */
+    clickLabel: String? = null,
+) {
     val view = LocalView.current
-    val label = stringResource(if (open) R.string.home_search_close else R.string.home_search)
-    Box(
-        Modifier
-            .size(width = BAR_BUTTON_W, height = 48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onClick()
-            }
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(30.dp).clip(CircleShape).frostedGlass(if (open) HN.accent else null, glowX = 15.dp, dense = true),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Glyph.Search, size = 14.dp, color = if (open) HN.accent else HN.ink, stroke = 1.4.dp) }
-    }
-}
-
-/**
- * The top bar's filter button (owner, 2026-11-01): the lens's circle with the filter's lines; lit
- * mint, with a dot, while a filter is on. A tap opens the filter sheet (HomeFilterSheet.kt).
- */
-@Composable
-private fun FilterButton(on: Boolean, onClick: () -> Unit) {
-    val view = LocalView.current
-    val label = stringResource(if (on) R.string.filter_button_on else R.string.filter_title)
-    Box(
-        Modifier
-            .size(width = BAR_BUTTON_W, height = 48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(R.string.filter_title)) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onClick()
-            }
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(30.dp).clip(CircleShape).frostedGlass(if (on) HN.accent else null, glowX = 15.dp, dense = true),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Glyph.Filter, size = 14.dp, color = if (on) HN.accent else HN.ink, stroke = 1.4.dp) }
-        if (on) Box(Modifier.align(Alignment.Center).offset(x = 11.dp, y = (-11).dp).size(6.dp).background(HN.accent, CircleShape))
-    }
-}
-
-/**
- * The top bar's sort button (owner, 2026-11-01): the lens's circle with two arrows, down and up; lit
- * mint, with a dot, while Home isn't sorted by name. A tap opens the sort sheet (HomeSortSheet.kt).
- */
-@Composable
-private fun SortButton(sort: HomeSort, onClick: () -> Unit) {
-    val view = LocalView.current
-    val title = stringResource(R.string.sort_title)
-    val label = if (sort.changed) stringResource(R.string.sort_button_on, sortWord(sort)) else title
-    Box(
-        Modifier
-            .size(width = BAR_BUTTON_W, height = 48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = title) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onClick()
-            }
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        val on = sort.changed
-        Box(
-            Modifier.size(30.dp).clip(CircleShape).frostedGlass(if (on) HN.accent else null, glowX = 15.dp, dense = true),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Glyph.Sort, size = 14.dp, color = if (on) HN.accent else HN.ink, stroke = 1.4.dp) }
-        if (on) Box(Modifier.align(Alignment.Center).offset(x = 11.dp, y = (-11).dp).size(6.dp).background(HN.accent, CircleShape))
-    }
-}
-
-/**
- * The top bar's usage button (owner, 2026-11-08): the lens's circle with a dial. A tap opens the
- * usage pop-up ([UsageSheet]).
- */
-@Composable
-private fun UsageButton(onClick: () -> Unit) {
-    val view = LocalView.current
-    val label = stringResource(R.string.usage)
-    Box(
-        Modifier
-            .size(width = BAR_BUTTON_W, height = 48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onClick()
-            }
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(30.dp).clip(CircleShape).frostedGlass(null, glowX = 15.dp, dense = true),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Glyph.Usage, size = 14.dp, color = HN.ink, stroke = 1.4.dp) }
-    }
-}
-
-/** New session as the lens's circle with a plus, where the top bar has no room for its words. */
-@Composable
-private fun NewSessionButton(onClick: () -> Unit) {
-    val view = LocalView.current
-    val label = stringResource(R.string.new_session)
-    Box(
-        Modifier
-            .size(width = BAR_BUTTON_W, height = 48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onClick()
-            }
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(30.dp).clip(CircleShape).frostedGlass(HN.accent, glowX = 15.dp, dense = true),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Glyph.Plus, size = 14.dp, color = HN.accent, stroke = 1.4.dp) }
-    }
+    ConsoleKey(
+        label,
+        onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            onClick()
+        },
+        look = look,
+        lit = if (lit) look.live else null,
+        dot = if (dot) look.live else null,
+        clickLabel = clickLabel,
+    ) { t -> Icon(glyph, size = 15.dp, color = tint ?: t, stroke = 1.4.dp) }
 }
 
 /**
@@ -882,144 +782,190 @@ fun SessionCard(
      */
     server: String? = null,
     offline: Boolean = false,
+    /**
+     * Where it runs, after its project (`hypernova@z2`): the computer's name. With "All servers" it's [server]
+     * (and "z2 offline" while that one isn't linked); with one computer, that computer's.
+     */
+    place: String? = server,
 ) {
     val needs = s.state == SessionState.NeedsYou
     val res = LocalContext.current.resources
+    val look = atlasConsoleLook()
     var menuOpen by rememberSaveable(s.id) { mutableStateOf(false) }
     if (menuOpen && menu != null) menu { menuOpen = false }
-    GlassCard(
-        modifier.fillMaxWidth(), accent = if (needs) HN.amber else null,
+    val haptics = com.prudnikweb.hypernova.ui.platform.rememberHaptics()
+    // The Console look (owner, 2026-11-10; docs/DESIGN.md, "The Console look"): a square box, the state as a reversed tag
+    // with its words, the title, `project@server`, what it's doing, and its model, effort and mode as keys and values.
+    ConsoleCard(
+        look, modifier.fillMaxWidth(), edge = if (needs) look.ask else null,
         onClick = onClick, onClickLabel = stringResource(R.string.open_session),
-        onLongClick = if (menu != null) { { menuOpen = true } } else null, onLongClickLabel = stringResource(R.string.session_menu),
+        onLongClick = if (menu != null) { { haptics.longPress(); menuOpen = true } } else null, onLongClickLabel = stringResource(R.string.session_menu),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Seam(
-                label = s.project,
-                after = server?.let { if (offline) stringResource(R.string.servers_tag_offline, it) else it },
-                // Its age as a quiet mark (no short id: owner, 2026-11-01, "1d" read like an age). Completed: when it finished.
-                trailContent = {
-                    if (completed) SessionStamp(finishedAgo(s.updatedAt, now), finishedSaid(res, s.updatedAt, now))
-                    else SessionStamp(ago(s.updatedAt, now), sessionSaid(res, s.updatedAt, now))
-                },
-                activity = when {
-                    needs -> Activity.Alert
-                    s.busy -> Activity.Live
-                    else -> Activity.Rest
-                },
-            )
-            Spacer(Modifier.height(12.dp))
-            if (unread) {
-                // A reply he hasn't read: a mint point before the title, nothing more.
-                val said = stringResource(R.string.unread_said)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).background(HN.accent, androidx.compose.foundation.shape.CircleShape).semantics { contentDescription = said })
-                    Spacer(Modifier.width(8.dp))
-                    ScrambledName(s.name, scramble)
-                }
-            } else ScrambledName(s.name, scramble)
-            Spacer(Modifier.height(4.dp))
-            // Only a plain last line gives way to a search's snippet (an ask's stays: it says what it waits on).
-            val plainLine = block == null && ask !is CardAsk.Terminal && ask !is CardAsk.Exact && (needs || !s.busy) && !s.diedLine
-            if (hit != null) {
-                HitSnippet(hit, maxLines = 2)
-                if (!plainLine || needs) Spacer(Modifier.height(4.dp))
-            }
-            if (block != null) {
-                // Stopped by a limit, the account or its provider: the struck-through diamond the chat's line
-                // has, then what it is and when it lifts, in words ("session limit until 2:00").
-                val tone = if (block.kind == Blocked.LIMIT || block.kind == Blocked.MODEL) HN.inkMuted else HN.amber
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    EclipseMark(tone, size = 11.dp)
-                    Spacer(Modifier.width(7.dp))
-                    HText(s.activity, style = Type.monoSmall, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            } else if (ask is CardAsk.Terminal) {
-                // Claude Code's own dialog in the terminal: the tool and what it would run, as the
-                // screen shows them (a long one cut: tapping the card opens it whole in the chat).
-                HText((ask.ask.tool ?: stringResource(R.string.menu_in_terminal)).uppercase(), style = Type.label, color = HN.amber)
-                Spacer(Modifier.height(4.dp))
-                HText(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = HN.amber)) { append(if (ask.ask.isBash) "$ " else "› ") }
-                        append(ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty())
-                    },
-                    style = Type.monoSmall, color = HN.ink, maxLines = 6, overflow = TextOverflow.Ellipsis,
-                )
-            } else if (ask is CardAsk.Exact) {
-                // Allow promises this exact command: the tool, then all of it as it will run, line
-                // breaks and all, never cut (CardAsk, the widget's rule).
-                HText(ask.tool.uppercase(), style = Type.label, color = HN.amber)
-                Spacer(Modifier.height(4.dp))
-                HText(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = HN.amber)) { append(if (ask.tool == "Bash") "$ " else "› ") }
-                        append(ask.text)
-                    },
-                    style = Type.monoSmall, color = HN.ink,
-                )
-            } else if (!needs && s.busy) {
-                // Working: the to-do under way ("Running the tests 3/7"), else what it does now, and
-                // "for 12 min" since its turn began (CardNow.kt).
-                WorkingNow(s)
-            } else if (s.diedLine) {
-                // Its `claude agents` job died (a crash, an error exit): said plainly, in place of its
-                // last words (data/JobDied.kt). Its chat shows nothing of it.
-                HText(stringResource(R.string.card_job_died), style = Type.monoSmall, color = HN.danger, maxLines = 1)
-            } else if (hit == null || needs) HText(s.activity, style = Type.monoSmall, color = if (needs) HN.amber else HN.inkMuted, maxLines = 1)
-            Spacer(Modifier.height(12.dp))
+        // Its age at the end (no short id: owner, 2026-11-01, "1d" read like an age). Completed: when it finished.
+        val age = if (completed) finishedAgo(s.updatedAt, now) else ago(s.updatedAt, now)
+        val ageSaid = if (completed) finishedSaid(res, s.updatedAt, now) else sessionSaid(res, s.updatedAt, now)
+        CardStateLine(s, block, ask, age, ageSaid, look)
+        Spacer(Modifier.height(6.dp))
+        if (unread) {
+            // A reply he hasn't read: a mint point before the title, nothing more.
+            val said = stringResource(R.string.unread_said)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // With an ask, its pills keep their room and the chips give way.
-                Row(if (ask != null) Modifier.weight(1f) else Modifier, verticalAlignment = Alignment.CenterVertically) {
-                    PhaseChip(s, block)
-                    // Calls refused without the owner (in the session sheet): how many wait for him.
-                    if (s.blockedCalls > 0) {
-                        Spacer(Modifier.width(6.dp))
-                        StatusChip(pluralStringResource(R.plurals.blocked_chip, s.blockedCalls, s.blockedCalls), HN.amber)
-                    }
-                    // Prompts typed while the Mac was away, waiting on this phone to be sent.
-                    if (waiting > 0) {
-                        val said = stringResource(R.string.waiting_a11y, waiting)
-                        Spacer(Modifier.width(6.dp))
-                        StatusChip(stringResource(R.string.waiting_chip, waiting), HN.inkMuted, glyph = Glyph.Laptop, modifier = Modifier.clearAndSetSemantics { contentDescription = said })
-                    }
-                    // Fork: prompts the Mac holds until you answer, sent after.
-                    if (held > 0) {
-                        Spacer(Modifier.width(6.dp))
-                        StatusChip(pluralStringResource(R.plurals.held_count, held, held), HN.inkMuted, glyph = Glyph.Clock)
-                    }
-                    // Codex runs it (data/Codex.kt): a quiet outline chip; Claude's cards have none.
-                    if (codex) {
-                        Spacer(Modifier.width(6.dp))
-                        OutlineChip(stringResource(R.string.cx_agent_codex), HN.inkMuted)
-                    }
-                    // Plain background commands going on: words, not a chip, and nothing at none. An ask's pills keep their room.
-                    if (ask == null && s.plainShells > 0) {
-                        val said = pluralStringResource(R.plurals.session_sheet_shells_said, s.plainShells, s.plainShells)
-                        Spacer(Modifier.width(8.dp))
-                        HText(pluralStringResource(R.plurals.top_bar_shells, s.plainShells, s.plainShells), Modifier.clearAndSetSemantics { contentDescription = said }, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-                    }
-                }
-                if (ask != null) {
-                    Spacer(Modifier.width(8.dp))
-                    AskPills(ask, onAnswer, onOpen = onClick)
-                } else {
-                    // The permission mode as its glyph and words (no model chip or agents count: the
-                    // owner found them no use on the card). Short of room it keeps only its glyph.
-                    Spacer(Modifier.width(8.dp))
-                    val mode = modeLabel(s.mode)
-                    val said = res.getString(R.string.meta_mode_said, mode)
-                    FitRow(
-                        parts = listOf(
-                            listOf({ ModeTag(s.mode, mode) }, { ModeTag(s.mode, null) }),
-                        ),
-                        giveWay = intArrayOf(0, 0),
-                        modifier = Modifier.weight(1f).clearAndSetSemantics { contentDescription = said },
-                        end = true,
-                    )
-                }
+                Box(Modifier.size(6.dp).background(look.live, androidx.compose.foundation.shape.CircleShape).semantics { contentDescription = said })
+                Spacer(Modifier.width(8.dp))
+                ScrambledName(s.name, scramble, look)
             }
+        } else ScrambledName(s.name, scramble, look)
+        ConsoleWhere(s.project, look, place = place?.let { if (offline) stringResource(R.string.servers_tag_offline, it) else it })
+        Spacer(Modifier.height(4.dp))
+        // Only a plain last line gives way to a search's snippet (an ask's stays: it says what it waits on).
+        val plainLine = block == null && ask !is CardAsk.Terminal && ask !is CardAsk.Exact && (needs || !s.busy) && !s.diedLine
+        if (hit != null) {
+            HitSnippet(hit, maxLines = Int.MAX_VALUE)
+            if (!plainLine || needs) Spacer(Modifier.height(4.dp))
+        }
+        if (block != null) {
+            // Stopped by a limit, the account or its provider: the struck-through diamond the chat's line
+            // has, then what it is and when it lifts, in words ("session limit until 2:00").
+            val tone = if (block.kind == Blocked.LIMIT || block.kind == Blocked.MODEL) look.muted else look.ask
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                EclipseMark(tone, size = 11.dp)
+                Spacer(Modifier.width(7.dp))
+                ConsoleLine(s.activity, look, tone = tone)
+            }
+        } else if (ask is CardAsk.Terminal) {
+            // Claude Code's own dialog in the terminal: what it would run, whole, after `$` for a command or the tool's name.
+            ConsoleCommand(
+                ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), look,
+                mark = if (ask.ask.isBash) "$" else ask.ask.tool ?: stringResource(R.string.menu_in_terminal),
+            )
+        } else if (ask is CardAsk.Exact) {
+            // Allow promises this exact command: all of it as it will run, line breaks and all, never cut (CardAsk, the widget's rule).
+            ConsoleCommand(ask.text, look, mark = if (ask.tool == "Bash") "$" else ask.tool)
+        } else if (!needs && s.busy) {
+            // Working: the to-do under way ("Running the tests 3/7"), else what it does now (CardNow.kt); how long is in the state line.
+            when (val line = WorkingLine.of(s)) {
+                is WorkingLine.Todo -> ConsoleLine(line.text, look, mark = ">", after = line.tally)
+                is WorkingLine.Doing -> ConsoleLine(line.text, look, mark = ">")
+            }
+        } else if (s.diedLine) {
+            // Its `claude agents` job died (a crash, an error exit): said plainly, in place of its
+            // last words (data/JobDied.kt). Its chat shows nothing of it.
+            ConsoleLine(stringResource(R.string.card_job_died), look, tone = look.stop)
+        } else if (hit == null || needs) {
+            ConsoleLine(s.activity, look, tone = if (needs) look.ask else look.muted, mark = if (needs && ask is CardAsk.Open) "?" else null, markTone = look.ask)
+        }
+        if (ask != null) {
+            Spacer(Modifier.height(12.dp))
+            CardAnswers(ask, onAnswer, onOpen = onClick, look = look)
+        }
+        Spacer(Modifier.height(8.dp))
+        // The model and the effort (owner, 2026-11-09, LATER L151), the mode, then what's waiting on it.
+        CardFacts(cardPairs(s, waiting, held, codex, ask == null, look), look)
+    }
+}
+
+/**
+ * The card's keys and values, wrapping between pairs as ConsolePairs lays them out (12dp apart, 2dp between lines), each
+ * with what TalkBack hears of it in words ("Permission mode: ask first.", "2 background commands running").
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CardFacts(facts: List<Pair<ConsolePair, String?>>, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        for ((pair, said) in facts) {
+            ConsoleValue(pair, look, if (said != null) Modifier.clearAndSetSemantics { contentDescription = said } else Modifier)
         }
     }
+}
+
+/**
+ * A card's keys and values: its model (the session's own, as the model chip names it, `opus-5.5`), its effort (Claude Code's
+ * reasoning effort as the session reports it; `default` while Claude Code hasn't said, none for Codex), its mode in the
+ * app's words, then only what's there: calls blocked without the owner, prompts waiting on this phone, prompts the server
+ * holds, Codex as its agent, and background commands.
+ */
+@Composable
+private fun cardPairs(s: Session, waiting: Int, held: Int, codex: Boolean, shells: Boolean, look: com.prudnikweb.hypernova.ui.console.ConsoleLook): List<Pair<ConsolePair, String?>> {
+    val model = s.model.takeIf { it.isNotBlank() }?.let { com.prudnikweb.hypernova.data.ModelNames.chip(it) }
+    val effort = s.effort ?: if (s.codex) null else stringResource(R.string.console_effort_default)
+    val mode = modeLabel(s.mode)
+    val res = LocalContext.current.resources
+    val k = { id: Int -> res.getString(id) }
+    return listOfNotNull(
+        model?.let { ConsolePair(k(R.string.console_model), it.lowercase().replace(' ', '-')) to res.getString(R.string.meta_model_said, it) },
+        effort?.let { ConsolePair(k(R.string.console_effort), it) to null },
+        ConsolePair(k(R.string.console_mode), mode) to res.getString(R.string.meta_mode_said, mode),
+        s.blockedCalls.takeIf { it > 0 }?.let { n -> ConsolePair(k(R.string.console_blocked), n.toString(), look.ask) to res.getQuantityString(R.plurals.blocked_mark_said, n, n) },
+        waiting.takeIf { it > 0 }?.let { n -> ConsolePair(k(R.string.console_waiting), n.toString()) to res.getString(R.string.waiting_a11y, n) },
+        held.takeIf { it > 0 }?.let { n -> ConsolePair(k(R.string.console_held), n.toString()) to null },
+        if (codex) ConsolePair(k(R.string.console_agent), stringResource(R.string.cx_agent_codex)) to null else null,
+        s.plainShells.takeIf { it > 0 && shells }?.let { n -> ConsolePair(k(R.string.console_shells), n.toString()) to res.getQuantityString(R.plurals.session_sheet_shells_said, n, n) },
+    )
+}
+
+/**
+ * A card's first line: its state as a reversed tag and in words, and its age at the end. What stops it replying wins
+ * (a limit, signed out: WAIT), then the phase (starting, an error, ended), then the state. A Working card says how long
+ * its turn has run ("working for 12 min"), ticking on the turn's own minute in this scope only (CardNow.kt).
+ */
+@Composable
+private fun CardStateLine(s: Session, block: Blocked?, ask: CardAsk?, age: String, ageSaid: String, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
+    val res = LocalContext.current.resources
+    val working = s.state != SessionState.NeedsYou && s.busy && block == null && s.phase != Phase.Starting && s.phase != Phase.Error && s.phase != Phase.Ended
+    val since = s.turnStartedAt
+    val now by produceState(System.currentTimeMillis(), since, working) {
+        if (!working || since <= 0L) return@produceState
+        while (true) {
+            delay(Elapsed.nextTick(since, System.currentTimeMillis()) + 50)
+            value = System.currentTimeMillis()
+        }
+    }
+    val elapsed = if (working) Elapsed.of(since, now) else null
+    data class Shown(val tag: Int, val tone: androidx.compose.ui.graphics.Color, val filled: Boolean, val words: String, val said: String = words)
+    val shown = when {
+        block != null -> {
+            // Calm (the quiet grey) for a limit, and for a provider's trouble while it carries on by itself or waits for
+            // Continue; amber while it waits on the owner (its line says why).
+            val calm = when (block.kind) {
+                Blocked.LIMIT, Blocked.MODEL -> true
+                Blocked.LOGGED_OUT, Blocked.NO_SUBSCRIPTION, Blocked.ON_HOLD, Blocked.NO_CREDIT -> false
+                else -> block.resume?.armed == true || block.resume?.ready == true
+            }
+            val words = stringResource(
+                when (block.kind) {
+                    Blocked.LOGGED_OUT -> R.string.console_signed_out
+                    Blocked.NO_SUBSCRIPTION -> R.string.console_no_plan
+                    Blocked.ON_HOLD -> R.string.console_on_hold
+                    Blocked.NO_CREDIT -> R.string.console_no_credit
+                    else -> R.string.console_paused
+                },
+            )
+            Shown(R.string.console_tag_wait, if (calm) look.dim else look.ask, true, words)
+        }
+        s.phase == Phase.Starting -> Shown(R.string.console_tag_run, look.live, false, stringResource(R.string.console_starting))
+        s.phase == Phase.Error -> Shown(R.string.console_tag_err, look.stop, true, stringResource(R.string.console_error))
+        // Over: an outline in the quiet grey. Ended by a restart of the server, it says so: writing picks it up again.
+        s.phase == Phase.Ended -> Shown(R.string.console_tag_end, look.dim, false, stringResource(if (s.cutByRestart) R.string.console_restarted else R.string.console_ended))
+        s.state == SessionState.NeedsYou -> Shown(
+            R.string.console_tag_ask, look.ask, true,
+            stringResource(if (ask is CardAsk.Exact || ask is CardAsk.Partial || ask is CardAsk.Terminal) R.string.console_needs_allow else R.string.console_needs_answer),
+        )
+        // Working by the one rule (Session.busy): its agents count, though its main agent rests.
+        working -> {
+            val forWords = elapsed?.let { elapsedWords(it) }
+            Shown(
+                R.string.console_tag_run, look.live, true,
+                if (forWords != null) stringResource(R.string.console_working_for, forWords) else stringResource(R.string.console_working),
+                elapsed?.let { stringResource(R.string.working_for_said, elapsedSaid(res, it)) } ?: stringResource(R.string.console_working),
+            )
+        }
+        else -> Shown(R.string.console_tag_idle, look.idle, true, stringResource(R.string.console_finished))
+    }
+    val said = "${shown.said}. $ageSaid"
+    ConsoleStateLine(
+        stringResource(shown.tag), shown.tone, shown.words, look, filled = shown.filled, end = age,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = said },
+    )
 }
 
 /**
@@ -1038,7 +984,7 @@ private suspend fun answerCard(hub: Hub, sessionId: String, ask: CardAsk?, id: S
  * through brings them back (the toast says why).
  */
 @Composable
-private fun AskPills(ask: CardAsk, onAnswer: suspend (id: String, answer: Answer) -> Boolean, onOpen: () -> Unit) {
+private fun CardAnswers(ask: CardAsk, onAnswer: suspend (id: String, answer: Answer) -> Boolean, onOpen: () -> Unit, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
     val view = LocalView.current
     val appScope = LocalAppScope.current
     var answering by remember(ask.id) { mutableStateOf<Answer?>(null) }
@@ -1049,53 +995,43 @@ private fun AskPills(ask: CardAsk, onAnswer: suspend (id: String, answer: Answer
     }
     val going = answering
     if (going != null) {
-        Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) {
             HText(
                 stringResource(if (going == Answer.Allow) R.string.widget_allowing else R.string.widget_denying),
-                style = Type.small, color = if (going == Answer.Allow) HN.accent else HN.inkMuted, maxLines = 1,
+                style = look.strong, color = if (going == Answer.Allow) look.live else look.muted,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         return
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        when (ask) {
-            is CardAsk.Exact -> {
-                Pill(stringResource(R.string.deny), { send(Answer.Deny) }, kind = PillKind.Danger, height = 40.dp)
-                Pill(
-                    stringResource(R.string.allow),
-                    {
-                        view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
-                        send(Answer.Allow)
-                    },
-                    kind = PillKind.Primary, height = 40.dp,
-                )
-            }
-            // The owner allows from Home whether or not the whole command fits (2026-10-30): the
-            // card shows its summary, and tapping the card opens the session for the details.
-            is CardAsk.Partial, is CardAsk.Terminal -> {
-                Pill(stringResource(R.string.deny), { send(Answer.Deny) }, kind = PillKind.Danger, height = 40.dp)
-                Pill(
-                    stringResource(R.string.allow),
-                    {
-                        view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
-                        send(Answer.Allow)
-                    },
-                    kind = PillKind.Primary, height = 40.dp,
-                )
-            }
-            is CardAsk.Open -> Pill(stringResource(R.string.home_answer), onOpen, kind = PillKind.Primary, height = 40.dp)
+    when (ask) {
+        // Deny a narrower outline on the left, Allow wider and solid on the right, well apart (ConsoleAnswers). The owner
+        // allows from Home whether or not the whole command fits (2026-10-30): a Partial one's card shows its summary, and
+        // tapping the card opens the session for the details.
+        is CardAsk.Exact, is CardAsk.Partial, is CardAsk.Terminal -> ConsoleAnswers(
+            stringResource(R.string.deny), stringResource(R.string.allow),
+            onDeny = { send(Answer.Deny) },
+            onAllow = {
+                view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+                send(Answer.Allow)
+            },
+            look = look,
+            denyMark = { tint -> Icon(Glyph.Cross, size = 13.dp, color = tint, stroke = 1.8.dp) },
+            allowMark = { tint -> Icon(Glyph.Check, size = 13.dp, color = tint, stroke = 1.8.dp) },
+        )
+        is CardAsk.Open -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            ConsoleButton(stringResource(R.string.home_answer), onOpen, look.live, look, filled = true)
         }
     }
 }
 
 /**
- * A group's seam on Home: its planet (amber for needs input, turning while working, still once
- * done), its name, a hairline, and how many it holds as a count mark in its colour (`● 2`).
+ * A group's name on Home, larger, its count quiet after it (ConsoleHeading): amber for needs input, ink otherwise.
  * TalkBack: "Working, 3 sessions."
  */
 @Composable
-private fun GroupSeam(group: HomeGroup, count: Int, modifier: Modifier = Modifier) {
+private fun GroupHeading(group: HomeGroup, count: Int, modifier: Modifier = Modifier) {
+    val look = atlasConsoleLook()
     val label = stringResource(
         when (group) {
             HomeGroup.NeedsInput -> R.string.group_needs
@@ -1103,28 +1039,14 @@ private fun GroupSeam(group: HomeGroup, count: Int, modifier: Modifier = Modifie
             HomeGroup.Completed -> R.string.group_done
         },
     )
-    val color = when (group) {
-        HomeGroup.NeedsInput -> HN.amber
-        HomeGroup.Working -> HN.accent
-        HomeGroup.Completed -> HN.inkDim
-    }
     val said = stringResource(R.string.group_said, label, pluralStringResource(R.plurals.sessions_count, count, count))
-    Seam(
-        label = label,
-        trailContent = { CountMark(count.toString(), color) },
-        activity = when (group) {
-            HomeGroup.NeedsInput -> Activity.Alert
-            HomeGroup.Working -> Activity.Live
-            HomeGroup.Completed -> Activity.Rest
-        },
-        modifier = modifier.clearAndSetSemantics { contentDescription = said; heading() },
-    )
+    ConsoleHeading(label, count, look, modifier, tone = if (group == HomeGroup.NeedsInput) look.ask else look.ink, said = said)
 }
 
 /** Its own restartable scope, so the 700ms scramble recomposes only the name, not the card. */
 @Composable
-private fun ScrambledName(name: String, scramble: Boolean) {
-    HText(rememberScrambled(name, scramble), style = Type.heading, color = HN.ink, maxLines = 1)
+private fun ScrambledName(name: String, scramble: Boolean, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
+    ConsoleTitle(rememberScrambled(name, scramble), look)
 }
 
 /**
@@ -1157,13 +1079,9 @@ internal fun UsageSheetBody(sections: List<UsageSection>, now: Long, clock: Usag
  * switcher (ui/home/ServerSwitcher.kt).
  */
 @Composable
-private fun LinkChip(hub: Hub, servers: ServerChoice?, all: Everywhere? = null, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .heightIn(min = 48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(R.string.servers_chip_label), onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
+private fun LinkChip(hub: Hub, servers: ServerChoice?, look: com.prudnikweb.hypernova.ui.console.ConsoleLook, all: Everywhere? = null, onClick: () -> Unit) {
+    // The bar's last key, as wide as what it says (ConsoleKey): the chip's own drawing without its glass or the route's glyph, in the key's box.
+    ConsoleKey(stringResource(R.string.servers_chip_label), onClick, look, wide = true) {
         if (all != null) {
             // "All servers": "All", its mark the worst of their links; every one is on screen, so no count elsewhere.
             val states = all.servers.map { it.first.state }
@@ -1171,12 +1089,15 @@ private fun LinkChip(hub: Hub, servers: ServerChoice?, all: Everywhere? = null, 
             ConnectionChip(
                 com.prudnikweb.hypernova.data.Servers.worst(states), name = stringResource(R.string.servers_all_chip), named = true,
                 said = if (down > 0) pluralStringResource(R.plurals.servers_all_said_down, down, down) else stringResource(R.string.servers_all_said),
+                glass = false,
             )
-            return@Box
+            return@ConsoleKey
         }
         ConnectionChip(
             hub.link.state, name = hub.mac.name, battery = hub.mac.battery, via = hub.mac.via,
-            named = servers?.several == true, elsewhere = servers?.elsewhere ?: 0,
+            named = servers?.several == true, elsewhere = servers?.elsewhere ?: 0, glass = false,
+            // The route's glyph would push the chip onto a second line on a 392dp phone; TalkBack still hears it.
+            routeMark = false,
         )
     }
 }

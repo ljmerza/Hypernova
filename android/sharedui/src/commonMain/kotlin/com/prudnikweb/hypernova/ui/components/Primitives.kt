@@ -550,6 +550,10 @@ fun ConnectionChip(
     elsewhere: Int = 0,
     /** What TalkBack hears in place of the link's own words (Home's "All servers" chip). */
     said: String? = null,
+    /** Its own capsule of frosted glass; false where it sits in a box of its own (Home's bar, the Console look). */
+    glass: Boolean = true,
+    /** The route's glyph at its end; false where the bar has no room for it (TalkBack still hears the route). */
+    routeMark: Boolean = true,
 ) {
     // Once linked, the Mac's name says it all; otherwise, the state in a word (with several paired,
     // the name still, so it's clear which one isn't linked).
@@ -595,9 +599,10 @@ fun ConnectionChip(
     Row(
         modifier
             .clearAndSetSemantics { contentDescription = allSaid }
-            .frostedGlass({ glow.value }, glowX = 15.dp, dense = true)
-            .heightIn(min = 30.dp)
-            .padding(start = 5.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
+            .then(
+                if (glass) Modifier.frostedGlass({ glow.value }, glowX = 15.dp, dense = true).heightIn(min = 30.dp).padding(start = 5.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
+                else Modifier,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MacMoon(state, tone)
@@ -619,7 +624,7 @@ fun ConnectionChip(
                 Bolt(HN.accent.copy(alpha = 0.85f))
             }
         }
-        if (route != null && via != null) {
+        if (routeMark && route != null && via != null) {
             Spacer(Modifier.width(7.dp))
             Icon(routeGlyph(via), size = 12.dp, color = HN.inkDim, stroke = 1.2.dp)
         }
