@@ -45,9 +45,10 @@ class PageFrameTest {
         rule = Color.LightGray, pageBack = Color.White,
         heading = TextStyle(fontSize = 16.sp), body = TextStyle(fontSize = 13.sp),
         address = TextStyle(fontSize = 11.sp, fontFamily = FontFamily.Monospace),
+        side = 24.dp,
     )
 
-    private fun show(state: PageState, onTryAgain: () -> Unit = {}, downloads: (@androidx.compose.runtime.Composable () -> Unit)? = null) {
+    private fun show(state: PageState, look: WebLook = this.look, onTryAgain: () -> Unit = {}, downloads: (@androidx.compose.runtime.Composable () -> Unit)? = null) {
         rule.setContent {
             Box(Modifier.size(400.dp, 600.dp)) {
                 PageFrame(state, look, onTryAgain, downloads = downloads) { m ->
@@ -178,5 +179,47 @@ class PageFrameTest {
         assertEquals(long.length, layout.getLineEnd(layout.lineCount - 1))
         val bounds = node.getBoundsInRoot()
         assertTrue(bounds.right - bounds.left <= 80.dp)
+    }
+
+    private fun checkSideMargin(side: androidx.compose.ui.unit.Dp) {
+        val state = PageState("https://a.example/")
+        state.failed(PageTrouble.NoAnswer)
+        show(state, look = look.copy(side = side))
+        val heading = rule.onNodeWithTag(PageTags.TroubleHeading).getBoundsInRoot()
+        val body = rule.onNodeWithTag(PageTags.TroubleBody).getBoundsInRoot()
+        val button = rule.onNodeWithTag(PageTags.TryAgain).getBoundsInRoot()
+        assertEquals(side, heading.left)
+        assertEquals(side, button.left)
+        assertEquals(400.dp - side, body.right)
+        assertEquals(2.dp + 24.dp, heading.top)
+        // The load line and the page still run the full width.
+        val line = rule.onNodeWithTag(PageTags.LoadLine).getBoundsInRoot()
+        assertEquals(0.dp, line.left)
+        assertEquals(400.dp, line.right)
+        val panel = rule.onNodeWithTag(PageTags.Trouble).getBoundsInRoot()
+        assertEquals(0.dp, panel.left)
+        assertEquals(400.dp, panel.right)
+    }
+
+    @Test fun failurePanelUsesSideMargin12() = checkSideMargin(12.dp)
+
+    @Test fun failurePanelUsesSideMargin32() = checkSideMargin(32.dp)
+
+    @Test fun failurePanelWrapsWithZeroSide() {
+        val state = PageState("https://a.example/")
+        state.failed(PageTrouble.Other)
+        show(state, look = look.copy(side = 0.dp))
+        val heading = rule.onNodeWithTag(PageTags.TroubleHeading).getBoundsInRoot()
+        val body = rule.onNodeWithTag(PageTags.TroubleBody).getBoundsInRoot()
+        assertEquals(0.dp, heading.left)
+        assertEquals(400.dp, body.right)
+    }
+
+    @Test fun downloadsDividerFullWidthWithSide() {
+        val state = PageState("https://a.example/")
+        show(state, look = look.copy(side = 32.dp), downloads = { BasicText("report.zip") })
+        val divider = rule.onNodeWithTag(PageTags.DownloadsRule).getBoundsInRoot()
+        assertEquals(0.dp, divider.left)
+        assertEquals(400.dp, divider.right)
     }
 }

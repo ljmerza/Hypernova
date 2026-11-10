@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.web
 
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import android.content.Intent
 import android.webkit.URLUtil
 import android.webkit.WebView
@@ -47,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 internal fun phoneWebLook() = WebLook(
     ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent, rule = HN.line, pageBack = HN.bg,
     heading = Type.body, body = Type.small, address = Type.monoSmall,
+    side = Spacing.side,
 )
 
 /** What the binding asks of the phone: the system's file picker, and a page's download through the app's own. */
