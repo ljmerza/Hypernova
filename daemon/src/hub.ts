@@ -606,6 +606,7 @@ function clearQueue(r: Rec): void {
 function readNew(r: Rec, quiet = false): Set<string> {
   const touched = new Set<string>()
   if (!r.parse || !existsSync(r.transcriptPath)) return touched
+  let rewoundAway = false
   // Whose an API error is: the owner's Claude account, or another provider's; before the session
   // moved to this provider ("Continue on…"), the one it ran on then.
   r.parse.builtIn = isSubscription(r.providerId)
@@ -642,7 +643,16 @@ function readNew(r: Rec, quiet = false): Set<string> {
       }
       const before = r.parse.events.length
       feedLine(r.parse, o)
-      for (const ev of r.parse.events.slice(before)) touched.add(ev.id)
+      // Claude Code's own /rewind, typed in the terminal: this line goes on from an earlier point, and the
+      // turns after it (the end of the list) are off the conversation (docs/PROTOCOL.md, "A rewind in the
+      // terminal"). Every client takes them back.
+      const dropped = r.parse.dropped.splice(0)
+      for (const id of dropped) {
+        touched.delete(id)
+        if (!quiet) broadcast({ t: 'event.removed', sessionId: r.id, id })
+      }
+      if (dropped.length) rewoundAway = true
+      for (const ev of r.parse.events.slice(before - dropped.length)) touched.add(ev.id)
       for (const id of touchedIds(o)) touched.add(id)
       // Earlier events this line changed (a command that turned out to be a skill).
       for (const id of r.parse.changed) touched.add(id)
@@ -668,6 +678,8 @@ function readNew(r: Rec, quiet = false): Set<string> {
     const title = st.title ?? fallbackTitle(st)
     if (title && r.title !== trimText(title, 80)) patch.title = trimText(title, 80) ?? r.title
     if (st.lastText && r.lastText !== trimText(st.lastText, 200)) patch.lastText = trimText(st.lastText, 200)
+    // Rewound to before the first reply: no last words are left.
+    else if (rewoundAway && !st.lastText && r.lastText) patch.lastText = null
     // The model it uses now, from every reply and every /model since (the alias it started with,
     // "opus", gives way to the id). Only news changes it: the status line may know better meanwhile.
     if (st.model && (st.model !== modelSeen.get(r.id) || !r.model)) {

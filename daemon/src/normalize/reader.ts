@@ -97,12 +97,17 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     seen: Set<string>
     scripts: Map<string, string>
     inheritedLine: boolean
+    // Change 3: what this state remembers for following Claude Code's own rewind.
+    own: WeakSet<Ev>
+    parents: Map<string, string | null>
+    latestLine: string | null
   }
   const books = new WeakMap<TranscriptState, Book>()
   const freshBook = (agentFile: boolean): Book => ({
     agentFile, queueSeq: 0, latest: 0, askedAt: 0, firstCommand: null, pendingDequeues: 0,
     tokens: { turnAt: 0, total: 0, counting: false, reply: undefined, replyTokens: 0 },
     seen: new Set(), scripts: new Map(), inheritedLine: false,
+    own: new WeakSet(), parents: new Map(), latestLine: null,
   })
   // A state not made by openState gets its own fresh book the first time it's seen.
   function bookOf(st: TranscriptState): Book {
@@ -635,7 +640,7 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
 
   function openState(agentFile = false): TranscriptState {
     const st: TranscriptState = {
-      events: [], byId: new Map(), changed: new Set(), title: null, firstPrompt: null, lastText: null,
+      events: [], byId: new Map(), changed: new Set(), dropped: [], title: null, firstPrompt: null, lastText: null,
       model: null, modelAt: 0, queue: [], queueChanged: false, absorbed: new Map(), claim: null, claimRewritten: null,
       links: [], turnAt: 0, builtIn: true, movedAt: 0, builtInBefore: true, blocker: null, account: [],
     }
@@ -644,7 +649,10 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
   }
 
   function add(st: TranscriptState, ev: Ev): void {
-    if (!st.byId.has(ev.id)) st.events.push(ev)
+    if (!st.byId.has(ev.id)) {
+      st.events.push(ev)
+      bookOf(st).own.add(ev)
+    }
     st.byId.set(ev.id, ev)
   }
 
@@ -1144,9 +1152,63 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     applyUserText(st, id, line.parentUuid, ts, u, clientId)
   }
 
+  // ---- Change 3: following the conversation after Claude Code's own rewind ----
+
+  // The id of the last event in events that this state's own reading added, or null.
+  function markOf(st: TranscriptState, book: Book): string | null {
+    for (let i = st.events.length - 1; i >= 0; i--) if (book.own.has(st.events[i])) return st.events[i].id
+    return null
+  }
+
+  function rewindTo(st: TranscriptState, book: Book, parent: string, mark: string | null): void {
+    let from = 0
+    if (mark !== null) {
+      const i = st.events.findLastIndex((e) => e.id === mark)
+      if (i < 0) return
+      from = i + 1
+    }
+    if (!st.events.slice(from).some((e) => e.kind === 'user')) return
+    const gone = st.events.splice(from)
+    for (const e of gone) {
+      st.byId.delete(e.id)
+      st.changed.delete(e.id)
+      st.dropped.push(e.id)
+    }
+    let after = false
+    for (const k of [...book.parents.keys()]) {
+      if (after) book.parents.delete(k)
+      else if (k === parent) after = true
+    }
+    let text: string | null = null
+    for (let i = st.events.length - 1; i >= 0; i--) {
+      const e = st.events[i]
+      if (e.kind === 'assistant' && /\S/.test(e.text)) {
+        text = e.text
+        break
+      }
+    }
+    st.lastText = text
+  }
+
+  // Before a conversation line is read: a rewind, and the message parent it brings.
+  function followConversation(st: TranscriptState, book: Book, line: any): void {
+    if (line.type !== 'user') return
+    const parent = line.parentUuid
+    if (typeof parent !== 'string') return
+    if (parent !== book.latestLine && book.parents.has(parent)) rewindTo(st, book, parent, book.parents.get(parent) ?? null)
+    const c = line.message?.content
+    const hasResult = Array.isArray(c) && c.some((b: any) => b?.type === 'tool_result')
+    if (!hasResult && !book.parents.has(parent)) book.parents.set(parent, markOf(st, book))
+  }
+
   function readLine(st: TranscriptState, line: any): void {
     if (!line || typeof line !== 'object') return
     const book = bookOf(st)
+    const conversation = !book.agentFile && typeof line.uuid === 'string' && !line.isSidechain
+    if (conversation) {
+      followConversation(st, book, line)
+      book.latestLine = line.uuid
+    }
     const ts: number = line.timestamp ? Date.parse(line.timestamp) : book.latest
     if (ts) book.latest = Math.max(book.latest, ts)
     const inherited = !!line.forkedFrom || (ts > 0 && ts < st.movedAt)

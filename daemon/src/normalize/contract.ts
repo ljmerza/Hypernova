@@ -96,6 +96,8 @@ export type TranscriptState = {
   events: Ev[]
   byId: Map<string, Ev>
   changed: Set<string>
+  // Change 3: ids of events a rewind took out of the conversation, in the order they stood in events.
+  dropped: string[]
   title: string | null
   firstPrompt: string | null
   lastText: string | null
