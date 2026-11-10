@@ -29,6 +29,7 @@ import com.prudnikweb.hypernova.data.ClaudeEffort
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.SwitchAsked
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.Glyph
@@ -46,8 +47,10 @@ import kotlinx.coroutines.launch
  * The session sheet's Effort part, on Overview (a Claude Code session's; Codex's effort goes with
  * its model): the effort it runs at, as the Mac knows it (Claude Code's status line, else what it
  * was started with or last set to), and, while it can be changed from here, a way to another one:
- * the effort picker, and the Mac types `/effort` into its terminal ([Hub.setEffort]). Shown at once;
- * a failure puts the old one back and says why. Where it can't be changed, why, as for the mode.
+ * the effort picker, and the Mac types `/effort` into its terminal ([Hub.setEffort]). The picker
+ * waits for the Mac's answer: where Claude Code asked "Change effort level?", its own words with
+ * Switch and Keep ([ChangeAskedPart]); a refusal, said there. Where it can't be changed, why, as for
+ * the mode.
  */
 @Composable
 internal fun EffortPart(hub: Hub, s: Session) {
@@ -95,22 +98,47 @@ internal fun EffortPart(hub: Hub, s: Session) {
         Spacer(Modifier.height(6.dp))
         HText(stringResource(line), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp))
     }
+    // The change the open picker waits on: the level on its way, Claude Code's question about it, or why it was refused.
+    var going by remember(s.id) { mutableStateOf<String?>(null) }
+    var asked by remember(s.id) { mutableStateOf<Pair<String, SwitchAsked>?>(null) }
+    var refused by remember(s.id) { mutableStateOf<String?>(null) }
+    val close = { picking = false; going = null; asked = null; refused = null }
+    fun change(level: String, confirm: Boolean) {
+        going = level
+        asked = null
+        refused = null
+        appScope.launch {
+            hub.setEffort(s.id, level, confirmSwitch = confirm)
+                .onSuccess { later ->
+                    shown = level
+                    if (going == level) close()
+                    if (later) toast(nextTurn)
+                }
+                .onFailure { e ->
+                    if (going == level) going = null
+                    when {
+                        e is SwitchAsked && !confirm -> asked = level to e
+                        picking -> refused = e.message.orEmpty()
+                        else -> toast(e.message.orEmpty())
+                    }
+                }
+        }
+    }
     if (picking) EffortSheet(
         shown,
-        onPick = { level ->
-            picking = false
-            if (level != null && level != shown) {
-                val before = shown
-                shown = level
-                appScope.launch {
-                    hub.setEffort(s.id, level)
-                        .onSuccess { later -> if (later) toast(nextTurn) }
-                        .onFailure { shown = before; toast(it.message.orEmpty()) }
-                }
-            }
-        },
-        onDismiss = { picking = false },
+        // It stays open for the Mac's answer, as the model picker does: Claude Code may ask "Change effort level?" first.
+        onPick = { level -> if (level != null && level != shown) change(level, confirm = false) else close() },
+        onDismiss = close,
         // A running session has no "default" to go back to: the levels alone.
         withDefault = false,
+        top = if (going != null || asked != null || refused != null) ({
+            ChangeAskedPart(
+                asked?.second?.let { it.title to it.warning },
+                going = going?.let { claudeEffortTitle(it) },
+                refused = refused,
+                onSwitch = { asked?.first?.let { change(it, confirm = true) } },
+                onKeep = close,
+            )
+        }) else null,
     )
 }

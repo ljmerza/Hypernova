@@ -1,6 +1,6 @@
-// Changing a session's model while Claude Code asks "Switch model?" first, with the real Claude Code in a throwaway home
-// against the fake provider: a shared terminal and a `claude agents` job. Nothing reaches a model or the owner's own Claude
-// Code. Skipped where Claude Code isn't installed (CI).
+// Changing a session's model or effort while Claude Code asks "Switch model?" or "Change effort level?" first, with the
+// real Claude Code in a throwaway home against the fake provider: a shared terminal and a `claude agents` job. Nothing
+// reaches a model or the owner's own Claude Code. Skipped where Claude Code isn't installed (CI).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -134,9 +134,9 @@ async function goThrough(id: string, label: string): Promise<void> {
   console.log(`${label}: /model opus, confirmed: ${yes.status} in ${Date.now() - t1} ms`)
   assert.equal(yes.status, 200, `${label}: ${JSON.stringify(yes.json)}`)
   assert.equal(yes.json.session.model, 'claude-opus-5-5')
-  const now = await screen(terms.termOf(id)!)
-  assert.equal(switchDialogOf(now.split('\n')), null)
-  assert.match(now, /Set model to Opus 5\.5/, `${label}: Claude Code switched`)
+  assert.equal(switchDialogOf((await screen(terms.termOf(id)!)).split('\n')), null)
+  // Through `claude attach` its line can come a frame after the dialog has gone (seen once on a job, 2.1.322).
+  await until(`${label}: Claude Code to say it switched`, async () => /Set model to Opus 5\.5/.test(await screen(terms.termOf(id)!)), 5000)
 
   const t2 = Date.now()
   const again = await call('POST', `/v1/sessions/${id}/model`, { model: 'sonnet' })
@@ -146,8 +146,8 @@ async function goThrough(id: string, label: string): Promise<void> {
 }
 
 test('real Claude Code asks "Switch model?" after a reply: refused with its words, then switched once confirmed, on a shared terminal and on a job', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 300_000 }, async () => {
-  closeServers = startServers()
-  timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(terms.scanTerms, 500), setInterval(terms.watchMenus, 500), setInterval(pollClaudeAgents, 1000))
+  closeServers ??= startServers()
+  if (!timers.length) timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(terms.scanTerms, 500), setInterval(terms.watchMenus, 500), setInterval(pollClaudeAgents, 1000))
 
   settings.claudeAgents = false
   const term = terms.createSharedSession({ cwd: proj, model: 'sonnet', prompt: '[Hypernova test] a terminal', extraArgs: QUIET })
@@ -161,4 +161,61 @@ test('real Claude Code asks "Switch model?" after a reply: refused with its word
   await until('the daemon to read the list', () => hub.agentJobOf(job) != null, 60_000)
   await until('the job’s reply', () => hub.view(hub.getSession(job)!).state === 'idle' && !!hub.view(hub.getSession(job)!).lastText, 60_000)
   await goThrough(job, 'job')
+})
+
+/**
+ * The same for the effort, on session [id] running at high once it has had a reply: Claude Code's "Change effort
+ * level?" is answered "No, go back" and refused with its words, the effort shown stays; Switch answers Yes and only
+ * then is it recorded; another right after, with nothing said since, isn't asked about.
+ */
+async function goThroughEffort(id: string, label: string): Promise<void> {
+  const before = hub.getSession(id)!.effort
+  const t0 = Date.now()
+  const asked = await call('POST', `/v1/sessions/${id}/effort`, { effort: 'low' })
+  console.log(`${label}: /effort low: ${asked.status} ${asked.json?.error?.code ?? ''} in ${Date.now() - t0} ms`)
+  const tid = terms.termOf(id)!
+  const after = await screen(tid)
+  assert.equal(asked.status, 409, `${label}: ${JSON.stringify(asked.json)}\n${after}`)
+  assert.equal(asked.json.error.code, 'confirm_switch')
+  assert.equal(asked.json.error.title, 'Change effort level?')
+  assert.deepEqual(asked.json.error.warning, ['Your next response will be slower and use more tokens', 'This conversation is cached for the current effort level. Switching to low means the full history gets re-read.'])
+  assert.equal(switchDialogOf(after.split('\n'), 'effort'), null, `${label}: the dialog closed`)
+  assert.match(after, /Kept effort level as high/, `${label}: Claude Code kept its effort`)
+  assert.equal(hub.getSession(id)!.effort, before, `${label}: nothing recorded`)
+
+  const t1 = Date.now()
+  const yes = await call('POST', `/v1/sessions/${id}/effort`, { effort: 'low', confirmSwitch: true })
+  console.log(`${label}: /effort low, confirmed: ${yes.status} in ${Date.now() - t1} ms`)
+  assert.equal(yes.status, 200, `${label}: ${JSON.stringify(yes.json)}`)
+  assert.equal(yes.json.effort, 'low')
+  assert.equal(hub.getSession(id)!.effort, 'low')
+  assert.equal(switchDialogOf((await screen(terms.termOf(id)!)).split('\n'), 'effort'), null)
+  // Through `claude attach` its line can come a frame after the dialog has gone.
+  await until(`${label}: Claude Code to say it changed it`, async () => /Set effort level to low/.test(await screen(terms.termOf(id)!)), 5000)
+
+  const t2 = Date.now()
+  const again = await call('POST', `/v1/sessions/${id}/effort`, { effort: 'medium' })
+  console.log(`${label}: /effort medium, nothing said since: ${again.status} in ${Date.now() - t2} ms`)
+  assert.equal(again.status, 200, `${label}: ${JSON.stringify(again.json)}`)
+  assert.equal(again.json.effort, 'medium')
+}
+
+test('real Claude Code asks "Change effort level?" after a reply: refused with its words, then changed once confirmed, on a shared terminal and on a job', { skip: realClaude ? false : 'Claude Code isn’t installed here', timeout: 300_000 }, async () => {
+  closeServers ??= startServers()
+  if (!timers.length) timers.push(setInterval(hub.pollRegistry, 500), setInterval(hub.pollTranscripts, 300), setInterval(terms.scanTerms, 500), setInterval(terms.watchMenus, 500), setInterval(pollClaudeAgents, 1000))
+
+  // Opus 4.6: Claude Code asks only where the effort isn't per turn. Opus, Sonnet and Haiku 5.5 changed at once, unasked;
+  // Opus 4.6 and Sonnet 4.6 asked (measured here, 2.1.321).
+  settings.claudeAgents = false
+  const term = terms.createSharedSession({ cwd: proj, model: 'claude-opus-4-6', effort: 'high', prompt: '[Hypernova test] an effort in a terminal', extraArgs: QUIET })
+  await until('its terminal', () => terms.termOf(term) != null)
+  await until('the reply', () => hub.view(hub.getSession(term)!).state === 'idle' && !!hub.view(hub.getSession(term)!).lastText, 60_000)
+  await until('its box', async () => (await screen(terms.termOf(term)!)).split('\n').some((l) => l.trim() === '❯'), 30_000)
+  await goThroughEffort(term, 'terminal')
+
+  settings.claudeAgents = true
+  const job = await terms.createAgentsSession({ cwd: proj, model: 'claude-opus-4-6', effort: 'high', prompt: '[Hypernova test] an effort in a job', extraArgs: QUIET })
+  await until('the daemon to read the list', () => hub.agentJobOf(job) != null, 60_000)
+  await until('the job’s reply', () => hub.view(hub.getSession(job)!).state === 'idle' && !!hub.view(hub.getSession(job)!).lastText, 60_000)
+  await goThroughEffort(job, 'job')
 })

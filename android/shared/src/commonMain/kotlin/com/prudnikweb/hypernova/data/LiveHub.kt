@@ -2116,11 +2116,11 @@ class LiveHub(
     /** The providers' models as the Mac last listed them, and when; dropped when the providers change. */
     @Volatile private var modelCache: Pair<Long, List<ModelList>>? = null
 
-    override suspend fun models(): Result<List<ModelList>> {
+    override suspend fun models(fresh: Boolean): Result<List<ModelList>> {
         modelCache?.let { (at, list) ->
             // A list with a part the Mac couldn't read is asked for again sooner.
-            val fresh = if (list.any { it.error != null }) 60_000L else 10 * 60_000L
-            if (System.currentTimeMillis() - at < fresh) return Result.success(list)
+            val keep = if (list.any { it.error != null }) 60_000L else 10 * 60_000L
+            if (!fresh && System.currentTimeMillis() - at < keep) return Result.success(list)
         }
         return try {
             val list = ModelCatalog.wire(api.get("/v1/models"))
@@ -2228,11 +2228,17 @@ class LiveHub(
         }
     }
 
-    override suspend fun setEffort(sessionId: String, effort: String): Result<Boolean> = try {
-        val r = api.post("/v1/sessions/$sessionId/effort", JSONObject().put("effort", effort))
+    override suspend fun setEffort(sessionId: String, effort: String, confirmSwitch: Boolean): Result<Boolean> = try {
+        val body = JSONObject().put("effort", effort)
+        // Only after the Mac said Claude Code asks (409 confirm_switch), as for the model.
+        if (confirmSwitch) body.put("confirmSwitch", true)
+        val r = api.post("/v1/sessions/$sessionId/effort", body)
         applySession(r)
         Result.success(r.str("applies") == "next_turn")
-    } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handle(e, Str.err_effort)) }
+    } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+        val ex = Net.classify(e)
+        if (ex.status == 409 && ex.code == "confirm_switch") Result.failure(SwitchAsked.of(ex)!!) else Result.failure(handle(e, Str.err_effort))
+    }
 
     override fun answer(sessionId: String, item: Item.Approval, answer: Answer) {
         answerAsync(item.approvalId ?: return, answer)
@@ -2420,8 +2426,9 @@ class LiveHub(
     /** Codex's models as the Mac last listed them, and when; dropped when Codex turns on or off. */
     @Volatile private var codexModelCache: Pair<Long, List<CodexModel>>? = null
 
-    override suspend fun codexModels(): Result<List<CodexModel>> {
-        codexModelCache?.let { (at, list) -> if (System.currentTimeMillis() - at < 10 * 60_000L) return Result.success(list) }
+    override suspend fun codexModels(fresh: Boolean): Result<List<CodexModel>> {
+        // Fresh is past this keep only: the Mac's own hour for Codex's list stands (no ?fresh=1), and it says the default anew.
+        codexModelCache?.let { (at, list) -> if (!fresh && System.currentTimeMillis() - at < 10 * 60_000L) return Result.success(list) }
         return try {
             val list = CodexWire.models(api.get("/v1/codex/models"))
             codexModelCache = System.currentTimeMillis() to list

@@ -105,6 +105,8 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   let accountRead: Promise<State | null> | null = null
   let lastAnnounced: string | null = null
   let modelsCache: { at: number; rows: ModelRow[] } | null = null
+  /** Codex's `model/list` as it came, the visible ones: [modelsCache]'s rows are these with the owner's default marked. */
+  let modelsRaw: any[] | null = null
 
   function live(id: string): Live {
     let l = lives.get(id)
@@ -1005,18 +1007,34 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     if ((!signedIn && age > 30_000) || age > 10 * 60_000) refreshAccount().catch(() => {})
   }
 
+  /**
+   * Codex's models, its own list kept for an hour ([fresh]: asked again now), and which is the default read again on every
+   * ask: `config.toml`'s `model` and its effort, which the Default model card or a /model in Codex's own terminal can
+   * change under the daemon. A config that can't be read on a later ask leaves the rows as they were.
+   */
   async function listModels(fresh: boolean = false): Promise<ModelRow[]> {
-    if (!fresh && modelsCache && now() - modelsCache.at < HOUR) return modelsCache.rows
-    const l = await needLink()
-    const r: any = await l.call('model/list', {})
+    let l: Awaited<ReturnType<typeof needLink>> | null = null
+    if (fresh || !modelsCache || !modelsRaw || now() - modelsCache.at >= HOUR) {
+      l = await needLink()
+      const r: any = await l.call('model/list', {})
+      modelsRaw = (Array.isArray(r?.data) ? r.data : []).filter((m: any) => m && !m.hidden && typeof m.model === 'string')
+      modelsCache = { at: now(), rows: [] }
+    }
     let config: any = null
     try {
+      // A kept list asks only a connection that's up: no new one is started just for this.
+      l ??= liveLink()
+      if (!l) throw new Error('no connection')
       const c: any = await l.call('config/read', {})
       config = c?.config ?? null
-    } catch { config = null }
+    } catch {
+      // A list just read goes on with Codex's own default; one kept from before keeps what it said.
+      if (modelsCache!.rows.length) return modelsCache!.rows
+      config = null
+    }
     const ownModel = typeof config?.model === 'string' ? config.model : null
     const ownEffort = typeof config?.model_reasoning_effort === 'string' ? config.model_reasoning_effort : null
-    const visible: any[] = (Array.isArray(r?.data) ? r.data : []).filter((m: any) => m && !m.hidden && typeof m.model === 'string')
+    const visible: any[] = modelsRaw!
     const ownVisible = ownModel !== null && visible.some((m) => m.model === ownModel)
     const rows: ModelRow[] = visible.map((m) => {
       const efforts: string[] = Array.isArray(m.supportedReasoningEfforts)
@@ -1033,7 +1051,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
         efforts, defaultEffort, isDefault,
       }
     })
-    modelsCache = { at: now(), rows }
+    modelsCache = { at: modelsCache!.at, rows }
     return rows
   }
 

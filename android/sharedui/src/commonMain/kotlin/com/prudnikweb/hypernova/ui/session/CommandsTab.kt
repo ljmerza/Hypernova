@@ -253,18 +253,24 @@ private fun CommandsPart(hub: Hub, s: Session, onDismiss: () -> Unit, onModel: (
     // /effort through the effort route (as the Overview's Effort part), not typed.
     val nextTurn = stringResource(Str.effort_next_turn)
     val levelNames = ClaudeEffort.LEVELS.associateWith { claudeEffortTitle(it) }
-    fun setEffort(c: SlashCommand, level: String) {
+    // Claude Code asked "Change effort level?" about this level: its words under the levels, with Switch and Keep.
+    var effortAsked by remember { mutableStateOf<Pair<String, com.prudnikweb.hypernova.data.SwitchAsked>?>(null) }
+    fun setEffort(c: SlashCommand, level: String, confirm: Boolean = false) {
         if (sending) return
         sending = true
+        effortAsked = null
         appScope.launch {
             try {
-                hub.setEffort(s.id, level)
+                hub.setEffort(s.id, level, confirmSwitch = confirm)
                     .onSuccess { later ->
                         used(c)
                         picked = null
                         toast(if (later) nextTurn else res.getString(Str.commands_effort_set, levelNames[level] ?: level))
                     }
-                    .onFailure { toast(it.message.orEmpty()) }
+                    .onFailure { e ->
+                        if (e is com.prudnikweb.hypernova.data.SwitchAsked && !confirm) effortAsked = level to e
+                        else toast(e.message.orEmpty())
+                    }
             } finally {
                 sending = false
             }
@@ -324,7 +330,13 @@ private fun CommandsPart(hub: Hub, s: Session, onDismiss: () -> Unit, onModel: (
                         onLongClick = { pin(c) },
                     )
                     if (open) {
-                        if (helper == ArgHelper.Effort) EffortLine(s.effort, levelNames, enabled = !sending, onPick = { setEffort(c, it) }, onCancel = { picked = null })
+                        if (helper == ArgHelper.Effort) {
+                            EffortLine(s.effort, levelNames, enabled = !sending, onPick = { setEffort(c, it) }, onCancel = { picked = null; effortAsked = null })
+                            effortAsked?.let { (level, e) ->
+                                ChangeAskedPart(e.title to e.warning, going = null, refused = null, onSwitch = { setEffort(c, level, confirm = true) }, onKeep = { effortAsked = null; picked = null })
+                                Spacer(Modifier.height(10.dp))
+                            }
+                        }
                         else ArgsLine(c, args, { args = it }, enabled = !sending && canSendCommand(c, args), onSend = { send(c, args) }, onCancel = { picked = null })
                     }
                 }

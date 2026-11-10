@@ -26,7 +26,8 @@
         }
       ],
       "checkedAt": "@now-1h",
-      "error": null
+      "error": null,
+      "setDefault": null
     }
   ]
 }

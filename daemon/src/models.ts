@@ -13,7 +13,8 @@
 //
 // Lists live in memory only: Claude's for an hour, OpenRouter's for six (a failed read is tried
 // again after five minutes, the last good list kept meanwhile).
-import { HOME, log } from './util.ts'
+import { CLAUDE_DIR, HOME, log } from './util.ts'
+import { claudeSettings } from './agent-settings.ts'
 import { listProviders, providerUrl } from './store.ts'
 import { modelInfo } from './session-usage.ts'
 import { onClaudeInit, refreshCommands } from './commands.ts'
@@ -40,6 +41,8 @@ export type ModelOption = {
  * A provider's models. `source`: `claude` (Claude Code's own list), `builtin` (the list this daemon
  * knows, while Claude Code hasn't answered), `openrouter` (its catalogue), `settings` (only what the
  * provider's settings name). `error`: the last read failed (`unreachable`), so this is older or partial.
+ * `setDefault`, the subscription's only: the default the owner set in Claude Code's settings ([claudeSetDefault]),
+ * which a new session started on Default runs; null when none is set, so Claude Code's own (the Default row's).
  */
 export type ModelList = {
   providerId: string
@@ -47,6 +50,25 @@ export type ModelList = {
   models: ModelOption[]
   checkedAt: number | null
   error: null | 'unreachable'
+  setDefault?: SetDefault | null
+}
+
+/** The `model` saved in Claude Code's settings: as saved, the id it runs when the list knows it, and its name. */
+export type SetDefault = { value: string; model: string | null; name: string }
+
+/**
+ * The default the owner set for Claude Code: `model` in its user settings (`<config dir>/settings.json`), written by the
+ * Default model card and by every `/model` in a session (docs/DECISIONS.md, "A default model for each agent"), read
+ * again on every call since a `/model` changes it with no word to the daemon. Named by [list] (Claude Code's own) when
+ * it's there, by its value otherwise. Null: none set, or a value not in a model's shape.
+ */
+export function claudeSetDefault(list: readonly ModelOption[], dir: string = CLAUDE_DIR): SetDefault | null {
+  const row = claudeSettings(dir).values.find((v) => v.key === 'model')
+  if (row?.state !== 'set' || typeof row.value !== 'string') return null
+  const value = row.value
+  const o = list.find((m) => m.value === value) ?? list.find((m) => m.value !== null && m.model === value)
+  if (o) return { value, model: o.model, name: o.name }
+  return { value, model: /^claude-/i.test(value) ? value : null, name: modelInfo(value)?.name ?? value }
 }
 
 const CLAUDE_FRESH_MS = 60 * 60_000
@@ -318,7 +340,7 @@ export async function listModels(only?: string | null): Promise<ModelList[]> {
   const ps = listProviders().filter((p) => !only || p.id === only)
   return Promise.all(
     ps.map((p) => {
-      if (p.builtIn) return claudeList(p.id)
+      if (p.builtIn) return claudeList(p.id).then((l) => ({ ...l, setDefault: claudeSetDefault(l.models) }))
       if (p.kind === 'openrouter') return catalogueList(p)
       return Promise.resolve<ModelList>({ providerId: p.id, source: 'settings', models: settingsModels(p), checkedAt: null, error: null })
     }),

@@ -219,11 +219,12 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
         com.prudnikweb.hypernova.ui.share.ShareLaunch.takeText()?.let { prompt = if (prompt.isBlank()) it else it + "\n" + prompt }
     }
     // Every model each provider offers (docs/PROTOCOL.md, "Models"), asked for as the sheet opens so
-    // the picker has them by the time it's opened; meanwhile what's known here.
+    // the picker has them by the time it's opened; meanwhile what's known here. Asked afresh: which
+    // default the owner set can change with a /model in any session, with no word to the phone.
     var lists by remember { mutableStateOf<List<ModelList>?>(null) }
     var loadingModels by remember { mutableStateOf(true) }
     LaunchedEffect(hub) {
-        hub.models().onSuccess { lists = it }
+        hub.models(fresh = true).onSuccess { lists = it }
         loadingModels = false
     }
     // Codex next to Claude Code (data/Codex.kt): offered once it's installed (its first session turns
@@ -248,7 +249,8 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
         if (!codexHere) return@LaunchedEffect
         // Off until its first session: the Mac can't list its models yet, so its default it is.
         if (!codex.enabled) { codexModels = emptyList(); codexNote = codexOff; return@LaunchedEffect }
-        hub.codexModels().onSuccess { codexModels = it; codexNote = null }.onFailure { codexModels = emptyList(); codexNote = it.message }
+        // Afresh too: the one it marks as its default is the owner's `model` in config.toml as the Mac reads it now.
+        hub.codexModels(fresh = true).onSuccess { codexModels = it; codexNote = null }.onFailure { codexModels = emptyList(); codexNote = it.message }
     }
     // What's shown is what's sent: a remembered model Codex no longer offers (or none listed) is its
     // default again, and an effort its model doesn't offer the model's own.
@@ -263,7 +265,8 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
     val away = com.prudnikweb.hypernova.ui.session.macAway(hub)
     if (project != NEW_PROJECT && project != picked && projects.none { it.path == project }) project = ProjectPick.initial(projects, null, null) ?: NEW_PROJECT
     val provider = providers.firstOrNull { it.id == providerId } ?: providers.firstOrNull()
-    val options = remember(provider, lists) { provider?.let { ModelCatalog.of(it, lists) } ?: ModelCatalog.CLAUDE }
+    // Default (nothing sent) named by the default the owner set, where the Mac says one is (ModelCatalog.startingOn).
+    val options = remember(provider, lists) { provider?.let { ModelCatalog.forNewSession(it, lists) } ?: ModelCatalog.CLAUDE }
     // What's shown is what's sent: a remembered model the list no longer has is the default again
     // (while the list is still coming, it's shown by its name).
     val choice: ModelOption = ModelCatalog.find(options, model)
@@ -559,6 +562,7 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
             providerTrail = { p -> providerTrail(p, account, hub, opened) },
             onPick = { id, value -> providerId = id; model = value; picking = null },
             onDismiss = { picking = null },
+            forNewSession = true,
         )
         Picking.Mode -> if (onCodex) ModeSheet(
             codexMode,

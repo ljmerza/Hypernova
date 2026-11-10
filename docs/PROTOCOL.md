@@ -912,7 +912,9 @@ ModelList = {
   source: "claude" | "builtin" | "openrouter" | "settings",
   models: ModelOption[],
   checkedAt: number | null,
-  error: null | "unreachable"
+  error: null | "unreachable",
+  setDefault?: {value, model: string | null, name} | null  // the subscription's only: the default the owner set
+                              // in Claude Code's settings (see Models); null: none set. Newer servers only
 }
 ```
 
@@ -2198,12 +2200,16 @@ daemon doesn't know.
 
 #### POST /v1/sessions/{id}/effort
 
-- **Body:** `{effort}`: `low`, `medium`, `high`, `xhigh` or `max`
+- **Body:** `{effort, confirmSwitch?: true}`: `low`, `medium`, `high`, `xhigh` or `max`.
+  `confirmSwitch`: the owner said Switch to Claude Code's "Change effort level?" (see A session's
+  effort); a server from before it ignores it.
 - **Answer:** `200 {effort, session, applies: "now" | "next_turn"}`
 - **Refusals:** 400 `unknown_effort`; 404 `no_session`; 405 `method` (not POST); 409 `busy` (with
   `reason`: `needs_answer`, `waiting`, `typing` + `pending`, `starting`, `terminal_busy`),
   `terminal_effort` (a terminal Hypernova doesn't hold: type /effort there), `not_open` (it has
-  ended), `unsupported_for_agent` (Codex: its effort goes with `…/model`)
+  ended), `unsupported_for_agent` (Codex: its effort goes with `…/model`), `confirm_switch` (Claude
+  Code asked "Change effort level?" and was answered "No, go back": `title` and `warning` as for the
+  model; `protocol/fixtures/rest-session-effort-confirm.json`)
 - **Rules:** See A session's effort.
 
 ### Routes: terminals and held prompts
@@ -2487,7 +2493,11 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 - **Body:** none
 - **Answer:** `200 {models: CodexModel[]}`
 - **Refusals:** 409 `codex_off`, `no_codex`, `codex_too_old`; 503 `codex_unavailable`
-- **Rules:** Codex's models for the pickers, read at most once an hour.
+- **Rules:** Codex's models for the pickers, read at most once an hour. Which is its default
+  (`isDefault`, with its `defaultEffort`) is `config.toml`'s `model` as Codex's `config/read` says it on
+  every ask, over the connection that's up, since the Default model card or a `/model` in Codex's own
+  terminal can change it; Codex's own default when none is set or the one set isn't listed. A config
+  that can't be read then keeps the rows as they were.
 
 #### POST /v1/claude
 
@@ -4695,9 +4705,20 @@ picker. Every list is the provider's whole offer; a client groups and searches i
   failed read keeps the last list (or just the settings' models) with `error: "unreachable"` and is
   tried again after five minutes.
 - **Any other provider, `source: "settings"`:** the models its settings name, as above.
-- **The Android app** asks when the new-session sheet opens, and shows a model with a week of its
-  own (`Usage.models`, "Fable", "Sonnet"; matched by the first word of its name) with that week's
-  meter.
+- **The default the owner set,** `setDefault`, on the subscription's list only: `model` in Claude
+  Code's user `settings.json`, which the Default model card and every `/model` in a session write,
+  read again on every ask. `value` as saved; `model` and `name` from Claude Code's list when it has
+  that value (or that id), else `model` is the value when it's a `claude-…` id (null otherwise) and
+  `name` the value. Null when none is set or it isn't a model's shape. A new session started on
+  Default (no `--model`) runs it. The list's own Default row stays Claude Code's built-in default: a
+  running session's picker uses the same list, where Default is `/model default`, which takes the
+  setting out. Not read: a project's own `.claude/settings.json` and the `ANTHROPIC_MODEL` variable.
+- **The Android app** asks when the new-session sheet opens, past its own ten-minute keep there (the
+  default the owner set can change with no word), and shows a model with a week of its own
+  (`Usage.models`, "Fable", "Sonnet"; matched by the first word of its name) with that week's
+  meter. Its Default row and model chip are named by `setDefault` when there is one, and still send
+  no model. Codex's chip and DEFAULT mark follow `GET /v1/codex/models`' `isDefault`, asked past the
+  same keep.
 
 ### Agent settings
 
@@ -5408,6 +5429,21 @@ Claude Code's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (`clau
 
 - **A shared terminal:** `/effort <level>` is typed into it as `/model` is (see A session's model):
   `applies: "next_turn"` while it is working or starting, else `"now"`; the same 409 `busy` reasons.
+- **Claude Code asks first** ("Change effort level?", the same dialog as "Switch model?", handled the
+  same way: see A session's model, "Claude Code asks first"). Claude Code 2.1.321 shows it after
+  `/effort` while the prompt cache may be warm, only on a model whose effort isn't per turn: measured
+  against the fake provider, Opus 4.6 and Sonnet 4.6 ask, Opus 5.5, Sonnet 5.5 and Haiku 5.5 change at
+  once. Its words: "Change effort level?", "Your next response will be slower and use more tokens",
+  "This conversation is cached for the current effort level. Switching to low means the full history
+  gets re-read.", with "1. Yes, switch to low" and "2. No, go back" (the level as typed, lower case).
+  Unconfirmed, it's answered "No, go back" (Claude Code then says "Kept effort level as high"),
+  nothing is recorded, and 409 `confirm_switch` carries `title` and `warning`; with `confirmSwitch:
+  true` it's answered Yes and only then recorded. The same `busy` reasons when it stays up, is
+  answered at the computer first, or doesn't take Yes. A shared terminal and a `claude agents` job alike.
+- **The clients:** the session sheet's effort picker and the "/" list's `/effort` helper stay open for
+  the answer and show `title` and `warning`, wrapped, with Switch (the same request with
+  `confirmSwitch: true`) and Keep (nothing more is sent). A client from before the code shows
+  `message`, which carries Claude Code's words, as any refusal.
 - **A `claude agents` job** (`agentJob`): through `claude attach <job>`, as the mode route does (a
   stopped job wakes); never typed into an attach holder that shows another job or the agent list
   (`attachDrifted`): a fresh attach takes over, and one that shows another session too is 409 `busy`

@@ -193,6 +193,24 @@ class SessionRoutesTest {
         assertEquals("kept, not asked again", 1, daemon.count("GET", "/v1/codex/models"))
     }
 
+    // The New session sheet asks both lists afresh as it opens: the default the owner set can change with no word.
+    @Test fun aFreshAskGoesPastThePhonesKeepAndCodexsListIsntReadAgainForIt() {
+        connect()
+        daemon.ok("GET", "/v1/codex/models", JSONObject().put("models", JSONArray()))
+        rig.call { rig.hub.codexModels() }.getOrThrow()
+        rig.call { rig.hub.codexModels(fresh = true) }.getOrThrow()
+        assertEquals(2, daemon.count("GET", "/v1/codex/models"))
+        assertEquals("no ?fresh=1: the Mac keeps Codex's own list and says its default anew", "", last("GET", "/v1/codex/models").query)
+        val set = JSONObject().put("value", "sonnet").put("model", "claude-sonnet-5-5").put("name", "Sonnet 5.5")
+        daemon.ok("GET", "/v1/models", JSONObject().put("providers", JSONArray().put(JSONObject().put("providerId", "anthropic").put("source", "claude").put("models", JSONArray()).put("setDefault", set))))
+        rig.call { rig.hub.models() }.getOrThrow()
+        rig.call { rig.hub.models() }.getOrThrow()
+        assertEquals("kept", 1, daemon.count("GET", "/v1/models"))
+        val fresh = rig.call { rig.hub.models(fresh = true) }.getOrThrow()
+        assertEquals(2, daemon.count("GET", "/v1/models"))
+        assertEquals(com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5"), fresh.single().setDefault)
+    }
+
     @Test fun codexsModelsWhileItIsOffSayTheServersWords() {
         connect()
         daemon.on("GET", "/v1/codex/models") { refusal(409, "codex_off", "Codex is off on this Mac.") }
@@ -488,6 +506,24 @@ class SessionRoutesTest {
         assertEquals(true, b.getBoolean("confirmSwitch"))
         assertEquals("sonnet", b.getString("model"))
         assertEquals("claude-sonnet-5-5", rig.hub.session("s1")!!.model)
+    }
+
+    @Test fun anEffortChangeClaudeCodeAsksAboutComesBackWithItsWordsAndGoesOnlyOnceConfirmed() {
+        connect(session("s1") { put("effort", "high") })
+        val (status, body) = refusalBody("rest-session-effort-confirm")
+        daemon.on("POST", "/v1/sessions/s1/effort") { json(status, body) }
+        val e = rig.call { rig.hub.setEffort("s1", "low") }.exceptionOrNull()
+        assertTrue("$e", e is com.prudnikweb.hypernova.data.SwitchAsked)
+        e as com.prudnikweb.hypernova.data.SwitchAsked
+        assertEquals("Change effort level?", e.title)
+        assertEquals(listOf("Your next response will be slower and use more tokens", "This conversation is cached for the current effort level. Switching to low means the full history gets re-read."), e.warning)
+        assertFalse("not confirmed yet", JSONObject(last("POST", "/v1/sessions/s1/effort").body).has("confirmSwitch"))
+        // Switch: the same request, confirmed.
+        daemon.ok("POST", "/v1/sessions/s1/effort", JSONObject().put("effort", "low").put("applies", "now"))
+        assertFalse(rig.call { rig.hub.setEffort("s1", "low", confirmSwitch = true) }.getOrThrow())
+        val b = JSONObject(last("POST", "/v1/sessions/s1/effort").body)
+        assertEquals(true, b.getBoolean("confirmSwitch"))
+        assertEquals("low", b.getString("effort"))
     }
 
     // ─── Q5: Claude Code's own queue ───

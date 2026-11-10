@@ -128,6 +128,26 @@ test('a reconnect re-reads the account', async () => {
   } finally { await r.done() }
 })
 
+// The new-session sheet names the default the owner set (owner-approved 2026-11-09): config.toml's `model` can change
+// under the daemon (the Default model card, a /model in Codex's own terminal), so it's read again on every ask.
+test('models: the owner’s own default is read again on every ask, while Codex’s list stays cached', async () => {
+  const r = await rig()
+  try {
+    r.fake.handlers['config/read'] = () => ({ config: { model: 'gpt-mini' } })
+    assert.deepEqual((await r.codex.listModels()).map((m) => [m.value, m.isDefault]), [['gpt-test', false], ['gpt-mini', true]])
+    r.fake.handlers['config/read'] = () => ({ config: { model: 'gpt-test', model_reasoning_effort: 'high' } })
+    assert.deepEqual((await r.codex.listModels()).map((m) => [m.value, m.isDefault, m.defaultEffort]), [['gpt-test', true, 'high'], ['gpt-mini', false, 'low']])
+    // Taken out: Codex's own default again.
+    r.fake.handlers['config/read'] = () => ({ config: {} })
+    assert.deepEqual((await r.codex.listModels()).map((m) => [m.value, m.isDefault]), [['gpt-test', true], ['gpt-mini', false]])
+    assert.equal(r.fake.count('model/list'), 1, 'the list itself is kept for its hour')
+    assert.equal(r.fake.count('config/read'), 3)
+    // The config can't be read on a later ask: the rows from before, not an error.
+    r.fake.handlers['config/read'] = () => { throw { code: -32000, message: 'gone' } }
+    assert.deepEqual((await r.codex.listModels()).map((m) => [m.value, m.isDefault]), [['gpt-test', true], ['gpt-mini', false]])
+  } finally { await r.done() }
+})
+
 test('models: the owner’s own model and effort, hidden ones gone, an hour’s cache, fresh, no config', async () => {
   const r = await rig()
   try {

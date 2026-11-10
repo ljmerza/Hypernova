@@ -734,7 +734,15 @@ test('POST …/effort on a claude agents job', async () => {
 })
 
 test('GET /v1/models: each provider’s models for the pickers', async () => {
-  contract('rest-models', await ok(get('/v1/models')))
+  // With a default the owner set in Claude Code's settings (the New session sheet's Default names it), put back after.
+  const file = join(process.env.CLAUDE_CONFIG_DIR!, 'settings.json')
+  const was = readFileSync(file, 'utf8')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(was), model: 'sonnet' }))
+  try {
+    contract('rest-models', await ok(get('/v1/models')))
+  } finally {
+    writeFileSync(file, was)
+  }
 })
 
 test('POST …/model on a claude agents job', async () => {
@@ -753,6 +761,19 @@ test('POST …/model where Claude Code asks "Switch model?": refused with its wo
   const yes = await ok(post('/v1/sessions/sess-model-ask/model', { model: 'sonnet', confirmSwitch: true }))
   assert.equal(yes.session.model, 'claude-sonnet-5-5')
   assert.deepEqual(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), 'utf8').trim().split('\n'), ['no sonnet', 'yes sonnet'])
+})
+
+test('POST …/effort where Claude Code asks "Change effort level?": refused with its words, then changed once confirmed', async () => {
+  // The same stand-in draws Claude Code 2.1.321's effort dialog after /effort while model/ask is there.
+  mkdirSync(join(process.env.FAKE_AGENTS_DIR!, 'model'), { recursive: true })
+  writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'ask'), '')
+  rmSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), { force: true })
+  job('sess-effort-ask', 'model002', 'idle', { name: 'Mine' })
+  hub.pollRegistry()
+  contract('rest-session-effort-confirm', await refused(post('/v1/sessions/sess-effort-ask/effort', { effort: 'low' }), 409))
+  const yes = await ok(post('/v1/sessions/sess-effort-ask/effort', { effort: 'low', confirmSwitch: true }))
+  assert.equal(yes.effort, 'low')
+  assert.deepEqual(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), 'utf8').trim().split('\n'), ['no effort:low', 'yes effort:low'])
 })
 
 test('POST …/mode on a claude agents job', async () => {

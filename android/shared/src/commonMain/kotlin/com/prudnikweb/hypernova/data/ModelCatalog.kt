@@ -28,16 +28,43 @@ data class ModelOption(
     val slot: String? = null,
 )
 
-/** One provider's models. [error]: the Mac couldn't read them all ("unreachable"), so this is older or partial. */
+/**
+ * One provider's models. [error]: the Mac couldn't read them all ("unreachable"), so this is older or partial.
+ * [setDefault]: the subscription's only, the default the owner set in Claude Code's settings (null: none, or an older Mac).
+ */
 @Immutable
-data class ModelList(val providerId: String, val source: String, val models: List<ModelOption>, val error: String? = null)
+data class ModelList(val providerId: String, val source: String, val models: List<ModelOption>, val error: String? = null, val setDefault: SetDefault? = null)
+
+/**
+ * The `model` the owner set in Claude Code's settings, which a new session started on Default runs (docs/PROTOCOL.md,
+ * "Models"): [value] as saved, [model] the id it runs when the Mac knows it, [name] as Claude Code's list names it.
+ */
+@Immutable
+data class SetDefault(val value: String, val model: String?, val name: String)
 
 /** The model picker without the screen: the lists, the names shown, search, sections. Pure, unit-tested. */
 object ModelCatalog {
     /** `GET /v1/models`; anything malformed reads as absent. */
     fun wire(o: JSONObject): List<ModelList> = o.arr("providers").mapObjects { p ->
         val id = p.str("providerId")?.takeIf { it.isNotBlank() } ?: return@mapObjects null
-        ModelList(id, p.str("source").orEmpty(), p.arr("models").mapObjects(::option), p.str("error"))
+        ModelList(id, p.str("source").orEmpty(), p.arr("models").mapObjects(::option), p.str("error"), p.optJSONObject("setDefault")?.let(::setDefault))
+    }
+
+    fun setDefault(o: JSONObject): SetDefault? {
+        val value = o.str("value")?.takeIf { it.isNotBlank() } ?: return null
+        return SetDefault(value, o.str("model")?.takeIf { it.isNotBlank() }, o.str("name")?.takeIf { it.isNotBlank() } ?: value)
+    }
+
+    /**
+     * [all] as the new-session sheet offers them: the Default row (nothing sent, so the agent's own setting) runs the
+     * default the owner set ([set]), so it and the chip name that one, with what it's for; [all] as it is with none set.
+     * Only for starting: a running session's Default is Claude Code's own (`/model default` takes the setting out).
+     */
+    fun startingOn(all: List<ModelOption>, set: SetDefault?): List<ModelOption> {
+        if (set == null) return all
+        val row = all.firstOrNull { it.value != null && it.value == set.value }
+            ?: set.model?.let { id -> all.firstOrNull { it.value != null && it.model == id } }
+        return all.map { o -> if (o.value != null) o else o.copy(model = row?.model ?: set.model ?: set.value, description = row?.description, context = row?.context) }
     }
 
     fun option(o: JSONObject): ModelOption? {
@@ -84,6 +111,10 @@ object ModelCatalog {
         val sent = lists?.firstOrNull { it.providerId == p.id }?.models?.takeIf { it.isNotEmpty() }
         return sent ?: if (p.builtIn || p.kind == "anthropic") CLAUDE else settings(p)
     }
+
+    /** [p]'s models for starting a session: [of], the Default named by the default the owner set where the Mac says one is ([startingOn]). */
+    fun forNewSession(p: Provider, lists: List<ModelList>?): List<ModelOption> =
+        startingOn(of(p, lists), lists?.firstOrNull { it.providerId == p.id }?.setDefault)
 
     /** The choice for [value] among [all], when it's there. */
     fun find(all: List<ModelOption>, value: String?): ModelOption? = all.firstOrNull { it.value == value }

@@ -118,7 +118,7 @@ class FakeHub(
         rules?.let { Result.success(it) } ?: Result.failure(HubException("no rules"))
 
     override suspend fun commands(cwd: String?): Result<List<SlashCommand>> = Result.success(slashCommands)
-    override suspend fun models(): Result<List<ModelList>> = Result.success(models)
+    override suspend fun models(fresh: Boolean): Result<List<ModelList>> = Result.success(models)
 
     override suspend fun upload(file: Upload): Result<Attachment> = Result.failure(HubException("no uploads in tests"))
 

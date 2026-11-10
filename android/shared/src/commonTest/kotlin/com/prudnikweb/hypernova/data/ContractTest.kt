@@ -404,6 +404,9 @@ class ContractTest {
             assertEquals("Default", list.models[0].name)
             assertEquals("claude-opus-5-5", list.models[0].model)
             assertEquals(1_000_000L, list.models[0].context)
+            // The default the owner set: the New session sheet's Default names it, and still sends no model.
+            assertEquals(SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet"), list.setDefault)
+            assertEquals("Sonnet", ModelCatalog.shown(ModelCatalog.startingOn(list.models, list.setDefault).first { it.value == null }, list.models))
         },
         "rest-session-model" to { o ->
             assertEquals("claude-sonnet-5-5", o.str("model"))
@@ -418,6 +421,15 @@ class ContractTest {
             assertTrue(asked.warning[1], asked.warning[1].endsWith("means the full history gets re-read."))
             // What a phone from before the code shows: the message alone, Claude Code's words in it.
             assertTrue(e.serverMessage!!, e.serverMessage!!.contains("Switching to Sonnet 5.5 means the full history gets re-read."))
+        },
+        "rest-session-effort-confirm" to { o ->
+            val e = Api.errorOf(409, o.toString())
+            val asked = SwitchAsked.of(e)!!
+            assertEquals("Change effort level?", asked.title)
+            assertEquals(2, asked.warning.size)
+            assertTrue(asked.warning[1], asked.warning[1].endsWith("Switching to low means the full history gets re-read."))
+            // What a phone from before the code shows: the message alone, Claude Code's words in it.
+            assertTrue(e.serverMessage!!, e.serverMessage!!.contains("Switching to low means the full history gets re-read."))
         },
         "rest-session-mode" to { o ->
             assertEquals("plan", Wire.session(o.obj("session")!!).permissionMode)

@@ -42,13 +42,18 @@ internal fun claudeEffortLine(level: String?): String = stringResource(
 /**
  * Claude Code's efforts as rows, lowest first, each with what it does, the chosen one marked; a tap
  * is the choice. [withDefault]: "Default" first (a new session: nothing passed); a running session
- * has none to go back to, so it lists the levels alone.
+ * has none to go back to, so it lists the levels alone. [top]: said over the rows, under the title (a
+ * running session's change on its way, Claude Code's question about it, or its refusal: EffortPart.kt).
  */
 @Composable
-internal fun EffortSheet(effort: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit, withDefault: Boolean = true) {
+internal fun EffortSheet(effort: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit, withDefault: Boolean = true, top: (@Composable () -> Unit)? = null) {
     val title = stringResource(Str.effort)
     ChatSheet(title, onDismiss) {
         HText(title, style = Type.title, color = HN.ink)
+        if (top != null) {
+            Spacer(Modifier.height(10.dp))
+            top()
+        }
         Spacer(Modifier.height(10.dp))
         val levels: List<String?> = if (withDefault) listOf(null) + ClaudeEffort.LEVELS else ClaudeEffort.LEVELS
         for (level in levels) EffortRow(level, level == effort) { onPick(level) }

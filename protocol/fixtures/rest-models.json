@@ -36,7 +36,12 @@
         }
       ],
       "checkedAt": 1800000000000,
-      "error": null
+      "error": null,
+      "setDefault": {
+        "value": "sonnet",
+        "model": "claude-sonnet-5-5",
+        "name": "Sonnet"
+      }
     }
   ]
 }

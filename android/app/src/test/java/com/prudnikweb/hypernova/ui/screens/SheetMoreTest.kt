@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -64,6 +65,12 @@ class SheetMoreTest {
             base.calls += "setModel($sessionId, $model${if (confirmSwitch) ", confirmed" else ""})"
             if (asks && !confirmSwitch) return Result.failure(com.prudnikweb.hypernova.data.SwitchAsked("Claude Code asked", "Switch model?", ASKED))
             return Result.success(ModelSwitch(model, nextTurn = false))
+        }
+        /** The same for the effort: "Change effort level?". */
+        override suspend fun setEffort(sessionId: String, effort: String, confirmSwitch: Boolean): Result<Boolean> {
+            base.calls += "setEffort($sessionId, $effort${if (confirmSwitch) ", confirmed" else ""})"
+            if (asks && !confirmSwitch) return Result.failure(com.prudnikweb.hypernova.data.SwitchAsked("Claude Code asked", "Change effort level?", EFFORT_ASKED))
+            return Result.success(false)
         }
     }
 
@@ -262,6 +269,55 @@ class SheetMoreTest {
         rule.onNodeWithText("Switch model?").assertDoesNotExist()
     }
 
+    /** Opens the sheet's effort picker on Zeta and picks Low, Claude Code asking first when [asks]. */
+    private fun pickEffort(asks: Boolean = true): FakeHub {
+        val base = FakeHub()
+        val hub = SheetHub(base).apply { this.asks = asks }
+        val usage = com.prudnikweb.hypernova.data.SessionUsage("claude-opus-4-6", "Opus 4.6", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
+        rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Effort:", substring = true) and hasClickLabel(str(R.string.ns_change))).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasContentDescription("Low. ", substring = true)).onFirst().performClick()
+        rule.waitForIdle()
+        return base
+    }
+
+    // The same fix for the effort (owner-approved 2026-11-09): Claude Code 2.1.321 asks "Change effort level?" too.
+    @Config(qualifiers = "+h1600dp")
+    @Test fun whenClaudeCodeAsksBeforeChangingTheEffortThePickerShowsItsWordsAndSwitchConfirms() {
+        val base = pickEffort()
+        rule.onNodeWithText("Change effort level?").assertExists()
+        for (p in EFFORT_ASKED) rule.onNodeWithText(p).assertExists()
+        // At the small text size the owner uses (the phone's default), wrapped, not cut.
+        rule.snap("effort_picker_switch_asked")
+        rule.onNodeWithText(str(R.string.model_switch_ok)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("setEffort(${Samples.ZETA}, low)", "setEffort(${Samples.ZETA}, low, confirmed)"), base.calls.filter { it.startsWith("setEffort") })
+        // Done: the picker has closed with it.
+        rule.onNodeWithText("Change effort level?").assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.model_switch_ok)).assertDoesNotExist()
+    }
+
+    @Config(qualifiers = "+h1600dp")
+    @Test fun whenClaudeCodeAsksBeforeChangingTheEffortKeepDoesNothingMore() {
+        val base = pickEffort()
+        rule.onNodeWithText(str(R.string.model_switch_keep)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("setEffort(${Samples.ZETA}, low)"), base.calls.filter { it.startsWith("setEffort") })
+        rule.onNodeWithText("Change effort level?").assertDoesNotExist()
+    }
+
+    @Config(qualifiers = "+h1600dp")
+    @Test fun anEffortClaudeCodeDoesntAskAboutChangesAtOnceAndThePickerCloses() {
+        val base = pickEffort(asks = false)
+        assertEquals(listOf("setEffort(${Samples.ZETA}, low)"), base.calls.filter { it.startsWith("setEffort") })
+        rule.onNodeWithText(str(R.string.model_switch_ok)).assertDoesNotExist()
+        rule.onAllNodes(hasContentDescription("Low. ", substring = true)).assertCountEquals(0)
+    }
+
     // ─── S5: blocked calls in the sheet ───
 
     @Config(qualifiers = "+h1600dp")
@@ -291,4 +347,10 @@ class SheetMoreTest {
 private val ASKED = listOf(
     "Your next response will be slower and use more tokens",
     "This conversation is cached for the current model. Switching to Sonnet 5.5 means the full history gets re-read.",
+)
+
+/** Claude Code 2.1.321's words in its "Change effort level?" dialog, as the Mac reads them off its screen (Opus 4.6). */
+private val EFFORT_ASKED = listOf(
+    "Your next response will be slower and use more tokens",
+    "This conversation is cached for the current effort level. Switching to low means the full history gets re-read.",
 )

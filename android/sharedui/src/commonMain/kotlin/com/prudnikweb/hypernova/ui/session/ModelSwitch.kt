@@ -106,30 +106,44 @@ private fun SessionModelPicker(hub: Hub, s: Session, onDismiss: () -> Unit) {
 }
 
 /**
- * What the picker says over its list about session [sessionId]'s switch: Claude Code's "Switch model?" in its own
- * words, wrapped whatever the text size, with Switch (the same switch, confirmed) and Keep (nothing more: the picker
- * closes, [onKeep]); else the switch on its way; else why it was refused.
+ * What the model picker says over its list about session [sessionId]'s switch ([ChangeAskedPart]): Claude Code's
+ * "Switch model?", with Keep closing the picker ([onKeep]).
  */
 @Composable
 private fun SwitchAskedPart(sessionId: String, onKeep: () -> Unit) {
     val asked = ModelSwitching.confirming?.takeIf { it.go.t.first == sessionId }
-    val going = ModelSwitching.going?.takeIf { it.first == sessionId }
-    val refused = ModelSwitching.refused?.takeIf { it.first == sessionId }?.second
+    ChangeAskedPart(
+        asked?.let { it.title to it.warning },
+        going = ModelSwitching.going?.takeIf { it.first == sessionId }?.third,
+        refused = ModelSwitching.refused?.takeIf { it.first == sessionId }?.second,
+        onSwitch = { ModelSwitching.confirm() },
+        onKeep = { ModelSwitching.done(); onKeep() },
+    )
+}
+
+/**
+ * What a picker says over its list about a change it waits on, the model's and the effort's alike (EffortPart.kt):
+ * Claude Code's question about it ([asked]: its title and warning, a paragraph each) in its own words, wrapped whatever
+ * the text size, with Switch (the same change, confirmed, [onSwitch]) and Keep (nothing more, [onKeep]); else the
+ * change on its way, to [going]; else why it was [refused].
+ */
+@Composable
+internal fun ChangeAskedPart(asked: Pair<String?, List<String>>?, going: String?, refused: String?, onSwitch: () -> Unit, onKeep: () -> Unit) {
     when {
         asked != null -> androidx.compose.foundation.layout.Column(Modifier.padding(start = 4.dp, end = 4.dp)) {
-            asked.title?.let { HText(it, style = Type.body, color = HN.amber) }
-            for (p in asked.warning) {
+            asked.first?.let { HText(it, style = Type.body, color = HN.amber) }
+            for (p in asked.second) {
                 Spacer(Modifier.height(6.dp))
                 HText(p, style = Type.small, color = HN.inkMuted)
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                com.prudnikweb.hypernova.ui.components.Pill(stringResource(Str.model_switch_ok), { ModelSwitching.confirm() }, kind = PillKind.Primary)
+                com.prudnikweb.hypernova.ui.components.Pill(stringResource(Str.model_switch_ok), onSwitch, kind = PillKind.Primary)
                 Spacer(Modifier.width(10.dp))
-                com.prudnikweb.hypernova.ui.components.Pill(stringResource(Str.model_switch_keep), { ModelSwitching.done(); onKeep() }, kind = PillKind.Ghost)
+                com.prudnikweb.hypernova.ui.components.Pill(stringResource(Str.model_switch_keep), onKeep, kind = PillKind.Ghost)
             }
         }
-        going != null -> HText(stringResource(Str.model_switching, going.third), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp))
+        going != null -> HText(stringResource(Str.model_switching, going), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp))
         refused != null -> HText(refused, style = Type.small, color = HN.danger, modifier = Modifier.padding(start = 4.dp))
     }
 }
