@@ -40,7 +40,7 @@ import com.prudnikweb.hypernova.ui.platform.SharedUi
 internal fun mayBeAgentPlan(path: String): Boolean = "/plans/" in path && path.endsWith(".md", ignoreCase = true)
 
 @Composable
-internal fun TranscriptItem(hub: Hub, sessionId: String, item: Item, modifier: Modifier, known: List<com.prudnikweb.hypernova.data.SlashCommand>? = null, onMenu: ((Item) -> Unit)? = null, named: Boolean = true) {
+internal fun TranscriptItem(hub: Hub, sessionId: String, item: Item, modifier: Modifier, known: List<com.prudnikweb.hypernova.data.SlashCommand>? = null, onMenu: ((Item) -> Unit)? = null) {
     val opener = LocalOpener.current
     val preview: (Int) -> Unit = { port -> opener.preview(null, port, "localhost:$port") }
     // Read rows and diff cards open their file only where the Mac lets the phone browse the folder.
@@ -61,7 +61,7 @@ internal fun TranscriptItem(hub: Hub, sessionId: String, item: Item, modifier: M
                 files = { SentFiles(item.files, hub, opener.file.takeIf { opener.opensFiles }) },
             )
         }
-        is Item.Assistant -> WithMessageMenu(item, onMenu) { menu -> AssistantMessage(item, modifier.then(menu), onPreview = preview, codex = hub.session(sessionId)?.codex == true, named = named) }
+        is Item.Assistant -> WithMessageMenu(item, onMenu) { menu -> AssistantMessage(item, modifier.then(menu), onPreview = preview, codex = hub.session(sessionId)?.codex == true) }
         is Item.Tool -> ToolRow(item, modifier, onOpen = openOrPlan(item.path), onPreview = preview)
         is Item.Terminal -> MiniTerminal(item, modifier, onPreview = preview)
         is Item.Diff -> DiffCard(item, modifier, onOpen = openOrPlan(item.path), onPreviewFile = { path -> opener.preview(path, null, path.substringAfterLast('/')) })

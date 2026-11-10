@@ -1,8 +1,5 @@
 package com.prudnikweb.hypernova.ui.components
 
-import com.prudnikweb.hypernova.ui.chat.Block
-import com.prudnikweb.hypernova.ui.chat.blocks
-import com.prudnikweb.hypernova.ui.chat.fenceLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -10,41 +7,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A reply's ```mermaid blocks: which are drawn, and how (ui/components/Mermaid.kt, Transcript.kt's blocks()). */
+/**
+ * How the phone draws a reply's closed ```mermaid block (ui/components/Mermaid.kt). Which blocks are diagrams is the chat
+ * part's reading (data/reply, BlocksTest in `:desktop`).
+ */
 class MermaidTest {
     private val flow = "flowchart TD\n  A --> B"
-
-    @Test fun aClosedMermaidFenceIsADiagram() {
-        val b = blocks("Here:\n\n```mermaid\n$flow\n```\n\nDone.")
-        assertEquals(listOf(Block.Para("Here:"), Block.Mermaid(flow), Block.Para("Done.")), b)
-    }
-
-    @Test fun theLanguageIsAnyCaseAndOnlyItsFirstWord() {
-        assertEquals(listOf(Block.Mermaid(flow)), blocks("```Mermaid\n$flow\n```"))
-        assertEquals(listOf(Block.Mermaid(flow)), blocks("```MERMAID title=x\n$flow\n```"))
-        assertEquals(listOf(Block.Mermaid(flow)), blocks("  ````mermaid\n$flow\n````"))
-        assertEquals("mermaid", fenceLanguage("``` mermaid"))
-        assertNull(fenceLanguage("```"))
-    }
-
-    @Test fun otherLanguagesStayCode() {
-        assertEquals(listOf(Block.Code(flow)), blocks("```\n$flow\n```"))
-        assertEquals(listOf(Block.Code(flow)), blocks("```mermaidjs\n$flow\n```"))
-        assertEquals(listOf(Block.Code("val a = 1")), blocks("```kotlin\nval a = 1\n```"))
-    }
-
-    @Test fun oneStillBeingWrittenIsCode() {
-        // Its closing fence hasn't arrived, streaming or not.
-        assertEquals(listOf(Block.Code(flow)), blocks("```mermaid\n$flow", streaming = true))
-        assertEquals(listOf(Block.Code("$flow\n``")), blocks("```mermaid\n$flow\n``", streaming = true))
-        assertEquals(listOf(Block.Code(flow)), blocks("```mermaid\n$flow"))
-        // Then it is, and it's drawn.
-        assertEquals(listOf(Block.Mermaid(flow)), blocks("```mermaid\n$flow\n```", streaming = true))
-    }
-
-    @Test fun anEmptyOneIsCode() {
-        assertEquals(listOf(Block.Code("")), blocks("```mermaid\n```"))
-    }
 
     @Test fun keysFollowTheSource() {
         assertEquals(mermaidKey(flow), mermaidKey("\n$flow  \n"))

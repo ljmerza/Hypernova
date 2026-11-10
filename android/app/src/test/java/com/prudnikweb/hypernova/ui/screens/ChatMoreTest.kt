@@ -307,6 +307,41 @@ class ChatMoreTest {
         assertEquals(path, context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString())
     }
 
+    /** The chat's messages at the owner's small text size: a message, a tool row, and a reply with each kind of block, a link and a picture's path. */
+    @Config(qualifiers = "+h1400dp")
+    @Test fun aReplysEveryKindOfBlockFitsAtTheSmallTextSize() {
+        val reply = """
+            |Found it: `split` drops the **empty strings** at the end, so a file's last blank lines vanish.
+            |
+            |The fix:
+            |
+            |- keep every line, blank ones too
+            |- add a test for a file that ends in two blank lines
+            |- leave Windows line ends as they are
+            |
+            |```ts
+            |export const parse = (s: string) => s.split(/\r?\n/)
+            |```
+            |
+            || File | Lines | Change |
+            ||---|---|---|
+            || src/parser.ts | 12 | keeps blank lines |
+            || test/parser.test.ts | 40 | new |
+            |
+            |See https://nodejs.org/api/string_decoder.html and the render at /home/me/.claude/jobs/x/tmp/parser.png.
+        """.trimMargin()
+        val items = listOf(
+            Item.User("u1", "The parser drops blank lines at the end of a file. Can you fix it and add a test?"),
+            Item.Tool("t1", "Read", "src/parser.ts", path = "src/parser.ts"),
+            Item.Assistant("a1", reply),
+        )
+        chat(FakeHub(transcripts = mapOf(Samples.ZETA to items)), Samples.ZETA)
+        rule.onNodeWithText("The parser drops blank lines", substring = true).assertExists()
+        // A table's row is one stop, its cells said together.
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("keeps blank lines", substring = true), useUnmergedTree = true).assertExists()
+        rule.snap("chat_console")
+    }
+
     // ─── A3, A4: a plan, and questions ───
 
     private fun planChat(): FakeHub {

@@ -210,7 +210,8 @@ internal fun ChatList(hub: Hub, s: Session, shell: Shell, following: ChatFollowi
     ) {
         // Selecting with a mouse is in each message and each terminal, as the phone's long-press selection is (Selectable, SelectableOutput). Not
         // one selection over the whole list: a text under a selection takes the mouse's press, so the rows' and pills' words wouldn't click.
-        LazyColumn(
+        // The owner's band reaches the list's start edge, 4dp out, and no further, so it stays in this pane.
+        androidx.compose.runtime.CompositionLocalProvider(com.prudnikweb.hypernova.ui.chat.LocalChatSide provides 4.dp) { LazyColumn(
             // Tab from the pills goes to the box, not through every message on screen; Shift+Tab from the box comes back through them.
             Modifier.fillMaxSize().focusProperties {
                 onEnter = {
@@ -223,7 +224,7 @@ internal fun ChatList(hub: Hub, s: Session, shell: Shell, following: ChatFollowi
         ) {
             item(key = "head") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { head() } }
             chatRows(hub, sessionId, items, model, working, runOpen, earlierAnchor, known = knownCommands(s.cwd), onMenu = { menuKey = it.key }, later = later, onOpenLater = { laterOpen = it })
-        }
+        } }
         ChatMenuHost(hub, s, items, menuKey, onQuote = { q -> ChatDrafts.set(sessionId, q + ChatDrafts.of(sessionId)) }, onDismiss = { menuKey = null })
         laterOpen?.let { id -> WaitingLaterSheet(hub, s, later, id, onClose = { laterOpen = null }) }
         // Over the list and beside it, so nothing in the chat moves for it, and no pointer input, so a click goes through.

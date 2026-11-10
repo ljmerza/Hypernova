@@ -34,8 +34,10 @@ import com.prudnikweb.hypernova.data.files.sweepDownloads
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.Opener
 import com.prudnikweb.hypernova.ui.chat.isWebPage
+import com.prudnikweb.hypernova.ui.chat.chatLook
 import com.prudnikweb.hypernova.ui.chat.markdownDocument
-import com.prudnikweb.hypernova.ui.chat.markdownRows
+import com.prudnikweb.hypernova.ui.chat.rememberChatCalls
+import com.prudnikweb.hypernova.ui.reply.replyRows
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphButton
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
@@ -92,13 +94,16 @@ fun FileViewer(hub: Hub, path: String, onBack: () -> Unit) {
     val transfer = remember(path) { FileTransfer(scope, name, null, downloadFolder(context.cacheDir, path), { t, r, s, p -> hub.download(path, t, r, s, p) }) }
     val handOff = rememberPhoneHandOff()
     LaunchedEffect(path) { withContext(Dispatchers.IO) { sweepDownloads(File(context.cacheDir, DOWNLOADS), System.currentTimeMillis()) } }
+    // Reading draws Markdown as the chat draws a reply.
+    val chat = chatLook()
+    val chatCalls = rememberChatCalls()
     val state = rememberFileViewState(
         path = path,
         read = { hub.file(it) },
         decodePicture = ::decodeForScreen,
         prepareReading = { text ->
             val document = markdownDocument(text);
-            { markdownRows(document, rowModifier = Modifier.screenSides().padding(vertical = 4.dp)) }
+            { replyRows(document, chat, chatCalls, rowModifier = Modifier.screenSides().padding(vertical = 4.dp), tone = HN.inkMuted) }
         },
         transfer = transfer,
     )

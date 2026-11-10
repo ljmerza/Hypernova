@@ -109,9 +109,4 @@ class ToolRunsTest {
         assertEquals(before.last().key, after.last().key)
         assertEquals(4, (after.last() as ChatRow.Run).calls)
     }
-
-    @Test fun onlyTheFirstReplyAfterEachMessageIsNamed() {
-        val items = listOf(reply("r0"), user("u1"), reply("r1"), tool("a"), reply("r2"), user("u2"), reply("r3"))
-        assertEquals(setOf("r0", "r1", "r3"), ToolRuns.labelled(items))
-    }
 }

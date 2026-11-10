@@ -122,10 +122,11 @@ dependencies {
     testImplementation(libs.okhttp.tls)
 }
 
-// :sharedui is this app's own code in another module, as for :app: what the shared drawing keeps internal is this app's too.
+// :sharedui and :shared are this app's own code in other modules, as for :app: what they keep internal is this app's too
+// (the chat's reply reader's tests, data/reply in :shared, run here and read its internal line splitter).
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    val sharedUi = project(":sharedui").layout.buildDirectory.get().asFile
-    friendPaths.from(libraries.filter { it.startsWith(sharedUi) })
+    val own = listOf(project(":sharedui"), project(":shared")).map { it.layout.buildDirectory.get().asFile }
+    friendPaths.from(libraries.filter { f -> own.any { f.startsWith(it) } })
 }
 
 // The window's own builds: `:desktop:run` (docs/DEV-SETUP.md, "The desktop app"). The packages, each with its own Java:

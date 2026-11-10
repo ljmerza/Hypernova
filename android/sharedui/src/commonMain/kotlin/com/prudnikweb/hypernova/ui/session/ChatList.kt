@@ -76,7 +76,6 @@ import kotlinx.coroutines.flow.filter
 @Immutable
 internal class ChatListRows(
     val rows: List<ChatRow>,
-    val labelled: Set<String>,
     /** The last item above any prompts waiting in the queue: what grows while Claude works. */
     val liveAt: Int,
     /** What changes as the tail grows: while it does, a list following it scrolls on. */
@@ -88,7 +87,7 @@ internal class ChatListRows(
 )
 
 /**
- * Runs of three or more tool calls fold into one line, and only the first reply after each message carries Claude's name (ToolRuns.kt). A tool's permission card
+ * Runs of three or more tool calls fold into one line (ToolRuns.kt). A tool's permission card
  * goes once it's answered, as in Claude Code's terminal; only a denial stays (worth seeing later). Questions and plans stay: their answers are the content.
  * The asks still waiting are one stack, the last row of all, under prompts waiting in the queue too (AskStack.kt). [showsAsk]: which of those this system draws here.
  */
@@ -100,7 +99,7 @@ internal fun chatListRows(items: List<Item>, termAsk: TerminalAsk? = null, shows
     val asks = waiting.filter(showsAsk)
     val term = termAsk.takeIf { asks.isEmpty() }
     val rows = ToolRuns.rows(chat).let { if (asks.isEmpty()) it else it + ChatRow.Asks(asks) }.let { if (term == null) it else it + ChatRow.TermAsk(term) }
-    return ChatListRows(rows, ToolRuns.labelled(items), liveAt, tailKey, items.getOrNull(liveAt)?.let { live -> rows.lastOrNull { it.has(live.key) } }?.key, term)
+    return ChatListRows(rows, liveAt, tailKey, items.getOrNull(liveAt)?.let { live -> rows.lastOrNull { it.has(live.key) } }?.key, term)
 }
 
 /** Whether Claude is at work here, as far as anyone can tell: with the server away nothing is live, so nothing says "working" with a ticking clock. */
@@ -234,7 +233,7 @@ private fun LazyListScope.chatRowItems(
         // where it was while its successor slid over it: the same Bash card, "exit 0" and all, drawn twice, a little apart, while the tail followed Claude's output.
         val rowModifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = ItemFadeIn, placementSpec = null, fadeOutSpec = null)
         when (row) {
-            is ChatRow.One -> TranscriptItem(hub, sessionId, row.item, rowModifier, known = known, onMenu = onMenu, named = row.item.key in model.labelled)
+            is ChatRow.One -> TranscriptItem(hub, sessionId, row.item, rowModifier, known = known, onMenu = onMenu)
             is ChatRow.Run -> {
                 val open = runOpen[row.key] ?: false
                 val live = row.running || (working && row.key == model.liveRowKey)

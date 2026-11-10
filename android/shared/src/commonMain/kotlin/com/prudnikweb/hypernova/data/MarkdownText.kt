@@ -220,7 +220,6 @@ private fun isNumberColumn(cells: List<String>): Boolean {
 }
 
 private val Br = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
-private val Bold = Regex("\\*\\*")
 private val MdLink = Regex("!?\\[([^\\]]*)]\\([^)]*\\)")
 private val Spaces = Regex("\\s+")
 
@@ -232,46 +231,6 @@ fun plain(md: String): String = md
     .replace("\\|", "|")
     .replace(Spaces, " ")
     .trim()
-
-private val PATH_ALONE = Regex("""~(/[^\s/`]+)+/?|(/[^\s/`]+){2,}/?""")
-
-/**
- * [text]'s paths, a line each, if every line of it is one file path and nothing else, with or
- * without backticks; null otherwise. It takes two folders to count, or a `~/`, so a lone
- * `/compact` stays a command's name. A path with a space in it isn't recognised.
- */
-fun pathsAlone(text: String): String? {
-    val lines = text.trim().lines().map { it.trim().removeSurrounding("`") }
-    return if (lines.all { PATH_ALONE.matches(it) }) lines.joinToString("\n") else null
-}
-
-/**
- * A cell as it's drawn: `<br>` (Claude's way to break a line in a cell) as a line break, except
- * inside code. While the cell is still being [typing], an unclosed ** or ` at its end is hidden
- * rather than shown raw for a moment.
- */
-fun cellMarkdown(md: String, typing: Boolean = false): String {
-    val out = StringBuilder()
-    var i = 0
-    while (i < md.length) {
-        if (md[i] == '`') {
-            val run = ticks(md, i)
-            val close = closingTicks(md, i + run, run)
-            val end = if (close < 0) i + run else close + run
-            out.append(md, i, end)
-            i = end
-            continue
-        }
-        val br = Br.matchAt(md, i)
-        if (br != null) { out.append('\n'); i = br.range.last + 1 } else { out.append(md[i]); i++ }
-    }
-    var s = out.toString()
-    if (typing) {
-        if (Bold.findAll(s).count() % 2 == 1) s.lastIndexOf("**").let { s = s.removeRange(it, it + 2) }
-        if (s.count { it == '`' } % 2 == 1) s.lastIndexOf('`').let { s = s.removeRange(it, it + 1) }
-    }
-    return s
-}
 
 private val LinePrefix = Regex("^(?:#{1,6}\\s+|>\\s?|[-*+]\\s+(?:\\[[ xX]]\\s+)?|\\d+[.)]\\s+)")
 

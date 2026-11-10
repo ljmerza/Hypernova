@@ -41,7 +41,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Links
+import com.prudnikweb.hypernova.data.reply.LinkRules
 import com.prudnikweb.hypernova.data.Mac
 import com.prudnikweb.hypernova.data.TermTicket
 import com.prudnikweb.hypernova.data.term.TermKey
@@ -75,7 +75,7 @@ internal fun pageCall(id: Int, items: List<String>): String =
     items.joinToString(",", "hn.rx($id,[", "])") { JSONObject.quote(it) }
 
 /** An address tapped in the terminal, if it may go anywhere (http or https, and of a sane length). */
-internal fun termLink(url: String): String? = linkToOpen(url) { Links.target(it) == Links.Target.Never }
+internal fun termLink(url: String): String? = linkToOpen(url) { LinkRules.target(it) == LinkRules.Target.Never }
 
 /**
  * A session's live terminal: the real screen, drawn by the page in a web view over a socket from the

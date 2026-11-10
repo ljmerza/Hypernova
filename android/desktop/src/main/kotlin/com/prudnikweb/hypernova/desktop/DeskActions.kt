@@ -1,6 +1,6 @@
 package com.prudnikweb.hypernova.desktop
 
-import com.prudnikweb.hypernova.data.Links
+import com.prudnikweb.hypernova.data.reply.LinkRules
 import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
@@ -43,8 +43,8 @@ object RealDesk : DeskActions {
     }
 
     override fun browse(url: String): Boolean {
-        // Only the web, whatever asks: anything else in a link has already stopped at Links.target.
-        if (Links.target(url) !is Links.Target.Web) return false
+        // Only the web, whatever asks: anything else in a link has already stopped at LinkRules.target.
+        if (LinkRules.target(url) !is LinkRules.Target.Web) return false
         val awt = runCatching {
             if (!GraphicsEnvironment.isHeadless() && Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
                 Desktop.getDesktop().browse(URI(url))

@@ -164,18 +164,17 @@ class SessionScreenTest {
 
     @Test fun aLiveMcpRunFoldsWithItsLatestCallUnderIt() {
         chat(lights(live = true), "s-ha")
-        rule.onNodeWithText(pluralStr(R.plurals.run_calls_now, 3).uppercase(), useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("home-assistant ×3", useUnmergedTree = true).assertExists()
+        // The fold is one tool row: "● Using 3 tools home-assistant ×3".
+        rule.onNodeWithText(pluralStr(R.plurals.run_calls_now, 3) + " home-assistant ×3", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("ha_get_state · light.kitchen", useUnmergedTree = true).assertExists()
         // Folded: the calls' own rows aren't drawn.
-        rule.onNodeWithText("light.kitchen_counter", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("light.kitchen_counter", substring = true, useUnmergedTree = true).assertDoesNotExist()
         rule.snap("chat_mcp_live")
     }
 
     @Test fun aFinishedMcpRunReadsAsItsServer() {
         chat(lights(live = false), "s-ha")
-        rule.onNodeWithText(pluralStr(R.plurals.run_calls_done, 3).uppercase(), useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("home-assistant ×3", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(pluralStr(R.plurals.run_calls_done, 3) + " home-assistant ×3", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("ha_get_state · light.kitchen", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithText("Both kitchen lights are on.", substring = true).assertExists()
         rule.snap("chat_mcp_done")
@@ -183,11 +182,12 @@ class SessionScreenTest {
 
     @Test fun aTapOpensTheFoldToEachCall() {
         chat(lights(live = false), "s-ha")
-        rule.onNodeWithText("home-assistant ×3", useUnmergedTree = true).performClick()
+        rule.onNodeWithText("home-assistant ×3", substring = true, useUnmergedTree = true).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("light.kitchen_counter", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("light.kitchen", useUnmergedTree = true).assertExists()
-        rule.onAllNodesWithText("HA_GET_STATE", useUnmergedTree = true).assertCountEquals(2)
+        // Each call as a tool row of its own: "● ha_get_state(light.kitchen)".
+        rule.onNodeWithText("ha_get_state(light.kitchen_counter)", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("ha_get_state(light.kitchen)", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText("ha_get_state(", substring = true, useUnmergedTree = true).assertCountEquals(2)
         rule.snap("chat_mcp_open")
     }
 
