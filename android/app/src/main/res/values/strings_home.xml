@@ -61,6 +61,9 @@
 
     <!-- A Home card whose session waits on an approval (ui/home/CardAsk.kt): answered right there. -->
     <string name="home_answer">Answer</string>
+    <!-- A tap on a card that asks: its pop-up, with the whole command, Deny, Allow and Open chat (owner, 2026-11-10). -->
+    <string name="home_ask_open">Show what it asks</string>
+    <string name="home_open_chat">Open chat</string>
 
     <!-- A Home card's long-press menu (ui/home/SessionMenu.kt; docs/PROTOCOL.md, "Session menu"). -->
     <string name="session_menu">Session menu</string>

@@ -192,12 +192,22 @@ class HomeScreenTest {
         assertEquals(listOf("session:${Samples.MID}"), spy.opened)
     }
 
-    // ─── Allow and Deny on a Needs input card ───
+    // ─── Allow and Deny, from a Needs input card's pop-up (owner, 2026-11-10: the cards are one height) ───
+
+    /** A tap on a card that asks opens its pop-up: the whole command, Deny, Allow and Open chat. */
+    private fun openAsk(title: String) {
+        rule.onNodeWithText(title).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.home_open_chat)).assertExists()
+    }
 
     @Test fun needsYouCardAllowAnswersItsApproval() {
         val hub = FakeHub(sessions = only(Samples.BUILD))
         home(hub)
         rule.onNodeWithText("npm test", substring = true).assertExists()
+        // Not on the card any more: in its pop-up.
+        rule.onAllNodesWithText(str(R.string.allow)).assertCountEquals(0)
+        openAsk("Fix the build")
         rule.onNodeWithText(str(R.string.deny)).assertExists()
         rule.onNodeWithText(str(R.string.allow)).performClick()
         rule.waitForIdle()
@@ -209,6 +219,7 @@ class HomeScreenTest {
     @Test fun needsYouCardDenyAnswersItsApproval() {
         val hub = FakeHub(sessions = only(Samples.BUILD))
         home(hub)
+        openAsk("Fix the build")
         rule.onNodeWithText(str(R.string.deny)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answerApproval(ap-test, Deny)"), hub.calls)
@@ -217,6 +228,7 @@ class HomeScreenTest {
     @Test fun anAnswerThatDidNotGetThroughBringsThePillsBack() {
         val hub = FakeHub(sessions = only(Samples.BUILD)).apply { answerOk = false }
         home(hub)
+        openAsk("Fix the build")
         rule.onNodeWithText(str(R.string.allow)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.allow)).assertExists()
@@ -226,10 +238,37 @@ class HomeScreenTest {
         val hub = FakeHub(sessions = only(Samples.DEPLOY))
         home(hub)
         rule.onNodeWithText("kubectl get pods -n prod", substring = true).assertExists()
+        openAsk("Deploy check")
         rule.onNodeWithText(str(R.string.deny)).performClick()
         rule.waitForIdle()
         // "No, and tell Claude…" is the menu's third option.
         assertEquals(listOf("answerMenu(${Samples.DEPLOY}, m-deploy, 2, false)"), hub.calls)
+    }
+
+    /** The pop-up: the whole command, Deny and Allow, Open chat (which opens the session), at the owner's width. */
+    @Config(qualifiers = "w378dp-h840dp")
+    @Test fun aTapOnACardThatAsksOpensItsPopUp() {
+        home(FakeHub(sessions = only(Samples.BUILD)))
+        openAsk("Fix the build")
+        // On the card (two lines at most) and whole in the pop-up.
+        rule.onAllNodesWithText("npm test", substring = true, useUnmergedTree = true).assertCountEquals(2)
+        rule.onNodeWithText(str(R.string.allow)).assertExists()
+        rule.snap("home_ask_popup")
+        rule.onNodeWithText(str(R.string.home_open_chat)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("session:${Samples.BUILD}"), spy.opened)
+    }
+
+    /** Every card is one height, whatever it holds (owner, 2026-11-10: "I want all the cards to be the same height"). */
+    @Config(qualifiers = "w378dp-h1400dp")
+    @Test fun everyCardIsTheSameHeight() {
+        val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line of a card", SessionState.Working, 0,
+            activity = "Bash: " + (1..13).joinToString(" && ") { "echo step $it" }).copy(effort = "high", blockedCalls = 2)
+        home(FakeHub(sessions = Samples.sessions() + long))
+        val cards = rule.onAllNodes(hasClickLabel(str(R.string.open_session)) or hasClickLabel(str(R.string.home_ask_open))).fetchSemanticsNodes()
+        assertTrue("several cards: ${cards.size}", cards.size >= 5)
+        val heights = cards.map { it.boundsInRoot.height }.distinct()
+        assertEquals("one height: $heights", 1, heights.map { kotlin.math.round(it) }.distinct().size)
     }
 
     // ─── The card, shorter (owner, 2026-11-10) ───
@@ -256,7 +295,9 @@ class HomeScreenTest {
         val s = Samples.session("s-one", "Tidy the parser", SessionState.Idle, 3).copy(effort = "high")
         rule.setContent { Harness(spy) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}) } }
         rule.waitForIdle()
-        rule.onNodeWithText("Opus 5.5 / high", useUnmergedTree = true).assertExists()
+        // `Opus 5.5 / high`: the model and the effort as two pairs, so the model's name gives way first.
+        rule.onNodeWithText("Opus 5.5", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("/ high", useUnmergedTree = true).assertExists()
         val mode = rule.onNodeWithText(str(R.string.mode_label_default), useUnmergedTree = true).assertExists().getBoundsInRoot()
         val card = rule.onNode(hasClickLabel(str(R.string.open_session))).getBoundsInRoot()
         // Against the card's end: its 12dp padding and the mode's words, nothing after them.
@@ -284,7 +325,9 @@ class HomeScreenTest {
         val word = context.getString(R.string.model_default)
         val s = Samples.session("s-def", "On the default", SessionState.Idle, 3).copy(model = word, modelDefault = true)
         home(FakeHub(sessions = listOf(s)))
+        // The model and the effort, both Claude Code's own: `default / default`.
         rule.onNodeWithText(str(R.string.console_effort_default), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("/ " + str(R.string.console_effort_default), useUnmergedTree = true).assertExists()
         rule.onAllNodesWithText("default-model", substring = true, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithText(word, substring = true, useUnmergedTree = true).assertCountEquals(0)
     }

@@ -16,6 +16,7 @@ import com.prudnikweb.hypernova.ui.console.ConsoleTitleLine
 import com.prudnikweb.hypernova.data.ModelCatalog
 import com.prudnikweb.hypernova.data.HomeFolds
 import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.ui.console.body
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -171,6 +172,8 @@ import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
+import com.prudnikweb.hypernova.ui.console.ConsoleWhere
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -817,67 +820,74 @@ fun SessionCard(
     var menuOpen by rememberSaveable(s.id) { mutableStateOf(false) }
     if (menuOpen && menu != null) menu { menuOpen = false }
     val haptics = com.prudnikweb.hypernova.ui.platform.rememberHaptics()
-    // The Console look (owner, 2026-11-10; docs/DESIGN.md, "The Console look"): a square box, the state as a reversed tag
-    // with the title and `@server` beside it, what it's doing in two lines at most, then `Opus 5.5 / high` and the mode.
+    // A tap on a card that asks opens its pop-up (the whole command, Deny and Allow, Open chat) instead of the chat.
+    var asking by rememberSaveable(s.id) { mutableStateOf(false) }
+    // The Console look (owner, 2026-11-10; docs/DESIGN.md, "The Console look"): a square box of one height for every card
+    // (owner: "I want all the cards to be the same height so it's easy to see them all"): the tag, the title and `@server` on
+    // one line, what it's doing in exactly two, then `Opus 5.5 / high` and the mode on one.
     ConsoleCard(
         look, modifier.fillMaxWidth(), edge = if (needs) look.ask else null,
-        onClick = onClick, onClickLabel = stringResource(R.string.open_session),
+        onClick = if (ask != null) ({ asking = true }) else onClick,
+        onClickLabel = stringResource(if (ask != null) R.string.home_ask_open else R.string.open_session),
         onLongClick = if (menu != null) { { haptics.longPress(); menuOpen = true } } else null, onLongClickLabel = stringResource(R.string.session_menu),
     ) {
         // Its age at the end (no short id: owner, 2026-11-01, "1d" read like an age). Completed: when it finished.
         val age = if (completed) finishedAgo(s.updatedAt, now) else ago(s.updatedAt, now)
         val ageSaid = if (completed) finishedSaid(res, s.updatedAt, now) else sessionSaid(res, s.updatedAt, now)
         // One line: the tag, the title and `@server` (no state words, no project: owner, 2026-11-10, "it's probably a bit
-        // redundant to put ask and need you", "we can get rid of the folder name in the session list"), the age at the end.
-        // TalkBack still hears all of it: the state in words, the title, the project and the server, the age.
+        // redundant to put ask and need you", "we can get rid of the folder name in the session list"), the age at the end;
+        // a long title is cut there. TalkBack still hears all of it: the state in words, the title, the project and the server.
         val where = place?.let { if (offline) stringResource(R.string.servers_tag_offline, it) else it }
         CardTitleLine(s, block, ask, age, ageSaid, scramble, unread, where, look)
         Spacer(Modifier.height(6.dp))
-        // Only a plain last line gives way to a search's snippet (an ask's stays: it says what it waits on).
-        val plainLine = block == null && ask !is CardAsk.Terminal && ask !is CardAsk.Exact && (needs || !s.busy) && !s.diedLine
-        if (hit != null) {
-            HitSnippet(hit, maxLines = Int.MAX_VALUE)
-            if (!plainLine || needs) Spacer(Modifier.height(4.dp))
-        }
-        if (block != null) {
-            // Stopped by a limit, the account or its provider: the struck-through diamond the chat's line
-            // has, then what it is and when it lifts, in words ("session limit until 2:00").
-            val tone = if (block.kind == Blocked.LIMIT || block.kind == Blocked.MODEL) look.muted else look.ask
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EclipseMark(tone, size = 11.dp)
-                Spacer(Modifier.width(7.dp))
-                ConsoleLine(s.activity, look, tone = tone, maxLines = CARD_LINE_MAX)
+        // What it's doing in exactly two lines, padded when it's shorter and cut with "…" when it's longer, so every card is one
+        // height; its chat and TalkBack keep it whole.
+        val twoLines = with(LocalDensity.current) { (look.body.lineHeight * CARD_LINE_MAX).toDp() }
+        Box(Modifier.fillMaxWidth().height(twoLines)) {
+            val plainLine = block == null && ask == null && (needs || !s.busy) && !s.diedLine
+            if (hit != null && plainLine) {
+                // A search found it by its words: the snippet in place of its last line.
+                HitSnippet(hit, maxLines = CARD_LINE_MAX)
+            } else if (block != null) {
+                // Stopped by a limit, the account or its provider: the struck-through diamond the chat's line
+                // has, then what it is and when it lifts, in words ("session limit until 2:00").
+                val tone = if (block.kind == Blocked.LIMIT || block.kind == Blocked.MODEL) look.muted else look.ask
+                Row(verticalAlignment = Alignment.Top) {
+                    EclipseMark(tone, size = 11.dp, modifier = Modifier.padding(top = 3.dp))
+                    Spacer(Modifier.width(7.dp))
+                    ConsoleLine(s.activity, look, tone = tone, maxLines = CARD_LINE_MAX)
+                }
+            } else if (ask is CardAsk.Terminal) {
+                // Claude Code's own dialog in the terminal: what it would run after `$` for a command or the tool's name. The
+                // whole of it is in the pop-up a tap opens, beside Deny and Allow.
+                ConsoleLine(
+                    ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), look, tone = look.ink,
+                    mark = if (ask.ask.isBash) "$" else ask.ask.tool ?: stringResource(R.string.menu_in_terminal), markTone = look.ask, maxLines = CARD_LINE_MAX,
+                )
+            } else if (ask is CardAsk.Exact) {
+                ConsoleLine(ask.text, look, tone = look.ink, mark = if (ask.tool == "Bash") "$" else ask.tool, markTone = look.ask, maxLines = CARD_LINE_MAX)
+            } else if (!needs && s.busy) {
+                // Working: the to-do under way ("Running the tests 3/7"), else what it does now (CardNow.kt).
+                when (val line = WorkingLine.of(s)) {
+                    is WorkingLine.Todo -> ConsoleLine(line.text, look, mark = ">", after = line.tally, maxLines = CARD_LINE_MAX)
+                    is WorkingLine.Doing -> ConsoleLine(line.text, look, mark = ">", maxLines = CARD_LINE_MAX)
+                }
+            } else if (s.diedLine) {
+                // Its `claude agents` job died (a crash, an error exit): said plainly, in place of its
+                // last words (data/JobDied.kt). Its chat shows nothing of it.
+                ConsoleLine(stringResource(R.string.card_job_died), look, tone = look.stop, maxLines = CARD_LINE_MAX)
+            } else {
+                ConsoleLine(s.activity, look, tone = if (needs) look.ask else look.muted, mark = if (needs && ask is CardAsk.Open) "?" else null, markTone = look.ask, maxLines = CARD_LINE_MAX)
             }
-        } else if (ask is CardAsk.Terminal) {
-            // Claude Code's own dialog in the terminal: what it would run, whole, after `$` for a command or the tool's name.
-            ConsoleCommand(
-                ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), look,
-                mark = if (ask.ask.isBash) "$" else ask.ask.tool ?: stringResource(R.string.menu_in_terminal),
-            )
-        } else if (ask is CardAsk.Exact) {
-            // Allow promises this exact command: all of it as it will run, line breaks and all, never cut (CardAsk, the widget's rule).
-            ConsoleCommand(ask.text, look, mark = if (ask.tool == "Bash") "$" else ask.tool)
-        } else if (!needs && s.busy) {
-            // Working: the to-do under way ("Running the tests 3/7"), else what it does now (CardNow.kt); how long is in the state line.
-            when (val line = WorkingLine.of(s)) {
-                is WorkingLine.Todo -> ConsoleLine(line.text, look, mark = ">", after = line.tally, maxLines = CARD_LINE_MAX)
-                is WorkingLine.Doing -> ConsoleLine(line.text, look, mark = ">", maxLines = CARD_LINE_MAX)
-            }
-        } else if (s.diedLine) {
-            // Its `claude agents` job died (a crash, an error exit): said plainly, in place of its
-            // last words (data/JobDied.kt). Its chat shows nothing of it.
-            ConsoleLine(stringResource(R.string.card_job_died), look, tone = look.stop)
-        } else if (hit == null || needs) {
-            ConsoleLine(s.activity, look, tone = if (needs) look.ask else look.muted, mark = if (needs && ask is CardAsk.Open) "?" else null, markTone = look.ask, maxLines = CARD_LINE_MAX)
-        }
-        if (ask != null) {
-            Spacer(Modifier.height(12.dp))
-            CardAnswers(ask, onAnswer, onOpen = onClick, look = look)
         }
         Spacer(Modifier.height(8.dp))
         // The model and the effort (owner, 2026-11-09, LATER L151) as `Opus 5.5 / high`, then what's waiting on it, and the
-        // mode's words against the end (owner, 2026-11-10: "the mode will be right aligned we don't need the mode label").
+        // mode's words against the end (owner, 2026-11-10: "the mode will be right aligned we don't need the mode label"), on
+        // one line: the model's name gives way first.
         CardFacts(s, defaultModel, cardPairs(s, waiting, held, codex, ask == null, look), look)
+    }
+    if (asking && ask != null) {
+        AskPopup(s, ask, onAnswer, onOpen = { asking = false; onClick() }, onDismiss = { asking = false })
     }
 }
 
@@ -890,25 +900,30 @@ private const val CARD_LINE_MAX = 2
 
 /**
  * The card's last row (ConsolePairs): `Opus 5.5 / high`, by the model's name ([Session.modelDefault]: the default the server
- * reports, else `default`; never the word as an id) and its effort's alone (none until Claude Code says, and none for
- * Codex), then [more]'s keys and values, and the mode's words against the end, on a line of its own when they don't fit.
+ * reports, else `default`; never the word as an id) and its effort's alone, always (`default` until Claude Code says one,
+ * and for Codex without its own), then [more]'s keys and values, and the mode's words against the end, on a line of its own when they don't fit.
  * TalkBack hears it as one sentence: "Model: Opus 5.5. Effort: high. Permission mode: ask first." and the rest.
  */
 @Composable
 private fun CardFacts(s: Session, defaultModel: String?, more: List<Pair<ConsolePair, String?>>, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
     val res = LocalContext.current.resources
     val model = cardModel(s, defaultModel, res.getString(R.string.console_effort_default))
-    val effort = s.effort?.takeIf { it.isNotBlank() && !s.codex }
+    // Always after the model (owner, 2026-11-10: "add the effort level to each card [on] the right side of the model"): its
+    // level, or `default` while Claude Code hasn't said one (Codex too, without its own).
+    val effort = s.effort?.takeIf { it.isNotBlank() } ?: res.getString(R.string.console_effort_default)
     val mode = modeLabel(s.mode)
-    val first = listOfNotNull(model, effort).joinToString(" / ").takeIf { it.isNotEmpty() }?.let { ConsolePair("", it) }
+    // The model and the effort apart, so short of room the model's name gives way first and the effort stays.
+    val first = listOfNotNull(model?.let { ConsolePair("", it) }, ConsolePair("/", effort))
     val said = listOfNotNull(
         model?.let { res.getString(R.string.meta_model_said, it) },
-        effort?.let { res.getString(R.string.console_effort_said, it) },
+        res.getString(R.string.console_effort_said, effort),
     ) + more.map { (pair, words) -> words ?: "${pair.key} ${pair.value}." } + res.getString(R.string.meta_mode_said, mode)
     ConsolePairs(
-        listOfNotNull(first) + more.map { it.first }, look,
+        first + more.map { it.first }, look,
         Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said.joinToString(" ") },
         end = ConsolePair("", mode),
+        // One line, so every card is one height (owner, 2026-11-10).
+        oneLine = true,
     )
 }
 
@@ -1031,6 +1046,8 @@ private fun CardTitleLine(
     ConsoleTitleLine(
         stringResource(shown.tag), shown.tone, name, look, filled = shown.filled, place = where, end = age,
         point = if (unread) look.live else null,
+        // One line, cut with "…", so every card is one height (owner, 2026-11-10).
+        maxLines = 1,
         // TalkBack reads the sentence; the line's text is the title alone, as the card's name.
         modifier = Modifier.clearAndSetSemantics { contentDescription = said; text = androidx.compose.ui.text.AnnotatedString(s.name) },
     )
@@ -1089,6 +1106,40 @@ private fun CardAnswers(ask: CardAsk, onAnswer: suspend (id: String, answer: Ans
         )
         is CardAsk.Open -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             ConsoleButton(stringResource(R.string.home_answer), onOpen, look.live, look, filled = true)
+        }
+    }
+}
+
+/**
+ * What a card that asks opens with a tap (owner, 2026-11-10: the cards are one height, so the command and the answers left
+ * the list): the session's name and where it runs, the whole command (never cut) or a question's words, Deny and Allow
+ * (CardAnswers) for a tool, and Open chat. The approval answered elsewhere, the card's ask goes and so does this. Back and a
+ * tap outside close it.
+ */
+@Composable
+private fun AskPopup(s: Session, ask: CardAsk, onAnswer: suspend (id: String, answer: Answer) -> Boolean, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    GlassSheet(s.name, onDismiss) {
+        val look = LocalConsole.current ?: atlasConsoleLook()
+        HText(s.name, style = Type.title, color = HN.ink)
+        Spacer(Modifier.height(4.dp))
+        ConsoleWhere(s.project, look)
+        Spacer(Modifier.height(14.dp))
+        when (ask) {
+            is CardAsk.Exact -> ConsoleCommand(ask.text, look, mark = if (ask.tool == "Bash") "$" else ask.tool)
+            is CardAsk.Terminal -> ConsoleCommand(
+                ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), look,
+                mark = if (ask.ask.isBash) "$" else ask.ask.tool ?: stringResource(R.string.menu_in_terminal),
+            )
+            is CardAsk.Partial -> ConsoleLine(s.activity, look, tone = look.ask)
+            is CardAsk.Open -> ConsoleLine(s.activity, look, tone = look.ask, mark = "?", markTone = look.ask)
+        }
+        if (ask !is CardAsk.Open) {
+            Spacer(Modifier.height(16.dp))
+            CardAnswers(ask, onAnswer, onOpen = onOpen, look = look)
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            ConsoleButton(stringResource(R.string.home_open_chat), onOpen, if (ask is CardAsk.Open) look.live else look.ink, look, filled = ask is CardAsk.Open)
         }
     }
 }
