@@ -404,6 +404,9 @@ class ContractTest {
             assertEquals("Default", list.models[0].name)
             assertEquals("claude-opus-5-5", list.models[0].model)
             assertEquals(1_000_000L, list.models[0].context)
+            // The default the owner set: the New session sheet's Default names it, and still sends no model.
+            assertEquals(SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet"), list.setDefault)
+            assertEquals("Sonnet", ModelCatalog.shown(ModelCatalog.startingOn(list.models, list.setDefault).first { it.value == null }, list.models))
         },
         "rest-session-model" to { o ->
             assertEquals("claude-sonnet-5-5", o.str("model"))

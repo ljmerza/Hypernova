@@ -193,6 +193,24 @@ class SessionRoutesTest {
         assertEquals("kept, not asked again", 1, daemon.count("GET", "/v1/codex/models"))
     }
 
+    // The New session sheet asks both lists afresh as it opens: the default the owner set can change with no word.
+    @Test fun aFreshAskGoesPastThePhonesKeepAndCodexsListIsntReadAgainForIt() {
+        connect()
+        daemon.ok("GET", "/v1/codex/models", JSONObject().put("models", JSONArray()))
+        rig.call { rig.hub.codexModels() }.getOrThrow()
+        rig.call { rig.hub.codexModels(fresh = true) }.getOrThrow()
+        assertEquals(2, daemon.count("GET", "/v1/codex/models"))
+        assertEquals("no ?fresh=1: the Mac keeps Codex's own list and says its default anew", "", last("GET", "/v1/codex/models").query)
+        val set = JSONObject().put("value", "sonnet").put("model", "claude-sonnet-5-5").put("name", "Sonnet 5.5")
+        daemon.ok("GET", "/v1/models", JSONObject().put("providers", JSONArray().put(JSONObject().put("providerId", "anthropic").put("source", "claude").put("models", JSONArray()).put("setDefault", set))))
+        rig.call { rig.hub.models() }.getOrThrow()
+        rig.call { rig.hub.models() }.getOrThrow()
+        assertEquals("kept", 1, daemon.count("GET", "/v1/models"))
+        val fresh = rig.call { rig.hub.models(fresh = true) }.getOrThrow()
+        assertEquals(2, daemon.count("GET", "/v1/models"))
+        assertEquals(com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5"), fresh.single().setDefault)
+    }
+
     @Test fun codexsModelsWhileItIsOffSayTheServersWords() {
         connect()
         daemon.on("GET", "/v1/codex/models") { refusal(409, "codex_off", "Codex is off on this Mac.") }

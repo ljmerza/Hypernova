@@ -907,7 +907,9 @@ ModelList = {
   source: "claude" | "builtin" | "openrouter" | "settings",
   models: ModelOption[],
   checkedAt: number | null,
-  error: null | "unreachable"
+  error: null | "unreachable",
+  setDefault?: {value, model: string | null, name} | null  // the subscription's only: the default the owner set
+                              // in Claude Code's settings (see Models); null: none set. Newer servers only
 }
 ```
 
@@ -2470,7 +2472,11 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 - **Body:** none
 - **Answer:** `200 {models: CodexModel[]}`
 - **Refusals:** 409 `codex_off`, `no_codex`, `codex_too_old`; 503 `codex_unavailable`
-- **Rules:** Codex's models for the pickers, read at most once an hour.
+- **Rules:** Codex's models for the pickers, read at most once an hour. Which is its default
+  (`isDefault`, with its `defaultEffort`) is `config.toml`'s `model` as Codex's `config/read` says it on
+  every ask, over the connection that's up, since the Default model card or a `/model` in Codex's own
+  terminal can change it; Codex's own default when none is set or the one set isn't listed. A config
+  that can't be read then keeps the rows as they were.
 
 #### POST /v1/claude
 
@@ -4678,9 +4684,20 @@ picker. Every list is the provider's whole offer; a client groups and searches i
   failed read keeps the last list (or just the settings' models) with `error: "unreachable"` and is
   tried again after five minutes.
 - **Any other provider, `source: "settings"`:** the models its settings name, as above.
-- **The Android app** asks when the new-session sheet opens, and shows a model with a week of its
-  own (`Usage.models`, "Fable", "Sonnet"; matched by the first word of its name) with that week's
-  meter.
+- **The default the owner set,** `setDefault`, on the subscription's list only: `model` in Claude
+  Code's user `settings.json`, which the Default model card and every `/model` in a session write,
+  read again on every ask. `value` as saved; `model` and `name` from Claude Code's list when it has
+  that value (or that id), else `model` is the value when it's a `claude-…` id (null otherwise) and
+  `name` the value. Null when none is set or it isn't a model's shape. A new session started on
+  Default (no `--model`) runs it. The list's own Default row stays Claude Code's built-in default: a
+  running session's picker uses the same list, where Default is `/model default`, which takes the
+  setting out. Not read: a project's own `.claude/settings.json` and the `ANTHROPIC_MODEL` variable.
+- **The Android app** asks when the new-session sheet opens, past its own ten-minute keep there (the
+  default the owner set can change with no word), and shows a model with a week of its own
+  (`Usage.models`, "Fable", "Sonnet"; matched by the first word of its name) with that week's
+  meter. Its Default row and model chip are named by `setDefault` when there is one, and still send
+  no model. Codex's chip and DEFAULT mark follow `GET /v1/codex/models`' `isDefault`, asked past the
+  same keep.
 
 ### Agent settings
 

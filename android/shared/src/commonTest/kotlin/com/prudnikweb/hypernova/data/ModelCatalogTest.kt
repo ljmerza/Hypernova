@@ -140,4 +140,30 @@ class ModelCatalogTest {
         // Only its settings' models: one part.
         assertEquals(listOf(ModelCatalog.Part.Current), ModelCatalog.parts(ModelCatalog.of(or, null), builtIn = false).map { it.first })
     }
+
+    // The New session sheet's Default names the default the owner set (owner-approved 2026-11-09).
+    @Test fun theSetDefaultIsReadAndNamesTheNewSessionsDefaultRowWithoutChangingWhatsSent() {
+        val o = JSONObject(wire.toString())
+        o.getJSONArray("providers").getJSONObject(0).put("setDefault", JSONObject().put("value", "sonnet").put("model", "claude-sonnet-5-5").put("name", "Sonnet 5.5"))
+        val lists = ModelCatalog.wire(o)
+        assertEquals(SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5"), lists[0].setDefault)
+        assertNull(lists[1].setDefault)
+        val all = ModelCatalog.of(claude, lists)
+        val starting = ModelCatalog.startingOn(all, lists[0].setDefault)
+        val def = starting.first { it.value == null }
+        // Still the Default row, nothing sent for it; named and described by the set one.
+        assertEquals("Default", def.name)
+        assertEquals("Sonnet 5.5", ModelCatalog.shown(def, starting))
+        assertNull(def.description)
+        assertEquals(1_000_000L, def.context)
+        assertEquals(all.filter { it.value != null }, starting.filter { it.value != null })
+        // An id the list has by its own name; one it doesn't, by the id.
+        assertEquals("Opus 4.6", ModelCatalog.shown(ModelCatalog.startingOn(all, SetDefault("claude-opus-4-6", "claude-opus-4-6", "Opus 4.6")).first { it.value == null }, all))
+        assertEquals("Opus 4.1", ModelCatalog.shown(ModelCatalog.startingOn(all, SetDefault("claude-opus-4-1", "claude-opus-4-1", "claude-opus-4-1")).first { it.value == null }, all))
+        // None set (or an older Mac): Claude Code's own, as before.
+        assertEquals(all, ModelCatalog.startingOn(all, null))
+        assertEquals("Opus 5.5", ModelCatalog.shown(all.first { it.value == null }, all))
+        // Malformed: none.
+        assertNull(ModelCatalog.setDefault(JSONObject().put("model", "x")))
+    }
 }

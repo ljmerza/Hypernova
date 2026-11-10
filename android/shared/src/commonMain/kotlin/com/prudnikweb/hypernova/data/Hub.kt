@@ -255,9 +255,10 @@ interface Hub {
     suspend fun start(req: NewSessionRequest): Result<String>
     /**
      * The models each provider offers (docs/PROTOCOL.md, "Models"), for the new-session sheet. An
-     * older Mac has no list: empty, and the sheet offers what it knows (ModelCatalog.of).
+     * older Mac has no list: empty, and the sheet offers what it knows (ModelCatalog.of). [fresh]: asked
+     * of the Mac now, not kept from before here (the default the owner set can change with no word).
      */
-    suspend fun models(): Result<List<ModelList>> = Result.success(emptyList())
+    suspend fun models(fresh: Boolean = false): Result<List<ModelList>> = Result.success(emptyList())
     suspend fun files(path: String): Result<FolderPage>
     /**
      * A folder's own folders, for the new-session sheet's folder browser (`GET /v1/folders`): [path] a
@@ -404,8 +405,11 @@ interface Hub {
      * as the Mac has it now; fails with the Mac's words (a Codex that isn't installed, or too old).
      */
     suspend fun setCodexEnabled(on: Boolean): Result<CodexState?> = Result.failure(UnsupportedOperationException())
-    /** Codex's models for the pickers, asked for as a sheet opens (the Mac reads them at most once an hour). */
-    suspend fun codexModels(): Result<List<CodexModel>> = Result.success(emptyList())
+    /**
+     * Codex's models for the pickers, asked for as a sheet opens (the Mac reads them at most once an hour, and which is
+     * the default on each ask). [fresh]: asked of the Mac now, not kept from before here.
+     */
+    suspend fun codexModels(fresh: Boolean = false): Result<List<CodexModel>> = Result.success(emptyList())
     /** A Codex session's model ([model] null: Codex's default) and reasoning [effort] (null: the model's own). */
     suspend fun setCodexModel(sessionId: String, model: String?, effort: String?): Result<ModelSwitch> = Result.failure(UnsupportedOperationException())
     /** What a switch of [sessionId] to [to] would carry over ([context]: "recent", "all" or "none"), to read and edit. */

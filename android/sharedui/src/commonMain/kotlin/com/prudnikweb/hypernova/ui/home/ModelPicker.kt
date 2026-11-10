@@ -69,10 +69,12 @@ internal fun ModelPicker(
     onDismiss: () -> Unit,
     /** Said over the list, under the title: a running session's switch on its way, Claude Code's question about it, or its refusal (ModelSwitch.kt). */
     top: (@Composable () -> Unit)? = null,
+    /** The new-session sheet's: Default named by the default the owner set ([ModelCatalog.forNewSession]); a running session's Default is Claude Code's own. */
+    forNewSession: Boolean = false,
 ) {
     val title = stringResource(Str.model)
     var query by rememberSaveable { mutableStateOf("") }
-    val all = remember(providers, lists) { providers.map { it to ModelCatalog.of(it, lists) } }
+    val all = remember(providers, lists, forNewSession) { providers.map { it to if (forNewSession) ModelCatalog.forNewSession(it, lists) else ModelCatalog.of(it, lists) } }
     val total = all.sumOf { it.second.size }
     val searchable = total > 14
     // The list as it's drawn, each provider under its header: so the chosen row can be found.

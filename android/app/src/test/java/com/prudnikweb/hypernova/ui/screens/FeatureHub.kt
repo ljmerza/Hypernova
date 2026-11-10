@@ -38,7 +38,7 @@ class FeatureHub(val base: FakeHub = FakeHub()) : Hub by base {
         CodexModel("gpt-test", "GPT-Test", "The default", listOf("low", "high"), "low", true),
         CodexModel("gpt-other", "GPT-Other", null, listOf("medium"), "medium", false),
     )
-    override suspend fun codexModels(): Result<List<CodexModel>> = Result.success(codexModelList)
+    override suspend fun codexModels(fresh: Boolean): Result<List<CodexModel>> = Result.success(codexModelList)
     /** What a preview answers, by how much it carries. */
     var previews: (String) -> Result<SwitchPreview> = { c -> Result.success(SwitchPreview(if (c == "none") "" else "User: fix the parser\nClaude: Trimmed its input.", if (c == "none") 0 else 2, 47, 96 * 1024)) }
     override suspend fun switchPreview(sessionId: String, to: String, context: String): Result<SwitchPreview> {

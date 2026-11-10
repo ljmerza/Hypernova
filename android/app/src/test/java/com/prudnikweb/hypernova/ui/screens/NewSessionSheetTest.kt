@@ -121,6 +121,66 @@ class NewSessionSheetTest {
         assertEquals(listOf("new-session"), started)
     }
 
+    // ─── Default names the default the owner set (owner-approved 2026-11-09) ───
+
+    /** A server whose Claude Code has [set] as its default, and whose Codex default is [codexDefault]; it counts fresh asks. */
+    private class DefaultsHub(set: com.prudnikweb.hypernova.data.SetDefault?, codexDefault: String = "gpt-mini") : Hub by FakeHub() {
+        val asked = mutableListOf<String>()
+        val requests = mutableListOf<NewSessionRequest>()
+        private val lists = listOf(com.prudnikweb.hypernova.data.ModelList("anthropic", "claude", com.prudnikweb.hypernova.data.ModelCatalog.CLAUDE, setDefault = set))
+        private val codexList = listOf(
+            com.prudnikweb.hypernova.data.CodexModel("gpt-test", "GPT Test", null, listOf("low"), "low", isDefault = codexDefault == "gpt-test"),
+            com.prudnikweb.hypernova.data.CodexModel("gpt-mini", "GPT Mini", null, listOf("low"), "low", isDefault = codexDefault == "gpt-mini"),
+        )
+        override val claude get() = ClaudeState(true, "2.1.321")
+        override val codex get() = CodexState(available = true, enabled = true, connected = true)
+        override suspend fun models(fresh: Boolean): Result<List<com.prudnikweb.hypernova.data.ModelList>> { asked += "models($fresh)"; return Result.success(lists) }
+        override suspend fun codexModels(fresh: Boolean): Result<List<com.prudnikweb.hypernova.data.CodexModel>> { asked += "codexModels($fresh)"; return Result.success(codexList) }
+        override suspend fun start(req: NewSessionRequest): Result<String> {
+            requests += req
+            return Result.success("new-session")
+        }
+    }
+
+    @Test fun defaultNamesTheModelTheOwnerSetAndStillSendsNoModel() {
+        val hub = DefaultsHub(com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5"))
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        // Read afresh as the sheet opens: a /model in a session changes it with no word to the phone.
+        assertTrue(hub.asked.toString(), "models(true)" in hub.asked && "codexModels(true)" in hub.asked)
+        chip(str(R.string.ns_model_said, "Sonnet 5.5")).assertExists()
+        chip("Model:").performClick()
+        rule.waitForIdle()
+        // The Default row says it runs Sonnet 5.5, not Claude Code's own Opus.
+        rule.onNode(hasContentDescription("Default", substring = true) and hasContentDescription("Sonnet 5.5", substring = true)).assertExists()
+        rule.snap("new_session_model_picker_set_default")
+        rule.onNode(hasContentDescription("Default", substring = true) and hasContentDescription("Sonnet 5.5", substring = true)).performClick()
+        rule.waitForIdle()
+        val req = send(hub)
+        assertEquals("what's sent is unchanged: no model, so Claude Code's own setting", null, req.model)
+    }
+
+    @Test fun withNoDefaultSetDefaultIsClaudeCodesOwnAsBefore() {
+        sheet(DefaultsHub(null), project = "/home/owner/projects/hypernova")
+        chip(str(R.string.ns_model_said, "Opus 5.5")).assertExists()
+    }
+
+    @Test fun codexsDefaultIsTheOneItsListMarksAskedAfresh() {
+        val hub = DefaultsHub(null, codexDefault = "gpt-test")
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        agent(R.string.cx_agent_codex)
+        // Its chip says the model with its effort.
+        chip("GPT Test").assertExists()
+        assertTrue(hub.asked.toString(), "codexModels(true)" in hub.asked)
+        assertEquals(null, send(hub).model)
+    }
+
+    private fun send(hub: DefaultsHub): NewSessionRequest {
+        rule.onNode(hasSetTextAction()).performTextReplacement("Go")
+        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
+        return hub.requests.last()
+    }
+
     // ─── What it opens on: the agent's own setting on that server, per agent ───
 
     private class ServerHub(claude: String?, codex: String?) : Hub by FakeHub() {
@@ -129,7 +189,7 @@ class NewSessionSheetTest {
         val requests = mutableListOf<NewSessionRequest>()
         override val claude get() = ClaudeState(true, "2.1.318", startMode = claudeMode)
         override val codex get() = CodexState(available = true, enabled = true, connected = true, startMode = codexMode)
-        override suspend fun codexModels() = Result.success(emptyList<com.prudnikweb.hypernova.data.CodexModel>())
+        override suspend fun codexModels(fresh: Boolean) = Result.success(emptyList<com.prudnikweb.hypernova.data.CodexModel>())
         override suspend fun start(req: NewSessionRequest): Result<String> {
             requests += req
             return Result.success("new-session")

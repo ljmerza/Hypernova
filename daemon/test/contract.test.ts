@@ -732,7 +732,15 @@ test('POST …/effort on a claude agents job', async () => {
 })
 
 test('GET /v1/models: each provider’s models for the pickers', async () => {
-  contract('rest-models', await ok(get('/v1/models')))
+  // With a default the owner set in Claude Code's settings (the New session sheet's Default names it), put back after.
+  const file = join(process.env.CLAUDE_CONFIG_DIR!, 'settings.json')
+  const was = readFileSync(file, 'utf8')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(was), model: 'sonnet' }))
+  try {
+    contract('rest-models', await ok(get('/v1/models')))
+  } finally {
+    writeFileSync(file, was)
+  }
 })
 
 test('POST …/model on a claude agents job', async () => {

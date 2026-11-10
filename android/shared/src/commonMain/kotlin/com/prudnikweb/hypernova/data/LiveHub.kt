@@ -2116,11 +2116,11 @@ class LiveHub(
     /** The providers' models as the Mac last listed them, and when; dropped when the providers change. */
     @Volatile private var modelCache: Pair<Long, List<ModelList>>? = null
 
-    override suspend fun models(): Result<List<ModelList>> {
+    override suspend fun models(fresh: Boolean): Result<List<ModelList>> {
         modelCache?.let { (at, list) ->
             // A list with a part the Mac couldn't read is asked for again sooner.
-            val fresh = if (list.any { it.error != null }) 60_000L else 10 * 60_000L
-            if (System.currentTimeMillis() - at < fresh) return Result.success(list)
+            val keep = if (list.any { it.error != null }) 60_000L else 10 * 60_000L
+            if (!fresh && System.currentTimeMillis() - at < keep) return Result.success(list)
         }
         return try {
             val list = ModelCatalog.wire(api.get("/v1/models"))
@@ -2426,8 +2426,9 @@ class LiveHub(
     /** Codex's models as the Mac last listed them, and when; dropped when Codex turns on or off. */
     @Volatile private var codexModelCache: Pair<Long, List<CodexModel>>? = null
 
-    override suspend fun codexModels(): Result<List<CodexModel>> {
-        codexModelCache?.let { (at, list) -> if (System.currentTimeMillis() - at < 10 * 60_000L) return Result.success(list) }
+    override suspend fun codexModels(fresh: Boolean): Result<List<CodexModel>> {
+        // Fresh is past this keep only: the Mac's own hour for Codex's list stands (no ?fresh=1), and it says the default anew.
+        codexModelCache?.let { (at, list) -> if (!fresh && System.currentTimeMillis() - at < 10 * 60_000L) return Result.success(list) }
         return try {
             val list = CodexWire.models(api.get("/v1/codex/models"))
             codexModelCache = System.currentTimeMillis() to list

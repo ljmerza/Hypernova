@@ -1,10 +1,11 @@
+// Modified by Leonardo Merza, 2026. See NOTICE.
 // The models each provider offers (models.ts): Claude Code's own list as its /model picker has it,
 // the built-in list while it hasn't answered, OpenRouter's catalogue (only models that call tools,
 // read at the provider's own address without the key, never through a redirect, kept for hours),
 // and the providers' settings first. Against the fake provider, never the real one.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startFake } from './fake-provider/server.ts'
@@ -154,4 +155,42 @@ test('an unreachable catalogue keeps the settings’ models and says so', async 
   const [list] = await models.listModels(p.id)
   assert.equal(list!.error, 'unreachable')
   assert.deepEqual(list!.models.map((m) => [m.value, m.model]), [[null, 'openai/gpt-5']])
+})
+
+// The new-session sheet's Default row names what a new session will really start on (owner-approved 2026-11-09): the
+// `model` the owner set in Claude Code's settings (the Default model card, or a /model in a session), else Claude Code's own.
+test('the subscription’s list says which default the owner set, read from Claude Code’s settings again each time', async () => {
+  models.forgetModelLists()
+  models.useClaudeProbe(async () => models.noteClaudeModels(CLAUDE_CODE))
+  const dir = process.env.CLAUDE_CONFIG_DIR!
+  mkdirSync(dir, { recursive: true })
+  const settings = join(dir, 'settings.json')
+  const setDefault = async () => (await models.listModels('anthropic'))[0]!.setDefault
+  // None set: Claude Code's own, the list's Default row.
+  rmSync(settings, { force: true })
+  assert.equal(await setDefault(), null)
+  writeFileSync(settings, JSON.stringify({ theme: 'dark' }))
+  assert.equal(await setDefault(), null)
+  // An alias, by the name and id Claude Code's own list gives it.
+  writeFileSync(settings, JSON.stringify({ model: 'sonnet' }))
+  assert.deepEqual(await setDefault(), { value: 'sonnet', model: 'claude-sonnet-5-5', name: 'Sonnet 5.5' })
+  // Changed under it (a /model in a session): the next ask sees it, with no broadcast.
+  writeFileSync(settings, JSON.stringify({ model: 'claude-opus-4-6' }))
+  assert.deepEqual(await setDefault(), { value: 'claude-opus-4-6', model: 'claude-opus-4-6', name: 'Opus 4.6' })
+  // Not on the list: said as it's saved.
+  writeFileSync(settings, JSON.stringify({ model: 'opus[1m]' }))
+  assert.deepEqual(await setDefault(), { value: 'opus[1m]', model: null, name: 'opus[1m]' })
+  // Not a model's shape, or a file that isn't JSON: none.
+  writeFileSync(settings, JSON.stringify({ model: 42 }))
+  assert.equal(await setDefault(), null)
+  writeFileSync(settings, '{ nope')
+  assert.equal(await setDefault(), null)
+  // The Default row itself stays Claude Code's own: a running session's picker takes the key out with it.
+  writeFileSync(settings, JSON.stringify({ model: 'sonnet' }))
+  const [list] = await models.listModels('anthropic')
+  assert.deepEqual(list!.models.filter((m) => m.value === null).map((m) => m.model), ['claude-opus-5-5'])
+  // Another provider's list doesn't say (its own settings name its default).
+  const other = store.saveProvider({ name: 'Gateway 2', kind: 'custom', baseUrl: 'http://127.0.0.1:9/gw', apiKey: null, models: { default: 'local/coder' } })
+  assert.equal((await models.listModels(other.id))[0]!.setDefault, undefined)
+  rmSync(settings, { force: true })
 })
