@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.prudnikweb.hypernova.data.Item
 import com.prudnikweb.hypernova.data.SessionUsage
+import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import com.prudnikweb.hypernova.ui.fx.AtlasChart
 import com.prudnikweb.hypernova.ui.home.HomeScreen
@@ -28,7 +29,12 @@ class ConsoleShotsTest {
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
 
-    @Before fun setUp() = resetPrefs()
+    @Before fun setUp() {
+        resetPrefs()
+        // The mic's first tip shows once per run, so whether it's in the picture would depend on the tests before.
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        com.prudnikweb.hypernova.data.voice.SpeechSettings.of(context.storage).firstTipShown = true
+    }
 
     @Config(qualifiers = "+h1100dp")
     @Test fun homeOverTheChart() {
