@@ -306,6 +306,8 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
                         enter = slideInVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { it / 3 } + fadeIn(tween(Motion.DIALOG)),
                         exit = slideOutVertically(tween(Motion.DIALOG)) { it / 4 } + fadeOut(tween(Motion.DIALOG)),
                     ) {
+                        // Back closes the sheet first. Home's own Back handlers come after the one above, so it needs its own here, after them.
+                        BackHandler(enabled = sheet) { sheet = false }
                         // From "All servers", the computer picked first: its folders, models and providers.
                         val onServer = sheetServer
                         val sheetHub = onServer?.let(vm::hubOf) ?: hub

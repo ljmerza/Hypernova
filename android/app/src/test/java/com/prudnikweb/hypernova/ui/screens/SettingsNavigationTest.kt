@@ -10,8 +10,10 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -129,6 +131,20 @@ class SettingsNavigationTest {
         systemBack()
         assertEquals(Route.Home, vm.nav.top)
         rule.onNodeWithText(str(R.string.st_all_phone)).assertExists()
+    }
+
+    // The owner, 2026-11-09: "if I have a pop-up pressing back shouldn't try to exit out it should try to just close the pop-up first".
+    @Test fun theSystemBackClosesTheNewSessionSheetBeforeAnythingElse() {
+        pair("z2")
+        show()
+        val said = str(R.string.new_session)
+        rule.onAllNodes(hasClickAction() and (hasText(said) or hasContentDescription(said, substring = true))).onFirst().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.start)).assertIsDisplayed()
+        systemBack()
+        rule.onNodeWithText(str(R.string.start)).assertDoesNotExist()
+        // Not the first of the two presses that leave the app.
+        rule.onNodeWithText(str(R.string.home_back_again)).assertDoesNotExist()
     }
 
     // Statistics moved here from the logo (owner, 2026-11-03).
