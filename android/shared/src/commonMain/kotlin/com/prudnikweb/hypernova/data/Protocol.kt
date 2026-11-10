@@ -241,9 +241,18 @@ data class TermMenu(
      * Which is open isn't known. Null for any other menu, and from an older daemon.
      */
     val steps: Steps? = null,
+    /**
+     * A checklist's submit item ("Enable selected", "Submit", "Next"): its place in [options]. Null
+     * for any other menu, and from an older daemon.
+     */
+    val submit: Int? = null,
 ) {
     @Immutable data class Steps(val labels: List<String>, val answered: List<Boolean>)
-    @Immutable data class Option(val label: String, val detail: String?, val current: Boolean)
+    /** [checked]: a checklist's row, ticked or not as the terminal shows it; null on any other option. */
+    @Immutable data class Option(val label: String, val detail: String?, val current: Boolean, val checked: Boolean? = null)
+
+    /** Claude Code's checklist (rows with tick boxes): a tap ticks or unticks a row, [submit] submits. */
+    val checklist: Boolean get() = options.any { it.checked != null }
     @Immutable data class Alt(val enter: String, val key: String, val label: String)
     /**
      * [tool]: the dialog's title ("Bash command"); [command]: what it would run, as the screen shows
@@ -830,7 +839,9 @@ object Wire {
         val id = o.str("id") ?: return null
         val opts = o.arr("options") ?: return null
         val options = (0 until opts.length()).mapNotNull { i ->
-            opts.optJSONObject(i)?.let { x -> x.str("label")?.let { TermMenu.Option(it, x.str("detail"), x.bool("current")) } }
+            opts.optJSONObject(i)?.let { x ->
+                x.str("label")?.let { TermMenu.Option(it, x.str("detail"), x.bool("current"), if (x.has("checked") && !x.isNull("checked")) x.optBoolean("checked") else null) }
+            }
         }
         if (options.size < 2) return null
         return TermMenu(
@@ -854,6 +865,7 @@ object Wire {
                 val answered = st.optJSONArray("answered")
                 if (labels.isEmpty()) null else TermMenu.Steps(labels, labels.indices.map { answered?.optBoolean(it) == true })
             },
+            submit = o.int("submit")?.takeIf { it in options.indices },
         )
     }
 

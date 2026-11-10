@@ -533,6 +533,20 @@ export async function answerMenu(id: string, menuId: string, pick: { choice?: nu
     key = pick.alt && menu.alt ? menu.alt.key : '\r'
   }
   pressKeys(id, key)
+  // A checklist's row: Enter ticks or unticks it and the menu stays. The ticks the screen shows
+  // afterwards go on the session straight away, so what the phone shows is read, never guessed.
+  const row = pick.cancel ? undefined : menu.options[menu.cursor]
+  if (row?.checked !== undefined) {
+    let now: typeof menu | null = null
+    for (let k = 0; k < 10; k++) {
+      await sleep(120)
+      now = await read()
+      if (!now || now.options.find((o) => o.label === row.label)?.checked !== row.checked) break
+    }
+    if (now) showMenu(id, now)
+    else forgetMenu(id)
+    return { ok: true }
+  }
   forgetMenu(id)
   return { ok: true }
 }
@@ -543,6 +557,15 @@ function forgetMenu(id: string): void {
   if (sid) {
     lastMenu.set(sid, null)
     upsertSession(sid, { menu: null })
+  }
+}
+
+/** The menu terminal [id] shows now, just read: on its session without waiting for the next look. */
+function showMenu(id: string, menu: NonNullable<ReturnType<typeof menuOf>>): void {
+  const sid = listSessionRecs().find((r) => r.term?.id === id)?.id
+  if (sid) {
+    lastMenu.set(sid, menu.id)
+    upsertSession(sid, { menu })
   }
 }
 

@@ -503,6 +503,8 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   hub.upsertSession('sess-dialog', { cwd, origin: 'terminal', title: 'Smoke-check the pages', state: 'needs_you', menu: menuOf(screen('permission-screens/attach-ask-rule.txt')) })
   // AskUserQuestion's form of two questions in the terminal: the menu's steps.
   hub.upsertSession('sess-form', { cwd, origin: 'terminal', title: 'Pick a version', state: 'needs_you', menu: menuOf(screen('question-screens/two-questions.txt')) })
+  // Claude Code's checklist of new project MCP servers: each row's tick and the submit item.
+  hub.upsertSession('sess-checklist', { cwd, origin: 'terminal', title: 'Look at the servers', state: 'needs_you', menu: menuOf(screen('checklist-screens/mcp-on-submit.txt')) })
   // Stopped by a usage limit (as the parser's blocker sets it; one read from a transcript, which
   // also puts the account on the limit, comes after the snapshot).
   hub.upsertSession('sess-limit', { cwd, origin: 'terminal', title: 'Port the plugin', state: 'idle' })
