@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
@@ -109,7 +110,11 @@ fun ConsoleTitleLine(
     place: String? = null,
     end: String? = null,
     point: Color? = null,
+    maxLines: Int = Int.MAX_VALUE,
 ) {
+    // Change 9: only when the host asks is the name and place held to a few lines, ending in "…".
+    // BasicText's semantics keep the whole text, so screen readers still hear all of it.
+    val held = maxLines != Int.MAX_VALUE
     val words = buildAnnotatedString {
         append(title)
         if (place != null) {
@@ -122,7 +127,13 @@ fun ConsoleTitleLine(
         content = {
             ConsoleTag(tag, tone, look, filled = filled)
             if (point != null) Box(Modifier.size(6.dp).background(point))
-            BasicText(text = words, style = titleStyle.copy(color = look.ink), softWrap = true)
+            BasicText(
+                text = words,
+                style = titleStyle.copy(color = look.ink),
+                softWrap = true,
+                overflow = if (held) TextOverflow.Ellipsis else TextOverflow.Clip,
+                maxLines = if (held) maxLines.coerceAtLeast(1) else Int.MAX_VALUE,
+            )
             if (end != null) {
                 BasicText(text = AnnotatedString(end), style = look.body.copy(color = look.dim), softWrap = true)
             }
@@ -277,14 +288,32 @@ data class ConsolePair(val key: String, val value: String, val tone: Color? = nu
 /** One key and value: the key dim, the value in its tone or ink. */
 @Composable
 fun ConsoleValue(pair: ConsolePair, look: ConsoleLook, modifier: Modifier = Modifier) {
-    val words = buildAnnotatedString {
-        if (pair.key.isNotEmpty()) {
-            withStyle(SpanStyle(color = look.dim)) { append(pair.key) }
-            append(" ")
-        }
-        append(pair.value)
+    BasicText(text = consolePairWords(pair, look), modifier = modifier, style = look.body.copy(color = pair.tone ?: look.ink), softWrap = true)
+}
+
+private fun consolePairWords(pair: ConsolePair, look: ConsoleLook): AnnotatedString = buildAnnotatedString {
+    if (pair.key.isNotEmpty()) {
+        withStyle(SpanStyle(color = look.dim)) { append(pair.key) }
+        append(" ")
     }
-    BasicText(text = words, modifier = modifier, style = look.body.copy(color = pair.tone ?: look.ink), softWrap = true)
+    append(pair.value)
+}
+
+/**
+ * Change 9: a pair that keeps to one line. Drawn exactly as [ConsoleValue] when it has its natural
+ * width; given less, it's cut at its end with "…" (and clipped to its box, so at nothing it shows
+ * nothing). Its semantics text stays the whole pair.
+ */
+@Composable
+private fun ConsoleOneLineValue(pair: ConsolePair, look: ConsoleLook) {
+    BasicText(
+        text = consolePairWords(pair, look),
+        modifier = Modifier.clipToBounds(),
+        style = look.body.copy(color = pair.tone ?: look.ink),
+        softWrap = false,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /**
@@ -292,11 +321,87 @@ fun ConsoleValue(pair: ConsolePair, look: ConsoleLook, modifier: Modifier = Modi
  * line when it fits there 12 dp clear of the other pairs, else on a line of its own under them.
  */
 @Composable
-fun ConsolePairs(pairs: List<ConsolePair>, look: ConsoleLook, modifier: Modifier = Modifier, end: ConsolePair? = null) {
+fun ConsolePairs(
+    pairs: List<ConsolePair>,
+    look: ConsoleLook,
+    modifier: Modifier = Modifier,
+    end: ConsolePair? = null,
+    oneLine: Boolean = false,
+) {
     if (pairs.isEmpty() && end == null) return
+    if (oneLine) {
+        ConsoleOneLinePairs(pairs, look, modifier, end)
+        return
+    }
     ConsoleFlow(gap = 12, lineGap = 2, modifier = modifier, lastAtEnd = end != null) {
         pairs.forEach { ConsoleValue(it, look) }
         if (end != null) ConsoleValue(end, look)
+    }
+}
+
+/**
+ * Change 9: [ConsolePairs] on one line that never wraps. [end] keeps its whole width against the end
+ * edge, at least 12 dp clear of the pairs; the pairs follow from the start 12 dp apart and, when they
+ * don't all fit, the first gives way (cut with "…", down to nothing if it must), then the next.
+ */
+@Composable
+private fun ConsoleOneLinePairs(pairs: List<ConsolePair>, look: ConsoleLook, modifier: Modifier, end: ConsolePair?) {
+    Layout(
+        modifier = modifier,
+        content = {
+            pairs.forEach { ConsoleOneLineValue(it, look) }
+            if (end != null) ConsoleOneLineValue(end, look)
+        },
+    ) { measurables, constraints ->
+        val gap = 12.dp.roundToPx()
+        val bounded = constraints.hasBoundedWidth
+        val maxW = if (bounded) constraints.maxWidth else Int.MAX_VALUE
+        val pairMs = if (end != null) measurables.dropLast(1) else measurables
+        val endM = if (end != null) measurables.last() else null
+        val natural = pairMs.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        // `end` keeps its whole width; only wider than the whole room is it cut to the room.
+        val endP = endM?.let { m -> m.measure(Constraints(maxWidth = minOf(m.maxIntrinsicWidth(Constraints.Infinity), maxW))) }
+        val n = pairMs.size
+        val room = if (endP != null && n > 0) maxW - endP.width - gap else maxW
+        // How wide each pair is drawn: whole, unless the line is short; then the first gives way,
+        // down to nothing, then the next. A pair at nothing takes its gap with it.
+        val widths = natural.toIntArray()
+        if (bounded) {
+            fun need(from: Int): Long {
+                var t = 0L
+                for (i in from until n) t += widths[i]
+                return t + gap.toLong() * (n - from - 1).coerceAtLeast(0)
+            }
+            var k = 0
+            while (k < n && need(k) > room) {
+                val rest = need(k + 1) + (if (k + 1 < n) gap else 0)
+                val give = (room - rest).coerceAtLeast(0L).toInt()
+                if (give > 0) { widths[k] = minOf(widths[k], give); break }
+                widths[k] = 0
+                k++
+            }
+        }
+        val pairPs = pairMs.mapIndexed { i, m -> m.measure(Constraints(minWidth = widths[i], maxWidth = widths[i])) }
+        val xs = IntArray(n)
+        var x = 0
+        var any = false
+        for (i in 0 until n) {
+            if (widths[i] == 0) { xs[i] = x; continue }
+            if (any) x += gap
+            xs[i] = x
+            x += widths[i]
+            any = true
+        }
+        val w = when {
+            endP != null && bounded -> constraints.maxWidth
+            endP != null -> maxOf(x + (if (any) gap else 0) + endP.width, constraints.minWidth)
+            else -> x.coerceIn(constraints.minWidth, maxW)
+        }
+        val h = maxOf(pairPs.maxOfOrNull { it.height } ?: 0, endP?.height ?: 0, constraints.minHeight)
+        layout(w, h) {
+            pairPs.forEachIndexed { i, p -> p.placeRelative(xs[i], 0) }
+            endP?.placeRelative(w - endP.width, 0)
+        }
     }
 }
 

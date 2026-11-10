@@ -57,6 +57,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -2116,5 +2117,192 @@ class ConsoleKitTest {
             assertTrue(contains(whole, m) && contains(whole, t))
         }
         assertFalse(overlaps(onNodeWithTag("h").box(), onNodeWithTag("o").box()))
+    }
+
+    // ---- lines that keep to one line (Change 9) ----
+
+    private fun layoutOfNode(node: SemanticsNode): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.single()
+    }
+
+    /** Each text node with exactly [t], top to bottom: its bounds and its layout. */
+    private fun ComposeUiTest.textsOf(t: String): List<Pair<DpRect, TextLayoutResult>> =
+        onAllNodesWithText(t, useUnmergedTree = true).fetchSemanticsNodes()
+            .map { it.whole(density.density) to layoutOfNode(it) }
+            .sortedBy { it.first.top }
+
+    private val c9Name = "an-extraordinarily-long-session-name that goes on and on well past the edge"
+    private val c9Full = "$c9Name@a-rather-long-computer-name"
+
+    @Test
+    fun titleLineHeldToOneLine() = runComposeUiTest {
+        show(320.dp) {
+            Column {
+                ConsoleTitleLine("RUN", look.live, c9Name, look, Modifier.testTag("held"), place = "a-rather-long-computer-name",
+                    end = "3m", point = look.stop, maxLines = 1)
+                ConsoleTitleLine("RUN", look.live, c9Name, look, Modifier.testTag("free"), place = "a-rather-long-computer-name",
+                    end = "3m", point = look.stop)
+            }
+        }
+        val held = onNodeWithTag("held").box()
+        val free = onNodeWithTag("free").box()
+        val (heldName, heldR) = textsOf(c9Full)[0]
+        val (freeName, freeR) = textsOf(c9Full)[1]
+        // one line tall, and visibly cut
+        assertEquals(1, heldR.lineCount)
+        near(look.title.lineHeight.value.dp, heldName.height, what = "the name one line tall")
+        near(look.title.lineHeight.value.dp, held.height, what = "the title line one line tall")
+        assertTrue(heldR.hasVisualOverflow || heldR.isLineEllipsized(0), "the line ends visibly cut")
+        assertTrue(heldR.isLineEllipsized(0) || heldR.didOverflowHeight, "ends with an ellipsis")
+        // what a screen reader hears is whole
+        assertEquals(listOf("RUN", c9Full, "3m"),
+            onNodeWithTag("held").fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text })
+        // the default wraps as before
+        assertTrue(freeR.lineCount >= 2, "the default wraps: ${freeR.lineCount}")
+        assertFalse(freeR.hasVisualOverflow)
+        assertTrue(free.height > held.height + 10.dp)
+        // the tag, the name's start and end don't move
+        val tags = textsOf("RUN").map { it.first }
+        val ends = textsOf("3m").map { it.first }
+        near(tags[1].left, tags[0].left, 0.01.dp, "tag unmoved")
+        near(tags[1].top - free.top, tags[0].top - held.top, 0.01.dp, "tag unmoved")
+        near(ends[1].left, ends[0].left, 0.01.dp, "end unmoved")
+        near(ends[1].top - free.top, ends[0].top - held.top, 0.01.dp, "end unmoved")
+        near(320.dp, ends[0].right, what = "end at the end edge")
+        near(freeName.left, heldName.left, 0.01.dp, "the name starts in the same place")
+        near(freeName.top - free.top, heldName.top - held.top, 0.01.dp)
+        assertTrue(heldName.right <= ends[0].left - 8.dp + 0.5.dp, "the cut name keeps clear of end")
+        assertFalse(textsOf("3m")[0].second.hasVisualOverflow, "end is never cut")
+        assertFalse(textsOf("RUN")[0].second.hasVisualOverflow, "the tag is never cut")
+    }
+
+    @Test
+    fun titleLineHeldToOneLineFitsUnchanged() = runComposeUiTest {
+        show(392.dp) {
+            Column {
+                ConsoleTitleLine("RUN", look.live, "Deploy", look, Modifier.testTag("held"), place = "z2", end = "3m", maxLines = 1)
+                ConsoleTitleLine("RUN", look.live, "Deploy", look, Modifier.testTag("free"), place = "z2", end = "3m")
+            }
+        }
+        val (a, ar) = textsOf("Deploy@z2")[0]
+        val (b, _) = textsOf("Deploy@z2")[1]
+        near(b.width, a.width, 0.01.dp)
+        near(b.height, a.height, 0.01.dp)
+        assertFalse(ar.hasVisualOverflow)
+        assertFalse(ar.isLineEllipsized(0))
+        near(onNodeWithTag("free").box().height, onNodeWithTag("held").box().height, 0.01.dp)
+    }
+
+    private val c9Long = ConsolePair("branch", "feature/an-extraordinarily-long-branch-name")
+    private val c9Pairs = listOf(c9Long, ConsolePair("ctx", "42%"))
+    private val c9End = ConsolePair("", "3m")
+
+    @Test
+    fun pairsOnOneLineAt200() = runComposeUiTest {
+        show(200.dp) { ConsolePairs(c9Pairs, look, Modifier.testTag("pairs"), end = c9End, oneLine = true) }
+        val pairs = onNodeWithTag("pairs").box()
+        near(17.dp, pairs.height, what = "one line tall")
+        near(200.dp, pairs.width, what = "as wide as the room")
+        // end whole against the end edge
+        val e = text("3m")
+        val er = layoutOf("3m")
+        near(200.dp, e.right, what = "end against the end edge")
+        assertFalse(er.hasVisualOverflow, "end is whole")
+        assertFalse(er.isLineEllipsized(0), "end is whole")
+        near(er.multiParagraph.width.let { (it / density.density).dp }, e.width, 0.5.dp)
+        // ctx whole, 12 dp clear of end; the first pair cut with "…", 12 dp before ctx
+        val ctx = text("ctx 42%")
+        val cr = layoutOf("ctx 42%")
+        assertFalse(cr.hasVisualOverflow, "the second pair is whole")
+        assertTrue(ctx.right <= e.left - 12.dp + 0.5.dp, "at least 12 dp clear before end")
+        val first = text("branch feature/an-extraordinarily-long-branch-name")
+        val fr = layoutOf("branch feature/an-extraordinarily-long-branch-name")
+        near(0.dp, first.left, 0.01.dp, "the pairs start at the start")
+        near(first.right + 12.dp, ctx.left, 0.5.dp, "12 dp between pairs")
+        assertEquals(1, fr.lineCount, "never wrapped")
+        assertTrue(fr.isLineEllipsized(0) || fr.hasVisualOverflow, "the first pair is visibly cut with an ellipsis")
+        assertTrue(fr.getLineEnd(0, visibleEnd = true) < fr.layoutInput.text.length, "only its start is shown")
+        assertEquals(TextOverflow.Ellipsis, fr.layoutInput.overflow, "cut with \"…\"")
+        assertTrue(first.top >= pairs.top - 0.5.dp && first.bottom <= pairs.bottom + 0.5.dp)
+        // every pair heard whole
+        onNodeWithText("branch feature/an-extraordinarily-long-branch-name", useUnmergedTree = true).assertExists()
+        onNodeWithText("ctx 42%", useUnmergedTree = true).assertExists()
+        onNodeWithText("3m", useUnmergedTree = true).assertExists()
+        val heard = allNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+        assertEquals(listOf("branch feature/an-extraordinarily-long-branch-name", "ctx 42%", "3m"), heard)
+    }
+
+    @Test
+    fun pairsOnOneLineFirstGivesWayToNothingThenTheNext() = runComposeUiTest {
+        val second = ConsolePair("model", "opus-5.5-with-a-long-name")
+        show(200.dp) {
+            ConsolePairs(listOf(ConsolePair("ctx", "42%"), second, ConsolePair("mode", "ask")), look, Modifier.testTag("pairs"),
+                end = c9End, oneLine = true)
+        }
+        near(17.dp, onNodeWithTag("pairs").box().height, what = "one line tall")
+        val first = text("ctx 42%")
+        near(0.dp, first.width, 0.5.dp, "the first pair gives way down to nothing")
+        val mid = text("model opus-5.5-with-a-long-name")
+        val mr = layoutOf("model opus-5.5-with-a-long-name")
+        near(0.dp, mid.left, 0.5.dp, "then the next starts at the start, without the gap of the one gone")
+        assertTrue(mr.isLineEllipsized(0) || mr.hasVisualOverflow, "the next is visibly cut with an ellipsis")
+        assertTrue(mr.getLineEnd(0, visibleEnd = true) < mr.layoutInput.text.length)
+        val last = text("mode ask")
+        assertFalse(layoutOf("mode ask").hasVisualOverflow, "the last pair is whole")
+        near(mid.right + 12.dp, last.left, 0.5.dp)
+        val e = text("3m")
+        near(200.dp, e.right)
+        assertTrue(last.right <= e.left - 12.dp + 0.5.dp)
+        onNodeWithText("ctx 42%", useUnmergedTree = true).assertExists()
+    }
+
+    /** The bounds of each named text, laid out by [content] at [width]. */
+    private fun boundsOf(width: Dp, names: List<String>, content: @Composable () -> Unit): Map<String, DpRect> {
+        var out: Map<String, DpRect> = emptyMap()
+        runComposeUiTest {
+            show(width) { Box(Modifier.testTag("all")) { content() } }
+            out = names.associateWith { text(it) } + ("all" to onNodeWithTag("all").box())
+        }
+        return out
+    }
+
+    @Test
+    fun pairsOnOneLineWithRoomToSpareAreAsWithout() {
+        val names = listOf("branch main", "ctx 42%", "3m")
+        val ps = listOf(ConsolePair("branch", "main"), ConsolePair("ctx", "42%"))
+        val with = boundsOf(392.dp, names) { ConsolePairs(ps, look, end = c9End, oneLine = true) }
+        val without = boundsOf(392.dp, names) { ConsolePairs(ps, look, end = c9End) }
+        (names + "all").forEach { n ->
+            val a = with.getValue(n); val b = without.getValue(n)
+            near(b.left, a.left, 0.01.dp, n); near(b.top, a.top, 0.01.dp, n)
+            near(b.right, a.right, 0.01.dp, n); near(b.bottom, a.bottom, 0.01.dp, n)
+        }
+        // and without an end
+        val n2 = listOf("branch main", "ctx 42%")
+        val with2 = boundsOf(392.dp, n2) { ConsolePairs(ps, look, oneLine = true) }
+        val without2 = boundsOf(392.dp, n2) { ConsolePairs(ps, look) }
+        (n2 + "all").forEach { n ->
+            val a = with2.getValue(n); val b = without2.getValue(n)
+            near(b.left, a.left, 0.01.dp, n); near(b.right, a.right, 0.01.dp, n); near(b.bottom, a.bottom, 0.01.dp, n)
+        }
+    }
+
+    @Test
+    fun pairsOneLineFalseChangesNothing() {
+        val names = listOf("branch feature/an-extraordinarily-long-branch-name", "ctx 42%", "3m")
+        val off = boundsOf(200.dp, names) { ConsolePairs(c9Pairs, look, end = c9End, oneLine = false) }
+        val old = boundsOf(200.dp, names) { ConsolePairs(c9Pairs, look, end = c9End) }
+        (names + "all").forEach { n ->
+            val a = off.getValue(n); val b = old.getValue(n)
+            near(b.left, a.left, 0.01.dp, n); near(b.top, a.top, 0.01.dp, n)
+            near(b.right, a.right, 0.01.dp, n); near(b.bottom, a.bottom, 0.01.dp, n)
+        }
+        assertTrue(off.getValue("all").height > 17.dp + 1.dp, "it still wraps")
+        runComposeUiTest {
+            show(200.dp) { ConsolePairs(c9Pairs, look, end = c9End, oneLine = false) }
+            assertNoTextOverflow()
+        }
     }
 }
