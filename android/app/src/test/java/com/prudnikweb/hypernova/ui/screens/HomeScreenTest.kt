@@ -298,10 +298,9 @@ class HomeScreenTest {
         // `Opus 5.5 / high`: the model and the effort as two pairs, so the model's name gives way first.
         rule.onNodeWithText("Opus 5.5", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("/ high", useUnmergedTree = true).assertExists()
-        val mode = rule.onNodeWithText(str(R.string.mode_label_default), useUnmergedTree = true).assertExists().getBoundsInRoot()
-        val card = rule.onNode(hasClickLabel(str(R.string.open_session))).getBoundsInRoot()
-        // Against the card's end: its 12dp padding and the mode's words, nothing after them.
-        assertEquals(card.right.value - 12f, mode.right.value, 1f)
+        // The age on this line, then the mode as its glyph alone (owner, 2026-11-10): its words aren't drawn, only heard.
+        rule.onNodeWithText("3m", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText(str(R.string.mode_label_default), useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithText(str(R.string.console_model), useUnmergedTree = true).assertCountEquals(0)
         val facts = said(rule.onNode(hasContentDescription(str(R.string.meta_model_said, "Opus 5.5"), substring = true), useUnmergedTree = true))
         assertTrue(facts, facts.contains(str(R.string.console_effort_said, "high")) && facts.contains(str(R.string.meta_mode_said, str(R.string.mode_label_default))))

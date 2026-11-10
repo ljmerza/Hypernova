@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -252,7 +253,7 @@ class HomeFilterScreenTest {
      * [text] is drawn whole: as wide as its words and not cut in height.
      */
     private fun assertWhole(text: String) {
-        val node = rule.onNode(hasText(text) and isPlaced() and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNode()
+        val node = rule.onNode(hasText(text) and hasAnyAncestor(hasClickLabel(str(R.string.servers_chip_label))) and isPlaced() and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
         node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         val l = layouts.single()
@@ -288,7 +289,8 @@ class HomeFilterScreenTest {
             val sameLine = kotlin.math.abs(a.top - b.top) < 1f
             assertTrue("in order, none over the next: $a, $b", (sameLine && a.right <= b.left + 0.5f) || b.top >= a.bottom - 1f)
         }
-        val name = placed(hasText(chip))
+        // The chip's own name: every card names its server too since 2026-11-10.
+        val name = placed(hasText(chip) and hasAnyAncestor(hasClickLabel(str(R.string.servers_chip_label))))
         assertTrue("the chip's name is on screen", name.right <= width && name.width > 0f)
         assertWhole(chip)
         return keys

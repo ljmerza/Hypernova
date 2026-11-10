@@ -172,6 +172,7 @@ import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
+import com.prudnikweb.hypernova.ui.components.modeGlyph
 import com.prudnikweb.hypernova.ui.console.ConsoleWhere
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import dev.chrisbanes.haze.hazeSource
@@ -884,7 +885,7 @@ fun SessionCard(
         // The model and the effort (owner, 2026-11-09, LATER L151) as `Opus 5.5 / high`, then what's waiting on it, and the
         // mode's words against the end (owner, 2026-11-10: "the mode will be right aligned we don't need the mode label"), on
         // one line: the model's name gives way first.
-        CardFacts(s, defaultModel, cardPairs(s, waiting, held, codex, ask == null, look), look)
+        CardFacts(s, defaultModel, cardPairs(s, waiting, held, codex, ask == null, look), age, ageSaid, look)
     }
     if (asking && ask != null) {
         AskPopup(s, ask, onAnswer, onOpen = { asking = false; onClick() }, onDismiss = { asking = false })
@@ -905,7 +906,7 @@ private const val CARD_LINE_MAX = 2
  * TalkBack hears it as one sentence: "Model: Opus 5.5. Effort: high. Permission mode: ask first." and the rest.
  */
 @Composable
-private fun CardFacts(s: Session, defaultModel: String?, more: List<Pair<ConsolePair, String?>>, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
+private fun CardFacts(s: Session, defaultModel: String?, more: List<Pair<ConsolePair, String?>>, age: String, ageSaid: String, look: com.prudnikweb.hypernova.ui.console.ConsoleLook) {
     val res = LocalContext.current.resources
     val model = cardModel(s, defaultModel, res.getString(R.string.console_effort_default))
     // Always after the model (owner, 2026-11-10: "add the effort level to each card [on] the right side of the model"): its
@@ -917,14 +918,21 @@ private fun CardFacts(s: Session, defaultModel: String?, more: List<Pair<Console
     val said = listOfNotNull(
         model?.let { res.getString(R.string.meta_model_said, it) },
         res.getString(R.string.console_effort_said, effort),
-    ) + more.map { (pair, words) -> words ?: "${pair.key} ${pair.value}." } + res.getString(R.string.meta_mode_said, mode)
-    ConsolePairs(
-        first + more.map { it.first }, look,
-        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said.joinToString(" ") },
-        end = ConsolePair("", mode),
-        // One line, so every card is one height (owner, 2026-11-10).
-        oneLine = true,
-    )
+    ) + more.map { (pair, words) -> words ?: "${pair.key} ${pair.value}." } + res.getString(R.string.meta_mode_said, mode) + "$ageSaid."
+    // The age and the mode's glyph at the end (owner, 2026-11-10: "does the ask first, edit and auto mode have icons", "move the
+    // time stamp [...] to the bottom since there's space"): the shield for ask first, the pencil for accepting edits, the
+    // checked shield for auto (amber), the struck one for bypass (red), the list for plan; its words are TalkBack's.
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said.joinToString(" ") }, verticalAlignment = Alignment.CenterVertically) {
+        ConsolePairs(
+            first + more.map { it.first }, look, Modifier.weight(1f),
+            end = ConsolePair("", age, look.dim),
+            // One line, so every card is one height (owner, 2026-11-10).
+            oneLine = true,
+        )
+        Spacer(Modifier.width(8.dp))
+        val tone = when (s.mode) { "auto" -> look.ask; "bypassPermissions" -> look.stop; else -> look.muted }
+        Icon(modeGlyph(s.mode), size = 14.dp, color = tone, stroke = 1.3.dp)
+    }
 }
 
 /**
@@ -1042,9 +1050,12 @@ private fun CardTitleLine(
     // The words the tag no longer has beside it, the project the card no longer shows, and the unread point, all still heard.
     val name = rememberScrambled(s.name, scramble)
     val project = if (where != null) stringResource(R.string.console_where_said, s.project, where) else s.project
-    val said = listOfNotNull(shown.said, s.name, project, stringResource(R.string.unread_said).takeIf { unread }, ageSaid).joinToString(". ")
+    // The age is heard with the last line, where it's drawn.
+    val said = listOfNotNull(shown.said, s.name, project, stringResource(R.string.unread_said).takeIf { unread }).joinToString(". ")
     ConsoleTitleLine(
-        stringResource(shown.tag), shown.tone, name, look, filled = shown.filled, place = where, end = age,
+        // The server on the right, plain and always (owner, 2026-11-10: "always show the server on the top right of the card
+        // without the at symbol"); the age went to the last line.
+        stringResource(shown.tag), shown.tone, name, look, filled = shown.filled, end = where,
         point = if (unread) look.live else null,
         // One line, cut with "…", so every card is one height (owner, 2026-11-10).
         maxLines = 1,
