@@ -708,6 +708,7 @@ class ContractTest {
                     ShownSetting("autoUpdatesChannel", ShownSetting.UNRECOGNISED, null, null),
                     ShownSetting("inputNeededNotifEnabled", ShownSetting.UNSET, null, null),
                     ShownSetting("agentPushNotifEnabled", ShownSetting.UNSET, null, null),
+                    ShownSetting("model", ShownSetting.UNSET, null, null),
                 ),
                 r.claude.values,
             )
@@ -746,8 +747,14 @@ class ContractTest {
             assertEquals(listOf("auto"), mode.choices.filter { it.loosens }.map { it.text })
             assertEquals(listOf(true, false), r.claude.editable.single { it.key == "showThinkingSummaries" }.choices.map { it.on })
             assertEquals(listOf("latest", "stable"), r.claude.editable.single { it.key == "autoUpdatesChannel" }.choices.map { it.text })
+            // Its default model: Claude Code's own list by its names, and first, null to take it out (docs/DECISIONS.md, "A default model for each agent").
+            val model = r.claude.editable.single { it.key == "model" }
+            assertTrue(model.choices.first().clears)
+            assertEquals(listOf(null, "sonnet", "sonnet[1m]"), model.choices.map { it.text })
+            assertEquals(listOf(null, "Sonnet", "Sonnet (1M context)"), model.choices.map { it.label })
+            assertTrue(model.choices.none { it.loosens })
             // Nothing view-only is offered, and approvals as a table can't be edited in place.
-            assertEquals(listOf("permissions.defaultMode", "showThinkingSummaries", "autoUpdatesChannel"), r.claude.editable.map { it.key })
+            assertEquals(listOf("model", "permissions.defaultMode", "showThinkingSummaries", "autoUpdatesChannel"), r.claude.editable.map { it.key })
             assertEquals(listOf("model_reasoning_effort", "sandbox_mode", "web_search"), r.codex.editable.map { it.key })
             // Effort per model, beside the fixed list: a row per model, and null to take one out.
             val effort = r.claude.effort!!

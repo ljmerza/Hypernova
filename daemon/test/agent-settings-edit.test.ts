@@ -154,7 +154,7 @@ test('every editable key is one that is shown, and every word it takes is one th
     if (s!.kind === 'boolean') assert.deepEqual(r.of, [true, false])
   }
   assert.deepEqual(EDITABLE.map((r) => `${r.agent}:${r.key}`), [
-    'claude:permissions.defaultMode', 'claude:showThinkingSummaries', 'claude:autoUpdatesChannel',
+    'claude:model', 'claude:permissions.defaultMode', 'claude:showThinkingSummaries', 'claude:autoUpdatesChannel',
     'codex:model', 'codex:model_reasoning_effort', 'codex:approval_policy', 'codex:sandbox_mode', 'codex:web_search',
   ])
 })
@@ -199,7 +199,7 @@ test('every key off the list is refused, nested paths and __proto__ too, and not
   writeFileSync(CODEX_FILE, RICH_TOML)
   const hashes = { claude: sha(RICH_JSON), codex: sha(RICH_TOML) }
   const refused: [string, unknown][] = [
-    ...['hooks', 'env', 'permissions', 'permissions.allow', 'permissions.deny', 'permissions.defaultMode.x', 'permissions.__proto__', '__proto__', 'constructor', 'prototype', 'hasOwnProperty', '', 'effortLevel', 'includeCoAuthoredBy', 'autoDreamEnabled', 'inputNeededNotifEnabled', 'agentPushNotifEnabled', 'statusLine', 'apiKeyHelper', 'skipDangerousModePermissionPrompt', 'model', 'sandbox_mode'].map((k) => ['claude', k] as [string, unknown]),
+    ...['hooks', 'env', 'permissions', 'permissions.allow', 'permissions.deny', 'permissions.defaultMode.x', 'permissions.__proto__', '__proto__', 'constructor', 'prototype', 'hasOwnProperty', '', 'effortLevel', 'includeCoAuthoredBy', 'autoDreamEnabled', 'inputNeededNotifEnabled', 'agentPushNotifEnabled', 'statusLine', 'apiKeyHelper', 'skipDangerousModePermissionPrompt', 'availableModels', 'modelSettings', 'sandbox_mode'].map((k) => ['claude', k] as [string, unknown]),
     ['claude', ['permissions', 'defaultMode']],
     ['claude', { key: 'permissions.defaultMode' }],
     ['claude', null],
@@ -277,6 +277,112 @@ test('Codex’s model: only one Codex offers; without a list it can’t be set a
   const r = await changeSetting(body, someModels, { codex: d })
   assert.equal(r.changed, true)
   assert.equal(readFileSync(join(d, 'config.toml'), 'utf8'), 'model = "gpt-6-luna"\n')
+})
+
+// ── A default model for each agent ───────────────────────────────────────
+
+const CLAUDE_PICKER = [{ value: 'opus', name: 'Opus 5.5' }, { value: 'fable[1m]', name: 'Fable 5.1 (1M context)' }, { value: 'claude-opus-4-1', name: 'Opus 4.1' }]
+/** Each agent's own list, as http.ts hands them over: never one agent's for the other's. */
+const perAgent = async (agent: string) => (agent === 'claude' ? CLAUDE_PICKER : [{ value: 'gpt-6-luna', name: 'GPT 6 Luna' }])
+
+test('Claude Code’s model: only a value of its own /model list, only that value’s bytes, and null takes it out', async () => {
+  const d = dir('claude-model')
+  const file = join(d, 'settings.json')
+  const text = '{\n  "env": {"KEY": "sk-ant-api03-PLANTEDModelAbcdefghijklmnop0123456789"},\n  "model": "sonnet",\n  "hooks": {}\n}\n'
+  writeFileSync(file, text)
+  const body = { agent: 'claude', key: 'model', expected: sha(text) }
+  for (const value of ['free-text-model', 'gpt-6-luna', 'opus[2m]', 'OPUS', '', true, ['opus'], { value: 'opus' }, 5]) {
+    await assert.rejects(changeSetting({ ...body, value }, perAgent, { claude: d }), (e: any) => e.code === 'value_not_allowed', JSON.stringify(value))
+  }
+  await assert.rejects(changeSetting({ ...body, value: 'opus' }, noModels, { claude: d }), (e: any) => e.code === 'models_unavailable' && /Claude Code/.test(e.message))
+  assert.equal(readFileSync(file, 'utf8'), text)
+  assert.deepEqual(backups(), [])
+
+  const r = await changeSetting({ ...body, value: 'fable[1m]' }, perAgent, { claude: d })
+  assert.equal(r.changed, true)
+  assert.equal(r.loosened, false)
+  assert.equal(readFileSync(file, 'utf8'), text.replace('"sonnet"', '"fable[1m]"'))
+  assert.deepEqual(r.undo, { key: 'model', to: 'sonnet', loosens: false })
+  // Taking it out needs no list: Claude Code's own default is always there. Only that member goes.
+  const out = await changeSetting({ ...body, value: null, expected: r.hash }, noModels, { claude: d })
+  assert.equal(out.changed, true)
+  assert.equal(readFileSync(file, 'utf8'), '{\n  "env": {"KEY": "sk-ant-api03-PLANTEDModelAbcdefghijklmnop0123456789"},\n  "hooks": {}\n}\n')
+  assert.deepEqual(out.undo, { key: 'model', to: 'fable[1m]', loosens: false })
+  // Out again: nothing to do, nothing written.
+  const again = await changeSetting({ ...body, value: null, expected: out.hash }, noModels, { claude: d })
+  assert.equal(again.changed, false)
+  // Undo puts it back, byte for byte.
+  undoChange({ agent: 'claude', expected: out.hash }, { claude: d })
+  assert.equal(readFileSync(file, 'utf8'), text.replace('"sonnet"', '"fable[1m]"'))
+})
+
+test('Claude Code’s model where there’s no file yet, and where the file can’t take it: the same refusals as every key', async () => {
+  const d = dir('claude-model-new')
+  const file = join(d, 'settings.json')
+  const r = await changeSetting({ agent: 'claude', key: 'model', value: 'opus', expected: null }, perAgent, { claude: d })
+  assert.equal(readFileSync(file, 'utf8'), '{\n  "model": "opus"\n}\n')
+  assert.equal((statSync(file).mode & 0o777).toString(8), '600')
+  // Undo of the change that made the file takes the file away.
+  undoChange({ agent: 'claude', expected: r.hash }, { claude: d })
+  assert.ok(!existsSync(file))
+
+  writeFileSync(file, '{"model": {"not": "a string"}}')
+  await assert.rejects(changeSetting({ agent: 'claude', key: 'model', value: 'opus', expected: sha('{"model": {"not": "a string"}}') }, perAgent, { claude: d }), (e: any) => e.code === 'unsupported_shape')
+  writeFileSync(file, '{"model": "opus",')
+  await assert.rejects(changeSetting({ agent: 'claude', key: 'model', value: null, expected: sha('{"model": "opus",') }, perAgent, { claude: d }), (e: any) => e.code === 'file_malformed')
+  writeFileSync(file, '{"model":"a","model":"opus"}')
+  await assert.rejects(changeSetting({ agent: 'claude', key: 'model', value: null, expected: sha('{"model":"a","model":"opus"}') }, perAgent, { claude: d }), (e: any) => e.code === 'unsupported_shape')
+  writeFileSync(file, '{"model":"opus"}')
+  chmodSync(file, 0o444)
+  try {
+    await assert.rejects(changeSetting({ agent: 'claude', key: 'model', value: null, expected: sha('{"model":"opus"}') }, perAgent, { claude: d }), (e: any) => e.code === 'file_read_only')
+    assert.equal((await settingsReply(null, { claude: d, codex: dir('claude-model-ro-codex') }, [], CLAUDE_PICKER)).claude.whyNot, 'read_only')
+  } finally {
+    chmodSync(file, 0o644)
+  }
+  assert.equal(readFileSync(file, 'utf8'), '{"model":"opus"}')
+})
+
+test('Codex’s model can be taken out too, its line alone, and Undo puts it back', async () => {
+  const d = dir('codex-model-out')
+  const file = join(d, 'config.toml')
+  const text = '# mine\nmodel = "gpt-6.1-sol" # note\nweb_search = "live"\n\n[mcp_servers.fetch]\ncommand = "npx"\n'
+  writeFileSync(file, text)
+  const r = await changeSetting({ agent: 'codex', key: 'model', value: null, expected: sha(text) }, noModels, { codex: d })
+  assert.equal(r.changed, true)
+  assert.equal(readFileSync(file, 'utf8'), '# mine\nweb_search = "live"\n\n[mcp_servers.fetch]\ncommand = "npx"\n')
+  assert.deepEqual(r.undo, { key: 'model', to: 'gpt-6.1-sol', loosens: false })
+  undoChange({ agent: 'codex', expected: r.hash }, { codex: d })
+  assert.equal(readFileSync(file, 'utf8'), text)
+  // Null stays refused for a key whose rule doesn't take it out.
+  await assert.rejects(changeSetting({ agent: 'codex', key: 'web_search', value: null, expected: sha(text) }, noModels, { codex: d }), (e: any) => e.code === 'value_not_allowed')
+})
+
+test('the reply: Claude Code’s model, set now and offered from its own list, Default first', async () => {
+  const d = dir('claude-model-reply')
+  writeFileSync(join(d, 'settings.json'), '{"model":"claude-opus-4-1"}')
+  const r = await settingsReply(null, { claude: d, codex: dir('claude-model-reply-codex') }, [], [...CLAUDE_PICKER, { value: 'two words', name: 'Bad' }])
+  assert.deepEqual(r.claude.values.find((v) => v.key === 'model'), { key: 'model', state: 'set', value: 'claude-opus-4-1' })
+  assert.deepEqual(r.claude.editable.find((e) => e.key === 'model')?.choices, [
+    { value: null, loosens: false },
+    { value: 'opus', label: 'Opus 5.5', loosens: false },
+    { value: 'fable[1m]', label: 'Fable 5.1 (1M context)', loosens: false },
+    { value: 'claude-opus-4-1', label: 'Opus 4.1', loosens: false },
+  ])
+})
+
+test('through the route: Claude Code’s model takes what its list offers and nothing else', async () => {
+  writeFileSync(CLAUDE_FILE, '{}')
+  const bad = await put({ agent: 'claude', key: 'model', value: 'gpt-6-luna', expected: sha('{}') })
+  assert.equal(bad.status, 403)
+  assert.equal(await code(bad), 'value_not_allowed')
+  // The built-in list while the (fake) Claude Code hasn't answered: its aliases, which its binary takes.
+  const ok = await put({ agent: 'claude', key: 'model', value: 'sonnet', expected: sha('{}') })
+  assert.equal(ok.status, 200)
+  assert.deepEqual(JSON.parse(readFileSync(CLAUDE_FILE, 'utf8')), { model: 'sonnet' })
+  const cleared = await put({ agent: 'claude', key: 'model', value: null, expected: (await ok.json()).hash })
+  assert.equal(cleared.status, 200)
+  assert.deepEqual(JSON.parse(readFileSync(CLAUDE_FILE, 'utf8')), {})
 })
 
 test('who may: a device token only. No token, a wrong one, the admin token and the local API are refused', async () => {
@@ -712,7 +818,13 @@ test('the reply: each file’s hash, what can be picked, and what would loosen',
   assert.equal(r.codex.hash, sha(toml))
   assert.equal(r.claude.whyNot, null)
   assert.equal(r.claude.undo, null)
-  assert.deepEqual(r.claude.editable, [
+  // First, its default model: taking it out, then Claude Code's own list (here the built-in one: the fake binary doesn't answer).
+  const [model, ...rest] = r.claude.editable
+  assert.equal(model.key, 'model')
+  assert.deepEqual(model.choices[0], { value: null, loosens: false })
+  assert.deepEqual(model.choices.slice(1).map((c: any) => c.value), ['opus', 'fable', 'sonnet', 'haiku'])
+  assert.ok(model.choices.slice(1).every((c: any) => typeof c.label === 'string' && c.loosens === false))
+  assert.deepEqual(rest, [
     {
       key: 'permissions.defaultMode',
       choices: [
@@ -751,7 +863,9 @@ test('with Codex’s models known, Model offers them, named; one that can’t be
   const d = dir('with-models')
   writeFileSync(join(d, 'config.toml'), 'model = "gpt-6.1-sol"\n')
   const r = await settingsReply([{ value: 'gpt-6.1-sol', name: 'GPT 6.1 Sol' }, { value: 'two words', name: 'Bad' }], { codex: d, claude: dir('with-models-claude') })
-  assert.deepEqual(r.codex.editable.find((e) => e.key === 'model')?.choices, [{ value: 'gpt-6.1-sol', label: 'GPT 6.1 Sol', loosens: false }])
+  assert.deepEqual(r.codex.editable.find((e) => e.key === 'model')?.choices, [{ value: null, loosens: false }, { value: 'gpt-6.1-sol', label: 'GPT 6.1 Sol', loosens: false }])
+  // Claude Code's comes from its own list only: no list, no row; Codex's list never stands in for it.
+  assert.equal(r.claude.editable.find((e) => e.key === 'model'), undefined)
 })
 
 test('a key in a shape that can’t be edited in place isn’t offered', async () => {

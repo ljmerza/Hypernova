@@ -147,6 +147,8 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
     val effort = current?.effort
     val editable = if (tooOld) emptyMap() else current?.editable.orEmpty().associateBy { it.key } +
         effort?.rows.orEmpty().filter { it.editable }.associate { it.shown.key to EditableSetting(it.shown.key, effort!!.choices) }
+    /** The default model, at the top rather than in the list: what's in the file, or not set where the file is still to be made. Null: a server that doesn't send it. */
+    val model = current?.let { f -> f.values.firstOrNull { it.key == MODEL } ?: ShownSetting(MODEL, ShownSetting.UNSET, null, null).takeIf { f.state == AgentSettingsFile.MISSING && MODEL in editable } }
     ScreenScaffold(
         sourceKey = "agent-settings:$agent",
         title = stringResource(if (codex) R.string.as_title_codex else R.string.as_title_claude),
@@ -160,8 +162,20 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
         ) {
             // Codex's file is TOML with inline tables that can't be masked safely, so it has no raw mode.
             if (!codex) item(key = "mode") { SettingsModeSwitch(json = false, onSettings = {}, onJson = onJson, modifier = Modifier.padding(horizontal = 4.dp)) }
+            // First, as what's looked for first (owner, 2026-11-09): the agent's own default model.
+            if (model != null) {
+                item(key = "model-seam") { Seam(stringResource(R.string.as_dm_title), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 2.dp)) }
+                item(key = "model") {
+                    // A /model in any session saves this same key, so a tap reads the file again: the picker ticks what's there now.
+                    DefaultModelCard(codex, model, editable[MODEL], saving == MODEL, trouble?.takeIf { it.first == MODEL }?.second, enabled = saving == null) {
+                        trouble = null
+                        picking = MODEL
+                        attempt++
+                    }
+                }
+            }
             // Whatever the file says: this comes with the server's live state, and the file may be missing.
-            item(key = "account-seam") { Seam(stringResource(R.string.as_account), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 2.dp)) }
+            item(key = "account-seam") { Seam(stringResource(R.string.as_account), modifier = Modifier.padding(horizontal = 4.dp).padding(top = if (model != null) 4.dp else 0.dp, bottom = 2.dp)) }
             item(key = "account") { if (codex) CodexAccountCard(hub, server) else ClaudeAccountCard(hub, server) }
             item(key = "version-seam") { Seam(stringResource(R.string.av_section), modifier = Modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 2.dp)) }
             item(key = "version") { AgentVersionSection(hub, agent) }
@@ -218,7 +232,7 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
                         file.state == AgentSettingsFile.OK -> file.values
                         file.state == AgentSettingsFile.MISSING -> editable.keys.map { ShownSetting(it, ShownSetting.UNSET, null, null) }
                         else -> emptyList()
-                    }
+                    }.filter { it.key != MODEL } // It has its own card at the top.
                     if (rows.isNotEmpty()) {
                         item(key = "values-seam") { Seam(stringResource(R.string.as_values), modifier = Modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 2.dp)) }
                         item(key = "values") { ValuesCard(rows, editable, saving, trouble, enabled = saving == null) { trouble = null; picking = it } }
@@ -231,7 +245,7 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
                     val hash = file.hash
                     if (offer != null && hash != null) {
                         item(key = "undo") {
-                            UndoCard(offer, saving == offer.key) { what, line -> gated(offer.loosens, what, line) { undo(offer.key, hash) } }
+                            UndoCard(offer, saving == offer.key, codex) { what, line -> gated(offer.loosens, what, line) { undo(offer.key, hash) } }
                         }
                     }
                     if (file.state == AgentSettingsFile.OK) {
@@ -258,7 +272,8 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
     if (key != null && edit != null) {
         val hash = current?.hash
         val row = effort?.rows?.firstOrNull { it.shown.key == key }
-        PickerSheet(edit, row?.shown ?: current?.values?.firstOrNull { it.key == key }, row?.name, onDismiss = { picking = null }) { choice, what, line ->
+        val now = if (key == MODEL) model else row?.shown ?: current?.values?.firstOrNull { it.key == key }
+        PickerSheet(edit, now, row?.name, codex, onDismiss = { picking = null }) { choice, what, line ->
             // The picker closes first: its own window would hide a confirm, or the line said on a phone with no lock.
             picking = null
             gated(choice.loosens, what, line) { save(key, choice, hash) }
@@ -383,6 +398,62 @@ private fun EffortCard(table: EffortTable, editable: Map<String, EditableSetting
     }
 }
 
+/** The key of an agent's default model, in either agent's file. */
+internal const val MODEL = "model"
+
+/** What the default model is when the file doesn't say: the agent's own choice. */
+@StringRes
+internal fun agentDefault(codex: Boolean): Int = if (codex) R.string.as_dm_codex_default else R.string.as_dm_claude_default
+
+/** When a new default model reaches the agent: Claude Code's new sessions (measured: test/default-model-e2e.test.ts), Codex's new threads. */
+@StringRes
+internal fun modelWhenWords(codex: Boolean): Int = if (codex) R.string.as_when_new_threads else R.string.as_when_new_sessions
+
+/**
+ * The agent's default model, at the top of its page (docs/DECISIONS.md, "A default model for each agent"): what's set, by the
+ * name the agent's own list gives it and the value saved under it, what it's for, and what its default means. Every line wraps:
+ * the owner reads the small text size. A tap opens its picker when the server offers one; otherwise it's only shown.
+ */
+@Composable
+private fun DefaultModelCard(codex: Boolean, now: ShownSetting, edit: EditableSetting?, saving: Boolean, trouble: String?, enabled: Boolean, onPick: () -> Unit) {
+    val named = edit?.choices?.firstOrNull { !it.clears && it.isCurrent(now) }?.label
+    val (value, color) = when {
+        saving -> stringResource(R.string.as_saving) to HN.inkMuted
+        now.state == ShownSetting.UNSET -> stringResource(agentDefault(codex)) to HN.ink
+        now.state == ShownSetting.UNRECOGNISED -> stringResource(R.string.as_unrecognised) to HN.amber
+        else -> (named ?: now.text.orEmpty()) to HN.ink
+    }
+    // What's saved, under its name when the name isn't it.
+    val saved = now.text?.takeIf { !saving && named != null && it != named }
+    val tap = if (edit != null) {
+        Modifier.clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = Role.Button, onClick = onPick)
+    } else {
+        Modifier.semantics(mergeDescendants = true) {}
+    }
+    GlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().then(tap).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                HText(value, style = Type.body, color = color, modifier = Modifier.weight(1f))
+                if (edit != null) {
+                    Spacer(Modifier.width(12.dp))
+                    Icon(Glyph.Chevron, size = 12.dp, color = HN.inkDim)
+                }
+            }
+            if (saved != null) HText(saved, style = Type.monoSmall, color = HN.inkMuted)
+            Spacer(Modifier.height(6.dp))
+            HText(stringResource(if (codex) R.string.as_dm_codex_body else R.string.as_dm_claude_body), style = Type.small, color = HN.inkDim)
+            if (edit != null) {
+                Spacer(Modifier.height(2.dp))
+                HText(stringResource(modelWhenWords(codex)), style = Type.small, color = HN.inkMuted)
+            }
+            if (trouble != null) {
+                Spacer(Modifier.height(6.dp))
+                HText(trouble, style = Type.small, color = HN.amber)
+            }
+        }
+    }
+}
+
 /** As [ReadOnlyRow], with a chevron and when a change applies. A tap opens its picker. */
 @Composable
 private fun EditableRow(label: String, value: String, valueColor: Color, body: String?, applies: String?, enabled: Boolean, onClick: () -> Unit) {
@@ -412,14 +483,19 @@ private fun EditableRow(label: String, value: String, valueColor: Color, body: S
 
 /** Undo's row: what it would put back. [onUndo] gets the words for a confirm, should it ask. */
 @Composable
-private fun UndoCard(offer: SettingUndo, busy: Boolean, onUndo: (what: String, line: String?) -> Unit) {
+private fun UndoCard(offer: SettingUndo, busy: Boolean, codex: Boolean, onUndo: (what: String, line: String?) -> Unit) {
     val model = effortModelOf(offer.key)
-    val label = settingWords(offer.key)?.let { stringResource(it.first) } ?: model?.let { stringResource(R.string.as_effort_of, it) } ?: offer.key
+    val isDefaultModel = offer.key == MODEL
+    val label = if (isDefaultModel) stringResource(R.string.as_dm_title) else settingWords(offer.key)?.let { stringResource(it.first) } ?: model?.let { stringResource(R.string.as_effort_of, it) } ?: offer.key
     val shown = ShownSetting(offer.key, ShownSetting.SET, offer.toText, offer.toOn)
     val unset = offer.toText == null && offer.toOn == null
     val word = if (unset) "" else shownValue(shown)
     val line = offer.toText?.let { valueLine(offer.key, it) }?.let { stringResource(it) }
-    val body = if (unset) stringResource(R.string.as_undo_to_unset, label) else stringResource(R.string.as_undo_to, label, word)
+    val body = when {
+        unset && isDefaultModel -> stringResource(R.string.as_undo_to, label, stringResource(agentDefault(codex)))
+        unset -> stringResource(R.string.as_undo_to_unset, label)
+        else -> stringResource(R.string.as_undo_to, label, word)
+    }
     val what = if (unset) label else word
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
@@ -430,11 +506,12 @@ private fun UndoCard(offer: SettingUndo, busy: Boolean, onUndo: (what: String, l
 
 /** The server's allowed values for a key: the current one ticked, a line on each where it helps. */
 @Composable
-private fun PickerSheet(edit: EditableSetting, now: ShownSetting?, name: String?, onDismiss: () -> Unit, onPick: (SettingChoice, what: String, line: String?) -> Unit) {
-    val label = settingWords(edit.key)?.let { stringResource(it.first) } ?: name?.let { stringResource(R.string.as_effort_of, it) } ?: edit.key
+private fun PickerSheet(edit: EditableSetting, now: ShownSetting?, name: String?, codex: Boolean, onDismiss: () -> Unit, onPick: (SettingChoice, what: String, line: String?) -> Unit) {
+    val isModel = edit.key == MODEL
+    val label = if (isModel) stringResource(R.string.as_dm_title) else settingWords(edit.key)?.let { stringResource(it.first) } ?: name?.let { stringResource(R.string.as_effort_of, it) } ?: edit.key
     GlassSheet(label, onDismiss) {
         HText(label, style = Type.title, color = HN.ink)
-        whenWords(edit.key)?.let {
+        (if (isModel) modelWhenWords(codex) else whenWords(edit.key))?.let {
             Spacer(Modifier.height(4.dp))
             HText(stringResource(it), style = Type.small, color = HN.inkMuted)
         }
@@ -449,8 +526,13 @@ private fun PickerSheet(edit: EditableSetting, now: ShownSetting?, name: String?
         }
         Spacer(Modifier.height(8.dp))
         edit.choices.forEach { c ->
-            val word = c.label ?: if (c.clears) stringResource(R.string.as_effort_default) else shownValue(ShownSetting(edit.key, ShownSetting.SET, c.text, c.on))
-            val line = c.text?.let { valueLine(edit.key, it) }?.let { stringResource(it) }
+            val word = c.label ?: if (c.clears) stringResource(if (isModel) agentDefault(codex) else R.string.as_effort_default) else shownValue(ShownSetting(edit.key, ShownSetting.SET, c.text, c.on))
+            // A model by its name, with what's saved under it: two names can share a model.
+            val line = when {
+                isModel && c.clears -> stringResource(if (codex) R.string.as_dm_codex_clear else R.string.as_dm_claude_clear)
+                isModel -> c.text?.takeIf { it != word }
+                else -> c.text?.let { valueLine(edit.key, it) }?.let { stringResource(it) }
+            }
             val current = c.isCurrent(now)
             Row(
                 Modifier

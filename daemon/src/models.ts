@@ -248,6 +248,23 @@ export function claudeModelsNow(): { model: string; name: string }[] {
   return out
 }
 
+/**
+ * What Claude Code's own `/model` picker would save, as known right now (the built-in list until it has answered), for the
+ * Default model row: each value with its name. Its Default (null) isn't here: that row offers taking the setting out.
+ * Never waits; a fresh ask goes on behind.
+ */
+export function claudeChoicesNow(): { value: string; name: string }[] {
+  void claudeList('anthropic').catch(() => {})
+  const seen = new Set<string>()
+  const out: { value: string; name: string }[] = []
+  for (const o of claude?.models ?? CLAUDE_BUILTIN) {
+    if (o.value === null || seen.has(o.value)) continue
+    seen.add(o.value)
+    out.push({ value: o.value, name: o.name })
+  }
+  return out
+}
+
 // ─── Catalogues ───
 
 type Fetch = (url: URL, init: RequestInit) => Promise<Response>

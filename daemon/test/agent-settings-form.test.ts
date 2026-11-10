@@ -703,6 +703,23 @@ test('Codex: the model comes from Codex’s own list, and nothing else', async (
   await refusal(changeFormSetting({ agent: 'codex', key: 'model', value: 'other', expected: again }, noModels, dirs), 'models_unavailable')
 })
 
+test('Claude Code: its model is a pick of its own /model list, never free text, and taking it out is Claude Code’s default', async () => {
+  const perAgent = async (agent: string) => (agent === 'claude' ? [{ value: 'opus', name: 'Opus 5.5' }, { value: 'sonnet[1m]', name: 'Sonnet 5.5 (1M)' }] : [{ value: 'gpt-x', name: 'GPT X' }])
+  const hash = put('{"model":"haiku","verbose":true}')
+  const r = (await settingsForm('claude', perAgent, dirs)).rows.find((x: any) => x.key === 'model')!
+  assert.equal(r.control, 'pick')
+  assert.equal(r.value, 'haiku')
+  assert.equal(r.removable, true)
+  assert.deepEqual(r.of, [{ value: 'opus', label: 'Opus 5.5', asks: null }, { value: 'sonnet[1m]', label: 'Sonnet 5.5 (1M)', asks: null }])
+  for (const value of ['gpt-x', 'my-own-model', 'opus ', 7]) await refusal(changeFormSetting({ agent: 'claude', key: 'model', value, expected: hash }, perAgent, dirs), 'value_not_allowed')
+  await refusal(changeFormSetting({ agent: 'claude', key: 'model', value: 'opus', expected: hash }, noModels, dirs), 'models_unavailable')
+  assert.equal(readFileSync(claudeFile, 'utf8'), '{"model":"haiku","verbose":true}')
+  const c = await changeFormSetting({ agent: 'claude', key: 'model', value: 'sonnet[1m]', expected: hash }, perAgent, dirs)
+  assert.equal(readFileSync(claudeFile, 'utf8'), '{"model":"sonnet[1m]","verbose":true}')
+  await changeFormSetting({ agent: 'claude', key: 'model', value: null, expected: c.hash }, noModels, dirs)
+  assert.equal(readFileSync(claudeFile, 'utf8'), '{"verbose":true}')
+})
+
 test('Codex: a token as a plain value is masked, kept, and never written as the mask', async () => {
   const token = 'sk-proj-abcdefghijklmnopqrstuvwxyz0123456789'
   const text = `openai_base_url = "https://x.test/${token}"\n`

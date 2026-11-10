@@ -38,6 +38,10 @@
       {
         "key": "agentPushNotifEnabled",
         "state": "unset"
+      },
+      {
+        "key": "model",
+        "state": "unset"
       }
     ],
     "summary": {
@@ -93,6 +97,25 @@
     },
     "hash": "96f1ec4b235608ec213eab2d011efa93c6b465bacca6a593500c598f1d9d2cda",
     "editable": [
+      {
+        "key": "model",
+        "choices": [
+          {
+            "value": null,
+            "loosens": false
+          },
+          {
+            "value": "sonnet",
+            "label": "Sonnet",
+            "loosens": false
+          },
+          {
+            "value": "sonnet[1m]",
+            "label": "Sonnet (1M context)",
+            "loosens": false
+          }
+        ]
+      },
       {
         "key": "permissions.defaultMode",
         "choices": [

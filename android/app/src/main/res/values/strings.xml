@@ -1366,6 +1366,14 @@
     <string name="as_k_input_body">Anthropic\'s push to its Claude phone app, while Remote Control is connected. Not Hypernova\'s notifications.</string>
     <string name="as_k_agent_push">Claude app: push when Claude decides</string>
     <string name="as_k_agent_push_body">Lets Claude push to Anthropic\'s Claude phone app, while Remote Control is connected. Not Hypernova\'s notifications.</string>
+    <!-- Each agent's default model, near the top of its Settings page (docs/DECISIONS.md, "A default model for each agent"). -->
+    <string name="as_dm_title">Default model</string>
+    <string name="as_dm_claude_default">Claude Code\'s default</string>
+    <string name="as_dm_codex_default">Codex\'s default</string>
+    <string name="as_dm_claude_body">What a new session starts on when it isn\'t given a model: in a terminal, in this app and on the desktop client. Saved as model in settings.json. Claude Code\'s default takes it out, so Claude Code chooses. Switching a session\'s model, with /model in a terminal or from this app, saves it here too.</string>
+    <string name="as_dm_codex_body">What a new thread starts on when it isn\'t given a model: in a terminal, in this app and on the desktop client. Saved as model in config.toml. Codex\'s default takes it out, so Codex chooses.</string>
+    <string name="as_dm_claude_clear">Takes model out of settings.json, as /model\'s Default does.</string>
+    <string name="as_dm_codex_clear">Takes model out of config.toml.</string>
     <!-- Codex's keys. -->
     <string name="as_k_model">Model</string>
     <string name="as_k_model_body">What a new thread starts on when it isn\'t told otherwise.</string>

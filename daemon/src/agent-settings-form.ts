@@ -17,7 +17,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { classify, maskedAt, parseError, PLACEHOLDER, restoredAt } from './agent-raw.ts'
 import { MCP_NAME, nameIsClean, modelIdFits, type ShownValue } from './agent-settings.ts'
 import { CLAUDE_EXTRA, CLAUDE_KEYS, CLAUDE_NESTED, CODEX_KEYS, GROUPS, UNKNOWN, type Applies, type Entry, type Screen, type Take } from './agent-settings-classes.ts'
-import { backupDir, commitEdit, EDITABLE, EditRefused, fileOf, isTable, jsonEditAny, loosens, openForEdit, parseJson, parseToml, readCurrent, readLast, restoreLast, textOf, TOML_NUMBER, tomlEdit, tomlRemove, type Agent, type Dirs, type Last, type ModelList, type WhyNot } from './agent-settings-edit.ts'
+import { backupDir, commitEdit, EDITABLE, EditRefused, fileOf, modelsUnavailable, isTable, jsonEditAny, loosens, openForEdit, parseJson, parseToml, readCurrent, readLast, restoreLast, textOf, TOML_NUMBER, tomlEdit, tomlRemove, type Agent, type Dirs, type Last, type ModelList, type WhyNot } from './agent-settings-edit.ts'
 import { problem, resolveRef, type Schema } from './json-schema-lite.ts'
 import { OTHER } from './toml-reader.ts'
 import { log } from './util.ts'
@@ -217,7 +217,7 @@ function offered(agent: Agent, key: string, shape: Shape, entry: Entry, found: b
   return list?.map((c) => ({ ...c, asks: askOf(key, entry, found, was, c.value) }))
 }
 
-function claudeRow(slot: ReturnType<typeof claudeSlots>[number], doc: Record<string, unknown>): FormRow | null {
+function claudeRow(slot: ReturnType<typeof claudeSlots>[number], doc: Record<string, unknown>, models: ModelList): FormRow | null {
   const { key, path, entry, schema } = slot
   const root = schemaOf('claude')
   const { found, v } = at(doc, path)
@@ -235,7 +235,7 @@ function claudeRow(slot: ReturnType<typeof claudeSlots>[number], doc: Record<str
   }
   const { control: _c, of: _o, ...rules } = shape
   if (Object.keys(rules).length) out.rules = rules
-  const choices = offered('claude', key, shape, entry, found, v, null)
+  const choices = offered('claude', key, shape, entry, found, v, models)
   if (choices) {
     out.control = 'pick'
     out.of = choices
@@ -383,7 +383,7 @@ function formUndo(agent: Agent, text: string | null, hash: string | null): FormU
 }
 
 /** GET /v1/agents/settings/form. It doesn't throw: what's wrong with a file is its state. */
-export async function settingsForm(agent: Agent, models: () => Promise<ModelList>, dirs: Dirs = {}): Promise<FormReply> {
+export async function settingsForm(agent: Agent, models: (agent: Agent) => Promise<ModelList>, dirs: Dirs = {}): Promise<FormReply> {
   const { url: _u, file: _f, ...source } = sourceOf(agent)
   const file = fileOf(agent, dirs)
   const reply: FormReply = { agent, scope: 'user', source: source as FormReply['source'], placeholder: PLACEHOLDER, state: 'ok', hash: null, whyNot: null, undo: null, rows: [], hiddenKeys: 0 }
@@ -411,13 +411,11 @@ export async function settingsForm(agent: Agent, models: () => Promise<ModelList
     reply.whyNot = 'read_only'
   }
   reply.undo = formUndo(agent, text, reply.hash)
-  if (agent === 'codex') {
-    const list = ruleFor('codex', 'model') ? await models().catch(() => null) : null
-    return { ...reply, rows: sorted(codexRows(text, list)) }
-  }
+  const list = ruleFor(agent, 'model') ? await models(agent).catch(() => null) : null
+  if (agent === 'codex') return { ...reply, rows: sorted(codexRows(text, list)) }
   const doc = text === null ? {} : parseJson(text)!
   for (const slot of claudeSlots()) {
-    const row = claudeRow(slot, doc)
+    const row = claudeRow(slot, doc, list)
     if (row) reply.rows.push(row)
   }
   reply.rows.push(...claudeExtras(doc, reply))
@@ -491,14 +489,14 @@ function forLast(agent: Agent, key: string, found: boolean, was: unknown, value:
 
 /**
  * PUT /v1/agents/settings/form. The same synchronous stretch as the list's route from the read to the rename, so two
- * phones can't interleave here. [models]: for Codex's model row. [testHooks]: a test's way into the writer's last moment.
+ * phones can't interleave here. [models]: for each agent's model row. [testHooks]: a test's way into the writer's last moment.
  */
-export async function changeFormSetting(body: unknown, models: () => Promise<ModelList>, dirs: Dirs = {}, testHooks: { beforeRename?: () => void } = {}): Promise<FormChange> {
+export async function changeFormSetting(body: unknown, models: (agent: Agent) => Promise<ModelList>, dirs: Dirs = {}, testHooks: { beforeRename?: () => void } = {}): Promise<FormChange> {
   const { agent, key, value, expected, confirm } = stated(body)
-  const list = agent === 'codex' && key === 'model' && value !== null ? await models().catch(() => null) : null
+  const list = key === 'model' && value !== null ? await models(agent).catch(() => null) : null
   const file = fileOf(agent, dirs)
   const { cur, text } = openForEdit(agent, file, expected)
-  const next = agent === 'claude' ? claudeNext(key, value, confirm, text) : codexNext(key, value, confirm, text, list)
+  const next = agent === 'claude' ? claudeNext(key, value, confirm, text, list) : codexNext(key, value, confirm, text, list)
   if (next === null) return unchanged(agent, key, cur, text)
   const wrote = commitEdit(agent, file, cur, expected, Buffer.from(next.text, 'utf8'), forLast(agent, key, next.found, next.was, value), testHooks)
   // Its name only: what it holds may be a command or a secret.
@@ -508,7 +506,7 @@ export async function changeFormSetting(body: unknown, models: () => Promise<Mod
 
 type Next = { text: string; found: boolean; was: unknown; ask: Ask | null }
 
-function claudeNext(key: string, sent: unknown, confirm: boolean, text: string | null): Next | null {
+function claudeNext(key: string, sent: unknown, confirm: boolean, text: string | null, models: ModelList): Next | null {
   const doc = text === null ? {} : parseJson(text)!
   const slot = claudeSlotOf(key, doc)
   if (!slot) throw new EditRefused(403, 'key_not_editable', 'That setting isn’t one this can change.')
@@ -529,7 +527,11 @@ function claudeNext(key: string, sent: unknown, confirm: boolean, text: string |
     value = restoredAt(path, sent, found ? was : undefined)
     if (found && isDeepStrictEqual(value, was)) return null
     const rule = ruleFor('claude', key)
-    if (rule && rule.of !== 'models' && !rule.of.includes(value as string)) throw notAllowed()
+    // Its model: only one of Claude Code's own `/model` list, never free text.
+    if (rule?.of === 'models') {
+      if (!models) throw modelsUnavailable('claude')
+      if (typeof value !== 'string' || !modelIdFits(value) || !models.some((m) => m.value === value)) throw notAllowed()
+    } else if (rule && !rule.of.includes(value as string)) throw notAllowed()
   }
   const after = structuredClone(doc)
   const holder = path.slice(0, -1).reduce<Record<string, unknown>>((h, p) => (h[p] = isTable(h[p]) ? h[p] : {}) as Record<string, unknown>, after)

@@ -28,8 +28,8 @@ fun formWords(key: String): Pair<Str, Str>? = when (key) {
 }
 
 /**
- * A value in words; null: as it is in the file. Only the keys the app already words, and Claude Code's `model`, which is free text
- * in the form though Codex's isn't, has none.
+ * A value in words; null: as it is in the file. Only the keys the app already words. Either agent's `model` has none: its pick
+ * carries the agent's own names for its models.
  */
 fun formValueWord(key: String, value: String): Str? = when (key) {
     "effortLevel", "model_reasoning_effort" -> when (value) {

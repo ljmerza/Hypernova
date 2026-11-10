@@ -58,7 +58,7 @@ import { allowSeveral, sessionAllowedTools, sessionAlwaysRules } from './hub.ts'
 import { AlwaysError, readAlwaysChoice, type AlwaysChoice } from './always.ts'
 import { checkBalance, hasBalance, providerSaved } from './balance.ts'
 import { checkProvider, type ProviderCheck } from './providers-check.ts'
-import { claudeModelsNow, listModels } from './models.ts'
+import { claudeChoicesNow, claudeModelsNow, listModels } from './models.ts'
 import { sessionUsage } from './session-usage.ts'
 import { todosOf } from './todos.ts'
 import { searchHistory } from './search.ts'
@@ -140,6 +140,9 @@ async function settingsModels(): Promise<ModelList> {
     clearTimeout(timer)
   }
 }
+
+/** Each agent's models for its settings: Claude Code's `/model` list (never waits), Codex's as above. */
+const agentModels = async (agent: 'claude' | 'codex'): Promise<ModelList> => (agent === 'claude' ? claudeChoicesNow() : settingsModels())
 
 /** A setting changed: the other phones look again, and the pickers' idea of Codex's own default follows. */
 function afterSettingChange(agent: string, key: string): void {
@@ -625,13 +628,13 @@ async function api(c: Ctx): Promise<void> {
   // and the shorter list a phone may change, one key at a time (agent-settings-edit.ts).
   if (path === '/v1/agents/settings' && m === 'GET') {
     if (!c.deviceId) throw new HttpError(401, 'unauthorized', 'Only a paired phone can read these.')
-    return json(res, 200, await settingsReply(await settingsModels(), {}, claudeModelsNow()))
+    return json(res, 200, await settingsReply(await settingsModels(), {}, claudeModelsNow(), claudeChoicesNow()))
   }
   if (path === '/v1/agents/settings' && m === 'PUT') {
     if (!c.deviceId) throw new HttpError(401, 'unauthorized', 'Only a paired phone can change these.')
     const b = await readJsonBody(req)
     // One of the permission rules, or one key of the fixed list: the same file, the same writer.
-    const r = isRuleChange(b) ? changeRule(b) : await changeSetting(b, settingsModels)
+    const r = isRuleChange(b) ? changeRule(b) : await changeSetting(b, agentModels)
     if (r.changed) afterSettingChange(r.agent, r.key)
     return json(res, 200, r)
   }
@@ -647,11 +650,11 @@ async function api(c: Ctx): Promise<void> {
     if (!c.deviceId) throw new HttpError(401, 'unauthorized', 'Only a paired phone can read these.')
     const agent = url.searchParams.get('agent')
     if (agent !== 'claude' && agent !== 'codex') throw new HttpError(400, 'bad_agent', 'That isn’t an agent with settings here.')
-    return json(res, 200, await settingsForm(agent, settingsModels))
+    return json(res, 200, await settingsForm(agent, agentModels))
   }
   if (path === '/v1/agents/settings/form' && m === 'PUT') {
     if (!c.deviceId) throw new HttpError(401, 'unauthorized', 'Only a paired phone can change these.')
-    const r = await changeFormSetting(await readJsonBody(req), settingsModels)
+    const r = await changeFormSetting(await readJsonBody(req), agentModels)
     if (r.changed) afterSettingChange(r.agent, r.key)
     return json(res, 200, r)
   }

@@ -78,6 +78,8 @@ export const CLAUDE_SHOWN: readonly Shown[] = [
   { key: 'autoUpdatesChannel', kind: 'word', of: ['latest', 'stable', 'rc'] },
   { key: 'inputNeededNotifEnabled', kind: 'boolean' },
   { key: 'agentPushNotifEnabled', kind: 'boolean' },
+  // Its default model, what `/model` saves: an alias or a full id (docs/DECISIONS.md, "A default model for each agent").
+  { key: 'model', kind: 'id' },
 ]
 
 export const CODEX_SHOWN: readonly Shown[] = [
