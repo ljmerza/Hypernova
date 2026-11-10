@@ -22,6 +22,7 @@ UI = "com.prudnikweb.hypernova.ui"
 A = "android/"
 PHONE_UI = A + "app/src/main/java/com/prudnikweb/hypernova/ui/"
 DESK_UI = A + "desktop/src/main/kotlin/com/prudnikweb/hypernova/desktop/ui/"
+SHAREDUI_UI = A + "sharedui/src/commonMain/kotlin/com/prudnikweb/hypernova/ui/"
 
 
 class Allowed(NamedTuple):
@@ -368,6 +369,136 @@ def check_preview_ignore(root: Path, out: List[Breach]) -> None:
         out.append(Breach(".gitignore", 0, "previews-ignored", PREVIEW_IGNORE, f"{PREVIEW_IGNORE} isn't there", f"Add the line {PREVIEW_IGNORE}"))
 
 
+class MarginException(NamedTuple):
+    file: str
+    name: str  # the part and its padding, as the breach names it: "Column:padding(horizontal = 16.dp)"
+    why: str
+
+
+# Where a number at the sides is right, though it looks like a screen's edge to screen-side-margin. Each with why.
+MARGIN_ALLOWED = [
+    MarginException(SHAREDUI_UI + "session/StatusBar.kt", "LazyColumn:PaddingValues(start = 14.dp, end = 14.dp)",
+                    "The working panel's own list of agents and to-dos, inside its card above the message box: the card's padding."),
+    MarginException(SHAREDUI_UI + "session/TodoPanel.kt", "LazyColumn:PaddingValues(start = 14.dp, end = 14.dp)",
+                    "The to-do list inside its glass card: the card's padding, not the screen's."),
+    MarginException(PHONE_UI + "session/AsideCard.kt", "Column:padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 14.dp)",
+                    "The /btw answer's own scrolling text, inside its card: the card's padding, not the screen's."),
+]
+
+# A screen's outermost edges, on the one side margin (docs/DESIGN.md, "Spacing"; owner, 2026-11-09): through the pieces in
+# sharedui's components/ScreenEdges.kt, never a number. A padding with a number at its sides breaks it where it's a screen's
+# edge: a list's content padding, a list's item (animateItem), a column that scrolls (verticalScroll), a screen's content
+# (fillMaxSize, hazeSource, then(source)), a bar under the status bar (top = top or status), a section's label (Seam) or a
+# card's outer edge (a call named ...Card). Padding inside a card, a sheet or a row has none of these, and stays a number.
+# The phone's ui/ and sharedui's ui/; not the desktop's, whose window is its own layout with no status bar to line up with.
+MARGIN_SIDE = re.compile(r"\b(?:horizontal|start|end)\s*=\s*(\d+(?:\.\d+)?)\.dp")
+MARGIN_ALL = re.compile(r"^\s*(\d+(?:\.\d+)?)\.dp\s*$")
+MARGIN_CALL = re.compile(r"(?:(\.padding)|(?<![\w.])(PaddingValues))\(")
+# A padding after the chain has drawn a surface (a fill, a clip, a ring, glass, a touch target) is that surface's own.
+MARGIN_SURFACE = re.compile(r"\.(?:background|clip|border|clickable|combinedClickable|toggleable|selectable|drawBehind|drawWithContent|drawWithCache|sheetBlur|\w*[Gg]lass\w*)\(")
+MARGIN_MARKS = re.compile(r"\banimateItem\(|\bverticalScroll\(|\bfillMaxSize\(|\bhazeSource\(|\bthen\(\s*source\s*\)|\btop\s*=\s*(?:top|status|statusTop)\b")
+
+
+def _close(code: str, open_at: int) -> int:
+    depth = 0
+    for k in range(open_at, len(code)):
+        c = code[k]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth == 0:
+                return k
+    return len(code) - 1
+
+
+def _chain(code: str, start: int, end: int) -> Tuple[int, int, str]:
+    """The argument or the value a modifier chain is part of, from [start, end): its span, and what it's handed to."""
+    depth, k = 0, start - 1
+    while k >= 0:
+        c = code[k]
+        if c in ")]}":
+            depth += 1
+        elif c in "([{":
+            if depth == 0:
+                break
+            depth -= 1
+        elif depth == 0 and (c == "," or (c == "=" and code[k - 1] not in "=!<>" and code[k + 1] != "=")):
+            break
+        k -= 1
+    first = k + 1
+    depth, j = 0, end
+    while j < len(code):
+        c = code[j]
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            if depth == 0:
+                break
+            depth -= 1
+        elif depth == 0 and (c in ",{}" or (c == "\n" and not code[j + 1:].lstrip().startswith((".", "?.")))):
+            break
+        j += 1
+    # What it's handed to: the call whose bracket holds it.
+    depth, k = 0, first - 1
+    while k >= 0:
+        c = code[k]
+        if c in ")]}":
+            depth += 1
+        elif c in "([{":
+            if depth == 0:
+                break
+            depth -= 1
+        k -= 1
+    callee = re.search(r"(\w+)\s*$", code[:max(k, 0)]) if k >= 0 and code[k] == "(" else None
+    return first, j, callee.group(1) if callee else ""
+
+
+def check_screen_margin(screens: List[Source], out: List[Breach]) -> None:
+    rule = "screen-side-margin"
+    todo = ("Take the side margin from sharedui's components/ScreenEdges.kt: screenPadding() for a list or a scrolling column, "
+            "screenSides() for a card, a section's label or a line in a list, barSides() for a top bar (docs/DESIGN.md, \"Spacing\"). "
+            "Padding inside a card or a sheet is its own: if that's what this is, add it to MARGIN_ALLOWED in scripts/arch-check.py with why.")
+    for s in screens:
+        code = s.code
+        for m in MARGIN_CALL.finditer(code):
+            close = _close(code, m.end() - 1)
+            args = code[m.end():close]
+            sides = [float(v) for v in MARGIN_SIDE.findall(args)]
+            whole = MARGIN_ALL.match(args)
+            if whole:
+                sides.append(float(whole.group(1)))
+            if not any(v > 0 for v in sides):
+                continue
+            first, last, callee = _chain(code, m.start(), close + 1)
+            chain = code[first:last]
+            if m.group(2):
+                before = code[max(0, m.start() - 40):m.start()]
+                edge = re.search(r"contentPadding\s*=\s*$", before) is not None
+            elif MARGIN_SURFACE.search(code, first, m.start()):
+                edge = False
+            else:
+                edge = callee == "Seam" or callee.endswith("Card") or MARGIN_MARKS.search(chain) is not None
+            if edge:
+                said = re.sub(r"\s+", " ", f"{'padding' if m.group(1) else 'PaddingValues'}({args.strip()})")
+                line = code.count("\n", 0, m.start()) + 1
+                out.append(Breach(s.rel, line, rule, f"{callee}:{said}", f"{said} puts a number at a screen's edge", todo))
+
+
+def apply_margin_allowlist(found: List[Breach]) -> Tuple[List[Breach], int]:
+    left = list(found)
+    used = 0
+    for entry in MARGIN_ALLOWED:
+        hits = [b for b in left if (b.rule, b.file, b.name) == ("screen-side-margin", entry.file, entry.name)]
+        if hits:
+            used += len(hits)
+            left = [b for b in left if b not in hits]
+        else:
+            left.append(Breach(entry.file, 0, "allowlist", entry.name, f"MARGIN_ALLOWED has {entry.name} here, and it's no longer a breach",
+                               "Good: take it out of MARGIN_ALLOWED in scripts/arch-check.py."))
+    return left, used
+
+
 def sources_in(root: Path, *folders: str) -> List[Source]:
     found = []
     for folder in folders:
@@ -420,8 +551,11 @@ def check(root: Path) -> Tuple[List[Breach], int, int]:
     check_classpath(root, out)
     check_no_biometric(root, sharedui + shared + app_all + desktop_all, out)
     check_preview_ignore(root, out)
+    margin: List[Breach] = []
+    check_screen_margin(phone_ui + [s for s in sharedui if s.rel.startswith(SHAREDUI_UI)], margin)
+    margin, margin_allowed = apply_margin_allowlist(margin)
     left, allowed = apply_allowlist(root, out)
-    return left, allowed, len(sharedui) + len(shared) + len(app_all) + len(desktop_all)
+    return left + margin, allowed + margin_allowed, len(sharedui) + len(shared) + len(app_all) + len(desktop_all)
 
 
 def main() -> int:
