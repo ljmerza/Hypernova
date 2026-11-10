@@ -62,10 +62,14 @@ interface UiWords {
     @Composable @ReadOnlyComposable fun strings(): Strings
 }
 
-/** Atlas's two fonts: the same files, each app's own way to them. */
+/** The app's fonts: the same files, each app's own way to them. */
 interface UiFonts {
+    /** Manrope, variable. */
     fun sans(weight: Int): Font
+    /** JetBrains Mono, variable. */
     fun mono(weight: Int): Font
+    /** Noto Sans, the Font setting's third choice ([com.prudnikweb.hypernova.ui.theme.FontChoice.Noto]): two static files, 400 and 700, so [weight] is one of those. */
+    fun noto(weight: Int): Font
     /** What a mono style asks of its font: nothing on the phone, as it always was; the desktop turns ligatures off. */
     val monoFeatures: String?
 }

@@ -51,6 +51,19 @@ object Paint {
 
 fun testLook(still: Boolean = true, side: Dp = 16.dp): ChatLook {
     val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp)
+    return lookOf(words = mono, code = mono.copy(fontSize = 12.sp, lineHeight = 17.sp), still = still, side = side)
+}
+
+/** A look whose words are in a proportional face (serif) and whose code is monospaced. */
+fun mixedLook(still: Boolean = true, side: Dp = 16.dp): ChatLook {
+    val serif = TextStyle(fontFamily = FontFamily.Serif, fontSize = 14.sp, lineHeight = 20.sp)
+    val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp)
+    return lookOf(words = serif, code = mono, still = still, side = side)
+}
+
+/** words: text's style; small and heading are it at their sizes. */
+fun lookOf(words: TextStyle, code: TextStyle, still: Boolean = true, side: Dp = 16.dp): ChatLook {
+    val mono = words
     return ChatLook(
         ink = Paint.ink, muted = Paint.muted, faint = Paint.faint, accent = Paint.accent, link = Paint.link,
         ownerMark = Paint.ownerMark, danger = Paint.danger, rule = Paint.rule, ruleSoft = Paint.ruleSoft,
@@ -58,6 +71,7 @@ fun testLook(still: Boolean = true, side: Dp = 16.dp): ChatLook {
         text = mono,
         small = mono.copy(fontSize = 12.sp, lineHeight = 17.sp),
         heading = mono.copy(fontSize = 17.sp, lineHeight = 24.sp),
+        code = code,
         side = side,
         still = still,
     )

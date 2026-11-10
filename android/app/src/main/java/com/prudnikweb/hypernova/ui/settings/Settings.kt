@@ -626,7 +626,7 @@ private fun BatteryExemption() {
  * on asks first, saying what it opens; turning it off asks nothing.
  */
 @Composable
-private fun DisplaySection() {
+internal fun DisplaySection() {
     val context = LocalContext.current
     val scale by remember { com.prudnikweb.hypernova.ui.theme.TextSize.state(context) }
     Seam(stringResource(R.string.st_display), modifier = Modifier.padding(bottom = 6.dp))
@@ -644,6 +644,21 @@ private fun DisplaySection() {
                 ),
                 scale,
                 { com.prudnikweb.hypernova.ui.theme.TextSize.set(context, it) },
+            )
+            Spacer(Modifier.height(18.dp))
+            // The Font setting (owner, 2026-11-10): every screen reads it through Type and the Console and chat looks, so a pick shows at once.
+            HText(stringResource(R.string.st_font), style = Type.body, color = HN.ink)
+            Spacer(Modifier.height(4.dp))
+            HText(stringResource(R.string.st_font_desc), style = Type.small, color = HN.inkMuted)
+            Spacer(Modifier.height(12.dp))
+            com.prudnikweb.hypernova.ui.components.Segmented(
+                listOf(
+                    com.prudnikweb.hypernova.ui.theme.FontChoice.Console to stringResource(R.string.st_font_console),
+                    com.prudnikweb.hypernova.ui.theme.FontChoice.Original to stringResource(R.string.st_font_original),
+                    com.prudnikweb.hypernova.ui.theme.FontChoice.Noto to stringResource(R.string.st_font_noto),
+                ),
+                com.prudnikweb.hypernova.ui.theme.Faces.choice,
+                { com.prudnikweb.hypernova.ui.theme.FontPref.set(context, it) },
             )
         }
     }

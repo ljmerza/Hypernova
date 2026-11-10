@@ -118,6 +118,8 @@ private object PhoneFonts : UiFonts {
 
     override fun sans(weight: Int): Font = font(R.font.manrope, weight)
     override fun mono(weight: Int): Font = font(R.font.jetbrains_mono, weight)
+    // Static files: Regular for up to 500, Bold from 600.
+    override fun noto(weight: Int): Font = if (weight >= 600) Font(R.font.noto_sans_bold, FontWeight(700)) else Font(R.font.noto_sans_regular, FontWeight(400))
     override val monoFeatures: String? = null
 }
 

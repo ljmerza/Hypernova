@@ -17,6 +17,10 @@ fun replyInline(src: String, look: ChatLook, calls: ChatCalls, links: Boolean = 
 fun ownerText(text: String, look: ChatLook, calls: ChatCalls): AnnotatedString =
     InlineWriter(look, calls, true).apply { ordinary(text) }.build()
 
+/** Code's face (family and font features) alone, at the size, line height and weight of the words around it. */
+internal fun codeFace(look: ChatLook): SpanStyle =
+    SpanStyle(fontFamily = look.code.fontFamily, fontFeatureSettings = look.code.fontFeatureSettings)
+
 private val boldStyle = SpanStyle(fontWeight = FontWeight.Bold)
 
 private class InlineWriter(val look: ChatLook, val calls: ChatCalls, val links: Boolean) {
@@ -80,7 +84,7 @@ private class InlineWriter(val look: ChatLook, val calls: ChatCalls, val links: 
                 }
                 flush()
                 val inner = src.substring(i + 1, close)
-                b.pushStyle(SpanStyle(color = look.accent))
+                b.pushStyle(codeFace(look).merge(SpanStyle(color = look.accent)))
                 if (links && LinkRules.picturePath(inner) != null) link(inner, inner) else ordinary(inner)
                 b.pop()
                 i = close + 1

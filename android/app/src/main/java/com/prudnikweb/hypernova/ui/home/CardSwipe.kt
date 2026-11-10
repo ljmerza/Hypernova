@@ -127,8 +127,10 @@ internal fun cardSwipe(left: CardSwipe?, right: CardSwipe?, onSwipe: (CardSwipe)
     val leftSaid = left?.let { stringResource(said(it)) }
     val rightSaid = right?.let { stringResource(said(it)) }
     val measurer = rememberTextMeasurer(cacheSize = 4)
-    val leftWord = remember(leftLabel, measurer) { leftLabel?.let { measurer.measure(it.uppercase(), Type.label) } }
-    val rightWord = remember(rightLabel, measurer) { rightLabel?.let { measurer.measure(it.uppercase(), Type.label) } }
+    // Type.label is a key: the Font setting can change its face.
+    val label = Type.label
+    val leftWord = remember(leftLabel, measurer, label) { leftLabel?.let { measurer.measure(it.uppercase(), label) } }
+    val rightWord = remember(rightLabel, measurer, label) { rightLabel?.let { measurer.measure(it.uppercase(), label) } }
     val actions = buildList {
         if (left != null && leftSaid != null) add(CustomAccessibilityAction(leftSaid) { latest(left); true })
         if (right != null && rightSaid != null && right != left) add(CustomAccessibilityAction(rightSaid) { latest(right); true })

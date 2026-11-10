@@ -144,11 +144,11 @@ fun SessionStamp(age: String, said: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** The mode's words beside its glyph: small, in Manrope (they're words, not a value). */
-private val MetaText = Type.small.copy(fontSize = 12.sp, lineHeight = 16.sp)
+/** The mode's words beside its glyph: small, in the words' face (they're words, not a value). Read as it draws, so the Font setting reaches it. */
+private val MetaText get() = Type.small.copy(fontSize = 12.sp, lineHeight = 16.sp)
 
 /** The age: mono, a little under the strip's figures. */
 private val StampText = Type.monoSmall.copy(fontSize = 10.sp, lineHeight = 14.sp)
 
 /** A seam's trail in words: the label's face, half its tracking, as [Seam] draws a trail. */
-private val TrailText = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.5f)
+private val TrailText get() = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.5f)

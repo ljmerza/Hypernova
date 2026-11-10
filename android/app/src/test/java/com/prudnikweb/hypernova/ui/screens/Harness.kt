@@ -124,6 +124,7 @@ fun resetPrefs() {
     com.prudnikweb.hypernova.ui.home.HomeSortPref.set(context, com.prudnikweb.hypernova.ui.home.HomeSort.DEFAULT)
     com.prudnikweb.hypernova.data.voice.SpeechSettings.of(context.storage).choose(com.prudnikweb.hypernova.data.voice.SpeechChoice.Standard)
     com.prudnikweb.hypernova.data.NotificationPrefsStore.set(context.storage, com.prudnikweb.hypernova.data.NotificationPrefs())
+    com.prudnikweb.hypernova.ui.theme.FontPref.set(context, com.prudnikweb.hypernova.ui.theme.FontChoice.Console)
 }
 
 /** A node whose click TalkBack names [label] (onClickLabel): buttons drawn without text of their own. */

@@ -127,41 +127,62 @@ object Motion {
 /** The app's fonts ([UiFonts]). With no app behind it (a plain JVM test that names a style) there's nothing to load them from, and nothing that draws. */
 val Manrope: FontFamily = SharedUi.installed?.fonts?.let { f -> FontFamily(f.sans(200), f.sans(400), f.sans(500), f.sans(600), f.sans(700)) } ?: FontFamily.Default
 val JetBrainsMono: FontFamily = SharedUi.installed?.fonts?.let { f -> FontFamily(f.mono(400), f.mono(500), f.mono(700)) } ?: FontFamily.Default
+/** The Font setting's third choice ([FontChoice.Noto]): Regular and Bold, so a 500 draws as 400 and a 600 as 700. */
+val NotoSans: FontFamily = SharedUi.installed?.fonts?.let { f -> FontFamily(f.noto(400), f.noto(700)) } ?: FontFamily.Default
 private val MONO_FEATURES: String? = SharedUi.installed?.fonts?.monoFeatures
 
-/** Type scale. Weight 500 almost everywhere, as in 0stems. ss01 + tabular figures. */
+/**
+ * Type scale. Weight 500 almost everywhere, as in 0stems. ss01 + tabular figures. The words' styles are in the face the
+ * Font setting gives Atlas's screens ([Faces.sans]: Manrope, or Noto Sans), read as the screen draws, so a change shows at
+ * once; [mono] and [monoSmall] are JetBrains Mono whatever is chosen.
+ */
 object Type {
     private const val FEATURES = "ss01, tnum"
 
-    val display = TextStyle(
-        fontFamily = Manrope, fontWeight = FontWeight(500), fontSize = 34.sp,
-        lineHeight = 34.sp * 0.98f, letterSpacing = (-0.03).em, fontFeatureSettings = FEATURES,
-    )
-    val title = TextStyle(
-        fontFamily = Manrope, fontWeight = FontWeight(500), fontSize = 22.sp,
-        lineHeight = 26.sp, letterSpacing = (-0.015).em, fontFeatureSettings = FEATURES,
-    )
-    val heading = TextStyle(
-        fontFamily = Manrope, fontWeight = FontWeight(500), fontSize = 16.sp,
-        lineHeight = 21.sp, letterSpacing = (-0.01).em, fontFeatureSettings = FEATURES,
-    )
-    val body = TextStyle(
-        fontFamily = Manrope, fontWeight = FontWeight(500), fontSize = 15.sp,
-        lineHeight = 22.sp, fontFeatureSettings = FEATURES,
-    )
-    val small = TextStyle(
-        fontFamily = Manrope, fontWeight = FontWeight(500), fontSize = 13.sp,
-        lineHeight = 18.sp, fontFeatureSettings = FEATURES,
-    )
+    /** The words' styles in one face. */
+    private class Words(face: FontFamily) {
+        val display = TextStyle(
+            fontFamily = face, fontWeight = FontWeight(500), fontSize = 34.sp,
+            lineHeight = 34.sp * 0.98f, letterSpacing = (-0.03).em, fontFeatureSettings = FEATURES,
+        )
+        val title = TextStyle(
+            fontFamily = face, fontWeight = FontWeight(500), fontSize = 22.sp,
+            lineHeight = 26.sp, letterSpacing = (-0.015).em, fontFeatureSettings = FEATURES,
+        )
+        val heading = TextStyle(
+            fontFamily = face, fontWeight = FontWeight(500), fontSize = 16.sp,
+            lineHeight = 21.sp, letterSpacing = (-0.01).em, fontFeatureSettings = FEATURES,
+        )
+        val body = TextStyle(
+            fontFamily = face, fontWeight = FontWeight(500), fontSize = 15.sp,
+            lineHeight = 22.sp, fontFeatureSettings = FEATURES,
+        )
+        val small = TextStyle(
+            fontFamily = face, fontWeight = FontWeight(500), fontSize = 13.sp,
+            lineHeight = 18.sp, fontFeatureSettings = FEATURES,
+        )
+        val label = TextStyle(
+            fontFamily = face, fontWeight = FontWeight(600), fontSize = 10.sp,
+            lineHeight = 12.sp, letterSpacing = 0.18.em, fontFeatureSettings = FEATURES,
+        )
+        val wordmark = TextStyle(
+            fontFamily = face, fontWeight = FontWeight(200), fontSize = 20.sp,
+            lineHeight = 22.sp, letterSpacing = (-0.02).em,
+        )
+    }
+
+    private val manrope by lazy { Words(Manrope) }
+    private val noto by lazy { Words(NotoSans) }
+    private val words: Words get() = if (Faces.choice == FontChoice.Noto) noto else manrope
+
+    val display: TextStyle get() = words.display
+    val title: TextStyle get() = words.title
+    val heading: TextStyle get() = words.heading
+    val body: TextStyle get() = words.body
+    val small: TextStyle get() = words.small
     /** Tiny tracked uppercase eyebrow. Callers uppercase the text. */
-    val label = TextStyle(
-        fontFamily = Manrope, fontWeight = FontWeight(600), fontSize = 10.sp,
-        lineHeight = 12.sp, letterSpacing = 0.18.em, fontFeatureSettings = FEATURES,
-    )
-    val wordmark = TextStyle(
-        fontFamily = Manrope, fontWeight = FontWeight(200), fontSize = 20.sp,
-        lineHeight = 22.sp, letterSpacing = (-0.02).em,
-    )
+    val label: TextStyle get() = words.label
+    val wordmark: TextStyle get() = words.wordmark
     val mono = TextStyle(
         fontFamily = JetBrainsMono, fontWeight = FontWeight(400), fontSize = 12.sp,
         lineHeight = 18.sp, letterSpacing = 0.em, fontFeatureSettings = MONO_FEATURES,

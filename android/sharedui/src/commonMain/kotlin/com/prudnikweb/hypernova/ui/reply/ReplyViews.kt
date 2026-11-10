@@ -236,6 +236,6 @@ fun CodeBox(
             .padding(start = 3.dp + 10.dp, end = 10.dp + endRoom, top = 8.dp, bottom = 8.dp)
     ) {
         // The words take only the width their lines need, wrapping at the inside edge.
-        BasicText(shown, style = look.small.copy(color = look.ink))
+        BasicText(shown, style = look.code.copy(color = look.ink))
     }
 }

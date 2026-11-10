@@ -68,6 +68,7 @@ fun OwnerLine(
     mark: String = ">",
     lead: String? = null,
     links: Boolean = true,
+    command: Boolean = false,
     pending: Boolean = false,
     status: String? = null,
     note: String? = null,
@@ -78,14 +79,17 @@ fun OwnerLine(
 ) {
     val markStyle = look.text.copy(color = look.ownerMark, fontWeight = FontWeight.Bold)
     val hasWords = lead != null || text.isNotBlank()
-    val words: AnnotatedString = remember(text, lead, links, pending, look, calls) {
+    val words: AnnotatedString = remember(text, lead, links, command, pending, look, calls) {
         buildAnnotatedString {
             if (lead != null) {
-                withStyle(SpanStyle(color = look.accent, fontWeight = FontWeight.Bold)) { append(lead) }
+                withStyle(codeFace(look).merge(SpanStyle(color = look.accent, fontWeight = FontWeight.Bold))) { append(lead) }
                 if (text.isNotBlank()) append(" ")
             }
             if (text.isNotBlank()) {
+                // A command or shell line is code: code's face, at text's size.
+                if (command) pushStyle(codeFace(look))
                 if (links) append(ownerText(text, look, calls)) else append(text)
+                if (command) pop()
             }
         }
     }
@@ -188,7 +192,7 @@ fun ToolLine(
                     modifier = Modifier.alignByBaseline().clearAndSetSemantics { },
                 )
                 Spacer(Modifier.width(MarkGap))
-                BasicText(words, Modifier.weight(1f).alignByBaseline(), style = look.small)
+                BasicText(words, Modifier.weight(1f).alignByBaseline(), style = look.code)
             }
         }
         if (note != null || children != null || below != null) {
