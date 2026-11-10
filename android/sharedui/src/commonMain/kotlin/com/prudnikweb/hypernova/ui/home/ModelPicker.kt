@@ -67,6 +67,8 @@ internal fun ModelPicker(
     providerTrail: @Composable (Provider) -> Pair<String, Boolean>?,
     onPick: (String, String?) -> Unit,
     onDismiss: () -> Unit,
+    /** Said over the list, under the title: a running session's switch on its way, Claude Code's question about it, or its refusal (ModelSwitch.kt). */
+    top: (@Composable () -> Unit)? = null,
 ) {
     val title = stringResource(Str.model)
     var query by rememberSaveable { mutableStateOf("") }
@@ -85,6 +87,10 @@ internal fun ModelPicker(
     }
     ChatSheet(title, onDismiss, height = if (total > 8) 640.dp else null, scroll = false) {
         HText(title, style = Type.title, color = HN.ink)
+        if (top != null) {
+            Spacer(Modifier.height(10.dp))
+            top()
+        }
         Spacer(Modifier.height(if (searchable) 12.dp else 4.dp))
         if (searchable) SearchField(query, { query = it }, stringResource(Str.ns_search_models))
         LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), state = list, contentPadding = listBottom()) {

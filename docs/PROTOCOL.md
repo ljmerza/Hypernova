@@ -2159,15 +2159,19 @@ daemon doesn't know.
 
 #### POST /v1/sessions/{id}/model
 
-- **Body:** `{model: string | null, confirmPaid?: true, effort?: string}`. `model` is a
-  `ModelOption.value` (or its `model` id) from `GET /v1/models` for the session's provider, or
-  `null` (also `"default"`) for the provider's default. `paid: true` counts as `confirmPaid`.
-  `effort` is Codex's only: one of the model's. Codex's `model` is a `CodexModel.value`.
+- **Body:** `{model: string | null, confirmPaid?: true, confirmSwitch?: true, effort?: string}`.
+  `model` is a `ModelOption.value` (or its `model` id) from `GET /v1/models` for the session's
+  provider, or `null` (also `"default"`) for the provider's default. `paid: true` counts as
+  `confirmPaid`. `confirmSwitch`: the owner said Switch to Claude Code's "Switch model?" (see A
+  session's model); a server from before it ignores it. `effort` is Codex's only: one of the
+  model's. Codex's `model` is a `CodexModel.value`.
 - **Answer:** `200 {model, session, applies: "now" | "next_turn"}`
 - **Refusals:** 400 `unknown_model`, `unknown_effort` (Codex); 404 `no_session`; 405 `method` (not
   POST); 409 `busy` (with `reason`: `needs_answer`, `waiting`, `typing` + `pending`, `starting`,
   `terminal_busy`, in the `error` object), `terminal_model` (a terminal Hypernova doesn't hold: type
-  /model there), `confirm_paid`
+  /model there), `confirm_paid`, `confirm_switch` (Claude Code asked "Switch model?" and was answered
+  "No, go back": `title` and `warning`, its own words, in the `error` object;
+  `protocol/fixtures/rest-session-model-confirm.json`)
 - **Rules:** See A session's model.
 
 #### POST /v1/sessions/{id}/effort
@@ -5319,6 +5323,32 @@ it, then:
 A session on a provider other than the subscription costs money: the switch needs
 `confirmPaid: true` (409 `confirm_paid` otherwise), unless the model is free
 (price 0).
+
+**Claude Code asks first** ("Switch model?"; `daemon/src/model-confirm.ts`). After `/model`, Claude
+Code 2.1.321 shows its own dialog when the conversation's prompt cache may still be warm (a reply
+within the cache's lifetime, output since the owner last agreed, a model other than the last
+reply's), and when a PreModelSwitch hook asks: "Your next response will be slower and use more
+tokens … Switching to Opus 5.5 means the full history gets re-read", with "1. Yes, switch to Opus
+5.5" and "2. No, go back" (Enter or 1 is Yes; 2, Esc, or ↓ then Enter is No). Its menu reader
+doesn't read it as a menu: it draws no footer and no light rule above it. So, on a shared terminal
+and on a `claude agents` job's attach alike:
+
+- After typing `/model`, the daemon watches the screen for it (1.5 s at most, less once Claude
+  Code's answer line is under the command). None: as above.
+- It shows and `confirmSwitch` isn't set: answered "No, go back" at once (arrows to it, checked,
+  then Enter), so the terminal is never left waiting, read again until it has closed, nothing
+  recorded, and 409 `confirm_switch` with `title` ("Switch model?") and `warning` (its paragraphs,
+  wrapped lines joined) read off the screen. `message` carries the same words for a client that
+  doesn't know the code.
+- It shows and `confirmSwitch: true`: answered Yes, and only once it has closed is the model
+  recorded and the answer 200. No dialog this time (the cache went cold): as above.
+- It didn't close: 409 `busy` with `reason: "waiting"`; someone at the computer answered first:
+  `reason: "terminal_busy"`; Yes didn't take: `reason: "terminal_busy"`. Nothing recorded in each.
+- While the daemon answers it, the menu watch leaves the terminal alone (`menusQuiet`).
+- **The clients:** the session's model picker stays open for the answer and shows `title` and
+  `warning` over its list, wrapped, with Switch (the same request with `confirmSwitch: true`) and
+  Keep (nothing more is sent; the picker closes). A client from before the code shows `message` as
+  any refusal.
 
 ### A session's effort
 

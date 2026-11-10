@@ -1,0 +1,12 @@
+{
+  "status": 409,
+  "error": {
+    "code": "confirm_switch",
+    "message": "Claude Code asked before switching, and the model stays as it was: Switch model? Your next response will be slower and use more tokens. This conversation is cached for the current model. Switching to Sonnet 5.5 means the full history gets re-read.",
+    "title": "Switch model?",
+    "warning": [
+      "Your next response will be slower and use more tokens",
+      "This conversation is cached for the current model. Switching to Sonnet 5.5 means the full history gets re-read."
+    ]
+  }
+}

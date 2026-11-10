@@ -16,6 +16,7 @@ import { TlsError, issueDeviceCert, serverIdentity } from './tls.ts'
 import { addClient, agentJobOf, answerApproval, removeFromHome, broadcast, clearRestarting, resolveSession, clientCount, getSession, getUsage, isLiveTerminal, isRestarting, listSessions, markRestarting, noteEffortSet, pendingApprovals, upsertSession, ensureParsed } from './hub.ts'
 import { createSession, interrupt, isRunning, prepareFork, sendPrompt, setEffort, setMode } from './runner.ts'
 import { answerMenu, attachAgentsTerm, attachDrifted, createAgentsSession, createSharedSession, endTermAndWait, openCodexTerminal, openOnMac, pressKeys, redeemTicket, relayPhone, scanTerms, sharedTerminalsAvailable, switchTermMode, termChildPid, terminalTicket, termOf, typeInto } from './terms.ts'
+import { typeModel } from './model-confirm.ts'
 import { agentJobCommand, ranAsJob, setClaudeAgents } from './claude-agents.ts'
 import { codexBinary, setCodexEnabled } from './codex-link.ts'
 import { codexModels, codexSessionUsage, codexState, refreshCodexAccount, sendCodex } from './codex-link.ts'
@@ -1718,7 +1719,9 @@ const resumeModels = new Map<string, string | null>()
  * route; never into a holder that shows another session); a session the daemon runs takes it from
  * its next turn; an ended one when it resumes. A terminal Hypernova doesn't hold can't be typed
  * into. Nothing is recorded that wasn't applied. On a provider other than the subscription (it
- * costs money) only with `confirmPaid: true`.
+ * costs money) only with `confirmPaid: true`. Where Claude Code asks "Switch model?" first
+ * (model-confirm.ts), it's answered "No, go back" at once and refused with 409 `confirm_switch`
+ * and Claude Code's own words; `confirmSwitch: true` answers Yes, and only then is it recorded.
  */
 export async function setSessionModel(id: string, b: any, tid: string | null = termOf(id), agentsJob = false): Promise<{ model: string | null; session: ReturnType<typeof listSessions>[number] | undefined; applies: 'now' | 'next_turn' }> {
   const rec = getSession(id)
@@ -1759,12 +1762,24 @@ export async function setSessionModel(id: string, b: any, tid: string | null = t
   if (tid && attachDrifted(tid, id)) throw busy('terminal_busy', 'The terminal shows another session. Try again in a moment.')
   if (tid) {
     if (pendingApprovals().some((a) => a.sessionId === id)) throw busy('needs_answer', 'Claude is waiting for your answer. Answer it first, then change the model.')
-    const r = await typeInto(tid, `/model ${value ?? 'default'}`)
+    const t = await typeModel(tid, `/model ${value ?? 'default'}`, b?.confirmSwitch === true)
+    const r = t.typed
     if (!r.ok) {
       if (r.reason === 'no_input') throw busy('waiting', 'Claude is showing something in the terminal (a question or a menu). Answer it first, then change the model.')
       if (r.reason === 'busy_input') throw busy('typing', `There’s unsent text in this session’s terminal on the ${MACHINE}. Send or clear it there first.`, r.text ? { pending: r.text } : undefined)
       if (r.reason === 'not_started') throw busy('starting', 'The session is still starting. Try again in a moment.')
       throw busy('terminal_busy', 'The terminal didn’t answer. Try again in a moment.')
+    }
+    // Claude Code asked "Switch model?". Nothing is recorded unless it was answered Yes and has closed.
+    if (t.asked) {
+      if (t.stuck) throw busy('waiting', 'Claude Code’s question about switching models didn’t close. Answer it in the terminal.')
+      if (t.answered === null) throw busy('terminal_busy', 'Claude Code’s question about switching models was answered in the terminal first. The model shows what it did in a moment.')
+      if (t.answered === 'no' && b?.confirmSwitch === true) throw busy('terminal_busy', 'Claude Code’s question about switching models didn’t take Yes, so the model stays as it was. Try again in a moment.')
+      if (t.answered === 'no') {
+        // The phone shows the words and asks; an older one shows the message alone.
+        const words = t.asked.warning.map((p) => (/[.!?…]$/.test(p) ? p : `${p}.`)).join(' ')
+        throw new HttpError(409, 'confirm_switch', `Claude Code asked before switching, and the model stays as it was: ${t.asked.title} ${words}`, { title: t.asked.title, warning: t.asked.warning })
+      }
     }
     keep()
     applies = rec.state === 'working' || rec.state === 'starting' ? 'next_turn' : 'now'

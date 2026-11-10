@@ -468,6 +468,28 @@ class SessionRoutesTest {
         assertTrue(rig.hub.pendingApprovals.isEmpty())
     }
 
+    // ─── A model switch Claude Code asks about ("Switch model?") ───
+
+    @Test fun aModelSwitchClaudeCodeAsksAboutComesBackWithItsWordsAndGoesOnlyOnceConfirmed() {
+        connect(session("s1") { put("model", "claude-opus-5-5") })
+        val (status, body) = refusalBody("rest-session-model-confirm")
+        daemon.on("POST", "/v1/sessions/s1/model") { json(status, body) }
+        val e = rig.call { rig.hub.setModel("s1", "sonnet") }.exceptionOrNull()
+        assertTrue("$e", e is com.prudnikweb.hypernova.data.SwitchAsked)
+        e as com.prudnikweb.hypernova.data.SwitchAsked
+        assertEquals("Switch model?", e.title)
+        assertEquals(listOf("Your next response will be slower and use more tokens", "This conversation is cached for the current model. Switching to Sonnet 5.5 means the full history gets re-read."), e.warning)
+        assertFalse("not confirmed yet", JSONObject(last("POST", "/v1/sessions/s1/model").body).has("confirmSwitch"))
+        assertEquals("the chip doesn't move", "claude-opus-5-5", rig.hub.session("s1")!!.model)
+        // Switch: the same request, confirmed, and only its answer moves the chip.
+        daemon.ok("POST", "/v1/sessions/s1/model", JSONObject().put("model", "claude-sonnet-5-5").put("applies", "now"))
+        rig.call { rig.hub.setModel("s1", "sonnet", confirmSwitch = true) }.getOrThrow()
+        val b = JSONObject(last("POST", "/v1/sessions/s1/model").body)
+        assertEquals(true, b.getBoolean("confirmSwitch"))
+        assertEquals("sonnet", b.getString("model"))
+        assertEquals("claude-sonnet-5-5", rig.hub.session("s1")!!.model)
+    }
+
     // ─── Q5: Claude Code's own queue ───
 
     @Test fun promptsInClaudeCodesQueueShowAsQueuedAndGoWhenItTakesThem() {
