@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,7 +48,7 @@ fun AgentFormScreen(hub: Hub, agent: String, onBack: () -> Unit, onScreen: (Stri
             form,
             onScreen = { screen -> leaving { onScreen(screen) } },
             modifier = Modifier.fillMaxSize().then(source),
-            contentPadding = PaddingValues(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
         )
     }
 }

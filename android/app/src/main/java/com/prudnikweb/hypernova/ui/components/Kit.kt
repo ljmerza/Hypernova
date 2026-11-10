@@ -70,6 +70,8 @@ fun ScreenScaffold(
     subtitleContent: (@Composable () -> Unit)? = null,
     /** Beside Back, before the title: only where a title has the room to spare (Statistics' logo). */
     lead: (@Composable () -> Unit)? = null,
+    /** How far the last of [actions] is drawn inside its touch target ([barSides]): a round button's by default, 0 for a pill or a menu drawn to its edge. */
+    endInset: Dp = TargetInset,
     content: @Composable BoxScope.(top: Dp, source: Modifier) -> Unit,
 ) {
     val haze = LocalHaze.current
@@ -81,7 +83,8 @@ fun ScreenScaffold(
         // Content starts where the bar's blur has faded to nearly sharp, so its first line is readable.
         content(if (barPx == 0) status + 104.dp else barH - 6.dp, Modifier.hazeSource(haze, zIndex = Z.CONTENT, key = sourceKey))
         BlurredTop(haze, sourceKey, Modifier.fillMaxWidth().onSizeChanged { barPx = it.height }) {
-            Column(Modifier.fillMaxWidth().padding(top = status + 4.dp, start = 8.dp, end = 12.dp, bottom = 26.dp)) {
+            // Back's circle and the last button's on the side margin, their touch targets reaching into it.
+            Column(Modifier.fillMaxWidth().padding(top = status + 4.dp, bottom = 26.dp).barSides(startInset = TargetInset, endInset = endInset)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GlyphButton(Glyph.Back, stringResource(R.string.back), onBack)
                     Spacer(Modifier.width(8.dp))
@@ -97,7 +100,8 @@ fun ScreenScaffold(
                 }
                 if (below != null) {
                     Spacer(Modifier.height(10.dp))
-                    below()
+                    // What's under the title row sits on the margin itself, as the row's drawn ends do.
+                    Column(Modifier.padding(start = TargetInset, end = endInset)) { below() }
                 }
             }
         }
@@ -148,7 +152,8 @@ fun ToastHost(toast: Toast?, onDismiss: () -> Unit, modifier: Modifier = Modifie
             if (t != null) {
                 Box(
                     Modifier
-                        .padding(start = 20.dp, end = 20.dp, top = if (keyboard) top + 12.dp else 0.dp, bottom = if (keyboard) 0.dp else nav + 150.dp)
+                        .screenSides()
+                        .padding(top = if (keyboard) top + 12.dp else 0.dp, bottom = if (keyboard) 0.dp else nav + 150.dp)
                         // The pop-ups' glass (ui/components/Glass.kt), at a toast's size.
                         .popupGlass(null, radius = 18.dp)
                         .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)

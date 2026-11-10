@@ -297,11 +297,15 @@ class HomeFilterScreenTest {
         assertNewIsItsPlus()
     }
 
+    /**
+     * With All servers the chip is shorter ("All"), and since the bar starts and ends on the side margin
+     * (Spacing.side, 2026-11-09) that leaves "New" room on the same 392dp phone.
+     */
     @Test fun theTopBarFitsAtTheUsualFontWithAllServers() {
         val (z2, e) = everywhere()
         home(z2, e, ServerChoice(e.servers.map { it.first }, {}, {}, all = true))
         assertBarInOrder(str(R.string.servers_all_chip))
-        assertNewIsItsPlus()
+        assertWhole(str(R.string.new_session_short))
     }
 
     /** At 420dp (the emulator DEV-SETUP sizes as the Nothing Phone 3), "All" leaves room for "New". */

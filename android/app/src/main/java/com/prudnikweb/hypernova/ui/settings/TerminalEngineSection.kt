@@ -26,7 +26,7 @@ import com.prudnikweb.hypernova.ui.term.TermEnginePref
 internal fun TerminalEngineSection() {
     val context = LocalContext.current
     val engine by remember { TermEnginePref.state(context) }
-    Seam(stringResource(R.string.st_term_engine), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+    Seam(stringResource(R.string.st_term_engine), modifier = Modifier.padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             ToggleRow(

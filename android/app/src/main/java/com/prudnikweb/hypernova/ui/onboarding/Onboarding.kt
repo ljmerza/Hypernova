@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.onboarding
 
+import com.prudnikweb.hypernova.ui.components.screenSides
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
@@ -138,7 +139,7 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
             .weight(1f)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(top = top + 14.dp, bottom = 16.dp, start = 20.dp, end = 20.dp),
+            .padding(top = top + 14.dp, bottom = 16.dp).screenSides(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             NovaMark(size = 22.dp)
@@ -199,7 +200,7 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
         Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 12.dp),
+            .padding(top = 6.dp, bottom = 12.dp).screenSides(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (hasCamera && !keyboard) {
@@ -293,7 +294,7 @@ private fun StateScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(top = top + 96.dp, bottom = bottom + 24.dp, start = 24.dp, end = 24.dp),
+                .padding(top = top + 96.dp, bottom = bottom + 24.dp).screenSides(),
         ) {
             mark()
             Spacer(Modifier.height(28.dp))

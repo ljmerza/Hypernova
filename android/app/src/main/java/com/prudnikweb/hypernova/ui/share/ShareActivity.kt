@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.share
 
+import com.prudnikweb.hypernova.ui.components.screenSides
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -172,7 +173,7 @@ class ShareActivity : ComponentActivity() {
                 val content = shared
                 val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                Column(Modifier.fillMaxSize().padding(top = top + 20.dp, start = 20.dp, end = 20.dp)) {
+                Column(Modifier.fillMaxSize().padding(top = top + 20.dp).screenSides()) {
                     // To Claude (as always), to Codex where it leads, to either while both are in use.
                     val title = stringResource(com.prudnikweb.hypernova.ui.components.byAgents(hub?.claude, hub?.codex, R.string.share_title, R.string.share_title_codex, R.string.share_title_both))
                     HText(title.uppercase(), style = Type.label, color = HN.inkDim)

@@ -1,6 +1,9 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.screenSides
+import com.prudnikweb.hypernova.ui.components.barSides
+import com.prudnikweb.hypernova.ui.components.TargetInset
 import com.prudnikweb.hypernova.ui.platform.enterKey
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -317,7 +320,7 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(HN.lineStrong))
             Spacer(Modifier.height(14.dp))
-            Seam(title, Modifier.padding(horizontal = 20.dp))
+            Seam(title, Modifier.screenSides())
             Spacer(Modifier.height(12.dp))
 
             // ─── The prompt: what grows scrolls; the choices and Start below it stay put ───
@@ -325,7 +328,7 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
             val voice = voiceBox.voice
             // Start (the pill's, set at the foot below); the prompt's Enter is it too (Settings' Enter key).
             lateinit var start: () -> Unit
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).screenSides()) {
                 VoiceNote(voiceBox)
                 // The field stays (hidden) under the capsule, so a keyboard that was open stays open.
                 val fieldAlpha by animateFloatAsState(if (voice.micOpen) 0f else 1f, tween(Motion.DIALOG), label = "field")
@@ -374,7 +377,7 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
 
             // ─── The choices ───
             Spacer(Modifier.height(6.dp))
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.screenSides()) {
                 // Which agent, once Codex is on this Mac; Claude-only Macs never see it.
                 if (offerCodex) {
                     Spacer(Modifier.height(4.dp))
@@ -417,7 +420,8 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
             }
 
             // ─── The foot: attachments, the mic, Start ───
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Photos' circle and Start's end on the side margin, the circle's touch target reaching into it.
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp).barSides(startInset = TargetInset), verticalAlignment = Alignment.CenterVertically) {
                 GlyphButton(Glyph.Image, stringResource(R.string.attach_photos), pickers.photos, color = HN.inkMuted)
                 GlyphButton(Glyph.Camera, stringResource(R.string.attach_camera), pickers.camera, color = HN.inkMuted)
                 GlyphButton(Glyph.File, stringResource(R.string.attach_files), pickers.files, color = HN.inkMuted)

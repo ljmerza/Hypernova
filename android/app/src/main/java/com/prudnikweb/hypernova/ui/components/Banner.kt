@@ -73,7 +73,7 @@ fun NoticeHost(notice: Notice?, onOpen: (Notice) -> Unit, onDismiss: () -> Unit,
             val color = noticeColor(n.kind)
             Row(
                 Modifier
-                    .padding(top = top + 8.dp, start = 12.dp, end = 12.dp)
+                    .padding(top = top + 8.dp).screenSides()
                     .fillMaxWidth()
                     // Fork: the drag is read outside the moving layer (read inside it, the banner's own
                     // move took back half of each step), and sideways goes too, as Android's own do.

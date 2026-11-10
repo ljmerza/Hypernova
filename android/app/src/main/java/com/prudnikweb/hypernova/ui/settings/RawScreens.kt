@@ -2,6 +2,7 @@
 
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.screenSides
 import com.prudnikweb.hypernova.data.id
 
 import androidx.activity.compose.BackHandler
@@ -196,11 +197,11 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
     BackHandler(enabled = dirty) { leaving(onBack) }
     ScreenScaffold(sourceKey = "agent-raw:$agent", title = stringResource(R.string.raw_title), subtitle = server, onBack = { leaving(onBack) }) { top, source ->
         Column(
-            Modifier.fillMaxSize().then(source).verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            Modifier.fillMaxSize().then(source).verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom + 32.dp).screenSides(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SettingsModeSwitch(json = true, onSettings = { leaving(onBack) }, onJson = {}, modifier = Modifier.padding(horizontal = 4.dp))
-            FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsModeSwitch(json = true, onSettings = { leaving(onBack) }, onJson = {})
+            FlowRow(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(Mcp.USER, Mcp.PROJECT, Mcp.LOCAL).forEach { s ->
                     Pill(stringResource(mcpScopeWord(s).id), { if (s != where) leaving { where = s } }, kind = if (s == where) PillKind.Primary else PillKind.Ghost, height = 36.dp)
                 }
@@ -209,9 +210,9 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
             val data = r?.getOrNull()
             if (where != Mcp.USER) FolderCard(data?.folders?.firstOrNull { it.id == folder }?.let { mcpFolderName(it) } ?: stringResource(R.string.mcp_home)) { leaving { picking = true } }
             when {
-                r == null -> LoadingLine(stringResource(R.string.loading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+                r == null -> LoadingLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp))
                 r.isFailure -> McpFailure(r.exceptionOrNull(), R.string.raw_err) { attempt++ }
-                data?.text == null -> HText(rawStateWords(data), style = Type.small, color = HN.amber, modifier = Modifier.padding(horizontal = 4.dp))
+                data?.text == null -> HText(rawStateWords(data), style = Type.small, color = HN.amber)
                 else -> {
                     data.undo?.let {
                         GlassCard(Modifier.fillMaxWidth()) {
@@ -220,15 +221,15 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                             }
                         }
                     }
-                    HText(data.where, style = Type.monoSmall, color = HN.inkMuted, modifier = Modifier.padding(horizontal = 4.dp))
-                    if (data.hidden > 0) HText(pluralStringResource(R.plurals.raw_hidden, data.hidden, data.hidden, data.placeholder), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp))
-                    FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HText(data.where, style = Type.monoSmall, color = HN.inkMuted)
+                    if (data.hidden > 0) HText(pluralStringResource(R.plurals.raw_hidden, data.hidden, data.hidden, data.placeholder), style = Type.small, color = HN.inkDim)
+                    FlowRow(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Pill(stringResource(R.string.raw_collapse_all), { refold(allRegions()) }, kind = PillKind.Ghost, height = 44.dp)
                         Pill(stringResource(R.string.raw_expand_all), { refold(emptySet()) }, kind = PillKind.Ghost, height = 44.dp)
                     }
                     // Why folding is off, or, while typing, where it stops being JSON.
-                    plainBecause?.let { HText(stringResource(R.string.raw_no_fold, it.line, it.column), style = Type.small, color = HN.amber, modifier = Modifier.padding(horizontal = 4.dp)) }
-                        ?: stops?.let { HText(stringResource(R.string.raw_bad_at, it.line, it.column), style = Type.small, color = HN.amber, modifier = Modifier.padding(horizontal = 4.dp)) }
+                    plainBecause?.let { HText(stringResource(R.string.raw_no_fold, it.line, it.column), style = Type.small, color = HN.amber) }
+                        ?: stops?.let { HText(stringResource(R.string.raw_bad_at, it.line, it.column), style = Type.small, color = HN.amber) }
                     GlassCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 6.dp)) {
                             rows.forEachIndexed { i, row ->
@@ -248,13 +249,13 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                             }
                         }
                     }
-                    trouble?.let { t -> HText(t, style = Type.small, color = HN.amber, modifier = Modifier.padding(horizontal = 4.dp)) }
-                    if (saving) LoadingLine(stringResource(R.string.as_saving), Modifier.padding(horizontal = 4.dp))
-                    Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    trouble?.let { t -> HText(t, style = Type.small, color = HN.amber) }
+                    if (saving) LoadingLine(stringResource(R.string.as_saving), Modifier)
+                    Row(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill(stringResource(R.string.raw_save), { save(data.hash) }, kind = PillKind.Primary, height = 48.dp, enabled = dirty && !saving)
                         Pill(stringResource(R.string.raw_reopen), { leaving { attempt++ } }, kind = PillKind.Ghost, height = 48.dp)
                     }
-                    HText(stringResource(R.string.raw_note), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp))
+                    HText(stringResource(R.string.raw_note), style = Type.small, color = HN.inkDim)
                 }
             }
         }

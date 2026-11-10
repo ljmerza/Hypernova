@@ -2,6 +2,8 @@
 
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.screenPadding
+import com.prudnikweb.hypernova.ui.components.screenSides
 import com.prudnikweb.hypernova.ui.mcp.AgentSettingsFailure
 
 import androidx.annotation.StringRes
@@ -111,7 +113,7 @@ import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
 
 @Composable
-private fun seamMod() = Modifier.padding(horizontal = 4.dp).padding(top = 8.dp, bottom = 2.dp)
+private fun seamMod() = Modifier.padding(top = 8.dp, bottom = 2.dp)
 
 /** Agents & providers › an agent's settings › MCP servers: every scope, each to tap, with its status from the folder chosen. */
 @Composable
@@ -144,16 +146,16 @@ fun McpServersScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (name:
     ) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
-            contentPadding = PaddingValues(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "intro") { HText(stringResource(R.string.mcp_intro, server), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
+            item(key = "intro") { HText(stringResource(R.string.mcp_intro, server), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(vertical = 4.dp)) }
             val r = reply
             when {
-                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
+                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
                 r.isFailure -> item(key = "failure") { McpFailure(r.exceptionOrNull(), R.string.mcp_err) { attempt++ } }
                 else -> {
-                    item(key = "add") { Pill(stringResource(R.string.mcp_add), onAdd, kind = PillKind.Outline, height = 44.dp, leading = Glyph.Plus, modifier = Modifier.padding(horizontal = 4.dp)) }
+                    item(key = "add") { Pill(stringResource(R.string.mcp_add), onAdd, kind = PillKind.Outline, height = 44.dp, leading = Glyph.Plus) }
                     r.getOrThrow().undo?.let { u ->
                         item(key = "undo") {
                             val words = stringResource(when (u.op) { "add" -> R.string.mcp_undo_add; "remove" -> R.string.mcp_undo_remove; else -> R.string.mcp_undo_edit }, u.name)
@@ -227,7 +229,7 @@ private fun LazyListScope.mcpListItems(
             live.isFailure -> live.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.mcp_status_err)
             else -> null
         }
-        if (line != null) HText(line, style = Type.small, color = if (live?.isFailure == true) HN.amber else HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp))
+        if (line != null) HText(line, style = Type.small, color = if (live?.isFailure == true) HN.amber else HN.inkDim)
     } else item(key = "folder") {
         GlassCard(Modifier.fillMaxWidth(), onClick = onPickFolder) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -250,10 +252,10 @@ private fun LazyListScope.mcpListItems(
         }
     }
     if (list.state == AgentSettingsFile.MALFORMED || list.state == AgentSettingsFile.UNREADABLE) {
-        item(key = "trouble") { HText(stringResource(R.string.as_mcp_trouble), style = Type.small, color = HN.amber, modifier = Modifier.padding(horizontal = 4.dp)) }
+        item(key = "trouble") { HText(stringResource(R.string.as_mcp_trouble), style = Type.small, color = HN.amber) }
     }
     if (list.servers.isEmpty() && others.isEmpty() && live != null) {
-        item(key = "none") { HText(stringResource(R.string.mcp_none), style = Type.body, color = HN.inkMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
+        item(key = "none") { HText(stringResource(R.string.mcp_none), style = Type.body, color = HN.inkMuted, modifier = Modifier.padding(vertical = 8.dp)) }
     }
     fun group(key: String, title: @Composable () -> String, rows: List<McpRow>) {
         if (rows.isEmpty()) return
@@ -284,8 +286,8 @@ private fun LazyListScope.mcpListItems(
             }
         }
     }
-    if (list.hidden > 0) item(key = "hidden") { HText(pluralStringResource(R.plurals.as_hidden, list.hidden, list.hidden), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp)) }
-    if (list.foldersNotRead > 0) item(key = "not-read") { HText(pluralStringResource(R.plurals.as_mcp_not_read, list.foldersNotRead, list.foldersNotRead), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp)) }
+    if (list.hidden > 0) item(key = "hidden") { HText(pluralStringResource(R.plurals.as_hidden, list.hidden, list.hidden), style = Type.small, color = HN.inkDim) }
+    if (list.foldersNotRead > 0) item(key = "not-read") { HText(pluralStringResource(R.plurals.as_mcp_not_read, list.foldersNotRead, list.foldersNotRead), style = Type.small, color = HN.inkDim) }
 }
 
 @Composable
@@ -348,12 +350,12 @@ fun McpServerScreen(hub: Hub, agent: String, name: String, scope: String, folder
     ScreenScaffold(sourceKey = "mcp:$agent:$scope:$folder:$name", title = name, subtitle = hub.mac.name, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
-            contentPadding = PaddingValues(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val r = reply
             when {
-                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
+                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
                 r.isFailure -> item(key = "failure") { McpFailure(r.exceptionOrNull(), R.string.mcp_err) { attempt++ } }
                 else -> {
                     val s = r.getOrThrow()
@@ -671,7 +673,7 @@ private fun ActionsCard(
     val hasAddress = s.setup.transport == Mcp.HTTP || s.setup.transport == Mcp.SSE
     val codex = s.agent == AgentSettingsReply.CODEX
     val canSignIn = hasAddress && if (codex) s.authStatus == Mcp.CODEX_OAUTH || s.authStatus == Mcp.CODEX_SIGNED_OUT || status == Mcp.NEEDS_AUTH else s.setup.headerNames.none { it.equals("Authorization", ignoreCase = true) }
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (s.scope == Mcp.PROJECT && waiting) {
             Pill(stringResource(R.string.mcp_approve), onApprove, kind = PillKind.Primary, height = 40.dp, enabled = !busy)
             if (s.approval != "rejected") Pill(stringResource(R.string.mcp_reject), onReject, kind = PillKind.Outline, height = 40.dp, enabled = !busy)
@@ -691,7 +693,7 @@ private fun ActionsCard(
             Pill(stringResource(R.string.mcp_remove), onRemove, kind = PillKind.Danger, height = 40.dp, enabled = !busy)
         }
     }
-    Column(Modifier.padding(horizontal = 4.dp)) {
+    Column(Modifier) {
         if (busy) LoadingLine(stringResource(R.string.as_saving), Modifier.padding(top = 8.dp))
         trouble?.let { HText(it, style = Type.small, color = HN.amber, modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(6.dp))
@@ -789,7 +791,7 @@ fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder
     }
     ScreenScaffold(sourceKey = "mcp-edit:$agent:$scope:$folder:$name", title = stringResource(if (editing) R.string.mcp_edit_title else R.string.mcp_add_title), subtitle = server, onBack = onBack) { top, source ->
         Column(
-            Modifier.fillMaxSize().then(source).verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            Modifier.fillMaxSize().then(source).verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom + 32.dp).screenSides(),
         ) {
             val failure = loaded?.exceptionOrNull()
             if (failure != null) {

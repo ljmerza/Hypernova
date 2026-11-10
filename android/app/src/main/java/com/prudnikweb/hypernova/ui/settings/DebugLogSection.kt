@@ -111,7 +111,7 @@ internal fun DebugLogSection(
     val clearQ = stringResource(R.string.debuglog_clear_q)
     val clearBody = stringResource(R.string.debuglog_clear_body)
     val clearWord = stringResource(R.string.debuglog_clear)
-    Seam(stringResource(R.string.debuglog_title), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+    Seam(stringResource(R.string.debuglog_title), modifier = Modifier.padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             val body = if (on) {

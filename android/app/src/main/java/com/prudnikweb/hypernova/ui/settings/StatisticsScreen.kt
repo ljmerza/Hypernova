@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,10 +37,12 @@ fun StatisticsScreen(hub: Hub, onBack: () -> Unit, every: List<Pair<ServerStatus
             HomeMark(onHome, target = 30.dp)
         },
         actions = { ActivityPeriodMenu(state, look) },
+        // The period's words sit 12dp inside the menu's target: they end on the side margin.
+        endInset = 12.dp,
     ) { top, source ->
         ActivityReportBody(
             state, look, Modifier.fillMaxSize().then(source),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = top + 8.dp, bottom = screenBottom() + 32.dp),
+            contentPadding = screenPadding(top = top + 8.dp, bottom = screenBottom() + 32.dp),
         )
     }
 }

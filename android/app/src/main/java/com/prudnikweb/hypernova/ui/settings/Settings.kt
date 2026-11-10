@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -170,7 +171,7 @@ fun SettingsTab(vm: HubViewModel, top: Dp) {
     LazyColumn(
         Modifier.fillMaxSize().hazeSource(haze, zIndex = Z.CONTENT, key = HOME_SOURCE),
         state = list,
-        contentPadding = PaddingValues(top = top + 84.dp, bottom = bottom + 120.dp, start = 16.dp, end = 16.dp),
+        contentPadding = screenPadding(top = top + 84.dp, bottom = bottom + 120.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         for (part in parts) item(key = part.key) {
@@ -259,7 +260,7 @@ internal fun SettingsSubPage(r: Route, vm: HubViewModel, onBack: () -> Unit) {
         }
         Route.LogSettings -> PhonePage(R.string.st_logs, r.key, onBack) {
             // The connection log is the phone's, every server's lines in it.
-            Seam(stringResource(R.string.connlog_title), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+            Seam(stringResource(R.string.connlog_title), modifier = Modifier.padding(bottom = 6.dp))
             GlassCard(Modifier.fillMaxWidth()) {
                 NavRow(stringResource(R.string.connlog_title), stringResource(R.string.connlog_desc), { vm.nav.push(Route.ConnectionLog) }, Modifier.padding(horizontal = 16.dp))
             }
@@ -279,7 +280,7 @@ private fun PhonePage(title: Int, sourceKey: String, onBack: () -> Unit, content
         LazyColumn(
             Modifier.fillMaxSize().then(source),
             // A seam's small words are the first thing on some pages: clear of the bar's blur.
-            contentPadding = PaddingValues(top = top + 10.dp, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            contentPadding = screenPadding(top = top + 10.dp, bottom = bottom + 32.dp),
         ) {
             item(key = "page") { content() }
         }
@@ -329,11 +330,13 @@ private fun ServerSettingsScreen(vm: HubViewModel, server: String, onBack: () ->
             Spacer(Modifier.width(10.dp))
             ConnectionChip(status.state)
         },
+        // The chip is drawn to its edge: it ends on the side margin.
+        endInset = 0.dp,
     ) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
             state = list,
-            contentPadding = PaddingValues(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             for (part in parts) item(key = part.key) {
@@ -383,7 +386,7 @@ private fun serverFacts(h: LiveHub, link: LinkState) = SettingsPlan.ServerFacts(
 private fun GroupHeading(text: String, first: Boolean) {
     HText(
         text, style = Type.title, color = HN.ink, maxLines = 1,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = if (first) 0.dp else 18.dp, bottom = 8.dp).semantics { heading() },
+        modifier = Modifier.fillMaxWidth().padding(top = if (first) 0.dp else 18.dp, bottom = 8.dp).semantics { heading() },
     )
 }
 
@@ -438,7 +441,7 @@ private fun ServerCard(live: LiveHub, waiting: Boolean, onForget: () -> Unit) {
 @Composable
 private fun ProvidersCard(hub: com.prudnikweb.hypernova.data.Hub, onOpen: () -> Unit) {
     Spacer(Modifier.height(10.dp))
-    Seam(stringResource(R.string.providers), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+    Seam(stringResource(R.string.providers), modifier = Modifier.padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
         NavRow(
             stringResource(R.string.providers),
@@ -459,7 +462,7 @@ private fun ChecklistCard(hub: com.prudnikweb.hypernova.data.Hub) {
     val scope = rememberCoroutineScope()
     var checklistBusy by remember { mutableStateOf(false) }
     Spacer(Modifier.height(10.dp))
-    Seam(stringResource(R.string.testing_checklist), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+    Seam(stringResource(R.string.testing_checklist), modifier = Modifier.padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
         NavRow(
             stringResource(R.string.testing_checklist), stringResource(R.string.checklist_desc),
@@ -522,7 +525,7 @@ private fun AboutSection(offer: com.prudnikweb.hypernova.data.AppUpdate?, testin
     var taps by remember { mutableStateOf(0) }
     val copier = com.prudnikweb.hypernova.ui.platform.rememberCopier()
     Spacer(Modifier.height(10.dp))
-    Seam(stringResource(R.string.about), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+    Seam(stringResource(R.string.about), modifier = Modifier.padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             val build = stringResource(R.string.about_app_build, AboutBuild.name, AboutBuild.code)
@@ -626,7 +629,7 @@ private fun BatteryExemption() {
 private fun DisplaySection() {
     val context = LocalContext.current
     val scale by remember { com.prudnikweb.hypernova.ui.theme.TextSize.state(context) }
-    Seam(stringResource(R.string.st_display), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+    Seam(stringResource(R.string.st_display), modifier = Modifier.padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             HText(stringResource(R.string.st_text_size), style = Type.body, color = HN.ink)
@@ -654,7 +657,7 @@ private fun DisplaySection() {
 internal fun TypingSection() {
     val context = LocalContext.current
     val enter by remember { com.prudnikweb.hypernova.ui.components.EnterKeyPref.state(context) }
-    Seam(stringResource(R.string.st_typing), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+    Seam(stringResource(R.string.st_typing), modifier = Modifier.padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             HText(stringResource(R.string.st_enter_key), style = Type.body, color = HN.ink)
@@ -689,7 +692,7 @@ private fun FilesSection(hub: com.prudnikweb.hypernova.data.Hub) {
             busy = false
         }
     }
-    Seam(stringResource(R.string.st_files), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
+    Seam(stringResource(R.string.st_files), modifier = Modifier.padding(bottom = 6.dp))
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
             ToggleRow(

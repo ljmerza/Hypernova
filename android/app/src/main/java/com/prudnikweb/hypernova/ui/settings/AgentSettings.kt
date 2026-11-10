@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -157,14 +158,14 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
     ) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
-            contentPadding = PaddingValues(top = top, bottom = bottom + 32.dp, start = 16.dp, end = 16.dp),
+            contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Codex's file is TOML with inline tables that can't be masked safely, so it has no raw mode.
-            if (!codex) item(key = "mode") { SettingsModeSwitch(json = false, onSettings = {}, onJson = onJson, modifier = Modifier.padding(horizontal = 4.dp)) }
+            if (!codex) item(key = "mode") { SettingsModeSwitch(json = false, onSettings = {}, onJson = onJson) }
             // First, as what's looked for first (owner, 2026-11-09): the agent's own default model.
             if (model != null) {
-                item(key = "model-seam") { Seam(stringResource(R.string.as_dm_title), modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 2.dp)) }
+                item(key = "model-seam") { Seam(stringResource(R.string.as_dm_title), modifier = Modifier.padding(bottom = 2.dp)) }
                 item(key = "model") {
                     // A /model in any session saves this same key, so a tap reads the file again: the picker ticks what's there now.
                     DefaultModelCard(codex, model, editable[MODEL], saving == MODEL, trouble?.takeIf { it.first == MODEL }?.second, enabled = saving == null) {
@@ -175,11 +176,11 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
                 }
             }
             // Whatever the file says: this comes with the server's live state, and the file may be missing.
-            item(key = "account-seam") { Seam(stringResource(R.string.as_account), modifier = Modifier.padding(horizontal = 4.dp).padding(top = if (model != null) 4.dp else 0.dp, bottom = 2.dp)) }
+            item(key = "account-seam") { Seam(stringResource(R.string.as_account), modifier = Modifier.padding(top = if (model != null) 4.dp else 0.dp, bottom = 2.dp)) }
             item(key = "account") { if (codex) CodexAccountCard(hub, server) else ClaudeAccountCard(hub, server) }
-            item(key = "version-seam") { Seam(stringResource(R.string.av_section), modifier = Modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 2.dp)) }
+            item(key = "version-seam") { Seam(stringResource(R.string.av_section), modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
             item(key = "version") { AgentVersionSection(hub, agent) }
-            item(key = "extensions-seam") { Seam(stringResource(R.string.as_extensions), modifier = Modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 2.dp)) }
+            item(key = "extensions-seam") { Seam(stringResource(R.string.as_extensions), modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
             item(key = "extensions") {
                 GlassCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
@@ -204,15 +205,15 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
                         },
                         server,
                     ),
-                    style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                    style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
             val r = reply
             when {
-                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
+                r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
                 r.isFailure -> item(key = "failure") {
                     val e = r.exceptionOrNull()
-                    Column(Modifier.padding(horizontal = 4.dp)) {
+                    Column(Modifier) {
                         HText(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.as_err), style = Type.small, color = HN.amber)
                         // Trying again can't make an older server newer.
                         if (e !is AgentSettingsTooOld) {
@@ -223,7 +224,7 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
                 }
                 else -> {
                     val file = r.getOrThrow().of(agent)
-                    file.whyNot?.let { why -> whyNotWords(why)?.let { words -> item(key = "why-not") { HText(stringResource(words, server), style = Type.small, color = HN.amber, modifier = Modifier.padding(horizontal = 4.dp)) } } }
+                    file.whyNot?.let { why -> whyNotWords(why)?.let { words -> item(key = "why-not") { HText(stringResource(words, server), style = Type.small, color = HN.amber) } } }
                     if (file.state != AgentSettingsFile.OK) {
                         item(key = "state") { FileState(file.state, codex, server) }
                     }
@@ -234,11 +235,11 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
                         else -> emptyList()
                     }.filter { it.key != MODEL } // It has its own card at the top.
                     if (rows.isNotEmpty()) {
-                        item(key = "values-seam") { Seam(stringResource(R.string.as_values), modifier = Modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 2.dp)) }
+                        item(key = "values-seam") { Seam(stringResource(R.string.as_values), modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
                         item(key = "values") { ValuesCard(rows, editable, saving, trouble, enabled = saving == null) { trouble = null; picking = it } }
                     }
                     file.effort?.takeIf { it.rows.isNotEmpty() }?.let { table ->
-                        item(key = "effort-seam") { Seam(stringResource(R.string.as_effort), modifier = Modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 2.dp)) }
+                        item(key = "effort-seam") { Seam(stringResource(R.string.as_effort), modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
                         item(key = "effort") { EffortCard(table, editable, saving, trouble, enabled = saving == null) { trouble = null; picking = it } }
                     }
                     val offer = file.undo.takeIf { !tooOld }
@@ -249,7 +250,7 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
                         }
                     }
                     if (file.state == AgentSettingsFile.OK) {
-                        item(key = "summary-seam") { Seam(stringResource(R.string.as_summary), modifier = Modifier.padding(horizontal = 4.dp).padding(top = 14.dp, bottom = 2.dp)) }
+                        item(key = "summary-seam") { Seam(stringResource(R.string.as_summary), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp)) }
                         file.claude?.let { s -> item(key = "summary") { ClaudeSummaryCard(s, onRules) } }
                         file.codex?.let { s -> item(key = "summary") { CodexSummaryCard(s, onRules) } }
                     } else {

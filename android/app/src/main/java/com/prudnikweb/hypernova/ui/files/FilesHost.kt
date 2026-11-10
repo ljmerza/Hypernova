@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.files
 
+import com.prudnikweb.hypernova.ui.components.screenSides
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
@@ -95,7 +96,7 @@ fun FileViewer(hub: Hub, path: String, onBack: () -> Unit) {
         decodePicture = ::decodeForScreen,
         prepareReading = { text ->
             val document = markdownDocument(text);
-            { markdownRows(document, rowModifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            { markdownRows(document, rowModifier = Modifier.screenSides().padding(vertical = 4.dp)) }
         },
         transfer = transfer,
     )

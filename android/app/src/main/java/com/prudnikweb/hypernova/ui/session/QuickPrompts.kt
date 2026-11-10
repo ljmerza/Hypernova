@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import android.content.Context
 import com.prudnikweb.hypernova.ui.components.glassChoice
 import android.view.HapticFeedbackConstants
@@ -123,9 +124,9 @@ internal fun QuickPromptChips(onSend: (String) -> Unit, modifier: Modifier = Mod
     LazyRow(
         // Out to the screen's edges, so chips scroll away under them rather than being cut at the
         // composer's margin; the first and last still line up with the box.
-        modifier.fillMaxWidth().bleed(16.dp),
+        modifier.fillMaxWidth().bleed(Spacing.side),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = Spacing.side + 4.dp),
     ) {
         itemsIndexed(prompts, key = { _, p -> p }) { i, p ->
             val interaction = remember { MutableInteractionSource() }

@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.screenPadding
 import com.prudnikweb.hypernova.ui.chat.AskStack
 import com.prudnikweb.hypernova.ui.chat.Asks
 import androidx.compose.animation.animateContentSize
@@ -209,14 +210,13 @@ fun AgentScreen(hub: Hub, sessionId: String, agentId: String, onBack: () -> Unit
                     state == AgentState.Failed -> HN.danger
                     else -> HN.inkMuted
                 },
-                modifier = Modifier.padding(start = 12.dp),
             )
         },
     ) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
             state = listState,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = top + 8.dp, bottom = nav + 28.dp),
+            contentPadding = screenPadding(top = top + 8.dp, bottom = nav + 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             if (items.isEmpty()) {

@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.screenSides
+import com.prudnikweb.hypernova.ui.components.barSides
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -413,7 +415,7 @@ fun HomeScreen(
                     item(key = "filter") {
                         FilterRow(
                             filterChipLabel(project, homeFilter, everywhere), homeFilter.on, elsewhere = waitingAll - waiting, onClear = clearFilters,
-                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 8.dp).animateItem(),
+                            modifier = Modifier.screenSides().padding(top = 12.dp, bottom = 8.dp).animateItem(),
                         )
                     }
                 }
@@ -422,7 +424,7 @@ fun HomeScreen(
                 // A short reconnect is only a chip; the card appears once we're really offline.
                 if (showOffline) {
                     item(key = "offline") {
-                        OfflineCard(hub, Modifier.animateItem().padding(horizontal = 16.dp).padding(bottom = 6.dp))
+                        OfflineCard(hub, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
                 }
                 // Searching: a quiet line while the Mac looks inside the conversations, or when it
@@ -437,7 +439,7 @@ fun HomeScreen(
                         item(key = "search-note") {
                             HText(
                                 stringResource(note), style = Type.small, color = HN.inkDim,
-                                modifier = Modifier.animateItem().padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                modifier = Modifier.animateItem().screenSides().semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
                     }
@@ -445,7 +447,7 @@ fun HomeScreen(
                         item(key = "search-none") {
                             HText(
                                 stringResource(R.string.home_no_match), style = Type.small, color = HN.inkDim,
-                                modifier = Modifier.animateItem().padding(horizontal = 24.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                modifier = Modifier.animateItem().screenSides().padding(vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
                     }
@@ -454,30 +456,30 @@ fun HomeScreen(
                 // and what to do, above the sessions it stopped.
                 if (accountShown && !typed) {
                     item(key = ACCOUNT_CARD) {
-                        AccountCard(hub, onOpen = onOpen, onNewSession = onNewSession, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp).animateItem())
+                        AccountCard(hub, onOpen = onOpen, onNewSession = onNewSession, modifier = Modifier.screenSides().padding(bottom = 6.dp).animateItem())
                     }
                 }
                 if (showOrphans && !typed) {
                     item(key = REMOVED_CARD) {
-                        RemovedProviderCard(orphans, onOpen, Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp).animateItem())
+                        RemovedProviderCard(orphans, onOpen, Modifier.screenSides().padding(bottom = 6.dp).animateItem())
                     }
                 }
                 // Prompts typed for a session the Mac no longer has: kept, with a way to start a new session with them.
                 for (w in if (typed) emptyList() else hub.orphanedPrompts()) {
                     item(key = "gone:${w.waitingId}") {
-                        GonePromptCard(hub, w, onOpen, Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp).animateItem())
+                        GonePromptCard(hub, w, onOpen, Modifier.screenSides().padding(bottom = 6.dp).animateItem())
                     }
                 }
                 for (p in if (typed) emptyList() else shownTroubled) {
                     item(key = "provider:${p.provider.id}") {
-                        ProviderCard(p, Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp).animateItem())
+                        ProviderCard(p, Modifier.screenSides().padding(bottom = 6.dp).animateItem())
                     }
                 }
                 // Jobs on an older Claude Code: one quiet notice with Restart all (SessionMenu.kt), never on a session's screen.
                 val outdated = OutdatedJobs.of(all)
                 if (outdated.isNotEmpty() && !typed) {
                     item(key = OUTDATED_CARD) {
-                        OutdatedJobsCard(hub, outdated, Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp).animateItem())
+                        OutdatedJobsCard(hub, outdated, Modifier.screenSides().padding(bottom = 6.dp).animateItem())
                     }
                 }
                 if (project != null && !typed) {
@@ -485,7 +487,7 @@ fun HomeScreen(
                     val path = hub.projects.firstOrNull { it.name == name }?.path ?: sessions.firstOrNull { it.cwd != null }?.cwd
                     if (path != null) {
                         item(key = "browse") {
-                            Row(Modifier.animateItem().padding(horizontal = 16.dp).padding(bottom = 4.dp)) {
+                            Row(Modifier.animateItem().screenSides().padding(bottom = 4.dp)) {
                                 Pill(
                                     stringResource(R.string.browse_files), { opener.files(path, name) },
                                     kind = PillKind.Outline, height = 40.dp, leading = Glyph.Folder,
@@ -496,13 +498,13 @@ fun HomeScreen(
                 }
                 if (nothing && project == null && !typed) {
                     item(key = "empty") {
-                        EmptyCard(hub, onHistory = { tab = Tab.History }, modifier = Modifier.animateItem().padding(horizontal = 16.dp))
+                        EmptyCard(hub, onHistory = { tab = Tab.History }, modifier = Modifier.animateItem().screenSides())
                     }
                 }
                 // Sessions are there, and the filter leaves none: it says so, never an empty list.
                 if (!nothing && narrowing && cards.isEmpty() && !typed) {
                     item(key = "filter-none") {
-                        Column(Modifier.animateItem().padding(horizontal = 24.dp, vertical = 10.dp)) {
+                        Column(Modifier.animateItem().screenSides().padding(vertical = 10.dp)) {
                             HText(
                                 stringResource(R.string.filter_none), style = Type.small, color = HN.inkDim,
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -526,7 +528,7 @@ fun HomeScreen(
                     item(key = group.key) {
                         GroupSeam(
                             group, members.size,
-                            Modifier.animateItem().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 4.dp),
+                            Modifier.animateItem().screenSides().padding(top = 12.dp, bottom = 4.dp),
                         )
                     }
                     items(members, key = { it.key }) { c ->
@@ -564,7 +566,7 @@ fun HomeScreen(
                         SessionCard(
                             s, now = now, scramble = remember(c.key) { hub.consumeReveal(s) },
                             onClick = { open(s.id) },
-                            modifier = Modifier.padding(horizontal = 16.dp).animateItem().then(slide)
+                            modifier = Modifier.screenSides().animateItem().then(slide)
                                 .then(if (c.offline) Modifier.graphicsLayer { alpha = OFFLINE_ALPHA } else Modifier),
                             block = s.activeBlock(hub.account, hub.providers, now),
                             waiting = hub.waitingCount(s.id),
@@ -592,7 +594,8 @@ fun HomeScreen(
             val searchShown = searchOpen && tab == Tab.Sessions
             Column {
             Row(
-                Modifier.fillMaxWidth().padding(top = top + 10.dp, start = 20.dp, end = 16.dp, bottom = if (searchShown) 8.dp else 28.dp),
+                // The logo and the chip are drawn to their own edges, so they start and end on the side margin.
+                Modifier.fillMaxWidth().padding(top = top + 10.dp, bottom = if (searchShown) 8.dp else 28.dp).barSides(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Fork: the mark alone (owner, 2026-10-30); the word "hypernova" made the bar crowded.
@@ -647,7 +650,7 @@ fun HomeScreen(
                 LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
                 SearchField(
                     searchQuery, { searchQuery = it }, stringResource(R.string.home_search),
-                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 28.dp).focusRequester(focus),
+                    Modifier.screenSides().padding(bottom = 28.dp).focusRequester(focus),
                     onClose = closeSearch, closeLabel = stringResource(R.string.home_search_close),
                 )
             }
