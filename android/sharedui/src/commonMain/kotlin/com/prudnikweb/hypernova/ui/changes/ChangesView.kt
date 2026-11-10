@@ -61,7 +61,6 @@ internal object ChangesTags {
     fun diffRow(index: Int) = "changes-row-$index"
 }
 
-private val sidePadding = 16.dp
 private val rowPadding = 8.dp
 private val gap = 8.dp
 private val touchHeight = 48.dp
@@ -148,15 +147,15 @@ private fun FileCounts(file: ChangedPath, look: ChangesLook) {
 }
 
 @Composable
-private fun sidePaddings(contentPadding: PaddingValues): Pair<Dp, Dp> {
+private fun contentSides(contentPadding: PaddingValues): Pair<Dp, Dp> {
     val direction = LocalLayoutDirection.current
     return contentPadding.calculateStartPadding(direction) to contentPadding.calculateEndPadding(direction)
 }
 
-private fun Modifier.row(): Modifier = fillMaxWidth().padding(horizontal = sidePadding, vertical = rowPadding)
+private fun Modifier.row(look: ChangesLook): Modifier = fillMaxWidth().padding(horizontal = look.side, vertical = rowPadding)
 
 private fun LazyListScope.note(key: String, text: String, look: ChangesLook, style: TextStyle, color: Color) {
-    item(key = key) { Phrase(text, style, color, Modifier.row()) }
+    item(key = key) { Phrase(text, style, color, Modifier.row(look)) }
 }
 
 // ---------------------------------------------------------------- the list page
@@ -167,7 +166,7 @@ private fun ListPage(state: ChangesState, look: ChangesLook, modifier: Modifier,
     val list = state.list
     val failure = state.listFailure
     val showFoot = list != null && list.inRepository && list.files.isNotEmpty()
-    val (start, end) = sidePaddings(contentPadding)
+    val (start, end) = contentSides(contentPadding)
     val top = contentPadding.calculateTopPadding()
     val bottom = contentPadding.calculateBottomPadding()
 
@@ -178,7 +177,7 @@ private fun ListPage(state: ChangesState, look: ChangesLook, modifier: Modifier,
         ) {
             when {
                 list == null && failure != null -> item(key = "failed") {
-                    Column(Modifier.row()) {
+                    Column(Modifier.row(look)) {
                         Phrase(failure.message ?: ChangesWords.couldNotLoad, look.small, look.danger)
                         QuietButton(ChangesWords.retry, look) { state.retryList() }
                     }
@@ -192,7 +191,7 @@ private fun ListPage(state: ChangesState, look: ChangesLook, modifier: Modifier,
         if (showFoot) {
             Column(Modifier.fillMaxWidth().padding(start = start, end = end, bottom = bottom).testTag(ChangesTags.foot)) {
                 Divider(look)
-                Column(Modifier.fillMaxWidth().padding(horizontal = sidePadding).padding(top = rowPadding)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = look.side).padding(top = rowPadding)) {
                     val atWork = state.agentAtWork
                     val agent = state.agent
                     Phrase(
@@ -211,7 +210,7 @@ private fun ListPage(state: ChangesState, look: ChangesLook, modifier: Modifier,
 private fun LazyListScope.fullList(state: ChangesState, list: ChangeList, look: ChangesLook) {
     item(key = "summary") {
         FlowRow(
-            Modifier.row(),
+            Modifier.row(look),
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
@@ -234,7 +233,7 @@ private fun LazyListScope.fullList(state: ChangesState, list: ChangeList, look: 
                     .fillMaxWidth()
                     .heightIn(min = touchHeight)
                     .clickable(role = Role.Button) { state.everything = true }
-                    .padding(horizontal = sidePadding, vertical = rowPadding),
+                    .padding(horizontal = look.side, vertical = rowPadding),
             ) {
                 Phrase(ChangesWords.elsewhere(list.elsewhereCount), look.small, look.muted)
                 Phrase(ChangesWords.showEveryChange, look.small, look.accent)
@@ -247,7 +246,7 @@ private fun LazyListScope.fullList(state: ChangesState, list: ChangeList, look: 
                     .fillMaxWidth()
                     .heightIn(min = touchHeight)
                     .clickable(role = Role.Button) { state.everything = false }
-                    .padding(horizontal = sidePadding, vertical = rowPadding),
+                    .padding(horizontal = look.side, vertical = rowPadding),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Phrase(ChangesWords.justThisSession, look.small, look.accent)
@@ -267,7 +266,7 @@ private fun FileRow(file: ChangedPath, look: ChangesLook, onOpen: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = touchHeight)
             .clickable(role = Role.Button, onClick = onOpen)
-            .padding(horizontal = sidePadding, vertical = rowPadding),
+            .padding(horizontal = look.side, vertical = rowPadding),
     ) {
         Phrase(file.fileName, look.body, look.ink)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -304,13 +303,13 @@ private fun DeltaPage(
         item(key = "band") { Band(path, listed, look) }
         when {
             failure != null -> item(key = "failed") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = sidePadding)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = look.side)) {
                     Phrase(failure.message ?: ChangesWords.couldNotLoad, look.small, look.danger)
                     QuietButton(ChangesWords.retry, look) { state.retryDelta() }
                 }
             }
             delta == null -> item(key = "loading") {
-                Phrase(ChangesWords.loading, look.small, look.faint, Modifier.fillMaxWidth().padding(horizontal = sidePadding))
+                Phrase(ChangesWords.loading, look.small, look.faint, Modifier.fillMaxWidth().padding(horizontal = look.side))
             }
             delta.binary -> note("binary", ChangesWords.binaryFile, look, look.small, look.faint)
             delta.rows.isEmpty() -> note("empty", ChangesWords.noLines, look, look.small, look.faint)
@@ -326,12 +325,12 @@ private fun Band(path: String, listed: ChangedPath?, look: ChangesLook) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = sidePadding, vertical = rowPadding)
+            .padding(horizontal = look.side, vertical = rowPadding)
+            .testTag(ChangesTags.band)
             .clip(RoundedCornerShape(10.dp))
             .background(look.band)
             .heightIn(min = 44.dp)
-            .padding(12.dp)
-            .testTag(ChangesTags.band),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -354,7 +353,7 @@ private fun LazyListScope.rows(delta: FileDelta, path: String, look: ChangesLook
                     row.text,
                     look.code,
                     look.muted,
-                    Modifier.fillMaxWidth().padding(start = sidePadding, end = sidePadding, top = rowPadding),
+                    Modifier.fillMaxWidth().padding(start = look.side, end = look.side, top = rowPadding),
                 )
             }
             RowKind.Remark -> Row(Modifier.fillMaxWidth().testTag(ChangesTags.diffRow(index))) {
@@ -392,7 +391,7 @@ private fun CodeRow(row: DiffRow, index: Int, path: String, look: ChangesLook) {
         Box(Modifier.width(markWidth), contentAlignment = Alignment.TopCenter) {
             if (mark.isNotEmpty()) Phrase(mark, look.code, markColour)
         }
-        Phrase(coloured, look.code, codeColour, Modifier.weight(1f).padding(end = sidePadding))
+        Phrase(coloured, look.code, codeColour, Modifier.weight(1f).padding(end = look.side))
     }
 }
 
