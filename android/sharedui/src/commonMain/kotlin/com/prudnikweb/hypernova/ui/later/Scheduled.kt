@@ -36,11 +36,11 @@ fun ScheduledList(
     val groups = remember(items) { groupScheduled(items) }
     if (groups.isEmpty) {
         Column(
-            modifier.fillMaxWidth().padding(contentPadding).padding(16.dp),
+            modifier.fillMaxWidth().padding(contentPadding).padding(horizontal = look.side, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            LText(LaterWords.nothingScheduled(), look.body, look.ink)
-            LText(LaterWords.nothingScheduledHint(), look.small, look.muted)
+            LText(LaterWords.nothingScheduled(), look.body, look.ink, Modifier.fillMaxWidth())
+            LText(LaterWords.nothingScheduledHint(), look.small, look.muted, Modifier.fillMaxWidth())
         }
         return
     }
@@ -64,7 +64,7 @@ private fun LazyListScope.group(
     item(key = "heading-$key") {
         LText(
             heading, look.small, look.muted,
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+            Modifier.padding(start = look.side, end = look.side, top = 16.dp, bottom = 4.dp).fillMaxWidth().semantics { heading() },
         )
     }
     items(items, key = { "item-${it.id}" }) { item ->

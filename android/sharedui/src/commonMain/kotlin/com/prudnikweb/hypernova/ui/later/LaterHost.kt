@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.later
 
+import androidx.compose.ui.unit.Dp
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,19 +51,23 @@ import org.json.JSONException
 
 // What connects the send-later controls to this app: the sheets they sit in, and the hub's calls. The controls are this package's other files.
 
-/** The controls' colours and type, from the theme. */
+/** The controls' colours and type, from the theme, and [side]: where a row's words start, the screen's side margin unless said. */
 @Composable
-internal fun rememberLaterLook(): LaterLook {
+internal fun rememberLaterLook(side: Dp = Spacing.side): LaterLook {
     val reduced = LocalMotion.current.reduced
-    return remember(reduced) {
+    return remember(reduced, side) {
         LaterLook(
             ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent,
             warning = HN.amber, danger = HN.danger, rule = HN.line, raised = HN.bg800,
             title = Type.title, body = Type.body, small = Type.small, figure = Type.mono,
             reducedMotion = reduced,
+            side = side,
         )
     }
 }
+
+/** A send-later row's words in the chat: inside the chat's own column, so in from its edge as they always were. */
+private val CHAT_ROW_SIDE = 16.dp
 
 /** This device's zone and clock, for what's inside. */
 @Composable
@@ -115,7 +121,7 @@ private fun rememberLaterFiles(hub: Hub, sessionId: String): Map<String, List<At
 /** The chat's rows for them, beside the queued messages. A row with files shows them under it; a tap on one opens the row, as a tap on the row does. */
 @Composable
 internal fun LaterRows(hub: Hub, sessionId: String, items: List<WaitingItem>, onOpen: (String) -> Unit) {
-    val look = rememberLaterLook()
+    val look = rememberLaterLook(side = CHAT_ROW_SIDE)
     val now = rememberNowMs()
     val files = rememberLaterFiles(hub, sessionId)
     LaterTimes {
@@ -125,7 +131,7 @@ internal fun LaterRows(hub: Hub, sessionId: String, items: List<WaitingItem>, on
                 // A message of files alone has no words for its line: their names.
                 val row = if (item.text.isBlank() && attached.isNotEmpty()) item.copy(text = attached.joinToString(", ") { it.name }) else item
                 WaitingRow(row, look, now, { onOpen(item.id) })
-                if (attached.isNotEmpty()) SentFiles(attached, hub, { onOpen(item.id) }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
+                if (attached.isNotEmpty()) SentFiles(attached, hub, { onOpen(item.id) }, Modifier.padding(start = CHAT_ROW_SIDE, end = CHAT_ROW_SIDE, bottom = 8.dp))
             }
         }
     }

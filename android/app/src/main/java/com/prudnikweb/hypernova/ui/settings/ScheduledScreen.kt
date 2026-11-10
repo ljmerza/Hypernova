@@ -30,7 +30,8 @@ fun ScheduledScreen(hub: Hub, onBack: () -> Unit, every: List<Pair<ServerStatus,
     ) { top, source ->
         ScheduledBody(
             hub, every, onOpenSession, Modifier.fillMaxSize().then(source),
-            contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = top + 8.dp, bottom = screenBottom() + 32.dp),
+            // Its rows run to the edges and put their words on the side margin themselves (LaterLook.side).
+            contentPadding = PaddingValues(top = top + 8.dp, bottom = screenBottom() + 32.dp),
         )
     }
 }

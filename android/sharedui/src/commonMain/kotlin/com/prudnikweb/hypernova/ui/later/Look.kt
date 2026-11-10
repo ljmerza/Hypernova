@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.later.LaterTone
 
@@ -30,6 +31,7 @@ data class LaterLook(
     val warning: Color, val danger: Color, val rule: Color, val raised: Color,   // raised: the fill of a choice or chip
     val title: TextStyle, val body: TextStyle, val small: TextStyle, val figure: TextStyle,
     val reducedMotion: Boolean,
+    val side: Dp,   // the screen's side margin, supplied by the host
 )
 
 internal fun LaterLook.toneColor(tone: LaterTone): Color = when (tone) {
