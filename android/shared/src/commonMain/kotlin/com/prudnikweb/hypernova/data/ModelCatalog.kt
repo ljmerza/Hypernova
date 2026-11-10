@@ -116,6 +116,23 @@ object ModelCatalog {
     fun forNewSession(p: Provider, lists: List<ModelList>?): List<ModelOption> =
         startingOn(of(p, lists), lists?.firstOrNull { it.providerId == p.id }?.setDefault)
 
+    /**
+     * What a session on its agent's default runs, by name, as the server says it (the New session sheet's Default row,
+     * [startingOn]): the default the owner set in Claude Code, else the model the subscription list's Default row runs;
+     * for Codex, the model its list marks as its default. Null when the server hasn't said (no list, an older server).
+     */
+    fun defaultName(lists: List<ModelList>?, codex: List<CodexModel>?, isCodex: Boolean): String? {
+        if (isCodex) return codex?.firstOrNull { it.isDefault }?.name?.takeIf { it.isNotBlank() }
+        val sub = lists?.firstOrNull { it.providerId == SUBSCRIPTION } ?: return null
+        // The server's built-in stand-in, before Claude Code has answered, is a guess, not what it says.
+        if (sub.setDefault == null && sub.source == "builtin") return null
+        val row = startingOn(sub.models, sub.setDefault).firstOrNull { it.value == null }
+        return row?.model?.let(ModelNames::chip) ?: sub.setDefault?.name
+    }
+
+    /** The subscription's provider id in `GET /v1/models`. */
+    const val SUBSCRIPTION = "anthropic"
+
     /** The choice for [value] among [all], when it's there. */
     fun find(all: List<ModelOption>, value: String?): ModelOption? = all.firstOrNull { it.value == value }
 

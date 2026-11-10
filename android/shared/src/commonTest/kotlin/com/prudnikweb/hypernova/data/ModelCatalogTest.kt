@@ -166,4 +166,22 @@ class ModelCatalogTest {
         // Malformed: none.
         assertNull(ModelCatalog.setDefault(JSONObject().put("model", "x")))
     }
+
+    /** A Home card on the default model names what the server says it is, or nothing (the card says "default"), never the word as an id. */
+    @Test fun aSessionOnTheDefaultIsNamedByWhatTheServerSays() {
+        val lists = ModelCatalog.wire(wire)
+        // Claude Code's list: its Default row runs Opus 5.5.
+        assertEquals("Opus 5.5", ModelCatalog.defaultName(lists, null, isCodex = false))
+        // The owner set Sonnet as the default: that's what a session on Default runs.
+        val set = lists.map { if (it.providerId == "anthropic") it.copy(setDefault = SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5")) else it }
+        assertEquals("Sonnet 5.5", ModelCatalog.defaultName(set, null, isCodex = false))
+        // The server's stand-in list before Claude Code answers is a guess; no list at all says nothing.
+        assertNull(ModelCatalog.defaultName(lists.map { it.copy(source = "builtin") }, null, isCodex = false))
+        assertNull(ModelCatalog.defaultName(null, null, isCodex = false))
+        assertNull(ModelCatalog.defaultName(emptyList(), null, isCodex = false))
+        // Codex: the model its list marks as its default.
+        val codex = listOf(CodexModel("gpt-5.5", "GPT-5.5", null, emptyList(), null, isDefault = false), CodexModel("gpt-6", "GPT-6", null, emptyList(), null, isDefault = true))
+        assertEquals("GPT-6", ModelCatalog.defaultName(lists, codex, isCodex = true))
+        assertNull(ModelCatalog.defaultName(lists, codex.map { it.copy(isDefault = false) }, isCodex = true))
+    }
 }

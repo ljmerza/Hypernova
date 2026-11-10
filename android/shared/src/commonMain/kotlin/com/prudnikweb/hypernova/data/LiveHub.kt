@@ -1014,7 +1014,8 @@ class LiveHub(
             ?.takeIf { state == SessionState.Idle && phase != Phase.Ended }
             ?.takeIf { (it.kind != Blocked.LIMIT && it.kind != Blocked.MODEL) || it.resetsAt == null || it.resetsAt > now || it.resume?.armed == true || it.resume?.ready == true }
             ?.let { AccountWords.activity(platform.strings, it, account, provider?.name, p = provider) }
-        val model = w.model ?: provider?.models?.default?.takeIf { provider.kind != "anthropic" } ?: res.getString(Str.model_default)
+        val named = w.model ?: provider?.models?.default?.takeIf { provider.kind != "anthropic" }
+        val model = named ?: res.getString(Str.model_default)
         return Session(
             hex = w.id.filter { it.isLetterOrDigit() }.take(2).lowercase().ifEmpty { "··" },
             id = w.id,
@@ -1025,6 +1026,7 @@ class LiveHub(
             mode = w.permissionMode,
             bypassAvailable = w.bypassAvailable,
             effort = w.effort,
+            modelDefault = named == null,
             // One plain line: markdown marks would show up literally in mono.
             activity = blockedLine ?: readableLine(activity).orEmpty(),
             updatedAt = w.lastActivityAt,
