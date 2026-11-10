@@ -226,13 +226,14 @@ internal class AtlasChart {
  * the layer, so it redraws nothing.
  */
 @Composable
-internal fun AtlasBackground(week: Float, modifier: Modifier = Modifier, strength: () -> Float = { 1f }, backdrop: Modifier = Modifier, chart: AtlasChart = remember { AtlasChart() }) {
+internal fun AtlasBackground(week: Float, modifier: Modifier = Modifier, strength: () -> Float = { 1f }, backdrop: Modifier = Modifier, chart: AtlasChart = remember { AtlasChart() }, clock: () -> Long = { System.currentTimeMillis() }) {
     val currentWeek = rememberUpdatedState(week)
     val thin by remember { derivedStateOf { Atlas.thin(currentWeek.value) } }
-    var notch by remember { mutableIntStateOf(Atlas.notch(System.currentTimeMillis())) }
+    // [clock]: the time the turn is read from; a screenshot test fixes it so the chart draws the same each run.
+    var notch by remember { mutableIntStateOf(Atlas.notch(clock())) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
-        val watch = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) notch = Atlas.notch(System.currentTimeMillis()) }
+        val watch = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) notch = Atlas.notch(clock()) }
         lifecycle.addObserver(watch)
         onDispose { lifecycle.removeObserver(watch) }
     }

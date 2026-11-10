@@ -23,6 +23,8 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 class ConsoleShotsTest {
+    /** One moment for the chart's turn, so it draws the same in every run (it turns with the clock). */
+    private val FIXED_TIME = 1_794_000_000_000L
     @get:Rule val rule = createComposeRule()
     private val spy = AppSpy()
 
@@ -33,7 +35,7 @@ class ConsoleShotsTest {
         rule.setContent {
             Harness(spy) {
                 Box(Modifier.fillMaxSize()) {
-                    AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart())
+                    AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
                     HomeScreen(FakeHub(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
                 }
             }
@@ -64,7 +66,7 @@ class ConsoleShotsTest {
             Harness(spy) {
                 Box(Modifier.fillMaxSize()) {
                     // Behind a screen of text the chart steps back to 45%, as App.kt draws it.
-                    AtlasBackground(0.2f, Modifier.fillMaxSize(), strength = { 0.45f }, chart = AtlasChart())
+                    AtlasBackground(0.2f, Modifier.fillMaxSize(), strength = { 0.45f }, chart = AtlasChart(), clock = { FIXED_TIME })
                     SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage })
                 }
             }
