@@ -202,9 +202,10 @@ interface Hub {
      * Switch a session to another model of its provider ([model]: a ModelOption's value, or the id
      * it runs; null: the provider's default; docs/PROTOCOL.md, "A session's model"). [confirmPaid]:
      * the owner agreed that another provider bills it. Succeeds with the model the session now has
-     * and when it applies; fails with [PaidModel] when the Mac wants that agreement first.
+     * and when it applies; fails with [PaidModel] when the Mac wants that agreement first, and with
+     * [SwitchAsked] when Claude Code asked "Switch model?" ([confirmSwitch]: the owner said Switch).
      */
-    suspend fun setModel(sessionId: String, model: String?, confirmPaid: Boolean = false): Result<ModelSwitch> = Result.failure(UnsupportedOperationException())
+    suspend fun setModel(sessionId: String, model: String?, confirmPaid: Boolean = false, confirmSwitch: Boolean = false): Result<ModelSwitch> = Result.failure(UnsupportedOperationException())
     /**
      * Change a Claude Code session's reasoning effort to one of [ClaudeEffort.LEVELS] (the Mac types
      * `/effort` into its terminal; docs/PROTOCOL.md, "A session's effort"). Succeeds with true when
@@ -459,3 +460,20 @@ data class ModelSwitch(val model: String?, val nextTurn: Boolean)
 
 /** A model switch on a provider that bills it: the Mac wants the owner's yes first (409 `confirm_paid`). */
 class PaidModel(message: String) : HubException(message)
+
+/**
+ * A model switch Claude Code asked about first ("Switch model?", 409 `confirm_switch`): the Mac answered "No, go back"
+ * and nothing changed. [title] and [warning] are Claude Code's own words, a paragraph each, for the picker to show
+ * with Switch (the same switch, confirmed) and Keep.
+ */
+class SwitchAsked(message: String, val title: String?, val warning: List<String>) : HubException(message) {
+    companion object {
+        /** The refusal [e] as a [SwitchAsked], or null when it's another. */
+        fun of(e: ApiException): SwitchAsked? {
+            if (e.status != 409 || e.code != "confirm_switch") return null
+            val list = e.error?.optJSONArray("warning")
+            val warning = if (list == null) emptyList() else (0 until list.length()).mapNotNull { i -> list.optString(i).trim().takeIf { it.isNotEmpty() } }
+            return SwitchAsked(e.serverMessage.orEmpty(), e.error?.str("title")?.takeIf { it.isNotBlank() }, warning)
+        }
+    }
+}

@@ -9,6 +9,10 @@
     <string name="model_paid_q">This costs money</string>
     <string name="model_paid_body">This session runs on %1$s, which bills its own credit, not your Claude subscription.</string>
     <string name="model_paid_ok">Switch anyway</string>
+    <!-- Claude Code asked "Switch model?" first: its own words in the picker, and these two. -->
+    <string name="model_switch_ok">Switch</string>
+    <string name="model_switch_keep">Keep</string>
+    <string name="model_switching">Switching to %1$s…</string>
 
     <!-- Approvals. -->
     <string name="ask_show_less">Show less</string>

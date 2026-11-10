@@ -405,6 +405,15 @@ class ContractTest {
             assertEquals("now", o.str("applies"))
             assertEquals("claude-sonnet-5-5", Wire.session(o.obj("session")!!).model)
         },
+        "rest-session-model-confirm" to { o ->
+            val e = Api.errorOf(409, o.toString())
+            val asked = SwitchAsked.of(e)!!
+            assertEquals("Switch model?", asked.title)
+            assertEquals(2, asked.warning.size)
+            assertTrue(asked.warning[1], asked.warning[1].endsWith("means the full history gets re-read."))
+            // What a phone from before the code shows: the message alone, Claude Code's words in it.
+            assertTrue(e.serverMessage!!, e.serverMessage!!.contains("Switching to Sonnet 5.5 means the full history gets re-read."))
+        },
         "rest-session-mode" to { o ->
             assertEquals("plan", Wire.session(o.obj("session")!!).permissionMode)
             assertNull(o.str("applies"))

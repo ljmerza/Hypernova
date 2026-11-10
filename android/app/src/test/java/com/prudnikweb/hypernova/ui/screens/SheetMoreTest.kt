@@ -58,8 +58,11 @@ class SheetMoreTest {
             calls = calls.filter { it.id != id }
             return Result.success(calls)
         }
-        override suspend fun setModel(sessionId: String, model: String?, confirmPaid: Boolean): Result<ModelSwitch> {
-            base.calls += "setModel($sessionId, $model)"
+        /** Claude Code asks "Switch model?" before an unconfirmed switch, in its own words. */
+        var asks = false
+        override suspend fun setModel(sessionId: String, model: String?, confirmPaid: Boolean, confirmSwitch: Boolean): Result<ModelSwitch> {
+            base.calls += "setModel($sessionId, $model${if (confirmSwitch) ", confirmed" else ""})"
+            if (asks && !confirmSwitch) return Result.failure(com.prudnikweb.hypernova.data.SwitchAsked("Claude Code asked", "Switch model?", ASKED))
             return Result.success(ModelSwitch(model, nextTurn = false))
         }
     }
@@ -217,6 +220,48 @@ class SheetMoreTest {
         assertEquals(listOf("setModel(${Samples.ZETA}, sonnet)"), base.calls.filter { it.startsWith("setModel") })
     }
 
+    /** Opens the sheet's model picker on Zeta and picks Sonnet, Claude Code asking first. */
+    private fun pickWhileClaudeCodeAsks(): FakeHub {
+        val base = FakeHub()
+        val hub = SheetHub(base).apply { asks = true }
+        val usage = com.prudnikweb.hypernova.data.SessionUsage("claude-opus-5-5", "Opus 5.5", 84_000, 200_000, 42, true, 12_000, 3_400, 60_000, 8_000, 0, null, false)
+        rule.setContent { Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage }) } }
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription(str(R.string.usage_name_seven), substring = true)).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasClickLabel(str(R.string.model_change))).performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasText("Sonnet", substring = true) or hasContentDescription("Sonnet", substring = true)).onFirst().performClick()
+        rule.waitForIdle()
+        return base
+    }
+
+    // The owner, 2026-11-09: "selected a different model and the app and it got stuck with the terminal asking are you sure".
+    @Config(qualifiers = "+h1600dp")
+    @Test fun whenClaudeCodeAsksBeforeSwitchingThePickerShowsItsWordsAndSwitchConfirms() {
+        val base = pickWhileClaudeCodeAsks()
+        // Claude Code's own words, whole, in the picker, with Switch and Keep.
+        rule.onNodeWithText("Switch model?").assertExists()
+        for (p in ASKED) rule.onNodeWithText(p).assertExists()
+        // At the small text size the owner uses (the phone's default), wrapped, not cut.
+        rule.snap("model_picker_switch_asked")
+        rule.onNodeWithText(str(R.string.model_switch_ok)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("setModel(${Samples.ZETA}, sonnet)", "setModel(${Samples.ZETA}, sonnet, confirmed)"), base.calls.filter { it.startsWith("setModel") })
+        // Done: the picker has closed with it.
+        rule.onNodeWithText("Switch model?").assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.model_switch_ok)).assertDoesNotExist()
+    }
+
+    @Config(qualifiers = "+h1600dp")
+    @Test fun whenClaudeCodeAsksBeforeSwitchingKeepDoesNothingMore() {
+        val base = pickWhileClaudeCodeAsks()
+        rule.onNodeWithText(str(R.string.model_switch_keep)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("setModel(${Samples.ZETA}, sonnet)"), base.calls.filter { it.startsWith("setModel") })
+        rule.onNodeWithText("Switch model?").assertDoesNotExist()
+    }
+
     // ─── S5: blocked calls in the sheet ───
 
     @Config(qualifiers = "+h1600dp")
@@ -241,3 +286,9 @@ class SheetMoreTest {
         assertEquals(1, emptied)
     }
 }
+
+/** Claude Code 2.1.321's words in its "Switch model?" dialog, as the Mac reads them off its screen. */
+private val ASKED = listOf(
+    "Your next response will be slower and use more tokens",
+    "This conversation is cached for the current model. Switching to Sonnet 5.5 means the full history gets re-read.",
+)

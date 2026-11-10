@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,7 +72,8 @@ internal fun ModelLine(model: String, onClick: () -> Unit) {
  * The Start sheet's model picker for a running session: only its own provider's models (moving
  * to another provider is the limit card's "carry on elsewhere"), the one it runs marked. A pick
  * switches it ([Hub.setModel]); on a provider that bills it, after the owner's yes ("This costs
- * money").
+ * money"). It stays open for the Mac's answer: where Claude Code asked "Switch model?", its own
+ * words over the list with Switch and Keep ([SwitchAskedPart]); a refusal, said there in place.
  */
 @Composable
 private fun SessionModelPicker(hub: Hub, s: Session, onDismiss: () -> Unit) {
@@ -92,48 +94,131 @@ private fun SessionModelPicker(hub: Hub, s: Session, onDismiss: () -> Unit) {
         weeks = hub.usage.models, now = opened,
         providerTrail = { null },
         onPick = { _, value ->
-            onDismiss()
             val o = com.prudnikweb.hypernova.data.ModelCatalog.find(options, value)
-            if (o != null && o != current) {
-                ModelSwitching.ask(s.id, o.value ?: o.model, o.name, paid = com.prudnikweb.hypernova.data.ModelCatalog.paid(provider, o))
-            }
+            val paid = o != null && com.prudnikweb.hypernova.data.ModelCatalog.paid(provider, o)
+            // A paid one asks first, in its own card; any other stays here for the Mac's answer.
+            if (o == null || o == current || paid) onDismiss()
+            if (o != null && o != current) ModelSwitching.ask(s.id, o.value ?: o.model, o.name, paid = paid)
         },
         onDismiss = onDismiss,
+        top = if (ModelSwitching.says(s.id)) ({ SwitchAskedPart(s.id, onKeep = onDismiss) }) else null,
     )
 }
 
 /**
- * A model switch on its way, and the "This costs money" question it may need first. Kept outside
- * the picker (which closes on the pick) so the question and the switch outlive it.
+ * What the picker says over its list about session [sessionId]'s switch: Claude Code's "Switch model?" in its own
+ * words, wrapped whatever the text size, with Switch (the same switch, confirmed) and Keep (nothing more: the picker
+ * closes, [onKeep]); else the switch on its way; else why it was refused.
+ */
+@Composable
+private fun SwitchAskedPart(sessionId: String, onKeep: () -> Unit) {
+    val asked = ModelSwitching.confirming?.takeIf { it.go.t.first == sessionId }
+    val going = ModelSwitching.going?.takeIf { it.first == sessionId }
+    val refused = ModelSwitching.refused?.takeIf { it.first == sessionId }?.second
+    when {
+        asked != null -> androidx.compose.foundation.layout.Column(Modifier.padding(start = 4.dp, end = 4.dp)) {
+            asked.title?.let { HText(it, style = Type.body, color = HN.amber) }
+            for (p in asked.warning) {
+                Spacer(Modifier.height(6.dp))
+                HText(p, style = Type.small, color = HN.inkMuted)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                com.prudnikweb.hypernova.ui.components.Pill(stringResource(Str.model_switch_ok), { ModelSwitching.confirm() }, kind = PillKind.Primary)
+                Spacer(Modifier.width(10.dp))
+                com.prudnikweb.hypernova.ui.components.Pill(stringResource(Str.model_switch_keep), { ModelSwitching.done(); onKeep() }, kind = PillKind.Ghost)
+            }
+        }
+        going != null -> HText(stringResource(Str.model_switching, going.third), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp))
+        refused != null -> HText(refused, style = Type.small, color = HN.danger, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+/** A switch to run: session, model (null: the default) and its name, and what the owner has agreed to. */
+private data class SwitchGo(val t: Triple<String, String?, String>, val paid: Boolean = false, val confirm: Boolean = false)
+
+/** Claude Code asked "Switch model?" about [go]: its own [title] and [warning], for the picker. */
+private class SwitchConfirm(val go: SwitchGo, val title: String?, val warning: List<String>)
+
+/**
+ * A model switch on its way, the "This costs money" question it may need first, and Claude Code's own question about
+ * it. Kept outside the picker so a paid one's question and the switch outlive it.
  */
 private object ModelSwitching {
     /** The switch waiting for the owner's yes: session, model (null: the default), its name. */
     var asking by mutableStateOf<Triple<String, String?, String>?>(null)
-    var pending by mutableStateOf<Pair<Triple<String, String?, String>, Boolean>?>(null)
+    var pending by mutableStateOf<SwitchGo?>(null)
+    /** The switch the open picker waits on: it says so, and closes once it's done. */
+    var going by mutableStateOf<Triple<String, String?, String>?>(null)
+    /** Claude Code asked first: the picker shows its words (opening again for a paid switch's), Switch and Keep. */
+    var confirming by mutableStateOf<SwitchConfirm?>(null)
+    /** A switch refused while the picker waited on it: session and why, said there. */
+    var refused by mutableStateOf<Pair<String, String>?>(null)
 
     fun ask(sessionId: String, model: String?, name: String, paid: Boolean) {
         val t = Triple(sessionId, model, name)
-        if (paid) asking = t else pending = t to false
+        done()
+        if (paid) asking = t
+        else {
+            going = t
+            pending = SwitchGo(t)
+        }
+    }
+
+    /** Switch: the same switch again, confirmed, the picker waiting on it. */
+    fun confirm() {
+        val c = confirming ?: return
+        confirming = null
+        going = c.go.t
+        pending = c.go.copy(confirm = true)
+    }
+
+    /** The picker has something to say about session [sessionId]'s switch. */
+    fun says(sessionId: String): Boolean =
+        confirming?.go?.t?.first == sessionId || going?.first == sessionId || refused?.first == sessionId
+
+    /** Nothing more to say in the picker. */
+    fun done() {
+        going = null
+        confirming = null
+        refused = null
     }
 }
 
 /**
  * Runs the switch [ModelSwitching] holds, and asks "This costs money" when the session's provider
- * bills it (or the Mac says so): the Mac switches only with that yes.
+ * bills it (or the Mac says so): the Mac switches only with that yes. Claude Code's own question
+ * goes to the picker; done, the picker closes ([onDone]); refused, the picker says why while it's
+ * [pickerOpen], else a toast.
  */
 @Composable
-private fun ModelSwitchHost(hub: Hub, s: Session) {
+private fun ModelSwitchHost(hub: Hub, s: Session, pickerOpen: () -> Boolean, onDone: () -> Unit) {
     val appScope = com.prudnikweb.hypernova.ui.LocalAppScope.current
     val toast = LocalToast.current
     val res = wordsNow()
     val go = ModelSwitching.pending
+    val open by androidx.compose.runtime.rememberUpdatedState(pickerOpen)
+    val finished by androidx.compose.runtime.rememberUpdatedState(onDone)
     LaunchedEffect(go) {
-        val (t, paid) = go ?: return@LaunchedEffect
+        val g = go ?: return@LaunchedEffect
+        val t = g.t
         ModelSwitching.pending = null
         appScope.launch {
-            hub.setModel(t.first, t.second, confirmPaid = paid)
-                .onSuccess { sw -> if (sw.nextTurn) toast(res.getString(Str.model_next_turn, t.third)) }
-                .onFailure { e -> if (e is com.prudnikweb.hypernova.data.PaidModel && !paid) ModelSwitching.asking = t else toast(e.message.orEmpty()) }
+            hub.setModel(t.first, t.second, confirmPaid = g.paid, confirmSwitch = g.confirm)
+                .onSuccess { sw ->
+                    if (ModelSwitching.going == t) ModelSwitching.going = null
+                    if (t.first == s.id && open()) finished()
+                    if (sw.nextTurn) toast(res.getString(Str.model_next_turn, t.third))
+                }
+                .onFailure { e ->
+                    if (ModelSwitching.going == t) ModelSwitching.going = null
+                    when {
+                        e is com.prudnikweb.hypernova.data.PaidModel && !g.paid -> ModelSwitching.asking = t
+                        e is com.prudnikweb.hypernova.data.SwitchAsked && !g.confirm -> ModelSwitching.confirming = SwitchConfirm(g, e.title, e.warning)
+                        t.first == s.id && open() -> ModelSwitching.refused = t.first to e.message.orEmpty()
+                        else -> toast(e.message.orEmpty())
+                    }
+                }
         }
     }
     val q = ModelSwitching.asking?.takeIf { it.first == s.id } ?: return
@@ -144,7 +229,7 @@ private fun ModelSwitchHost(hub: Hub, s: Session) {
         eyebrow = q.third,
         title = stringResource(Str.model_paid_q),
         line = stringResource(Str.model_paid_body, provider),
-        primary = com.prudnikweb.hypernova.ui.components.DialogButton(stringResource(Str.model_paid_ok), { ModelSwitching.pending = q to true; dismiss() }, PillKind.Primary),
+        primary = com.prudnikweb.hypernova.ui.components.DialogButton(stringResource(Str.model_paid_ok), { ModelSwitching.pending = SwitchGo(q, paid = true); dismiss() }, PillKind.Primary),
         secondary = com.prudnikweb.hypernova.ui.components.DialogButton(stringResource(Str.cancel), dismiss),
         tint = HN.amber,
     )
@@ -153,9 +238,13 @@ private fun ModelSwitchHost(hub: Hub, s: Session) {
 /** The model picker, while it's [open], and the switch's question: both systems' session sheets open them the same way. */
 @Composable
 internal fun ModelPickerHost(hub: Hub, s: Session, open: Boolean, onDismiss: () -> Unit) {
-    if (open && canChangeModel(s)) {
+    // Claude Code's question about a switch opens the picker again if it had closed (a paid one's, after its own card).
+    val asked = ModelSwitching.confirming?.go?.t?.first == s.id
+    val shown = (open || asked) && canChangeModel(s)
+    val close = { ModelSwitching.done(); onDismiss() }
+    if (shown) {
         if (s.codex) CodexModelPicker(hub, s, onDismiss = onDismiss)
-        else SessionModelPicker(hub, s, onDismiss = onDismiss)
+        else SessionModelPicker(hub, s, onDismiss = close)
     }
-    ModelSwitchHost(hub, s)
+    ModelSwitchHost(hub, s, pickerOpen = { shown }, onDone = close)
 }

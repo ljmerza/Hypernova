@@ -2205,9 +2205,11 @@ class LiveHub(
         Result.success(r.str("applies") == "next_turn")
     } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handle(e, Str.err_generic)) }
 
-    override suspend fun setModel(sessionId: String, model: String?, confirmPaid: Boolean): Result<ModelSwitch> = try {
+    override suspend fun setModel(sessionId: String, model: String?, confirmPaid: Boolean, confirmSwitch: Boolean): Result<ModelSwitch> = try {
         val body = JSONObject().put("model", model ?: JSONObject.NULL)
         if (confirmPaid) body.put("confirmPaid", true)
+        // Only after the Mac said Claude Code asks (409 confirm_switch): an older Mac never says it, so never gets it.
+        if (confirmSwitch) body.put("confirmSwitch", true)
         val r = api.post("/v1/sessions/$sessionId/model", body)
         applySession(r)
         val applied = r.str("model")?.takeIf { it.isNotBlank() } ?: model
@@ -2218,6 +2220,7 @@ class LiveHub(
         val ex = Net.classify(e)
         when {
             ex.status == 409 && ex.code == "confirm_paid" -> Result.failure(PaidModel(ex.serverMessage ?: res.getString(Str.model_paid_q)))
+            ex.status == 409 && ex.code == "confirm_switch" -> Result.failure(SwitchAsked.of(ex)!!)
             // A Mac from before the call: a shared terminal still takes Claude Code's own command.
             ex.status == 404 && ex.code == "not_found" && raw[sessionId]?.term != null ->
                 send(sessionId, "/model ${model ?: "default"}").map { ModelSwitch(model, nextTurn = false) }

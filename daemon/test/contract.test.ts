@@ -77,6 +77,7 @@ case "$1" in
   attach)
     case "$2" in btw*) exec "${process.execPath}" "${join(import.meta.dirname, 'fixtures', 'fake-claude-btw.mjs')}" "$2" ;; esac
     case "$2" in box*) exec "${process.execPath}" "${join(import.meta.dirname, 'fixtures', 'fake-claude-box.mjs')}" "$2" ;; esac
+    case "$2" in model*) FAKE_MODEL_DIR="$S/model" exec "${process.execPath}" "${join(import.meta.dirname, 'fixtures', 'fake-claude-model.mjs')}" ;; esac
     case "$2" in esc*)
       stty -echo -icanon min 1 time 0 2>/dev/null
       printf '\\033[2J\\033[H\\033]0;Mine\\007\\n────────────────────\\n❯ \\n────────────────────\\n\\033[3;3H'
@@ -738,6 +739,18 @@ test('POST …/model on a claude agents job', async () => {
   job('sess-model', 'eff00002', 'idle', { name: 'Mine' })
   hub.pollRegistry()
   contract('rest-session-model', await ok(post('/v1/sessions/sess-model/model', { model: 'sonnet' })))
+})
+
+test('POST …/model where Claude Code asks "Switch model?": refused with its words, then switched once confirmed', async () => {
+  // fixtures/fake-claude-model.mjs draws the dialog as Claude Code 2.1.321 does, while model/ask is there.
+  mkdirSync(join(process.env.FAKE_AGENTS_DIR!, 'model'), { recursive: true })
+  writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'ask'), '')
+  job('sess-model-ask', 'model001', 'idle', { name: 'Mine' })
+  hub.pollRegistry()
+  contract('rest-session-model-confirm', await refused(post('/v1/sessions/sess-model-ask/model', { model: 'sonnet' }), 409))
+  const yes = await ok(post('/v1/sessions/sess-model-ask/model', { model: 'sonnet', confirmSwitch: true }))
+  assert.equal(yes.session.model, 'claude-sonnet-5-5')
+  assert.deepEqual(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), 'utf8').trim().split('\n'), ['no sonnet', 'yes sonnet'])
 })
 
 test('POST …/mode on a claude agents job', async () => {

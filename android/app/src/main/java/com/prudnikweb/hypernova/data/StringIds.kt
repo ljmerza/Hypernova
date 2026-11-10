@@ -487,6 +487,9 @@ val Str.id: Int
         Str.model_paid_body -> R.string.model_paid_body
         Str.model_paid_ok -> R.string.model_paid_ok
         Str.model_paid_q -> R.string.model_paid_q
+        Str.model_switch_keep -> R.string.model_switch_keep
+        Str.model_switch_ok -> R.string.model_switch_ok
+        Str.model_switching -> R.string.model_switching
         Str.more -> R.string.more
         Str.notice_agent_asks -> R.string.notice_agent_asks
         Str.notice_finished -> R.string.notice_finished
