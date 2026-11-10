@@ -67,11 +67,13 @@ fun ConsoleCard(
     )
 }
 
-/** A rectangular button at least 48 dp tall, filled or outlined in [tone]. */
+/** A rectangular button at least 48 dp tall, filled or outlined in [tone]; optionally a long press. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConsoleButton(
     word: String, onClick: () -> Unit, tone: Color, look: ConsoleLook,
     modifier: Modifier = Modifier, filled: Boolean = false, enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null, longClickLabel: String? = null,
     mark: (@Composable (tint: Color) -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -82,12 +84,26 @@ fun ConsoleButton(
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .then(box)
-            .clickable(
-                interactionSource = source,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        interactionSource = source,
+                        indication = null,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onLongClickLabel = longClickLabel,
+                        onLongClick = onLongClick,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier.clickable(
+                        interactionSource = source,
+                        indication = null,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                },
             )
             .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,

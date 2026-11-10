@@ -42,6 +42,8 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -49,6 +51,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -742,21 +745,100 @@ class ConsoleKitTest {
         assertColour(look.panel, img[img.width / 2, 1], "band fill")
     }
 
+    // Change 4: the band stays on one line and scrolls sideways.
+
+    @Composable
+    private fun inkSeg(i: Int, w: Dp) = Box(Modifier.size(w, 17.dp).background(look.ink).testTag("s$i"))
+
+    private fun ComposeUiTest.scrollRanges() = allNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) }
+
     @Test
-    fun statusWrapsWithoutRulesAtLineEnds() = runComposeUiTest {
-        show(392.dp) {
-            ConsoleStatus(look, listOf({ seg(0, 150.dp) }, { seg(1, 150.dp) }, { seg(2, 150.dp) }), Modifier.testTag("band"))
+    fun statusShortLineHasNoScrollingAndNoFade() = runComposeUiTest {
+        // Three segments that end exactly on side: 16 + 3*100 + 2*17 + 16 = 366.
+        show(366.dp) {
+            ConsoleStatus(look, listOf({ inkSeg(0, 100.dp) }, { inkSeg(1, 100.dp) }, { inkSeg(2, 100.dp) }), Modifier.testTag("band"))
         }
         val s = (0 until 3).map { onNodeWithTag("s$it", useUnmergedTree = true).box() }
-        near(16.dp, s[2].left, what = "wrapped segment on side")
-        near(s[0].bottom + 4.dp, s[2].top, what = "4 dp between lines")
-        near(s[0].top - 6.dp, onNodeWithTag("band").box().top, what = "6 above")
+        near(16.dp, s[0].left)
+        near(366.dp - 16.dp, s[2].right)
+        scrollRanges().forEach { assertEquals(0f, it.maxValue(), "nothing to scroll") }
         val img = onNodeWithTag("band").captureToImage().toPixelMap()
-        val y1 = px(s[1].top + 8.dp)
-        for (x in px(s[1].right) until img.width) assertColour(look.panel, img[x, y1], "no rule at end of line, x=$x")
-        val y2 = px(s[2].top + 8.dp)
-        for (x in 0 until px(s[2].left)) assertColour(look.panel, img[x, y2], "no rule at start of line, x=$x")
-        for (x in px(s[2].right) until img.width) assertColour(look.panel, img[x, y2], "no rule after last, x=$x")
+        val y = px(s[0].top + 8.dp)
+        assertColour(look.ink, img[px(16.dp) + 1, y], "no fade at the start")
+        assertColour(look.ink, img[px(366.dp - 16.dp) - 2, y], "no fade at the end")
+    }
+
+    @Composable
+    private fun longStatus(onClick: () -> Unit) {
+        ConsoleStatus(
+            look, (0 until 6).map { i -> @Composable { inkSeg(i, 90.dp) } },
+            Modifier.testTag("band"), onClick = onClick, onClickLabel = "details",
+        )
+    }
+
+    @Test
+    fun statusLongLineStaysOneLineAndScrolls() = runComposeUiTest {
+        var clicks = 0
+        show(320.dp) { longStatus { clicks++ } }
+        val band = onNodeWithTag("band").box()
+        near(320.dp, band.width)
+        near(48.dp, band.height, what = "one line tall (47 + rule)")
+        var s = (0 until 6).map { onNodeWithTag("s$it", useUnmergedTree = true).box() }
+        near(16.dp, s[0].left, what = "first segment on side")
+        s.forEach { near(s[0].top, it.top, what = "one line") }
+        s.zipWithNext().forEach { (a, b) -> near(a.right + 17.dp, b.left, what = "8 + rule + 8") }
+        assertTrue(scrollRanges().any { it.maxValue() > 0f }, "the line can scroll")
+        // At rest only the end fades.
+        var img = onNodeWithTag("band").captureToImage().toPixelMap()
+        val y = px(s[0].top - band.top + 8.dp)
+        assertColour(look.ink, img[px(18.dp), y], "no fade at the start at rest")
+        assertColour(look.panel, img[img.width - 1, y], "the end fades to the band's fill")
+        assertFalse(sameColour(look.ink, img[px(320.dp - 12.dp), y]), "fading within the last 24 dp")
+        assertColour(look.ink, img[px(320.dp - 30.dp), y], "no fade before the last 24 dp")
+        // Rules between segments only, never at the line's ends.
+        val first = px(s[0].left)
+        for (x in 0 until first) assertColour(look.panel, img[x, y], "nothing before the first segment, x=$x")
+        assertColour(look.line, img[px(s[0].right + 8.dp), y], "rule between")
+        // Drag to the end: no click, last segment ends on side.
+        repeat(4) { onNodeWithTag("band").performTouchInput { swipeLeft() } }
+        waitForIdle()
+        assertEquals(0, clicks, "a drag doesn't click")
+        s = (0 until 6).map { onNodeWithTag("s$it", useUnmergedTree = true).box() }
+        near(320.dp - 16.dp, s[5].right, what = "last segment ends on side")
+        near(band.top, onNodeWithTag("band").box().top, what = "the band doesn't move")
+        near(band.left, onNodeWithTag("band").box().left)
+        img = onNodeWithTag("band").captureToImage().toPixelMap()
+        for (x in px(s[5].right) until img.width) assertColour(look.panel, img[x, y], "no rule after the last, x=$x")
+        assertColour(look.ink, img[px(320.dp - 18.dp), y], "no fade at the end once scrolled to it")
+        // Scrolled 321 dp, a segment spans 16..106 dp on screen: its first 8 dp are in the fade.
+        assertFalse(sameColour(look.ink, img[px(18.dp), y]), "the start fades once scrolled")
+        assertFalse(sameColour(look.panel, img[px(18.dp), y]), "partly faded")
+        assertColour(look.ink, img[px(30.dp), y], "no fade past 24 dp")
+        // A tap still clicks.
+        onNodeWithTag("band").performClick()
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun statusKeyInsideKeepsItsOwnTap() = runComposeUiTest {
+        var band = 0
+        var key = 0
+        show(320.dp) {
+            ConsoleStatus(
+                look,
+                listOf<@Composable () -> Unit>(
+                    { ConsoleTag("RUN", look.live, look) },
+                    { ConsoleKey("Usage", { key++ }, look, Modifier.testTag("key")) { Box(Modifier.size(16.dp)) } },
+                ) + (0 until 4).map { i -> @Composable { inkSeg(i, 90.dp) } },
+                Modifier.testTag("band"), onClick = { band++ }, onClickLabel = "details",
+            )
+        }
+        onNodeWithTag("key").performClick()
+        assertEquals(1, key)
+        assertEquals(0, band)
+        onNodeWithText("RUN", useUnmergedTree = true).performClick()
+        assertEquals(1, band)
+        assertEquals(1, key)
     }
 
     @Test
@@ -942,6 +1024,621 @@ class ConsoleKitTest {
         assertTrue(box.height < 400.dp)
     }
 
+    // ---- Change 4: the button's long press ----
+
+    @Test
+    fun buttonLongPressAndItsLabel() = runComposeUiTest {
+        var taps = 0
+        var longs = 0
+        show(392.dp) {
+            Column {
+                ConsoleButton("rename", { taps++ }, look.live, look, Modifier.testTag("b"), onLongClick = { longs++ }, longClickLabel = "more actions")
+                ConsoleButton("plain", { taps++ }, look.live, look, Modifier.testTag("plain"))
+                ConsoleButton("off", { taps++ }, look.live, look, Modifier.testTag("off"), enabled = false, onLongClick = { longs++ }, longClickLabel = "more")
+            }
+        }
+        val b = onNodeWithTag("b")
+        val config = b.fetchSemanticsNode().config
+        assertEquals(Role.Button, config[SemanticsProperties.Role])
+        assertEquals("more actions", config[SemanticsActions.OnLongClick].label)
+        near(48.dp, b.box().height)
+        b.performClick()
+        assertEquals(1, taps)
+        assertEquals(0, longs)
+        b.performTouchInput { longClick() }
+        assertEquals(1, longs)
+        assertEquals(1, taps)
+        assertNull(onNodeWithTag("plain").fetchSemanticsNode().config.getOrNull(SemanticsActions.OnLongClick))
+        val off = onNodeWithTag("off")
+        off.assertIsNotEnabled()
+        off.performClick()
+        off.performTouchInput { longClick() }
+        assertEquals(1, taps)
+        assertEquals(1, longs)
+    }
+
+    // ---- Change 4: rows ----
+
+    @Composable
+    private fun fullRow(chosen: Boolean?, tag: String, onClick: (() -> Unit)? = {}, enabled: Boolean = true, tints: MutableMap<String, Color>? = null) {
+        ConsoleRow(
+            "Title $tag", look, Modifier.testTag(tag),
+            detail = "detail $tag",
+            lead = { t -> tints?.set("lead$tag", t); Box(Modifier.size(16.dp).testTag("lead$tag")) },
+            end = "end $tag",
+            trail = { t -> tints?.set("trail$tag", t); Box(Modifier.size(24.dp, 12.dp).testTag("trail$tag")) },
+            chosen = chosen,
+            enabled = enabled,
+            onClick = onClick, onClickLabel = "pick $tag",
+        )
+    }
+
+    @Test
+    fun rowHeightPaddingAndPartsInOrder() = runComposeUiTest {
+        show(392.dp) {
+            Column {
+                ConsoleRow("Only a title", look, Modifier.testTag("short"), onClick = {})
+                fullRow(null, "a")
+            }
+        }
+        val short = onNodeWithTag("short").box()
+        near(392.dp, short.width)
+        near(48.dp, short.height, what = "at least 48 tall")
+        val row = onNodeWithTag("a").box()
+        val lead = onNodeWithTag("leada", useUnmergedTree = true).box()
+        val title = text("Title a")
+        val detail = text("detail a")
+        val end = text("end a")
+        val trail = onNodeWithTag("traila", useUnmergedTree = true).box()
+        near(row.left + 12.dp + 2.dp, lead.left, what = "lead centred in its 20 dp slot")
+        near(title.top + 17.dp / 2, lead.top + lead.height / 2, what = "lead level with the title's first line")
+        near(row.left + 12.dp + 20.dp + 10.dp, title.left, what = "title after lead")
+        near(row.top + 8.dp, title.top, what = "8 above")
+        near(row.bottom - 8.dp, detail.bottom, what = "8 below")
+        near(title.bottom + 2.dp, detail.top, what = "2 between title and detail")
+        near(title.left, detail.left)
+        near(title.top, end.top, what = "end level with the title")
+        assertTrue(end.left >= title.right + 10.dp - 0.5.dp)
+        near(end.right + 10.dp, trail.left, what = "10 before trail")
+        near(row.right - 12.dp, trail.right, what = "trail at the end without chosen")
+        near(row.top + row.height / 2, trail.top + trail.height / 2, what = "trail centred")
+        val node = onNodeWithTag("a").fetchSemanticsNode().config
+        assertEquals(Role.Button, node[SemanticsProperties.Role])
+        assertNull(node.getOrNull(SemanticsProperties.Selected))
+        assertEquals(listOf("Title a", "detail a", "end a"), node[SemanticsProperties.Text].map { it.text }, "read as one, in order")
+        val img = onNodeWithTag("a").captureToImage().toPixelMap()
+        assertColour(look.line, img[0, img.height / 2], "outline")
+        assertColour(look.panel, img[px(4.dp), img.height / 2], "panel fill")
+    }
+
+    @Test
+    fun rowChosenAndNotLineUp() = runComposeUiTest {
+        var picked = ""
+        val tints = mutableMapOf<String, Color>()
+        show(392.dp) {
+            Column {
+                fullRow(true, "on", onClick = { picked = "on" }, tints = tints)
+                Spacer(Modifier.height(8.dp))
+                fullRow(false, "off", onClick = { picked = "off" }, tints = tints)
+            }
+        }
+        val on = onNodeWithTag("on")
+        val off = onNodeWithTag("off")
+        listOf(on, off).forEach { assertEquals(Role.RadioButton, it.fetchSemanticsNode().config[SemanticsProperties.Role]) }
+        on.assertIsSelected()
+        off.assertIsNotSelected()
+        assertEquals(look.live, tints["leadon"])
+        assertEquals(look.ink, tints["leadoff"])
+        assertEquals(look.dim, tints["trailon"])
+        // The words of both rows line up, and the trail leaves 10 + 14 for the tick.
+        near(text("Title on").left, text("Title off").left)
+        near(text("end on").right, text("end off").right)
+        val trailOn = onNodeWithTag("trailon", useUnmergedTree = true).box()
+        near(trailOn.left, onNodeWithTag("trailoff", useUnmergedTree = true).box().left)
+        near(on.box().right - 12.dp - 14.dp - 10.dp, trailOn.right, what = "room for the tick")
+        val onImg = on.captureToImage().toPixelMap()
+        val fill = look.live.copy(alpha = 0.1f).compositeOver(look.panel)
+        assertColour(fill, onImg[px(4.dp), onImg.height - px(3.dp)], "chosen fill")
+        assertColour(look.live.copy(alpha = 0.6f).compositeOver(fill), onImg[0, onImg.height / 2], "chosen outline")
+        var tick = false
+        val tx = px(on.box().width - 12.dp - 14.dp)
+        for (x in tx until tx + px(14.dp)) for (y in 0 until onImg.height) if (sameColour(look.live, onImg[x, y], 0.05f)) tick = true
+        assertTrue(tick, "a tick in live")
+        val offImg = off.captureToImage().toPixelMap()
+        assertColour(look.panel, offImg[px(4.dp), offImg.height - px(3.dp)], "unchosen fill")
+        assertColour(look.line, offImg[0, offImg.height / 2], "unchosen outline")
+        for (x in tx until tx + px(14.dp)) for (y in 1 until offImg.height - 1) assertColour(look.panel, offImg[x, y], "no tick when unchosen")
+        off.performClick()
+        assertEquals("off", picked)
+        on.performClick()
+        assertEquals("on", picked)
+    }
+
+    @Test
+    fun rowLabelsLongPressAndDisabled() = runComposeUiTest {
+        var taps = 0
+        var longs = 0
+        show(392.dp) {
+            Column {
+                ConsoleRow("Session", look, Modifier.testTag("r"), onClick = { taps++ }, onClickLabel = "open",
+                    onLongClick = { longs++ }, onLongClickLabel = "session menu")
+                ConsoleRow("Long only", look, Modifier.testTag("lo"), onLongClick = { longs++ }, onLongClickLabel = "menu")
+                ConsoleRow("Off", look, Modifier.testTag("off"), detail = "not now", enabled = false, onClick = { taps++ })
+                ConsoleRow("Just words", look, Modifier.testTag("words"), detail = "read")
+            }
+        }
+        val r = onNodeWithTag("r").fetchSemanticsNode().config
+        assertEquals("open", r[SemanticsActions.OnClick].label)
+        assertEquals("session menu", r[SemanticsActions.OnLongClick].label)
+        onNodeWithTag("r").performClick()
+        assertEquals(1, taps)
+        onNodeWithTag("r").performTouchInput { longClick() }
+        assertEquals(1, longs)
+        assertEquals("menu", onNodeWithTag("lo").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        onNodeWithTag("lo").performTouchInput { longClick() }
+        assertEquals(2, longs)
+        val off = onNodeWithTag("off")
+        off.assertIsNotEnabled()
+        off.performClick()
+        assertEquals(1, taps)
+        assertEquals(listOf("Off", "not now"), off.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }, "still read")
+        val offImg = off.captureToImage().toPixelMap()
+        assertColour(look.panel.copy(alpha = 0.4f).compositeOver(back), offImg[px(4.dp), offImg.height - px(3.dp)], "40%")
+        val words = onNodeWithTag("words").fetchSemanticsNode().config
+        assertNull(words.getOrNull(SemanticsActions.OnClick), "no target without a tap")
+        assertNull(words.getOrNull(SemanticsProperties.Role), "no role without a tap")
+        assertEquals(listOf("Just words", "read"), words[SemanticsProperties.Text].map { it.text })
+    }
+
+    @Test
+    fun rowLongWordsWrapAt320() = runComposeUiTest {
+        val big = look.copy(textScale = 1.3f)
+        val long = "an-extraordinarily-long-unbroken-identifier-that-goes-on"
+        show(320.dp) {
+            ConsoleRow(long, big, Modifier.testTag("r"), detail = "$long $long", end = long,
+                lead = { Box(Modifier.size(16.dp)) }, trail = { Box(Modifier.size(20.dp)) }, chosen = true, onClick = {})
+        }
+        val row = onNodeWithTag("r").box()
+        assertTrue(row.height > 100.dp, "grows: ${row.height}")
+        near(320.dp, row.width)
+        val endBox = onAllNodesWithText(long, useUnmergedTree = true).fetchSemanticsNodes()
+            .map { it.whole(density.density) }.maxBy { it.left }
+        assertTrue(endBox.width <= (320.dp - 24.dp) / 2 + 0.5.dp, "end in at most half: ${endBox.width}")
+        assertTrue(endBox.right <= row.right - 12.dp - 20.dp - 10.dp - 14.dp - 10.dp + 0.5.dp)
+        assertNoTextOverflow()
+    }
+
+    // ---- Change 4: choices ----
+
+    @Test
+    fun choicesOneLineStretchesToFullWidth() = runComposeUiTest {
+        val picked = mutableListOf<Int>()
+        show(392.dp) { ConsoleChoices(listOf("day", "week", "month"), 1, { picked += it }, look, Modifier.testTag("c")) }
+        val boxes = listOf("day", "week", "month").map { onNodeWithText(it).box() }
+        near(0.dp, boxes.first().left)
+        near(392.dp, boxes.last().right)
+        boxes.zipWithNext().forEach { (a, b) -> near(8.dp, b.left - a.right); near(a.top, b.top) }
+        boxes.forEach { near(48.dp, it.height) }
+        // Leftover shared equally: each box is its word + 24 dp + the same share.
+        val words = listOf("day", "week", "month").map { text(it).width }
+        val shares = boxes.zip(words).map { (b, w) -> b.width - w - 24.dp }
+        shares.forEach { near(shares[0], it, 1.5.dp, "equal share") }
+        onNodeWithText("week").assertIsSelected()
+        onNodeWithText("day").assertIsNotSelected()
+        listOf("day", "week", "month").forEach {
+            val c = onNodeWithText(it).fetchSemanticsNode().config
+            assertEquals(Role.RadioButton, c[SemanticsProperties.Role])
+            assertEquals(it, c[SemanticsActions.OnClick].label)
+        }
+        onNodeWithText("week").performClick()
+        onNodeWithText("month").performClick()
+        assertEquals(listOf(1, 2), picked)
+        val sel = onNodeWithText("week").captureToImage().toPixelMap()
+        assertColour(look.ink, sel[px(2.dp), px(2.dp)], "selected filled ink")
+        val other = onNodeWithText("day").captureToImage().toPixelMap()
+        assertColour(look.line, other[0, other.height / 2], "outline")
+        assertColour(look.panel, other[px(3.dp), px(3.dp)], "panel")
+        assertTrue(onNodeWithTag("c").fetchSemanticsNode().config.contains(SemanticsProperties.SelectableGroup))
+    }
+
+    @Test
+    fun choicesWrapOntoFullLinesAt320() = runComposeUiTest {
+        val labels = (1..5).map { "option-$it" }
+        show(320.dp) { ConsoleChoices(labels, 0, {}, look, tabs = true) }
+        val boxes = labels.map { onNodeWithText(it).box() }
+        val lines = boxes.groupBy { it.top.value.toInt() }.values.toList()
+        assertEquals(2, lines.size, "two lines")
+        lines.forEach { line ->
+            near(0.dp, line.first().left)
+            near(320.dp, line.last().right, what = "line runs the full width")
+            line.zipWithNext().forEach { (a, b) -> near(8.dp, b.left - a.right) }
+            line.forEach { near(48.dp, it.height) }
+        }
+        near(lines[0].first().bottom + 8.dp, lines[1].first().top, what = "8 between lines")
+        assertTrue(lines[0].size >= lines[1].size)
+        labels.forEach { assertEquals(Role.Tab, onNodeWithText(it).fetchSemanticsNode().config[SemanticsProperties.Role]) }
+        assertNoTextOverflow()
+    }
+
+    @Test
+    fun choicesOverlongLabelWrapsItsWords() = runComposeUiTest {
+        val long = "an-extraordinarily-long-unbroken-choice-label"
+        show(200.dp) { ConsoleChoices(listOf("a", long, "b"), 1, {}, look.copy(textScale = 1.3f)) }
+        val box = onNodeWithText(long).box()
+        near(0.dp, box.left)
+        near(200.dp, box.width)
+        assertTrue(box.height > 48.dp)
+        val a = onNodeWithText("a").box()
+        val b = onNodeWithText("b").box()
+        near(200.dp, a.width, what = "alone on its line")
+        assertTrue(box.top >= a.bottom + 8.dp - 0.5.dp && b.top >= box.bottom + 8.dp - 0.5.dp, "in order on their own lines")
+        assertNoTextOverflow()
+    }
+
+    @Test
+    fun choicesDisabledOutOfRangeAndEmpty() = runComposeUiTest {
+        val picked = mutableListOf<Int>()
+        var selected by mutableStateOf(0)
+        show(392.dp) {
+            Column(Modifier.testTag("col")) {
+                ConsoleChoices(listOf("one", "two", "three"), selected, { picked += it }, look, enabled = { it != 1 })
+                ConsoleChoices(emptyList(), 0, {}, look, Modifier.testTag("empty"))
+            }
+        }
+        val two = onNodeWithText("two")
+        two.assertIsNotEnabled()
+        two.performClick()
+        assertTrue(picked.isEmpty())
+        val img = two.captureToImage().toPixelMap()
+        assertColour(look.panel.copy(alpha = 0.4f).compositeOver(back), img[px(3.dp), px(3.dp)], "40%")
+        onNodeWithText("one").performClick()
+        assertEquals(listOf(0), picked)
+        selected = 9
+        waitForIdle()
+        listOf("one", "two", "three").forEach { onNodeWithText(it).assertIsNotSelected() }
+        onNodeWithTag("empty").assertDoesNotExist()
+        near(48.dp, onNodeWithTag("col").box().height, what = "empty draws nothing")
+    }
+
+    // ---- Change 4: switch and check ----
+
+    private fun ComposeUiTest.assertNoSemanticsOfItsOwn(tag: String) {
+        // Only the test's tag, and the drawing `Shape` that `background` publishes: nothing a screen
+        // reader says or acts on (no text, description, role, state or action).
+        val allowed = setOf(SemanticsProperties.TestTag, SemanticsProperties.Shape)
+        fun walk(n: SemanticsNode) {
+            val keys = n.config.map { it.key }.filterNot { it in allowed }
+            assertTrue(keys.isEmpty(), "semantics of its own: $keys")
+            n.children.forEach(::walk)
+        }
+        walk(onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
+        onNodeWithTag(tag).assert(SemanticsMatcher("no action") { SemanticsActions.OnClick !in it.config })
+    }
+
+    @Test
+    fun switchSizeKnobAndColours() = runComposeUiTest {
+        show(200.dp) {
+            Column {
+                Box(Modifier.testTag("off")) { ConsoleSwitch(false, look) }
+                Box(Modifier.testTag("on")) { ConsoleSwitch(true, look) }
+                Box(Modifier.testTag("dis")) { ConsoleSwitch(true, look, enabled = false) }
+            }
+        }
+        listOf("off", "on").forEach {
+            near(40.dp, onNodeWithTag(it).box().width)
+            near(22.dp, onNodeWithTag(it).box().height)
+            assertNoSemanticsOfItsOwn(it)
+        }
+        val off = onNodeWithTag("off").captureToImage().toPixelMap()
+        val mid = px(11.dp)
+        assertColour(look.line, off[0, mid], "off outline")
+        assertColour(look.dim, off[px(11.dp), mid], "knob at the start")
+        assertColour(back, off[px(29.dp), mid], "no fill at the end")
+        assertColour(back, off[px(2.dp), mid], "3 dp clear")
+        assertColour(look.dim, off[px(4.dp), mid], "knob 3 dp inside the outline")
+        val on = onNodeWithTag("on").captureToImage().toPixelMap()
+        val tinted = look.live.copy(alpha = 0.15f).compositeOver(back)
+        assertColour(look.live, on[0, mid], "on outline")
+        assertColour(look.live, on[px(29.dp), mid], "knob at the end")
+        assertColour(look.live, on[px(35.dp), mid], "knob 3 dp inside the outline")
+        assertColour(tinted, on[px(37.dp), mid], "3 dp clear")
+        assertColour(tinted, on[px(11.dp), mid], "box filled live at 15%")
+        val dis = onNodeWithTag("dis").captureToImage().toPixelMap()
+        assertColour(look.live.copy(alpha = 0.4f).compositeOver(back), dis[px(29.dp), mid], "40%")
+    }
+
+    @Test
+    fun checkBothKinds() = runComposeUiTest {
+        show(200.dp) {
+            Column {
+                Box(Modifier.testTag("box0")) { ConsoleCheck(false, look) }
+                Box(Modifier.testTag("box1")) { ConsoleCheck(true, look) }
+                Box(Modifier.testTag("one0")) { ConsoleCheck(false, look, one = true) }
+                Box(Modifier.testTag("one1")) { ConsoleCheck(true, look, one = true) }
+                Box(Modifier.testTag("dis")) { ConsoleCheck(false, look, enabled = false) }
+            }
+        }
+        listOf("box0", "box1", "one0", "one1").forEach {
+            near(18.dp, onNodeWithTag(it).box().width)
+            near(18.dp, onNodeWithTag(it).box().height)
+            assertNoSemanticsOfItsOwn(it)
+        }
+        val m = px(9.dp)
+        val b0 = onNodeWithTag("box0").captureToImage().toPixelMap()
+        assertColour(look.muted, b0[0, m], "unticked outline")
+        assertColour(back, b0[m, m], "unticked no fill")
+        val b1 = onNodeWithTag("box1").captureToImage().toPixelMap()
+        assertColour(look.live, b1[px(2.dp), px(2.dp)], "ticked fill")
+        var ground = false
+        for (x in 0 until b1.width) for (y in 0 until b1.height) if (sameColour(look.ground, b1[x, y], 0.05f)) ground = true
+        assertTrue(ground, "a tick in ground")
+        val o0 = onNodeWithTag("one0").captureToImage().toPixelMap()
+        assertColour(look.muted, o0[0, m], "unpicked outline")
+        assertColour(back, o0[m, m], "unpicked empty")
+        val o1 = onNodeWithTag("one1").captureToImage().toPixelMap()
+        assertColour(look.live, o1[0, m], "picked outline")
+        assertColour(look.live, o1[m, m], "8 dp square in the middle")
+        assertColour(look.live, o1[px(5.dp), m], "square from 5 dp")
+        assertColour(back, o1[px(3.dp), m], "clear around the square")
+        assertColour(back, o1[px(14.dp), m], "square ends at 13 dp")
+        val dis = onNodeWithTag("dis").captureToImage().toPixelMap()
+        assertColour(look.muted.copy(alpha = 0.4f).compositeOver(back), dis[0, m], "40%")
+    }
+
+    // ---- title line (Change 5) ----
+
+    private fun ComposeUiTest.layoutOf(t: String): TextLayoutResult {
+        val node = onNodeWithText(t, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.single()
+    }
+
+    /** The first baseline of a text node, in dp from the root's top. */
+    private fun ComposeUiTest.baseline(t: String): Dp = text(t).top + (layoutOf(t).firstBaseline / density.density).dp
+
+    /** The bounds of every pixel of [colour] in [tag]'s picture, in dp relative to that node. */
+    private fun ComposeUiTest.pixelsOf(tag: String, colour: Color): DpRect? {
+        val img = onNodeWithTag(tag).captureToImage().toPixelMap()
+        var l = Int.MAX_VALUE; var t = Int.MAX_VALUE; var r = -1; var b = -1
+        for (y in 0 until img.height) for (x in 0 until img.width) {
+            if (sameColour(colour, img[x, y], 0.02f)) { l = minOf(l, x); t = minOf(t, y); r = maxOf(r, x); b = maxOf(b, y) }
+        }
+        if (r < 0) return null
+        val d = density.density
+        return DpRect((l / d).dp, (t / d).dp, ((r + 1) / d).dp, ((b + 1) / d).dp)
+    }
+
+    @Test
+    fun titleLinePartsInOrderAndReading() = runComposeUiTest {
+        show(392.dp) {
+            ConsoleTitleLine("ASK", look.ask, "Deploy check", look, Modifier.testTag("line"), place = "z2", end = "3m")
+        }
+        val line = onNodeWithTag("line")
+        val node = line.fetchSemanticsNode()
+        assertEquals(listOf("ASK", "Deploy check@z2", "3m"), node.config[SemanticsProperties.Text].map { it.text })
+        assertFalse(SemanticsActions.OnClick in node.config, "not a touch target")
+        assertFalse(SemanticsActions.OnLongClick in node.config, "not a touch target")
+        val row = line.box()
+        near(392.dp, row.width, what = "as wide as it's given")
+        val tagWord = text("ASK")
+        near(row.left + 20.dp, tagWord.left + tagWord.width / 2, what = "the 40 dp tag at the start")
+        val name = text("Deploy check@z2")
+        near(row.left + 40.dp + 8.dp, name.left, what = "the name 8 dp after the tag")
+        val end = text("3m")
+        near(row.right, end.right, what = "end at the end edge")
+        assertTrue(end.left >= name.right + 8.dp - 0.5.dp)
+        assertNoTextOverflow()
+    }
+
+    @Test
+    fun titleLineSharesOneBaseline() = runComposeUiTest {
+        show(392.dp) {
+            ConsoleTitleLine("RUN", look.live, "Deploy check", look, place = "z2", end = "3m", point = look.stop)
+        }
+        val b = baseline("Deploy check@z2")
+        near(b, baseline("RUN"), 1.dp, "tag's word on the name's baseline")
+        near(b, baseline("3m"), 1.dp, "end on the name's baseline")
+    }
+
+    @Test
+    fun titleLineBaselineWithWrappingNameAndLargeText() = runComposeUiTest {
+        val big = look.copy(textScale = 1.3f)
+        show(320.dp) {
+            ConsoleTitleLine("ASK", big.ask, "a long session name that wraps onto lines", big, place = "hypernova", end = "3 days")
+        }
+        assertTrue(layoutOf("a long session name that wraps onto lines@hypernova").lineCount >= 2)
+        val b = baseline("a long session name that wraps onto lines@hypernova")
+        near(b, baseline("ASK"), 1.dp, "tag on the first line's baseline")
+        near(b, baseline("3 days"), 1.dp, "end on the first line's baseline")
+    }
+
+    @Test
+    fun titleLinePlaceIsDimAndRegularWeight() = runComposeUiTest {
+        show(392.dp) { ConsoleTitleLine("IDLE", look.idle, "Deploy check", look, place = "z2") }
+        val r = layoutOf("Deploy check@z2")
+        val input = r.layoutInput
+        assertEquals(look.ink, input.style.color, "the name in ink")
+        assertEquals(FontWeight.W700, input.style.fontWeight, "the name in title weight")
+        assertEquals(look.title.fontSize, input.style.fontSize)
+        assertEquals(look.title.lineHeight, input.style.lineHeight)
+        val span = input.text.spanStyles.single()
+        assertEquals("@z2", input.text.text.substring(span.start, span.end))
+        assertEquals(look.dim, span.item.color)
+        assertEquals(FontWeight.W400, span.item.fontWeight)
+        assertTrue(span.item.fontSize == androidx.compose.ui.unit.TextUnit.Unspecified, "title's size")
+        // without place, just the name
+        assertTrue(input.text.text.startsWith("Deploy check"))
+    }
+
+    @Test
+    fun titleLineWithoutPlaceIsJustTheName() = runComposeUiTest {
+        show(392.dp) { ConsoleTitleLine("IDLE", look.idle, "Deploy check", look, Modifier.testTag("line")) }
+        assertEquals(listOf("IDLE", "Deploy check"), onNodeWithTag("line").fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text })
+        assertTrue(layoutOf("Deploy check").layoutInput.text.spanStyles.isEmpty())
+    }
+
+    @Test
+    fun titleLinePointBeforeTheName() = runComposeUiTest {
+        val dot = Color(0xFF3060FF)
+        show(392.dp) {
+            Column {
+                ConsoleTitleLine("RUN", look.live, "Deploy check", look, Modifier.testTag("with"), point = dot)
+                ConsoleTitleLine("RUN", look.live, "Deploy check", look, Modifier.testTag("without"))
+            }
+        }
+        val with = onNodeWithTag("with").box()
+        val sq = assertNotNull(pixelsOf("with", dot), "the point is drawn")
+        near(6.dp, sq.width, 0.01.dp, "6 dp wide")
+        near(6.dp, sq.height, 0.01.dp, "6 dp tall")
+        near(48.dp, sq.left, 0.01.dp, "8 dp after the 40 dp tag")
+        // square: every pixel of its box is the point's colour (no rounding)
+        val img = onNodeWithTag("with").captureToImage().toPixelMap()
+        assertColour(dot, img[px(sq.left), px(sq.top)], "corner filled")
+        assertColour(dot, img[px(sq.right) - 1, px(sq.bottom) - 1], "corner filled")
+        val names = onAllNodesWithText("Deploy check", useUnmergedTree = true)
+        val named = names.fetchSemanticsNodes().map { it.whole(density.density) }.sortedBy { it.top }
+        val nameWith = named[0]
+        val nameWithout = named[1]
+        near(sq.right + 6.dp, nameWith.left - with.left, what = "6 dp after the point")
+        // level with the middle of the name's first line (19 dp line)
+        near(nameWith.top - with.top + 9.5.dp, sq.top + 3.dp, what = "point level with the first line's middle")
+        val without = onNodeWithTag("without").box()
+        near(48.dp, nameWithout.left - without.left, what = "without a point, the name 8 dp after the tag")
+        assertNull(pixelsOf("without", dot))
+    }
+
+    @Test
+    fun titleLineLongNameWrapsBesideTheTagAt320() = runComposeUiTest {
+        val big = look.copy(textScale = 1.3f)
+        val long = "an-extraordinarily-long-unbroken-session-name that goes on and on past the edge"
+        val full = "$long@a-rather-long-computer-name"
+        show(320.dp) {
+            ConsoleTitleLine("WAITING", big.ask, long, big, Modifier.testTag("line"), place = "a-rather-long-computer-name",
+                end = "3 days ago", point = big.live)
+        }
+        val line = onNodeWithTag("line").box()
+        val name = text(full)
+        val r = layoutOf(full)
+        assertTrue(r.lineCount >= 3, "wraps onto several lines: ${r.lineCount}")
+        assertNoTextOverflow()
+        // the name starts after the tag, the point and its gaps, and all its lines start there
+        val tagWord = text("WAITING")
+        assertTrue(name.left > tagWord.right + 8.dp + 6.dp + 6.dp - 1.dp)
+        for (i in 0 until r.lineCount) near(0.dp, (r.getLineLeft(i) / density.density).dp, 0.5.dp, "line $i starts under the first letter")
+        assertTrue(name.right <= text("3 days ago").left - 8.dp + 0.5.dp, "the name keeps clear of end")
+        near(320.dp, text("3 days ago").right)
+        assertTrue(name.bottom <= line.bottom + 0.5.dp, "the line grows to hold the name")
+        assertTrue(line.right <= 320.dp + 0.5.dp)
+    }
+
+    // ---- pairs without a key, and an end (Change 5) ----
+
+    @Test
+    fun pairWithEmptyKeyDrawsOnlyItsValue() = runComposeUiTest {
+        show(392.dp) {
+            Column {
+                ConsoleValue(ConsolePair("", "Opus 5.5 / high"), look)
+                ConsolePairs(listOf(ConsolePair("ctx", "42%"), ConsolePair("", "Sonnet 5.5", look.live), ConsolePair("mode", "ask")), look)
+            }
+        }
+        val alone = layoutOf("Opus 5.5 / high")
+        assertEquals("Opus 5.5 / high", alone.layoutInput.text.text)
+        assertEquals(look.ink, alone.layoutInput.style.color)
+        assertTrue(alone.layoutInput.text.spanStyles.isEmpty(), "no key drawn")
+        val among = layoutOf("Sonnet 5.5")
+        assertEquals("Sonnet 5.5", among.layoutInput.text.text)
+        assertEquals(look.live, among.layoutInput.style.color, "in its tone")
+        near(text("ctx 42%").right + 12.dp, text("Sonnet 5.5").left, what = "laid out like any pair")
+        near(text("Sonnet 5.5").right + 12.dp, text("mode ask").left)
+        // a pair with a key is unchanged
+        assertEquals("ctx 42%", layoutOf("ctx 42%").layoutInput.text.text)
+    }
+
+    @Test
+    fun pairsEndOnTheLastLineWhenItFits() = runComposeUiTest {
+        show(392.dp) {
+            ConsolePairs(listOf(ConsolePair("ctx", "42%"), ConsolePair("mode", "ask")), look, Modifier.testTag("pairs"),
+                end = ConsolePair("", "Opus 5.5 / high"))
+        }
+        val pairs = onNodeWithTag("pairs").box()
+        near(392.dp, pairs.width, what = "as wide as the room")
+        val e = text("Opus 5.5 / high")
+        near(392.dp, e.right, what = "against the end edge")
+        near(text("mode ask").top, e.top, what = "on the last line")
+        near(17.dp, pairs.height, what = "one line")
+    }
+
+    @Test
+    fun pairsEndOnItsOwnLineWhenItDoesNotFit() = runComposeUiTest {
+        val big = look.copy(textScale = 1.3f)
+        show(320.dp) {
+            ConsolePairs(
+                listOf(ConsolePair("model", "sonnet-4.5"), ConsolePair("effort", "medium")), big, Modifier.testTag("pairs"),
+                end = ConsolePair("age", "3 days ago"),
+            )
+        }
+        val last = text("effort medium")
+        val e = text("age 3 days ago")
+        assertTrue(last.right + 12.dp + e.width > 320.dp, "precondition: it doesn't fit on the last line")
+        near(320.dp, e.right, what = "against the end edge")
+        near(last.bottom + 2.dp, e.top, what = "a line of its own, 2 dp below")
+        near(e.bottom, onNodeWithTag("pairs").box().bottom)
+        assertNoTextOverflow()
+    }
+
+    @Test
+    fun pairsEndAloneAndWrappingWhenTooWide() = runComposeUiTest {
+        show(200.dp) {
+            Column {
+                ConsolePairs(emptyList(), look, Modifier.testTag("alone"), end = ConsolePair("", "3m"))
+                ConsolePairs(emptyList(), look, Modifier.testTag("wide"),
+                    end = ConsolePair("note", "a very long fact that is wider than one whole line"))
+            }
+        }
+        val alone = onNodeWithTag("alone").box()
+        near(200.dp, text("3m").right, what = "alone at the end edge")
+        near(alone.top, text("3m").top)
+        near(17.dp, alone.height, what = "one line")
+        val wide = text("note a very long fact that is wider than one whole line")
+        assertTrue(wide.height > 30.dp, "wraps its words")
+        assertTrue(wide.width <= 200.dp + 0.5.dp)
+        near(200.dp, wide.right)
+        assertNoTextOverflow()
+    }
+
+    @Test
+    fun pairsEndKeeps12dpClear() = runComposeUiTest {
+        var room by mutableStateOf(600.dp)
+        setContent {
+            Box(Modifier.width(room).background(back)) {
+                ConsolePairs(listOf(ConsolePair("ctx", "42%")), look, Modifier.testTag("pairs"), end = ConsolePair("", "3m"))
+            }
+        }
+        val a = text("ctx 42%").width
+        val e = text("3m").width
+        room = a + 12.dp + e
+        waitForIdle()
+        near(text("ctx 42%").top, text("3m").top, 0.1.dp, "fits with exactly 12 dp clear: same line")
+        near(text("ctx 42%").right + 12.dp, text("3m").left, 0.1.dp, "12 dp clear")
+        room = a + 11.dp + e
+        waitForIdle()
+        near(text("ctx 42%").bottom + 2.dp, text("3m").top, 0.1.dp, "less than 12 dp clear: own line")
+        near(room, text("3m").right, 0.1.dp)
+    }
+
+    @Test
+    fun pairsWithoutEndUnchanged() = runComposeUiTest {
+        show(392.dp) {
+            Column {
+                ConsolePairs(listOf(ConsolePair("ctx", "42%")), look, Modifier.testTag("p"))
+                Box(Modifier.testTag("after").size(1.dp))
+            }
+        }
+        // without end the row is only as wide as its pairs, as before
+        near(text("ctx 42%").width, onNodeWithTag("p").box().width)
+    }
+
     // ---- nothing cut off ----
 
     @Test
@@ -970,6 +1667,7 @@ class ConsoleKitTest {
                         { ConsoleValue(ConsolePair("mode", long), big) },
                         { ConsoleValue(ConsolePair("effort", "high"), big) },
                     ),
+                    Modifier.testTag("status"),
                     onClick = {}, onClickLabel = "details",
                 )
                 ConsoleHeading(long, 2, big)
@@ -986,6 +1684,10 @@ class ConsoleKitTest {
                     Spacer(Modifier.height(8.dp))
                     ConsolePairs(listOf(ConsolePair("model", long), ConsolePair("effort", "xhigh"), ConsolePair("mode", "ask")), big)
                 }
+                ConsoleCard(big, onClick = {}, onClickLabel = "open") {
+                    ConsoleTitleLine("RUN", big.live, long, big, place = long, end = "3 days ago", point = big.ask)
+                    ConsolePairs(listOf(ConsolePair("", long), ConsolePair("ctx", "42%")), big, end = ConsolePair("", long))
+                }
                 ConsoleButton(long, {}, big.live, big, filled = true)
                 ConsoleMessageBox(
                     big,
@@ -995,6 +1697,12 @@ class ConsoleKitTest {
                     top = { BasicText(AnnotatedString(long), style = big.body) },
                 )
                 ConsoleTabs(listOf("sessions", long, "settings"), 0, {}, big, marks = mapOf(1 to "new"))
+                ConsoleButton(long, {}, big.stop, big, onLongClick = {}, longClickLabel = long)
+                ConsoleRow(long, big, detail = long, end = long, lead = { Box(Modifier.size(16.dp)) },
+                    trail = { ConsoleSwitch(true, big) }, chosen = true, onClick = {}, onClickLabel = long)
+                ConsoleRow(long, big, detail = long, chosen = false, onLongClick = {})
+                ConsoleChoices(listOf("one", long, "three", "four"), 0, {}, big)
+                ConsoleChoices(listOf("one", "two", "three", "four", "five"), 2, {}, big, tabs = true)
             }
         }
         assertNoTextOverflow()
@@ -1010,8 +1718,403 @@ class ConsoleKitTest {
             val b = targets[j]
             assertTrue(!overlaps(a, b) || contains(a, b) || contains(b, a), "targets overlap: $a $b")
         }
+        // The status band's line scrolls sideways (Change 4), so its words may run past the edge.
+        val status = onNodeWithTag("status").fetchSemanticsNode().whole(d)
         val texts = allNodes().filter { SemanticsActions.GetTextLayoutResult in it.config }.map { it.whole(d) }
-        texts.forEach { assertTrue(it.right <= 320.dp + 0.5.dp, "text past the edge: $it") }
+        texts.filterNot { it.top >= status.top - 0.5.dp && it.bottom <= status.bottom + 0.5.dp }
+            .forEach { assertTrue(it.right <= 320.dp + 0.5.dp, "text past the edge: $it") }
         assertNotNull(texts.firstOrNull())
+    }
+
+    // ---- change 6: a line held to a few lines ----
+
+    private fun ComposeUiTest.layoutOfTag(tag: String): TextLayoutResult {
+        val n = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        n.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.single()
+    }
+
+    private val thirteen = (1..13).joinToString("\n") { "step $it: run the build" }
+
+    @Test
+    fun lineHeldToTwoLinesIsCutWithAnEllipsisButReadInFull() = runComposeUiTest {
+        show(392.dp) {
+            Column {
+                ConsoleLine(thirteen, look, Modifier.testTag("held"), mark = "$", after = "[13]", maxLines = 2)
+                ConsoleLine("one line", look, Modifier.testTag("one"), maxLines = 2)
+                ConsoleLine("one line", look, Modifier.testTag("free"))
+            }
+        }
+        val whole = "$ $thirteen [13]"
+        val r = layoutOfTag("held")
+        assertEquals(2, r.lineCount)
+        assertTrue(r.hasVisualOverflow || r.isLineEllipsized(1), "second line is visibly cut")
+        assertTrue(r.isLineEllipsized(1) || r.didOverflowHeight, "ends with an ellipsis")
+        near(34.dp, onNodeWithTag("held", useUnmergedTree = true).box().height, what = "two lines tall")
+        // Screen readers hear the whole text: mark, text and after.
+        val said = onNodeWithTag("held", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString("") { it.text }
+        assertEquals(whole, said)
+        onNodeWithText(whole).assertExists()
+
+        // A one-line text held to two lines is unchanged.
+        val one = layoutOfTag("one")
+        assertEquals(1, one.lineCount)
+        assertFalse(one.hasVisualOverflow)
+        onAllNodesWithText("one line", useUnmergedTree = true).assertCountEquals(2)
+        near(onNodeWithTag("free").box().width, onNodeWithTag("one").box().width)
+        near(onNodeWithTag("free").box().height, onNodeWithTag("one").box().height)
+    }
+
+    @Test
+    fun lineByDefaultShowsEveryLine() = runComposeUiTest {
+        show(392.dp) {
+            ConsoleLine(thirteen, look, Modifier.testTag("all"), mark = "$", after = "[13]")
+        }
+        val r = layoutOfTag("all")
+        assertEquals(13, r.lineCount)
+        assertFalse(r.hasVisualOverflow)
+        assertFalse((0 until r.lineCount).any { r.isLineEllipsized(it) })
+        near(17.dp * 13, onNodeWithTag("all", useUnmergedTree = true).box().height, what = "thirteen lines tall")
+        assertNoTextOverflow()
+    }
+
+    // ---- change 7: a smaller key, and a bar that keeps to one line ----
+
+    @Test
+    fun smallKeyTargetBoxAndStates() = runComposeUiTest {
+        var taps = 0
+        show(392.dp) {
+            Column(Modifier.background(back)) {
+                ConsoleKey("s", { taps++ }, look, small = true) { Box(Modifier.size(16.dp)) }
+                ConsoleKey("sw", {}, look, wide = true, small = true) { Box(Modifier.size(60.dp, 16.dp)) }
+                ConsoleKey("slit", {}, look, lit = look.live, small = true) { Box(Modifier.size(16.dp)) }
+                ConsoleKey("sdot", {}, look, dot = look.ask, small = true) { Box(Modifier.size(16.dp)) }
+                ConsoleKey("swdot", {}, look, dot = look.ask, wide = true, small = true) { Box(Modifier.size(60.dp, 16.dp)) }
+                ConsoleKey("soff", { taps++ }, look, enabled = false, small = true) { Box(Modifier.size(16.dp)) }
+            }
+        }
+        val key = onNodeWithContentDescription("s")
+        near(44.dp, key.box().width, what = "small target width")
+        near(44.dp, key.box().height, what = "small target height")
+        val c = key.fetchSemanticsNode().config
+        assertEquals(Role.Button, c[SemanticsProperties.Role])
+        assertEquals("s", c[SemanticsActions.OnClick].label)
+        key.performClick()
+        assertEquals(1, taps)
+        val six = px(6.dp)
+        val box = px(32.dp)
+        val img = key.captureToImage().toPixelMap()
+        val mid = img.height / 2
+        assertColour(look.line, img[six, mid], "box starts 6 in")
+        assertColour(back, img[six - 1, mid], "target margin clear")
+        assertColour(look.line, img[six + box - 1, mid], "box is 32 wide")
+        assertColour(back, img[six + box, mid], "box ends at 32")
+        assertColour(look.line, img[img.width / 2, six], "box top")
+        assertColour(back, img[img.width / 2, six - 1], "box is 32 tall")
+        assertColour(look.line, img[img.width / 2, six + box - 1], "box bottom")
+        assertColour(back, img[img.width / 2, six + box], "box is 32 tall")
+        assertColour(look.panel, img[img.width / 2, mid], "panel fill")
+
+        // Wide: content plus 8 dp each side, target 6 dp past the box at each side.
+        val wide = onNodeWithContentDescription("sw")
+        near(60.dp + 16.dp + 12.dp, wide.box().width, what = "small wide target")
+        near(44.dp, wide.box().height)
+        val wimg = wide.captureToImage().toPixelMap()
+        assertColour(look.line, wimg[six, wimg.height / 2], "wide box starts 6 in")
+        assertColour(look.line, wimg[six + px(76.dp) - 1, wimg.height / 2], "wide box is content + 16")
+        assertColour(back, wimg[six + px(76.dp), wimg.height / 2], "wide box ends")
+
+        val lit = onNodeWithContentDescription("slit").captureToImage().toPixelMap()
+        assertColour(look.live.copy(alpha = 0.6f).compositeOver(look.live.copy(alpha = 0.1f).compositeOver(look.panel)), lit[six, mid], "lit outline")
+        assertColour(look.live.copy(alpha = 0.1f).compositeOver(look.panel), lit[lit.width / 2, mid], "lit fill")
+
+        val dot = onNodeWithContentDescription("sdot").captureToImage().toPixelMap()
+        assertColour(look.ask, dot[six + box + 1, six - 2], "dot outside top end corner")
+        assertColour(look.ask, dot[six + box - 2, six + 1], "dot inside top end corner")
+        val wdot = onNodeWithContentDescription("swdot").captureToImage().toPixelMap()
+        assertColour(look.ask, wdot[six + px(76.dp) + 1, six - 2], "wide dot outside top end corner")
+        assertColour(look.ask, wdot[six + px(76.dp) - 2, six + 1], "wide dot inside top end corner")
+
+        val off = onNodeWithContentDescription("soff")
+        off.assertIsNotEnabled()
+        near(44.dp, off.box().width)
+        off.performClick()
+        assertEquals(1, taps)
+    }
+
+    @Composable
+    private fun hostBar(look: ConsoleLook, place: String, oneLine: Boolean = true, small: Boolean = true) {
+        ConsoleBar(
+            look = look,
+            lead = { Box(Modifier.size(40.dp, 20.dp).testTag("lead")) },
+            keys = (0 until 5).map { i ->
+                @Composable { ConsoleKey("k$i", {}, look, small = small) { Box(Modifier.size(16.dp)) } }
+            } + listOf(@Composable {
+                ConsoleKey("place", {}, look, wide = true, small = small) { t ->
+                    BasicText(AnnotatedString(place), Modifier.testTag("placeText"), style = look.button.copy(color = t))
+                }
+            }),
+            oneLine = oneLine,
+        )
+    }
+
+    private val keyNames = (0 until 5).map { "k$it" } + "place"
+
+    private fun ComposeUiTest.assertOneLine(width: Dp): List<DpRect> {
+        val keys = keyNames.map { onNodeWithContentDescription(it).box() }
+        val lead = onNodeWithTag("lead", useUnmergedTree = true).box()
+        val middle = lead.top + lead.height / 2
+        keys.forEach { near(middle, it.top + it.height / 2, what = "centred on the first line") }
+        keys.dropLast(1).forEach { near(44.dp, it.width); near(44.dp, it.height) }
+        assertTrue(keys.last().width >= 44.dp - 0.5.dp && keys.last().height >= 44.dp - 0.5.dp)
+        keys.zipWithNext().forEach { (a, b) ->
+            val gap = b.left - a.right
+            assertTrue(gap >= (-0.5).dp && gap <= 6.dp + 0.5.dp, "gap between 0 and 6: $gap")
+        }
+        near(width - 12.dp + 6.dp, keys.last().right, what = "last target 6 past side")
+        near(12.dp, lead.left, what = "lead on side")
+        val all = keys + lead
+        for (i in all.indices) for (j in i + 1 until all.size) assertFalse(overlaps(all[i], all[j]), "parts $i and $j overlap")
+        assertNoTextOverflow()
+        assertTrue(contains(keys.last(), text(onNodeWithTag("placeText", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString("") { it.text })), "words inside the key")
+        return keys
+    }
+
+    @Test
+    fun oneLineBarAt378WithShortWords() = runComposeUiTest {
+        show(378.dp) { Column { hostBar(look.copy(side = 12.dp), "mbp-work 12"); Spacer(Modifier.testTag("below")) } }
+        val keys = assertOneLine(378.dp)
+        near(44.dp, keys.last().height, what = "short words stay one line")
+        near(44.dp, onNodeWithTag("below").box().top, what = "bar is one line tall")
+    }
+
+    @Test
+    fun oneLineBarAt378WithALongWordWrapsTheLastKey() = runComposeUiTest {
+        val place = "buildmachine-in-the-basement-rack 12"
+        show(378.dp) { Column { hostBar(look.copy(side = 12.dp), place); Spacer(Modifier.testTag("below")) } }
+        val keys = assertOneLine(378.dp)
+        val words = text(place)
+        assertTrue(words.height > 18.dp + 1.dp, "words wrap inside the box: ${words.height}")
+        assertTrue(keys.last().height > 44.dp + 1.dp, "the key grew taller")
+        assertTrue(onNodeWithTag("below").box().top >= keys.last().bottom - 0.5.dp, "the bar grew taller")
+        // the other keys keep their widths
+        keys.dropLast(1).forEach { near(44.dp, it.width) }
+    }
+
+    @Test
+    fun oneLineBarAt420HasFullGaps() = runComposeUiTest {
+        show(420.dp) { hostBar(look.copy(side = 12.dp), "mbp-work 12") }
+        val keys = assertOneLine(420.dp)
+        keys.zipWithNext().forEach { (a, b) -> near(6.dp, b.left - a.right, what = "full 6 dp gap") }
+    }
+
+    @Test
+    fun barWithoutOneLineStillWraps() = runComposeUiTest {
+        val place = "buildmachine-in-the-basement-rack 12"
+        show(378.dp) { hostBar(look.copy(side = 12.dp), place, oneLine = false, small = false) }
+        val keys = keyNames.map { onNodeWithContentDescription(it).box() }
+        assertTrue(keys.last().top > keys.first().bottom - 0.5.dp, "the wide key went onto a second line")
+        near(keys.first().bottom + 4.dp, keys.last().top, what = "4 dp between lines")
+        near(378.dp - 6.dp, keys.last().right, what = "each line ends at the same place")
+        keys.dropLast(1).forEach { near(48.dp, it.width); near(48.dp, it.height) }
+        for (i in keys.indices) for (j in i + 1 until keys.size) assertFalse(overlaps(keys[i], keys[j]))
+        assertNoTextOverflow()
+    }
+
+    // ---- Change 8: a heading that folds its group ----
+
+    private fun ComposeUiTest.layoutOf(node: SemanticsNode): TextLayoutResult {
+        val out = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(out)
+        return out.single()
+    }
+
+    @Test
+    fun headingWithoutFoldedIsUnchanged() = runComposeUiTest {
+        var taps = 0
+        show(392.dp) {
+            Column {
+                Box(Modifier.testTag("a")) { ConsoleHeading("needs you", 2, look) }
+                Box(Modifier.testTag("b")) {
+                    ConsoleHeading("needs you", 3, look, folded = null, onToggle = { taps++ }, foldedWords = "collapsed", openWords = "expanded")
+                }
+            }
+        }
+        val a = onNodeWithTag("a").box()
+        val b = onNodeWithTag("b").box()
+        near(a.height, b.height, 0.01.dp)
+        near(20.dp + 22.dp + 8.dp, b.height)
+        val ta = text("needs you 2")
+        val tb = text("needs you 3")
+        near(ta.left - a.left, tb.left - b.left, 0.01.dp)
+        near(ta.top - a.top, tb.top - b.top, 0.01.dp)
+        near(ta.width, tb.width, 0.01.dp)
+        onAllNodes(hasTestTag(ConsoleHeadingMarkTag), useUnmergedTree = true).assertCountEquals(0)
+        val config = onNodeWithText("needs you 3").fetchSemanticsNode().config
+        assertTrue(SemanticsProperties.Heading in config)
+        assertNull(config.getOrNull(SemanticsActions.OnClick))
+        assertNull(config.getOrNull(SemanticsProperties.Role))
+        assertNull(config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(0, taps)
+    }
+
+    @Test
+    fun headingMarkPointsAndWordsStay() = runComposeUiTest {
+        show(392.dp) {
+            Column {
+                Box(Modifier.testTag("plain")) { ConsoleHeading("working", 4, look) }
+                Box(Modifier.testTag("folded")) { ConsoleHeading("working", 5, look, folded = true) }
+                Box(Modifier.testTag("open")) { ConsoleHeading("working", 6, look, folded = false) }
+                Box(Modifier.testTag("bare")) { ConsoleHeading("idle", null, look, folded = true) }
+            }
+        }
+        val plain = onNodeWithTag("plain").box()
+        val p = text("working 4")
+        val marks = onAllNodes(hasTestTag(ConsoleHeadingMarkTag), useUnmergedTree = true)
+        marks.assertCountEquals(3)
+        for ((i, pair) in listOf("folded" to "working 5", "open" to "working 6").withIndex()) {
+            val box = onNodeWithTag(pair.first).box()
+            val t = text(pair.second)
+            near(plain.height, box.height, 0.01.dp, "${pair.first} height")
+            near(p.left - plain.left, t.left - box.left, 0.01.dp, "${pair.first} words' start")
+            near(p.top - plain.top, t.top - box.top, 0.01.dp, "${pair.first} words' top")
+            // The glyphs themselves are laid out the same: one line ending at the same place.
+            val pl = layoutOf(onNodeWithText("working 4", useUnmergedTree = true).fetchSemanticsNode())
+            val tl = layoutOf(onNodeWithText(pair.second, useUnmergedTree = true).fetchSemanticsNode())
+            assertEquals(1, tl.lineCount)
+            assertEquals(pl.getLineRight(0), tl.getLineRight(0), 0.5f, "${pair.first} words' end")
+            near(with(density) { tl.getLineRight(0).toDp() }, t.width, 0.5.dp, "${pair.first} node hugs its words")
+            near(16.dp, t.left - box.left, 0.01.dp, "on side")
+            val m = marks[i].box()
+            near(8.dp, m.width, what = "mark width")
+            near(t.right + 8.dp, m.left, what = "8 dp after the count")
+            near(t.top + 11.dp, (m.top + m.bottom) / 2, what = "level with the middle of the first line")
+            assertFalse(overlaps(t, m))
+        }
+        // With no count it follows the name.
+        val bare = text("idle")
+        val bm = marks[2].box()
+        near(bare.right + 8.dp, bm.left)
+
+        // Pixels: pointing to the end while folded, down while open.
+        fun sample(i: Int): (Float, Float) -> Color {
+            val img = marks[i].captureToImage().toPixelMap()
+            return { fx, fy -> img[(fx * img.width).toInt().coerceIn(0, img.width - 1), (fy * img.height).toInt().coerceIn(0, img.height - 1)] }
+        }
+        val folded = sample(0)
+        val open = sample(1)
+        fun isDim(c: Color) = sameColour(look.dim, c, 0.08f)
+        fun isBack(c: Color) = sameColour(back, c, 0.08f)
+        // Lower start corner: inside an end-pointing triangle, outside a down-pointing one.
+        assertTrue(isDim(folded(0.15f, 0.8f)), "folded lower start corner")
+        assertTrue(isBack(open(0.15f, 0.8f)), "open lower start corner")
+        // Upper end corner: inside a down-pointing triangle, outside an end-pointing one.
+        assertTrue(isBack(folded(0.8f, 0.2f)), "folded upper end corner")
+        assertTrue(isDim(open(0.8f, 0.2f)), "open upper end corner")
+        // Both have their middle filled.
+        assertTrue(isDim(folded(0.4f, 0.5f)))
+        assertTrue(isDim(open(0.5f, 0.4f)))
+    }
+
+    @Test
+    fun headingWithoutToggleOnlyShowsTheMark() = runComposeUiTest {
+        show(392.dp) { ConsoleHeading("working", 2, look, folded = true, foldedWords = "collapsed") }
+        val config = onNodeWithText("working 2").fetchSemanticsNode().config
+        assertTrue(SemanticsProperties.Heading in config)
+        assertNull(config.getOrNull(SemanticsActions.OnClick))
+        assertNull(config.getOrNull(SemanticsProperties.Role))
+        assertNull(config.getOrNull(SemanticsProperties.StateDescription))
+        onNode(hasTestTag(ConsoleHeadingMarkTag), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun headingToggleTargetRoleAndState() = runComposeUiTest {
+        var taps = 0
+        show(392.dp) {
+            var folded by remember { mutableStateOf(false) }
+            Column {
+                ConsoleHeading(
+                    "needs input", 2, look, Modifier.testTag("h"),
+                    folded = folded, onToggle = { taps++; folded = !folded },
+                    foldedWords = "collapsed", openWords = "expanded",
+                )
+                ConsoleHeading(
+                    "working", 3, look, Modifier.testTag("s"), said = "working, three sessions",
+                    folded = true, onToggle = {}, foldedWords = "collapsed", openWords = "expanded",
+                )
+            }
+        }
+        val h = onNodeWithTag("h")
+        var config = h.fetchSemanticsNode().config
+        assertTrue(SemanticsProperties.Heading in config)
+        assertEquals(Role.Button, config[SemanticsProperties.Role])
+        assertEquals("needs input", config[SemanticsActions.OnClick].label)
+        assertEquals("expanded", config[SemanticsProperties.StateDescription])
+        assertEquals("needs input 2", config[SemanticsProperties.Text].joinToString { it.text })
+        assertTrue(h.box().height >= 48.dp)
+        near(392.dp, h.box().width, what = "the whole row")
+        // Its words are where the plain heading's are.
+        near(16.dp, text("needs input 2").left - h.box().left, 0.01.dp)
+        near(20.dp, text("needs input 2").top - h.box().top, 0.01.dp)
+
+        h.performClick()
+        waitForIdle()
+        assertEquals(1, taps)
+        config = h.fetchSemanticsNode().config
+        assertEquals("collapsed", config[SemanticsProperties.StateDescription])
+        assertTrue(SemanticsProperties.Heading in config)
+
+        // A tap near the top of the row (in the room above the words) also toggles.
+        h.performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, 2f)) }
+        waitForIdle()
+        assertEquals(2, taps)
+        assertEquals("expanded", h.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+
+        val s = onNodeWithContentDescription("working, three sessions")
+        val sc = s.fetchSemanticsNode().config
+        assertTrue(SemanticsProperties.Heading in sc)
+        assertEquals(Role.Button, sc[SemanticsProperties.Role])
+        assertEquals("working, three sessions", sc[SemanticsActions.OnClick].label)
+        assertEquals("collapsed", sc[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun headingToggleTargetStays48WithSmallText() = runComposeUiTest {
+        val tiny = look.copy(textScale = 0.5f)
+        show(392.dp) { ConsoleHeading("w", 1, tiny, Modifier.testTag("h"), folded = false, onToggle = {}) }
+        val h = onNodeWithTag("h").box()
+        assertTrue(h.height >= 48.dp - 0.01.dp, "target ${h.height}")
+        near(20.dp, text("w 1").top - h.top, 0.01.dp, "words don't move")
+    }
+
+    @Test
+    fun headingFoldingLongNameWraps() = runComposeUiTest {
+        val big = look.copy(textScale = 1.3f)
+        val long = "sessions-waiting-for-an-answer-from-you-on-the-big-machine"
+        show(320.dp) {
+            Column {
+                ConsoleHeading(long, 12, big, Modifier.testTag("h"), folded = true, onToggle = {}, foldedWords = "collapsed", openWords = "expanded")
+                ConsoleHeading(long, null, big, Modifier.testTag("o"), folded = false)
+            }
+        }
+        assertNoTextOverflow()
+        val marks = onAllNodes(hasTestTag(ConsoleHeadingMarkTag), useUnmergedTree = true)
+        for ((i, tag) in listOf("h", "o").withIndex()) {
+            val whole = onNodeWithTag(tag).box()
+            val node = onNodeWithText(if (tag == "h") "$long 12" else long, useUnmergedTree = true)
+            val t = node.box()
+            val layout = layoutOf(node.fetchSemanticsNode())
+            assertTrue(layout.lineCount > 1, "$tag wraps")
+            val m = marks[i].box()
+            assertFalse(overlaps(t, m), "$tag mark clear of the words")
+            assertTrue(m.left >= t.right + 8.dp - 0.5.dp, "$tag mark after the words")
+            assertTrue(m.right <= whole.right - 16.dp + 0.5.dp, "$tag mark inside side")
+            near(16.dp, t.left - whole.left, 0.01.dp)
+            assertTrue(contains(whole, m) && contains(whole, t))
+        }
+        assertFalse(overlaps(onNodeWithTag("h").box(), onNodeWithTag("o").box()))
     }
 }

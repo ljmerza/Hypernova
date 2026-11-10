@@ -1,12 +1,23 @@
 package com.prudnikweb.hypernova.ui.console
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
@@ -14,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -23,6 +36,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -79,6 +93,99 @@ fun ConsoleStateLine(
     }
 }
 
+/**
+ * A card's first line carrying the session's name: the tag, 8 dp, an optional [point] square, the
+ * name with `@place` after it (one run that wraps beside the tag), then [end] at the end edge.
+ * The tag's word, the name's first line and [end] share the first baseline.
+ */
+@Composable
+fun ConsoleTitleLine(
+    tag: String,
+    tone: Color,
+    title: String,
+    look: ConsoleLook,
+    modifier: Modifier = Modifier,
+    filled: Boolean = true,
+    place: String? = null,
+    end: String? = null,
+    point: Color? = null,
+) {
+    val words = buildAnnotatedString {
+        append(title)
+        if (place != null) {
+            withStyle(SpanStyle(color = look.dim, fontWeight = FontWeight.Normal)) { append("@"); append(place) }
+        }
+    }
+    val titleStyle = look.title
+    Layout(
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        content = {
+            ConsoleTag(tag, tone, look, filled = filled)
+            if (point != null) Box(Modifier.size(6.dp).background(point))
+            BasicText(text = words, style = titleStyle.copy(color = look.ink), softWrap = true)
+            if (end != null) {
+                BasicText(text = AnnotatedString(end), style = look.body.copy(color = look.dim), softWrap = true)
+            }
+        },
+    ) { measurables, constraints ->
+        val gap = 8.dp.roundToPx()
+        val pointSize = 6.dp.roundToPx()
+        val pointGap = 6.dp.roundToPx()
+        val bounded = constraints.hasBoundedWidth
+        val maxW = if (bounded) constraints.maxWidth else Int.MAX_VALUE
+        var i = 0
+        val tagM = measurables[i++]
+        val pointM = if (point != null) measurables[i++] else null
+        val textM = measurables[i++]
+        val endM = if (end != null) measurables[i] else null
+
+        val tagP = tagM.measure(Constraints(maxWidth = maxW))
+        val pointP = pointM?.measure(Constraints.fixed(pointSize, pointSize))
+        val lead = tagP.width + gap + (if (pointP != null) pointSize + pointGap else 0)
+        val left = (maxW - lead).coerceAtLeast(0)
+        // `end` keeps its natural width, but never more than half of what's left beside the tag,
+        // so the name always has room; a longer `end` wraps its words.
+        val endP = endM?.let { m ->
+            val cap = if (bounded) ((left - gap) / 2).coerceAtLeast(0) else Int.MAX_VALUE
+            m.measure(Constraints(maxWidth = minOf(m.maxIntrinsicWidth(Constraints.Infinity), cap)))
+        }
+        val endRoom = if (endP != null) gap + endP.width else 0
+        val textMax = if (bounded) (left - endRoom).coerceAtLeast(0) else Int.MAX_VALUE
+        val textP = textM.measure(Constraints(maxWidth = textMax))
+
+        val w = if (bounded) constraints.maxWidth
+        else maxOf(lead + textP.width + endRoom, constraints.minWidth)
+        fun base(p: androidx.compose.ui.layout.Placeable): Int =
+            p[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: p.height
+        val tagB = base(tagP)
+        val textB = base(textP)
+        val endB = endP?.let(::base) ?: 0
+        val b = maxOf(tagB, textB, endB)
+        val tagY = b - tagB
+        val textY = b - textB
+        val endY = if (endP != null) b - endB else 0
+        val lineMiddle = textY + titleStyle.lineHeight.roundToPx() / 2
+        val pointY = lineMiddle - pointSize / 2
+        val h = maxOf(
+            tagY + tagP.height,
+            textY + textP.height,
+            if (endP != null) endY + endP.height else 0,
+            if (pointP != null) pointY + pointSize else 0,
+            constraints.minHeight,
+        )
+        layout(w, h) {
+            tagP.placeRelative(0, tagY)
+            var x = tagP.width + gap
+            if (pointP != null) {
+                pointP.placeRelative(x, pointY)
+                x += pointSize + pointGap
+            }
+            textP.placeRelative(x, textY)
+            endP?.placeRelative(w - endP.width, endY)
+        }
+    }
+}
+
 /** A session's name. */
 @Composable
 fun ConsoleTitle(text: String, look: ConsoleLook, modifier: Modifier = Modifier, tone: Color = look.ink) {
@@ -114,6 +221,7 @@ fun ConsoleLine(
     mark: String? = null,
     markTone: Color = look.live,
     after: String? = null,
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     val words = buildAnnotatedString {
         if (mark != null) {
@@ -125,7 +233,17 @@ fun ConsoleLine(
             withStyle(SpanStyle(color = look.dim)) { append(" "); append(after) }
         }
     }
-    BasicText(text = words, modifier = modifier, style = look.body.copy(color = tone), softWrap = true)
+    // Change 6: only when the host holds the line to a few lines is it cut, and then with "…".
+    // BasicText's semantics keep the whole text, so screen readers still hear all of it.
+    val held = maxLines != Int.MAX_VALUE
+    BasicText(
+        text = words,
+        modifier = modifier,
+        style = look.body.copy(color = tone),
+        softWrap = true,
+        overflow = if (held) TextOverflow.Ellipsis else TextOverflow.Clip,
+        maxLines = if (held) maxLines.coerceAtLeast(1) else Int.MAX_VALUE,
+    )
 }
 
 /** The exact command something asks to run, in full, in a dark box. */
@@ -160,19 +278,25 @@ data class ConsolePair(val key: String, val value: String, val tone: Color? = nu
 @Composable
 fun ConsoleValue(pair: ConsolePair, look: ConsoleLook, modifier: Modifier = Modifier) {
     val words = buildAnnotatedString {
-        withStyle(SpanStyle(color = look.dim)) { append(pair.key) }
-        append(" ")
+        if (pair.key.isNotEmpty()) {
+            withStyle(SpanStyle(color = look.dim)) { append(pair.key) }
+            append(" ")
+        }
         append(pair.value)
     }
     BasicText(text = words, modifier = modifier, style = look.body.copy(color = pair.tone ?: look.ink), softWrap = true)
 }
 
-/** Facts in a row, wrapping between pairs. */
+/**
+ * Facts in a row, wrapping between pairs. [end], when given, sits against the end edge: on the last
+ * line when it fits there 12 dp clear of the other pairs, else on a line of its own under them.
+ */
 @Composable
-fun ConsolePairs(pairs: List<ConsolePair>, look: ConsoleLook, modifier: Modifier = Modifier) {
-    if (pairs.isEmpty()) return
-    ConsoleFlow(gap = 12, lineGap = 2, modifier = modifier) {
+fun ConsolePairs(pairs: List<ConsolePair>, look: ConsoleLook, modifier: Modifier = Modifier, end: ConsolePair? = null) {
+    if (pairs.isEmpty() && end == null) return
+    ConsoleFlow(gap = 12, lineGap = 2, modifier = modifier, lastAtEnd = end != null) {
         pairs.forEach { ConsoleValue(it, look) }
+        if (end != null) ConsoleValue(end, look)
     }
 }
 
@@ -185,12 +309,20 @@ fun ConsoleHeading(
     modifier: Modifier = Modifier,
     tone: Color = look.ink,
     said: String? = null,
+    folded: Boolean? = null,
+    onToggle: (() -> Unit)? = null,
+    foldedWords: String? = null,
+    openWords: String? = null,
 ) {
     val words = buildAnnotatedString {
         append(name)
         if (count != null) {
             withStyle(SpanStyle(color = look.dim, fontWeight = FontWeight.Normal)) { append(" "); append(count.toString()) }
         }
+    }
+    if (folded != null) {
+        ConsoleFoldingHeading(words, name, look, modifier, tone, said, folded, onToggle, foldedWords, openWords)
+        return
     }
     BasicText(
         text = words,
@@ -207,17 +339,122 @@ fun ConsoleHeading(
 }
 
 /**
+ * Change 8: the heading of a group that folds. The words sit exactly as in the plain heading
+ * (`side` at both ends, 20 dp above, 8 dp below); a drawn triangle in `dim` follows them, 8 dp after
+ * the words' end, level with the middle of the first line. With [onToggle] the whole row is one
+ * Button target (at least 48 dp tall) that is still a heading and says its state.
+ */
+@Composable
+private fun ConsoleFoldingHeading(
+    words: AnnotatedString,
+    name: String,
+    look: ConsoleLook,
+    modifier: Modifier,
+    tone: Color,
+    said: String?,
+    folded: Boolean,
+    onToggle: (() -> Unit)?,
+    foldedWords: String?,
+    openWords: String?,
+) {
+    val row = if (onToggle != null) {
+        val state = if (folded) foldedWords else openWords
+        Modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = said ?: name,
+                role = Role.Button,
+                onClick = onToggle,
+            )
+            .semantics {
+                heading()
+                if (said != null) contentDescription = said
+                if (state != null) stateDescription = state
+            }
+    } else {
+        Modifier
+    }
+    val textSemantics = if (onToggle == null) {
+        Modifier.semantics {
+            heading()
+            if (said != null) contentDescription = said
+        }
+    } else {
+        Modifier
+    }
+    val markTone = look.dim
+    val lineHeight = look.heading.lineHeight
+    Layout(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(row)
+            .heightIn(min = 48.dp)
+            .padding(start = look.side, end = look.side, top = 20.dp, bottom = 8.dp),
+        content = {
+            BasicText(text = words, modifier = textSemantics, style = look.heading.copy(color = tone), softWrap = true)
+            Canvas(Modifier.size(8.dp).testTag(ConsoleHeadingMarkTag)) {
+                val w = size.width
+                val h = size.height
+                val path = Path()
+                if (folded) {
+                    // Pointing to the end: right in left-to-right, left in right-to-left.
+                    if (layoutDirection == LayoutDirection.Ltr) {
+                        path.moveTo(0f, 0f); path.lineTo(w, h / 2f); path.lineTo(0f, h)
+                    } else {
+                        path.moveTo(w, 0f); path.lineTo(0f, h / 2f); path.lineTo(w, h)
+                    }
+                } else {
+                    path.moveTo(0f, h * 0.125f); path.lineTo(w, h * 0.125f); path.lineTo(w / 2f, h * 0.875f)
+                }
+                path.close()
+                drawPath(path, markTone)
+            }
+        },
+    ) { measurables, constraints ->
+        val gap = 8.dp.roundToPx()
+        val markSize = 8.dp.roundToPx()
+        val bounded = constraints.hasBoundedWidth
+        val maxW = if (bounded) constraints.maxWidth else Int.MAX_VALUE
+        val textMax = if (bounded) (maxW - gap - markSize).coerceAtLeast(0) else Int.MAX_VALUE
+        val textP = measurables[0].measure(Constraints(maxWidth = textMax))
+        val markP = measurables[1].measure(Constraints.fixed(markSize, markSize))
+        val markX = textP.width + gap
+        val markY = (lineHeight.roundToPx() / 2 - markSize / 2).coerceAtLeast(0)
+        val w = if (bounded) maxW else maxOf(markX + markSize, constraints.minWidth)
+        val h = maxOf(textP.height, markY + markSize, constraints.minHeight)
+        layout(w, h) {
+            textP.placeRelative(0, 0)
+            markP.placeRelative(markX, markY)
+        }
+    }
+}
+
+/** The test tag of [ConsoleHeading]'s fold mark, for the host's tests and the kit's. */
+const val ConsoleHeadingMarkTag = "ConsoleHeadingMark"
+
+/**
  * A plain wrapping row: children left to right, [gap] dp between them, wrapping onto lines
  * [lineGap] dp apart. Each child is measured against the full line width, so a child wider
  * than a line wraps its own words. Children are top-aligned within a line.
  */
 @Composable
-internal fun ConsoleFlow(gap: Int, lineGap: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun ConsoleFlow(
+    gap: Int,
+    lineGap: Int,
+    modifier: Modifier = Modifier,
+    lastAtEnd: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
         val gapPx = gap.dp.roundToPx()
         val lineGapPx = lineGap.dp.roundToPx()
         val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
-        val placeables = measurables.map { it.measure(Constraints(maxWidth = maxW)) }
+        val all = measurables.map { it.measure(Constraints(maxWidth = maxW)) }
+        if (lastAtEnd && all.isNotEmpty()) {
+            return@Layout consoleFlowWithEnd(all, gapPx, lineGapPx, maxW, constraints)
+        }
+        val placeables = all
         val xs = IntArray(placeables.size)
         val ys = IntArray(placeables.size)
         var x = 0
@@ -244,5 +481,60 @@ internal fun ConsoleFlow(gap: Int, lineGap: Int, modifier: Modifier = Modifier, 
         else widest.coerceIn(constraints.minWidth, maxW)
         val h = (y + lineH).coerceAtLeast(constraints.minHeight)
         layout(w, h) { placeables.forEachIndexed { i, p -> p.placeRelative(xs[i], ys[i]) } }
+    }
+}
+
+/** [ConsoleFlow] with its last child held against the end edge (see [ConsolePairs]). */
+private fun androidx.compose.ui.layout.MeasureScope.consoleFlowWithEnd(
+    all: List<androidx.compose.ui.layout.Placeable>,
+    gapPx: Int,
+    lineGapPx: Int,
+    maxW: Int,
+    constraints: Constraints,
+): androidx.compose.ui.layout.MeasureResult {
+    val placeables = all.dropLast(1)
+    val endP = all.last()
+    val xs = IntArray(placeables.size)
+    val ys = IntArray(placeables.size)
+    var x = 0
+    var y = 0
+    var lineH = 0
+    var widest = 0
+    var lineHasItem = false
+    placeables.forEachIndexed { i, p ->
+        if (lineHasItem && x + gapPx + p.width > maxW) {
+            y += lineH + lineGapPx
+            x = 0
+            lineH = 0
+            lineHasItem = false
+        }
+        if (lineHasItem) x += gapPx
+        xs[i] = x
+        ys[i] = y
+        x += p.width
+        widest = maxOf(widest, x)
+        lineH = maxOf(lineH, p.height)
+        lineHasItem = true
+    }
+    val clear = 12.dp.roundToPx()
+    // The room's width: all of a bounded width, else just what the parts need.
+    val w = if (constraints.hasBoundedWidth) constraints.maxWidth
+    else maxOf(widest + if (lineHasItem) clear + endP.width else endP.width, constraints.minWidth)
+    val endY: Int
+    if (!lineHasItem) {
+        endY = 0
+        lineH = endP.height
+    } else if (x + clear + endP.width <= w) {
+        endY = y
+        lineH = maxOf(lineH, endP.height)
+    } else {
+        y += lineH + lineGapPx
+        endY = y
+        lineH = endP.height
+    }
+    val h = (y + lineH).coerceAtLeast(constraints.minHeight)
+    return layout(w, h) {
+        placeables.forEachIndexed { i, p -> p.placeRelative(xs[i], ys[i]) }
+        endP.placeRelative(w - endP.width, endY)
     }
 }

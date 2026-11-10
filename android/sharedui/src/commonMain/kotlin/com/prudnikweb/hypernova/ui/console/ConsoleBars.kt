@@ -1,6 +1,17 @@
 package com.prudnikweb.hypernova.ui.console
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -43,20 +55,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 
-/** A bar's button: a 36 dp drawn box centred in a touch target at least 48 dp each way. */
+/**
+ * A bar's button: a 36 dp drawn box centred in a touch target at least 48 dp each way, or with
+ * [small] a 32 dp box in a target at least 44 dp each way.
+ */
 @Composable
 fun ConsoleKey(
     label: String, onClick: () -> Unit, look: ConsoleLook,
     modifier: Modifier = Modifier, lit: Color? = null, dot: Color? = null, wide: Boolean = false, enabled: Boolean = true,
     clickLabel: String? = null,
+    small: Boolean = false,
     content: @Composable (tint: Color) -> Unit,
 ) {
+    val boxSide = if (small) 32.dp else 36.dp
+    val targetMin = if (small) 44.dp else 48.dp
+    val pad = if (small) 8.dp else 10.dp
     val source = remember { MutableInteractionSource() }
     val held by source.collectIsPressedAsState()
     val base = if (held) look.pressed else look.panel
     val fill = if (lit != null) lit.copy(alpha = lit.alpha * 0.1f).compositeOver(base) else base
     val outline = if (lit != null) lit.copy(alpha = lit.alpha * 0.6f) else look.line
-    val shape = if (wide) Modifier.heightIn(min = 36.dp).widthIn(min = 36.dp) else Modifier.size(36.dp)
+    val shape = if (wide) Modifier.heightIn(min = boxSide).widthIn(min = boxSide) else Modifier.size(boxSide)
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.4f)
@@ -69,7 +88,7 @@ fun ConsoleKey(
                 onClick = onClick,
             )
             .semantics { contentDescription = label }
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .sizeIn(minWidth = targetMin, minHeight = targetMin)
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -77,7 +96,7 @@ fun ConsoleKey(
             modifier = shape
                 .background(fill)
                 .border(1.dp, outline)
-                .then(if (wide) Modifier.padding(horizontal = 10.dp) else Modifier),
+                .then(if (wide) Modifier.padding(horizontal = pad) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             content(lit ?: look.ink)
@@ -85,7 +104,7 @@ fun ConsoleKey(
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 3.dp + (if (wide) 10.dp else 0.dp), y = (-3).dp)
+                        .offset(x = 3.dp + (if (wide) pad else 0.dp), y = (-3).dp)
                         .size(6.dp)
                         .background(dot),
                 )
@@ -96,7 +115,8 @@ fun ConsoleKey(
 
 /**
  * A screen's top row: [lead] on the start margin, [keys] ending on the end margin, [middle]
- * between them. Keys first lose the gaps between their targets, then wrap onto further lines.
+ * between them. Keys first lose the gaps between their targets, then wrap onto further lines; with
+ * [oneLine] they never wrap, and the last key is measured with the room left (its words wrapping).
  */
 @Composable
 fun ConsoleBar(
@@ -106,6 +126,7 @@ fun ConsoleBar(
     modifier: Modifier = Modifier,
     leadIsKey: Boolean = false,
     middle: (@Composable () -> Unit)? = null,
+    oneLine: Boolean = false,
 ) {
     val leadContent: @Composable () -> Unit = { Box { lead() } }
     val middleContent: @Composable () -> Unit = { if (middle != null) Box { middle() } }
@@ -124,18 +145,31 @@ fun ConsoleBar(
         val lineLeft = side - six
         val leadP = leadMs.firstOrNull()?.measure(Constraints(maxWidth = (right - leadX).coerceAtLeast(0)))
         val leadEnd = leadX + (leadP?.width ?: 0)
-        val keyPs = keyMs.map { it.measure(Constraints(maxWidth = (right - lineLeft).coerceAtLeast(0))) }
-
         val middleM = middleMs.firstOrNull()
         val middleMin = if (middleM == null) 0
         else minOf(middleM.maxIntrinsicWidth(Constraints.Infinity), 96.dp.roundToPx())
         val firstRoom = right - leadEnd - (if (middleM != null) 2 * eight + middleMin else 0)
+
+        val fullLine = (right - lineLeft).coerceAtLeast(0)
+        val keyPs = if (!oneLine || keyMs.isEmpty()) {
+            keyMs.map { it.measure(Constraints(maxWidth = fullLine)) }
+        } else {
+            // One line: every key but the last at its own width; the last gets what's left,
+            // never less than its own minimum target (44 dp small, 48 dp otherwise).
+            val others = keyMs.dropLast(1).map { it.measure(Constraints(maxWidth = fullLine)) }
+            val last = keyMs.last()
+            val floor = if (last.minIntrinsicHeight(Constraints.Infinity) < 48.dp.roundToPx()) 44.dp.roundToPx()
+            else 48.dp.roundToPx()
+            val left = firstRoom - others.sumOf { it.width }
+            others + last.measure(Constraints(maxWidth = maxOf(left, floor)))
+        }
 
         // Split keys into lines: as many as fit with no gap on each line, in order.
         val lines = mutableListOf<List<Int>>()
         var i = 0
         var room = firstRoom
         var first = true
+        if (oneLine) { lines += keyPs.indices.toList(); i = keyPs.size }
         while (i < keyPs.size) {
             val line = mutableListOf<Int>()
             var used = 0
@@ -246,7 +280,10 @@ fun ConsoleTabs(
     }
 }
 
-/** A session's status band: segments separated by thin rules, wrapping, over a full-width rule. */
+/**
+ * A session's status band: segments on one line separated by thin rules, over a full-width rule.
+ * A line wider than the band scrolls sideways, and an edge with more beyond it fades.
+ */
 @Composable
 fun ConsoleStatus(
     look: ConsoleLook,
@@ -271,70 +308,78 @@ fun ConsoleStatus(
                 .fillMaxWidth()
                 .background(if (held) look.pressed else look.panel)
                 .then(if (onClick != null) Modifier.heightIn(min = 47.dp) else Modifier)
-                .padding(horizontal = look.side, vertical = 6.dp),
+                .padding(vertical = 6.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (segments.isNotEmpty()) ConsoleRuledFlow(look, segments)
+            if (segments.isNotEmpty()) {
+                val scroll = rememberScrollState()
+                ConsoleRuledLine(
+                    look, segments,
+                    Modifier
+                        .fillMaxWidth()
+                        .wrapContentWidth(Alignment.Start)
+                        .consoleEdgeFade(scroll)
+                        .horizontalScroll(scroll),
+                )
+            }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(look.line))
     }
 }
 
+/** Fades the last 24 dp at an edge to nothing while there's more beyond that edge. */
+private fun Modifier.consoleEdgeFade(scroll: ScrollState): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val fade = 24.dp.toPx().coerceAtMost(size.width / 2)
+            val beforeStart = scroll.value > 0
+            val beyondEnd = scroll.value < scroll.maxValue
+            val rtl = layoutDirection == LayoutDirection.Rtl
+            val left = if (rtl) beyondEnd else beforeStart
+            val right = if (rtl) beforeStart else beyondEnd
+            if (left) {
+                drawRect(
+                    Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = 0f, endX = fade),
+                    topLeft = Offset.Zero, size = Size(fade, size.height), blendMode = BlendMode.DstOut,
+                )
+            }
+            if (right) {
+                drawRect(
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = size.width - fade, endX = size.width),
+                    topLeft = Offset(size.width - fade, 0f), size = Size(fade, size.height), blendMode = BlendMode.DstOut,
+                )
+            }
+        }
+
+/** The segments on one line from side to side, each measured with no width limit, rules between. */
 @Composable
-private fun ConsoleRuledFlow(look: ConsoleLook, segments: List<@Composable () -> Unit>) {
+private fun ConsoleRuledLine(look: ConsoleLook, segments: List<@Composable () -> Unit>, modifier: Modifier) {
     val segmentContent: @Composable () -> Unit = { segments.forEach { s -> Box { s() } } }
     val ruleContent: @Composable () -> Unit = {
         repeat(segments.size - 1) { Box(Modifier.background(look.line)) }
     }
-    Layout(contents = listOf(segmentContent, ruleContent), modifier = Modifier.fillMaxWidth()) { (segMs, ruleMs), constraints ->
-        val width = constraints.maxWidth
+    Layout(contents = listOf(segmentContent, ruleContent), modifier = modifier) { (segMs, ruleMs), constraints ->
+        val side = look.side.roundToPx()
         val eight = 8.dp.roundToPx()
         val one = 1.dp.roundToPx().coerceAtLeast(1)
-        val four = 4.dp.roundToPx()
-        val segPs = segMs.map { it.measure(Constraints(maxWidth = width)) }
+        val segPs = segMs.map { it.measure(Constraints()) }
         val segX = IntArray(segPs.size)
-        val segLine = IntArray(segPs.size)
-        var line = 0
-        var x = 0
+        var x = side
         segPs.forEachIndexed { i, p ->
-            if (i > 0) {
-                val next = x + eight + one + eight
-                if (next + p.width <= width) {
-                    x = next
-                } else {
-                    line++; x = 0
-                }
-            }
+            if (i > 0) x += eight + one + eight
             segX[i] = x
-            segLine[i] = line
             x += p.width
         }
-        val lineCount = if (segPs.isEmpty()) 0 else line + 1
-        val lineH = IntArray(lineCount)
-        segPs.forEachIndexed { i, p -> lineH[segLine[i]] = maxOf(lineH[segLine[i]], p.height) }
-        val lineTop = IntArray(lineCount)
-        var y = 0
-        for (l in 0 until lineCount) { lineTop[l] = y; y += lineH[l] + four }
-        val height = if (lineCount == 0) 0 else y - four
-        // A rule sits between segment i-1 and i only when both are on the same line.
-        val rules = ruleMs.mapIndexed { r, m ->
-            val i = r + 1
-            if (segLine[i] == segLine[i - 1]) {
-                val h = segPs[i - 1].height
-                m.measure(Constraints.fixed(one, h)) to i
-            } else null
-        }
+        val contentW = x + side
+        val width = if (constraints.hasBoundedWidth) maxOf(contentW, constraints.minWidth).coerceAtMost(maxOf(contentW, constraints.maxWidth)) else contentW
+        val height = maxOf(segPs.maxOfOrNull { it.height } ?: 0, constraints.minHeight)
+        // A rule sits after each segment but the last, as tall as the segment before it.
+        val rulePs = ruleMs.mapIndexed { r, m -> m.measure(Constraints.fixed(one, segPs[r].height)) }
         layout(width, height) {
-            segPs.forEachIndexed { i, p ->
-                val l = segLine[i]
-                p.placeRelative(segX[i], lineTop[l] + (lineH[l] - p.height) / 2)
-            }
-            rules.forEach { pair ->
-                if (pair == null) return@forEach
-                val (p, i) = pair
-                val l = segLine[i - 1]
-                val ruleX = segX[i - 1] + segPs[i - 1].width + eight
-                p.placeRelative(ruleX, lineTop[l] + (lineH[l] - p.height) / 2)
+            segPs.forEachIndexed { i, p -> p.placeRelative(segX[i], (height - p.height) / 2) }
+            rulePs.forEachIndexed { r, p ->
+                p.placeRelative(segX[r] + segPs[r].width + eight, (height - p.height) / 2)
             }
         }
     }
