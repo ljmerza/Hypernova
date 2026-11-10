@@ -1070,6 +1070,25 @@ val Str.id: Int
         Str.sf_state_malformed -> R.string.sf_state_malformed
         Str.sf_state_unreadable -> R.string.sf_state_unreadable
         Str.you -> R.string.you
+        Str.console_tag_ask -> R.string.console_tag_ask
+        Str.console_tag_run -> R.string.console_tag_run
+        Str.console_tag_idle -> R.string.console_tag_idle
+        Str.console_tag_end -> R.string.console_tag_end
+        Str.console_tag_err -> R.string.console_tag_err
+        Str.console_tag_wait -> R.string.console_tag_wait
+        Str.console_tag_off -> R.string.console_tag_off
+        Str.console_ctx -> R.string.console_ctx
+        Str.console_mode -> R.string.console_mode
+        Str.console_effort -> R.string.console_effort
+        Str.console_model -> R.string.console_model
+        Str.console_tokens -> R.string.console_tokens
+        Str.console_cost -> R.string.console_cost
+        Str.console_agents -> R.string.console_agents
+        Str.console_shells -> R.string.console_shells
+        Str.console_turn -> R.string.console_turn
+        Str.console_pace -> R.string.console_pace
+        Str.console_git -> R.string.console_git
+        Str.console_blocked -> R.string.console_blocked
     }
 
 /** The plurals resource behind a [Plural]. */

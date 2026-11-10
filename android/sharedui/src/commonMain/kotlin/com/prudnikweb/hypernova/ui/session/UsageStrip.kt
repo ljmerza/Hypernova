@@ -12,6 +12,7 @@ import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.SessionUsage
 import com.prudnikweb.hypernova.data.ChatRepo
 import com.prudnikweb.hypernova.data.ModelWeeks
+import com.prudnikweb.hypernova.data.ModelWeek
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.changes.ChangeList
 import androidx.compose.foundation.layout.widthIn
@@ -173,11 +174,29 @@ internal fun rememberTopBarGit(session: Session, edits: Int, linked: Boolean, lo
  * tab ([onAgents]). From [COMPACT_AT]% a Compact chip after it offers /compact. TalkBack hears one
  * sentence of what it shows, then [more] (the queue).
  */
+/**
+ * What the session's top bar shows and says ([UsageStrip], and the Console look's status band, StatusBand.kt), worked out
+ * once: the parts the owner chose that have something to show ([parts]), their figures, and TalkBack's sentence ([said]).
+ */
+internal class StripFacts(
+    val parts: List<TopBarItem>,
+    val facts: TopBarFacts,
+    val pct: Int?,
+    val model: String,
+    val mode: String,
+    val effort: String?,
+    val five: UsageWindow,
+    val seven: UsageWindow,
+    val turnMs: Long,
+    val week: ModelWeek?,
+    val weekWindow: UsageWindow?,
+    /** The model's week's reset as a weekday and time, more than about a day off; null nearer (a countdown). */
+    val weekAt: String?,
+    val said: String,
+)
+
 @Composable
-internal fun UsageStrip(
-    hub: Hub, session: Session, usage: SessionUsage, agents: Int, git: SheetGit?, onCompact: () -> Unit, onOpen: () -> Unit, onAgents: () -> Unit, more: String,
-    modifier: Modifier = Modifier,
-) {
+internal fun rememberStripFacts(hub: Hub, session: Session, usage: SessionUsage, agents: Int, git: SheetGit?, more: String): StripFacts {
     val res = wordsNow()
     val choice by remember { TopBarPref.state() }
     val pct = usage.contextPct
@@ -220,6 +239,28 @@ internal fun UsageStrip(
         usageSaid(res, res.getString(Str.usage_name_model, week.label), weekWindow, at)
     } else null
     val said = stripDescription(res, parts, usage, session, model, mode, effort, five, seven, agents, facts.shells, turnMs, facts.weekPace, git, weekSaid) + more
+    return StripFacts(parts, facts, pct, model, mode, effort, five, seven, turnMs, week, weekWindow, weekOn?.let { ModelWeeks.weekdayTime(it.at, is24) }, said)
+}
+
+@Composable
+internal fun UsageStrip(
+    hub: Hub, session: Session, usage: SessionUsage, agents: Int, git: SheetGit?, onCompact: () -> Unit, onOpen: () -> Unit, onAgents: () -> Unit, more: String,
+    modifier: Modifier = Modifier,
+) {
+    val res = wordsNow()
+    val strip = rememberStripFacts(hub, session, usage, agents, git, more)
+    val parts = strip.parts
+    val facts = strip.facts
+    val pct = strip.pct
+    val model = strip.model
+    val mode = strip.mode
+    val effort = strip.effort
+    val five = strip.five
+    val seven = strip.seven
+    val turnMs = strip.turnMs
+    val week = strip.week
+    val weekWindow = strip.weekWindow
+    val said = strip.said
     val agentsLabel = stringResource(Str.top_bar_agents_open)
     val shape = RoundedCornerShape(12.dp)
     val scroll = rememberScrollState()
@@ -277,7 +318,7 @@ internal fun UsageStrip(
                     TopBarItem.WEEK_PACE -> facts.weekPace?.let { HText(stringResource(Str.top_bar_week_pace, it.day, it.figure), style = Type.monoSmall, color = HN.inkMuted, maxLines = 1) }
                     TopBarItem.GIT -> git?.let { GitFigure(it) }
                     TopBarItem.MODEL_WEEK -> if (week != null && weekWindow != null) {
-                        UsageMeterCompact(week.shortLabel, weekWindow, barWidth = 32.dp, resetText = weekOn?.let { ModelWeeks.weekdayTime(it.at, is24) })
+                        UsageMeterCompact(week.shortLabel, weekWindow, barWidth = 32.dp, resetText = strip.weekAt)
                     }
                 }
             }
@@ -389,7 +430,7 @@ internal fun BlockedMark(count: Int, onClick: () -> Unit, modifier: Modifier = M
 }
 
 /** Mint while there's room, amber from 70%, red when it's nearly full. */
-private fun ringColor(pct: Int?): Color = when {
+internal fun ringColor(pct: Int?): Color = when {
     pct == null -> HN.inkDim
     pct >= 95 -> HN.danger
     pct >= 70 -> HN.amber
@@ -411,7 +452,7 @@ internal fun ContextRing(pct: Int?, size: Dp, stroke: Dp = 2.dp) {
 }
 
 /** The strip's cost: Claude Code's own figure, or "≈" before one worked out here, as the context's share has it. */
-private fun costWords(u: SessionUsage): String = (if (u.costExact) "" else "≈") + money(u.costUsd ?: 0.0)
+internal fun costWords(u: SessionUsage): String = (if (u.costExact) "" else "≈") + money(u.costUsd ?: 0.0)
 
 /** "$0.64", "$7.86", "$142". */
 internal fun money(usd: Double): String = when {

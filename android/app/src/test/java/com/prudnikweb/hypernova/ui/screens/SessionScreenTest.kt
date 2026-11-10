@@ -412,7 +412,8 @@ class SessionScreenTest {
         }
         TopBarPref.set(choice)
         chat(FakeHub(), Samples.ZETA)
-        val said = stripSaid()
+        // The Console status band (2026-11-10) says the state first ("IDLE."), then the parts in their order.
+        val said = stripSaid().substringAfter(". ")
         assertTrue(said, said.startsWith(str(R.string.meta_model_said, "Opus 5.5")))
         assertFalse(said, said.contains(str(R.string.usage_name_five)))
         rule.snap("chat_top_bar_model_first")
@@ -645,7 +646,8 @@ class SessionScreenTest {
         val b = box().getUnclippedBoundsInRoot()
         assertTrue("the box's top ${b.top} is on screen", b.top >= 0.dp)
         assertTrue("the box's bottom ${b.bottom} is above the keyboard at ${window.bottom - keyboard}", b.bottom <= window.bottom - keyboard)
-        assertTrue("the box is at least a line tall (${b.height})", b.height >= 20.dp)
+        // A line of the Console box's 13sp monospaced words is about 17dp (2026-11-10; 15sp Manrope's was over 20).
+        assertTrue("the box is at least a line tall (${b.height})", b.height >= 16.dp)
         rule.onAllNodes(hasClickLabel(str(R.string.status_fold_main))).fetchSemanticsNodes().forEach {
             val barBottom = with(rule.density) { it.boundsInRoot.bottom.toDp() }
             assertTrue("the bar's row ends at $barBottom, above the box at ${b.top}", barBottom <= b.top)

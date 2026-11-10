@@ -1,0 +1,75 @@
+package com.prudnikweb.hypernova.ui.screens
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.data.SessionUsage
+import com.prudnikweb.hypernova.ui.fx.AtlasBackground
+import com.prudnikweb.hypernova.ui.fx.AtlasChart
+import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.ui.session.SessionScreen
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Home and a chat drawn over the star chart, as the app draws them (the other screen tests draw over the plain
+ * page colour): how the Console look's boxes read over the chart (docs/DESIGN.md, "The Console look").
+ */
+@RunWith(RobolectricTestRunner::class)
+class ConsoleShotsTest {
+    @get:Rule val rule = createComposeRule()
+    private val spy = AppSpy()
+
+    @Before fun setUp() = resetPrefs()
+
+    @Config(qualifiers = "+h1100dp")
+    @Test fun homeOverTheChart() {
+        rule.setContent {
+            Harness(spy) {
+                Box(Modifier.fillMaxSize()) {
+                    AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart())
+                    HomeScreen(FakeHub(), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.snap("console_home_over_chart")
+    }
+
+    @Test fun aChatOverTheChart() {
+        val reply = """
+            |Found it: `split` drops the empty strings at the end, so a file's last blank lines vanish.
+            |
+            |- keep every line, blank ones too
+            |- add a test for a file that ends in two blank lines
+            |
+            |```ts
+            |export const parse = (s: string) => s.split(/\r?\n/)
+            |```
+            |
+            |Shall I run the tests?
+        """.trimMargin()
+        val hub = FakeHub(transcripts = mapOf(Samples.ZETA to listOf(Item.User("u1", "The parser drops blank lines at the end of a file. Can you fix it?"), Item.Assistant("a1", reply))))
+        val usage = SessionUsage(
+            model = "claude-opus-5-5", modelName = "Opus 5.5", contextUsed = 84_000, contextWindow = 200_000, contextPct = 42, contextExact = true,
+            input = 12_000, output = 3_400, cacheRead = 60_000, cacheWrite = 8_000, agentTokens = 0, costUsd = null, costExact = false,
+        )
+        rule.setContent {
+            Harness(spy) {
+                Box(Modifier.fillMaxSize()) {
+                    // Behind a screen of text the chart steps back to 45%, as App.kt draws it.
+                    AtlasBackground(0.2f, Modifier.fillMaxSize(), strength = { 0.45f }, chart = AtlasChart())
+                    SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> usage })
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.snap("console_chat_over_chart")
+    }
+}
