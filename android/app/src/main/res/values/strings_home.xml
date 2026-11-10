@@ -14,6 +14,12 @@
     <string name="notif_reply">Reply</string>
     <string name="notif_reply_hint">Tell %1$s what\'s next</string>
     <string name="notif_reply_failed">Your reply didn\'t reach your Mac. Open the session to send it again.</string>
+    <!-- The answers on a question's, a plan's or a terminal's notification (data/NotifyButtons.kt). -->
+    <string name="notif_yes">Yes</string>
+    <string name="notif_no">No</string>
+    <string name="notif_open">Open</string>
+    <string name="notif_unlock_to_answer">Unlock to see what it asks.</string>
+    <string name="notif_moved_on">Not sent: this was already answered, or it has changed. Open the session to see it now.</string>
 
     <!-- A Linux server or PC paired (data/ComputerWords.kt): its own words in place of a Mac's. -->
     <string name="problem_not_running_linux">Hypernova isn\'t running on your server. On it, run hypernova doctor: it says what stopped and how to start it.</string>

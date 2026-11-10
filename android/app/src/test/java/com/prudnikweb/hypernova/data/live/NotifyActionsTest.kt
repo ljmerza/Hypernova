@@ -17,6 +17,7 @@ import com.prudnikweb.hypernova.data.Notice
 import com.prudnikweb.hypernova.data.NotifyActions
 import com.prudnikweb.hypernova.data.Pairing
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
+import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.msg
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.refusal
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
@@ -62,7 +63,7 @@ class NotifyActionsTest {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         AndroidCore.init(app)
         ComputerWords.clear(app.storage)
-        z2.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = "Fix the parser")), approvals = listOf(approval("a1", "s1")))
+        z2.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = "Fix the parser"), session("s2", state = "idle", title = "Ship the release")), approvals = listOf(approval("a1", "s1")))
         Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
         server = Core.activeId!!
         until("linked") { Core.live?.link?.state == LinkState.Connected && Core.live!!.pendingApprovals.isNotEmpty() }
@@ -166,6 +167,254 @@ class NotifyActionsTest {
         reply("Yes")
         assertEquals(app.getString(R.string.notif_reply_failed), text(id))
         assertEquals(0, z2.count("POST", "/v1/sessions/s1/prompt"))
+    }
+
+    // ─── Every "needs you" has its answers (owner, 2026-11-09) ───────────────
+
+    /** [json] arrives as a new ask and is notified, as the hub does with the app in the background. */
+    private fun notifyAsk(json: JSONObject): Int {
+        val id = json.getString("id")
+        z2.push(msg("approval") { put("approval", json) })
+        until("the ask $id") { Core.hub(server)!!.pendingApprovals.any { it.id == id } }
+        val live = Core.hub(server)!!
+        val a = live.pendingApprovals.first { it.id == id }
+        Core.notifier.approval(a, live.session(a.sessionId), server = server)
+        assertNotNull(nm.getNotification(id.hashCode()))
+        return id.hashCode()
+    }
+
+    private fun titles(id: Int): List<String> = nm.getNotification(id)?.actions?.map { it.title.toString() }.orEmpty()
+
+    /** Presses a button as Android does once the phone is unlocked: its own PendingIntent, sent. */
+    private fun press(id: Int, title: String) {
+        val action = nm.getNotification(id)!!.actions.first { it.title.toString() == title }
+        assertTrue("$title asks for the phone to be unlocked", action.isAuthenticationRequired)
+        action.actionIntent.send()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun plan(id: String) = approval(id, "s1", summary = "Plan: ship it", kind = "plan") {
+        put("toolName", "ExitPlanMode").put("plan", "# Ship it\n\n1. Build\n2. Release").put("input", JSONObject())
+    }
+
+    @Test fun aPlanHasKeepPlanningAndApprove_andApproveApprovesIt() {
+        val id = notifyAsk(plan("p1"))
+        assertEquals(listOf(app.getString(R.string.keep_planning), app.getString(R.string.approve_plan)), titles(id))
+        z2.ok("POST", "/v1/approvals/p1")
+        press(id, app.getString(R.string.approve_plan))
+        until("the answer") { z2.count("POST", "/v1/approvals/p1") == 1 }
+        assertEquals("allow", z2.calls("POST", "/v1/approvals/p1").single().json.getString("decision"))
+        until("its notification gone") { nm.getNotification(id) == null }
+    }
+
+    @Test fun keepPlanningFromTheNotificationSaysSoAsTheCardDoes() {
+        val id = notifyAsk(plan("p2"))
+        z2.ok("POST", "/v1/approvals/p2")
+        press(id, app.getString(R.string.keep_planning))
+        until("the answer") { z2.count("POST", "/v1/approvals/p2") == 1 }
+        val body = z2.calls("POST", "/v1/approvals/p2").single().json
+        assertEquals("deny", body.getString("decision"))
+        assertEquals(app.getString(R.string.plan_keep_message), body.getString("message"))
+        until("its notification gone") { nm.getNotification(id) == null }
+    }
+
+    @Test fun aPlanAnswerThatDidntGetThroughSaysSo_andItsButtonsAreThereAgain() {
+        val id = notifyAsk(plan("p3"))
+        z2.on("POST", "/v1/approvals/p3") { refusal(500, "boom", "Something went wrong.") }
+        press(id, app.getString(R.string.approve_plan))
+        until("said") { text(id) == app.getString(R.string.notif_answer_failed) }
+        assertEquals(listOf(app.getString(R.string.keep_planning), app.getString(R.string.approve_plan)), titles(id))
+    }
+
+    private val which = "Which versioning scheme should releases use?"
+
+    private fun question(id: String, labels: List<String>, multiSelect: Boolean = false, questions: Int = 1) =
+        approval(id, "s1", summary = which, kind = "question") {
+            put("toolName", "AskUserQuestion").put("input", JSONObject())
+            val q = { text: String ->
+                JSONObject().put("question", text).put("header", "Versioning").put("multiSelect", multiSelect)
+                    .put("options", org.json.JSONArray(labels.map { JSONObject().put("label", it).put("description", "About $it") }))
+            }
+            put("questions", org.json.JSONArray((0 until questions).map { q(if (it == 0) which else "And then $it?") }))
+        }
+
+    @Test fun aQuestionOfThreeChoicesHasOneButtonEach_inClaudeCodesWords_andAPickAnswersIt() {
+        val labels = listOf("Semver", "CalVer", "A build number the workflow bumps on each release")
+        val id = notifyAsk(question("q1", labels))
+        assertEquals("as Claude Code words them, cut only by Android", labels, titles(id))
+        val big = nm.getNotification(id)!!.extras.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT).toString()
+        labels.forEach { assertTrue("$it listed whole: $big", big.contains(it)) }
+        z2.ok("POST", "/v1/approvals/q1")
+        press(id, "CalVer")
+        until("the answer") { z2.count("POST", "/v1/approvals/q1") == 1 }
+        val body = z2.calls("POST", "/v1/approvals/q1").single().json
+        assertEquals("allow", body.getString("decision"))
+        assertEquals("CalVer", body.getJSONObject("answers").getString(which))
+        assertEquals(1, body.getJSONObject("answers").length())
+        until("its notification gone") { nm.getNotification(id) == null }
+    }
+
+    private fun opensTheSession(id: Int) {
+        assertEquals(listOf(app.getString(R.string.notif_open)), titles(id))
+        val open = nm.getNotification(id)!!.actions.single()
+        assertTrue(open.isAuthenticationRequired)
+        val sent = shadowOf(open.actionIntent).savedIntent
+        assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_OPEN_SESSION, sent.action)
+        assertEquals("s1", sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SESSION))
+        assertEquals(server, sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SERVER))
+    }
+
+    @Test fun moreThanThreeChoicesSeveralQuestionsOrAMultiSelectOnlyOpen() {
+        opensTheSession(notifyAsk(question("q2", listOf("Semver", "CalVer", "Build number", "Date"))))
+        opensTheSession(notifyAsk(question("q3", listOf("Semver", "CalVer"), multiSelect = true)))
+        opensTheSession(notifyAsk(question("q4", listOf("Semver", "CalVer"), questions = 2)))
+    }
+
+    @Test fun choicesTooAlikeToTellApartOnceCutOnlyOpen() {
+        opensTheSession(notifyAsk(question("q5", listOf("Release from main with tags", "Release from main without tags"))))
+    }
+
+    @Test fun aQuestionAnsweredElsewhereIsRefused_andTheNotificationSaysNothingWasSent() {
+        val id = notifyAsk(question("q6", listOf("Semver", "CalVer")))
+        z2.on("POST", "/v1/approvals/q6") { refusal(409, "resolved", "This was already answered.") }
+        press(id, "Semver")
+        until("said") { text(id) == app.getString(R.string.notif_moved_on) }
+        assertEquals(1, z2.count("POST", "/v1/approvals/q6"))
+        assertEquals("nothing left to press", 0, nm.getNotification(id)!!.actions?.size ?: 0)
+    }
+
+    // ─── A terminal's menus and Claude Code's own permission dialog ─────────
+
+    private fun menu(id: String, labels: List<String>, title: String? = which, shownAt: Long? = 1_700L, more: JSONObject.() -> Unit = {}) = JSONObject()
+        .put("id", id).put("title", title ?: JSONObject.NULL).put("body", org.json.JSONArray())
+        .put("options", org.json.JSONArray(labels.mapIndexed { i, l -> JSONObject().put("label", l).put("detail", JSONObject.NULL).put("current", i == 0) }))
+        .put("cursor", 0).put("more", false).put("cancel", true).put("alt", JSONObject.NULL)
+        .apply { if (shownAt != null) put("shownAt", shownAt) }
+        .apply(more)
+
+    private fun dialog(id: String, command: String) = menu(id, listOf("Yes", "Yes, and don’t ask again for npm test commands", "No"), title = "Bash command") {
+        put("permission", JSONObject().put("tool", "Bash command").put("command", command).put("question", "Do you want to proceed?"))
+    }
+
+    /** Session s1 waits on [menu] in its terminal, as the hub has it, and its notice is posted. */
+    private fun notifyMenu(menu: JSONObject): Int {
+        z2.push(msg("session") { put("session", session("s1", state = "needs_you", title = "Fix the parser") { put("term", JSONObject().put("id", "t1").put("mac", 0).put("phone", 0)).put("menu", menu) }) })
+        until("the menu") { Core.hub(server)!!.session("s1")?.menu?.id == menu.getString("id") }
+        val m = Core.hub(server)!!.session("s1")!!.menu!!
+        Core.notifier.notice(Notice("Waiting:s1:1", Notice.Kind.Waiting, "s1", "Fix the parser", m.title.orEmpty(), menu = m), server = server)
+        val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) "s1" else "$server:s1")).hashCode()
+        assertNotNull("the notice", nm.getNotification(id))
+        return id
+    }
+
+    @Test fun aPermissionDialogHasNoAndYes_besideItsWholeCommand_andYesPressesItsYes() {
+        val id = notifyMenu(dialog("m1", "npm test --prefix daemon"))
+        assertEquals(listOf(app.getString(R.string.notif_no), app.getString(R.string.notif_yes)), titles(id))
+        val n = nm.getNotification(id)!!
+        assertTrue(n.extras.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT).toString().contains("npm test --prefix daemon"))
+        // The lock screen: who waits, never the command, and no buttons.
+        val locked = n.publicVersion!!
+        assertEquals(android.app.Notification.VISIBILITY_PRIVATE, n.visibility)
+        assertEquals(app.getString(R.string.notif_unlock_to_answer), locked.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+        assertEquals(0, locked.actions?.size ?: 0)
+        z2.ok("POST", "/v1/sessions/s1/menu")
+        press(id, app.getString(R.string.notif_yes))
+        until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
+        val body = z2.calls("POST", "/v1/sessions/s1/menu").single().json
+        assertEquals("m1", body.getString("menuId"))
+        assertEquals("its Yes, the first option", 0, body.getInt("choice"))
+        assertEquals("the showing it was posted for", 1_700L, body.getLong("shownAt"))
+        until("the notice gone") { nm.getNotification(id) == null }
+    }
+
+    @Test fun noOnAPermissionDialogPressesItsLastNo() {
+        val id = notifyMenu(dialog("m2", "npm test"))
+        z2.ok("POST", "/v1/sessions/s1/menu")
+        press(id, app.getString(R.string.notif_no))
+        until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
+        assertEquals(2, z2.calls("POST", "/v1/sessions/s1/menu").single().json.getInt("choice"))
+    }
+
+    @Test fun aPermissionDialogWhoseCommandDoesntShowWholeHasNoYes() {
+        val id = notifyMenu(dialog("m3", "echo " + "x".repeat(300)))
+        assertEquals(listOf(app.getString(R.string.notif_no)), titles(id))
+    }
+
+    @Test fun aMenuThatMovedOnIsRefused_nothingPressed_andTheNoticeSaysSo() {
+        val id = notifyMenu(dialog("m4", "npm test"))
+        z2.on("POST", "/v1/sessions/s1/menu") { refusal(409, "menu_gone", "That menu isn’t in the terminal any more.") }
+        press(id, app.getString(R.string.notif_yes))
+        until("said") { text(id) == app.getString(R.string.notif_moved_on) }
+        assertEquals(1, z2.count("POST", "/v1/sessions/s1/menu"))
+        assertEquals(0, nm.getNotification(id)!!.actions?.size ?: 0)
+    }
+
+    @Test fun aMenuAnswerThatDidntGetThroughSaysSo_andItsButtonsAreThereAgain() {
+        val id = notifyMenu(dialog("m5", "npm test"))
+        z2.on("POST", "/v1/sessions/s1/menu") { refusal(500, "boom", "Something went wrong.") }
+        press(id, app.getString(R.string.notif_yes))
+        until("said") { text(id) == app.getString(R.string.notif_answer_failed) }
+        assertEquals(listOf(app.getString(R.string.notif_no), app.getString(R.string.notif_yes)), titles(id))
+    }
+
+    @Test fun aTerminalQuestionHasItsChoices_notTypeSomethingNorChatAboutThis() {
+        val id = notifyMenu(menu("m6", listOf("Semver", "CalVer", "Type something.", "Chat about this")))
+        assertEquals(listOf("Semver", "CalVer"), titles(id))
+        z2.ok("POST", "/v1/sessions/s1/menu")
+        press(id, "CalVer")
+        until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
+        assertEquals(1, z2.calls("POST", "/v1/sessions/s1/menu").single().json.getInt("choice"))
+    }
+
+    @Test fun aChecklistOrALongMenuOnlyOpens() {
+        val checklist = menu("m7", listOf("server-a", "server-b", "Enable selected")) {
+            put("submit", 2)
+            getJSONArray("options").getJSONObject(0).put("checked", true)
+            getJSONArray("options").getJSONObject(1).put("checked", false)
+        }
+        opensTheSession(notifyMenu(checklist))
+        opensTheSession(notifyMenu(menu("m8", listOf("Opus", "Sonnet", "Haiku", "Default"))))
+    }
+
+    @Test fun aMenuFromAnOlderServerHasNoShowingToSend() {
+        val id = notifyMenu(dialog("m9", "npm test").apply { remove("shownAt") })
+        z2.ok("POST", "/v1/sessions/s1/menu")
+        press(id, app.getString(R.string.notif_yes))
+        until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
+        assertTrue(!z2.calls("POST", "/v1/sessions/s1/menu").single().json.has("shownAt"))
+    }
+
+    @Test fun aSessionWaitingOnAMenuIsNotifiedWithItsButtons() {
+        // As the hub does with the app in the background: s2 goes from idle to waiting on a dialog.
+        com.prudnikweb.hypernova.data.NotificationPrefsStore.set(app.storage, com.prudnikweb.hypernova.data.NotificationPrefs())
+        Core.setVisible(false)
+        z2.push(msg("session") { put("session", session("s2", state = "needs_you", title = "Ship the release", lastActivityAt = 2_000L) { put("term", JSONObject().put("id", "t2").put("mac", 0).put("phone", 0)).put("menu", dialog("m10", "git push origin main")) }) })
+        val id = ("session:" + (if (server == com.prudnikweb.hypernova.data.Servers.LEGACY_ID) "s2" else "$server:s2")).hashCode()
+        until("it waits") { Core.hub(server)!!.session("s2")?.menu?.id == "m10" }
+        // The hub checks again a moment later that it still waits.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_600))
+        until("the notice") { nm.getNotification(id) != null }
+        assertEquals(listOf(app.getString(R.string.notif_no), app.getString(R.string.notif_yes)), titles(id))
+    }
+
+    @Test fun anAnswerGoesToTheServerItsNotificationNames() {
+        val mini = FakeDaemon("mini")
+        try {
+            mini.snapshot = snapshot("mini", sessions = listOf(session("s1", state = "idle", title = "Fix the parser")))
+            Core.paired(Pairing(mini.base, "tok-mini", "mini", "m-mini", "dev-mini"))
+            until("both linked") { Core.everyHub.size == 2 && Core.everyHub.all { it.second.link.state == LinkState.Connected } }
+            org.junit.Assert.assertNotEquals("mini is on screen now", server, Core.activeId)
+            val id = notifyMenu(dialog("m11", "npm test"))
+            z2.ok("POST", "/v1/sessions/s1/menu")
+            mini.ok("POST", "/v1/sessions/s1/menu")
+            press(id, app.getString(R.string.notif_yes))
+            until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
+            assertEquals("never the one on screen", 0, mini.count("POST", "/v1/sessions/s1/menu"))
+        } finally {
+            for (s in Core.servers.toList()) Core.forget(s.id)
+            shadowOf(Looper.getMainLooper()).idle()
+            mini.close()
+        }
     }
 
     @Test fun aFailedServerUpdateOpensThatServersSettings_andGoesOnceItsFine() {

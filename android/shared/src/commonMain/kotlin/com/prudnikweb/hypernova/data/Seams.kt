@@ -194,6 +194,14 @@ interface Notifier {
     fun cancelApproval(id: String)
     /** Every approval notified for [server] goes; null: every one. */
     fun cancelAllApprovals(server: String? = null)
+    /**
+     * A notification's answer to a question, a plan or a terminal's menu was refused because it had
+     * moved on (answered elsewhere, changed, gone): that notification ([approvalId]'s, else
+     * [sessionId]'s notice) says nothing was sent, with no answers left on it ([NotifyButtons]).
+     */
+    fun answerMoved(sessionId: String, approvalId: String?, server: String? = null) {}
+    /** A notification's answer to its terminal's menu ([n]) didn't get through: it says so, with its buttons again. */
+    fun noticeFailed(n: Notice, server: String? = null) {}
 }
 
 /** Everything the data layer needs from the platform, one place to hand it over. */

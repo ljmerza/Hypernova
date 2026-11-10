@@ -17,6 +17,11 @@ data class Notice(
     val sessionId: String?,
     val title: String,
     val text: String,
+    /**
+     * [Kind.Waiting]: the menu or dialog its terminal showed then, so its notification can answer
+     * it ([NotifyButtons.forMenu]); null for any other notice, or a wait with none.
+     */
+    val menu: TermMenu? = null,
 ) {
     /**
      * [Limit]: Claude rests at a usage limit (calm, it carries on by itself). [Account]: the

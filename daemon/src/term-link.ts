@@ -39,7 +39,12 @@ import { readChecklist, type Checklist } from './term/checklist.ts'
 import { whyFromDialog, type Why } from './why.ts'
 
 export type Permission = Omit<ReadPermission, 'why'> & { why: Why | null }
-export type Menu = Omit<Checklist, 'permission'> & { permission: Permission | null }
+/**
+ * [shownAt]: when this showing of it came up on the session (terms.ts, watchMenus), the same while
+ * it stays; absent from a menu just read off a screen. A notification's answer names it, so one
+ * from an earlier showing of the same words is refused (docs/PROTOCOL.md, POST /v1/sessions/{id}/menu).
+ */
+export type Menu = Omit<Checklist, 'permission'> & { permission: Permission | null; shownAt?: number }
 
 /**
  * A menu or dialog on a screen of plain lines; a permission dialog's reason read with why.ts. A checklist

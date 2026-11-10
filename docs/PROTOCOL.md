@@ -615,6 +615,10 @@ Session = {
                checked?: boolean}],  // a checklist's row: its box ticked ("[✔]") or not ("[ ]") on the screen.
                               // Only on those rows; absent from an older daemon (POST /v1/sessions/{id}/menu, "Checklists")
     cursor: number,           // the option Enter picks now
+    shownAt?: number,         // epoch ms this showing came up on the session, the same while it stays; a
+                              // menu that goes and comes back, even with the same words, gets a new one.
+                              // A notification's answer sends it back (POST /v1/sessions/{id}/menu); absent
+                              // from an older daemon
     submit: number | null,    // a checklist's submit item ("Enable selected", "Submit", "Next"): its place in
                               // options, the rest of whose rows have `checked`; null on any other menu, absent
                               // from an older daemon
@@ -1984,7 +1988,8 @@ daemon doesn't know.
 #### POST /v1/sessions/{id}/menu
 
 - **Body:** one of `{menuId, choice: number, alt?: boolean}`, `{menuId, cancel: true}`, or, for a
-  question form with `menu.steps`, `{menuId, move: -1 | 1}` or `{menuId, step: number}` (0–20).
+  question form with `menu.steps`, `{menuId, move: -1 | 1}` or `{menuId, step: number}` (0–20). Any of
+  them may add `shownAt`, the `menu.shownAt` it was read with.
 - **Answer:** `200 {ok}`
 - **Refusals:** 400 `bad_step`; 404 `no_session`; 409 `menu_gone` (that menu isn't on screen any
   more), `menu_moved` (the cursor didn't reach the option; a `move` or `step` on a menu with no
@@ -1995,6 +2000,10 @@ daemon doesn't know.
   question before or after. `step` goes straight to that tab, 0 the first question,
   `steps.labels.length` Submit: ← as many times as there are questions, then → `step` times, since
   which tab is open isn't on the plain screen. On "Type something." ↑ goes first, off the text box.
+- **`shownAt`** (the Android app's notifications send it): refused `menu_gone`, with nothing pressed,
+  unless the session's `menu` is still `menuId` in that same showing, so an answer from an earlier
+  showing of the same words never presses a new one. Without it, `menuId` alone is checked, as before.
+  Two showings the watch didn't see apart (no look between them, every 0.8 s) are one.
 - **Checklists** (`menu.submit` set; daemon `term/checklist.ts`): Claude Code's menus whose rows carry
   a tick box, with a submit item of their own under the rows. In 2.1.321, read off its real screens:
   "N new MCP servers found in this project" (a folder's `.mcp.json` names servers nobody approved;
@@ -3948,7 +3957,10 @@ Answers (`ApprovalAnswer.decision`, `POST /v1/approvals/{id}`):
 - `allow`, `deny`: this call only.
 - `always`: allows and adds a permission rule (see "What Always covers"). A client asks first: the
   Android app's Always sheet, or a confirm with the whole command where there's no rule to show; the
-  desktop's confirm, with the rule and where it goes. Notifications and the widget offer Allow and Deny only.
+  desktop's confirm, with the rule and where it goes. Notifications and the widget offer Allow and Deny only
+  for a tool. A notification also answers a plan (`allow`, or `deny` with the card's message), a
+  question of one pick (`answers` with that one label), and a terminal's menu (`POST
+  /v1/sessions/{id}/menu` with `shownAt`), each naming what it answers, so one that moved on is refused.
 - `session` (only where `canSession`): allows that tool for the rest of the session: this approval,
   the same tool's other approvals waiting in that session (they resolve as allowed), and later ones,
   which the daemon answers without asking, subagents included. Claude Code gets a session-only rule,

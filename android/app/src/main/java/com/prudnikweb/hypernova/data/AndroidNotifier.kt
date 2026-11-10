@@ -79,7 +79,8 @@ class AndroidNotifier(private val context: Context) : Notifier {
      * A tool's request carries Deny, and Allow when its exact command shows whole (the widget's
      * rule, [WidgetModel.answerable], kept short enough for the expanded notification); both ask
      * for the phone to be unlocked first, and the lock screen shows neither the command nor the
-     * buttons. A question or a plan only opens the session ([setAuthenticationRequired] needs
+     * buttons. A plan has Keep planning and Approve plan; a question has its choices, or Open
+     * ([NotifyButtons.forApproval]), under the same lock ([setAuthenticationRequired] needs
      * Android 12; before it, the buttons go to the expanded, unlocked notification only).
      */
     override fun approval(a: WApproval, s: Session?, failed: Boolean, server: String?) {
@@ -94,10 +95,12 @@ class AndroidNotifier(private val context: Context) : Notifier {
             else -> project?.let { context.getString(R.string.notif_tool, it) } ?: context.getString(R.string.notif_tool_plain)
         }
         val exact = com.prudnikweb.hypernova.widget.WidgetModel.answerable(a, NOTIFY_MAX)?.takeIf { it.lines().size <= NOTIFY_LINES }
+        val buttons = NotifyButtons.forApproval(a)
         val big = listOfNotNull(
             context.getString(R.string.notif_answer_failed).takeIf { failed },
             exact ?: a.summary,
             a.reason,
+            choices(buttons),
         ).joinToString("\n")
         // What the lock screen shows: who asks, never what.
         val public = NotificationCompat.Builder(context, APPROVALS)
@@ -126,11 +129,61 @@ class AndroidNotifier(private val context: Context) : Notifier {
                 if (a.kind == "tool") {
                     addAction(answer(a.id, allow = false, server))
                     if (exact != null) addAction(answer(a.id, allow = true, server))
+                } else {
+                    buttons?.forEachIndexed { i, b -> addAction(button(b, i, a.sessionId, a.id, server)) }
                 }
             }
             .build()
         runCatching { nm.notify(a.id.hashCode(), n) }
         shown[a.id] = server.orEmpty()
+    }
+
+    /**
+     * Choices on buttons in Claude Code's own words, listed whole for the expanded notification:
+     * Android may cut a button's words to fit, and this is where they can be read in full. Null
+     * when the buttons are the app's own (Yes, Open…).
+     */
+    private fun choices(buttons: List<NotifyButtons.Button>?): String? =
+        buttons?.mapNotNull { it.label }?.takeIf { it.isNotEmpty() }?.joinToString("\n") { "• $it" }
+
+    /**
+     * One of [NotifyButtons]' answers (the [i]th on its notification) as an action, asking for the
+     * phone to be unlocked first: an answer goes to [NotifyActions] for [server], Open opens the
+     * session. [approvalId] names a question's or a plan's ask; a terminal's menu has none.
+     */
+    private fun button(b: NotifyButtons.Button, i: Int, sessionId: String, approvalId: String?, server: String?): NotificationCompat.Action {
+        val title = b.label ?: context.getString(
+            when (b.word) {
+                NotifyButtons.Word.Yes -> R.string.notif_yes
+                NotifyButtons.Word.No -> R.string.notif_no
+                NotifyButtons.Word.ApprovePlan -> R.string.approve_plan
+                NotifyButtons.Word.KeepPlanning -> R.string.keep_planning
+                NotifyButtons.Word.Open, null -> R.string.notif_open
+            },
+        )
+        // Each button its own: extras don't tell two PendingIntents apart.
+        val code = ("answer:" + keyed(server, approvalId ?: sessionId) + ":" + i).hashCode()
+        val pi = when (val p = b.press) {
+            NotifyButtons.Press.Open -> openApp(sessionId, code, server)
+            else -> {
+                val intent = Intent(context, NotifyActions::class.java).putExtra(NotifyActions.EXTRA_SESSION, sessionId)
+                if (server != null) intent.putExtra(NotifyActions.EXTRA_SERVER, server)
+                if (approvalId != null) intent.putExtra(NotifyActions.EXTRA_APPROVAL, approvalId)
+                when (p) {
+                    is NotifyButtons.Press.Plan -> intent.setAction(NotifyActions.ACTION_PLAN).putExtra(NotifyActions.EXTRA_APPROVE, p.approve)
+                    is NotifyButtons.Press.Pick -> intent.setAction(NotifyActions.ACTION_PICK).putExtra(NotifyActions.EXTRA_QUESTION, p.question).putExtra(NotifyActions.EXTRA_LABEL, p.label)
+                    is NotifyButtons.Press.Menu -> {
+                        intent.setAction(NotifyActions.ACTION_MENU).putExtra(NotifyActions.EXTRA_MENU, p.menuId).putExtra(NotifyActions.EXTRA_CHOICE, p.choice)
+                        p.shownAt?.let { intent.putExtra(NotifyActions.EXTRA_SHOWN, it) }
+                    }
+                    NotifyButtons.Press.Open -> Unit
+                }
+                PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            }
+        }
+        return NotificationCompat.Action.Builder(0, title, pi)
+            .setAuthenticationRequired(true)
+            .build()
     }
 
     /** Allow or Deny on an approval's notification, after the phone is unlocked (data/NotifyActions.kt). */
@@ -163,6 +216,33 @@ class AndroidNotifier(private val context: Context) : Notifier {
             runCatching { nm.cancel(noticeId(server, n.sessionId ?: n.id)) }
             return
         }
+        post(n, server, failed = false)
+    }
+
+    /**
+     * A menu answered from the notice didn't get through: the notice says so, its buttons there
+     * again. Whatever the switches say, as [replyFailed]: it answers what the owner just did.
+     */
+    override fun noticeFailed(n: Notice, server: String?) {
+        if (!canPost() || nm == null) return
+        post(n, server, failed = true)
+    }
+
+    /**
+     * The session's notice. A wait on a terminal's menu or dialog ([Notice.menu]) carries its
+     * answers ([NotifyButtons.forMenu]) in place of Reply, and the lock screen shows only who
+     * waits; a wait with none has Reply and Open.
+     */
+    private fun post(n: Notice, server: String?, failed: Boolean) {
+        val nm = nm ?: return
+        val menu = n.menu?.takeIf { n.kind == Notice.Kind.Waiting && n.sessionId != null }
+        val buttons = menu?.let { NotifyButtons.forMenu(it, NOTIFY_MAX, NOTIFY_LINES) }
+        val text = if (failed) context.getString(R.string.notif_answer_failed) else n.text
+        val big = if (menu == null) text else listOfNotNull(
+            context.getString(R.string.notif_answer_failed).takeIf { failed },
+            asked(menu, buttons.orEmpty()),
+            choices(buttons),
+        ).joinToString("\n")
         // Its title as a phrase ("cosmos renderer finished"), never "cosmos renderer · Finished". A
         // limit's, the account's, a provider's and an update's titles already say it.
         val title = when (n.kind) {
@@ -186,21 +266,87 @@ class AndroidNotifier(private val context: Context) : Notifier {
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(if (n.kind == Notice.Kind.Error || n.kind == Notice.Kind.ServerUpdateFailed) 0xFFEE4468.toInt() else 0xFF6FE0C2.toInt())
             .setContentTitle(title)
-            .setContentText(n.text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(n.text))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(big))
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(failed)
             .setContentIntent(open)
             .addExtras(silenceable(n.kind))
             // Another computer's (while several are paired): its name under the title.
             .setSubText(Core.notifyLabel(server))
             .apply {
-                // Reply from the notification (after unlocking): the words go to the session as a
-                // prompt, as from its composer.
-                if ((n.kind == Notice.Kind.Finished || n.kind == Notice.Kind.Waiting) && n.sessionId != null) addAction(reply(n.sessionId, server))
+                if (menu != null && n.sessionId != null) {
+                    // What the lock screen shows: who waits, never what's asked.
+                    setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    setPublicVersion(locked(SESSIONS, title, R.string.notif_unlock_to_answer))
+                    buttons?.forEachIndexed { i, b -> addAction(button(b, i, n.sessionId, null, server)) }
+                } else if ((n.kind == Notice.Kind.Finished || n.kind == Notice.Kind.Waiting) && n.sessionId != null) {
+                    // Reply from the notification (after unlocking): the words go to the session as a
+                    // prompt, as from its composer.
+                    addAction(reply(n.sessionId, server))
+                    // A wait with nothing to press here (a question in words): Open, at its card.
+                    if (n.kind == Notice.Kind.Waiting) addAction(button(NotifyButtons.Button(NotifyButtons.Press.Open, NotifyButtons.Word.Open), 0, n.sessionId, null, server))
+                }
             }
             .build()
         runCatching { nm.notify(noticeId(server, n.sessionId ?: n.id), notif) }
+    }
+
+    /**
+     * What a terminal's menu asks, for its expanded notification. A permission dialog: its title, its
+     * command (whole beside a Yes, else masked and cut, as the widget's row) and its question;
+     * any other menu its question, masked.
+     */
+    private fun asked(m: TermMenu, buttons: List<NotifyButtons.Button>): String {
+        val p = m.permission
+        if (p != null) {
+            val cmd = p.command?.trim()?.takeIf { it.isNotEmpty() }
+            val whole = buttons.any { it.word == NotifyButtons.Word.Yes }
+            val shown = cmd?.let { if (whole) it else AllowRule.oneLine(Secrets.shown(it, command = true)).take(NOTIFY_MAX) }
+            return listOfNotNull(p.tool, shown, p.question).joinToString("\n")
+        }
+        val said = m.title?.takeIf { it.isNotBlank() } ?: m.body.lastOrNull { it.isNotBlank() }.orEmpty()
+        return Secrets.shown(said, command = false)
+    }
+
+    /** The lock screen's version of a notification: who asks ([title]), never what. */
+    private fun locked(channel: String, title: String, text: Int): android.app.Notification =
+        NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFFFFA63C.toInt())
+            .setContentTitle(title)
+            .setContentText(context.getString(text))
+            .build()
+
+    /**
+     * An answer from a notification found its question, plan or menu had moved on (answered
+     * elsewhere, changed, gone), so nothing was sent: the notification says so, with no answers
+     * left on it, and opens the session. Whatever the switches say: it answers what the owner did.
+     * Out of [shown], so the ask going doesn't take the explanation with it.
+     */
+    override fun answerMoved(sessionId: String, approvalId: String?, server: String?) {
+        if (!canPost() || nm == null) return
+        val name = Core.hub(server)?.session(sessionId)?.name?.takeIf { it.isNotBlank() }
+        val title = name?.let { context.getString(R.string.notice_title_needs_you, it) } ?: context.getString(R.string.app_name)
+        val why = context.getString(R.string.notif_moved_on)
+        val channel = if (approvalId != null) APPROVALS else SESSIONS
+        val notif = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFFFFA63C.toInt())
+            .setContentTitle(title)
+            .setContentText(why)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(why))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(locked(channel, title, R.string.notif_unlock_to_answer))
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(sessionId, keyed(server, approvalId ?: sessionId).hashCode(), server))
+            .setSubText(Core.notifyLabel(server))
+            .build()
+        if (approvalId != null) shown.remove(approvalId)
+        runCatching { nm.notify(approvalId?.hashCode() ?: noticeId(server, sessionId), notif) }
     }
 
     /** One notification per session (or per [Notice.id] without one), replaced by its next; each computer's its own. */
