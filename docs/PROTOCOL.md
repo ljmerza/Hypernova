@@ -611,8 +611,13 @@ Session = {
     id,                       // title and option labels, hashed; answers name it
     title: string | null,
     body: string[],
-    options: [{label, detail: string | null, current: boolean}],
+    options: [{label, detail: string | null, current: boolean,
+               checked?: boolean}],  // a checklist's row: its box ticked ("[✔]") or not ("[ ]") on the screen.
+                              // Only on those rows; absent from an older daemon (POST /v1/sessions/{id}/menu, "Checklists")
     cursor: number,           // the option Enter picks now
+    submit: number | null,    // a checklist's submit item ("Enable selected", "Submit", "Next"): its place in
+                              // options, the rest of whose rows have `checked`; null on any other menu, absent
+                              // from an older daemon
     more: boolean,            // it scrolls past what the screen shows
     cancel: boolean,          // Esc closes it
     alt: null | {enter, key, label},  // the footer's second way to pick ("s to use this session only")
@@ -1988,6 +1993,22 @@ daemon doesn't know.
   question before or after. `step` goes straight to that tab, 0 the first question,
   `steps.labels.length` Submit: ← as many times as there are questions, then → `step` times, since
   which tab is open isn't on the plain screen. On "Type something." ↑ goes first, off the text box.
+- **Checklists** (`menu.submit` set; daemon `term/checklist.ts`): Claude Code's menus whose rows carry
+  a tick box, with a submit item of their own under the rows. In 2.1.321, read off its real screens:
+  "N new MCP servers found in this project" (a folder's `.mcp.json` names servers nobody approved;
+  all ticked to start, "Enable selected", footer "Space to select · Esc to reject all") and
+  AskUserQuestion's question with `multiSelect` handed back to the terminal (numbered `[ ]` rows,
+  "Type something" the last of them, "Submit", or "Next" before the last question, then "Chat about
+  this", a single pick). The binary has a third, "Pick which to remove" with "Remove selected", in
+  auto mode's review of broad allow rules, never seen on a screen. Their keys: ↑ and ↓ move (↑ from
+  the first row goes round to the last row, never to the submit item; ↓ from the last row reaches
+  the submit item), Enter or Space on a row ticks or unticks it, Enter on the submit item submits,
+  Space there does nothing. A `choice` on a row with `checked` arrows there and presses Enter (Space
+  would type into "Type something"), and the menu stays: the answer comes once the screen shows the
+  row's tick changed (1.2 s at most), with that menu already on the session, read back. A tick
+  doesn't change `menu.id`, so taps one after another all answer the same menu. A `choice` of
+  `submit` submits, as any other option. An older phone shows the rows without their boxes, and a
+  tap still ticks or unticks them; Esc ("reject all") isn't `cancel`.
 
 #### GET /v1/commands
 

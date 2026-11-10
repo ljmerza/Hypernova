@@ -114,6 +114,84 @@
       "blockedCalls": 0
     },
     {
+      "id": "sess-checklist",
+      "title": "Look at the servers",
+      "cwd": "/home/me/Projects/app-parser-fix",
+      "projectName": "app-parser-fix",
+      "origin": "terminal",
+      "state": "needs_you",
+      "providerId": "anthropic",
+      "model": null,
+      "effort": null,
+      "permissionMode": "default",
+      "bypassAvailable": false,
+      "createdAt": 1800000000000,
+      "lastActivityAt": 1800000000000,
+      "lastText": null,
+      "activity": null,
+      "pendingApprovalIds": [],
+      "stoppedForAway": false,
+      "contextPct": null,
+      "costUsd": null,
+      "queue": [],
+      "queued": 0,
+      "term": null,
+      "menu": {
+        "id": "758b935180c9",
+        "title": "3 new MCP servers found in this project",
+        "body": [
+          "Select any you wish to enable.",
+          "MCP servers may execute code or access system resources. All tool calls require approval. Learn more in the MCP documentation."
+        ],
+        "options": [
+          {
+            "label": "alpha",
+            "detail": null,
+            "current": false,
+            "checked": true
+          },
+          {
+            "label": "bravo",
+            "detail": null,
+            "current": false,
+            "checked": false
+          },
+          {
+            "label": "charlie",
+            "detail": null,
+            "current": false,
+            "checked": true
+          },
+          {
+            "label": "Enable selected",
+            "detail": null,
+            "current": false
+          }
+        ],
+        "cursor": 3,
+        "more": false,
+        "cancel": false,
+        "alt": null,
+        "permission": null,
+        "steps": null,
+        "submit": 3
+      },
+      "agentsRunning": 0,
+      "blocked": null,
+      "turnStartedAt": 1800000000000,
+      "turn": {
+        "waitedMs": 0,
+        "waitingSince": 1800000000000,
+        "tokens": null,
+        "step": null
+      },
+      "endedBy": null,
+      "browsable": true,
+      "outsideProjects": false,
+      "blockedCalls": 0,
+      "todo": null
+    },
+    {
       "id": "sess-dialog",
       "title": "Smoke-check the pages",
       "cwd": "/home/me/Projects/app-parser-fix",
@@ -172,7 +250,8 @@
             "source": "claude"
           }
         },
-        "steps": null
+        "steps": null,
+        "submit": null
       },
       "agentsRunning": 0,
       "blocked": null,
@@ -297,7 +376,8 @@
             false,
             false
           ]
-        }
+        },
+        "submit": null
       },
       "agentsRunning": 0,
       "blocked": null,
@@ -594,7 +674,7 @@
       "path": "/home/me/Projects/app-parser-fix",
       "name": "app-parser-fix",
       "lastActivityAt": 1800000000000,
-      "sessionCount": 8
+      "sessionCount": 9
     }
   ],
   "providers": [

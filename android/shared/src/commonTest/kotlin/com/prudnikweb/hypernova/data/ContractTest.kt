@@ -163,7 +163,7 @@ class ContractTest {
             val p = ws(o, "projects").arr("projects").mapObjects(Wire::project)
             assertEquals(o.arr("projects")!!.length(), p.size)
             assertEquals(setOf("demo", "app", "app-parser-fix"), p.map { it.name }.toSet())
-            assertEquals(8, p.first { it.name == "app-parser-fix" }.sessionCount)
+            assertEquals(9, p.first { it.name == "app-parser-fix" }.sessionCount)
             assertEquals("/home/me/Projects/demo", p.first { it.name == "demo" }.path)
         },
         "ws-providers" to { o -> builtInProvider(ws(o, "providers").arr("providers").mapObjects(Wire::provider)) },
@@ -1494,6 +1494,16 @@ class ContractTest {
         assertEquals(5, form.options.size)
         assertEquals("MAJOR.MINOR.PATCH, bumped from the commit types", form.options[0].detail)
         assertNull(form.permission)
+        assertFalse(form.checklist)
+        assertNull(form.submit)
+
+        // Claude Code's checklist of new project MCP servers: each row's tick, and its submit item.
+        val list = sessions.getValue("sess-checklist").menu!!
+        assertTrue(list.checklist)
+        assertEquals(listOf("alpha", "bravo", "charlie", "Enable selected"), list.options.map { it.label })
+        assertEquals(listOf(true, false, true, null), list.options.map { it.checked })
+        assertEquals(3, list.submit)
+        assertNull(TerminalAsk.of(list))
 
         val died = sessions.getValue("sess-died")
         assertTrue(died.died)

@@ -88,6 +88,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -871,13 +872,16 @@ private fun PausedCard(busy: Boolean, codex: Boolean, onContinue: () -> Unit) {
  * option's index, or null to close it (Esc), and whether to use the footer's other key.
  * AskUserQuestion's form with several questions ([TermMenu.steps]) gets its tabs as a row: Back,
  * a chip per question (ticked once answered) and Submit, Next; [onStep] gets -1 or 1 to move, or
- * the tab to go to.
+ * the tab to go to. A checklist ([TermMenu.checklist]: the MCP servers a folder brings, a question
+ * with several answers) has a box on each row, ticked as the terminal shows it, and a tap ticks or
+ * unticks it there; its submit item is a button in Claude Code's own words ("Enable selected").
  */
 @Composable
 private fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: () -> Unit, onStep: (move: Int?, step: Int?) -> Unit = { _, _ -> }) {
     var alt by remember(menu.id) { mutableStateOf(false) }
-    // The option on its way to the terminal: the card holds still until the menu changes.
-    var sent by remember(menu.id) { mutableStateOf<Int?>(null) }
+    // The option on its way to the terminal: the card holds still until the menu changes. A
+    // checklist stays the same menu as its ticks change: the ticks read back count as a change.
+    var sent by remember(menu.id, if (menu.checklist) menu.options else null) { mutableStateOf<Int?>(null) }
     var expanded by remember(menu.id) { mutableStateOf(false) }
     LaunchedEffect(sent) {
         if (sent != null) {
@@ -911,16 +915,33 @@ private fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: ()
                 )
             }
             Spacer(Modifier.height(12.dp))
+            // A checklist's submit item is its button, under the rows.
+            val submit = menu.submit?.takeIf { menu.checklist }
             Column(
                 Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 menu.options.forEachIndexed { i, o ->
-                    MenuOption(i + 1, o, sending = sent == i, enabled = sent == null) {
-                        sent = i
-                        onPick(i, alt)
+                    when {
+                        i == submit -> Unit
+                        menu.checklist && o.checked != null -> CheckOption(o, sending = sent == i, enabled = sent == null) {
+                            sent = i
+                            onPick(i, false)
+                        }
+                        // Numbered as the terminal numbers it, the submit item not counted.
+                        else -> MenuOption(if (submit != null && i > submit) i else i + 1, o, sending = sent == i, enabled = sent == null) {
+                            sent = i
+                            onPick(i, alt)
+                        }
                     }
                 }
+            }
+            if (submit != null) {
+                Spacer(Modifier.height(10.dp))
+                Pill(
+                    menu.options[submit].label, { if (sent == null) { sent = submit; onPick(submit, false) } }, Modifier.fillMaxWidth(),
+                    kind = PillKind.Primary, height = 40.dp, enabled = sent == null,
+                )
             }
             if (menu.more) {
                 Spacer(Modifier.height(8.dp))
@@ -1013,6 +1034,39 @@ private fun MenuOption(n: Int, o: TermMenu.Option, sending: Boolean, enabled: Bo
         if (o.current) {
             Spacer(Modifier.width(8.dp))
             Icon(Glyph.Check, size = 13.dp, color = HN.accent)
+        }
+    }
+}
+
+/**
+ * A checklist's row: its box as the terminal shows it, never ahead of it (while the tap is on its
+ * way, a planet instead), and its words wrapping rather than cut.
+ */
+@Composable
+private fun CheckOption(o: TermMenu.Option, sending: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val checked = o.checked == true
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .graphicsLayer { alpha = if (enabled || sending) 1f else 0.45f }
+            .clip(shape)
+            .glassChoice(pressed || sending, 12.dp, HN.amber)
+            // TalkBack hears a checkbox and whether it's ticked.
+            .toggleable(checked, interaction, indication = null, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) {
+            if (sending) Planet(Activity.Live) else com.prudnikweb.hypernova.ui.components.CheckBox(checked, HN.amber)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            HText(o.label, style = Type.body, color = if (checked) HN.ink else HN.inkMuted)
+            if (o.detail != null) HText(o.detail, style = Type.small, color = HN.inkDim)
         }
     }
 }

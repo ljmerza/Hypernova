@@ -15,6 +15,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -51,6 +54,7 @@ import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.Item
 import com.prudnikweb.hypernova.data.ModelWeek
 import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.data.Usage
 import com.prudnikweb.hypernova.data.WAgent
 import com.prudnikweb.hypernova.ui.components.EnterKeyPref
@@ -231,6 +235,43 @@ class SessionScreenTest {
         rule.onNodeWithText(str(R.string.allow)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("answerMenu(${Samples.DEPLOY}, m-deploy, 0, false)"), hub.calls)
+    }
+
+    // Claude Code's checklist in the terminal (owner, 2026-11-09: "I need to be able to select these and submit").
+    private fun checklist(bravo: Boolean) = com.prudnikweb.hypernova.data.TermMenu(
+        id = "m-mcp", title = "3 new MCP servers found in this project",
+        body = listOf("Select any you wish to enable.", "MCP servers may execute code or access system resources. All tool calls require approval. Learn more in the MCP documentation."),
+        options = listOf(
+            com.prudnikweb.hypernova.data.TermMenu.Option("home-assistant", null, false, checked = true),
+            com.prudnikweb.hypernova.data.TermMenu.Option("a-server-with-a-name-long-enough-to-need-a-second-line-on-a-phone", null, false, checked = bravo),
+            com.prudnikweb.hypernova.data.TermMenu.Option("nodered", null, false, checked = true),
+            com.prudnikweb.hypernova.data.TermMenu.Option("Enable selected", null, false),
+        ),
+        cursor = 0, more = false, cancel = false, alt = null, submit = 3,
+    )
+
+    @Test fun aChecklistTicksRowsInTheTerminalAndSubmitsWithItsOwnWords() {
+        val s = Samples.session("s-mcp", "Look at the servers", SessionState.NeedsYou, 1).copy(term = com.prudnikweb.hypernova.data.TermLink("t-mcp", mac = 0, phone = 0), menu = checklist(bravo = true))
+        val hub = FakeHub(sessions = listOf(s))
+        // The mic's first tip shows once per run, so whether it's in the picture would depend on the tests before.
+        com.prudnikweb.hypernova.data.voice.SpeechSettings.of(context.storage).firstTipShown = true
+        chat(hub, s.id)
+        rule.onNodeWithText("home-assistant").assertIsOn()
+        rule.onNodeWithText("nodered").assertIsOn()
+        // Enable selected is the button, not the last row's subtitle; the rows wrap, never cut.
+        rule.onAllNodesWithText("Enable selected").assertCountEquals(1)
+        rule.snap("chat_terminal_checklist")
+        rule.onNodeWithText("a-server-with-a-name", substring = true).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("answerMenu(s-mcp, m-mcp, 1, false)"), hub.calls)
+        // No guess: the tick is the terminal's until it reads back otherwise.
+        rule.onNodeWithText("a-server-with-a-name", substring = true).assertIsOn()
+        hub.sessionList = listOf(s.copy(menu = checklist(bravo = false)))
+        rule.waitForIdle()
+        rule.onNodeWithText("a-server-with-a-name", substring = true).assertIsOff().assertIsEnabled()
+        rule.onNodeWithText("Enable selected").performClick()
+        rule.waitForIdle()
+        assertEquals("answerMenu(s-mcp, m-mcp, 3, false)", hub.calls.last())
     }
 
     @Test fun terminalAskCardOpensTheTerminal() {
