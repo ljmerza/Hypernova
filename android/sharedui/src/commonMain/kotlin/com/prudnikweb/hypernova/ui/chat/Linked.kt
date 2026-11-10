@@ -15,20 +15,24 @@ import com.prudnikweb.hypernova.ui.theme.HN
 /** A link in the chat: mint, underlined, so it reads as one before it's tapped. */
 internal val LinkStyles = TextLinkStyles(style = SpanStyle(color = HN.accentBright, textDecoration = TextDecoration.Underline))
 
-/** [text] with its bare web addresses as links (data/Links.kt); one that never opens stays text. */
+/**
+ * [text] with its bare web addresses and its pictures' paths as links (data/Links.kt); an address
+ * that never opens stays text. A picture's link is its path, which [LinkHandler] opens in the viewer.
+ */
 fun AnnotatedString.Builder.appendLinked(text: String) {
     var at = 0
-    for (f in Links.find(text)) {
+    for (f in Links.findAll(text)) {
         append(text.substring(at, f.range.first))
-        if (Links.target(f.url) == Links.Target.Never) append(f.url) else withLink(LinkAnnotation.Url(f.url, LinkStyles)) { append(f.url) }
+        val shown = text.substring(f.range)
+        if (Links.picturePath(f.url) == null && Links.target(f.url) == Links.Target.Never) append(shown) else withLink(LinkAnnotation.Url(f.url, LinkStyles)) { append(shown) }
         at = f.range.last + 1
     }
     append(text.substring(at))
 }
 
-/** [text] as drawn in the chat: its web addresses tappable. */
+/** [text] as drawn in the chat: its web addresses and pictures' paths tappable. */
 fun linked(text: String): AnnotatedString =
-    if (Links.find(text).isEmpty()) AnnotatedString(text) else buildAnnotatedString { appendLinked(text) }
+    if (Links.findAll(text).isEmpty()) AnnotatedString(text) else buildAnnotatedString { appendLinked(text) }
 
 /** [url] for the confirm: the scheme and host in ink, what's before an "@" and after the host dimmer. */
 fun linkShown(url: String): AnnotatedString {

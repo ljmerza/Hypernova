@@ -3037,8 +3037,8 @@ A paired phone only, each of them: anything else is 401 `unauthorized`. An older
 
 File paths must be ones a client may browse (see Files: the projects folder and, with Browse outside
 projects on, sessions' own folders in the home folder) or one of the device's attachments. Anything
-else is 403 `outside_projects`, or `locked_folder` for a key place. The one exception, for
-`GET /v1/file` without `download=1`, is under Files, "Agents' plans".
+else is 403 `outside_projects`, or `locked_folder` for a key place. The two exceptions, both for
+`GET /v1/file` without `download=1`, are under Files, "Agents' plans" and "A session's pictures".
 
 #### GET /v1/files
 
@@ -3062,7 +3062,8 @@ else is 403 `outside_projects`, or `locked_folder` for a key place. The one exce
 
 #### GET /v1/file
 
-- **Query:** `path` (a full file path); `download=1` (to save rather than view)
+- **Query:** `path` (a full file path, or `~/…` for one in the home folder, since 2026-11-09; an
+  older server judges `~/…` as written, so it's refused); `download=1` (to save rather than view)
 - **Body:** none
 - **Answer:** `200` the file's bytes with its Content-Type, or `206` for a `Range`
 - **Refusals:** see Files, "Errors"; 416 with `Content-Range: bytes */<size>` for a range past its
@@ -6050,8 +6051,8 @@ a look would bring up a dialog on the server: it counts as there, and the listin
   `CLAUDE_CONFIG_DIR`).
 
 A listing of the folder that holds one shows it as a locked row (`locked: "folder"`). It is never
-listed, read or downloaded (403 `locked_folder`), and a preview never serves a file in one. The one
-exception is "Agents' plans", below, and it is for reading only.
+listed, read or downloaded (403 `locked_folder`), and a preview never serves a file in one. The two
+exceptions are "Agents' plans" and "A session's pictures", below, and they are for viewing only.
 
 #### The setting
 
@@ -6102,6 +6103,36 @@ Claude Code's default is `<config dir>/plans` (its `plansDirectory` setting move
 project, where a project's rules apply). Codex 0.164.0's binary names no plans folder, so what writes to
 `~/.codex/plans` isn't Codex by itself: a skill or a prompt, as far as can be told.
 
+#### A session's pictures
+
+The second way into a key place, for viewing alone (2026-11-09; docs/DECISIONS.md, "Image paths in the
+chat open the viewer"): a picture in a session's own temporary folder, `<CLAUDE_DIR>/jobs/<id>/tmp/`, at
+any depth below `tmp`, by `GET /v1/file` without `download=1`. The rule is `findFile` in
+`daemon/src/files/core.ts` (`sessionPicture`), tried after an attachment and a plan and before the
+ordinary rule. All of these must hold, on the real path (links followed, `..` folded):
+
+- it's inside `<real CLAUDE_DIR>/jobs/<id>/tmp/`, `<id>` one folder, the folders' own case, read fresh on
+  every ask;
+- its name ends `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`, in any case, with something before the dot,
+  and isn't a file with keys;
+- it's a regular file, and its first bytes are a PNG's, a JPEG's, a GIF's (`GIF87a`, `GIF89a`) or a
+  WebP's (`RIFF` … `WEBP`), read without following a link. The `Content-Type` is what the bytes say, so
+  a `.png` holding a JPEG is `image/jpeg`.
+
+What it answers and what stays the same:
+
+- `X-Hypernova-View-Only: 1`, and a `too_large` refusal (over 20 MB) carries `viewOnly: true`, as for a
+  plan.
+- Anything that fails a test above is judged by the ordinary rule, so it's 403 `locked_folder` like the
+  rest of `~/.claude`, with no word about why: a `.png` that isn't a picture, a picture anywhere else in
+  `~/.claude`, `.credentials.json` however it's asked for. A link in `tmp` is judged by where it leads:
+  outside the allowed folders it's `outside_projects`, elsewhere in a key place `locked_folder`. A
+  picture-named path that isn't there is 404 `not_found`.
+- Still 403 `locked_folder`: `download=1`, a preview, and every listing (`/v1/files`, `/v1/folders`) of
+  `tmp`, of a folder inside it and of every folder above it. `checkPath`, `allowedPath`, `reach` and
+  `keyPlace` are unchanged.
+- A moved Claude Code folder (`CLAUDE_CONFIG_DIR`) moves this with it: `~/.claude/jobs/…` then isn't it.
+
 #### Viewing and downloading
 
 The limits are on `GET /v1/file`. 500 MB is a safe default the owner may change. The Android app
@@ -6116,7 +6147,7 @@ writes a download to a file, never memory, and resumes a dropped one with `Range
 | 403 | `outside_projects` | outside the folders above; carries `projectsRoot`, and `setting: "browseOutsideProjects"` when turning that on would open it (a session's folder in the home folder) | **Open projects**; with `setting`, **Turn on in Settings** too |
 | 403 | `locked_folder` | a key place or inside one, however it was reached | none: it stays on the server |
 | 403 | `secret_file` | a file with keys, or a folder inside `.ssh` and the like | none: it stays on the server |
-| 413 | `too_large` | past the limit; carries `size` and `max` (bytes), and `viewOnly: true` for an agent's plan | **Download** for a view over 20 MB, unless `viewOnly`; else none |
+| 413 | `too_large` | past the limit; carries `size` and `max` (bytes), and `viewOnly: true` for an agent's plan or a session's picture | **Download** for a view over 20 MB, unless `viewOnly`; else none |
 | 404 | `not_found` | it isn't there any more (inside a folder a client may open) | go up a folder |
 | 404 | `attachment_gone` | an attachment of the client's, removed after 30 days | none |
 | 400 | `not_a_dir` / `is_dir` | a file asked for as a folder, or a folder as a file | open it the other way |

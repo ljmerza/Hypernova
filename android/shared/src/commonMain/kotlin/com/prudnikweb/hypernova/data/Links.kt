@@ -71,6 +71,49 @@ object Links {
         return MarkdownLink(m.groupValues[1], m.groupValues[2], m.range.last + 1)
     }
 
+    // A picture's name: something, then one of these endings, in any case.
+    private val PICTURE_NAME = Regex("""^.+\.(?:png|jpe?g|gif|webp)$""", RegexOption.IGNORE_CASE)
+    // A path standing alone: `/` (not `//`) or `~/`, not glued to a word, an address or another path before it.
+    private val BARE_PATH = Regex("""(?<![\w@/.\-~:$\\])(?:~/|/(?!/))[^\s<>"'`]+""")
+    // An `@"…"` mention, as Claude Code writes one: what's between the quotes may hold spaces.
+    private val MENTION = Regex("""@"([^"\n]+)"""")
+
+    /**
+     * [raw] when it's a path to a picture on the server the chat opens in the viewer (owner,
+     * 2026-11-09): absolute (`/…`) or in the home folder (`~/…`), its name ending `.png`, `.jpg`,
+     * `.jpeg`, `.gif` or `.webp`, in any case. A relative path is null: the chat doesn't know which
+     * folder it's relative to. The server decides whether it opens.
+     */
+    fun picturePath(raw: String): String? {
+        val absolute = raw.startsWith("/") && !raw.startsWith("//")
+        if (!absolute && !raw.startsWith("~/")) return null
+        if (raw.any { it.isISOControl() }) return null
+        return raw.takeIf { PICTURE_NAME.matches(raw.substringAfterLast('/')) }
+    }
+
+    /** The pictures' paths in [text] ([picturePath]): standing alone, trimmed as addresses are, or between an `@"…"` mention's quotes. */
+    fun pictures(text: String): List<Found> {
+        if (!text.contains('/')) return emptyList()
+        val mentions = MENTION.findAll(text).mapNotNull { m ->
+            val g = m.groups[1]!!
+            picturePath(g.value)?.let { Found(g.range, it) }
+        }.toList()
+        val bare = BARE_PATH.findAll(text).mapNotNull { m ->
+            val path = picturePath(trim(m.value)) ?: return@mapNotNull null
+            Found(m.range.first until m.range.first + path.length, path)
+        }.filter { b -> mentions.none { overlaps(it.range, b.range) } }
+        return (mentions + bare).sortedBy { it.range.first }
+    }
+
+    /** Every link in [text], in order: web addresses ([find]) and pictures' paths ([pictures]), a path inside an address left to the address. */
+    fun findAll(text: String): List<Found> {
+        val urls = find(text)
+        val paths = pictures(text).filter { p -> urls.none { overlaps(it.range, p.range) } }
+        return (urls + paths).sortedBy { it.range.first }
+    }
+
+    private fun overlaps(a: IntRange, b: IntRange) = a.first <= b.last && b.first <= a.last
+
     /** Where [raw] goes when tapped ([Target]). */
     fun target(raw: String): Target {
         val t = raw.trim()

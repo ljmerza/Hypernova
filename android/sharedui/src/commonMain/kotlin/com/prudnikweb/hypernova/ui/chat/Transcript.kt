@@ -507,7 +507,9 @@ fun PreviewPills(ports: List<Int>, onPreview: (Int) -> Unit) {
 
 /**
  * Just enough markdown for replies: **bold**, `code` and [links](https://…), and bare web
- * addresses as links too ([links]; data/Links.kt): a tap asks first (LinkConfirm.kt).
+ * addresses as links too ([links]; data/Links.kt): a tap asks first (LinkConfirm.kt). A
+ * picture's path on the server, bare, in backticks or as a link's target, opens the viewer
+ * (LinkAsk.kt's [LinkHandler]).
  */
 fun markdownLite(src: String, links: Boolean = true): AnnotatedString = buildAnnotatedString {
     var i = 0
@@ -528,15 +530,19 @@ fun markdownLite(src: String, links: Boolean = true): AnnotatedString = buildAnn
                 if (end < 0) { plain.append(src, i, src.length); break }
                 flush()
                 withStyle(SpanStyle(fontFamily = JetBrainsMono, color = HN.accentBright, background = HN.accent.copy(alpha = 0.08f))) {
-                    text(src.substring(i + 1, end))
+                    val code = src.substring(i + 1, end)
+                    // A picture's path that is the whole span, spaces and all.
+                    val picture = if (links) Links.picturePath(code) else null
+                    if (picture != null) withLink(LinkAnnotation.Url(picture, LinkStyles)) { append(code) } else text(code)
                 }
                 i = end + 1
             }
             src[i] == '[' && Links.markdownLink(src, i) != null -> {
                 val md = Links.markdownLink(src, i)!!
                 flush()
-                // Its words; a link only to the web or a dev server, never another scheme.
-                if (links && Links.target(md.url) != Links.Target.Never) withLink(LinkAnnotation.Url(md.url, LinkStyles)) { append(md.label) } else append(md.label)
+                // Its words; a link only to the web, a dev server or a picture's path, never another scheme.
+                val opens = Links.picturePath(md.url) != null || Links.target(md.url) != Links.Target.Never
+                if (links && opens) withLink(LinkAnnotation.Url(md.url, LinkStyles)) { append(md.label) } else append(md.label)
                 i = md.end
             }
             else -> { plain.append(src[i]); i++ }
@@ -549,7 +555,8 @@ internal sealed interface Block {
     data class Para(val text: String) : Block
     data class Heading(val text: String, val level: Int) : Block
     data class Bullet(val text: String, val mark: String, val indent: Int) : Block
-    data class Code(val text: String) : Block
+    /** [paths]: a paragraph of nothing but paths, whose pictures' paths open the viewer; a fenced block's text stays as written. */
+    data class Code(val text: String, val paths: Boolean = false) : Block
     /** A ```mermaid block whose closing fence has arrived: drawn as a diagram (Mermaid.kt). */
     data class Mermaid(val source: String) : Block
     data class Table(val table: MarkdownTable) : Block
@@ -567,7 +574,7 @@ internal fun blocks(src: String, streaming: Boolean = false): List<Block> {
     fun flush() {
         if (para.isNotBlank()) {
             val paths = pathsAlone(para.toString())
-            out += if (paths != null) Block.Code(paths) else Block.Para(para.toString().trim())
+            out += if (paths != null) Block.Code(paths, paths = true) else Block.Para(para.toString().trim())
         }
         para.clear()
     }
@@ -660,16 +667,19 @@ private fun MarkdownBlock(b: Block, color: Color) {
             HText(b.mark, style = Type.body, color = HN.accentDim, modifier = Modifier.width(if (b.mark.length > 1) 24.dp else 16.dp))
             HText(markdownLite(b.text), style = Type.body, color = color, modifier = Modifier.weight(1f))
         }
-        is Block.Code -> CodeBlock(b.text)
+        is Block.Code -> CodeBlock(b.text, pictures = b.paths)
         is Block.Mermaid -> DiagramBlock(b.source)
         is Block.Table -> MdTable(b.table, color)
         Block.Rule -> MdRule()
     }
 }
 
-/** A fenced code block: mono on the terminal's dark, scrolling sideways. [endPad] leaves room for a control over its corner. */
+/**
+ * A fenced code block: mono on the terminal's dark, scrolling sideways. [endPad] leaves room for a control over its corner.
+ * [pictures]: a block of paths alone, whose pictures' paths are links to the viewer (owner, 2026-11-09).
+ */
 @Composable
-internal fun CodeBlock(text: String, modifier: Modifier = Modifier, endPad: androidx.compose.ui.unit.Dp = 12.dp) {
+internal fun CodeBlock(text: String, modifier: Modifier = Modifier, endPad: androidx.compose.ui.unit.Dp = 12.dp, pictures: Boolean = false) {
     // A long press copies the block whole (the owner, 2026-10-30), and is the block's own: the
     // message's menu doesn't open over it. TalkBack has it as an action.
     val copier = rememberCopier()
@@ -692,7 +702,8 @@ internal fun CodeBlock(text: String, modifier: Modifier = Modifier, endPad: andr
             .padding(start = 12.dp, end = endPad, top = 10.dp, bottom = 10.dp),
     ) {
         // Lines wrap rather than scroll sideways (owner, 2026-11-02); a long press still copies them as written.
-        HText(text, style = Type.monoSmall, color = HN.inkMuted)
+        if (pictures) HText(remember(text) { linked(text) }, style = Type.monoSmall, color = HN.inkMuted)
+        else HText(text, style = Type.monoSmall, color = HN.inkMuted)
     }
 }
 
