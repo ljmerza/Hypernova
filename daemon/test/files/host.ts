@@ -25,6 +25,7 @@ export type StandInOptions = {
   projects?: string | null // relative to home; null for none; default 'Projects'
   attachmentLimit?: number
   makeHome?: (root: string) => string // custom home (e.g. a link)
+  agentDir?: (root: string, home: string) => string // custom agent folder (default <root>/agent)
 }
 
 const TYPES: Record<string, string> = {
@@ -46,7 +47,7 @@ export function makeHost(options: StandInOptions = {}): StandIn {
   const home = options.makeHome ? options.makeHome(root) : path.join(root, 'home')
   fs.mkdirSync(home, { recursive: true })
   const stateDir = path.join(root, 'state')
-  const agentDir = path.join(root, 'agent')
+  const agentDir = options.agentDir ? options.agentDir(root, home) : path.join(root, 'agent')
   const attachmentsDir = path.join(stateDir, 'attachments')
   fs.mkdirSync(attachmentsDir, { recursive: true })
   fs.mkdirSync(agentDir, { recursive: true })

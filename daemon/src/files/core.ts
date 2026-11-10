@@ -476,7 +476,82 @@ export function openFiles(host: FilesHost) {
 
   // ---- one file ----
 
-  async function findFile(p: string, max: number | null): Promise<FileInfo> {
+  function tooLarge(size: number, limit: number, max: number | null, viewOnly: boolean): FileRefusal {
+    const verb = max === DOWNLOAD_LIMIT ? 'downloads' : 'opens'
+    const extra: Record<string, unknown> = { size, max: limit }
+    if (viewOnly) extra.viewOnly = true
+    return new FileRefusal(
+      413,
+      'too_large',
+      `That file is ${bytesInWords(size)}; the phone ${verb} files up to ${bytesInWords(limit)}.`,
+      extra,
+    )
+  }
+
+  /**
+   * Whether [real] sits where a session keeps its own pictures: `<agent folder>/jobs/<id>/tmp/<at least one more part>`,
+   * the agent folder's real path read fresh, the folders' own case exactly.
+   */
+  function inSessionTmp(real: string, agentReal: string): boolean {
+    const prefix = (agentReal.endsWith(path.sep) ? agentReal : agentReal + path.sep) + 'jobs' + path.sep
+    if (!real.startsWith(prefix)) return false
+    const parts = real.slice(prefix.length).split(path.sep)
+    if (parts.length < 3) return false
+    const [id, tmp, ...rest] = parts
+    if (!id || tmp !== 'tmp') return false
+    return rest.length > 0 && rest.every(part => part !== '' && part !== '.' && part !== '..')
+  }
+
+  const PICTURE_NAME = /^.+\.(png|jpe?g|gif|webp)$/is
+
+  /** The picture type its first bytes say, or null. Opens read-only, never following a link, never blocking. */
+  async function pictureType(real: string): Promise<string | null> {
+    let handle: fsp.FileHandle | undefined
+    try {
+      handle = await fsp.open(real, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
+      const buf = Buffer.alloc(12)
+      const { bytesRead } = await handle.read(buf, 0, 12, 0)
+      const b = buf.subarray(0, bytesRead)
+      const starts = (bytes: number[] | string, at = 0) => {
+        const want = typeof bytes === 'string' ? Buffer.from(bytes, 'latin1') : Buffer.from(bytes)
+        return b.length >= at + want.length && b.subarray(at, at + want.length).equals(want)
+      }
+      if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png'
+      if (starts([0xff, 0xd8, 0xff])) return 'image/jpeg'
+      if (starts('GIF87a') || starts('GIF89a')) return 'image/gif'
+      if (starts('RIFF') && starts('WEBP', 8)) return 'image/webp'
+      return null
+    } catch {
+      return null
+    } finally {
+      await handle?.close().catch(() => {})
+    }
+  }
+
+  /** A session's own picture, for viewing only; null when [p] isn't one (then the ordinary rule judges it). */
+  async function sessionPicture(p: string): Promise<FileInfo | null> {
+    const real = realPath(p)
+    // Fresh every time, as for plans: never remembered.
+    const agentReal = realPath(host.agentDir)
+    if (!inSessionTmp(real, agentReal)) return null
+    if (!PICTURE_NAME.test(path.basename(real))) return null
+    if (holdsKeys(real)) return null
+    let st: fs.Stats
+    try {
+      st = fs.lstatSync(real)
+    } catch (err) {
+      throw diskRefusal(err, 'file')
+    }
+    if (!st.isFile()) return null
+    const contentType = await pictureType(real)
+    if (contentType === null) return null
+    if (st.size > VIEWER_LIMIT) throw tooLarge(st.size, VIEWER_LIMIT, null, true)
+    return { real, size: st.size, modified: st.mtimeMs, contentType, ownAttachment: false, viewOnly: true }
+  }
+
+  async function findFile(asked: string, max: number | null): Promise<FileInfo> {
+    // `~/` is the home folder joined to the rest, before anything else. `~` alone and `~someone/x` stay as written.
+    const p = asked.startsWith('~/') ? path.join(host.home, asked.slice(2)) : asked
     const attached = p ? host.attachmentFile(p) : null
     if (attached === null && p) {
       const dir = host.attachmentsDir
@@ -498,6 +573,11 @@ export function openFiles(host: FilesHost) {
           plan = real // gone: stat below says so
         }
       }
+    }
+
+    if (attached === null && max === null && plan === null && p) {
+      const picture = await sessionPicture(p)
+      if (picture !== null) return picture
     }
 
     let full: string
@@ -522,17 +602,7 @@ export function openFiles(host: FilesHost) {
     }
 
     const limit = max ?? (attached !== null ? host.attachmentLimit : VIEWER_LIMIT)
-    if (st.size > limit) {
-      const verb = max === DOWNLOAD_LIMIT ? 'downloads' : 'opens'
-      const extra: Record<string, unknown> = { size: st.size, max: limit }
-      if (plan !== null) extra.viewOnly = true
-      throw new FileRefusal(
-        413,
-        'too_large',
-        `That file is ${bytesInWords(st.size)}; the phone ${verb} files up to ${bytesInWords(limit)}.`,
-        extra,
-      )
-    }
+    if (st.size > limit) throw tooLarge(st.size, limit, max, plan !== null)
 
     let contentType = host.typeByName(full)
     if (contentType === null && host.needsContent(full)) contentType = await typeByFirstBytes(full)

@@ -25,7 +25,8 @@ import com.prudnikweb.hypernova.ui.theme.Type
 
 /**
  * Where a tapped link goes (the app's [androidx.compose.ui.platform.LocalUriHandler], so every link in the drawing comes here): the web asks first ([LinkAsk]);
- * a dev server on the server opens its preview at once, as its pill does, where this system has one; anything else nowhere.
+ * a dev server on the server opens its preview at once, as its pill does, where this system has one; a picture's path on the server
+ * opens the file viewer, which shows the server's own reason when it refuses (owner, 2026-11-09); anything else nowhere.
  */
 @Stable
 class LinkHandler(private val opener: Opener) : UriHandler {
@@ -33,6 +34,7 @@ class LinkHandler(private val opener: Opener) : UriHandler {
     var asking by mutableStateOf<String?>(null)
 
     override fun openUri(uri: String) {
+        Links.picturePath(uri)?.let { opener.file(it); return }
         when (val t = Links.target(uri)) {
             is Links.Target.Web -> asking = t.url
             is Links.Target.Local -> opener.preview(null, t.port, "localhost:${t.port}")
