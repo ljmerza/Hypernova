@@ -520,6 +520,7 @@ private fun Screens(
                         },
                         onNewSession = onNewSessionOn,
                     ),
+                    settingsDot = vm.agentUpdateWaiting,
                 )
                 // Fork: a new route each time it's opened, so each opening lands at the latest (SessionScreen).
                 is Route.Session -> SessionScreen(shown, r.id, onBack = { nav.pop() }, opening = System.identityHashCode(r))
@@ -583,6 +584,7 @@ private fun Screens(
     }
     com.prudnikweb.hypernova.ui.home.SettingsPageBar(
         visible = onPages,
+        settingsDot = vm.agentUpdateWaiting,
         // A tab goes straight there, from any depth, and Settings is its main page from the top, the
         // same rule from wherever it's tapped; Back is the way up one level. A page that asks before it
         // loses what's typed asks first.

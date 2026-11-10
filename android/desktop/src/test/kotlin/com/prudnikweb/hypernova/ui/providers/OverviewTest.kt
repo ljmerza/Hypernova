@@ -56,6 +56,7 @@ class OverviewRecorder {
     var backgroundReply = CompletableDeferred<Reply<Unit>>()
     val codexAsks = mutableListOf<Boolean>()
     var codexReply = CompletableDeferred<Reply<Unit>>()
+    val updates = mutableListOf<AgentId>()
 
     fun host() = OverviewHost(
         refreshSpend = { refreshed += it; if (it == "boom") error("no") },
@@ -68,6 +69,7 @@ class OverviewRecorder {
         say = { said += it },
         shortModelName = { it.substringAfterLast('/') },
         clockWords = { "14:05" },
+        updateAgent = { updates += it },
     )
 }
 

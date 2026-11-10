@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.data.AgentSettingsTooOld
 import com.prudnikweb.hypernova.data.AgentUpdateJob
 import com.prudnikweb.hypernova.data.AgentVersion
+import com.prudnikweb.hypernova.data.Confirm
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.agentVersion
 import com.prudnikweb.hypernova.data.checkAgentVersion
@@ -123,13 +125,7 @@ internal fun AgentVersionSection(hub: Hub, agent: String) {
                     if (current?.canUpdate == true) {
                         val latest = current.latest.orEmpty()
                         Pill(stringResource(R.string.av_update, latest), {
-                            val parts = listOfNotNull(
-                                context.getString(R.string.av_confirm_what, name, current.version ?: context.getString(R.string.av_unknown), latest, current.words.orEmpty()),
-                                current.running.takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.av_confirm_running, it, it) },
-                                current.effect,
-                                current.warning,
-                            )
-                            codeCheck(context, confirm, toast, server, context.getString(R.string.av_check_what, name, latest), parts.joinToString("\n\n")) {
+                            confirmAgentUpdate(context, confirm, toast, server, name, current) {
                                 scope.launch {
                                     trouble = null
                                     took(hub.updateAgent(agent))
@@ -141,6 +137,21 @@ internal fun AgentVersionSection(hub: Hub, agent: String) {
             }
         }
     }
+}
+
+/**
+ * The confirm before an update, the same from this section and from Agents & providers: what changes and how, what's running,
+ * what the update does to it, and any warning. [go] runs only after it's confirmed.
+ */
+internal fun confirmAgentUpdate(context: Context, confirm: (Confirm) -> Unit, toast: (String) -> Unit, server: String, name: String, current: AgentVersion, go: () -> Unit) {
+    val latest = current.latest.orEmpty()
+    val parts = listOfNotNull(
+        context.getString(R.string.av_confirm_what, name, current.version ?: context.getString(R.string.av_unknown), latest, current.words.orEmpty()),
+        current.running.takeIf { it > 0 }?.let { context.resources.getQuantityString(R.plurals.av_confirm_running, it, it) },
+        current.effect,
+        current.warning,
+    )
+    codeCheck(context, confirm, toast, server, context.getString(R.string.av_check_what, name, latest), parts.joinToString("\n\n"), go)
 }
 
 /** How the update is doing, or how it ended, and what the updater itself said on request. */

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -13,6 +14,7 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Account
 import com.prudnikweb.hypernova.data.AccountWords
 import com.prudnikweb.hypernova.data.AgentSettingsReply
+import com.prudnikweb.hypernova.data.AgentUpdateNotice
 import com.prudnikweb.hypernova.data.Balance
 import com.prudnikweb.hypernova.data.CodexAccount
 import com.prudnikweb.hypernova.data.CodexState
@@ -26,8 +28,11 @@ import com.prudnikweb.hypernova.data.ProviderModels
 import com.prudnikweb.hypernova.data.ProviderRefused
 import com.prudnikweb.hypernova.data.ProviderSaved
 import com.prudnikweb.hypernova.data.ProviderStatus
+import com.prudnikweb.hypernova.data.agentVersion
 import com.prudnikweb.hypernova.data.claudeAvailable
+import com.prudnikweb.hypernova.data.updateAgent
 import com.prudnikweb.hypernova.data.providers.AccountSummary
+import com.prudnikweb.hypernova.data.providers.AgentUpdate
 import com.prudnikweb.hypernova.data.providers.Backend
 import com.prudnikweb.hypernova.data.providers.BackendKind
 import com.prudnikweb.hypernova.data.providers.BackendTrouble
@@ -48,6 +53,7 @@ import com.prudnikweb.hypernova.data.providers.SavedBackend
 import com.prudnikweb.hypernova.data.providers.Spend
 import com.prudnikweb.hypernova.data.providers.SpendReadError
 import com.prudnikweb.hypernova.data.strings
+import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.screenBottom
@@ -62,6 +68,7 @@ import com.prudnikweb.hypernova.ui.providers.ProvidersLook
 import com.prudnikweb.hypernova.ui.providers.rememberBackendEditor
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.Type
+import kotlinx.coroutines.launch
 
 /** The phone's frame for the shared agents-and-providers pages (`ui/providers` in `:sharedui`): the top bar, the back gesture, and the hub's calls and models in the part's words. */
 private fun phoneProvidersLook() = ProvidersLook(
@@ -123,7 +130,9 @@ internal fun claudeAccountSummary(a: Account, server: String): AccountSummary =
 
 internal fun codexSignIn(a: CodexAccount) = CodexSignIn(a.signedIn, a.paid, a.planType)
 
-private fun CodexState.facts() = CodexFacts(available, enabled, connected, version, min, problem, account?.let(::codexSignIn))
+private fun AgentUpdateNotice.facts() = AgentUpdate(latest, canUpdate, command, updating)
+
+private fun CodexState.facts() = CodexFacts(available, enabled, connected, version, min, problem, account?.let(::codexSignIn), update?.facts())
 
 private fun ProviderCheck.keyCheck() = KeyCheck(
     when (state) {
@@ -173,10 +182,35 @@ fun ProvidersScreen(hub: Hub, onBack: () -> Unit, onEdit: (id: String?, kind: St
             account = hub.account.claudeState(nowMs),
             plan = hub.account.plan,
             backgroundSessions = hub.claude?.agents,
+            update = hub.claude?.update?.facts()?.takeIf { hub.claudeAvailable },
         ),
         codex = hub.codex?.facts(),
         backends = hub.providers.map { it.backend() },
     )
+    val confirm = LocalConfirm.current
+    val scope = rememberCoroutineScope()
+    val names = mapOf(AgentId.Claude to stringResource(R.string.cx_agent_claude), AgentId.Codex to stringResource(R.string.cx_agent_codex))
+    // The same confirm and update as the agent's Settings › Version (docs/DECISIONS.md, "A daily look for a newer agent"): its
+    // view is read fresh first, which runs only `--version` on the server, so the confirm says what that section would.
+    val updateAgent: (AgentId) -> Unit = { id ->
+        val agent = if (id == AgentId.Claude) AgentSettingsReply.CLAUDE else AgentSettingsReply.CODEX
+        scope.launch {
+            hub.agentVersion(agent).onSuccess { v ->
+                when {
+                    v.updating -> toast(context.getString(R.string.av_updating))
+                    v.canUpdate -> confirmAgentUpdate(context, confirm, toast, hub.mac.name, names.getValue(id), v) {
+                        scope.launch {
+                            hub.updateAgent(agent)
+                                .onSuccess { toast(context.getString(R.string.av_updating)) }
+                                .onFailure { e -> toast(e.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.av_err)) }
+                        }
+                    }
+                    // Nothing to update from here after all: the Version section says why.
+                    else -> onAgentSettings(agent)
+                }
+            }.onFailure { e -> toast(e.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.av_err)) }
+        }
+    }
     val host = OverviewHost(
         refreshSpend = { hub.checkProvider(it) },
         setBackgroundSessions = { on -> hub.setClaudeAgents(on).reply {} },
@@ -188,6 +222,7 @@ fun ProvidersScreen(hub: Hub, onBack: () -> Unit, onEdit: (id: String?, kind: St
         say = { toast(it) },
         shortModelName = ModelNames::chip,
         clockWords = { AccountWords.clock(context.strings, it, nowMs) },
+        updateAgent = updateAgent,
     )
     ScreenScaffold(sourceKey = "providers", title = stringResource(R.string.providers), onBack = onBack) { top, source ->
         AgentsAndBackendsPage(facts, look, host, nowMs, Modifier.then(source), PaddingValues(top = top, bottom = bottom + 32.dp))

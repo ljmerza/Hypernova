@@ -629,7 +629,8 @@
     "sdk": true,
     "agents": true,
     "loginContinue": true,
-    "startMode": "default"
+    "startMode": "default",
+    "update": null
   },
   "codex": {
     "available": true,
@@ -641,6 +642,7 @@
     "problem": null,
     "account": null,
     "usage": null,
-    "startMode": "read-only"
+    "startMode": "read-only",
+    "update": null
   }
 }

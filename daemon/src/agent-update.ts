@@ -4,7 +4,8 @@
 //
 // Reading the version costs one `--version`. A check asks the program how it was installed (`claude doctor`, `codex doctor
 // --json`), of which only named lines are kept, and where the newest is: Codex's doctor says, and Claude Code has no way to
-// ask without installing, so it's the file `claude update` itself reads. A check runs when someone taps it.
+// ask without installing, so it's the file `claude update` itself reads. A check runs when someone taps it, and once a day
+// by itself: the same check, which never installs anything (docs/DECISIONS.md, "A daily look for a newer agent").
 //
 // The update's output goes to a file, not a pipe: the daemon can restart while it runs (the service's KillMode=process leaves
 // it alone), and a closed pipe could end the updater halfway. What's on that file only reaches the phone scrubbed, and it's
@@ -28,7 +29,8 @@ export type Plan = { how: string; words: string; can: boolean; why: string | nul
 type Check = Plan & { at: number; latest: string | null; problem: string | null; channel: string | null; autoUpdates: boolean | null }
 export type UpdateState = 'running' | 'updated' | 'unchanged' | 'failed'
 type Job = { state: UpdateState; from: string | null; to: string | null; startedAt: number; endedAt: number | null; message: string | null; output: string[]; pid?: number }
-type Saved = { check?: Check | null; job?: Job | null }
+/** dailyAt: when the daily look last started for this agent, kept across restarts so a restart never brings one sooner. */
+type Saved = { check?: Check | null; job?: Job | null; dailyAt?: number }
 
 /** Where `claude update` itself reads the newest version: `<channel>` is a file holding it (in its error text and `--debug`, 2.1.316). A test points it elsewhere. */
 export const CLAUDE_RELEASES = () => process.env.HYPERNOVA_CLAUDE_RELEASES ?? 'https://downloads.claude.ai/claude-code-releases'
@@ -320,21 +322,125 @@ export async function versionView(agent: Agent, running: number) {
   }
 }
 
-const checking = new Map<Agent, Promise<void>>()
+/** One look at a time per agent, whoever asks: a tap during the daily look shares it. */
+const checking = new Map<Agent, Promise<Omit<Check, 'at'>>>()
+function lookNow(agent: Agent, bin: string): Promise<Omit<Check, 'at'>> {
+  let going = checking.get(agent)
+  if (!going) {
+    going = (agent === 'claude' ? checkClaude(bin) : checkCodex(bin)).finally(() => checking.delete(agent))
+    checking.set(agent, going)
+  }
+  return going
+}
 async function runCheck(agent: Agent, bin: string): Promise<void> {
   const hit = state(agent).check
   if (hit && Date.now() - hit.at < CHECK_FRESH_MS) return
-  let going = checking.get(agent)
-  if (!going) {
-    going = (agent === 'claude' ? checkClaude(bin) : checkCodex(bin))
-      .then((c) => {
-        state(agent).check = { ...c, at: Date.now() }
+  const c = await lookNow(agent, bin)
+  state(agent).check = { ...c, at: Date.now() }
+  save()
+  tellIfChanged(agent)
+}
+
+// ── Once a day ───────────────────────────────────────────────────────────
+
+/** What the snapshot's `claude.update` and `codex.update` say: a newer version the last check found, and what can be done. */
+export type UpdateNotice = { latest: string; canUpdate: boolean; command: string | null; updating: boolean }
+
+/** The first daily look waits this long after the daemon starts, so it isn't straight away and a restart loop never becomes a look each restart. */
+export const DAILY_FIRST_MS = 15 * 60_000
+/** A day between looks: since the last daily look began, and since a tap's check. */
+export const DAILY_EVERY_MS = 24 * 60 * 60_000
+/** How often the daemon asks itself whether a look is due, and whether what the phones were told still holds. */
+const DAILY_TICK_MS = 30 * 60_000
+/** A last look this far in the future means the clock went back: it's due rather than waiting out the gap. */
+const CLOCK_SLACK_MS = 60 * 60_000
+
+/** What the daily look asks of the daemon: whether Codex is on for Hypernova, and each agent's version now. */
+export type DailyDeps = { codexOn: () => boolean; versionNow: (agent: Agent) => string | null }
+
+/** [agent]'s notice against [version], the version installed now: null when nothing newer is known. */
+export function updateNotice(agent: Agent, version: string | null): UpdateNotice | null {
+  const s = state(agent)
+  const c = s.check
+  if (!c?.latest || !version || !isNewer(c.latest, version)) return null
+  return { latest: c.latest, canUpdate: c.can, command: c.can ? null : c.command, updating: s.job?.state === 'running' }
+}
+
+/** A daily look is due: a day since the last daily look began and since the last check, or the clock went back past them. */
+export function dailyDue(s: Saved, now: number): boolean {
+  const last = Math.max(s.dailyAt ?? 0, s.check?.at ?? 0)
+  return now - last >= DAILY_EVERY_MS || last - now > CLOCK_SLACK_MS
+}
+
+/** Why a daily look found no newest version, as a word for the log: nothing it printed. */
+const failWord = (c: Omit<Check, 'at'> | null) => (!c ? 'error' : c.problem ? (c.channel !== null ? 'release_list' : 'no_latest') : 'not_checkable')
+
+let deps: DailyDeps | null = null
+let onNotice: (agent: Agent) => void = () => {}
+/** The notice each agent's clients last heard, to tell them only of a change. */
+const heard: Partial<Record<Agent, string>> = {}
+const noticeKey = (agent: Agent) => (deps ? JSON.stringify(updateNotice(agent, deps.versionNow(agent))) : 'null')
+function tellIfChanged(agent: Agent): void {
+  if (!deps) return
+  const now = noticeKey(agent)
+  if (heard[agent] === now) return
+  heard[agent] = now
+  onNotice(agent)
+}
+
+let looking = false
+/**
+ * The daily look, for each agent that's due: Claude Code where it's installed, Codex only while it's on for Hypernova. The same
+ * look as a tap, at most once a day each: [Saved.dailyAt] is written before it starts, so a crash or a restart mid-look waits a
+ * day too. A look that finds no newest version leaves the last check as it was, shows nothing, logs a word, and waits a day:
+ * there's no retry. It never installs anything. Then whatever the clients were told is put right, which also catches an
+ * agent that updated itself.
+ */
+export async function dailyLook(now: number = Date.now()): Promise<void> {
+  if (!deps || looking) return
+  looking = true
+  try {
+    for (const agent of ['claude', 'codex'] as const) {
+      const s = state(agent)
+      if (!dailyDue(s, now) || s.job?.state === 'running') continue
+      if (agent === 'codex' && !deps.codexOn()) continue
+      const bin = binOf(agent)
+      if (!bin) continue
+      s.dailyAt = now
+      save()
+      let c: Omit<Check, 'at'> | null = null
+      try {
+        c = await lookNow(agent, bin)
+      } catch {}
+      if (c?.latest) {
+        // Stamped with the look's own time, so the next is a day from when this one began.
+        state(agent).check = { ...c, at: now }
         save()
-      })
-      .finally(() => checking.delete(agent))
-    checking.set(agent, going)
+        log(`agent update: the daily look at ${agent} found ${c.latest}`)
+      } else {
+        log(`agent update: the daily look at ${agent} found no newest version (${failWord(c)}); the next is in a day`)
+      }
+    }
+    for (const agent of ['claude', 'codex'] as const) tellIfChanged(agent)
+  } finally {
+    looking = false
   }
-  await going
+}
+
+const timers: ReturnType<typeof setTimeout>[] = []
+/** The daily look's clock: the first [DAILY_FIRST_MS] after the start, then every [DAILY_TICK_MS], each doing only what's due. */
+function startDaily(d: DailyDeps, notice: (agent: Agent) => void): void {
+  deps = d
+  onNotice = notice
+  for (const agent of ['claude', 'codex'] as const) heard[agent] = noticeKey(agent)
+  const first = setTimeout(() => {
+    void dailyLook()
+    const every = setInterval(() => void dailyLook(), DAILY_TICK_MS)
+    every.unref()
+    timers.push(every)
+  }, DAILY_FIRST_MS)
+  first.unref()
+  timers.push(first)
 }
 
 // ── The update ───────────────────────────────────────────────────────────
@@ -417,9 +523,17 @@ function watch(agent: Agent, pid: number, startedAt: number): void {
   t.unref()
 }
 
-/** At the daemon's start: an update left running by the last one finishes here, by what the version says, and whoever's listening hears. */
-export function startAgentUpdates(onChange: (agent: Agent) => void): void {
-  announce = onChange
+/**
+ * At the daemon's start: an update left running by the last one finishes here, by what the version says, and whoever's
+ * listening hears. With [daily], the daily look starts its clock too, and [onNotice] is how a changed notice reaches clients.
+ */
+export function startAgentUpdates(onChange: (agent: Agent) => void, daily?: DailyDeps, notice: (agent: Agent) => void = onChange): void {
+  announce = (agent) => {
+    onChange(agent)
+    // What it sent carries the notice, so that's what clients heard.
+    if (deps) heard[agent] = noticeKey(agent)
+  }
+  if (daily) startDaily(daily, notice)
   for (const agent of ['claude', 'codex'] as const) {
     const job = state(agent).job
     if (job?.state !== 'running') continue
@@ -516,4 +630,9 @@ export const forgetAgentUpdates = () => {
   saved = null
   checking.clear()
   announce = () => {}
+  for (const t of timers.splice(0)) clearTimeout(t)
+  deps = null
+  onNotice = () => {}
+  looking = false
+  for (const agent of ['claude', 'codex'] as const) delete heard[agent]
 }

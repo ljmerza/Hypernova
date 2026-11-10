@@ -46,6 +46,8 @@ data class CodexState(
     val path: String? = null,
     /** What new Codex sessions open on, kept on that Mac; null from one too old to keep it ([NewSessionMemory.startsIn]). */
     val startMode: String? = null,
+    /** A newer Codex the server's last check found; null for none, and from an older Mac. */
+    val update: AgentUpdateNotice? = null,
 ) {
     /** It can take a switch from a Claude session: installed and in use. */
     val canSwitchTo: Boolean get() = available && enabled
@@ -102,6 +104,7 @@ object CodexWire {
             min = o.str("min")?.takeIf { it.isNotBlank() },
             path = o.str("path")?.takeIf { it.isNotBlank() },
             startMode = o.str("startMode"),
+            update = AgentUpdateNotice.wire(o.obj("update")),
         )
     }
 

@@ -461,9 +461,11 @@ Snapshot = {
                                   // absent: an older daemon
     loginContinue?: boolean,      // sessions the lost login stopped carry on by themselves once it's back
                                   // (settings.loginContinue, see After signing in again); absent: an older daemon
-    startMode?: string            // what a client's New session form opens on for Claude Code here: "default",
+    startMode?: string,           // what a client's New session form opens on for Claude Code here: "default",
                                   // "acceptEdits", "plan" or "auto", from its own settings.json (see "What a form
                                   // opens on", under POST /v1/claude); absent: an older daemon
+    update?: AgentUpdateNotice | null   // a newer Claude Code the last check found (see Updating an agent);
+                                  // null: none known; absent: an older daemon
   },
   codex?: Codex | null            // Codex as a second agent (see Codex); null: not installed here; absent: an older daemon
 }
@@ -1174,9 +1176,25 @@ Codex = {
                         // null while off; never the email
   usage: null | {fiveHour: Window | null, sevenDay: Window | null, limited: boolean, observedAt: number | null}
                         // Codex's own windows (a plan may have only the week); limited: one is used up
-  startMode?: string    // what a client's New session form opens on for Codex here: "read-only" or
+  startMode?: string,   // what a client's New session form opens on for Codex here: "read-only" or
                         // "workspace-write", from its own config.toml (see "What a form opens on", under
                         // POST /v1/claude); absent: an older daemon
+  update?: AgentUpdateNotice | null   // a newer Codex the last check found (see Updating an agent); null: none
+                        // known; absent: an older daemon
+}
+```
+
+### AgentUpdateNotice
+
+`Snapshot.claude.update` and `Snapshot.codex.update`: a newer version the server's last check found, the daily one or a tap's.
+Only news: nothing installs until someone confirms on a client. See Updating an agent.
+
+```ts
+AgentUpdateNotice = {
+  latest: string,           // the newer version, newer than what's installed now
+  canUpdate: boolean,       // an update can run from here (POST /v1/agents/version/update)
+  command: string | null,   // when it can't: what a person runs at a terminal, if there's one to give
+  updating: boolean,        // an update of this agent runs on the server now
 }
 ```
 
@@ -3456,14 +3474,17 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 - **Direction:** daemon → client
 - **Shape:** `{t:"claude", claude}` (as the snapshot's `claude` says it)
 - **When:** sessions in `claude agents`, or carrying on after signing in, were turned on or off
-  (`POST /v1/claude`, or `POST /local/settings {claudeAgents, loginContinue}`).
+  (`POST /v1/claude`, or `POST /local/settings {claudeAgents, loginContinue}`); and when its `update`
+  changed: a check found a newer version, an update started or ended, or Claude Code updated itself
+  (see Updating an agent).
 
 #### `{t:"codex"}`
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"codex", codex: Codex | null}`
 - **When:** Codex changed: turned on or off, connected or not, its account or its usage windows.
-  Once per change; a window that resets is said then. See Codex (a second agent).
+  Once per change; a window that resets is said then. See Codex (a second agent). Also when its
+  `update` changed, as for `{t:"claude"}`.
 
 ### Messages: Mac-only
 
@@ -5135,12 +5156,24 @@ Clients: `data/SettingsForm.kt` (the wire and the logic), `ui/settings/SettingsF
 
 Agents & providers › an agent's Settings › Version, one server at a time. Why it's this way, and what was measured: docs/DECISIONS.md, "Updating Claude Code and Codex". The code: `daemon/src/agent-update.ts`.
 
-**Looking** runs the program's `--version`. **Checking** is on a tap, kept 5 minutes, and never installs anything. It asks the program how it was installed, keeping only named fields, and what's newest:
+**Looking** runs the program's `--version`. **Checking** is on a tap, kept 5 minutes, and once a day by itself (below). It never installs anything. It asks the program how it was installed, keeping only named fields, and what's newest:
 
 | | How it was installed | What's newest |
 |---|---|---|
 | Claude Code | `claude doctor`'s `Running:`, `Package manager:`, `Auto-updates:` and `Auto-update channel:` lines, in the home folder. If they aren't there, where its file is. | The file `claude update` itself reads, `downloads.claude.ai/claude-code-releases/<channel>`: the daemon fetches it, with no account and no token. It has no way to ask without installing. |
 | Codex | `codex doctor --json`: `checks["updates.status"].details["update action"]`. | The same report's `"latest version"`: Codex looks, at npm's registry, Homebrew's API or GitHub by how it was installed. |
+
+**The daily look** is that same check, run by the daemon, so Claude Code's channel is `claude doctor`'s line read each time (a Homebrew install follows its cask). Decision: docs/DECISIONS.md, "A daily look for a newer agent".
+
+- **When.** The first is 15 minutes after the daemon starts, never at once. Then every 30 minutes the daemon asks whether one is due: a day since the agent's last daily look began, and since its last check from a tap. Each agent's last daily look is `dailyAt` in `<support>/agent-updates.json`, written before the look starts, so a restart, a restart loop or a crash mid-look doesn't bring one sooner. A clock moved back by more than an hour makes one due rather than waiting out the gap.
+- **Which.** Claude Code wherever it's installed. Codex only while it's on for Hypernova (`settings.codex`). Neither while its update is running.
+- **At most one request per agent per day** to anything outside: the release file for Claude Code, Codex's own doctor for Codex.
+- **A look that finds no newest version** (the release file can't be reached, Codex's doctor doesn't say, a Codex older than `CODEX_MIN`) changes nothing a client sees: the last check stays as it was. The daemon's log gets one line with a word for why (`release_list`, `no_latest`, `not_checkable`, `error`) and nothing the program printed. The next try is the next day: there's no retry.
+- **It never updates anything.** The update needs a client's confirm, as before.
+
+**The notice.** `Snapshot.claude.update` and `Snapshot.codex.update` (AgentUpdateNotice) say what the last check found when it's newer than what's installed now: Claude Code's installed version follows its own updates (`installedClaudeVersion`), Codex's is the snapshot's `codex.version`. A check from a tap, the daily look, and an update starting or ending each send `{t:"claude"}` or `{t:"codex"}` when the notice changed, and each 30-minute tick sends one when an agent updated itself since. There's no new message and nothing to poll. An older server sends no `update`, and an older app ignores it.
+
+**What the app shows.** Agents & providers shows the notice in that agent's section: `Version 2.1.320 is available.`, then **Update to 2.1.320** where it can update from here, `Updating to 2.1.320…` while it runs, or the command to copy. Update reads `GET /v1/agents/version` first (only `--version` runs), then opens the same confirm as the Version section and sends the same `POST /v1/agents/version/update {confirmRun: true}`. If that fresh read can't update from here, it opens the agent's Settings, whose Version section says why. The Settings tab has a small dot in the accent while any server's agent has a notice; Settings shows every paired server, so the dot does too.
 
 **What runs, by install.** Only ever `claude update` or `codex update`, with no argument, from the home folder, with the program's own bin folder first on `PATH`, so npm's update reaches the `npm` of the Node it's under. Never `sudo`.
 
@@ -5162,11 +5195,11 @@ Agents & providers › an agent's Settings › Version, one server at a time. Wh
 
 It runs apart from any connection and from the daemon: its own process group, its output to `<support>/agent-updates/<agent>.log` (0600), which is read for `job.output` and deleted at the end. So leaving, a dropped connection or the daemon restarting doesn't stop it (the service's `KillMode=process`), and a new daemon finds it by its pid in `<support>/agent-updates.json` and waits. After 15 minutes the group gets SIGTERM, then SIGKILL.
 
-**How it ended is what the version says, read back,** not the updater's words or exit code. `updated`: it moved. `unchanged`: it exited 0 and didn't. `failed`: it exited otherwise and didn't move, or the program won't say its version now, or it ran out of time. A move with a bad exit is `updated`, and says so. `message` quotes the line that tells most. After it the snapshot's version moves too, with `{t:"claude"}` or `{t:"codex"}`, then `{t:"agent_settings", agent}`. There's no message of its own: the app asks again every 2.5 s while its page is open and an update is running.
+**How it ended is what the version says, read back,** not the updater's words or exit code. `updated`: it moved. `unchanged`: it exited 0 and didn't. `failed`: it exited otherwise and didn't move, or the program won't say its version now, or it ran out of time. A move with a bad exit is `updated`, and says so. `message` quotes the line that tells most. When it starts and after it ends, `{t:"claude"}` or `{t:"codex"}` carries the state and its notice (the version moves too after it), then `{t:"agent_settings", agent}`. There's no message of its own: the app asks again every 2.5 s while its page is open and an update is running.
 
 Output goes through `scrubText` (`daemon/src/debug-scrub.ts`), as the debug log does: colours, keys, tokens, URLs past their host and paths go. So does the daemon's log line.
 
-**Older sides.** An older server answers 404 and the app says to update it first; an older app never asks.
+**Older sides.** An older server answers 404 and the app says to update it first; an older app never asks. An older server sends no notice, so there's no dot and no Update on Agents & providers; an older app ignores `update`.
 
 ### Session menu
 

@@ -54,7 +54,7 @@ let lookups = 0
 let lastChannel = ''
 let server: Server
 const mod = await import('../src/agent-update.ts')
-const { versionRoute, planClaude, planCodex, planOldCodex, parseClaudeDoctor, parseCodexDoctor, claudeKindOf, npmFolderOf, caskOf, effectOf, codexWarning, onNetworkDisk, cleanLines, outcomeOf, isNewer, forgetAgentUpdates, startAgentUpdates, tellingLine } = mod
+const { versionRoute, planClaude, planCodex, planOldCodex, parseClaudeDoctor, parseCodexDoctor, claudeKindOf, npmFolderOf, caskOf, effectOf, codexWarning, onNetworkDisk, cleanLines, outcomeOf, isNewer, forgetAgentUpdates, startAgentUpdates, tellingLine, dailyDue, dailyLook, updateNotice, DAILY_FIRST_MS } = mod
 const { CODEX_CHECKED, CODEX_MIN } = await import('../src/codex-link.ts')
 
 before(async () => {
@@ -541,4 +541,171 @@ test('what came of it, from the versions and the exit, whatever the words', () =
   assert.equal(tellingLine(['all good', 'Error: nope', 'bye']), 'Error: nope')
   assert.equal(tellingLine(['all good', 'bye']), 'bye')
   assert.equal(tellingLine([]), null)
+})
+
+// ── The daily look ───────────────────────────────────────────────────────
+// Each test drives dailyLook with a time of its own; none waits on the real clock, and the clock started below is cleared.
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+let codexOn = false
+let told: string[] = []
+const daily = () => {
+  told = []
+  startAgentUpdates(() => {}, { codexOn: () => codexOn, versionNow: (a) => (a === 'claude' ? readFileSync(join(CLAUDE_DIR, 'version'), 'utf8').trim() : readFileSync(join(CODEX_DIR, 'version'), 'utf8').trim()) }, (a) => told.push(a))
+}
+const doctorRuns = (dir: string) => calls(dir).filter((l) => l.startsWith('doctor')).length
+const savedState = () => JSON.parse(readFileSync(stateFile(), 'utf8'))
+
+test('a day is since the last daily look and since the last check, and a clock that went back doesn’t wait out the gap', () => {
+  const now = 10 * DAY
+  assert.equal(dailyDue({}, now), true)
+  assert.equal(dailyDue({ dailyAt: now - DAY + 1 }, now), false)
+  assert.equal(dailyDue({ dailyAt: now - DAY }, now), true)
+  assert.equal(dailyDue({ dailyAt: now - 2 * DAY, check: { at: now - HOUR } as never }, now), false, 'a tap’s check counts as the day’s')
+  assert.equal(dailyDue({ dailyAt: now + 30 * 60_000 }, now), false)
+  assert.equal(dailyDue({ dailyAt: now + 2 * HOUR }, now), true)
+  assert.ok(DAILY_FIRST_MS >= 10 * 60_000, 'the first look waits after a start')
+})
+
+test('starting the daemon looks at nothing straight away', async () => {
+  daily()
+  await new Promise((r) => setTimeout(r, 150))
+  assert.equal(lookups, 0)
+  assert.equal(doctorRuns(CLAUDE_DIR) + doctorRuns(CODEX_DIR), 0)
+  assert.equal(existsSync(stateFile()), false)
+  forgetAgentUpdates()
+})
+
+test('the daily look is the Check button’s look, on the channel the program says, and never installs', async () => {
+  daily()
+  const now = Date.now()
+  await dailyLook(now)
+  assert.equal(doctorRuns(CLAUDE_DIR), 1)
+  assert.equal(lookups, 1)
+  assert.equal(lastChannel, 'stable', 'the doctor’s Auto-update channel line, read each time')
+  set(CLAUDE_DIR, 'doctor', claudeDoctor().replace('channel: stable', 'channel: latest'))
+  await dailyLook(now + DAY)
+  assert.equal(lastChannel, 'latest')
+  assert.equal(updates(CLAUDE_DIR).length, 0)
+  const v = await look('claude')
+  assert.equal(v.latest, '2.1.320')
+  assert.equal(v.canUpdate, true)
+  forgetAgentUpdates()
+})
+
+test('one look per agent per day: another tick the same day asks nobody, the next day does', async () => {
+  daily()
+  const now = Date.now()
+  await dailyLook(now)
+  await dailyLook(now + HOUR)
+  await dailyLook(now + DAY - 1)
+  assert.equal(lookups, 1)
+  assert.equal(doctorRuns(CLAUDE_DIR), 1)
+  assert.equal(savedState().claude.dailyAt, now)
+  await dailyLook(now + DAY + 1)
+  assert.equal(lookups, 2)
+  forgetAgentUpdates()
+})
+
+test('a restart reads the last look’s time from the file, so a restart loop never becomes a look each restart', async () => {
+  const now = Date.now()
+  daily()
+  await dailyLook(now)
+  assert.equal(lookups, 1)
+  for (let i = 1; i <= 5; i++) {
+    // A new daemon: memory gone, the file as it was.
+    forgetAgentUpdates()
+    daily()
+    await dailyLook(now + i * 60_000)
+  }
+  assert.equal(lookups, 1)
+  assert.equal(doctorRuns(CLAUDE_DIR), 1)
+  forgetAgentUpdates()
+})
+
+test('Codex is looked at only while it’s on for Hypernova', async () => {
+  codexOn = false
+  daily()
+  try {
+    const now = Date.now()
+    await dailyLook(now)
+    assert.equal(doctorRuns(CODEX_DIR), 0)
+    assert.equal(savedState().codex?.dailyAt, undefined)
+    codexOn = true
+    await dailyLook(now + HOUR)
+    assert.equal(doctorRuns(CODEX_DIR), 1)
+    assert.equal(doctorRuns(CLAUDE_DIR), 1, 'Claude Code’s day isn’t up yet')
+    assert.equal(updates(CODEX_DIR).length, 0)
+  } finally {
+    codexOn = false
+    forgetAgentUpdates()
+  }
+})
+
+test('a failed look shows nothing, keeps what the last one found, logs a word and waits a day: no retry', async () => {
+  daily()
+  const now = Date.now()
+  await dailyLook(now)
+  assert.deepEqual(told, ['claude'])
+  release = 'down'
+  await dailyLook(now + DAY)
+  assert.equal(lookups, 2)
+  const v = await look('claude')
+  assert.equal(v.latest, '2.1.320', 'the last good look stands')
+  assert.equal(v.problem, null)
+  assert.deepEqual(told, ['claude'], 'nothing new to tell')
+  for (const later of [now + DAY + 60_000, now + DAY + HOUR, now + 2 * DAY - 1]) await dailyLook(later)
+  assert.equal(lookups, 2, 'no retry before the next day')
+  assert.match(readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8'), /the daily look at claude found no newest version \(release_list\); the next is in a day/)
+  forgetAgentUpdates()
+})
+
+// Not installed isn't driven here: with no stand-in the lookup goes on to the login shell's PATH, which may hold a real one.
+test('nothing is looked at while an update runs', async () => {
+  await check('claude')
+  set(CLAUDE_DIR, 'update', 'sleep 0.5\n')
+  await update('claude')
+  daily()
+  const before = lookups
+  await dailyLook(Date.now() + 2 * DAY)
+  assert.equal(lookups, before)
+  assert.equal(doctorRuns(CLAUDE_DIR), 1)
+  await settled('claude')
+  forgetAgentUpdates()
+})
+
+test('the notice says what’s newer and what can be done, and clients hear of a change once', async () => {
+  daily()
+  assert.equal(updateNotice('claude', '2.1.316'), null, 'nothing before a check')
+  await check('claude')
+  assert.deepEqual(updateNotice('claude', '2.1.316'), { latest: '2.1.320', canUpdate: true, command: null, updating: false })
+  assert.equal(updateNotice('claude', '2.1.320'), null, 'not once it’s installed')
+  assert.equal(updateNotice('claude', null), null)
+  assert.deepEqual(told, ['claude'], 'a tap’s check tells clients too')
+  await dailyLook(Date.now() + 2 * DAY)
+  assert.deepEqual(told, ['claude'], 'the same answer isn’t told twice')
+  // Claude Code updated itself: the next tick puts the clients right.
+  set(CLAUDE_DIR, 'version', '2.1.320\n')
+  await dailyLook(Date.now() + 2 * DAY + HOUR)
+  assert.deepEqual(told, ['claude', 'claude'])
+  forgetAgentUpdates()
+  rmSync(stateFile(), { force: true })
+  set(CLAUDE_DIR, 'version', '2.1.316\n')
+  set(CLAUDE_DIR, 'doctor', claudeDoctor('package-manager', 'Package manager: deb\n'))
+  daily()
+  await dailyLook(Date.now())
+  assert.deepEqual(updateNotice('claude', '2.1.316'), { latest: '2.1.320', canUpdate: false, command: 'sudo apt update && sudo apt upgrade claude-code', updating: false })
+  forgetAgentUpdates()
+})
+
+test('the notice says an update is running while it runs', async () => {
+  daily()
+  await check('claude')
+  set(CLAUDE_DIR, 'update', 'sleep 0.4; echo 2.1.320 > "$D/version"\n')
+  await update('claude')
+  assert.equal(updateNotice('claude', '2.1.316')?.updating, true)
+  await settled('claude')
+  assert.equal(updateNotice('claude', '2.1.320'), null)
+  forgetAgentUpdates()
 })

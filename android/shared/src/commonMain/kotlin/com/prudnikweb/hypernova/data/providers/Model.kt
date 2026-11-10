@@ -61,6 +61,14 @@ data class Backend(
     val spend: Spend? = null,
 )
 
+/**
+ * A newer version of an agent that the server found. latest: the newer version, as the server words it.
+ * canUpdate: the update can be started from this app. command: when it can't, what to run on the server
+ * instead, if said. updating: an update is running on the server now.
+ */
+@Immutable
+data class AgentUpdate(val latest: String, val canUpdate: Boolean, val command: String?, val updating: Boolean)
+
 enum class ClaudeAccountState { Fine, Resting, SignedOut, PlanEnded, OnHold, OutOfCredit, Unknown }
 
 /** version is null when unknown. backgroundSessions is null when the server doesn't say. */
@@ -71,6 +79,7 @@ data class ClaudeFacts(
     val account: ClaudeAccountState,
     val plan: String?,
     val backgroundSessions: Boolean?,
+    val update: AgentUpdate? = null,
 )
 
 @Immutable
@@ -86,6 +95,7 @@ data class CodexFacts(
     val oldestAllowed: String?,
     val problem: String?,
     val signIn: CodexSignIn?,
+    val update: AgentUpdate? = null,
 )
 
 /** server: this server's name. codex is null when Codex isn't on the server. */

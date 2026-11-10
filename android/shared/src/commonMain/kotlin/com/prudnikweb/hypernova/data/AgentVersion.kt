@@ -86,6 +86,31 @@ data class AgentVersion(
     }
 }
 
+/**
+ * A newer version of an agent that the server's last check found, the daily one or a tap's (the snapshot's `claude.update` and
+ * `codex.update`, docs/PROTOCOL.md). It's only news: nothing updates until someone confirms, as on the Version section.
+ * [command] is what to run at a terminal when it can't update from here; [updating]: an update runs on the server now.
+ */
+@Immutable
+data class AgentUpdateNotice(val latest: String, val canUpdate: Boolean, val command: String? = null, val updating: Boolean = false) {
+    companion object {
+        /** Null for none, and from an older server, which doesn't send it. */
+        fun wire(o: JSONObject?): AgentUpdateNotice? {
+            val latest = o?.str("latest")?.takeIf { it.isNotBlank() } ?: return null
+            return AgentUpdateNotice(latest, o.bool("canUpdate"), o.str("command")?.takeIf { it.isNotBlank() }, o.bool("updating"))
+        }
+    }
+}
+
+/** Any agent on this server has a newer version waiting: the Settings tab's dot. Claude Code's counts only where it's installed. */
+object AgentUpdates {
+    fun waiting(claude: ClaudeState?, codex: CodexState?): Boolean =
+        (AgentLead.claudeAvailable(claude) && claude?.update != null) || codex?.update != null
+}
+
+/** This server has an agent with a newer version waiting. */
+val Hub.agentUpdateWaiting: Boolean get() = AgentUpdates.waiting(claude, codex)
+
 /** What's installed and the last check. Asks nobody outside the server. An older server: [AgentSettingsTooOld]. */
 suspend fun Hub.agentVersion(agent: String): Result<AgentVersion> =
     agentExt("GET", "/v1/agents/version" + McpWire.query("agent" to agent)).map(AgentVersion::wire)

@@ -12,7 +12,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Account
+import com.prudnikweb.hypernova.data.AgentUpdateNotice
 import com.prudnikweb.hypernova.data.Balance
 import com.prudnikweb.hypernova.data.ClaudeState
 import com.prudnikweb.hypernova.data.Hub
@@ -26,7 +28,9 @@ import com.prudnikweb.hypernova.data.ProviderStatus
 import com.prudnikweb.hypernova.data.providers.BackendWords
 import com.prudnikweb.hypernova.ui.settings.ProviderEditScreen
 import com.prudnikweb.hypernova.ui.settings.ProvidersScreen
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -51,7 +55,19 @@ private class ProvidersHub(private val base: FakeHub = FakeHub()) : Hub by base 
 
     override val providers: List<Provider> get() = list
     override val account: Account get() = acct
-    override val claude: ClaudeState get() = ClaudeState(available = true, version = "2.1.314", agents = true)
+    var update by mutableStateOf<AgentUpdateNotice?>(null)
+    override val claude: ClaudeState get() = ClaudeState(available = true, version = "2.1.314", agents = true, update = update)
+    /** What `GET /v1/agents/version` answers: the Version section's view, read fresh before the confirm. */
+    var version: JSONObject = JSONObject()
+
+    override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
+        calls += "$method $path ${body ?: ""}".trim()
+        return when (path.substringBefore('?')) {
+            "/v1/agents/version" -> Result.success(version)
+            "/v1/agents/version/update" -> Result.success(JSONObject(version.toString()).put("job", JSONObject().put("state", "running").put("output", org.json.JSONArray())))
+            else -> Result.failure(UnsupportedOperationException())
+        }
+    }
 
     override suspend fun checkProvider(id: String): Result<Provider> {
         calls += "checkProvider($id)"
@@ -160,6 +176,65 @@ class ProvidersScreenTest {
         click(BackendWords.claudeSettingsDescription)
         click(BackendWords.codexSettingsDescription)
         assertEquals(listOf("claude", "codex"), agents)
+    }
+
+    private fun versionView(canUpdate: Boolean = true, updating: Boolean = false) = JSONObject()
+        .put("agent", "claude").put("installed", true).put("version", "2.1.316").put("running", 1)
+        .put("words", "the native installer").put("latest", "2.1.320").put("newer", true).put("canUpdate", canUpdate)
+        .put("effect", "Sessions already running stay on the version they started with.")
+        .apply { if (updating) put("job", JSONObject().put("state", "running").put("output", org.json.JSONArray())) }
+
+    @Config(qualifiers = "+h1500dp")
+    @Test fun anUpdateTheServerFoundShowsWithTheVersionSectionsConfirmAndUpdate() {
+        hub.update = AgentUpdateNotice("2.1.320", canUpdate = true)
+        hub.version = versionView()
+        list()
+        rule.onNodeWithText(BackendWords.versionAvailable("2.1.320")).assertExists()
+        rule.snap("providers_update")
+        hub.calls.clear()
+        click(BackendWords.updateTo("2.1.320"))
+        // Read fresh first (only --version on the server), then the same confirm as Settings › Version; nothing sent yet.
+        assertEquals(listOf("GET /v1/agents/version?agent=claude"), hub.calls)
+        val ask = spy.confirms.single()
+        assertEquals(str(R.string.pl_run_title, hub.mac.name), ask.title)
+        assertTrue(ask.danger)
+        assertTrue(ask.body, ask.body.contains("from 2.1.316 to 2.1.320, using the native installer"))
+        assertTrue(ask.body, ask.body.contains(context.resources.getQuantityString(R.plurals.av_confirm_running, 1, 1)))
+        assertTrue(ask.body, ask.body.contains("Sessions already running stay"))
+        ask.onConfirm()
+        rule.waitForIdle()
+        val sent = hub.calls.last()
+        assertTrue(sent, sent.startsWith("POST /v1/agents/version/update"))
+        assertEquals(setOf("agent", "confirmRun"), JSONObject(sent.substringAfter(' ').substringAfter(' ')).keys().asSequence().toSet())
+        assertTrue(spy.toasts.toString(), spy.toasts.contains(str(R.string.av_updating)))
+    }
+
+    @Test fun anUpdateNotConfirmedSendsNothing() {
+        hub.update = AgentUpdateNotice("2.1.320", canUpdate = true)
+        hub.version = versionView()
+        list()
+        click(BackendWords.updateTo("2.1.320"))
+        spy.confirms.single()
+        assertFalse(hub.calls.any { it.startsWith("POST /v1/agents/version") })
+    }
+
+    @Test fun whenTheFreshLookCantUpdateFromHereTheVersionSectionSaysWhy() {
+        hub.update = AgentUpdateNotice("2.1.320", canUpdate = true)
+        hub.version = versionView(canUpdate = false)
+        list()
+        click(BackendWords.updateTo("2.1.320"))
+        assertTrue(spy.confirms.isEmpty())
+        assertEquals(listOf("claude"), agents)
+    }
+
+    @Test fun whileItUpdatesTheServerSaysSoAndThereIsNoButton() {
+        hub.update = AgentUpdateNotice("2.1.320", canUpdate = true, updating = true)
+        list()
+        rule.onNodeWithText(BackendWords.updatingTo("2.1.320")).assertExists()
+        rule.onNodeWithText(BackendWords.updateTo("2.1.320")).assertDoesNotExist()
+        hub.update = null
+        rule.waitForIdle()
+        rule.onNodeWithText(BackendWords.versionAvailable("2.1.320")).assertDoesNotExist()
     }
 
     @Test fun withoutClaudeCodeThereAreNoProvidersToAdd() {

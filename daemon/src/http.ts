@@ -8,7 +8,7 @@ import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer } from 'ws'
 import { createHash } from 'node:crypto'
-import { API_PORT, LOCAL_PORT, PROTOCOL, SUPPORT, VERSION, claudeCached, claudeVersion, findClaude, log, macName, randomToken, readJson, sha256, safeEqual, systemZone, tail } from './util.ts'
+import { API_PORT, LOCAL_PORT, PROTOCOL, SUPPORT, VERSION, claudeCached, claudeVersion, findClaude, installedClaudeVersion, log, macName, randomToken, readJson, sha256, safeEqual, systemZone, tail } from './util.ts'
 import type { Ev } from './normalize.ts'
 import { adminToken, addDevice, deviceForToken, deleteProvider, editProvider, cleanBaseUrl, cleanKey, findProvider, getDevice, hasDeviceCert, identity, isSdk, listDevices, listProviders, removeDevice, setDeviceCert, settings, getManaged, saveManaged, saveSettings, setManagedProvider, OPENROUTER_URL, type ProviderSaved, getProvider, isClaudeEffort } from './store.ts'
 import { lanDevice, lanInfo, lanOrigin, pairAllowed, pairFailed, pairingAddresses, pickLanAddress, plainIp, setLanAccess, startLan, stopLan } from './lan.ts'
@@ -35,7 +35,7 @@ import { agentEvents, backgroundRunning, endSessionAgents, listAgents, validAgen
 import { sessionMcp } from './agent-settings.ts'
 import { sessionMcpAct, sessionMcpLive, sessionMcpTools } from './mcp-session.ts'
 import { extrasRoute } from './agent-extras.ts'
-import { startAgentUpdates, versionRoute } from './agent-update.ts'
+import { startAgentUpdates, updateNotice, versionRoute } from './agent-update.ts'
 import { mcpRoute } from './mcp-routes.ts'
 import { changeSetting, settingsReply, undoChange, type ModelList } from './agent-settings-edit.ts'
 import { changeFormSetting, settingsForm, undoFormChange } from './agent-settings-form.ts'
@@ -345,11 +345,20 @@ export function claudeHere(): boolean {
 const liveSessionsOf = (agent: 'claude' | 'codex') => listSessions().filter((s) => (s.agent === 'codex') === (agent === 'codex') && s.state !== 'ended').length
 /** An agent's update ended: its version on every phone's cards, and any screen on it reads again. */
 function afterAgentUpdate(agent: 'claude' | 'codex'): void {
-  if (agent === 'claude') broadcast({ t: 'claude', claude: claudeState() })
-  else sendCodex()
+  noticeChanged(agent)
   broadcast({ t: 'agent_settings', agent })
 }
-const claudeState = () => ({ available: claudeHere(), version: claudeVersion(), sdk: sdkState().installed, agents: settings.claudeAgents === true, loginContinue: settings.loginContinue !== false, startMode: startMode('claude') })
+/**
+ * An agent's update notice changed (a check, the daily look, an update starting or ending): its state goes to every client.
+ * Codex's own announce only sends when Codex itself changed, so it's sent here as it is now.
+ */
+function noticeChanged(agent: 'claude' | 'codex'): void {
+  if (agent === 'claude') broadcast({ t: 'claude', claude: claudeState() })
+  else broadcast({ t: 'codex', codex: codexState() })
+}
+/** The Claude Code installed now, following its own updates, for the notice: what a newer version is newer than. */
+const claudeNow = () => installedClaudeVersion() ?? claudeVersion()
+const claudeState = () => ({ available: claudeHere(), version: claudeVersion(), sdk: sdkState().installed, agents: settings.claudeAgents === true, loginContinue: settings.loginContinue !== false, startMode: startMode('claude'), update: updateNotice('claude', claudeNow()) })
 
 /** What clients last heard new Claude Code sessions open on. */
 let claudeModeHeard = ''
@@ -2439,7 +2448,8 @@ export function startServers(): () => Promise<void> {
   // The debug log turned on or off, from anywhere, or run out: every client hears (debug-log.ts).
   onDebugChange(() => broadcast({ t: 'debug', debug: debugView() }))
   // An agent's update left running by the last daemon finishes here (agent-update.ts).
-  startAgentUpdates(afterAgentUpdate)
+  // The daily look for a newer Claude Code or Codex starts its clock: the first well after the start (docs/DECISIONS.md, "A daily look for a newer agent").
+  startAgentUpdates(afterAgentUpdate, { codexOn: () => settings.codex === true, versionNow: (agent) => (agent === 'claude' ? claudeNow() : codexState()?.version ?? null) }, noticeChanged)
   // The APK handed out, as the snapshot says it now; a change later reaches every client as {t:"app"}.
   saidApp = JSON.stringify(appInfo())
   const appWatch = setInterval(announceApp, 5000)

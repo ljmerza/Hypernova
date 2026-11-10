@@ -73,6 +73,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     /** Every paired computer with its hub, for Home's "All servers". */
     val everyHub: List<Pair<ServerStatus, LiveHub>> get() = Core.everyHub
 
+    /** An agent on any server Settings shows (every paired one) has a newer version waiting: the Settings tab's dot. */
+    val agentUpdateWaiting: Boolean get() = everyHub.any { it.second.agentUpdateWaiting }
+
     /** A paired computer's hub (null: not paired any more). */
     fun hubOf(server: String): Hub? = Core.hub(server)
 

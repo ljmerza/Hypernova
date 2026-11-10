@@ -18,10 +18,12 @@ data class ClaudeState(
     val loginContinue: Boolean? = null,
     /** What new Claude Code sessions open on, from its own settings.json on that Mac; null from one too old to say ([NewSessionMemory.startsIn]). */
     val startMode: String? = null,
+    /** A newer Claude Code the server's last check found; null for none, and from an older Mac. */
+    val update: AgentUpdateNotice? = null,
 ) {
     companion object {
         fun parse(o: JSONObject?): ClaudeState? = o?.let {
-            ClaudeState(it.optBoolean("available", true), it.str("version")?.takeIf { v -> v.isNotBlank() }, if (it.has("agents")) it.optBoolean("agents") else null, if (it.has("loginContinue")) it.optBoolean("loginContinue") else null, it.str("startMode"))
+            ClaudeState(it.optBoolean("available", true), it.str("version")?.takeIf { v -> v.isNotBlank() }, if (it.has("agents")) it.optBoolean("agents") else null, if (it.has("loginContinue")) it.optBoolean("loginContinue") else null, it.str("startMode"), AgentUpdateNotice.wire(it.obj("update")))
         }
     }
 }

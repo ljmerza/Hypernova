@@ -12,6 +12,16 @@ class BackendWordsTest {
     private val clock: (Long) -> String = { "14:05" }
 
     @Test
+    fun agentUpdateWords() {
+        assertEquals("Version 2.2.0 is available.", w.versionAvailable("2.2.0"))
+        assertEquals("Updating to 2.2.0…", w.updatingTo("2.2.0"))
+        assertEquals("Update to 2.2.0", w.updateTo("2.2.0"))
+        assertEquals("Version 0.200.0-beta.1 is available.", w.versionAvailable("0.200.0-beta.1"))
+        assertEquals("This one can't be updated from here. Agent settings says why.", w.cantUpdateHere)
+        assertEquals("To update", w.toUpdate)
+    }
+
+    @Test
     fun planNames() {
         assertNull(w.planName(null))
         assertNull(w.planName(""))

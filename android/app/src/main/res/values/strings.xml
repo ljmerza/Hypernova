@@ -6,6 +6,8 @@
     <string name="sessions">Sessions</string>
     <string name="history">History</string>
     <string name="settings">Settings</string>
+    <!-- The Settings tab's dot: an agent has a newer version, said in Agents & providers. -->
+    <string name="tab_update_dot">An agent has an update</string>
     <string name="new_session">New session</string>
     <string name="open_session">Open session</string>
     <!-- Home's sessions in three groups, as claude agents lists them, each a seam with its count. -->

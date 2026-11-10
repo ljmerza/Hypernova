@@ -202,6 +202,11 @@ class ContractTest {
         },
         "ws-codex" to { o -> codexOff(CodexWire.state(ws(o, "codex").obj("codex"))) },
         "ws-claude" to { o -> assertEquals(ClaudeState(true, "2.1.314", agents = true, loginContinue = true, startMode = "default"), ClaudeState.parse(ws(o, "claude").obj("claude"))) },
+        "ws-claude-update" to { o ->
+            val c = ClaudeState.parse(ws(o, "claude").obj("claude"))
+            assertEquals(AgentUpdateNotice("2.1.320", canUpdate = true, command = null, updating = false), c?.update)
+            assertEquals(true, AgentUpdates.waiting(c, null))
+        },
         "ws-files" to { o -> assertTrue(ws(o, "files").obj("files")?.bool("browseOutsideProjects") == true) },
         "ws-update" to { o ->
             val u = ServerUpdate.parse(ws(o, "update").obj("update"))!!

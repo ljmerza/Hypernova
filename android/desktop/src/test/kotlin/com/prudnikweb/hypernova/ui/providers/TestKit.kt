@@ -17,6 +17,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import com.prudnikweb.hypernova.data.providers.AgentUpdate
 import com.prudnikweb.hypernova.data.providers.Backend
 import com.prudnikweb.hypernova.data.providers.BackendKind
 import com.prudnikweb.hypernova.data.providers.ClaudeAccountState
@@ -148,7 +149,8 @@ fun claude(
     account: ClaudeAccountState = ClaudeAccountState.Fine,
     plan: String? = "max",
     background: Boolean? = null,
-) = ClaudeFacts(installed, version, account, plan, background)
+    update: AgentUpdate? = null,
+) = ClaudeFacts(installed, version, account, plan, background, update)
 
 fun codexFacts(
     usable: Boolean = true,
@@ -158,7 +160,8 @@ fun codexFacts(
     oldest: String? = "0.100.0",
     problem: String? = null,
     signIn: CodexSignIn? = CodexSignIn(true, false, "plus"),
-) = CodexFacts(usable, inUse, reached, version, oldest, problem, signIn)
+    update: AgentUpdate? = null,
+) = CodexFacts(usable, inUse, reached, version, oldest, problem, signIn, update)
 
 val included = Backend("claude", "Claude subscription", BackendKind.Subscription, null, false, ModelPicks(), included = true)
 fun openRouter(id: String = "or", keyStored: Boolean = true, picks: ModelPicks = ModelPicks()) =

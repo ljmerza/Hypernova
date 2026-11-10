@@ -5,6 +5,7 @@
     "sdk": true,
     "agents": true,
     "loginContinue": false,
-    "startMode": "default"
+    "startMode": "default",
+    "update": null
   }
 }

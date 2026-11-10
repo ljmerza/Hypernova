@@ -201,6 +201,8 @@ fun HomeScreen(
     tabState: MutableState<Tab> = rememberSaveable { mutableStateOf(Tab.Sessions) },
     /** Set by the mark, here or on a screen over Home: Sessions at the top of its list, then Home clears it. */
     toTop: MutableState<Boolean> = remember { mutableStateOf(false) },
+    /** An agent on a server Settings shows has a newer version waiting: the Settings tab's dot. */
+    settingsDot: Boolean = false,
 ) {
     val haze = LocalHaze.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -656,7 +658,7 @@ fun HomeScreen(
         // bar) and a short fade, so more of the list shows.
         BlurredBottom(haze, HOME_SOURCE, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), fade = 14.dp) {
             // All servers (owner, 2026-10-31): History lists every server's; Settings shows what the phone keeps.
-            BottomTabs(tab) { to -> tab = to }
+            BottomTabs(tab, settingsDot = settingsDot) { to -> tab = to }
         }
     }
 }

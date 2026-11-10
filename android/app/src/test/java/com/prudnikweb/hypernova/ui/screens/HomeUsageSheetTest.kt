@@ -4,6 +4,8 @@ package com.prudnikweb.hypernova.ui.screens
 
 import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -441,5 +443,23 @@ class HomeUsageSheetTest {
         rule.onNode(tab(R.string.settings)).performClick()
         rule.waitForIdle()
         assertEquals(listOf(Tab.Sessions, Tab.Settings), picked)
+    }
+
+    @Test fun theSettingsTabHasASmallDotBesideItsWordOnlyWhileAnAgentHasAnUpdate() {
+        var dot by androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { Harness(spy) { SettingsPageBar(visible = true, onSelect = {}, settingsDot = dot) } }
+        rule.waitForIdle()
+        val said = hasContentDescription(str(R.string.tab_update_dot))
+        val mark = rule.onNode(said).fetchSemanticsNode().boundsInRoot
+        val word = rule.onNode(hasText(str(R.string.settings)), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val share = rule.onNode(tab(R.string.settings)).fetchSemanticsNode().boundsInRoot
+        val px = rule.density.density
+        assertEquals("small", 6f * px, mark.width, 1f)
+        assertTrue("after the word's end: $mark, $word", mark.left >= word.right - 1f)
+        assertTrue("within its tab: $mark, $share", mark.right <= share.right + 1f && mark.top >= share.top - 1f && mark.bottom <= word.bottom + 1f)
+        rule.snap("home_bottom_nav_update_dot")
+        dot = false
+        rule.waitForIdle()
+        rule.onNode(said).assertDoesNotExist()
     }
 }

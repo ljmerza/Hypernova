@@ -1562,6 +1562,8 @@ esac
         contract('rest-agent-version-refused', await refused(post('/v1/agents/version/update', { agent: 'claude' }), 403))
         contract('rest-agent-version-check-first', await refused(post('/v1/agents/version/update', { agent: 'claude', confirmRun: true }), 409))
         contract('rest-agent-version-checked', open(await ok(post('/v1/agents/version/check', { agent: 'claude' }))))
+        // A check that finds a newer one tells every client, in Claude Code's state: the snapshot's `claude.update`.
+        contract('ws-claude-update', heard('claude', (m) => m.claude.update))
         await ok(post('/v1/agents/version/update', { agent: 'claude', confirmRun: true }))
         for (let i = 0; i < 200; i++) {
           const v = await ok(get('/v1/agents/version?agent=claude'))
@@ -1579,6 +1581,8 @@ esac
         list.close()
         forgetClaudeVersion()
         forgetAgentUpdates()
+        // What these checks found is the stand-in's: later fixtures don't hear of it.
+        rmSync(join(process.env.HYPERNOVA_SUPPORT!, 'agent-updates.json'), { force: true })
       }
       // Environment variables: a planted secret, a flag, a guarded one, what's refused.
       {

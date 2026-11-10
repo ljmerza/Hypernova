@@ -13,7 +13,11 @@ import { PLATFORM, isWsl, loginShell, onWindowsDrive, packageBinDirs } from './p
 import { dbg, exitOf } from './debug-log.ts'
 import { flagsOf, subOf, type Fields } from './debug-scrub.ts'
 import { openCodex, type Codex } from './codex/core.ts'
-import type { CodexHost, ThreadRecord } from './codex/contract.ts'
+import type { CodexHost, State, ThreadRecord } from './codex/contract.ts'
+import { updateNotice } from './agent-update.ts'
+
+/** Codex's state with `update`: a newer version the last check found (docs/PROTOCOL.md, "Codex"). */
+const withNotice = (s: State | null) => (s ? { ...s, update: updateNotice('codex', s.version) } : s)
 
 export { FLOOR_VERSION as CODEX_MIN, CHECKED_VERSION as CODEX_CHECKED, versionAtLeast as atLeast } from './codex/install.ts'
 export { CodexRefused as CodexError } from './codex/core.ts'
@@ -49,7 +53,8 @@ const host: CodexHost = {
   takeOffHome: (id) => removeFromHome(id, null),
   bringBackOntoHome: undelete,
   isOffHome: (id) => !!deletedOf(id),
-  broadcast,
+  // Codex's state as clients hear it carries the update notice (withNotice), which the piece itself doesn't know of.
+  broadcast: (message) => broadcast((message as { t?: unknown }).t === 'codex' ? { ...message, codex: withNotice((message as { codex: State | null }).codex) } : message),
   askOwner: (card, toolUseId, signal) => requestApproval(card as unknown as ApprovalAsk, toolUseId, signal),
   settleAsksOf: (id) => resolveSession(id),
   isCodexOn: () => settings.codex === true,
@@ -112,7 +117,7 @@ export const resumeCodex = codex.bringBack
 export const ensureCodexHistory = codex.loadHistory
 export const leave = codex.stopFollowing
 export const followTerminal = codex.followTerminal
-export const codexState = codex.describe
+export const codexState = () => withNotice(codex.describe())
 export const sendCodex = codex.announce
 export const tickCodex = codex.everyFewSeconds
 export const refreshCodexAccount = codex.refreshAccount

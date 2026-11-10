@@ -91,6 +91,11 @@ object BackendWords {
 
     fun codexReaching(server: String): String = "Connecting to Codex on $server…"
 
+    fun versionAvailable(latest: String): String = "Version $latest is available."
+    fun updatingTo(latest: String): String = "Updating to $latest…"
+    fun updateTo(latest: String): String = "Update to $latest"
+    val cantUpdateHere = "This one can't be updated from here. Agent settings says why."
+
     val toInstall = "To install"
     val toUpdate = "To update"
     val toSignIn = "To sign in"

@@ -1,0 +1,17 @@
+{
+  "t": "claude",
+  "claude": {
+    "available": true,
+    "version": "2.1.314",
+    "sdk": true,
+    "agents": true,
+    "loginContinue": true,
+    "startMode": "acceptEdits",
+    "update": {
+      "latest": "2.1.320",
+      "canUpdate": true,
+      "command": null,
+      "updating": false
+    }
+  }
+}

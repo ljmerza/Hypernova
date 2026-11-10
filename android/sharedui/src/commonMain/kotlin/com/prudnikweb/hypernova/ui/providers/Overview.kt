@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.data.providers.AgentUpdate
 import com.prudnikweb.hypernova.data.providers.Backend
 import com.prudnikweb.hypernova.data.providers.BackendKind
 import com.prudnikweb.hypernova.data.providers.BackendTroubleKind
@@ -49,6 +50,7 @@ class OverviewHost(
     val say: (String) -> Unit,
     val shortModelName: (String) -> String,
     val clockWords: (Long) -> String,
+    val updateAgent: (AgentId) -> Unit = {},
 )
 
 /** The page of agents and providers. Scrolls by itself, fills the space given, draws no background. */
@@ -195,7 +197,14 @@ private fun ClaudeBlock(
             return@Column
         }
         val account = BackendWords.claudeAccountWords(claude.account, claude.plan, server)
-        PageLine(account.text, look.small, if (account.needsOwner) look.warning else look.muted, Modifier.padding(bottom = RowVertical))
+        val update = claude.update
+        if (update == null) {
+            PageLine(account.text, look.small, if (account.needsOwner) look.warning else look.muted, Modifier.padding(bottom = RowVertical))
+        } else {
+            PageLine(account.text, look.small, if (account.needsOwner) look.warning else look.muted)
+            UpdatePart(update, AgentId.Claude, look, host)
+            Spacer(Modifier.height(RowVertical))
+        }
         Rule(look)
         LinkRow(BackendWords.accountOnTheWeb, BackendWords.claudeWeb, look) { openPage(BackendWords.claudeWebUrl) }
         Rule(look)
@@ -215,6 +224,19 @@ private fun ClaudeBlock(
                 say = host.say,
             )
         }
+    }
+}
+
+/** A newer version of [agent]: what it is, then how to get it (or that it's on its way). */
+@Composable
+private fun UpdatePart(update: AgentUpdate, agent: AgentId, look: ProvidersLook, host: OverviewHost) {
+    PageLine(BackendWords.versionAvailable(update.latest), look.small, look.accent)
+    val command = update.command
+    when {
+        update.updating -> PageLine(BackendWords.updatingTo(update.latest), look.small, look.muted)
+        update.canUpdate -> QuietButton(BackendWords.updateTo(update.latest), look, onClick = { host.updateAgent(agent) })
+        !command.isNullOrBlank() -> CommandToCopy(BackendWords.toUpdate, command, look, host.copy, host.say)
+        else -> PageLine(BackendWords.cantUpdateHere, look.small, look.muted)
     }
 }
 
@@ -258,6 +280,8 @@ private fun CodexBlock(
         } else if (codex.inUse && codex.usable && !codex.reached) {
             PageLine(BackendWords.codexReaching(server), look.small, look.faint)
         }
+        val update = codex.update
+        if (update != null && !codexIsOutdated(codex)) UpdatePart(update, AgentId.Codex, look, host)
         Spacer(Modifier.height(RowVertical))
         Rule(look)
         LinkRow(BackendWords.accountOnTheWeb, BackendWords.codexWeb, look) { openPage(BackendWords.codexWebUrl) }
