@@ -105,7 +105,7 @@ internal fun AgentVersionSection(hub: Hub, agent: String) {
                 Words(current.problem, amber = true)
                 if (!updating) Words(current.why, amber = true)
                 // The row brings its own side margin, and this card has one already.
-                if (!updating) current.command?.let { PhoneCommandRow(stringResource(R.string.av_run), it, Modifier.offset(x = (-16).dp)) }
+                if (!updating) current.command?.let { PhoneCommandRow(stringResource(R.string.av_run), it, Modifier.offset(x = (-16).dp), side = 16.dp) }
                 if (current.autoUpdates == true && current.canUpdate) Words(stringResource(R.string.av_also_itself, name), amber = false)
                 current.job?.let { job -> JobPart(job, showOutput) { showOutput = !showOutput } }
             }

@@ -91,11 +91,11 @@ fun AgentsAndBackendsPage(
         }
         if (!facts.claude.installed) {
             item(key = "providers-none") {
-                PageLine(BackendWords.withoutClaudeCode(facts.server), look.small, look.faint)
+                PageLine(BackendWords.withoutClaudeCode(facts.server), look.small, look.faint, look.side)
             }
         } else {
             item(key = "providers-intro") {
-                PageLine(BackendWords.providersIntro, look.small, look.muted, Modifier.padding(bottom = 4.dp))
+                PageLine(BackendWords.providersIntro, look.small, look.muted, look.side, Modifier.padding(bottom = 4.dp))
             }
             facts.backends.forEachIndexed { i, b ->
                 item(key = "backend-$i-${b.id}") {
@@ -108,13 +108,13 @@ fun AgentsAndBackendsPage(
             item(key = "providers-add") {
                 Column {
                     if (facts.backends.isNotEmpty()) Rule(look)
-                    FlowRow {
+                    SideFlowRow(look) {
                         QuietButton(BackendWords.connectOpenRouter, look, onClick = {
                             host.openEditor(null, BackendKind.OpenRouter)
-                        })
+                        }, start = 0.dp, end = 0.dp)
                         QuietButton(BackendWords.connectAnotherService, look, onClick = {
                             host.openEditor(null, BackendKind.Compatible)
-                        })
+                        }, start = 0.dp, end = 0.dp)
                     }
                 }
             }
@@ -130,7 +130,7 @@ private fun AgentTopRow(name: String, present: Boolean, maker: String, version: 
         BackendWords.makerLine(maker, version),
         look.small,
         look.faint,
-        Modifier.fillMaxWidth().padding(start = SidePadding, end = SidePadding, top = RowVertical),
+        Modifier.fillMaxWidth().padding(start = look.side, end = look.side, top = RowVertical),
     )
 }
 
@@ -193,15 +193,15 @@ private fun ClaudeBlock(
             look,
         )
         if (!claude.installed) {
-            PageLine(BackendWords.notOnServer(server), look.small, look.faint, Modifier.padding(bottom = RowVertical))
+            PageLine(BackendWords.notOnServer(server), look.small, look.faint, look.side, Modifier.padding(bottom = RowVertical))
             return@Column
         }
         val account = BackendWords.claudeAccountWords(claude.account, claude.plan, server)
         val update = claude.update
         if (update == null) {
-            PageLine(account.text, look.small, if (account.needsOwner) look.warning else look.muted, Modifier.padding(bottom = RowVertical))
+            PageLine(account.text, look.small, if (account.needsOwner) look.warning else look.muted, look.side, Modifier.padding(bottom = RowVertical))
         } else {
-            PageLine(account.text, look.small, if (account.needsOwner) look.warning else look.muted)
+            PageLine(account.text, look.small, if (account.needsOwner) look.warning else look.muted, look.side)
             UpdatePart(update, AgentId.Claude, look, host)
             Spacer(Modifier.height(RowVertical))
         }
@@ -230,13 +230,13 @@ private fun ClaudeBlock(
 /** A newer version of [agent]: what it is, then how to get it (or that it's on its way). */
 @Composable
 private fun UpdatePart(update: AgentUpdate, agent: AgentId, look: ProvidersLook, host: OverviewHost) {
-    PageLine(BackendWords.versionAvailable(update.latest), look.small, look.accent)
+    PageLine(BackendWords.versionAvailable(update.latest), look.small, look.accent, look.side)
     val command = update.command
     when {
-        update.updating -> PageLine(BackendWords.updatingTo(update.latest), look.small, look.muted)
+        update.updating -> PageLine(BackendWords.updatingTo(update.latest), look.small, look.muted, look.side)
         update.canUpdate -> QuietButton(BackendWords.updateTo(update.latest), look, onClick = { host.updateAgent(agent) })
         !command.isNullOrBlank() -> CommandToCopy(BackendWords.toUpdate, command, look, host.copy, host.say)
-        else -> PageLine(BackendWords.cantUpdateHere, look.small, look.muted)
+        else -> PageLine(BackendWords.cantUpdateHere, look.small, look.muted, look.side)
     }
 }
 
@@ -253,32 +253,32 @@ private fun CodexBlock(
     Column(modifier.fillMaxWidth()) {
         AgentTopRow(BackendWords.codex, codex != null, BackendWords.openAi, codex?.version, look)
         if (codex == null) {
-            PageLine(BackendWords.notOnServer(server), look.small, look.faint)
+            PageLine(BackendWords.notOnServer(server), look.small, look.faint, look.side)
             CommandToCopy(BackendWords.toInstall, BackendWords.installCodexCommand, look, host.copy, host.say)
             return@Column
         }
         var commandShown = false
         when {
             codexIsOutdated(codex) -> {
-                PageLine(BackendWords.codexTooOld(codex.version, codex.oldestAllowed), look.small, look.warning)
+                PageLine(BackendWords.codexTooOld(codex.version, codex.oldestAllowed), look.small, look.warning, look.side)
                 CommandToCopy(BackendWords.toUpdate, BackendWords.updateCodexCommand, look, host.copy, host.say)
                 commandShown = true
             }
-            !codex.inUse -> PageLine(BackendWords.codexOff, look.small, look.faint)
+            !codex.inUse -> PageLine(BackendWords.codexOff, look.small, look.faint, look.side)
             codex.signIn?.isSignedIn == false -> {
-                PageLine(BackendWords.codexSignedOut(server), look.small, look.warning)
+                PageLine(BackendWords.codexSignedOut(server), look.small, look.warning, look.side)
                 CommandToCopy(BackendWords.toSignIn, BackendWords.signInCodexCommand, look, host.copy, host.say)
                 commandShown = true
             }
             codex.signIn?.isSignedIn == true ->
-                PageLine(BackendWords.codexAccountWords(codex.signIn), look.small, look.muted)
+                PageLine(BackendWords.codexAccountWords(codex.signIn), look.small, look.muted, look.side)
             else -> Unit
         }
         val problem = codex.problem
         if (!problem.isNullOrBlank() && !commandShown && (codex.inUse || !codex.usable)) {
-            PageLine(problem, look.small, look.warning)
+            PageLine(problem, look.small, look.warning, look.side)
         } else if (codex.inUse && codex.usable && !codex.reached) {
-            PageLine(BackendWords.codexReaching(server), look.small, look.faint)
+            PageLine(BackendWords.codexReaching(server), look.small, look.faint, look.side)
         }
         val update = codex.update
         if (update != null && !codexIsOutdated(codex)) UpdatePart(update, AgentId.Codex, look, host)
@@ -328,7 +328,7 @@ private fun BackendRow(
             )
             .padding(vertical = RowVertical),
     ) {
-        val pad = Modifier.padding(horizontal = SidePadding)
+        val pad = Modifier.padding(horizontal = look.side)
         PageWords(b.name, look.body, look.ink, pad)
         PageWords(BackendWords.kindAndAddress(b.kind, b.address), look.small, look.muted, pad)
         if (b.included) PageWords(BackendWords.includedDescription, look.small, look.muted, pad)

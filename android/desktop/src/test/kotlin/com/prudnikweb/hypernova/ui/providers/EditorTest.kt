@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.providers
 
+import androidx.compose.runtime.snapshots.SnapshotMutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -75,7 +76,7 @@ private const val SECRET = "sk-or-v1-0123456789abcdefSECRET"
 
 /** What a platform bundle could hold: plain values, and snapshot states of them. */
 private fun bundleable(v: Any): Boolean = when (v) {
-    is androidx.compose.runtime.snapshots.SnapshotMutableState<*> -> v.value?.let(::bundleable) ?: true
+    is SnapshotMutableState<*> -> v.value?.let(::bundleable) ?: true
     is String, is Boolean, is Number, is Char -> true
     is List<*> -> v.all { it == null || bundleable(it) }
     else -> false
