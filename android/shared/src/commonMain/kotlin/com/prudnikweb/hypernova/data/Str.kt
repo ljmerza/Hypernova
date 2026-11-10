@@ -626,6 +626,7 @@ enum class Str {
     session_allowed,
     session_delete_body,
     session_delete_body_codex,
+    session_delete_body_leave_open,
     session_delete_body_plain,
     session_delete_body_running,
     session_delete_body_terminal,

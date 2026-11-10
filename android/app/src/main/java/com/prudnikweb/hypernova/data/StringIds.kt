@@ -630,6 +630,7 @@ val Str.id: Int
         Str.session_delete_body_plain -> R.string.session_delete_body_plain
         Str.session_delete_body_running -> R.string.session_delete_body_running
         Str.session_delete_body_terminal -> R.string.session_delete_body_terminal
+        Str.session_delete_body_leave_open -> R.string.session_delete_body_leave_open
         Str.session_delete_cant_body -> R.string.session_delete_cant_body
         Str.session_delete_cant_q -> R.string.session_delete_cant_q
         Str.session_delete_q -> R.string.session_delete_q

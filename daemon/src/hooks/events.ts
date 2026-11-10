@@ -169,7 +169,7 @@ export function openHookEvents(host: HookHost): HookEvents {
 
     const id = nonEmpty(sessionField)
     if (id === null) return {}
-    if (host.ignoredSession(id)) return {}
+    if (host.ignoredSession(id, ev.hook_event_name)) return {}
 
     const known = host.findSession(id)
     if (!known) {

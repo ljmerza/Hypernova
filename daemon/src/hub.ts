@@ -145,6 +145,12 @@ export type Session = {
   /** One entry of [queue] can be removed or taken out to edit (queue-edit.ts). Absent: a holder started before it could. */
   queueEdit?: true
   /**
+   * Open in a terminal Hypernova doesn't hold: Remove from list takes it to History and leaves that terminal
+   * and its claude running, and it comes back when that claude works again. Absent otherwise, and from an
+   * older daemon, which refuses to remove it.
+   */
+  removeLeavesOpen?: true
+  /**
    * Claude's to-do list in short (todos.ts, [todoNow]): the item under way, done and total. Home's
    * Working card says "Running the tests 3/7" with it. Null when Claude made none.
    */
@@ -297,7 +303,7 @@ export function view(r: Rec): Session {
   const { transcriptPath: _t, parse: _p, offset: _o, carry: _c, pid: _pid, turnWaits: _w, liveTokens: _lt, liveAt: _la, liveBase: _lb, ...rest } = r
   // Only sessions that switched agents carry the links, so nothing changes for the others.
   const link = linkOf(r.id)
-  const s: Session = { ...rest, turnStartedAt: rest.turnStartedAt ?? null, endedBy: rest.state === 'ended' && !deletedOf(r.id) && cutByRestart(r.id) ? 'mac_restart' : null, ...folderView(r.cwd), ...(link.from ? { switchedFrom: link.from } : {}), ...(link.to ? { switchedTo: link.to } : {}), ...(agentJobs.has(r.id) ? { agentJob: agentJobs.get(r.id), agentRunning: r.pid != null } : {}), ...(agentDied.has(r.id) ? { died: { reason: agentDied.get(r.id) ?? null } } : {}), blockedCalls: blockedCount(r.id), ...heldView(r.id), ...(r.term?.unqueue || agentJobs.has(r.id) || isSdk(r.id) || isCodexRec(r) ? { queueEdit: true } : {}), todo: r.todo ?? null }
+  const s: Session = { ...rest, turnStartedAt: rest.turnStartedAt ?? null, endedBy: rest.state === 'ended' && !deletedOf(r.id) && cutByRestart(r.id) ? 'mac_restart' : null, ...folderView(r.cwd), ...(link.from ? { switchedFrom: link.from } : {}), ...(link.to ? { switchedTo: link.to } : {}), ...(agentJobs.has(r.id) ? { agentJob: agentJobs.get(r.id), agentRunning: r.pid != null } : {}), ...(agentDied.has(r.id) ? { died: { reason: agentDied.get(r.id) ?? null } } : {}), blockedCalls: blockedCount(r.id), ...heldView(r.id), ...(r.term?.unqueue || agentJobs.has(r.id) || isSdk(r.id) || isCodexRec(r) ? { queueEdit: true } : {}), ...(inForeignTerminal(r) ? { removeLeavesOpen: true as const } : {}), todo: r.todo ?? null }
   return { ...s, blocked: resume.view(s), bypassAvailable: s.bypassAvailable || s.permissionMode === 'bypassPermissions', pendingApprovalIds: [...pending.values()].filter((p) => p.approval.sessionId === r.id).map((p) => p.approval.id) }
 }
 
@@ -1848,11 +1854,13 @@ export function forgetSession(id: string): void {
 
 /**
  * Taken off Home by the owner (the Session menu's Remove from list): it ends here and goes to History,
- * after a restart too, until something resumes it (deleted.ts). [pid]: its claude, on its way out.
+ * after a restart too, until something resumes it (deleted.ts). [pid]: its claude, on its way out. [open]:
+ * that claude stays running in a terminal Hypernova doesn't hold, untouched, and brings it back to Home
+ * when it works again (pollRegistry, hooks.ts).
  */
-export function removeFromHome(id: string, pid: number | null): void {
+export function removeFromHome(id: string, pid: number | null, open = false): void {
   dbg('session', 'removed', { session: id })
-  setDeleted(id, pid)
+  setDeleted(id, pid, Date.now(), open)
   resolveSession(id)
   forgetSessionAllowed(id)
   mainEnded(id)
@@ -1922,9 +1930,11 @@ export function pollRegistry(): void {
     const replaced = replacedOf(o.sessionId)
     if (replaced && stoppedProcess(replaced, o.pid, o.startedAt)) continue
     if (replaced) bringBack(o.sessionId)
-    // Deleted (deleted.ts): the same, the claude it stopped on its way out, any other resumed it.
+    // Deleted (deleted.ts): the same, the claude it stopped on its way out, any other resumed it. A claude
+    // left running in a terminal Hypernova doesn't hold stays in History while it rests, and at work again
+    // (busy, or waiting on the owner) it's back on Home.
     const deleted = deletedOf(o.sessionId)
-    if (deleted && stoppedProcess(deleted, o.pid, o.startedAt)) continue
+    if (deleted && stoppedProcess(deleted, o.pid, o.startedAt) && !(deleted.open && (o.status === 'busy' || o.status === 'waiting'))) continue
     if (deleted) undelete(o.sessionId)
     live.add(o.sessionId)
     if (agents) {
@@ -1933,6 +1943,9 @@ export function pollRegistry(): void {
     }
     const r = sessions.get(o.sessionId) ?? upsertSession(o.sessionId, { cwd: o.cwd, origin: 'terminal', lastActivityAt: Number(o.statusUpdatedAt ?? o.updatedAt) || Date.now() })
     // Before the first read: whether Claude Code is busy says whether a queue read from the file still holds.
+    // Set directly, so upsertSession's compare below can't see what the pid alone changes (removeLeavesOpen):
+    // that's sent after it.
+    const foreignBefore = inForeignTerminal(r)
     r.pid = o.pid
     noteProcess(r.id, o.startedAt)
     ensureParsed(r)
@@ -1958,6 +1971,7 @@ export function pollRegistry(): void {
     if (state === 'idle') patch.activity = null
     if (o.name && r.title === 'New session') patch.title = o.name
     upsertSession(r.id, patch)
+    if (inForeignTerminal(r) !== foreignBefore && sessions.get(r.id) === r) broadcast({ t: 'session', session: view(r) })
   }
   for (const r of sessions.values()) {
     // Its SessionEnd came first: once its process has gone too, the session has none, so
@@ -2013,6 +2027,11 @@ export function mainEnded(id: string): void {
 export const isLiveTerminal = (id: string) => {
   const r = sessions.get(id)
   return !!r && r.origin === 'terminal' && r.state !== 'ended' && !!r.pid
+}
+
+/** Open in a terminal Hypernova doesn't hold: a live claude in a terminal, no shared terminal of its, no job, not Codex. */
+function inForeignTerminal(r: Rec): boolean {
+  return r.origin === 'terminal' && r.state !== 'ended' && !!r.pid && !r.term && !agentJobs.has(r.id) && !isCodexRec(r) && !isSdk(r.id)
 }
 
 export function projectsFromSessions(): Map<string, { lastActivityAt: number; count: number }> {

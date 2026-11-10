@@ -45,7 +45,7 @@ import { noteBlocked } from './blocked.ts'
 import { alwaysUpdates, suggestedRules, suggestedScope, type AlwaysChoice } from './always.ts'
 import { rulesInEffect } from './permission-rules.ts'
 import { replacedOf } from './rewound.ts'
-import { deletedOf } from './deleted.ts'
+import { deletedOf, wakeOpen } from './deleted.ts'
 import { whyFromRules, whyFromSuggestions } from './why.ts'
 import { openHookEvents } from './hooks/events.ts'
 import { openIntegration } from './hooks/integration.ts'
@@ -54,7 +54,9 @@ import type { ApprovalAnswer } from './hooks/contract.ts'
 const events = openHookEvents({
   log,
   trace: ({ hook, session, tool }) => dbg('hook', 'received', { hook: hook as never, session, tool: tool as never }),
-  ignoredSession: (id) => isSdk(id) || !!replacedOf(id) || !!deletedOf(id),
+  // Off Home (deleted.ts) it's ignored, but for a new prompt typed into the claude that was left running in a
+  // terminal Hypernova doesn't hold: that brings it back.
+  ignoredSession: (id, hook) => isSdk(id) || !!replacedOf(id) || (!!deletedOf(id) && !(hook === 'UserPromptSubmit' && wakeOpen(id))),
   findSession: (id) => {
     const r = getSession(id)
     return r ? { state: r.state, cwd: r.cwd, transcriptPath: r.transcriptPath ?? null, permissionMode: r.permissionMode ?? null, providerId: r.providerId } : null

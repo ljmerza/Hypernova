@@ -1384,18 +1384,10 @@ test('Delete: an idle session with a shared terminal closes the terminal first',
   assert.equal(hub.getSession(id)?.state, 'ended')
 })
 
-test('Delete: refused with the reason for a terminal Hypernova doesn’t hold and for one at work; nothing is forgotten', async () => {
+test('Delete: refused with the reason for a terminal Hypernova doesn’t hold that’s at work; nothing is forgotten', async () => {
   const p = spawn('sleep', ['30'], { stdio: 'ignore' })
   procs.push(p)
   const entry = join(registry, `${p.pid}.json`)
-  writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: 'delete-open-1', cwd: scratch, kind: 'interactive', status: 'idle', startedAt: Date.now(), updatedAt: Date.now() }))
-  hub.pollRegistry()
-  assert.equal(hub.getSession('delete-open-1')?.state, 'idle')
-  const open = await del('/v1/sessions/delete-open-1')
-  assert.equal(open.status, 409)
-  assert.equal(open.json.error.code, 'terminal_open')
-  assert.match(open.json.error.message, /terminal Hypernova doesn’t hold/)
-  assert.ok(hub.getSession('delete-open-1'))
   writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: 'delete-open-1', cwd: scratch, kind: 'interactive', status: 'busy', startedAt: Date.now(), updatedAt: Date.now() }))
   hub.pollRegistry()
   const working = await del('/v1/sessions/delete-open-1')
@@ -1407,14 +1399,68 @@ test('Delete: refused with the reason for a terminal Hypernova doesn’t hold an
   hub.pollRegistry()
   hub.upsertSession('delete-open-1', { shellsRunning: 1, monitorsRunning: 1 })
   assert.equal((await del('/v1/sessions/delete-open-1')).json.error.code, 'at_work')
-  hub.upsertSession('delete-open-1', { monitorsRunning: undefined })
-  assert.equal((await del('/v1/sessions/delete-open-1')).json.error.code, 'terminal_open')
-  assert.ok(hub.getSession('delete-open-1'))
+  assert.equal(hub.getSession('delete-open-1')?.state, 'idle')
   rmSync(entry)
   // Stop and Restart stay a job's own.
   hub.upsertSession('delete-plain-2', { cwd: scratch, origin: 'terminal' })
   assert.equal((await post('/v1/sessions/delete-plain-2/stop', {})).json.error.code, 'not_agents')
   assert.ok(hub.getSession('delete-plain-2'))
+})
+
+test('Remove: a terminal Hypernova doesn’t hold goes to History with its claude left running; a new prompt there brings it back', async () => {
+  const sid = 'remove-open-1'
+  // The test's own stand-in for that claude: nothing here may signal it.
+  const p = spawn('sleep', ['30'], { stdio: 'ignore' })
+  procs.push(p)
+  const entry = join(registry, `${p.pid}.json`)
+  const startedAt = Date.now() - 60_000
+  const reg = (status: string) => writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: sid, cwd: scratch, kind: 'interactive', status, startedAt, updatedAt: Date.now() }))
+  const alive = () => { try { process.kill(p.pid!, 0); return p.exitCode === null && p.signalCode === null } catch { return false } }
+  const res = { on() {}, writableEnded: false }
+  reg('idle')
+  hub.pollRegistry()
+  assert.equal(hub.getSession(sid)?.state, 'idle')
+  assert.equal(hub.view(hub.getSession(sid)!).removeLeavesOpen, true, 'the clients can tell this server leaves it open')
+  const r = await del(`/v1/sessions/${sid}`)
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  assert.equal(r.json.session.state, 'ended')
+  assert.equal(r.json.session.removeLeavesOpen, undefined)
+  assert.ok(alive(), 'its claude runs on, untouched')
+  // Still at its prompt there: the registry's looks, and a late hook, leave it in History.
+  hub.pollRegistry()
+  hub.pollRegistry()
+  assert.equal(hub.getSession(sid)?.state, 'ended')
+  await hooks.handleHook({ session_id: sid, cwd: scratch, hook_event_name: 'Stop' }, {} as never, res as never)
+  assert.equal(hub.getSession(sid)?.state, 'ended')
+  hub.upsertSession(sid, { lastText: 'late words' })
+  assert.equal(hub.getSession(sid)?.state, 'ended')
+  // A new prompt typed into that terminal: back on Home, and its claude still the same one.
+  await hooks.handleHook({ session_id: sid, cwd: scratch, hook_event_name: 'UserPromptSubmit', prompt: 'carry on' }, {} as never, res as never)
+  assert.equal(hub.getSession(sid)?.state, 'working')
+  reg('busy')
+  hub.pollRegistry()
+  assert.equal(hub.getSession(sid)?.state, 'working')
+  assert.ok(alive())
+  // Removed again at rest; this time the registry is first to see it at work (a task's own turn, say).
+  reg('idle')
+  hub.pollRegistry()
+  assert.equal(hub.getSession(sid)?.state, 'idle')
+  assert.equal((await del(`/v1/sessions/${sid}`)).status, 200)
+  hub.pollRegistry()
+  assert.equal(hub.getSession(sid)?.state, 'ended')
+  reg('busy')
+  hub.pollRegistry()
+  assert.equal(hub.getSession(sid)?.state, 'working', 'at work again: back on Home')
+  reg('idle')
+  hub.pollRegistry()
+  assert.equal(hub.getSession(sid)?.state, 'idle')
+  // A daemon restart in between keeps it off Home (the line is in deleted-sessions.json, with its claude's pid).
+  assert.equal((await del(`/v1/sessions/${sid}`)).status, 200)
+  const kept = JSON.parse(readFileSync(join(process.env.HYPERNOVA_SUPPORT!, 'deleted-sessions.json'), 'utf8'))[sid]
+  assert.equal(kept.pid, p.pid)
+  assert.equal(kept.open, true)
+  assert.ok(alive())
+  rmSync(entry)
 })
 
 test('Remove: what its stopped claude says on the way out doesn’t bring it back; `claude --resume` does', async () => {

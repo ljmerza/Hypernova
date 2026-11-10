@@ -75,6 +75,7 @@
     <string name="session_delete_body_running">It\'s still running, so it stops, and a terminal open on it closes. It goes from this list and from claude agents, and its worktree with it when that\'s safe. Claude Code says no while the worktree has unpushed work. The conversation stays in History, to read or to write in, which resumes it.</string>
     <string name="session_delete_body_terminal">Its live terminal closes, and Claude Code stops there. It goes from this list. The conversation stays in History, to read or to write in, which resumes it.</string>
     <string name="session_delete_body_plain">It goes from this list. The conversation stays in History, to read or to write in, which resumes it.</string>
+    <string name="session_delete_body_leave_open">The terminal on the server stays open, and Claude Code keeps running there. It goes from this list into History, and comes back here when it gets a new prompt there.</string>
     <string name="session_delete_cant_q">Can\'t remove “%1$s” yet</string>
     <string name="session_delete_cant_body">It\'s open in a terminal on the server that Hypernova doesn\'t hold, so it can\'t close it from here. Close it there, then remove it.</string>
     <string name="err_rename">Couldn\'t rename the session. Try again.</string>

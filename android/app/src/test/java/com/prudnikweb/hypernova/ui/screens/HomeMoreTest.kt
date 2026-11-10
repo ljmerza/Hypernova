@@ -265,6 +265,19 @@ class HomeMoreTest {
         assertTrue("nothing went to the server", hub.calls.isEmpty())
     }
 
+    @Config(qualifiers = "+h1600dp")
+    @Test fun aTerminalItDoesntHoldOnANewerServerIsRemovedAndItsTerminalStaysOpen() {
+        val hub = midAs { it.copy(origin = "terminal", term = null, removeLeavesOpen = true) }
+        home(hub)
+        longPress("Mid sprint notes")
+        pressDelete()
+        rule.onNodeWithText(str(R.string.session_delete_q, "Mid sprint notes")).assertExists()
+        rule.onNodeWithText(str(R.string.session_delete_body_leave_open)).assertExists()
+        rule.onNodeWithText(str(R.string.session_delete_cant_body)).assertDoesNotExist()
+        confirmRemove()
+        assertEquals(listOf("deleteSession(${Samples.MID})"), hub.calls)
+    }
+
     @Test fun aSessionAtWorkThatIsNoJobHasNoDelete() {
         home(FakeHub(sessions = only(Samples.PARSER)))
         longPress("Refactor parser")

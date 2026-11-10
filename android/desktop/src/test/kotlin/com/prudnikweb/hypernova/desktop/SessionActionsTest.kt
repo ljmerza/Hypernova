@@ -210,6 +210,18 @@ class SessionActionsTest {
         assertEquals(0, d.count("DELETE", "/v1/sessions/s5"))
     }
 
+    @Test fun aTerminalItDoesntHoldOnANewerServerGoesAndItsTerminalStaysOpen() = runDesktopComposeUiTest(1200, 900) {
+        d.snapshot = snapshot("z2", sessions = sessions().map { if (it.getString("id") == "s5") it.put("removeLeavesOpen", true) else it })
+        d.ok("DELETE", "/v1/sessions/s5", JSONObject().put("session", session("s5", state = "ended", title = elsewhere) { put("origin", "terminal") }))
+        up()
+        choose(elsewhere)
+        press(Ui.session_remove.text())
+        onNode(hasText(Ui.session_delete_q.format(elsewhere))).assertIsDisplayed()
+        onNode(hasText(Ui.session_delete_body_leave_open.text())).assertIsDisplayed()
+        press(Ui.session_remove_short.text())
+        until("the remove") { d.count("DELETE", "/v1/sessions/s5") == 1 }
+    }
+
     @Test fun aRefusalToRemoveIsTheServersWords() = runDesktopComposeUiTest(1200, 900) {
         d.on("DELETE", "/v1/sessions/s1") { FakeDaemon.refusal(409, "worktree", "Unpushed work in its worktree.") }
         up()
@@ -226,7 +238,7 @@ class SessionActionsTest {
         val words = mapOf(
             DeleteKind.Codex to Ui.session_delete_body_codex, DeleteKind.RunningJob to Ui.session_delete_body_running,
             DeleteKind.Terminal to Ui.session_delete_body_terminal, DeleteKind.Forget to Ui.session_delete_body_plain,
-            DeleteKind.Job to Ui.session_delete_body,
+            DeleteKind.Job to Ui.session_delete_body, DeleteKind.LeaveOpen to Ui.session_delete_body_leave_open,
         )
         for ((kind, word) in words) assertEquals(kind.name, word.text(), removeBody(kind))
     }

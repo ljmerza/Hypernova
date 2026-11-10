@@ -811,6 +811,20 @@ test('POST …/stop, …/respawn and /v1/jobs/respawn', async () => {
   contract('rest-jobs-respawn', await ok(post('/v1/jobs/respawn', { ids: ['sess-all'] })))
 })
 
+test('{t:"session"} for a terminal Hypernova doesn’t hold, and DELETE …, which leaves that terminal open', async () => {
+  // The test's own stand-in for that claude: the route leaves it running.
+  const p = spawn('sleep', ['60'], { stdio: 'ignore' })
+  procs.push(p)
+  const entry = join(registry, `${p.pid}.json`)
+  writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: 'sess-elsewhere', cwd, kind: 'interactive', status: 'idle', startedAt: Date.now() - 60_000, updatedAt: Date.now() }))
+  hub.pollRegistry()
+  contract('ws-session-elsewhere', heard('session', (m) => m.session.id === 'sess-elsewhere'))
+  contract('rest-session-remove-elsewhere', await ok(call('DELETE', '/v1/sessions/sess-elsewhere')))
+  assert.equal(p.exitCode, null)
+  assert.equal(p.signalCode, null)
+  rmSync(entry)
+})
+
 test('POST /v1/pair', async () => {
   const { code } = await startPairing(true)
   contract('rest-pair', await ok(call('POST', '/v1/pair', { code, deviceName: 'Pixel', model: 'Google Pixel 9', appVersion: '0.42.0', installId: 'install-0123456789abcdef' }, null)))

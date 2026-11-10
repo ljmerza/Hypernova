@@ -1053,6 +1053,7 @@ class LiveHub(
             switchedTo = w.switchedTo,
             agentJob = w.agentJob,
             agentRunning = w.agentRunning,
+            removeLeavesOpen = w.removeLeavesOpen,
             agentOutdated = w.agentOutdated,
             died = w.died,
             question = w.question,

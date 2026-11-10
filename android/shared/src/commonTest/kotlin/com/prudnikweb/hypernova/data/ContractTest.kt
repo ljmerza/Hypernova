@@ -87,6 +87,13 @@ class ContractTest {
             assertEquals("idle", s.state)
         },
         "ws-session-removed" to { o -> assertEquals("sess-gone", ws(o, "session.removed").str("id")) },
+        // Open in a terminal Hypernova doesn't hold, on a server whose Remove from list leaves it open (DeleteKind.LeaveOpen).
+        "ws-session-elsewhere" to { o ->
+            val s = Wire.session(ws(o, "session").obj("session")!!)
+            assertEquals("terminal", s.origin)
+            assertNull(s.term)
+            assertTrue(s.removeLeavesOpen)
+        },
         // LiveHub: a rewind's copy took its place, and whatever names the old id goes there.
         "ws-session-replaced" to { o ->
             assertEquals("00000000-0000-4000-8000-000000000001", ws(o, "session.removed").str("id"))
@@ -576,6 +583,12 @@ class ContractTest {
         // LiveHub.resume: the session that carries on (this one: not a fork).
         // LiveHub.deleteSession; `…/resume`, which a client can call (this app resumes by a prompt).
         "rest-session-remove" to { o -> assertEquals("ended", Wire.session(o.obj("session")!!).state) },
+        // A terminal Hypernova doesn't hold: removed, its terminal left open, and nothing more to say once it's in History.
+        "rest-session-remove-elsewhere" to { o ->
+            val s = Wire.session(o.obj("session")!!)
+            assertEquals("ended", s.state)
+            assertFalse(s.removeLeavesOpen)
+        },
         "rest-session-resume" to { o ->
             assertEquals("sess-history", Wire.session(o.obj("session")!!).id)
             assertFalse(o.bool("forked"))

@@ -353,6 +353,7 @@ enum class Ui {
     session_delete_body_running,
     session_delete_body_terminal,
     session_delete_body_plain,
+    session_delete_body_leave_open,
     session_delete_cant_q,
     session_delete_cant_body,
     err_rename,
