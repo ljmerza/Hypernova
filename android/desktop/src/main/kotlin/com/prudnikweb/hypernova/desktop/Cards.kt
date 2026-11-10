@@ -165,6 +165,7 @@ fun removeBody(kind: DeleteKind): String = when (kind) {
     DeleteKind.RunningJob -> Ui.session_delete_body_running
     DeleteKind.Terminal -> Ui.session_delete_body_terminal
     DeleteKind.Forget -> Ui.session_delete_body_plain
+    DeleteKind.LeaveOpen -> Ui.session_delete_body_leave_open
     DeleteKind.Job, DeleteKind.None, DeleteKind.OpenElsewhere -> Ui.session_delete_body
 }.text()
 

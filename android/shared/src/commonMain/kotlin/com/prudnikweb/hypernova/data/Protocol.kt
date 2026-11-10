@@ -102,6 +102,8 @@ data class WSession(
     val held: List<WQueued> = emptyList(),
     /** One entry of [queue] can be removed or taken out to edit (docs/PROTOCOL.md, "Taking a prompt out of the queue"); not from an older Mac, nor a terminal started before it could. */
     val queueEdit: Boolean = false,
+    /** Open in a terminal Hypernova doesn't hold, on a server whose Remove from list leaves that terminal open (docs/PROTOCOL.md, Session.removeLeavesOpen); an older Mac doesn't say. */
+    val removeLeavesOpen: Boolean = false,
     /** Claude Code's reasoning effort ("low"…"max"; docs/PROTOCOL.md, "A session's effort"); null: not known (its default), Codex, or an older Mac. */
     val effort: String? = null,
     /** When its turn started (docs/PROTOCOL.md, Session.turnStartedAt); null out of a turn, or from an older Mac. */
@@ -703,6 +705,7 @@ object Wire {
             blockedCalls = o.int("blockedCalls") ?: 0,
             held = o.arr("held").mapObjects(::queued),
             queueEdit = o.bool("queueEdit"),
+            removeLeavesOpen = o.bool("removeLeavesOpen"),
             effort =o.str("effort")?.takeIf { it.isNotBlank() },
             turnStartedAt = o.long("turnStartedAt")?.takeIf { it > 0 },
             todo = o.obj("todo")?.let { t ->

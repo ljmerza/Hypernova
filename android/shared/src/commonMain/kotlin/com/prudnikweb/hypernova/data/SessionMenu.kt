@@ -27,8 +27,14 @@ enum class DeleteKind {
     Terminal,
     /** Nothing runs: it goes to History. */
     Forget,
-    /** Idle in a terminal Hypernova doesn't hold: it can't close that one, and the dialog says so. */
-    OpenElsewhere;
+    /** Idle in a terminal Hypernova doesn't hold, on an older server: it can't close that one, and the dialog says so. */
+    OpenElsewhere,
+    /**
+     * Idle in a terminal Hypernova doesn't hold, on a server that leaves it open ([Session.removeLeavesOpen]): it goes
+     * to History, that terminal and its claude run on untouched, and it comes back when that claude works again
+     * (owner, 2026-11-10).
+     */
+    LeaveOpen;
 
     companion object {
         fun of(s: Session): DeleteKind = when {
@@ -37,7 +43,7 @@ enum class DeleteKind {
             s.agentJob != null -> if (s.agentRunning == true && s.phase != Phase.Ended) RunningJob else Job
             s.state == SessionState.NeedsYou || s.busy -> None
             s.term != null -> Terminal
-            s.origin == "terminal" && s.phase != Phase.Ended -> OpenElsewhere
+            s.origin == "terminal" && s.phase != Phase.Ended -> if (s.removeLeavesOpen) LeaveOpen else OpenElsewhere
             else -> Forget
         }
     }

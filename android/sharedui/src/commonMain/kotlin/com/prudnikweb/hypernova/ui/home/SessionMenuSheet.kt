@@ -104,6 +104,7 @@ private fun deleteBody(kind: DeleteKind): Str = when (kind) {
     DeleteKind.RunningJob -> Str.session_delete_body_running
     DeleteKind.Terminal -> Str.session_delete_body_terminal
     DeleteKind.Forget -> Str.session_delete_body_plain
+    DeleteKind.LeaveOpen -> Str.session_delete_body_leave_open
     DeleteKind.Job, DeleteKind.None, DeleteKind.OpenElsewhere -> Str.session_delete_body
 }
 

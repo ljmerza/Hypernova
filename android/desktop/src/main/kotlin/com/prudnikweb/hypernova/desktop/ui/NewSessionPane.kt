@@ -71,6 +71,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentKind
 import com.prudnikweb.hypernova.data.AgentLead
+import com.prudnikweb.hypernova.data.AgentReady
+import com.prudnikweb.hypernova.desktop.DesktopStrings
 import com.prudnikweb.hypernova.data.Core
 import com.prudnikweb.hypernova.data.EnterDoes
 import com.prudnikweb.hypernova.data.EnterKey
@@ -133,9 +135,11 @@ internal fun NewSessionPane(hub: Hub, shell: Shell, server: String, onBack: (() 
     val codex = hub.codex
     val claudeHere = AgentLead.claudeAvailable(hub.claude)
     val codexHere = codex?.available == true
-    val offerCodex = claudeHere && codexHere
+    // Only an agent that's set up on this server can be picked, as on the phone (data/AgentReady.kt).
+    val agents = AgentReady.of(hub.claude, codex, account, providers, opened)
+    val offerCodex = agents.choice
     var agent by remember { mutableStateOf(memory.agent(AgentLead.leading(hub.claude, codex), claudeHere, codexHere)) }
-    val onCodex = codexHere && (agent == AgentKind.CODEX || !claudeHere)
+    val onCodex = codex != null && agents.on(agent) == AgentKind.CODEX
     var open by remember { mutableStateOf(true) }
     var starting by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -155,7 +159,7 @@ internal fun NewSessionPane(hub: Hub, shell: Shell, server: String, onBack: (() 
     // Nothing can start while the server is away; the words stay here.
     val away = hub.link.state != LinkState.Connected && hub.link.state != LinkState.Unpaired
     if (project != NEW_PROJECT && project != picked && projects.none { it.path == project }) project = ProjectPick.initial(projects, null, null) ?: NEW_PROJECT
-    val ready = !busy && prompt.text.isNotBlank() && (project != NEW_PROJECT || ProjectPick.validName(newName))
+    val ready = !busy && agents.any && prompt.text.isNotBlank() && (project != NEW_PROJECT || ProjectPick.validName(newName))
     val canStart = ready && !away
 
     fun start() {
@@ -227,11 +231,14 @@ internal fun NewSessionPane(hub: Hub, shell: Shell, server: String, onBack: (() 
                     if (offerCodex) {
                         Labelled(Ui.session_sheet_agent.text()) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                PaneChoice(Ui.claude.text(), !onCodex) { agent = AgentKind.CLAUDE; error = null }
-                                PaneChoice(Ui.cx_agent_codex.text(), onCodex) { agent = AgentKind.CODEX; error = null }
+                                PaneChoice(Ui.claude.text(), !onCodex, enabled = agents.claudeReady) { agent = AgentKind.CLAUDE; error = null }
+                                PaneChoice(Ui.cx_agent_codex.text(), onCodex, enabled = agents.codexReady) { agent = AgentKind.CODEX; error = null }
                             }
                         }
                     }
+                    // Why one isn't set up (the subscription's line below says Claude Code's while the form is on it), and when nothing can start.
+                    for (n in agents.reasons(subscriptionSays = stopped && !onCodex)) HText(agents.words(DesktopStrings, n, hub.mac.name), style = Type.small, color = HN.inkMuted)
+                    if (!agents.any) HText(Ui.ns_no_agent_ready.format(hub.mac.name), style = Type.small, color = HN.amber)
                     Labelled(Ui.project.text()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val p = projects.firstOrNull { it.path == project }
@@ -348,8 +355,8 @@ private fun Labelled(label: String, content: @Composable ColumnScope.() -> Unit)
 
 /** One of a few, lit when it's the one. */
 @Composable
-private fun PaneChoice(word: String, on: Boolean, onClick: () -> Unit) {
-    Pill(word, onClick, Modifier.semantics { selected = on }, kind = if (on) PillKind.Primary else PillKind.Ghost, height = 32.dp)
+private fun PaneChoice(word: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    Pill(word, onClick, Modifier.semantics { selected = on }, kind = if (on) PillKind.Primary else PillKind.Ghost, height = 32.dp, enabled = enabled)
 }
 
 /** The prompt: the phone's Enter key, its default as there's no Typing setting here. Enter starts, Shift+Enter is a new line. A skill and the lines after it go as they're typed. */

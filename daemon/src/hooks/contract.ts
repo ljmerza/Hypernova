@@ -43,7 +43,8 @@ export type HookHost = {
   trace(fields: { hook: unknown; session: string | undefined; tool: unknown }): void
 
   // Sessions
-  ignoredSession(id: string): boolean
+  /** [hook]: the event's name; a new prompt can bring back a session that was only resting off Home. */
+  ignoredSession(id: string, hook?: unknown): boolean
   findSession(id: string): SessionInfo | null
   changeSession(id: string, fields: Record<string, unknown>): void
   loadSession(id: string): void

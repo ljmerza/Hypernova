@@ -75,6 +75,7 @@ import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.Account
 import com.prudnikweb.hypernova.data.AccountWords
 import com.prudnikweb.hypernova.data.AgentKind
+import com.prudnikweb.hypernova.data.AgentReady
 import com.prudnikweb.hypernova.data.CodexModel
 import com.prudnikweb.hypernova.data.pick
 import com.prudnikweb.hypernova.data.AttachDrafts
@@ -234,12 +235,16 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
     // it on), with its own models, reasoning effort and two modes; the providers are Claude Code's.
     // The choice shows only where both agents are installed: a Mac with Claude Code alone never sees
     // it, and one with Codex alone (data/AgentLead.kt) goes straight to Codex.
+    // Only an agent that's set up on this server can be picked (data/AgentReady.kt; owner, 2026-11-10): the
+    // choice shows where both are installed, the one that isn't ready dimmed with a line saying why, and the
+    // sheet is on the one that's ready, whatever was picked or remembered. With neither, Start stays off.
     val codex = hub.codex
     val claudeHere = com.prudnikweb.hypernova.data.AgentLead.claudeAvailable(hub.claude)
     val codexHere = codex?.available == true
-    val offerCodex = claudeHere && codexHere
+    val agents = AgentReady.of(hub.claude, codex, account, providers, opened)
+    val offerCodex = agents.choice
     var agent by rememberSaveable { mutableStateOf(memory.agent(com.prudnikweb.hypernova.data.AgentLead.leading(hub.claude, codex), claudeHere, codexHere)) }
-    val onCodex = codexHere && (agent == AgentKind.CODEX || !claudeHere)
+    val onCodex = codex != null && agents.on(agent) == AgentKind.CODEX
     var codexModel by rememberSaveable { mutableStateOf(memory.codexModel) }
     var codexEffort by rememberSaveable { mutableStateOf(memory.codexEffort) }
     // The same for Codex, its own two modes.
@@ -284,7 +289,7 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
     val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
     val nameValid = ProjectPick.validName(newName)
-    val ready = !busy && (prompt.isNotBlank() || files.isNotEmpty()) && attach.ready && (project != NEW_PROJECT || nameValid)
+    val ready = !busy && agents.any && (prompt.isNotBlank() || files.isNotEmpty()) && attach.ready && (project != NEW_PROJECT || nameValid)
 
     // The box is ready to type into as the sheet arrives; after a picker it takes the keyboard back
     // if it had it.
@@ -383,11 +388,19 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
             // ─── The choices ───
             Spacer(Modifier.height(6.dp))
             Column(Modifier.screenSides()) {
-                // Which agent, once Codex is on this Mac; Claude-only Macs never see it.
+                // Which agent, once Codex is on this Mac; Claude-only Macs never see it. One not set up is dimmed.
                 if (offerCodex) {
                     Spacer(Modifier.height(4.dp))
-                    AgentChoice(agent, { agent = it; error = null }, Modifier.padding(horizontal = 4.dp))
+                    AgentChoice(if (onCodex) AgentKind.CODEX else AgentKind.CLAUDE, { agent = it; error = null }, Modifier.padding(horizontal = 4.dp), enabled = agents::ready)
                     Spacer(Modifier.height(2.dp))
+                }
+                // Why one isn't set up, one wrapped line each (the subscription's own line below says Claude Code's
+                // while the sheet is on it); and when nothing can start here, that.
+                for (n in agents.reasons(subscriptionSays = stopped && !onCodex)) {
+                    HText(agents.words(context.strings, n, hub.mac.name), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp))
+                }
+                if (!agents.any) {
+                    HText(stringResource(R.string.ns_no_agent_ready, hub.mac.name), style = Type.small, color = HN.amber, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp))
                 }
                 SheetChips(
                     project = project, newName = newName, projects = projects, root = hub.projectsRoot,

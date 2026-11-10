@@ -967,17 +967,14 @@ async function api(c: Ctx): Promise<void> {
       return json(res, 200, { ok: true, session: listSessions().find((x) => x.id === id) })
     }
     // Off Home, for a session that is no job: one at rest, whatever made it. Its shared terminal closes
-    // first; a terminal Hypernova doesn't hold can't be closed from here, so the owner hears why.
+    // first. A terminal Hypernova doesn't hold is left open, its claude untouched (nothing is signalled):
+    // the session goes to History, and comes back when that claude works again (owner, 2026-11-10).
     if (!job && !action) {
       if (!['idle', 'ended', 'error'].includes(rec.state) || backgroundRunning(id!) || (rec.monitorsRunning ?? 0) > 0) throw new HttpError(409, 'at_work', 'It’s still at work. Remove it once it has finished.')
       const pid = rec.pid
       const tid = termOf(id!)
-      if (tid) {
-        if (!(await endTermAndWait(tid))) throw new HttpError(409, 'terminal_open', 'Its terminal didn’t close. Try again, or close it on the server.')
-      } else if (isLiveTerminal(id!)) {
-        throw new HttpError(409, 'terminal_open', 'It’s open in a terminal Hypernova doesn’t hold. Close it there, then remove it.')
-      }
-      removeFromHome(id!, pid)
+      if (tid && !(await endTermAndWait(tid))) throw new HttpError(409, 'terminal_open', 'Its terminal didn’t close. Try again, or close it on the server.')
+      removeFromHome(id!, pid, !tid && isLiveTerminal(id!))
       return json(res, 200, { ok: true, session: listSessions().find((x) => x.id === id) })
     }
     // Restart Session (a shared terminal; a job below): the same conversation in a new claude, so its

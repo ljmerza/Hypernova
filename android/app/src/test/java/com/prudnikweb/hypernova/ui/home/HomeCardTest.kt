@@ -72,8 +72,12 @@ class HomeCardTest {
         // The card in the owner's report: idle in a shared terminal, no job.
         assertEquals(DeleteKind.Terminal, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "terminal", link)))
         assertEquals(DeleteKind.Terminal, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "hypernova", link)))
-        // Idle in a terminal Hypernova doesn't hold: offered, and it says why it can't.
+        // Idle in a terminal Hypernova doesn't hold: offered. An older server can't, and it says why;
+        // a newer one takes it to History and leaves that terminal open (owner, 2026-11-10).
         assertEquals(DeleteKind.OpenElsewhere, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "terminal")))
+        assertEquals(DeleteKind.LeaveOpen, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "terminal").copy(removeLeavesOpen = true)))
+        assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Working, Phase.Working, "terminal").copy(removeLeavesOpen = true)))
+        assertTrue(MenuOffer.of(plain(SessionState.Idle, Phase.Idle, "terminal").copy(removeLeavesOpen = true)).delete)
         // Nothing runs: a phone's session at rest, one a restart cut short (on Home still), one that failed.
         assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "hypernova")))
         assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "terminal").copy(endedBy = "mac_restart")))

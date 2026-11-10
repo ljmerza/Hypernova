@@ -579,6 +579,10 @@ Session = {
   queueEdit?: true,           // one entry of `queue` can be removed or taken out to edit (see Taking a prompt
                               // out of the queue); absent from an older server, and for a terminal whose holder
                               // started before it could
+  removeLeavesOpen?: true,    // open in a terminal Hypernova doesn't hold (a live `claude` in a terminal, no
+                              // shared terminal, no job, not Codex): Remove from list (DELETE) takes it to
+                              // History and leaves that terminal and its claude running (see Session menu).
+                              // Absent otherwise, and from an older server, which refuses with 409 terminal_open
   held?: [{id, text, files?: Attachment[], at, clientId: string | null, editing?: true}],
                               // prompts held until Claude Code's input box is back, oldest first
                               // (see Held prompts); text whole, files apart; editing: the owner has it open
@@ -2117,11 +2121,13 @@ daemon doesn't know.
 - **Answer:** `200 {ok: true, session}`, the session `ended` now, in History; `{t:"session"}` goes out. An
   older daemon answers `{ok: true}` and sends `session.removed`.
 - **Refusals:** 404 `no_session`; 409 `at_work` (a session that is no job and isn't at rest),
-  `terminal_open` (its terminal didn't close, or is one Hypernova doesn't hold; nothing is killed),
+  `terminal_open` (its shared terminal didn't close; nothing is killed. An older daemon also refuses a
+  terminal Hypernova doesn't hold with it: a newer one takes that to History and leaves it open),
   `agents_refused` (Claude Code's own words; `rm` keeps a worktree with unpushed work). An older daemon
   answers 409 `not_agents` for a session that is no job, which a client reads as "update that server".
 - **Rules:** takes it off Home: `claude rm <job>`; for Codex a running turn stops; for any other session,
-  only once it's at rest. The transcript or thread stays and shows in History. See Session menu.
+  only once it's at rest, a terminal Hypernova doesn't hold left open with its claude running. The
+  transcript or thread stays and shows in History. See Session menu.
 
 #### POST /v1/sessions/{id}/resume
 
@@ -4547,6 +4553,12 @@ when `codex.available`. In the Android app, what shows the usage alone follows t
 other agent, while in use, has a usage card of its own on Home ("Claude usage", "Codex usage"). A new
 session with no `agent` goes to Claude Code, or to Codex when Claude Code isn't installed.
 
+A client's New session offers only an agent that's set up there (`AgentReady` in `:shared`; docs/DECISIONS.md,
+"Only an agent that's set up can be picked"), read from what the snapshot already has: Claude Code installed,
+its `account` not `logged_out` or `no_subscription` unless another provider can run it; Codex non-null,
+`available`, no `problem`, and `account.signedIn` not `false` (off, with no account read, counts). The other
+is dimmed with a line saying why; with neither, Start stays off.
+
 #### A Codex session
 
 A Codex thread: `Session.agent: "codex"`, `providerId: "codex"`, `permissionMode` its sandbox,
@@ -5300,7 +5312,11 @@ or off (`POST /v1/claude {agents}`); the daemon takes it without a restart (each
   server restarts them too.
 - **Remove from list (`DELETE`):** takes it off Home, into History. A job's `claude rm`, or, for a session
   that is no job, once it's at rest (`idle`, `ended` or `error`, no agents at work), its shared terminal
-  closed first; then `{t:"session"}`, ended. Nothing kills a terminal Hypernova doesn't hold. Either way
+  closed first; then `{t:"session"}`, ended. Nothing kills a terminal Hypernova doesn't hold: one at rest
+  goes to History with that terminal and its claude left running, untouched (`removeLeavesOpen` says a
+  server does this; `deleted-sessions.json` keeps `open: true` beside its claude's pid). While that claude
+  rests it stays in History, its hooks ignored; a new prompt typed there (its `UserPromptSubmit` hook), or
+  Claude Code's registry saying it's `busy` or `waiting` again, brings it back to Home. Either way
   the transcript stays, and `<support>/deleted-sessions.json` (the name is from when it hid a session
   everywhere; lines from then show in History too) keeps it ended after a restart (`deleted.ts`). Late
   hooks about it and the claude on its way out are ignored. A prompt typed into it, `…/resume`, or a

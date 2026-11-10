@@ -85,6 +85,11 @@ data class Session(
     /** Its `claude agents` job's process runs (an idle one too): Stop is offered; false once it's stopped or done; null from an older Mac. */
     val agentRunning: Boolean? = null,
     /**
+     * Open in a terminal Hypernova doesn't hold, on a server whose Remove from list takes it to History and
+     * leaves that terminal and its claude running ([DeleteKind.LeaveOpen]); false from an older server, which can't.
+     */
+    val removeLeavesOpen: Boolean = false,
+    /**
      * Its `claude agents` job runs an older Claude Code than the one installed (docs/PROTOCOL.md,
      * Session.agentOutdated): the session sheet says so, and Restart (`claude respawn`) is offered.
      */

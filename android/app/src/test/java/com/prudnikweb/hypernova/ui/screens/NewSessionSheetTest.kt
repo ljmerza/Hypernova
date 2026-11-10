@@ -9,6 +9,9 @@ import android.os.Bundle
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -387,6 +390,92 @@ class NewSessionSheetTest {
         hub.answer.complete(Result.success("new-session"))
         rule.waitUntil(3_000) { started.isNotEmpty() }
         assertEquals(listOf("new-session"), started)
+    }
+
+    // ─── Only an agent that's set up can be picked (owner, 2026-11-10; data/AgentReady.kt) ───
+
+    /** A server with both agents installed: Claude Code's account is [account], Codex is [codex]. */
+    private class AgentsHub(
+        override val account: com.prudnikweb.hypernova.data.Account = com.prudnikweb.hypernova.data.Account.Ok,
+        override val codex: CodexState? = CodexState(available = true, enabled = true, connected = true, account = com.prudnikweb.hypernova.data.CodexAccount(true, "chatgpt", "plus")),
+        override val providers: List<com.prudnikweb.hypernova.data.Provider> = Samples.providers(),
+    ) : Hub by FakeHub() {
+        val requests = mutableListOf<NewSessionRequest>()
+        override val claude get() = ClaudeState(true, "2.1.330")
+        override suspend fun codexModels(fresh: Boolean) = Result.success(emptyList<com.prudnikweb.hypernova.data.CodexModel>())
+        override suspend fun start(req: NewSessionRequest): Result<String> {
+            requests += req
+            return Result.success("new-session")
+        }
+    }
+
+    private fun signedOutCodex() = CodexState(available = true, enabled = true, connected = true, account = com.prudnikweb.hypernova.data.CodexAccount(false, null, null))
+    private val signedOut = com.prudnikweb.hypernova.data.Account(state = com.prudnikweb.hypernova.data.Account.LOGGED_OUT)
+    /** The subscription alone: nothing else could run Claude Code. */
+    private fun subscriptionOnly() = Samples.providers().filter { it.builtIn }
+    private fun segment(@androidx.annotation.StringRes label: Int) = rule.onNode(hasText(str(label)) and androidx.compose.ui.test.hasClickAction())
+    private fun remember(agent: String) = context.storage.prefs("hypernova").edit().putString("newSession.agent", agent).apply()
+
+    @Test fun codexNotSignedInIsDimmedSaysWhyAndARememberedCodexFallsBackToClaudeCode() {
+        remember(AgentKind.CODEX)
+        val hub = AgentsHub(codex = signedOutCodex())
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        segment(R.string.cx_agent_codex).assertIsNotEnabled()
+        segment(R.string.cx_agent_claude).assertIsEnabled().assertIsSelected()
+        rule.onNodeWithText(str(R.string.notif_codex_signed_out, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.ns_no_agent_ready, "z2")).assertDoesNotExist()
+        rule.onNode(hasSetTextAction()).performTextReplacement("Go")
+        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
+        assertEquals(AgentKind.CLAUDE, hub.requests.single().agent)
+    }
+
+    @Test fun claudeCodeSignedOutWithNothingElseToRunItStartsOnCodex() {
+        val hub = AgentsHub(account = signedOut, providers = subscriptionOnly())
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        segment(R.string.cx_agent_claude).assertIsNotEnabled()
+        segment(R.string.cx_agent_codex).assertIsSelected()
+        rule.onNodeWithText(str(R.string.why_signed_out, "z2")).assertExists()
+        rule.onNode(hasSetTextAction()).performTextReplacement("Go")
+        rule.onNodeWithText(str(R.string.start)).performClick()
+        rule.waitUntil(3_000) { hub.requests.isNotEmpty() }
+        assertEquals(AgentKind.CODEX, hub.requests.single().agent)
+    }
+
+    @Test fun claudeCodeSignedOutIsStillSetUpWhereAnotherProviderCanRunIt() {
+        val openRouter = com.prudnikweb.hypernova.data.Provider("or", "OpenRouter", "openrouter", null, hasKey = true, models = com.prudnikweb.hypernova.data.ProviderModels(), builtIn = false)
+        val hub = AgentsHub(account = signedOut, providers = Samples.providers() + openRouter)
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        segment(R.string.cx_agent_claude).assertIsEnabled().assertIsSelected()
+        segment(R.string.cx_agent_codex).assertIsEnabled()
+    }
+
+    @Test fun anOldCodexIsDimmedInTheServersWords() {
+        val why = "Hypernova needs Codex 0.163.0 or later (this one is 0.150.0)."
+        val hub = AgentsHub(codex = CodexState(available = false, enabled = false, connected = false, problem = why))
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        segment(R.string.cx_agent_codex).assertIsNotEnabled()
+        rule.onNodeWithText(why).assertExists()
+    }
+
+    @Test fun codexOffForHypernovaCanStillBePicked() {
+        val hub = AgentsHub(codex = CodexState(available = true, enabled = false, connected = false))
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        segment(R.string.cx_agent_codex).assertIsEnabled()
+        agent(R.string.cx_agent_codex)
+        segment(R.string.cx_agent_codex).assertIsSelected()
+    }
+
+    @Test fun withNeitherReadyItSaysSoAndStartStaysOff() {
+        val hub = AgentsHub(account = signedOut, codex = signedOutCodex(), providers = subscriptionOnly())
+        sheet(hub, project = "/home/owner/projects/hypernova")
+        rule.onNodeWithText(str(R.string.ns_no_agent_ready, "z2")).assertExists()
+        rule.onNodeWithText(str(R.string.notif_codex_signed_out, "z2")).assertExists()
+        rule.onNode(hasSetTextAction()).performTextReplacement("Go")
+        rule.onNodeWithText(str(R.string.start)).assertIsNotEnabled().performClick()
+        rule.waitForIdle()
+        assertTrue(hub.requests.isEmpty())
+        rule.snap("new_session_no_agent_ready")
     }
 
     @Test fun closingTheSheetWhileItStartsLeavesYouWhereYouAre() {

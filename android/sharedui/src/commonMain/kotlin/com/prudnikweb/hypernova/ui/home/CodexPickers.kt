@@ -39,14 +39,18 @@ import com.prudnikweb.hypernova.ui.theme.Type
 // Codex's own models with their reasoning efforts. The new-session sheet, a session's panel, the
 // switch sheet share them.
 
-/** Which agent: "Claude Code | Codex", the house segmented choice. */
+/**
+ * Which agent: "Claude Code | Codex", the house segmented choice. [enabled]: an agent that isn't set up on that
+ * server is dimmed and can't be picked (data/AgentReady.kt).
+ */
 @Composable
-internal fun AgentChoice(agent: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun AgentChoice(agent: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, enabled: (String) -> Boolean = { true }) {
     Segmented(
         listOf(AgentKind.CLAUDE to stringResource(Str.cx_agent_claude), AgentKind.CODEX to stringResource(Str.cx_agent_codex)),
         if (agent == AgentKind.CODEX) AgentKind.CODEX else AgentKind.CLAUDE,
         onChange,
         modifier,
+        enabled,
     )
 }
 
