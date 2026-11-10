@@ -15,7 +15,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onRoot
+import androidx.compose.foundation.layout.size
 import com.prudnikweb.hypernova.data.term.TermKey
 import com.prudnikweb.hypernova.data.term.TermWords
 import kotlin.test.Test
@@ -28,6 +33,7 @@ class TerminalPanelTest {
         background = Color.Black, keyFill = Color.DarkGray, keyFillAccent = Color.Gray, ink = Color.White,
         inkMuted = Color.LightGray, inkDisabled = Color.Gray, accent = Color.Cyan, scrim = Color(0x99000000),
         body = TextStyle(fontSize = 14.sp), keyLabel = TextStyle(fontSize = 13.sp),
+        side = 16.dp,
     )
 
     private val keys = ArrayList<TermKey>()
@@ -183,5 +189,86 @@ class TerminalPanelTest {
         onNodeWithText("Sitzung beendet.").assertIsDisplayed()
         onNodeWithText("Zurück").performClick()
         assertEquals(1, backs)
+    }
+
+    // Change 1: the side margin comes from the host.
+
+    private fun ComposeUiTest.showSized(side: Dp) {
+        setContent {
+            TerminalPanel(
+                state, look.copy(side = side),
+                surface = { m -> Box(m.testTag("surface")) },
+                onKey = { keys.add(it) }, onPaste = { pastes++ }, onKeyboard = { keyboards++ },
+                onLatest = { latests++ }, onBack = { backs++ },
+                modifier = Modifier.size(400.dp, 600.dp),
+            )
+        }
+    }
+
+    private val sides = listOf(0.dp, 12.dp, 24.dp)
+
+    private fun near(expected: Dp, actual: Dp) =
+        assertTrue(kotlin.math.abs(expected.value - actual.value) < 0.5f, "expected $expected, was $actual")
+
+    @Test fun connectingWordsStartSideFromTheStart() {
+        for (side in sides) runComposeUiTest {
+            showSized(side)
+            val b = onNodeWithText("Connecting…").getBoundsInRoot()
+            near(side, b.left)
+            near(20.dp, b.top)
+        }
+    }
+
+    @Test fun backToLatestEndsSideFromTheEnd() {
+        for (side in sides) runComposeUiTest {
+            showSized(side)
+            live()
+            state.onScrolled(true)
+            waitForIdle()
+            val surface = onNodeWithTag("surface").getBoundsInRoot()
+            val b = onNodeWithText("Back to latest").getBoundsInRoot()
+            near(surface.right - side, b.right)
+            near(surface.bottom - 16.dp, b.bottom)
+        }
+    }
+
+    @Test fun keyRowEdgesAreSideFromTheRowsEnds() {
+        for (side in sides) runComposeUiTest {
+            showSized(side)
+            val root = onRoot().getBoundsInRoot()
+            val esc = onNodeWithTag(KeyTagPrefix + "Esc", useUnmergedTree = true).getBoundsInRoot()
+            val keyboard = onNodeWithTag(KeyTagPrefix + "⌨", useUnmergedTree = true).getBoundsInRoot()
+            val enter = onNodeWithTag(KeyTagPrefix + "↵", useUnmergedTree = true).getBoundsInRoot()
+            val tab = onNodeWithTag(KeyTagPrefix + "Tab", useUnmergedTree = true).getBoundsInRoot()
+            near(root.left + side, esc.left)
+            near(root.right - side, keyboard.right)
+            near(6.dp, keyboard.left - enter.right)
+            near(6.dp, tab.left - esc.right)
+            near(36.dp, esc.bottom - esc.top)
+            // The touch target still takes half of the gap after the key and the whole row height.
+            val escTarget = onNodeWithText("Esc").getBoundsInRoot()
+            near(esc.right + 3.dp, escTarget.right)
+            near(48.dp, escTarget.bottom - escTarget.top)
+        }
+    }
+
+    @Test fun messagePanelKeepsSideFromEachEdge() {
+        for (side in sides) runComposeUiTest {
+            setContent {
+                TerminalPanel(
+                    state, look.copy(side = side), { m -> Box(m) }, {}, {}, {}, {}, {},
+                    words = object : TermWords() {
+                        override val ended = "This session has ended, and this sentence is long enough to need the panel's whole width."
+                    },
+                    modifier = Modifier.size(300.dp, 600.dp),
+                )
+            }
+            state.sessionEnded()
+            waitForIdle()
+            val text = onNodeWithText("This session has ended", substring = true).getBoundsInRoot()
+            // The panel's 20dp inner space stays; the panel is side in from each edge.
+            assertTrue(text.left >= side + 20.dp - 0.5.dp, "left ${text.left}")
+            assertTrue(text.right <= 300.dp - side - 20.dp + 0.5.dp, "right ${text.right}")
+        }
     }
 }

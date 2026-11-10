@@ -45,14 +45,14 @@ private const val FadeMs = 150
             if (status == TerminalStatus.Connecting && state.info == null) {
                 BasicText(
                     words.connecting,
-                    Modifier.align(Alignment.TopStart).padding(20.dp),
+                    Modifier.align(Alignment.TopStart).padding(start = look.side, top = 20.dp, end = 20.dp, bottom = 20.dp),
                     style = look.body.copy(color = look.inkMuted),
                 )
             }
             BackToLatest(
                 visible = status == TerminalStatus.Live && state.scrolledAway,
                 label = words.backToLatest, look = look, onClick = onLatest,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = look.side, bottom = 16.dp),
             )
             when (status) {
                 TerminalStatus.Lost ->
@@ -95,7 +95,7 @@ private fun MessagePanel(message: String, action: String, look: TermLook, onActi
     ) {
         Column(
             Modifier
-                .padding(24.dp)
+                .padding(horizontal = look.side, vertical = 24.dp)
                 .widthIn(max = 360.dp)
                 .clip(PanelShape)
                 .background(look.background)
