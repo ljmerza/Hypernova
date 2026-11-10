@@ -311,7 +311,7 @@ internal fun MermaidBlock(source: String) {
     var code by rememberSaveable(key) { mutableStateOf(false) }
     var full by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
-        if (code) CodeBlock(source, endPad = 52.dp) else DiagramPicture(drawn) { full = true }
+        if (code) CodeBlock(source, endRoom = 42.dp) else DiagramPicture(drawn) { full = true }
         CodeToggle(code, { code = it }, Modifier.align(Alignment.TopEnd))
     }
     if (full) DiagramFullScreen(drawn) { full = false }

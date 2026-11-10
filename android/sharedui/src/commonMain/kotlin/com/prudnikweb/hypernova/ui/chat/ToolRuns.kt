@@ -142,22 +142,4 @@ internal object ToolRuns {
         }
         return out
     }
-
-    /**
-     * The replies that carry Claude's name over them: the first after each of the owner's messages
-     * (and the first of all). The rest follow on without repeating it.
-     */
-    fun labelled(items: List<Item>): Set<String> {
-        val out = HashSet<String>()
-        var named = false
-        for (it in items) when (it) {
-            is Item.User -> named = false
-            is Item.Assistant -> if (!named) {
-                out += it.key
-                named = true
-            }
-            else -> Unit
-        }
-        return out
-    }
 }

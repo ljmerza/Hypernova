@@ -10,8 +10,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Links
+import com.prudnikweb.hypernova.data.reply.LinkRules
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.Opener
 import com.prudnikweb.hypernova.ui.components.DialogButton
@@ -34,12 +39,23 @@ class LinkHandler(private val opener: Opener) : UriHandler {
     var asking by mutableStateOf<String?>(null)
 
     override fun openUri(uri: String) {
-        Links.picturePath(uri)?.let { opener.file(it); return }
-        when (val t = Links.target(uri)) {
-            is Links.Target.Web -> asking = t.url
-            is Links.Target.Local -> opener.preview(null, t.port, "localhost:${t.port}")
-            Links.Target.Never -> Unit
+        LinkRules.picturePath(uri)?.let { opener.file(it); return }
+        when (val t = LinkRules.target(uri)) {
+            is LinkRules.Target.Web -> asking = t.url
+            is LinkRules.Target.Local -> opener.preview(null, t.port, "localhost:${t.port}")
+            LinkRules.Target.Never -> Unit
         }
+    }
+}
+
+/** [url] for the confirm: the scheme and host in ink, what's before an "@" and after the host dimmer. */
+fun linkShown(url: String): AnnotatedString {
+    val p = LinkRules.parts(url) ?: return AnnotatedString(url)
+    return buildAnnotatedString {
+        withStyle(SpanStyle(color = HN.ink)) { append(p.scheme) }
+        if (p.userInfo.isNotEmpty()) withStyle(SpanStyle(color = HN.inkDim)) { append(p.userInfo) }
+        withStyle(SpanStyle(color = HN.accentBright, fontWeight = FontWeight(600))) { append(p.host) }
+        withStyle(SpanStyle(color = HN.inkDim)) { append(p.rest) }
     }
 }
 

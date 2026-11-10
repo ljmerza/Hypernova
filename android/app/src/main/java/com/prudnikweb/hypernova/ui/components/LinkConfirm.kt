@@ -13,7 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Links
+import com.prudnikweb.hypernova.data.reply.LinkRules
 
 /** The link's question ([LinkAsk]) on the phone: its browser, its clipboard. */
 @Composable
@@ -33,7 +33,7 @@ fun LinkConfirmHost(links: LinkHandler, toast: (String) -> Unit) {
 
 /** The phone's browser (or the app that owns the address), only for http and https. */
 private fun openInBrowser(context: Context, url: String): Boolean {
-    if (Links.target(url) !is Links.Target.Web) return false
+    if (LinkRules.target(url) !is LinkRules.Target.Web) return false
     val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     return try { context.startActivity(i); true } catch (_: ActivityNotFoundException) { false }
 }

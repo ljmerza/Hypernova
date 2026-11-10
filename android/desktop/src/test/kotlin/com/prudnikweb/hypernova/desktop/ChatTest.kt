@@ -139,15 +139,16 @@ class ChatTest {
         )
         up()
         inChat("Stream the CSV instead of building it").assertIsDisplayed()
-        inChat("YOU").assertIsDisplayed()
-        inChat(Ui.claude.text().uppercase()).assertIsDisplayed()
+        // The marks before them say whose they are: `>` the owner's, `●` Claude's.
+        onNode(hasContentDescription(DesktopStrings.text(com.prudnikweb.hypernova.data.Str.you)) and hasAnyAncestor(hasTestTag(CHAT_TAG)), useUnmergedTree = true).assertIsDisplayed()
+        onNode(hasContentDescription(Ui.claude.text()) and hasAnyAncestor(hasTestTag(CHAT_TAG)), useUnmergedTree = true).assertIsDisplayed()
         // Markdown, as blocks: the code in its block, the cells in their table.
         inChat("const rows = all()").assertIsDisplayed()
         onNode(hasContentDescription("50000", substring = true) and hasAnyAncestor(hasTestTag(CHAT_TAG))).assertIsDisplayed()
         inChat("buildCsv()", substring = true).assertIsDisplayed()
         // Three reads fold into one line.
-        inChat("USED 3 TOOLS", substring = true).assertIsDisplayed()
-        inChat("src/a.ts").assertDoesNotExist()
+        inChat("Used 3 tools", substring = true).assertIsDisplayed()
+        inChat("Read(src/a.ts)").assertDoesNotExist()
         inChat("Compacted the conversation").assertIsDisplayed()
         render("chat-conversation")
     }
@@ -155,12 +156,12 @@ class ChatTest {
     @Test fun aFoldedRunOpensWithAMouseClickOnItsWords() = runDesktopComposeUiTest(1200, 1000) {
         history(user("u1", "Look"), tool("t1", "Read", "src/a.ts"), tool("t2", "Read", "src/b.ts"), tool("t3", "Read", "src/c.ts"), reply("r1", "Done"))
         up()
-        inChat("USED 3 TOOLS", substring = true).performMouseInput { click() }
+        inChat("Used 3 tools", substring = true).performMouseInput { click() }
         waitForIdle()
-        inChat("src/a.ts").assertIsDisplayed()
-        inChat("USED 3 TOOLS", substring = true).performMouseInput { click() }
+        inChat("Read(src/a.ts)").assertIsDisplayed()
+        inChat("Used 3 tools", substring = true).performMouseInput { click() }
         waitForIdle()
-        inChat("src/a.ts").assertDoesNotExist()
+        inChat("Read(src/a.ts)").assertDoesNotExist()
     }
 
     @Test fun aCodeBlockWraps() = runDesktopComposeUiTest(1000, 900) {
@@ -221,11 +222,11 @@ class ChatTest {
         inPane(Ui.send.text()).performClick()
         until("on its way") { Core.live?.sending("s1") == true }
         waitForIdle()
-        inChat("SENDING…", substring = true).assertIsDisplayed()
+        inChat(DesktopStrings.text(com.prudnikweb.hypernova.data.Str.sending), substring = true).assertIsDisplayed()
         hold.countDown()
         until("queued") { Core.live?.transcript("s1")?.any { it is Item.User && it.queued } == true }
         waitForIdle()
-        inChat(Ui.queued_label.text().uppercase(), substring = true).assertIsDisplayed()
+        inChat(Ui.queued_label.text(), substring = true).assertIsDisplayed()
         render("chat-queued")
     }
 
@@ -247,7 +248,7 @@ class ChatTest {
         until("taken out") { d.count("POST", "/v1/sessions/s1/queue/q:1/edit") == 1 }
         until("it says it's being edited") { Core.live?.transcript("s1")?.any { it is Item.User && it.editing } == true }
         waitForIdle()
-        inChat(Ui.waiting_editing_label.text().uppercase(), substring = true).assertIsDisplayed()
+        inChat(Ui.waiting_editing_label.text(), substring = true).assertIsDisplayed()
         d.ok("PUT", "/v1/sessions/s1/held/h1", JSONObject().put("session", session("s1", state = "working", title = name) { put("queueEdit", true) }))
         onNode(hasText(Ui.waiting_save.text())).performClick()
         until("saved") { d.count("PUT", "/v1/sessions/s1/held/h1") == 1 }
@@ -654,9 +655,9 @@ class ChatTest {
         d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
         up(scale = 2f)
         inChat("Big").assertIsDisplayed()
-        inChat("USED 3 TOOLS", substring = true).performMouseInput { click() }
+        inChat("Used 3 tools", substring = true).performMouseInput { click() }
         waitForIdle()
-        inChat("src/a.ts").assertIsDisplayed()
+        inChat("Read(src/a.ts)").assertIsDisplayed()
         type("At 4K")
         press(Key.Enter)
         until("sent") { d.count("POST", prompt) == 1 }

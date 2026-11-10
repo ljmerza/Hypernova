@@ -284,10 +284,11 @@ class FilesScreensTest {
             }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("main.ts", useUnmergedTree = true).performClick()
+        // A tool row's words are one line, "Read(main.ts)".
+        rule.onNodeWithText("Read(main.ts)", useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(emptyList<String>(), spy.opened)
-        rule.onNodeWithText("handoff.md", useUnmergedTree = true).performClick()
+        rule.onNodeWithText("Read(handoff.md)", useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(listOf("file:/home/owner/.codex/plans/handoff.md"), spy.opened)
     }
