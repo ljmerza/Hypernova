@@ -1,20 +1,30 @@
-// Claude Code's "Switch model?" dialog on a shared terminal's screen (docs/PROTOCOL.md, "A session's model"). Claude
-// Code 2.1.321 shows it after `/model <name>` while the conversation's prompt cache may still be warm (a reply within
-// the cache's lifetime, output since the last time the owner agreed, another model than the last reply's), and when a
-// PreModelSwitch hook asks; "1. Yes, switch to …" switches, "2. No, go back" (or Esc) keeps the model it had. It draws
-// no footer and no light rule above it, so the menu reader (termkeep/screen.ts) doesn't read it as a menu.
+// Claude Code's "Switch model?" and "Change effort level?" dialogs on a shared terminal's screen (docs/PROTOCOL.md, "A
+// session's model" and "A session's effort"): one dialog of Claude Code's, drawn for either. Claude Code 2.1.321 shows
+// it after `/model <name>` or `/effort <level>` while the conversation's prompt cache may still be warm (a reply within
+// the cache's lifetime, output since the last time the owner agreed, a change the next request would see), and for a
+// model when a PreModelSwitch hook asks. The effort's shows only on a model whose effort isn't per turn (measured: Opus
+// 4.6 and Sonnet 4.6 ask, Opus, Sonnet and Haiku 5.5 don't). "1. Yes, switch to …" changes it, "2. No, go back" (or Esc)
+// keeps what it had. It draws no footer and no light rule above it, so the menu reader (termkeep/screen.ts) doesn't read
+// it as a menu.
 import { menusQuiet, pressKeys, termScreen, typeInto, type Typed } from './terms.ts'
 
 /** The dialog as read: its title, Claude Code's own warning (one entry per paragraph, wrapped lines joined), its options and which the cursor is on. */
 export type SwitchDialog = { title: string; warning: string[]; options: string[]; cursor: number }
 
-const TITLE = /^\s*Switch model\?\s*$/
+/** What's being changed, which picks the dialog's title and the command typed for it. */
+export type AskKind = 'model' | 'effort'
+
+const ASKS: Record<AskKind, { title: RegExp; typed: RegExp }> = {
+  model: { title: /^\s*Switch model\?\s*$/, typed: /^\s*❯\s*\/model\b/ },
+  effort: { title: /^\s*Change effort level\?\s*$/, typed: /^\s*❯\s*\/effort\b/ },
+}
 const OPTION = /^\s*(❯\s*)?(\d+)\.\s+(\S.*?)\s*$/
 const RULE = /^\s*─{8}/
 
-/** The "Switch model?" dialog at the bottom of a screen of plain lines, or null when it isn't showing. */
-export function switchDialogOf(lines: string[]): SwitchDialog | null {
+/** [kind]'s dialog ("Switch model?" or "Change effort level?") at the bottom of a screen of plain lines, or null when it isn't showing. */
+export function switchDialogOf(lines: string[], kind: AskKind = 'model'): SwitchDialog | null {
   if (!Array.isArray(lines)) return null
+  const TITLE = ASKS[kind].title
   const L = lines.map((l) => (typeof l === 'string' ? l : ''))
   let t = -1
   for (let i = L.length - 1; i >= 0; i--) {
@@ -63,50 +73,52 @@ export function switchDialogOf(lines: string[]): SwitchDialog | null {
 }
 
 /**
- * What typing a `/model` came to ([typeModel]): not typed (`typed.ok` false, the holder's reason); typed with no
- * dialog (`asked` null); or the dialog showed and was [answered] Yes or No, or went before it was answered (null,
- * someone at the computer was quicker), or stayed up after the answer ([stuck]).
+ * What typing a `/model` or an `/effort` came to ([typeAsking]): not typed (`typed.ok` false, the holder's reason);
+ * typed with no dialog (`asked` null); or the dialog showed and was [answered] Yes or No, or went before it was answered
+ * (null, someone at the computer was quicker), or stayed up after the answer ([stuck]).
  */
-export type ModelTyped = { typed: Typed; asked: SwitchDialog | null; answered?: 'yes' | 'no' | null; stuck?: boolean }
+export type AskTyped = { typed: Typed; asked: SwitchDialog | null; answered?: 'yes' | 'no' | null; stuck?: boolean }
 
-/** How long the screen is watched for the dialog after `/model` went in, at most (it shows within a frame or two). */
+/** How long the screen is watched for the dialog after the command went in, at most (it shows within a frame or two). */
 const WATCH_MS = 1500
 /** How long the dialog has to close once answered. */
 const CLOSE_MS = 3000
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 const linesOf = async (tid: string): Promise<string[]> => (await termScreen(tid))?.text.split('\n') ?? []
-const MODEL_LINE = /^\s*❯\s*\/model\b/
-const modelLines = (L: string[]) => L.filter((l) => MODEL_LINE.test(l)).length
-/** Claude Code has answered the `/model` typed after [before] of them were on the screen: its ⎿ line under the newest. */
-function settled(L: string[], before: number): boolean {
-  if (modelLines(L) <= before) return false
+const typedLines = (L: string[], typed: RegExp) => L.filter((l) => typed.test(l)).length
+/** Claude Code has answered the command ([typed] finds its line) typed after [before] of them were on the screen: its ⎿ line under the newest. */
+function settled(L: string[], typed: RegExp, before: number): boolean {
+  if (typedLines(L, typed) <= before) return false
   let at = -1
-  for (let i = L.length - 1; i >= 0 && at < 0; i--) if (MODEL_LINE.test(L[i]!)) at = i
+  for (let i = L.length - 1; i >= 0 && at < 0; i--) if (typed.test(L[i]!)) at = i
   return L.slice(at + 1).some((l) => /^\s*⎿/.test(l))
 }
 
 /**
- * Type [command] (`/model <value>`) into shared terminal [tid] and watch its screen for Claude Code's "Switch model?":
- * answered at once, "No, go back" unless [confirm], so the terminal is never left waiting on it, then read again until
- * it has closed. The daemon's menu watch leaves the terminal alone meanwhile (it would put the dialog on the session).
+ * Type [command] (`/model <value>` or `/effort <level>`, as [kind] says) into shared terminal [tid] and watch its screen
+ * for Claude Code's question about it ("Switch model?", "Change effort level?"): answered at once, "No, go back" unless
+ * [confirm], so the terminal is never left waiting on it, then read again until it has closed. The daemon's menu watch
+ * leaves the terminal alone meanwhile (it would put the dialog on the session).
  */
-export async function typeModel(tid: string, command: string, confirm: boolean): Promise<ModelTyped> {
+export async function typeAsking(tid: string, kind: AskKind, command: string, confirm: boolean): Promise<AskTyped> {
+  const { typed: line } = ASKS[kind]
+  const dialog = (L: string[]) => switchDialogOf(L, kind)
   menusQuiet.add(tid)
   try {
-    const before = modelLines(await linesOf(tid))
+    const before = typedLines(await linesOf(tid), line)
     const typed = await typeInto(tid, command)
     if (!typed.ok) return { typed, asked: null }
     let asked: SwitchDialog | null = null
     for (const t0 = Date.now(); Date.now() - t0 < WATCH_MS; await sleep(100)) {
       const L = await linesOf(tid)
-      asked = switchDialogOf(L)
-      if (asked || settled(L, before)) break
+      asked = dialog(L)
+      if (asked || settled(L, line, before)) break
     }
     if (!asked) return { typed, asked: null }
-    const answered = await answer(tid, asked, confirm)
+    const answered = await answer(tid, asked, confirm, dialog)
     if (!answered) return { typed, asked, answered: null }
     for (const t0 = Date.now(); Date.now() - t0 < CLOSE_MS; await sleep(100)) {
-      if (!switchDialogOf(await linesOf(tid))) return { typed, asked, answered }
+      if (!dialog(await linesOf(tid))) return { typed, asked, answered }
     }
     return { typed, asked, answered, stuck: true }
   } finally {
@@ -115,11 +127,11 @@ export async function typeModel(tid: string, command: string, confirm: boolean):
 }
 
 /**
- * Answer the dialog [d] as a person would: arrows to "Yes, switch to …" ([yes]) or "No, go back", checking where the
+ * Answer the dialog [d] (read again with [dialog]) as a person would: arrows to "Yes, switch to …" ([yes]) or "No, go back", checking where the
  * cursor landed, then Enter. What it answered: null when the dialog went first. A cursor that won't get there gets
  * Esc, the dialog's own cancel, which is No either way: never a dialog left up.
  */
-async function answer(tid: string, d: SwitchDialog, yes: boolean): Promise<'yes' | 'no' | null> {
+async function answer(tid: string, d: SwitchDialog, yes: boolean, dialog: (L: string[]) => SwitchDialog | null): Promise<'yes' | 'no' | null> {
   const want = yes ? 0 : d.options.findIndex((o) => /^no\b/i.test(o))
   let now = d
   for (let step = 0; step < 4 && now.cursor !== want; step++) {
@@ -128,7 +140,7 @@ async function answer(tid: string, d: SwitchDialog, yes: boolean): Promise<'yes'
       await sleep(35)
     }
     await sleep(150)
-    const again = switchDialogOf(await linesOf(tid))
+    const again = dialog(await linesOf(tid))
     if (!again) return null
     now = again
   }

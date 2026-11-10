@@ -1,7 +1,8 @@
-// A stand-in for Claude Code's input box and its "Switch model?" dialog (model-confirm.test.ts), drawn as Claude Code
-// 2.1.321 draws them (fixtures/model-screens/switch-model.txt). Typed `/model <name>` and Enter: while $FAKE_MODEL_DIR/ask
-// exists, the dialog shows, and its answer (↑ ↓ and Enter, 1 or 2, Esc) is appended to $FAKE_MODEL_DIR/answers as "yes
-// <name>" or "no <name>"; without it, the model is set at once ("set <name>"). Nothing else.
+// A stand-in for Claude Code's input box and its "Switch model?" and "Change effort level?" dialogs (model-confirm.test.ts),
+// drawn as Claude Code 2.1.321 draws them (fixtures/model-screens/switch-model.txt, change-effort.txt). Typed
+// `/model <name>` or `/effort <level>` and Enter: while $FAKE_MODEL_DIR/ask exists, the dialog shows, and its answer (↑ ↓
+// and Enter, 1 or 2, Esc) is appended to $FAKE_MODEL_DIR/answers as "yes <name>" or "no <name>" (an effort as
+// "effort:<level>"); without it, it's set at once ("set <name>"). Nothing else.
 import { appendFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -12,16 +13,18 @@ let typed = ''
 let said = []
 let ask = null
 let cursor = 0
+let effort = 'high'
 const draw = () => {
   const head = ['', ' ▐▛███▛█   Claude Code v9.9.9', '', ...said]
+  const what = ask?.effort ? 'effort level' : 'model'
   const foot = ask
     ? [
         '',
         '▔'.repeat(60),
-        '   Switch model?',
+        ask.effort ? '   Change effort level?' : '   Switch model?',
         '   Your next response will be slower and use more tokens',
         '',
-        `   This conversation is cached for the current model. Switching to ${ask.shown} means the full`,
+        `   This conversation is cached for the current ${what}. Switching to ${ask.shown} means the full`,
         '   history gets re-read.',
         '',
         `   ${cursor === 0 ? '❯' : ' '} 1. Yes, switch to ${ask.shown}`,
@@ -32,7 +35,10 @@ const draw = () => {
 }
 const done = (yes) => {
   appendFileSync(join(dir, 'answers'), `${yes ? 'yes' : 'no'} ${ask.name}\n`)
-  said.push(yes ? `  ⎿  Set model to ${ask.shown}` : '  ⎿  Kept model as Sonnet 5.5')
+  if (ask.effort) {
+    said.push(yes ? `  ⎿  Set effort level to ${ask.shown} (saved as your default for new sessions)` : `  ⎿  Kept effort level as ${effort}`)
+    if (yes) effort = ask.shown
+  } else said.push(yes ? `  ⎿  Set model to ${ask.shown}` : '  ⎿  Kept model as Sonnet 5.5')
   ask = null
   cursor = 0
 }
@@ -57,14 +63,16 @@ process.stdin.on('data', (d) => {
     s = s.slice(1)
     if (ch === '\r') {
       const m = /^\/model\s+(\S+)/.exec(typed.trim())
+      const e = /^\/effort\s+(\S+)/.exec(typed.trim())
       said.push(`❯ ${typed}`)
       typed = ''
-      if (m) {
-        const shown = names[m[1]] ?? m[1]
-        if (existsSync(join(dir, 'ask'))) ask = { name: m[1], shown }
+      const next = m ? { name: m[1], shown: names[m[1]] ?? m[1] } : e ? { name: `effort:${e[1]}`, shown: e[1], effort: true } : null
+      if (next) {
+        if (existsSync(join(dir, 'ask'))) ask = next
         else {
-          appendFileSync(join(dir, 'answers'), `set ${m[1]}\n`)
-          said.push(`  ⎿  Set model to ${shown}`)
+          appendFileSync(join(dir, 'answers'), `set ${next.name}\n`)
+          said.push(next.effort ? `  ⎿  Set effort level to ${next.shown}` : `  ⎿  Set model to ${next.shown}`)
+          if (next.effort) effort = next.shown
         }
       }
     } else if (ch >= ' ') typed += ch

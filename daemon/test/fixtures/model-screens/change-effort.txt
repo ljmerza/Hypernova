@@ -1,0 +1,33 @@
+
+ ▐▂███▂█   Claude Code v2.1.321
+▝▜██████▀  Opus 4.6 with high effort · API Usage Billing
+ ▝▝   ▝▝   /tmp/hn-mc-QmcyOO/proj
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for 
+▎ risky actions and prompt injection before executing, runs the ones it assesses as lower-risk, and 
+▎ blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ [Hypernova test] an effort in a terminal                                                          
+
+● Fake provider here. Nothing went to a model.
+
+✻ Brewed for 0s · done 9:20 PM
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ ● high · /effort ▔
+   Change effort level?
+   Your next response will be slower and use more tokens
+
+   This conversation is cached for the current effort level. Switching to low means the full
+   history gets re-read.
+
+   ❯ 1. Yes, switch to low
+     2. No, go back

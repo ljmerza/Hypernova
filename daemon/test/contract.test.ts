@@ -753,6 +753,19 @@ test('POST …/model where Claude Code asks "Switch model?": refused with its wo
   assert.deepEqual(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), 'utf8').trim().split('\n'), ['no sonnet', 'yes sonnet'])
 })
 
+test('POST …/effort where Claude Code asks "Change effort level?": refused with its words, then changed once confirmed', async () => {
+  // The same stand-in draws Claude Code 2.1.321's effort dialog after /effort while model/ask is there.
+  mkdirSync(join(process.env.FAKE_AGENTS_DIR!, 'model'), { recursive: true })
+  writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'ask'), '')
+  rmSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), { force: true })
+  job('sess-effort-ask', 'model002', 'idle', { name: 'Mine' })
+  hub.pollRegistry()
+  contract('rest-session-effort-confirm', await refused(post('/v1/sessions/sess-effort-ask/effort', { effort: 'low' }), 409))
+  const yes = await ok(post('/v1/sessions/sess-effort-ask/effort', { effort: 'low', confirmSwitch: true }))
+  assert.equal(yes.effort, 'low')
+  assert.deepEqual(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), 'utf8').trim().split('\n'), ['no effort:low', 'yes effort:low'])
+})
+
 test('POST …/mode on a claude agents job', async () => {
   job('sess-mode', 'mode0001', 'idle', { name: 'Mine' })
   hub.pollRegistry()

@@ -490,6 +490,24 @@ class SessionRoutesTest {
         assertEquals("claude-sonnet-5-5", rig.hub.session("s1")!!.model)
     }
 
+    @Test fun anEffortChangeClaudeCodeAsksAboutComesBackWithItsWordsAndGoesOnlyOnceConfirmed() {
+        connect(session("s1") { put("effort", "high") })
+        val (status, body) = refusalBody("rest-session-effort-confirm")
+        daemon.on("POST", "/v1/sessions/s1/effort") { json(status, body) }
+        val e = rig.call { rig.hub.setEffort("s1", "low") }.exceptionOrNull()
+        assertTrue("$e", e is com.prudnikweb.hypernova.data.SwitchAsked)
+        e as com.prudnikweb.hypernova.data.SwitchAsked
+        assertEquals("Change effort level?", e.title)
+        assertEquals(listOf("Your next response will be slower and use more tokens", "This conversation is cached for the current effort level. Switching to low means the full history gets re-read."), e.warning)
+        assertFalse("not confirmed yet", JSONObject(last("POST", "/v1/sessions/s1/effort").body).has("confirmSwitch"))
+        // Switch: the same request, confirmed.
+        daemon.ok("POST", "/v1/sessions/s1/effort", JSONObject().put("effort", "low").put("applies", "now"))
+        assertFalse(rig.call { rig.hub.setEffort("s1", "low", confirmSwitch = true) }.getOrThrow())
+        val b = JSONObject(last("POST", "/v1/sessions/s1/effort").body)
+        assertEquals(true, b.getBoolean("confirmSwitch"))
+        assertEquals("low", b.getString("effort"))
+    }
+
     // ─── Q5: Claude Code's own queue ───
 
     @Test fun promptsInClaudeCodesQueueShowAsQueuedAndGoWhenItTakesThem() {

@@ -209,9 +209,10 @@ interface Hub {
     /**
      * Change a Claude Code session's reasoning effort to one of [ClaudeEffort.LEVELS] (the Mac types
      * `/effort` into its terminal; docs/PROTOCOL.md, "A session's effort"). Succeeds with true when
-     * it only applies from the session's next turn.
+     * it only applies from the session's next turn; fails with [SwitchAsked] when Claude Code asked
+     * "Change effort level?" ([confirmSwitch]: the owner said Switch).
      */
-    suspend fun setEffort(sessionId: String, effort: String): Result<Boolean> = Result.failure(UnsupportedOperationException())
+    suspend fun setEffort(sessionId: String, effort: String, confirmSwitch: Boolean = false): Result<Boolean> = Result.failure(UnsupportedOperationException())
     /** Banners for the open app: a session needs you, finished, failed; a newer app on the Mac. */
     val notices: kotlinx.coroutines.flow.Flow<Notice> get() = kotlinx.coroutines.flow.emptyFlow()
     /** The Mac has a newer Android app than this one (null when this one is current). */
@@ -462,9 +463,9 @@ data class ModelSwitch(val model: String?, val nextTurn: Boolean)
 class PaidModel(message: String) : HubException(message)
 
 /**
- * A model switch Claude Code asked about first ("Switch model?", 409 `confirm_switch`): the Mac answered "No, go back"
- * and nothing changed. [title] and [warning] are Claude Code's own words, a paragraph each, for the picker to show
- * with Switch (the same switch, confirmed) and Keep.
+ * A model or effort change Claude Code asked about first ("Switch model?", "Change effort level?", 409
+ * `confirm_switch`): the Mac answered "No, go back" and nothing changed. [title] and [warning] are Claude Code's own
+ * words, a paragraph each, for the picker to show with Switch (the same change, confirmed) and Keep.
  */
 class SwitchAsked(message: String, val title: String?, val warning: List<String>) : HubException(message) {
     companion object {

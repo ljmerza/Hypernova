@@ -2177,12 +2177,16 @@ daemon doesn't know.
 
 #### POST /v1/sessions/{id}/effort
 
-- **Body:** `{effort}`: `low`, `medium`, `high`, `xhigh` or `max`
+- **Body:** `{effort, confirmSwitch?: true}`: `low`, `medium`, `high`, `xhigh` or `max`.
+  `confirmSwitch`: the owner said Switch to Claude Code's "Change effort level?" (see A session's
+  effort); a server from before it ignores it.
 - **Answer:** `200 {effort, session, applies: "now" | "next_turn"}`
 - **Refusals:** 400 `unknown_effort`; 404 `no_session`; 405 `method` (not POST); 409 `busy` (with
   `reason`: `needs_answer`, `waiting`, `typing` + `pending`, `starting`, `terminal_busy`),
   `terminal_effort` (a terminal Hypernova doesn't hold: type /effort there), `not_open` (it has
-  ended), `unsupported_for_agent` (Codex: its effort goes with `…/model`)
+  ended), `unsupported_for_agent` (Codex: its effort goes with `…/model`), `confirm_switch` (Claude
+  Code asked "Change effort level?" and was answered "No, go back": `title` and `warning` as for the
+  model; `protocol/fixtures/rest-session-effort-confirm.json`)
 - **Rules:** See A session's effort.
 
 ### Routes: terminals and held prompts
@@ -5387,6 +5391,21 @@ Claude Code's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (`clau
 
 - **A shared terminal:** `/effort <level>` is typed into it as `/model` is (see A session's model):
   `applies: "next_turn"` while it is working or starting, else `"now"`; the same 409 `busy` reasons.
+- **Claude Code asks first** ("Change effort level?", the same dialog as "Switch model?", handled the
+  same way: see A session's model, "Claude Code asks first"). Claude Code 2.1.321 shows it after
+  `/effort` while the prompt cache may be warm, only on a model whose effort isn't per turn: measured
+  against the fake provider, Opus 4.6 and Sonnet 4.6 ask, Opus 5.5, Sonnet 5.5 and Haiku 5.5 change at
+  once. Its words: "Change effort level?", "Your next response will be slower and use more tokens",
+  "This conversation is cached for the current effort level. Switching to low means the full history
+  gets re-read.", with "1. Yes, switch to low" and "2. No, go back" (the level as typed, lower case).
+  Unconfirmed, it's answered "No, go back" (Claude Code then says "Kept effort level as high"),
+  nothing is recorded, and 409 `confirm_switch` carries `title` and `warning`; with `confirmSwitch:
+  true` it's answered Yes and only then recorded. The same `busy` reasons when it stays up, is
+  answered at the computer first, or doesn't take Yes. A shared terminal and a `claude agents` job alike.
+- **The clients:** the session sheet's effort picker and the "/" list's `/effort` helper stay open for
+  the answer and show `title` and `warning`, wrapped, with Switch (the same request with
+  `confirmSwitch: true`) and Keep (nothing more is sent). A client from before the code shows
+  `message`, which carries Claude Code's words, as any refusal.
 - **A `claude agents` job** (`agentJob`): through `claude attach <job>`, as the mode route does (a
   stopped job wakes); never typed into an attach holder that shows another job or the agent list
   (`attachDrifted`): a fresh attach takes over, and one that shows another session too is 409 `busy`

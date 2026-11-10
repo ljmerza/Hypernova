@@ -2228,11 +2228,17 @@ class LiveHub(
         }
     }
 
-    override suspend fun setEffort(sessionId: String, effort: String): Result<Boolean> = try {
-        val r = api.post("/v1/sessions/$sessionId/effort", JSONObject().put("effort", effort))
+    override suspend fun setEffort(sessionId: String, effort: String, confirmSwitch: Boolean): Result<Boolean> = try {
+        val body = JSONObject().put("effort", effort)
+        // Only after the Mac said Claude Code asks (409 confirm_switch), as for the model.
+        if (confirmSwitch) body.put("confirmSwitch", true)
+        val r = api.post("/v1/sessions/$sessionId/effort", body)
         applySession(r)
         Result.success(r.str("applies") == "next_turn")
-    } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handle(e, Str.err_effort)) }
+    } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+        val ex = Net.classify(e)
+        if (ex.status == 409 && ex.code == "confirm_switch") Result.failure(SwitchAsked.of(ex)!!) else Result.failure(handle(e, Str.err_effort))
+    }
 
     override fun answer(sessionId: String, item: Item.Approval, answer: Answer) {
         answerAsync(item.approvalId ?: return, answer)

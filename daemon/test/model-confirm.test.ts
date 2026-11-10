@@ -147,3 +147,55 @@ test('POST …/model on a shared terminal where Claude Code asks: answered "No, 
   assert.deepEqual(answers(), ['no opus', 'yes opus', 'set haiku'])
   assert.equal(hub.getSession(id)!.model, 'claude-haiku-5-5')
 })
+
+// The same for the effort (the owner, 2026-11-09): Claude Code 2.1.321 asks "Change effort level?" after `/effort` on a
+// model whose effort isn't per turn (Opus 4.6, Sonnet 4.6), while the prompt cache may be warm.
+const EFFORT_WORDS = ['Your next response will be slower and use more tokens', 'This conversation is cached for the current effort level. Switching to low means the full history gets re-read.']
+
+test('Claude Code’s "Change effort level?" read off its real screen, and told apart from "Switch model?"', () => {
+  const d = switchDialogOf(screenLines('change-effort'), 'effort')
+  assert.deepEqual(d, { title: 'Change effort level?', warning: EFFORT_WORDS, options: ['Yes, switch to low', 'No, go back'], cursor: 0 })
+  // Each change answers only its own question.
+  assert.equal(switchDialogOf(screenLines('change-effort')), null)
+  assert.equal(switchDialogOf(screenLines('change-effort'), 'model'), null)
+  assert.equal(switchDialogOf(screenLines('switch-model'), 'effort'), null)
+  assert.equal(switchDialogOf(screenLines('change-effort').slice(0, -8), 'effort'), null)
+})
+
+test('POST …/effort on a shared terminal where Claude Code asks: answered "No, go back" at once, nothing recorded, 409 confirm_switch with its words; confirmed, answered Yes and only then recorded', async () => {
+  const id = 'aaaaaaaa-0000-4000-8000-00000000e0f1'
+  rmSync(join(FAKE, 'answers'), { force: true })
+  store.saveManaged({ id, cwd: join(scratch, 'proj'), providerId: 'anthropic', model: null, effort: 'high', permissionMode: 'default', createdAt: Date.now(), engine: 'term' })
+  hub.upsertSession(id, { cwd: join(scratch, 'proj'), origin: 'hypernova', state: 'idle', model: 'claude-opus-4-6', effort: 'high' })
+  terms.startTermSession({ sessionId: id, cwd: join(scratch, 'proj'), args: [], env: {}, origin: 'hypernova' })
+  await until('its terminal', () => terms.termOf(id) != null)
+  const tid = terms.termOf(id)!
+  await until('its box', async () => /❯ $/m.test((await terms.termScreen(tid))?.text ?? ''))
+
+  writeFileSync(join(FAKE, 'ask'), '')
+  const asked = await post(`/v1/sessions/${id}/effort`, { effort: 'low' })
+  assert.equal(asked.status, 409, JSON.stringify(asked.json))
+  assert.equal(asked.json.error.code, 'confirm_switch')
+  assert.equal(asked.json.error.title, 'Change effort level?')
+  assert.deepEqual(asked.json.error.warning, EFFORT_WORDS)
+  // An older client shows the message alone: Claude Code's words are in it.
+  assert.match(asked.json.error.message, /Switching to low means the full history gets re-read\./)
+  assert.deepEqual(answers(), ['no effort:low'], 'answered "No, go back"')
+  const screen = (await terms.termScreen(tid))?.text ?? ''
+  assert.match(screen, /❯ $/m, 'the terminal isn’t left waiting')
+  assert.equal(switchDialogOf(screen.split('\n'), 'effort'), null)
+  assert.equal(hub.getSession(id)!.effort, 'high')
+  assert.equal(store.getManaged(id)?.effort, 'high')
+
+  const yes = await post(`/v1/sessions/${id}/effort`, { effort: 'low', confirmSwitch: true })
+  assert.equal(yes.status, 200, JSON.stringify(yes.json))
+  assert.deepEqual(answers(), ['no effort:low', 'yes effort:low'])
+  assert.deepEqual([yes.json.effort, yes.json.session.effort, store.getManaged(id)?.effort], ['low', 'low', 'low'])
+
+  // Claude Code doesn't ask: as before.
+  rmSync(join(FAKE, 'ask'))
+  const plain = await post(`/v1/sessions/${id}/effort`, { effort: 'medium' })
+  assert.equal(plain.status, 200, JSON.stringify(plain.json))
+  assert.deepEqual(answers(), ['no effort:low', 'yes effort:low', 'set effort:medium'])
+  assert.equal(hub.getSession(id)!.effort, 'medium')
+})
