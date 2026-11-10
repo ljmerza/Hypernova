@@ -3,8 +3,9 @@ package com.prudnikweb.hypernova.ui.files
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 
-/** The colours and type the files screens draw with. All sizes come from these styles. */
+/** The colours, type and side margin the files screens draw with. All text sizes come from these styles. */
 @Immutable
 data class FilesLook(
     val ink: Color,
@@ -19,6 +20,8 @@ data class FilesLook(
     val small: TextStyle,
     /** Monospaced. */
     val code: TextStyle,
+    /** The screen's side margin, supplied by the host: the room at each side wherever these screens meet the edge. */
+    val side: Dp,
 )
 
 /** What a problem can offer. Null means the host can't do it, so nothing is shown for it. */

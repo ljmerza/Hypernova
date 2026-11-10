@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.files
 
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.ui.components.screenSides
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
@@ -50,6 +51,7 @@ import java.io.File
 internal fun phoneFilesLook() = FilesLook(
     ink = HN.ink, muted = HN.inkMuted, faint = HN.inkDim, accent = HN.accent, warning = HN.amber, danger = HN.danger, rule = HN.line,
     heading = Type.body, body = Type.small, small = Type.small.copy(fontSize = 12.sp, lineHeight = 16.sp), code = Type.monoSmall,
+    side = Spacing.side,
 )
 
 private fun troubleSteps(hub: Hub, opener: Opener) = TroubleSteps(

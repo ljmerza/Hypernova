@@ -234,7 +234,7 @@ fun FileView(
                     PageButton(onOpenAsPage, look)
                     when (content) {
                         FileContent.Opening -> OpeningLine(look)
-                        FileContent.NoPreview -> Column(Modifier.padding(horizontal = SideRoom, vertical = RowRoom)) {
+                        FileContent.NoPreview -> Column(Modifier.padding(horizontal = look.side, vertical = RowRoom)) {
                             PlainWords(FilesWords.noPreviewHeading, look.heading, look.ink, Modifier.semantics { heading() })
                             PlainWords(FilesWords.noPreviewLine, look.small, look.muted, Modifier.padding(top = 4.dp))
                         }
@@ -271,13 +271,13 @@ fun FileView(
 @Composable
 private fun PageButton(onOpenAsPage: (() -> Unit)?, look: FilesLook) {
     if (onOpenAsPage != null) {
-        QuietButton(FilesWords.viewAsWebPage, look, onOpenAsPage, Modifier.padding(horizontal = SideRoom - 12.dp))
+        QuietButton(FilesWords.viewAsWebPage, look, onOpenAsPage, Modifier.padding(horizontal = look.sideForButton()))
     }
 }
 
 @Composable
 private fun ViewOnlyLine(look: FilesLook) {
-    PlainWords(FilesWords.viewOnlyNote, look.small, look.muted, Modifier.padding(horizontal = SideRoom, vertical = 4.dp))
+    PlainWords(FilesWords.viewOnlyNote, look.small, look.muted, Modifier.padding(horizontal = look.side, vertical = 4.dp))
 }
 
 @Composable
@@ -300,7 +300,7 @@ private fun TextContent(
         ) {
             PageButton(onOpenAsPage, look)
             if (content.reading != null) {
-                Row(Modifier.padding(horizontal = SideRoom - 12.dp)) {
+                Row(Modifier.padding(horizontal = look.sideForButton())) {
                     ViewTab(FilesWords.sourceTab, !state.showReading, look) { state.showReading = false }
                     ViewTab(FilesWords.readingTab, state.showReading, look) { state.showReading = true }
                 }
@@ -326,7 +326,7 @@ private fun TextContent(
 
 @Composable
 private fun CutOffLine(look: FilesLook) {
-    PlainWords(FilesWords.onlyFirstPart, look.small, look.faint, Modifier.padding(horizontal = SideRoom, vertical = RowRoom))
+    PlainWords(FilesWords.onlyFirstPart, look.small, look.faint, Modifier.padding(horizontal = look.side, vertical = RowRoom))
 }
 
 @Composable
@@ -340,7 +340,7 @@ private fun SourceLines(preview: TextPreview, look: FilesLook, listState: LazyLi
     }
     LazyColumn(Modifier.fillMaxSize().testTag(SourceListTag), state = listState, contentPadding = padding) {
         items(lines.size) { i ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = SideRoom)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = look.side)) {
                 PlainWords((i + 1).toString(), look.code, look.faint, Modifier.width(numberWidth), align = TextAlign.End)
                 Spacer(Modifier.width(12.dp))
                 PlainWords(lines[i], look.code, look.muted, Modifier.weight(1f))
@@ -357,7 +357,7 @@ private fun ViewTab(label: String, selected: Boolean, look: FilesLook, onClick: 
             .width(IntrinsicSize.Max)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .defaultMinSize(minWidth = MinTouch, minHeight = MinTouch)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = ButtonRoom),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -21,14 +21,22 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.files.FilesWords
 import com.prudnikweb.hypernova.data.files.Trouble
 import com.prudnikweb.hypernova.data.files.TroubleKind
 import com.prudnikweb.hypernova.data.files.isViewLimit
 
-/** Horizontal room inside rows and sections. */
-internal val SideRoom = 16.dp
+/** The space inside a [QuietButton] and a tab, at each side of its words. */
+internal val ButtonRoom = 12.dp
+
+/**
+ * The padding that puts a button's words at [FilesLook.side] from the edge, given the button's own inner space.
+ * When the side margin is smaller than that space, the button sits at the edge: never a negative padding.
+ */
+internal fun FilesLook.sideForButton(): Dp = (side - ButtonRoom).coerceAtLeast(0.dp)
 internal val RowRoom = 8.dp
 internal val MinTouch = 48.dp
 
@@ -68,7 +76,7 @@ internal fun QuietButton(
         modifier
             .defaultMinSize(minWidth = MinTouch, minHeight = MinTouch)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = ButtonRoom),
         contentAlignment = Alignment.Center,
     ) {
         PlainWords(label, look.body, color)
@@ -100,7 +108,7 @@ internal fun TroubleSection(
 ) {
     val root = trouble.projectsRoot?.takeIf { it.isNotBlank() } ?: steps.projectsRoot?.takeIf { it.isNotBlank() }
     val line = FilesWords.troubleLine(trouble, root?.let(steps.shortenPath))
-    Column(modifier.fillMaxWidth().padding(horizontal = SideRoom, vertical = RowRoom)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = look.side, vertical = RowRoom)) {
         PlainWords(
             FilesWords.troubleHeading(trouble, forFolder),
             look.heading,
