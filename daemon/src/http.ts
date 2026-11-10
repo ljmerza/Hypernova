@@ -1164,6 +1164,9 @@ async function api(c: Ctx): Promise<void> {
       const move = b.move === -1 || b.move === 1 ? (b.move as -1 | 1) : undefined
       const step = Number.isInteger(b.step) && b.step >= 0 && b.step <= 20 ? Number(b.step) : undefined
       if ((b.move !== undefined && move === undefined) || (b.step !== undefined && step === undefined)) throw new HttpError(400, 'bad_step', 'move is -1 or 1; step is a tab’s number from 0.')
+      // A notification names the showing it was posted for (menu.shownAt): an earlier showing of the
+      // same words, or a menu no longer on the session, is not this one. Without it, as before.
+      if (b.shownAt !== undefined && (rec.menu?.id !== String(b.menuId ?? '') || rec.menu?.shownAt !== b.shownAt)) throw new HttpError(409, 'menu_gone', 'That menu isn’t in the terminal any more.')
       const r = await answerMenu(tid, String(b.menuId ?? ''), { choice: Number.isInteger(b.choice) ? Number(b.choice) : undefined, alt: b.alt === true, cancel: b.cancel === true, move, step })
       if (!r.ok) {
         if (r.reason === 'menu_gone') throw new HttpError(409, 'menu_gone', 'That menu isn’t in the terminal any more.')

@@ -15,8 +15,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * What the notifications' buttons do, after the phone is unlocked (Android asks first: each action
  * requires authentication). Allow and Deny on an approval go the widget's way
  * ([WidgetSync.answer]: one path, one rule, and the widget says "Allowing…" too); the notification
- * goes once the Mac has the answer, or says it didn't get through. Reply on a finished or waiting
- * session sends the words as a prompt, as its composer would. Each goes to the computer the
+ * goes once the Mac has the answer, or says it didn't get through. A plan's Approve plan and Keep
+ * planning, a question's choice and a terminal menu's option (data/NotifyButtons.kt) go the way
+ * the session's cards send them, naming the ask, or the menu and its showing: one that has moved
+ * on is refused by the computer and the notification says nothing was sent. Reply on a finished or
+ * waiting session sends the words as a prompt, as its composer would. Each goes to the computer the
  * notification came from ([EXTRA_SERVER], data/Servers.kt; the active one for a notification from
  * before there were several), whichever one the app shows. Reached only through the
  * notifications' own PendingIntents (not exported).
@@ -39,6 +42,62 @@ class NotifyActions : BroadcastReceiver() {
                         if (a != null) Core.notifier.approval(a, live.session(a.sessionId), failed = true, server = live.serverId)
                     }
                 })
+            }
+            ACTION_PLAN, ACTION_PICK -> {
+                val id = intent.getStringExtra(EXTRA_APPROVAL) ?: return
+                val sessionId = intent.getStringExtra(EXTRA_SESSION) ?: return
+                val answer = if (intent.action == ACTION_PLAN) {
+                    if (intent.getBooleanExtra(EXTRA_APPROVE, false)) Answer.ApprovePlan else Answer.KeepPlanning
+                } else {
+                    val question = intent.getStringExtra(EXTRA_QUESTION) ?: return
+                    val label = intent.getStringExtra(EXTRA_LABEL) ?: return
+                    // As the question card sends a single pick: its question's text, the label as Claude Code worded it.
+                    Answer.Answers(mapOf(question to label))
+                }
+                val live = Core.hubForApproval(server, id) ?: return
+                val async = goAsync()
+                Core.scope.launch {
+                    try {
+                        // The ask's own id: one answered or gone since is refused (409), never another answered.
+                        when (withTimeoutOrNull(9_000L) { live.answerSent(id, answer).await() } ?: NotifySent.Failed) {
+                            NotifySent.Ok -> Core.notifier.answered(id)
+                            NotifySent.Moved -> Core.notifier.answerMoved(sessionId, id, live.serverId)
+                            NotifySent.Failed -> {
+                                // Still waiting: shown again, saying the answer didn't get through, its buttons there again.
+                                val a = live.pendingApprovals.firstOrNull { it.id == id }
+                                if (a != null) Core.notifier.approval(a, live.session(a.sessionId), failed = true, server = live.serverId)
+                            }
+                        }
+                    } finally {
+                        async.finish()
+                    }
+                }
+            }
+            ACTION_MENU -> {
+                val sessionId = intent.getStringExtra(EXTRA_SESSION) ?: return
+                val menuId = intent.getStringExtra(EXTRA_MENU) ?: return
+                val choice = intent.getIntExtra(EXTRA_CHOICE, -1).takeIf { it >= 0 } ?: return
+                val shownAt = if (intent.hasExtra(EXTRA_SHOWN)) intent.getLongExtra(EXTRA_SHOWN, 0L) else null
+                val live = Core.hub(server) ?: return
+                val async = goAsync()
+                Core.scope.launch {
+                    try {
+                        // The menu's id and its showing: one answered, changed or shown again since is refused, nothing pressed.
+                        when (withTimeoutOrNull(9_000L) { live.answerMenuFrom(sessionId, menuId, choice, shownAt) } ?: NotifySent.Failed) {
+                            // The notice goes, as after a reply.
+                            NotifySent.Ok -> Core.notifier.replied(sessionId, server)
+                            NotifySent.Moved -> Core.notifier.answerMoved(sessionId, null, server)
+                            NotifySent.Failed -> {
+                                val s = live.session(sessionId)
+                                val m = s?.menu?.takeIf { it.id == menuId }
+                                if (m == null) Core.notifier.answerMoved(sessionId, null, server)
+                                else Core.notifier.noticeFailed(Notice("menu:$sessionId", Notice.Kind.Waiting, sessionId, s.name, m.title ?: s.name, menu = m), server)
+                            }
+                        }
+                    } finally {
+                        async.finish()
+                    }
+                }
             }
             ACTION_REPLY -> {
                 val sessionId = intent.getStringExtra(EXTRA_SESSION) ?: return
@@ -92,8 +151,20 @@ class NotifyActions : BroadcastReceiver() {
         const val ACTION_ALLOW = "com.prudnikweb.hypernova.notify.ALLOW"
         const val ACTION_DENY = "com.prudnikweb.hypernova.notify.DENY"
         const val ACTION_REPLY = "com.prudnikweb.hypernova.notify.REPLY"
+        /** Approve plan or Keep planning ([EXTRA_APPROVE]) on a plan's ask. */
+        const val ACTION_PLAN = "com.prudnikweb.hypernova.notify.PLAN"
+        /** One choice ([EXTRA_LABEL]) for a question's ask ([EXTRA_QUESTION]). */
+        const val ACTION_PICK = "com.prudnikweb.hypernova.notify.PICK"
+        /** Option [EXTRA_CHOICE] of a terminal's menu [EXTRA_MENU], in its showing [EXTRA_SHOWN]. */
+        const val ACTION_MENU = "com.prudnikweb.hypernova.notify.MENU"
         const val EXTRA_APPROVAL = "approval"
         const val EXTRA_SESSION = "session"
+        const val EXTRA_APPROVE = "approve"
+        const val EXTRA_QUESTION = "question"
+        const val EXTRA_LABEL = "label"
+        const val EXTRA_MENU = "menu"
+        const val EXTRA_CHOICE = "choice"
+        const val EXTRA_SHOWN = "shownAt"
         /** The paired computer the notification came from (data/Servers.kt): the answer goes there. */
         const val EXTRA_SERVER = "server"
         const val KEY_REPLY = "reply"

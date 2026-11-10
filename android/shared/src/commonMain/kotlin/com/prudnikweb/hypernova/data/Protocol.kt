@@ -246,6 +246,12 @@ data class TermMenu(
      * for any other menu, and from an older daemon.
      */
     val submit: Int? = null,
+    /**
+     * When this showing of it came up on the session: a notification's answer sends it back, so the
+     * server refuses one from an earlier showing of the same words (docs/PROTOCOL.md, POST
+     * /v1/sessions/{id}/menu). Null from an older daemon.
+     */
+    val shownAt: Long? = null,
 ) {
     @Immutable data class Steps(val labels: List<String>, val answered: List<Boolean>)
     /** [checked]: a checklist's row, ticked or not as the terminal shows it; null on any other option. */
@@ -866,6 +872,7 @@ object Wire {
                 if (labels.isEmpty()) null else TermMenu.Steps(labels, labels.indices.map { answered?.optBoolean(it) == true })
             },
             submit = o.int("submit")?.takeIf { it in options.indices },
+            shownAt = o.long("shownAt"),
         )
     }
 

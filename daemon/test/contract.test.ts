@@ -220,7 +220,7 @@ async function ok(p: Promise<{ status: number; json: any }>): Promise<any> {
 const T = 1_800_000_000_000
 const TIMES = new Set([
   'createdAt', 'lastActivityAt', 'ts', 'at', 'since', 'observedAt', 'expiresAt', 'turnStartedAt', 'waitingSince', 'startedAt', 'endedAt', 'resetsAt',
-  'checkedAt', 'updatedAt', 'askedAt', 'autoResumeAt', 'modelsObservedAt', 'mtime', 'until', 'lastSeenAt', 'answeredAt', 'sleepAt',
+  'checkedAt', 'updatedAt', 'askedAt', 'autoResumeAt', 'modelsObservedAt', 'mtime', 'until', 'lastSeenAt', 'answeredAt', 'sleepAt', 'shownAt',
 ])
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 /** The session ids this file picks itself: kept as they are, so both suites can name them. */
@@ -500,8 +500,9 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   // An ask from its hook (Claude Code's suggestion for Always, why it asked).
   mainApproval = ask(MAIN, 'Bash', { command: 'npm test --prefix daemon', description: 'Run the daemon tests' })
 
-  // Claude Code's own permission dialog on a terminal's screen (an ask rule over auto mode).
-  hub.upsertSession('sess-dialog', { cwd, origin: 'terminal', title: 'Smoke-check the pages', state: 'needs_you', menu: menuOf(screen('permission-screens/attach-ask-rule.txt')) })
+  // Claude Code's own permission dialog on a terminal's screen (an ask rule over auto mode), with
+  // when it came up, as the menu watch puts it on (a notification's answer names it).
+  hub.upsertSession('sess-dialog', { cwd, origin: 'terminal', title: 'Smoke-check the pages', state: 'needs_you', menu: { ...menuOf(screen('permission-screens/attach-ask-rule.txt'))!, shownAt: Date.now() } })
   // AskUserQuestion's form of two questions in the terminal: the menu's steps.
   hub.upsertSession('sess-form', { cwd, origin: 'terminal', title: 'Pick a version', state: 'needs_you', menu: menuOf(screen('question-screens/two-questions.txt')) })
   // Claude Code's checklist of new project MCP servers: each row's tick and the submit item.

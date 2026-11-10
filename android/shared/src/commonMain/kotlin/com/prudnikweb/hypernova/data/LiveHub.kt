@@ -816,7 +816,7 @@ class LiveHub(
                 // A question in words: the question itself, not "waiting in the terminal".
                 else -> s.question ?: s.menu?.title ?: res.getString(Str.notice_waiting)
             }
-            notice(Notice("$kind:$id:${s.lastActivityAt}", kind, id, name, text))
+            notice(Notice("$kind:$id:${s.lastActivityAt}", kind, id, name, text, menu = if (kind == Notice.Kind.Waiting) answerable(s) else null))
         }
         when (new.state) {
             "idle" -> if (old.state == "working") later(Notice.Kind.Finished) { it.state == "idle" && it.agentsRunning == 0 && it.monitorsRunning == 0 && it.blocked == null }
@@ -864,9 +864,12 @@ class LiveHub(
             if (s.state != "needs_you" || approvals.values.any { it.sessionId == id }) continue
             val kind = Notice.Kind.Waiting
             if (!noticed.add("$kind:$id:${s.lastActivityAt}")) continue
-            notice(Notice("$kind:$id:${s.lastActivityAt}", kind, id, session(id)?.name ?: s.title, s.question ?: s.menu?.title ?: res.getString(Str.notice_waiting)))
+            notice(Notice("$kind:$id:${s.lastActivityAt}", kind, id, session(id)?.name ?: s.title, s.question ?: s.menu?.title ?: res.getString(Str.notice_waiting), menu = answerable(s)))
         }
     }
+
+    /** The menu [s]'s shared terminal shows, which a notification may answer: none for Codex, nor without a terminal. */
+    private fun answerable(s: WSession): TermMenu? = s.menu?.takeIf { s.term != null && s.agent != AgentKind.CODEX }
 
     private fun applySnapshot(s: Snapshot) {
         // A server that updated itself (or was updated) since the last snapshot: a line in the connection log.
@@ -2174,6 +2177,28 @@ class LiveHub(
         Result.success(Unit)
     } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(handle(e, Str.err_generic)) }
 
+    /**
+     * A notification's button on a terminal's menu (data/NotifyButtons.kt): option [choice] of menu
+     * [menuId], in the showing [shownAt] when the server said it. A menu no longer there, changed, or
+     * shown again since (409 `menu_gone`) is [NotifySent.Moved]: nothing was pressed. An older
+     * server has no [shownAt] and checks the menu's id alone.
+     */
+    suspend fun answerMenuFrom(sessionId: String, menuId: String, choice: Int, shownAt: Long?): NotifySent = try {
+        menuAnswered[sessionId] = now
+        settleLanded(sessionId)
+        val body = JSONObject().put("menuId", menuId).put("choice", choice).put("alt", false)
+        if (shownAt != null) body.put("shownAt", shownAt)
+        api.post("/v1/sessions/$sessionId/menu", body)
+        NotifySent.Ok
+    } catch (e: CancellationException) { throw e } catch (e: Throwable) {
+        val ex = Net.classify(e)
+        if (ex.status == 409 && ex.code == "menu_gone") NotifySent.Moved
+        else {
+            handle(e, Str.err_generic)
+            NotifySent.Failed
+        }
+    }
+
     override suspend fun menuStep(sessionId: String, menuId: String, move: Int?, step: Int?): Result<Unit> = try {
         val body = JSONObject().put("menuId", menuId)
         if (step != null) body.put("step", step) else body.put("move", if ((move ?: 1) < 0) -1 else 1)
@@ -2244,6 +2269,16 @@ class LiveHub(
      * wait for it.
      */
     fun answerAsync(id: String, answer: Answer): Deferred<Boolean> {
+        val sent = answerSent(id, answer)
+        return scope.async { sent.await() != NotifySent.Failed }
+    }
+
+    /**
+     * [answerAsync], telling apart an ask that had already moved on: refused as answered (409: the
+     * Mac, the terminal or another device answered first, or it's gone) is [NotifySent.Moved], and
+     * nothing was answered. A notification's buttons say so (data/NotifyButtons.kt).
+     */
+    fun answerSent(id: String, answer: Answer): Deferred<NotifySent> {
         val body = JSONObject()
         val shown: Resolution = when (answer) {
             Answer.Allow -> { body.put("decision", "allow"); Resolution.Allowed }
@@ -2267,7 +2302,7 @@ class LiveHub(
                 api.post("/v1/approvals/$id", body)
                 approvals = approvals - id
                 publish()
-                true
+                NotifySent.Ok
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -2280,11 +2315,11 @@ class LiveHub(
                     if (id !in resolved) resolved = resolved + (id to Resolved("elsewhere", null))
                     publish()
                     toast(res.getString(Str.err_already_answered))
-                    true
+                    NotifySent.Moved
                 } else {
                     answered = answered - id
                     toast(handle(e, Str.err_answer).message.orEmpty())
-                    false
+                    NotifySent.Failed
                 }
             }
         }

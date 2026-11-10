@@ -615,6 +615,30 @@ test('an ask handed back on a claude agents job with no terminal: claude attach 
   assert.ok(feed.some((m) => m.t === 'event.removed' && m.sessionId === 'agents-hb-1' && m.id === noticeId), 'clients told it went')
 })
 
+test('a menu says when it came up (shownAt): an answer naming another showing is refused as menu_gone with nothing pressed, its own goes in', async () => {
+  settings.claudeAgents = true
+  writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'permission-screens', 'subagent-ask.txt')))
+  job('agents-shown-1', 'hbshown1', 'busy')
+  hub.pollRegistry()
+  await handedBack('agents-shown-1', 'ls /media/cubxi/docker/projects/hypernova/daemon/test', 'agent-1')
+  await settleMenus('agents-shown-1', (m: any) => !!m?.permission)
+  const menu = hub.getSession('agents-shown-1')!.menu!
+  assert.equal(typeof menu.shownAt, 'number')
+  await watchMenus()
+  assert.equal(hub.getSession('agents-shown-1')!.menu!.shownAt, menu.shownAt, 'the same showing while it stays')
+  // A notification from an earlier showing of the same words: refused, and no key goes in.
+  const stale = await post('/v1/sessions/agents-shown-1/menu', { menuId: menu.id, choice: 0, shownAt: menu.shownAt! - 1 })
+  assert.equal(stale.status, 409, JSON.stringify(stale.json))
+  assert.equal(stale.json.error.code, 'menu_gone')
+  const keys = join(process.env.FAKE_AGENTS_DIR!, 'keys-hbshown1-1')
+  await new Promise((ok) => setTimeout(ok, 300))
+  assert.equal(existsSync(keys) ? readFileSync(keys, 'utf8') : '', '', 'nothing pressed')
+  const ok = await post('/v1/sessions/agents-shown-1/menu', { menuId: menu.id, choice: 0, shownAt: menu.shownAt })
+  assert.equal(ok.status, 200, JSON.stringify(ok.json))
+  await until(() => existsSync(keys) && readFileSync(keys, 'utf8') === '\n', 3000)
+  assert.equal(readFileSync(keys, 'utf8'), '\n', 'Enter, nothing else')
+})
+
 test('a restart handed a held ask back: a job waiting with no ask held gets claude attach, its dialog a card; not one still held, nor one at work', async () => {
   settings.claudeAgents = true
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'perm-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'permission-screens', 'subagent-ask.txt')))

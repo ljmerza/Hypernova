@@ -1479,6 +1479,9 @@ class ContractTest {
         // Claude Code's own permission dialog on the terminal's screen: an approval card.
         val dialog = sessions.getValue("sess-dialog").menu!!
         assertEquals(listOf("Yes", "No"), dialog.options.map { it.label })
+        // When this showing came up: a notification's answer sends it back.
+        assertEquals(1_800_000_000_000L, dialog.shownAt)
+        assertNull("an older daemon's menus have none", sessions.getValue("sess-form").menu!!.shownAt)
         assertTrue(dialog.cancel)
         assertNull(dialog.steps)
         val perm = dialog.permission!!

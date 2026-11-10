@@ -22,7 +22,7 @@ import { promptTitle, typedCommand } from './normalize.ts'
 import { trialEnded } from './blockers.ts'
 import { noteTrialEnded } from './account.ts'
 import { fromBeforeBoot } from './reboot.ts'
-import { DATA, Frames, MSG, TERMS, boxLines, boxText, codexTuiArgs, frame, isWorking, loginScreen, menuOf, metaPath, modeOf, msg, newTermId, registryBusy, sessionEnv, sockPath, spawnHolder, spinnerOf, type Permission, type TermMeta, type TermState } from './term-link.ts'
+import { DATA, Frames, MSG, TERMS, boxLines, boxText, codexTuiArgs, frame, isWorking, loginScreen, menuOf, metaPath, modeOf, msg, newTermId, registryBusy, sessionEnv, sockPath, spawnHolder, spinnerOf, type Menu, type Permission, type TermMeta, type TermState } from './term-link.ts'
 import { CodexError, codexBinary, codexSocketPath, rpc } from './codex-link.ts'
 import { getThread } from './codex-link.ts'
 import { isHiddenCwd } from './term/hidden.ts'
@@ -470,6 +470,7 @@ export async function watchMenus(): Promise<void> {
           const p = menu.permission
           // A dialog that prints no reason: Hypernova's reading, worked out once per dialog.
           if (p && !p.why) p.why = r.menu?.id === menu.id ? (r.menu.permission?.why ?? null) : dialogWhy(r, p)
+          menu.shownAt = shownAt(r.menu, menu.id)
           upsertSession(r.id, { menu, ...(p && r.state !== 'needs_you' ? { state: 'needs_you' as const, activity: permissionActivity(menu.title, p), lastActivityAt: Date.now() } : {}) })
         }
         // An ask handed back to this dialog: its notice points at the card, and goes once it's answered.
@@ -562,11 +563,21 @@ function forgetMenu(id: string): void {
 
 /** The menu terminal [id] shows now, just read: on its session without waiting for the next look. */
 function showMenu(id: string, menu: NonNullable<ReturnType<typeof menuOf>>): void {
-  const sid = listSessionRecs().find((r) => r.term?.id === id)?.id
-  if (sid) {
-    lastMenu.set(sid, menu.id)
-    upsertSession(sid, { menu })
+  const r = listSessionRecs().find((x) => x.term?.id === id)
+  if (r) {
+    lastMenu.set(r.id, menu.id)
+    menu.shownAt = shownAt(r.menu, menu.id)
+    upsertSession(r.id, { menu })
   }
+}
+
+/**
+ * When the showing of menu [id] came up: [was]'s (the session's menu at the last look) while it's
+ * the same menu, now for one that wasn't on the session. A notification's answer names it, so one
+ * from an earlier showing of the same words never answers this one (http.ts, the menu route).
+ */
+function shownAt(was: Menu | null | undefined, id: string): number {
+  return was?.id === id && was.shownAt !== undefined ? was.shownAt : Date.now()
 }
 
 /** The holder's screen as plain text (null if it doesn't answer). */
