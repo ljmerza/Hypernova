@@ -4553,6 +4553,12 @@ when `codex.available`. In the Android app, what shows the usage alone follows t
 other agent, while in use, has a usage card of its own on Home ("Claude usage", "Codex usage"). A new
 session with no `agent` goes to Claude Code, or to Codex when Claude Code isn't installed.
 
+A client's New session offers only an agent that's set up there (`AgentReady` in `:shared`; docs/DECISIONS.md,
+"Only an agent that's set up can be picked"), read from what the snapshot already has: Claude Code installed,
+its `account` not `logged_out` or `no_subscription` unless another provider can run it; Codex non-null,
+`available`, no `problem`, and `account.signedIn` not `false` (off, with no account read, counts). The other
+is dimmed with a line saying why; with neither, Start stays off.
+
 #### A Codex session
 
 A Codex thread: `Session.agent: "codex"`, `providerId: "codex"`, `permissionMode` its sandbox,

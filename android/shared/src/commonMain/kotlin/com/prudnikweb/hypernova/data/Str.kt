@@ -627,6 +627,13 @@ enum class Str {
     session_delete_body,
     session_delete_body_codex,
     session_delete_body_leave_open,
+    // Only an agent that's set up can be picked (data/AgentReady.kt).
+    why_signed_out,
+    why_no_plan,
+    notif_codex_signed_out,
+    ns_claude_missing,
+    ns_codex_missing,
+    ns_codex_not_ready,
     session_delete_body_plain,
     session_delete_body_running,
     session_delete_body_terminal,

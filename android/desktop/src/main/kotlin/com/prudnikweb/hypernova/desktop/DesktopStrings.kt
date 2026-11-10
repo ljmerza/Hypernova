@@ -429,6 +429,7 @@ enum class Ui {
     new_session_runs_on,
     new_session_why,
     new_session_add_provider,
+    ns_no_agent_ready,
     debuglog_title,
     debuglog_switch,
     debuglog_off,

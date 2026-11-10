@@ -413,6 +413,46 @@ class NewSessionTest {
         assertFalse(b.has("providerId"))
     }
 
+    // ─── Only an agent that's set up can be picked (owner, 2026-11-10; data/AgentReady.kt) ───
+
+    private fun signedOutCodex() = both().put("connected", true).put("account", JSONObject().put("signedIn", false))
+
+    @Test fun codexNotSignedInCantBePickedAndSaysWhy() = runDesktopComposeUiTest(1200, 900) {
+        platform.storage.prefs("hypernova").edit().putString("newSession.agent", AgentKind.CODEX).apply()
+        d.snapshot = world { put("codex", signedOutCodex()) }
+        up()
+        open()
+        inPane(Ui.cx_agent_codex.text()).assertIsNotEnabled()
+        inPane(Ui.claude.text()).assertIsSelected()
+        inPane(DesktopStrings.getString(com.prudnikweb.hypernova.data.Str.notif_codex_signed_out, "z2")).assertExists()
+        write("Go")
+        press(Ui.start.text())
+        until("it started") { d.count("POST", "/v1/sessions") == 1 }
+        assertFalse("a remembered Codex fell back to Claude Code", sent().optString("agent") == "codex")
+    }
+
+    @Test fun claudeCodeSignedOutStartsOnCodex() = runDesktopComposeUiTest(1200, 900) {
+        d.snapshot = world { put("codex", both().put("connected", true)).put("account", JSONObject().put("state", "logged_out")) }
+        up()
+        open()
+        inPane(Ui.claude.text()).assertIsNotEnabled()
+        inPane(Ui.cx_agent_codex.text()).assertIsSelected()
+        write("Go")
+        press(Ui.start.text())
+        until("it started") { d.count("POST", "/v1/sessions") == 1 }
+        assertEquals("codex", sent().getString("agent"))
+    }
+
+    @Test fun withNeitherReadyItSaysSoAndStartStaysOff() = runDesktopComposeUiTest(1200, 900) {
+        d.snapshot = world { put("codex", signedOutCodex()).put("account", JSONObject().put("state", "logged_out")) }
+        up()
+        open()
+        inPane(Ui.ns_no_agent_ready.format("z2")).assertExists()
+        write("Go")
+        inPane(Ui.start.text()).assertIsNotEnabled()
+        assertEquals(0, d.count("POST", "/v1/sessions"))
+    }
+
     @Test fun whereOnlyCodexIsThereItGoesToCodex() = runDesktopComposeUiTest(1200, 900) {
         d.snapshot = world { put("codex", both()).put("claude", JSONObject().put("available", false)) }
         up()

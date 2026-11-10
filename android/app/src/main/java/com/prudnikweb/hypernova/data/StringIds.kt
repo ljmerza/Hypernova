@@ -631,6 +631,12 @@ val Str.id: Int
         Str.session_delete_body_running -> R.string.session_delete_body_running
         Str.session_delete_body_terminal -> R.string.session_delete_body_terminal
         Str.session_delete_body_leave_open -> R.string.session_delete_body_leave_open
+        Str.why_signed_out -> R.string.why_signed_out
+        Str.why_no_plan -> R.string.why_no_plan
+        Str.notif_codex_signed_out -> R.string.notif_codex_signed_out
+        Str.ns_claude_missing -> R.string.ns_claude_missing
+        Str.ns_codex_missing -> R.string.ns_codex_missing
+        Str.ns_codex_not_ready -> R.string.ns_codex_not_ready
         Str.session_delete_cant_body -> R.string.session_delete_cant_body
         Str.session_delete_cant_q -> R.string.session_delete_cant_q
         Str.session_delete_q -> R.string.session_delete_q

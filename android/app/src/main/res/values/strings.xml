@@ -751,6 +751,11 @@
     <string name="new_session_runs_on">%1$s, so this one starts on %2$s.</string>
     <string name="new_session_why">%1$s.</string>
     <string name="new_session_add_provider">%1$s. Add a provider to keep going.</string>
+    <!-- The New session sheet: an agent that isn't set up on that server can't be picked (data/AgentReady.kt), and why. -->
+    <string name="ns_claude_missing">Claude Code isn\'t installed on %1$s</string>
+    <string name="ns_codex_missing">Codex isn\'t installed on %1$s</string>
+    <string name="ns_codex_not_ready">Codex can\'t be used on %1$s right now</string>
+    <string name="ns_no_agent_ready">Nothing can start here until Claude Code or Codex is set up on %1$s.</string>
     <!-- Settings › Providers: a provider's trouble. -->
     <string name="provider_add_credits">Add credits</string>
     <!-- Account errors (toasts). -->
