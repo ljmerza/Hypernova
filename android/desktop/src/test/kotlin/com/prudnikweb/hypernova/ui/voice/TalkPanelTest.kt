@@ -17,7 +17,20 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -34,6 +47,7 @@ import com.prudnikweb.hypernova.data.voice.FakeMemory
 import com.prudnikweb.hypernova.data.voice.HearingPhase
 import com.prudnikweb.hypernova.data.voice.KeyInput
 import com.prudnikweb.hypernova.data.voice.KeyPhase
+import com.prudnikweb.hypernova.data.voice.TalkLimits
 import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -182,17 +196,11 @@ class TalkPanelTest {
         openMic()
         showPanel()
         text("Drag off to discard").assertDoesNotExist()
-        text("Discard").assertExists()
-        text("Send it").assertExists()
+        assertEquals(listOf("Discard", "Edit", "Send it"), buttonsInOrder())
         rule.runOnIdle { voice.boxSends = false }
-        text("Finish").assertExists()
+        assertEquals(listOf("Discard", "Edit"), buttonsInOrder())
         text("Send it").assertDoesNotExist()
-        text("Finish").performClick()
-        rule.waitForIdle()
-        assertEquals(KeyPhase.Resting, voice.keyPhase)
-        assertEquals(1, hearing.wrapUps)
-        rule.runOnIdle { hearing.emit(HearingPhase.Finished("there")) }
-        assertEquals(listOf("Hi there"), sends)
+        text("Finish").assertDoesNotExist()
     }
 
     @Test fun sendItHidesTheKeyboardFirst() {
@@ -209,18 +217,83 @@ class TalkPanelTest {
         rule.runOnIdle { hearing.emit(HearingPhase.Finished("there")) }
         assertEquals(listOf("Hi there"), sends)
         assertEquals(listOf("hide:0", "send"), events)
+        assertEquals(0, edits.size)
     }
 
-    @Test fun finishLeavesTheKeyboardAlone() {
+    // Change 6: Edit stops, keeps the words, sends nothing, and hands the box over once.
+
+    private val edits = mutableListOf<String>()
+    init {
+        voice.editBox = { edits += box }
+    }
+
+    private fun editKeepsTheWords(boxSends: Boolean) {
         box = "Hi"
+        voice.boxSends = boxSends
         openMic()
-        rule.runOnIdle { voice.boxSends = false }
         showPanel()
-        text("Finish").performClick()
+        rule.runOnIdle { hearing.emit(HearingPhase.Capturing("there", "")) }
+        text("Edit").performClick()
         rule.waitForIdle()
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, hearing.wrapUps)
+        assertTrue(edits.isEmpty(), "not before the words land")
+        rule.runOnIdle { hearing.emit(HearingPhase.WrappingUp("there", 5)) }
+        assertTrue(edits.isEmpty(), "not while they're landing")
+        rule.runOnIdle { hearing.emit(HearingPhase.Finished("there")) }
+        assertEquals("Hi there", box)
+        assertEquals(listOf("Hi there"), edits)
+        rule.runOnIdle { delays.advance(TalkLimits.BOX_WAIT_MS * 2) }
+        assertEquals(1, edits.size, "not again later")
+        assertTrue(sends.isEmpty())
+        // Edit never touches the keyboard itself: that's the host's job, inside editBox.
         assertTrue(keyboardShown)
         assertTrue(events.isEmpty())
-        assertEquals(1, hearing.wrapUps)
+    }
+
+    @Test fun editKeepsTheWordsInABoxThatSends() = editKeepsTheWords(boxSends = true)
+
+    @Test fun editKeepsTheWordsInABoxThatDoesNotSend() = editKeepsTheWords(boxSends = false)
+
+    @Test fun editAfterTheWaitWhenTheWordsNeverCome() {
+        openMic()
+        showPanel()
+        text("Edit").performClick()
+        rule.waitForIdle()
+        rule.runOnIdle { delays.advance(TalkLimits.BOX_WAIT_MS - 1) }
+        assertEquals(0, edits.size)
+        rule.runOnIdle { delays.advance(1) }
+        assertEquals(1, edits.size)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun editWhenNothingWasHeard() {
+        openMic()
+        showPanel()
+        text("Edit").performClick()
+        rule.runOnIdle { hearing.emit(HearingPhase.Finished("")) }
+        assertEquals(listOf(""), edits)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun noEditWhenTheBoxLeavesFirst() {
+        openMic()
+        showPanel()
+        text("Edit").performClick()
+        rule.runOnIdle {
+            voice.boxGone()
+            delays.advance(TalkLimits.BOX_WAIT_MS * 2)
+        }
+        assertTrue(edits.isEmpty())
+    }
+
+    @Test fun editIgnoresAPressThatSlidesOff() {
+        openMic()
+        showPanel()
+        slideOff("Edit")
+        assertEquals(0, hearing.wrapUps)
+        assertTrue(voice.micOpen)
+        assertTrue(edits.isEmpty())
     }
 
     @Test fun discardButton() {
@@ -332,13 +405,23 @@ class TalkPanelTest {
         assertEquals(listOf("Hi there"), sends)
     }
 
-    @Test fun finishWorksWithAWobblyTap() {
+    @Test fun editWorksWithAWobblyTap() {
         box = "Hi"
         openMic()
-        rule.runOnIdle { voice.boxSends = false }
         showPanel()
-        wobblyTap("Finish")
+        wobblyTap("Edit")
         assertEquals(KeyPhase.Resting, voice.keyPhase)
+        assertEquals(1, hearing.wrapUps)
+        rule.runOnIdle { hearing.emit(HearingPhase.Finished("there")) }
+        assertEquals(listOf("Hi there"), edits)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun editIsLastAndWorksWithAWobblyTapInABoxThatDoesNotSend() {
+        openMic()
+        voice.boxSends = false
+        showPanel()
+        wobblyTap("Edit")
         assertEquals(1, hearing.wrapUps)
     }
 
@@ -409,5 +492,130 @@ class TalkPanelTest {
         }
         rule.waitForIdle()
         assertEquals(1, behind)
+    }
+
+    // Change 6: how the row is laid out.
+
+    private fun SemanticsNode.allText(): String =
+        config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("") { it.text } +
+            children.joinToString("") { it.allText() }
+
+    /** The panel's buttons (its clickable nodes), by label, left to right. */
+    private fun buttons(): List<Pair<String, DpRect>> =
+        rule.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("panel")), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .map { node ->
+                node.allText() to node.boundsInRoot.let { r ->
+                    with(rule.density) { DpRect(r.left.toDp(), r.top.toDp(), r.right.toDp(), r.bottom.toDp()) }
+                }
+            }
+            .sortedBy { it.second.left }
+
+    private fun buttonsInOrder(): List<String> {
+        rule.waitForIdle()
+        return buttons().map { it.first }
+    }
+
+    private fun assertRowLaidOut(panelWidth: Dp, expected: List<String>) {
+        val row = buttons()
+        assertEquals(expected, row.map { it.first })
+        val panel = rule.onNodeWithTag("panel", useUnmergedTree = true).getBoundsInRoot()
+        val words = rule.onNodeWithText("Go ahead", substring = true, useUnmergedTree = true).getBoundsInRoot()
+        val mark = 0.5f // a rounding allowance, in dp
+        // From the start padding to the end padding: under the loudness mark too.
+        assertEquals((panel.left + 10.dp).value, row.first().second.left.value, mark)
+        assertEquals((panel.left + panelWidth - 16.dp).value, row.last().second.right.value, mark)
+        // At least 12 dp under the words.
+        assertTrue(row.all { it.second.top >= words.bottom + 12.dp - 0.01.dp }, "under the words: $row, $words")
+        // At least 48 dp tall, all as tall as the tallest, equal widths, 12 dp apart.
+        val tallest = row.maxOf { it.second.bottom - it.second.top }
+        assertTrue(tallest >= 48.dp - 0.01.dp, "tall enough: $row")
+        for ((label, r) in row) {
+            assertEquals(tallest.value, (r.bottom - r.top).value, mark, "$label as tall as the tallest")
+            assertEquals((row.first().second.right - row.first().second.left).value, (r.right - r.left).value, 1f, "$label width")
+        }
+        row.zipWithNext { (_, a), (_, b) -> assertTrue(b.left - a.right >= 12.dp - 0.01.dp, "gap $a $b") }
+    }
+
+    @Test fun theRowSpansThePanelInABoxThatSends() {
+        openMic()
+        showPanel()
+        rule.waitForIdle()
+        assertRowLaidOut(360.dp, listOf("Discard", "Edit", "Send it"))
+    }
+
+    @Test fun theRowSpansThePanelInABoxThatDoesNotSend() {
+        openMic()
+        voice.boxSends = false
+        showPanel()
+        rule.waitForIdle()
+        assertRowLaidOut(360.dp, listOf("Discard", "Edit"))
+    }
+
+    private fun showPanelAt(width: Dp, look: TalkLook) {
+        rule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                Box(Modifier.width(width)) {
+                    TalkPanel(voice, look, Modifier.testTag("panel"))
+                }
+            }
+        }
+    }
+
+    /** Every label shown whole: laid out with nothing cut, on [atLeastLines] lines or more for [wrapped]. */
+    private fun assertLabelsWhole(wrapped: String, atLeastLines: Int) {
+        for (label in listOf("Discard", "Edit", "Send it")) {
+            val results = mutableListOf<TextLayoutResult>()
+            text(label).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            val laid = results.single()
+            assertFalse(laid.didOverflowHeight, "$label cut short")
+            for (line in 0 until laid.lineCount) {
+                assertTrue(laid.getLineRight(line) <= laid.size.width + 0.5f, "$label line $line wider than its button")
+            }
+            assertFalse(laid.isLineEllipsized(laid.lineCount - 1), "$label ellipsized")
+            assertEquals(label, laid.layoutInput.text.text)
+            assertEquals(label.length, laid.getLineEnd(laid.lineCount - 1), "$label all of it laid out")
+            val textBounds = text(label).getBoundsInRoot()
+            val button = buttons().first { it.first == label }.second
+            assertTrue(textBounds.top >= button.top - 0.5.dp && textBounds.bottom <= button.bottom + 0.5.dp, "$label inside its button")
+            if (label == wrapped) assertTrue(laid.lineCount >= atLeastLines, "$label on ${laid.lineCount} lines")
+        }
+    }
+
+    @Test fun aVeryNarrowPanelWrapsTheLabelsAndGrowsTheButtons() {
+        openMic()
+        showPanelAt(150.dp, testLook())
+        rule.waitForIdle()
+        assertLabelsWhole(wrapped = "Send it", atLeastLines = 2)
+        val row = buttons()
+        assertTrue(row.first { it.first == "Send it" }.second.let { it.bottom - it.top } > 48.dp, "grew: $row")
+        assertRowLaidOut(150.dp, listOf("Discard", "Edit", "Send it"))
+    }
+
+    @Test fun aLargeLabelStyleWrapsAndGrows() {
+        openMic()
+        showPanelAt(360.dp, testLook().copy(label = TextStyle(fontSize = 40.sp)))
+        rule.waitForIdle()
+        assertLabelsWhole(wrapped = "Send it", atLeastLines = 2)
+        val row = buttons()
+        assertTrue(row.all { it.second.bottom - it.second.top > 48.dp }, "grew: $row")
+        assertRowLaidOut(360.dp, listOf("Discard", "Edit", "Send it"))
+    }
+
+    @Test fun theLastButtonIsAccentedAndTheOthersQuiet() {
+        openMic()
+        showPanel()
+        assertEquals(Accent, labelColor("Send it"))
+        assertEquals(Ink, labelColor("Edit"))
+        assertEquals(Soft, labelColor("Discard"))
+        rule.runOnIdle { voice.boxSends = false }
+        assertEquals(Accent, labelColor("Edit"))
+        assertEquals(Soft, labelColor("Discard"))
+    }
+
+    private fun labelColor(label: String): Color {
+        val results = mutableListOf<TextLayoutResult>()
+        text(label).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        return results.single().layoutInput.style.color
     }
 }

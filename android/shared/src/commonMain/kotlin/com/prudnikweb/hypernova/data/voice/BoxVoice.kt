@@ -78,6 +78,8 @@ class BoxVoice(
     var startHearing: () -> Hearing? = { null }
     var haptic: (Feel) -> Unit = {}
     var readAloud: (String) -> Unit = {}
+    /** Hands the box to the person to edit (the host opens the keyboard here). Called once after `Edit`. */
+    var editBox: () -> Unit = {}
 
     var keyPhase: KeyPhase by mutableStateOf(KeyPhase.Resting)
         private set
@@ -124,6 +126,9 @@ class BoxVoice(
     private var landedSend: Waiter? = null
     private var landedSendNeedsWords = true
 
+    // The one hand-over to editing that `Edit` asked for, waiting for the words to land.
+    private var pendingEdit: Waiter? = null
+
     private inner class Waiter(val then: () -> Unit) {
         var done = false
         var timer: TimerHandle? = null
@@ -133,6 +138,11 @@ class BoxVoice(
             timer?.cancel()
             waiters.remove(this)
             then()
+        }
+        fun cancel() {
+            done = true
+            timer?.cancel()
+            waiters.remove(this)
         }
     }
 
@@ -179,6 +189,41 @@ class BoxVoice(
         }
     }
 
+    /**
+     * The panel's `Edit`: stop listening and keep the words, exactly as stopping does, then once
+     * they've landed (or after [TalkLimits.BOX_WAIT_MS]) hand the box over with [editBox], once.
+     * Works from any phase in which the microphone is open. Never sends, never touches the keyboard.
+     * If the box leaves the screen first ([boxGone]), [editBox] isn't called.
+     */
+    fun editWhenLanded() {
+        if (!micOpen) return
+        if (openMic) input(KeyInput.End) else appLeft()
+        pendingEdit?.cancel()
+        pendingEdit = null
+        if (hearing == null) {
+            editBox()
+        } else {
+            pendingEdit = whenHeard {
+                pendingEdit = null
+                editBox()
+            }
+        }
+    }
+
+    /**
+     * The panel's `Send it`: stop listening and send the box once the last words have landed.
+     * Works from any phase in which the microphone is open.
+     */
+    fun endAndSend() {
+        if (!micOpen) return
+        if (openMic) {
+            input(KeyInput.EndAndSend)
+        } else {
+            appLeft()
+            sendWhenReady()
+        }
+    }
+
     fun finishThen(then: () -> Unit) {
         if (openMic) input(KeyInput.End)
         if (hearing == null) then() else whenHeard(then)
@@ -218,6 +263,8 @@ class BoxVoice(
     }
 
     fun boxGone() {
+        pendingEdit?.cancel()
+        pendingEdit = null
         if (micOpen) {
             keyPhase = KeyPhase.Resting
             discarded = true

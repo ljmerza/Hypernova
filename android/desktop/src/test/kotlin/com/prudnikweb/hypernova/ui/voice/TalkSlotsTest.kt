@@ -175,8 +175,10 @@ class TalkSlotsTest {
         assertEquals("0:15 to go", TalkWords.toGo(TalkWords.clock(15_000)))
         assertEquals("2:00", TalkWords.clock(120_000))
         assertEquals("In the box: Hi there", TalkWords.inTheBox("Hi there"))
-        assertEquals("Send it", TalkWords.finish(true))
-        assertEquals("Finish", TalkWords.finish(false))
+        assertEquals("Discard", TalkWords.DISCARD)
+        assertEquals("Edit", TalkWords.EDIT)
+        assertEquals("Send it", TalkWords.SEND_IT)
+        assertEquals("Discard recording", TalkWords.DISCARD_RECORDING)
         assertEquals("Close note", TalkWords.CLOSE_NOTE)
     }
 }

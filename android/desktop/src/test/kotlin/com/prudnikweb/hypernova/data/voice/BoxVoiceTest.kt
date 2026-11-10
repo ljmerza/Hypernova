@@ -539,4 +539,129 @@ class BoxVoiceTest {
         voice.sendOnceLanded(needsWords = true)
         assertEquals(listOf("Hi"), sends)
     }
+
+    // Change 6: Edit stops, keeps the words, sends nothing, then hands the box over once.
+
+    @Test fun editKeepsTheWordsAndHandsTheBoxOverOnceTheyLand() {
+        for (sendsBox in listOf(true, false)) {
+            box = "Hi"
+            sends.clear()
+            voice.boxSends = sendsBox
+            val edits = mutableListOf<String>()
+            voice.editBox = { edits += box }
+            openMic()
+            current.emit(Capturing("there", ""))
+            voice.editWhenLanded()
+            assertEquals(KeyPhase.Resting, voice.keyPhase)
+            assertEquals(1, current.wrapUps)
+            assertTrue(edits.isEmpty(), "not before the words land")
+            current.emit(WrappingUp("there", 5))
+            assertTrue(edits.isEmpty(), "not while they're still landing")
+            current.emit(Finished("there"))
+            assertEquals("Hi there", box)
+            assertEquals(listOf("Hi there"), edits, "once, after the words landed")
+            delays.advance(TalkLimits.BOX_WAIT_MS * 2)
+            assertEquals(1, edits.size, "and not again later")
+            assertTrue(sends.isEmpty())
+        }
+    }
+
+    @Test fun editAfterTheWaitWhenTheHearingNeverFinishes() {
+        var edits = 0
+        voice.editBox = { edits++ }
+        openMic()
+        voice.editWhenLanded()
+        delays.advance(TalkLimits.BOX_WAIT_MS - 1)
+        assertEquals(0, edits)
+        delays.advance(1)
+        assertEquals(1, edits)
+        current.emit(Finished("late"))
+        delays.advance(TalkLimits.BOX_WAIT_MS)
+        assertEquals(1, edits)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun editWhenNothingWasHeard() {
+        var edits = 0
+        voice.editBox = { edits++ }
+        openMic()
+        voice.editWhenLanded()
+        current.emit(Finished(""))
+        assertEquals(1, edits)
+        assertEquals("", box)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun editWhenTheHearingFinishesAtOnce() {
+        val edits = mutableListOf<String>()
+        voice.editBox = { edits += box }
+        openMic()
+        current.finishOnWrapUp = "quick"
+        voice.editWhenLanded()
+        assertEquals(listOf("quick"), edits)
+        delays.advance(TalkLimits.BOX_WAIT_MS)
+        assertEquals(1, edits.size)
+    }
+
+    @Test fun noEditWhenTheBoxLeavesFirst() {
+        var edits = 0
+        voice.editBox = { edits++ }
+        openMic()
+        voice.editWhenLanded()
+        voice.boxGone()
+        delays.advance(TalkLimits.BOX_WAIT_MS * 2)
+        current.emitLate(Finished("late"))
+        assertEquals(0, edits)
+    }
+
+    @Test fun editWithAFingerOnTheKeyStillStopsAndKeeps() {
+        var edits = 0
+        voice.editBox = { edits++ }
+        press()
+        assertTrue(voice.fingerDown)
+        voice.editWhenLanded()
+        assertFalse(voice.micOpen)
+        assertEquals(1, current.wrapUps)
+        current.emit(Finished("held"))
+        assertEquals("held", box)
+        assertEquals(1, edits)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun editDoesNothingWhenTheMicIsClosed() {
+        var edits = 0
+        voice.editBox = { edits++ }
+        voice.editWhenLanded()
+        assertEquals(0, edits)
+        assertTrue(hearings.isEmpty())
+    }
+
+    @Test fun aTapOnTheKeyNeverEdits() {
+        var edits = 0
+        voice.editBox = { edits++ }
+        openMic()
+        press()
+        assertEquals(KeyPhase.Resting, voice.keyPhase)
+        current.emit(Finished("words"))
+        delays.advance(TalkLimits.BOX_WAIT_MS)
+        assertEquals(0, edits)
+        assertTrue(sends.isEmpty())
+    }
+
+    @Test fun endAndSendFromAnyOpenMicPhase() {
+        openMic()
+        voice.endAndSend()
+        assertEquals(1, current.wrapUps)
+        assertTrue(sends.isEmpty())
+        current.emit(Finished("one"))
+        assertEquals(listOf("one"), sends)
+        box = ""
+        press()
+        assertTrue(voice.fingerDown)
+        voice.endAndSend()
+        assertFalse(voice.micOpen)
+        assertEquals(1, current.wrapUps)
+        current.emit(Finished("two"))
+        assertEquals(listOf("one", "two"), sends)
+    }
 }

@@ -7,6 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,6 +78,7 @@ private const val RISE_MS = 40f
 private const val FALL_MS = 220f
 private const val STEP_MS = 250L // reduced motion: four steps a second
 private const val BLINK_MS = 530L
+private val BUTTONS_GAP = 12.dp // under the words, and between the buttons
 
 /** What the panel keeps between compositions, without being state itself. */
 private class PanelMemo {
@@ -160,28 +164,46 @@ fun TalkPanel(
             .swallowBackgroundTouches()
             .padding(start = 10.dp, end = 16.dp, top = if (tight) 8.dp else 12.dp, bottom = if (tight) 8.dp else 12.dp),
     ) {
-        Row(verticalAlignment = Alignment.Top) {
-            LoudnessMark(voice, tone, look.reducedMotion, trace, frame)
-            Spacer(Modifier.width(6.dp))
-            Column(Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val status = when {
-                        about -> TalkWords.RELEASE_TO_DISCARD
-                        voice.openMic -> TalkWords.MIC_OPEN
-                        else -> TalkWords.HEARING_YOU
+        Column {
+            Row(
+                verticalAlignment = Alignment.Top,
+                // In `tight`, the words give way so the buttons below stay whole.
+                modifier = if (tight) Modifier.weight(1f, fill = false) else Modifier,
+            ) {
+                LoudnessMark(voice, tone, look.reducedMotion, trace, frame)
+                Spacer(Modifier.width(6.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val status = when {
+                            about -> TalkWords.RELEASE_TO_DISCARD
+                            voice.openMic -> TalkWords.MIC_OPEN
+                            else -> TalkWords.HEARING_YOU
+                        }
+                        BasicText(status, style = look.label.copy(color = tone), maxLines = 1)
+                        Spacer(Modifier.width(10.dp))
+                        LevelStrip(look, tone, trace, frame, Modifier.weight(1f).height(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Timer(voice, shownHearing, running, look)
                     }
-                    BasicText(status, style = look.label.copy(color = tone), maxLines = 1)
-                    Spacer(Modifier.width(10.dp))
-                    LevelStrip(look, tone, trace, frame, Modifier.weight(1f).height(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Timer(voice, shownHearing, running, look)
+                    Spacer(Modifier.height(4.dp))
+                    HeardWords(words, about, look, maxLines, tight, frame)
+                    if (!voice.openMic && !tight && !about) {
+                        Spacer(Modifier.height(4.dp))
+                        BasicText(
+                            TalkWords.DRAG_OFF,
+                            style = look.label.copy(color = look.faint, textAlign = TextAlign.End),
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 1,
+                        )
+                    }
                 }
-                Spacer(Modifier.height(4.dp))
-                HeardWords(words, about, look, maxLines, tight, frame)
-                WayOut(voice, look, about, tight)
+            }
+            if (voice.openMic) {
+                Spacer(Modifier.height(BUTTONS_GAP))
+                PanelButtons(voice, look)
             }
         }
     }
@@ -396,42 +418,49 @@ private fun NewestLines(
     )
 }
 
+/**
+ * The way out while the microphone is open with no finger on the key: `Discard`, `Edit`, and
+ * `Send it` when the box sends. They share the panel's inner width equally, are all as tall as the
+ * tallest (at least 48 dp), and their labels wrap rather than being cut short. The last is accented.
+ */
 @Composable
-private fun WayOut(voice: BoxVoice, look: TalkLook, about: Boolean, tight: Boolean) {
-    if (voice.openMic) {
-        val keyboard = LocalSoftwareKeyboardController.current
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+private fun PanelButtons(voice: BoxVoice, look: TalkLook) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val sends = voice.boxSends
+    Row(
+        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(BUTTONS_GAP),
+    ) {
+        val quiet = Modifier.weight(1f).fillMaxHeight()
+        PanelButton(
+            label = TalkWords.DISCARD,
+            textColor = look.soft,
+            fill = Color.Transparent,
+            outline = look.line,
+            style = look.label,
+            modifier = quiet,
+        ) { voice.input(KeyInput.Drop) }
+        PanelButton(
+            label = TalkWords.EDIT,
+            textColor = if (sends) look.ink else look.accent,
+            fill = if (sends) Color.Transparent else look.accent.copy(alpha = 0.16f),
+            outline = if (sends) look.line else look.accent,
+            style = look.label,
+            modifier = quiet,
+        ) { voice.editWhenLanded() }
+        if (sends) {
             PanelButton(
-                label = TalkWords.DISCARD,
-                textColor = look.soft,
-                fill = Color.Transparent,
-                outline = look.line,
-                style = look.label,
-            ) { voice.input(KeyInput.Drop) }
-            PanelButton(
-                label = TalkWords.finish(voice.boxSends),
+                label = TalkWords.SEND_IT,
                 textColor = look.accent,
                 fill = look.accent.copy(alpha = 0.16f),
                 outline = look.accent,
                 style = look.label,
+                modifier = quiet,
             ) {
-                if (voice.boxSends) keyboard?.hide()
-                voice.input(KeyInput.EndAndSend)
+                keyboard?.hide()
+                voice.endAndSend()
             }
         }
-    } else if (!tight && !about) {
-        Spacer(Modifier.height(4.dp))
-        BasicText(
-            TalkWords.DRAG_OFF,
-            style = look.label.copy(color = look.faint, textAlign = TextAlign.End),
-            modifier = Modifier.fillMaxWidth(),
-            maxLines = 1,
-        )
     }
 }
 
@@ -442,19 +471,22 @@ private fun PanelButton(
     fill: Color,
     outline: Color,
     style: TextStyle,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(22.dp)
     Box(
-        modifier = Modifier
-            .height(44.dp)
+        modifier = modifier
+            .heightIn(min = 48.dp)
             .clip(shape)
             .background(fill, shape)
             .border(1.dp, outline, shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(label, style = style.copy(color = textColor), maxLines = 1)
+        // No maxLines and no ellipsis: at any width or text size, every word is shown.
+        // The full inner width, so a centred line is laid out and drawn within the text's own bounds.
+        BasicText(label, style = style.copy(color = textColor, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
     }
 }

@@ -5,7 +5,13 @@ package com.prudnikweb.hypernova.ui.voice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getBoundsInRoot
+import com.prudnikweb.hypernova.data.voice.TalkLimits
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -54,6 +60,16 @@ class TalkKeyTest {
         haptic = { feels += it }
     }
 
+    private val edits = mutableListOf<String>()
+    init {
+        voice.editBox = { edits += box }
+    }
+    private var keyboardShown = true
+    private val keyboard = object : SoftwareKeyboardController {
+        override fun show() { keyboardShown = true }
+        override fun hide() { keyboardShown = false }
+    }
+
     private var showsSend by mutableStateOf(false)
     private var sendAllowed by mutableStateOf(true)
     private var uploading by mutableStateOf(false)
@@ -62,6 +78,7 @@ class TalkKeyTest {
 
     private fun show(reduced: Boolean = false) {
         rule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
             TalkKey(
                 voice = voice,
                 showsSend = showsSend,
@@ -74,6 +91,7 @@ class TalkKeyTest {
                 onLongSend = if (withLongSend) ({ longSends++ }) else null,
                 longSendLabel = if (withLongSend) "New chat" else null,
             )
+            }
         }
     }
 
@@ -127,14 +145,60 @@ class TalkKeyTest {
     @Test fun openMicFace() {
         show()
         rule.runOnIdle { voice.input(KeyInput.ReaderStart(adding = false, micAllowed = true)) }
-        assertFace("accent:filled", "glyph:Tick:accent:18")
+        // The microphone, lit and filled: no tick.
+        assertFace("accent:filled", "glyph:Mic:accent:20")
+    }
+
+    @Test fun theOpenMicFaceDoesNotGrow() {
+        show()
+        rule.runOnIdle { voice.input(KeyInput.ReaderStart(adding = false, micAllowed = true)) }
+        rule.mainClock.advanceTimeBy(1_000)
+        val open = tagged("disc:accent:filled").getBoundsInRoot()
+        assertEquals(44f, (open.right - open.left).value, 0.5f)
+        rule.runOnIdle {
+            voice.input(KeyInput.End)
+            hearings.last().emit(HearingPhase.Finished(""))
+        }
+        key.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(1_000)
+        assertTrue(voice.fingerDown)
+        val held = tagged("disc:accent:filled").getBoundsInRoot()
+        assertEquals(44f * 1.12f, (held.right - held.left).value, 0.5f)
+        key.performTouchInput { up() }
+    }
+
+    @Test fun noTickAnywhere() {
+        assertFalse(TalkGlyph.entries.any { it.name == "Tick" })
+        show()
+        fun noTick() {
+            rule.waitForIdle()
+            assertEquals(
+                0,
+                rule.onAllNodes(SemanticsMatcher("a tick glyph") { n ->
+                    n.config.getOrNull(SemanticsProperties.TestTag)?.contains("Tick") == true
+                }, useUnmergedTree = true).fetchSemanticsNodes().size,
+            )
+        }
+        noTick()
+        rule.runOnIdle { voice.input(KeyInput.ReaderStart(adding = false, micAllowed = true)) }
+        noTick()
+        rule.runOnIdle { voice.input(KeyInput.End) }
+        noTick()
+        rule.runOnIdle { hearings.last().emit(HearingPhase.Finished("")) }
+        key.performTouchInput { down(center) }
+        noTick()
+        key.performTouchInput { moveBy(Offset(0f, -90.dp.toPx())) }
+        noTick()
+        key.performTouchInput { up() }
+        showsSend = true
+        noTick()
     }
 
     @Test fun holdingBeatsSendAndOpenMicBeatsAll() {
         showsSend = true
         show()
         rule.runOnIdle { voice.input(KeyInput.ReaderStart(adding = true, micAllowed = true)) }
-        assertFace("accent:filled", "glyph:Tick:accent:18")
+        assertFace("accent:filled", "glyph:Mic:accent:20")
     }
 
     @Test fun quietWrapUpFace() {
@@ -166,12 +230,18 @@ class TalkKeyTest {
         assertTrue(voice.openMic)
         assertEquals(0, hearings.single().wrapUps)
         assertEquals(listOf(Feel.Began), feels)
-        // A second tap stops it and keeps the words.
+        // A second tap stops it and keeps the words: no edit, no send, no keyboard.
         key.performTouchInput { down(center); up() }
         rule.waitForIdle()
         assertEquals(KeyPhase.Resting, voice.keyPhase)
         assertEquals(1, hearings.single().wrapUps)
         assertEquals(listOf(Feel.Began, Feel.Kept), feels)
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("kept words")) }
+        rule.runOnIdle { delays.advance(TalkLimits.BOX_WAIT_MS * 2) }
+        assertEquals("kept words", box)
+        assertTrue(edits.isEmpty())
+        assertTrue(sends.isEmpty())
+        assertTrue(keyboardShown)
     }
 
     @Test fun holdingPastTheThresholdThenLettingGoKeeps() {
@@ -342,20 +412,87 @@ class TalkKeyTest {
         rule.waitForIdle()
         key.assertContentDescriptionEquals("Speak a message")
         assertEquals("Hearing you", key.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
-        assertEquals(listOf("Stop and keep words", "Discard recording"), actionLabels())
+        assertEquals(listOf("Discard recording", "Edit", "Send it"), actionLabels())
+        rule.runOnIdle { voice.boxSends = false }
+        assertEquals(listOf("Discard recording", "Edit"), actionLabels())
         key.performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         assertEquals(KeyPhase.Resting, voice.keyPhase)
         assertEquals(1, hearings.single().wrapUps)
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("words")) }
+        assertTrue(edits.isEmpty())
+        assertTrue(sends.isEmpty())
     }
 
-    @Test fun accessibilityStopAction() {
+    @Test fun accessibilityActionsWithAFingerOnTheKey() {
+        show()
+        key.performTouchInput { down(center) }
+        rule.waitForIdle()
+        assertEquals(listOf("Discard recording", "Edit", "Send it"), actionLabels())
+        key.performTouchInput { moveBy(Offset(0f, -90.dp.toPx())) }
+        rule.waitForIdle()
+        assertEquals(listOf("Discard recording", "Edit", "Send it"), actionLabels())
+        key.performTouchInput { up() }
+    }
+
+    private fun accessibilityEdit(sendsBox: Boolean, holding: Boolean) {
+        box = "Hi"
+        voice.boxSends = sendsBox
+        show()
+        if (holding) key.performTouchInput { down(center) } else key.performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertTrue(voice.micOpen)
+        runAction("Edit")
+        assertFalse(voice.micOpen)
+        assertEquals(1, hearings.single().wrapUps)
+        assertTrue(edits.isEmpty(), "not before the words land")
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("there")) }
+        assertEquals("Hi there", box)
+        assertEquals(listOf("Hi there"), edits)
+        rule.runOnIdle { delays.advance(TalkLimits.BOX_WAIT_MS * 2) }
+        assertEquals(1, edits.size)
+        assertTrue(sends.isEmpty())
+        assertTrue(keyboardShown, "Edit doesn't touch the keyboard")
+        if (holding) key.performTouchInput { up() }
+        rule.waitForIdle()
+        assertTrue(sends.isEmpty())
+        assertEquals(1, edits.size)
+    }
+
+    @Test fun accessibilityEditInABoxThatSends() = accessibilityEdit(sendsBox = true, holding = false)
+
+    @Test fun accessibilityEditInABoxThatDoesNotSend() = accessibilityEdit(sendsBox = false, holding = false)
+
+    @Test fun accessibilityEditWithAFingerOnTheKey() = accessibilityEdit(sendsBox = true, holding = true)
+
+    @Test fun accessibilitySendIt() {
+        box = "Hi"
         show()
         key.performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
-        runAction("Stop and keep words")
+        runAction("Send it")
+        assertFalse(keyboardShown)
         assertEquals(KeyPhase.Resting, voice.keyPhase)
         assertEquals(1, hearings.single().wrapUps)
+        assertTrue(sends.isEmpty(), "not before the words land")
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("there")) }
+        assertEquals(listOf("Hi there"), sends)
+        assertTrue(edits.isEmpty())
+    }
+
+    @Test fun accessibilitySendItWithAFingerOnTheKey() {
+        box = "Hi"
+        show()
+        key.performTouchInput { down(center) }
+        rule.waitForIdle()
+        runAction("Send it")
+        assertFalse(voice.micOpen)
+        assertFalse(keyboardShown)
+        rule.runOnIdle { hearings.single().emit(HearingPhase.Finished("there")) }
+        assertEquals(listOf("Hi there"), sends)
+        key.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(listOf("Hi there"), sends)
     }
 
     @Test fun accessibilityDiscardAction() {
@@ -411,7 +548,7 @@ class TalkKeyTest {
         show()
         key.performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
-        assertEquals(listOf("Stop and keep words", "Discard recording"), actionLabels())
+        assertEquals(listOf("Discard recording", "Edit", "Send it"), actionLabels())
     }
 
     @Test fun accessibilityOnSendNotAllowed() {

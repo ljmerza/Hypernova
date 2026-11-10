@@ -92,6 +92,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
@@ -1209,6 +1210,8 @@ private fun Composer(
                     onKeyboardAction = if (sends) KeyboardActionHandler { if (canEnterNow) enterNow() } else null,
                     inputTransformation = guard,
                     modifier = Modifier.fillMaxWidth()
+                        // Voice's Edit hands the box over here, with its keyboard.
+                        .focusRequester(voiceBox.focus)
                         .then(if (sends) Modifier.enterKey(enterKey, { canEnterNow }, { enterNow() }, { shiftEnter[0] = it }) else Modifier)
                         .then(if (receiver != null) Modifier.contentReceiver(receiver) else Modifier),
                 )

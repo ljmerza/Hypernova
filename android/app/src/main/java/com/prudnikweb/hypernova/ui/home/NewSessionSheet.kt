@@ -342,6 +342,8 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
                         prompt, { prompt = it; error = null }, attach,
                         modifier = Modifier
                             .focusRequester(focus)
+                            // Voice's Edit hands the prompt over here, with its keyboard.
+                            .focusRequester(voiceBox.focus)
                             .onFocusChanged { focused = it.isFocused }
                             .graphicsLayer { alpha = fieldAlpha },
                         placeholder = stringResource(if (onCodex) R.string.cx_prompt_new_hint else R.string.prompt_new_hint),

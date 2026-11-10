@@ -18,7 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -48,9 +50,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The phone's half of voice typing: what `data.voice` and this package's drawing ask of Android and of Atlas. */
+/**
+ * The phone's half of voice typing: what `data.voice` and this package's drawing ask of Android and of Atlas.
+ * [focus] goes on the box's field: the panel's Edit focuses it and opens the keyboard once the words are in.
+ */
 @Stable
-class VoiceBox internal constructor(val voice: BoxVoice, internal val askAgain: () -> Unit)
+class VoiceBox internal constructor(val voice: BoxVoice, internal val askAgain: () -> Unit, val focus: FocusRequester)
 
 private class ScopeDelays(private val scope: CoroutineScope) : Delays {
     override fun after(ms: Long, block: () -> Unit): TimerHandle {
@@ -75,11 +80,13 @@ fun rememberVoiceBox(hub: Hub, text: () -> String, setText: (String) -> Unit, on
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         voice.showNote(if (granted) TalkNote.FirstTip else TalkNote.MicNeeded(permanentlyOff = !mayAskAgain(context)))
     }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     val box = remember(voice) {
-        VoiceBox(voice) {
+        VoiceBox(voice, {
             voice.dismissNote()
             ask.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        }, focus)
     }
     SideEffect {
         voice.boxText = text
@@ -98,6 +105,12 @@ fun rememberVoiceBox(hub: Hub, text: () -> String, setText: (String) -> Unit, on
         }
         voice.haptic = { AndroidSpeech.buzz(view, it) }
         voice.readAloud = { AndroidSpeech.say(view, TalkWords.inTheBox(it)) }
+        // The panel's Edit, once the words are in: the box, with its keyboard (the field puts the cursor after them).
+        // A box that has left the screen has no field to focus.
+        voice.editBox = {
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
     }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, voice) {
@@ -144,13 +157,15 @@ private fun talkLook(): TalkLook {
     }
 }
 
+/** Atlas's mark for each of the key's glyphs. */
+internal fun atlasGlyph(glyph: TalkGlyph): Glyph = when (glyph) {
+    TalkGlyph.Send -> Glyph.Send
+    TalkGlyph.Mic -> Glyph.Mic
+}
+
 private val atlasParts = TalkParts(
     glyph = { glyph, tint, size ->
-        when (glyph) {
-            TalkGlyph.Send -> Icon(Glyph.Send, size = size, color = tint, stroke = 1.8.dp)
-            TalkGlyph.Mic -> Icon(Glyph.Mic, size = size, color = tint, stroke = 1.5.dp)
-            TalkGlyph.Tick -> Icon(Glyph.Check, size = size, color = tint, stroke = 2.dp)
-        }
+        Icon(atlasGlyph(glyph), size = size, color = tint, stroke = if (glyph == TalkGlyph.Send) 1.8.dp else 1.5.dp)
     },
     disc = { lit, filled, content ->
         Box(Modifier.size(44.dp).frostedGlass(lit, glowX = 22.dp, dense = true, tint = if (filled) lit else null), contentAlignment = Alignment.Center) { content() }

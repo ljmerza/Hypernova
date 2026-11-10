@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -74,6 +75,9 @@ fun TalkKey(
     val currentSendAllowed by rememberUpdatedState(sendAllowed)
     val currentLongSend by rememberUpdatedState(onLongSend)
 
+    val boxSends = voice.boxSends
+    val keyboard = LocalSoftwareKeyboardController.current
+
     val label = if ((showsSend || voice.wordsLanding) && !micOpen) sendLabel else TalkWords.SPEAK
 
     Box(
@@ -95,8 +99,16 @@ fun TalkKey(
                 }
                 val actions = mutableListOf<CustomAccessibilityAction>()
                 if (micOpen) {
-                    actions += CustomAccessibilityAction(TalkWords.STOP_AND_KEEP) { voice.appLeft(); true }
+                    // The panel is hidden from a screen reader, so these mirror its buttons.
                     actions += CustomAccessibilityAction(TalkWords.DISCARD_RECORDING) { voice.input(KeyInput.Drop); true }
+                    actions += CustomAccessibilityAction(TalkWords.EDIT) { voice.editWhenLanded(); true }
+                    if (boxSends) {
+                        actions += CustomAccessibilityAction(TalkWords.SEND_IT) {
+                            keyboard?.hide()
+                            voice.endAndSend()
+                            true
+                        }
+                    }
                 } else {
                     if (showsSend && voice.speechAvailable) {
                         actions += CustomAccessibilityAction(TalkWords.ADD_BY_VOICE) {
@@ -209,7 +221,7 @@ fun TalkKey(
             label = "keyFace",
         ) { shown ->
             when (shown) {
-                KeyFace.OpenMic -> parts.disc(look.accent, true) { parts.glyph(TalkGlyph.Tick, look.accent, 18.dp) }
+                KeyFace.OpenMic -> parts.disc(look.accent, true) { parts.glyph(TalkGlyph.Mic, look.accent, 20.dp) }
                 KeyFace.Holding -> parts.disc(tone, true) { parts.glyph(TalkGlyph.Mic, tone, 20.dp) }
                 KeyFace.Uploading -> parts.disc(null, false) { parts.spinner() }
                 KeyFace.Send ->

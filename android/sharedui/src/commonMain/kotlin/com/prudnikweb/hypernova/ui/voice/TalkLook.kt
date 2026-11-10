@@ -24,7 +24,7 @@ data class TalkLook(
     val reducedMotion: Boolean,
 )
 
-enum class TalkGlyph { Send, Mic, Tick }
+enum class TalkGlyph { Send, Mic }
 
 class TalkParts(
     val glyph: @Composable (TalkGlyph, tint: Color, size: Dp) -> Unit,

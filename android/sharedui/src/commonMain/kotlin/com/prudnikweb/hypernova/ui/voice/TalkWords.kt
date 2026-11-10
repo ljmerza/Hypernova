@@ -7,7 +7,6 @@ import com.prudnikweb.hypernova.data.voice.TalkNote
 object TalkWords {
     const val SPEAK = "Speak a message"
     const val HEARING_YOU = "Hearing you"
-    const val STOP_AND_KEEP = "Stop and keep words"
     const val DISCARD_RECORDING = "Discard recording"
     const val ADD_BY_VOICE = "Add by voice"
     const val MIC_OPEN = "Mic open"
@@ -17,7 +16,7 @@ object TalkWords {
     const val TO_GO = "to go"
     const val DISCARD = "Discard"
     const val SEND_IT = "Send it"
-    const val FINISH = "Finish"
+    const val EDIT = "Edit"
     const val FIRST_TIP = "Hold to speak, or tap once to keep the mic open."
     const val HEARD_NOTHING = "Heard nothing that time."
     const val MIC_WANTED = "Voice typing needs the microphone."
@@ -30,9 +29,6 @@ object TalkWords {
     const val MIC_FAILED = "Lost the microphone. Please try again."
     const val IN_THE_BOX = "In the box: "
     const val CLOSE_NOTE = "Close note"
-
-    /** The panel's main button. */
-    fun finish(boxSends: Boolean): String = if (boxSends) SEND_IT else FINISH
 
     /** The timer's tail form, e.g. `0:15 to go`. */
     fun toGo(time: String): String = "$time $TO_GO"
