@@ -16,6 +16,9 @@
     <string name="group_done">Completed</string>
     <!-- TalkBack on a group's seam: "Working, 3 sessions." (the count is sessions_count). -->
     <string name="group_said">%1$s, %2$s.</string>
+    <!-- A group's heading folds it with a tap: its state, after "Working, 4 sessions." -->
+    <string name="group_folded">collapsed</string>
+    <string name="group_open">expanded</string>
     <string name="usage">Usage</string>
     <string name="percent">%1$d%%</string>
     <string name="resets_in">resets in %1$s</string>

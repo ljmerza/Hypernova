@@ -39,6 +39,11 @@ import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.console.ConsoleChoices
+import com.prudnikweb.hypernova.ui.console.ConsoleRow
+import com.prudnikweb.hypernova.ui.console.ConsoleSwitch
+import com.prudnikweb.hypernova.ui.console.body
 
 /* The kit's rows and controls for a form: labels, switches, segments. */
 
@@ -46,7 +51,8 @@ import com.prudnikweb.hypernova.ui.theme.Type
 @Composable
 fun FieldLabel(text: String, modifier: Modifier = Modifier, trail: String? = null) {
     Row(modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        HText(text.uppercase(), style = Type.label, color = HN.inkDim)
+        // The Console look keeps the words as given (sentence case).
+        HText(if (LocalConsole.current != null) text else text.uppercase(), style = Type.label, color = HN.inkDim)
         if (trail != null) {
             Spacer(Modifier.width(8.dp))
             HText(trail, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
@@ -57,6 +63,7 @@ fun FieldLabel(text: String, modifier: Modifier = Modifier, trail: String? = nul
 /** A switch in the house style: a glass track that washes mint, a mint knob. */
 @Composable
 fun Toggle(checked: Boolean, modifier: Modifier = Modifier) {
+    LocalConsole.current?.let { look -> ConsoleSwitch(checked, look, modifier); return }
         val x by animateDpAsState(if (checked) 18.dp else 0.dp, tween(Motion.DIALOG, easing = Motion.Expo), label = "knob")
     Box(
         modifier
@@ -96,6 +103,15 @@ fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean
 /** A tappable settings row: title, description, and a chevron (or a trailing value). */
 @Composable
 fun NavRow(title: String, body: String?, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = HN.ink, trailing: String? = null, end: (@Composable () -> Unit)? = null) {
+    // In the Console look: a row's box, its words, a quiet value and a chevron.
+    LocalConsole.current?.let { look ->
+        ConsoleRow(
+            title, look, modifier.fillMaxWidth(), detail = body, tone = if (color == HN.ink) look.ink else color, end = trailing,
+            trail = { tint -> Row(verticalAlignment = Alignment.CenterVertically) { end?.invoke(); if (end != null) Spacer(Modifier.width(8.dp)); Icon(Glyph.Chevron, size = 12.dp, color = tint) } },
+            onClick = onClick,
+        )
+        return
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -127,6 +143,15 @@ fun NavRow(title: String, body: String?, onClick: () -> Unit, modifier: Modifier
 /** A key and a value on one line (mono value). */
 @Composable
 fun InfoRow(key: String, value: String, modifier: Modifier = Modifier, valueColor: Color = HN.inkMuted) {
+    // In the Console look: the key quiet, the value whole after it, wrapping (no middle ellipsis).
+    LocalConsole.current?.let { look ->
+        Row(modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            HText(key, style = look.body, color = look.dim)
+            Spacer(Modifier.width(16.dp))
+            HText(value, style = look.body, color = if (valueColor == HN.inkMuted) look.ink else valueColor, modifier = Modifier.weight(1f), )
+        }
+        return
+    }
     Row(modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         HText(key, style = Type.small, color = HN.inkDim)
         Spacer(Modifier.width(16.dp))
@@ -166,6 +191,11 @@ fun ConfirmDialog(
 /** Hyperscribe segmented control: glass track, the active segment washed mint. 48dp tall for touch. */
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, value: T, onChange: (T) -> Unit, modifier: Modifier = Modifier, enabled: (T) -> Boolean = { true }) {
+    // In the Console look: boxes, the chosen one reversed, wrapping onto lines rather than squeezing their words.
+    LocalConsole.current?.let { look ->
+        ConsoleChoices(options.map { it.second }, options.indexOfFirst { it.first == value }, { i -> onChange(options[i].first) }, look, modifier.fillMaxWidth(), enabled = { i -> enabled(options[i].first) })
+        return
+    }
     Row(
         modifier
             .fillMaxWidth()

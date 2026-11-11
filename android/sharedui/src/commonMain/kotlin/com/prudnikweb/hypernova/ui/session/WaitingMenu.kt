@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.rememberCopier
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
@@ -48,7 +49,7 @@ internal fun WaitingMenu(hub: Hub, item: Item.User, onDismiss: () -> Unit, sessi
     // Too late: the chat says so already.
     fun said(e: Throwable) { if (e !is WaitingTooLate) toast(e.message.orEmpty()) }
     ChatSheet(stringResource(Str.chat_menu_title), onDismiss) {
-        HText(stringResource(Str.you).uppercase(), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(stringResource(Str.you)), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(6.dp))
         HText(item.text, style = Type.small, color = HN.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))

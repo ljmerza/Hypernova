@@ -74,7 +74,7 @@ class HomeSortScreenTest {
         // By name: the button isn't lit.
         rule.onNodeWithContentDescription(str(R.string.sort_title)).assertExists()
         openSheet()
-        rule.onNodeWithText(str(R.string.sort_title).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.sort_title)).assertExists()
         row(R.string.sort_name).assertIsSelected()
         row(R.string.sort_recent).assertExists()
         row(R.string.sort_project).assertExists()

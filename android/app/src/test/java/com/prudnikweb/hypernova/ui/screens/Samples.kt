@@ -57,20 +57,21 @@ object Samples {
     )
 
     fun sessions(): List<Session> = listOf(
-        session(BUILD, "Fix the build", SessionState.NeedsYou, 1, activity = "Bash: npm test"),
+        // Efforts as Claude Code reports them, a mix, and none (Zeta) for `default` on Home's cards.
+        session(BUILD, "Fix the build", SessionState.NeedsYou, 1, activity = "Bash: npm test").copy(effort = "high"),
         session(DEPLOY, "Deploy check", SessionState.NeedsYou, 3, project = "infra", activity = "Waiting for you").copy(
             term = TermLink("t-deploy", mac = 0, phone = 0),
-            menu = deployMenu(),
+            menu = deployMenu(), effort = "medium",
         ),
         session(PARSER, "Refactor parser", SessionState.Working, 0, activity = "Bash: gradle test").copy(
-            turnStartedAt = NOW - 12 * MIN, todo = TodoNow("Running the tests", 3, 7),
+            turnStartedAt = NOW - 12 * MIN, todo = TodoNow("Running the tests", 3, 7), effort = "xhigh",
         ),
-        session(WIDGETS, "Add widgets", SessionState.Working, 0, activity = "Edit: Widget.kt").copy(turnStartedAt = NOW - 4 * MIN),
+        session(WIDGETS, "Add widgets", SessionState.Working, 0, activity = "Edit: Widget.kt").copy(turnStartedAt = NOW - 4 * MIN, effort = "high"),
         // A `claude agents` job whose process still runs: Stop on its menu (and Smart's swipe).
         session(ZETA, "Zeta cleanup", SessionState.Idle, 2, activity = "Done: removed the old flags").copy(agentJob = "j-zeta", agentRunning = true),
-        session(MID, "Mid sprint notes", SessionState.Idle, 20, project = "notes", activity = "Wrote the summary"),
+        session(MID, "Mid sprint notes", SessionState.Idle, 20, project = "notes", activity = "Wrote the summary").copy(effort = "medium"),
         // A job that has stopped: Delete.
-        session(ALPHA, "Alpha release", SessionState.Idle, 60, activity = "Tagged v0.9.0").copy(agentJob = "j-alpha", agentRunning = false),
+        session(ALPHA, "Alpha release", SessionState.Idle, 60, activity = "Tagged v0.9.0").copy(agentJob = "j-alpha", agentRunning = false, effort = "low"),
     )
 
     /** Claude Code's permission dialog in Deploy check's terminal. */

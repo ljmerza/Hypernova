@@ -22,13 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -99,7 +99,7 @@ fun TalkNoteSlot(
             TalkNote.HeardNothing -> look.soft
             TalkNote.FirstTip -> look.accent
         }
-        val pill = RoundedCornerShape(22.dp)
+        val pill = look.corners(22.dp)
         Column {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Row(
@@ -111,7 +111,7 @@ fun TalkNoteSlot(
                         .padding(start = 14.dp, end = if (shown is TalkNote.MicNeeded) 6.dp else 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(6.dp).background(dot, CircleShape))
+                    Box(Modifier.size(6.dp).background(dot, if (look.square) RectangleShape else CircleShape))
                     Spacer(Modifier.width(8.dp))
                     BasicText(
                         TalkWords.note(shown),
@@ -122,7 +122,7 @@ fun TalkNoteSlot(
                         Spacer(Modifier.width(10.dp))
                         val label = if (shown.permanentlyOff) TalkWords.OPEN_SETTINGS else TalkWords.TURN_ON
                         val action = if (shown.permanentlyOff) onOpenSettings else onAllow
-                        val shape = RoundedCornerShape(16.dp)
+                        val shape = look.corners(16.dp)
                         Box(
                             modifier = Modifier
                                 .heightIn(min = 32.dp)

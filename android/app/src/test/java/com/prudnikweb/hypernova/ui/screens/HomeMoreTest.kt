@@ -111,7 +111,8 @@ class HomeMoreTest {
         rule.waitForIdle()
     }
 
-    private fun dots() = rule.onAllNodesWithContentDescription(str(R.string.unread_said), useUnmergedTree = true).fetchSemanticsNodes().size
+    // The unread point is said in the card's first line since 2026-11-10.
+    private fun dots() = rule.onAllNodesWithContentDescription(str(R.string.unread_said), substring = true, useUnmergedTree = true).fetchSemanticsNodes().size
 
     // ─── H4: the unread dot, as the read marks have it ───
 

@@ -1,6 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -108,7 +109,7 @@ internal fun SwitchLine(hub: Hub, s: Session, modifier: Modifier = Modifier) {
             .semantics(mergeDescendants = true) { contentDescription = words },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(words.uppercase(), style = Type.label, color = HN.accentDim, maxLines = 1)
+        HText(consoleCase(words), style = Type.label, color = HN.accentDim, maxLines = 1)
         Spacer(Modifier.width(6.dp))
         Icon(Glyph.Chevron, size = 10.dp, color = HN.accentDim)
     }
@@ -246,7 +247,7 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
                     ChipText(name, modifier = Modifier.weight(1f, fill = false))
                     if (effortWord != null) {
                         Spacer(Modifier.width(6.dp))
-                        HText(effortWord.uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+                        HText(consoleCase(effortWord), style = Type.label, color = HN.inkDim, maxLines = 1)
                     }
                 }
                 Spacer(Modifier.width(8.dp))

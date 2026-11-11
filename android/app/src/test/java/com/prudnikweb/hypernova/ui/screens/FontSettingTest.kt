@@ -24,8 +24,8 @@ import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import com.prudnikweb.hypernova.ui.fx.AtlasChart
 import com.prudnikweb.hypernova.ui.home.HomeScreen
-import com.prudnikweb.hypernova.ui.home.atlasConsoleLook
-import com.prudnikweb.hypernova.ui.home.consoleCodeLook
+import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
+import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
 import com.prudnikweb.hypernova.ui.session.SessionScreen
 import com.prudnikweb.hypernova.ui.settings.DisplaySection
 import com.prudnikweb.hypernova.ui.theme.Faces

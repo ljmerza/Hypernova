@@ -49,6 +49,8 @@ import com.prudnikweb.hypernova.ui.session.Spinner
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.restyle
+import com.prudnikweb.hypernova.ui.console.button
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -139,7 +141,9 @@ private tailrec fun Context.activity(): Activity? = when (this) {
 @Composable
 private fun talkLook(): TalkLook {
     val reduced = LocalMotion.current.reduced
-    return remember(reduced) {
+    // The Console look's square panel and one face (owner, 2026-11-10; docs/DESIGN.md, "The Console look").
+    val console = com.prudnikweb.hypernova.ui.theme.atlasConsoleLook()
+    return remember(reduced, console) {
         TalkLook(
             ink = HN.ink,
             soft = HN.inkMuted,
@@ -151,11 +155,12 @@ private fun talkLook(): TalkLook {
             panel = HN.bg800.copy(alpha = 0.86f),
             panelSolid = HN.bg900,
             noteFill = HN.bg900.copy(alpha = 0.94f),
-            body = Type.body,
-            label = Type.label,
-            small = Type.small,
+            body = console.restyle(Type.body),
+            label = console.button,
+            small = console.restyle(Type.small),
             figure = Type.monoSmall,
             reducedMotion = reduced,
+            square = true,
         )
     }
 }
@@ -199,7 +204,7 @@ fun VoicePanelOver(box: VoiceBox, modifier: Modifier = Modifier, maxLines: Int =
 private val consoleParts = TalkParts(
     glyph = atlasParts.glyph,
     disc = { lit, filled, content ->
-        val look = com.prudnikweb.hypernova.ui.home.atlasConsoleLook()
+        val look = com.prudnikweb.hypernova.ui.theme.atlasConsoleLook()
         val fill = when {
             lit == null -> look.panel
             filled -> lit.copy(alpha = 0.85f)

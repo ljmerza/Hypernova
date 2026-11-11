@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
@@ -376,17 +377,19 @@ class HomeUsageSheetTest {
     private fun markRight() = node(hasContentDescription(str(R.string.home_mark_label))).boundsInRoot.right
 
     /**
-     * The Console look's bar (2026-11-10): every key keeps its whole 48dp target, in order, never running over the mark
+     * The Console look's bar (2026-11-10): every key keeps its whole 44dp target, in order, never running over the mark
      * or the chip's name; short of room the keys wrap onto a second line rather than scrolling or squeezing.
      */
     private fun assertBarWhole(chip: String) {
         val px = rule.density.density
         val keys = bar().map { node(it).boundsInRoot }
-        for (k in keys) assertTrue("a key's target isn't squeezed: $k", k.width >= 48 * px - 1f && k.height >= 48 * px - 1f)
+        // 44dp targets since 2026-11-10, so the bar is one line on the owner's 378dp phone (ConsoleKey's small).
+        for (k in keys) assertTrue("a key's target isn't squeezed: $k", k.width >= 44 * px - 1f && k.height >= 44 * px - 1f)
         val mark = markRight()
         val width = rule.onRoot().fetchSemanticsNode().boundsInRoot.right
         for (k in keys) assertTrue("on screen and past the mark, or under it: $k", k.right <= width + 0.5f && (k.left >= mark - 1f || k.top > keys.first().top))
-        val name = node(hasText(chip)).boundsInRoot
+        // The chip's own name: every card names its server too since 2026-11-10.
+        val name = node(hasText(chip) and hasAnyAncestor(hasClickLabel(str(R.string.servers_chip_label)))).boundsInRoot
         val new = keys.last()
         assertTrue("in order, before the chip", (kotlin.math.abs(new.top - name.top) < 48 * px && new.right <= name.left + 1f) || name.top >= new.bottom - 1f)
         assertTrue("the chip's name is on screen", name.width > 0f && name.right <= width)

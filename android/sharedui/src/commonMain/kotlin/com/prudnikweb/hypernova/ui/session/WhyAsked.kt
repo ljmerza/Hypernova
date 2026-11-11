@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,7 +64,7 @@ internal fun WhyAskedPart(hub: Hub, s: Session) {
         Spacer(Modifier.height(14.dp))
         Hairline(Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        HText(stringResource(Str.why_seam).uppercase(), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(stringResource(Str.why_seam)), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(8.dp))
         for (a in asks) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {

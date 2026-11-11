@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.choiceShape
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 
@@ -137,7 +138,7 @@ private val TILE = RoundedCornerShape(12.dp)
 @Composable
 private fun Thumb(image: ImageBitmap?, modifier: Modifier, dim: Boolean = false, failed: Boolean = false) {
     Box(
-        modifier.clip(TILE).glassChoice(false, 12.dp).then(if (failed) Modifier.border(1.dp, HN.danger.copy(alpha = 0.6f), TILE) else Modifier),
+        modifier.choiceShape(12.dp).glassChoice(false, 12.dp).then(if (failed) Modifier.border(1.dp, HN.danger.copy(alpha = 0.6f), TILE) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         if (image != null) {
@@ -153,7 +154,7 @@ private fun FileTile(name: String, detail: String?, modifier: Modifier, dim: Boo
     Row(
         modifier
             .widthIn(min = 120.dp, max = 210.dp)
-            .clip(TILE)
+            .choiceShape(12.dp)
             .glassChoice(false, 12.dp)
             .then(if (failed) Modifier.border(1.dp, HN.danger.copy(alpha = 0.6f), TILE) else Modifier)
             .padding(start = 12.dp, end = end),
@@ -185,7 +186,7 @@ private fun RemoveButton(label: String, onClick: () -> Unit, modifier: Modifier)
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(20.dp).clip(CircleShape).glassChoice(false),
+            Modifier.size(20.dp).choiceShape(null).glassChoice(false),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Glyph.Cross, size = 10.dp, color = HN.ink, stroke = 1.4.dp)
@@ -217,7 +218,7 @@ fun AttachButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifi
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(if (open) HN.bg700 else Color.Transparent), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).choiceShape(null).background(if (open) HN.bg700 else Color.Transparent), contentAlignment = Alignment.Center) {
             Crossfade(open, label = "attach") { o ->
                 if (o) Icon(Glyph.Cross, size = 14.dp, color = HN.ink) else Icon(Glyph.Clip, size = 20.dp, color = HN.inkMuted)
             }

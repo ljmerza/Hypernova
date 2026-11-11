@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.console.ConsoleRow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,6 +61,15 @@ internal fun ChatSheet(
 @Composable
 internal fun SheetAction(glyph: ChatGlyph, label: String, onClick: () -> Unit, hint: String? = null, color: Color = HN.ink) {
     val haptics = rememberHaptics()
+    // In the Console look: a row's square box, 48dp at least, 8dp apart, its glyph before the words (ConsoleRow).
+    LocalConsole.current?.let { look ->
+        ConsoleRow(
+            label, look, Modifier.fillMaxWidth().padding(bottom = 8.dp), tone = if (color == HN.ink) look.ink else color, end = hint,
+            lead = { tint -> ChatIcon(glyph, color = if (color == HN.ink) look.live else tint) },
+            onClick = { haptics.tick(); onClick() },
+        )
+        return
+    }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val shape = RoundedCornerShape(14.dp)

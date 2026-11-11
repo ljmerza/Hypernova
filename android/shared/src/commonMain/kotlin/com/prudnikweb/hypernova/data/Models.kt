@@ -103,6 +103,11 @@ data class Session(
     /** Claude Code's reasoning effort (data/Effort.kt); null: not known yet (its default), or Codex's session. */
     val effort: String? = null,
     /**
+     * The server didn't name its model, so it runs its agent's default and [model] is only the word for it ("default
+     * model"): a card names the default the server reports instead ([ModelCatalog.defaultName]), never that word as an id.
+     */
+    val modelDefault: Boolean = false,
+    /**
      * When its turn started, as the Mac saw it, kept while it waits on the owner (0 out of a turn, or
      * not known): the session sheet's "This turn" and a Working card's "for 12 min".
      */

@@ -397,6 +397,31 @@ class SessionScreenTest {
         rule.snap("chat_top_bar_default")
     }
 
+    /** Every part of the top bar on, at the owner's width (about 378dp): one line, and it scrolls sideways (owner, 2026-11-10). */
+    @Config(qualifiers = "w378dp-h840dp")
+    @Test fun topBarAtTheOwnersWidthWithEveryPart() {
+        TopBarPref.set(TopBarChoice(TopBarChoice.DEFAULT.order, TopBarItem.entries.toSet()))
+        chat(FakeHub(), Samples.ZETA)
+        rule.snap("chat_top_bar_owner_width")
+        // One line: the band is one line of keys and values tall (its 6dp above and below, a 36dp key's box at most),
+        // and it scrolls sideways to its last part.
+        val band = rule.onNode(hasClickLabel(str(R.string.session_sheet_open))).getBoundsInRoot()
+        assertTrue("one line: $band", band.height < 64.dp)
+        val sideways = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange), useUnmergedTree = true)
+            .fetchSemanticsNodes().mapNotNull { it.config[androidx.compose.ui.semantics.SemanticsProperties.HorizontalScrollAxisRange].maxValue().takeIf { m -> m > 0f } }
+        assertTrue("the band scrolls sideways to its last part", sideways.isNotEmpty())
+    }
+
+    /** The attachment choices, open over the box, at the owner's width. */
+    @Config(qualifiers = "w378dp-h840dp")
+    @Test fun theAttachmentChoicesOpenOverTheBox() {
+        chat(FakeHub(), Samples.ZETA)
+        rule.onNode(hasContentDescription(str(R.string.attach))).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(str(R.string.attach_photos)).assertIsDisplayed()
+        rule.snap("chat_attach_tray")
+    }
+
     @Test fun topBarHidesFiveHoursWhenNotReported() {
         chat(FakeHub(usage = Samples.usage(fiveHourReported = false)), Samples.ZETA)
         val said = stripSaid()
@@ -611,6 +636,23 @@ class SessionScreenTest {
         rule.waitForIdle()
         rule.onNode(hasClickLabel(str(R.string.status_expand_main))).performClick()
         rule.waitForIdle()
+    }
+
+    /**
+     * Scrolled back in a busy chat, Jump to latest sits above the working panel, not between it and the box (owner, 2026-11-10:
+     * "jump to latest should be above the menu not in the middle"): the messages, Jump to latest, the panel, the box.
+     */
+    @Config(qualifiers = "w378dp-h840dp")
+    @Test fun jumpToLatestSitsAboveTheWorkingPanel() {
+        val hub = busyHub()
+        rule.setContent { Harness(spy) { SessionScreen(hub, BUSY, onBack = {}, usageOf = { _, _ -> usage }, todosOf = { Result.success(manyTodos) }) } }
+        rule.waitForIdle()
+        repeat(2) { rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Answer number", substring = true))).performTouchInput { swipeDown() } }
+        settle()
+        snapPanel("chat_jump_above_panel")
+        val jump = rule.onNodeWithText(str(R.string.jump_latest)).assertIsDisplayed().getBoundsInRoot()
+        val panel = rule.onNode(hasClickLabel(str(R.string.status_expand_main))).getBoundsInRoot()
+        assertTrue("Jump to latest ($jump) above the panel ($panel)", jump.bottom <= panel.top)
     }
 
     /** The keyboard, [height] of it, as the system would report it to the window. */

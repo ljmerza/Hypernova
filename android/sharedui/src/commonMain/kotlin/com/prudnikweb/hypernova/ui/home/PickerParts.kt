@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import androidx.compose.ui.graphics.RectangleShape
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
 
@@ -50,7 +52,8 @@ import com.prudnikweb.hypernova.ui.theme.Type
  */
 @Composable
 internal fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null, closeLabel: String? = null) {
-    val shape = RoundedCornerShape(14.dp)
+    val console = LocalConsole.current
+    val shape = if (console != null) RectangleShape else RoundedCornerShape(14.dp)
     val clear = closeLabel ?: stringResource(Str.close)
     BasicTextField(
         value, onChange,
@@ -63,10 +66,10 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, placeholder:
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = if (console != null) 48.dp else 44.dp)
                     .clip(shape)
-                    .background(HN.bg800.copy(alpha = 0.6f))
-                    .border(1.dp, HN.ink.copy(alpha = 0.10f), shape)
+                    .background(console?.panel ?: HN.bg800.copy(alpha = 0.6f))
+                    .border(1.dp, console?.line ?: HN.ink.copy(alpha = 0.10f), shape)
                     .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -79,7 +82,7 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, placeholder:
                 if (value.isNotEmpty() || onClose != null) {
                     Box(
                         Modifier
-                            .size(40.dp)
+                            .size(if (console != null) 48.dp else 40.dp)
                             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = clear) { if (onClose != null) onClose() else onChange("") }
                             .semantics { contentDescription = clear },
                         contentAlignment = Alignment.Center,
@@ -95,10 +98,12 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, placeholder:
 internal fun PartHeader(label: String, mono: Boolean = false, trail: String? = null, trailColor: Color = HN.inkDim, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp).semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
         val most = Modifier.widthIn(max = 240.dp)
-        if (mono) HText(label, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = most)
-        else HText(label.uppercase(), style = Type.label, color = HN.inkMuted, maxLines = 1, modifier = most)
+        val console = LocalConsole.current
+        if (mono) HText(label, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = if (console != null) Modifier.weight(1f, fill = false) else most)
+        else HText(if (console != null) label else label.uppercase(), style = Type.label, color = HN.inkMuted, maxLines = 1, modifier = if (console != null) Modifier.weight(1f, fill = false) else most)
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f).height(1.dp).background(HN.line))
+        // The Console look's headings have no rule.
+        if (console != null) Spacer(Modifier.weight(0.001f)) else Box(Modifier.weight(1f).height(1.dp).background(HN.line))
         if (trail != null) {
             Spacer(Modifier.width(10.dp))
             HText(trail, style = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.5f), color = trailColor, maxLines = 1)

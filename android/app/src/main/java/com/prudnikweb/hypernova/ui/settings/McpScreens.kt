@@ -2,6 +2,7 @@
 
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import com.prudnikweb.hypernova.ui.components.screenSides
 import com.prudnikweb.hypernova.ui.mcp.AgentSettingsFailure
@@ -610,7 +611,7 @@ private fun ToolSheet(t: McpTool, onDismiss: () -> Unit) {
         }
         McpAnnotationLines(t.readOnly, t.destructive, t.idempotent, t.openWorld)
         Spacer(Modifier.height(12.dp))
-        HText(stringResource(R.string.mcp_params).uppercase(), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(stringResource(R.string.mcp_params)), style = Type.label, color = HN.inkDim)
         if (t.params.isEmpty()) HText(stringResource(R.string.mcp_params_none), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(top = 4.dp))
         t.params.forEachIndexed { i, p ->
             if (i > 0) Hairline(Modifier.fillMaxWidth())

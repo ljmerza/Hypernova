@@ -2,6 +2,7 @@
 package com.prudnikweb.hypernova.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
+import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut

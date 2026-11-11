@@ -2,7 +2,10 @@ package com.prudnikweb.hypernova.ui.voice
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 
@@ -22,6 +25,8 @@ data class TalkLook(
     val small: TextStyle,
     val figure: TextStyle,
     val reducedMotion: Boolean,
+    /** Square corners on everything the voice part would otherwise round (Change 7). */
+    val square: Boolean = false,
 )
 
 enum class TalkGlyph { Send, Mic }
@@ -37,6 +42,9 @@ class TalkParts(
     /** A small busy mark; the host's. */
     val spinner: @Composable () -> Unit,
 )
+
+/** A rounded shape of [radius], or a square one when [TalkLook.square]. */
+internal fun TalkLook.corners(radius: Dp): Shape = if (square) RectangleShape else RoundedCornerShape(radius)
 
 /** An exponential ease out, used for things that appear. */
 internal val ExpoOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)

@@ -50,6 +50,27 @@ class ConsoleShotsTest {
         rule.snap("console_home_over_chart")
     }
 
+    /** Home at the owner's width (about 378dp) and small text: the cards as the owner sees them. */
+    @Config(qualifiers = "w378dp-h1100dp")
+    @Test fun homeAtTheOwnersWidth() {
+        rule.setContent {
+            Harness(spy) {
+                Box(Modifier.fillMaxSize()) {
+                    AtlasBackground(0.2f, Modifier.fillMaxSize(), chart = AtlasChart(), clock = { FIXED_TIME })
+                    // A long title and a long command beside the samples' mix of states and efforts.
+                    val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line", com.prudnikweb.hypernova.data.SessionState.Working, 0,
+                        activity = "Bash: " + (1..13).joinToString(" && ") { "echo step $it of the release script" }).copy(effort = "xhigh")
+                    // A mix of modes, so the picture shows each one's glyph.
+                    val modes = mapOf(Samples.PARSER to "acceptEdits", Samples.WIDGETS to "auto", Samples.ALPHA to "plan", Samples.MID to "bypassPermissions")
+                    val sessions = (Samples.sessions() + long).map { s -> modes[s.id]?.let { s.copy(mode = it) } ?: s }
+                    HomeScreen(FakeHub(sessions = sessions), project = null, onClearProject = {}, onOpen = {}, onNewSession = {}, settings = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.snap("console_home_owner_width")
+    }
+
     @Test fun aChatOverTheChart() {
         val reply = """
             |Found it: `split` drops the empty strings at the end, so a file's last blank lines vanish.

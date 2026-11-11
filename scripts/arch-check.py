@@ -236,7 +236,8 @@ def check_sharedui_common(root: Path, sharedui: List[Source], out: List[Breach])
 
 
 def check_sharedui_layers(sharedui: List[Source], out: List[Breach]) -> None:
-    base = ("theme", "fx", "components", "platform")
+    # ui.console is a kit (the Console look's sealed pieces), knowing nothing of the app: the kit below it can draw with it.
+    base = ("theme", "fx", "components", "platform", "console")
     feature = re.compile(rf"(?<![\w.]){re.escape(UI)}\.(?!(?:{'|'.join(base)})\b)(\w+)")
     for s in sharedui:
         if not re.fullmatch(rf"{re.escape(UI)}\.(?:{'|'.join(base)})(?:\.\w+)*", s.package):
@@ -245,7 +246,7 @@ def check_sharedui_layers(sharedui: List[Source], out: List[Breach]) -> None:
             m = feature.search(line)
             if m:
                 out.append(Breach(s.rel, number, "sharedui-layers", m.group(1), f"{s.package} uses the feature package ui.{m.group(1)}",
-                                  "ui.theme, ui.fx, ui.components and ui.platform never know a feature: move what both need down into one of them."))
+                                  "ui.theme, ui.fx, ui.components, ui.platform and ui.console never know a feature: move what both need down into one of them."))
 
 
 def check_shared(root: Path, shared: List[Source], out: List[Breach]) -> None:

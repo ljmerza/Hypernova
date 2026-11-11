@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +37,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -147,7 +147,7 @@ fun TalkPanel(
     val words = memo.words
     val about = voice.aboutToDrop
     val tone = if (about) look.danger else look.accent
-    val shape = RoundedCornerShape(24.dp)
+    val shape = look.corners(24.dp)
     val running = voice.micOpen && voice.hearing != null
 
     val trace = remember { LevelTrace() }
@@ -438,6 +438,7 @@ private fun PanelButtons(voice: BoxVoice, look: TalkLook) {
             fill = Color.Transparent,
             outline = look.line,
             style = look.label,
+            shape = look.corners(22.dp),
             modifier = quiet,
         ) { voice.input(KeyInput.Drop) }
         PanelButton(
@@ -446,6 +447,7 @@ private fun PanelButtons(voice: BoxVoice, look: TalkLook) {
             fill = if (sends) Color.Transparent else look.accent.copy(alpha = 0.16f),
             outline = if (sends) look.line else look.accent,
             style = look.label,
+            shape = look.corners(22.dp),
             modifier = quiet,
         ) { voice.editWhenLanded() }
         if (sends) {
@@ -455,6 +457,7 @@ private fun PanelButtons(voice: BoxVoice, look: TalkLook) {
                 fill = look.accent.copy(alpha = 0.16f),
                 outline = look.accent,
                 style = look.label,
+                shape = look.corners(22.dp),
                 modifier = quiet,
             ) {
                 keyboard?.hide()
@@ -471,10 +474,10 @@ private fun PanelButton(
     fill: Color,
     outline: Color,
     style: TextStyle,
+    shape: Shape,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)

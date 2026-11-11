@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.sp
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.console.body
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 
 // A session's metadata drawn, not "·"-joined (owner, 2026-10-18): the model as a chip, the
 // permission mode as its glyph and words, the session's short id and age as quiet marks, and in
@@ -41,6 +45,13 @@ fun ModelChip(name: String, modifier: Modifier = Modifier, compact: Boolean = fa
  */
 @Composable
 fun TagChip(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
+    // In the Console look: the name as given in a square outline, quiet.
+    LocalConsole.current?.let { look ->
+        Box(modifier.border(1.dp, look.line).padding(horizontal = 6.dp, vertical = if (compact) 0.dp else 2.dp), contentAlignment = Alignment.Center) {
+            HText(text, style = look.body, color = look.ink)
+        }
+        return
+    }
     Box(
         modifier
             .frostedGlass(null, glowX = 0.dp)
@@ -80,6 +91,15 @@ fun SeamWords(text: String, modifier: Modifier = Modifier, color: Color = HN.ink
  */
 @Composable
 fun CountMark(text: String, color: Color, modifier: Modifier = Modifier) {
+    // In the Console look: a 6dp square of the colour, then the words.
+    LocalConsole.current?.let { look ->
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).background(color))
+            Spacer(Modifier.width(6.dp))
+            HText(text, style = look.body, color = color)
+        }
+        return
+    }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.Canvas(Modifier.size(8.dp)) {
             val u = 1.dp.toPx()

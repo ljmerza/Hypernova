@@ -1,6 +1,14 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.RectangleShape
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.theme.PopupGround
+import com.prudnikweb.hypernova.ui.theme.popupConsoleLook
+import com.prudnikweb.hypernova.ui.theme.restyle
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.components.screenSides
 import com.prudnikweb.hypernova.ui.components.barSides
 import com.prudnikweb.hypernova.ui.components.TargetInset
@@ -107,8 +115,6 @@ import com.prudnikweb.hypernova.ui.components.Pill
 import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.modeGlyph
-import com.prudnikweb.hypernova.ui.components.rememberEdgeInput
-import com.prudnikweb.hypernova.ui.components.sheetBlur
 import com.prudnikweb.hypernova.ui.session.CommandHint
 import com.prudnikweb.hypernova.ui.session.CommandSuggestions
 import com.prudnikweb.hypernova.ui.session.AttachState
@@ -163,7 +169,6 @@ private enum class Picking { Project, Model, Mode, Effort }
  */
 @Composable
 fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Unit, launch: Long = 0L, onScheduled: () -> Unit = {}) {
-    val haze = LocalHaze.current
     val appScope = LocalAppScope.current
     val context = LocalContext.current
     val opener = LocalOpener.current
@@ -285,8 +290,9 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
     val effortOffered = ClaudeEffort.offered(provider)
 
     // The sheet blurs the chart and the home list beneath it.
-    val input = rememberEdgeInput(haze, HOME_SOURCE)
-    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    // The Console look (owner, 2026-11-10): a square box of the page's colour, solid, as every pop-up.
+    val shape = RectangleShape
+    val console = popupConsoleLook()
 
     val nameValid = ProjectPick.validName(newName)
     val ready = !busy && agents.any && (prompt.isNotBlank() || files.isNotEmpty()) && attach.ready && (project != NEW_PROJECT || nameValid)
@@ -318,15 +324,15 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .clip(shape)
-                .sheetBlur(input, shape)
-                .border(1.dp, HN.ink.copy(alpha = 0.10f), shape)
+                .background(PopupGround)
+                .border(1.dp, console.line)
                 // Swallow taps so they don't reach the scrim, without becoming a TalkBack button.
                 .pointerInput(Unit) { detectTapGestures { } }
                 .semantics { paneTitle = title }
                 .padding(top = 12.dp, bottom = bottom + 12.dp),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(HN.lineStrong))
+            CompositionLocalProvider(LocalConsole provides console) {
+            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp).background(HN.ink.copy(alpha = 0.22f)))
             Spacer(Modifier.height(14.dp))
             Seam(title, Modifier.screenSides())
             Spacer(Modifier.height(12.dp))
@@ -445,7 +451,7 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
                 GlyphButton(Glyph.File, stringResource(R.string.attach_files), pickers.files, color = HN.inkMuted)
                 Spacer(Modifier.weight(1f))
                 if (voice.speechAvailable || voice.micOpen) {
-                    VoiceKey(voiceBox, send = false, canSend = false)
+                    VoiceKey(voiceBox, send = false, canSend = false, square = true)
                     Spacer(Modifier.width(6.dp))
                 }
                 val go: () -> Unit = go@{
@@ -525,6 +531,7 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
                     onLongClick = { if (ready && !away && !busy && !voice.fingerDown) voice.finishThen { scheduling = true } },
                     longClickLabel = LaterWords.startLater(),
                 )
+            }
             }
         }
     }
@@ -671,7 +678,7 @@ private fun SheetChips(
             // Codex's reasoning effort after its model, while there's room ("GPT-5.5  HIGH").
             if (withProvider && codex?.effort != null) {
                 Spacer(Modifier.width(6.dp))
-                HText(codex.effort.uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+                HText(consoleCase(codex.effort), style = Type.label, color = HN.inkDim, maxLines = 1)
             }
         }
     }
@@ -692,7 +699,7 @@ private fun SheetChips(
     val effortChip = @Composable { label: Boolean ->
         PickChip(effortSaid, onEffort) {
             if (label) {
-                HText(effortWord.uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
+                HText(consoleCase(effortWord), style = Type.label, color = HN.inkDim, maxLines = 1)
                 Spacer(Modifier.width(6.dp))
             }
             ChipText(if (label || effort != null) effortName else effortWord)
@@ -762,8 +769,9 @@ private fun PromptField(
     onSend: () -> Unit,
     canSend: Boolean,
 ) {
-    val style = Type.body.copy(color = HN.ink)
-    val shape = RoundedCornerShape(14.dp)
+    val console = LocalConsole.current
+    val style = (if (console != null) console.restyle(Type.body) else Type.body).copy(color = HN.ink)
+    val shape = if (console != null) RectangleShape else RoundedCornerShape(14.dp)
     val field = rememberComposerField(value, onValueChange)
     val context = LocalContext.current
     val sends = remember { EnterKeyPref.state(context) }.value == EnterKey.Send
@@ -794,9 +802,9 @@ private fun PromptField(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(shape)
-                    .background(HN.bg800.copy(alpha = 0.6f))
-                    .border(1.dp, HN.ink.copy(alpha = 0.10f), shape)
-                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                    .background(console?.panel ?: HN.bg800.copy(alpha = 0.6f))
+                    .border(1.dp, console?.line ?: HN.ink.copy(alpha = 0.10f), shape)
+                    .padding(horizontal = if (console != null) 12.dp else 14.dp, vertical = 13.dp),
                 contentAlignment = Alignment.TopStart,
             ) {
                 if (value.isEmpty()) HText(placeholder, style = style, color = HN.inkGhost, maxLines = 8)
