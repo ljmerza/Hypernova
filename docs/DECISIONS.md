@@ -5274,6 +5274,7 @@ The owner, on Home's pictures: "add the effort level to each card [on] the right
 
 6. **No pop-up for an ask.** The owner, 2026-11-11, on the approval pop-up: "no pop up I either can select the buttons direct in the list view or go into the chat and select from there like the way it was". A tap on any card opens its chat; a tool ask's Deny and Allow stay on the card.
 7. **An ask is taller by its buttons only.** The owner, 2026-11-11: "the [height] should be the same for all cards unless it has the buttons then it can be larger just for the buttons but we still have the 2 line rule". A tool ask's command sits in the same two lines as every card's activity, cut with "…", then Deny and Allow. Home allows beside a cut command, as it has since 2026-10-30: a tap opens the chat with all of it. Notifications and the widget keep the stricter rule.
+8. **The heading's count and fold mark at the end, and no gap before the effort.** The owner, 2026-11-11: "move the [count] for each group and it's toggle icon to the right side" (console-kit CHANGE-11), and "there's extra spacing between the opus and the slash effort level [...] let's remove that": the model and the effort are one piece, `Opus 5.5 / high`, so a long model name now cuts with the effort rather than before it.
 
 ## One kit for every screen (owner, 2026-11-10)
 

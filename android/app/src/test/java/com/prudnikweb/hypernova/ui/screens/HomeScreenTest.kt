@@ -285,8 +285,8 @@ class HomeScreenTest {
         rule.setContent { Harness(spy) { SessionCard(s, Samples.NOW, scramble = false, onClick = {}) } }
         rule.waitForIdle()
         // `Opus 5.5 / high`: the model and the effort as two pairs, so the model's name gives way first.
-        rule.onNodeWithText("Opus 5.5", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("/ high", useUnmergedTree = true).assertExists()
+        // One piece, `Opus 5.5 / high`, no gap before the slash (owner, 2026-11-11).
+        rule.onNodeWithText("Opus 5.5 / high", useUnmergedTree = true).assertExists()
         // The age on this line, then the mode as its glyph alone (owner, 2026-11-10): its words aren't drawn, only heard.
         rule.onNodeWithText("3m", useUnmergedTree = true).assertExists()
         rule.onAllNodesWithText(str(R.string.mode_label_default), useUnmergedTree = true).assertCountEquals(0)
@@ -305,7 +305,7 @@ class HomeScreenTest {
         val hub = FakeHub(sessions = listOf(s))
         hub.models = listOf(com.prudnikweb.hypernova.data.ModelList("anthropic", "claude", com.prudnikweb.hypernova.data.ModelCatalog.CLAUDE, setDefault = com.prudnikweb.hypernova.data.SetDefault("sonnet", "claude-sonnet-5-5", "Sonnet 5.5")))
         home(hub)
-        rule.waitUntil(3_000) { rule.onAllNodesWithText("Sonnet 5.5", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(3_000) { rule.onAllNodesWithText("Sonnet 5.5", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText("default-model", substring = true, useUnmergedTree = true).assertCountEquals(0)
     }
 
@@ -314,8 +314,8 @@ class HomeScreenTest {
         val s = Samples.session("s-def", "On the default", SessionState.Idle, 3).copy(model = word, modelDefault = true)
         home(FakeHub(sessions = listOf(s)))
         // The model and the effort, both Claude Code's own: `default / default`.
-        rule.onNodeWithText(str(R.string.console_effort_default), useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("/ " + str(R.string.console_effort_default), useUnmergedTree = true).assertExists()
+        // The model and its effort are one piece now, `Sonnet 5.5 / default` (owner, 2026-11-11: no gap before the slash).
+        rule.onNodeWithText("/ " + str(R.string.console_effort_default), substring = true, useUnmergedTree = true).assertExists()
         rule.onAllNodesWithText("default-model", substring = true, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithText(word, substring = true, useUnmergedTree = true).assertCountEquals(0)
     }

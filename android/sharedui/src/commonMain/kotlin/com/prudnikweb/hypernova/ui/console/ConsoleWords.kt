@@ -32,6 +32,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -426,7 +428,7 @@ fun ConsoleHeading(
         }
     }
     if (folded != null) {
-        ConsoleFoldingHeading(words, name, look, modifier, tone, said, folded, onToggle, foldedWords, openWords)
+        ConsoleFoldingHeading(words, name, count, look, modifier, tone, said, folded, onToggle, foldedWords, openWords)
         return
     }
     BasicText(
@@ -444,15 +446,18 @@ fun ConsoleHeading(
 }
 
 /**
- * Change 8: the heading of a group that folds. The words sit exactly as in the plain heading
- * (`side` at both ends, 20 dp above, 8 dp below); a drawn triangle in `dim` follows them, 8 dp after
- * the words' end, level with the middle of the first line. With [onToggle] the whole row is one
- * Button target (at least 48 dp tall) that is still a heading and says its state.
+ * Change 8 and 11: the heading of a group that folds. The name sits where the plain heading's words
+ * sit (`side` at both ends, 20 dp above, 8 dp below). The count (`dim`, normal weight) and a drawn
+ * triangle in `dim`, 8 dp after it, sit together at the row's end against the end `side`, level with
+ * the middle of the name's first line; the room between the name and them grows to fill the row.
+ * With [onToggle] the whole row is one Button target (at least 48 dp tall) that is still a heading
+ * and says its state. Screen readers hear the row's words as before ("name count"), from the row.
  */
 @Composable
 private fun ConsoleFoldingHeading(
     words: AnnotatedString,
     name: String,
+    count: Int?,
     look: ConsoleLook,
     modifier: Modifier,
     tone: Color,
@@ -473,20 +478,17 @@ private fun ConsoleFoldingHeading(
                 onClick = onToggle,
             )
             .semantics {
-                heading()
-                if (said != null) contentDescription = said
                 if (state != null) stateDescription = state
             }
     } else {
         Modifier
     }
-    val textSemantics = if (onToggle == null) {
-        Modifier.semantics {
-            heading()
-            if (said != null) contentDescription = said
-        }
-    } else {
-        Modifier
+    // What a screen reader hears is the same as before Change 11: one heading whose words are the
+    // name and the count ("working 5"), or `said`. The drawn parts are hidden from it.
+    val spoken = Modifier.semantics {
+        heading()
+        text = words
+        if (said != null) contentDescription = said
     }
     val markTone = look.dim
     val lineHeight = look.heading.lineHeight
@@ -494,11 +496,25 @@ private fun ConsoleFoldingHeading(
         modifier = modifier
             .fillMaxWidth()
             .then(row)
+            .then(spoken)
             .heightIn(min = 48.dp)
             .padding(start = look.side, end = look.side, top = 20.dp, bottom = 8.dp),
         content = {
-            BasicText(text = words, modifier = textSemantics, style = look.heading.copy(color = tone), softWrap = true)
-            Canvas(Modifier.size(8.dp).testTag(ConsoleHeadingMarkTag)) {
+            BasicText(
+                text = name,
+                modifier = Modifier.testTag(ConsoleHeadingNameTag).clearAndSetSemantics {},
+                style = look.heading.copy(color = tone),
+                softWrap = true,
+            )
+            if (count != null) {
+                BasicText(
+                    text = count.toString(),
+                    modifier = Modifier.testTag(ConsoleHeadingCountTag).clearAndSetSemantics {},
+                    style = look.heading.copy(color = look.dim, fontWeight = FontWeight.Normal),
+                    softWrap = true,
+                )
+            }
+            Canvas(Modifier.size(8.dp).testTag(ConsoleHeadingMarkTag).clearAndSetSemantics {}) {
                 val w = size.width
                 val h = size.height
                 val path = Path()
@@ -518,22 +534,38 @@ private fun ConsoleFoldingHeading(
         },
     ) { measurables, constraints ->
         val gap = 8.dp.roundToPx()
+        val between = 12.dp.roundToPx()
         val markSize = 8.dp.roundToPx()
         val bounded = constraints.hasBoundedWidth
         val maxW = if (bounded) constraints.maxWidth else Int.MAX_VALUE
-        val textMax = if (bounded) (maxW - gap - markSize).coerceAtLeast(0) else Int.MAX_VALUE
-        val textP = measurables[0].measure(Constraints(maxWidth = textMax))
-        val markP = measurables[1].measure(Constraints.fixed(markSize, markSize))
-        val markX = textP.width + gap
-        val markY = (lineHeight.roundToPx() / 2 - markSize / 2).coerceAtLeast(0)
-        val w = if (bounded) maxW else maxOf(markX + markSize, constraints.minWidth)
-        val h = maxOf(textP.height, markY + markSize, constraints.minHeight)
+        val nameM = measurables[0]
+        val countM = if (count != null) measurables[1] else null
+        val markM = measurables.last()
+        val markP = markM.measure(Constraints.fixed(markSize, markSize))
+        // The count keeps its natural width, but never more than half the row, so it can't starve
+        // the name (a count is a few digits; this only matters on absurdly narrow rows).
+        val countMax = if (bounded) ((maxW - markSize - gap) / 2).coerceAtLeast(0) else Int.MAX_VALUE
+        val countP = countM?.measure(Constraints(maxWidth = countMax))
+        val endW = markSize + (if (countP != null) countP.width + gap else 0)
+        val nameMax = if (bounded) (maxW - endW - between).coerceAtLeast(0) else Int.MAX_VALUE
+        val nameP = nameM.measure(Constraints(maxWidth = nameMax))
+        val w = if (bounded) maxW else maxOf(nameP.width + between + endW, constraints.minWidth)
+        val lineH = lineHeight.roundToPx()
+        val markY = (lineH / 2 - markSize / 2).coerceAtLeast(0)
+        val markX = w - markSize
+        val countX = markX - gap - (countP?.width ?: 0)
+        val h = maxOf(nameP.height, countP?.height ?: 0, markY + markSize, constraints.minHeight)
         layout(w, h) {
-            textP.placeRelative(0, 0)
+            nameP.placeRelative(0, 0)
+            countP?.placeRelative(countX, 0)
             markP.placeRelative(markX, markY)
         }
     }
 }
+
+/** The test tags of [ConsoleHeading]'s name and count while it folds (Change 11). */
+const val ConsoleHeadingNameTag = "ConsoleHeadingName"
+const val ConsoleHeadingCountTag = "ConsoleHeadingCount"
 
 /** The test tag of [ConsoleHeading]'s fold mark, for the host's tests and the kit's. */
 const val ConsoleHeadingMarkTag = "ConsoleHeadingMark"

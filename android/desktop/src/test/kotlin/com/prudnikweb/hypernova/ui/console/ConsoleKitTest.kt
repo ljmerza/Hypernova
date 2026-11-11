@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -1962,6 +1965,10 @@ class ConsoleKitTest {
         assertEquals(0, taps)
     }
 
+    /** The [i]th folding heading's name, count or mark (by test tag, top to bottom). */
+    private fun ComposeUiTest.part(tag: String, i: Int = 0): DpRect =
+        onAllNodes(hasTestTag(tag), useUnmergedTree = true)[i].box()
+
     @Test
     fun headingMarkPointsAndWordsStay() = runComposeUiTest {
         show(392.dp) {
@@ -1976,29 +1983,44 @@ class ConsoleKitTest {
         val p = text("working 4")
         val marks = onAllNodes(hasTestTag(ConsoleHeadingMarkTag), useUnmergedTree = true)
         marks.assertCountEquals(3)
-        for ((i, pair) in listOf("folded" to "working 5", "open" to "working 6").withIndex()) {
-            val box = onNodeWithTag(pair.first).box()
-            val t = text(pair.second)
-            near(plain.height, box.height, 0.01.dp, "${pair.first} height")
-            near(p.left - plain.left, t.left - box.left, 0.01.dp, "${pair.first} words' start")
-            near(p.top - plain.top, t.top - box.top, 0.01.dp, "${pair.first} words' top")
-            // The glyphs themselves are laid out the same: one line ending at the same place.
-            val pl = layoutOf(onNodeWithText("working 4", useUnmergedTree = true).fetchSemanticsNode())
-            val tl = layoutOf(onNodeWithText(pair.second, useUnmergedTree = true).fetchSemanticsNode())
-            assertEquals(1, tl.lineCount)
-            assertEquals(pl.getLineRight(0), tl.getLineRight(0), 0.5f, "${pair.first} words' end")
-            near(with(density) { tl.getLineRight(0).toDp() }, t.width, 0.5.dp, "${pair.first} node hugs its words")
-            near(16.dp, t.left - box.left, 0.01.dp, "on side")
+        onAllNodes(hasTestTag(ConsoleHeadingNameTag), useUnmergedTree = true).assertCountEquals(3)
+        onAllNodes(hasTestTag(ConsoleHeadingCountTag), useUnmergedTree = true).assertCountEquals(2)
+        for ((i, which) in listOf("folded", "open").withIndex()) {
+            val box = onNodeWithTag(which).box()
+            val n = part(ConsoleHeadingNameTag, i)
+            val c = part(ConsoleHeadingCountTag, i)
             val m = marks[i].box()
+            near(plain.height, box.height, 0.01.dp, "$which height")
+            // The name stays where the plain heading's words start.
+            near(p.left - plain.left, n.left - box.left, 0.01.dp, "$which name's start")
+            near(p.top - plain.top, n.top - box.top, 0.01.dp, "$which name's top")
+            near(16.dp, n.left - box.left, 0.01.dp, "on side")
+            // The count, a gap, the mark, against the end side margin.
+            near(box.right - 16.dp, m.right, what = "$which mark at the end")
             near(8.dp, m.width, what = "mark width")
-            near(t.right + 8.dp, m.left, what = "8 dp after the count")
-            near(t.top + 11.dp, (m.top + m.bottom) / 2, what = "level with the middle of the first line")
-            assertFalse(overlaps(t, m))
+            near(c.right + 8.dp, m.left, what = "$which 8 dp after the count")
+            near(n.top, c.top, 0.5.dp, "$which count on the name's line")
+            near(n.top + 11.dp, (m.top + m.bottom) / 2, what = "$which mark level with the middle of the name's line")
+            near(n.top + 11.dp, (c.top + c.bottom) / 2, what = "$which count level with the middle of the name's line")
+            assertTrue(c.left > n.right + 100.dp, "$which room between the name and the count")
+            assertFalse(overlaps(n, c)); assertFalse(overlaps(n, m)); assertFalse(overlaps(c, m))
         }
-        // With no count it follows the name.
-        val bare = text("idle")
-        val bm = marks[2].box()
-        near(bare.right + 8.dp, bm.left)
+        // With no count the mark alone sits at the end.
+        val bareBox = onNodeWithTag("bare").box()
+        near(bareBox.right - 16.dp, marks[2].box().right)
+        near(16.dp, part(ConsoleHeadingNameTag, 2).left - bareBox.left, 0.01.dp)
+
+        // The count keeps its look: dim, normal weight (by pixels, its glyphs are dim).
+        val countImg = onAllNodes(hasTestTag(ConsoleHeadingCountTag), useUnmergedTree = true)[0].captureToImage().toPixelMap()
+        var dimSeen = false
+        for (x in 0 until countImg.width) for (y in 0 until countImg.height) {
+            val col = countImg[x, y]
+            if (!sameColour(back, col, 0.08f)) {
+                assertFalse(sameColour(look.ink, col, 0.05f) && !sameColour(look.dim, col, 0.05f), "count drawn in ink")
+                if (sameColour(look.dim, col, 0.1f)) dimSeen = true
+            }
+        }
+        assertTrue(dimSeen, "count drawn in dim")
 
         // Pixels: pointing to the end while folded, down while open.
         fun sample(i: Int): (Float, Float) -> Color {
@@ -2021,10 +2043,59 @@ class ConsoleKitTest {
     }
 
     @Test
+    fun headingCountAndMarkAtTheEndBothDirections() = runComposeUiTest {
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                Box(Modifier.width(392.dp).background(back)) {
+                    Column {
+                        Box(Modifier.testTag("folding")) { ConsoleHeading("working", 7, look, folded = true, onToggle = {}) }
+                        Box(Modifier.testTag("plain")) { ConsoleHeading("working", 8, look) }
+                    }
+                }
+            }
+        }
+        for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            direction = dir
+            waitForIdle()
+            val box = onNodeWithTag("folding").box()
+            val n = part(ConsoleHeadingNameTag)
+            val c = part(ConsoleHeadingCountTag)
+            val m = part(ConsoleHeadingMarkTag)
+            if (dir == LayoutDirection.Ltr) {
+                near(box.left + 16.dp, n.left, 0.5.dp, "ltr name at the start")
+                assertTrue(m.right <= box.right - 16.dp + 0.5.dp && m.right >= box.right - 16.dp - 0.5.dp, "ltr mark's end edge within the side margin")
+                near(c.right + 8.dp, m.left, what = "ltr count then mark")
+                assertTrue(c.left > n.right, "ltr count after the name")
+            } else {
+                near(box.right - 16.dp, n.right, 0.5.dp, "rtl name at the start (right)")
+                assertTrue(m.left >= box.left + 16.dp - 0.5.dp && m.left <= box.left + 16.dp + 0.5.dp, "rtl mark's end edge within the side margin")
+                near(m.right + 8.dp, c.left, what = "rtl count then mark")
+                assertTrue(c.right < n.left, "rtl count after the name")
+            }
+            // Without folded the count sits right after the name, in the one text, as before.
+            val plain = onNodeWithTag("plain").box()
+            val pt = onNodeWithText("working 8", useUnmergedTree = true)
+            val pl = layoutOf(pt.fetchSemanticsNode())
+            assertEquals(1, pl.lineCount)
+            val words = pt.box()
+            if (dir == LayoutDirection.Ltr) {
+                near(plain.left + 16.dp, words.left, 0.5.dp)
+                assertTrue(with(density) { pl.getLineRight(0).toDp() } < 392.dp / 2, "plain count right after the name")
+            } else {
+                near(plain.right - 16.dp, words.right, 0.5.dp)
+                assertTrue(with(density) { (pl.size.width - pl.getLineLeft(0)).toDp() } < 392.dp / 2, "plain count right after the name")
+            }
+            onAllNodes(hasTestTag(ConsoleHeadingCountTag), useUnmergedTree = true).assertCountEquals(1)
+        }
+    }
+
+    @Test
     fun headingWithoutToggleOnlyShowsTheMark() = runComposeUiTest {
         show(392.dp) { ConsoleHeading("working", 2, look, folded = true, foldedWords = "collapsed") }
         val config = onNodeWithText("working 2").fetchSemanticsNode().config
         assertTrue(SemanticsProperties.Heading in config)
+        assertEquals("working 2", config[SemanticsProperties.Text].joinToString { it.text })
         assertNull(config.getOrNull(SemanticsActions.OnClick))
         assertNull(config.getOrNull(SemanticsProperties.Role))
         assertNull(config.getOrNull(SemanticsProperties.StateDescription))
@@ -2057,9 +2128,9 @@ class ConsoleKitTest {
         assertEquals("needs input 2", config[SemanticsProperties.Text].joinToString { it.text })
         assertTrue(h.box().height >= 48.dp)
         near(392.dp, h.box().width, what = "the whole row")
-        // Its words are where the plain heading's are.
-        near(16.dp, text("needs input 2").left - h.box().left, 0.01.dp)
-        near(20.dp, text("needs input 2").top - h.box().top, 0.01.dp)
+        // The name is where the plain heading's words are.
+        near(16.dp, part(ConsoleHeadingNameTag).left - h.box().left, 0.01.dp)
+        near(20.dp, part(ConsoleHeadingNameTag).top - h.box().top, 0.01.dp)
 
         h.performClick()
         waitForIdle()
@@ -2080,6 +2151,8 @@ class ConsoleKitTest {
         assertEquals(Role.Button, sc[SemanticsProperties.Role])
         assertEquals("working, three sessions", sc[SemanticsActions.OnClick].label)
         assertEquals("collapsed", sc[SemanticsProperties.StateDescription])
+        // Only the row is one target: the name, count and mark are not separate nodes to a reader.
+        assertEquals(2, onAllNodes(hasClickAction()).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -2088,7 +2161,7 @@ class ConsoleKitTest {
         show(392.dp) { ConsoleHeading("w", 1, tiny, Modifier.testTag("h"), folded = false, onToggle = {}) }
         val h = onNodeWithTag("h").box()
         assertTrue(h.height >= 48.dp - 0.01.dp, "target ${h.height}")
-        near(20.dp, text("w 1").top - h.top, 0.01.dp, "words don't move")
+        near(20.dp, part(ConsoleHeadingNameTag).top - h.top, 0.01.dp, "words don't move")
     }
 
     @Test
@@ -2101,21 +2174,25 @@ class ConsoleKitTest {
                 ConsoleHeading(long, null, big, Modifier.testTag("o"), folded = false)
             }
         }
-        assertNoTextOverflow()
-        val marks = onAllNodes(hasTestTag(ConsoleHeadingMarkTag), useUnmergedTree = true)
+        val lineH = big.heading.lineHeight.value.dp
         for ((i, tag) in listOf("h", "o").withIndex()) {
             val whole = onNodeWithTag(tag).box()
-            val node = onNodeWithText(if (tag == "h") "$long 12" else long, useUnmergedTree = true)
-            val t = node.box()
-            val layout = layoutOf(node.fetchSemanticsNode())
-            assertTrue(layout.lineCount > 1, "$tag wraps")
-            val m = marks[i].box()
-            assertFalse(overlaps(t, m), "$tag mark clear of the words")
-            assertTrue(m.left >= t.right + 8.dp - 0.5.dp, "$tag mark after the words")
-            assertTrue(m.right <= whole.right - 16.dp + 0.5.dp, "$tag mark inside side")
-            near(16.dp, t.left - whole.left, 0.01.dp)
-            assertTrue(contains(whole, m) && contains(whole, t))
+            val n = part(ConsoleHeadingNameTag, i)
+            val m = part(ConsoleHeadingMarkTag, i)
+            assertTrue(n.height > lineH * 1.5f, "$tag wraps")
+            assertFalse(overlaps(n, m), "$tag mark clear of the words")
+            assertTrue(m.left >= n.right - 0.5.dp, "$tag mark after the words")
+            near(whole.right - 16.dp, m.right, what = "$tag mark at the end, inside side")
+            near(n.top + lineH / 2, (m.top + m.bottom) / 2, what = "$tag mark on the first line")
+            near(16.dp, n.left - whole.left, 0.01.dp)
+            assertTrue(contains(whole, m) && contains(whole, n))
         }
+        val c = part(ConsoleHeadingCountTag)
+        val n = part(ConsoleHeadingNameTag)
+        assertFalse(overlaps(n, c), "count clear of the name")
+        assertTrue(c.left >= n.right - 0.5.dp, "count after the name")
+        near(n.top, c.top, 0.5.dp, "count on the first line")
+        near(c.right + 8.dp, part(ConsoleHeadingMarkTag).left)
         assertFalse(overlaps(onNodeWithTag("h").box(), onNodeWithTag("o").box()))
     }
 
