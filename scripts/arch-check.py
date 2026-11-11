@@ -528,7 +528,7 @@ HAND_BOX_KIT = "Card, ListRow, Button or IconKey"
 KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     PHONE_UI + "AndroidUiPlatform.kt": {"GlassWindow": 1},
     PHONE_UI + "home/HomeFilterSheet.kt": {"GlassSheet": 1, "Pill": 2},
-    PHONE_UI + "home/HomeScreen.kt": {"Field": 1, "GlassCard": 1, "GlassSheet": 2, "Pill": 10, "clickable box": 1},
+    PHONE_UI + "home/HomeScreen.kt": {"Field": 1, "GlassCard": 1, "GlassSheet": 1, "Pill": 10, "clickable box": 1},
     PHONE_UI + "home/HomeSortSheet.kt": {"GlassSheet": 1},
     PHONE_UI + "home/NewSessionPickers.kt": {"BasicTextField": 1, "Field": 1, "Pill": 3, "clickable box": 1},
     PHONE_UI + "home/NewSessionSheet.kt": {"BasicTextField": 1, "Pill": 2},
