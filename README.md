@@ -37,6 +37,11 @@ with diffs and settings on screens you tap and the live terminal there when you 
 - **Take the wheel.** Open the live terminal of a `claude` you started at your desk, read its diffs,
   switch its model or rewind it. You can also see each agent's settings and change a set list of them,
   or see which MCP servers a Claude Code session has set up and restart it to reload them.
+- **Open what it points to.** Tap a file a session wrote or read to see it, code in monospace with
+  line numbers and Markdown readable, or tap a picture's path in the chat to see the picture. That
+  includes the throwaway scripts and screenshots an agent keeps in its own temp folder, and you can
+  browse your projects folder too. Files with keys, and the rest of the agent's config folder, stay
+  on the server.
 - **Know your usage.** Every server gets a meter for each agent's limits, and Statistics adds up your
   hours and tokens. A Claude Code session stopped by a limit can carry on by itself after the reset.
 - **No cloud in between.** Today's Android app talks straight to your server over your Wi-Fi or your

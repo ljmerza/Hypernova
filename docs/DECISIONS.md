@@ -5375,3 +5375,12 @@ The owner: "if I hold down the server drop down button in the sessions list then
 2. **The order is the order they were paired,** the last back to the first (`Servers.nextAfter`), never the list's active-first order, which would bounce between two of three. **"All servers" isn't a stop:** from it, a hold shows the first paired computer.
 3. With one computer paired the key has no hold. Each step buzzes once; TalkBack gets a "Next server" action on the key.
 4. The key's hold is the sealed console kit's (nebrio-clean `console-kit` CHANGE-12: `ConsoleKey`'s `onLongClick`, `longClickLabel`).
+
+## A session's throwaway code opens on the phone (owner, 2026-11-11)
+
+The owner tapped the card of `explain.py`, which a job wrote in `~/.claude/jobs/<id>/tmp/`, and got "Kept private": "I should be able to view formatted code if it's starting to write code even if it's temporary throwaway code". Offered: any text file there (1), code files by extension only (2), or 1 plus listing the folder (3). The owner chose 1 ("yes" to the recommendation), and asked: "make sure to add to read me about being able to view images and files".
+
+1. **Text files in a job's temp folder open for viewing,** in the same place and the same way as its pictures (2026-11-09): `<agent folder>/jobs/<id>/tmp/` and below, view only, never downloaded, the folder never listed. Any `text/…` type but HTML, and JSON or XML; the first 8,192 bytes must hold no NUL. The sealed module's (nebrio-clean `files-server` CHANGE-3).
+2. **Still refused:** names that hold keys (`.env`, `*.pem`, `credentials.json` …), binaries, HTML, and everything else under the agent folder (settings, the sign-in file).
+3. **Accepted risk:** a key pasted into a throwaway script shows on the phone; only key-like names are caught. The owner's own phone, as for the pictures.
+4. The viewer shows code in monospace with line numbers; syntax colours are only in Changes. README gained a line on opening files and pictures.

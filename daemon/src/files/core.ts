@@ -504,23 +504,17 @@ export function openFiles(host: FilesHost) {
 
   const PICTURE_NAME = /^.+\.(png|jpe?g|gif|webp)$/is
 
-  /** The picture type its first bytes say, or null. Opens read-only, never following a link, never blocking. */
-  async function pictureType(real: string): Promise<string | null> {
+  /**
+   * A file's first [n] bytes (fewer if it is shorter), or null on any failure. Opens read-only, never following a link,
+   * never blocking, and always closes. The bytes are only ever looked at here, never passed on.
+   */
+  async function firstBytesOf(real: string, n: number): Promise<Buffer | null> {
     let handle: fsp.FileHandle | undefined
     try {
       handle = await fsp.open(real, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
-      const buf = Buffer.alloc(12)
-      const { bytesRead } = await handle.read(buf, 0, 12, 0)
-      const b = buf.subarray(0, bytesRead)
-      const starts = (bytes: number[] | string, at = 0) => {
-        const want = typeof bytes === 'string' ? Buffer.from(bytes, 'latin1') : Buffer.from(bytes)
-        return b.length >= at + want.length && b.subarray(at, at + want.length).equals(want)
-      }
-      if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png'
-      if (starts([0xff, 0xd8, 0xff])) return 'image/jpeg'
-      if (starts('GIF87a') || starts('GIF89a')) return 'image/gif'
-      if (starts('RIFF') && starts('WEBP', 8)) return 'image/webp'
-      return null
+      const buf = Buffer.alloc(n)
+      const { bytesRead } = await handle.read(buf, 0, n, 0)
+      return buf.subarray(0, bytesRead)
     } catch {
       return null
     } finally {
@@ -528,13 +522,61 @@ export function openFiles(host: FilesHost) {
     }
   }
 
-  /** A session's own picture, for viewing only; null when [p] isn't one (then the ordinary rule judges it). */
-  async function sessionPicture(p: string): Promise<FileInfo | null> {
+  /** The picture type its first bytes say, or null. */
+  async function pictureType(real: string): Promise<string | null> {
+    const b = await firstBytesOf(real, 12)
+    if (b === null) return null
+    const starts = (bytes: number[] | string, at = 0) => {
+      const want = typeof bytes === 'string' ? Buffer.from(bytes, 'latin1') : Buffer.from(bytes)
+      return b.length >= at + want.length && b.subarray(at, at + want.length).equals(want)
+    }
+    if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png'
+    if (starts([0xff, 0xd8, 0xff])) return 'image/jpeg'
+    if (starts('GIF87a') || starts('GIF89a')) return 'image/gif'
+    if (starts('RIFF') && starts('WEBP', 8)) return 'image/webp'
+    return null
+  }
+
+  /** Whether a content type (its parameters ignored) is one a session's text file may have. */
+  function isTextType(type: string | null): boolean {
+    if (type === null) return false
+    const bare = type.split(';')[0]!.trim().toLowerCase()
+    if (bare === 'application/json' || bare === 'application/xml') return true
+    return /^text\/[^/\s]+$/.test(bare) && bare !== 'text/html'
+  }
+
+  /**
+   * The type of a session's text file, as the host gives it (parameters and all), or null when it isn't one: the type
+   * by name, or by first bytes when the host says the name needs them, must be text; and its first bytes must hold no
+   * NUL and be readable.
+   */
+  async function textType(real: string): Promise<string | null> {
+    let type = host.typeByName(real)
+    if (type === null && !host.needsContent(real)) return null
+    if (type !== null && !isTextType(type)) return null
+    const bytes = await firstBytesOf(real, SNIFF_BYTES)
+    if (bytes === null) return null
+    if (type === null) {
+      try {
+        type = host.typeByContent(bytes)
+      } catch {
+        return null
+      }
+    }
+    if (!isTextType(type)) return null
+    if (bytes.includes(0)) return null
+    return type
+  }
+
+  /**
+   * A session's own picture or text file, for viewing only; null when [p] is neither (then the ordinary rule judges
+   * it). A picture is tried first, then a text file.
+   */
+  async function sessionOwnFile(p: string): Promise<FileInfo | null> {
     const real = realPath(p)
     // Fresh every time, as for plans: never remembered.
     const agentReal = realPath(host.agentDir)
     if (!inSessionTmp(real, agentReal)) return null
-    if (!PICTURE_NAME.test(path.basename(real))) return null
     if (holdsKeys(real)) return null
     let st: fs.Stats
     try {
@@ -543,7 +585,9 @@ export function openFiles(host: FilesHost) {
       throw diskRefusal(err, 'file')
     }
     if (!st.isFile()) return null
-    const contentType = await pictureType(real)
+    let contentType: string | null = null
+    if (PICTURE_NAME.test(path.basename(real))) contentType = await pictureType(real)
+    if (contentType === null) contentType = await textType(real)
     if (contentType === null) return null
     if (st.size > VIEWER_LIMIT) throw tooLarge(st.size, VIEWER_LIMIT, null, true)
     return { real, size: st.size, modified: st.mtimeMs, contentType, ownAttachment: false, viewOnly: true }
@@ -576,8 +620,8 @@ export function openFiles(host: FilesHost) {
     }
 
     if (attached === null && max === null && plan === null && p) {
-      const picture = await sessionPicture(p)
-      if (picture !== null) return picture
+      const own = await sessionOwnFile(p)
+      if (own !== null) return own
     }
 
     let full: string
