@@ -192,6 +192,22 @@ class ServersTest {
         assertEquals(listOf("a", "b", "c"), Servers.activeFirst(list, null).map { it.id })
     }
 
+    @Test fun holdingTheKeyStepsDownThePairedOrderAndWrapsToTheFirst() {
+        val list = listOf(Server("a", z2), Server("b", mini), Server("c", mini.copy(macId = "c")))
+        assertEquals("b", Servers.nextAfter(list, "a", all = false))
+        assertEquals("c", Servers.nextAfter(list, "b", all = false))
+        assertEquals("a", Servers.nextAfter(list, "c", all = false))
+        // Two: back and forth.
+        val two = list.take(2)
+        assertEquals("b", Servers.nextAfter(two, "a", all = false))
+        assertEquals("a", Servers.nextAfter(two, "b", all = false))
+        // "All servers" isn't a stop: from it, a hold shows the first.
+        assertEquals("a", Servers.nextAfter(list, "b", all = true))
+        // One or none paired: nothing to step to.
+        assertNull(Servers.nextAfter(list.take(1), "a", all = false))
+        assertNull(Servers.nextAfter(emptyList(), null, all = false))
+    }
+
     // ─── Routing notifications and answers ─────────────────────────────────
 
     @Test fun aNotificationGoesToTheServerItNames() {

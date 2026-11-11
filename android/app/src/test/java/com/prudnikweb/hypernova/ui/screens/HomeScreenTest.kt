@@ -17,6 +17,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTextInput
 import com.prudnikweb.hypernova.R
@@ -489,6 +494,36 @@ class HomeScreenTest {
         rule.onNodeWithText("Mini backup").performClick()
         assertEquals(listOf("mini:s-mini"), spy.opened)
         rule.snap("home_all_servers")
+    }
+
+    /** Owner, 2026-11-11: "One Step per hold don't include all". A hold steps once and opens nothing; a tap still opens the list. */
+    @Test fun holdingTheServerKeyStepsOnceAndATapStillOpensTheList() {
+        val z2 = FakeHub(sessions = only(Samples.BUILD))
+        var steps = 0
+        val two = listOf(
+            ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true),
+            ServerStatus("mini", "mini", LinkState.Connected, needsYou = 0, active = false),
+        )
+        home(z2, servers = ServerChoice(two, {}, {}, onNext = { steps++ }))
+        val key = hasClickLabel(str(R.string.servers_chip_label))
+        rule.onNode(key).assert(SemanticsMatcher("long-click labelled Next") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == str(R.string.servers_next_label) })
+        rule.onNode(key).performTouchInput { longClick() }
+        rule.waitForIdle()
+        assertEquals(1, steps)
+        rule.onNodeWithText(str(R.string.servers_title)).assertDoesNotExist()
+        rule.onNode(key).performClick()
+        rule.waitForIdle()
+        assertEquals(1, steps)
+        rule.onNodeWithText(str(R.string.servers_title)).assertExists()
+    }
+
+    @Test fun withOneServerTheKeyHasNoHold() {
+        val z2 = FakeHub(sessions = only(Samples.BUILD))
+        var steps = 0
+        val one = listOf(ServerStatus("z2", "z2", LinkState.Connected, needsYou = 0, active = true))
+        home(z2, servers = ServerChoice(one, {}, {}, onNext = { steps++ }))
+        rule.onNode(hasClickLabel(str(R.string.servers_chip_label))).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+        assertEquals(0, steps)
     }
 
     /** Owner, 2026-10-31: with All servers chosen, Settings' chip said "z2". It says All on every tab. */

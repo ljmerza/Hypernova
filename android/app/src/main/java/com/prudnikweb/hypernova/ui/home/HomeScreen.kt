@@ -1182,12 +1182,18 @@ internal fun UsageSheetBody(sections: List<UsageSection>, now: Long, clock: Usag
  * The connection in the brand row: the link's mark, and the Mac's name
  * once linked (Reconnecting, Offline… otherwise; always, with several paired), with a MacBook's
  * battery after it, and an amber count while another paired computer needs you. Tap for the
- * switcher (ui/home/ServerSwitcher.kt).
+ * switcher (ui/home/ServerSwitcher.kt); with several paired, a hold steps once to the next computer
+ * (owner, 2026-11-11: "One Step per hold don't include all").
  */
 @Composable
 private fun LinkChip(hub: Hub, servers: ServerChoice?, look: com.prudnikweb.hypernova.ui.console.ConsoleLook, all: Everywhere? = null, onClick: () -> Unit) {
     // The bar's last key, as wide as what it says (ConsoleKey): the chip's own drawing without its glass or the route's glyph, in the key's box.
-    ConsoleKey(stringResource(R.string.servers_chip_label), onClick, look, wide = true, small = true) {
+    val haptics = com.prudnikweb.hypernova.ui.platform.rememberHaptics()
+    val step = servers?.takeIf { it.several }?.let { s -> { haptics.longPress(); s.onNext() } }
+    ConsoleKey(
+        stringResource(R.string.servers_chip_label), onClick, look, wide = true, small = true,
+        onLongClick = step, longClickLabel = stringResource(R.string.servers_next_label),
+    ) {
         if (all != null) {
             // "All servers": "All", its mark the worst of their links; every one is on screen, so no count elsewhere.
             val states = all.servers.map { it.first.state }

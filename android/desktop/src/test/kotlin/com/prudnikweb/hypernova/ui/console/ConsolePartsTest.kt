@@ -779,4 +779,131 @@ class ConsolePartsTest {
         // No text under a target it isn't inside.
         texts.forEach { t -> targets.forEach { g -> assertTrue(!overlaps(t, g) || contains(g, t), "text $t under target $g") } }
     }
+
+    // ---- Change 12: a key that does something else when held ----
+
+    @Composable
+    private fun heldKeys(taps: MutableMap<String, Int>, longs: MutableMap<String, Int>) {
+        fun tap(t: String): () -> Unit = { taps[t] = (taps[t] ?: 0) + 1 }
+        fun hold(t: String): () -> Unit = { longs[t] = (longs[t] ?: 0) + 1 }
+        Column {
+            ConsoleKey("Servers", tap("k"), look, Modifier.testTag("k"), clickLabel = "Open the server list", onLongClick = hold("k"), longClickLabel = "Next server") { Box(Modifier.size(16.dp)) }
+            ConsoleKey("Servers", tap("own"), look, Modifier.testTag("own"), onLongClick = hold("own")) { Box(Modifier.size(16.dp)) }
+            ConsoleKey("Servers", tap("off"), look, Modifier.testTag("off"), enabled = false, onLongClick = hold("off"), longClickLabel = "Next server") { Box(Modifier.size(16.dp)) }
+            ConsoleKey("Servers", tap("plain"), look, Modifier.testTag("plain"), clickLabel = "Open the server list") { Box(Modifier.size(16.dp)) }
+        }
+    }
+
+    @Test
+    fun keyTapCallsOnlyOnClick() = runComposeUiTest {
+        val taps = mutableMapOf<String, Int>()
+        val longs = mutableMapOf<String, Int>()
+        show(300.dp) { heldKeys(taps, longs) }
+        onNodeWithTag("k").performClick()
+        assertEquals(1, taps["k"])
+        assertNull(longs["k"])
+        onNodeWithTag("k").performTouchInput { down(center); advanceEventTime(50); up() }
+        assertEquals(2, taps["k"])
+        assertNull(longs["k"])
+    }
+
+    @Test
+    fun keyHoldCallsOnLongClickOnceWhileDownAndNotOnClick() = runComposeUiTest {
+        val taps = mutableMapOf<String, Int>()
+        val longs = mutableMapOf<String, Int>()
+        show(300.dp) { heldKeys(taps, longs) }
+        var timeout = 0L
+        onNodeWithTag("k").performTouchInput { timeout = viewConfiguration.longPressTimeoutMillis }
+        assertTrue(timeout > 0)
+        assertColour(look.panel, pixel("k", 10.dp, 24.dp), "key at rest")
+        onNodeWithTag("k").performTouchInput { down(center) }
+        mainClock.advanceTimeBy(timeout / 2)
+        assertNull(longs["k"], "not yet held long enough")
+        assertColour(look.pressed, pixel("k", 10.dp, 24.dp), "pressed while down")
+        mainClock.advanceTimeBy(timeout)
+        assertEquals(1, longs["k"], "called at the long-press time, finger still down")
+        assertColour(look.pressed, pixel("k", 10.dp, 24.dp), "still pressed while held")
+        mainClock.advanceTimeBy(timeout * 4)
+        assertEquals(1, longs["k"], "never repeats")
+        onNodeWithTag("k").performTouchInput { up() }
+        waitForIdle()
+        assertEquals(1, longs["k"])
+        assertNull(taps["k"], "the lift after a hold doesn't click")
+        assertColour(look.panel, pixel("k", 10.dp, 24.dp), "released")
+        // The ready-made gesture too.
+        onNodeWithTag("k").performTouchInput { longClick() }
+        waitForIdle()
+        assertEquals(2, longs["k"])
+        assertNull(taps["k"])
+        // Same size as a key without a hold.
+        near(onNodeWithTag("plain").box().width, onNodeWithTag("k").box().width)
+        near(onNodeWithTag("plain").box().height, onNodeWithTag("k").box().height)
+    }
+
+    @Test
+    fun keyLongClickActionForScreenReaders() = runComposeUiTest {
+        val taps = mutableMapOf<String, Int>()
+        val longs = mutableMapOf<String, Int>()
+        show(300.dp) { heldKeys(taps, longs) }
+        val k = onNodeWithTag("k").fetchSemanticsNode().config
+        assertEquals(Role.Button, k[SemanticsProperties.Role])
+        assertEquals("Next server", k[SemanticsActions.OnLongClick].label)
+        assertEquals("Open the server list", k[SemanticsActions.OnClick].label)
+        assertEquals(listOf("Servers"), k[SemanticsProperties.ContentDescription])
+        val own = onNodeWithTag("own").fetchSemanticsNode().config
+        assertEquals("Servers", own[SemanticsActions.OnLongClick].label, "label stands in for a null longClickLabel")
+        assertEquals("Servers", own[SemanticsActions.OnClick].label)
+        runOnIdle { k[SemanticsActions.OnLongClick].action!!.invoke() }
+        assertEquals(1, longs["k"])
+        assertNull(taps["k"])
+    }
+
+    @Test
+    fun disabledKeyNeitherTapsNorHolds() = runComposeUiTest {
+        val taps = mutableMapOf<String, Int>()
+        val longs = mutableMapOf<String, Int>()
+        show(300.dp) { heldKeys(taps, longs) }
+        val off = onNodeWithTag("off")
+        off.performClick()
+        off.performTouchInput { longClick() }
+        waitForIdle()
+        assertNull(taps["off"])
+        assertNull(longs["off"])
+    }
+
+    @Test
+    fun keyWithoutOnLongClickIsUnchanged() = runComposeUiTest {
+        val taps = mutableMapOf<String, Int>()
+        val longs = mutableMapOf<String, Int>()
+        show(300.dp) { heldKeys(taps, longs) }
+        val plain = onNodeWithTag("plain")
+        val config = plain.fetchSemanticsNode().config
+        assertNull(config.getOrNull(SemanticsActions.OnLongClick))
+        assertEquals("Open the server list", config[SemanticsActions.OnClick].label)
+        near(48.dp, plain.box().width)
+        near(48.dp, plain.box().height)
+        plain.performClick()
+        assertEquals(1, taps["plain"])
+        // A long press does what it always did on a plain clickable (a click on the lift), nothing new.
+        plain.performTouchInput { longClick() }
+        waitForIdle()
+        assertEquals(2, taps["plain"])
+        assertTrue(longs.isEmpty())
+    }
+
+    @Test
+    fun keyHoldStillShowsAPressHandedIn() = runComposeUiTest {
+        val source = MutableInteractionSource()
+        var longs = 0
+        show(300.dp) {
+            ConsoleKey("key", {}, look, Modifier.testTag("key"), interactionSource = source, onLongClick = { longs++ }) { Box(Modifier.size(1.dp)) }
+        }
+        assertColour(look.panel, pixel("key", 10.dp, 24.dp), "at rest")
+        val p = press(source)
+        assertColour(look.pressed, pixel("key", 10.dp, 24.dp), "pressed by the host")
+        release(source, p)
+        assertColour(look.panel, pixel("key", 10.dp, 24.dp), "released")
+        onNodeWithTag("key").performTouchInput { longClick() }
+        assertEquals(1, longs)
+    }
 }

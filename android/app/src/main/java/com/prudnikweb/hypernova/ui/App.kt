@@ -511,7 +511,7 @@ private fun Screens(
                     tabState = homeTab,
                     toAccount = toAccount,
                     toTop = toTop,
-                    servers = com.prudnikweb.hypernova.ui.home.ServerChoice(vm.servers, vm::switchServer, { vm.addServer(true) }, all = all, onAll = vm::showAll),
+                    servers = com.prudnikweb.hypernova.ui.home.ServerChoice(vm.servers, vm::switchServer, { vm.addServer(true) }, all = all, onAll = vm::showAll, onNext = vm::nextServer),
                     everywhere = if (!all) null else com.prudnikweb.hypernova.ui.home.Everywhere(
                         vm.everyHub,
                         pickedName = hub.mac.name,

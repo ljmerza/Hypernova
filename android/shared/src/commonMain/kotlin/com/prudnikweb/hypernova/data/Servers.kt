@@ -153,6 +153,18 @@ object Servers {
         list.filter { it.id == active } + list.filter { it.id != active }
 
     /**
+     * Holding Home's server key: the computer after the one on screen in the order they were paired
+     * (never the switcher's active-first order, which would bounce between two of three), the last
+     * back to the first. "All servers" isn't a stop: from it ([all]), the first. Null with fewer than two.
+     */
+    fun nextAfter(list: List<Server>, active: String?, all: Boolean): String? {
+        if (list.size < 2) return null
+        if (all) return list.first().id
+        val at = list.indexOfFirst { it.id == active }
+        return list[(at + 1) % list.size].id
+    }
+
+    /**
      * Which computer a notification's tap or answer goes to: the one it names ([server]) while it is
      * still paired (never another in its place), the active one for a notification that names none
      * (posted before there were several).

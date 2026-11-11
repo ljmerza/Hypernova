@@ -7,6 +7,8 @@
     <string name="servers_on_screen">On screen</string>
     <string name="servers_pair_another">Add a server</string>
     <string name="servers_chip_label">Choose a Mac</string>
+    <!-- TalkBack's hold on the chip (several paired): one step to the next computer in the order they were paired. -->
+    <string name="servers_next_label">Next Mac</string>
     <!-- TalkBack on the chip, named while not linked (several paired): "z2, Offline". -->
     <string name="link_said_named">%1$s, %2$s</string>
     <!-- The chip's amber count: sessions on the other computers that need you. -->

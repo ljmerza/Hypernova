@@ -71,6 +71,7 @@ Test names, shortened:
 | M5 | New session in All servers asks which computer | HomeScreenTest.allServersNewSessionAsksWhichComputer, oneComputerNewSessionGoesStraightToTheSheet; AllHomeTest.theNewSessionPickerListsEveryComputerOnlyLinkedOnesToPick | **covered** |
 | M6 | Opening a session from All visits its computer; Back returns to All | CoreServersTest.twoComputersPairedTheSwitcherAllServersAndAnswersGoingToTheRightOne (`Core.visit`, `backToPicked`) | **covered** |
 | M7 | All servers in Settings: one row per server, each opening its own page, then This phone | SettingsPlanTest (all); AllServersSettingsTest.eachServersPageActsOnItsOwnServer | **covered** |
+| M8 | Holding Home's server key steps once to the next server in paired order, wrapping; "All servers" isn't a stop; a tap still opens the list; no hold with one server | ServersTest.holdingTheKeyStepsDownThePairedOrderAndWrapsToTheFirst; HomeScreenTest.holdingTheServerKeyStepsOnceAndATapStillOpensTheList, withOneServerTheKeyHasNoHold; ConsoleKitTest (Change 12) | **covered** |
 
 ## 3. Home
 

@@ -47,6 +47,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         notice = null
     }
 
+    /** Holding Home's server key: one step to the next paired computer, the last back to the first (Servers.nextAfter). */
+    fun nextServer() {
+        val next = Servers.nextAfter(Core.servers, Core.activeId, Core.all) ?: return
+        switchServer(next)
+    }
+
     /** Home shows every paired computer together (the switcher's "All servers", two or more paired). */
     val allServers: Boolean get() = Core.all
 

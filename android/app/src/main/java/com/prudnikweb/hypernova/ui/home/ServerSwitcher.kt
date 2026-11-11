@@ -58,6 +58,8 @@ class ServerChoice(
     val all: Boolean = false,
     /** The switcher's "All servers" row. */
     val onAll: () -> Unit = {},
+    /** Holding the chip: one step to the next computer ("All servers" isn't a stop). */
+    val onNext: () -> Unit = {},
 ) {
     /** The chip names the computer in every state once there are several. */
     val several: Boolean get() = servers.size > 1

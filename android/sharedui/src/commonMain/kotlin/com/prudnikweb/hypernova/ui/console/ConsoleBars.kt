@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -57,7 +58,9 @@ import androidx.compose.ui.unit.dp
 
 /**
  * A bar's button: a 36 dp drawn box centred in a touch target at least 48 dp each way, or with
- * [small] a 32 dp box in a target at least 44 dp each way.
+ * [small] a 32 dp box in a target at least 44 dp each way. With [onLongClick] a press held for the
+ * platform's long-press time calls it once, while still down, and the lift after it calls nothing;
+ * screen readers get a long-click action labelled [longClickLabel] (or [label]).
  */
 @Composable
 fun ConsoleKey(
@@ -66,6 +69,8 @@ fun ConsoleKey(
     clickLabel: String? = null,
     small: Boolean = false,
     interactionSource: MutableInteractionSource? = null,
+    onLongClick: (() -> Unit)? = null,
+    longClickLabel: String? = null,
     content: @Composable (tint: Color) -> Unit,
 ) {
     val boxSide = if (small) 32.dp else 36.dp
@@ -80,13 +85,31 @@ fun ConsoleKey(
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.4f)
-            .clickable(
-                interactionSource = source,
-                indication = null,
-                enabled = enabled,
-                onClickLabel = clickLabel ?: label,
-                role = Role.Button,
-                onClick = onClick,
+            .then(
+                if (onLongClick == null) {
+                    Modifier.clickable(
+                        interactionSource = source,
+                        indication = null,
+                        enabled = enabled,
+                        onClickLabel = clickLabel ?: label,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                } else {
+                    // Change 12: a hold calls onLongClick once, at the long-press time, and the
+                    // lift after it calls nothing. No haptic of the key's own.
+                    Modifier.combinedClickable(
+                        interactionSource = source,
+                        indication = null,
+                        enabled = enabled,
+                        onClickLabel = clickLabel ?: label,
+                        role = Role.Button,
+                        onLongClickLabel = longClickLabel ?: label,
+                        onLongClick = onLongClick,
+                        hapticFeedbackEnabled = false,
+                        onClick = onClick,
+                    )
+                },
             )
             .semantics { contentDescription = label }
             .sizeIn(minWidth = targetMin, minHeight = targetMin)
