@@ -131,3 +131,26 @@ test('another provider through the store and the hub: the card says so, its repl
   assert.equal(account.providerStatus(p.id), null)
   store.deleteProvider(p.id)
 })
+
+test('the owner’s report (2026-11-11): a login turned down, signed in again from the phone, where Claude Code doesn’t echo at its prompt', async () => {
+  // Signed in, whatever the tests before left.
+  account.cancelLogin()
+  account.tickAccount(resetsAt + 1000)
+  writeFileSync(join(fakeState, 'signed-in'), '')
+  await account.requestCheck(true)
+  assert.equal(account.getAccount().state, 'ok')
+  // A session's API error turned the login down, while the token on disk still reads as signed in, as on the server that reported it.
+  hub.upsertSession('tl-1', { cwd: scratch, origin: 'terminal', state: 'idle' })
+  hub.blockSession('tl-1', { ...classifyApiError({ error: 'authentication_failed', text: 'Login reached its time limit · Please run /login', builtIn: true, at: Date.now() }), check: false })
+  assert.deepEqual([account.getAccount().state, account.getAccount().reason], ['logged_out', 'rejected'])
+  account.startLogin('phone', { method: 'subscription' })
+  await waitFor(() => account.getAccount().login?.state === 'waiting_code', 'the address')
+  const state = account.signInState(account.getAccount().login!.url)!
+  await account.sendLoginCode(`OwnerCase0123456789#${state}`)
+  // The fake, as Claude Code, says "Login successful." on the prompt's own line and exits 0.
+  await waitFor(() => account.getAccount().login === null || account.getAccount().login?.state === 'failed', 'the sign-in to end')
+  assert.equal(account.getAccount().login?.error ?? null, null, 'not “The sign-in didn’t finish”')
+  assert.deepEqual([account.getAccount().state, account.getAccount().login], ['ok', null])
+  const logs = readdirSync(process.env.HYPERNOVA_LOGS!).map((f) => readFileSync(join(process.env.HYPERNOVA_LOGS!, f), 'utf8')).join('\n')
+  for (const secret of ['OwnerCase0123456789', state, 'oauth/authorize']) assert.ok(!logs.includes(secret), `a log has ${secret}`)
+})

@@ -24,8 +24,9 @@ if (args[0] === '--version') {
 if (args[0] === 'auth' && args[1] === 'status') {
   const done = () => {
     if (fs.existsSync(path.join(dir, 'signed-in'))) {
+      const plan = process.env.FAKE_CLAUDE_NO_PLAN ? {} : { subscriptionType: 'max' }
       process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty',
-        email: 'secret.person@example.com', orgId: 'org-0000-secret', orgName: 'Secret Org Name', subscriptionType: 'max' }) + '\n')
+        email: 'secret.person@example.com', orgId: 'org-0000-secret', orgName: 'Secret Org Name', ...plan }) + '\n')
       process.exit(0)
     }
     process.stdout.write(JSON.stringify({ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty' }) + '\n')
@@ -41,12 +42,17 @@ if (args[0] === 'auth' && args[1] === 'login') {
   const countFile = path.join(dir, 'logins')
   const n = (fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, 'utf8')) || 0 : 0) + 1
   fs.appendFileSync(path.join(dir, 'flags.log'), flag + '\n')
-  const state = 'st' + n + 'x' + crypto.randomBytes(16).toString('hex')
   const base = flag === '--console' ? 'https://platform.claude.com/oauth/authorize' : 'https://claude.ai/oauth/authorize'
-  const url = base + '?code=true&client_id=00000000-fake-fake-fake-000000000000&response_type=code' +
-    '&redirect_uri=https%3A%2F%2Fconsole.anthropic.com%2Foauth%2Fcode%2Fcallback&scope=org%3Acreate_api_key+user%3Aprofile+user%3Ainference' +
-    '&code_challenge=' + crypto.randomBytes(32).toString('base64url') + '&code_challenge_method=S256&state=' + state
-  fs.writeFileSync(path.join(dir, 'login-' + n + '.json'), JSON.stringify({ n, state, url, flag, pid: process.pid }))
+  let state = ''
+  let url = ''
+  const newAddress = () => {
+    state = 'st' + n + 'x' + crypto.randomBytes(16).toString('hex')
+    url = base + '?code=true&client_id=00000000-fake-fake-fake-000000000000&response_type=code' +
+      '&redirect_uri=https%3A%2F%2Fconsole.anthropic.com%2Foauth%2Fcode%2Fcallback&scope=org%3Acreate_api_key+user%3Aprofile+user%3Ainference' +
+      '&code_challenge=' + crypto.randomBytes(32).toString('base64url') + '&code_challenge_method=S256&state=' + state
+    fs.writeFileSync(path.join(dir, 'login-' + n + '.json'), JSON.stringify({ n, state, url, flag, pid: process.pid }))
+  }
+  newAddress()
   fs.writeFileSync(countFile + '.tmp', String(n))
   fs.renameSync(countFile + '.tmp', countFile)
 
@@ -67,6 +73,9 @@ if (args[0] === 'auth' && args[1] === 'login') {
   }
   const urlDelay = num('FAKE_CLAUDE_URL_DELAY_MS', 0)
   if (urlDelay > 0) setTimeout(showAddress, urlDelay); else showAddress()
+  // A new sign-in in the same run: the screen is cleared and a new address shown.
+  const again = num('FAKE_CLAUDE_NEW_ADDRESS_MS', 0)
+  if (again > 0) setTimeout(() => { newAddress(); out('\x1b[2J\x1b[H'); out('Opening the sign-in page in your browser…\n'); showAddress() }, again)
 
   const delay = num('FAKE_CLAUDE_DELAY_MS', 1500)
   let busy = false
@@ -81,7 +90,8 @@ if (args[0] === 'auth' && args[1] === 'login') {
       if (busy) continue
       if (!line.includes('#') || line.startsWith('Bad')) {
         out('Invalid code. Please make sure the full code was copied.\n')
-        prompt()
+        // The real program, its terminal's echo off, doesn't show the prompt again: it waits on.
+        if (!process.env.FAKE_CLAUDE_NO_REPROMPT) prompt()
         continue
       }
       busy = true

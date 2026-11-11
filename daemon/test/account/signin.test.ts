@@ -1,53 +1,9 @@
 import './sandbox.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Timing } from '../../src/account/contract.ts'
 import { openAccount } from '../../src/account/core.ts'
-import { makeHost, waitFor, type HostOptions, type TestHost } from './host.ts'
-
-const H = 3600000
-const FAST: Partial<Timing> = { lookMs: 15, codeWaitMs: 2000, codeRetryMs: 15, keyGapMs: 10, checkGapMs: 10000, lateOpenMs: 100 }
-
-const MSG1 = 'That code didn’t work. Copy it again from the sign-in page.'
-const MSG2 = 'That code didn’t work, so the sign-in started over. Open the sign-in page again and copy the new code.'
-
-function signedOut(o: HostOptions = {}, timing: Partial<Timing> = {}) {
-  const t = makeHost({ file: { account: { state: 'logged_out', reason: 'not_logged_in', since: Date.now() - H } }, ...o })
-  const a = openAccount(t.host, { ...FAST, ...timing })
-  return { t, a }
-}
-
-type A = ReturnType<typeof openAccount>
-
-async function waitForCode(a: A, t: TestHost, n: number) {
-  await waitFor(() => t.fake.logins() >= n, 5000, `sign-in ${n}`)
-  const want = t.fake.login(n)
-  await waitFor(() => a.view().login?.url === want.url && a.view().login?.state === 'waiting_code', 5000, `address ${n}`)
-  return want
-}
-
-async function rejects(p: Promise<unknown> | (() => unknown), status: number, code: string, message: string) {
-  await assert.rejects(async () => (typeof p === 'function' ? p() : p), (e: any) => {
-    assert.equal(e.message, message)
-    assert.equal(e.status, status)
-    assert.equal(e.code, code)
-    return true
-  })
-}
-
-/** No code, address or state reached the log. */
-function assertNoSecrets(t: TestHost, codes: string[] = []) {
-  const log = t.logText()
-  for (let n = 1; n <= t.fake.logins(); n++) {
-    const l = t.fake.login(n)
-    assert.ok(!log.includes(l.state), 'state in log')
-    assert.ok(!log.includes(l.state.slice(0, 12)), 'part of a state in log')
-    assert.ok(!log.includes(l.url.slice(0, 30)), 'address in log')
-  }
-  for (const c of codes) assert.ok(!log.includes(c), 'code in log')
-  assert.ok(!/https?:\/\//.test(log), 'no address of any kind in log')
-  assert.ok(!/Login (successful|failed)|on hold|Paste code/i.test(log), 'no screen line in log')
-}
+import { makeHost, waitFor } from './host.ts'
+import { FAST, MSG1, MSG2, assertNoSecrets, rejects, signedOut, waitForCode } from './signin-helpers.ts'
 
 test('a successful sign-in from the phone: address, code, check, ok with the plan', async () => {
   const { t, a } = signedOut()

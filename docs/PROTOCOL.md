@@ -5755,8 +5755,13 @@ While any of them shows, the session has `loginScreen: true`, read with the menu
 `menu` still set on the menu steps. The phone doesn't type a /login: it goes to `POST
 /v1/account/login` instead. `POST /v1/sessions/{id}/interrupt` is the Esc that closes this screen.
 
-**The answer.** `claude auth login` (Claude Code 2.1.300; the prompt is the same on 2.1.317) is a
-plain line prompt, not the interactive /login screen, and has no error page:
+**The answer.** `claude auth login` (Claude Code 2.1.300; the prompt is the same on 2.1.317 and
+2.1.322) is a plain line prompt, not the interactive /login screen, and has no error page. At the
+prompt it turns the terminal's echo off (raw mode; measured on 2.1.319, 2.1.321 and 2.1.322), so a
+code typed there never shows and its answer follows the prompt on the same line
+(`Paste code here if prompted > Login successful.`; `daemon/test/fixtures/login-screens/auth-login-*.txt`).
+The answer is read from the prompt's own line, after its `>` (only words with a space in them: where a
+terminal echoes, the code is what's there), and from the lines below it:
 
 - A code without both halves gets "Invalid code…" and the prompt waits for another (→ `waiting_code`
   with `error`).
@@ -5781,6 +5786,16 @@ plain line prompt, not the interactive /login screen, and has no error page:
   successful": no longer signed out → `login: null`; else `failed` with `error`.
 - After 10 minutes (counted again from each new sign-in) the holder is ended (`failed`, timed out).
   `DELETE` ends it (`login: null`). One left running from before a daemon restart is ended at start.
+
+**The log.** Each step of a sign-in is a line in `daemon.log`, by the holder's id and words of the
+daemon's own, never the address, the code, a `state`, a token or what Claude Code printed:
+`sign-in started`, `sign-in address shown` (`for a new sign-in`), `sign-in code turned away (<why>)`
+(`not running`, `not a code`, `not whole`, `another sign-in`, `already on its way`, `prompt not
+shown`, `not answering`), `sign-in code typed`, `sign-in code not accepted, the prompt waits for
+another`, `sign-in ended: <id> exit <code>, answer <signed in|login failed|other words|none>, code
+typed <yes|no>, timed out <yes|no>`, `sign-in check after it: account <state> <reason>`, then
+`sign-in finished`, `sign-in started again after a refused code`, or `sign-in failed: <id> exit
+<code> (<why>)`; `sign-in timed out` and `sign-in cancelled` as they happen.
 
 #### Another provider
 

@@ -490,10 +490,13 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
         s.codeTyped = false
         s.answer = null
       }
+      const first = s.view.url == null
       s.view.url = url
       if (s.view.state === 'starting' || fresh) s.view.state = 'waiting_code'
       if (fresh) s.view.error = MSG_STARTED_OVER
       changed = true
+      if (first) host.log('sign-in address shown:', s.id)
+      else if (fresh) host.log('sign-in address shown for a new sign-in:', s.id)
     }
 
     if (s.codeTyped) {
@@ -509,6 +512,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
         s.view.state = 'waiting_code'
         s.view.error = MSG_CODE_AGAIN
         changed = true
+        host.log('sign-in code not accepted, the prompt waits for another:', s.id)
       }
     }
 
@@ -534,6 +538,16 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
       if (a != null) s.answer = a
     }
     const answer = s.answer
+    // Which kind of answer only, never its words.
+    host.log(
+      'sign-in ended:', s.id, `exit ${code ?? 'unknown'},`,
+      answer == null ? 'answer none,'
+        : answer.includes('Login successful') ? 'answer signed in,'
+        : answer.includes('Login failed') ? 'answer login failed,'
+        : 'answer other words,',
+      s.codeTyped ? 'code typed yes,' : 'code typed no,',
+      s.timedOut ? 'timed out yes' : 'timed out no',
+    )
     const signedIn = answer != null ? answer.includes('Login successful') : text == null && code === 0 && !s.timedOut
     const failed = !signedIn && !s.timedOut && (code != null ? code !== 0 : answer != null)
     const answered = failed && (s.codeTyped || (answer != null && answer.includes('Login failed')))
@@ -547,6 +561,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
 
     if (!refused) {
       await check(signedIn)
+      host.log('sign-in check after it: account', account.state, account.reason ?? 'none')
       if (signIn !== s) return
     }
 
@@ -578,7 +593,14 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     else if (signedIn) error = MSG_SIGNED_IN_BUT
     else error = MSG_DIDNT_FINISH
     s.view = { ...s.view, state: 'failed', url: null, error }
-    host.log('sign-in failed:', s.id, 'exit', code)
+    host.log(
+      'sign-in failed:', s.id, `exit ${code ?? 'unknown'}`,
+      s.timedOut ? '(timed out)'
+        : turnedAway ? '(turned away)'
+        : refused ? '(refused again)'
+        : signedIn ? '(signed in but not usable)'
+        : '(did not finish)',
+    )
     publish(false)
   }
 
@@ -593,41 +615,75 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
 
   async function enterCode(input: unknown): Promise<void> {
     const s = signIn
-    if (!s || s.exited || s.view.state === 'failed') throw refusal(409, 'no_login', MSG_NO_LOGIN)
+    if (!s || s.exited || s.view.state === 'failed') {
+      host.log('sign-in code turned away (not running):', s ? s.id : 'none')
+      throw refusal(409, 'no_login', MSG_NO_LOGIN)
+    }
     const code = (typeof input === 'string' ? input : input == null ? '' : String(input)).trim()
-    if (code === '' || code.length > MAX_CODE || /[\s\p{Cc}]/u.test(code)) throw refusal(400, 'bad_code', MSG_BAD_CODE)
+    if (code === '' || code.length > MAX_CODE || /[\s\p{Cc}]/u.test(code)) {
+      host.log('sign-in code turned away (not a code):', s.id)
+      throw refusal(400, 'bad_code', MSG_BAD_CODE)
+    }
     const parts = code.split('#')
     const second = parts[1] ?? ''
-    if (parts[0] === '' || second === '') throw refusal(400, 'bad_code', MSG_NOT_WHOLE)
+    if (parts[0] === '' || second === '') {
+      host.log('sign-in code turned away (not whole):', s.id)
+      throw refusal(400, 'bad_code', MSG_NOT_WHOLE)
+    }
     const shown = pageState(s.view.url)
-    if (shown != null && !second.startsWith(shown)) throw refusal(400, 'bad_code', MSG_OTHER_SIGNIN)
-    if (s.codeBusy || s.codeTyped) throw refusal(409, 'not_ready', MSG_ON_ITS_WAY)
+    if (shown != null && !second.startsWith(shown)) {
+      host.log('sign-in code turned away (another sign-in):', s.id)
+      throw refusal(400, 'bad_code', MSG_OTHER_SIGNIN)
+    }
+    if (s.codeBusy || s.codeTyped) {
+      host.log('sign-in code turned away (already on its way):', s.id)
+      throw refusal(409, 'not_ready', MSG_ON_ITS_WAY)
+    }
 
     s.codeBusy = true
     try {
       const began = now()
       let screen: { text: string; cols: number } | null
       for (;;) {
-        if (signIn !== s || s.exited) throw refusal(409, 'no_login', MSG_NO_LOGIN)
-        if (now() - began > T.codeWaitMs) throw refusal(409, 'not_ready', MSG_NOT_READY)
+        if (signIn !== s || s.exited) {
+          host.log('sign-in code turned away (not running):', s.id)
+          throw refusal(409, 'no_login', MSG_NO_LOGIN)
+        }
+        if (now() - began > T.codeWaitMs) {
+          host.log('sign-in code turned away (prompt not shown):', s.id)
+          throw refusal(409, 'not_ready', MSG_NOT_READY)
+        }
         screen = await host.readScreen(s.id)
         if (screen && screen.text.includes('Paste code here')) break
         await sleep(T.codeRetryMs)
       }
-      if (signIn !== s || s.exited) throw refusal(409, 'no_login', MSG_NO_LOGIN)
+      if (signIn !== s || s.exited) {
+        host.log('sign-in code turned away (not running):', s.id)
+        throw refusal(409, 'no_login', MSG_NO_LOGIN)
+      }
       const read = findSignInPage(screen.text, screen.cols)
       const best = betterAddress(s.view.url, read?.url ?? null, read?.atLineEnd ?? true)
       const st = pageState(best)
-      if (st != null && !second.startsWith(st)) throw refusal(400, 'bad_code', MSG_OTHER_SIGNIN)
+      if (st != null && !second.startsWith(st)) {
+        host.log('sign-in code turned away (another sign-in):', s.id)
+        throw refusal(400, 'bad_code', MSG_OTHER_SIGNIN)
+      }
 
       s.notAccepted = countNotAccepted(screen.text)
-      if (!host.pressKeys(s.id, code)) throw refusal(409, 'no_login', MSG_NOT_ANSWERING)
+      if (!host.pressKeys(s.id, code)) {
+        host.log('sign-in code turned away (not answering):', s.id)
+        throw refusal(409, 'no_login', MSG_NOT_ANSWERING)
+      }
       await sleep(T.keyGapMs)
-      if (!host.pressKeys(s.id, '\r')) throw refusal(409, 'no_login', MSG_NOT_ANSWERING)
+      if (!host.pressKeys(s.id, '\r')) {
+        host.log('sign-in code turned away (not answering):', s.id)
+        throw refusal(409, 'no_login', MSG_NOT_ANSWERING)
+      }
       s.codeTyped = true
       s.answer = null
       s.view.state = 'finishing'
       s.view.error = null
+      host.log('sign-in code typed:', s.id)
       publish(false)
     } finally {
       s.codeBusy = false

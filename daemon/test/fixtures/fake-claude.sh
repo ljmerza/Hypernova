@@ -2,7 +2,8 @@
 # A stand-in for Claude Code in tests (and a test daemon), so nothing ever signs the owner in or
 # out: `--version`, `auth status --json` (signed in once a sign-in here has finished, as a file in
 # $FAKE_CLAUDE_STATE says), and `auth login`, which prints what Claude Code 2.1.300's `auth login`
-# prints and takes a pasted code ("code#state", as the sign-in page gives it). Anything else just
+# prints (2.1.322's words are the same) and takes a pasted code ("code#state", as the sign-in page
+# gives it), without echoing it, as 2.1.319 to 2.1.322 do. Anything else just
 # waits, like an interactive session nobody types into.
 #
 # The login, as the real command behaves (a plain line prompt, not the interactive /login screen):
@@ -42,6 +43,10 @@ case "$1 $2" in
     url="https://${host}/oauth/authorize?code=true&client_id=00000000-0000-4000-8000-000000000000&response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&scope=user%3Ainference+user%3Aprofile+user%3Asessions%3Aclaude_code&code_challenge=FakeChallenge${n}x0123456789abcdefghijklmnopqrs&code_challenge_method=S256&state=${state}"
     printf 'Opening browser to sign in\342\200\246\n'
     printf "If the browser didn't open, visit: %s\n" "$url"
+    # The real command puts its terminal in raw mode at the prompt (no echo; Claude Code 2.1.319 to 2.1.322,
+    # measured): nothing typed shows, and what it answers lands on the prompt's own line
+    # (test/fixtures/login-screens/auth-login-*.txt).
+    [ -t 0 ] && stty -echo -icanon 2>/dev/null
     printf 'Paste code here if prompted > '
     while read -r code; do
       case "$code" in
