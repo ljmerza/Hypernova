@@ -3807,7 +3807,8 @@ the one it had.
 The PTY takes the size of whoever used it last, like tmux: a terminal window when it attaches,
 resizes or types; a phone when it types or resizes, or when it attaches with no terminal window
 open. A phone that is only watching shows the window's screen whole, scaled down. Claude Code
-redraws on every resize.
+redraws on every resize. A pinch on the phone sends its new size once, as a `resize`, 300 ms after
+the fingers lift, not at every step (docs/DECISIONS.md, "Pinch to zoom the terminal").
 
 #### Widths
 

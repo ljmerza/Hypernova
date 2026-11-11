@@ -23,6 +23,7 @@
 <div id="t"></div>
 <div id="zoom"></div>
 <script src="ghostty-web.js"></script>
+<script src="../term/zoom.js"></script>
 <script>
 (() => {
   const native = window.HN || { ready() {}, state() {}, closed() {}, exited() {}, tapped() {}, scrolled() {}, open() { return -1 }, send() {}, sendText() {}, shut() {}, took() {} }
@@ -61,7 +62,23 @@
     })
   }
 
-  let userFont = Number(store.get('fontSize')) || 11.5
+  // The text size, kept on this phone and shared with term/index.html (the same origin). A pinch
+  // draws each size at once; the new columns and rows go to the server once it settles.
+  const zoom = TermZoom({
+    store,
+    // measureFont above rounds a cell to whole CSS pixels.
+    quantum: () => 1,
+    advance: () => TermZoom.advanceOf('"JetBrains Mono", monospace'),
+    begin: () => takeOver(),
+    apply(size) {
+      userFont = size
+      term.options.fontSize = size
+      refit()
+      showZoom()
+    },
+    settle: () => settled(),
+  })
+  let userFont = zoom.size
   let following = false
   let quiet = false
   let pty = null
@@ -91,6 +108,8 @@
 
   function follow(cols, rows) {
     pty = { cols, rows }
+    // Mid-zoom the size here is the finger's; settled() sends it.
+    if (zoom.holding) return
     const m = mine()
     if (!m) return
     if (cols === m.cols && rows === m.rows) {
@@ -119,35 +138,16 @@
   let fitTimer = 0
   window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(refit, 40) })
 
-  // Pinch to change the text size.
+  // Pinch to change the text size; a two-finger double tap for the default (zoom.js, listening
+  // once the terminal is open, below).
   const zoomEl = document.getElementById('zoom')
-  let pinch = null, zoomTimer = 0
+  let zoomTimer = 0
   function showZoom() {
     zoomEl.textContent = `${term.cols} × ${term.rows}`
     zoomEl.classList.add('on')
     clearTimeout(zoomTimer)
     zoomTimer = setTimeout(() => zoomEl.classList.remove('on'), 900)
   }
-  const dist = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
-  document.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 2 || !term) return
-    takeOver()
-    pinch = { d: dist(e), size: userFont }
-  }, { passive: true, capture: true })
-  document.addEventListener('touchmove', (e) => {
-    if (!pinch || e.touches.length !== 2) return
-    e.preventDefault()
-    const next = Math.round(Math.max(7, Math.min(20, pinch.size * dist(e) / pinch.d)) * 2) / 2
-    if (next !== userFont) {
-      userFont = next
-      term.options.fontSize = next
-      refit()
-      showZoom()
-    }
-  }, { passive: false, capture: true })
-  document.addEventListener('touchend', (e) => {
-    if (pinch && e.touches.length < 2) { pinch = null; store.set('fontSize', String(userFont)) }
-  }, { passive: true, capture: true })
 
   // A finger's drag scrolls the history, as on term/index.html: the history kept here in the
   // normal screen; in Claude Code's fullscreen view, mouse-wheel turns (encoded here, since
@@ -387,6 +387,7 @@
     },
     key(name) {
       if (!ws || ws.readyState !== 1) return
+      zoom.flush()
       takeOver()
       let seq = KEYS[name]
       if (!seq) return
@@ -396,12 +397,14 @@
     },
     text(s) {
       if (!ws || ws.readyState !== 1 || !s) return
+      zoom.flush()
       takeOver()
       live()
       ws.send(enc.encode(s))
     },
     paste(s) {
       if (!ws || ws.readyState !== 1 || !s) return
+      zoom.flush()
       takeOver()
       live()
       term.paste(s)
@@ -433,8 +436,14 @@
         lines.push(l ? l.translateToString(true) : '')
       }
       const m = term.renderer.getMetrics()
-      return { cols: term.cols, rows: term.rows, cursorX: b.cursorX, viewportY: term.getViewportY(), scrollback: term.getScrollbackLength(), type: b.type, cell: m, lines }
+      return { cols: term.cols, rows: term.rows, cursorX: b.cursorX, viewportY: term.getViewportY(), scrollback: term.getScrollbackLength(), type: b.type, cell: m, lines, font: term.options.fontSize, cellPx: m.width * (window.devicePixelRatio || 1), zooming: zoom.holding }
     },
+  }
+  /** A zoom settled: its columns and rows go to the server once, if they aren't what it has. */
+  function settled() {
+    if (!ws || ws.readyState !== 1) return
+    if (pty && pty.cols === term.cols && pty.rows === term.rows) return
+    ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows }))
   }
 
   const el = document.getElementById('t')
@@ -467,7 +476,8 @@
       ws.send(enc.encode(d))
     })
     term.onResize(({ cols, rows }) => {
-      if (quiet) return
+      // While a zoom settles, the size waits for settled().
+      if (quiet || zoom.holding) return
       if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'resize', cols, rows }))
     })
     term.onScroll(() => { term.draw(); where() })
@@ -476,6 +486,7 @@
     setInterval(() => term.draw(), 530)
     term.open(el)
     refit()
+    zoom.attach(document)
     native.ready()
   }).catch((e) => {
     // No WebAssembly (or the module failed): said once, on the page, so the trial isn't a blank screen.

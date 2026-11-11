@@ -127,7 +127,7 @@ legal_sources() {
 asset_licence() {
   local name="${1##*/}"
   case "$1" in
-    legal/*|term/index.html|term-ghostty/index.html|mermaid/index.html|mermaid/render.js|mermaid/frames.js) echo own ;;
+    legal/*|term/index.html|term/zoom.js|term-ghostty/index.html|mermaid/index.html|mermaid/render.js|mermaid/frames.js) echo own ;;
     term/xterm.js|term/xterm.css) echo LICENSE-xterm ;;
     term/addon-unicode-graphemes.js) echo LICENSE-addon-unicode-graphemes LICENSES-xterm-bundled.txt ;;
     term/addon-*.js) echo "LICENSE-${name%.js}" ;;
