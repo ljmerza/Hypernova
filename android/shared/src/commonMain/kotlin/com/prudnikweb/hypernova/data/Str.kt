@@ -970,6 +970,10 @@ enum class Str {
     console_tag_ask, console_tag_run, console_tag_idle, console_tag_end, console_tag_err, console_tag_wait, console_tag_off,
     console_ctx, console_mode, console_effort, console_model, console_tokens, console_cost, console_agents, console_shells,
     console_turn, console_pace, console_git, console_blocked,
+    // The session pop-up's Conversation section (owner, 2026-11-10): Compact, Rewind… and Clear….
+    conv_seam, conv_rewind, conv_clear, conv_clear_no_terminal, conv_clear_watched, conv_rewind_list_title, conv_rewind_list_hint,
+    conv_rewind_none, conv_rewind_first, conv_no_replies, conv_rewind_line, conv_clear_title, conv_clear_line, conv_clear_working,
+    conv_clear_go, conv_clearing,
 }
 
 enum class Plural {
@@ -988,6 +992,7 @@ enum class Plural {
     chat_quiet_hours,
     chat_rewind_replies,
     chat_rewind_yours,
+    conv_replies_after,
     lines,
     more_lines,
     notice_provider_no_credit,

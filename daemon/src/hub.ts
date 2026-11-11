@@ -25,7 +25,7 @@ import { bypassBlockedByRoot } from './platform.ts'
 import { linkOf } from './switch-book.ts'
 import { blockedCount, forgetBlocked, noteBlocked, onBlockedChange, sawToolResult, takeRetryGrant } from './blocked.ts'
 import { heldView, moveHeld, type HeldView } from './held.ts'
-import { linkCleared } from './cleared.ts'
+import { clearedFrom, linkCleared, namingTitle } from './cleared.ts'
 import { TODO_TOOLS, todoNow, type TodoNow } from './todos.ts'
 import { ruleString, type AlwaysChoice, type AlwaysScope } from './always.ts'
 import type { Why } from './why.ts'
@@ -356,7 +356,8 @@ export function upsertSession(id: string, patch: Partial<Rec> & { cwd?: string }
     const m = getManaged(id)
     r = {
       id,
-      title: m?.title ?? 'New session',
+      // Emptied into by /clear: the card keeps the session's name until its first message names it.
+      title: m?.title ?? sessions.get(clearedFrom(id) ?? '')?.title ?? 'New session',
       cwd,
       projectName: projectNameOf(cwd),
       origin: m ? 'hypernova' : 'terminal',
@@ -675,7 +676,7 @@ function readNew(r: Rec, quiet = false): Set<string> {
     // A turn the transcript shows starting after the main agent's Stop: it works again.
     if (st.turnAt) mainActive(r.id, st.turnAt)
     const patch: Partial<Rec> = {}
-    const title = st.title ?? fallbackTitle(st)
+    const title = st.title ?? namingTitle(fallbackTitle(st))
     if (title && r.title !== trimText(title, 80)) patch.title = trimText(title, 80) ?? r.title
     if (st.lastText && r.lastText !== trimText(st.lastText, 200)) patch.lastText = trimText(st.lastText, 200)
     // Rewound to before the first reply: no last words are left.
@@ -1589,6 +1590,20 @@ const OLDER_BATCH = 20
 /** A transcript's start is read until its folder and first prompt are known, this far at most. */
 const HEAD_MAX = 8 * 1024 * 1024
 
+/**
+ * /clear moved a terminal or a job from session [from] on to [to]: the card carries on under the same name
+ * until [to]'s first message names it, rather than Claude Code's own name for a session nothing has been said
+ * in (2.1.322: the folder and two letters, `proj-a0`). The old one keeps its name in History.
+ */
+export function carryClearedTitle(from: string, to: string): void {
+  const r = sessions.get(to)
+  const title = sessions.get(from)?.title
+  if (!r || !title || r.title === title) return
+  const st = r.parse
+  if (st && (st.title ?? namingTitle(fallbackTitle(st)))) return
+  upsertSession(to, { title })
+}
+
 function readHead(path: string): { cwd: string | null; title: string | null; ts: number | null; lastText: string | null } {
   let cwd: string | null = null
   let title: string | null = null
@@ -1653,7 +1668,7 @@ function readHead(path: string): { cwd: string | null; title: string | null; ts:
       } catch {}
       if (custom) break
     }
-    title = custom ?? st.title ?? ai ?? fallbackTitle(st)
+    title = custom ?? st.title ?? ai ?? namingTitle(fallbackTitle(st))
     // Claude's last words: the main agent's last reply with text (not Claude Code's own error lines).
     for (const line of lines) {
       if (!line.includes('"assistant"')) continue
@@ -1777,7 +1792,12 @@ function questionOf(id: string): string | null {
 
 /** /clear in a job: it goes on under session [to]. What waited for the old one goes with it. */
 function jobMoved(job: string, to: string): void {
-  for (const [sid, j] of agentJobs) if (j === job && sid !== to && linkCleared(sid, to)) moveHeld(sid, to)
+  for (const [sid, j] of agentJobs) {
+    if (j === job && sid !== to && linkCleared(sid, to)) {
+      moveHeld(sid, to)
+      carryClearedTitle(sid, to)
+    }
+  }
 }
 
 /**

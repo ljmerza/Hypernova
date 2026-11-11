@@ -1096,6 +1096,22 @@ val Str.id: Int
         Str.console_pace -> R.string.console_pace
         Str.console_git -> R.string.console_git
         Str.console_blocked -> R.string.console_blocked
+        Str.conv_seam -> R.string.conv_seam
+        Str.conv_rewind -> R.string.conv_rewind
+        Str.conv_clear -> R.string.conv_clear
+        Str.conv_clear_no_terminal -> R.string.conv_clear_no_terminal
+        Str.conv_clear_watched -> R.string.conv_clear_watched
+        Str.conv_rewind_list_title -> R.string.conv_rewind_list_title
+        Str.conv_rewind_list_hint -> R.string.conv_rewind_list_hint
+        Str.conv_rewind_none -> R.string.conv_rewind_none
+        Str.conv_rewind_first -> R.string.conv_rewind_first
+        Str.conv_no_replies -> R.string.conv_no_replies
+        Str.conv_rewind_line -> R.string.conv_rewind_line
+        Str.conv_clear_title -> R.string.conv_clear_title
+        Str.conv_clear_line -> R.string.conv_clear_line
+        Str.conv_clear_working -> R.string.conv_clear_working
+        Str.conv_clear_go -> R.string.conv_clear_go
+        Str.conv_clearing -> R.string.conv_clearing
     }
 
 /** The plurals resource behind a [Plural]. */
@@ -1120,6 +1136,7 @@ val Plural.id: Int
         Plural.chat_quiet_hours -> R.plurals.chat_quiet_hours
         Plural.chat_rewind_replies -> R.plurals.chat_rewind_replies
         Plural.chat_rewind_yours -> R.plurals.chat_rewind_yours
+        Plural.conv_replies_after -> R.plurals.conv_replies_after
         Plural.lines -> R.plurals.lines
         Plural.more_lines -> R.plurals.more_lines
         Plural.notice_provider_no_credit -> R.plurals.notice_provider_no_credit

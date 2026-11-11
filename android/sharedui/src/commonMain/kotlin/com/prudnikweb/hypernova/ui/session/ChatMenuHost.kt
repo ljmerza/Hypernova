@@ -29,10 +29,6 @@ internal fun ChatMenuHost(hub: Hub, session: Session, items: List<Item>, menuKey
     var waitingEdit by remember(session.id) { mutableStateOf<com.prudnikweb.hypernova.data.WaitingEdit?>(null) }
     waitingEdit?.let { WaitingEditSheet(hub, it, onClose = { waitingEdit = null }) }
     val item = menuKey?.let { k -> items.firstOrNull { it.key == k } } ?: return
-    val res = wordsNow()
-    val toast = LocalToast.current
-    val opener = LocalOpener.current
-    val appScope = LocalAppScope.current
     // Codex has no rewind (docs/PROTOCOL.md, "Codex"): its messages' menus don't offer it.
     val ask = remember(items, item, session) { if (session.codex) null else rewindAsk(session, items, item) }
     MessageMenu(
@@ -40,24 +36,37 @@ internal fun ChatMenuHost(hub: Hub, session: Session, items: List<Item>, menuKey
         sessionId = session.id,
         onWaitingEdit = { waitingEdit = it },
         onQuote = onQuote,
-        onRewound = { r ->
-            AttachDrafts.giveBack(r.sessionId, r.text)
-            for (a in r.files) {
-                val f = DraftFile(AttachDrafts.nextId(), a.name, a.isImage)
-                f.attachment = a
-                f.thumb = SharedUi.platform.images.cached(a.path)
-                AttachDrafts.add(r.sessionId, f)
-            }
-            appScope.launch {
-                // The new session reaches this phone over the live link, usually first; a screen
-                // opened before it would take it for gone and close.
-                repeat(40) { if (hub.session(r.sessionId) == null) delay(100) }
-                opener.switchSession(r.sessionId)
-                toast(r.originalStays ?: res.getString(Str.chat_rewound))
-            }
-        },
+        onRewound = rememberTakeRewound(hub),
         onDismiss = onDismiss,
     )
+}
+
+/**
+ * What a rewind's answer does, from the message menu or the session pop-up's Rewind…: the message and its files back
+ * in the box of the session that carries on, the screen on it, and a toast saying so (or why the earlier one stays).
+ */
+@Composable
+internal fun rememberTakeRewound(hub: Hub): (com.prudnikweb.hypernova.data.Rewound) -> Unit {
+    val res = wordsNow()
+    val toast = LocalToast.current
+    val opener = LocalOpener.current
+    val appScope = LocalAppScope.current
+    return { r ->
+        AttachDrafts.giveBack(r.sessionId, r.text)
+        for (a in r.files) {
+            val f = DraftFile(AttachDrafts.nextId(), a.name, a.isImage)
+            f.attachment = a
+            f.thumb = SharedUi.platform.images.cached(a.path)
+            AttachDrafts.add(r.sessionId, f)
+        }
+        appScope.launch {
+            // The new session reaches this phone over the live link, usually first; a screen
+            // opened before it would take it for gone and close.
+            repeat(40) { if (hub.session(r.sessionId) == null) delay(100) }
+            opener.switchSession(r.sessionId)
+            toast(r.originalStays ?: res.getString(Str.chat_rewound))
+        }
+    }
 }
 
 /**
@@ -65,7 +74,7 @@ internal fun ChatMenuHost(hub: Hub, session: Session, items: List<Item>, menuKey
  * it on and Claude's replies. Not for the first message (there's nothing before it), one not on
  * the Mac yet, or Claude Code's own commands and shell lines (they aren't turns of the conversation).
  */
-private fun rewindAsk(session: Session, items: List<Item>, item: Item): RewindAsk? {
+internal fun rewindAsk(session: Session, items: List<Item>, item: Item): RewindAsk? {
     if (item !is Item.User || item.status != null) return null
     if (item.command?.kind == "local" || item.command?.kind == "bash") return null
     val at = items.indexOf(item)

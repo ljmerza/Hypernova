@@ -7,6 +7,8 @@ import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import com.prudnikweb.hypernova.data.SessionUsage
+import com.prudnikweb.hypernova.data.ChatRepo
+import com.prudnikweb.hypernova.data.Rewound
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -125,11 +127,13 @@ internal fun SessionSheet(
     atAgents: Boolean = false,
     /** Sends /compact as the strip's chip does; there at any fullness, for a Claude Code session that can take it. */
     onCompact: (() -> Unit)? = null,
+    /** The rewind the Conversation section's Rewind… asks for: the server's (ChatRepo); a screen test passes its own. */
+    rewindOf: suspend (sessionId: String, eventId: String) -> Result<Rewound> = ChatRepo::rewind,
 ) {
     // Rename or Delete from the actions, over the sheet (ui/home/SessionMenu.kt).
     var menuPage by remember { mutableStateOf<MenuPage?>(null) }
     ChatSheet(stringResource(Str.session_sheet_title), onDismiss, height = SHEET_HEIGHT, scroll = false) {
-        SessionSheetBody(hub, session, usage, onModel, onSwitchAgent, onRetried, onEmptied, onDismiss, { menuPage = it }, atBlocked, atAgents, onCompact)
+        SessionSheetBody(hub, session, usage, onModel, onSwitchAgent, onRetried, onEmptied, onDismiss, { menuPage = it }, atBlocked, atAgents, onCompact, rewindOf)
     }
     menuPage?.let { SessionMenu(hub, session, { menuPage = null }, start = it) }
 }
@@ -152,6 +156,7 @@ internal fun ColumnScope.SessionSheetBody(
     atBlocked: Boolean = false,
     atAgents: Boolean = false,
     onCompact: (() -> Unit)? = null,
+    rewindOf: suspend (sessionId: String, eventId: String) -> Result<Rewound> = ChatRepo::rewind,
 ) {
     val opener = LocalOpener.current
     val change = canChange(session)
@@ -186,10 +191,8 @@ internal fun ColumnScope.SessionSheetBody(
                             SheetSeam(stringResource(Str.session_sheet_usage))
                             UsageDetails(hub)
                         }
-                        if (onCompact != null && change && !session.codex) {
-                            Spacer(Modifier.height(12.dp))
-                            SheetLink(stringResource(Str.chat_compact), null, { onCompact(); onDismiss() })
-                        }
+                        // Compact, Rewind… and Clear… (ConversationPart.kt); none for Codex.
+                        ConversationPart(hub, session, if (onCompact != null && change) ({ onCompact(); onDismiss() }) else null, onDismiss, rewindOf)
                     }
                     SheetTab.Permissions -> {
                         SheetSeam(stringResource(Str.session_sheet_permissions))
