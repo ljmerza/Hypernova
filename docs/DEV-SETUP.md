@@ -126,6 +126,10 @@ be tried end to end. It forwards nothing anywhere and logs no header values or b
 - Claude Code (2.1.300) keeps only an error's message in its transcript ("API Error: 403 Key limit
   exceeded"), not the body's metadata or headers, so the daemon reads limits from those words; the
   recordings are in `daemon/test/fixtures/provider-errors/`.
+- **Auto mode's check.** In auto mode Claude Code 2.1.322 asks the API to judge each tool call and reads
+  the verdict from the reply's `message_delta` (`safeguard_results`); with none it refuses the call
+  ("Classifier unavailable"). A scripted reply's `verdict` (`not_flagged` lets the calls run, `flagged`
+  refuses them) and `verdictWaitMs` (a slow check) play that part (`stale-ask-e2e.test.ts`).
 
 ## Codex (a second agent, without touching the owner's)
 The daemon is a client of Codex's own shared app-server (`codex app-server daemon version` names its

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import type { WebSocket } from 'ws'
 import { CLAUDE_DIR, HOME, SUPPORT, findClaude, log, randomToken, readJson, trimText, writeText } from './util.ts'
 import { getManaged, getProvider, isClaudeEffort, isSdk, isSubscription, providerEnv, saveManaged, settings, saveSettings, useProvider } from './store.ts'
-import { agentJobOf, carryClearedTitle, ensureParsed, forgetPaste, getSession, isCodexRec, keepTyped, listSessionRecs, noteAgentJob, notePaste, noteScreenTokens, noteTermDialog, sessionAllowedTools, sessionAlwaysRules, sessionOfAgentJob, upsertSession, view } from './hub.ts'
+import { agentJobOf, carryClearedTitle, ensureParsed, forgetPaste, getSession, isCodexRec, keepTyped, listSessionRecs, noteAgentJob, noteDialogOnScreen, notePaste, noteScreenTokens, noteTermDialog, sessionAllowedTools, sessionAlwaysRules, sessionOfAgentJob, upsertSession, view } from './hub.ts'
 import { undelete } from './deleted.ts'
 import { linkCleared } from './cleared.ts'
 import { moveHeld } from './held.ts'
@@ -525,6 +525,8 @@ export async function watchMenus(): Promise<void> {
         if (spinner?.tokens != null) noteScreenTokens(r.id, spinner.tokens, spinner.seconds)
         let menu = menuOf(lines)
         const dialog = !!menu?.permission
+        // A hook's approval whose own dialog closed here was answered in the terminal (hub.ts).
+        if (!drifted) noteDialogOnScreen(r.id, menu?.permission ? { command: menu.permission.command } : null)
         // Claude Code's own sign-in: the phone offers its own way through (docs/PROTOCOL.md, "Signing in again").
         const signingIn = !drifted && loginScreen(lines)
         if (signingIn !== !!r.loginScreen) upsertSession(r.id, { loginScreen: signingIn })

@@ -230,7 +230,11 @@ export const sessionAllowedTools = (sessionId: string): string[] => [...(session
 export const sessionAlwaysRules = (sessionId: string): string[] => [...(sessionAlways.get(sessionId) ?? [])]
 /** Claude Code's own rule for it, so it stops asking too (session only, nothing saved). */
 export const sessionRule = (tool: string) => [{ type: 'addRules', rules: [{ toolName: tool }], behavior: 'allow', destination: 'session' }]
-type Pending = { approval: Approval; toolUseId: string | null; resolve: (a: Answer) => void; timer: NodeJS.Timeout | null; away: AwayRule }
+/**
+ * An approval waiting. [onScreen]: its Claude Code dialog has shown on the session's shared terminal;
+ * [goneLooks]: the looks in a row since it last did (noteDialogOnScreen).
+ */
+type Pending = { approval: Approval; toolUseId: string | null; resolve: (a: Answer) => void; timer: NodeJS.Timeout | null; away: AwayRule; onScreen?: boolean; goneLooks?: number }
 
 export const AWAY_MS = 10 * 60_000
 export const AWAY_MESSAGE =
@@ -1127,9 +1131,15 @@ export const hasPairedDevice = () => listDevices().length > 0
  */
 export function requestApproval(a: ApprovalAsk, toolUseId: string | null, signal?: AbortSignal, away?: AwayRule): Promise<Answer> {
   // Already allowed for this session: no need to ask (a subagent that started before, say).
-  if (a.kind === 'tool' && allowedForSession(a.sessionId, a.toolName)) return Promise.resolve({ decision: 'session' })
+  if (a.kind === 'tool' && allowedForSession(a.sessionId, a.toolName)) {
+    log(`approval not asked in ${a.sessionId.slice(0, 8)}: ${a.toolName} allowed for the session`)
+    return Promise.resolve({ decision: 'session' })
+  }
   // The owner allowed this very call with Allow & retry a moment ago (blocked.ts).
-  if (a.kind === 'tool' && takeRetryGrant(a.sessionId, a.toolName, a.input)) return Promise.resolve({ decision: 'allow' })
+  if (a.kind === 'tool' && takeRetryGrant(a.sessionId, a.toolName, a.input)) {
+    log(`approval not asked in ${a.sessionId.slice(0, 8)}: ${a.toolName} allowed by Allow & retry`)
+    return Promise.resolve({ decision: 'allow' })
+  }
   const id = randomUUID()
   const now = Date.now()
   const rec = sessions.get(a.sessionId)
@@ -1150,11 +1160,14 @@ export function requestApproval(a: ApprovalAsk, toolUseId: string | null, signal
   return new Promise<Answer>((resolve) => {
     const timer = rule === 'never' ? null : setTimeout(() => finish(id, { decision: 'timeout' }, 'timeout'), AWAY_MS)
     pending.set(id, { approval, toolUseId, resolve, timer, away: rule })
+    // By code only: never the command or anything else of the input (docs/PROTOCOL.md, "Approvals", "In the log").
+    log(`approval opened ${id.slice(0, 8)} in ${a.sessionId.slice(0, 8)}: ${a.kind}${a.kind === 'tool' ? ` ${a.toolName}` : ''}, ${a.agentId ? 'an agent' : 'main agent'}, call ${toolUseId ? 'paired' : 'not paired'}`)
     putEvent(a.sessionId, { id: `a:${id}`, kind: 'approval', ts: now, approvalId: id, summary: a.summary, resolution: null })
     waitStarted.set(id, { toolUseId, at: now })
     setState(a.sessionId, 'needs_you', a.summary)
     broadcast({ t: 'approval', approval })
-    signal?.addEventListener('abort', () => finish(id, { decision: 'terminal' }, 'terminal'), { once: true })
+    // Claude Code closed the hook: its own dialog was answered No or Esc, the turn was stopped, or the hook gave up.
+    signal?.addEventListener('abort', () => finish(id, { decision: 'terminal' }, 'terminal', 'hung_up'), { once: true })
   })
 }
 
@@ -1200,16 +1213,46 @@ export function allowSeveral(sessionId: string, ids: string[], by: 'phone' | 'ma
 /**
  * A terminal session moved on (new prompt, stop, end): any approval we still hold was answered
  * there. [mainOnly]: the main agent's turn moved on (a prompt, its Stop), which says nothing about
- * agents still at work in the background, whose approvals keep waiting.
+ * agents still at work in the background, whose approvals keep waiting. [why]: the log's word for it
+ * (`turn_moved_on`, `session_ended`, `removed`…).
  */
-export function resolveSession(sessionId: string, mainOnly = false): void {
-  for (const p of [...pending.values()]) if (p.approval.sessionId === sessionId && !(mainOnly && p.approval.agentId)) finish(p.approval.id, { decision: 'terminal' }, 'terminal')
+export function resolveSession(sessionId: string, mainOnly = false, why = 'moved_on'): void {
+  for (const p of [...pending.values()]) if (p.approval.sessionId === sessionId && !(mainOnly && p.approval.agentId)) finish(p.approval.id, { decision: 'terminal' }, 'terminal', why)
   settleHandBack(sessionId, (a) => !(mainOnly && a.agentId))
+}
+
+/** Whitespace as one space, so a command read off a screen's wrapped lines compares with the call's. */
+const flatCommand = (s: string) => s.replace(/\s+/g, ' ').trim()
+/** Claude Code's dialog [d], read off a screen, is the one asking approval [p]: the same command, or for a tool with none, a dialog with none. */
+function dialogIsFor(p: Pending, d: { command: string | null }): boolean {
+  const cmd = (p.approval.input as Record<string, unknown> | null)?.command
+  if (typeof cmd !== 'string') return d.command === null
+  if (d.command === null) return false
+  const asked = flatCommand(cmd)
+  const shown = flatCommand(d.command).replace(/…$/, '')
+  return asked === shown || (shown.length >= 20 && asked.startsWith(shown))
+}
+
+/**
+ * What session [sid]'s shared terminal shows at a look (terms.ts, watchMenus; never a holder that
+ * drifted to another job): Claude Code's permission dialog, or none. An approval whose dialog showed
+ * there, then didn't for two looks in a row, was answered in the terminal (docs/PROTOCOL.md,
+ * "Settled elsewhere"): it closes now, as Claude Code keeps the hook's request open after a Yes until
+ * the tool has finished, which for a long command is its whole run.
+ */
+export function noteDialogOnScreen(sid: string, dialog: { command: string | null } | null): void {
+  for (const p of [...pending.values()]) {
+    if (p.approval.sessionId !== sid || p.approval.kind !== 'tool') continue
+    if (dialog && dialogIsFor(p, dialog)) {
+      p.onScreen = true
+      p.goneLooks = 0
+    } else if (p.onScreen && (p.goneLooks = (p.goneLooks ?? 0) + 1) >= 2) finish(p.approval.id, { decision: 'terminal' }, 'terminal', 'dialog_closed')
+  }
 }
 
 /** A terminal session's tool finished: if we still hold its approval, the terminal answered it. */
 export function resolveByToolUse(toolUseId: string): void {
-  for (const p of pending.values()) if (p.toolUseId === toolUseId) finish(p.approval.id, { decision: 'terminal' }, 'terminal')
+  for (const p of pending.values()) if (p.toolUseId === toolUseId) finish(p.approval.id, { decision: 'terminal' }, 'terminal', 'tool_ran')
   for (const sid of [...handBacks.keys()]) settleHandBack(sid, (a) => a.toolUseId === toolUseId)
 }
 
@@ -1268,13 +1311,19 @@ export function noteTermDialog(sid: string, dialog: boolean, card: boolean): voi
 }
 
 const waitStarted = new Map<string, { toolUseId: string | null; at: number }>()
-function finish(id: string, ans: Answer, by: string): boolean {
+/**
+ * Approval [id] is over: answered [by] a client, or settled elsewhere ("terminal"), or nobody answered
+ * ("timeout"). [why]: how, for the log, when [by] alone doesn't say (`tool_ran`, `hung_up`, `turn_moved_on`…).
+ */
+function finish(id: string, ans: Answer, by: string, why?: string): boolean {
   const p = pending.get(id)
   if (!p) return false
   pending.delete(id)
   // A tool's clock starts when it's allowed, not while it waits for the answer.
   const w = waitStarted.get(id)
   waitStarted.delete(id)
+  const how = why ?? (ans.decision === 'timeout' ? (p.away === 'terminal' ? 'timeout_handed_back' : p.away === 'deny' ? 'timeout_denied' : 'timeout') : by)
+  log(`approval closed ${id.slice(0, 8)} in ${p.approval.sessionId.slice(0, 8)}: ${how}, ${ans.decision === 'terminal' ? 'unknown' : ans.decision}, after ${Math.round((Date.now() - p.approval.createdAt) / 1000)}s`)
   const tev = w?.toolUseId ? sessions.get(p.approval.sessionId)?.parse?.byId.get(w.toolUseId) : undefined
   if (tev && tev.kind === 'tool') tev.ts = Date.now()
   if (p.timer) clearTimeout(p.timer)
@@ -1893,7 +1942,7 @@ export function forgetSession(id: string): void {
 export function removeFromHome(id: string, pid: number | null, open = false): void {
   dbg('session', 'removed', { session: id })
   setDeleted(id, pid, Date.now(), open)
-  resolveSession(id)
+  resolveSession(id, false, 'removed')
   forgetSessionAllowed(id)
   mainEnded(id)
   endSessionAgents(id)

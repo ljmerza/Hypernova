@@ -3983,8 +3983,9 @@ One entry of `session.queue`, removed or opened to edit, when `queueEdit` says i
 
 One pending approval per tool call. A client sees it as `{t:"approval"}` and in
 `Snapshot.approvals`. An ask in a terminal session is also on the terminal, and the first answer
-wins: when the terminal answers, the daemon sees the tool finish and sends `approval.resolved` with
-`by: "terminal"`.
+wins: when the terminal answers, the daemon sees its dialog close (or, where it can't see the
+terminal, the tool finish) and sends `approval.resolved` with `by: "terminal"` (see "Settled
+elsewhere").
 
 Answers (`ApprovalAnswer.decision`, `POST /v1/approvals/{id}`):
 
@@ -4043,6 +4044,62 @@ job's `claude attach`. Never one that drifted to another job or the agent list.
 - A client draws it as an approval card where the asks go (the command, Deny and Allow, the dialog's
   other options as it words them) and as Deny and Allow on the Home card. A tap answers it through
   `POST /v1/sessions/{id}/menu`: Allow is its first option (Yes), Deny its last No.
+
+#### Settled elsewhere
+
+An ask leaves `Snapshot.approvals` and the session's `pendingApprovalIds`, with `approval.resolved`
+(`by: "terminal"`, `decision: "unknown"`), as soon as Claude Code shows it was decided without the
+phone, and the session stops being `needs_you` for it. Measured on Claude Code 2.1.322 in auto mode, a
+`claude agents` job and a shared terminal (`daemon/test/stale-ask-e2e.test.ts`):
+
+| What happened | The hooks Claude Code fired | What closes the ask |
+|---|---|---|
+| Yes in Claude Code's own dialog | PreToolUse, PermissionRequest, then PostToolUse only once the command has finished | the dialog gone from the session's shared terminal for two looks in a row (`watchMenus`, every 800 ms), while the command still runs; else the PostToolUse for that call (paired with the ask by its PreToolUse) |
+| No in the dialog, or Esc | PreToolUse, PermissionRequest; no PostToolUse, no Stop | Claude Code closing the PermissionRequest hook's connection |
+| Auto mode's check lets the call run, or refuses it | PreToolUse, then PostToolUse or PermissionDenied; no PermissionRequest | nothing to close: no ask opened |
+| A prompt (not one queued while a tool runs), the main agent's Stop, the session ending | UserPromptSubmit, Stop or StopFailure, SessionEnd | the main agent's asks (SessionEnd: all of them) |
+
+- **The hook isn't cancelled when the dialog is answered.** Claude Code runs PermissionRequest hooks
+  beside its own dialog and keeps the hook's request open after Yes ("running PermissionRequest
+  hooks… 1/2" under the running command) until the tool has finished; No, Esc and a stopped turn close
+  the request. So where the daemon can't see the dialog, a Yes there leaves the approval open for the
+  whole command.
+- **Where the dialog can be seen:** a shared terminal Hypernova holds, or a `claude agents` job's
+  `claude attach` holder. A job with no holder (nothing attached it) shows its dialog only to a
+  terminal the daemon doesn't hold, so there the PostToolUse closes it. A dialog matches its approval
+  by the command (whitespace aside; a block cut with "…" by its start), or, for a tool with no command,
+  a dialog with none.
+- **An unnamed job's `claude attach` titled itself "Claude Code"**, not the job's name (its first
+  prompt), in Claude Code 2.1.322, which the daemon reads as a holder that drifted to another job: it
+  reads no dialog there, for the approvals or the dialog's own card. A job with a name (`--name`, or
+  /rename) titles itself with it.
+- **A background agent's ask has no dialog anywhere** (seen in a job in the default mode: the agent's
+  own view says "Running 1 shell command"): only the hook answers it, so it waits for the phone, or its
+  10 minutes.
+- **A job that ended its turn with a question in words** is `needs_you` with `question` and no
+  approval: `claude agents` lists it blocked. Nothing on the chat screen says so but the session's state.
+
+#### In the log
+
+`daemon.log` has a line when an approval opens and when it closes, by code only (never its command, input
+or summary):
+
+```
+approval opened 900efa9d in 52f4d31d: tool Bash, main agent, call paired
+approval closed 900efa9d in 52f4d31d: tool_ran, unknown, after 3s
+approval not asked in 52f4d31d: Bash allowed for the session
+```
+
+Opened: its kind, the tool for a tool's ask, `main agent` or `an agent`, and `call paired` (its PreToolUse
+named the call) or `call not paired`. Closed: how, the decision (`unknown` when settled elsewhere), and
+how long it waited. How it closed: `phone`, `mac` (answered from a client), `dialog_closed` (its dialog
+went from the shared terminal: answered there), `tool_ran` (its PostToolUse, or the transcript's result for
+the call), `hung_up` (Claude Code closed the hook: No or Esc in its dialog, a
+stopped turn, the hook giving up), `turn_moved_on` (a prompt, the main agent's Stop or StopFailure),
+`session_ended`, `removed` (Remove from list), `moved_on` (anything else that ends a session's asks: a
+restart, a rewind, Codex), `timeout_handed_back` (Claude Code's, after 10 minutes), `timeout_denied`
+(Codex's). "Not asked" is an ask the daemon answered at once: `allowed for the session` or `allowed by
+Allow & retry`.
 
 #### What Always covers
 

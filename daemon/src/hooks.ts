@@ -96,7 +96,8 @@ const events = openHookEvents({
   agentEnded: hookSubagentStop,
   agentName: agentLabel,
   settleHandedBack: (id, match) => settleHandBack(id, (a) => match({ agentId: a.agentId ?? null })),
-  settleAsks: (id, mainAgentOnly) => resolveSession(id, mainAgentOnly),
+  // The main agent's turn moved on (a prompt, its Stop), or the whole session ended: the log says which.
+  settleAsks: (id, mainAgentOnly) => resolveSession(id, mainAgentOnly, mainAgentOnly ? 'turn_moved_on' : 'session_ended'),
   forgetAllowedTools: forgetSessionAllowed,
   noteRefused: noteBlocked,
   anyPairedDevice: hasPairedDevice,
