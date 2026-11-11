@@ -38,12 +38,11 @@ import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.data.Confirm
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.components.ToggleRow
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Panel
+import com.prudnikweb.hypernova.ui.components.Section
+import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -97,6 +96,7 @@ object DebugShare {
 internal fun DebugLogSection(
     logger: DebugLogger? = DebugLog.logger,
     servers: () -> List<Pair<ServerStatus, Hub>> = { Core.everyHub },
+    modifier: Modifier = Modifier,
 ) {
     val l = logger ?: return
     val context = LocalContext.current
@@ -111,35 +111,30 @@ internal fun DebugLogSection(
     val clearQ = stringResource(R.string.debuglog_clear_q)
     val clearBody = stringResource(R.string.debuglog_clear_body)
     val clearWord = stringResource(R.string.debuglog_clear)
-    Seam(stringResource(R.string.debuglog_title), modifier = Modifier.padding(bottom = 6.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-            val body = if (on) {
-                val at = SimpleDateFormat(context.strings.timePattern(withDay = true), context.resources.configuration.locales[0]).format(Date(l.until))
-                stringResource(R.string.debuglog_on_until, at)
-            } else {
-                stringResource(R.string.debuglog_off)
-            }
-            ToggleRow(stringResource(R.string.debuglog_switch), body, on, { if (it) l.turnOn() else l.turnOff() })
-            Spacer(Modifier.height(4.dp))
+    Section(stringResource(R.string.debuglog_title), modifier) {
+        val body = if (on) {
+            val at = SimpleDateFormat(context.strings.timePattern(withDay = true), context.resources.configuration.locales[0]).format(Date(l.until))
+            stringResource(R.string.debuglog_on_until, at)
+        } else {
+            stringResource(R.string.debuglog_off)
+        }
+        SwitchRow(stringResource(R.string.debuglog_switch), on, { if (it) l.turnOn() else l.turnOff() }, detail = body)
+        Panel {
             HText(stringResource(R.string.debuglog_holds), style = Type.small, color = HN.inkMuted)
-            Spacer(Modifier.height(8.dp))
             HText(stringResource(R.string.debuglog_crash_note), style = Type.small, color = HN.inkMuted)
-            Spacer(Modifier.height(12.dp))
-            Hairline(Modifier.fillMaxWidth())
-            Spacer(Modifier.height(12.dp))
+        }
+        Panel {
             val size = when {
                 l.empty -> stringResource(R.string.debuglog_none)
                 l.hasCrash -> stringResource(R.string.debuglog_size_crash, DebugLog.size(l.sizeBytes))
                 else -> stringResource(R.string.debuglog_size, DebugLog.size(l.sizeBytes))
             }
             HText(size, style = Type.small, color = HN.ink)
-            Spacer(Modifier.height(12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (servers().isNotEmpty()) {
-                    Pill(stringResource(R.string.debuglog_send), flow::send, kind = PillKind.Primary, height = 40.dp, enabled = !l.empty && flow.state !is DebugSendState.Sending)
+                    Button(stringResource(R.string.debuglog_send), flow::send, kind = ButtonKind.Main, enabled = !l.empty && flow.state !is DebugSendState.Sending)
                 }
-                Pill(
+                Button(
                     stringResource(R.string.debuglog_share),
                     {
                         scope.launch {
@@ -153,9 +148,9 @@ internal fun DebugLogSection(
                             }
                         }
                     },
-                    kind = PillKind.Outline, height = 40.dp, enabled = !l.empty,
+                    enabled = !l.empty,
                 )
-                Pill(
+                Button(
                     clearWord,
                     {
                         confirm(
@@ -171,7 +166,7 @@ internal fun DebugLogSection(
                             },
                         )
                     },
-                    kind = PillKind.Ghost, height = 40.dp, enabled = !l.empty,
+                    kind = ButtonKind.Quiet, enabled = !l.empty,
                 )
             }
             SendState(flow)
@@ -196,8 +191,8 @@ private fun SendState(flow: DebugSendFlow) {
                 HText(stringResource(R.string.debuglog_send_to), style = Type.small, color = HN.ink)
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (s in state.servers) Pill(s.name, { flow.sendTo(s.id) }, kind = PillKind.Outline, height = 40.dp)
-                    Pill(stringResource(R.string.cancel), flow::dismiss, kind = PillKind.Ghost, height = 40.dp)
+                    for (s in state.servers) Button(s.name, { flow.sendTo(s.id) })
+                    Button(stringResource(R.string.cancel), flow::dismiss, kind = ButtonKind.Quiet)
                 }
             }
             is DebugSendState.Sending -> HText(stringResource(R.string.debuglog_sending, state.server), style = Type.small, color = HN.inkMuted)
@@ -206,13 +201,12 @@ private fun SendState(flow: DebugSendFlow) {
                 Spacer(Modifier.height(4.dp))
                 SelectionContainer { HText(state.saved.path, style = Type.monoSmall, color = HN.ink) }
                 Spacer(Modifier.height(8.dp))
-                Pill(
+                Button(
                     stringResource(R.string.debuglog_copy_path),
                     {
                         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Hypernova debug log", state.saved.path))
                         toast(copied)
                     },
-                    kind = PillKind.Outline, height = 40.dp,
                 )
             }
             is DebugSendState.TooOld -> HText(stringResource(R.string.debuglog_too_old, state.server), style = Type.small, color = HN.amber)

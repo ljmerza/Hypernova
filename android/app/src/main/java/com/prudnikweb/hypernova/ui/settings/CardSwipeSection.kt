@@ -1,38 +1,23 @@
 package com.prudnikweb.hypernova.ui.settings
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.GlassSheet
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.NavRow
-import com.prudnikweb.hypernova.ui.components.Radio
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.RadioRow
+import com.prudnikweb.hypernova.ui.components.Section
+import com.prudnikweb.hypernova.ui.components.kitLook
+import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.home.CardSwipePref
 import com.prudnikweb.hypernova.ui.home.SwipeChoice
-import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
 
 /**
  * Settings → Card swipes, its own page (owner, 2026-10-31): what a swipe left and a swipe right on a Home card do
@@ -45,51 +30,23 @@ internal fun CardSwipeSection() {
     val swipes by remember { CardSwipePref.state(context) }
     // The way whose choices are open: true left, false right.
     var picking by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-            HText(stringResource(R.string.st_card_swipes_desc), style = Type.small, color = HN.inkMuted)
-            Spacer(Modifier.height(6.dp))
-            NavRow(stringResource(R.string.st_swipe_left), stringResource(choiceBody(swipes.left)), { picking = true }, trailing = stringResource(choiceName(swipes.left)))
-            Hairline(Modifier.fillMaxWidth())
-            NavRow(stringResource(R.string.st_swipe_right), stringResource(choiceBody(swipes.right)), { picking = false }, trailing = stringResource(choiceName(swipes.right)))
-        }
-    }
+    val look = kitLook()
+    HText(stringResource(R.string.st_card_swipes_desc), style = look.body, color = look.muted)
+    ListRow(stringResource(R.string.st_swipe_left), detail = stringResource(choiceBody(swipes.left)), value = stringResource(choiceName(swipes.left)), onClick = { picking = true })
+    ListRow(stringResource(R.string.st_swipe_right), detail = stringResource(choiceBody(swipes.right)), value = stringResource(choiceName(swipes.right)), onClick = { picking = false })
     picking?.let { left ->
         val title = stringResource(if (left) R.string.st_swipe_left else R.string.st_swipe_right)
         val now = if (left) swipes.left else swipes.right
-        GlassSheet(title, { picking = null }) {
-            HText(title, style = Type.heading, color = HN.ink)
-            Spacer(Modifier.height(4.dp))
-            HText(stringResource(R.string.st_card_swipes_desc), style = Type.small, color = HN.inkMuted)
-            Spacer(Modifier.height(8.dp))
-            SwipeChoice.entries.forEachIndexed { i, c ->
-                if (i > 0) Hairline(Modifier.fillMaxWidth())
-                ChoiceLine(c, c == now) {
-                    CardSwipePref.set(context, if (left) swipes.copy(left = c) else swipes.copy(right = c))
-                    picking = null
+        PopupSheet(title, { picking = null }) {
+            Section(title, note = stringResource(R.string.st_card_swipes_desc)) {
+                // One choice a row: its name and what it does; a tap picks it and closes the sheet.
+                for (c in SwipeChoice.entries) {
+                    RadioRow(stringResource(choiceName(c)), c == now, {
+                        CardSwipePref.set(context, if (left) swipes.copy(left = c) else swipes.copy(right = c))
+                        picking = null
+                    }, detail = stringResource(choiceBody(c)))
                 }
             }
-        }
-    }
-}
-
-/** One choice: a radio, its name and what it does (the whole row picks it). */
-@Composable
-private fun ChoiceLine(c: SwipeChoice, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .selectable(selected, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton, onClick = onClick)
-            .padding(vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Radio(selected)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            HText(stringResource(choiceName(c)), style = Type.body, color = if (selected) HN.ink else HN.inkMuted)
-            Spacer(Modifier.height(2.dp))
-            HText(stringResource(choiceBody(c)), style = Type.small, color = HN.inkDim)
         }
     }
 }

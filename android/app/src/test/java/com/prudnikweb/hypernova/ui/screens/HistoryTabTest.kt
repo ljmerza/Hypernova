@@ -51,8 +51,8 @@ class HistoryTabTest {
         val opened = mutableListOf<String>()
         rule.setContent { Harness(spy) { HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = { opened += it }) } }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.history_today).uppercase()).assertExists()
-        rule.onNodeWithText(str(R.string.history_yesterday).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.history_today)).assertExists()
+        rule.onNodeWithText(str(R.string.history_yesterday)).assertExists()
         // Only ended sessions: none of Home's live ones.
         rule.onNodeWithText("Fix the build").assertDoesNotExist()
         rule.onNodeWithText("Tidy the README").performClick()

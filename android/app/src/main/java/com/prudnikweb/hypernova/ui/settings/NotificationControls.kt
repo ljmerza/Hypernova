@@ -1,25 +1,15 @@
 package com.prudnikweb.hypernova.ui.settings
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Confirm
@@ -30,12 +20,10 @@ import com.prudnikweb.hypernova.data.NotifyGroup
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.ToggleRow
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.SwitchRow
+import com.prudnikweb.hypernova.ui.components.kitLook
 
 /**
  * Which notifications this phone posts (docs/DECISIONS.md, "Which notifications" and "Notifications
@@ -83,8 +71,7 @@ private fun groupBody(g: NotifyGroup): Int = when (g) {
 @Composable
 private fun GroupSwitches(off: Set<NotifyGroup>, onChange: (NotifyGroup, Boolean) -> Unit) {
     for (g in NotifyGroup.entries) {
-        Hairline(Modifier.fillMaxWidth())
-        ToggleRow(stringResource(groupTitle(g)), stringResource(groupBody(g)), g !in off, { on -> onChange(g, on) })
+        SwitchRow(stringResource(groupTitle(g)), g !in off, { on -> onChange(g, on) }, detail = stringResource(groupBody(g)))
     }
 }
 
@@ -100,35 +87,26 @@ internal fun NotificationDefaults() {
     val prefs by remember { NotificationPrefsStore.state(context.storage) }
     val change = rememberNotifyChange()
     var open by rememberSaveable { mutableStateOf(false) }
-    ToggleRow(
+    SwitchRow(
         stringResource(R.string.notifications),
-        stringResource(if (prefs.master) R.string.nc_master_desc else R.string.nc_master_off_desc),
         prefs.master,
         { on -> change(prefs.copy(master = on), res.getString(R.string.nc_ask_master)) },
+        detail = stringResource(if (prefs.master) R.string.nc_master_desc else R.string.nc_master_off_desc),
     )
     if (prefs.master) {
-        Hairline(Modifier.fillMaxWidth())
         val total = NotifyGroup.entries.size
         val on = total - prefs.off.size
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) { open = !open }
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HText(stringResource(R.string.nc_which), style = Type.body, color = HN.ink, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(12.dp))
-            HText(if (on == total) stringResource(R.string.nc_which_all) else stringResource(R.string.nc_which_some, on, total), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-            Spacer(Modifier.width(8.dp))
-            Icon(Glyph.Chevron, Modifier.rotate(if (open) 90f else 0f), size = 12.dp, color = HN.inkDim)
-        }
+        // The groups fold under one row; its chevron turns down while they show.
+        ListRow(
+            stringResource(R.string.nc_which),
+            value = if (on == total) stringResource(R.string.nc_which_all) else stringResource(R.string.nc_which_some, on, total),
+            onClick = { open = !open }, chevron = false,
+            trailing = { Icon(Glyph.Chevron, Modifier.rotate(if (open) 90f else 0f), size = 12.dp, color = kitLook().dim) },
+        )
         if (open) {
             GroupSwitches(prefs.off) { g, want ->
                 change(prefs.withDefault(g, want), res.getString(R.string.nc_ask_answers))
             }
         }
     }
-    Hairline(Modifier.fillMaxWidth())
 }

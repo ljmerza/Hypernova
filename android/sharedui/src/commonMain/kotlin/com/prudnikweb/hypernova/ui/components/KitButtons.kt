@@ -3,6 +3,7 @@ package com.prudnikweb.hypernova.ui.components
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.ConsoleAnswers
@@ -68,12 +69,14 @@ fun IconKey(
     small: Boolean = false,
     enabled: Boolean = true,
     clickLabel: String? = null,
+    /** The glyph turned, in degrees: the up arrow turned 180 is down. */
+    turn: Float = 0f,
     interactionSource: MutableInteractionSource? = null,
 ) {
     ConsoleKey(
         label, onClick, kitLook(), modifier, lit = lit, dot = dot, enabled = enabled, clickLabel = clickLabel, small = small,
         interactionSource = interactionSource,
-    ) { t -> Icon(glyph, size = 16.dp, color = tint ?: t) }
+    ) { t -> Icon(glyph, if (turn != 0f) Modifier.rotate(turn) else Modifier, size = 16.dp, color = tint ?: t) }
 }
 
 /** Deny and Allow, beside the whole of what's asked ("Rules that stand"): Deny an outline in red, Allow filled, 1.5 times as wide. */

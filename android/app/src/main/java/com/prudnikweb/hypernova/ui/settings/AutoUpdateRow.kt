@@ -13,7 +13,7 @@ import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.ServerUpdate
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.ToggleRow
+import com.prudnikweb.hypernova.ui.components.SwitchRow
 import kotlinx.coroutines.launch
 
 /**
@@ -27,14 +27,14 @@ internal fun AutoUpdateRow(hub: Hub, update: ServerUpdate) {
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    ToggleRow(context.getString(R.string.su_title), autoUpdateLine(context, update), update.auto, { want ->
-        if (busy) return@ToggleRow
+    SwitchRow(context.getString(R.string.su_title), update.auto, { want ->
+        if (busy) return@SwitchRow
         busy = true
         scope.launch {
             hub.setAutoUpdate(want).onFailure { toast(it.message.orEmpty()) }
             busy = false
         }
-    })
+    }, detail = autoUpdateLine(context, update))
 }
 
 /** The row's line: what it does (or why not here), then what it's doing, then the last update. */

@@ -527,7 +527,6 @@ HAND_BOX_KIT = "Card, ListRow, Button or IconKey"
 # kit (LATER L152) lowers these; a file that reaches none leaves the list.
 KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     PHONE_UI + "AndroidUiPlatform.kt": {"GlassWindow": 1},
-    PHONE_UI + "home/History.kt": {"GlassCard": 1, "clickable box": 1},
     PHONE_UI + "home/HomeFilterSheet.kt": {"GlassSheet": 1, "Pill": 2},
     PHONE_UI + "home/HomeScreen.kt": {"Field": 1, "GlassCard": 1, "GlassSheet": 2, "Pill": 10, "clickable box": 1},
     PHONE_UI + "home/HomeSortSheet.kt": {"GlassSheet": 1},
@@ -547,18 +546,13 @@ KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     PHONE_UI + "session/TerminalAskCard.kt": {"GlassCard": 1, "Pill": 6},
     PHONE_UI + "settings/AgentSettings.kt": {"GlassCard": 11, "GlassSheet": 1, "Pill": 1},
     PHONE_UI + "settings/AgentVersionSection.kt": {"GlassCard": 1, "Pill": 3},
-    PHONE_UI + "settings/CardSwipeSection.kt": {"GlassCard": 1, "GlassSheet": 1},
     PHONE_UI + "settings/ConnectionLog.kt": {"GlassCard": 2, "Pill": 1},
-    PHONE_UI + "settings/DebugLogSection.kt": {"GlassCard": 1, "Pill": 6},
     PHONE_UI + "settings/EnvScreens.kt": {"Field": 3, "GlassCard": 2, "GlassSheet": 1, "Pill": 3},
     PHONE_UI + "settings/McpScreens.kt": {"Field": 10, "GlassCard": 10, "GlassSheet": 2, "Pill": 18},
     PHONE_UI + "settings/PluginScreens.kt": {"Field": 3, "GlassCard": 6, "GlassSheet": 2, "Pill": 12},
     PHONE_UI + "settings/RawScreens.kt": {"GlassCard": 2, "Pill": 7},
-    PHONE_UI + "settings/Settings.kt": {"GlassCard": 14, "Pill": 4},
     PHONE_UI + "settings/SettingsFormScreen.kt": {"GlassCard": 1},
     PHONE_UI + "settings/SkillScreens.kt": {"GlassCard": 1, "GlassSheet": 1},
-    PHONE_UI + "settings/TerminalEngineSection.kt": {"GlassCard": 1},
-    PHONE_UI + "settings/VoiceSection.kt": {"GlassCard": 1},
     PHONE_UI + "share/ShareActivity.kt": {"GlassCard": 4, "Pill": 2},
     PHONE_UI + "update/UpdateUi.kt": {"Pill": 7},
     SHAREDUI_UI + "chat/ChatFollow.kt": {"Pill": 1},
@@ -591,7 +585,6 @@ KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     SHAREDUI_UI + "settings/AgentRulesParts.kt": {"Field": 3, "GlassCard": 4, "Pill": 11},
     SHAREDUI_UI + "settings/JsonFoldRows.kt": {"BasicTextField": 1},
     SHAREDUI_UI + "settings/SettingsFormList.kt": {"Field": 4, "GlassCard": 2, "Pill": 7},
-    SHAREDUI_UI + "settings/TopBarSection.kt": {"GlassCard": 1, "Pill": 1},
 }
 
 

@@ -2,24 +2,12 @@
 package com.prudnikweb.hypernova.ui.home
 
 import com.prudnikweb.hypernova.ui.components.screenSides
-import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -29,18 +17,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -54,13 +37,15 @@ import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.rememberFullText
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.components.SessionStamp
-import com.prudnikweb.hypernova.ui.components.sessionSaid
+import com.prudnikweb.hypernova.ui.components.EmptyState
+import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Heading
+import com.prudnikweb.hypernova.ui.components.SearchInput
+import com.prudnikweb.hypernova.ui.components.Segments
+import com.prudnikweb.hypernova.ui.components.kitLook
+import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.components.Z
-import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -73,8 +58,8 @@ import java.time.ZoneId
  * offer, the ones taken off Home too. A tap opens one to read, with nothing started; writing in it
  * resumes it, and it's back on Home. A search finds one by its
  * title, project or last line, and from 3 characters by the words inside it, which the current
- * Mac looks for ([Hub.searchHistory]; a hit shows its snippet, [HitCard]); with several projects,
- * chips narrow it to one (audit P9).
+ * Mac looks for ([Hub.searchHistory]; a hit shows its snippet in its card, [HitSnippet]); with several projects,
+ * choices narrow it to one (audit P9).
  */
 @Composable
 internal fun HistoryTab(hub: Hub, top: Dp, bottom: Dp, now: Long, onOpen: (String) -> Unit) {
@@ -106,6 +91,7 @@ private fun HistoryList(
     onOpen: (HistoryItem<Hub>) -> Unit,
 ) {
     val haze = LocalHaze.current
+    val look = kitLook()
     val tagged = servers.any { it.id != null }
     var query by rememberSaveable { mutableStateOf("") }
     var project by rememberSaveable { mutableStateOf<String?>(null) }
@@ -133,11 +119,12 @@ private fun HistoryList(
         contentPadding = PaddingValues(top = top + 84.dp, bottom = bottom + 120.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // In the kit's look (docs/DESIGN.md, "The kit"; owner, 2026-11-10): its heading, search and project choices, an empty
+        // state, the days as group headings over Home's cards. Each on the side margin (screenSides), as Home's.
         item(key = "seam") {
-            Seam(
-                stringResource(R.string.history),
-                trail = stringResource(R.string.history_trail, endedCount),
-                modifier = Modifier.screenSides().padding(bottom = 8.dp),
+            Heading(
+                stringResource(R.string.history), Modifier.screenSides(), count = endedCount,
+                said = stringResource(R.string.history) + ", " + stringResource(R.string.history_trail, endedCount),
             )
         }
         // "All servers": the ones not linked are named, never silently missing.
@@ -145,25 +132,25 @@ private fun HistoryList(
             item(key = "offline") {
                 HText(
                     pluralStringResource(R.plurals.history_all_offline, offline.size, offline.joinToString(", ")),
-                    style = Type.small, color = HN.inkDim,
-                    modifier = Modifier.screenSides().padding(bottom = 4.dp),
+                    style = look.body, color = look.dim,
+                    modifier = Modifier.screenSides(),
                 )
             }
         }
         if (endedCount == 0) {
             item(key = "empty") {
-                HText(
-                    stringResource(R.string.history_empty), style = Type.title, color = HN.inkMuted,
-                    modifier = Modifier.screenSides().padding(vertical = 12.dp),
-                )
+                EmptyState(stringResource(R.string.history_empty), Modifier.screenSides(), glyph = Glyph.Clock)
             }
             return@LazyColumn
         }
         item(key = "search") {
-            SearchField(query, { query = it }, stringResource(R.string.history_search), Modifier.screenSides())
+            SearchInput(query, { query = it }, stringResource(R.string.history_search), Modifier.screenSides())
         }
         if (projects.isNotEmpty()) {
-            item(key = "projects") { ProjectChips(projects, narrowed) { project = if (narrowed == it) null else it } }
+            // A project narrows the list; a tap on the chosen one again shows them all. They wrap onto lines, never cut.
+            item(key = "projects") {
+                Segments(projects.map { it to it }, narrowed, { project = if (narrowed == it) null else it }, Modifier.screenSides())
+            }
         }
         // A quiet line while the Mac looks (any of them, with "All servers"), and when one couldn't look everywhere in time.
         val note = when {
@@ -174,17 +161,16 @@ private fun HistoryList(
         if (note != null) {
             item(key = "searching") {
                 HText(
-                    stringResource(note), style = Type.small, color = HN.inkDim,
+                    stringResource(note), style = look.body, color = look.dim,
                     modifier = Modifier.screenSides().semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }
         if (rows.isEmpty() && !searching) {
             item(key = "none") {
-                HText(
+                EmptyState(
                     if (query.isBlank()) stringResource(R.string.history_none_in, narrowed.orEmpty()) else stringResource(R.string.history_no_match, query.trim()),
-                    style = Type.small, color = HN.inkDim,
-                    modifier = Modifier.screenSides().padding(vertical = 10.dp),
+                    Modifier.screenSides(),
                 )
             }
         }
@@ -194,31 +180,24 @@ private fun HistoryList(
             if (day != lastDay) {
                 lastDay = day
                 item(key = "day:$day") {
-                    HText(
-                        HistorySearch.label(day, today, todayWord, yesterdayWord, locale).uppercase(),
-                        style = Type.label, color = HN.inkDim, maxLines = 1,
-                        modifier = Modifier.screenSides().padding(top = 8.dp).semantics { heading() }.animateItem(),
-                    )
+                    Heading(HistorySearch.label(day, today, todayWord, yesterdayWord, locale), Modifier.screenSides().animateItem())
                 }
             }
             item(key = row.key) {
                 val s = row.session
                 val hub = row.hub
-                val hit = row.hit
-                // "All servers": its computer's name (and "offline", dimmed, while that one isn't linked).
-                val tag = row.name?.let { if (row.offline) stringResource(R.string.servers_tag_offline, it) else it }
                 val dim = if (row.offline) Modifier.graphicsLayer { alpha = OFFLINE_ALPHA } else Modifier
-                if (hit != null) {
-                    HitCard(s, hit, now, onClick = { onOpen(row) }, modifier = Modifier.screenSides().animateItem().then(dim), server = tag)
-                } else {
-                    SessionCard(s, now = now, scramble = false, onClick = { onOpen(row) }, modifier = Modifier.screenSides().animateItem().then(dim), codex = s.codex && com.prudnikweb.hypernova.data.AgentLead.both(hub.claude, hub.codex), server = row.name, offline = row.offline)
-                }
+                // A hit shows the snippet the server found inside it in the card's two lines, as on Home while searching.
+                SessionCard(
+                    s, now = now, scramble = false, onClick = { onOpen(row) }, modifier = Modifier.screenSides().animateItem().then(dim),
+                    codex = s.codex && com.prudnikweb.hypernova.data.AgentLead.both(hub.claude, hub.codex), hit = row.hit, server = row.name, offline = row.offline,
+                )
             }
         }
     }
 }
 
-/** A hit's snippet in mono, the words it found in the accent (History's hit cards, Home's cards while searching). */
+/** A hit's snippet in mono, the words it found in the accent: a card that a search found inside, on Home and History. */
 @Composable
 internal fun HitSnippet(hit: TextHit, maxLines: Int = 3) {
     val accent = HN.accent
@@ -229,55 +208,4 @@ internal fun HitSnippet(hit: TextHit, maxLines: Int = 3) {
         }
     }
     HText(snippet, style = Type.monoSmall, color = HN.inkMuted, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-}
-
-/**
- * A session the Mac found by the words inside it: its project (and [server], with "All servers"),
- * id and age, its name, and the snippet around the first hit with the words in the accent, in place
- * of the last line.
- */
-@Composable
-private fun HitCard(s: Session, hit: TextHit, now: Long, onClick: () -> Unit, modifier: Modifier = Modifier, server: String? = null) {
-    val res = LocalContext.current.resources
-    GlassCard(modifier.fillMaxWidth(), onClick = onClick, onClickLabel = stringResource(R.string.open_session)) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Seam(
-                label = s.project,
-                after = server,
-                trailContent = { SessionStamp(ago(s.updatedAt, now), sessionSaid(res, s.updatedAt, now)) },
-            )
-            Spacer(Modifier.height(12.dp))
-            HText(s.name, style = Type.heading, color = HN.ink, maxLines = 1)
-            Spacer(Modifier.height(4.dp))
-            HitSnippet(hit)
-        }
-    }
-}
-
-/** History's projects as glass chips in one sideways row; the chosen one is lit, and a tap on it again shows all. */
-@Composable
-private fun ProjectChips(projects: List<String>, chosen: String?, onPick: (String) -> Unit) {
-    val view = LocalView.current
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()).screenSides(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (p in projects) {
-            val on = p == chosen
-            HText(
-                p.uppercase(), style = Type.label, color = if (on) HN.accent else HN.inkMuted, maxLines = 1,
-                modifier = Modifier
-                    .heightIn(min = 36.dp)
-                    .clip(CircleShape)
-                    .glassChoice(on)
-                    .semantics { selected = on }
-                    .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Tab) {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onPick(p)
-                    }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            )
-        }
-    }
 }
