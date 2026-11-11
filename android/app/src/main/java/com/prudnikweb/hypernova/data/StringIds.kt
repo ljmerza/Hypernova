@@ -1084,6 +1084,8 @@ val Str.id: Int
         Str.console_tag_err -> R.string.console_tag_err
         Str.console_tag_wait -> R.string.console_tag_wait
         Str.console_tag_off -> R.string.console_tag_off
+        Str.kit_note_info -> R.string.kit_note_info
+        Str.kit_note_warning -> R.string.kit_note_warning
         Str.console_ctx -> R.string.console_ctx
         Str.console_mode -> R.string.console_mode
         Str.console_effort -> R.string.console_effort

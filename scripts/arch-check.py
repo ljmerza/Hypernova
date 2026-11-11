@@ -500,6 +500,167 @@ def apply_margin_allowlist(found: List[Breach]) -> Tuple[List[Breach], int]:
     return left, used
 
 
+# The kit (docs/DESIGN.md, "The kit"; owner, 2026-11-10: "a full kit, enforced, moved over batch by batch"): a screen in the
+# phone's ui/ or sharedui's ui/ draws its buttons, inputs and containers with the kit's pieces, never by hand. The kit's own
+# files may: sharedui's components/, console/, theme/, fx/ and platform/, and the phone's components/ (the windows, the blur).
+KIT_OWN = tuple(SHAREDUI_UI + p + "/" for p in ("components", "console", "theme", "fx", "platform")) + (PHONE_UI + "components/",)
+# Parts written in the sealed sandbox from a description (nebrio-clean), each with a look of its own from its host: they can't
+# know the kit and change only through their own CHANGE files (docs/PLATFORMS.md, "The shared drawing").
+KIT_SEALED = tuple(SHAREDUI_UI + p + "/" for p in ("activity", "changes", "files", "later", "message", "nav", "providers", "reply", "term", "usage", "voice", "web"))
+# What's hand-built, and the kit's piece for it.
+KIT_CALLS = [
+    ("Pill", "Button (ButtonKind) or IconKey"),
+    ("GlassCard", "Card or Panel"),
+    ("GlassSheet", "PopupSheet"),
+    ("GlassDialog", "PopupDialog or ConfirmDialog"),
+    ("GlassWindow", "PopupSheet or PopupDialog"),
+    ("Field", "TextInput, MultiLineInput, SearchInput or NumberInput"),
+    ("BasicTextField", "TextInput, MultiLineInput, SearchInput or NumberInput"),
+]
+KIT_TOUCH = re.compile(r"\.(?:clickable|combinedClickable|selectable|toggleable)\s*[({]")
+KIT_GLASS = re.compile(r"\.(?:glassChoice|frostedGlass|popupGlass)\s*\(")
+HAND_BOX = "clickable box"
+HAND_BOX_KIT = "Card, ListRow, Button or IconKey"
+
+# Each file's hand-built parts today, by kind: a count that may only shrink. A file using one more fails; a file using fewer
+# fails until its count here comes down (scripts/arch-check.py --kit-counts prints today's). Each batch of screens moved to the
+# kit (LATER L152) lowers these; a file that reaches none leaves the list.
+KIT_ALLOWED: Dict[str, Dict[str, int]] = {
+    PHONE_UI + "AndroidUiPlatform.kt": {"GlassWindow": 1},
+    PHONE_UI + "home/History.kt": {"GlassCard": 1, "clickable box": 1},
+    PHONE_UI + "home/HomeFilterSheet.kt": {"GlassSheet": 1, "Pill": 2},
+    PHONE_UI + "home/HomeScreen.kt": {"Field": 1, "GlassCard": 1, "GlassSheet": 2, "Pill": 10, "clickable box": 1},
+    PHONE_UI + "home/HomeSortSheet.kt": {"GlassSheet": 1},
+    PHONE_UI + "home/NewSessionPickers.kt": {"BasicTextField": 1, "Field": 1, "Pill": 3, "clickable box": 1},
+    PHONE_UI + "home/NewSessionSheet.kt": {"BasicTextField": 1, "Pill": 2},
+    PHONE_UI + "home/ServerSwitcher.kt": {"GlassSheet": 2, "clickable box": 1},
+    PHONE_UI + "home/SignInSheet.kt": {"GlassSheet": 1},
+    PHONE_UI + "onboarding/Onboarding.kt": {"Field": 1, "GlassCard": 2, "Pill": 13},
+    PHONE_UI + "onboarding/Scan.kt": {"Pill": 2},
+    PHONE_UI + "session/AgentScreen.kt": {"GlassCard": 1, "Pill": 1},
+    PHONE_UI + "session/AgentSwitchSheet.kt": {"Field": 1, "Pill": 2},
+    PHONE_UI + "session/AsideCard.kt": {"GlassCard": 1, "Pill": 1},
+    PHONE_UI + "session/Attach.kt": {"Pill": 3},
+    PHONE_UI + "session/AutoContinue.kt": {"GlassCard": 1, "Pill": 9},
+    PHONE_UI + "session/QuickPrompts.kt": {"Field": 1, "Pill": 3},
+    PHONE_UI + "session/SessionScreen.kt": {"BasicTextField": 1, "GlassCard": 4, "Pill": 14, "clickable box": 2},
+    PHONE_UI + "session/TerminalAskCard.kt": {"GlassCard": 1, "Pill": 6},
+    PHONE_UI + "settings/AgentSettings.kt": {"GlassCard": 11, "GlassSheet": 1, "Pill": 1},
+    PHONE_UI + "settings/AgentVersionSection.kt": {"GlassCard": 1, "Pill": 3},
+    PHONE_UI + "settings/CardSwipeSection.kt": {"GlassCard": 1, "GlassSheet": 1},
+    PHONE_UI + "settings/ConnectionLog.kt": {"GlassCard": 2, "Pill": 1},
+    PHONE_UI + "settings/DebugLogSection.kt": {"GlassCard": 1, "Pill": 6},
+    PHONE_UI + "settings/EnvScreens.kt": {"Field": 3, "GlassCard": 2, "GlassSheet": 1, "Pill": 3},
+    PHONE_UI + "settings/McpScreens.kt": {"Field": 10, "GlassCard": 10, "GlassSheet": 2, "Pill": 18},
+    PHONE_UI + "settings/PluginScreens.kt": {"Field": 3, "GlassCard": 6, "GlassSheet": 2, "Pill": 12},
+    PHONE_UI + "settings/RawScreens.kt": {"GlassCard": 2, "Pill": 7},
+    PHONE_UI + "settings/Settings.kt": {"GlassCard": 14, "Pill": 4},
+    PHONE_UI + "settings/SettingsFormScreen.kt": {"GlassCard": 1},
+    PHONE_UI + "settings/SkillScreens.kt": {"GlassCard": 1, "GlassSheet": 1},
+    PHONE_UI + "settings/TerminalEngineSection.kt": {"GlassCard": 1},
+    PHONE_UI + "settings/VoiceSection.kt": {"GlassCard": 1},
+    PHONE_UI + "share/ShareActivity.kt": {"GlassCard": 4, "Pill": 2},
+    PHONE_UI + "update/UpdateUi.kt": {"Pill": 7},
+    SHAREDUI_UI + "chat/ChatFollow.kt": {"Pill": 1},
+    SHAREDUI_UI + "chat/ChatRender.kt": {"Pill": 1},
+    SHAREDUI_UI + "chat/LinkAsk.kt": {"GlassDialog": 1, "Pill": 1},
+    SHAREDUI_UI + "chat/Transcript.kt": {"Field": 1, "Pill": 12, "clickable box": 1},
+    SHAREDUI_UI + "chat/WaitingEditBody.kt": {"Field": 1, "Pill": 2},
+    SHAREDUI_UI + "home/CodexPickers.kt": {"Pill": 1},
+    SHAREDUI_UI + "home/PickRows.kt": {"clickable box": 1},
+    SHAREDUI_UI + "home/PickerParts.kt": {"BasicTextField": 1},
+    SHAREDUI_UI + "home/SessionMcp.kt": {"GlassSheet": 1, "Pill": 2},
+    SHAREDUI_UI + "home/SessionMenuSheet.kt": {"Field": 1, "GlassDialog": 2, "GlassSheet": 2, "Pill": 2},
+    SHAREDUI_UI + "mcp/McpParts.kt": {"Field": 1, "GlassSheet": 2, "Pill": 4},
+    SHAREDUI_UI + "session/AgentLine.kt": {"clickable box": 1},
+    SHAREDUI_UI + "session/AllowSeveral.kt": {"Pill": 1},
+    SHAREDUI_UI + "session/AlwaysSheet.kt": {"Field": 1, "GlassSheet": 1, "Pill": 2, "clickable box": 1},
+    SHAREDUI_UI + "session/BlockedTab.kt": {"GlassCard": 1, "Pill": 3},
+    SHAREDUI_UI + "session/ChatList.kt": {"Pill": 1},
+    SHAREDUI_UI + "session/Commands.kt": {"GlassCard": 1},
+    SHAREDUI_UI + "session/CommandsTab.kt": {"Field": 3, "Pill": 7},
+    SHAREDUI_UI + "session/McpTab.kt": {"Pill": 6},
+    SHAREDUI_UI + "session/MessageMenu.kt": {"Pill": 3},
+    SHAREDUI_UI + "session/ModelSwitch.kt": {"clickable box": 1},
+    SHAREDUI_UI + "session/RulesPart.kt": {"Pill": 1},
+    SHAREDUI_UI + "session/SessionInfo.kt": {"clickable box": 1},
+    SHAREDUI_UI + "session/SessionSheet.kt": {"Pill": 1, "clickable box": 2},
+    SHAREDUI_UI + "session/StatusBar.kt": {"GlassCard": 1},
+    SHAREDUI_UI + "session/TerminalTextCard.kt": {"GlassCard": 1, "Pill": 2},
+    SHAREDUI_UI + "session/UsageStrip.kt": {"clickable box": 1},
+    SHAREDUI_UI + "settings/AgentRulesParts.kt": {"Field": 3, "GlassCard": 4, "Pill": 11},
+    SHAREDUI_UI + "settings/JsonFoldRows.kt": {"BasicTextField": 1},
+    SHAREDUI_UI + "settings/SettingsFormList.kt": {"Field": 4, "GlassCard": 2, "Pill": 7},
+    SHAREDUI_UI + "settings/TopBarSection.kt": {"GlassCard": 1, "Pill": 1},
+}
+
+
+def kit_scope(s: "Source") -> bool:
+    return s.rel.startswith((PHONE_UI, SHAREDUI_UI)) and not s.rel.startswith(KIT_OWN + KIT_SEALED)
+
+
+def hand_built(s: "Source") -> Dict[str, List[int]]:
+    """Where [s] builds a button, an input or a container by hand: each kind and the lines it's on."""
+    found: Dict[str, List[int]] = defaultdict(list)
+    code = s.code
+    for name, _ in KIT_CALLS:
+        for m in re.finditer(rf"(?<![\w.])(?<!fun ){name}\s*\(", code):
+            found[name].append(code.count("\n", 0, m.start()) + 1)
+    for m in KIT_TOUCH.finditer(code):
+        close = _close(code, m.end() - 1)
+        first, last, _ = _chain(code, m.start(), close + 1)
+        chain = code[first:last]
+        if (".border(" in chain and ".background(" in chain) or KIT_GLASS.search(chain):
+            found[HAND_BOX].append(code.count("\n", 0, m.start()) + 1)
+    return found
+
+
+def check_kit(sources: List["Source"], out: List[Breach]) -> int:
+    """The kit-only rule against KIT_ALLOWED. Returns how many known uses the allowlist held."""
+    rule = "kit-only"
+    kits = dict(KIT_CALLS)
+    kits[HAND_BOX] = HAND_BOX_KIT
+    seen = set()
+    held = 0
+    for s in sources:
+        if not kit_scope(s):
+            continue
+        seen.add(s.rel)
+        allowed = KIT_ALLOWED.get(s.rel, {})
+        found = hand_built(s)
+        for kind in sorted(set(found) | set(allowed)):
+            n, may = len(found.get(kind, [])), allowed.get(kind, 0)
+            held += min(n, may)
+            if n > may:
+                lines = ", ".join(str(x) for x in found[kind])
+                what = (f"a hand-built {kind} (lines {lines})" if kind == HAND_BOX else f"{kind}( (lines {lines})")
+                out.append(Breach(s.rel, found[kind][-1], rule, kind, f"{n} of {what}, and KIT_ALLOWED lets it have {may}",
+                                  f"Use the kit's {kits[kind]} (docs/DESIGN.md, \"The kit\"). A count never grows."))
+            elif n < may:
+                out.append(Breach(s.rel, 0, "allowlist", kind, f"KIT_ALLOWED lets it have {may} {kind}, and it has {n}",
+                                  f"Good: lower it to {n} in KIT_ALLOWED in scripts/arch-check.py (or take the line out at 0)."))
+    for rel, kinds in KIT_ALLOWED.items():
+        if rel not in seen:
+            for kind in kinds:
+                out.append(Breach(rel, 0, "allowlist", kind, f"KIT_ALLOWED has {kind} in {rel}, which isn't a screen there any more",
+                                  "Good: take its line out of KIT_ALLOWED in scripts/arch-check.py."))
+    return held
+
+
+def kit_counts(sources: List["Source"]) -> str:
+    """Today's KIT_ALLOWED, to paste in after a batch."""
+    lines = ["KIT_ALLOWED: Dict[str, Dict[str, int]] = {"]
+    for s in sorted((s for s in sources if kit_scope(s)), key=lambda s: s.rel):
+        found = hand_built(s)
+        if found:
+            counts = ", ".join(f'"{k}": {len(v)}' for k, v in sorted(found.items()))
+            folder = "PHONE_UI" if s.rel.startswith(PHONE_UI) else "SHAREDUI_UI"
+            rest = s.rel[len(PHONE_UI if folder == "PHONE_UI" else SHAREDUI_UI):]
+            lines.append(f'    {folder} + "{rest}": {{{counts}}},')
+    lines.append("}")
+    return "\n".join(lines)
+
+
 def sources_in(root: Path, *folders: str) -> List[Source]:
     found = []
     for folder in folders:
@@ -555,18 +716,24 @@ def check(root: Path) -> Tuple[List[Breach], int, int]:
     margin: List[Breach] = []
     check_screen_margin(phone_ui + [s for s in sharedui if s.rel.startswith(SHAREDUI_UI)], margin)
     margin, margin_allowed = apply_margin_allowlist(margin)
+    kit: List[Breach] = []
+    kit_held = check_kit(phone_ui + sharedui, kit)
     left, allowed = apply_allowlist(root, out)
-    return left + margin, allowed + margin_allowed, len(sharedui) + len(shared) + len(app_all) + len(desktop_all)
+    return left + margin + kit, allowed + margin_allowed + kit_held, len(sharedui) + len(shared) + len(app_all) + len(desktop_all)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Hypernova's architecture rules, without compiling.")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="the repository (default: this one)")
+    parser.add_argument("--kit-counts", action="store_true", help="print today's KIT_ALLOWED, to paste in after a batch moves to the kit")
     args = parser.parse_args()
     root = args.root.resolve()
     if not (root / A).is_dir():
         print(f"arch-check: no android/ in {root}", file=sys.stderr)
         return 2
+    if args.kit_counts:
+        print(kit_counts(sources_in(root, A + "app/src/main", A + "sharedui/src")))
+        return 0
     began = time.monotonic()
     left, allowed, files = check(root)
     took = time.monotonic() - began

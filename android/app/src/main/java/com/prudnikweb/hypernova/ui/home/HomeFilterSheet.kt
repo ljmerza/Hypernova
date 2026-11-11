@@ -81,13 +81,13 @@ internal fun HomeFilterSheet(
         HText(consoleCase(title), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(10.dp))
         FilterChoice(stringResource(R.string.filter_active), filter.active, check = true) { onChange(filter.toggleActive()) }
-        Section(stringResource(R.string.filter_state)) {
+        FilterPart(stringResource(R.string.filter_state)) {
             for (g in HomeGroup.entries) {
                 FilterChoice(filterGroupWord(g), g in filter.shownGroups, check = true) { onChange(filter.toggle(g)) }
             }
         }
         if (agents || filter.agent != null) {
-            Section(stringResource(R.string.filter_agent)) {
+            FilterPart(stringResource(R.string.filter_agent)) {
                 FilterChoice(stringResource(R.string.filter_all), filter.agent == null) { onChange(filter.copy(agent = null)) }
                 for (a in FilterAgent.entries) {
                     FilterChoice(filterAgentWord(a), filter.agent == a) { onChange(filter.copy(agent = a)) }
@@ -95,7 +95,7 @@ internal fun HomeFilterSheet(
             }
         }
         if (projects.size > 1 || filter.project != null) {
-            Section(stringResource(R.string.filter_project)) {
+            FilterPart(stringResource(R.string.filter_project)) {
                 FilterChoice(stringResource(R.string.filter_all), filter.project == null) { onChange(filter.copy(project = null)) }
                 for (p in projects) {
                     FilterChoice(p, filter.project == p) { onChange(filter.copy(project = p)) }
@@ -103,7 +103,7 @@ internal fun HomeFilterSheet(
             }
         }
         if (servers != null) {
-            Section(stringResource(R.string.filter_server)) {
+            FilterPart(stringResource(R.string.filter_server)) {
                 FilterChoice(stringResource(R.string.filter_all), filter.server == null) { onChange(filter.copy(server = null)) }
                 for ((id, name) in servers) {
                     FilterChoice(name, filter.server == id) { onChange(filter.copy(server = id)) }
@@ -122,7 +122,7 @@ internal fun HomeFilterSheet(
 /** A heading in the sheet's label style, and its choices wrapping under it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.Section(label: String, choices: @Composable () -> Unit) {
+private fun ColumnScope.FilterPart(label: String, choices: @Composable () -> Unit) {
     Spacer(Modifier.height(14.dp))
     HText(consoleCase(label), style = Type.label, color = HN.inkDim)
     Spacer(Modifier.height(2.dp))

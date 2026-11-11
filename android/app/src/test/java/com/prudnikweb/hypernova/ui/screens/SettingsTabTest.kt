@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -535,6 +536,37 @@ class SettingsTabTest {
         assertEquals(Route.ServerSettings(shedId), vm.nav.top)
         rule.onNodeWithText(str(R.string.st_all_waiting)).assertIsDisplayed()
         assertEquals(null, SettingsJump.asked)
+    }
+
+    /**
+     * The tab and a server's page as the owner sees them (docs/DESIGN.md, "The kit"): over the star chart, at the owner's
+     * width (about 378dp) and small text size (0.85); the page over the chart stepped back, as behind any pushed screen.
+     */
+    @Config(qualifiers = "w378dp-h1500dp")
+    @Test fun theTabAndAServersPageOverTheChart() {
+        pair(server("z2", 47391) { files(false) })
+        linked()
+        val vm = HubViewModel(AndroidCore.app)
+        rule.setContent {
+            ui = androidx.compose.ui.platform.LocalContext.current
+            Harness(spy) {
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 0.85f)) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                        com.prudnikweb.hypernova.ui.fx.AtlasBackground(
+                            0.2f, androidx.compose.ui.Modifier.fillMaxSize(),
+                            strength = { if (vm.nav.top == Route.Home) 1f else 0.45f },
+                            chart = com.prudnikweb.hypernova.ui.fx.AtlasChart(), clock = { 1_794_000_000_000L },
+                        )
+                        SettingsHost(vm)
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.snap("kit_settings_over_chart")
+        clickText("z2")
+        rule.snap("kit_settings_server_over_chart")
     }
 
     @Test fun aJumpNamingAServerNoLongerPairedFallsBackToTheOneOnScreen() {

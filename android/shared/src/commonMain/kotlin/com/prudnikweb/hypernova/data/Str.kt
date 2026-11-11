@@ -970,6 +970,8 @@ enum class Str {
     console_tag_ask, console_tag_run, console_tag_idle, console_tag_end, console_tag_err, console_tag_wait, console_tag_off,
     console_ctx, console_mode, console_effort, console_model, console_tokens, console_cost, console_agents, console_shells,
     console_turn, console_pace, console_git, console_blocked,
+    // The kit (docs/DESIGN.md, "The kit"): a note's tag for news and for something to watch (an error's is console_tag_err).
+    kit_note_info, kit_note_warning,
 }
 
 enum class Plural {
