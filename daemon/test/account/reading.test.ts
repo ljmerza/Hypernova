@@ -100,3 +100,77 @@ test('answerBelowPrompt', () => {
   // the last prompt counts
   assert.equal(answerBelowPrompt(`${p}a\nfirst answer here\n${p}b\n`), null)
 })
+
+// Change 2: the real program's screens, its terminal's echo off at the prompt (500 columns).
+const REAL_URL = 'https://claude.com/cai/oauth/authorize?code=true&client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e' +
+  '&response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback' +
+  '&scope=org%3Acreate_api_key+user%3Aprofile+user%3Ainference+user%3Asessions%3Aclaude_code+user%3Amcp_servers' +
+  '&code_challenge=Xq3vN8bJ2kLmP0rT5wYzA1cD4fG7hJ9kL2nQ5sV8xZ0&code_challenge_method=S256' +
+  '&state=Rk9vYmFyQmF6UXV4X3N0YXRlX3ZhbHVlXzEyMzQ1Njc4OTBhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ejAxMjM0NTY3ODk'
+
+function realScreen(after: string): string {
+  return ['Opening browser to sign in…', `If the browser didn't open, visit: ${REAL_URL}`, `Paste code here if prompted > ${after}`].join('\n')
+}
+
+test('answerBelowPrompt on the real program\'s screens (echo off: the answer on the prompt\'s own line)', () => {
+  assert.ok(REAL_URL.length >= 450, 'an address as long as a real one')
+  assert.equal(pageAddress(realScreen(''), 500), REAL_URL)
+  for (const live of [false, true]) {
+    // after starting
+    assert.equal(answerBelowPrompt(realScreen(''), live), null)
+    assert.equal(answerBelowPrompt(realScreen('') + '\n', live), null)
+    // after a line with no `#`
+    assert.equal(answerBelowPrompt(realScreen('Invalid code. Please make sure the full code was copied.'), live), null)
+    assert.equal(answerBelowPrompt(realScreen('Invalid code. Please make sure the full code was copied.\n'), live), null)
+    // after a refused code
+    const failed = 'Login failed: That code wasn\'t accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt. Sign in again to get a new code.'
+    assert.equal(answerBelowPrompt(realScreen(failed), live), failed)
+    assert.equal(answerBelowPrompt(realScreen(failed + '\n'), live), failed)
+    // after the right code
+    assert.equal(answerBelowPrompt(realScreen('Login successful.'), live), 'Login successful.')
+    assert.equal(answerBelowPrompt(realScreen('Login successful.\n'), live), 'Login successful.')
+    // a line not accepted, then the answer to the next code on the line below it
+    assert.equal(answerBelowPrompt(realScreen('Invalid code. Please make sure the full code was copied.\nLogin successful.\n'), live), 'Login successful.')
+  }
+  // the on-hold words, on the prompt's line
+  assert.equal(answerBelowPrompt(realScreen("Your account is on hold and can't sign in to Claude Code.\n")), "Your account is on hold and can't sign in to Claude Code.")
+  // a Console address wraps onto the next line at 500 columns; the answer is still read
+  const consoleUrl = REAL_URL.replace('https://claude.com/cai/', 'https://platform.claude.com/')
+  const visit = `If the browser didn't open, visit: ${consoleUrl}`
+  assert.ok(visit.length > 500)
+  const wrapped = ['Opening browser to sign in…', visit.slice(0, 500), visit.slice(500), 'Paste code here if prompted > Login successful.'].join('\n')
+  assert.equal(pageAddress(wrapped, 500), consoleUrl)
+  assert.equal(answerBelowPrompt(wrapped, true), 'Login successful.')
+})
+
+test('answerBelowPrompt: echoing terminal and the prompt line\'s edges', () => {
+  const p = 'Paste code here if prompted > '
+  const code = 'aBcD1234efGH#Rk9vYmFyQmF6UXV4X3N0YXRl'
+  // an echoing terminal: the typed code on the prompt's line, the answer below: the answer, never the code
+  for (const live of [false, true]) {
+    assert.equal(answerBelowPrompt(`${p}${code}\nLogin successful.\n`, live), 'Login successful.')
+    assert.equal(answerBelowPrompt(`${p}${code}\nLogin failed: Authentication failed: Invalid authorization code\n`, live), 'Login failed: Authentication failed: Invalid authorization code')
+    // a typed code alone
+    assert.equal(answerBelowPrompt(`${p}${code}`, live), null)
+    assert.equal(answerBelowPrompt(`${p}${code}\n`, live), null)
+    // nothing after `> ` and nothing below
+    assert.equal(answerBelowPrompt(p, live), null)
+    assert.equal(answerBelowPrompt(`${p}\n\n   \n`, live), null)
+    // `Invalid code` on the prompt's line, any case
+    assert.equal(answerBelowPrompt(`${p}INVALID CODE, try again`, live), null)
+    assert.equal(answerBelowPrompt(`${p}That code is not from this sign-in.`, live), null)
+  }
+  // no `>` after the words on that line: the line gives nothing
+  assert.equal(answerBelowPrompt('Paste code here if prompted Login successful.'), null)
+  assert.equal(answerBelowPrompt('Paste code here if prompted\nLogin successful.'), 'Login successful.')
+  // the first `>` after the words, not one before them
+  assert.equal(answerBelowPrompt('a > b Paste code here if prompted > Login successful.'), 'Login successful.')
+  // \r\n line ends
+  assert.equal(answerBelowPrompt(`${p}Login successful.\r\n`), 'Login successful.')
+  // the last prompt counts
+  assert.equal(answerBelowPrompt(`${p}Login failed: first\n${p}Login successful.`), 'Login successful.')
+  assert.equal(answerBelowPrompt(`${p}Login successful.\n${p}`), null)
+  // a wrapped code, live: lines without whitespace dropped; not live, kept below the prompt
+  assert.equal(answerBelowPrompt(`${p}aBcD1234efGH#Rk9v\nYmFyQmF6\n`, true), null)
+  assert.equal(answerBelowPrompt(`${p}aBcD1234efGH#Rk9v\nYmFyQmF6\n`, false), 'YmFyQmF6')
+})

@@ -54,6 +54,8 @@ export type HostOptions = {
   failStart?: (n: number) => boolean
   writeThrows?: boolean
   screenNull?: boolean
+  pressFails?: boolean           // pressKeys can't reach the terminal
+  echo?: boolean                 // false: typed keys never show on the screen, as at the real program's prompt (raw mode)
 }
 
 export type TestHost = ReturnType<typeof makeHost>
@@ -137,7 +139,11 @@ export function makeHost(opts: HostOptions = {}) {
       const t: Term = { id: `term-${n}`, child, screen: '', closed: false, exitCode: null, exitListeners: [] }
       child.stdout!.setEncoding('utf8')
       child.stderr!.setEncoding('utf8')
-      child.stdout!.on('data', (d: string) => (t.screen += d))
+      const CLEAR = '\x1b[2J\x1b[H' // a cleared screen starts again
+      child.stdout!.on('data', (d: string) => {
+        const at = d.lastIndexOf(CLEAR)
+        t.screen = at >= 0 ? d.slice(at + CLEAR.length) : t.screen + d
+      })
       child.stderr!.on('data', (d: string) => (t.screen += d))
       child.stdin!.on('error', () => {})
       child.on('error', () => {})
@@ -171,9 +177,9 @@ export function makeHost(opts: HostOptions = {}) {
     },
     pressKeys(id, data) {
       const t = terms.get(id)
-      if (!t || t.closed || !t.child.stdin || t.child.stdin.destroyed) return false
+      if (opts.pressFails || !t || t.closed || !t.child.stdin || t.child.stdin.destroyed) return false
       const keys = data.replace(/\r/g, '\n')
-      t.screen += keys // a terminal echoes what's typed
+      if (opts.echo !== false) t.screen += keys // an echoing terminal shows what's typed; the real prompt doesn't
       t.child.stdin.write(keys)
       return true
     },

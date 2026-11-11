@@ -94,13 +94,21 @@ export function countNotAccepted(screen: string): number {
   return m ? m.length : 0
 }
 
+// The answer to a typed code. The real program turns its terminal's echo off at the prompt, so its answer
+// lands on the prompt's own line, after `> `; where a terminal echoes, that place holds the typed code
+// (no whitespace) and the answer is on the lines below. Both are read.
 export function answerBelowPrompt(screen: string, live: boolean = false): string | null {
   const at = screen.lastIndexOf(PROMPT)
   if (at < 0) return null
   const nl = screen.indexOf('\n', at)
-  if (nl < 0) return null
-  const kept = screenLines(screen.slice(nl + 1))
-    .map((l) => l.trim())
-    .filter((l) => l !== '' && !NOT_ACCEPTED.test(l) && (!live || /\s/.test(l)))
+  const promptLine = screenLines(nl < 0 ? screen.slice(at) : screen.slice(at, nl))[0]
+  const lines: string[] = []
+  const gt = promptLine.indexOf('>', PROMPT.length)
+  if (gt >= 0) {
+    const own = promptLine.slice(gt + 1).trim()
+    if (/\s/.test(own)) lines.push(own) // a code has no whitespace; an answer is a sentence
+  }
+  if (nl >= 0) lines.push(...screenLines(screen.slice(nl + 1)).map((l) => l.trim()))
+  const kept = lines.filter((l) => l !== '' && !NOT_ACCEPTED.test(l) && (!live || /\s/.test(l)))
   return kept.length ? kept.join('\n') : null
 }
