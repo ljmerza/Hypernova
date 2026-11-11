@@ -7,7 +7,6 @@ import com.prudnikweb.hypernova.ui.console.ConsoleAnswers
 import com.prudnikweb.hypernova.ui.console.ConsoleBar
 import com.prudnikweb.hypernova.ui.console.ConsoleButton
 import com.prudnikweb.hypernova.ui.console.ConsoleCard
-import com.prudnikweb.hypernova.ui.console.ConsoleCommand
 import com.prudnikweb.hypernova.ui.console.ConsoleHeading
 import com.prudnikweb.hypernova.ui.console.ConsoleKey
 import com.prudnikweb.hypernova.ui.console.ConsoleLine
@@ -842,31 +841,29 @@ fun SessionCard(
         val where = place?.let { if (offline) stringResource(R.string.servers_tag_offline, it) else it }
         CardTitleLine(s, block, ask, age, ageSaid, scramble, unread, where, look)
         Spacer(Modifier.height(6.dp))
-        // A tool's ask: the whole command in its box, then Deny and the wider Allow, inline as before (owner, 2026-11-10: "when a
-        // card needs to approve or deny then it's okay to add the buttons in line like it was before"). Such a card is taller;
-        // a tap on it still opens its pop-up.
+        // A tool's ask: Deny and the wider Allow, inline as before (owner, 2026-11-10: "when a card needs to approve or deny then
+        // it's okay to add the buttons in line like it was before"), under the same two lines every card has: the command cut
+        // there too (owner, 2026-11-11: "the [height] should be the same for all cards unless it has the buttons then it can be
+        // larger just for the buttons but we still have the 2 line rule"). Home allows from the card either way (2026-10-30): a
+        // tap opens the chat with the whole command. So such a card is taller by its buttons only.
         val answers = block == null && (ask is CardAsk.Exact || ask is CardAsk.Partial || ask is CardAsk.Terminal)
-        if (answers) {
-            when (ask) {
-                // Allow promises this exact command: all of it as it will run, line breaks and all, never cut (CardAsk, the widget's rule).
-                is CardAsk.Exact -> ConsoleCommand(ask.text, look, mark = if (ask.tool == "Bash") "$" else ask.tool)
-                // Claude Code's own dialog in the terminal: what it would run, whole, after `$` for a command or the tool's name.
-                is CardAsk.Terminal -> ConsoleCommand(
-                    ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), look,
-                    mark = if (ask.ask.isBash) "$" else ask.ask.tool ?: stringResource(R.string.menu_in_terminal),
-                )
-                // A command that can't show whole here: its summary (the owner allows from Home either way, 2026-10-30).
-                else -> ConsoleLine(s.activity, look, tone = look.ask)
-            }
-            Spacer(Modifier.height(12.dp))
-            CardAnswers(ask!!, onAnswer, onOpen = onClick, look = look)
-        }
-        // Otherwise what it's doing in exactly two lines, padded when it's shorter and cut with "…" when it's longer, so every card
-        // with nothing to answer is one height; its chat and TalkBack keep it whole.
+        // What it's doing in exactly two lines, padded when it's shorter and cut with "…" when it's longer, so every card is one
+        // height but for an ask's buttons; its chat and TalkBack keep it whole.
         val twoLines = with(LocalDensity.current) { (look.body.lineHeight * CARD_LINE_MAX).toDp() }
-        if (!answers) Box(Modifier.fillMaxWidth().height(twoLines)) {
+        Box(Modifier.fillMaxWidth().height(twoLines)) {
             val plainLine = block == null && ask == null && (needs || !s.busy) && !s.diedLine
-            if (hit != null && plainLine) {
+            if (answers) {
+                // The command, in the code's face whatever the Font setting gives the words, after `$` or the tool's name.
+                val code = consoleCodeLook(look)
+                when (ask) {
+                    is CardAsk.Exact -> ConsoleLine(ask.text, code, tone = look.ask, mark = if (ask.tool == "Bash") "$" else ask.tool, markTone = look.ask, maxLines = CARD_LINE_MAX)
+                    is CardAsk.Terminal -> ConsoleLine(
+                        ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), code, tone = look.ask,
+                        mark = if (ask.ask.isBash) "$" else ask.ask.tool ?: stringResource(R.string.menu_in_terminal), markTone = look.ask, maxLines = CARD_LINE_MAX,
+                    )
+                    else -> ConsoleLine(s.activity, look, tone = look.ask, maxLines = CARD_LINE_MAX)
+                }
+            } else if (hit != null && plainLine) {
                 // A search found it by its words: the snippet in place of its last line.
                 HitSnippet(hit, maxLines = CARD_LINE_MAX)
             } else if (block != null) {
@@ -891,6 +888,10 @@ fun SessionCard(
             } else {
                 ConsoleLine(s.activity, look, tone = if (needs) look.ask else look.muted, mark = if (needs && ask is CardAsk.Open) "?" else null, markTone = look.ask, maxLines = CARD_LINE_MAX)
             }
+        }
+        if (answers) {
+            Spacer(Modifier.height(12.dp))
+            CardAnswers(ask!!, onAnswer, onOpen = onClick, look = look)
         }
         Spacer(Modifier.height(8.dp))
         // The model and the effort (owner, 2026-11-09, LATER L151) as `Opus 5.5 / high`, then what's waiting on it, and the
