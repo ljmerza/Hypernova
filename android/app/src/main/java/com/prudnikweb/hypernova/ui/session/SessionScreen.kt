@@ -664,9 +664,11 @@ fun SessionScreen(
                         enter = fadeIn(tween(Motion.FAST)) + expandVertically(tween(Motion.DIALOG, easing = Motion.Expo)),
                         exit = fadeOut(tween(Motion.FAST)) + shrinkVertically(tween(Motion.DIALOG, easing = Motion.Expo)),
                     ) {
+                        // Its old height, 40dp (owner, 2026-11-11: "make them top and bottom padding a bit smaller").
                         Button(
                             stringResource(R.string.jump_latest),
                             { follow = true; scope.launch { followTail(list, glideFps, motion.reduced) } },
+                            Modifier.height(40.dp),
                         )
                     }
                 }

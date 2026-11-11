@@ -1093,11 +1093,6 @@ private fun ToolAsk(item: Item.Approval, onAnswer: (Answer) -> Unit) {
         Spacer(Modifier.height(8.dp))
         Button(stringResource(Str.allow_session, sessionToolLabel(item.tool)), { onAnswer(Answer.Session) }, Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
     }
-    // What Always covers: Claude Code's own rule for it, as its terminal offers it.
-    if (item.canAlways) {
-        Spacer(Modifier.height(8.dp))
-        HText(stringResource(Str.always_means), style = Type.small, color = HN.inkDim)
-    }
 }
 
 /** Lines of a command or a change the approval card shows before "Show all". */

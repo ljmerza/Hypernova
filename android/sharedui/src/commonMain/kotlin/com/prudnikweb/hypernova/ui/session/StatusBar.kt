@@ -354,7 +354,8 @@ private fun StopButton(stopping: Boolean, codex: Boolean, onClick: () -> Unit) {
     // The kit's quiet button, square in the card's row.
     com.prudnikweb.hypernova.ui.components.Button(
         stringResource(if (stopping) Str.status_stopping else Str.status_stop), onClick,
-        Modifier.padding(start = 6.dp).semantics { contentDescription = desc },
+        // Its old height, 30dp, so the panel stays as short as it was (owner, 2026-11-11).
+        Modifier.padding(start = 6.dp).height(30.dp).semantics { contentDescription = desc },
         kind = com.prudnikweb.hypernova.ui.components.ButtonKind.Quiet, enabled = !stopping,
     )
 }
