@@ -823,14 +823,14 @@ fun SessionCard(
     if (menuOpen && menu != null) menu { menuOpen = false }
     val haptics = com.prudnikweb.hypernova.ui.platform.rememberHaptics()
     // A tap on a card that asks opens its pop-up (the whole command, Deny and Allow, Open chat) instead of the chat.
-    var asking by rememberSaveable(s.id) { mutableStateOf(false) }
     // The Console look (owner, 2026-11-10; docs/DESIGN.md, "The Console look"): a square box of one height for every card
     // (owner: "I want all the cards to be the same height so it's easy to see them all"): the tag, the title and `@server` on
     // one line, what it's doing in exactly two, then `Opus 5.5 / high` and the mode on one.
     ConsoleCard(
         look, modifier.fillMaxWidth(), edge = if (needs) look.ask else null,
-        onClick = if (ask != null) ({ asking = true }) else onClick,
-        onClickLabel = stringResource(if (ask != null) R.string.home_ask_open else R.string.open_session),
+        // A tap opens the chat, an ask's card too: its Deny and Allow are on the card (owner, 2026-11-11: "no pop up").
+        onClick = onClick,
+        onClickLabel = stringResource(R.string.open_session),
         onLongClick = if (menu != null) { { haptics.longPress(); menuOpen = true } } else null, onLongClickLabel = stringResource(R.string.session_menu),
     ) {
         // Its age at the end (no short id: owner, 2026-11-01, "1d" read like an age). Completed: when it finished.
@@ -897,9 +897,6 @@ fun SessionCard(
         // mode's words against the end (owner, 2026-11-10: "the mode will be right aligned we don't need the mode label"), on
         // one line: the model's name gives way first.
         CardFacts(s, defaultModel, cardPairs(s, waiting, held, codex, ask == null, look), age, ageSaid, look)
-    }
-    if (asking && ask != null) {
-        AskPopup(s, ask, onAnswer, onOpen = { asking = false; onClick() }, onDismiss = { asking = false })
     }
 }
 
@@ -1128,41 +1125,6 @@ private fun CardAnswers(ask: CardAsk, onAnswer: suspend (id: String, answer: Ans
         )
         is CardAsk.Open -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             ConsoleButton(stringResource(R.string.home_answer), onOpen, look.live, look, filled = true)
-        }
-    }
-}
-
-/**
- * What a card that asks opens with a tap (owner, 2026-11-10: the cards are one height, so the command and the answers left
- * the list): the session's name and where it runs, the whole command (never cut) or a question's words, Deny and Allow
- * (CardAnswers) for a tool, and Open chat. The approval answered elsewhere, the card's ask goes and so does this. Back and a
- * tap outside close it.
- */
-@Composable
-private fun AskPopup(s: Session, ask: CardAsk, onAnswer: suspend (id: String, answer: Answer) -> Boolean, onOpen: () -> Unit, onDismiss: () -> Unit) {
-    GlassSheet(s.name, onDismiss) {
-        val look = LocalConsole.current ?: atlasConsoleLook()
-        HText(s.name, style = Type.title, color = HN.ink)
-        Spacer(Modifier.height(4.dp))
-        ConsoleWhere(s.project, look)
-        Spacer(Modifier.height(14.dp))
-        when (ask) {
-            // In the code's face whatever the Font setting gives the words (consoleCodeLook).
-            is CardAsk.Exact -> ConsoleCommand(ask.text, consoleCodeLook(look), mark = if (ask.tool == "Bash") "$" else ask.tool)
-            is CardAsk.Terminal -> ConsoleCommand(
-                ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), consoleCodeLook(look),
-                mark = if (ask.ask.isBash) "$" else ask.ask.tool ?: stringResource(R.string.menu_in_terminal),
-            )
-            is CardAsk.Partial -> ConsoleLine(s.activity, look, tone = look.ask)
-            is CardAsk.Open -> ConsoleLine(s.activity, look, tone = look.ask, mark = "?", markTone = look.ask)
-        }
-        if (ask !is CardAsk.Open) {
-            Spacer(Modifier.height(16.dp))
-            CardAnswers(ask, onAnswer, onOpen = onOpen, look = look)
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            ConsoleButton(stringResource(R.string.home_open_chat), onOpen, if (ask is CardAsk.Open) look.live else look.ink, look, filled = ask is CardAsk.Open)
         }
     }
 }

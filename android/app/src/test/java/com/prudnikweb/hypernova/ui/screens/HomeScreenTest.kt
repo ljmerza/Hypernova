@@ -195,13 +195,6 @@ class HomeScreenTest {
     // ─── Allow and Deny on a Needs input card, inline, and in its pop-up (owner, 2026-11-10) ───
 
     /** A tap on a card that asks opens its pop-up: the whole command, Deny, Allow and Open chat. */
-    private fun openAsk(title: String) {
-        // On the title's own line: the middle of a tool's card is its Deny and Allow.
-        rule.onAllNodesWithText(title, useUnmergedTree = true).onFirst().performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.home_open_chat)).assertExists()
-    }
-
     @Test fun needsYouCardAllowAnswersItsApproval() {
         val hub = FakeHub(sessions = only(Samples.BUILD))
         home(hub)
@@ -240,18 +233,15 @@ class HomeScreenTest {
         assertEquals(listOf("answerMenu(${Samples.DEPLOY}, m-deploy, 2, false)"), hub.calls)
     }
 
-    /** The pop-up: the whole command, Deny and Allow, Open chat (which opens the session), at the owner's width. */
+    /** A tap on a card that asks opens its chat, as any card's does; its Deny and Allow are on the card (owner, 2026-11-11: "no pop up"). */
     @Config(qualifiers = "w378dp-h840dp")
-    @Test fun aTapOnACardThatAsksOpensItsPopUp() {
+    @Test fun aTapOnACardThatAsksOpensItsChat() {
         home(FakeHub(sessions = only(Samples.BUILD)))
-        openAsk("Fix the build")
-        // On the card and in the pop-up, each whole with its Allow beside it.
-        rule.onAllNodesWithText("npm test", substring = true, useUnmergedTree = true).assertCountEquals(2)
-        rule.onAllNodesWithText(str(R.string.allow)).assertCountEquals(2)
-        rule.snap("home_ask_popup")
-        rule.onNodeWithText(str(R.string.home_open_chat)).performClick()
+        // On the title's own line: the middle of a tool's card is its Deny and Allow.
+        rule.onAllNodesWithText("Fix the build", useUnmergedTree = true).onFirst().performClick()
         rule.waitForIdle()
         assertEquals(listOf("session:${Samples.BUILD}"), spy.opened)
+        rule.onAllNodesWithText(str(R.string.allow)).assertCountEquals(1)
     }
 
     /**
@@ -263,7 +253,8 @@ class HomeScreenTest {
         val long = Samples.session("s-long", "A rather long title for a session that will not fit on one line of a card", SessionState.Working, 0,
             activity = "Bash: " + (1..13).joinToString(" && ") { "echo step $it" }).copy(effort = "high", blockedCalls = 2)
         home(FakeHub(sessions = Samples.sessions() + long))
-        val cards = rule.onAllNodes(hasClickLabel(str(R.string.open_session))).fetchSemanticsNodes()
+        // Only the cards with nothing to answer: a tool's ask carries its Deny and Allow and is taller (owner, 2026-11-10).
+        val cards = rule.onAllNodes(hasClickLabel(str(R.string.open_session)) and !androidx.compose.ui.test.hasAnyDescendant(hasText(str(R.string.allow)))).fetchSemanticsNodes()
         assertTrue("several cards: ${cards.size}", cards.size >= 5)
         val heights = cards.map { it.boundsInRoot.height }.distinct()
         assertEquals("one height: $heights", 1, heights.map { kotlin.math.round(it) }.distinct().size)
