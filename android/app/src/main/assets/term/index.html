@@ -25,13 +25,30 @@
 <script src="addon-unicode-graphemes.js"></script>
 <script src="addon-web-links.js"></script>
 <script src="addon-search.js"></script>
+<script src="zoom.js"></script>
 <script>
 (() => {
   const native = window.HN || { ready() {}, state() {}, closed() {}, exited() {}, tapped() {}, link() {}, scrolled() {}, open() { return -1 }, send() {}, sendText() {}, shut() {}, took() {} }
   const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } }
   // The owner's text size. While a Mac window sets the terminal's size, the screen is shown
-  // whole at a smaller size ("following"); typing here takes the size back.
-  let userFont = Number(store.get('fontSize')) || 11.5
+  // whole at a smaller size ("following"); typing here takes the size back. A pinch changes it
+  // (zoom.js): the text is drawn at each size at once, and the new columns and rows go to the
+  // server once the fingers are off the glass (settled below).
+  const zoom = TermZoom({
+    store,
+    // xterm.js lays cells out on the phone's own pixels.
+    quantum: () => 1 / (window.devicePixelRatio || 1),
+    advance: () => TermZoom.advanceOf('"JetBrains Mono", monospace'),
+    begin: () => takeOver(),
+    apply(size) {
+      userFont = size
+      term.options.fontSize = size
+      refit()
+      showZoom()
+    },
+    settle: () => settled(),
+  })
+  let userFont = zoom.size
   let following = false
   let quiet = false
   let pty = null
@@ -102,9 +119,16 @@
     ws.send(b)
   })
   term.onResize(({ cols, rows }) => {
-    if (quiet) return
+    // While a zoom settles, the size waits for settled().
+    if (quiet || zoom.holding) return
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'resize', cols, rows }))
   })
+  /** A zoom settled: its columns and rows go to the server once, if they aren't what it has. */
+  function settled() {
+    if (!ws || ws.readyState !== 1) return
+    if (pty && pty.cols === term.cols && pty.rows === term.rows) return
+    ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows }))
+  }
 
   /** What fits this screen at the owner's text size. */
   function mine() {
@@ -118,6 +142,8 @@
   /** The terminal's size changed (or someone else set it): show it whole. */
   function follow(cols, rows) {
     pty = { cols, rows }
+    // Mid-zoom the size here is the finger's; settled() sends it.
+    if (zoom.holding) return
     const m = mine()
     if (!m) return
     if (cols === m.cols && rows === m.rows) {
@@ -148,35 +174,17 @@
   let fitTimer = 0
   window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(refit, 40) })
 
-  // Pinch to change the text size (and with it, how many columns claude gets).
+  // Pinch to change the text size (and with it, how many columns claude gets); a two-finger double
+  // tap for the default. Before the finger scrolling below, which leaves two fingers alone.
   const zoomEl = document.getElementById('zoom')
-  let pinch = null, zoomTimer = 0
+  let zoomTimer = 0
   function showZoom() {
     zoomEl.textContent = `${term.cols} × ${term.rows}`
     zoomEl.classList.add('on')
     clearTimeout(zoomTimer)
     zoomTimer = setTimeout(() => zoomEl.classList.remove('on'), 900)
   }
-  const dist = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
-  document.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 2) return
-    takeOver()
-    pinch = { d: dist(e), size: userFont }
-  }, { passive: true, capture: true })
-  document.addEventListener('touchmove', (e) => {
-    if (!pinch || e.touches.length !== 2) return
-    e.preventDefault()
-    const next = Math.round(Math.max(7, Math.min(20, pinch.size * dist(e) / pinch.d)) * 2) / 2
-    if (next !== userFont) {
-      userFont = next
-      term.options.fontSize = next
-      refit()
-      showZoom()
-    }
-  }, { passive: false, capture: true })
-  document.addEventListener('touchend', (e) => {
-    if (pinch && e.touches.length < 2) { pinch = null; store.set('fontSize', String(userFont)) }
-  }, { passive: true, capture: true })
+  zoom.attach(document)
 
   // A finger's drag scrolls the history (xterm.js 6 has no touch scrolling of its own). In the
   // normal screen that's the history kept here, and nothing reaches claude. Claude Code's
@@ -465,6 +473,7 @@
     },
     key(name) {
       if (!ws || ws.readyState !== 1) return
+      zoom.flush()
       takeOver()
       let seq = KEYS[name]
       if (!seq) return
@@ -474,6 +483,7 @@
     },
     text(s) {
       if (!ws || ws.readyState !== 1 || !s) return
+      zoom.flush()
       takeOver()
       live()
       ws.send(enc.encode(s))
@@ -481,6 +491,7 @@
     // Pasted the way a terminal pastes (bracketed when claude asks for it), so newlines don't submit.
     paste(s) {
       if (!ws || ws.readyState !== 1 || !s) return
+      zoom.flush()
       takeOver()
       live()
       term.paste(s)
@@ -514,12 +525,14 @@
       search.clearDecorations()
       results = { index: -1, count: 0 }
     },
-    // What's on the screen, for scripts/term-page-check.mjs.
+    // What's on the screen, for scripts/term-page-check.mjs and term-zoom-check.mjs (the text size,
+    // and a cell's width in the phone's pixels, from xterm.js's insides: a check, not a feature).
     peek() {
       const b = term.buffer.active
       const lines = []
       for (let i = 0; i < term.rows; i++) lines.push(b.getLine(b.viewportY + i)?.translateToString(true) ?? '')
-      return { cols: term.cols, rows: term.rows, cursorX: b.cursorX, cursorY: b.cursorY, viewportY: b.viewportY, baseY: b.baseY, unicode: term.unicode.activeVersion, lines, selection: term.getSelection() }
+      const dims = term._core && term._core._renderService ? term._core._renderService.dimensions : null
+      return { cols: term.cols, rows: term.rows, cursorX: b.cursorX, cursorY: b.cursorY, viewportY: b.viewportY, baseY: b.baseY, unicode: term.unicode.activeVersion, lines, selection: term.getSelection(), font: term.options.fontSize, cellPx: dims ? dims.device.cell.width : null, zooming: zoom.holding }
     },
   }
   function seek(text, forward) {
