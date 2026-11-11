@@ -16,12 +16,9 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.data.voice.SpeechChoice
 import com.prudnikweb.hypernova.data.voice.SpeechSettings
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.components.Segmented
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.Panel
+import com.prudnikweb.hypernova.ui.components.Section
+import com.prudnikweb.hypernova.ui.components.Segments
 
 /**
  * Settings → Voice: which recognizer voice typing uses ([SpeechChoice]),
@@ -32,15 +29,10 @@ import com.prudnikweb.hypernova.ui.theme.Type
 fun VoiceRecognitionSection() {
     val context = LocalContext.current
     val settings = remember { SpeechSettings.of(context.storage) }
-    Spacer(Modifier.height(10.dp))
-    Seam(stringResource(R.string.voice_settings), modifier = Modifier.padding(bottom = 6.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            HText(stringResource(R.string.voice_engine), style = Type.body, color = HN.ink)
-            Spacer(Modifier.height(4.dp))
-            HText(stringResource(R.string.voice_engine_desc), style = Type.small, color = HN.inkMuted)
-            Spacer(Modifier.height(12.dp))
-            Segmented(
+    Section(stringResource(R.string.voice_settings), Modifier.padding(top = 12.dp)) {
+        Panel {
+            ChoiceWords(stringResource(R.string.voice_engine), stringResource(R.string.voice_engine_desc))
+            Segments(
                 listOf(
                     SpeechChoice.Standard to stringResource(R.string.voice_engine_phone),
                     SpeechChoice.LocalOnly to stringResource(R.string.voice_engine_on_device),

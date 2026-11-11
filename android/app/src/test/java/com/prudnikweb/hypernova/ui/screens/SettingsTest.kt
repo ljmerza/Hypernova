@@ -62,11 +62,14 @@ class SettingsTest {
     private fun parts() {
         rule.setContent {
             Harness(spy) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    VoiceRecognitionSection()
-                    CardSwipeSection()
-                    TopBarSection()
-                    TypingSection()
+                // As a Settings page draws them: the kit's look, 8dp between parts (docs/DESIGN.md, "The kit").
+                com.prudnikweb.hypernova.ui.components.KitScreen {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                        VoiceRecognitionSection()
+                        CardSwipeSection()
+                        TopBarSection()
+                        TypingSection()
+                    }
                 }
             }
         }

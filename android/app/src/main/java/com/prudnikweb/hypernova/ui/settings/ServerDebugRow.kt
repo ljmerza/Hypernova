@@ -12,7 +12,7 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.ServerDebug
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.ToggleRow
+import com.prudnikweb.hypernova.ui.components.SwitchRow
 import kotlinx.coroutines.launch
 
 /**
@@ -26,14 +26,14 @@ internal fun ServerDebugRow(hub: Hub, debug: ServerDebug) {
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    ToggleRow(context.getString(R.string.sd_title), serverDebugLine(context, debug), debug.on, { want ->
-        if (busy) return@ToggleRow
+    SwitchRow(context.getString(R.string.sd_title), debug.on, { want ->
+        if (busy) return@SwitchRow
         busy = true
         scope.launch {
             hub.setServerDebug(want).onFailure { toast(it.message.orEmpty()) }
             busy = false
         }
-    })
+    }, detail = serverDebugLine(context, debug))
 }
 
 /** The row's line: when it ends, or what it does. */

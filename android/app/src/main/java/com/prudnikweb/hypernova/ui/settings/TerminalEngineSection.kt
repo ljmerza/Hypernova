@@ -11,9 +11,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.components.ToggleRow
+import com.prudnikweb.hypernova.ui.components.Section
+import com.prudnikweb.hypernova.ui.components.SwitchRow
 import com.prudnikweb.hypernova.ui.term.TermEngine
 import com.prudnikweb.hypernova.ui.term.TermEnginePref
 
@@ -23,18 +22,15 @@ import com.prudnikweb.hypernova.ui.term.TermEnginePref
  * Off by default; kept on this phone; the next terminal opened takes it.
  */
 @Composable
-internal fun TerminalEngineSection() {
+internal fun TerminalEngineSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val engine by remember { TermEnginePref.state(context) }
-    Seam(stringResource(R.string.st_term_engine), modifier = Modifier.padding(bottom = 6.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            ToggleRow(
-                stringResource(R.string.st_term_ghostty),
-                stringResource(R.string.st_term_ghostty_desc),
-                engine == TermEngine.Ghostty,
-                { TermEnginePref.set(context, if (it) TermEngine.Ghostty else TermEngine.Xterm) },
-            )
-        }
+    Section(stringResource(R.string.st_term_engine), modifier) {
+        SwitchRow(
+            stringResource(R.string.st_term_ghostty),
+            engine == TermEngine.Ghostty,
+            { TermEnginePref.set(context, if (it) TermEngine.Ghostty else TermEngine.Xterm) },
+            detail = stringResource(R.string.st_term_ghostty_desc),
+        )
     }
 }

@@ -2,6 +2,23 @@
 package com.prudnikweb.hypernova.ui.settings
 
 import com.prudnikweb.hypernova.ui.components.screenPadding
+import com.prudnikweb.hypernova.ui.components.Banner
+import com.prudnikweb.hypernova.ui.components.BannerKind
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.EmptyState
+import com.prudnikweb.hypernova.ui.components.FactRow
+import com.prudnikweb.hypernova.ui.components.Heading
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.Panel
+import com.prudnikweb.hypernova.ui.components.Section
+import com.prudnikweb.hypernova.ui.components.Segments
+import com.prudnikweb.hypernova.ui.components.SwitchRow
+import com.prudnikweb.hypernova.ui.components.kitLook
+import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.console.strong
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,18 +72,10 @@ import com.prudnikweb.hypernova.ui.components.BatteryMark
 import com.prudnikweb.hypernova.ui.components.Bolt
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.routeWord
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.InfoRow
 import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.components.NavRow
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.screenBottom
-import com.prudnikweb.hypernova.ui.components.ToggleRow
 import com.prudnikweb.hypernova.ui.components.Z
 import com.prudnikweb.hypernova.ui.home.HOME_SOURCE
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -168,56 +177,42 @@ fun SettingsTab(vm: HubViewModel, top: Dp) {
         if (server != null) vm.nav.push(Route.ServerSettings(server)) else SettingsJump.shown()
     }
 
+    // In the kit's look (docs/DESIGN.md, "The kit"; owner, 2026-11-10), over the star chart: rows in boxes of their own, 8dp apart.
+    KitScreen {
     LazyColumn(
         Modifier.fillMaxSize().hazeSource(haze, zIndex = Z.CONTENT, key = HOME_SOURCE),
         state = list,
         contentPadding = screenPadding(top = top + 84.dp, bottom = bottom + 120.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         for (part in parts) item(key = part.key) {
             when (part) {
-                is SettingsPlan.Servers -> {
+                is SettingsPlan.Servers -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GroupHeading(stringResource(if (allMode) R.string.st_servers else R.string.mac), first = true)
-                    if (listed.isEmpty()) GlassCard(Modifier.fillMaxWidth()) {
-                        HText(stringResource(R.string.not_paired), style = Type.heading, color = HN.ink, modifier = Modifier.padding(16.dp))
-                    } else GlassCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(horizontal = 16.dp)) {
-                            listed.forEachIndexed { i, (status, _) ->
-                                if (i > 0) Hairline(Modifier.fillMaxWidth())
-                                NavRow(status.name, stringResource(R.string.st_server_row_desc), { vm.nav.push(Route.ServerSettings(status.id)) }, end = { ConnectionChip(status.state) })
-                            }
-                        }
+                    if (listed.isEmpty()) EmptyState(stringResource(R.string.not_paired), glyph = Glyph.Laptop)
+                    else listed.forEach { (status, _) ->
+                        ListRow(
+                            status.name, detail = stringResource(R.string.st_server_row_desc), onClick = { vm.nav.push(Route.ServerSettings(status.id)) },
+                            trailing = { ConnectionChip(status.state) },
+                        )
                     }
                 }
-                SettingsPlan.Statistics -> GlassCard(Modifier.fillMaxWidth()) {
+                SettingsPlan.Statistics -> {
                     val about = if (allMode) stringResource(R.string.st_stats_desc_all) else stringResource(R.string.st_stats_desc, listed.first().first.name)
-                    NavRow(stringResource(R.string.stats_title), about, { vm.nav.push(Route.Statistics) }, Modifier.padding(horizontal = 16.dp))
+                    ListRow(stringResource(R.string.stats_title), detail = about, onClick = { vm.nav.push(Route.Statistics) })
                 }
-                SettingsPlan.Scheduled -> GlassCard(Modifier.fillMaxWidth()) {
+                SettingsPlan.Scheduled -> {
                     val about = if (allMode) stringResource(R.string.st_scheduled_desc_all) else stringResource(R.string.st_scheduled_desc, listed.first().first.name)
-                    NavRow(stringResource(R.string.scheduled_title), about, { vm.nav.push(Route.Scheduled) }, Modifier.padding(horizontal = 16.dp))
+                    ListRow(stringResource(R.string.scheduled_title), detail = about, onClick = { vm.nav.push(Route.Scheduled) })
                 }
-                is SettingsPlan.Phone -> {
+                is SettingsPlan.Phone -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GroupHeading(stringResource(R.string.st_all_phone), first = false)
-                    GlassCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(horizontal = 16.dp)) {
-                            part.pages.forEachIndexed { i, page ->
-                                if (i > 0) Hairline(Modifier.fillMaxWidth())
-                                PhonePageRow(page) { vm.nav.push(it) }
-                            }
-                        }
-                    }
+                    part.pages.forEach { page -> PhonePageRow(page) { vm.nav.push(it) } }
                 }
                 // Fork: Display, the app's text size (DisplaySection below), kept on this phone.
-                SettingsPlan.Display -> {
-                    Spacer(Modifier.height(10.dp))
-                    DisplaySection()
-                }
+                SettingsPlan.Display -> DisplaySection(Modifier.padding(top = 12.dp))
                 // The Ghostty terminal trial (TerminalEngineSection.kt), with the testing checklist.
-                SettingsPlan.TerminalEngine -> {
-                    Spacer(Modifier.height(10.dp))
-                    TerminalEngineSection()
-                }
+                SettingsPlan.TerminalEngine -> TerminalEngineSection(Modifier.padding(top = 12.dp))
                 SettingsPlan.About -> {
                     // A newer app: with All servers, the newest any connected server offers (the one
                     // picked first on a tie), downloaded from that server (AppUpdate.server); else the one on screen's.
@@ -231,6 +226,7 @@ fun SettingsTab(vm: HubViewModel, top: Dp) {
             }
         }
     }
+    }
 }
 
 /** The row that opens one of the phone's sub pages: its name and, in a few words, what's inside. */
@@ -243,7 +239,7 @@ private fun PhonePageRow(page: SettingsPlan.PhonePage, onOpen: (Route) -> Unit) 
         SettingsPlan.PhonePage.TypingAndVoice -> Triple(R.string.st_typing_voice, R.string.st_page_typing_voice_desc, Route.TypingVoiceSettings)
         SettingsPlan.PhonePage.Logs -> Triple(R.string.st_logs, R.string.st_page_logs_desc, Route.LogSettings)
     }
-    NavRow(stringResource(title), stringResource(body), { onOpen(route) })
+    ListRow(stringResource(title), detail = stringResource(body), onClick = { onOpen(route) })
 }
 
 /** Settings' sub pages, as App.kt shows them: a server's own, and each of the phone's. */
@@ -260,29 +256,27 @@ internal fun SettingsSubPage(r: Route, vm: HubViewModel, onBack: () -> Unit) {
         }
         Route.LogSettings -> PhonePage(R.string.st_logs, r.key, onBack) {
             // The connection log is the phone's, every server's lines in it.
-            Seam(stringResource(R.string.connlog_title), modifier = Modifier.padding(bottom = 6.dp))
-            GlassCard(Modifier.fillMaxWidth()) {
-                NavRow(stringResource(R.string.connlog_title), stringResource(R.string.connlog_desc), { vm.nav.push(Route.ConnectionLog) }, Modifier.padding(horizontal = 16.dp))
-            }
-            Spacer(Modifier.height(20.dp))
+            ListRow(stringResource(R.string.connlog_title), detail = stringResource(R.string.connlog_desc), onClick = { vm.nav.push(Route.ConnectionLog) })
             // Debug logging (DebugLogSection.kt): this phone's, whichever server is on screen.
-            DebugLogSection()
+            DebugLogSection(modifier = Modifier.padding(top = 12.dp))
         }
         else -> Unit
     }
 }
 
-/** A sub page of what this phone keeps: its title, Back, and its sections in a list of their own. */
+/** A sub page of what this phone keeps, in the kit's look: its title, Back, and its sections in a list of their own, 8dp apart. */
 @Composable
-private fun PhonePage(title: Int, sourceKey: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+private fun PhonePage(title: Int, sourceKey: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val bottom = screenBottom()
-    ScreenScaffold(sourceKey = sourceKey, title = stringResource(title), onBack = onBack) { top, source ->
-        LazyColumn(
-            Modifier.fillMaxSize().then(source),
-            // A seam's small words are the first thing on some pages: clear of the bar's blur.
-            contentPadding = screenPadding(top = top + 10.dp, bottom = bottom + 32.dp),
-        ) {
-            item(key = "page") { content() }
+    KitScreen {
+        ScreenScaffold(sourceKey = sourceKey, title = stringResource(title), onBack = onBack) { top, source ->
+            LazyColumn(
+                Modifier.fillMaxSize().then(source),
+                // A section's heading is the first thing on some pages: clear of the bar's blur.
+                contentPadding = screenPadding(top = top + 10.dp, bottom = bottom + 32.dp),
+            ) {
+                item(key = "page") { Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content) }
+            }
         }
     }
 }
@@ -322,6 +316,7 @@ private fun ServerSettingsScreen(vm: HubViewModel, server: String, onBack: () ->
         }
     }
 
+    KitScreen {
     ScreenScaffold(
         sourceKey = "server-settings",
         title = status.name,
@@ -337,7 +332,7 @@ private fun ServerSettingsScreen(vm: HubViewModel, server: String, onBack: () ->
             Modifier.fillMaxSize().then(source),
             state = list,
             contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (part in parts) item(key = part.key) {
                 when (part) {
@@ -363,15 +358,13 @@ private fun ServerSettingsScreen(vm: HubViewModel, server: String, onBack: () ->
                         vm.nav.push(Route.Providers)
                     }
                     // Files: Browse outside projects (FilesSection below), from a server that has it.
-                    is SettingsPlan.Files -> {
-                        Spacer(Modifier.height(10.dp))
-                        FilesSection(h)
-                    }
+                    is SettingsPlan.Files -> FilesSection(h)
                     // The owner's own test list: in debug builds, or after seven taps on the app's build (P19).
                     is SettingsPlan.Checklist -> ChecklistCard(h)
                 }
             }
         }
+    }
     }
 }
 
@@ -381,13 +374,11 @@ private fun serverFacts(h: LiveHub, link: LinkState) = SettingsPlan.ServerFacts(
     files = h.mac.browseOutsideProjects != null,
 )
 
-/** The headings over the tab's two groups, its servers and what this phone keeps: one step above the sections' seams. */
+/** The headings over the tab's two groups, its servers and what this phone keeps: one step above the sections' headings. */
 @Composable
 private fun GroupHeading(text: String, first: Boolean) {
-    HText(
-        text, style = Type.title, color = HN.ink, maxLines = 1,
-        modifier = Modifier.fillMaxWidth().padding(top = if (first) 0.dp else 18.dp, bottom = 8.dp).semantics { heading() },
-    )
+    // The kit's group heading brings its 20dp above; the first starts its list, where the list's own top is room enough.
+    Heading(text, if (first) Modifier else Modifier.padding(top = 8.dp))
 }
 
 /**
@@ -399,58 +390,50 @@ private fun GroupHeading(text: String, first: Boolean) {
 @Composable
 private fun ServerCard(live: LiveHub, waiting: Boolean, onForget: () -> Unit) {
     val res = LocalContext.current.resources
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            val link = live.link
+    val link = live.link
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Panel {
             // The route in use, drawn: Local or Remote (and its address below).
             if (link.state == LinkState.Connected && routeWord(live.mac.via) != null) {
                 com.prudnikweb.hypernova.ui.onboarding.RouteRow(stringResource(R.string.mac_route), live.mac.via)
             }
-            InfoRow(stringResource(R.string.mac_address), live.mac.url ?: live.pairing.baseUrl)
-            if (waiting) {
-                Spacer(Modifier.height(6.dp))
-                HText(stringResource(R.string.st_all_waiting), style = Type.small, color = HN.inkMuted)
-            } else ServerVersions(live)
+            FactRow(stringResource(R.string.mac_address), live.mac.url ?: live.pairing.baseUrl, code = true)
+            if (waiting) HText(stringResource(R.string.st_all_waiting), style = Type.small, color = HN.inkMuted)
+            else ServerVersions(live)
             // A MacBook's charge; a desktop Mac has no battery and no row. Only while
             // linked: one that can't be reached may have been plugged in or run down since.
             val battery = live.mac.battery?.takeIf { link.state == LinkState.Connected }
             if (battery != null) BatteryRow(battery)
-            // The server updating itself (AutoUpdateRow.kt), from a daemon that can say; not from a last snapshot.
-            if (!waiting) live.mac.update?.let { AutoUpdateRow(live, it) }
-            // Carrying on after signing in again (LoginContinueRow.kt), or that it needs updating for that.
-            if (!waiting && link.state == LinkState.Connected) LoginContinueRow(live)
-            // The server's debug log (ServerDebugRow.kt): the switch and when it ends.
-            if (!waiting) live.mac.debug?.let { ServerDebugRow(live, it) }
-            if (link.state == LinkState.Offline || link.state == LinkState.Reconnecting) {
-                Spacer(Modifier.height(6.dp))
-                HText(com.prudnikweb.hypernova.data.linkProblemText(res.strings, link), style = Type.small, color = HN.inkMuted)
-                link.tried?.let {
-                    Spacer(Modifier.height(10.dp))
-                    RouteTriedRow(it, showBase = live.mac.via == com.prudnikweb.hypernova.data.Mac.VIA_REMOTE)
-                }
-                Spacer(Modifier.height(12.dp))
-                Pill(stringResource(R.string.retry_now), live::retry, kind = PillKind.Outline, height = 44.dp)
-            }
-            Spacer(Modifier.height(14.dp))
-            Pill(stringResource(R.string.forget_mac), onForget, kind = PillKind.Danger, height = 44.dp)
         }
+        // The server updating itself (AutoUpdateRow.kt), from a daemon that can say; not from a last snapshot.
+        if (!waiting) live.mac.update?.let { AutoUpdateRow(live, it) }
+        // Carrying on after signing in again (LoginContinueRow.kt), or that it needs updating for that.
+        if (!waiting && link.state == LinkState.Connected) LoginContinueRow(live)
+        // The server's debug log (ServerDebugRow.kt): the switch and when it ends.
+        if (!waiting) live.mac.debug?.let { ServerDebugRow(live, it) }
+        if (link.state == LinkState.Offline || link.state == LinkState.Reconnecting) {
+            Panel {
+                HText(com.prudnikweb.hypernova.data.linkProblemText(res.strings, link), style = Type.small, color = HN.inkMuted)
+                link.tried?.let { RouteTriedRow(it, showBase = live.mac.via == com.prudnikweb.hypernova.data.Mac.VIA_REMOTE) }
+                Button(stringResource(R.string.retry_now), live::retry)
+            }
+        }
+        Button(stringResource(R.string.forget_mac), onForget, kind = ButtonKind.Danger)
     }
 }
 
 /** Agents & providers: the row that opens [hub]'s list (Providers.kt). */
 @Composable
 private fun ProvidersCard(hub: com.prudnikweb.hypernova.data.Hub, onOpen: () -> Unit) {
-    Spacer(Modifier.height(10.dp))
-    Seam(stringResource(R.string.providers), modifier = Modifier.padding(bottom = 6.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        NavRow(
-            stringResource(R.string.providers),
-            // Codex on the Mac too: the row names both agents; otherwise it reads as it always has.
-            if (hub.codex != null) androidx.compose.ui.res.pluralStringResource(R.plurals.ag_settings_desc, hub.providers.size, hub.providers.size)
-            else stringResource(R.string.providers_desc, hub.providers.size),
-            onOpen, Modifier.padding(horizontal = 16.dp),
-        )
-    }
+    // A row of its own, its name the heading it had: a section with one row would say its name twice.
+    ListRow(
+        stringResource(R.string.providers),
+        Modifier.padding(top = 12.dp),
+        // Codex on the Mac too: the row names both agents; otherwise it reads as it always has.
+        detail = if (hub.codex != null) androidx.compose.ui.res.pluralStringResource(R.plurals.ag_settings_desc, hub.providers.size, hub.providers.size)
+        else stringResource(R.string.providers_desc, hub.providers.size),
+        onClick = onOpen,
+    )
 }
 
 /** The testing checklist of [hub]'s server, opened in the app (its own page on that server). */
@@ -461,53 +444,37 @@ private fun ChecklistCard(hub: com.prudnikweb.hypernova.data.Hub) {
     val res = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     var checklistBusy by remember { mutableStateOf(false) }
-    Spacer(Modifier.height(10.dp))
-    Seam(stringResource(R.string.testing_checklist), modifier = Modifier.padding(bottom = 6.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        NavRow(
-            stringResource(R.string.testing_checklist), stringResource(R.string.checklist_desc),
-            {
-                if (!checklistBusy) {
-                    checklistBusy = true
-                    scope.launch {
-                        hub.checklist()
-                            .onSuccess { opener.web(it, res.getString(R.string.testing_checklist)) }
-                            .onFailure { toast(it.message.orEmpty()) }
-                        checklistBusy = false
-                    }
+    ListRow(
+        stringResource(R.string.testing_checklist), Modifier.padding(top = 12.dp), detail = stringResource(R.string.checklist_desc),
+        onClick = {
+            if (!checklistBusy) {
+                checklistBusy = true
+                scope.launch {
+                    hub.checklist()
+                        .onSuccess { opener.web(it, res.getString(R.string.testing_checklist)) }
+                        .onFailure { toast(it.message.orEmpty()) }
+                    checklistBusy = false
                 }
-            },
-            Modifier.padding(horizontal = 16.dp),
-        )
-    }
+            }
+        },
+    )
 }
 
 /** Notifications: which ones (the defaults), Stay connected in the background (every server's link), the system's permission, the battery exemption. */
 @Composable
 private fun NotificationsSection(vm: HubViewModel) {
     val askNotifications = com.prudnikweb.hypernova.ui.LocalAskNotifications.current
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            // Which notifications, on this phone (NotificationControls.kt).
-            NotificationDefaults()
-            ToggleRow(stringResource(R.string.bg_title), stringResource(R.string.bg_desc), vm.background, { vm.stayConnected(it) })
-            // Re-checked every few seconds: the answer can change in system settings.
-            val canPost by produceState(com.prudnikweb.hypernova.data.Core.notifier.canPost()) {
-                while (true) { value = com.prudnikweb.hypernova.data.Core.notifier.canPost(); kotlinx.coroutines.delay(2000) }
-            }
-            if (!canPost) {
-                Hairline(Modifier.fillMaxWidth())
-                Spacer(Modifier.height(12.dp))
-                HText(stringResource(R.string.notif_off), style = Type.small, color = HN.amber)
-                Spacer(Modifier.height(10.dp))
-                Pill(stringResource(R.string.notif_allow), askNotifications, kind = PillKind.Outline, height = 44.dp)
-                Spacer(Modifier.height(14.dp))
-            }
-            // Android may stop the background connection to save battery: one line and the way to
-            // allow it (P8), while it's on and the app isn't exempt.
-            if (vm.background) BatteryExemption()
-        }
+    // Re-checked every few seconds: the answer can change in system settings.
+    val canPost by produceState(com.prudnikweb.hypernova.data.Core.notifier.canPost()) {
+        while (true) { value = com.prudnikweb.hypernova.data.Core.notifier.canPost(); kotlinx.coroutines.delay(2000) }
     }
+    // Which notifications, on this phone (NotificationControls.kt).
+    NotificationDefaults()
+    SwitchRow(stringResource(R.string.bg_title), vm.background, { vm.stayConnected(it) }, detail = stringResource(R.string.bg_desc))
+    if (!canPost) Banner(BannerKind.Warning, stringResource(R.string.notif_off), action = stringResource(R.string.notif_allow), onAction = askNotifications)
+    // Android may stop the background connection to save battery: one line and the way to
+    // allow it (P8), while it's on and the app isn't exempt.
+    if (vm.background) BatteryExemption()
 }
 
 /**
@@ -524,29 +491,27 @@ private fun AboutSection(offer: com.prudnikweb.hypernova.data.AppUpdate?, testin
     val toast = LocalToast.current
     var taps by remember { mutableStateOf(0) }
     val copier = com.prudnikweb.hypernova.ui.platform.rememberCopier()
-    Spacer(Modifier.height(10.dp))
-    Seam(stringResource(R.string.about), modifier = Modifier.padding(bottom = 6.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Section(stringResource(R.string.about), Modifier.padding(top = 12.dp)) {
+        Panel {
             val build = stringResource(R.string.about_app_build, AboutBuild.name, AboutBuild.code)
-            InfoRow(
-                stringResource(R.string.about_app), build,
-                // A long press copies the whole build, to paste into a message (the owner, 2026-11-08).
-                Modifier.combinedClickable(
-                    remember { MutableInteractionSource() }, indication = null,
-                    onLongClick = {
-                        copier.copy(build, build)
-                        if (!copier.saysCopied) toast(res.getString(R.string.chat_copied))
-                    },
-                ) {
-                    if (testing || BuildConfig.DEBUG) return@combinedClickable
-                    taps++
-                    if (taps >= 7) {
-                        onTestingUnlocked()
-                        TestingTools.unlock(context)
-                        toast(res.getString(R.string.st_checklist_unlocked))
+            FactRow(
+                stringResource(R.string.about_app), build, code = true,
+                onClick = {
+                    if (!testing && !BuildConfig.DEBUG) {
+                        taps++
+                        if (taps >= 7) {
+                            onTestingUnlocked()
+                            TestingTools.unlock(context)
+                            toast(res.getString(R.string.st_checklist_unlocked))
+                        }
                     }
                 },
+                // A long press copies the whole build, to paste into a message (the owner, 2026-11-08).
+                onLongClick = {
+                    copier.copy(build, build)
+                    if (!copier.saysCopied) toast(res.getString(R.string.chat_copied))
+                },
+                onLongClickLabel = stringResource(R.string.chat_copy),
             )
             // A newer app on the Mac: "Update available · 0.6.0" and Update, the banner's flow
             // (ui/update AboutUpdateRow); nothing when there's none.
@@ -555,15 +520,15 @@ private fun AboutSection(offer: com.prudnikweb.hypernova.data.AppUpdate?, testin
                 com.prudnikweb.hypernova.data.AppUpdater.state,
                 com.prudnikweb.hypernova.data.AppUpdater.target,
             )?.let { com.prudnikweb.hypernova.ui.update.AboutUpdateRow(it) }
-            // The project's page (owner, 2026-11-01), straight to the browser: its own row, nothing to confirm.
-            NavRow(
-                stringResource(R.string.about_github), stringResource(R.string.about_github_repo),
-                {
-                    val page = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(GITHUB_REPO))
-                    runCatching { context.startActivity(page) }.onFailure { toast(res.getString(R.string.about_github_no_browser)) }
-                },
-            )
         }
+        // The project's page (owner, 2026-11-01), straight to the browser: its own row, nothing to confirm.
+        ListRow(
+            stringResource(R.string.about_github), detail = stringResource(R.string.about_github_repo),
+            onClick = {
+                val page = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(GITHUB_REPO))
+                runCatching { context.startActivity(page) }.onFailure { toast(res.getString(R.string.about_github_no_browser)) }
+            },
+        )
     }
 }
 
@@ -571,13 +536,13 @@ private fun AboutSection(offer: com.prudnikweb.hypernova.data.AppUpdate?, testin
 @Composable
 private fun ServerVersions(live: com.prudnikweb.hypernova.data.Hub) {
     val unknown = stringResource(R.string.unknown)
-    InfoRow(stringResource(R.string.about_daemon), live.mac.daemonVersion ?: unknown)
+    FactRow(stringResource(R.string.about_daemon), live.mac.daemonVersion ?: unknown, code = true)
     // Claude Code's version, or that it isn't installed (Codex leads then: data/AgentLead.kt).
     val claude = if (!com.prudnikweb.hypernova.data.AgentLead.claudeAvailable(live.claude)) stringResource(R.string.ag_about_not_installed)
     else live.claude?.version ?: live.mac.claudeVersion ?: unknown
-    InfoRow(stringResource(R.string.about_claude), claude)
+    FactRow(stringResource(R.string.about_claude), claude, code = true)
     // Codex's, only where it's installed.
-    live.codex?.let { c -> InfoRow(stringResource(R.string.ag_about_codex), c.version ?: unknown) }
+    live.codex?.let { c -> FactRow(stringResource(R.string.ag_about_codex), c.version ?: unknown, code = true) }
 }
 
 /**
@@ -609,14 +574,12 @@ private fun BatteryExemption() {
         while (true) { value = power?.isIgnoringBatteryOptimizations(context.packageName) != false; kotlinx.coroutines.delay(2000) }
     }
     if (exempt) return
-    Hairline(Modifier.fillMaxWidth())
-    Spacer(Modifier.height(12.dp))
-    HText(stringResource(R.string.st_battery_line), style = Type.small, color = HN.inkMuted)
-    Spacer(Modifier.height(10.dp))
-    Pill(stringResource(R.string.st_battery_allow), {
-        runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }, kind = PillKind.Outline, height = 44.dp)
-    Spacer(Modifier.height(14.dp))
+    Banner(
+        BannerKind.Warning, stringResource(R.string.st_battery_line), action = stringResource(R.string.st_battery_allow),
+        onAction = {
+            runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        },
+    )
 }
 
 /**
@@ -626,17 +589,13 @@ private fun BatteryExemption() {
  * on asks first, saying what it opens; turning it off asks nothing.
  */
 @Composable
-internal fun DisplaySection() {
+internal fun DisplaySection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scale by remember { com.prudnikweb.hypernova.ui.theme.TextSize.state(context) }
-    Seam(stringResource(R.string.st_display), modifier = Modifier.padding(bottom = 6.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            HText(stringResource(R.string.st_text_size), style = Type.body, color = HN.ink)
-            Spacer(Modifier.height(4.dp))
-            HText(stringResource(R.string.st_text_size_desc), style = Type.small, color = HN.inkMuted)
-            Spacer(Modifier.height(12.dp))
-            com.prudnikweb.hypernova.ui.components.Segmented(
+    Section(stringResource(R.string.st_display), modifier) {
+        Panel {
+            ChoiceWords(stringResource(R.string.st_text_size), stringResource(R.string.st_text_size_desc))
+            Segments(
                 listOf(
                     com.prudnikweb.hypernova.ui.theme.TextSize.SMALL to stringResource(R.string.st_text_small),
                     com.prudnikweb.hypernova.ui.theme.TextSize.DEFAULT to stringResource(R.string.st_text_default),
@@ -645,13 +604,11 @@ internal fun DisplaySection() {
                 scale,
                 { com.prudnikweb.hypernova.ui.theme.TextSize.set(context, it) },
             )
-            Spacer(Modifier.height(18.dp))
-            // The Font setting (owner, 2026-11-10): every screen reads it through Type and the Console and chat looks, so a pick shows at once.
-            HText(stringResource(R.string.st_font), style = Type.body, color = HN.ink)
-            Spacer(Modifier.height(4.dp))
-            HText(stringResource(R.string.st_font_desc), style = Type.small, color = HN.inkMuted)
-            Spacer(Modifier.height(12.dp))
-            com.prudnikweb.hypernova.ui.components.Segmented(
+        }
+        // The Font setting (owner, 2026-11-10): every screen reads it through Type and the Console and chat looks, so a pick shows at once.
+        Panel {
+            ChoiceWords(stringResource(R.string.st_font), stringResource(R.string.st_font_desc))
+            Segments(
                 listOf(
                     com.prudnikweb.hypernova.ui.theme.FontChoice.Console to stringResource(R.string.st_font_console),
                     com.prudnikweb.hypernova.ui.theme.FontChoice.Original to stringResource(R.string.st_font_original),
@@ -664,6 +621,17 @@ internal fun DisplaySection() {
     }
 }
 
+/** A choice's name and what it does, over its segments in a panel (Display's, Typing's, Voice's). */
+@Composable
+internal fun ChoiceWords(title: String, body: String) {
+    val look = kitLook()
+    Column {
+        HText(title, style = look.strong, color = look.ink)
+        Spacer(Modifier.height(2.dp))
+        HText(body, style = look.body, color = look.muted)
+    }
+}
+
 /**
  * Settings → Typing → **Enter key** (data/EnterKey.kt): Send, the default, or New line. It reaches
  * every box that sends at once (EnterKeyPref is one state for the app).
@@ -672,14 +640,10 @@ internal fun DisplaySection() {
 internal fun TypingSection() {
     val context = LocalContext.current
     val enter by remember { com.prudnikweb.hypernova.ui.components.EnterKeyPref.state(context) }
-    Seam(stringResource(R.string.st_typing), modifier = Modifier.padding(bottom = 6.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            HText(stringResource(R.string.st_enter_key), style = Type.body, color = HN.ink)
-            Spacer(Modifier.height(4.dp))
-            HText(stringResource(R.string.st_enter_key_desc), style = Type.small, color = HN.inkMuted)
-            Spacer(Modifier.height(12.dp))
-            com.prudnikweb.hypernova.ui.components.Segmented(
+    Section(stringResource(R.string.st_typing)) {
+        Panel {
+            ChoiceWords(stringResource(R.string.st_enter_key), stringResource(R.string.st_enter_key_desc))
+            Segments(
                 listOf(
                     com.prudnikweb.hypernova.data.EnterKey.Send to stringResource(R.string.st_enter_send),
                     com.prudnikweb.hypernova.data.EnterKey.NewLine to stringResource(R.string.st_enter_newline),
@@ -707,22 +671,21 @@ private fun FilesSection(hub: com.prudnikweb.hypernova.data.Hub) {
             busy = false
         }
     }
-    Seam(stringResource(R.string.st_files), modifier = Modifier.padding(bottom = 6.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
-            ToggleRow(
-                stringResource(R.string.st_browse_title), stringResource(R.string.st_browse_desc), on,
-                { want ->
-                    if (busy) return@ToggleRow
+    Section(stringResource(R.string.st_files), Modifier.padding(top = 12.dp)) {
+        SwitchRow(
+            stringResource(R.string.st_browse_title), on,
+            { want ->
+                if (!busy) {
                     if (want) {
                         confirm(Confirm(context.getString(R.string.st_browse_check_title), context.getString(R.string.st_browse_check_sub), context.getString(R.string.st_browse_check_action), danger = true) { set(true) })
                     } else set(false)
-                },
-            )
-            com.prudnikweb.hypernova.ui.components.MoreToggle(stringResource(R.string.why_it_matters), why) { why = !why }
-            androidx.compose.animation.AnimatedVisibility(why) {
-                HText(stringResource(R.string.st_browse_why), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(bottom = 8.dp))
-            }
+                }
+            },
+            detail = stringResource(R.string.st_browse_desc),
+        )
+        com.prudnikweb.hypernova.ui.components.MoreToggle(stringResource(R.string.why_it_matters), why) { why = !why }
+        androidx.compose.animation.AnimatedVisibility(why) {
+            HText(stringResource(R.string.st_browse_why), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(bottom = 8.dp))
         }
     }
 }

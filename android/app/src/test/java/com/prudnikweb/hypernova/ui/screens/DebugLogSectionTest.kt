@@ -92,8 +92,10 @@ class DebugLogSectionTest {
     private fun show(vararg hubs: Pair<String, Hub>) {
         rule.setContent {
             Harness(spy) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    DebugLogSection(logger, { hubs.map { (name, h) -> status(name) to h } })
+                com.prudnikweb.hypernova.ui.components.KitScreen {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        DebugLogSection(logger, { hubs.map { (name, h) -> status(name) to h } })
+                    }
                 }
             }
         }

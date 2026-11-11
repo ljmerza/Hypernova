@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -41,9 +42,10 @@ fun ConsoleCard(
     edge: Color? = null,
     onClick: (() -> Unit)? = null, onClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     val held by source.collectIsPressedAsState()
     val touch = if (onClick != null || onLongClick != null) {
         Modifier.combinedClickable(
@@ -74,11 +76,20 @@ fun ConsoleButton(
     word: String, onClick: () -> Unit, tone: Color, look: ConsoleLook,
     modifier: Modifier = Modifier, filled: Boolean = false, enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null, longClickLabel: String? = null,
+    interactionSource: MutableInteractionSource? = null,
     mark: (@Composable (tint: Color) -> Unit)? = null,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val pressedNow by source.collectIsPressedAsState()
+    // Change 10: while held (and enabled), an outlined button fills `pressed`, a filled one darkens.
+    val held = pressedNow && enabled
     val tint = if (filled) look.ground else tone
-    val box = if (filled) Modifier.background(tone) else Modifier.border(1.dp, tone.copy(alpha = tone.alpha * 0.75f))
+    val box = if (filled) {
+        Modifier.background(if (held) tone.copy(alpha = tone.alpha * 0.75f).compositeOver(look.ground) else tone)
+    } else {
+        (if (held) Modifier.background(look.pressed) else Modifier)
+            .border(1.dp, tone.copy(alpha = tone.alpha * 0.75f))
+    }
     Box(
         modifier = modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)

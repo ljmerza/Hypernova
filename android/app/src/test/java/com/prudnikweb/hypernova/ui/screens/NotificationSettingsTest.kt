@@ -41,7 +41,6 @@ import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.components.ConfirmDialog
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.settings.NotificationDefaults
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -115,7 +114,7 @@ class NotificationSettingsTest {
     private fun defaults() {
         rule.setContent {
             Harness(spy) {
-                GlassCard(Modifier.fillMaxWidth().padding(16.dp)) { Column(Modifier.padding(horizontal = 16.dp)) { NotificationDefaults() } }
+                com.prudnikweb.hypernova.ui.components.KitScreen { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { NotificationDefaults() } }
             }
         }
         rule.waitForIdle()
@@ -210,7 +209,7 @@ class NotificationSettingsTest {
             var shown by remember { mutableStateOf<Confirm?>(null) }
             Harness(spy) {
                 CompositionLocalProvider(LocalConfirm provides { shown = it }) {
-                    GlassCard(Modifier.fillMaxWidth().padding(16.dp)) { Column(Modifier.padding(horizontal = 16.dp)) { NotificationDefaults() } }
+                    com.prudnikweb.hypernova.ui.components.KitScreen { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { NotificationDefaults() } }
                 }
                 shown?.let { c -> ConfirmDialog(true, c.title, c.body, c.action, c.onConfirm, { shown = null }, danger = c.danger) }
             }

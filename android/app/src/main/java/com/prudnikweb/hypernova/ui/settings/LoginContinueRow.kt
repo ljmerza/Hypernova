@@ -19,10 +19,9 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.LiveHub
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.ToggleRow
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.Banner
+import com.prudnikweb.hypernova.ui.components.BannerKind
+import com.prudnikweb.hypernova.ui.components.SwitchRow
 import kotlinx.coroutines.launch
 
 /**
@@ -41,19 +40,15 @@ internal fun LoginContinueRow(live: LiveHub) {
     val name = live.mac.name.ifBlank { live.pairing.macName }
     val on = claude?.loginContinue
     if (on == null) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            HText(stringResource(R.string.lc_title), style = Type.body, color = HN.ink)
-            Spacer(Modifier.height(2.dp))
-            HText(stringResource(R.string.lc_too_old, name), style = Type.small, color = HN.amber)
-        }
+        Banner(BannerKind.Warning, stringResource(R.string.lc_title), body = stringResource(R.string.lc_too_old, name))
         return
     }
-    ToggleRow(stringResource(R.string.lc_title), stringResource(R.string.lc_body, name), asked ?: on, { want ->
-        if (asked != null) return@ToggleRow
+    SwitchRow(stringResource(R.string.lc_title), asked ?: on, { want ->
+        if (asked != null) return@SwitchRow
         asked = want
         scope.launch {
             live.setLoginContinue(want).onFailure { toast(it.message?.takeIf { m -> m.isNotBlank() } ?: context.getString(R.string.ag_claude_agents_err)) }
             asked = null
         }
-    }, Modifier.alpha(if (asked != null) 0.6f else 1f))
+    }, Modifier.alpha(if (asked != null) 0.6f else 1f), detail = stringResource(R.string.lc_body, name))
 }

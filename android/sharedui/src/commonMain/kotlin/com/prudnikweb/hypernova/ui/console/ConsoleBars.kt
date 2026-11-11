@@ -65,12 +65,13 @@ fun ConsoleKey(
     modifier: Modifier = Modifier, lit: Color? = null, dot: Color? = null, wide: Boolean = false, enabled: Boolean = true,
     clickLabel: String? = null,
     small: Boolean = false,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable (tint: Color) -> Unit,
 ) {
     val boxSide = if (small) 32.dp else 36.dp
     val targetMin = if (small) 44.dp else 48.dp
     val pad = if (small) 8.dp else 10.dp
-    val source = remember { MutableInteractionSource() }
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     val held by source.collectIsPressedAsState()
     val base = if (held) look.pressed else look.panel
     val fill = if (lit != null) lit.copy(alpha = lit.alpha * 0.1f).compositeOver(base) else base

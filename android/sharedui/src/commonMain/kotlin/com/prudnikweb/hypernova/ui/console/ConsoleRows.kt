@@ -37,6 +37,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -61,22 +63,38 @@ fun ConsoleRow(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null, onClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null,
+    switched: Boolean? = null,
+    ticked: Boolean? = null,
+    interactionSource: MutableInteractionSource? = null,
 ) {
-    val source = remember { MutableInteractionSource() }
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     val held by source.collectIsPressedAsState()
+    // Change 10: `switched` wins over `ticked`, which wins over `chosen`; the others are ignored.
+    val toggle: Boolean? = switched ?: ticked
+    val chosen: Boolean? = if (toggle != null) null else chosen
     val on = chosen == true
     val base = if (held) look.pressed else look.panel
     val fill = if (on) look.live.copy(alpha = look.live.alpha * 0.1f).compositeOver(base) else base
     val outline = if (on) look.live.copy(alpha = look.live.alpha * 0.6f) else look.line
     val words = if (on) look.live else tone
     val target = onClick != null || onLongClick != null
-    val state = if (chosen != null) Modifier.semantics { selected = chosen } else Modifier
+    val state = when {
+        toggle != null -> Modifier.semantics { toggleableState = ToggleableState(toggle) }
+        chosen != null -> Modifier.semantics { selected = chosen }
+        else -> Modifier
+    }
+    val role = when {
+        switched != null -> Role.Switch
+        ticked != null -> Role.Checkbox
+        chosen != null -> Role.RadioButton
+        else -> Role.Button
+    }
     val touch = if (target) {
         Modifier.combinedClickable(
             interactionSource = source,
             indication = null,
             enabled = enabled,
-            role = if (chosen != null) Role.RadioButton else Role.Button,
+            role = role,
             onClickLabel = onClickLabel,
             onLongClickLabel = onLongClickLabel,
             onLongClick = onLongClick,
@@ -103,7 +121,12 @@ fun ConsoleRow(
         if (trail != null) Box(contentAlignment = Alignment.Center) { trail(look.dim) }
     }
     val chosenContent: @Composable () -> Unit = {
-        if (chosen != null) {
+        // The row's 40% already covers the mark when disabled, so it isn't faded twice.
+        if (switched != null) {
+            ConsoleSwitch(switched, look)
+        } else if (ticked != null) {
+            ConsoleCheck(ticked, look, one = false)
+        } else if (chosen != null) {
             Box(Modifier.size(14.dp)) {
                 if (chosen) ConsoleTick(look.live, 1.6.dp, Modifier.size(14.dp))
             }

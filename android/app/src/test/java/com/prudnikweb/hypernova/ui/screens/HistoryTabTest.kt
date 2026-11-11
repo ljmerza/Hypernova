@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -50,8 +51,8 @@ class HistoryTabTest {
         val opened = mutableListOf<String>()
         rule.setContent { Harness(spy) { HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = { opened += it }) } }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.history_today).uppercase()).assertExists()
-        rule.onNodeWithText(str(R.string.history_yesterday).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.history_today)).assertExists()
+        rule.onNodeWithText(str(R.string.history_yesterday)).assertExists()
         // Only ended sessions: none of Home's live ones.
         rule.onNodeWithText("Fix the build").assertDoesNotExist()
         rule.onNodeWithText("Tidy the README").performClick()
@@ -75,6 +76,38 @@ class HistoryTabTest {
         assertEquals(listOf("z2" to "h-z2", "k1" to "h-k1"), opened)
         assertTrue(z2.calls.isEmpty())
         assertTrue(k1.calls.isEmpty())
+    }
+
+    /**
+     * History as the owner sees it (docs/DESIGN.md, "The kit"): over the star chart, at the owner's width (about 378dp) and
+     * small text size (0.85), with two projects, a long title and two days.
+     */
+    @org.robolectric.annotation.Config(qualifiers = "w378dp-h1100dp")
+    @Test fun overTheChart() {
+        val hub = FakeHub(
+            sessions = Samples.sessions() + listOf(
+                ended("h-today", "Tidy the README", 1),
+                ended("h-long", "Find out why the release workflow skips the Mac packages when a tag is pushed twice", 40),
+                Samples.session("h-infra", "Rotate the certificates", SessionState.Idle, 90, project = "infra").copy(phase = Phase.Ended),
+                ended("h-yday", "Port the plugin", 24 * 60),
+            ),
+        )
+        rule.setContent {
+            Harness(spy) {
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 0.85f)) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                        com.prudnikweb.hypernova.ui.fx.AtlasBackground(
+                            0.2f, androidx.compose.ui.Modifier.fillMaxSize(),
+                            chart = com.prudnikweb.hypernova.ui.fx.AtlasChart(), clock = { 1_794_000_000_000L },
+                        )
+                        HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {})
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.snap("kit_history_over_chart")
     }
 
     @Test fun nothingEndedYetSaysSo() {

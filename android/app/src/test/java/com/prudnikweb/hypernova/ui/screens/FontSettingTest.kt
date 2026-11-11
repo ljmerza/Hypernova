@@ -126,7 +126,8 @@ class FontSettingTest {
     @Test fun pickingAFontShowsAtOnce() {
         settings()
         rule.snap("settings_font_console")
-        assertEquals(Manrope, rule.onNodeWithText(str(R.string.st_font)).family())
+        // Settings is in the kit (docs/DESIGN.md, "The kit"): its words are the Console pieces' face, JetBrains Mono with Console.
+        assertEquals(JetBrainsMono, rule.onNodeWithText(str(R.string.st_font)).family())
         rule.onNodeWithText(str(R.string.st_font_noto)).performClick()
         rule.waitForIdle()
         assertEquals(FontChoice.Noto, Faces.choice)
@@ -162,7 +163,7 @@ class FontSettingTest {
         rule.setContent {
             Harness(spy) {
                 Small {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) { DisplaySection() }
+                    com.prudnikweb.hypernova.ui.components.KitScreen { Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) { DisplaySection() } }
                 }
             }
         }

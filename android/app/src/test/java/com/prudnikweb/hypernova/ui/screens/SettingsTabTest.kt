@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -166,7 +167,7 @@ class SettingsTabTest {
         val vm = show()
         val order = listOf(
             str(R.string.mac), "z2", str(R.string.st_all_phone), str(R.string.notifications), str(R.string.st_top_bar), str(R.string.st_card_swipes),
-            str(R.string.st_typing_voice), str(R.string.st_logs), str(R.string.st_display).uppercase(), str(R.string.about).uppercase(),
+            str(R.string.st_typing_voice), str(R.string.st_logs), str(R.string.st_display), str(R.string.about),
         )
         val tops = order.map { rule.topOf(it) }
         assertEquals("Settings' parts top down", tops.sorted(), tops)
@@ -200,7 +201,7 @@ class SettingsTabTest {
         // What new sessions start in is each agent's own setting on each server: it's not the phone's.
         rule.onNode(hasText("NEW SESSIONS")).assertDoesNotExist()
         for ((text, section) in listOf(R.string.st_display to "Display", R.string.about to "About", R.string.st_term_engine to "Terminal engine")) {
-            rule.onNode(hasText(str(text).uppercase())).assertExists("the tab: $section")
+            rule.onNode(hasText(str(text))).assertExists("the tab: $section")
         }
         val pages = listOf(
             "z2" to (Route.ServerSettings(id) to listOf(R.string.mac_address, R.string.forget_mac, R.string.providers, R.string.st_browse_title, R.string.testing_checklist, R.string.about_daemon)),
@@ -338,7 +339,7 @@ class SettingsTabTest {
         rule.onNodeWithText(str(R.string.testing_checklist)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.notifications)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.st_top_bar)).assertExists()
-        rule.onNodeWithText(str(R.string.st_display).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.st_display)).assertExists()
         rule.snap("settings_tab_not_paired")
     }
 
@@ -361,7 +362,7 @@ class SettingsTabTest {
         twoServers()
         val vm = show()
         // The servers, one row each in the order they were paired, then This phone.
-        val order = listOf(str(R.string.st_servers), "z2", "shed", str(R.string.st_all_phone), str(R.string.st_display).uppercase(), str(R.string.about).uppercase())
+        val order = listOf(str(R.string.st_servers), "z2", "shed", str(R.string.st_all_phone), str(R.string.st_display), str(R.string.about))
         val tops = order.map { rule.topOf(it) }
         assertEquals(tops.sorted(), tops)
         assertEquals(2, rule.onAllNodesWithText(str(R.string.st_server_row_desc)).fetchSemanticsNodes().size)
@@ -535,6 +536,37 @@ class SettingsTabTest {
         assertEquals(Route.ServerSettings(shedId), vm.nav.top)
         rule.onNodeWithText(str(R.string.st_all_waiting)).assertIsDisplayed()
         assertEquals(null, SettingsJump.asked)
+    }
+
+    /**
+     * The tab and a server's page as the owner sees them (docs/DESIGN.md, "The kit"): over the star chart, at the owner's
+     * width (about 378dp) and small text size (0.85); the page over the chart stepped back, as behind any pushed screen.
+     */
+    @Config(qualifiers = "w378dp-h1500dp")
+    @Test fun theTabAndAServersPageOverTheChart() {
+        pair(server("z2", 47391) { files(false) })
+        linked()
+        val vm = HubViewModel(AndroidCore.app)
+        rule.setContent {
+            ui = androidx.compose.ui.platform.LocalContext.current
+            Harness(spy) {
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 0.85f)) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                        com.prudnikweb.hypernova.ui.fx.AtlasBackground(
+                            0.2f, androidx.compose.ui.Modifier.fillMaxSize(),
+                            strength = { if (vm.nav.top == Route.Home) 1f else 0.45f },
+                            chart = com.prudnikweb.hypernova.ui.fx.AtlasChart(), clock = { 1_794_000_000_000L },
+                        )
+                        SettingsHost(vm)
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.snap("kit_settings_over_chart")
+        clickText("z2")
+        rule.snap("kit_settings_server_over_chart")
     }
 
     @Test fun aJumpNamingAServerNoLongerPairedFallsBackToTheOneOnScreen() {

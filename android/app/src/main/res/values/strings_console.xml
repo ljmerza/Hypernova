@@ -9,6 +9,9 @@
     <string name="console_tag_err">ERR</string>
     <string name="console_tag_wait">WAIT</string>
     <string name="console_tag_off">OFF</string>
+    <!-- The kit's notes (Banner): news, and something to watch. An error's tag is console_tag_err. -->
+    <string name="kit_note_info">INFO</string>
+    <string name="kit_note_warning">WARN</string>
 
     <!-- A Home card's state in words, beside its tag. -->
     <string name="console_needs_allow">needs you to allow</string>
