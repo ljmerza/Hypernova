@@ -70,7 +70,7 @@ import { MACHINE, PLATFORM, RELEASES, UNAVAILABLE, bypassBlockedByRoot, has, una
 import { randomUUID } from 'node:crypto'
 import { putEvent, tapBroadcast } from './hub.ts'
 import { editHeld, heldOf, hold, holdsIt, kickHeld, removeHeld, setHeldEditing, useHeldOps, type HeldReady } from './held.ts'
-import { clearedTo, noteCleared } from './cleared.ts'
+import { clearedTo, noteCleared, unnoteCleared } from './cleared.ts'
 import { rebuildingQueue, takeFromQueue } from './queue-edit.ts'
 import { checkReleaseNow } from './releases.ts'
 import { setAutoUpdate, updateView } from './server-update.ts'
@@ -2075,7 +2075,16 @@ const isClear = (command: string) => /^\/(clear|reset|new)$/.test(command)
 
 /** /clear alone. Once it has run, the answer names the session the terminal moved to, so a client goes there too. Waiting behind a turn, it hasn't moved yet. */
 async function clearThenFollow(id: string, command: string, clientId: string | undefined) {
-  const first = await promptOrHold(id, command, clientId)
+  // Noted before it's typed: the terminal can be on the next session before the typing returns, and with no
+  // SessionEnd hook to say so (hooks off), the move would then never be taken for /clear's.
+  noteCleared(id)
+  let first: Awaited<ReturnType<typeof promptOrHold>>
+  try {
+    first = await promptOrHold(id, command, clientId)
+  } catch (e) {
+    unnoteCleared(id)
+    throw e
+  }
   if (first.queued || ('heldId' in first && first.heldId)) return first
   noteCleared(first.id)
   for (let i = 0; i < 80 && clearedTo(first.id) === first.id; i++) {

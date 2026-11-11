@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import type { WebSocket } from 'ws'
 import { CLAUDE_DIR, HOME, SUPPORT, findClaude, log, randomToken, readJson, trimText, writeText } from './util.ts'
 import { getManaged, getProvider, isClaudeEffort, isSdk, isSubscription, providerEnv, saveManaged, settings, saveSettings, useProvider } from './store.ts'
-import { agentJobOf, ensureParsed, forgetPaste, getSession, isCodexRec, keepTyped, listSessionRecs, noteAgentJob, notePaste, noteScreenTokens, noteTermDialog, sessionAllowedTools, sessionAlwaysRules, sessionOfAgentJob, upsertSession, view } from './hub.ts'
+import { agentJobOf, carryClearedTitle, ensureParsed, forgetPaste, getSession, isCodexRec, keepTyped, listSessionRecs, noteAgentJob, notePaste, noteScreenTokens, noteTermDialog, sessionAllowedTools, sessionAlwaysRules, sessionOfAgentJob, upsertSession, view } from './hub.ts'
 import { undelete } from './deleted.ts'
 import { linkCleared } from './cleared.ts'
 import { moveHeld } from './held.ts'
@@ -217,12 +217,16 @@ function link(): void {
   const want = new Map<string, TermView>()
   // The daemon's own terminals (the usage probe) run no session anyone should see (term/hidden.ts).
   const shown = [...terms.values()].filter((t) => !isHiddenCwd(t.meta.cwd))
+  const cleared: [string, string][] = []
   for (const t of shown) {
     const sid = sessionOf(t)
     if (sid) want.set(sid, viewOf(t))
     // /clear: the same terminal runs the next session now. What waited for the old one goes with it.
     const before = lastSession.get(t.meta.id)
-    if (sid && before && before !== sid && linkCleared(before, sid)) moveHeld(before, sid)
+    if (sid && before && before !== sid && linkCleared(before, sid)) {
+      moveHeld(before, sid)
+      cleared.push([before, sid])
+    }
     if (sid) lastSession.set(t.meta.id, sid)
   }
   const byTerm = new Map<string, T>()
@@ -246,6 +250,8 @@ function link(): void {
       if (getSession(sid) && JSON.stringify(getSession(sid)?.term ?? null) !== JSON.stringify(v)) upsertSession(sid, { term: v })
     } else if (!getSession(sid)) upsertSession(sid, { cwd: t.meta.cwd, origin: t.meta.origin, state: t.state?.started ? 'idle' : 'starting', term: v, lastActivityAt: Date.now() })
   }
+  // The emptied session keeps the card's name until its first message (hub.ts).
+  for (const [from, to] of cleared) carryClearedTitle(from, to)
 }
 
 /**

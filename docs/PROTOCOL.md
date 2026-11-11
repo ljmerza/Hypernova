@@ -3939,6 +3939,20 @@ another session (`cleared.ts`).
 - After that, writing to the old session resumes it from History, as writing to any ended session does.
 - The held line moves with it. A client's screen stays on the old session until something it sends is
   answered with the new one.
+- **`/clear` sent alone** (`hold: true`, as a client's box and the session pop-up's Clear send it) is noted
+  before it's typed, so the move is taken for /clear's even when the terminal is on the next session before
+  the typing returns and no SessionEnd hook says so (hooks off). The answer's `session` is the one the
+  terminal or job went on in, once it has moved (up to 8 s); held behind a turn, it's the old one.
+- **What the emptied session shows** (measured on Claude Code 2.1.322, a shared terminal and a `claude agents`
+  job, `clear-e2e.test.ts`): Claude Code logs `/clear` as its first line, so its chat is that one command and
+  nothing of the old conversation; the old session is `ended`, in History, with its title and conversation
+  whole. The new card keeps the old one's title until its first message names it: a title read only from
+  `/clear`, `/reset` or `/new` names nothing (`namingTitle`), and Claude Code's own name for an empty session
+  (the folder and two letters, `proj-a0`, from its registry) doesn't replace it.
+- **The session pop-up's Clear** (docs/DECISIONS.md, "Rewind and Clear in the session pop-up") is this route
+  with `/clear`, offered only for a Claude Code session with a terminal Hypernova holds or a `claude agents`
+  job. A session the server runs through the SDK, one with no terminal open, and one in a terminal Hypernova
+  doesn't hold say why instead; what `/clear` does through the SDK wasn't measured.
 
 #### Taking a prompt out of the queue
 
@@ -5844,7 +5858,9 @@ tools runs or ends. Types: `SessionUsage`, `Todo`.
 
 Copies, for every kind of session alike, and the copy replaces the original (`rewind.ts`,
 `rewound.ts`; docs/DECISIONS.md, "A rewind replaces the session"). Claude Code's own `/rewind` typed
-in a terminal is another thing: Reading transcripts, "A rewind in the terminal".
+in a terminal is another thing: Reading transcripts, "A rewind in the terminal". A client asks for it from a
+message's menu or from the session pop-up's Rewind…, which lists the owner's messages to pick from: the same
+route and the same `eventId` either way.
 
 - **The copy.** The Agent SDK's `forkSession` copies the transcript up to the entry before the
   message (its `parentUuid`; a prompt the daemon logged itself under its own id is found by its

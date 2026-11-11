@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The session pop-up's Conversation section (docs/DECISIONS.md, "Rewind and Clear in the session pop-up"): Compact, Rewind… and Clear…, and their pop-ups. -->
+<resources>
+    <string name="conv_seam">Conversation</string>
+    <string name="conv_rewind">Rewind…</string>
+    <string name="conv_clear">Clear…</string>
+    <!-- Clear… where it can't go: the reason under it, in place of a tap. -->
+    <string name="conv_clear_no_terminal">Clear types /clear into the session’s terminal, and it has none open.</string>
+    <string name="conv_clear_watched">It’s in a terminal Hypernova doesn’t hold: clear it there.</string>
+
+    <!-- The list Rewind… opens: the owner's messages, newest first. -->
+    <string name="conv_rewind_list_title">Rewind to…</string>
+    <string name="conv_rewind_list_hint">Your messages, newest first. Pick the one to go back to.</string>
+    <string name="conv_rewind_none">Nothing of yours to go back to yet.</string>
+    <string name="conv_rewind_first">The conversation starts here, so there’s nothing before it.</string>
+    <plurals name="conv_replies_after">
+        <item quantity="one">%d reply after it</item>
+        <item quantity="other">%d replies after it</item>
+    </plurals>
+    <string name="conv_no_replies">No reply after it</string>
+
+    <!-- The confirm for one of them; Rewind and Rewinding… are the message menu's. -->
+    <string name="conv_rewind_line">Later messages leave this conversation. Files stay as they are.</string>
+
+    <!-- Clear's confirm. -->
+    <string name="conv_clear_title">Start fresh?</string>
+    <string name="conv_clear_line">This conversation goes to History, and the session carries on empty here.</string>
+    <string name="conv_clear_working">Claude is working: it clears when this turn ends.</string>
+    <string name="conv_clear_go">Clear</string>
+    <string name="conv_clearing">Clearing…</string>
+</resources>
