@@ -1,0 +1,14 @@
+# What the box's image is built from (Dockerfile.box; BuildKit reads this file in place of .dockerignore):
+# the daemon, its font, the install script and the box's own scripts.
+**
+!daemon/package.json
+!daemon/package-lock.json
+!daemon/src/**
+!android/app/src/main/res/font/jetbrains_mono.ttf
+!scripts/install-linux.sh
+!scripts/box-entrypoint.sh
+!scripts/box-firewall.sh
+!scripts/box-start.sh
+!scripts/box-pairing.sh
+!scripts/box-config.py
+!scripts/box-claude.sh

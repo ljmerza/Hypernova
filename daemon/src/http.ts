@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { API_PORT, LOCAL_PORT, PROTOCOL, SUPPORT, VERSION, claudeCached, claudeVersion, findClaude, installedClaudeVersion, log, macName, randomToken, readJson, sha256, safeEqual, systemZone, tail } from './util.ts'
 import type { Ev } from './normalize.ts'
 import { adminToken, addDevice, deviceForToken, deleteProvider, editProvider, cleanBaseUrl, cleanKey, findProvider, getDevice, hasDeviceCert, identity, isSdk, listDevices, listProviders, removeDevice, setDeviceCert, settings, getManaged, saveManaged, saveSettings, setManagedProvider, OPENROUTER_URL, type ProviderSaved, getProvider, isClaudeEffort } from './store.ts'
-import { lanDevice, lanInfo, lanOrigin, pairAllowed, pairFailed, pairingAddresses, pickLanAddress, plainIp, setLanAccess, startLan, stopLan } from './lan.ts'
+import { advertised, lanDevice, lanInfo, lanOrigin, pairAllowed, pairFailed, pairingAddresses, pickLanAddress, plainIp, setLanAccess, startLan, stopLan } from './lan.ts'
 import { TlsError, issueDeviceCert, serverIdentity } from './tls.ts'
 import { addClient, agentJobOf, answerApproval, removeFromHome, broadcast, clearRestarting, resolveSession, clientCount, getSession, getUsage, isLiveTerminal, isRestarting, listSessions, markRestarting, noteEffortSet, pendingApprovals, upsertSession, ensureParsed } from './hub.ts'
 import { createSession, interrupt, isRunning, prepareFork, sendPrompt, setEffort, setMode } from './runner.ts'
@@ -494,10 +494,11 @@ async function api(c: Ctx): Promise<void> {
     const code = url.searchParams.get('c') ?? ''
     // On the listener at an address (what the QR code opens): only for a code being shown, and the
     // app is handed the address the browser came in on, read from the socket (never a header the
-    // request writes), so the page and its download link stay on this computer.
+    // request writes), so the page and its download link stay on this computer. Behind a published
+    // port (HYPERNOVA_ADVERTISE, the owner's own setting), the address the owner gave instead.
     if (c.lan) {
       if (!liveCode(code)) throw new HttpError(404, 'not_found', 'Unknown endpoint.')
-      const here = req.socket.localAddress
+      const here = advertised()?.address ?? req.socket.localAddress
       const port = lanInfo()?.port
       if (!here || !port) throw new HttpError(404, 'not_found', 'Unknown endpoint.')
       return pairPage(res, lanOrigin(here, port), code, url.searchParams.get('n') ?? macName(), await pairPageExtras(code))

@@ -7,7 +7,7 @@
 import { createServer, type Server } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { createServer as createTcpServer, type Server as TcpServer, type Socket } from 'node:net'
+import { createServer as createTcpServer, isIP, type Server as TcpServer, type Socket } from 'node:net'
 import type { TLSSocket } from 'node:tls'
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
 import { log } from './util.ts'
@@ -125,6 +125,28 @@ export function pairingAddresses(addresses: string[]): string[] {
   return v4.length ? v4 : addresses
 }
 
+/**
+ * `HYPERNOVA_ADVERTISE`, `<address>[:<port>]`: the one address, and the port, a phone is told in place of this
+ * machine's own (the snapshot, the pairing link and its page). For a container whose listener is published on a port
+ * of its host (the box, docs/LINUX.md, "The box"): the container's own address is on no phone's network. A private
+ * IPv4 address, or an IPv6 one in brackets when a port follows; anything else is ignored (null), as is a port out of
+ * range. Only the owner sets it, in the environment: never a request's header.
+ */
+export function parseAdvertise(raw: string | undefined): { address: string; port: number | null } | null {
+  const s = (raw ?? '').trim()
+  if (!s) return null
+  const m = /^\[([^\]]+)\](?::(\d{1,5}))?$/.exec(s) ?? /^([^:]+)(?::(\d{1,5}))?$/.exec(s) ?? (isIP(s) === 6 ? [s, s] : null)
+  if (!m) return null
+  const address = m[1]!
+  const port = m[2] ? Number(m[2]) : null
+  if (!isIP(address) || !privateAddress(address) || (port !== null && (port < 1 || port > 65535))) return null
+  return { address, port }
+}
+const ADVERTISE = parseAdvertise(process.env.HYPERNOVA_ADVERTISE)
+if (process.env.HYPERNOVA_ADVERTISE?.trim() && !ADVERTISE) log('HYPERNOVA_ADVERTISE ignored: it must be a private address, optionally :port')
+/** What `HYPERNOVA_ADVERTISE` says, read at start; null when it's unset or ignored. */
+export const advertised = (): { address: string; port: number | null } | null => ADVERTISE
+
 /** `https://<address>:<port>`, an IPv6 address in brackets: the listener at one of its addresses. */
 export function lanOrigin(address: string, port: number): string {
   const a = plainIp(address).split('%')[0]!
@@ -160,10 +182,14 @@ let lastAddresses = ''
  */
 export const lanEnabled = (): boolean => settings.lanAccess ?? lanByDefault(PLATFORM, networkInterfaces())
 
-/** What the snapshot and the pairing link say; `null` while the listener is off or couldn't start. */
+/**
+ * What the snapshot and the pairing link say; `null` while the listener is off or couldn't start. With
+ * `HYPERNOVA_ADVERTISE` set, its address and port in place of this machine's own (parseAdvertise).
+ */
 export function lanInfo(): LanInfo | null {
   const id = server && serverIdentity()
-  return id ? { port, addresses: advertisedAddresses(), fingerprint: id.fingerprint } : null
+  if (!id) return null
+  return ADVERTISE ? { port: ADVERTISE.port ?? port, addresses: [ADVERTISE.address], fingerprint: id.fingerprint } : { port, addresses: advertisedAddresses(), fingerprint: id.fingerprint }
 }
 
 /**
