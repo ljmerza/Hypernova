@@ -140,7 +140,8 @@ fun AttentionCard(
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         AttentionStore.dismiss(id, latestState)
     }
-    GlassCard(
+    // The kit's card, in the Console look (docs/DESIGN.md, "The kit"): outlined in its tone, its words whole.
+    KitScreen { Card(
         modifier
             .fillMaxWidth()
             .onSizeChanged { width = it.width.coerceAtLeast(1) }
@@ -185,7 +186,7 @@ fun AttentionCard(
         edge = tone,
         onClick = onClick,
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp)) {
+        Column {
             BesideOrBelow(
                 main = {
                     Row(verticalAlignment = Alignment.Top) {
@@ -199,7 +200,7 @@ fun AttentionCard(
                             HText(title, style = Type.heading, color = HN.ink)
                             if (line != null) {
                                 Spacer(Modifier.height(3.dp))
-                                HText(line, style = Type.small, color = HN.inkMuted, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                HText(line, style = Type.small, color = HN.inkMuted)
                             }
                             if (stamp != null) {
                                 Spacer(Modifier.height(6.dp))
@@ -217,10 +218,10 @@ fun AttentionCard(
                 action = action?.let { a ->
                     {
                         val desc = a.description
-                        Pill(
+                        Button(
                             a.text, a.onClick,
                             if (desc != null) Modifier.semantics { contentDescription = desc } else Modifier,
-                            kind = PillKind.Primary, height = 36.dp, leading = a.glyph,
+                            kind = ButtonKind.Main, glyph = a.glyph,
                         )
                     }
                 },
@@ -228,7 +229,7 @@ fun AttentionCard(
             )
             if (content != null) Column(Modifier.padding(start = 44.dp, top = 10.dp)) { content() }
         }
-    }
+    } }
 }
 
 /** The ways on that aren't the card's one pill: text in the accent, a gap apart, wrapping. */
@@ -336,6 +337,6 @@ private fun UndoRow(id: String, title: String, modifier: Modifier) {
         Spacer(Modifier.width(10.dp))
         HText(title, style = Type.small, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
-        Pill(stringResource(R.string.attention_undo), { AttentionStore.undo(id) }, kind = PillKind.Ghost, height = 36.dp)
+        Button(stringResource(R.string.attention_undo), { AttentionStore.undo(id) }, kind = ButtonKind.Quiet)
     }
 }

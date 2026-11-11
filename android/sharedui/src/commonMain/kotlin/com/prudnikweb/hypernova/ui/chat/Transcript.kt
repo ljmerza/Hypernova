@@ -2,20 +2,26 @@
 package com.prudnikweb.hypernova.ui.chat
 
 import com.prudnikweb.hypernova.ui.components.Activity
-import com.prudnikweb.hypernova.ui.components.CheckBox
+import com.prudnikweb.hypernova.ui.components.AnswerButtons
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.CheckRow
 import com.prudnikweb.hypernova.ui.components.EclipseMark
-import com.prudnikweb.hypernova.ui.components.Field
 import com.prudnikweb.hypernova.ui.components.FitRow
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.MultiLineInput
+import com.prudnikweb.hypernova.ui.components.Panel
+import com.prudnikweb.hypernova.ui.components.RadioRow
+import com.prudnikweb.hypernova.ui.components.StateLine
+import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphFigure
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.NoPart
 import com.prudnikweb.hypernova.ui.components.NovaMark
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Planet
-import com.prudnikweb.hypernova.ui.components.Radio
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.SeamWords
 import com.prudnikweb.hypernova.ui.components.Stamp
@@ -49,6 +55,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -218,13 +226,14 @@ private fun outputText(src: String, color: Color, tone: Tone): AnnotatedString =
 }
 
 /** "Open preview on :5173" for each local dev server mentioned. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PreviewPills(ports: List<Int>, onPreview: (Int) -> Unit) {
     if (ports.isEmpty()) return
     Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (p in ports) {
-            Pill(stringResource(Str.open_preview_port, p), { onPreview(p) }, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Globe)
+            Button(stringResource(Str.open_preview_port, p), { onPreview(p) }, glyph = Glyph.Globe)
         }
     }
 }
@@ -512,29 +521,19 @@ fun AgentCard(item: Item.AgentCard, onOpen: (String) -> Unit, modifier: Modifier
     val a = item.agent
     val running = a.running
     val failed = a.state == AgentState.Failed
-    val ring by animateColorAsState(
-        when {
-            a.asking -> HN.amber.copy(alpha = 0.45f)
-            running -> HN.accent.copy(alpha = 0.28f)
-            failed -> HN.danger.copy(alpha = 0.35f)
-            else -> HN.ink.copy(alpha = 0.08f)
-        },
-        tween(Motion.SECTION), label = "ring",
-    )
-    val shape = RoundedCornerShape(14.dp)
+    // The kit's card (docs/DESIGN.md, "The kit"): its outline says when the agent asks, works or failed.
+    val ring = when {
+        a.asking -> HN.amber
+        running -> HN.accent
+        failed -> HN.danger
+        else -> null
+    }
     val kind = stringResource(Str.agent_kind, kindLabel(a.type))
     val ms = agentElapsed(a)
     val said = agentSaid(a, kind, ms)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(HN.bg950.copy(alpha = 0.86f))
-            .then(if (running) Modifier.background(RunningWash) else Modifier)
-            .border(1.dp, ring, shape)
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = stringResource(Str.agent_open), role = Role.Button) { onOpen(a.id) }
-            .animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+    Card(
+        modifier.animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo)),
+        onClick = { onOpen(a.id) }, onClickLabel = stringResource(Str.agent_open), edge = ring,
     ) {
         Column(Modifier.clearAndSetSemantics { contentDescription = said }) {
             CardSeam({ AgentDot(a) }, kind, { AgentTrail(a, ms) }, agentColor(a, label = true))
@@ -594,16 +593,13 @@ fun WorkflowCard(item: Item.WorkflowCard, onOpen: (String) -> Unit, modifier: Mo
     val running = w.state == AgentState.Running
     val asking = w.phases.any { p -> p.agents.any { it.asking } } || w.loose.any { it.asking }
     val failed = w.state == AgentState.Failed
-    val ring by animateColorAsState(
-        when {
-            asking -> HN.amber.copy(alpha = 0.45f)
-            running -> HN.accent.copy(alpha = 0.28f)
-            failed -> HN.danger.copy(alpha = 0.35f)
-            else -> HN.ink.copy(alpha = 0.08f)
-        },
-        tween(Motion.SECTION), label = "ring",
-    )
-    val shape = RoundedCornerShape(14.dp)
+    // The kit's card, as an agent's: its outline says when one of its agents asks, it works or it failed.
+    val ring = when {
+        asking -> HN.amber
+        running -> HN.accent
+        failed -> HN.danger
+        else -> null
+    }
     val ms = elapsedSince(w.startedAt, w.endedAt, running)
     val res = wordsNow()
     // While it runs, how many of its agents work ("2 of 5 running"); once done, how many there were
@@ -632,16 +628,7 @@ fun WorkflowCard(item: Item.WorkflowCard, onOpen: (String) -> Unit, modifier: Mo
     }
     // Phases folded while done; a tap unfolds one.
     var open by rememberSaveable(item.key) { mutableStateOf(setOf<String>()) }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(HN.bg950.copy(alpha = 0.86f))
-            .then(if (running) Modifier.background(RunningWash) else Modifier)
-            .border(1.dp, ring, shape)
-            .animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
+    Card(modifier.animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo)), edge = ring) {
         CardSeam(
             {
                 Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
@@ -964,7 +951,7 @@ fun DiffCard(item: Item.Diff, modifier: Modifier = Modifier, onOpen: ((String) -
         }
         if (path != null && onPreviewFile != null && isWebPage(path)) {
             Spacer(Modifier.height(10.dp))
-            Pill(stringResource(Str.open_preview), { onPreviewFile(path) }, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Globe)
+            Button(stringResource(Str.open_preview), { onPreviewFile(path) }, glyph = Glyph.Globe)
         }
     }
 }
@@ -1018,21 +1005,16 @@ fun ApprovalBlock(item: Item.Approval, onAnswer: (Answer) -> Unit, modifier: Mod
         if (resolved != null) {
             Folded(item, resolved)
         } else {
-            val shape = RoundedCornerShape(16.dp)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(HN.bg950.copy(alpha = 0.9f))
-                    .background(HN.amber.copy(alpha = 0.05f))
-                    .border(1.dp, HN.amber.copy(alpha = 0.45f), shape),
-            ) {
-                Band(item)
-                Column(Modifier.padding(14.dp)) {
-                    when (item.kind) {
-                        ApprovalKind.Tool -> ToolAsk(item, onAnswer)
-                        ApprovalKind.Question -> QuestionAsk(item, onAnswer)
-                        ApprovalKind.Plan -> PlanAsk(item, onAnswer)
+            // The kit's panel in the Console look, outlined in the ask's colour (docs/DESIGN.md, "The kit").
+            KitScreen {
+                Panel(edge = kitLook().ask) {
+                    Band(item)
+                    Column {
+                        when (item.kind) {
+                            ApprovalKind.Tool -> ToolAsk(item, onAnswer)
+                            ApprovalKind.Question -> QuestionAsk(item, onAnswer)
+                            ApprovalKind.Plan -> PlanAsk(item, onAnswer)
+                        }
                     }
                 }
             }
@@ -1040,6 +1022,10 @@ fun ApprovalBlock(item: Item.Approval, onAnswer: (Answer) -> Unit, modifier: Mod
     }
 }
 
+/**
+ * The card's first line, as Home's cards: the `ASK` tag, "Needs you" and what asks (the tool, a question, a plan) in the
+ * ask's colour, wrapping rather than cut; then, quiet at the end, a countdown and the agent that asks.
+ */
 @Composable
 private fun Band(item: Item.Approval) {
     val res = wordsNow()
@@ -1050,44 +1036,19 @@ private fun Band(item: Item.Approval) {
         while (counts) { value = System.currentTimeMillis(); delay(15_000) }
     }
     val left = item.autoDenyIn(now)
-    Row(
-        Modifier.fillMaxWidth().background(HN.amber).padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HText(stringResource(Str.state_needs_you).uppercase(), style = Type.label.copy(fontWeight = FontWeight(700)), color = HN.bg, maxLines = 1)
-        if (left != null) {
-            Spacer(Modifier.width(10.dp))
-            HText(stringResource(Str.auto_deny_in, formatDuration(res, left)), style = Type.monoSmall, color = HN.bg.copy(alpha = 0.7f), maxLines = 1)
-        }
-        Spacer(Modifier.width(10.dp))
-        val tag = when (item.kind) {
-            // "mcp__github__create_issue" → "create issue".
-            ApprovalKind.Tool -> item.tool.substringAfterLast("__").replace('_', ' ').ifBlank { item.tool }
-            ApprovalKind.Question -> stringResource(Str.question)
-            ApprovalKind.Plan -> stringResource(Str.plan)
-        }
-        // Takes what's left of the band and gives way first, with an ellipsis, never clipped.
-        HText(
-            tag.uppercase(), style = Type.label.copy(fontWeight = FontWeight(700), textAlign = androidx.compose.ui.text.style.TextAlign.End), color = HN.bg.copy(alpha = 0.7f),
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        // An agent the main agent started asks: which one, as it's called ("survey:agents"), in a
-        // small dark capsule of its own on the band (no "BASH · survey:agents").
-        val agent = item.agent
-        if (agent != null) {
-            Spacer(Modifier.width(8.dp))
-            HText(
-                agent.ifBlank { stringResource(Str.agent_label) }, style = Type.monoSmall, color = HN.bg.copy(alpha = 0.8f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .widthIn(max = 120.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(HN.bg.copy(alpha = 0.12f))
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
-            )
-        }
+    val tag = when (item.kind) {
+        // "mcp__github__create_issue" → "create issue".
+        ApprovalKind.Tool -> item.tool.substringAfterLast("__").replace('_', ' ').ifBlank { item.tool }
+        ApprovalKind.Question -> stringResource(Str.question)
+        ApprovalKind.Plan -> stringResource(Str.plan)
     }
+    // An agent the main agent started asks: which one, as it's called ("survey:agents").
+    val agent = item.agent?.ifBlank { stringResource(Str.agent_label) }
+    val end = listOfNotNull(left?.let { stringResource(Str.auto_deny_in, formatDuration(res, it)) }, agent).joinToString(" · ")
+    StateLine(
+        stringResource(Str.console_tag_ask), kitLook().ask, "${stringResource(Str.state_needs_you)} · $tag",
+        end = end.ifEmpty { null },
+    )
 }
 
 @Composable
@@ -1110,24 +1071,27 @@ private fun ToolAsk(item: Item.Approval, onAnswer: (Answer) -> Unit) {
         AskedCommand(item, all, onAll = { all = !all })
     }
     Spacer(Modifier.height(14.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill(stringResource(Str.deny), { onAnswer(Answer.Deny) }, Modifier.weight(1f), kind = PillKind.Danger)
-        if (item.canAlways) {
-            Pill(stringResource(Str.always), { onAnswer(Answer.Always) }, Modifier.weight(1f), kind = PillKind.Outline)
+    // Deny and Allow under the whole command ("Rules that stand"), Allow the widest; Always between them where it's offered.
+    if (item.canAlways) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(stringResource(Str.deny), { onAnswer(Answer.Deny) }, Modifier.weight(1f).fillMaxHeight(), kind = ButtonKind.Danger)
+            Button(stringResource(Str.always), { onAnswer(Answer.Always) }, Modifier.weight(1f).fillMaxHeight())
+            Button(
+                stringResource(Str.allow),
+                {
+                    haptics.confirm()
+                    onAnswer(Answer.Allow)
+                },
+                Modifier.weight(1.5f).fillMaxHeight(), kind = ButtonKind.Main,
+            )
         }
-        Pill(
-            stringResource(Str.allow),
-            {
-                haptics.confirm()
-                onAnswer(Answer.Allow)
-            },
-            Modifier.weight(1.2f), kind = PillKind.Primary,
-        )
+    } else {
+        AnswerButtons(stringResource(Str.deny), stringResource(Str.allow), { onAnswer(Answer.Deny) }, { haptics.confirm(); onAnswer(Answer.Allow) })
     }
     // Research fetches dozens of sites, each asked about once: one answer for all of them.
     if (item.canSession) {
         Spacer(Modifier.height(8.dp))
-        Pill(stringResource(Str.allow_session, sessionToolLabel(item.tool)), { onAnswer(Answer.Session) }, Modifier.fillMaxWidth(), kind = PillKind.Ghost, height = 40.dp)
+        Button(stringResource(Str.allow_session, sessionToolLabel(item.tool)), { onAnswer(Answer.Session) }, Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
     }
     // What Always covers: Claude Code's own rule for it, as its terminal offers it.
     if (item.canAlways) {
@@ -1146,12 +1110,13 @@ private const val ASK_TALL = 0.6f
 @Composable
 private fun AskBox(tall: Boolean, content: @Composable () -> Unit) {
     val max = (windowHeightDp() * ASK_TALL).dp
+    val look = kitLook()
+    // Square, on the page's darkest colour, as the Console look's command box.
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(HN.bg.copy(alpha = 0.9f))
-            .border(1.dp, HN.line, RoundedCornerShape(10.dp))
+            .background(look.ground)
+            .border(1.dp, look.line)
             .then(if (tall) Modifier.heightIn(max = max).verticalScroll(rememberScrollState()) else Modifier),
     ) {
         if (tall) SelectionContainer { content() } else content()
@@ -1164,11 +1129,11 @@ private fun ShowAll(all: Boolean, lines: Int, onClick: () -> Unit) {
     val text = if (all) stringResource(Str.ask_show_less) else pluralStringResource(Plural.ask_show_all, lines, lines)
     Box(
         Modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
-        HText(text, style = Type.small, color = HN.amber, maxLines = 1)
+        HText(text, style = Type.small, color = HN.amber)
     }
 }
 
@@ -1201,10 +1166,10 @@ private fun AskedChange(path: String, change: List<com.prudnikweb.hypernova.data
             withStyle(SpanStyle(color = HN.amber)) { append("› ") }
             withStyle(SpanStyle(color = HN.ink)) { append(path) }
         },
-        style = Type.monoSmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+        style = Type.monoSmall,
     )
     Spacer(Modifier.height(6.dp))
-    val shown = if (all || change.size <= ASK_LINES) change else change.take(ASK_LINES)
+    val shown =if (all || change.size <= ASK_LINES) change else change.take(ASK_LINES)
     AskBox(all) {
         // A long line wraps (to three lines until it's shown whole), so its end isn't cut.
         Column(Modifier.padding(vertical = 8.dp)) { DiffLines(shown, side = 10.dp, wrap = if (all) Int.MAX_VALUE else 3) }
@@ -1282,18 +1247,20 @@ private fun QuestionAsk(item: Item.Approval, onAnswer: (Answer) -> Unit) {
         androidx.compose.runtime.key(i) {
             Column(Modifier.fillMaxWidth().heightIn(max = max).verticalScroll(rememberScrollState())) {
                 HText(q.question, style = Type.heading, color = HN.ink)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 val sel = s.chosen[i].orEmpty()
-                for (o in q.options) OptionRow(o, o.label in sel, q.multiSelect) { s = s.pick(o.label) }
-                val isOther = i in s.otherOn
-                OptionRow(Question.Option(stringResource(Str.other), null), isOther, q.multiSelect) { s = s.toggleOther() }
-                if (isOther) {
-                    Spacer(Modifier.height(6.dp))
-                    Field(
-                        s.other[i].orEmpty(), { s = s.type(it) },
-                        modifier = Modifier.onFocusChanged { typing = it.isFocused },
-                        placeholder = stringResource(Str.other_hint), singleLine = false, maxLines = 4,
-                    )
+                // The kit's rows, 8dp apart: ticks for several answers, one of several otherwise.
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (o in q.options) OptionRow(o, o.label in sel, q.multiSelect) { s = s.pick(o.label) }
+                    val isOther = i in s.otherOn
+                    OptionRow(Question.Option(stringResource(Str.other), null), isOther, q.multiSelect) { s = s.toggleOther() }
+                    if (isOther) {
+                        MultiLineInput(
+                            s.other[i].orEmpty(), { s = s.type(it) },
+                            modifier = Modifier.onFocusChanged { typing = it.hasFocus },
+                            placeholder = stringResource(Str.other_hint), minLines = 1, maxLines = 4,
+                        )
+                    }
                 }
             }
         }
@@ -1302,17 +1269,18 @@ private fun QuestionAsk(item: Item.Approval, onAnswer: (Answer) -> Unit) {
     Row(
         Modifier
             .bringIntoViewRequester(bring)
-            .onSizeChanged { rowHeight = it.height },
+            .onSizeChanged { rowHeight = it.height }
+            .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Pill(stringResource(Str.skip), { onAnswer(Answer.Deny) }, Modifier.weight(if (s.stepped) 0.8f else 1f), kind = PillKind.Ghost)
+        Button(stringResource(Str.skip), { onAnswer(Answer.Deny) }, Modifier.weight(if (s.stepped) 0.8f else 1f).fillMaxHeight(), kind = ButtonKind.Quiet)
         if (s.stepped) {
-            Pill(stringResource(Str.back), { s = s.back() }, Modifier.weight(1f), kind = PillKind.Outline, enabled = !s.isFirst)
+            Button(stringResource(Str.back), { s = s.back() }, Modifier.weight(1f).fillMaxHeight(), enabled = !s.isFirst)
         }
         if (s.stepped && !s.isLast) {
-            Pill(stringResource(Str.ask_next), { s = s.next() }, Modifier.weight(1.3f), kind = PillKind.Primary)
+            Button(stringResource(Str.ask_next), { s = s.next() }, Modifier.weight(1.3f).fillMaxHeight(), kind = ButtonKind.Main)
         } else {
-            Pill(
+            Button(
                 if (s.stepped) stringResource(Str.send_answers) else stringResource(Str.send_answer),
                 {
                     if (s.complete) {
@@ -1320,8 +1288,8 @@ private fun QuestionAsk(item: Item.Approval, onAnswer: (Answer) -> Unit) {
                         onAnswer(Answer.Answers(s.answers()))
                     }
                 },
-                Modifier.weight(if (s.stepped) 1.3f else 1.6f),
-                kind = PillKind.Primary,
+                Modifier.weight(if (s.stepped) 1.3f else 1.6f).fillMaxHeight(),
+                kind = ButtonKind.Main,
                 enabled = s.complete,
             )
         }
@@ -1332,11 +1300,11 @@ private fun QuestionAsk(item: Item.Approval, onAnswer: (Answer) -> Unit) {
         val name = s.questions[open].header.ifBlank { stringResource(Str.ask_step_n, open + 1) }
         Box(
             Modifier
-                .heightIn(min = 40.dp)
+                .heightIn(min = 48.dp)
                 .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) { s = s.jump(open) },
             contentAlignment = Alignment.CenterStart,
         ) {
-            HText(stringResource(Str.ask_still_open, name), style = Type.small, color = HN.amber, maxLines = 1)
+            HText(stringResource(Str.ask_still_open, name), style = Type.small, color = HN.amber)
         }
     }
 }
@@ -1377,25 +1345,9 @@ private fun StepDots(s: QuestionSteps, onJump: (Int) -> Unit) {
 
 @Composable
 private fun OptionRow(o: Question.Option, selected: Boolean, multi: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            // TalkBack hears whether it's chosen: a checkbox or a radio button with its state.
-            .then(
-                if (multi) Modifier.toggleable(selected, remember { MutableInteractionSource() }, indication = null, role = Role.Checkbox, onValueChange = { onClick() })
-                else Modifier.selectable(selected, remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton, onClick = onClick),
-            )
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (multi) CheckBox(selected, HN.amber) else Radio(selected, HN.amber)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            HText(o.label, style = Type.body, color = if (selected) HN.ink else HN.inkMuted)
-            if (o.description != null) HText(o.description, style = Type.small, color = HN.inkDim)
-        }
-    }
+    // TalkBack hears whether it's chosen: a checkbox or a radio button with its state.
+    if (multi) CheckRow(o.label, selected, { onClick() }, detail = o.description)
+    else RadioRow(o.label, selected, onClick, detail = o.description)
 }
 
 /** ExitPlanMode: the plan, then Keep planning / Approve. */
@@ -1409,15 +1361,15 @@ private fun PlanAsk(item: Item.Approval, onAnswer: (Answer) -> Unit) {
         SelectableOutput { Markdown(plan, color = HN.inkMuted) }
     }
     Spacer(Modifier.height(16.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill(stringResource(Str.keep_planning), { onAnswer(Answer.KeepPlanning) }, Modifier.weight(1f), kind = PillKind.Outline)
-        Pill(
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(stringResource(Str.keep_planning), { onAnswer(Answer.KeepPlanning) }, Modifier.weight(1f).fillMaxHeight())
+        Button(
             stringResource(Str.approve_plan),
             {
                 haptics.confirm()
                 onAnswer(Answer.ApprovePlan)
             },
-            Modifier.weight(1.2f), kind = PillKind.Primary,
+            Modifier.weight(1.5f).fillMaxHeight(), kind = ButtonKind.Main,
         )
     }
 }

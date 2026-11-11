@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,15 +45,13 @@ import com.prudnikweb.hypernova.data.SwitchRefused
 import com.prudnikweb.hypernova.data.pick
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.components.Field
+import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.ui.components.agentName
 import com.prudnikweb.hypernova.ui.components.FieldLabel
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Segmented
+import com.prudnikweb.hypernova.ui.components.Segments
 import com.prudnikweb.hypernova.ui.components.modeGlyph
 import com.prudnikweb.hypernova.ui.home.ChipText
 import com.prudnikweb.hypernova.ui.home.CodexModelSheet
@@ -210,17 +210,17 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
 
         // What goes over.
         FieldLabel(stringResource(R.string.cx_carry))
-        Segmented(
+        Segments(
             listOf(RECENT to stringResource(R.string.cx_carry_recent), ALL to stringResource(R.string.cx_carry_all), NONE to stringResource(R.string.cx_carry_none)),
             carry, { carry = it },
         )
         Spacer(Modifier.height(10.dp))
         if (loading) LoadingLine(stringResource(R.string.cx_reading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
         else {
-            Field(
+            MultiLineInput(
                 text, { text = it; error = null },
-                placeholder = stringResource(R.string.cx_carry_empty, toName), singleLine = false, minLines = 4, maxLines = 10,
-                label = stringResource(R.string.cx_carry), error = over,
+                placeholder = stringResource(R.string.cx_carry_empty, toName), minLines = 4, maxLines = 10,
+                said = stringResource(R.string.cx_carry), error = if (over) stringResource(R.string.cx_too_long, kb(maxBytes)) else null,
             )
             Spacer(Modifier.height(6.dp))
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -228,10 +228,6 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
                 Spacer(Modifier.weight(1f))
                 val size = stringResource(R.string.cx_size, kb(bytes), kb(maxBytes))
                 HText(size, style = Type.monoSmall, color = if (over) HN.amber else HN.inkDim, maxLines = 1)
-            }
-            if (over) {
-                Spacer(Modifier.height(6.dp))
-                HText(stringResource(R.string.cx_too_long, kb(maxBytes)), style = Type.small, color = HN.amber, modifier = Modifier.padding(horizontal = 4.dp))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -270,8 +266,8 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
         }
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(stringResource(R.string.cancel), onDismiss, Modifier.weight(1f), kind = PillKind.Ghost, height = 48.dp)
-            Pill(
+            Button(stringResource(R.string.cancel), onDismiss, Modifier.weight(1f), kind = ButtonKind.Quiet)
+            Button(
                 stringResource(
                     when {
                         switchingNow -> R.string.cx_switching
@@ -279,7 +275,7 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
                         else -> R.string.cx_switch
                     },
                 ),
-                ::go, Modifier.weight(1f), kind = PillKind.Primary, height = 48.dp,
+                ::go, Modifier.weight(1f), kind = ButtonKind.Main,
                 // "Switching…" stays lit; nothing to switch with yet, or too much, is a faded pill.
                 enabled = switchingNow || (!loading && !over),
             )

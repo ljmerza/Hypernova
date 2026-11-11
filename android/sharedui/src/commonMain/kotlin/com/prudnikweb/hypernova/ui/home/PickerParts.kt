@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.SearchInput
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import androidx.compose.ui.graphics.RectangleShape
@@ -47,50 +48,13 @@ import com.prudnikweb.hypernova.ui.theme.Type
 // ─── Shared parts of the pickers ───
 
 /**
- * A picker's search box: the house field's well, a lens before the words, a cross to clear them.
+ * A picker's search box, the kit's: a lens before the words, a cross to clear them.
  * [onClose]: the cross always shows and closes the search instead (Home's, [closeLabel] for TalkBack).
  */
 @Composable
 internal fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null, closeLabel: String? = null) {
-    val console = LocalConsole.current
-    val shape = if (console != null) RectangleShape else RoundedCornerShape(14.dp)
-    val clear = closeLabel ?: stringResource(Str.close)
-    BasicTextField(
-        value, onChange,
-        singleLine = true,
-        textStyle = Type.body.copy(color = HN.ink),
-        cursorBrush = SolidColor(HN.accent),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
-        modifier = modifier.fillMaxWidth().semantics { contentDescription = placeholder },
-        decorationBox = { inner ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = if (console != null) 48.dp else 44.dp)
-                    .clip(shape)
-                    .background(console?.panel ?: HN.bg800.copy(alpha = 0.6f))
-                    .border(1.dp, console?.line ?: HN.ink.copy(alpha = 0.10f), shape)
-                    .padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Glyph.Search, size = 16.dp, color = HN.inkDim, stroke = 1.4.dp)
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
-                    if (value.isEmpty()) HText(placeholder, style = Type.body, color = HN.inkGhost, maxLines = 1)
-                    inner()
-                }
-                if (value.isNotEmpty() || onClose != null) {
-                    Box(
-                        Modifier
-                            .size(if (console != null) 48.dp else 40.dp)
-                            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = clear) { if (onClose != null) onClose() else onChange("") }
-                            .semantics { contentDescription = clear },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Glyph.Cross, size = 12.dp, color = HN.inkMuted) }
-                } else Spacer(Modifier.width(8.dp))
-            }
-        },
-    )
+    // The kit's search box (docs/DESIGN.md, "The kit").
+    SearchInput(value, onChange, placeholder, modifier, onClose = onClose, closeLabel = closeLabel)
 }
 
 /** A part of a picker's list: its name (tracked caps, or a folder in mono), a hairline, a count. */

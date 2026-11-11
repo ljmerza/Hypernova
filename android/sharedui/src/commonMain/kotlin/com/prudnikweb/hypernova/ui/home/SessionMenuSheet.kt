@@ -1,5 +1,10 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.PopupDialog
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.TextInput
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
@@ -32,10 +37,6 @@ import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.ConfirmDialog
 import com.prudnikweb.hypernova.ui.components.DialogButton
-import com.prudnikweb.hypernova.ui.components.Field
-import com.prudnikweb.hypernova.ui.components.GlassDialog
-import com.prudnikweb.hypernova.ui.components.GlassSheet
-import com.prudnikweb.hypernova.ui.components.Pill
 import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.session.ChatGlyph
 import com.prudnikweb.hypernova.ui.session.SheetAction
@@ -63,7 +64,7 @@ internal fun SessionMenu(hub: Hub, s: Session, onDismiss: () -> Unit, start: Men
     val appScope = LocalAppScope.current
     var page by rememberSaveable(s.id) { mutableStateOf(start) }
     when (page) {
-        MenuPage.Actions -> GlassSheet(s.name, onDismiss) {
+        MenuPage.Actions -> PopupSheet(s.name, onDismiss) {
             HText(consoleCase(s.project), style = Type.label, color = HN.inkDim)
             Spacer(Modifier.height(6.dp))
             HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -73,7 +74,7 @@ internal fun SessionMenu(hub: Hub, s: Session, onDismiss: () -> Unit, start: Men
         MenuPage.Rename -> RenameSheet(hub, s, onDismiss)
         MenuPage.Delete -> when (val kind = DeleteKind.of(s)) {
             // There's nothing to ask: it says why, and what would let it go.
-            DeleteKind.OpenElsewhere -> GlassDialog(
+            DeleteKind.OpenElsewhere -> PopupDialog(
                 onDismiss = onDismiss,
                 title = stringResource(Str.session_delete_cant_q, s.name),
                 line = stringResource(Str.session_delete_cant_body),
@@ -130,7 +131,7 @@ private fun RestartConfirm(hub: Hub, s: Session, onDismiss: () -> Unit) {
         Unit
     }
     when {
-        kind == RestartKind.OpenElsewhere -> GlassDialog(
+        kind == RestartKind.OpenElsewhere -> PopupDialog(
             onDismiss = onDismiss,
             title = stringResource(Str.session_restart_cant_q, s.name),
             line = stringResource(Str.session_restart_cant_body),
@@ -200,23 +201,19 @@ private fun RenameSheet(hub: Hub, s: Session, onDismiss: () -> Unit) {
         }
         Unit
     }
-    GlassSheet(stringResource(Str.session_rename), onDismiss) {
-        Field(
+    PopupSheet(stringResource(Str.session_rename), onDismiss) {
+        TextInput(
             value, { value = it.take(NAME_MAX); error = null },
-            label = stringResource(Str.session_name),
-            error = error != null,
+            said = stringResource(Str.session_name),
+            error = error,
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             onDone = { if (canSave) save() },
         )
-        error?.let {
-            Spacer(Modifier.height(8.dp))
-            HText(it, style = Type.small, color = HN.danger)
-        }
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
-            Pill(stringResource(Str.cancel), onDismiss, kind = PillKind.Ghost, height = 44.dp)
-            Pill(stringResource(Str.save), save, kind = PillKind.Primary, height = 44.dp, enabled = canSave)
+            Button(stringResource(Str.cancel), onDismiss, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.save), save, kind = ButtonKind.Main, enabled = canSave)
         }
     }
 }

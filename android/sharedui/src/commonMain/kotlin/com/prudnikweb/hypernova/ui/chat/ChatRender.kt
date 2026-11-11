@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.chat
 
+import com.prudnikweb.hypernova.ui.components.Button
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -23,8 +24,6 @@ import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.reply.ReplyDoc
 import com.prudnikweb.hypernova.data.reply.readReply
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.platform.DiagramBlock
 import com.prudnikweb.hypernova.ui.platform.longPressCopies
 import com.prudnikweb.hypernova.ui.platform.rememberCopier
@@ -174,7 +173,7 @@ fun UserMessage(
                     Column {
                         if (item.status == SendStatus.SessionGone && onStartNew != null) {
                             Spacer(Modifier.height(6.dp))
-                            Pill(stringResource(Str.waiting_start_new), onStartNew, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Plus)
+                            Button(stringResource(Str.waiting_start_new), onStartNew, glyph = Glyph.Plus)
                         }
                         Outputs(item.output, tail = false)
                     }

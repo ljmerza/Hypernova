@@ -1,6 +1,10 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -36,10 +40,7 @@ import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.home.continueLabel
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -92,8 +93,8 @@ internal fun ResumeLine(hub: Hub, s: Session, r: Resume, amber: Boolean, resetsA
             // SDK sessions alike.
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (r.canCancel) Pill(stringResource(if (asking == false) R.string.resume_turning_off else R.string.resume_dont), { flip(false) }, kind = PillKind.Ghost, height = 32.dp)
-                Pill(
+                if (r.canCancel) Button(stringResource(if (asking == false) R.string.resume_turning_off else R.string.resume_dont), { flip(false) }, kind = ButtonKind.Quiet)
+                Button(
                     stringResource(if (going) R.string.resume_continuing else R.string.resume_continue_now),
                     {
                         if (!going) {
@@ -103,8 +104,7 @@ internal fun ResumeLine(hub: Hub, s: Session, r: Resume, amber: Boolean, resetsA
                                 going = false
                             }
                         }
-                    },
-                    kind = PillKind.Outline, height = 32.dp, leading = Glyph.Play,
+                    }, glyph = Glyph.Play,
                 )
             }
         }
@@ -122,7 +122,7 @@ internal fun ResumeLine(hub: Hub, s: Session, r: Resume, amber: Boolean, resetsA
                     back != null -> stringResource(R.string.resume_arm, AccountWords.atClock(context.strings, back, now))
                     else -> stringResource(R.string.resume_arm_plain)
                 }
-                Pill(label, { flip(true) }, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Reload)
+                Button(label, { flip(true) }, glyph = Glyph.Reload)
             }
         }
     }
@@ -188,8 +188,8 @@ internal fun LimitCard(hub: Hub, s: Session, b: Blocked, other: Provider?, onMov
         st?.state == ProviderStatus.LIMITED -> stringResource(R.string.provider_no_reset)
         else -> b.text.takeIf { it.isNotBlank() }
     }
-    GlassCard(Modifier.fillMaxWidth(), accent = if (needsYou) HN.amber else HN.accent) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+    KitScreen { Card(Modifier.fillMaxWidth(), edge = if (needsYou) HN.amber else HN.accent) {
+        Column {
             HText(title, style = Type.heading, color = HN.ink)
             if (line != null) {
                 Spacer(Modifier.height(4.dp))
@@ -202,22 +202,22 @@ internal fun LimitCard(hub: Hub, s: Session, b: Blocked, other: Provider?, onMov
             Spacer(Modifier.height(12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (ready) {
-                    Pill(stringResource(R.string.resume_continue), { act { hub.continueAfterLimit(s.id) } }, kind = PillKind.Primary, height = 40.dp, leading = Glyph.Play)
+                    Button(stringResource(R.string.resume_continue), { act { hub.continueAfterLimit(s.id) } }, kind = ButtonKind.Main, glyph = Glyph.Play)
                     return@FlowRow
                 }
                 when (st?.state) {
                     ProviderStatus.NO_CREDIT -> {
-                        if (provider?.kind == "openrouter") Pill(stringResource(R.string.provider_add_credits), { openLink(context, OPENROUTER_CREDITS) }, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Globe)
+                        if (provider?.kind == "openrouter") Button(stringResource(R.string.provider_add_credits), { openLink(context, OPENROUTER_CREDITS) }, glyph = Glyph.Globe)
                         // Topped up: the Mac can't always tell (the account's own credit isn't readable), so the owner can.
-                        Pill(stringResource(R.string.try_again), { act { hub.continueAfterLimit(s.id) } }, kind = PillKind.Ghost, height = 40.dp)
+                        Button(stringResource(R.string.try_again), { act { hub.continueAfterLimit(s.id) } }, kind = ButtonKind.Quiet)
                     }
-                    ProviderStatus.BAD_KEY -> Pill(stringResource(R.string.provider_fix_key), opener.providers, kind = PillKind.Outline, height = 40.dp)
+                    ProviderStatus.BAD_KEY -> Button(stringResource(R.string.provider_fix_key), opener.providers)
                     ProviderStatus.DOWN, ProviderStatus.LIMITED -> if (r == null || r.why == "no_reset") {
-                        Pill(stringResource(R.string.try_again), { act { hub.continueAfterLimit(s.id) } }, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Reload)
+                        Button(stringResource(R.string.try_again), { act { hub.continueAfterLimit(s.id) } }, glyph = Glyph.Reload)
                     }
                 }
-                if (other != null) Pill(continueLabel(other), { act { hub.switchProvider(s.id, other.id) } }, kind = if (needsYou) PillKind.Primary else PillKind.Outline, height = 40.dp)
+                if (other != null) Button(continueLabel(other), { act { hub.switchProvider(s.id, other.id) } }, kind = if (needsYou) ButtonKind.Main else ButtonKind.Outline)
             }
         }
-    }
+    } }
 }

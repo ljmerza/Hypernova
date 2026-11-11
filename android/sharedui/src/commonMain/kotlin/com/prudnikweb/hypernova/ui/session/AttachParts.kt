@@ -61,6 +61,7 @@ import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.isImage
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
@@ -107,7 +108,8 @@ fun DraftStrip(files: List<DraftFile>, onRemove: (DraftFile) -> Unit, modifier: 
 /** Files a prompt carried, above its text. Tap one to open it. [onRemove]: each has a remove button too (a message that hasn't gone yet). */
 @Composable
 fun SentFiles(files: List<Attachment>, hub: Hub, onOpen: ((String) -> Unit)?, modifier: Modifier = Modifier, onRemove: ((Attachment) -> Unit)? = null) {
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // In the kit's look (docs/DESIGN.md, "The kit"): the thumbnails and file tiles square, as the files waiting in the box.
+    KitScreen { Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (f in files) {
             val label = stringResource(Str.attach_open, f.name)
             val click = Modifier.then(
@@ -130,7 +132,7 @@ fun SentFiles(files: List<Attachment>, hub: Hub, onOpen: ((String) -> Unit)?, mo
                 if (onRemove != null) RemoveButton(stringResource(Str.attach_remove, f.name), { onRemove(f) }, Modifier.align(Alignment.TopEnd))
             }
         }
-    }
+    } }
 }
 
 private val TILE = RoundedCornerShape(12.dp)

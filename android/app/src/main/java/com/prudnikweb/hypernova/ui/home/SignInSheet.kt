@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.PopupSheet
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -16,7 +17,6 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Account
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -49,7 +49,7 @@ fun SignInSheet(hub: Hub, onDismiss: () -> Unit) {
             said = null
         }
     }
-    GlassSheet(stringResource(R.string.signin_sheet_title), onDismiss, null, true) {
+    PopupSheet(stringResource(R.string.signin_sheet_title), onDismiss, null, true) {
         said?.let {
             HText(it, style = Type.small, color = HN.danger)
             Spacer(Modifier.height(10.dp))

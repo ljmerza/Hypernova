@@ -1,6 +1,10 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.screenSides
 import androidx.compose.runtime.CompositionLocalProvider
 import com.prudnikweb.hypernova.ui.console.ConsoleBar
@@ -26,7 +30,10 @@ import com.prudnikweb.hypernova.data.ChatRepo
 import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.components.rememberFieldValue
 import com.prudnikweb.hypernova.ui.components.CommandHighlight
-import com.prudnikweb.hypernova.ui.components.ToggleRow
+import com.prudnikweb.hypernova.ui.components.SwitchRow
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.CheckRow
+import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.components.Planet
 import com.prudnikweb.hypernova.data.TermMenu
 import com.prudnikweb.hypernova.data.TerminalAsk
@@ -145,14 +152,11 @@ import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.Activity
 import com.prudnikweb.hypernova.ui.components.BlurredBottom
 import com.prudnikweb.hypernova.ui.components.BlurredTop
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphButton
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.Z
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -660,10 +664,9 @@ fun SessionScreen(
                         enter = fadeIn(tween(Motion.FAST)) + expandVertically(tween(Motion.DIALOG, easing = Motion.Expo)),
                         exit = fadeOut(tween(Motion.FAST)) + shrinkVertically(tween(Motion.DIALOG, easing = Motion.Expo)),
                     ) {
-                        Pill(
+                        Button(
                             stringResource(R.string.jump_latest),
                             { follow = true; scope.launch { followTail(list, glideFps, motion.reduced) } },
-                            kind = PillKind.Outline, height = 40.dp,
                         )
                     }
                 }
@@ -770,7 +773,7 @@ internal fun WaitingForMac(hub: Hub, onBack: () -> Unit) {
             } else {
                 HText(com.prudnikweb.hypernova.data.linkProblemText(res.strings, link), style = Type.body, color = HN.inkMuted)
                 Spacer(Modifier.height(14.dp))
-                Pill(stringResource(R.string.waiting_mac_retry), { hub.retry() }, kind = PillKind.Outline, height = 44.dp, leading = Glyph.Reload)
+                Button(stringResource(R.string.waiting_mac_retry), { hub.retry() }, glyph = Glyph.Reload)
             }
         }
     }
@@ -835,8 +838,8 @@ private fun BlockedCard(hub: Hub, s: Session, b: Blocked, onMoved: (String) -> U
     val other = if (s.codex) null else hub.providers.healthyOther(hub.account, s.providerId, now)
     // Another provider's trouble, or a limit that's over and waits for Continue (AutoContinue.kt).
     if (!s.codex && b.takenByLimitCard()) return LimitCard(hub, s, b, other, onMoved)
-    GlassCard(Modifier.fillMaxWidth(), accent = if (b.needsYou) HN.amber else HN.accent) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+    KitScreen { Card(Modifier.fillMaxWidth(), edge = if (b.needsYou) HN.amber else HN.accent) {
+        Column {
             HText(title, style = Type.heading, color = HN.ink)
             // Whether it carries on by itself, with its switch (AutoContinue.kt); else when it's back.
             val resume = b.resume?.takeIf { !s.codex }
@@ -852,39 +855,39 @@ private fun BlockedCard(hub: Hub, s: Session, b: Blocked, onMoved: (String) -> U
                 // Signing in may not help (a refused login can be an ended plan): this conversation
                 // can go on elsewhere meanwhile.
                 SignInPanel(hub, hub.mac.name, more = {
-                    if (other != null) Pill(continueLabel(other), { act { hub.switchProvider(s.id, other.id) } }, kind = PillKind.Outline, height = 40.dp)
-                    else Pill(stringResource(R.string.account_add_provider), opener.providers, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Plus)
+                    if (other != null) Button(continueLabel(other), { act { hub.switchProvider(s.id, other.id) } })
+                    else Button(stringResource(R.string.account_add_provider), opener.providers, glyph = Glyph.Plus)
                 })
                 return@Column
             }
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (b.kind == Blocked.MODEL && !s.codex) {
                     val to = otherModel(hub, b)
-                    Pill(stringResource(R.string.account_switch_model, to.replaceFirstChar { it.uppercase() }), {
+                    Button(stringResource(R.string.account_switch_model, to.replaceFirstChar { it.uppercase() }), {
                         act { hub.setModel(s.id, to).map { s.id } }
-                    }, kind = PillKind.Primary, height = 40.dp)
+                    }, kind = ButtonKind.Main)
                 }
                 when {
-                    other != null -> Pill(continueLabel(other), { act { hub.switchProvider(s.id, other.id) } }, kind = if (b.kind == Blocked.MODEL) PillKind.Outline else PillKind.Primary, height = 40.dp)
-                    b.kind != Blocked.MODEL && !s.codex -> Pill(stringResource(R.string.account_add_provider), opener.providers, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Plus)
+                    other != null -> Button(continueLabel(other), { act { hub.switchProvider(s.id, other.id) } }, kind = if (b.kind == Blocked.MODEL) ButtonKind.Outline else ButtonKind.Main)
+                    b.kind != Blocked.MODEL && !s.codex -> Button(stringResource(R.string.account_add_provider), opener.providers, glyph = Glyph.Plus)
                 }
             }
         }
-    }
+    } }
 }
 
 /** Stopped because nobody answered for 10 minutes: say why, and offer Continue ([busy]: on its way). */
 @Composable
 private fun PausedCard(busy: Boolean, codex: Boolean, onContinue: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth(), accent = HN.amber) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+    KitScreen { Card(Modifier.fillMaxWidth(), edge = HN.amber) {
+        Column {
             HText(stringResource(R.string.paused_title), style = Type.heading, color = HN.ink)
             Spacer(Modifier.height(4.dp))
             HText(stringResource(R.string.paused_body, com.prudnikweb.hypernova.ui.components.agentName(codex)), style = Type.small, color = HN.inkMuted)
             Spacer(Modifier.height(12.dp))
-            Pill(stringResource(R.string.continue_session), onContinue, Modifier.fillMaxWidth(), kind = PillKind.Primary, leading = Glyph.Play, enabled = !busy)
+            Button(stringResource(R.string.continue_session), onContinue, Modifier.fillMaxWidth(), kind = ButtonKind.Main, glyph = Glyph.Play, enabled = !busy)
         }
-    }
+    } }
 }
 
 /**
@@ -910,8 +913,8 @@ private fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: ()
             sent = null
         }
     }
-    GlassCard(Modifier.fillMaxWidth(), accent = HN.amber) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+    KitScreen { Card(Modifier.fillMaxWidth(), edge = HN.amber) {
+        Column {
             Seam(stringResource(R.string.menu_in_terminal), activity = Activity.Alert, line = false)
             val steps = menu.steps
             if (steps != null) {
@@ -959,9 +962,9 @@ private fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: ()
             }
             if (submit != null) {
                 Spacer(Modifier.height(10.dp))
-                Pill(
+                Button(
                     menu.options[submit].label, { if (sent == null) { sent = submit; onPick(submit, false) } }, Modifier.fillMaxWidth(),
-                    kind = PillKind.Primary, height = 40.dp, enabled = sent == null,
+                    kind = ButtonKind.Main, enabled = sent == null,
                 )
             }
             if (menu.more) {
@@ -971,15 +974,15 @@ private fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: ()
             val a = menu.alt
             if (a != null) {
                 Spacer(Modifier.height(6.dp))
-                ToggleRow(a.label.replaceFirstChar { it.uppercase() }, null, alt, { alt = it })
+                SwitchRow(a.label.replaceFirstChar { it.uppercase() }, alt, { alt = it })
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (menu.cancel) Pill(stringResource(R.string.cancel), { if (sent == null) { sent = -1; onPick(null, false) } }, Modifier.weight(1f), kind = PillKind.Ghost, height = 40.dp)
-                Pill(stringResource(if (menu.cancel) R.string.menu_open_terminal else R.string.open_terminal), onOpen, Modifier.weight(1f), kind = PillKind.Outline, height = 40.dp, leading = Glyph.Terminal)
+                if (menu.cancel) Button(stringResource(R.string.cancel), { if (sent == null) { sent = -1; onPick(null, false) } }, Modifier.weight(1f), kind = ButtonKind.Quiet)
+                Button(stringResource(if (menu.cancel) R.string.menu_open_terminal else R.string.open_terminal), onOpen, Modifier.weight(1f), glyph = Glyph.Terminal)
             }
         }
-    }
+    } }
 }
 
 /**
@@ -990,7 +993,7 @@ private fun MenuCard(menu: TermMenu, onPick: (Int?, Boolean) -> Unit, onOpen: ()
 @Composable
 private fun MenuSteps(steps: TermMenu.Steps, enabled: Boolean, onStep: (move: Int?, step: Int?) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Pill(stringResource(R.string.back), { if (enabled) onStep(-1, null) }, kind = PillKind.Ghost, height = 36.dp, enabled = enabled)
+        Button(stringResource(R.string.back), { if (enabled) onStep(-1, null) }, kind = ButtonKind.Quiet, enabled = enabled)
         Spacer(Modifier.width(6.dp))
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
@@ -1001,12 +1004,10 @@ private fun MenuSteps(steps: TermMenu.Steps, enabled: Boolean, onStep: (move: In
             names.forEachIndexed { i, name ->
                 val done = steps.answered.getOrNull(i) == true
                 val said = stringResource(R.string.menu_step_said, name)
-                val shape = RoundedCornerShape(10.dp)
                 Row(
                     Modifier
-                        .heightIn(min = 36.dp)
-                        .clip(shape)
-                        .border(1.dp, if (done) HN.amber.copy(alpha = 0.6f) else HN.line, shape)
+                        .heightIn(min = 48.dp)
+                        .border(1.dp, if (done) HN.amber.copy(alpha = 0.6f) else kitLook().line)
                         .clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = Role.Tab, onClickLabel = said) { onStep(null, i) }
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1020,43 +1021,27 @@ private fun MenuSteps(steps: TermMenu.Steps, enabled: Boolean, onStep: (move: In
             }
         }
         Spacer(Modifier.width(6.dp))
-        Pill(stringResource(R.string.ask_next), { if (enabled) onStep(1, null) }, kind = PillKind.Ghost, height = 36.dp, enabled = enabled)
+        Button(stringResource(R.string.ask_next), { if (enabled) onStep(1, null) }, kind = ButtonKind.Quiet, enabled = enabled)
     }
 }
 
 /** One option of a terminal menu: its number there, its label and what it means; ✓ on the current one. */
 @Composable
 private fun MenuOption(n: Int, o: TermMenu.Option, sending: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val current = stringResource(R.string.menu_current)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .graphicsLayer { alpha = if (enabled || sending) 1f else 0.45f }
-            .clip(shape)
-            .glassChoice(pressed || sending, 12.dp, HN.amber)
-            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            // TalkBack hears which option is the current one (the ✓).
-            .semantics { if (o.current) { selected = true; stateDescription = current } }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(16.dp), contentAlignment = Alignment.CenterStart) {
-            if (sending) Planet(Activity.Live) else HText("$n", style = Type.monoSmall, color = HN.amber)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            HText(o.label, style = Type.body, color = HN.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (o.detail != null) HText(o.detail, style = Type.small, color = HN.inkDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        if (o.current) {
-            Spacer(Modifier.width(8.dp))
-            Icon(Glyph.Check, size = 13.dp, color = HN.accent)
-        }
-    }
+    // The kit's row (docs/DESIGN.md, "The kit"): its number as the terminal has it (a point while it's on its way), the words
+    // whole and wrapping, a tick on the current one. It keeps its look while its own tap goes; the others wait, dimmed.
+    ListRow(
+        o.label,
+        // TalkBack hears which option is the current one (the ✓).
+        Modifier.semantics { if (o.current) { selected = true; stateDescription = current } },
+        detail = o.detail,
+        onClick = { if (enabled) onClick() },
+        chevron = false,
+        enabled = enabled || sending,
+        lead = { _ -> if (sending) Planet(Activity.Live) else HText("$n", style = Type.monoSmall, color = HN.amber) },
+        trailing = if (o.current) ({ Icon(Glyph.Check, size = 13.dp, color = HN.accent) }) else null,
+    )
 }
 
 /**
@@ -1065,45 +1050,28 @@ private fun MenuOption(n: Int, o: TermMenu.Option, sending: Boolean, enabled: Bo
  */
 @Composable
 private fun CheckOption(o: TermMenu.Option, sending: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val checked = o.checked == true
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .graphicsLayer { alpha = if (enabled || sending) 1f else 0.45f }
-            .clip(shape)
-            .glassChoice(pressed || sending, 12.dp, HN.amber)
-            // TalkBack hears a checkbox and whether it's ticked.
-            .toggleable(checked, interaction, indication = null, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) {
-            if (sending) Planet(Activity.Live) else com.prudnikweb.hypernova.ui.components.CheckBox(checked, HN.amber)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            HText(o.label, style = Type.body, color = if (checked) HN.ink else HN.inkMuted)
-            if (o.detail != null) HText(o.detail, style = Type.small, color = HN.inkDim)
-        }
-    }
+    // The kit's tick row: TalkBack hears a checkbox and whether it's ticked; while the tap is on its way, a point before it.
+    CheckRow(
+        o.label, checked, { if (enabled) onClick() },
+        detail = o.detail,
+        enabled = enabled || sending,
+        lead = if (sending) ({ _ -> Planet(Activity.Live) }) else null,
+    )
 }
 
 /** Claude (or Codex, [codex]) waits for an answer only its terminal shows: take the owner there. */
 @Composable
 private fun WaitingCard(codex: Boolean, onOpen: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth(), accent = HN.amber) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+    KitScreen { Card(Modifier.fillMaxWidth(), edge = HN.amber) {
+        Column {
             HText(stringResource(R.string.waiting_terminal_title, com.prudnikweb.hypernova.ui.components.agentName(codex)), style = Type.heading, color = HN.ink)
             Spacer(Modifier.height(4.dp))
             HText(stringResource(R.string.waiting_terminal_body), style = Type.small, color = HN.inkMuted)
             Spacer(Modifier.height(12.dp))
-            Pill(stringResource(R.string.open_terminal), onOpen, Modifier.fillMaxWidth(), kind = PillKind.Primary, leading = Glyph.Terminal)
+            Button(stringResource(R.string.open_terminal), onOpen, Modifier.fillMaxWidth(), kind = ButtonKind.Main, glyph = Glyph.Terminal)
         }
-    }
+    } }
 }
 
 /** "FILES CHANGED" then file-name chips, scrolling sideways. Tap one to open it. */

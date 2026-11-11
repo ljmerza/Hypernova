@@ -1,5 +1,10 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.TextInput
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -40,15 +45,11 @@ import com.prudnikweb.hypernova.data.ProblemException
 import com.prudnikweb.hypernova.data.SettingsFormLogic
 import com.prudnikweb.hypernova.data.SettingsFormReply
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.components.Field
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphButton
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Radio
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.SwitchMark
@@ -71,7 +72,7 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
     val groups = form.groups(strings)
     LazyColumn(modifier, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item(key = "search") {
-            Field(form.query, { form.query = it }, placeholder = stringResource(Str.sf_search), label = stringResource(Str.sf_search))
+            TextInput(form.query, { form.query = it }, placeholder = stringResource(Str.sf_search), said = stringResource(Str.sf_search))
         }
         when {
             r == null -> item(key = "loading") { LoadingLine(stringResource(Str.loading), Modifier.padding(vertical = 8.dp)) }
@@ -82,7 +83,7 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
                     // Trying again can't make an older server newer.
                     if (e !is AgentSettingsTooOld) {
                         Spacer(Modifier.height(10.dp))
-                        Pill(stringResource(Str.try_again), { form.again() }, kind = PillKind.Outline, height = 40.dp)
+                        Button(stringResource(Str.try_again), { form.again() })
                     }
                 }
             }
@@ -90,7 +91,7 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
                 item(key = "about") { About(data, form.codex, server) }
                 data.undo?.takeIf { data.hash != null }?.let { offer ->
                     item(key = "undo") {
-                        GlassCard(Modifier.fillMaxWidth()) {
+                        KitScreen { Card(Modifier.fillMaxWidth()) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -105,7 +106,7 @@ fun SettingsFormList(form: SettingsFormState, onScreen: (String) -> Unit, modifi
                                 }
                                 Icon(Glyph.Reload, size = 14.dp, color = HN.inkMuted)
                             }
-                        }
+                        } }
                     }
                 }
                 if (groups.isEmpty() && data.rows.isNotEmpty()) item(key = "none") { HText(stringResource(Str.sf_none), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(vertical = 8.dp)) }
@@ -235,7 +236,7 @@ private fun FormRowDetails(row: FormRow, form: SettingsFormState, canChange: Boo
                 else -> {}
             }
         }
-        if (row.removable && canChange) Pill(stringResource(Str.sf_remove), { form.remove(row) }, kind = PillKind.Ghost, height = 40.dp, enabled = form.saving == null)
+        if (row.removable && canChange) Button(stringResource(Str.sf_remove), { form.remove(row) }, kind = ButtonKind.Quiet, enabled = form.saving == null)
     }
 }
 
@@ -279,16 +280,15 @@ private fun TextControl(row: FormRow, form: SettingsFormState) {
     val hidden = row.hidden > 0
     val shown = form.drafts[row.key] ?: if (hidden) "" else row.string.orEmpty()
     val problem = form.drafts[row.key]?.let { SettingsFormLogic.textProblem(row.rules, it) }
-    Field(
+    TextInput(
         shown,
         { typed -> if (typed == (if (hidden) "" else row.string.orEmpty())) form.drafts.remove(row.key) else form.drafts[row.key] = typed },
         placeholder = if (hidden) stringResource(Str.sf_hidden) else "",
-        mono = true,
-        error = problem != null,
-        label = rowTitleWords(row),
+        code = true,
+        error = problem?.let { formProblemText(it) },
+        said = rowTitleWords(row),
     )
-    problem?.let { HText(formProblemText(it), style = Type.small, color = HN.amber) }
-    Pill(stringResource(Str.raw_save), { form.drafts[row.key]?.let { form.save(row, it) } }, kind = PillKind.Primary, height = 40.dp, enabled = form.drafts[row.key] != null && problem == null && form.saving == null)
+    Button(stringResource(Str.raw_save), { form.drafts[row.key]?.let { form.save(row, it) } }, kind = ButtonKind.Main, enabled = form.drafts[row.key] != null && problem == null && form.saving == null)
 }
 
 @Composable
@@ -299,17 +299,16 @@ private fun NumberControl(row: FormRow, form: SettingsFormState) {
     val shown = form.drafts[row.key] ?: row.number.orEmpty()
     val parsed = form.drafts[row.key]?.let { SettingsFormLogic.numberOf(row.rules, it) }
     val problem = (parsed?.exceptionOrNull() as? ProblemException)?.problem
-    Field(
+    TextInput(
         shown,
         { typed -> if (typed == row.number.orEmpty()) form.drafts.remove(row.key) else form.drafts[row.key] = typed },
         placeholder = row.defaultWords.orEmpty(),
-        mono = true,
-        error = problem != null,
+        code = true,
+        error = problem?.let { formProblemText(it) },
         keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        label = rowTitleWords(row),
+        said = rowTitleWords(row),
     )
-    problem?.let { HText(formProblemText(it), style = Type.small, color = HN.amber) }
-    Pill(stringResource(Str.raw_save), { parsed?.getOrNull()?.let { form.save(row, it) } }, kind = PillKind.Primary, height = 40.dp, enabled = parsed?.isSuccess == true && form.saving == null)
+    Button(stringResource(Str.raw_save), { parsed?.getOrNull()?.let { form.save(row, it) } }, kind = ButtonKind.Main, enabled = parsed?.isSuccess == true && form.saving == null)
 }
 
 @Composable
@@ -328,20 +327,18 @@ private fun ListControl(row: FormRow, form: SettingsFormState) {
             }
         }
     }
-    Field(adding, { form.adding[row.key] = it }, placeholder = stringResource(Str.sf_item_hint), mono = true, label = stringResource(Str.sf_item_hint))
+    TextInput(adding, { form.adding[row.key] = it }, placeholder = stringResource(Str.sf_item_hint), code = true, said = stringResource(Str.sf_item_hint))
     problem?.let { HText(formProblemText(it), style = Type.small, color = HN.amber) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill(
+        Button(
             stringResource(Str.sf_add),
             {
                 change(items + adding)
                 form.adding.remove(row.key)
             },
-            kind = PillKind.Outline,
-            height = 40.dp,
             enabled = adding.isNotEmpty() && SettingsFormLogic.itemProblem(row.rules, adding) == null,
         )
-        Pill(stringResource(Str.raw_save), { form.lists[row.key]?.let { form.save(row, it) } }, kind = PillKind.Primary, height = 40.dp, enabled = form.lists[row.key] != null && problem == null && form.saving == null)
+        Button(stringResource(Str.raw_save), { form.lists[row.key]?.let { form.save(row, it) } }, kind = ButtonKind.Main, enabled = form.lists[row.key] != null && problem == null && form.saving == null)
     }
 }
 
@@ -353,7 +350,7 @@ private fun JsonControl(row: FormRow, form: SettingsFormState) {
     val text = draft.text
     val stops = remember(text) { JsonFold.parse(text) as? JsonFold.Parsed.Bad }
     if (row.hidden > 0) form.current?.let { HText(stringResource(Str.sf_hidden_json, it.placeholder), style = Type.small, color = HN.inkDim) }
-    GlassCard(Modifier.fillMaxWidth()) {
+    KitScreen { Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 6.dp)) {
             draft.rows.forEachIndexed { i, r ->
                 key(r.region?.path ?: "text-$i") {
@@ -365,8 +362,8 @@ private fun JsonControl(row: FormRow, form: SettingsFormState) {
                 }
             }
         }
-    }
+    } }
     draft.plainBecause?.let { HText(stringResource(Str.raw_no_fold, it.line, it.column), style = Type.small, color = HN.amber) }
         ?: stops?.let { HText(stringResource(Str.raw_bad_at, it.line, it.column), style = Type.small, color = HN.amber) }
-    Pill(stringResource(Str.raw_save), { form.saveJson(row, JsonRows.join(draft.rows)) }, kind = PillKind.Primary, height = 40.dp, enabled = draft.changed && stops == null && form.saving == null)
+    Button(stringResource(Str.raw_save), { form.saveJson(row, JsonRows.join(draft.rows)) }, kind = ButtonKind.Main, enabled = draft.changed && stops == null && form.saving == null)
 }

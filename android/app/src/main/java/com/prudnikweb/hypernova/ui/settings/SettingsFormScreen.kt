@@ -1,5 +1,8 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
@@ -19,7 +22,6 @@ import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.AskBeforeTabs
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.NavRow
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.screenBottom
@@ -38,6 +40,8 @@ fun AgentFormScreen(hub: Hub, agent: String, onBack: () -> Unit, onScreen: (Stri
     }
     AskBeforeTabs { go -> leaving(go) }
     BackHandler(enabled = form.dirty) { leaving(onBack) }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(
         sourceKey = "agent-form:$agent",
         title = stringResource(if (agent == AgentSettingsReply.CODEX) R.string.sf_title_codex else R.string.sf_title_claude),
@@ -51,14 +55,11 @@ fun AgentFormScreen(hub: Hub, agent: String, onBack: () -> Unit, onScreen: (Stri
             contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
         )
     }
+    }
 }
 
 /** The one row on an agent's settings screen that opens the form. */
 @Composable
 internal fun AllSettingsRow(onClick: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-            NavRow(stringResource(R.string.sf_row), stringResource(R.string.sf_row_body), onClick = onClick)
-        }
-    }
+    ListRow(stringResource(R.string.sf_row), detail = stringResource(R.string.sf_row_body), onClick = onClick)
 }

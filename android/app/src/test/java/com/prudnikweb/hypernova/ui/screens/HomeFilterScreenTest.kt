@@ -125,7 +125,7 @@ class HomeFilterScreenTest {
         rule.onNodeWithText("Zeta cleanup").assertDoesNotExist()
         rule.onNodeWithText("Mid sprint notes").assertDoesNotExist()
         chip(showing("Needs you + Working")).assertExists()
-        rule.onNodeWithText(showing("Needs you + Working").uppercase(), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(showing("Needs you + Working"), useUnmergedTree = true).assertExists()
         // Nothing that needs you is hidden by it: no amber count.
         rule.onNodeWithText(hidden(2).uppercase(), substring = true, ignoreCase = true).assertDoesNotExist()
         // The button is lit, and the choice is kept on the phone.

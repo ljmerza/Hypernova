@@ -1,5 +1,14 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Panel
+import com.prudnikweb.hypernova.ui.components.StateLine
+import com.prudnikweb.hypernova.ui.components.kitLook
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
@@ -38,10 +47,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.TerminalAsk
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -52,17 +58,17 @@ import com.prudnikweb.hypernova.ui.theme.Type
  */
 @Composable
 internal fun TerminalLoginCard(onSignIn: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    GlassCard(modifier.fillMaxWidth(), accent = HN.amber) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+    KitScreen { Card(modifier.fillMaxWidth(), edge = HN.amber) {
+        Column {
             HText(stringResource(R.string.signin_terminal_title), style = Type.heading, color = HN.ink)
             Spacer(Modifier.height(4.dp))
             HText(stringResource(R.string.signin_terminal_body), style = Type.small, color = HN.inkMuted)
             Spacer(Modifier.height(12.dp))
-            Pill(stringResource(R.string.signin_here), onSignIn, Modifier.fillMaxWidth(), kind = PillKind.Primary)
+            Button(stringResource(R.string.signin_here), onSignIn, Modifier.fillMaxWidth(), kind = ButtonKind.Main)
             Spacer(Modifier.height(8.dp))
-            Pill(stringResource(R.string.open_terminal), onOpen, Modifier.fillMaxWidth(), kind = PillKind.Outline, height = 40.dp, leading = Glyph.Terminal)
+            Button(stringResource(R.string.open_terminal), onOpen, Modifier.fillMaxWidth(), glyph = Glyph.Terminal)
         }
-    }
+    } }
 }
 
 /**
@@ -87,30 +93,16 @@ internal fun TerminalAskCard(ask: TerminalAsk, onPick: (Int) -> Unit, onOpen: ()
         sent = i
         onPick(i)
     }
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(HN.bg950.copy(alpha = 0.9f))
-            .background(HN.amber.copy(alpha = 0.05f))
-            .border(1.dp, HN.amber.copy(alpha = 0.45f), shape),
-    ) {
-        // The band: NEEDS YOU, and in the terminal, the tool.
-        Row(
-            Modifier.fillMaxWidth().background(HN.amber).padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HText(stringResource(R.string.state_needs_you).uppercase(), style = Type.label.copy(fontWeight = FontWeight(700)), color = HN.bg, maxLines = 1)
-            Spacer(Modifier.width(10.dp))
-            HText(
-                (ask.tool ?: stringResource(R.string.menu_in_terminal)).uppercase(),
-                style = Type.label.copy(fontWeight = FontWeight(700), textAlign = TextAlign.End), color = HN.bg.copy(alpha = 0.7f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Column(Modifier.padding(14.dp)) {
+    // The kit's panel, outlined in the ask's colour, as the chat's approval card (docs/DESIGN.md, "The kit").
+    KitScreen {
+      val look = kitLook()
+      Panel(modifier.fillMaxWidth(), edge = look.ask) {
+        // The first line: ASK, needs you, and in the terminal, the tool.
+        StateLine(
+            stringResource(R.string.console_tag_ask), look.ask,
+            "${stringResource(R.string.state_needs_you)} · ${ask.tool ?: stringResource(R.string.menu_in_terminal)}",
+        )
+        Column {
             if (ask.lines.isNotEmpty()) {
                 HText(ask.lines.joinToString("\n"), style = Type.small, color = HN.inkMuted)
                 Spacer(Modifier.height(10.dp))
@@ -122,9 +114,8 @@ internal fun TerminalAskCard(ask: TerminalAsk, onPick: (Int) -> Unit, onOpen: ()
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = 280.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(HN.bg.copy(alpha = 0.9f))
-                        .border(1.dp, HN.line, RoundedCornerShape(10.dp))
+                        .background(look.ground)
+                        .border(1.dp, look.line)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     SelectionContainer {
@@ -140,27 +131,29 @@ internal fun TerminalAskCard(ask: TerminalAsk, onPick: (Int) -> Unit, onOpen: ()
                 }
                 Spacer(Modifier.height(14.dp))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(stringResource(R.string.deny), { pick(ask.deny) }, Modifier.weight(1f), kind = PillKind.Danger, enabled = sent == null || sent == ask.deny)
-                Pill(
+            // Deny and Allow under the whole command ("Rules that stand"), Allow 1.5 times as wide.
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(stringResource(R.string.deny), { pick(ask.deny) }, Modifier.weight(1f).fillMaxHeight(), kind = ButtonKind.Danger, enabled = sent == null || sent == ask.deny)
+                Button(
                     stringResource(R.string.allow),
                     {
                         view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
                         pick(ask.allow)
                     },
-                    Modifier.weight(1.2f), kind = PillKind.Primary, enabled = sent == null || sent == ask.allow,
+                    Modifier.weight(1.5f).fillMaxHeight(), kind = ButtonKind.Main, enabled = sent == null || sent == ask.allow,
                 )
             }
             // The dialog's other answers ("Yes, and don't ask again for …"), as it words them.
             for (e in ask.extras) {
                 Spacer(Modifier.height(8.dp))
-                Pill(
+                Button(
                     listOfNotNull(e.label, e.detail).joinToString(" · "), { pick(e.choice) }, Modifier.fillMaxWidth(),
-                    kind = PillKind.Ghost, height = 40.dp, enabled = sent == null || sent == e.choice,
+                    kind = ButtonKind.Quiet, enabled = sent == null || sent == e.choice,
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Pill(stringResource(R.string.menu_open_terminal), onOpen, Modifier.fillMaxWidth(), kind = PillKind.Outline, height = 40.dp, leading = Glyph.Terminal)
+            Button(stringResource(R.string.menu_open_terminal), onOpen, Modifier.fillMaxWidth(), glyph = Glyph.Terminal)
         }
+      }
     }
 }

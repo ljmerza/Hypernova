@@ -1,5 +1,8 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -41,8 +44,6 @@ import com.prudnikweb.hypernova.data.SkillsReply
 import com.prudnikweb.hypernova.data.skillState
 import com.prudnikweb.hypernova.data.skills
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
@@ -100,6 +101,8 @@ fun SkillsScreen(hub: Hub, agent: String, onBack: () -> Unit) {
         if (reply?.isSuccess != true) reply = null
         reply = hub.skills(agent, if (codex) null else folder)
     }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(sourceKey = "skills:$agent", title = stringResource(if (codex) R.string.sk_title_codex else R.string.sk_title_claude), subtitle = server, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
@@ -120,8 +123,8 @@ fun SkillsScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                     for ((from, rows) in groups) {
                         item(key = "seam-$from") { Seam(from.ifEmpty { stringResource(R.string.sk_elsewhere) }, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) }
                         item(key = "card-$from") {
-                            GlassCard(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column {
                                     rows.forEachIndexed { i, s ->
                                         if (i > 0) Hairline(Modifier.fillMaxWidth())
                                         SkillRowView(s, saving == s.name) { trouble = null; open = s }
@@ -133,6 +136,7 @@ fun SkillsScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                 }
             }
         }
+    }
     }
     if (picking) FolderSheet(reply?.getOrNull()?.folders.orEmpty(), folder, { picking = false }) { folder = it; picking = false }
     open?.let { s ->
@@ -175,7 +179,7 @@ private fun SkillRowView(s: SkillRow, busy: Boolean, onClick: () -> Unit) {
 /** A skill in full, and how to list it. A locked one says who holds it. */
 @Composable
 private fun SkillSheet(s: SkillRow, states: List<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    GlassSheet(s.name, onDismiss) {
+    PopupSheet(s.name, onDismiss) {
         HText(s.displayName ?: s.name, style = Type.title, color = HN.ink)
         if (s.displayName != null && s.displayName != s.name) HText(s.name, style = Type.monoSmall, color = HN.inkMuted)
         s.description?.let {

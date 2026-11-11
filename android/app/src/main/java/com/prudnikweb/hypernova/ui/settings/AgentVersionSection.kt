@@ -1,5 +1,9 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,11 +36,8 @@ import com.prudnikweb.hypernova.data.checkAgentVersion
 import com.prudnikweb.hypernova.data.updateAgent
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -82,8 +83,9 @@ internal fun AgentVersionSection(hub: Hub, agent: String) {
             hub.agentVersion(agent).onSuccess { view = it }
         }
     }
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+    // The kit's look wherever it's drawn (docs/DESIGN.md, "The kit").
+    KitScreen { Card(Modifier.fillMaxWidth()) {
+        Column {
             if (tooOld) {
                 // Trying again can't make an older server newer.
                 HText(stringResource(R.string.av_too_old, server, name), style = Type.small, color = HN.amber, modifier = Modifier.padding(vertical = 10.dp))
@@ -114,29 +116,29 @@ internal fun AgentVersionSection(hub: Hub, agent: String) {
             if (!updating) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                    Pill(stringResource(R.string.av_check), {
+                    Button(stringResource(R.string.av_check), {
                         checking = true
                         trouble = null
                         scope.launch {
                             took(hub.checkAgentVersion(agent))
                             checking = false
                         }
-                    }, kind = PillKind.Outline, height = 40.dp, enabled = !checking)
+                    }, enabled = !checking)
                     if (current?.canUpdate == true) {
                         val latest = current.latest.orEmpty()
-                        Pill(stringResource(R.string.av_update, latest), {
+                        Button(stringResource(R.string.av_update, latest), {
                             confirmAgentUpdate(context, confirm, toast, server, name, current) {
                                 scope.launch {
                                     trouble = null
                                     took(hub.updateAgent(agent))
                                 }
                             }
-                        }, kind = PillKind.Primary, height = 40.dp, enabled = !checking)
+                        }, kind = ButtonKind.Main, enabled = !checking)
                     }
                 }
             }
         }
-    }
+    } }
 }
 
 /**
@@ -166,7 +168,7 @@ private fun JobPart(job: AgentUpdateJob, showOutput: Boolean, onToggle: () -> Un
     }
     Words(job.message, amber = job.state != AgentUpdateJob.UPDATED)
     if (job.output.isNotEmpty()) {
-        Pill(stringResource(if (showOutput) R.string.av_output_hide else R.string.av_output_show), onToggle, kind = PillKind.Outline, height = 32.dp)
+        Button(stringResource(if (showOutput) R.string.av_output_hide else R.string.av_output_show), onToggle)
         if (showOutput) {
             Spacer(Modifier.height(6.dp))
             Output(job.output)

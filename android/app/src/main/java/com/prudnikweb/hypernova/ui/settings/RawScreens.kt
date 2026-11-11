@@ -2,6 +2,11 @@
 
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.screenSides
 import com.prudnikweb.hypernova.data.id
 
@@ -60,13 +65,10 @@ import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.mcp.mcpScopeWord
 import com.prudnikweb.hypernova.ui.components.AskBeforeTabs
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.components.NavRow
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -78,8 +80,8 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun SettingsModeSwitch(json: Boolean, onSettings: () -> Unit, onJson: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill(stringResource(R.string.raw_mode_settings), { if (json) onSettings() }, kind = if (json) PillKind.Ghost else PillKind.Primary, height = 40.dp)
-        Pill(stringResource(R.string.raw_mode_json), { if (!json) onJson() }, kind = if (json) PillKind.Primary else PillKind.Ghost, height = 40.dp)
+        Button(stringResource(R.string.raw_mode_settings), { if (json) onSettings() }, kind = if (json) ButtonKind.Quiet else ButtonKind.Main)
+        Button(stringResource(R.string.raw_mode_json), { if (!json) onJson() }, kind = if (json) ButtonKind.Main else ButtonKind.Quiet)
     }
 }
 
@@ -195,6 +197,8 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
     AskBeforeTabs { go -> leaving(go) }
     // The system's back gesture too: App's own handler would pop the page and lose what's typed.
     BackHandler(enabled = dirty) { leaving(onBack) }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(sourceKey = "agent-raw:$agent", title = stringResource(R.string.raw_title), subtitle = server, onBack = { leaving(onBack) }) { top, source ->
         Column(
             Modifier.fillMaxSize().then(source).verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom + 32.dp).screenSides(),
@@ -203,7 +207,7 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
             SettingsModeSwitch(json = true, onSettings = { leaving(onBack) }, onJson = {})
             FlowRow(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(Mcp.USER, Mcp.PROJECT, Mcp.LOCAL).forEach { s ->
-                    Pill(stringResource(mcpScopeWord(s).id), { if (s != where) leaving { where = s } }, kind = if (s == where) PillKind.Primary else PillKind.Ghost, height = 36.dp)
+                    Button(stringResource(mcpScopeWord(s).id), { if (s != where) leaving { where = s } }, kind = if (s == where) ButtonKind.Main else ButtonKind.Quiet)
                 }
             }
             val r = file
@@ -215,22 +219,18 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                 data?.text == null -> HText(rawStateWords(data), style = Type.small, color = HN.amber)
                 else -> {
                     data.undo?.let {
-                        GlassCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-                                NavRow(stringResource(R.string.as_undo_row), stringResource(R.string.raw_undo_body), onClick = { if (!saving) undo() })
-                            }
-                        }
+                        ListRow(stringResource(R.string.as_undo_row), detail = stringResource(R.string.raw_undo_body), onClick = { if (!saving) undo() })
                     }
                     HText(data.where, style = Type.monoSmall, color = HN.inkMuted)
                     if (data.hidden > 0) HText(pluralStringResource(R.plurals.raw_hidden, data.hidden, data.hidden, data.placeholder), style = Type.small, color = HN.inkDim)
                     FlowRow(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Pill(stringResource(R.string.raw_collapse_all), { refold(allRegions()) }, kind = PillKind.Ghost, height = 44.dp)
-                        Pill(stringResource(R.string.raw_expand_all), { refold(emptySet()) }, kind = PillKind.Ghost, height = 44.dp)
+                        Button(stringResource(R.string.raw_collapse_all), { refold(allRegions()) }, kind = ButtonKind.Quiet)
+                        Button(stringResource(R.string.raw_expand_all), { refold(emptySet()) }, kind = ButtonKind.Quiet)
                     }
                     // Why folding is off, or, while typing, where it stops being JSON.
                     plainBecause?.let { HText(stringResource(R.string.raw_no_fold, it.line, it.column), style = Type.small, color = HN.amber) }
                         ?: stops?.let { HText(stringResource(R.string.raw_bad_at, it.line, it.column), style = Type.small, color = HN.amber) }
-                    GlassCard(Modifier.fillMaxWidth()) {
+                    Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 6.dp)) {
                             rows.forEachIndexed { i, row ->
                                 key(row.region?.path ?: "text-$i") {
@@ -252,13 +252,14 @@ fun AgentRawScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                     trouble?.let { t -> HText(t, style = Type.small, color = HN.amber) }
                     if (saving) LoadingLine(stringResource(R.string.as_saving), Modifier)
                     Row(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill(stringResource(R.string.raw_save), { save(data.hash) }, kind = PillKind.Primary, height = 48.dp, enabled = dirty && !saving)
-                        Pill(stringResource(R.string.raw_reopen), { leaving { attempt++ } }, kind = PillKind.Ghost, height = 48.dp)
+                        Button(stringResource(R.string.raw_save), { save(data.hash) }, kind = ButtonKind.Main, enabled = dirty && !saving)
+                        Button(stringResource(R.string.raw_reopen), { leaving { attempt++ } }, kind = ButtonKind.Quiet)
                     }
                     HText(stringResource(R.string.raw_note), style = Type.small, color = HN.inkDim)
                 }
             }
         }
+    }
     }
     if (picking) FolderSheet(file?.getOrNull()?.folders.orEmpty(), folder, { picking = false }) { folder = it; picking = false }
 }

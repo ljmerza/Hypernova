@@ -1,6 +1,13 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.TextInput
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
 import com.prudnikweb.hypernova.ui.components.screenSides
 import com.prudnikweb.hypernova.ui.console.ConsoleAnswers
@@ -93,7 +100,6 @@ import com.prudnikweb.hypernova.data.healthyOther
 import com.prudnikweb.hypernova.data.openLink
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Field
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.data.FullText
 import com.prudnikweb.hypernova.data.Hub
@@ -118,14 +124,10 @@ import com.prudnikweb.hypernova.data.Attention
 import com.prudnikweb.hypernova.ui.components.BlurredBottom
 import com.prudnikweb.hypernova.ui.components.BlurredTop
 import com.prudnikweb.hypernova.ui.components.ConnectionChip
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.LocalHaze
 import com.prudnikweb.hypernova.ui.components.HomeMark
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.StatusChip
 import com.prudnikweb.hypernova.ui.components.Z
@@ -518,9 +520,8 @@ fun HomeScreen(
                     if (path != null) {
                         item(key = "browse") {
                             Row(Modifier.animateItem().screenSides().padding(bottom = 4.dp)) {
-                                Pill(
-                                    stringResource(R.string.browse_files), { opener.files(path, name) },
-                                    kind = PillKind.Outline, height = 40.dp, leading = Glyph.Folder,
+                                Button(
+                                    stringResource(R.string.browse_files), { opener.files(path, name) }, glyph = Glyph.Folder,
                                 )
                             }
                         }
@@ -540,7 +541,7 @@ fun HomeScreen(
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                             Spacer(Modifier.height(10.dp))
-                            Pill(stringResource(R.string.filter_clear), clearFilters, kind = PillKind.Outline, height = 40.dp)
+                            Button(stringResource(R.string.filter_clear), clearFilters)
                         }
                     }
                 }
@@ -1170,7 +1171,7 @@ private fun UsageSheet(slots: List<UsageSlot<Hub>>, onDismiss: () -> Unit) {
 /** The sheet's drawing; apart so a test can draw it at a fixed moment. The panel scrolls by itself. */
 @Composable
 internal fun UsageSheetBody(sections: List<UsageSection>, now: Long, clock: UsageClock, onDismiss: () -> Unit) {
-    GlassSheet(stringResource(R.string.usage), onDismiss, scroll = false) {
+    PopupSheet(stringResource(R.string.usage), onDismiss, scroll = false) {
         // Announce limits as they happen (TalkBack), not only by colour.
         UsagePanel(sections, now, clock, atlasUsageLook(), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
@@ -1538,7 +1539,7 @@ fun SignInPanel(hub: Hub, mac: String, modifier: Modifier = Modifier, choosing: 
     // Signed in already (a /login, to change account): asked for, or the server turns it away.
     fun start(window: Boolean, console: Boolean) = act { hub.signIn(onMac = window, console = console, again = hub.account.state == Account.OK) }
     val cancel: @Composable () -> Unit = {
-        Pill(stringResource(R.string.cancel), { onCancel(); act { hub.cancelSignIn() } }, kind = PillKind.Ghost, height = 36.dp)
+        Button(stringResource(R.string.cancel), { onCancel(); act { hub.cancelSignIn() } }, kind = ButtonKind.Quiet)
     }
     val forWindow = asking
     Column(modifier.fillMaxWidth()) {
@@ -1550,12 +1551,12 @@ fun SignInPanel(hub: Hub, mac: String, modifier: Modifier = Modifier, choosing: 
                 Spacer(Modifier.height(6.dp))
                 SignInOption(stringResource(R.string.signin_console), stringResource(R.string.signin_console_detail)) { start(forWindow, console = true) }
                 Spacer(Modifier.height(6.dp))
-                Pill(stringResource(R.string.cancel), { asking = null; onCancel() }, kind = PillKind.Ghost, height = 36.dp)
+                Button(stringResource(R.string.cancel), { asking = null; onCancel() }, kind = ButtonKind.Quiet)
             }
             login == null -> FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(stringResource(R.string.account_sign_in), { asking = false }, kind = PillKind.Primary, height = 40.dp)
+                Button(stringResource(R.string.account_sign_in), { asking = false }, kind = ButtonKind.Main)
                 // Signing in on the computer opens a terminal window there: a Mac's, never a server's.
-                if (hub.mac.has(com.prudnikweb.hypernova.data.Mac.FEATURE_OPEN_WINDOW)) Pill(stringResource(R.string.account_sign_in_mac), { asking = true }, kind = PillKind.Ghost, height = 40.dp, leading = Glyph.Laptop)
+                if (hub.mac.has(com.prudnikweb.hypernova.data.Mac.FEATURE_OPEN_WINDOW)) Button(stringResource(R.string.account_sign_in_mac), { asking = true }, kind = ButtonKind.Quiet, glyph = Glyph.Laptop)
                 more?.invoke()
             }
             login.state == "starting" -> LoadingLine(stringResource(R.string.signin_starting, mac))
@@ -1564,7 +1565,7 @@ fun SignInPanel(hub: Hub, mac: String, modifier: Modifier = Modifier, choosing: 
                 HText(login.error ?: stringResource(R.string.signin_failed), style = Type.small, color = HN.danger)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Pill(stringResource(R.string.try_again), { start(login.onMac, login.console) }, kind = PillKind.Outline, height = 40.dp)
+                    Button(stringResource(R.string.try_again), { start(login.onMac, login.console) })
                     cancel()
                 }
             }
@@ -1579,26 +1580,25 @@ fun SignInPanel(hub: Hub, mac: String, modifier: Modifier = Modifier, choosing: 
                 else HText(stringResource(R.string.signin_steps), style = Type.small, color = HN.inkMuted)
                 Spacer(Modifier.height(12.dp))
                 if (login.url != null) {
-                    Pill(stringResource(R.string.signin_open_page), { openLink(context, login.url) }, Modifier.fillMaxWidth(), kind = PillKind.Primary, height = 44.dp, leading = Glyph.Globe)
+                    Button(stringResource(R.string.signin_open_page), { openLink(context, login.url) }, Modifier.fillMaxWidth(), kind = ButtonKind.Main, glyph = Glyph.Globe)
                     Spacer(Modifier.height(10.dp))
                 }
                 val hint = stringResource(R.string.signin_code_hint)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Field(
-                        code, { code = it }, Modifier.weight(1f), placeholder = hint, mono = true, label = hint,
+                    TextInput(
+                        code, { code = it }, Modifier.weight(1f), placeholder = hint, code = true, said = hint,
                         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                        onDone = ::send,
-                    )
+                        onDone = ::send)
                     Spacer(Modifier.width(8.dp))
                     // Coming back from the browser with the code copied: one tap puts it in, the next sends it.
                     if (code.isBlank()) {
                         val nothing = stringResource(R.string.signin_nothing_to_paste)
-                        Pill(stringResource(R.string.signin_paste), {
+                        Button(stringResource(R.string.signin_paste), {
                             val clip = clipboardText(context)?.trim()?.takeIf { it.isNotEmpty() && '\n' !in it }
                             if (clip != null) code = clip else toast(nothing)
-                        }, kind = PillKind.Outline, height = 48.dp)
+                        })
                     } else {
-                        Pill(stringResource(R.string.send), ::send, kind = PillKind.Primary, height = 48.dp)
+                        Button(stringResource(R.string.send), ::send, kind = ButtonKind.Main)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -1611,20 +1611,8 @@ fun SignInPanel(hub: Hub, mac: String, modifier: Modifier = Modifier, choosing: 
 /** One answer to subscription or API: its name and what it means, a tap starts that sign-in. */
 @Composable
 private fun SignInOption(label: String, detail: String, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .glassChoice(pressed, 12.dp)
-            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
-        HText(label, style = Type.body, color = HN.ink)
-        HText(detail, style = Type.small, color = HN.inkDim)
-    }
+    // The kit's list row (docs/DESIGN.md, "The kit").
+    ListRow(label, detail = detail, onClick = onClick, chevron = false)
 }
 
 /**
@@ -1640,32 +1628,20 @@ private fun FilterRow(label: String, home: Boolean, elsewhere: Int, onClear: () 
     // Home's filter's label already starts with "Showing:".
     val showing = if (home) label else stringResource(R.string.a11y_filter_showing, label)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier
-                .weight(1f, fill = false)
-                .semantics { contentDescription = showing }
-                .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = clear) {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    onClear()
-                }
-                // A 36dp capsule in a 48dp touch target.
-                .padding(vertical = 6.dp)
-                .heightIn(min = 36.dp)
-                .frostedGlass(HN.accent, glowX = 16.dp, dense = true)
-                .padding(start = 13.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(6.dp).background(HN.accent, androidx.compose.foundation.shape.CircleShape))
-            Spacer(Modifier.width(9.dp))
-            HText(label.uppercase(), style = Type.label, color = HN.ink, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(10.dp))
-            com.prudnikweb.hypernova.ui.components.Icon(Glyph.Cross, size = 12.dp, color = HN.inkMuted)
-        }
+        // The kit's button (docs/DESIGN.md, "The kit"): the filter in words, whole and wrapping, a cross before them.
+        Button(
+            label, {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onClear()
+            },
+            Modifier.weight(1f, fill = false).semantics { contentDescription = showing },
+            glyph = Glyph.Cross,
+        )
         if (elsewhere > 0) {
             Spacer(Modifier.width(12.dp))
             HText(
                 pluralStringResource(if (home) R.plurals.filter_waiting_hidden else R.plurals.filter_waiting_elsewhere, elsewhere, elsewhere),
-                style = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.5f), color = HN.amber, maxLines = 1,
+                style = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.5f), color = HN.amber,
                 modifier = Modifier
                     .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = clear, onClick = onClear)
                     .padding(vertical = 14.dp),
@@ -1807,8 +1783,8 @@ private fun ProviderCard(t: Troubled, modifier: Modifier = Modifier) {
 @Composable
 private fun EmptyCard(hub: Hub, onHistory: () -> Unit, modifier: Modifier = Modifier) {
     val ended = remember(hub.sessions) { hub.sessions.any { it.phase == Phase.Ended } }
-    GlassCard(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+    KitScreen { Card(modifier.fillMaxWidth()) {
+        Column {
             if (hub.link.state == LinkState.Connecting) {
                 com.prudnikweb.hypernova.ui.components.LoadingLine(stringResource(R.string.connecting_to, hub.mac.name))
             } else if (ended) {
@@ -1833,7 +1809,7 @@ private fun EmptyCard(hub: Hub, onHistory: () -> Unit, modifier: Modifier = Modi
                 HText(stringResource(body), style = Type.small, color = HN.inkMuted)
             }
         }
-    }
+    } }
 }
 
 @Composable

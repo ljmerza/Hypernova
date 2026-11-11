@@ -62,11 +62,34 @@ fun TextInput(
     code: Boolean = false,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     onDone: (() -> Unit)? = null,
+    /** What TalkBack calls the box where no label is drawn (a heading over it already says it). */
+    said: String? = label,
+    /** A glyph before the words (a folder for a path). */
+    glyph: Glyph? = null,
+    /** A cross at the end while there are words, that clears them ([clearLabel] for TalkBack, Close unless said). */
+    clearable: Boolean = false,
+    clearLabel: String? = null,
 ) {
+    val clear = clearLabel ?: stringResource(Str.close)
     KitTextBox(
         value, onValueChange, modifier, label, placeholder, help, error, enabled,
-        singleLine = true, minLines = 1, maxLines = 1, code = code, secret = secret, keyboard = keyboard, onDone = onDone,
+        singleLine = true, minLines = 1, maxLines = 1, code = code, secret = secret, keyboard = keyboard, onDone = onDone, said = said,
+        lead = glyph?.let { g -> { tint -> Icon(g, size = 16.dp, color = tint, stroke = 1.4.dp) } },
+        end = if (clearable && value.isNotEmpty()) ({ ClearKey(clear) { onValueChange("") } }) else null,
     )
+}
+
+/** The cross that clears a box (or closes a search): a 48dp target. */
+@Composable
+private fun ClearKey(label: String, onClick: () -> Unit) {
+    val look = kitLook()
+    Box(
+        Modifier
+            .size(48.dp)
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Glyph.Cross, size = 12.dp, color = look.muted) }
 }
 
 /**
@@ -90,10 +113,16 @@ fun MultiLineInput(
     commands: Boolean = false,
     onSend: (() -> Unit)? = null,
     canSend: Boolean = true,
+    keyboard: KeyboardOptions = KeyboardOptions.Default,
+    /** What TalkBack calls the box where no label is drawn (a heading over it already says it). */
+    said: String? = label,
+    /** The keyboard's Done, where [keyboard] asks for it (a link pasted in, wrapping over lines). */
+    onDone: (() -> Unit)? = null,
 ) {
     KitTextBox(
         value, onValueChange, modifier, label, placeholder, help, error, enabled,
         singleLine = false, minLines = minLines, maxLines = maxLines, code = code, commands = commands, onSend = onSend, canSend = canSend,
+        keyboard = keyboard, said = said, onDone = onDone,
     )
 }
 
@@ -121,18 +150,7 @@ fun SearchInput(
         said = label ?: placeholder,
         lead = { tint -> Icon(Glyph.Search, size = 16.dp, color = tint, stroke = 1.4.dp) },
         end = if (value.isNotEmpty() || onClose != null) {
-            {
-                val look = kitLook()
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = clear) {
-                            if (onClose != null) onClose() else onValueChange("")
-                        }
-                        .semantics { contentDescription = clear },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Glyph.Cross, size = 12.dp, color = look.muted) }
-            }
+            { ClearKey(clear) { if (onClose != null) onClose() else onValueChange("") } }
         } else null,
     )
 }
@@ -240,7 +258,8 @@ private fun KitTextBox(
                 keyboardActions = when {
                     sends -> KeyboardActions(onSend = { if (canSend) onSend?.invoke() })
                     onSearch != null -> KeyboardActions(onSearch = { onSearch() })
-                    onDone != null -> KeyboardActions(onDone = { onDone() })
+                    // Done, or Go where the keyboard asks for it (a path to go to).
+                    onDone != null -> KeyboardActions(onDone = { onDone() }, onGo = { onDone() })
                     else -> KeyboardActions.Default
                 },
                 modifier = Modifier

@@ -1,5 +1,9 @@
 package com.prudnikweb.hypernova.ui.mcp
 
+import com.prudnikweb.hypernova.ui.components.MultiLineInput
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.platform.wordsNow
@@ -31,12 +35,8 @@ import com.prudnikweb.hypernova.data.Mcp
 import com.prudnikweb.hypernova.data.McpLiveTool
 import com.prudnikweb.hypernova.data.McpLogin
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Field
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -127,7 +127,7 @@ internal fun McpAnnotationLines(readOnly: Boolean?, destructive: Boolean?, idemp
 /** All that's known of a tool the server itself couldn't be asked about. [why]: why that's all. */
 @Composable
 internal fun McpLiveToolSheet(t: McpLiveTool, why: String, onDismiss: () -> Unit) {
-    GlassSheet(t.name, onDismiss) {
+    PopupSheet(t.name, onDismiss) {
         HText(t.name, style = Type.title, color = HN.ink)
         McpAnnotationLines(t.readOnly.takeIf { it }, t.destructive.takeIf { it }, null, t.openWorld.takeIf { it })
         Spacer(Modifier.height(8.dp))
@@ -147,26 +147,26 @@ internal fun McpLoginSheet(l: McpLogin, onCancel: () -> Unit, onFinish: (String,
     var address by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var trouble by remember { mutableStateOf<String?>(null) }
-    GlassSheet(stringResource(Str.mcp_sign_in), onCancel) {
+    PopupSheet(stringResource(Str.mcp_sign_in), onCancel) {
         HText(stringResource(Str.mcp_sign_in), style = Type.title, color = HN.ink)
         Spacer(Modifier.height(6.dp))
         HText(stringResource(Str.mcp_login_body), style = Type.small, color = HN.inkMuted)
         Spacer(Modifier.height(10.dp))
-        Pill(stringResource(Str.mcp_login_open), {
+        Button(stringResource(Str.mcp_login_open), {
             // The browser itself: it holds any sign-in the owner already has there.
             l.url?.let { u -> browser.open(u) { toast(res.getString(Str.about_github_no_browser)) } }
-        }, kind = PillKind.Primary, height = 44.dp)
+        }, kind = ButtonKind.Main)
         Spacer(Modifier.height(12.dp))
-        Field(address, { address = it }, placeholder = "http://localhost:…", mono = true, singleLine = false, label = stringResource(Str.mcp_login_address))
+        MultiLineInput(address, { address = it }, placeholder = "http://localhost:…", code = true, said = stringResource(Str.mcp_login_address), minLines = 1)
         trouble?.let { HText(it, style = Type.small, color = HN.amber, modifier = Modifier.padding(top = 6.dp)) }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(stringResource(Str.mcp_login_finish), {
+            Button(stringResource(Str.mcp_login_finish), {
                 busy = true
                 trouble = null
                 onFinish(address) { err -> trouble = err; busy = false }
-            }, kind = PillKind.Outline, height = 44.dp, enabled = address.isNotBlank() && !busy)
-            Pill(stringResource(Str.cancel), onCancel, kind = PillKind.Ghost, height = 44.dp)
+            }, enabled = address.isNotBlank() && !busy)
+            Button(stringResource(Str.cancel), onCancel, kind = ButtonKind.Quiet)
         }
     }
 }
@@ -178,7 +178,7 @@ internal fun AgentSettingsFailure(e: Throwable?, fallback: String, onRetry: () -
         HText(e?.message?.takeIf { it.isNotBlank() } ?: fallback, style = Type.small, color = HN.amber)
         if (e !is com.prudnikweb.hypernova.data.AgentSettingsTooOld) {
             Spacer(Modifier.height(10.dp))
-            Pill(stringResource(Str.try_again), onRetry, kind = PillKind.Outline, height = 40.dp)
+            Button(stringResource(Str.try_again), onRetry)
         }
     }
 }

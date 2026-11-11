@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +29,9 @@ import com.prudnikweb.hypernova.ui.components.screenBottom
 @Composable
 fun StatisticsScreen(hub: Hub, onBack: () -> Unit, every: List<Pair<ServerStatus, Hub>>? = null, onHome: () -> Unit = {}) {
     val state = rememberActivityState(activitySources(hub, every), combined = every != null)
-    val look = rememberActivityLook()
+    // The page's frame in the kit's look (docs/DESIGN.md, "The kit"); the report, a sealed part, takes it through its look.
+    KitScreen {
+    val look = rememberActivityLook(kitLook())
     ScreenScaffold(
         sourceKey = "statistics",
         title = ActivityTitle(state),
@@ -44,5 +48,6 @@ fun StatisticsScreen(hub: Hub, onBack: () -> Unit, every: List<Pair<ServerStatus
             state, look, Modifier.fillMaxSize().then(source),
             contentPadding = screenPadding(top = top + 8.dp, bottom = screenBottom() + 32.dp),
         )
+    }
     }
 }

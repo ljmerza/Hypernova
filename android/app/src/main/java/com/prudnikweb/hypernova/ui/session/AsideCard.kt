@@ -1,5 +1,9 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -44,12 +48,9 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Aside
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphButton
+import com.prudnikweb.hypernova.ui.components.IconKey
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Motion
@@ -139,7 +140,7 @@ private fun AsideCard(a: Aside, terminal: Boolean, onTerminal: () -> Unit, onDis
         }
     }
     val dismissLabel = stringResource(R.string.aside_card_dismiss)
-    GlassCard(
+    KitScreen { Card(
         Modifier
             .fillMaxWidth()
             .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f); height = it.height.toFloat().coerceAtLeast(1f) }
@@ -150,7 +151,7 @@ private fun AsideCard(a: Aside, terminal: Boolean, onTerminal: () -> Unit, onDis
             }
             .draggable(rememberDraggableState { dx += it }, Orientation.Horizontal, onDragStopped = { v -> settleX(v) })
             .semantics { customActions = listOf(CustomAccessibilityAction(dismissLabel) { onDismiss(); true }) },
-        accent = when (a.state) {
+        edge = when (a.state) {
             Aside.FAILED -> HN.amber
             else -> HN.accent
         },
@@ -159,17 +160,16 @@ private fun AsideCard(a: Aside, terminal: Boolean, onTerminal: () -> Unit, onDis
             Modifier
                 .nestedScroll(pull)
                 .heightIn(max = 300.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 14.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HText(
                     stringResource(R.string.aside_question, a.question), style = Type.monoSmall, color = HN.inkMuted,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f),
                 )
-                GlyphButton(Glyph.Cross, dismissLabel, onDismiss)
+                IconKey(Glyph.Cross, dismissLabel, onDismiss)
             }
-            Column(Modifier.padding(end = 10.dp)) {
+            Column {
                 when (a.state) {
                     Aside.ASKING -> LoadingLine(stringResource(R.string.aside_asking))
                     Aside.ANSWERED -> {
@@ -185,9 +185,9 @@ private fun AsideCard(a: Aside, terminal: Boolean, onTerminal: () -> Unit, onDis
                 val more = a.state == Aside.UNSEEN || (a.state == Aside.ANSWERED && a.clipped)
                 if (more && terminal) {
                     Spacer(Modifier.height(10.dp))
-                    Pill(stringResource(R.string.open_terminal), onTerminal, kind = PillKind.Ghost, height = 40.dp, leading = Glyph.Terminal)
+                    Button(stringResource(R.string.open_terminal), onTerminal, kind = ButtonKind.Quiet, glyph = Glyph.Terminal)
                 }
             }
         }
-    }
+    } }
 }

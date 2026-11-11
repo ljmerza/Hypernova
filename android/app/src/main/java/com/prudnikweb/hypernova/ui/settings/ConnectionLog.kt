@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -43,12 +45,11 @@ import com.prudnikweb.hypernova.data.ConnText
 import com.prudnikweb.hypernova.data.RouteKind
 import com.prudnikweb.hypernova.data.RouteReport
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.GlassCard
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.EmptyState
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.StatusChip
@@ -64,7 +65,7 @@ import java.util.Date
 
 /*
  * Settings → Mac → Connection log (data/ConnLog.kt): what the app tried to reach the Mac, newest
- * first, drawn: each probe round in a glass card of its own (the network it saw at the bottom, the
+ * first, drawn: each probe round in the kit's card of its own (the network it saw at the bottom, the
  * routes' answers, the route chosen on top), each line with its age in mono, the route as a tag
  * (the home network's arcs, a globe for the base URL), the answer as a state
  * chip (mint, red, or quiet) and where and how long in dim mono. Copy puts the whole log on the
@@ -84,22 +85,23 @@ fun ConnectionLogScreen(onBack: () -> Unit) {
     }
     val copied = stringResource(R.string.connlog_copied)
     val header = stringResource(R.string.connlog_header, BuildConfig.VERSION_NAME, DateFormat.getDateTimeInstance().format(Date()))
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(
         sourceKey = "connlog",
         title = stringResource(R.string.connlog_title),
         onBack = onBack,
         subtitle = stringResource(R.string.connlog_subtitle, entries.size),
-        // Copy is a pill, drawn to its edge: it ends on the side margin.
+        // Copy is the kit's button, drawn to its edge: it ends on the side margin.
         endInset = 0.dp,
         actions = {
-            Pill(
+            Button(
                 stringResource(R.string.connlog_copy),
                 {
                     val text = ConnText.copy(ConnLog.entries(), header)
                     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Hypernova connection log", text))
                     toast(copied)
                 },
-                kind = PillKind.Outline, height = 36.dp,
             )
         },
     ) { top, source ->
@@ -110,22 +112,20 @@ fun ConnectionLogScreen(onBack: () -> Unit) {
         ) {
             if (entries.isEmpty()) {
                 item(key = "empty") {
-                    GlassCard(Modifier.fillMaxWidth()) {
-                        HText(stringResource(R.string.connlog_empty), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(16.dp))
-                    }
+                    EmptyState(stringResource(R.string.connlog_empty))
                 }
             }
             items(rounds) { round ->
-                GlassCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                        round.forEachIndexed { i, e ->
-                            if (i > 0) Hairline(Modifier.fillMaxWidth(), color = HN.lineSoft)
-                            ConnRow(e, now)
-                        }
+                // A round in the kit's card, its lines split by a rule.
+                Card(Modifier.fillMaxWidth()) {
+                    round.forEachIndexed { i, e ->
+                        if (i > 0) Hairline(Modifier.fillMaxWidth(), color = HN.lineSoft)
+                        ConnRow(e, now)
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -170,12 +170,12 @@ private fun ConnRow(e: ConnEntry, now: Long) {
             }
             if (e.text != null) {
                 Spacer(Modifier.height(4.dp))
-                HText(e.text, style = Type.small, color = if (e.kind == ConnKind.Route) HN.ink else HN.inkMuted, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                HText(e.text, style = Type.small, color = if (e.kind == ConnKind.Route) HN.ink else HN.inkMuted)
             }
             if (e.target != null || e.ms != null) {
                 Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (e.target != null) HText(e.target, style = Type.monoSmall, color = HN.inkDim, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (e.target != null) HText(e.target, style = Type.monoSmall, color = HN.inkDim, modifier = Modifier.weight(1f, fill = false))
                     if (e.target != null && e.ms != null) Spacer(Modifier.width(10.dp))
                     if (e.ms != null) Stamp(Glyph.Timer, msWords(e.ms))
                 }

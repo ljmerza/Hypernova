@@ -1,6 +1,11 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.onboarding
 
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.MultiLineInput
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.ui.components.screenSides
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -77,13 +82,9 @@ import com.prudnikweb.hypernova.ui.components.BlurredTop
 import com.prudnikweb.hypernova.ui.components.LocalHaze
 import com.prudnikweb.hypernova.ui.components.Z
 import dev.chrisbanes.haze.hazeSource
-import com.prudnikweb.hypernova.ui.components.Field
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.NovaMark
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.Wordmark
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -131,6 +132,8 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
     }
 
     val haze = LocalHaze.current
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     Box(Modifier.fillMaxSize().background(HN.bg.copy(alpha = 0.5f))) {
     // TalkBack doesn't wander into the steps behind the scanner.
     Column(Modifier.fillMaxSize().hazeSource(haze, zIndex = Z.CONTENT, key = ONBOARDING).then(if (scanning) Modifier.clearAndSetSemantics {} else Modifier)) {
@@ -154,7 +157,7 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
 
         Step(1, stringResource(R.string.onb_step1_title), stringResource(R.string.onb_step1_body)) {
             Spacer(Modifier.height(14.dp))
-            Pill(stringResource(R.string.onb_step1_link), { openLink(context, SERVER_RELEASES) }, kind = PillKind.Outline, height = 44.dp)
+            Button(stringResource(R.string.onb_step1_link), { openLink(context, SERVER_RELEASES) })
         }
         Spacer(Modifier.height(10.dp))
         Step(2, stringResource(R.string.onb_step2_title), stringResource(R.string.onb_step2_body))
@@ -172,23 +175,23 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
                 Seam(stringResource(R.string.onb_or))
                 Spacer(Modifier.height(14.dp))
             }
-            Pill(stringResource(R.string.onb_paste), paste, Modifier.fillMaxWidth(), kind = PillKind.Outline, height = 48.dp)
+            Button(stringResource(R.string.onb_paste), paste, Modifier.fillMaxWidth())
         }
         AnimatedVisibility(pasting, enter = fadeIn(tween(Motion.DIALOG)) + expandVertically(tween(Motion.REVEAL, easing = Motion.Expo)), exit = fadeOut()) {
             Column(Modifier.padding(top = 14.dp)) {
                 HText(stringResource(R.string.onb_paste_help), style = Type.small, color = HN.inkMuted)
                 Spacer(Modifier.height(10.dp))
-                Field(
-                    link, { link = it }, placeholder = stringResource(R.string.onb_paste_hint), mono = true, singleLine = false, maxLines = 4,
+                MultiLineInput(
+                    link, { link = it }, placeholder = stringResource(R.string.onb_paste_hint), code = true, minLines = 1, maxLines = 4,
                     keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                    label = stringResource(R.string.onb_paste),
+                    said = stringResource(R.string.onb_paste),
                     onDone = { if (link.isNotBlank()) onPaste(link) },
                 )
                 Spacer(Modifier.height(10.dp))
-                Pill(
+                Button(
                     stringResource(R.string.onb_pair), { if (link.isNotBlank()) onPaste(link) },
                     Modifier.fillMaxWidth(),
-                    kind = PillKind.Primary, height = 48.dp, enabled = link.isNotBlank(),
+                    kind = ButtonKind.Main, enabled = link.isNotBlank(),
                 )
             }
         }
@@ -206,11 +209,11 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
         if (hasCamera && !keyboard) {
             if (refused) {
                 HText(stringResource(R.string.onb_scan_refused), style = Type.small, color = HN.inkMuted)
-                Pill(stringResource(R.string.onb_paste), paste, Modifier.fillMaxWidth(), kind = PillKind.Primary, height = 48.dp)
+                Button(stringResource(R.string.onb_paste), paste, Modifier.fillMaxWidth(), kind = ButtonKind.Main)
             }
-            Pill(stringResource(R.string.onb_scan), scan, Modifier.fillMaxWidth(), kind = if (refused) PillKind.Outline else PillKind.Primary, height = 50.dp)
+            Button(stringResource(R.string.onb_scan), scan, Modifier.fillMaxWidth(), kind = if (refused) ButtonKind.Outline else ButtonKind.Main)
         }
-        if (onClose != null) Pill(stringResource(R.string.cancel), onClose, Modifier.fillMaxWidth(), kind = PillKind.Ghost, height = 48.dp)
+        if (onClose != null) Button(stringResource(R.string.cancel), onClose, Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
     }
     }
     // Whatever scrolls under the status bar is blurred, like every other screen.
@@ -230,6 +233,7 @@ fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera:
         )
     }
     }
+    }
 }
 
 /** Opens [url] in the browser; nothing when the phone has none. */
@@ -244,8 +248,8 @@ private const val ONBOARDING = "onboarding"
 
 @Composable
 private fun Step(n: Int, title: String, body: String, extra: @Composable () -> Unit = {}) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             Seam(stringResource(R.string.onb_step, n))
             Spacer(Modifier.height(12.dp))
             HText(title, style = Type.heading, color = HN.ink)
@@ -282,6 +286,8 @@ private fun StateScreen(
 ) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // In the kit's look, as onboarding.
+    KitScreen {
     Box(
         Modifier
             .fillMaxSize()
@@ -311,6 +317,7 @@ private fun StateScreen(
             actions()
         }
     }
+    }
 }
 
 /** "Pairing with <Mac>…", then success or a clear error with what to do. */
@@ -327,7 +334,7 @@ fun PairScreen(flow: PairFlow, onRetry: (PairLink) -> Unit, onClose: () -> Unit,
                 title = stringResource(R.string.pair_working, flow.link.macName),
                 body = stringResource(R.string.pair_working_body),
             ) {
-                Pill(stringResource(R.string.cancel), onClose, kind = PillKind.Ghost, height = 48.dp)
+                Button(stringResource(R.string.cancel), onClose, kind = ButtonKind.Quiet)
             }
             is PairFlow.Done -> {
                 LaunchedEffect(flow) { delay(3200); onDone() }
@@ -339,7 +346,7 @@ fun PairScreen(flow: PairFlow, onRetry: (PairLink) -> Unit, onClose: () -> Unit,
                     title = stringResource(R.string.pair_done, flow.macName),
                     body = stringResource(R.string.pair_done_body) + why,
                 ) {
-                    Pill(stringResource(R.string.pair_open), onDone, Modifier.fillMaxWidth(), kind = PillKind.Primary, height = 50.dp)
+                    Button(stringResource(R.string.pair_open), onDone, Modifier.fillMaxWidth(), kind = ButtonKind.Main)
                 }
             }
             is PairFlow.Failed -> {
@@ -368,9 +375,9 @@ fun PairScreen(flow: PairFlow, onRetry: (PairLink) -> Unit, onClose: () -> Unit,
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (link != null && flow.problem != Problem.CodeExpired) {
-                            Pill(stringResource(R.string.try_again), { onRetry(link) }, Modifier.fillMaxWidth(), kind = PillKind.Primary, height = 48.dp)
+                            Button(stringResource(R.string.try_again), { onRetry(link) }, Modifier.fillMaxWidth(), kind = ButtonKind.Main)
                         }
-                        Pill(stringResource(R.string.pair_back), onClose, Modifier.fillMaxWidth(), kind = PillKind.Ghost, height = 48.dp)
+                        Button(stringResource(R.string.pair_back), onClose, Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
                     }
                 }
             }
@@ -402,8 +409,8 @@ fun OfferScreen(link: PairLink, onAdd: () -> Unit, onCancel: () -> Unit) {
             title = stringResource(R.string.pair_offer_title),
             body = stringResource(R.string.pair_offer_body),
         ) {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
+            Card(Modifier.fillMaxWidth()) {
+                Column {
                     HText(stringResource(R.string.pair_offer_name), style = Type.small, color = HN.inkMuted)
                     Spacer(Modifier.height(2.dp))
                     HText(link.macName, style = Type.heading, color = HN.ink)
@@ -417,8 +424,8 @@ fun OfferScreen(link: PairLink, onAdd: () -> Unit, onCancel: () -> Unit) {
             }
             Spacer(Modifier.height(20.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pill(stringResource(R.string.pair_offer_add), onAdd, Modifier.fillMaxWidth(), kind = PillKind.Primary, height = 50.dp, enabled = armed)
-                Pill(stringResource(R.string.cancel), onCancel, Modifier.fillMaxWidth(), kind = PillKind.Ghost, height = 48.dp)
+                Button(stringResource(R.string.pair_offer_add), onAdd, Modifier.fillMaxWidth(), kind = ButtonKind.Main, enabled = armed)
+                Button(stringResource(R.string.cancel), onCancel, Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
             }
         }
     }
@@ -435,7 +442,7 @@ fun UnpairedScreen(macName: String, onPairAgain: () -> Unit) {
             body = stringResource(R.string.unpaired_body, macName),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pill(stringResource(R.string.unpaired_pair), onPairAgain, Modifier.fillMaxWidth(), kind = PillKind.Primary, height = 48.dp)
+                Button(stringResource(R.string.unpaired_pair), onPairAgain, Modifier.fillMaxWidth(), kind = ButtonKind.Main)
             }
         }
     }

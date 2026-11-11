@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.ConsoleChoices
 import com.prudnikweb.hypernova.ui.console.ConsoleFact
 import com.prudnikweb.hypernova.ui.console.ConsoleRow
+import com.prudnikweb.hypernova.ui.console.ConsoleStateLine
 import com.prudnikweb.hypernova.ui.console.ConsoleTag
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
@@ -22,6 +23,7 @@ import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
  * A row of a list or a menu, its own square box at least 48dp tall: a [glyph] before [title], [detail] under it, a quiet
  * [value] and a chevron at the end (while it opens something: [chevron]), or [trailing] (a chip, a count). With [onClick]
  * the whole row is one target, with [onLongClick] a long press too. [tone]: the title's colour (red for Delete).
+ * [lead]: something of its own before the title in place of a glyph (a menu's number, a point while it's on its way).
  */
 @Composable
 fun ListRow(
@@ -39,12 +41,13 @@ fun ListRow(
     enabled: Boolean = true,
     trailing: (@Composable () -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
+    lead: (@Composable (tint: Color) -> Unit)? = null,
 ) {
     val look = kitLook()
     val haptics = rememberHaptics()
     ConsoleRow(
         title, look, modifier, detail = detail, tone = tone ?: look.ink,
-        lead = glyph?.let { g -> { tint -> Icon(g, size = 16.dp, color = tint) } },
+        lead = lead ?: glyph?.let { g -> { tint -> Icon(g, size = 16.dp, color = tint) } },
         end = value,
         trail = if (chevron || trailing != null) {
             { tint ->
@@ -79,7 +82,10 @@ fun SwitchRow(
     )
 }
 
-/** One of several that can each be ticked: its tick at the end; the whole row ticks it (role Checkbox). */
+/**
+ * One of several that can each be ticked: its tick at the end; the whole row ticks it (role Checkbox). [lead]: something
+ * before the title (a point while the tick is on its way).
+ */
 @Composable
 fun CheckRow(
     title: String,
@@ -89,11 +95,21 @@ fun CheckRow(
     detail: String? = null,
     enabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
+    lead: (@Composable (tint: Color) -> Unit)? = null,
 ) {
     ConsoleRow(
         title, kitLook(), modifier, detail = detail, enabled = enabled, onClick = { onChange(!checked) },
-        ticked = checked, interactionSource = interactionSource,
+        ticked = checked, interactionSource = interactionSource, lead = lead,
     )
+}
+
+/**
+ * A card's first line: a state's [tag] (filled in [tone], or [filled] false an outline), its [words] in that colour, and a
+ * quiet [end] (an age, a countdown). Everything wraps; TalkBack hears the line as one.
+ */
+@Composable
+fun StateLine(tag: String, tone: Color, words: String, modifier: Modifier = Modifier, filled: Boolean = true, end: String? = null) {
+    ConsoleStateLine(tag, tone, words, kitLook(), modifier, filled = filled, end = end)
 }
 
 /**

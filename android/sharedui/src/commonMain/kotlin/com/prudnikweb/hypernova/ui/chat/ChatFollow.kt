@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.chat
 
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,8 +16,6 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.Item
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import kotlinx.coroutines.delay
@@ -102,6 +102,6 @@ internal suspend fun glide(dist: Float, fps: Int, scale: Float, scrollBy: (Float
 internal fun ShowEarlier(loading: Boolean, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
         if (loading) LoadingLine(stringResource(Str.earlier_loading))
-        else Pill(stringResource(Str.earlier_show), onClick, kind = PillKind.Ghost, height = 40.dp)
+        else Button(stringResource(Str.earlier_show), onClick, kind = ButtonKind.Quiet)
     }
 }

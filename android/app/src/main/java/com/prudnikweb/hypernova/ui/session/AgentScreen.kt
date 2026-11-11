@@ -1,6 +1,9 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import com.prudnikweb.hypernova.ui.chat.AskStack
 import com.prudnikweb.hypernova.ui.chat.Asks
@@ -53,10 +56,7 @@ import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.WEvent
 import com.prudnikweb.hypernova.data.agentState
 import com.prudnikweb.hypernova.ui.components.Activity
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.chat.clock
@@ -228,7 +228,7 @@ fun AgentScreen(hub: Hub, sessionId: String, agentId: String, onBack: () -> Unit
                         AgentEmpty.Error -> Column(Modifier.padding(top = 8.dp)) {
                             HText(err.orEmpty(), style = Type.body, color = HN.danger)
                             Spacer(Modifier.height(12.dp))
-                            Pill(stringResource(R.string.try_again), { error = null; attempt++ }, kind = PillKind.Outline, height = 44.dp)
+                            Button(stringResource(R.string.try_again), { error = null; attempt++ })
                         }
                         AgentEmpty.Nothing -> HText(stringResource(R.string.agent_empty), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(top = 8.dp))
                     }
@@ -266,12 +266,12 @@ internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): Age
 private fun TaskBubble(key: String, text: String, modifier: Modifier) {
     var open by rememberSaveable(key) { mutableStateOf(false) }
     val long = remember(text) { text.length > 240 || text.lines().size > 4 }
-    GlassCard(
+    KitScreen { Card(
         modifier,
         onClick = if (long) ({ open = !open }) else null,
         onClickLabel = stringResource(if (open) R.string.collapse else R.string.show_all),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo))) {
+        Column(Modifier.animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo))) {
             HText(stringResource(R.string.agent_task).uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
             Spacer(Modifier.height(6.dp))
             HText(text, style = Type.body, color = HN.inkMuted, maxLines = if (open) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
@@ -280,5 +280,5 @@ private fun TaskBubble(key: String, text: String, modifier: Modifier) {
                 HText(stringResource(if (open) R.string.collapse else R.string.show_all), style = Type.monoSmall, color = HN.inkDim)
             }
         }
-    }
+    } }
 }

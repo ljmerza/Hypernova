@@ -1,5 +1,12 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.MultiLineInput
+import com.prudnikweb.hypernova.ui.components.CheckRow
+import com.prudnikweb.hypernova.ui.components.TextInput
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -45,11 +52,8 @@ import com.prudnikweb.hypernova.data.rulesMatching
 import com.prudnikweb.hypernova.data.undoRule
 import com.prudnikweb.hypernova.ui.components.CheckBox
 import com.prudnikweb.hypernova.ui.components.Field
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
@@ -214,7 +218,7 @@ fun LazyListScope.agentRulesItems(s: AgentRulesState, server: String) {
                 HText(e?.message?.takeIf { it.isNotBlank() } ?: stringResource(Str.as_edit_err), style = Type.small, color = HN.amber)
                 if (e !is AgentSettingsTooOld) {
                     Spacer(Modifier.height(10.dp))
-                    Pill(stringResource(Str.try_again), { s.attempt++ }, kind = PillKind.Outline, height = 40.dp)
+                    Button(stringResource(Str.try_again), { s.attempt++ })
                 }
             }
         }
@@ -227,12 +231,12 @@ fun LazyListScope.agentRulesItems(s: AgentRulesState, server: String) {
 
 @Composable
 private fun CodexWords(data: AgentRulesReply, server: String) {
-    GlassCard(Modifier.fillMaxWidth()) {
+    KitScreen { Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HText(stringResource(Str.pr_codex), style = Type.small, color = HN.inkMuted)
             data.rulesFiles?.let { n -> HText(pluralStringResource(Plural.pr_codex_files, n, n, server), style = Type.small, color = HN.inkDim) }
         }
-    }
+    } }
 }
 
 private fun LazyListScope.claudeItems(s: AgentRulesState, data: AgentRulesReply, server: String) {
@@ -261,15 +265,15 @@ private fun LazyListScope.claudeItems(s: AgentRulesState, data: AgentRulesReply,
     if (data.lists == null) return
     val undo = data.undo
     if (undo != null && data.editable) item(key = "undo") {
-        GlassCard(Modifier.fillMaxWidth()) {
+        KitScreen { Card(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 HText(stringResource(Str.as_undo_row), Modifier.weight(1f), style = Type.body)
                 Spacer(Modifier.width(12.dp))
-                Pill(stringResource(Str.pr_undo), { if (!s.busy) s.undo() }, kind = PillKind.Ghost, height = 36.dp, enabled = !s.busy)
+                Button(stringResource(Str.pr_undo), { if (!s.busy) s.undo() }, kind = ButtonKind.Quiet, enabled = !s.busy)
             }
-        }
+        } }
     }
-    item(key = "search") { Field(s.query, { s.query = it }, Modifier.fillMaxWidth(), placeholder = stringResource(Str.pr_search), label = stringResource(Str.pr_search)) }
+    item(key = "search") { TextInput(s.query, { s.query = it }, Modifier.fillMaxWidth(), placeholder = stringResource(Str.pr_search), said = stringResource(Str.pr_search)) }
     val searching = s.query.isNotBlank()
     if (!searching) item(key = "tabs") { Tabs(s, data) }
     val shown = if (searching) AgentRulesReply.LISTS else listOf(s.tab)
@@ -288,7 +292,7 @@ private fun LazyListScope.claudeItems(s: AgentRulesState, data: AgentRulesReply,
             item(key = "list-head:$list") {
                 Column(PAD, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HText(listBody(list), style = Type.small, color = HN.inkDim)
-                    if (data.editable && s.form?.takeIf { it.index == null } == null) Pill(stringResource(Str.pr_add), { s.startAdd(list) }, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Plus)
+                    if (data.editable && s.form?.takeIf { it.index == null } == null) Button(stringResource(Str.pr_add), { s.startAdd(list) }, glyph = Glyph.Plus)
                 }
             }
             s.form?.takeIf { it.index == null && it.list == list }?.let { item(key = "add-form") { FormCard(s, it) } }
@@ -308,7 +312,7 @@ private fun Tabs(s: AgentRulesState, data: AgentRulesReply) {
     FlowRow(PAD, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (list in AgentRulesReply.LISTS) {
             val count = data.list(list).rules?.size?.toString() ?: "?"
-            Pill(stringResource(Str.pr_list_with, listName(list), count), { s.showList(list) }, kind = if (s.tab == list) PillKind.Primary else PillKind.Ghost, height = 40.dp)
+            Button(stringResource(Str.pr_list_with, listName(list), count), { s.showList(list) }, kind = if (s.tab == list) ButtonKind.Main else ButtonKind.Quiet)
         }
     }
 }
@@ -323,7 +327,7 @@ private fun RuleCard(s: AgentRulesState, data: AgentRulesReply, list: String, ro
         FormCard(s, editing)
         return
     }
-    GlassCard(Modifier.fillMaxWidth()) {
+    KitScreen { Card(Modifier.fillMaxWidth()) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -343,16 +347,16 @@ private fun RuleCard(s: AgentRulesState, data: AgentRulesReply, list: String, ro
             if (opened) {
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill(stringResource(Str.pr_edit), { s.startEdit(list, row) }, kind = PillKind.Outline, height = 36.dp, enabled = !s.busy)
+                    Button(stringResource(Str.pr_edit), { s.startEdit(list, row) }, enabled = !s.busy)
                     for (to in AgentRulesReply.LISTS.filter { it != list }) {
-                        Pill(stringResource(Str.pr_move_to, listName(to)), { s.send(RuleChange.Move(list, row.index, to)) }, kind = PillKind.Ghost, height = 36.dp, enabled = !s.busy)
+                        Button(stringResource(Str.pr_move_to, listName(to)), { s.send(RuleChange.Move(list, row.index, to)) }, kind = ButtonKind.Quiet, enabled = !s.busy)
                     }
-                    Pill(stringResource(Str.pr_delete), { s.send(RuleChange.Delete(list, row.index)) }, kind = PillKind.Danger, height = 36.dp, enabled = !s.busy)
+                    Button(stringResource(Str.pr_delete), { s.send(RuleChange.Delete(list, row.index)) }, kind = ButtonKind.Danger, enabled = !s.busy)
                 }
                 s.trouble?.let { HText(it, Modifier.padding(top = 4.dp), style = Type.small, color = HN.amber) }
             }
         }
-    }
+    } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -363,14 +367,14 @@ private fun FormCard(s: AgentRulesState, f: RuleForm) {
         s.trouble = null
         s.canKeep = false
     }
-    GlassCard(Modifier.fillMaxWidth()) {
+    KitScreen { Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HText(listName(f.list), style = Type.small, color = HN.inkMuted)
             // An edit is the rule as text, placeholders and all: the helper's fields couldn't hold them.
             if (f.index == null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for ((kind, words) in listOf(RuleKind.Command to Str.pr_kind_command, RuleKind.ReadFiles to Str.pr_kind_read, RuleKind.EditFiles to Str.pr_kind_edit, RuleKind.Site to Str.pr_kind_site, RuleKind.Mcp to Str.pr_kind_mcp, RuleKind.Text to Str.pr_kind_text)) {
-                        Pill(stringResource(words), { set(f.copy(kind = kind, main = "", extra = "")) }, kind = if (f.kind == kind) PillKind.Primary else PillKind.Ghost, height = 34.dp)
+                        Button(stringResource(words), { set(f.copy(kind = kind, main = "", extra = "")) }, kind = if (f.kind == kind) ButtonKind.Main else ButtonKind.Quiet)
                     }
                 }
             }
@@ -383,22 +387,14 @@ private fun FormCard(s: AgentRulesState, f: RuleForm) {
                     RuleKind.Text -> Str.pr_field_text
                 },
             )
-            Field(f.main, { set(f.copy(main = it)) }, Modifier.fillMaxWidth(), placeholder = mainHint, singleLine = f.kind != RuleKind.Text, mono = true, label = mainHint)
+            if (f.kind != RuleKind.Text) TextInput(f.main, { set(f.copy(main = it)) }, Modifier.fillMaxWidth(), placeholder = mainHint, code = true, said = mainHint)
+            else MultiLineInput(f.main, { set(f.copy(main = it)) }, Modifier.fillMaxWidth(), placeholder = mainHint, code = true, said = mainHint, minLines = 1)
             if (f.kind == RuleKind.Mcp) {
                 val hint = stringResource(Str.pr_field_tool)
-                Field(f.extra, { set(f.copy(extra = it)) }, Modifier.fillMaxWidth(), placeholder = hint, mono = true, label = hint)
+                TextInput(f.extra, { set(f.copy(extra = it)) }, Modifier.fillMaxWidth(), placeholder = hint, code = true, said = hint)
             }
             if (f.kind == RuleKind.Command) {
-                Row(
-                    Modifier
-                        .heightIn(min = 40.dp)
-                        .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Checkbox) { set(f.copy(prefix = !f.prefix)) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CheckBox(f.prefix)
-                    Spacer(Modifier.width(8.dp))
-                    HText(stringResource(Str.pr_anything_after), style = Type.small, color = HN.inkMuted)
-                }
+                CheckRow(stringResource(Str.pr_anything_after), f.prefix, { set(f.copy(prefix = it)) })
             }
             if (f.kind == RuleKind.Text) HText(stringResource(Str.pr_text_note), style = Type.small, color = HN.inkDim)
             if (f.masked) HText(stringResource(Str.pr_hidden), style = Type.small, color = HN.inkDim)
@@ -407,11 +403,11 @@ private fun FormCard(s: AgentRulesState, f: RuleForm) {
             s.trouble?.let { HText(it, style = Type.small, color = HN.amber) }
             if (s.canKeep) HText(stringResource(Str.pr_save_anyway_body), style = Type.small, color = HN.inkDim)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill(stringResource(Str.pr_save), { s.save() }, kind = PillKind.Primary, height = 40.dp, enabled = text.isNotEmpty() && !s.busy)
-                if (s.canKeep) Pill(stringResource(Str.pr_save_anyway), { s.save(asTyped = true) }, kind = PillKind.Outline, height = 40.dp, enabled = !s.busy)
-                Pill(stringResource(Str.cancel), { s.cancelForm() }, kind = PillKind.Ghost, height = 40.dp)
+                Button(stringResource(Str.pr_save), { s.save() }, kind = ButtonKind.Main, enabled = text.isNotEmpty() && !s.busy)
+                if (s.canKeep) Button(stringResource(Str.pr_save_anyway), { s.save(asTyped = true) }, enabled = !s.busy)
+                Button(stringResource(Str.cancel), { s.cancelForm() }, kind = ButtonKind.Quiet)
             }
             if (s.busy) LoadingLine(stringResource(Str.as_saving))
         }
-    }
+    } }
 }

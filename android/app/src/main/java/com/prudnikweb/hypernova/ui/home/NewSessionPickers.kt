@@ -1,6 +1,9 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.TextInput
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.components.choiceShape
 import android.view.HapticFeedbackConstants
@@ -75,14 +78,11 @@ import com.prudnikweb.hypernova.data.FolderPick
 import com.prudnikweb.hypernova.data.Folders
 import com.prudnikweb.hypernova.data.Project
 import com.prudnikweb.hypernova.data.ProjectPick
-import com.prudnikweb.hypernova.ui.components.Field
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphButton
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.Incidents
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Stamp
 import com.prudnikweb.hypernova.ui.components.ThinkTwiceCard
 import com.prudnikweb.hypernova.ui.components.frostedGlass
@@ -422,25 +422,21 @@ private fun NewProjectForm(initial: String, root: String, onUse: (String) -> Uni
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         HText(stringResource(R.string.ns_name_it), style = Type.small, color = HN.inkMuted)
         Spacer(Modifier.height(8.dp))
-        Field(
+        TextInput(
             name, { name = it.replace(' ', '-') },
             modifier = Modifier.focusRequester(focus),
-            placeholder = stringResource(R.string.new_project_hint), mono = true,
-            error = name.isNotEmpty() && !valid,
+            placeholder = stringResource(R.string.new_project_hint), code = true,
+            // What's wrong with the name, or else where the folder will be, under the box.
+            error = if (name.isNotEmpty() && !valid) stringResource(R.string.new_project_invalid) else null,
+            help = stringResource(R.string.new_project_creates, "$root/${name.trim().ifEmpty { stringResource(R.string.new_project_hint) }}"),
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-            label = stringResource(R.string.new_project),
+            said = stringResource(R.string.new_project),
             onDone = { if (valid) onUse(name.trim()) },
-        )
-        Spacer(Modifier.height(8.dp))
-        HText(
-            if (name.isNotEmpty() && !valid) stringResource(R.string.new_project_invalid)
-            else stringResource(R.string.new_project_creates, "$root/${name.trim().ifEmpty { stringResource(R.string.new_project_hint) }}"),
-            style = Type.monoSmall, color = if (name.isNotEmpty() && !valid) HN.danger else HN.inkDim,
         )
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(stringResource(R.string.ns_use_name), { if (valid) onUse(name.trim()) }, Modifier.weight(1f), kind = PillKind.Primary, height = 44.dp, enabled = valid)
-            Pill(stringResource(R.string.cancel), onCancel, kind = PillKind.Ghost, height = 44.dp)
+            Button(stringResource(R.string.ns_use_name), { if (valid) onUse(name.trim()) }, Modifier.weight(1f), kind = ButtonKind.Main, enabled = valid)
+            Button(stringResource(R.string.cancel), onCancel, kind = ButtonKind.Quiet)
         }
     }
 }
@@ -568,55 +564,23 @@ private fun ColumnScope.FolderBrowser(from: String, selected: String?, load: sus
     Spacer(Modifier.height(6.dp))
     HText(chosen?.let { FolderPick.tilde(it, home) } ?: " ", style = Type.monoSmall, color = HN.inkDim, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.padding(horizontal = 4.dp))
     Spacer(Modifier.height(6.dp))
-    Pill(
+    Button(
         chosen?.let { stringResource(R.string.ns_use_folder, FolderPick.name(it)) } ?: stringResource(R.string.ns_use_this_folder),
-        { chosen?.let(onUse) }, Modifier.fillMaxWidth(), kind = PillKind.Primary, height = 44.dp, enabled = chosen != null,
+        { chosen?.let(onUse) }, Modifier.fillMaxWidth(), kind = ButtonKind.Main, enabled = chosen != null,
     )
     Spacer(Modifier.height(12.dp))
 }
 
-/** The browser's path: the house field's well in mono, a folder before it, a cross to clear it. */
+/** The browser's path: the kit's box in mono, a folder before it, a cross to clear it. */
 @Composable
 private fun PathField(value: String, onChange: (String) -> Unit, onGo: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    val label = stringResource(R.string.ns_folder_path)
-    val clear = stringResource(R.string.close)
-    BasicTextField(
+    // The kit's one-line box, in mono, a folder before the words and a cross that clears them.
+    TextInput(
         value, onChange,
-        singleLine = true,
-        textStyle = Type.mono.copy(color = HN.ink),
-        cursorBrush = SolidColor(HN.accent),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { onGo() }),
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
-        decorationBox = { inner ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .clip(shape)
-                    .background(HN.bg800.copy(alpha = 0.6f))
-                    .border(1.dp, HN.ink.copy(alpha = 0.10f), shape)
-                    .padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Glyph.Folder, size = 16.dp, color = HN.inkDim, stroke = 1.4.dp)
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
-                    if (value.isEmpty()) HText(label, style = Type.mono, color = HN.inkGhost, maxLines = 1)
-                    inner()
-                }
-                if (value.isNotEmpty()) {
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = clear) { onChange("") }
-                            .semantics { contentDescription = clear },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Glyph.Cross, size = 12.dp, color = HN.inkMuted) }
-                } else Spacer(Modifier.width(8.dp))
-            }
-        },
+        placeholder = stringResource(R.string.ns_folder_path), code = true, glyph = Glyph.Folder, clearable = true,
+        keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+        said = stringResource(R.string.ns_folder_path),
+        onDone = onGo,
     )
 }
 

@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +35,8 @@ fun AgentRulesScreen(hub: Hub, agent: String, onBack: () -> Unit) {
         }
     }
     val state = rememberAgentRulesState(hub, agent, server, host)
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(sourceKey = "agent-rules:$agent", title = stringResource(R.string.as_rules), subtitle = server, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
@@ -42,5 +45,6 @@ fun AgentRulesScreen(hub: Hub, agent: String, onBack: () -> Unit) {
         ) {
             agentRulesItems(state, server)
         }
+    }
     }
 }
