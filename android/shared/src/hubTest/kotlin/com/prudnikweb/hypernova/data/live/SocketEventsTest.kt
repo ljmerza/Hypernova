@@ -345,6 +345,26 @@ class SocketEventsTest {
         assertEquals("Which branch?", n.text)
     }
 
+    /** Owner, 2026-11-11 (option 1): a question in words is Claude's own on Home's card; an approval or a dialog keep their words, an older server its own. */
+    @Test fun aQuestionInWordsIsClaudesOwnOnTheCardAndAnAskKeepsItsWords() {
+        val q = "Do you want it installed now, or held for later?"
+        connectWith(session("s1", state = "working"), session("s2", state = "working"), session("s3", state = "working"))
+        rig.push(msg("session") { put("session", session("s1", state = "needs_you") { put("question", "install it now?").put("activity", "install it now?").put("questionText", q) }) }) { rig.hub.session("s1")!!.state == SessionState.NeedsYou }
+        val s1 = rig.hub.session("s1")!!
+        assertEquals(q, s1.questionText)
+        assertEquals(q, s1.activity)
+        // An older server: no questionText, its own words as before.
+        rig.push(msg("session") { put("session", session("s2", state = "needs_you") { put("question", "install it now?").put("activity", "install it now?") }) }) { rig.hub.session("s2")!!.state == SessionState.NeedsYou }
+        assertNull(rig.hub.session("s2")!!.questionText)
+        assertEquals("install it now?", rig.hub.session("s2")!!.activity)
+        // Claude Code's own dialog on its terminal wins over the words.
+        val menu = JSONObject().put("id", "m1").put("title", "Bash command").put("options", org.json.JSONArray().put(JSONObject().put("label", "Yes")).put(JSONObject().put("label", "No"))).put("cursor", 0)
+            .put("permission", JSONObject().put("tool", "Bash command").put("command", "ls").put("question", "Do you want to proceed?"))
+        rig.push(msg("session") { put("session", session("s3", state = "needs_you") { put("question", "install it now?").put("questionText", q).put("activity", "Bash: ls").put("menu", menu) }) }) { rig.hub.session("s3")!!.menu != null }
+        assertNull(rig.hub.session("s3")!!.questionText)
+        assertEquals("Bash: ls", rig.hub.session("s3")!!.activity)
+    }
+
     @Test fun theAnswerShownAtOnceIsReplacedByTheServersResolution() {
         connectWith(session("s1", state = "needs_you"), approvals = listOf(approval("a1", "s1")))
         daemon.ok("POST", "/v1/approvals/a1")

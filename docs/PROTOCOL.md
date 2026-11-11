@@ -567,6 +567,14 @@ Session = {
   question?: string | null,   // a `claude agents` job that ended its turn asking the owner something in words (no
                               // dialog: its input box is open): what it asks, as `claude agents` says it. The
                               // reply is a prompt like any other. Null otherwise; absent from an older daemon
+  questionText?: string,      // while it waits on that reply and nothing else (no approval, no dialog; not a
+                              // sign-in): Claude's question, whole, from its last words: in the last paragraph
+                              // that asks something, the sentences from the first that asks to the last, markdown's
+                              // marks off; with none that asks, the last paragraph; at most 1,000 characters
+                              // (`daemon/src/question-words.ts`). Without Claude's words read, from its last line
+                              // when that wasn't cut, else `question`. Absent otherwise and from an older daemon.
+                              // A client says "Waiting for your reply" with it in place of "Waiting for you" (see
+                              // Approvals, "Settled elsewhere")
   contextPct: number | null,
   costUsd: number | null,
   queue: [{id, text, files?: Attachment[], at, clientId: string | null}],
@@ -4078,7 +4086,11 @@ phone, and the session stops being `needs_you` for it. Measured on Claude Code 2
   own view says "Running 1 shell command"): only the hook answers it, so it waits for the phone, or its
   10 minutes.
 - **A job that ended its turn with a question in words** is `needs_you` with `question` and no
-  approval: `claude agents` lists it blocked. Nothing on the chat screen says so but the session's state.
+  approval: `claude agents` lists it blocked. Its `questionText` is Claude's question: the Android app
+  and the desktop client's working panel say "Waiting for your reply" with it (two lines folded, whole
+  opened; TalkBack "Waiting for your reply: …"), and Home's card shows it on its activity line under
+  its ASK tag. An approval, a question card or Claude Code's own dialog keep "Waiting for you"; an
+  older daemon sends no `questionText`, and the client says what it said before.
 
 #### In the log
 

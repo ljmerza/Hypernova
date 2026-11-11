@@ -2,6 +2,7 @@
 // The daemon's in-memory model: sessions, their events, approvals and usage, plus the
 // broadcast to every connected client (docs/PROTOCOL.md).
 import { dbg } from './debug-log.ts'
+import { questionWords } from './question-words.ts'
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync, fstatSync, lstatSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -73,6 +74,8 @@ export type Session = {
   lastText: string | null
   activity: string | null
   pendingApprovalIds: string[]
+  /** While it waits on a reply in words (`question`) and nothing else: Claude's question, whole (questionTextOf). Absent otherwise. */
+  questionText?: string
   stoppedForAway: boolean
   contextPct: number | null
   costUsd: number | null
@@ -308,7 +311,26 @@ export function view(r: Rec): Session {
   // Only sessions that switched agents carry the links, so nothing changes for the others.
   const link = linkOf(r.id)
   const s: Session = { ...rest, turnStartedAt: rest.turnStartedAt ?? null, endedBy: rest.state === 'ended' && !deletedOf(r.id) && cutByRestart(r.id) ? 'mac_restart' : null, ...folderView(r.cwd), ...(link.from ? { switchedFrom: link.from } : {}), ...(link.to ? { switchedTo: link.to } : {}), ...(agentJobs.has(r.id) ? { agentJob: agentJobs.get(r.id), agentRunning: r.pid != null } : {}), ...(agentDied.has(r.id) ? { died: { reason: agentDied.get(r.id) ?? null } } : {}), blockedCalls: blockedCount(r.id), ...heldView(r.id), ...(r.term?.unqueue || agentJobs.has(r.id) || isSdk(r.id) || isCodexRec(r) ? { queueEdit: true } : {}), ...(inForeignTerminal(r) ? { removeLeavesOpen: true as const } : {}), todo: r.todo ?? null }
-  return { ...s, blocked: resume.view(s), bypassAvailable: s.bypassAvailable || s.permissionMode === 'bypassPermissions', pendingApprovalIds: [...pending.values()].filter((p) => p.approval.sessionId === r.id).map((p) => p.approval.id) }
+  const pendingApprovalIds = [...pending.values()].filter((p) => p.approval.sessionId === r.id).map((p) => p.approval.id)
+  const asked = pendingApprovalIds.length || r.menu?.permission ? null : questionTextOf(r)
+  return { ...s, blocked: resume.view(s), bypassAvailable: s.bypassAvailable || s.permissionMode === 'bypassPermissions', pendingApprovalIds, ...(asked ? { questionText: asked } : {}) }
+}
+
+/**
+ * Session [r] waits on a reply in words (`question`; not a sign-in): Claude's question, whole, from its
+ * last words (question-words.ts), else from its last line when that wasn't cut, else `question` itself.
+ */
+function questionTextOf(r: Rec): string | null {
+  const q = r.question
+  if (!q || LOGIN_NEEDS.test(q)) return null
+  const events = r.parse?.events ?? []
+  let last: string | null = null
+  for (let k = events.length - 1; k >= 0 && last === null; k--) {
+    const e = events[k]!
+    if (e.kind === 'user') break
+    if (e.kind === 'assistant' && !e.streaming && /\S/.test(e.text)) last = e.text
+  }
+  return questionWords(last) ?? (r.lastText && !r.lastText.endsWith('…') ? questionWords(r.lastText) : null) ?? q
 }
 
 /**

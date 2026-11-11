@@ -375,6 +375,25 @@ class StatusModelTest {
         assertEquals(SayKind.WaitYou, statusBar(BarInput(Phase.NeedsYou, SessionState.NeedsYou, "", agentsRunning = 1))!!.say.kind)
     }
 
+    /** Owner, 2026-11-11 (option 1): a question in words says so, with the question, even with nothing else going on. */
+    @Test fun aQuestionInWordsIsWaitingForYourReplyWithTheQuestion() {
+        val q = "Do you want it installed now, or held for later?"
+        val alone = statusBar(BarInput(Phase.NeedsYou, SessionState.NeedsYou, "install it now?", reply = q))!!
+        assertEquals(BarTone.NeedsYou, alone.tone)
+        assertEquals(Say(SayKind.WaitReply, q), alone.say)
+        assertFalse(alone.canStop)
+        val withTodos = statusBar(BarInput(Phase.NeedsYou, SessionState.NeedsYou, "", reply = q, todos = listOf(todo(1, TodoStatus.Done), todo(2, TodoStatus.Pending))))!!
+        assertEquals(Say(SayKind.WaitReply, q), withTodos.say)
+        assertEquals(1 to 2, withTodos.done to withTodos.total)
+        // A real ask keeps its words; no question and nothing else going on, no bar as before.
+        val a = Item.Approval("k", "Bash", "git push", "", kind = ApprovalKind.Tool)
+        assertEquals(SayKind.WaitApprove, statusBar(BarInput(Phase.NeedsYou, SessionState.NeedsYou, "", agentsRunning = 1, pending = a, reply = q))!!.say.kind)
+        assertNull(statusBar(BarInput(Phase.NeedsYou, SessionState.NeedsYou, "install it now?")))
+        assertEquals(SayKind.WaitYou, statusBar(BarInput(Phase.NeedsYou, SessionState.NeedsYou, "", agentsRunning = 1, reply = " "))!!.say.kind)
+        // Not waiting on the owner any more: the question has gone.
+        assertNull(statusBar(BarInput(Phase.Idle, SessionState.Idle, "", reply = q)))
+    }
+
     @Test fun anErrorIsRed() {
         val m = statusBar(BarInput(Phase.Error, SessionState.Idle, ""))!!
         assertEquals(BarTone.Error, m.tone)

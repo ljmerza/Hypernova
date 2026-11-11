@@ -570,6 +570,47 @@
       "outsideProjects": false,
       "blockedCalls": 0,
       "todo": null
+    },
+    {
+      "id": "sess-reply",
+      "title": "Ship the heading",
+      "cwd": "/home/me/Projects/app-parser-fix",
+      "projectName": "app-parser-fix",
+      "origin": "terminal",
+      "state": "needs_you",
+      "providerId": "anthropic",
+      "model": null,
+      "effort": null,
+      "permissionMode": "default",
+      "bypassAvailable": false,
+      "createdAt": 1800000000000,
+      "lastActivityAt": 1800000000000,
+      "lastText": null,
+      "activity": "install it now or hold it?",
+      "pendingApprovalIds": [],
+      "stoppedForAway": false,
+      "contextPct": null,
+      "costUsd": null,
+      "queue": [],
+      "queued": 0,
+      "term": null,
+      "menu": null,
+      "agentsRunning": 0,
+      "blocked": null,
+      "question": "install it now or hold it?",
+      "turnStartedAt": 1800000000000,
+      "turn": {
+        "waitedMs": 0,
+        "waitingSince": 1800000000000,
+        "tokens": null,
+        "step": null
+      },
+      "endedBy": null,
+      "browsable": true,
+      "outsideProjects": false,
+      "blockedCalls": 0,
+      "todo": null,
+      "questionText": "Do you want it installed now, or held for the next batch?"
     }
   ],
   "replaced": {},
@@ -675,7 +716,7 @@
       "path": "/home/me/Projects/app-parser-fix",
       "name": "app-parser-fix",
       "lastActivityAt": 1800000000000,
-      "sessionCount": 9
+      "sessionCount": 10
     }
   ],
   "providers": [

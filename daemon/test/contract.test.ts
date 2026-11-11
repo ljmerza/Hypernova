@@ -507,6 +507,9 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   hub.upsertSession('sess-form', { cwd, origin: 'terminal', title: 'Pick a version', state: 'needs_you', menu: menuOf(screen('question-screens/two-questions.txt')) })
   // Claude Code's checklist of new project MCP servers: each row's tick and the submit item.
   hub.upsertSession('sess-checklist', { cwd, origin: 'terminal', title: 'Look at the servers', state: 'needs_you', menu: menuOf(screen('checklist-screens/mcp-on-submit.txt')) })
+  // A job that ended its turn on a question in words: what `claude agents` says (`question`) and Claude's own question (`questionText`).
+  hub.upsertSession('sess-reply', { cwd, origin: 'terminal', title: 'Ship the heading', state: 'needs_you', question: 'install it now or hold it?', activity: 'install it now or hold it?' })
+  hub.loadHistory('sess-reply', [{ id: 'reply-a1', kind: 'assistant', ts: 1, text: 'The heading change is ready.\n\n**Do you want it installed now, or held for the next batch?**', streaming: false }])
   // Stopped by a usage limit (as the parser's blocker sets it; one read from a transcript, which
   // also puts the account on the limit, comes after the snapshot).
   hub.upsertSession('sess-limit', { cwd, origin: 'terminal', title: 'Port the plugin', state: 'idle' })

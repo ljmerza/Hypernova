@@ -883,6 +883,10 @@ val Str.id: Int
         Str.status_wait_approve -> R.string.status_wait_approve
         Str.status_wait_plan -> R.string.status_wait_plan
         Str.status_wait_you -> R.string.status_wait_you
+        Str.status_wait_reply -> R.string.status_wait_reply
+        Str.status_wait_reply_said -> R.string.status_wait_reply_said
+        Str.status_expand_question -> R.string.status_expand_question
+        Str.status_fold_question -> R.string.status_fold_question
         Str.status_workflow -> R.string.status_workflow
         Str.status_working -> R.string.status_working
         Str.status_writing -> R.string.status_writing

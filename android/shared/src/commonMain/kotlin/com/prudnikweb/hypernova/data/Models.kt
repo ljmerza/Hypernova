@@ -98,6 +98,12 @@ data class Session(
     val died: Boolean = false,
     /** A `claude agents` job asked the owner something in words (docs/PROTOCOL.md, "Session menu"): a reply in the box answers it. */
     val question: String? = null,
+    /**
+     * Claude's own question while the session waits on a reply in words and nothing else (no approval, no
+     * dialog): the chat's panel says "Waiting for your reply" with it, and Home's card shows it (owner,
+     * 2026-11-11). Null from an older Mac, which keeps "Waiting for you".
+     */
+    val questionText: String? = null,
     /** Calls refused without the owner, not yet retried or dismissed: its blocked calls (data/Blocked.kt). */
     val blockedCalls: Int = 0,
     /** Claude Code's reasoning effort (data/Effort.kt); null: not known yet (its default), or Codex's session. */

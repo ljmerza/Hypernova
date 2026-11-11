@@ -36,7 +36,10 @@ internal enum class SayKind {
     WaitingMonitors,
     /** An agent's activity this build can't put in words, as the Mac said it. */
     Raw,
-    WaitApprove, WaitAnswer, WaitPlan, WaitYou, Failed,
+    WaitApprove, WaitAnswer, WaitPlan, WaitYou,
+    /** Claude ended its turn on a question in words ([BarInput.reply]): the question is [Say.arg]. */
+    WaitReply,
+    Failed,
 }
 
 /** [arg]: the file, command, tool or workflow the sentence is about; [n]: a count (files read, agents working). */
@@ -63,6 +66,11 @@ internal data class BarInput(
     val agents: List<BarAgent> = emptyList(),
     /** Monitors holding it in Working while its main agent rests (Session.busy). */
     val monitorsRunning: Int = 0,
+    /**
+     * Claude's question, when it ended its turn on one in words and waits on nothing else (Session.questionText,
+     * with no approval or dialog): "Waiting for your reply" and the question, in place of "Waiting for you".
+     */
+    val reply: String? = null,
 )
 
 internal data class BarModel(
@@ -149,6 +157,9 @@ internal fun statusBar(i: BarInput): BarModel? {
     }
     return when {
         i.phase == Phase.Error -> model(BarTone.Error, Say(SayKind.Failed), false)
+        // A question in words has no card of its own in the chat: the bar says it, whatever else runs (owner, 2026-11-11).
+        i.pending == null && !i.reply.isNullOrBlank() && (i.state == SessionState.NeedsYou || i.phase == Phase.NeedsYou) ->
+            model(BarTone.NeedsYou, Say(SayKind.WaitReply, i.reply.trim()), false)
         // Only waiting on the owner, nothing else going on: no bar (owner, 2026-10-30); the planet at
         // the top and the ask itself say it. Agents, a workflow or open to-dos keep it.
         i.pending != null || i.state == SessionState.NeedsYou || i.phase == Phase.NeedsYou ->

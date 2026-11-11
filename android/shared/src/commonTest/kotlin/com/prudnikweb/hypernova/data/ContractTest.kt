@@ -170,7 +170,7 @@ class ContractTest {
             val p = ws(o, "projects").arr("projects").mapObjects(Wire::project)
             assertEquals(o.arr("projects")!!.length(), p.size)
             assertEquals(setOf("demo", "app", "app-parser-fix"), p.map { it.name }.toSet())
-            assertEquals(9, p.first { it.name == "app-parser-fix" }.sessionCount)
+            assertEquals(10, p.first { it.name == "app-parser-fix" }.sessionCount)
             assertEquals("/home/me/Projects/demo", p.first { it.name == "demo" }.path)
         },
         "ws-providers" to { o -> builtInProvider(ws(o, "providers").arr("providers").mapObjects(Wire::provider)) },
@@ -1524,6 +1524,12 @@ class ContractTest {
         assertNull(form.permission)
         assertFalse(form.checklist)
         assertNull(form.submit)
+
+        // A job that ended its turn on a question in words: Claude's own question beside the job list's words.
+        val reply = sessions.getValue("sess-reply")
+        assertEquals("install it now or hold it?", reply.question)
+        assertEquals("Do you want it installed now, or held for the next batch?", reply.questionText)
+        assertNull("only while it waits on words alone", sessions.getValue("sess-dialog").questionText)
 
         // Claude Code's checklist of new project MCP servers: each row's tick, and its submit item.
         val list = sessions.getValue("sess-checklist").menu!!

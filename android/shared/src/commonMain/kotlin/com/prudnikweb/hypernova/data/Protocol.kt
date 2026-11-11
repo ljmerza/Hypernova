@@ -96,6 +96,8 @@ data class WSession(
     val died: Boolean = false,
     /** What a `claude agents` job asked in words, when it waits on a reply rather than a dialog. */
     val question: String? = null,
+    /** Claude's own question, whole, while it waits on that reply and nothing else (docs/PROTOCOL.md, Session.questionText); an older Mac doesn't say. */
+    val questionText: String? = null,
     /** Calls refused without the owner (docs/PROTOCOL.md, "Blocked calls"); an older Mac doesn't say: none. */
     val blockedCalls: Int = 0,
     /** Fork: prompts the Mac holds until Claude Code's input box is back, oldest first (docs/PROTOCOL.md, "Held prompts"). */
@@ -702,6 +704,7 @@ object Wire {
             },
             died = o.obj("died") != null,
             question = o.str("question")?.takeIf { it.isNotBlank() },
+            questionText = o.str("questionText")?.takeIf { it.isNotBlank() },
             blockedCalls = o.int("blockedCalls") ?: 0,
             held = o.arr("held").mapObjects(::queued),
             queueEdit = o.bool("queueEdit"),

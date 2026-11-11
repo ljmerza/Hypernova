@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -72,6 +73,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -145,7 +147,11 @@ internal fun rememberStatusBar(hub: Hub, session: Session, items: List<Item>, se
     // the Mac only watches can't be stopped from here (the Mac answers 409).
     val stoppable = session.term != null || session.origin == "hypernova"
     val raw = statusBar(
-        BarInput(session.phase, session.state, session.activity, sending, session.agentsRunning, pending, todos, reads, stoppable = stoppable, workflow = workflow, agents = agents, monitorsRunning = session.monitorsRunning),
+        BarInput(
+            session.phase, session.state, session.activity, sending, session.agentsRunning, pending, todos, reads, stoppable = stoppable, workflow = workflow, agents = agents, monitorsRunning = session.monitorsRunning,
+            // Only a question in words: an approval, a question card or Claude Code's own dialog keep "Waiting for you".
+            reply = session.questionText?.takeIf { pending == null && session.menu == null },
+        ),
     )
     val isError = raw?.tone == BarTone.Error
     // Kept out here so the list stays open (or folded) across short gaps between two steps.
@@ -259,10 +265,16 @@ private fun StatusBarCard(model: BarModel, session: Session, todos: List<Todo>, 
     // It opens whenever Claude works and there's something to say (owner, 2026-11-03). The chevron stays
     // what it was: nothing new on the folded bar, so a plain line wears one only once it's open.
     val hinted = model.hasTodos || listsAgents || listsMain
-    val expandable = hinted || (model.tone == BarTone.Working && details.any)
+    // Claude's question in words (owner, 2026-11-11): two lines folded, whole opened.
+    val reply = model.say.arg.takeIf { model.say.kind == SayKind.WaitReply && away == null && it.isNotBlank() }
+    val expandable = hinted || (model.tone == BarTone.Working && details.any) || reply != null
     // The rows above the agents in the opened list.
     val top = if (details.any) 1 else 0
-    val saidAloud = if (away == null && model.say.kind == SayKind.MainAndAgents) pluralStringResource(Plural.status_main_agents_said, model.say.n, model.say.n) else said
+    val saidAloud = when {
+        away == null && model.say.kind == SayKind.MainAndAgents -> pluralStringResource(Plural.status_main_agents_said, model.say.n, model.say.n)
+        reply != null -> stringResource(Str.status_wait_reply_said, reply)
+        else -> said
+    }
     val spoken = when {
         model.hasWorkflow && away == null && model.say.kind == SayKind.Workflow ->
             stringResource(Str.status_desc_workflow_only, model.workflow!!, model.done, model.total, timeSaid)
@@ -275,6 +287,7 @@ private fun StatusBarCard(model: BarModel, session: Session, todos: List<Todo>, 
         when {
             listsAgents -> if (open) Str.status_fold_agents else Str.status_expand_agents
             listsMain -> if (open) Str.status_fold_main else Str.status_expand_main
+            reply != null -> if (open) Str.status_fold_question else Str.status_expand_question
             !model.hasTodos && model.tone == BarTone.Working -> if (open) Str.status_fold_details else Str.status_expand_details
             else -> if (open) Str.status_fold else Str.status_expand
         },
@@ -321,9 +334,17 @@ private fun StatusBarCard(model: BarModel, session: Session, todos: List<Todo>, 
             if (model.canStop && away == null) StopButton(stopping, codex, onStop)
             else Spacer(Modifier.width(8.dp))
         }
+        // Folded, the question's first two lines under the state (the row above says it whole to TalkBack).
+        if (reply != null && !open) ReplyLines(reply, whole = false)
         // The body takes what the row above and the line below leave (weight: measured after them),
         // so the card's own cap can never squeeze either of those.
-        if (open && listsAgents) {
+        if (open && reply != null) {
+            // Opened: the question whole, scrolling if it must, then the to-dos when there are any.
+            Column(Modifier.weight(1f, fill = false).panelBody()) {
+                ReplyLines(reply, whole = true, Modifier.weight(1f, fill = false))
+                if (model.hasTodos) TodoChecklist(todos, Modifier.weight(1f, fill = false))
+            }
+        } else if (open && listsAgents) {
             // The running agent stays in view.
             val at = agents.indexOfFirst { it.running }
             PanelList(todos, follow = if (at > 1) at - 1 + top else 0, Modifier.weight(1f, fill = false).panelBody(), atTop = details.any) {
@@ -358,6 +379,35 @@ private fun StopButton(stopping: Boolean, codex: Boolean, onClick: () -> Unit) {
         Modifier.padding(start = 6.dp).height(30.dp).semantics { contentDescription = desc },
         kind = com.prudnikweb.hypernova.ui.components.ButtonKind.Quiet, enabled = !stopping,
     )
+}
+
+/**
+ * Claude's question under "Waiting for your reply": at most two lines folded, whole ([whole]) when the
+ * bar is opened, scrolling there if it's longer than the room. Lined up with the state's words; silent
+ * to TalkBack, which hears it with the state from the row above.
+ */
+/** The question's lines in the bar, for tests to measure (they're silent to TalkBack, so no text to find). */
+const val REPLY_TAG = "status-reply"
+
+@Composable
+private fun ReplyLines(question: String, whole: Boolean, modifier: Modifier = Modifier) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    // Under the state's words: past the row's 2dp, its 7dp mark and the 10dp after it; clear of the card's end.
+    Row(modifier.fillMaxWidth()) {
+        Spacer(Modifier.width(19.dp))
+        Column(Modifier.weight(1f)) {
+            HText(
+                question, style = Type.small, color = HN.ink,
+                maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics { testTag = REPLY_TAG }
+                    .then(if (whole) Modifier.weight(1f, fill = false).verticalScroll(scroll) else Modifier),
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+    }
 }
 
 /** How long "Stopping…" holds at most when the turn doesn't end (the Esc didn't take). */
@@ -467,6 +517,7 @@ private fun sayText(s: Say): String = when (s.kind) {
     SayKind.WaitAnswer -> stringResource(Str.status_wait_answer)
     SayKind.WaitPlan -> stringResource(Str.status_wait_plan)
     SayKind.WaitYou -> stringResource(Str.status_wait_you)
+    SayKind.WaitReply -> stringResource(Str.status_wait_reply)
     SayKind.Failed -> stringResource(Str.status_failed)
 }
 

@@ -28,6 +28,11 @@
     <string name="status_wait_answer">Waiting for you: answer a question</string>
     <string name="status_wait_plan">Waiting for you: review the plan</string>
     <string name="status_wait_you">Waiting for you</string>
+    <!-- Claude ended its turn on a question in words (owner, 2026-11-11): the question under it; TalkBack hears both. -->
+    <string name="status_wait_reply">Waiting for your reply</string>
+    <string name="status_wait_reply_said">Waiting for your reply: %1$s</string>
+    <string name="status_expand_question">Show the whole question</string>
+    <string name="status_fold_question">Fold the question</string>
     <string name="status_failed">Stopped on an error</string>
 
     <string name="status_stop">Stop</string>

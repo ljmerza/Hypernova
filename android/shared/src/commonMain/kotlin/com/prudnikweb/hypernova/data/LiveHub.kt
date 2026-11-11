@@ -997,6 +997,8 @@ class LiveHub(
         }
         val activity = when {
             ask != null -> ask.summary.ifBlank { res.getString(Str.activity_needs_you) }
+            // Waiting on a reply in words: Claude's own question (owner, 2026-11-11).
+            phase == Phase.NeedsYou && w.menu == null && w.questionText != null -> w.questionText
             phase == Phase.NeedsYou -> w.activity ?: res.getString(Str.activity_needs_you)
             w.stoppedForAway -> res.getString(Str.activity_paused_away)
             phase == Phase.Starting -> w.activity ?: res.getString(Str.activity_starting)
@@ -1059,6 +1061,7 @@ class LiveHub(
             agentOutdated = w.agentOutdated,
             died = w.died,
             question = w.question,
+            questionText = w.questionText?.takeIf { ask == null && w.menu == null },
             blockedCalls = w.blockedCalls,
             turnStartedAt = w.turnStartedAt ?: 0L,
             todo = w.todo,

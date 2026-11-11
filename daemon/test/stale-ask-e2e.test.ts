@@ -265,5 +265,7 @@ test('real Claude Code in auto mode: an approval settled anywhere else leaves at
   assert.deepEqual(logOf(asks), [])
   assert.equal(firedFor(asks).includes('PermissionRequest'), false)
   await until('its question', () => !!hub.view(hub.getSession(asks)!).question)
+  // What the panel and the Home card say under "Waiting for your reply" (owner, 2026-11-11: option 1).
+  await until('Claude’s own question', () => hub.view(hub.getSession(asks)!).questionText === 'Do you want it installed now, or held for later?')
   await fakeReply(CANNED)
 })
