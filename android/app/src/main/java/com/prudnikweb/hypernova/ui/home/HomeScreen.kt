@@ -923,8 +923,9 @@ private fun CardFacts(s: Session, defaultModel: String?, more: List<Pair<Console
     // level, or `default` while Claude Code hasn't said one (Codex too, without its own).
     val effort = s.effort?.takeIf { it.isNotBlank() } ?: res.getString(R.string.console_effort_default)
     val mode = modeLabel(s.mode)
-    // The model and the effort apart, so short of room the model's name gives way first and the effort stays.
-    val first = listOfNotNull(model?.let { ConsolePair("", it) }, ConsolePair("/", effort))
+    // The model and the effort as one, `Opus 5.5 / high`, with no gap before the slash (owner, 2026-11-11: "there's extra spacing
+    // between the opus and the slash effort level [...] let's remove that").
+    val first = listOf(ConsolePair("", model?.let { "$it / $effort" } ?: "/ $effort"))
     val said = listOfNotNull(
         model?.let { res.getString(R.string.meta_model_said, it) },
         res.getString(R.string.console_effort_said, effort),
