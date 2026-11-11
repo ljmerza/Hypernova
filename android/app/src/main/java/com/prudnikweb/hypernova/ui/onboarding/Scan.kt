@@ -1,5 +1,8 @@
 package com.prudnikweb.hypernova.ui.onboarding
 
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.screenSides
 import android.content.Context
 import android.content.pm.PackageManager
@@ -53,8 +56,6 @@ import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -132,7 +133,8 @@ val PhoneCamera = ScanCamera(
 fun ScanScreen(camera: ScanCamera, onCode: (String) -> Unit, onPaste: () -> Unit, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     var failed by rememberSaveable { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().background(HN.bg).pointerBlock()) {
+    // In the kit's look (docs/DESIGN.md, "The kit"): the viewfinder square, the buttons the kit's.
+    KitScreen { Box(Modifier.fillMaxSize().background(HN.bg).pointerBlock()) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -146,7 +148,6 @@ fun ScanScreen(camera: ScanCamera, onCode: (String) -> Unit, onPaste: () -> Unit
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(24.dp))
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
@@ -157,11 +158,11 @@ fun ScanScreen(camera: ScanCamera, onCode: (String) -> Unit, onPaste: () -> Unit
             if (!failed) HText(stringResource(R.string.scan_hint), style = Type.body, color = HN.inkMuted)
             Spacer(Modifier.weight(1f))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pill(stringResource(R.string.onb_paste), onPaste, Modifier.fillMaxWidth(), kind = if (failed) PillKind.Primary else PillKind.Outline, height = 48.dp)
-                Pill(stringResource(R.string.cancel), onClose, Modifier.fillMaxWidth(), kind = PillKind.Ghost, height = 48.dp)
+                Button(stringResource(R.string.onb_paste), onPaste, Modifier.fillMaxWidth(), kind = if (failed) ButtonKind.Main else ButtonKind.Outline)
+                Button(stringResource(R.string.cancel), onClose, Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
             }
         }
-    }
+    } }
 }
 
 /**

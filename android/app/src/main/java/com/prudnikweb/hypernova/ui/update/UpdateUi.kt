@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.update
 
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.screenSides
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -62,9 +64,6 @@ import com.prudnikweb.hypernova.data.AppUpdater
 import com.prudnikweb.hypernova.data.UpdateFailure
 import com.prudnikweb.hypernova.data.UpdateState
 import com.prudnikweb.hypernova.data.openLink
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -188,9 +187,9 @@ fun UpdateBannerHost(covered: Boolean, modifier: Modifier = Modifier) {
                             val pct = s.fraction?.let { (it * 100).toInt() }
                             if (pct != null) HText(stringResource(R.string.update_percent, pct), style = Type.monoSmall, color = HN.accent, maxLines = 1)
                         }
-                        s is UpdateState.NeedsPermission -> Pill(stringResource(R.string.update_allow), { AppUpdater.allowInstalls(context) }, kind = PillKind.Primary, height = 36.dp)
-                        s is UpdateState.Confirming -> update?.let { u -> Pill(stringResource(R.string.update_install), { AppUpdater.start(context, u) }, kind = PillKind.Primary, height = 36.dp) }
-                        s is UpdateState.Failed -> update?.let { u -> Pill(stringResource(R.string.try_again), { AppUpdater.start(context, u) }, kind = PillKind.Outline, height = 36.dp) }
+                        s is UpdateState.NeedsPermission -> Button(stringResource(R.string.update_allow), { AppUpdater.allowInstalls(context) }, kind = ButtonKind.Main)
+                        s is UpdateState.Confirming -> update?.let { u -> Button(stringResource(R.string.update_install), { AppUpdater.start(context, u) }, kind = ButtonKind.Main) }
+                        s is UpdateState.Failed -> update?.let { u -> Button(stringResource(R.string.try_again), { AppUpdater.start(context, u) }) }
                         else -> Unit
                     }
                 }
@@ -252,10 +251,10 @@ fun AboutUpdateRow(row: AboutUpdate, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(10.dp))
             val pct = row.fraction?.let { (it * 100).toInt() }
             when (row.action) {
-                AboutUpdate.Action.Update -> Pill(stringResource(R.string.about_update_button), { AppUpdater.start(context, row.update) }, kind = PillKind.Primary, height = 36.dp)
-                AboutUpdate.Action.Allow -> Pill(stringResource(R.string.update_allow), { AppUpdater.allowInstalls(context) }, kind = PillKind.Primary, height = 36.dp)
-                AboutUpdate.Action.Install -> Pill(stringResource(R.string.update_install), { AppUpdater.start(context, row.update) }, kind = PillKind.Primary, height = 36.dp)
-                AboutUpdate.Action.TryAgain -> Pill(stringResource(R.string.try_again), { AppUpdater.start(context, row.update) }, kind = PillKind.Outline, height = 36.dp)
+                AboutUpdate.Action.Update -> Button(stringResource(R.string.about_update_button), { AppUpdater.start(context, row.update) }, kind = ButtonKind.Main)
+                AboutUpdate.Action.Allow -> Button(stringResource(R.string.update_allow), { AppUpdater.allowInstalls(context) }, kind = ButtonKind.Main)
+                AboutUpdate.Action.Install -> Button(stringResource(R.string.update_install), { AppUpdater.start(context, row.update) }, kind = ButtonKind.Main)
+                AboutUpdate.Action.TryAgain -> Button(stringResource(R.string.try_again), { AppUpdater.start(context, row.update) })
                 null -> if (row.step == AboutUpdate.Step.Downloading && pct != null) HText(stringResource(R.string.update_percent, pct), style = Type.monoSmall, color = HN.accent, maxLines = 1)
             }
         }

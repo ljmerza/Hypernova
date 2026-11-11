@@ -1,6 +1,14 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.share
 
+import androidx.compose.foundation.lazy.items
+import com.prudnikweb.hypernova.ui.components.kitLook
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.Heading
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.ui.components.screenSides
 import android.content.Intent
 import android.graphics.Color
@@ -68,13 +76,10 @@ import com.prudnikweb.hypernova.data.Picked
 import com.prudnikweb.hypernova.data.Project
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.isImage
-import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.fx.AmbientClock
 import com.prudnikweb.hypernova.ui.fx.Grain
 import com.prudnikweb.hypernova.ui.fx.ProvideAmbientClock
@@ -168,7 +173,8 @@ class ShareActivity : ComponentActivity() {
     private fun Screen(model: ShareModel) {
         val clock = remember { AmbientClock() }
         ProvideAmbientClock(clock) {
-            Box(Modifier.fillMaxSize().background(HN.bg)) {
+            // In the kit's look (docs/DESIGN.md, "The kit").
+            KitScreen { Box(Modifier.fillMaxSize().background(HN.bg)) {
                 val hub = Core.live
                 val content = shared
                 val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -192,7 +198,7 @@ class ShareActivity : ComponentActivity() {
                     }
                 }
                 Grain(Modifier.fillMaxSize())
-            }
+            } }
         }
     }
 
@@ -201,8 +207,8 @@ class ShareActivity : ComponentActivity() {
         HText(text, style = Type.body, color = HN.inkMuted)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = spacedBy(10.dp)) {
-            if (open) Pill(stringResource(R.string.app_name), { startActivity(Intent(this@ShareActivity, MainActivity::class.java)); finish() }, kind = PillKind.Primary)
-            Pill(stringResource(R.string.share_cancel), { finish() }, kind = PillKind.Ghost)
+            if (open) Button(stringResource(R.string.app_name), { startActivity(Intent(this@ShareActivity, MainActivity::class.java)); finish() }, kind = ButtonKind.Main)
+            Button(stringResource(R.string.share_cancel), { finish() }, kind = ButtonKind.Quiet)
         }
     }
 
@@ -215,12 +221,12 @@ class ShareActivity : ComponentActivity() {
                 .mapNotNull { Picked.thumbnail(context, it, 240) }
         }
         val names = remember(c) { c.uris.map { Picked.info(context, it).first } }
-        GlassCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = spacedBy(10.dp)) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = spacedBy(10.dp)) {
                 if (thumbs.isNotEmpty()) {
                     Row(horizontalArrangement = spacedBy(8.dp)) {
                         for (t in thumbs) Image(
-                            t, null, Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, HN.ink.copy(alpha = 0.1f), RoundedCornerShape(10.dp)),
+                            t, null, Modifier.size(64.dp).border(1.dp, kitLook().line),
                             contentScale = ContentScale.Crop,
                         )
                     }
@@ -232,7 +238,7 @@ class ShareActivity : ComponentActivity() {
                     for (n in others.take(3)) Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Glyph.File, size = 13.dp, color = HN.accentDim)
                         Spacer(Modifier.width(8.dp))
-                        HText(n, style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                        HText(n, style = Type.monoSmall, color = HN.ink, modifier = Modifier.weight(1f, fill = false))
                     }
                     if (others.size > 3) HText("+${others.size - 3}", style = Type.monoSmall, color = HN.inkDim)
                 }
@@ -283,65 +289,30 @@ internal fun Destinations(sessions: List<Session>, projects: List<Project>, onSe
         sessions.filter { it.phase != Phase.Ended }.sortedByDescending { it.updatedAt }.take(8)
     }
     val byActivity = remember(projects) { projects.sortedByDescending { it.lastActivityAt ?: 0L }.take(10) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 96.dp), verticalArrangement = spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 96.dp), verticalArrangement = spacedBy(8.dp)) {
+        // The kit's list rows (docs/DESIGN.md, "The kit"), each in its own box, the names whole and wrapping.
         item("new") {
-            GlassCard(Modifier.fillMaxWidth(), accent = HN.accent, onClick = { onProject(null) }) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Glyph.Plus, size = 18.dp, color = HN.accent)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        HText(stringResource(R.string.share_new_session), style = Type.heading)
-                        HText(stringResource(R.string.share_new_session_body), style = Type.small, color = HN.inkMuted)
-                    }
-                    Icon(Glyph.Chevron, size = 14.dp, color = HN.inkDim)
-                }
-            }
+            ListRow(
+                stringResource(R.string.share_new_session), detail = stringResource(R.string.share_new_session_body),
+                glyph = Glyph.Plus, tone = HN.accent, onClick = { onProject(null) },
+            )
         }
         if (recent.isNotEmpty()) {
-            item("recent-h") { ShareHeading(stringResource(R.string.share_recent)) }
-            item("recent") {
-                GlassCard(Modifier.fillMaxWidth()) {
-                    recent.forEachIndexed { i, s ->
-                        if (i > 0) Hairline(Modifier.padding(start = 16.dp))
-                        Row(
-                            Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onSession(s.id) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                HText(s.name, style = Type.body, maxLines = 1)
-                                HText(s.project, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            PhaseChip(s)
-                        }
-                    }
-                }
+            item("recent-h") { Heading(stringResource(R.string.share_recent)) }
+            items(recent, key = { "s:" + it.id }) { s ->
+                ListRow(s.name, detail = s.project, onClick = { onSession(s.id) }, chevron = false, trailing = { PhaseChip(s) })
             }
         }
         if (byActivity.isNotEmpty()) {
-            item("projects-h") { ShareHeading(stringResource(R.string.share_projects)) }
-            item("projects") {
-                GlassCard(Modifier.fillMaxWidth()) {
-                    byActivity.forEachIndexed { i, p ->
-                        if (i > 0) Hairline(Modifier.padding(start = 16.dp))
-                        Row(
-                            Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onProject(p.path) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Glyph.Folder, size = 14.dp, color = HN.accentDim)
-                            Spacer(Modifier.width(12.dp))
-                            HText(p.name, style = Type.body, modifier = Modifier.weight(1f), maxLines = 1)
-                            HText(pluralStringResource(R.plurals.sessions_count, p.sessionCount, p.sessionCount), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-                        }
-                    }
-                }
+            item("projects-h") { Heading(stringResource(R.string.share_projects)) }
+            items(byActivity) { p ->
+                ListRow(
+                    p.name, glyph = Glyph.Folder, value = pluralStringResource(R.plurals.sessions_count, p.sessionCount, p.sessionCount),
+                    onClick = { onProject(p.path) }, chevron = false,
+                )
             }
         }
         if (recent.isEmpty() && byActivity.isEmpty()) item("none") { HText(stringResource(R.string.share_no_sessions), style = Type.small, color = HN.inkDim) }
     }
 }
 
-@Composable
-private fun ShareHeading(text: String) = HText(text.uppercase(), style = Type.label, color = HN.inkDim, modifier = Modifier.padding(top = 6.dp))
