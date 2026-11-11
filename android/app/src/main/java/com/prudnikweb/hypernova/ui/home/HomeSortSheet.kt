@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import android.view.HapticFeedbackConstants
@@ -29,7 +30,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -55,7 +55,7 @@ internal fun sortWord(sort: HomeSort): String = stringResource(
 @Composable
 internal fun HomeSortSheet(sort: HomeSort, offered: List<HomeSort>, onPick: (HomeSort) -> Unit, onDismiss: () -> Unit) {
     val title = stringResource(R.string.sort_title)
-    GlassSheet(title, onDismiss) {
+    PopupSheet(title, onDismiss) {
         HText(consoleCase(title), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(8.dp))
         for (s in offered) {

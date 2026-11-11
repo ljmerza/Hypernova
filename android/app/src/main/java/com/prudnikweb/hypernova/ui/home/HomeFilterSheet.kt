@@ -1,5 +1,8 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import android.view.HapticFeedbackConstants
@@ -29,11 +32,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -77,7 +77,7 @@ internal fun HomeFilterSheet(
     onDismiss: () -> Unit,
 ) {
     val title = stringResource(R.string.filter_title)
-    GlassSheet(title, onDismiss) {
+    PopupSheet(title, onDismiss) {
         HText(consoleCase(title), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(10.dp))
         FilterChoice(stringResource(R.string.filter_active), filter.active, check = true) { onChange(filter.toggleActive()) }
@@ -112,9 +112,9 @@ internal fun HomeFilterSheet(
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Pill(stringResource(R.string.filter_clear), onClear, kind = PillKind.Outline, height = 44.dp, enabled = filter.on)
+            Button(stringResource(R.string.filter_clear), onClear, enabled = filter.on)
             Spacer(Modifier.weight(1f))
-            Pill(stringResource(R.string.filter_done), onDismiss, kind = PillKind.Primary, height = 44.dp)
+            Button(stringResource(R.string.filter_done), onDismiss, kind = ButtonKind.Main)
         }
     }
 }

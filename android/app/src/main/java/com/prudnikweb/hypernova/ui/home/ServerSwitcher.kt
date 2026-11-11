@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.compositeOver
@@ -40,7 +41,6 @@ import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Servers
 import com.prudnikweb.hypernova.ui.components.ConnectionChip
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
@@ -83,7 +83,7 @@ internal fun ServerSwitcher(
     all: Boolean = false,
     onAll: () -> Unit = {},
 ) {
-    GlassSheet(stringResource(R.string.servers_title), onDismiss) {
+    PopupSheet(stringResource(R.string.servers_title), onDismiss) {
         HText(consoleCase(stringResource(R.string.servers_title)), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(8.dp))
         if (servers.size > 1) {
@@ -145,7 +145,7 @@ private fun ServerRow(name: String, state: LinkState, needsYou: Int, ticked: Boo
  */
 @Composable
 internal fun ServerPicker(picks: List<ServerPick>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    GlassSheet(stringResource(R.string.servers_new_on), onDismiss) {
+    PopupSheet(stringResource(R.string.servers_new_on), onDismiss) {
         HText(consoleCase(stringResource(R.string.servers_new_on)), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(8.dp))
         for (p in picks) {

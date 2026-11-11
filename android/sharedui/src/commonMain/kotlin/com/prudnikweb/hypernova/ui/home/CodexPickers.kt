@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import androidx.compose.foundation.layout.Column
@@ -26,8 +28,6 @@ import com.prudnikweb.hypernova.data.CodexModel
 import com.prudnikweb.hypernova.data.ModelNames
 import com.prudnikweb.hypernova.data.pick
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Segmented
 import com.prudnikweb.hypernova.ui.components.TagChip
 import com.prudnikweb.hypernova.ui.session.ChatSheet
@@ -109,7 +109,7 @@ internal fun CodexModelSheet(
                 Segmented(efforts.map { it to effortTitle(it) }, e ?: chosen?.defaultEffort ?: efforts.first(), { e = it })
             }
             Spacer(Modifier.height(16.dp))
-            Pill(stringResource(Str.cx_done), { onDone(m, e) }, Modifier.fillMaxWidth(), kind = PillKind.Primary, height = 44.dp)
+            Button(stringResource(Str.cx_done), { onDone(m, e) }, Modifier.fillMaxWidth(), kind = ButtonKind.Main)
         }
     }
 }

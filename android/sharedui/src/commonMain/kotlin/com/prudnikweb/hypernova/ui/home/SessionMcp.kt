@@ -1,5 +1,8 @@
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Plural
@@ -31,11 +34,8 @@ import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.SessionMcpReply
 import com.prudnikweb.hypernova.data.SessionMcpServer
 import com.prudnikweb.hypernova.data.SessionMcpTooOld
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -53,7 +53,7 @@ internal fun SessionMcpSheet(hub: Hub, s: Session, onDismiss: () -> Unit) {
         reply = null
         reply = hub.sessionMcp(s.id)
     }
-    GlassSheet(s.name, onDismiss) {
+    PopupSheet(s.name, onDismiss) {
         HText(consoleCase(stringResource(Str.sm_label, s.project)), style = Type.label, color = HN.inkDim)
         Spacer(Modifier.height(6.dp))
         HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -67,14 +67,14 @@ internal fun SessionMcpSheet(hub: Hub, s: Session, onDismiss: () -> Unit) {
                 // Trying again can't make an older server newer.
                 if (e !is SessionMcpTooOld) {
                     Spacer(Modifier.height(10.dp))
-                    Pill(stringResource(Str.try_again), { attempt++ }, kind = PillKind.Outline, height = 40.dp)
+                    Button(stringResource(Str.try_again), { attempt++ })
                 }
             }
             else -> McpList(r.getOrThrow())
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Pill(stringResource(Str.chat_close), onDismiss, kind = PillKind.Ghost, height = 44.dp)
+            Button(stringResource(Str.chat_close), onDismiss, kind = ButtonKind.Quiet)
         }
     }
 }

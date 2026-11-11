@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.RectangleShape
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
@@ -111,8 +113,6 @@ import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphButton
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.modeGlyph
 import com.prudnikweb.hypernova.ui.session.CommandHint
@@ -436,7 +436,7 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
                         style = Type.small, color = if (onSubscription) HN.amber else HN.inkMuted,
                         modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp),
                     )
-                    if (healthy == null) Pill(stringResource(R.string.account_add_provider), opener.providers, kind = PillKind.Outline, height = 36.dp, leading = Glyph.Plus)
+                    if (healthy == null) Button(stringResource(R.string.account_add_provider), opener.providers, glyph = Glyph.Plus)
                 }
                 // The Mac is away: starting waits for it, and what was typed stays here (it is kept anyway).
                 if (away) HText(stringResource(R.string.start_mac_away), style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp))
@@ -522,11 +522,11 @@ fun NewSessionSheet(hub: Hub, initialProject: String?, onStarted: (String) -> Un
                     // "/skill" in it Start left them behind (owner, 2026-11-02).
                     voice.finishThen(go)
                 }
-                Pill(
+                Button(
                     if (busy) stringResource(R.string.starting) else stringResource(R.string.start),
                     start,
                     // Nothing to start with yet: a disabled pill, as TalkBack says (P14); "Starting…" stays lit.
-                    kind = PillKind.Primary, height = 44.dp, leading = Glyph.Send, enabled = (ready && !away && !voice.fingerDown) || busy,
+                    kind = ButtonKind.Main, glyph = Glyph.Send, enabled = (ready && !away && !voice.fingerDown) || busy,
                     // Held, the same form starts it later instead (ui/later/LaterHost.kt). Words being dictated go with it, as with Start.
                     onLongClick = { if (ready && !away && !busy && !voice.fingerDown) voice.finishThen { scheduling = true } },
                     longClickLabel = LaterWords.startLater(),
