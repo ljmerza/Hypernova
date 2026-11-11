@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.screens
 
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -126,7 +128,8 @@ class McpScreensTest {
         list()
         rule.onNodeWithText(str(R.string.mcp_folder)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("parser").performClick()
+        // The sheet's row (the list behind it names the folder too).
+        rule.onNode(hasText("parser") and hasClickAction()).performClick()
         rule.waitForIdle()
         assertTrue(hub.calls.any { it.second.contains("/status") && it.second.contains("folder=f1") })
     }

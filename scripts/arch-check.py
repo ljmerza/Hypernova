@@ -535,14 +535,6 @@ KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     PHONE_UI + "onboarding/Onboarding.kt": {"Field": 1, "GlassCard": 2, "Pill": 13},
     PHONE_UI + "onboarding/Scan.kt": {"Pill": 2},
     PHONE_UI + "session/SessionScreen.kt": {"BasicTextField": 1},
-    PHONE_UI + "settings/AgentSettings.kt": {"GlassCard": 11, "GlassSheet": 1, "Pill": 1},
-    PHONE_UI + "settings/AgentVersionSection.kt": {"GlassCard": 1, "Pill": 3},
-    PHONE_UI + "settings/EnvScreens.kt": {"Field": 3, "GlassCard": 2, "GlassSheet": 1, "Pill": 3},
-    PHONE_UI + "settings/McpScreens.kt": {"Field": 10, "GlassCard": 10, "GlassSheet": 2, "Pill": 18},
-    PHONE_UI + "settings/PluginScreens.kt": {"Field": 3, "GlassCard": 6, "GlassSheet": 2, "Pill": 12},
-    PHONE_UI + "settings/RawScreens.kt": {"GlassCard": 2, "Pill": 7},
-    PHONE_UI + "settings/SettingsFormScreen.kt": {"GlassCard": 1},
-    PHONE_UI + "settings/SkillScreens.kt": {"GlassCard": 1, "GlassSheet": 1},
     PHONE_UI + "share/ShareActivity.kt": {"GlassCard": 4, "Pill": 2},
     PHONE_UI + "update/UpdateUi.kt": {"Pill": 7},
     SHAREDUI_UI + "home/CodexPickers.kt": {"Pill": 1},
@@ -550,7 +542,6 @@ KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     SHAREDUI_UI + "home/PickerParts.kt": {"BasicTextField": 1},
     SHAREDUI_UI + "home/SessionMcp.kt": {"GlassSheet": 1, "Pill": 2},
     SHAREDUI_UI + "home/SessionMenuSheet.kt": {"Field": 1, "GlassDialog": 2, "GlassSheet": 2, "Pill": 2},
-    SHAREDUI_UI + "mcp/McpParts.kt": {"Field": 1, "GlassSheet": 2, "Pill": 4},
     SHAREDUI_UI + "session/AgentLine.kt": {"clickable box": 1},
     SHAREDUI_UI + "session/AllowSeveral.kt": {"Pill": 1},
     SHAREDUI_UI + "session/BlockedTab.kt": {"GlassCard": 1, "Pill": 3},
@@ -561,9 +552,7 @@ KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     SHAREDUI_UI + "session/SessionInfo.kt": {"clickable box": 1},
     SHAREDUI_UI + "session/SessionSheet.kt": {"Pill": 1, "clickable box": 2},
     SHAREDUI_UI + "session/UsageStrip.kt": {"clickable box": 1},
-    SHAREDUI_UI + "settings/AgentRulesParts.kt": {"Field": 3, "GlassCard": 4, "Pill": 11},
     SHAREDUI_UI + "settings/JsonFoldRows.kt": {"BasicTextField": 1},
-    SHAREDUI_UI + "settings/SettingsFormList.kt": {"Field": 4, "GlassCard": 2, "Pill": 7},
 }
 
 

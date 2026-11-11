@@ -225,7 +225,7 @@ class AgentSettingsScreenTest {
         rule.onAllNodes(androidx.compose.ui.test.hasText(str(R.string.as_not_set), substring = true)).fetchSemanticsNodes().let { assertEquals(3, it.size) }
         seen(str(R.string.as_unrecognised))
         // What no row above manages stays: the rules' counts and the hook events, with only what's held back of those.
-        seen(str(R.string.as_summary).uppercase())
+        seen(str(R.string.as_summary))
         seen(str(R.string.as_rules_value, "12", "1", "3"))
         seen(str(R.string.as_hooks))
         seen("PreToolUse")
@@ -236,7 +236,7 @@ class AgentSettingsScreenTest {
         seen(str(R.string.as_mcp_manage))
         seen(str(R.string.as_plugins_manage))
         // A server that sends no default model: no card for it, rather than a guess.
-        rule.onNodeWithText(str(R.string.as_dm_title).uppercase()).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.as_dm_title)).assertDoesNotExist()
         rule.snap("agent_settings_claude")
     }
 
@@ -265,7 +265,7 @@ class AgentSettingsScreenTest {
         }
         rule.setContent { Harness(spy) { AgentSettingsScreen(hub, com.prudnikweb.hypernova.data.AgentSettingsReply.CLAUDE, onBack = {}) } }
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.as_account).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.as_account)).assertExists()
         rule.onNodeWithText(com.prudnikweb.hypernova.data.providers.BackendWords.claudeAccountWords(com.prudnikweb.hypernova.data.providers.ClaudeAccountState.Fine, "max", "").text).assertExists()
     }
 
@@ -668,14 +668,14 @@ class AgentSettingsScreenTest {
     @Test fun claudesDefaultModelIsAtTheTopByItsNameWithWhatsSavedAndWhatTheDefaultMeans() {
         hub.answer = Result.success(AgentSettingsReply(withModel(set("model", "opus")), file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
-        rule.onNodeWithText(str(R.string.as_dm_title).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.as_dm_title)).assertExists()
         rule.onNodeWithText("Opus 5.5").assertExists()
         rule.onNodeWithText("opus").assertExists()
         // What it's for, what its default means, and when it applies, on the card itself. A tap reads the file again first (below).
         rule.onNode(hasText("Opus 5.5") and hasText(str(R.string.as_dm_claude_body)) and hasText(str(R.string.as_when_new_sessions))).assertExists()
         // Above the account, not again in the list below.
         val top = rule.onNodeWithText("Opus 5.5").fetchSemanticsNode().boundsInRoot.top
-        assert(top < rule.onNodeWithText(str(R.string.as_account).uppercase()).fetchSemanticsNode().boundsInRoot.top)
+        assert(top < rule.onNodeWithText(str(R.string.as_account)).fetchSemanticsNode().boundsInRoot.top)
         rule.onNodeWithText(str(R.string.as_k_model)).assertDoesNotExist()
         rule.snap("agent_settings_default_model")
     }
@@ -792,7 +792,8 @@ class AgentSettingsScreenTest {
     @Test fun eachModelsEffortIsARowThatChangesItsOwnKey() {
         hub.answer = Result.success(AgentSettingsReply(withEffort(), file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
-        seen(str(R.string.as_effort))
+        // The kit's heading, in the words as given (its note under Effort for older models says them too).
+        rule.onNodeWithText(str(R.string.as_effort)).performScrollTo().assertExists()
         seen("Opus 5.5")
         rule.onNodeWithText("Sonnet 5.5").performScrollTo().assertExists()
         seen(str(R.string.as_effort_default))

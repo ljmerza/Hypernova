@@ -2,6 +2,12 @@
 
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.TextInput
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import com.prudnikweb.hypernova.data.id
 
@@ -63,16 +69,11 @@ import com.prudnikweb.hypernova.data.pluginsAvailable
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.mcp.mcpScopeWord
-import com.prudnikweb.hypernova.ui.components.Field
 import com.prudnikweb.hypernova.ui.components.FieldLabel
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.Seam
@@ -135,6 +136,8 @@ fun PluginsScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (id: Stri
         val what = name ?: context.getString(R.string.pl_market_every)
         codeCheck(context, confirm, toast, server, what, context.getString(R.string.pl_run_market_update, what)) { act { hub.marketplaceUpdate(agent, name, null) } }
     }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(sourceKey = "plugins:$agent", title = stringResource(if (codex) R.string.pl_title_codex else R.string.pl_title_claude), subtitle = server, onBack = onBack) { top, sourceMod ->
         LazyColumn(
             Modifier.fillMaxSize().then(sourceMod),
@@ -150,16 +153,16 @@ fun PluginsScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (id: Stri
                     if (!codex) item(key = "folder") { FolderCard(data.folders.firstOrNull { it.id == folder }?.let { mcpFolderName(it) } ?: stringResource(R.string.mcp_home)) { picking = true } }
                     item(key = "actions") {
                         FlowRow(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Pill(stringResource(R.string.pl_browse), { onBrowse(if (codex) null else folder) }, kind = PillKind.Outline, height = 40.dp, leading = Glyph.Plus)
-                            Pill(stringResource(R.string.pl_market_add), { adding = true }, kind = PillKind.Ghost, height = 40.dp)
+                            Button(stringResource(R.string.pl_browse), { onBrowse(if (codex) null else folder) }, glyph = Glyph.Plus)
+                            Button(stringResource(R.string.pl_market_add), { adding = true }, kind = ButtonKind.Quiet)
                         }
                     }
                     trouble?.let { t -> item(key = "trouble") { HText(t, style = Type.small, color = HN.amber) } }
                     if (busy) item(key = "busy") { LoadingLine(stringResource(R.string.as_saving), Modifier) }
                     item(key = "installed-seam") { Seam(stringResource(R.string.pl_seam_installed), modifier = seam) }
                     item(key = "installed") {
-                        GlassCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column {
                                 if (data.plugins.isEmpty()) HText(stringResource(R.string.pl_none), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 10.dp))
                                 data.plugins.forEachIndexed { i, p ->
                                     if (i > 0) Hairline(Modifier.fillMaxWidth())
@@ -170,8 +173,8 @@ fun PluginsScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (id: Stri
                     }
                     item(key = "markets-seam") { Seam(stringResource(R.string.pl_seam_markets), modifier = seam) }
                     item(key = "markets") {
-                        GlassCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column {
                                 if (data.marketplaces.isEmpty()) HText(stringResource(R.string.pl_no_markets), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 10.dp))
                                 data.marketplaces.forEachIndexed { i, m ->
                                     if (i > 0) Hairline(Modifier.fillMaxWidth())
@@ -185,7 +188,7 @@ fun PluginsScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (id: Stri
                                         },
                                     )
                                 }
-                                if (data.marketplaces.size > 1) Pill(stringResource(R.string.pl_market_update_all), { updateMarket(null) }, kind = PillKind.Ghost, height = 36.dp, modifier = Modifier.padding(vertical = 8.dp))
+                                if (data.marketplaces.size > 1) Button(stringResource(R.string.pl_market_update_all), { updateMarket(null) }, kind = ButtonKind.Quiet, modifier = Modifier.padding(vertical = 8.dp))
                             }
                         }
                     }
@@ -194,31 +197,32 @@ fun PluginsScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (id: Stri
             }
         }
     }
+    }
     if (picking) FolderSheet(reply?.getOrNull()?.folders.orEmpty(), folder, { picking = false }) { folder = it; picking = false }
     if (adding) {
-        GlassSheet(stringResource(R.string.pl_market_add), { adding = false }) {
+        PopupSheet(stringResource(R.string.pl_market_add), { adding = false }) {
             HText(stringResource(R.string.pl_market_add), style = Type.title, color = HN.ink)
             Spacer(Modifier.height(4.dp))
             HText(stringResource(R.string.pl_market_add_body), style = Type.small, color = HN.inkMuted)
             Spacer(Modifier.height(10.dp))
-            Field(source, { source = it }, placeholder = "owner/repo", mono = true, label = stringResource(R.string.pl_market_source))
+            TextInput(source, { source = it }, placeholder = "owner/repo", code = true, said = stringResource(R.string.pl_market_source))
             Spacer(Modifier.height(10.dp))
-            Pill(stringResource(R.string.pl_market_add), {
+            Button(stringResource(R.string.pl_market_add), {
                 val what = source.trim()
                 adding = false
                 codeCheck(context, confirm, toast, server, what, context.getString(R.string.pl_run_market, what)) {
                     source = ""
                     act { hub.marketplaceAdd(agent, what, Mcp.USER, null) }
                 }
-            }, kind = PillKind.Primary, height = 44.dp, enabled = source.isNotBlank())
+            }, kind = ButtonKind.Main, enabled = source.isNotBlank())
         }
     }
 }
 
 @Composable
 internal fun FolderCard(name: String, onClick: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Card(Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             HText(stringResource(R.string.mcp_folder), style = Type.body, color = HN.ink, modifier = Modifier.weight(1f))
             HText(name, style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(8.dp))
@@ -229,7 +233,7 @@ internal fun FolderCard(name: String, onClick: () -> Unit) {
 
 @Composable
 internal fun FolderSheet(folders: List<com.prudnikweb.hypernova.data.McpFolder>, chosen: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    GlassSheet(stringResource(R.string.mcp_folder_pick), onDismiss) {
+    PopupSheet(stringResource(R.string.mcp_folder_pick), onDismiss) {
         HText(stringResource(R.string.mcp_folder_pick), style = Type.title, color = HN.ink)
         Spacer(Modifier.height(8.dp))
         folders.forEach { f ->
@@ -277,8 +281,8 @@ private fun MarketRow(m: Marketplace, onUpdate: () -> Unit, onRemove: () -> Unit
         m.where?.let { HText(it, style = Type.monoSmall, color = HN.inkMuted) }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(stringResource(R.string.pl_market_update), onUpdate, kind = PillKind.Ghost, height = 36.dp)
-            Pill(stringResource(R.string.pl_market_remove), onRemove, kind = PillKind.Ghost, height = 36.dp)
+            Button(stringResource(R.string.pl_market_update), onUpdate, kind = ButtonKind.Quiet)
+            Button(stringResource(R.string.pl_market_remove), onRemove, kind = ButtonKind.Quiet)
         }
     }
 }
@@ -321,6 +325,8 @@ fun PluginScreen(hub: Hub, agent: String, id: String, scopeWord: String, folder:
             busy = false
         }
     }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(sourceKey = "plugin:$agent:$scopeWord:$folder:$id", title = id.substringBefore('@'), subtitle = server, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
@@ -332,16 +338,16 @@ fun PluginScreen(hub: Hub, agent: String, id: String, scopeWord: String, folder:
             }
             item(key = "actions") {
                 FlowRow(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (on) Pill(stringResource(R.string.pl_disable), { act({ on = false }) { hub.pluginToggle(agent, id, scopeWord, folder, false) } }, kind = PillKind.Outline, height = 40.dp, enabled = !busy)
-                    else Pill(stringResource(R.string.pl_enable), { act({ on = true }) { hub.pluginToggle(agent, id, scopeWord, folder, true) } }, kind = PillKind.Primary, height = 40.dp, enabled = !busy)
-                    if (!codex) Pill(stringResource(R.string.pl_update), {
+                    if (on) Button(stringResource(R.string.pl_disable), { act({ on = false }) { hub.pluginToggle(agent, id, scopeWord, folder, false) } }, enabled = !busy)
+                    else Button(stringResource(R.string.pl_enable), { act({ on = true }) { hub.pluginToggle(agent, id, scopeWord, folder, true) } }, kind = ButtonKind.Main, enabled = !busy)
+                    if (!codex) Button(stringResource(R.string.pl_update), {
                         codeCheck(context, confirm, toast, server, id, context.getString(R.string.pl_run_update, id)) { act { hub.pluginUpdate(agent, id, scopeWord, folder) } }
-                    }, kind = PillKind.Outline, height = 40.dp, enabled = !busy)
-                    Pill(stringResource(R.string.pl_uninstall), {
+                    }, enabled = !busy)
+                    Button(stringResource(R.string.pl_uninstall), {
                         confirm(Confirm(context.getString(R.string.pl_uninstall_title, id.substringBefore('@')), context.getString(R.string.pl_uninstall_body), context.getString(R.string.pl_uninstall), danger = true) {
                             act(onBack) { hub.pluginUninstall(agent, id, scopeWord, folder) }
                         })
-                    }, kind = PillKind.Danger, height = 40.dp, enabled = !busy)
+                    }, kind = ButtonKind.Danger, enabled = !busy)
                 }
             }
             if (busy) item(key = "busy") { LoadingLine(stringResource(R.string.as_saving), Modifier) }
@@ -358,19 +364,19 @@ fun PluginScreen(hub: Hub, agent: String, id: String, scopeWord: String, folder:
                     if (d.options.isNotEmpty()) {
                         item(key = "options-seam") { Seam(stringResource(R.string.pl_seam_options), modifier = seam) }
                         item(key = "options") {
-                            GlassCard(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp)) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column {
                                     d.options.forEachIndexed { i, o ->
                                         if (i > 0) Hairline(Modifier.fillMaxWidth().padding(vertical = 8.dp))
                                         HText(o.title ?: o.key, style = Type.body, color = HN.ink)
                                         o.description?.let { HText(it, style = Type.small, color = HN.inkMuted) }
                                         HText(if (o.sensitive && o.set) stringResource(R.string.pl_option_set) else o.value ?: if (o.set) stringResource(R.string.pl_option_set) else stringResource(R.string.pl_option_unset), style = Type.monoSmall, color = HN.inkDim, modifier = Modifier.padding(top = 2.dp))
                                         Spacer(Modifier.height(4.dp))
-                                        Field(typed[o.key].orEmpty(), { typed[o.key] = it }, placeholder = stringResource(R.string.pl_option_new), secret = o.sensitive, label = o.key)
+                                        TextInput(typed[o.key].orEmpty(), { typed[o.key] = it }, placeholder = stringResource(R.string.pl_option_new), secret = o.sensitive, said = o.key)
                                     }
                                     Spacer(Modifier.height(10.dp))
                                     val values = typed.filterValues { it.isNotEmpty() }.toMap()
-                                    Pill(stringResource(R.string.pl_options_save), { act({ typed.clear() }) { hub.pluginConfigure(agent, id, folder, values) } }, kind = PillKind.Outline, height = 40.dp, enabled = values.isNotEmpty() && !busy)
+                                    Button(stringResource(R.string.pl_options_save), { act({ typed.clear() }) { hub.pluginConfigure(agent, id, folder, values) } }, enabled = values.isNotEmpty() && !busy)
                                 }
                             }
                         }
@@ -379,6 +385,7 @@ fun PluginScreen(hub: Hub, agent: String, id: String, scopeWord: String, folder:
                 }
             }
         }
+    }
     }
 }
 
@@ -393,8 +400,8 @@ private fun BringsCard(d: PluginDetail) {
         R.string.pl_lsp to d.lspServers,
         R.string.pl_apps to d.apps,
     ).filter { it.second.isNotEmpty() }
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             if (groups.isEmpty()) HText(stringResource(R.string.pl_brings_nothing), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 6.dp))
             groups.forEachIndexed { i, (label, names) ->
                 if (i > 0) Hairline(Modifier.fillMaxWidth())
@@ -448,20 +455,22 @@ fun PluginBrowseScreen(hub: Hub, agent: String, folder: String?, onBack: () -> U
             busy = false
         }
     }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(sourceKey = "plugin-browse:$agent:$folder", title = stringResource(R.string.pl_browse_title), subtitle = server, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
             contentPadding = screenPadding(top = top, bottom = bottom + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "search") { Field(query, { query = it }, placeholder = stringResource(R.string.pl_search), label = stringResource(R.string.pl_search)) }
+            item(key = "search") { TextInput(query, { query = it }, placeholder = stringResource(R.string.pl_search), said = stringResource(R.string.pl_search)) }
             if (!codex) item(key = "target") {
                 Column(Modifier) {
                     FieldLabel(stringResource(R.string.pl_install_for))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(Mcp.USER to R.string.mcp_f_global, Mcp.PROJECT to R.string.mcp_f_project, Mcp.LOCAL to R.string.mcp_f_local).forEach { (v, word) ->
                             // Project and local go in the folder this screen was opened from.
-                            Pill(stringResource(word), { target = v }, kind = if (v == target) PillKind.Primary else PillKind.Ghost, height = 36.dp, enabled = v == Mcp.USER || (folder != null && folder != Mcp.HOME))
+                            Button(stringResource(word), { target = v }, kind = if (v == target) ButtonKind.Main else ButtonKind.Quiet, enabled = v == Mcp.USER || (folder != null && folder != Mcp.HOME))
                         }
                     }
                 }
@@ -477,12 +486,12 @@ fun PluginBrowseScreen(hub: Hub, agent: String, folder: String?, onBack: () -> U
                     if (data.plugins.isEmpty()) item(key = "none") { HText(stringResource(R.string.pl_no_found), style = Type.body, color = HN.inkMuted) }
                     data.plugins.forEach { p ->
                         item(key = "plugin-${p.id}") {
-                            GlassCard(Modifier.fillMaxWidth(), onClick = {
-                                if (busy) return@GlassCard
+                            Card(Modifier.fillMaxWidth(), onClick = {
+                                if (busy) return@Card
                                 val from = listOfNotNull(p.marketplace, p.marketplaceSource, p.source).joinToString(" · ").ifBlank { context.getString(R.string.pl_run_unknown) }
                                 codeCheck(context, confirm, toast, server, p.id, context.getString(R.string.pl_run_install, p.id, from)) { install(p) }
                             }) {
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                Column {
                                     HText(p.id.substringBefore('@'), style = Type.body, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     HText(listOfNotNull(p.marketplace, p.version).joinToString(" · "), style = Type.monoSmall, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     p.description?.let { HText(it, style = Type.small, color = HN.inkDim, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
@@ -494,5 +503,6 @@ fun PluginBrowseScreen(hub: Hub, agent: String, folder: String?, onBack: () -> U
                 }
             }
         }
+    }
     }
 }

@@ -2,6 +2,14 @@
 
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.MultiLineInput
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.TextInput
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import com.prudnikweb.hypernova.ui.components.screenSides
@@ -36,7 +44,6 @@ import com.prudnikweb.hypernova.data.mcpToggle
 import com.prudnikweb.hypernova.data.mcpUndo
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Field
 import com.prudnikweb.hypernova.ui.components.FieldLabel
 import com.prudnikweb.hypernova.ui.components.NavRow
 import kotlinx.coroutines.launch
@@ -98,14 +105,10 @@ import com.prudnikweb.hypernova.ui.mcp.mcpScopeWord
 import com.prudnikweb.hypernova.data.id
 import com.prudnikweb.hypernova.ui.mcp.mcpStatusWord
 import com.prudnikweb.hypernova.ui.mcp.mcpToolMark
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.Seam
@@ -139,6 +142,8 @@ fun McpServersScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (name:
         live = null
         live = hub.mcpLive(agent, folder)
     }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(
         sourceKey = "mcp:$agent",
         title = stringResource(if (agent == AgentSettingsReply.CODEX) R.string.mcp_title_codex else R.string.mcp_title_claude),
@@ -156,14 +161,12 @@ fun McpServersScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (name:
                 r == null -> item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
                 r.isFailure -> item(key = "failure") { McpFailure(r.exceptionOrNull(), R.string.mcp_err) { attempt++ } }
                 else -> {
-                    item(key = "add") { Pill(stringResource(R.string.mcp_add), onAdd, kind = PillKind.Outline, height = 44.dp, leading = Glyph.Plus) }
+                    item(key = "add") { Button(stringResource(R.string.mcp_add), onAdd, glyph = Glyph.Plus) }
                     r.getOrThrow().undo?.let { u ->
                         item(key = "undo") {
                             val words = stringResource(when (u.op) { "add" -> R.string.mcp_undo_add; "remove" -> R.string.mcp_undo_remove; else -> R.string.mcp_undo_edit }, u.name)
-                            GlassCard(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-                                    NavRow(stringResource(R.string.as_undo_row), if (undoing) stringResource(R.string.as_saving) else words, onClick = {
-                                        if (undoing) return@NavRow
+                            ListRow(stringResource(R.string.as_undo_row), detail = if (undoing) stringResource(R.string.as_saving) else words, onClick = {
+                                        if (undoing) return@ListRow
                                         val go = { check: Boolean ->
                                             undoing = true
                                             scope.launch {
@@ -176,8 +179,6 @@ fun McpServersScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (name:
                                         }
                                         if (u.needsCheck) mcpRunCheck(context, confirm, toast, server, u.name, u.command) { go(true) } else go(false)
                                     })
-                                }
-                            }
                         }
                     }
                     mcpListItems(r.getOrThrow(), folder, live, { picking = true }, onOpen)
@@ -185,9 +186,10 @@ fun McpServersScreen(hub: Hub, agent: String, onBack: () -> Unit, onOpen: (name:
             }
         }
     }
+    }
     val folders = reply?.getOrNull()?.folders.orEmpty()
     if (picking) {
-        GlassSheet(stringResource(R.string.mcp_folder_pick), { picking = false }) {
+        PopupSheet(stringResource(R.string.mcp_folder_pick), { picking = false }) {
             HText(stringResource(R.string.mcp_folder_pick), style = Type.title, color = HN.ink)
             Spacer(Modifier.height(8.dp))
             folders.forEach { f ->
@@ -232,8 +234,8 @@ private fun LazyListScope.mcpListItems(
         }
         if (line != null) HText(line, style = Type.small, color = if (live?.isFailure == true) HN.amber else HN.inkDim)
     } else item(key = "folder") {
-        GlassCard(Modifier.fillMaxWidth(), onClick = onPickFolder) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Card(Modifier.fillMaxWidth(), onClick = onPickFolder) {
+            Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HText(stringResource(R.string.mcp_folder), style = Type.body, color = HN.ink, modifier = Modifier.weight(1f))
                     HText(list.folders.firstOrNull { it.id == folder }?.let { mcpFolderName(it) } ?: stringResource(R.string.mcp_home), style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp))
@@ -262,8 +264,8 @@ private fun LazyListScope.mcpListItems(
         if (rows.isEmpty()) return
         item(key = "$key-seam") { Seam(title(), modifier = seamMod()) }
         item(key = "$key-card") {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
+            Card(Modifier.fillMaxWidth()) {
+                Column {
                     rows.forEachIndexed { i, row ->
                         if (i > 0) Hairline(Modifier.fillMaxWidth())
                         McpServerRow(row.name, row.scope, listOfNotNull(row.transport, row.summary).joinToString(" · "), liveOf(row)?.status ?: row.approval?.takeIf { it != "approved" }?.let { if (it == "pending") Mcp.WAITING else Mcp.REJECTED }) { onOpen(row.name, row.scope, row.folder ?: folder) }
@@ -277,8 +279,8 @@ private fun LazyListScope.mcpListItems(
     if (others.isNotEmpty()) {
         item(key = "others-seam") { Seam(stringResource(R.string.mcp_seam_plugin), modifier = seamMod()) }
         item(key = "others") {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
+            Card(Modifier.fillMaxWidth()) {
+                Column {
                     others.forEachIndexed { i, s ->
                         if (i > 0) Hairline(Modifier.fillMaxWidth())
                         McpServerRow(s.name, s.source, s.setup?.let { listOfNotNull(it.transport, it.command ?: it.url).joinToString(" · ") }.orEmpty(), s.status) { onOpen(s.name, s.source, folder) }
@@ -348,6 +350,8 @@ fun McpServerScreen(hub: Hub, agent: String, name: String, scope: String, folder
         facts = null
         facts = hub.mcpTools(agent, name, scope, folder)
     }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(sourceKey = "mcp:$agent:$scope:$folder:$name", title = name, subtitle = hub.mac.name, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
@@ -430,6 +434,7 @@ fun McpServerScreen(hub: Hub, agent: String, name: String, scope: String, folder
             }
         }
     }
+    }
     login?.let { l ->
         McpLoginSheet(
             l,
@@ -471,8 +476,8 @@ private fun WhereCard(s: McpServer) {
         "claudeai" -> stringResource(R.string.mcp_scope_claudeai_body)
         else -> stringResource(R.string.mcp_scope_plugin_body)
     }
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             Fact(stringResource(R.string.mcp_scope), body, mono = false)
             s.where?.let {
                 Hairline(Modifier.fillMaxWidth())
@@ -484,8 +489,8 @@ private fun WhereCard(s: McpServer) {
 
 @Composable
 private fun StatusCard(live: Result<McpLiveReply>?, mine: McpLive?) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             when {
                 live == null -> LoadingLine(stringResource(R.string.mcp_status_checking))
                 live.isFailure -> HText(live.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.mcp_status_err), style = Type.small, color = HN.amber)
@@ -502,8 +507,8 @@ private fun StatusCard(live: Result<McpLiveReply>?, mine: McpLive?) {
 /** What may be said of how it's set up. Values of env vars and headers aren't known here at all. */
 @Composable
 internal fun SetupCard(setup: McpSetup) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             var first = true
             @Composable fun row(label: String, value: String?) {
                 if (value.isNullOrBlank()) return
@@ -548,8 +553,8 @@ private fun whyNoTools(why: String?): Int = when (why) {
 @Composable
 private fun ToolsCard(facts: Result<McpFacts>?, mine: McpLive?, onTool: (McpTool) -> Unit, onLive: (McpLiveTool) -> Unit) {
     val f = facts?.getOrNull()
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             when {
                 facts == null -> LoadingLine(stringResource(R.string.mcp_tools_asking), Modifier.padding(vertical = 8.dp))
                 f != null && f.tools.isNotEmpty() -> {
@@ -577,15 +582,15 @@ private fun ToolsCard(facts: Result<McpFacts>?, mine: McpLive?, onTool: (McpTool
 
 @Composable
 private fun TextCard(words: String) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        HText(words, style = Type.small, color = HN.inkMuted, modifier = Modifier.padding(16.dp))
+    Card(Modifier.fillMaxWidth()) {
+        HText(words, style = Type.small, color = HN.inkMuted)
     }
 }
 
 @Composable
 private fun ThingsCard(things: List<McpThing>) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             things.forEachIndexed { i, t ->
                 if (i > 0) Hairline(Modifier.fillMaxWidth())
                 Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 8.dp)) {
@@ -602,7 +607,7 @@ private fun ThingsCard(things: List<McpThing>) {
 @Composable
 private fun ToolSheet(t: McpTool, onDismiss: () -> Unit) {
     var schema by remember { mutableStateOf(false) }
-    GlassSheet(t.name, onDismiss) {
+    PopupSheet(t.name, onDismiss) {
         HText(t.name, style = Type.title, color = HN.ink)
         t.title?.takeIf { it != t.name }?.let { HText(it, style = Type.small, color = HN.inkMuted) }
         t.description?.let {
@@ -628,7 +633,7 @@ private fun ToolSheet(t: McpTool, onDismiss: () -> Unit) {
         }
         t.schema?.let { text ->
             Spacer(Modifier.height(8.dp))
-            Pill(stringResource(if (schema) R.string.mcp_schema_hide else R.string.mcp_schema_show), { schema = !schema }, kind = PillKind.Ghost, height = 40.dp)
+            Button(stringResource(if (schema) R.string.mcp_schema_hide else R.string.mcp_schema_show), { schema = !schema }, kind = ButtonKind.Quiet)
             if (schema) HText(text, style = Type.monoSmall, color = HN.inkMuted, modifier = Modifier.padding(top = 6.dp))
         }
     }
@@ -676,22 +681,22 @@ private fun ActionsCard(
     val canSignIn = hasAddress && if (codex) s.authStatus == Mcp.CODEX_OAUTH || s.authStatus == Mcp.CODEX_SIGNED_OUT || status == Mcp.NEEDS_AUTH else s.setup.headerNames.none { it.equals("Authorization", ignoreCase = true) }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (s.scope == Mcp.PROJECT && waiting) {
-            Pill(stringResource(R.string.mcp_approve), onApprove, kind = PillKind.Primary, height = 40.dp, enabled = !busy)
-            if (s.approval != "rejected") Pill(stringResource(R.string.mcp_reject), onReject, kind = PillKind.Outline, height = 40.dp, enabled = !busy)
+            Button(stringResource(R.string.mcp_approve), onApprove, kind = ButtonKind.Main, enabled = !busy)
+            if (s.approval != "rejected") Button(stringResource(R.string.mcp_reject), onReject, enabled = !busy)
         }
         if (!waiting && status != null) {
-            if (status == Mcp.DISABLED) Pill(stringResource(R.string.mcp_enable), { onToggle(true) }, kind = PillKind.Primary, height = 40.dp, enabled = !busy)
-            else Pill(stringResource(R.string.mcp_disable), { onToggle(false) }, kind = PillKind.Outline, height = 40.dp, enabled = !busy)
-            if (status != Mcp.DISABLED) Pill(stringResource(R.string.mcp_reconnect), onReconnect, kind = PillKind.Outline, height = 40.dp, enabled = !busy)
+            if (status == Mcp.DISABLED) Button(stringResource(R.string.mcp_enable), { onToggle(true) }, kind = ButtonKind.Main, enabled = !busy)
+            else Button(stringResource(R.string.mcp_disable), { onToggle(false) }, enabled = !busy)
+            if (status != Mcp.DISABLED) Button(stringResource(R.string.mcp_reconnect), onReconnect, enabled = !busy)
         }
         if (canSignIn) {
-            Pill(stringResource(if (status == Mcp.NEEDS_AUTH) R.string.mcp_sign_in else R.string.mcp_sign_in_again), onSignIn, kind = if (status == Mcp.NEEDS_AUTH) PillKind.Primary else PillKind.Outline, height = 40.dp, enabled = !busy)
-            if (status != Mcp.NEEDS_AUTH) Pill(stringResource(R.string.mcp_sign_out), onSignOut, kind = PillKind.Ghost, height = 40.dp, enabled = !busy)
+            Button(stringResource(if (status == Mcp.NEEDS_AUTH) R.string.mcp_sign_in else R.string.mcp_sign_in_again), onSignIn, kind = if (status == Mcp.NEEDS_AUTH) ButtonKind.Main else ButtonKind.Outline, enabled = !busy)
+            if (status != Mcp.NEEDS_AUTH) Button(stringResource(R.string.mcp_sign_out), onSignOut, kind = ButtonKind.Quiet, enabled = !busy)
         }
-        if (s.scope == Mcp.PROJECT) Pill(stringResource(R.string.mcp_reset), onResetChoices, kind = PillKind.Ghost, height = 40.dp, enabled = !busy)
+        if (s.scope == Mcp.PROJECT) Button(stringResource(R.string.mcp_reset), onResetChoices, kind = ButtonKind.Quiet, enabled = !busy)
         if (s.editable) {
-            Pill(stringResource(R.string.mcp_edit), onEdit, kind = PillKind.Outline, height = 40.dp, enabled = !busy, leading = Glyph.Pencil)
-            Pill(stringResource(R.string.mcp_remove), onRemove, kind = PillKind.Danger, height = 40.dp, enabled = !busy)
+            Button(stringResource(R.string.mcp_edit), onEdit, enabled = !busy, glyph = Glyph.Pencil)
+            Button(stringResource(R.string.mcp_remove), onRemove, kind = ButtonKind.Danger, enabled = !busy)
         }
     }
     Column(Modifier) {
@@ -718,28 +723,28 @@ private fun PairsEditor(title: String, rows: List<PairRow>, onChange: (List<Pair
                     HText(stringResource(R.string.mcp_value_kept), style = Type.small, color = HN.inkDim, maxLines = 1)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    Pill(stringResource(R.string.mcp_value_replace), { set(PairRow(r.name, "", false)) }, kind = PillKind.Ghost, height = 36.dp)
-                    Pill(stringResource(R.string.mcp_value_remove), { onChange(rows.filterIndexed { x, _ -> x != i }) }, kind = PillKind.Ghost, height = 36.dp)
+                    Button(stringResource(R.string.mcp_value_replace), { set(PairRow(r.name, "", false)) }, kind = ButtonKind.Quiet)
+                    Button(stringResource(R.string.mcp_value_remove), { onChange(rows.filterIndexed { x, _ -> x != i }) }, kind = ButtonKind.Quiet)
                 }
             } else {
-                Field(r.name, { set(PairRow(it, r.value, false)) }, placeholder = stringResource(R.string.mcp_pair_name), mono = true, label = stringResource(R.string.mcp_pair_name))
+                TextInput(r.name, { set(PairRow(it, r.value, false)) }, placeholder = stringResource(R.string.mcp_pair_name), code = true, said = stringResource(R.string.mcp_pair_name))
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Field(r.value, { set(PairRow(r.name, it, false)) }, modifier = Modifier.weight(1f), placeholder = stringResource(R.string.mcp_pair_value), secret = true, label = stringResource(R.string.mcp_pair_value))
+                    TextInput(r.value, { set(PairRow(r.name, it, false)) }, modifier = Modifier.weight(1f), placeholder = stringResource(R.string.mcp_pair_value), secret = true, said = stringResource(R.string.mcp_pair_value))
                     Spacer(Modifier.width(8.dp))
-                    Pill(stringResource(R.string.mcp_value_remove), { onChange(rows.filterIndexed { x, _ -> x != i }) }, kind = PillKind.Ghost, height = 36.dp)
+                    Button(stringResource(R.string.mcp_value_remove), { onChange(rows.filterIndexed { x, _ -> x != i }) }, kind = ButtonKind.Quiet)
                 }
             }
         }
     }
-    Pill(stringResource(R.string.mcp_pair_add), { onChange(rows + PairRow("", "", false)) }, kind = PillKind.Ghost, height = 36.dp, modifier = Modifier.padding(top = 6.dp), leading = Glyph.Plus)
+    Button(stringResource(R.string.mcp_pair_add), { onChange(rows + PairRow("", "", false)) }, kind = ButtonKind.Quiet, modifier = Modifier.padding(top = 6.dp), glyph = Glyph.Plus)
 }
 
 @Composable
 private fun ChoiceRow(options: List<Pair<String, String>>, chosen: String, enabled: Boolean, onChoose: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { (value, word) ->
-            Pill(word, { onChoose(value) }, kind = if (value == chosen) PillKind.Primary else PillKind.Ghost, height = 36.dp, enabled = enabled)
+            Button(word, { onChoose(value) }, kind = if (value == chosen) ButtonKind.Main else ButtonKind.Quiet, enabled = enabled)
         }
     }
 }
@@ -790,6 +795,8 @@ fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder
             loaded = r
         }
     }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(sourceKey = "mcp-edit:$agent:$scope:$folder:$name", title = stringResource(if (editing) R.string.mcp_edit_title else R.string.mcp_add_title), subtitle = server, onBack = onBack) { top, source ->
         Column(
             Modifier.fillMaxSize().then(source).verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom + 32.dp).screenSides(),
@@ -801,7 +808,7 @@ fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder
             }
             FieldLabel(stringResource(R.string.mcp_f_name))
             if (editing) HText(formName, style = Type.mono, color = HN.ink, modifier = Modifier.padding(vertical = 6.dp))
-            else Field(formName, { formName = it }, placeholder = "my-server", mono = true, label = stringResource(R.string.mcp_f_name))
+            else TextInput(formName, { formName = it }, placeholder = "my-server", code = true, said = stringResource(R.string.mcp_f_name))
             if (!codex && !editing) {
                 FieldLabel(stringResource(R.string.mcp_f_where), Modifier.padding(top = 10.dp))
                 ChoiceRow(listOf(Mcp.USER to stringResource(R.string.mcp_f_global), Mcp.PROJECT to stringResource(R.string.mcp_f_project), Mcp.LOCAL to stringResource(R.string.mcp_f_local)), where, true) { where = it }
@@ -817,25 +824,25 @@ fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder
             ChoiceRow(if (codex) listOf(Mcp.STDIO to "stdio", Mcp.HTTP to "HTTP") else listOf(Mcp.STDIO to "stdio", Mcp.HTTP to "HTTP", Mcp.SSE to "SSE"), transport, true) { transport = it }
             if (transport == Mcp.STDIO) {
                 FieldLabel(stringResource(R.string.mcp_command), Modifier.padding(top = 10.dp))
-                Field(command, { command = it }, placeholder = "npx", mono = true, label = stringResource(R.string.mcp_command))
+                TextInput(command, { command = it }, placeholder = "npx", code = true, said = stringResource(R.string.mcp_command))
                 FieldLabel(stringResource(R.string.mcp_f_args), Modifier.padding(top = 10.dp))
-                Field(argsText, { argsText = it }, placeholder = "-y\n@acme/mcp", mono = true, singleLine = false, minLines = 2, label = stringResource(R.string.mcp_args))
+                MultiLineInput(argsText, { argsText = it }, placeholder = "-y\n@acme/mcp", code = true, minLines = 2, said = stringResource(R.string.mcp_args))
                 PairsEditor(stringResource(R.string.mcp_env), env) { env = it }
             } else {
                 FieldLabel(stringResource(R.string.mcp_url), Modifier.padding(top = 10.dp))
-                Field(url, { url = it }, placeholder = "https://mcp.example.com/mcp", mono = true, label = stringResource(R.string.mcp_url))
+                TextInput(url, { url = it }, placeholder = "https://mcp.example.com/mcp", code = true, said = stringResource(R.string.mcp_url))
                 PairsEditor(stringResource(R.string.mcp_headers), headers) { headers = it }
                 if (codex) {
                     FieldLabel(stringResource(R.string.mcp_bearer), Modifier.padding(top = 10.dp))
-                    Field(bearerEnv, { bearerEnv = it }, placeholder = "MY_API_TOKEN", mono = true, label = stringResource(R.string.mcp_bearer))
+                    TextInput(bearerEnv, { bearerEnv = it }, placeholder = "MY_API_TOKEN", code = true, said = stringResource(R.string.mcp_bearer))
                     HText(stringResource(R.string.mcp_f_codex_note), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(top = 4.dp))
                 } else {
                     FieldLabel(stringResource(R.string.mcp_f_oauth), Modifier.padding(top = 10.dp))
-                    Field(clientId, { clientId = it }, placeholder = stringResource(R.string.mcp_oauth_client), mono = true, label = stringResource(R.string.mcp_oauth_client))
+                    TextInput(clientId, { clientId = it }, placeholder = stringResource(R.string.mcp_oauth_client), code = true, said = stringResource(R.string.mcp_oauth_client))
                     Spacer(Modifier.height(4.dp))
-                    Field(port, { port = it }, placeholder = stringResource(R.string.mcp_oauth_port), mono = true, label = stringResource(R.string.mcp_oauth_port))
+                    TextInput(port, { port = it }, placeholder = stringResource(R.string.mcp_oauth_port), code = true, said = stringResource(R.string.mcp_oauth_port))
                     Spacer(Modifier.height(4.dp))
-                    Field(clientSecret, { clientSecret = it }, placeholder = stringResource(R.string.mcp_f_client_secret), secret = true, label = stringResource(R.string.mcp_f_client_secret))
+                    TextInput(clientSecret, { clientSecret = it }, placeholder = stringResource(R.string.mcp_f_client_secret), secret = true, said = stringResource(R.string.mcp_f_client_secret))
                 }
             }
             HText(stringResource(R.string.mcp_f_secrets_note, server), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(top = 10.dp))
@@ -865,7 +872,7 @@ fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder
             }
             val runs = transport == Mcp.STDIO && (before == null || before.setup.transport != Mcp.STDIO || before.setup.command != command.trim() || before.setup.args != args || env.any { !it.kept } || env.map { it.name } != before.setup.envNames)
             val ready = formName.isNotBlank() && (if (transport == Mcp.STDIO) command.isNotBlank() else url.isNotBlank()) && (editing || where == Mcp.USER || inFolder != null) && !saving
-            Pill(stringResource(R.string.mcp_f_save), {
+            Button(stringResource(R.string.mcp_f_save), {
                 val send = { check: Boolean ->
                     saving = true
                     trouble = null
@@ -879,7 +886,8 @@ fun McpEditScreen(hub: Hub, agent: String, name: String?, scope: String?, folder
                     Unit
                 }
                 if (runs) mcpRunCheck(context, confirm, toast, server, formName.trim(), (listOf(command.trim()) + args).joinToString(" ")) { send(true) } else send(false)
-            }, kind = PillKind.Primary, height = 48.dp, enabled = ready)
+            }, kind = ButtonKind.Main, enabled = ready)
         }
+    }
     }
 }

@@ -2,6 +2,13 @@
 
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.TextInput
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import com.prudnikweb.hypernova.data.id
 
@@ -54,16 +61,11 @@ import com.prudnikweb.hypernova.data.envUndo
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.mcp.mcpScopeWord
-import com.prudnikweb.hypernova.ui.components.Field
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.components.NavRow
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.Toggle
@@ -133,6 +135,8 @@ fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
             busy = false
         }
     }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(sourceKey = "agent-env:$agent", title = stringResource(R.string.env_title), subtitle = server, onBack = onBack) { top, source ->
         LazyColumn(
             Modifier.fillMaxSize().then(source),
@@ -149,11 +153,7 @@ fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                     if (!codex) item(key = "folder") { FolderCard(data.folders.firstOrNull { it.id == folder }?.let { mcpFolderName(it) } ?: stringResource(R.string.mcp_home)) { picking = true } }
                     data.undo?.let { u ->
                         item(key = "undo") {
-                            GlassCard(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-                                    NavRow(stringResource(R.string.as_undo_row), u.change, onClick = { if (!busy) act({ toast(context.getString(R.string.as_undone, server)) }) { hub.envUndo(agent, it) } })
-                                }
-                            }
+                            ListRow(stringResource(R.string.as_undo_row), detail = u.change, onClick = { if (!busy) act({ toast(context.getString(R.string.as_undone, server)) }) { hub.envUndo(agent, it) } })
                         }
                     }
                     for (f in data.files) {
@@ -161,8 +161,8 @@ fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                     }
                     trouble?.let { t -> item(key = "trouble") { HText(t, style = Type.small, color = HN.amber) } }
                     item(key = "list") {
-                        GlassCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column {
                                 if (data.vars.isEmpty()) HText(stringResource(R.string.env_none), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 12.dp))
                                 data.vars.forEachIndexed { i, v ->
                                     if (i > 0) Hairline(Modifier.fillMaxWidth())
@@ -186,27 +186,27 @@ fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                                 }
                                 Hairline(Modifier.fillMaxWidth())
                                 Column(Modifier.padding(vertical = 10.dp)) {
-                                    Field(addName, { addName = it.trim() }, placeholder = stringResource(R.string.env_add_name), mono = true, label = stringResource(R.string.env_add_name))
+                                    TextInput(addName, { addName = it.trim() }, placeholder = stringResource(R.string.env_add_name), code = true, said = stringResource(R.string.env_add_name))
                                     Spacer(Modifier.height(6.dp))
-                                    Field(addValue, { addValue = it }, placeholder = stringResource(R.string.env_add_value), secret = SECRET_NAME.containsMatchIn(addName), label = stringResource(R.string.env_add_value))
+                                    TextInput(addValue, { addValue = it }, placeholder = stringResource(R.string.env_add_value), secret = SECRET_NAME.containsMatchIn(addName), said = stringResource(R.string.env_add_value))
                                     if (!codex) {
                                         Spacer(Modifier.height(6.dp))
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             data.files.filter { it.changeable }.forEach { f ->
-                                                Pill(stringResource(mcpScopeWord(f.scope).id), { addScope = f.scope }, kind = if (f.scope == addScope) PillKind.Primary else PillKind.Ghost, height = 36.dp)
+                                                Button(stringResource(mcpScopeWord(f.scope).id), { addScope = f.scope }, kind = if (f.scope == addScope) ButtonKind.Main else ButtonKind.Quiet)
                                             }
                                         }
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     HText(stringResource(R.string.env_add_hint), style = Type.small, color = HN.inkDim)
                                     Spacer(Modifier.height(8.dp))
-                                    Pill(stringResource(R.string.env_add), {
+                                    Button(stringResource(R.string.env_add), {
                                         val name = addName
                                         val value = addValue.ifEmpty { "1" }
                                         val target = if (codex) Mcp.USER else addScope
                                         val hash = data.fileOf(target)?.hash
                                         act({ addName = ""; addValue = "" }) { hub.envSet(agent, target, atFolder, name, value, hash, it) }
-                                    }, kind = PillKind.Outline, height = 44.dp, leading = Glyph.Plus, enabled = addName.isNotBlank() && !busy)
+                                    }, glyph = Glyph.Plus, enabled = addName.isNotBlank() && !busy)
                                 }
                             }
                         }
@@ -215,6 +215,7 @@ fun AgentEnvScreen(hub: Hub, agent: String, onBack: () -> Unit) {
                 }
             }
         }
+    }
     }
     if (picking) FolderSheet(reply?.getOrNull()?.folders.orEmpty(), folder, { picking = false }) { folder = it; picking = false }
     editing?.let { v ->
@@ -280,7 +281,7 @@ private fun EnvRow(v: EnvVar, codex: Boolean, canChange: Boolean, onFlip: () -> 
 @Composable
 private fun EditSheet(v: EnvVar, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(if (v.masked) "" else v.value.orEmpty()) }
-    GlassSheet(v.name, onDismiss) {
+    PopupSheet(v.name, onDismiss) {
         HText(v.name, style = Type.title, color = HN.ink)
         Spacer(Modifier.height(6.dp))
         if (v.masked) {
@@ -289,9 +290,9 @@ private fun EditSheet(v: EnvVar, onDismiss: () -> Unit, onSave: (String) -> Unit
             HText(stringResource(R.string.env_new_value_body), style = Type.small, color = HN.inkDim)
             Spacer(Modifier.height(8.dp))
         }
-        Field(text, { text = it }, placeholder = stringResource(R.string.env_new_value), mono = true, secret = v.masked, label = stringResource(R.string.env_new_value))
+        TextInput(text, { text = it }, placeholder = stringResource(R.string.env_new_value), code = true, secret = v.masked, said = stringResource(R.string.env_new_value))
         Spacer(Modifier.height(10.dp))
-        Pill(stringResource(R.string.env_save), { onSave(text) }, kind = PillKind.Primary, height = 44.dp, enabled = !v.masked || text.isNotEmpty())
+        Button(stringResource(R.string.env_save), { onSave(text) }, kind = ButtonKind.Main, enabled = !v.masked || text.isNotEmpty())
     }
 }
 

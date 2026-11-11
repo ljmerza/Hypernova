@@ -1,5 +1,10 @@
 package com.prudnikweb.hypernova.ui.settings
 
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -52,15 +57,11 @@ import com.prudnikweb.hypernova.data.SettingUndo
 import com.prudnikweb.hypernova.data.ShownSetting
 import com.prudnikweb.hypernova.ui.LocalConfirm
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.GlassSheet
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.components.NavRow
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
 import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.Seam
@@ -150,6 +151,8 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
         effort?.rows.orEmpty().filter { it.editable }.associate { it.shown.key to EditableSetting(it.shown.key, effort!!.choices) }
     /** The default model, at the top rather than in the list: what's in the file, or not set where the file is still to be made. Null: a server that doesn't send it. */
     val model = current?.let { f -> f.values.firstOrNull { it.key == MODEL } ?: ShownSetting(MODEL, ShownSetting.UNSET, null, null).takeIf { f.state == AgentSettingsFile.MISSING && MODEL in editable } }
+    // In the kit's look (docs/DESIGN.md, "The kit"): its pieces and what's still the older kit inside draw in it.
+    KitScreen {
     ScreenScaffold(
         sourceKey = "agent-settings:$agent",
         title = stringResource(if (codex) R.string.as_title_codex else R.string.as_title_claude),
@@ -182,16 +185,12 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
             item(key = "version") { AgentVersionSection(hub, agent) }
             item(key = "extensions-seam") { Seam(stringResource(R.string.as_extensions), modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
             item(key = "extensions") {
-                GlassCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-                        NavRow(stringResource(R.string.as_mcp), stringResource(R.string.as_mcp_manage), onClick = onMcp)
-                        Hairline(Modifier.fillMaxWidth())
-                        NavRow(stringResource(R.string.as_plugins), stringResource(R.string.as_plugins_manage), onClick = onPlugins)
-                        Hairline(Modifier.fillMaxWidth())
-                        NavRow(stringResource(R.string.as_skills), stringResource(R.string.as_skills_manage), onClick = onSkills)
-                        Hairline(Modifier.fillMaxWidth())
-                        NavRow(stringResource(R.string.env_title), stringResource(R.string.env_row), onClick = onEnv)
-                    }
+                // The kit's list rows, each in its own box, 8dp apart.
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ListRow(stringResource(R.string.as_mcp), detail = stringResource(R.string.as_mcp_manage), onClick = onMcp)
+                    ListRow(stringResource(R.string.as_plugins), detail = stringResource(R.string.as_plugins_manage), onClick = onPlugins)
+                    ListRow(stringResource(R.string.as_skills), detail = stringResource(R.string.as_skills_manage), onClick = onSkills)
+                    ListRow(stringResource(R.string.env_title), detail = stringResource(R.string.env_row), onClick = onEnv)
                 }
             }
             item(key = "intro") {
@@ -218,7 +217,7 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
                         // Trying again can't make an older server newer.
                         if (e !is AgentSettingsTooOld) {
                             Spacer(Modifier.height(10.dp))
-                            Pill(stringResource(R.string.try_again), { attempt++ }, kind = PillKind.Outline, height = 40.dp)
+                            Button(stringResource(R.string.try_again), { attempt++ })
                         }
                     }
                 }
@@ -256,17 +255,14 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
                     } else {
                         // With no file there's no summary, and adding a rule is how the file gets made. A broken one's screen says what's wrong.
                         item(key = "rules") {
-                            GlassCard(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-                                    NavRow(stringResource(R.string.as_rules), if (codex) stringResource(R.string.pr_row_codex) else null, onClick = onRules)
-                                }
-                            }
+                            ListRow(stringResource(R.string.as_rules), detail = if (codex) stringResource(R.string.pr_row_codex) else null, onClick = onRules)
                         }
                     }
                 }
             }
             item(key = "all-settings") { AllSettingsRow(onAll) }
         }
+    }
     }
     val key = picking
     val edit = key?.let { editable[it] }
@@ -299,8 +295,8 @@ private fun whyNotWords(why: String): Int? = when (why) {
 private fun ClaudeAccountCard(hub: Hub, server: String) {
     val (line, trouble) = claudeAccountSummary(hub.account, server)
     val u = hub.usage
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             HText(line, style = Type.small, color = if (trouble) HN.amber else HN.inkMuted, modifier = Modifier.padding(vertical = 4.dp))
             if (u.known) {
                 if (u.fiveHourReported) UsedRow(R.string.as_account_five, (u.fiveHour * 100).toInt())
@@ -314,8 +310,8 @@ private fun ClaudeAccountCard(hub: Hub, server: String) {
 private fun CodexAccountCard(hub: Hub, server: String) {
     val c = hub.codex
     val account = c?.account
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             val line = when {
                 c == null -> com.prudnikweb.hypernova.data.providers.BackendWords.notOnServer(server)
                 account?.signedIn == true -> com.prudnikweb.hypernova.data.providers.BackendWords.codexAccountWords(codexSignIn(account))
@@ -343,15 +339,15 @@ private fun FileState(state: String, codex: Boolean, server: String) {
         AgentSettingsFile.MALFORMED -> (if (codex) R.string.as_malformed_codex else R.string.as_malformed_claude) to true
         else -> (if (codex) R.string.as_unreadable_codex else R.string.as_unreadable_claude) to true
     }
-    GlassCard(Modifier.fillMaxWidth()) {
-        HText(stringResource(text, server), style = Type.small, color = if (trouble) HN.amber else HN.inkMuted, modifier = Modifier.padding(16.dp))
+    Card(Modifier.fillMaxWidth()) {
+        HText(stringResource(text, server), style = Type.small, color = if (trouble) HN.amber else HN.inkMuted)
     }
 }
 
 @Composable
 private fun ValuesCard(values: List<ShownSetting>, editable: Map<String, EditableSetting>, saving: String?, trouble: Pair<String, String>?, enabled: Boolean, onPick: (String) -> Unit) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             values.forEachIndexed { i, v ->
                 if (i > 0) Hairline(Modifier.fillMaxWidth())
                 val words = settingWords(v.key)
@@ -379,8 +375,8 @@ private fun ValuesCard(values: List<ShownSetting>, editable: Map<String, Editabl
 /** Each model's saved effort: what `/effort` saves, and what's read for that model at a new session. */
 @Composable
 private fun EffortCard(table: EffortTable, editable: Map<String, EditableSetting>, saving: String?, trouble: Pair<String, String>?, enabled: Boolean, onPick: (String) -> Unit) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             table.rows.forEachIndexed { i, r ->
                 if (i > 0) Hairline(Modifier.fillMaxWidth())
                 val key = r.shown.key
@@ -431,8 +427,8 @@ private fun DefaultModelCard(codex: Boolean, now: ShownSetting, edit: EditableSe
     } else {
         Modifier.semantics(mergeDescendants = true) {}
     }
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().then(tap).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().then(tap)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 HText(value, style = Type.body, color = color, modifier = Modifier.weight(1f))
                 if (edit != null) {
@@ -498,11 +494,7 @@ private fun UndoCard(offer: SettingUndo, busy: Boolean, codex: Boolean, onUndo: 
         else -> stringResource(R.string.as_undo_to, label, word)
     }
     val what = if (unset) label else word
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-            NavRow(stringResource(R.string.as_undo_row), if (busy) stringResource(R.string.as_saving) else body, onClick = { if (!busy) onUndo(what, line) })
-        }
-    }
+    ListRow(stringResource(R.string.as_undo_row), detail = if (busy) stringResource(R.string.as_saving) else body, onClick = { if (!busy) onUndo(what, line) })
 }
 
 /** The server's allowed values for a key: the current one ticked, a line on each where it helps. */
@@ -510,7 +502,7 @@ private fun UndoCard(offer: SettingUndo, busy: Boolean, codex: Boolean, onUndo: 
 private fun PickerSheet(edit: EditableSetting, now: ShownSetting?, name: String?, codex: Boolean, onDismiss: () -> Unit, onPick: (SettingChoice, what: String, line: String?) -> Unit) {
     val isModel = edit.key == MODEL
     val label = if (isModel) stringResource(R.string.as_dm_title) else settingWords(edit.key)?.let { stringResource(it.first) } ?: name?.let { stringResource(R.string.as_effort_of, it) } ?: edit.key
-    GlassSheet(label, onDismiss) {
+    PopupSheet(label, onDismiss) {
         HText(label, style = Type.title, color = HN.ink)
         (if (isModel) modelWhenWords(codex) else whenWords(edit.key))?.let {
             Spacer(Modifier.height(4.dp))
@@ -557,8 +549,8 @@ private fun PickerSheet(edit: EditableSetting, now: ShownSetting?, name: String?
 /** What no row above manages. MCP servers, plugins and skills each have their own row, so their names aren't listed again here. */
 @Composable
 private fun ClaudeSummaryCard(s: ClaudeSettingsSummary, onRules: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             val count = { n: Int? -> n?.toString() ?: "?" }
             NavRow(stringResource(R.string.as_rules), stringResource(R.string.as_rules_value, count(s.allow), count(s.ask), count(s.deny)), onClick = onRules)
             Hairline(Modifier.fillMaxWidth())
@@ -570,8 +562,8 @@ private fun ClaudeSummaryCard(s: ClaudeSettingsSummary, onRules: () -> Unit) {
 
 @Composable
 private fun CodexSummaryCard(s: CodexSettingsSummary, onRules: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Card(Modifier.fillMaxWidth()) {
+        Column {
             ReadOnlyRow(
                 stringResource(R.string.as_projects),
                 s.projects?.toString() ?: stringResource(R.string.as_unrecognised),
