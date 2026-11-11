@@ -62,10 +62,12 @@ fun TextInput(
     code: Boolean = false,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     onDone: (() -> Unit)? = null,
+    /** What TalkBack calls the box where no label is drawn (a heading over it already says it). */
+    said: String? = label,
 ) {
     KitTextBox(
         value, onValueChange, modifier, label, placeholder, help, error, enabled,
-        singleLine = true, minLines = 1, maxLines = 1, code = code, secret = secret, keyboard = keyboard, onDone = onDone,
+        singleLine = true, minLines = 1, maxLines = 1, code = code, secret = secret, keyboard = keyboard, onDone = onDone, said = said,
     )
 }
 
@@ -90,10 +92,14 @@ fun MultiLineInput(
     commands: Boolean = false,
     onSend: (() -> Unit)? = null,
     canSend: Boolean = true,
+    keyboard: KeyboardOptions = KeyboardOptions.Default,
+    /** What TalkBack calls the box where no label is drawn (a heading over it already says it). */
+    said: String? = label,
 ) {
     KitTextBox(
         value, onValueChange, modifier, label, placeholder, help, error, enabled,
         singleLine = false, minLines = minLines, maxLines = maxLines, code = code, commands = commands, onSend = onSend, canSend = canSend,
+        keyboard = keyboard, said = said,
     )
 }
 

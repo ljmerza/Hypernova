@@ -2,8 +2,7 @@
 package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.data.Str
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,7 +33,9 @@ import com.prudnikweb.hypernova.data.SlashCommand
 import com.prudnikweb.hypernova.data.find
 import com.prudnikweb.hypernova.data.noteCommands
 import com.prudnikweb.hypernova.ui.components.Activity
-import com.prudnikweb.hypernova.ui.components.GlassCard
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.ui.components.Planet
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -93,31 +94,37 @@ fun sendsAtOnce(command: SlashCommand): Boolean = command.name in setOf("clear",
 /** Over the prompt box while a command is being typed: tap one to put it in the box. */
 @Composable
 fun CommandSuggestions(state: CommandsState, query: String, onPick: (SlashCommand) -> Unit, modifier: Modifier = Modifier) {
-    GlassCard(modifier.fillMaxWidth()) {
-        Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-            val list = state.list
-            when {
-                list == null && state.error != null -> CommandNote(state.error)
-                list == null -> Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Planet(Activity.Live)
-                    Spacer(Modifier.width(10.dp))
-                    HText(stringResource(Str.commands_loading), style = Type.small, color = HN.inkDim)
-                }
-                else -> {
-                    val shown = matching(list, query)
-                    if (shown.isEmpty()) CommandNote(stringResource(Str.commands_none))
-                    var group: Boolean? = null
-                    for (c in shown) {
-                        // Headings only over the whole list; filtered, it's one list, best first.
-                        if (query.isEmpty() && c.builtin != group) {
-                            group = c.builtin
-                            HText(
-                                stringResource(if (c.builtin) Str.commands_builtin else Str.commands_yours).uppercase(),
-                                style = Type.label, color = HN.inkDim,
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
-                            )
+    // The kit's panel of rows (docs/DESIGN.md, "The kit"), each command its own row, its words whole and wrapping.
+    KitScreen {
+        Panel(modifier.fillMaxWidth()) {
+            Column(
+                Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val list = state.list
+                when {
+                    list == null && state.error != null -> CommandNote(state.error)
+                    list == null -> Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Planet(Activity.Live)
+                        Spacer(Modifier.width(10.dp))
+                        HText(stringResource(Str.commands_loading), style = Type.small, color = HN.inkDim)
+                    }
+                    else -> {
+                        val shown = matching(list, query)
+                        if (shown.isEmpty()) CommandNote(stringResource(Str.commands_none))
+                        var group: Boolean? = null
+                        for (c in shown) {
+                            // Headings only over the whole list; filtered, it's one list, best first.
+                            if (query.isEmpty() && c.builtin != group) {
+                                group = c.builtin
+                                HText(
+                                    stringResource(if (c.builtin) Str.commands_builtin else Str.commands_yours),
+                                    style = Type.label, color = HN.inkDim,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                            CommandRow(c) { onPick(c) }
                         }
-                        CommandRow(c) { onPick(c) }
                     }
                 }
             }
@@ -127,31 +134,16 @@ fun CommandSuggestions(state: CommandsState, query: String, onPick: (SlashComman
 
 @Composable
 private fun CommandNote(text: String) {
-    HText(text, style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+    HText(text, style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 12.dp))
 }
 
+/** A command as a list row: `/name` and what it takes, what it does under it. */
 @Composable
 private fun CommandRow(c: SlashCommand, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
-    ) {
-        HText(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = HN.accent)) { append("/") }
-                withStyle(SpanStyle(color = HN.ink)) { append(c.name) }
-                if (c.argumentHint.isNotBlank()) withStyle(SpanStyle(color = HN.inkDim)) { append("  " + c.argumentHint) }
-            },
-            style = Type.mono, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        if (c.description.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
-            HText(c.description, style = Type.small, color = HN.inkDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
+    ListRow(
+        "/" + c.name, detail = c.description.takeIf { it.isNotBlank() }, value = c.argumentHint.takeIf { it.isNotBlank() },
+        onClick = onClick, chevron = false,
+    )
 }
 
 /** After a command is picked: what it takes, until something's typed after it. */

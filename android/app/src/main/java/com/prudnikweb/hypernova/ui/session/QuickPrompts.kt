@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.theme.Spacing
 import android.content.Context
 import com.prudnikweb.hypernova.ui.components.glassChoice
@@ -47,9 +49,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.ui.components.Field
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -129,41 +129,15 @@ internal fun QuickPromptChips(onSend: (String) -> Unit, modifier: Modifier = Mod
         contentPadding = PaddingValues(horizontal = Spacing.side + 4.dp),
     ) {
         itemsIndexed(prompts, key = { _, p -> p }) { i, p ->
-            val interaction = remember { MutableInteractionSource() }
-            val pressed by interaction.collectIsPressedAsState()
-            Box(
-                Modifier
-                    .heightIn(min = 44.dp)
-                    .combinedClickable(
-                        interactionSource = interaction,
-                        indication = null,
-                        role = Role.Button,
-                        onLongClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            editing = i
-                        },
-                        onLongClickLabel = editLabel,
-                    ) {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onSend(p)
-                    }
-                    .semantics { onLongClick(editLabel) { editing = i; true } },
-                contentAlignment = Alignment.Center,
-            ) {
-                HText(
-                    p,
-                    style = Type.small,
-                    color = HN.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .widthIn(max = 240.dp)
-                        .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-                        .clip(CircleShape)
-                        .glassChoice(pressed)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
+            // The kit's button (docs/DESIGN.md, "The kit"): a tap sends it, a long press edits it; its words wrap, never cut.
+            Button(
+                p, { onSend(p) }, Modifier.widthIn(max = 240.dp),
+                onLongClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    editing = i
+                },
+                longClickLabel = editLabel,
+            )
         }
     }
     val e = editing
@@ -181,19 +155,19 @@ private fun QuickPromptEditor(text: String, onSave: (String) -> Unit, onDelete: 
         Spacer(Modifier.height(6.dp))
         HText(stringResource(R.string.chat_qp_edit_body), style = Type.small, color = HN.inkMuted)
         Spacer(Modifier.height(14.dp))
-        Field(
+        MultiLineInput(
             value, { value = it },
-            singleLine = false, maxLines = 5, commands = true,
+            minLines = 1, maxLines = 5, commands = true,
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            label = stringResource(R.string.chat_qp_edit),
+            said = stringResource(R.string.chat_qp_edit),
             onSend = { onSave(value) }, canSend = value.isNotBlank(),
         )
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pill(stringResource(R.string.delete), onDelete, kind = PillKind.Danger, height = 44.dp)
+            Button(stringResource(R.string.delete), onDelete, kind = ButtonKind.Danger)
             Spacer(Modifier.weight(1f))
-            Pill(stringResource(R.string.cancel), onDismiss, kind = PillKind.Ghost, height = 44.dp)
-            Pill(stringResource(R.string.save), { onSave(value) }, kind = PillKind.Primary, height = 44.dp)
+            Button(stringResource(R.string.cancel), onDismiss, kind = ButtonKind.Quiet)
+            Button(stringResource(R.string.save), { onSave(value) }, kind = ButtonKind.Main)
         }
     }
 }

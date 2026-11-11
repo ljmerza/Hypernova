@@ -1,12 +1,9 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
 import androidx.compose.ui.graphics.ImageBitmap
 import com.prudnikweb.hypernova.data.Upload
 import com.prudnikweb.hypernova.data.strings
@@ -59,8 +56,7 @@ import com.prudnikweb.hypernova.data.isImage
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.Button
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -213,14 +209,13 @@ private fun cameraFile(context: Context): Uri {
  * attachment buttons"), three square buttons sharing the row, 48dp tall and 12dp apart, their words wrapping, never cut.
  */
 @Composable
-fun AttachTray(pickers: AttachPickers, modifier: Modifier = Modifier, kind: PillKind = PillKind.Outline, height: Dp = 40.dp, onPicked: () -> Unit = {}) {
-    CompositionLocalProvider(LocalConsole provides atlasConsoleLook()) {
-        Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val share = Modifier.weight(1f).fillMaxHeight()
-            Pill(stringResource(R.string.attach_photos), { onPicked(); pickers.photos() }, share, kind = kind, height = height, leading = Glyph.Image)
-            Pill(stringResource(R.string.attach_camera), { onPicked(); pickers.camera() }, share, kind = kind, height = height, leading = Glyph.Camera)
-            Pill(stringResource(R.string.attach_files), { onPicked(); pickers.files() }, share, kind = kind, height = height, leading = Glyph.File)
-        }
+fun AttachTray(pickers: AttachPickers, modifier: Modifier = Modifier, onPicked: () -> Unit = {}) {
+    // The kit's buttons (docs/DESIGN.md, "The kit").
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val share = Modifier.weight(1f).fillMaxHeight()
+        Button(stringResource(R.string.attach_photos), { onPicked(); pickers.photos() }, share, glyph = Glyph.Image)
+        Button(stringResource(R.string.attach_camera), { onPicked(); pickers.camera() }, share, glyph = Glyph.Camera)
+        Button(stringResource(R.string.attach_files), { onPicked(); pickers.files() }, share, glyph = Glyph.File)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.chat
 
+import com.prudnikweb.hypernova.ui.components.Button
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -20,8 +21,7 @@ import com.prudnikweb.hypernova.data.reply.LinkRules
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.Opener
 import com.prudnikweb.hypernova.ui.components.DialogButton
-import com.prudnikweb.hypernova.ui.components.GlassDialog
-import com.prudnikweb.hypernova.ui.components.Pill
+import com.prudnikweb.hypernova.ui.components.PopupDialog
 import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -68,7 +68,7 @@ fun LinkAsk(links: LinkHandler, toast: (String) -> Unit, browse: (url: String, d
     val url = links.asking ?: return
     val dismiss = { links.asking = null }
     val noBrowser = stringResource(Str.link_no_browser)
-    GlassDialog(
+    PopupDialog(
         onDismiss = dismiss,
         title = stringResource(Str.link_open_title),
         secondary = DialogButton(stringResource(Str.cancel), dismiss, PillKind.Ghost),
@@ -79,10 +79,10 @@ fun LinkAsk(links: LinkHandler, toast: (String) -> Unit, browse: (url: String, d
         body = {
             SelectionContainer { HText(linkShown(url), style = Type.mono, color = HN.inkMuted) }
             Spacer(Modifier.height(12.dp))
-            Pill(stringResource(Str.link_copy), {
+            Button(stringResource(Str.link_copy), {
                 copy(url)
                 dismiss()
-            }, kind = PillKind.Outline, height = 40.dp)
+            })
         },
     )
 }

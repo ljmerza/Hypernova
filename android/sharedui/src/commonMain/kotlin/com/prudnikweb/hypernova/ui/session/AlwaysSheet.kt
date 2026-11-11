@@ -1,5 +1,7 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import androidx.compose.foundation.background
@@ -34,12 +36,10 @@ import com.prudnikweb.hypernova.data.AlwaysDraft
 import com.prudnikweb.hypernova.data.AlwaysScope
 import com.prudnikweb.hypernova.data.Answer
 import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.ui.components.Field
 import com.prudnikweb.hypernova.ui.components.FieldLabel
-import com.prudnikweb.hypernova.ui.components.GlassSheet
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Segmented
+import com.prudnikweb.hypernova.ui.components.PopupSheet
+import com.prudnikweb.hypernova.ui.components.Segments
+import com.prudnikweb.hypernova.ui.components.TextInput
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -68,12 +68,12 @@ internal fun alwaysScopeTitle(s: AlwaysScope): String = stringResource(
 internal fun AlwaysSheet(item: Item.Approval, onDismiss: () -> Unit, onSave: (Answer.AlwaysAs) -> Unit) {
     var draft by remember(item.key) { mutableStateOf(AlwaysDraft.of(item.alwaysRules, item.alwaysScope)) }
     val title = stringResource(Str.check_always_title)
-    GlassSheet(title, onDismiss) {
+    PopupSheet(title, onDismiss) {
         HText(title, style = Type.heading, color = HN.ink)
         Spacer(Modifier.height(6.dp))
         HText(
             (if (item.tool == "Bash") "$ " else "${item.tool}: ") + item.detail.lineSequence().firstOrNull().orEmpty(),
-            style = Type.mono, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = Type.mono, color = HN.inkMuted,
         )
         // Why it asked (WhyAsked.kt): an ask rule here means an allow rule won't stop the next ask.
         item.why?.let {
@@ -86,16 +86,13 @@ internal fun AlwaysSheet(item: Item.Approval, onDismiss: () -> Unit, onSave: (An
         draft.texts.forEachIndexed { i, text ->
             if (i > 0) Spacer(Modifier.height(12.dp))
             val rule = parsed[i]
-            Field(
+            TextInput(
                 text, { draft = draft.edit(i, it) },
-                mono = true, error = rule == null,
-                label = stringResource(Str.always_rule),
+                code = true, error = if (rule == null) stringResource(Str.always_bad_rule) else null,
+                said = stringResource(Str.always_rule),
                 keyboard = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
             )
-            if (rule == null) {
-                Spacer(Modifier.height(6.dp))
-                HText(stringResource(Str.always_bad_rule), style = Type.small, color = HN.danger)
-            } else if (rule.content == null) {
+            if (rule != null && rule.content == null) {
                 Spacer(Modifier.height(6.dp))
                 HText(stringResource(Str.always_whole_tool, rule.tool), style = Type.small, color = HN.amber)
             }
@@ -112,7 +109,7 @@ internal fun AlwaysSheet(item: Item.Approval, onDismiss: () -> Unit, onSave: (An
         }
         Spacer(Modifier.height(18.dp))
         FieldLabel(stringResource(Str.always_where))
-        Segmented(AlwaysScope.entries.map { it to alwaysScopeTitle(it) }, draft.scope, { draft = draft.copy(scope = it) })
+        Segments(AlwaysScope.entries.map { it to alwaysScopeTitle(it) }, draft.scope, { draft = draft.copy(scope = it) })
         Spacer(Modifier.height(8.dp))
         HText(
             stringResource(
@@ -127,25 +124,14 @@ internal fun AlwaysSheet(item: Item.Approval, onDismiss: () -> Unit, onSave: (An
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
-            Pill(stringResource(Str.cancel), onDismiss, kind = PillKind.Ghost, height = 44.dp)
-            Pill(stringResource(Str.always_save), { onSave(Answer.AlwaysAs(draft.scope, draft.rules)) }, kind = PillKind.Primary, height = 44.dp, enabled = draft.valid)
+            Button(stringResource(Str.cancel), onDismiss, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.always_save), { onSave(Answer.AlwaysAs(draft.scope, draft.rules)) }, kind = ButtonKind.Main, enabled = draft.valid)
         }
     }
 }
 
-/** A rule to widen to, in mono (or a quiet word), as a small capsule. */
+/** A rule to widen to (or, [quiet], back to Claude Code's own), as the kit's button, its words whole. */
 @Composable
 private fun AlwaysRuleChip(text: String, quiet: Boolean = false, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    HText(
-        text, style = if (quiet) Type.small else Type.monoSmall, color = if (quiet) HN.inkMuted else HN.accent,
-        maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
-        modifier = Modifier
-            .heightIn(min = 32.dp)
-            .clip(shape)
-            .background(HN.ink.copy(alpha = 0.05f))
-            .border(1.dp, HN.line, shape)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-    )
+    Button(text, onClick, kind = if (quiet) ButtonKind.Quiet else ButtonKind.Outline)
 }

@@ -1,5 +1,6 @@
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.Button
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -55,8 +56,6 @@ import com.prudnikweb.hypernova.ui.chat.ToolRuns
 import com.prudnikweb.hypernova.ui.chat.chatTail
 import com.prudnikweb.hypernova.ui.chat.followTail
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.fx.FrameBudget
 import com.prudnikweb.hypernova.ui.fx.Pace
 import com.prudnikweb.hypernova.ui.later.LaterRows
@@ -187,7 +186,7 @@ internal fun ChatEmptyRow(hub: Hub, sessionId: String) {
             // Another try only helps once the server is linked (the status line says when it isn't).
             if (hub.link.state == LinkState.Connected) {
                 Spacer(Modifier.height(12.dp))
-                Pill(stringResource(Str.try_again), { hub.reloadTranscript(sessionId) }, kind = PillKind.Outline, height = 44.dp)
+                Button(stringResource(Str.try_again), { hub.reloadTranscript(sessionId) })
             }
         }
         else -> HText(stringResource(Str.empty_conversation), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(top = 8.dp))

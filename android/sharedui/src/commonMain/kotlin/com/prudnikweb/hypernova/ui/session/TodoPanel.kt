@@ -95,7 +95,8 @@ internal fun TodoChecklist(todos: List<Todo>, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().heightIn(max = 164.dp).panelViewport(list),
         state = list,
         verticalArrangement = Arrangement.spacedBy(2.dp),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp),
+        // The kit's card already holds it 12dp in (StatusBar.kt).
+        contentPadding = PaddingValues(start = 2.dp, end = 2.dp),
     ) {
         todoRows(todos)
     }

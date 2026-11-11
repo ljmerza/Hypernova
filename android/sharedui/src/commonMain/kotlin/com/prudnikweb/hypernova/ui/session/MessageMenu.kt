@@ -1,6 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.console.body
@@ -39,8 +41,6 @@ import com.prudnikweb.hypernova.data.Item
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.chat.Markdown
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -143,7 +143,7 @@ internal fun MessageMenu(
             }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Pill(stringResource(Str.chat_close), onDismiss, kind = PillKind.Ghost, height = 44.dp)
+                Button(stringResource(Str.chat_close), onDismiss, kind = ButtonKind.Quiet)
             }
         }
         Page.Rewind -> RewindConfirm(item, rewind ?: return onDismiss(), onRewound, onDismiss)
@@ -197,16 +197,16 @@ private fun RewindConfirm(item: Item, ask: RewindAsk, onRewound: (Rewound) -> Un
         }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill(stringResource(Str.cancel), { if (!busy) onDismiss() }, Modifier.weight(1f), kind = PillKind.Ghost, height = 48.dp)
-            Pill(stringResource(if (busy) Str.chat_rewinding else Str.chat_rewind_go), {
-                if (busy) return@Pill
+            Button(stringResource(Str.cancel), { if (!busy) onDismiss() }, Modifier.weight(1f), kind = ButtonKind.Quiet)
+            Button(stringResource(if (busy) Str.chat_rewinding else Str.chat_rewind_go), {
+                if (busy) return@Button
                 busy = true
                 appScope.launch {
                     ChatRepo.rewind(ask.sessionId, item.key)
                         .onSuccess { onDismiss(); onRewound(it) }
                         .onFailure { toast(it.message.orEmpty()); busy = false }
                 }
-            }, Modifier.weight(1f), kind = PillKind.Primary, height = 48.dp)
+            }, Modifier.weight(1f), kind = ButtonKind.Main)
         }
     }
 }

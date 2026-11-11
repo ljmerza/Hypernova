@@ -82,7 +82,7 @@ import com.prudnikweb.hypernova.data.Item
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.WorkflowView
 import com.prudnikweb.hypernova.ui.components.Activity
-import com.prudnikweb.hypernova.ui.components.GlassCard
+import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.Planet
@@ -279,7 +279,8 @@ private fun StatusBarCard(model: BarModel, session: Session, todos: List<Todo>, 
             else -> if (open) Str.status_fold else Str.status_expand
         },
     )
-    GlassCard(modifier.fillMaxWidth().animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo))) {
+    // The kit's card (docs/DESIGN.md, "The kit"), square over the star chart.
+    Card(modifier.fillMaxWidth().animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo))) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier
@@ -296,10 +297,10 @@ private fun StatusBarCard(model: BarModel, session: Session, todos: List<Todo>, 
                         // Said aloud when it needs you or fails, never for the tool-by-tool chatter.
                         if (model.tone != BarTone.Working) liveRegion = LiveRegionMode.Polite
                     }
-                    .padding(start = 14.dp),
+                    .padding(start = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(7.dp).background(tone, RoundedCornerShape(50)))
+                Box(Modifier.size(7.dp).background(tone))
                 Spacer(Modifier.width(10.dp))
                 HText(said, style = Type.small, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (model.hasTodos) {
@@ -342,7 +343,7 @@ private fun StatusBarCard(model: BarModel, session: Session, todos: List<Todo>, 
             val at = todos.indexOfFirst { it.status == TodoStatus.Active }
             PanelList(todos, follow = if (at > 1) at + 1 else 0, Modifier.weight(1f, fill = false).panelBody(), atTop = true) { detailRows(details) }
         }
-        StatusLine(model, tone, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp), frozen = away != null)
+        StatusLine(model, tone, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 2.dp), frozen = away != null)
     }
 }
 
@@ -350,25 +351,12 @@ private fun StatusBarCard(model: BarModel, session: Session, todos: List<Todo>, 
 @Composable
 private fun StopButton(stopping: Boolean, codex: Boolean, onClick: () -> Unit) {
     val desc = if (stopping) stringResource(Str.status_stopping) else stringResource(Str.status_stop_desc, com.prudnikweb.hypernova.ui.components.agentName(codex))
-    Box(
-        Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, enabled = !stopping, role = Role.Button, onClickLabel = desc, onClick = onClick)
-            .semantics { contentDescription = desc }
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            Modifier
-                .height(30.dp)
-                .background(HN.ink.copy(alpha = if (stopping) 0.03f else 0.06f), RoundedCornerShape(50))
-                .border(1.dp, HN.ink.copy(alpha = if (stopping) 0.06f else 0.12f), RoundedCornerShape(50))
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HText(stringResource(if (stopping) Str.status_stopping else Str.status_stop), style = Type.small, color = if (stopping) HN.inkDim else HN.inkMuted, maxLines = 1)
-        }
-    }
+    // The kit's quiet button, square in the card's row.
+    com.prudnikweb.hypernova.ui.components.Button(
+        stringResource(if (stopping) Str.status_stopping else Str.status_stop), onClick,
+        Modifier.padding(start = 6.dp).semantics { contentDescription = desc },
+        kind = com.prudnikweb.hypernova.ui.components.ButtonKind.Quiet, enabled = !stopping,
+    )
 }
 
 /** How long "Stopping…" holds at most when the turn doesn't end (the Esc didn't take). */
@@ -497,7 +485,8 @@ private fun PanelList(todos: List<Todo>, follow: Int, modifier: Modifier = Modif
         modifier.fillMaxWidth().panelViewport(list),
         state = list,
         verticalArrangement = Arrangement.spacedBy(2.dp),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp),
+        // The kit's card already holds it 12dp in.
+        contentPadding = PaddingValues(start = 2.dp, end = 2.dp),
     ) {
         rows()
         if (todos.isNotEmpty()) {
