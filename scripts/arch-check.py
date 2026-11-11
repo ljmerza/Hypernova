@@ -537,7 +537,6 @@ KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     PHONE_UI + "session/SessionScreen.kt": {"BasicTextField": 1},
     PHONE_UI + "settings/AgentSettings.kt": {"GlassCard": 11, "GlassSheet": 1, "Pill": 1},
     PHONE_UI + "settings/AgentVersionSection.kt": {"GlassCard": 1, "Pill": 3},
-    PHONE_UI + "settings/ConnectionLog.kt": {"GlassCard": 2, "Pill": 1},
     PHONE_UI + "settings/EnvScreens.kt": {"Field": 3, "GlassCard": 2, "GlassSheet": 1, "Pill": 3},
     PHONE_UI + "settings/McpScreens.kt": {"Field": 10, "GlassCard": 10, "GlassSheet": 2, "Pill": 18},
     PHONE_UI + "settings/PluginScreens.kt": {"Field": 3, "GlassCard": 6, "GlassSheet": 2, "Pill": 12},
