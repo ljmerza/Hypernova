@@ -22,7 +22,19 @@ export type Fake = { server: Server; port: number; token: string; url: string; c
  * A reply a test scripted for one request (startFake's [script]): text and tool calls, in order, each
  * tool call as Anthropic streams it, with the output tokens it reports and a wait before it starts.
  */
-export type Scripted = { blocks: Array<{ text: string } | { tool: string; input: Record<string, unknown> }>; outputTokens?: number; waitMs?: number }
+export type Scripted = {
+  blocks: Array<{ text: string } | { tool: string; input: Record<string, unknown> }>
+  outputTokens?: number
+  waitMs?: number
+  /**
+   * Auto mode's safety check as the API runs it beside the reply (Claude Code's own gateway notes: the request
+   * carries `safeguards`, the reply's `message_delta` carries `safeguard_results`): each tool call of the reply
+   * judged `not_flagged` (auto mode lets it run) or `flagged` (it refuses it). Absent: no verdict, as before.
+   */
+  verdict?: 'not_flagged' | 'flagged'
+  /** How long the verdict takes after the reply's last block, as a slow check does on the real API. */
+  verdictWaitMs?: number
+}
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost'])
 /** OpenRouter's catalogue as `/or/v1/models` answers it (a few entries in its real shape). */
@@ -188,6 +200,7 @@ export async function startFake(o: { port?: number; host?: string; dir: string; 
       return void res.end()
     }
     for (const e of events) {
+      if (scripted?.verdictWaitMs && e.startsWith('event: message_delta')) await new Promise((r) => setTimeout(r, scripted.verdictWaitMs))
       res.write(e)
       await new Promise((r) => setTimeout(r, 15))
     }
@@ -244,18 +257,24 @@ function streamScripted(model: string, s: Scripted): string[] {
   const ev = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`
   const m = message(model, '')
   const out = [ev('message_start', { type: 'message_start', message: { ...m, content: [], stop_reason: null, usage: { ...m.usage, output_tokens: 1 } } })]
+  const ids: string[] = []
   s.blocks.forEach((b, index) => {
     if ('text' in b) {
       out.push(ev('content_block_start', { type: 'content_block_start', index, content_block: { type: 'text', text: '' } }))
       out.push(ev('content_block_delta', { type: 'content_block_delta', index, delta: { type: 'text_delta', text: b.text } }))
     } else {
-      out.push(ev('content_block_start', { type: 'content_block_start', index, content_block: { type: 'tool_use', id: `toolu_fake_${randomBytes(9).toString('hex')}`, name: b.tool, input: {} } }))
+      const id = `toolu_fake_${randomBytes(9).toString('hex')}`
+      ids.push(id)
+      out.push(ev('content_block_start', { type: 'content_block_start', index, content_block: { type: 'tool_use', id, name: b.tool, input: {} } }))
       out.push(ev('content_block_delta', { type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } }))
     }
     out.push(ev('content_block_stop', { type: 'content_block_stop', index }))
   })
-  const calls = s.blocks.some((b) => 'tool' in b)
-  out.push(ev('message_delta', { type: 'message_delta', delta: { stop_reason: calls ? 'tool_use' : 'end_turn', stop_sequence: null }, usage: { output_tokens: s.outputTokens ?? 12 } }))
+  const calls = ids.length > 0
+  const safeguards = s.verdict
+    ? { safeguard_results: [{ type: 'dangerous_tool_use', status: { type: 'available', tool_uses: Object.fromEntries(ids.map((id) => [id, { type: 'evaluated', outcome: s.verdict }])) } }] }
+    : {}
+  out.push(ev('message_delta', { type: 'message_delta', delta: { stop_reason: calls ? 'tool_use' : 'end_turn', stop_sequence: null, ...safeguards }, usage: { output_tokens: s.outputTokens ?? 12 } }))
   out.push(ev('message_stop', { type: 'message_stop' }))
   return out
 }
