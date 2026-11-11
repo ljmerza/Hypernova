@@ -842,10 +842,29 @@ fun SessionCard(
         val where = place?.let { if (offline) stringResource(R.string.servers_tag_offline, it) else it }
         CardTitleLine(s, block, ask, age, ageSaid, scramble, unread, where, look)
         Spacer(Modifier.height(6.dp))
-        // What it's doing in exactly two lines, padded when it's shorter and cut with "…" when it's longer, so every card is one
-        // height; its chat and TalkBack keep it whole.
+        // A tool's ask: the whole command in its box, then Deny and the wider Allow, inline as before (owner, 2026-11-10: "when a
+        // card needs to approve or deny then it's okay to add the buttons in line like it was before"). Such a card is taller;
+        // a tap on it still opens its pop-up.
+        val answers = block == null && (ask is CardAsk.Exact || ask is CardAsk.Partial || ask is CardAsk.Terminal)
+        if (answers) {
+            when (ask) {
+                // Allow promises this exact command: all of it as it will run, line breaks and all, never cut (CardAsk, the widget's rule).
+                is CardAsk.Exact -> ConsoleCommand(ask.text, look, mark = if (ask.tool == "Bash") "$" else ask.tool)
+                // Claude Code's own dialog in the terminal: what it would run, whole, after `$` for a command or the tool's name.
+                is CardAsk.Terminal -> ConsoleCommand(
+                    ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), look,
+                    mark = if (ask.ask.isBash) "$" else ask.ask.tool ?: stringResource(R.string.menu_in_terminal),
+                )
+                // A command that can't show whole here: its summary (the owner allows from Home either way, 2026-10-30).
+                else -> ConsoleLine(s.activity, look, tone = look.ask)
+            }
+            Spacer(Modifier.height(12.dp))
+            CardAnswers(ask!!, onAnswer, onOpen = onClick, look = look)
+        }
+        // Otherwise what it's doing in exactly two lines, padded when it's shorter and cut with "…" when it's longer, so every card
+        // with nothing to answer is one height; its chat and TalkBack keep it whole.
         val twoLines = with(LocalDensity.current) { (look.body.lineHeight * CARD_LINE_MAX).toDp() }
-        Box(Modifier.fillMaxWidth().height(twoLines)) {
+        if (!answers) Box(Modifier.fillMaxWidth().height(twoLines)) {
             val plainLine = block == null && ask == null && (needs || !s.busy) && !s.diedLine
             if (hit != null && plainLine) {
                 // A search found it by its words: the snippet in place of its last line.
@@ -859,15 +878,6 @@ fun SessionCard(
                     Spacer(Modifier.width(7.dp))
                     ConsoleLine(s.activity, look, tone = tone, maxLines = CARD_LINE_MAX)
                 }
-            } else if (ask is CardAsk.Terminal) {
-                // Claude Code's own dialog in the terminal: what it would run after `$` for a command or the tool's name. The
-                // whole of it is in the pop-up a tap opens, beside Deny and Allow.
-                ConsoleLine(
-                    ask.ask.command ?: ask.ask.lines.lastOrNull().orEmpty(), look, tone = look.ink,
-                    mark = if (ask.ask.isBash) "$" else ask.ask.tool ?: stringResource(R.string.menu_in_terminal), markTone = look.ask, maxLines = CARD_LINE_MAX,
-                )
-            } else if (ask is CardAsk.Exact) {
-                ConsoleLine(ask.text, look, tone = look.ink, mark = if (ask.tool == "Bash") "$" else ask.tool, markTone = look.ask, maxLines = CARD_LINE_MAX)
             } else if (!needs && s.busy) {
                 // Working: the to-do under way ("Running the tests 3/7"), else what it does now (CardNow.kt).
                 when (val line = WorkingLine.of(s)) {
