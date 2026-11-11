@@ -235,6 +235,7 @@ The rest are read where they're set. For the service, that means a systemd drop-
 | `HYPERNOVA_LOG_STDOUT` | Log to standard output too. `hypernova run` sets it. |
 | `HYPERNOVA_APK_URL` | Where the pairing page sends a phone for the app. |
 | `HYPERNOVA_CONTAINER` | `1` or `0`: this is, or isn't, a container. The image sets `1`. |
+| `HYPERNOVA_ADVERTISE` | `<address>[:<port>]`: the one address, and port, phones are told (the snapshot, the pairing link and its page) in place of this machine's own. For a container whose local route is published on its host's port ([The box](#the-box)). A private address only; anything else is ignored and logged. |
 | `HYPERNOVA_CLOUD` | `1` or `0`: this is, or isn't, a cloud VM. |
 | `HYPERNOVA_WSL` | `1` or `0`: this is, or isn't, WSL. |
 | `HYPERNOVA_WSL_NETWORKING` | WSL's networking mode, instead of asking `wslinfo`. |
@@ -415,6 +416,38 @@ docker build -t hypernova . && docker rm -f hypernova
 docker run -d --name hypernova --hostname my-hypernova --network host --restart unless-stopped \
   --log-opt max-size=10m -v hypernova-home:/home/hypernova hypernova
 ```
+
+### The box
+
+A second image, `Dockerfile.box`, for leaving Claude Code to work on a repository by itself while a
+phone watches: its own Hypernova, its own Claude Code and its own `~/.claude`, sharing nothing live
+with the host. The commands are in
+[INSTALL.md, "The box"](https://github.com/ljmerza/Hypernova/blob/main/docs/INSTALL.md#the-box).
+It isn't the server in a container: the host's own Hypernova stays installed on the host, and the
+box is a separate computer to the phone.
+
+| | |
+|---|---|
+| The login | `CLAUDE_CODE_OAUTH_TOKEN`, a one-year token from `claude setup-token` (Claude Code's own variable for it), from an `--env-file`. Never in the image. The box only says whether it's set. `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or an `apiKeyHelper` in the carried-over settings would come before it, as Claude Code ranks them. |
+| The configuration | At each start, from the host's `~/.claude` mounted read-only at `/host-claude/claude` and `~/.claude.json` at `/host-claude/claude.json`: `settings.json`, `CLAUDE.md`, `skills/`, `agents/`, `commands/` and `plugins/` replace the box's copies, and only `mcpServers` of `~/.claude.json` is merged into the box's own (a host's server replaces the box's of the same name). The rest (`projects/`, history, todos, shell snapshots, jobs, logs, `.credentials.json`, the rest of `~/.claude.json`) never is. An item the host doesn't have is skipped. The host's Hypernova hooks, which carry its secret, are taken out; the box puts in its own. Plugins' lists are pointed at the box's home. `/host-claude` is root's alone, so nothing in the box can read the mounts. |
+| The repository | A volume, or a bind mount, at `/work`: the projects folder, and trusted, so sessions start there. The user's id is 1000 (`--build-arg UID=` for another), so a bind-mounted repository of the host's first user is its to write. |
+| Claude Code | Updated with `claude update` at each start. Offline, the installed one runs, and the log says so. |
+| Pairing | Until a phone pairs, the log (`docker logs`) shows the pairing QR code and link, a new one each time one runs out, for an hour. The phone comes in through the published port: `-p <host LAN address>:<port>:47323` and `HYPERNOVA_ADVERTISE=<host LAN address>:<port>`, since the container's own address is on no phone's network. The local route is turned on at start. |
+| Autonomy | `HYPERNOVA_BOX_AUTONOMOUS=1`: every Claude Code session in the box runs in Bypass (bypass permissions), its warning accepted, whatever mode a phone names; the phone shows it in Bypass. Off unless set: the box asks, and the phone answers. Only in the box (docs/DECISIONS.md, "The box"). |
+| The network | Out: an allowlist, set up in the container at each start (it needs `--cap-add NET_ADMIN`; without it the box doesn't start): Anthropic's API and sign-in (`api.anthropic.com`, `console.anthropic.com`, `claude.ai`, `platform.claude.com`), Claude Code's updates (`downloads.claude.ai`) and error reports (`sentry.io`, `statsig.com`), GitHub (its published web, API and git ranges, and `codeload`, `objects`, `raw`, `release-assets` and `uploads`), npm's registry, PyPI, Ubuntu's archive, the container's DNS servers, plus `HYPERNOVA_BOX_ALLOW` (names, addresses or ranges, commas between). Names are resolved at start. Everything else is refused, the host and its other containers too. In: the local route's port only. `HYPERNOVA_BOX_NETWORK=open` goes without. |
+| Who runs what | The container starts as root for the firewall and the mounts, then runs everything as `hypernova` with no capabilities and no way to gain any, so nothing in it changes the firewall. Run commands as that user: `docker exec -u hypernova -it hypernova-box bash`. |
+| State | The `/home/hypernova` volume: the box's paired phones, its `~/.claude` and its sessions. |
+
+| Variable | What it does |
+|---|---|
+| `CLAUDE_CODE_OAUTH_TOKEN` | The login (above). |
+| `HYPERNOVA_ADVERTISE` | The address and port a phone is told ([Environment variables](#environment-variables)). |
+| `HYPERNOVA_BOX_AUTONOMOUS` | `1`: no permission prompts in the box. |
+| `HYPERNOVA_BOX_NETWORK` | `allowlist` (the default) or `open`. |
+| `HYPERNOVA_BOX_ALLOW` | More hosts, addresses or ranges for the allowlist. |
+
+`scripts/test-box.sh` runs it end to end with a fake token and the fake provider;
+`scripts/test-box-token.sh <env-file>` with a real token, one prompt.
 
 ### WSL on a Windows PC
 

@@ -9,7 +9,7 @@ Hypernova server in between.
 This page takes you from nothing to a paired phone. Then: [away from home or on a
 VPS](#away-from-home-or-on-a-vps), [update](#update), [uninstall](#uninstall),
 [Codex](#codex-optional), [the desktop client](#the-desktop-client), [a Mac](#on-a-mac), [Windows](#windows-experimental),
-[containers](#in-a-container), [troubleshooting](#troubleshooting). Every command and flag is in
+[containers](#in-a-container), [the box](#the-box), [troubleshooting](#troubleshooting). Every command and flag is in
 [LINUX.md](LINUX.md).
 
 ## What you need
@@ -617,6 +617,84 @@ same volume.
 
 **Uninstall**: `docker rm -f hypernova`, `docker volume rm hypernova-home` (its state) and
 `docker image rm hypernova`. Then uninstall the app on the phone.
+
+## The box
+
+A container for leaving Claude Code to work on a repository by itself, with its own Hypernova for a
+phone to watch it: its own Claude Code, its own sessions and its own `~/.claude`, sharing nothing live
+with the computer it runs on. Your Claude Code settings, `CLAUDE.md`, skills, agents, commands,
+plugins and MCP servers are copied in each time it starts; your sessions, history and login aren't.
+It signs in with a long-lived token, reaches only an allowlist of hosts, and is built on your machine
+(Linux host, x86_64 tried). Every detail: [LINUX.md, "The box"](LINUX.md#the-box).
+
+1. **A token**, on any computer where you're signed in to Claude: `claude setup-token`. It lasts a
+   year and needs a Pro, Max, Ultra, Team or Enterprise plan. Put it in a file only you can read:
+
+   ```sh
+   umask 077; printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' 'the-token' > ~/hypernova-box.env
+   ```
+
+2. **Build and run it.** `192.168.1.20` stands for your computer's address on the phone's network and
+   `47333` for a free port on it (`ss -ltn` shows the ones in use):
+
+   ```sh
+   git clone https://github.com/ljmerza/Hypernova.git && cd Hypernova
+   docker build -f Dockerfile.box -t hypernova-box .
+   docker run -d --name hypernova-box --hostname my-box --restart unless-stopped --log-opt max-size=10m \
+     --cap-add NET_ADMIN --env-file ~/hypernova-box.env \
+     -p 192.168.1.20:47333:47323 -e HYPERNOVA_ADVERTISE=192.168.1.20:47333 \
+     -v hypernova-box-home:/home/hypernova -v hypernova-box-work:/work \
+     -v ~/.claude:/host-claude/claude:ro -v ~/.claude.json:/host-claude/claude.json:ro \
+     hypernova-box
+   docker logs -f hypernova-box     # the pairing QR code, once it's up
+   ```
+
+   Leave out a `-v` line for a file you don't have: Docker would make an empty folder in its place.
+
+3. **Pair**: scan the code in the log with Hypernova's Scan. It shows until a phone pairs, a new
+   code every 10 minutes, for an hour; after that, `docker restart hypernova-box`.
+
+4. **The repository**: `-v /path/to/repo:/work` in place of the `hypernova-box-work` volume, or clone
+   into it: `docker exec -u hypernova -it hypernova-box git clone <url> /work/<name>`. Sessions
+   start in `/work`, the projects folder.
+
+**Autonomy**: add `-e HYPERNOVA_BOX_AUTONOMOUS=1` and Claude Code in the box runs without asking, in
+Bypass, for work nobody is watching. Off unless you add it. It's only safe because of what the box
+can't reach: read [SECURITY-MODEL.md, "The box"](SECURITY-MODEL.md#the-box) first.
+
+**More hosts**: `-e HYPERNOVA_BOX_ALLOW=pkg.example.com,10.0.0.5` adds names, addresses or ranges to
+the allowlist (an MCP server on your network, say); `-e HYPERNOVA_BOX_NETWORK=open` drops it.
+
+With Docker Compose, the same, from a `compose.yaml` in the clone:
+
+```yaml
+services:
+  hypernova-box:
+    build: { context: ., dockerfile: Dockerfile.box }
+    hostname: my-box
+    restart: unless-stopped
+    cap_add: [NET_ADMIN]
+    env_file: ${HOME}/hypernova-box.env
+    environment:
+      HYPERNOVA_ADVERTISE: 192.168.1.20:47333
+      # HYPERNOVA_BOX_AUTONOMOUS: "1"
+    ports: ["192.168.1.20:47333:47323"]
+    volumes:
+      - hypernova-box-home:/home/hypernova
+      - hypernova-box-work:/work
+      - ${HOME}/.claude:/host-claude/claude:ro
+      - ${HOME}/.claude.json:/host-claude/claude.json:ro
+volumes:
+  hypernova-box-home:
+  hypernova-box-work:
+```
+
+**Commands in it** run as its user: `docker exec -u hypernova -it hypernova-box bash` (without `-u`
+you'd be root, and files you make would be root's). **Update**: build again and run it again with
+the same volumes; Claude Code updates itself at each start. **Uninstall**: `docker rm -f
+hypernova-box`, `docker volume rm hypernova-box-home hypernova-box-work`, `docker image rm
+hypernova-box`, and forget the box on the phone. The token lasts its year wherever it's kept: delete
+the env file when you're done with it.
 
 ## Troubleshooting
 

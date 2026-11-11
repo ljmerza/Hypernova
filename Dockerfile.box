@@ -1,0 +1,63 @@
+# The box: an isolated Hypernova with its own Claude Code, for automated work on a repository in a
+# volume, which a phone pairs with and watches (docs/LINUX.md, "The box"; docs/INSTALL.md, "The box").
+# It shares nothing live with the host: its own daemon, its own Claude Code and its own ~/.claude.
+# The host's Claude Code configuration (settings, CLAUDE.md, skills, agents, commands, plugins and
+# the MCP servers) is copied in at each start from read-only mounts; the login is a token from
+# `claude setup-token` in CLAUDE_CODE_OAUTH_TOKEN. Outgoing traffic is an allowlist (box-firewall.sh).
+#
+#   docker build -f Dockerfile.box -t hypernova-box .
+#
+# The container starts as root only to set up the firewall and read the host's mounted
+# configuration (in /host-claude, which only root can open); everything else runs as the
+# `hypernova` user with no capabilities and no way to gain any. Run commands in it as that user:
+#   docker exec -u hypernova -it hypernova-box bash
+FROM ubuntu:24.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+# The server image's packages (Dockerfile), plus iptables, ipset and dig for the allowlist.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl tar gzip xz-utils openssl git \
+      build-essential python3 procps lsof less nano tini iptables ipset dnsutils iproute2 \
+ && rm -rf /var/lib/apt/lists/*
+
+# /host-claude: where the host's configuration is mounted, root's alone, so nothing the box's user
+# runs can read what's there (the rest of the host's ~/.claude.json, say). /work: the repository.
+# The user's id is 1000, a host's first user's, so a repository bind-mounted from there is its to
+# write (--build-arg UID= for another); Ubuntu's own `ubuntu` user, which has it, goes.
+ARG UID=1000
+RUN userdel -r ubuntu 2>/dev/null || true; useradd --create-home --shell /bin/bash --uid "$UID" hypernova \
+ && mkdir -p /opt/hypernova/bin /work && chown -R hypernova:hypernova /opt/hypernova /work \
+ && install -d -m 0700 -o root -g root /host-claude
+
+# The box's own scripts: root's, in a root-owned folder, since root runs them at each start and the
+# user mustn't be able to change them.
+COPY --chown=root:root --chmod=0755 scripts/box-entrypoint.sh /usr/local/lib/hypernova-box/entrypoint.sh
+COPY --chown=root:root --chmod=0755 scripts/box-firewall.sh /usr/local/lib/hypernova-box/firewall.sh
+COPY --chown=root:root --chmod=0755 scripts/box-start.sh /usr/local/lib/hypernova-box/start.sh
+COPY --chown=root:root --chmod=0755 scripts/box-pairing.sh /usr/local/lib/hypernova-box/pairing.sh
+COPY --chown=root:root --chmod=0644 scripts/box-config.py /usr/local/lib/hypernova-box/config.py
+
+USER hypernova
+WORKDIR /home/hypernova
+ENV HYPERNOVA_APP=/opt/hypernova/app HYPERNOVA_NODE_ROOT=/opt/hypernova/node HYPERNOVA_NODE_PATH=/opt/hypernova/node-path HYPERNOVA_LAUNCHER=/opt/hypernova/bin/hypernova HYPERNOVA_CONTAINER=1 HYPERNOVA_BOX=1
+# The box's `claude` (box-claude.sh, put in after the install) comes first: it hands on to the real
+# one in ~/.local/bin.
+ENV PATH=/usr/local/lib/hypernova-box/bin:/opt/hypernova/bin:/home/hypernova/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+COPY --chown=hypernova:hypernova daemon/package.json daemon/package-lock.json /tmp/hypernova/daemon/
+COPY --chown=hypernova:hypernova daemon/src /tmp/hypernova/daemon/src
+COPY --chown=hypernova:hypernova android/app/src/main/res/font/jetbrains_mono.ttf /tmp/hypernova/Fonts/JetBrainsMono.ttf
+COPY --chown=hypernova:hypernova scripts/install-linux.sh /tmp/hypernova/scripts/install-linux.sh
+
+# As the server image: the hooks carry the daemon's secret, so they go in at each start, never here.
+RUN bash /tmp/hypernova/scripts/install-linux.sh --from /tmp/hypernova --yes --no-integration \
+ && rm -rf /tmp/hypernova \
+ && rm -f /home/hypernova/.local/share/hypernova/daemon.json /home/hypernova/.local/share/hypernova/admin-token /home/hypernova/.local/share/hypernova/hook-secret
+
+USER root
+COPY --chown=root:root --chmod=0755 scripts/box-claude.sh /usr/local/lib/hypernova-box/bin/claude
+ENV CLAUDE_BIN=/usr/local/lib/hypernova-box/bin/claude
+WORKDIR /work
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/lib/hypernova-box/entrypoint.sh"]
+CMD ["hypernova", "run"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD curl -fsS --max-time 4 http://127.0.0.1:47321/v1/health >/dev/null || exit 1
