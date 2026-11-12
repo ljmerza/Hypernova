@@ -45,4 +45,8 @@
     <!-- /compact's sheet (IDEAS SC8): what it does, and its optional line. -->
     <string name="commands_compact_intro">Claude Code folds the conversation into a summary and carries on. Say what it should keep, or leave it empty.</string>
     <string name="commands_compact_keep">Keep…</string>
+    <!-- /logout from the phone asks first (ui/session/LogoutConfirm.kt): since Claude Code 2.1.323 it signs out every session on the computer. -->
+    <string name="logout_confirm_title">Sign out of Claude Code on %1$s?</string>
+    <string name="logout_confirm_line">This signs out every session on %1$s, not just this one.</string>
+    <string name="logout_confirm_yes">Sign out</string>
 </resources>

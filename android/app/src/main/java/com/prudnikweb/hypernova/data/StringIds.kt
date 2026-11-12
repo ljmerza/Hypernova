@@ -423,6 +423,9 @@ val Str.id: Int
         Str.link_said_via -> R.string.link_said_via
         Str.link_unpaired -> R.string.link_unpaired
         Str.loading_conversation -> R.string.loading_conversation
+        Str.logout_confirm_line -> R.string.logout_confirm_line
+        Str.logout_confirm_title -> R.string.logout_confirm_title
+        Str.logout_confirm_yes -> R.string.logout_confirm_yes
         Str.mcp_a_destructive -> R.string.mcp_a_destructive
         Str.mcp_a_read_only -> R.string.mcp_a_read_only
         Str.mcp_disable -> R.string.mcp_disable

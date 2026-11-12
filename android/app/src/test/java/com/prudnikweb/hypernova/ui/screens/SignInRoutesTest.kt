@@ -83,7 +83,8 @@ class SignInRoutesTest {
 
     @Test fun anythingElseFromTheBoxStillGoes() {
         val hub = chat(session())
-        send("/logout")
+        // Not /logout: that one asks first now (LoginExpiryScreensTest).
+        send("/status")
         assertEquals(emptyList<String>(), spy.opened)
         assertTrue(hub.calls.toString(), hub.calls.any { it.startsWith("send") })
     }

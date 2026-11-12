@@ -78,6 +78,8 @@ import com.prudnikweb.hypernova.ui.session.CommandHint
 import com.prudnikweb.hypernova.ui.session.CommandSuggestions
 import com.prudnikweb.hypernova.ui.session.DraftStrip
 import com.prudnikweb.hypernova.ui.session.FilesFirstEffect
+import com.prudnikweb.hypernova.ui.session.LogoutConfirm
+import com.prudnikweb.hypernova.ui.session.isSignOutCommand
 import com.prudnikweb.hypernova.ui.session.commandQuery
 import com.prudnikweb.hypernova.ui.session.matching
 import com.prudnikweb.hypernova.ui.session.picked
@@ -295,8 +297,15 @@ internal fun ChatBox(hub: Hub, s: Session, shell: Shell, box: FocusRequester, mo
     }
     val attach = remember(sessionId) { AttachState(sessionId, hub, DeskAttach, Core.platform.strings, Core.scope, shell::say) }
     val filesFirst = rememberFilesFirst(sessionId, attach)
-    fun send(replace: Boolean) {
+    // A /logout waiting on its confirm (LogoutConfirm.kt): the replace it was sent with.
+    var signOutPending by remember(sessionId) { mutableStateOf<Boolean?>(null) }
+    fun send(replace: Boolean, confirmed: Boolean = false) {
         val text = ChatDrafts.of(sessionId)
+        // /logout signs out every session on the computer (Claude Code 2.1.323): asked first, the box kept on Cancel.
+        if (!s.codex && !confirmed && isSignOutCommand(text)) {
+            signOutPending = replace
+            return
+        }
         if (!filesFirst.mayGo(replace)) return
         val files = AttachDrafts.take(sessionId)
         if (text.isBlank() && files.isEmpty()) return
@@ -309,6 +318,9 @@ internal fun ChatBox(hub: Hub, s: Session, shell: Shell, box: FocusRequester, mo
         }
     }
     FilesFirstEffect(filesFirst, attach) { send(it) }
+    signOutPending?.let { r ->
+        LogoutConfirm(hub.mac.name, onSignOut = { signOutPending = null; send(r, confirmed = true) }, onCancel = { signOutPending = null })
+    }
     // Send later: the other mouse button on Send, as a mouse has no long press.
     var scheduling by remember(sessionId) { mutableStateOf<String?>(null) }
     val sessionNow by rememberUpdatedState(sessionId)

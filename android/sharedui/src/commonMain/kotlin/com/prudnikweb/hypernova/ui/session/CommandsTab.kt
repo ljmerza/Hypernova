@@ -114,6 +114,8 @@ private fun CommandsPart(hub: Hub, s: Session, onDismiss: () -> Unit, onModel: (
     // The Compact sheet (open with /compact's entry from the list) and the rename sheet.
     var compacting by remember(s.id) { mutableStateOf<SlashCommand?>(null) }
     var renaming by remember(s.id) { mutableStateOf(false) }
+    // /logout waiting on its confirm (LogoutConfirm.kt): the command and what was typed with it.
+    var signingOut by remember(s.id) { mutableStateOf<Pair<SlashCommand, String>?>(null) }
     val res = wordsNow()
     val canTerminal = terminalReach(s)
     val reach = HelperReach.of(s, canChangeModel(s)).let { if (onModel == null) it.copy(model = false) else it }
@@ -121,12 +123,16 @@ private fun CommandsPart(hub: Hub, s: Session, onDismiss: () -> Unit, onModel: (
     fun used(c: SlashCommand) {
         picks = picks.used(c.name).also { CommandPicksStore.save(it) }
     }
-    fun send(c: SlashCommand, typed: String, line: String = commandLine(c, typed)) {
+    fun send(c: SlashCommand, typed: String, line: String = commandLine(c, typed), confirmed: Boolean = false) {
         if (sending || !canSendCommand(c, typed)) return
         if (!s.codex && isSignInCommand("/${c.name}")) {
             used(c)
             onDismiss()
             opener.signIn()
+            return
+        }
+        if (!s.codex && !confirmed && isSignOutCommand(line)) {
+            signingOut = c to typed
             return
         }
         if (c.terminal && !canTerminal) {
@@ -248,6 +254,14 @@ private fun CommandsPart(hub: Hub, s: Session, onDismiss: () -> Unit, onModel: (
     }
     compacting?.let { c -> CompactSheet(sending, onCompact = { focus -> send(c, focus, compactLine(focus)) }, onDismiss = { compacting = null }) }
     if (renaming) SessionMenu(hub, s, { renaming = false }, start = MenuPage.Rename)
+    // /logout signs out every session on the computer: asked first, and nothing goes on Cancel.
+    signingOut?.let { (c, typed) ->
+        LogoutConfirm(
+            hub.mac.name,
+            onSignOut = { signingOut = null; send(c, typed, confirmed = true) },
+            onCancel = { signingOut = null },
+        )
+    }
 }
 
 @Composable

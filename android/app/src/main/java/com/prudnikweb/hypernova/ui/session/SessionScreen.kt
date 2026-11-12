@@ -247,6 +247,10 @@ fun SessionScreen(
     // Goes on with the session if a rewind replaces it (data/Attachments.kt, SessionCarry).
     androidx.compose.runtime.SideEffect { com.prudnikweb.hypernova.data.SessionCarry.typing(sessionId, draft) }
     var busy by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
+    // A /logout from the box waiting on its confirm (LogoutConfirm.kt): the replace it was sent with; and
+    // whether the next send is the one the confirm let go.
+    var signOutPending by remember(sessionId) { mutableStateOf<Boolean?>(null) }
+    val signOutGo = remember(sessionId) { booleanArrayOf(false) }
     // A send that failed puts its text back, ahead of anything typed since.
     val back = AttachDrafts.givenBack(sessionId)
     LaunchedEffect(back) {
@@ -289,6 +293,12 @@ fun SessionScreen(
             opener.signIn()
             return@send
         }
+        // /logout signs out every session on the computer (Claude Code 2.1.323): asked first, the box kept on Cancel.
+        if (!session.codex && isSignOutCommand(draft) && !signOutGo[0]) {
+            signOutPending = replace
+            return@send
+        }
+        signOutGo[0] = false
         Asides.sideQuestion(draft)?.takeIf { asideReach(session) }?.let { q -> askAside(draft, q); return@send }
         if (!filesFirst.mayGo(replace)) return@send
         val text = draft
@@ -302,6 +312,17 @@ fun SessionScreen(
                 sendPrompt(hub, sessionId, text, files, replace, onSwitch = opener.switchSession, onBusy = { busy = it }, onFail = toast)
             }
         }
+    }
+    signOutPending?.let { replace ->
+        LogoutConfirm(
+            hub.mac.name,
+            onSignOut = {
+                signOutPending = null
+                signOutGo[0] = true
+                send(replace)
+            },
+            onCancel = { signOutPending = null },
+        )
     }
     // A side question's answer, asked for while the Mac is still reading it off the terminal.
     val lastAside = Asides.last(sessionId)
