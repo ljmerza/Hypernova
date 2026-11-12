@@ -46,7 +46,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +67,7 @@ import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -76,6 +76,7 @@ import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.UsageWindow
 import com.prudnikweb.hypernova.ui.components.UsageMeter
 import com.prudnikweb.hypernova.data.ModelNames
+import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphFigure
 import com.prudnikweb.hypernova.ui.components.ModelChip
@@ -262,27 +263,26 @@ internal fun UsageStrip(
     val weekWindow = strip.weekWindow
     val said = strip.said
     val agentsLabel = stringResource(Str.top_bar_agents_open)
-    val shape = RoundedCornerShape(12.dp)
     val scroll = rememberScrollState()
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(
+        // The kit's card, one tap to the session sheet; TalkBack hears the strip as one sentence, the agents as an action.
+        Card(
             Modifier
                 .weight(1f)
                 .heightIn(min = 40.dp)
-                .clip(shape)
-                .glassChoice(false, 12.dp)
-                .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(Str.session_sheet_open), onClick = onOpen)
-                .clearAndSetSemantics {
+                .semantics {
                     contentDescription = said
                     if (TopBarItem.AGENTS in parts) customActions = listOf(CustomAccessibilityAction(agentsLabel) { onAgents(); true })
                 },
-            contentAlignment = Alignment.CenterStart,
+            onClick = onOpen, onClickLabel = stringResource(Str.session_sheet_open),
         ) {
             Row(
                 Modifier
+                    // The card's 10dp above and below are inside the 40dp: the strip's line sits in the middle of the rest.
+                    .heightIn(min = 20.dp)
+                    .clearAndSetSemantics { }
                     .fadedEdges(scroll)
-                    .horizontalScroll(scroll)
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .horizontalScroll(scroll),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

@@ -1,17 +1,11 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,11 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -34,10 +26,8 @@ import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.SwitchAsked
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.TagChip
-import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.home.EffortSheet
 import com.prudnikweb.hypernova.ui.home.claudeEffortTitle
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -66,27 +56,13 @@ internal fun EffortPart(hub: Hub, s: Session) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val name = claudeEffortTitle(shown)
     val said = res.getString(Str.ns_effort_said, name)
-    Row(
-        Modifier
-            .heightIn(min = 44.dp)
-            .choiceShape(12.dp)
-            .glassChoice(false, 12.dp)
-            .then(
-                if (change) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(Str.ns_change)) { picking = true }
-                else Modifier,
-            )
-            .semantics(mergeDescendants = true) { contentDescription = said }
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HText(consoleCase(stringResource(Str.effort)), style = Type.label, color = HN.inkDim, maxLines = 1)
-        Spacer(Modifier.width(10.dp))
-        TagChip(name)
-        if (change) {
-            Spacer(Modifier.width(10.dp))
-            Icon(Glyph.Chevron, size = 11.dp, color = HN.inkDim)
-        }
-    }
+    // The kit's row, as the model's line above it: the part's name, the effort's chip, and a chevron where it can change.
+    ListRow(
+        consoleCase(stringResource(Str.effort)),
+        Modifier.semantics { contentDescription = said },
+        onClick = if (change) ({ picking = true }) else null, onClickLabel = stringResource(Str.ns_change),
+        trailing = { TagChip(name) },
+    )
     // Not said yet (Claude Code's default until its status line says), and why it can't change here.
     val lines = listOfNotNull(
         Str.session_sheet_effort_unknown.takeIf { shown == null },

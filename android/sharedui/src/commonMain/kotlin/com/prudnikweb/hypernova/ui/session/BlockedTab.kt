@@ -33,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.BlockedCall
@@ -41,10 +40,11 @@ import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.GlassCard
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -55,9 +55,6 @@ import kotlinx.coroutines.launch
 // without him, auto mode's classifier or nobody answering for 10 minutes, each with Allow & retry
 // and Dismiss. They live in the session sheet's Permissions part (owner, 2026-10-30: no Chat |
 // Blocked switch over the chat); the strip's mark says while any wait (UsageStrip.kt).
-
-/** Lines of a command a row shows. */
-private const val TARGET_LINES = 8
 
 /** A blocked call's tag: "mcp__github__create_issue" → "create issue", as the approval card's band says it. */
 private fun toolTag(tool: String): String = tool.substringAfterLast("__").replace('_', ' ').ifBlank { tool }
@@ -102,7 +99,7 @@ internal fun BlockedCalls(hub: Hub, session: Session, onRetried: () -> Unit, onL
             error != null && calls.isEmpty() -> Column {
                 HText(error.orEmpty(), style = Type.body, color = HN.danger)
                 Spacer(Modifier.height(12.dp))
-                Pill(stringResource(Str.try_again), { reload++ }, kind = PillKind.Outline, height = 44.dp)
+                Button(stringResource(Str.try_again), { reload++ })
             }
             calls.isEmpty() -> HText(stringResource(Str.blocked_empty), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp))
             else -> HText(stringResource(Str.blocked_intro), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp))
@@ -140,55 +137,55 @@ internal fun BlockedCalls(hub: Hub, session: Session, onRetried: () -> Unit, onL
     }
 }
 
-/** One blocked call: its tool, why and when, what it would run in mono, then Dismiss and Allow & retry. */
+/** One blocked call: its tool, why and when, what it would run in mono, whole, then Dismiss and Allow & retry. */
 @Composable
 private fun BlockedRow(call: BlockedCall, now: Long, enabled: Boolean, onRetry: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val haptics = rememberHaptics()
-    GlassCard(modifier, accent = HN.amber) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HText(toolTag(call.tool).uppercase(), style = Type.label, color = HN.amber, maxLines = 1, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(10.dp))
-                HText(agoShort(call.at, now), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+    // The kit's card, outlined in the ask's colour as the approval card is.
+    Card(modifier, edge = kitLook().ask) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HText(toolTag(call.tool).uppercase(), style = Type.label, color = HN.amber, maxLines = 1, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            HText(agoShort(call.at, now), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+        }
+        Spacer(Modifier.height(4.dp))
+        HText(
+            when {
+                call.reason == BlockedCall.AWAY -> stringResource(Str.blocked_reason_away)
+                call.why != null -> stringResource(Str.blocked_reason_auto_why, call.why)
+                else -> stringResource(Str.blocked_reason_auto)
+            },
+            style = Type.small, color = HN.inkMuted,
+        )
+        if (call.target.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            // As the approval card draws a command: "$ " before a shell command, "› " before the rest. Whole, never cut: Allow
+            // & retry is only ever beside the whole command ("Rules that stand").
+            val text = buildAnnotatedString {
+                withStyle(SpanStyle(color = HN.amber)) { append(if (call.tool == "Bash") "$ " else "› ") }
+                withStyle(SpanStyle(color = HN.ink)) { append(call.target) }
             }
-            Spacer(Modifier.height(4.dp))
-            HText(
-                when {
-                    call.reason == BlockedCall.AWAY -> stringResource(Str.blocked_reason_away)
-                    call.why != null -> stringResource(Str.blocked_reason_auto_why, call.why)
-                    else -> stringResource(Str.blocked_reason_auto)
-                },
-                style = Type.small, color = HN.inkMuted,
+            BasicText(
+                text, style = Type.mono,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .choiceShape(10.dp)
+                    .background(HN.bg.copy(alpha = 0.9f))
+                    .border(1.dp, HN.line, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             )
-            if (call.target.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                // As the approval card draws a command: "$ " before a shell command, "› " before the rest.
-                val text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = HN.amber)) { append(if (call.tool == "Bash") "$ " else "› ") }
-                    withStyle(SpanStyle(color = HN.ink)) { append(call.target) }
-                }
-                BasicText(
-                    text, style = Type.mono, maxLines = TARGET_LINES, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .choiceShape(10.dp)
-                        .background(HN.bg.copy(alpha = 0.9f))
-                        .border(1.dp, HN.line, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(stringResource(Str.blocked_dismiss), onDismiss, Modifier.weight(1f), kind = PillKind.Ghost, enabled = enabled)
-                Pill(
-                    stringResource(Str.blocked_retry),
-                    {
-                        haptics.confirm()
-                        onRetry()
-                    },
-                    Modifier.weight(1.2f), kind = PillKind.Primary, enabled = enabled,
-                )
-            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(stringResource(Str.blocked_dismiss), onDismiss, Modifier.weight(1f), kind = ButtonKind.Quiet, enabled = enabled)
+            Button(
+                stringResource(Str.blocked_retry),
+                {
+                    haptics.confirm()
+                    onRetry()
+                },
+                Modifier.weight(1.2f), kind = ButtonKind.Main, enabled = enabled,
+            )
         }
     }
 }

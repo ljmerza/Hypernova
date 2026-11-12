@@ -139,6 +139,7 @@ The owner: "probably need to start componentizing things like in different input
 | `PopupSheet`, `PopupDialog` | The pop-ups' windows ("Pop-ups in it", above) under the kit's names. `GlassSheet` and `GlassDialog` stay as their older names for the screens not moved yet; `ConfirmDialog` is a yes or no | `GlassSheet`, `GlassDialog` |
 | `ListRow` | A row in its own box at least 48dp tall: a glyph, the title over a quiet line, a quiet value, a chevron when it opens something, or something of its own at the end; rows 8dp apart | `ConsoleRow` |
 | `SwitchRow`, `CheckRow`, `RadioRow` | A setting: its switch at the end (role Switch); a tick (Checkbox); one of several, washed and outlined in the accent with a tick (RadioButton). The whole row is the target | `ConsoleRow` |
+| `PickRow` | A row with content of its own (a picker's model with its chips, a server with its link, a folder with its path) in the card's box, at least 48dp (`min`) with its content in the middle, rows 8dp apart; `chosen` washed and outlined in the accent as `RadioRow`'s, `radio` one of several to TalkBack (else a button), `said` what TalkBack hears, disabled at 40% | `ConsoleCard` |
 | `Segments`, `TabRow` | A few short choices, the chosen one reversed, wrapping onto another line rather than squeezing; none chosen when the value is null (a filter that's off); tabs inside a screen or a pop-up | `ConsoleChoices` |
 | `Tag` | A short word in a box, filled or an outline | `ConsoleTag` |
 | `Banner(kind, title)` | A note: a bar and a tag (`INFO`, `WARN`, `ERR`) in its kind's colour, the title, a line, an action, a cross to put it away | `ConsoleNote` |
@@ -147,6 +148,8 @@ The owner: "probably need to start componentizing things like in different input
 | `StateLine(tag, tone, words)` | A card's first line: a state's tag, its words in that colour, a quiet end (a countdown, an agent); the chat's approval and terminal cards | `ConsoleStateLine` |
 
 Added in the second batch, in the kit's own files: `ListRow` and `CheckRow` take a `lead` of their own (a terminal menu's number, a point while a tap goes); `TextInput` a `glyph` before the words and a cross that clears them (`clearable`); `MultiLineInput` keyboard options and the keyboard's Done; both a `said` for TalkBack where no label is drawn, as the older `Field`'s label was only heard.
+
+Added in the third batch, in the kit's own files with no sealed change: `PickRow`, the pickers' rows, over `ConsoleCard` (its fill washed in the accent for the chosen one, through the look it's handed).
 
 Marks alone, for a part that draws its own row: `Toggle`/`SwitchMark` (`ConsoleSwitch`), `CheckBox` and `Radio` (`ConsoleCheck`), `Icon`. Words alone: `HText` in the look's styles (`look.body`, `look.strong`).
 
@@ -158,7 +161,9 @@ Marks alone, for a part that draws its own row: `Toggle`/`SwitchMark` (`ConsoleS
 - **Onboarding, Scan and share:** the steps as `Card`s, the paste box a `MultiLineInput`, the buttons `Button`s, the pairing states and Scan in the kit's look with a square viewfinder; the share screen's destinations as `ListRow`s under `Heading`s, its preview a `Card` with square thumbnails.
 - **Home and New session:** the attention cards (`AttentionCard`) as `Card`s, the filter chip a `Button`, the search field and every picker's search a `SearchInput`, the folder path a `TextInput` with its folder and cross, a new project's name with its error and help under it, the sign-in choices `ListRow`s, the update banner's buttons `Button`s.
 
-Not moved, with why: the session pop-up (`SessionSheet.kt` and its parts, changed on another branch at the time); the message box's and the New session prompt's text fields and the JSON editor's lines (`BasicTextField` on purpose: the first two hold pasted files and voice through a `TextFieldState`, the last is a bare line of code with no box); the pickers' choice rows (`pickRow`, the server switcher's rows and the folder browser's lines), which carry content of their own the kit's `RadioRow` can't take yet; the desktop's own usage strip; the window itself (`GlassWindow` in `AndroidUiPlatform.kt`, what `PopupSheet` and `PopupDialog` stand on).
+The third batch (DECISIONS, "One kit for every screen, the last of it"): the session pop-up and its parts (tabs, links, the model's, agent's and changed files' rows as `ListRow`s, the blocked calls as `Card`s, every button a `Button`, the Commands tab's boxes a `MultiLineInput` and a `TextInput`), the desktop's usage strip as a `Card`, and every picker's row (`pickRow`, the server switcher's rows, the folder browser's lines) as a `PickRow`.
+
+Not moved, with why (`KIT_ALLOWED` says each one's reason): the message box's and the New session prompt's text fields and the JSON editor's lines (`BasicTextField` on purpose: the first two hold pasted files and voice through a `TextFieldState`, the last is a bare line of code with no box); the window itself (`GlassWindow` in `AndroidUiPlatform.kt`, what `PopupSheet` and `PopupDialog` stand on).
 
 ## Atmosphere
 - **One clock** (`fx/Ambient.kt`): the grain, the marks, pulsing dots and the terminal cursor all read a single `AmbientClock`; the chart reads none. It runs at 30fps (20 on battery saver), sleeps between frames instead of waking on every vsync, stops when the app isn't visible, and freezes under Reduce Motion. Animations read it only in draw/layer lambdas, so ticks never recompose. There are no infinite transitions anywhere.

@@ -1,16 +1,8 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,14 +10,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentKind
 import com.prudnikweb.hypernova.data.CodexModel
 import com.prudnikweb.hypernova.data.Hub
@@ -33,15 +22,10 @@ import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.agentName
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.TagChip
-import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.home.CodexModelSheet
 import com.prudnikweb.hypernova.ui.home.codexModelName
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
 import kotlinx.coroutines.launch
 
 /**
@@ -62,24 +46,14 @@ internal fun switchTarget(hub: Hub, s: Session): String? = when {
 @Composable
 internal fun AgentLine(codex: Boolean, onClick: () -> Unit) {
     val target = stringResource(if (codex) Str.cx_switch_to_claude else Str.cx_switch_to_codex)
-    Row(
-        Modifier
-            .heightIn(min = 44.dp)
-            .choiceShape(12.dp)
-            .glassChoice(false, 12.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = target, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = target }
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HText(consoleCase(stringResource(Str.cx_agent)), style = Type.label, color = HN.inkDim, maxLines = 1)
-        Spacer(Modifier.width(10.dp))
-        TagChip(agentName(codex))
-        Spacer(Modifier.width(10.dp))
-        HText(target, style = Type.small, color = HN.accentDim, maxLines = 1)
-        Spacer(Modifier.width(8.dp))
-        Icon(Glyph.Chevron, size = 11.dp, color = HN.inkDim)
-    }
+    // The kit's row, as the model's line above it: the part's name over the way to the other agent, the one it runs on as its chip.
+    ListRow(
+        consoleCase(stringResource(Str.cx_agent)),
+        Modifier.semantics { contentDescription = target },
+        detail = target,
+        onClick = onClick, onClickLabel = target,
+        trailing = { TagChip(agentName(codex)) },
+    )
 }
 
 /**

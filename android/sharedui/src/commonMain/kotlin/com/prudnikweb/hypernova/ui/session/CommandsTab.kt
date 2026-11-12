@@ -51,11 +51,12 @@ import com.prudnikweb.hypernova.data.SlashCommand
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Field
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.MultiLineInput
+import com.prudnikweb.hypernova.ui.components.TextInput
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.home.MenuPage
@@ -293,17 +294,17 @@ private fun CommandLine(c: SlashCommand, pinned: Boolean, dim: Boolean, onClick:
 @Composable
 private fun ArgsLine(c: SlashCommand, value: String, onChange: (String) -> Unit, enabled: Boolean, onSend: () -> Unit, onCancel: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 10.dp)) {
-        Field(
+        MultiLineInput(
             value, onChange,
-            placeholder = c.argumentHint, mono = true, singleLine = false, maxLines = 4,
+            placeholder = c.argumentHint, code = true, minLines = 1, maxLines = 4,
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-            label = commandLine(c),
+            said = commandLine(c),
             onSend = onSend, canSend = enabled,
         )
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            Pill(stringResource(Str.cancel), onCancel, kind = PillKind.Ghost, height = 40.dp)
-            Pill(stringResource(Str.send), onSend, kind = PillKind.Primary, height = 40.dp, leading = Glyph.Send, enabled = enabled)
+            Button(stringResource(Str.cancel), onCancel, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.send), onSend, kind = ButtonKind.Main, glyph = Glyph.Send, enabled = enabled)
         }
     }
 }
@@ -333,7 +334,7 @@ private fun EffortLine(current: String?, names: Map<String, String>, enabled: Bo
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Pill(stringResource(Str.cancel), onCancel, kind = PillKind.Ghost, height = 40.dp)
+            Button(stringResource(Str.cancel), onCancel, kind = ButtonKind.Quiet)
         }
     }
 }
@@ -351,17 +352,17 @@ private fun CompactSheet(sending: Boolean, onCompact: (String) -> Unit, onDismis
         Spacer(Modifier.height(6.dp))
         HText(stringResource(Str.commands_compact_intro), style = Type.small, color = HN.inkDim)
         Spacer(Modifier.height(14.dp))
-        Field(
+        TextInput(
             focus, { focus = it },
             placeholder = stringResource(Str.commands_compact_keep),
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            label = compactLine(""),
+            said = compactLine(""),
             onDone = { if (!sending) onCompact(focus) },
         )
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            Pill(stringResource(Str.cancel), onDismiss, kind = PillKind.Ghost, height = 44.dp)
-            Pill(title, { onCompact(focus) }, kind = PillKind.Primary, height = 44.dp, leading = Glyph.Send, enabled = !sending)
+            Button(stringResource(Str.cancel), onDismiss, kind = ButtonKind.Quiet)
+            Button(title, { onCompact(focus) }, kind = ButtonKind.Main, glyph = Glyph.Send, enabled = !sending)
         }
     }
 }

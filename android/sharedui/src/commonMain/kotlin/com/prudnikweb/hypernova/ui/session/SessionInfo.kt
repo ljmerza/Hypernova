@@ -1,18 +1,14 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,10 +35,8 @@ import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.ChangesRepo
 import com.prudnikweb.hypernova.data.changes.ChangeList
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.InfoRow
-import com.prudnikweb.hypernova.ui.components.glassChoice
+import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.fx.formatDuration
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -177,23 +170,17 @@ private fun FilesLine(g: SheetGit, onClick: () -> Unit) {
     val text = pluralStringResource(if (g.scoped) Plural.session_sheet_files_touched else Plural.session_sheet_files_changed, g.files, g.files)
     val (add, del) = lineCounts(g.add, g.del)
     val said = stringResource(Str.session_sheet_lines_said, text, g.add, g.del)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .choiceShape(12.dp)
-            .glassChoice(false, 12.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(Str.changes_entry), onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = said }
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HText(text, style = Type.small, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(10.dp))
-        HText(add, style = Type.monoSmall, color = HN.accent, maxLines = 1)
-        Spacer(Modifier.width(5.dp))
-        HText(del, style = Type.monoSmall, color = HN.danger, maxLines = 1)
-        Spacer(Modifier.width(8.dp))
-        Icon(Glyph.Chevron, size = 11.dp, color = HN.inkDim)
-    }
+    // The kit's row, as the sheet's other ways somewhere: its words wrap, the counts and a chevron at its end.
+    ListRow(
+        text,
+        Modifier.semantics { contentDescription = said },
+        onClick = onClick, onClickLabel = stringResource(Str.changes_entry),
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HText(add, style = Type.monoSmall, color = HN.accent, maxLines = 1)
+                Spacer(Modifier.width(5.dp))
+                HText(del, style = Type.monoSmall, color = HN.danger, maxLines = 1)
+            }
+        },
+    )
 }

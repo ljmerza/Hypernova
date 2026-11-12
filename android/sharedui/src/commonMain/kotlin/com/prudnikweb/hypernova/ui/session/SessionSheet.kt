@@ -11,11 +11,9 @@ import com.prudnikweb.hypernova.data.ChatRepo
 import com.prudnikweb.hypernova.data.Rewound
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -29,8 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,7 +43,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.Layout
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,7 +50,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentKind
 import com.prudnikweb.hypernova.data.ClaudeEffort
@@ -68,21 +62,22 @@ import com.prudnikweb.hypernova.data.WAgent
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.CountMark
 import com.prudnikweb.hypernova.ui.components.FitRow
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.InfoRow
+import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.ModeTag
 import com.prudnikweb.hypernova.ui.components.ModelChip
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.components.Stamp
+import com.prudnikweb.hypernova.ui.components.TabRow
+import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.components.agentName
-import com.prudnikweb.hypernova.ui.components.frostedGlass
-import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.fx.formatDuration
 import com.prudnikweb.hypernova.ui.home.MenuActions
 import com.prudnikweb.hypernova.ui.home.MenuOffer
@@ -93,7 +88,6 @@ import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.components.consoleCase
-import com.prudnikweb.hypernova.ui.console.ConsoleChoices
 import com.prudnikweb.hypernova.ui.console.ConsoleRow
 import kotlinx.coroutines.launch
 
@@ -240,7 +234,7 @@ internal fun ColumnScope.SessionSheetBody(
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), horizontalArrangement = Arrangement.End) {
-            Pill(stringResource(Str.chat_close), onDismiss, kind = PillKind.Ghost, height = 44.dp)
+            Button(stringResource(Str.chat_close), onDismiss, kind = ButtonKind.Quiet)
         }
     }
 }
@@ -304,64 +298,13 @@ private fun SummaryLine(sum: SheetSummary) {
 }
 
 /**
- * The sheet's tabs as the segmented control draws its segments (components/Kit.kt): a glass
- * track, the open tab washed mint. As wide as the sheet when they fit ([tabWidths]), else the row
- * scrolls sideways and brings the open tab into view. TalkBack hears each as a tab, by its name.
+ * The sheet's tabs, the kit's [TabRow]: square tabs, the open one reversed, wrapping onto a second line rather than scrolling
+ * sideways, every tab whole (owner, 2026-11-10). TalkBack hears each as a tab, by its name.
  */
 @Composable
 private fun SheetTabs(tab: SheetTab, onTab: (SheetTab) -> Unit) {
-    // In the Console look (the phone's pop-up): square tabs, the open one reversed, wrapping onto a second line rather than
-    // scrolling sideways, every tab whole (owner, 2026-11-10).
-    LocalConsole.current?.let { look ->
-        val tabs = SheetTab.entries
-        ConsoleChoices(tabs.map { stringResource(it.label) }, tabs.indexOf(tab), { i -> onTab(tabs[i]) }, look, Modifier.fillMaxWidth(), tabs = true)
-        return
-    }
-    val bring = remember { SheetTab.entries.associateWith { BringIntoViewRequester() } }
-    LaunchedEffect(tab) {
-        withFrameNanos { }
-        bring.getValue(tab).bringIntoView()
-    }
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .choiceShape(null)
-            .frostedGlass(null, glowX = 0.dp)
-            .padding(4.dp),
-    ) {
-        val room = constraints.maxWidth
-        Layout(
-            content = {
-                for (t in SheetTab.entries) {
-                    val on = t == tab
-                    Box(
-                        Modifier
-                            .bringIntoViewRequester(bring.getValue(t))
-                            .heightIn(min = 40.dp)
-                            .choiceShape(null)
-                            .glassChoice(on)
-                            .selectable(on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onTab(t) }
-                            .padding(vertical = 9.dp, horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        HText(stringResource(t.label), style = Type.small, color = if (on) HN.accent else HN.inkMuted, maxLines = 1)
-                    }
-                }
-            },
-            modifier = Modifier.choiceShape(null).horizontalScroll(rememberScrollState()).selectableGroup(),
-        ) { measurables, constraints ->
-            val widths = tabWidths(IntArray(measurables.size) { measurables[it].maxIntrinsicWidth(Constraints.Infinity) }, room)
-            val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints(minWidth = widths[i], maxWidth = widths[i], maxHeight = constraints.maxHeight)) }
-            val height = placeables.maxOfOrNull { it.height } ?: 0
-            layout(placeables.sumOf { it.width }, height) {
-                var x = 0
-                for (p in placeables) {
-                    p.placeRelative(x, (height - p.height) / 2)
-                    x += p.width
-                }
-            }
-        }
-    }
+    val tabs = SheetTab.entries
+    TabRow(tabs.map { stringResource(it.label) }, tabs.indexOf(tab), { i -> onTab(tabs[i]) }, Modifier.fillMaxWidth())
 }
 
 /**
@@ -601,33 +544,8 @@ private fun OutdatedNotice(v: OutdatedClaude) {
     )
 }
 
-/** A way somewhere from the sheet, as the model's line: its words, a quiet [trail], a chevron. */
+/** A way somewhere from the sheet, as the model's line: the kit's [ListRow], its words, a quiet [trail], a chevron. */
 @Composable
 internal fun SheetLink(text: String, trail: String?, onClick: () -> Unit, dim: Boolean = false) {
-    LocalConsole.current?.let { look ->
-        ConsoleRow(
-            text, look, Modifier.fillMaxWidth().padding(bottom = 8.dp), tone = if (dim) look.dim else look.ink, end = trail,
-            trail = { tint -> Icon(Glyph.Chevron, size = 11.dp, color = tint) }, onClick = onClick,
-        )
-        return
-    }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .choiceShape(12.dp)
-            .glassChoice(false, 12.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HText(text, style = Type.small, color = if (dim) HN.inkDim else HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (trail != null) {
-            Spacer(Modifier.width(10.dp))
-            HText(trail, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
-        }
-        Spacer(Modifier.width(8.dp))
-        Icon(Glyph.Chevron, size = 11.dp, color = HN.inkDim)
-    }
+    ListRow(text, Modifier.padding(bottom = 8.dp), value = trail, tone = if (dim) kitLook().dim else null, onClick = onClick)
 }
-

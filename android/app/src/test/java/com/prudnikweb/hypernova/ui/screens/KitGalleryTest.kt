@@ -17,7 +17,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
@@ -36,6 +48,7 @@ import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Heading
 import com.prudnikweb.hypernova.ui.components.IconKey
 import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.PickRow
 import com.prudnikweb.hypernova.ui.components.MultiLineInput
 import com.prudnikweb.hypernova.ui.components.NumberInput
 import com.prudnikweb.hypernova.ui.components.Panel
@@ -58,6 +71,7 @@ import com.prudnikweb.hypernova.ui.theme.Faces
 import com.prudnikweb.hypernova.ui.theme.FontChoice
 import com.prudnikweb.hypernova.ui.theme.HText
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -117,6 +131,33 @@ class KitGalleryTest {
             show(p)
             rule.onNode(isDialog()).snap("kit_gallery_${p.name.lowercase()}")
         }
+    }
+
+    /** A pick row is one target: TalkBack hears what it's given, as one of several where it is one, chosen or not; disabled, a tap does nothing. */
+    @Test fun aPickRowIsOneTargetWithItsRole() {
+        var taps = 0
+        rule.setContent {
+            Harness(spy) {
+                KitScreen {
+                    Column {
+                        PickRow({ taps++ }, chosen = true, radio = true, said = "Opus 5.5, runs it") { HText("Opus 5.5") }
+                        PickRow({ taps++ }, said = "Pair another", onClickLabel = "Pair") { HText("Pair another") }
+                        PickRow({ taps++ }, said = "z3", onClickLabel = "Start on z3", enabled = false) { HText("z3") }
+                    }
+                }
+            }
+        }
+        rule.onNode(hasContentDescription("Opus 5.5, runs it"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertIsSelected().assertHasClickAction()
+            .performClick()
+        rule.onNode(hasContentDescription("Pair another"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).assertIsNotSelected()
+            .assert(SemanticsMatcher("its click label is Pair") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Pair" })
+            .performClick()
+        rule.onNode(hasContentDescription("z3")).assertIsNotEnabled()
+            .assert(SemanticsMatcher("its click label is still there") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Start on z3" })
+            .performClick()
+        rule.runOnIdle { assertEquals(2, taps) }
     }
 
     /** [p] on screen, its pressed pieces held down. */
@@ -246,6 +287,16 @@ class KitGalleryTest {
         Banner(BannerKind.Error, "Couldn't send the log", body = "The server didn't answer.", action = "Try again", onAction = {})
         Caption("an empty list")
         EmptyState("Nothing ended yet", body = "Sessions that end show here, newest first.", glyph = Glyph.Clock, action = "New session", onAction = {})
+        Caption("pick rows, content of their own: chosen, not, disabled, long words")
+        PickRow({}, chosen = true, radio = true, said = "Opus 5.5", min = 56.dp) {
+            HText("Opus 5.5", Modifier.weight(1f))
+            Tag("RUNS", tone = kitLook().ink)
+        }
+        PickRow({}, radio = true, said = "Sonnet 5", min = 56.dp) { HText("Sonnet 5", Modifier.weight(1f)) }
+        PickRow({}, enabled = false, min = 56.dp) { HText("z3, not linked", Modifier.weight(1f)) }
+        PickRow({}, said = "Folder") {
+            HText("a-folder-whose-name-is-far-too-long-for-one-line-at-the-small-text-size", Modifier.weight(1f))
+        }
     }
 
     @Composable

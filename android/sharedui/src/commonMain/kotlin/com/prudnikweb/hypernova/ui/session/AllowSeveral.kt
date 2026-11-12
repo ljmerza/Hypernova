@@ -34,10 +34,10 @@ import com.prudnikweb.hypernova.data.WApproval
 import com.prudnikweb.hypernova.data.Why
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.ConfirmDialog
 import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -92,9 +92,10 @@ internal fun AllowSeveralPart(hub: Hub, s: Session) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 HText(if (a.tool == "Bash") "$" else "›", style = Type.mono, color = HN.amber)
                 Spacer(Modifier.width(8.dp))
+                // Whole, never cut: Allow is only ever beside the whole command ("Rules that stand").
                 HText(
                     if (a.tool == "Bash") a.text else "${a.tool}: ${a.text}", style = Type.mono, color = HN.ink,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f),
                 )
                 if (a.agent != null) {
                     Spacer(Modifier.width(8.dp))
@@ -117,9 +118,9 @@ internal fun AllowSeveralPart(hub: Hub, s: Session) {
             HText(stringResource(Str.several_more), style = Type.small, color = HN.inkDim)
         }
         Spacer(Modifier.height(10.dp))
-        Pill(
+        Button(
             pluralStringResource(Plural.several_allow, n, n), { confirm = several.asks.map { it.id } },
-            Modifier.fillMaxWidth(), kind = PillKind.Primary, height = 44.dp,
+            Modifier.fillMaxWidth(), kind = ButtonKind.Main,
         )
     }
     val ids = confirm

@@ -2,13 +2,11 @@ package com.prudnikweb.hypernova.ui.home
 
 import com.prudnikweb.hypernova.data.Str
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.prudnikweb.hypernova.ui.components.PickRow
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -64,7 +62,7 @@ internal fun EffortSheet(effort: String?, onPick: (String?) -> Unit, onDismiss: 
 private fun EffortRow(level: String?, selected: Boolean, onClick: () -> Unit) {
     val name = claudeEffortTitle(level)
     val line = claudeEffortLine(level)
-    Row(Modifier.pickRow(selected, "$name. $line", onClick).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    PickRow(onClick, chosen = selected, radio = true, said = "$name. $line", min = 56.dp) {
         Column(Modifier.weight(1f).clearAndSetSemantics { }) {
             HText(name, style = Type.body, color = HN.ink, maxLines = 1)
             HText(line, style = Type.small, color = HN.inkDim, maxLines = 2)

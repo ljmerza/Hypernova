@@ -1,16 +1,11 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.ui.components.choiceShape
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.components.glassChoice
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -33,8 +27,7 @@ import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -52,22 +45,13 @@ internal fun ModelLine(model: String, onClick: () -> Unit) {
     val res = wordsNow()
     val name = com.prudnikweb.hypernova.data.ModelNames.chip(model)
     val said = res.getString(Str.meta_model_said, name)
-    Row(
-        Modifier
-            .heightIn(min = 44.dp)
-            .choiceShape(12.dp)
-            .glassChoice(false, 12.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(Str.model_change), onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = said }
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HText(consoleCase(stringResource(Str.model)), style = Type.label, color = HN.inkDim, maxLines = 1)
-        Spacer(Modifier.width(10.dp))
-        com.prudnikweb.hypernova.ui.components.ModelChip(name)
-        Spacer(Modifier.width(10.dp))
-        Icon(Glyph.Chevron, size = 11.dp, color = HN.inkDim)
-    }
+    // The kit's row, as the sheet's other ways somewhere: the part's name, the model's chip and a chevron at its end.
+    ListRow(
+        consoleCase(stringResource(Str.model)),
+        Modifier.semantics { contentDescription = said },
+        onClick = onClick, onClickLabel = stringResource(Str.model_change),
+        trailing = { com.prudnikweb.hypernova.ui.components.ModelChip(name) },
+    )
 }
 
 /**

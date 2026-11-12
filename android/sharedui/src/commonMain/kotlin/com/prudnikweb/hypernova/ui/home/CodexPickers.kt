@@ -3,6 +3,7 @@ package com.prudnikweb.hypernova.ui.home
 
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.PickRow
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 import androidx.compose.foundation.layout.Column
@@ -119,7 +120,7 @@ internal fun CodexModelSheet(
 private fun CodexModelRow(name: String, sub: String?, isDefault: Boolean, selected: Boolean, onClick: () -> Unit) {
     val res = wordsNow()
     val said = listOfNotNull(res.getString(Str.ns_row_said, name), sub).joinToString(" ")
-    Row(Modifier.pickRow(selected, said, onClick), verticalAlignment = Alignment.CenterVertically) {
+    PickRow(onClick, chosen = selected, radio = true, said = said, min = 56.dp) {
         Column(Modifier.weight(1f).clearAndSetSemantics { }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HText(name, style = Type.body, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

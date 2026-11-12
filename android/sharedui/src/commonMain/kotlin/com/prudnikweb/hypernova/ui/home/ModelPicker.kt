@@ -1,6 +1,7 @@
 package com.prudnikweb.hypernova.ui.home
 
 import com.prudnikweb.hypernova.ui.components.consoleCase
+import com.prudnikweb.hypernova.ui.components.PickRow
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.ui.platform.wordsNow
@@ -187,7 +188,7 @@ private fun ModelRow(o: ModelOption, all: List<ModelOption>, selected: Boolean, 
         if (price != null) append(' ').append(if (ModelCatalog.free(price)) res.getString(Str.ns_free_said) else res.getString(Str.ns_price_said, ModelCatalog.dollars(price.input), ModelCatalog.dollars(price.output)))
         if (week != null) append(' ').append(res.getString(Str.ns_week_said, (week.pct * 100).toInt().coerceIn(0, 100)))
     }
-    Row(Modifier.pickRow(selected, said, onClick), verticalAlignment = Alignment.CenterVertically) {
+    PickRow(onClick, chosen = selected, radio = true, said = said, min = 56.dp) {
         Column(Modifier.weight(1f).clearAndSetSemantics { }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HText(o.name, style = Type.body, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

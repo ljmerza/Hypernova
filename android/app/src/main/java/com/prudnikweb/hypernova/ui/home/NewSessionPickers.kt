@@ -4,6 +4,7 @@ package com.prudnikweb.hypernova.ui.home
 import com.prudnikweb.hypernova.ui.components.TextInput
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.PickRow
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.components.choiceShape
 import android.view.HapticFeedbackConstants
@@ -352,7 +353,7 @@ private fun ProjectRow(p: Project, selected: Boolean, now: Long, showAge: Boolea
     val path = ProjectPick.tilde(p.path)
     val age = p.lastActivityAt?.takeIf { showAge }?.let { ago(it, now) }
     val said = listOfNotNull(p.name, path, age).joinToString(", ")
-    Row(Modifier.pickRow(selected, said, onClick), verticalAlignment = Alignment.CenterVertically) {
+    PickRow(onClick, chosen = selected, radio = true, said = said, min = 56.dp) {
         Column(Modifier.weight(1f).clearAndSetSemantics { }) {
             HText(p.name, style = Type.body, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             HText(path, style = Type.monoSmall, color = HN.inkDim, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
@@ -383,7 +384,7 @@ private fun ProjectRow(p: Project, selected: Boolean, now: Long, showAge: Boolea
 private fun ProjectLine(p: Project, selected: Boolean, onClick: () -> Unit) {
     val folder = p.path.trimEnd('/').substringAfterLast('/')
     val path = ProjectPick.tilde(p.path)
-    Row(Modifier.pickRow(selected, "${p.name}, $path", onClick, min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    PickRow(onClick, chosen = selected, radio = true, said = "${p.name}, $path") {
         Row(Modifier.weight(1f).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
             HText(p.name, style = Type.body, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (folder != p.name) {
@@ -399,7 +400,7 @@ private fun ProjectLine(p: Project, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun NewProjectRow(sub: String, selected: Boolean, onClick: () -> Unit) {
     val title = stringResource(R.string.new_project)
-    Row(Modifier.pickRow(selected, "$title, $sub", onClick), verticalAlignment = Alignment.CenterVertically) {
+    PickRow(onClick, chosen = selected, radio = true, said = "$title, $sub", min = 56.dp) {
         Box(Modifier.size(28.dp).choiceShape(null).frostedGlass(HN.accent, glowX = 14.dp, dense = true), contentAlignment = Alignment.Center) {
             Icon(Glyph.Plus, size = 12.dp, color = HN.accent)
         }
@@ -468,7 +469,7 @@ private fun FoldHeader(label: String, mono: Boolean, count: Int, open: Boolean, 
 @Composable
 private fun BrowseRow(sub: String, onClick: () -> Unit) {
     val title = stringResource(R.string.ns_browse)
-    Row(Modifier.pickRow(false, "$title, $sub", onClick), verticalAlignment = Alignment.CenterVertically) {
+    PickRow(onClick, radio = true, said = "$title, $sub", min = 56.dp) {
         Box(Modifier.size(28.dp).choiceShape(null).frostedGlass(HN.accent, glowX = 14.dp, dense = true), contentAlignment = Alignment.Center) {
             Icon(Glyph.Folder, size = 14.dp, color = HN.accent, stroke = 1.3.dp)
         }
@@ -608,22 +609,8 @@ private fun FolderCrumbs(crumbs: List<Pair<String, String>>, onGo: (String) -> U
 /** A folder to go into (or Up): its glyph, its name (and [sub] in mono), a chevron; the chosen one on a faint mint wash. */
 @Composable
 private fun FolderLine(name: String, sub: String?, glyph: Glyph, selected: Boolean, onClick: () -> Unit) {
-    val view = LocalView.current
     val said = if (glyph == Glyph.Folder) stringResource(R.string.fl_row_folder, name) else listOfNotNull(name, sub).joinToString(", ")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .choiceShape(12.dp)
-            .then(if (selected) Modifier.glassChoice(true, 12.dp) else Modifier)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onClick()
-            }
-            .semantics(mergeDescendants = true) { contentDescription = said }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    PickRow(onClick, chosen = selected, said = said, min = 52.dp) {
         Icon(glyph, Modifier.clearAndSetSemantics { }, size = 18.dp, color = if (glyph == Glyph.Folder) HN.accent else HN.inkMuted)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f).clearAndSetSemantics { }) {
@@ -673,7 +660,7 @@ private fun ModeRow(mode: String, selected: Boolean, onClick: () -> Unit) {
     val name = modeTitle(mode)
     val line = modeLine(mode)
     val tone = modeTone(mode)
-    Row(Modifier.pickRow(selected, "$name. $line", onClick).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    PickRow(onClick, chosen = selected, radio = true, said = "$name. $line", min = 56.dp) {
         Box(
             Modifier.size(36.dp).choiceShape(null).frostedGlass(tone ?: if (selected) HN.accent else null, glowX = 18.dp, dense = true).clearAndSetSemantics { },
             contentAlignment = Alignment.Center,

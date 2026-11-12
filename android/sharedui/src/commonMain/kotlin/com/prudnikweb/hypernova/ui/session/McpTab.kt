@@ -47,8 +47,8 @@ import com.prudnikweb.hypernova.data.sessionMcpTools
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.mcp.McpLiveToolSheet
 import com.prudnikweb.hypernova.ui.mcp.McpLoginSheet
 import com.prudnikweb.hypernova.ui.mcp.McpToolRow
@@ -128,7 +128,7 @@ internal fun McpTab(hub: Hub, s: Session, onDismiss: () -> Unit) {
             }
             // What the owner said belongs elsewhere, and what can't be done from here.
             Spacer(Modifier.height(10.dp))
-            Pill(stringResource(Str.smt_check), { result = null; attempt++ }, kind = PillKind.Outline, height = 40.dp, enabled = busy == null, modifier = Modifier.padding(start = 4.dp))
+            Button(stringResource(Str.smt_check), { result = null; attempt++ }, Modifier.padding(start = 4.dp), enabled = busy == null)
             if (live.kind == SessionMcp.TERMINAL || live.kind == SessionMcp.JOB || live.kind == SessionMcp.CODEX || s.term != null) {
                 Spacer(Modifier.height(10.dp))
                 SheetLink(stringResource(Str.open_terminal), null, { onDismiss(); opener.terminal(s.id) })
@@ -233,12 +233,12 @@ private fun McpRowPart(hub: Hub, s: Session, live: SessionMcpLive, row: SessionM
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val free = busy == null
-                if (row.signIn) Pill(stringResource(Str.mcp_sign_in), onSignIn, kind = PillKind.Primary, height = 40.dp, enabled = free)
+                if (row.signIn) Button(stringResource(Str.mcp_sign_in), onSignIn, kind = ButtonKind.Main, enabled = free)
                 row.actions.forEach { action ->
                     when (action) {
-                        SessionMcp.RECONNECT -> Pill(stringResource(Str.mcp_reconnect), { onAct(action) }, kind = PillKind.Outline, height = 40.dp, enabled = free)
-                        SessionMcp.DISABLE -> Pill(stringResource(Str.mcp_disable), { onAct(action) }, kind = PillKind.Outline, height = 40.dp, enabled = free)
-                        SessionMcp.ENABLE -> Pill(stringResource(if (row.offForNew) Str.smt_keep_on else Str.mcp_enable), { onAct(action) }, kind = PillKind.Primary, height = 40.dp, enabled = free)
+                        SessionMcp.RECONNECT -> Button(stringResource(Str.mcp_reconnect), { onAct(action) }, enabled = free)
+                        SessionMcp.DISABLE -> Button(stringResource(Str.mcp_disable), { onAct(action) }, enabled = free)
+                        SessionMcp.ENABLE -> Button(stringResource(if (row.offForNew) Str.smt_keep_on else Str.mcp_enable), { onAct(action) }, kind = ButtonKind.Main, enabled = free)
                     }
                 }
             }
@@ -270,13 +270,13 @@ private fun McpToolsPart(hub: Hub, s: Session, row: SessionMcpRow) {
         HText(label, style = Type.small, color = HN.inkDim, modifier = Modifier.padding(top = 4.dp))
         return
     }
-    Pill(label, {
+    Button(label, {
         open = !open
         if (open && tools?.isSuccess != true) {
             tools = null
             scope.launch { tools = hub.sessionMcpTools(s.id, row.name) }
         }
-    }, kind = PillKind.Ghost, height = 36.dp, modifier = Modifier.padding(top = 2.dp))
+    }, Modifier.padding(top = 2.dp), kind = ButtonKind.Quiet)
     if (!open) return
     val t = tools
     when {

@@ -42,8 +42,7 @@ import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
@@ -97,7 +96,7 @@ internal fun RulesPart(hub: Hub, s: Session) {
         view == null && error != null -> Column(Modifier.padding(start = 4.dp)) {
             HText(error.orEmpty(), style = Type.small, color = HN.danger)
             Spacer(Modifier.height(10.dp))
-            Pill(stringResource(Str.try_again), { error = null; reload++ }, kind = PillKind.Outline, height = 44.dp)
+            Button(stringResource(Str.try_again), { error = null; reload++ })
         }
         view == null -> LoadingLine(stringResource(Str.rules_loading), Modifier.padding(start = 4.dp))
         else -> {

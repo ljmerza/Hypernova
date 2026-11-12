@@ -1,39 +1,20 @@
 package com.prudnikweb.hypernova.ui.home
 
 import com.prudnikweb.hypernova.ui.components.PopupSheet
-import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import androidx.compose.foundation.border
-import androidx.compose.ui.graphics.compositeOver
+import com.prudnikweb.hypernova.ui.components.PickRow
 import com.prudnikweb.hypernova.ui.components.consoleCase
-import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.R
@@ -107,7 +88,7 @@ internal fun ServerSwitcher(
         Spacer(Modifier.height(6.dp))
         Hairline(Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
-        PickRow(onClick = { onDismiss(); onPair() }) {
+        PickRow(onClick = { onDismiss(); onPair() }, min = 56.dp) {
             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { Icon(Glyph.Plus, size = 16.dp, color = HN.accentDim) }
             Spacer(Modifier.width(12.dp))
             HText(stringResource(R.string.servers_pair_another), style = Type.body, color = HN.ink, maxLines = 1, modifier = Modifier.weight(1f))
@@ -120,8 +101,9 @@ internal fun ServerSwitcher(
 private fun ServerRow(name: String, state: LinkState, needsYou: Int, ticked: Boolean, label: String? = null, onClick: () -> Unit) {
     PickRow(
         onClick = onClick,
-        label = if (ticked) stringResource(R.string.servers_on_screen) else label ?: stringResource(R.string.servers_switch_label, name),
-        selected = ticked,
+        onClickLabel = if (ticked) stringResource(R.string.servers_on_screen) else label ?: stringResource(R.string.servers_switch_label, name),
+        chosen = ticked,
+        min = 56.dp,
     ) {
         Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
             if (ticked) Icon(Glyph.Check, size = 16.dp, color = HN.accent, stroke = 2.dp)
@@ -153,8 +135,9 @@ internal fun ServerPicker(picks: List<ServerPick>, onPick: (String) -> Unit, onD
         for (p in picks) {
             PickRow(
                 onClick = { onDismiss(); onPick(p.id) },
-                label = stringResource(R.string.servers_new_on_label, p.name),
+                onClickLabel = stringResource(R.string.servers_new_on_label, p.name),
                 enabled = p.enabled,
+                min = 56.dp,
             ) {
                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
                     Icon(Glyph.Plus, size = 16.dp, color = if (p.enabled) HN.accentDim else HN.inkDim)
@@ -166,37 +149,4 @@ internal fun ServerPicker(picks: List<ServerPick>, onPick: (String) -> Unit, onD
             }
         }
     }
-}
-
-/** A 56dp row of the sheet, pressed as the app's sheet actions are; [enabled] false: dimmed, and a tap does nothing. */
-@Composable
-private fun PickRow(onClick: () -> Unit, label: String? = null, selected: Boolean = false, enabled: Boolean = true, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    val view = LocalView.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val shape = RoundedCornerShape(14.dp)
-    // In the pop-up's Console look: a row's square box, 8dp apart, the chosen one washed and outlined in the accent.
-    val console = LocalConsole.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(if (console != null) Modifier.padding(bottom = 8.dp) else Modifier)
-            .heightIn(min = 56.dp)
-            .clip(if (console != null) androidx.compose.ui.graphics.RectangleShape else shape)
-            .then(
-                if (console != null) Modifier
-                    .background(if (pressed) console.pressed else if (selected) console.live.copy(alpha = 0.10f).compositeOver(console.panel) else console.panel)
-                    .border(1.dp, if (selected) console.live.copy(alpha = 0.6f) else console.line)
-                else Modifier.background(if (pressed) HN.ink.copy(alpha = 0.06f) else if (selected) HN.accent.copy(alpha = 0.06f) else Color.Transparent),
-            )
-            .semantics { this.selected = selected }
-            .then(if (enabled) Modifier else Modifier.alpha(0.55f))
-            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClickLabel = label) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onClick()
-            }
-            .padding(horizontal = if (console != null) 12.dp else 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
 }

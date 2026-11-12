@@ -524,22 +524,13 @@ HAND_BOX_KIT = "Card, ListRow, Button or IconKey"
 # fails until its count here comes down (scripts/arch-check.py --kit-counts prints today's). Each batch of screens moved to the
 # kit (LATER L152) lowers these; a file that reaches none leaves the list.
 KIT_ALLOWED: Dict[str, Dict[str, int]] = {
+    # The window under PopupSheet and PopupDialog themselves: the kit's pop-ups stand on it, so it can't be one of them.
     PHONE_UI + "AndroidUiPlatform.kt": {"GlassWindow": 1},
-    PHONE_UI + "home/NewSessionPickers.kt": {"clickable box": 1},
+    # The New session prompt: a TextFieldState field for pasted files and voice, which the kit's text boxes don't take.
     PHONE_UI + "home/NewSessionSheet.kt": {"BasicTextField": 1},
-    PHONE_UI + "home/ServerSwitcher.kt": {"clickable box": 1},
+    # The chat's message box: a TextFieldState field for pasted files, images from the keyboard and voice's Edit.
     PHONE_UI + "session/SessionScreen.kt": {"BasicTextField": 1},
-    SHAREDUI_UI + "home/PickRows.kt": {"clickable box": 1},
-    SHAREDUI_UI + "session/AgentLine.kt": {"clickable box": 1},
-    SHAREDUI_UI + "session/AllowSeveral.kt": {"Pill": 1},
-    SHAREDUI_UI + "session/BlockedTab.kt": {"GlassCard": 1, "Pill": 3},
-    SHAREDUI_UI + "session/CommandsTab.kt": {"Field": 2, "Pill": 5},
-    SHAREDUI_UI + "session/McpTab.kt": {"Pill": 6},
-    SHAREDUI_UI + "session/ModelSwitch.kt": {"clickable box": 1},
-    SHAREDUI_UI + "session/RulesPart.kt": {"Pill": 1},
-    SHAREDUI_UI + "session/SessionInfo.kt": {"clickable box": 1},
-    SHAREDUI_UI + "session/SessionSheet.kt": {"Pill": 1, "clickable box": 2},
-    SHAREDUI_UI + "session/UsageStrip.kt": {"clickable box": 1},
+    # The raw JSON editor's lines: a bare line of code beside its number, with no box, label or help of a text box.
     SHAREDUI_UI + "settings/JsonFoldRows.kt": {"BasicTextField": 1},
 }
 
