@@ -1,6 +1,27 @@
 package com.prudnikweb.hypernova.ui.files
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.horizontalScrollAxisRange
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import com.prudnikweb.hypernova.data.files.clampTextZoom
+import kotlin.math.round
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -76,6 +97,7 @@ const val SourceListTag = "files.sourceList"
 const val ReadingListTag = "files.readingList"
 const val PictureTag = "files.picture"
 const val BarRuleTag = "files.barRule"
+const val ControlsRowTag = "files.controlsRow"
 
 /** What a file view is showing. */
 sealed interface FileContent {
@@ -117,6 +139,13 @@ class FileViewState internal constructor(
     var pan: Offset by mutableStateOf(Offset.Zero)
         internal set
 
+    /** The text zoom while two fingers are pinching it; null otherwise, when the host's `textZoom` shows. */
+    internal var liveTextZoom: Float? by mutableStateOf(null)
+
+    /** How far the source's code is scrolled sideways, in pixels, while long lines aren't wrapped. */
+    var codeShift: Float by mutableFloatStateOf(0f)
+        internal set
+
     internal var attempt by mutableIntStateOf(0)
         private set
 
@@ -127,6 +156,8 @@ class FileViewState internal constructor(
         showReading = false
         zoom = 1f
         pan = Offset.Zero
+        codeShift = 0f
+        liveTextZoom = null
         if (!hasPreview(name)) {
             content = FileContent.NoPreview
             return
@@ -202,7 +233,14 @@ fun FileView(
     onOpenOther: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    colourLine: ((line: String) -> AnnotatedString)? = null,
+    textZoom: Float = 1f,
+    onTextZoom: ((Float) -> Unit)? = null,
+    wrap: Boolean = true,
+    onWrap: ((Boolean) -> Unit)? = null,
 ) {
+    // Turning wrapping on and off again starts the code back at its start.
+    LaunchedEffect(state, wrap) { if (wrap) state.codeShift = 0f }
     val content = state.content
     val trouble = (content as? FileContent.Problem)?.trouble
     val viewOnly = state.viewOnly || trouble?.viewOnly == true
@@ -220,7 +258,10 @@ fun FileView(
     Column(modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (content) {
-                is FileContent.Text -> TextContent(state, content, look, viewOnly, onOpenAsPage, inner)
+                is FileContent.Text -> TextContent(
+                    state, content, look, viewOnly, onOpenAsPage, inner,
+                    TextOptions(colourLine, textZoom, onTextZoom, wrap, onWrap),
+                )
                 is FileContent.Picture -> Column(Modifier.fillMaxSize().padding(inner)) {
                     PageButton(onOpenAsPage, look)
                     if (viewOnly) ViewOnlyLine(look)
@@ -280,6 +321,16 @@ private fun ViewOnlyLine(look: FilesLook) {
     PlainWords(FilesWords.viewOnlyNote, look.small, look.muted, Modifier.padding(horizontal = look.side, vertical = 4.dp))
 }
 
+/** Change 4's reading options, as the host passed them to [FileView]. */
+private class TextOptions(
+    val colourLine: ((String) -> AnnotatedString)?,
+    val textZoom: Float,
+    val onTextZoom: ((Float) -> Unit)?,
+    val wrap: Boolean,
+    val onWrap: ((Boolean) -> Unit)?,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TextContent(
     state: FileViewState,
@@ -288,8 +339,12 @@ private fun TextContent(
     viewOnly: Boolean,
     onOpenAsPage: (() -> Unit)?,
     inner: PaddingValues,
+    options: TextOptions,
 ) {
     val dir = LocalLayoutDirection.current
+    val reading = content.reading
+    val onReading = reading != null && state.showReading
+    val onWrap = options.onWrap
     Column(Modifier.fillMaxSize()) {
         Column(
             Modifier.padding(
@@ -299,11 +354,20 @@ private fun TextContent(
             ),
         ) {
             PageButton(onOpenAsPage, look)
-            if (content.reading != null) {
-                Row(Modifier.padding(horizontal = look.sideForButton())) {
-                    ViewTab(FilesWords.sourceTab, !state.showReading, look) { state.showReading = false }
-                    ViewTab(FilesWords.readingTab, state.showReading, look) { state.showReading = true }
+            val tabs: @Composable () -> Unit = {
+                ViewTab(FilesWords.sourceTab, !state.showReading, look) { state.showReading = false }
+                ViewTab(FilesWords.readingTab, state.showReading, look) { state.showReading = true }
+            }
+            if (onWrap != null && !onReading) {
+                // Tabs at the start, the switch at the end; the switch takes a line of its own when they don't fit.
+                FlowRow(Modifier.fillMaxWidth().testTag(ControlsRowTag)) {
+                    if (reading != null) Row(Modifier.padding(start = look.sideForButton())) { tabs() }
+                    Box(Modifier.weight(1f).padding(end = look.sideForButton()), contentAlignment = Alignment.CenterEnd) {
+                        WrapSwitch(options.wrap, look, onWrap)
+                    }
                 }
+            } else if (reading != null) {
+                Row(Modifier.padding(horizontal = look.sideForButton())) { tabs() }
             }
             if (viewOnly) ViewOnlyLine(look)
         }
@@ -312,15 +376,56 @@ private fun TextContent(
             end = inner.calculateEndPadding(dir),
             bottom = inner.calculateBottomPadding(),
         )
-        val reading = content.reading
-        if (reading != null && state.showReading) {
-            LazyColumn(Modifier.fillMaxSize().testTag(ReadingListTag), state = state.readingList, contentPadding = listPadding) {
-                reading()
-                if (content.preview.cutOff) item(key = "cutOff") { CutOffLine(look) }
-            }
+
+        // One zoom for both views: the live one while pinching, otherwise the host's, clamped.
+        val zoom = state.liveTextZoom ?: clampTextZoom(options.textZoom)
+        val outer = LocalDensity.current
+        val zoomed = remember(outer.density, outer.fontScale, zoom) { Density(outer.density, outer.fontScale * zoom) }
+        val onTextZoom by rememberUpdatedState(options.onTextZoom)
+        val pinch = if (options.onTextZoom == null) {
+            Modifier
         } else {
-            SourceLines(content.preview, look, state.sourceList, listPadding)
+            Modifier.textPinch(
+                zoomNow = { state.liveTextZoom ?: clampTextZoom(options.textZoom) },
+                onLive = { state.liveTextZoom = it },
+                onDone = { changed ->
+                    if (changed != null) onTextZoom?.invoke(roundTextZoom(changed))
+                    state.liveTextZoom = null
+                },
+                onReset = {
+                    onTextZoom?.invoke(1f)
+                    state.liveTextZoom = null
+                },
+            )
         }
+        Box(Modifier.weight(1f).fillMaxWidth().then(pinch)) {
+            CompositionLocalProvider(LocalDensity provides zoomed) {
+                if (reading != null && onReading) {
+                    LazyColumn(Modifier.fillMaxSize().testTag(ReadingListTag), state = state.readingList, contentPadding = listPadding) {
+                        reading()
+                        if (content.preview.cutOff) item(key = "cutOff") { CutOffLine(look) }
+                    }
+                } else {
+                    SourceLines(state, content.preview, look, listPadding, options)
+                }
+            }
+        }
+    }
+}
+
+/** The zoom as reported to the host: clamped, and rounded to two decimal places. */
+internal fun roundTextZoom(zoom: Float): Float = clampTextZoom(round(clampTextZoom(zoom) * 100f) / 100f)
+
+@Composable
+private fun WrapSwitch(wrap: Boolean, look: FilesLook, onWrap: (Boolean) -> Unit) {
+    Box(
+        Modifier
+            .defaultMinSize(minWidth = MinTouch, minHeight = MinTouch)
+            .toggleable(value = wrap, role = Role.Switch, onValueChange = { onWrap(!wrap) })
+            .padding(horizontal = ButtonRoom),
+        contentAlignment = Alignment.Center,
+    ) {
+        PlainWords(if (wrap) FilesWords.wrapOn else FilesWords.wrapOff, look.body, look.accent)
     }
 }
 
@@ -329,24 +434,122 @@ private fun CutOffLine(look: FilesLook) {
     PlainWords(FilesWords.onlyFirstPart, look.small, look.faint, Modifier.padding(horizontal = look.side, vertical = RowRoom))
 }
 
+/** How many of the longest lines (by characters) are measured to find the widest; the code style is monospaced. */
+private const val LongestToMeasure = 50
+
 @Composable
-private fun SourceLines(preview: TextPreview, look: FilesLook, listState: LazyListState, padding: PaddingValues) {
+private fun SourceLines(state: FileViewState, preview: TextPreview, look: FilesLook, padding: PaddingValues, options: TextOptions) {
     val lines = preview.lines
+    val listState = state.sourceList
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val widest = lines.size.toString()
     val numberWidth = remember(widest, look.code, density) {
-        with(density) { measurer.measure(widest, look.code).size.width.toDp() }
+        with(density) { measurer.measure(widest, look.code, density = density).size.width.toDp() }
     }
-    LazyColumn(Modifier.fillMaxSize().testTag(SourceListTag), state = listState, contentPadding = padding) {
+    val colourLine = options.colourLine
+    val codeStyle = remember(look.code, look.muted) { look.code.merge(TextStyle(color = look.muted)) }
+    val gap = 12.dp
+
+    if (options.wrap) {
+        LazyColumn(Modifier.fillMaxSize().testTag(SourceListTag), state = listState, contentPadding = padding) {
+            items(lines.size) { i ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = look.side)) {
+                    PlainWords((i + 1).toString(), look.code, look.faint, Modifier.width(numberWidth), align = TextAlign.End)
+                    Spacer(Modifier.width(gap))
+                    CodeLine(lines[i], colourLine, codeStyle, softWrap = true, Modifier.weight(1f))
+                }
+            }
+            if (preview.cutOff) item(key = "cutOff") { CutOffLine(look) }
+        }
+        return
+    }
+
+    // Wrapping off: each line stays whole and the code scrolls sideways, all lines together, under pinned numbers.
+    val dir = LocalLayoutDirection.current
+    val longest = remember(lines, look.code, density) {
+        val order = lines.indices.sortedByDescending { lines[it].length }.take(LongestToMeasure)
+        order.maxOfOrNull { measurer.measure(lines[it], look.code, softWrap = false, density = density).size.width } ?: 0
+    }
+    var listWidth by remember { mutableIntStateOf(-1) }
+    // Null until the list's width is known, so a remembered position isn't clamped against nothing.
+    val maxShift: Float? = if (listWidth < 0) null else with(density) {
+        val window = listWidth -
+            padding.calculateStartPadding(dir).roundToPx() - padding.calculateEndPadding(dir).roundToPx() -
+            look.side.roundToPx() - numberWidth.roundToPx() - gap.roundToPx()
+        max(0f, longest - (window - look.side.toPx()))
+    }
+    LaunchedEffect(maxShift) {
+        if (maxShift != null) state.codeShift = state.codeShift.coerceIn(0f, maxShift)
+    }
+    val currentMax by rememberUpdatedState(maxShift ?: 0f)
+    val sideways = remember(state) {
+        ScrollableState { delta ->
+            val old = state.codeShift
+            val new = (old + delta).coerceIn(0f, max(0f, currentMax))
+            state.codeShift = new
+            new - old
+        }
+    }
+    val canShift = (maxShift ?: 0f) > 0f
+    LazyColumn(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { listWidth = it.width }
+            .scrollable(
+                sideways,
+                Orientation.Horizontal,
+                enabled = canShift,
+                reverseDirection = ScrollableDefaults.reverseDirection(dir, Orientation.Horizontal, false),
+            )
+            .then(
+                if (canShift) {
+                    Modifier.semantics {
+                        horizontalScrollAxisRange = ScrollAxisRange(
+                            value = { state.codeShift },
+                            maxValue = { currentMax },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .testTag(SourceListTag),
+        state = listState,
+        contentPadding = padding,
+    ) {
         items(lines.size) { i ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = look.side)) {
+            Row(Modifier.fillMaxWidth().padding(start = look.side)) {
                 PlainWords((i + 1).toString(), look.code, look.faint, Modifier.width(numberWidth), align = TextAlign.End)
-                Spacer(Modifier.width(12.dp))
-                PlainWords(lines[i], look.code, look.muted, Modifier.weight(1f))
+                Spacer(Modifier.width(gap))
+                Box(Modifier.weight(1f).clipToBounds()) {
+                    CodeLine(
+                        lines[i], colourLine, codeStyle, softWrap = false,
+                        Modifier
+                            .wrapContentWidth(Alignment.Start, unbounded = true)
+                            .offset { IntOffset(-state.codeShift.roundToInt(), 0) },
+                    )
+                }
             }
         }
         if (preview.cutOff) item(key = "cutOff") { CutOffLine(look) }
+    }
+}
+
+/** One source line's code: plain `muted` text, or the host's colouring of it over `muted`. */
+@Composable
+private fun CodeLine(
+    line: String,
+    colourLine: ((String) -> AnnotatedString)?,
+    style: TextStyle,
+    softWrap: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (colourLine == null) {
+        BasicText(line, modifier, style = style, softWrap = softWrap)
+    } else {
+        val coloured = remember(line, colourLine) { colourLine(line) }
+        BasicText(coloured, modifier, style = style, softWrap = softWrap)
     }
 }
 
