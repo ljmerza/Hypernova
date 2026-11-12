@@ -231,6 +231,9 @@ internal fun ChatStatusBar(hub: Hub, session: Session, bar: StatusBarState, modi
     }
 }
 
+/** How far the panel's head row is drawn up into the card's top padding (its 48dp target kept). */
+internal val HEAD_LIFT = 12.dp
+
 @Composable
 private fun StatusBarCard(model: BarModel, session: Session, todos: List<Todo>, workflow: WorkflowView?, barAgents: List<BarAgent>, open: Boolean, onToggle: () -> Unit, since: Long, away: String?, stopping: Boolean, codex: Boolean, onOpenAgent: (String) -> Unit, modifier: Modifier = Modifier, onStop: () -> Unit) {
     // Ticks once a second while the card is on screen and the Mac is linked; gone with it.
@@ -294,7 +297,16 @@ private fun StatusBarCard(model: BarModel, session: Session, todos: List<Todo>, 
     )
     // The kit's card (docs/DESIGN.md, "The kit"), square over the star chart.
     Card(modifier.fillMaxWidth().animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo))) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // Owner, 2026-11-12: "less top padding". The head row keeps its 48dp target, drawn [HEAD_LIFT]
+        // up into the card's own top padding, so the air above its words is no more than below the bar.
+        Row(
+            Modifier.fillMaxWidth().layout { m, c ->
+                val lift = HEAD_LIFT.roundToPx()
+                val p = m.measure(c)
+                layout(p.width, (p.height - lift).coerceAtLeast(0)) { p.place(0, -lift) }
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(
                 Modifier
                     .weight(1f)
