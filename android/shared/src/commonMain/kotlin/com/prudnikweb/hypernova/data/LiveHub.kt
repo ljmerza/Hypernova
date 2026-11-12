@@ -2841,7 +2841,7 @@ class LiveHub(
         // lines and the permanent notification move on at the reset, not at the next message.
         val a = account
         if (a.state == Account.LIMITED && a.limit?.resetsAt?.let { it <= t } == true) {
-            account = Account.Ok.copy(plan = a.plan, checkedAt = a.checkedAt)
+            account = Account.Ok.copy(plan = a.plan, checkedAt = a.checkedAt, loginExpiresAt = a.loginExpiresAt)
             if (raw.values.any { it.blocked != null }) publish()
         }
         val hit = account.resting(t)?.takeIf { !it.usingCredits && it.resetsAt != null }

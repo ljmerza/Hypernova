@@ -771,6 +771,8 @@ object Wire {
             sessionId = o.str("sessionId")?.takeIf { it.isNotBlank() },
             checkedAt = o.long("checkedAt"),
             login = login,
+            // Optional: an older server sends none.
+            loginExpiresAt = o.long("loginExpiresAt")?.takeIf { it > 0 },
         )
     }
 

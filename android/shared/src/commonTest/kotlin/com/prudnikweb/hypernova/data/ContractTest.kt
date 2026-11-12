@@ -184,6 +184,16 @@ class ContractTest {
             assertEquals(T, a.since)
             assertEquals(LIMITED, a.sessionId)
             assertNull(a.login)
+            // Known only from a check of a stored claude.ai sign-in: none here.
+            assertNull(a.loginExpiresAt)
+        },
+        // Signed in from the phone: the check after it read when that sign-in ends (Settings' line, Home's notice).
+        "ws-account-signed-in" to { o ->
+            val a = Wire.account(ws(o, "account").obj("account")!!)
+            assertEquals(Account.OK, a.state)
+            assertEquals("max", a.plan)
+            assertEquals(T, a.loginExpiresAt)
+            assertNull(a.login)
         },
         "ws-session-turn" to { o ->
             val s = Wire.session(ws(o, "session").obj("session")!!)
@@ -1278,6 +1288,7 @@ class ContractTest {
             assertEquals("not_logged_in", a.reason)
             assertEquals(T, a.checkedAt)
             assertNull(a.login)
+            assertNull("signed out: none", a.loginExpiresAt)
             assertTrue(a.eclipsed)
         },
         "rest-account-login" to { o -> assertEquals(Account.Login("starting", null, false, null), Wire.account(o.obj("account")!!).login) },

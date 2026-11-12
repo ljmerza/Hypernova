@@ -362,6 +362,14 @@ fun HomeScreen(
     var usageOpen by rememberSaveable { mutableStateOf(false) }
     // Claude Code's account: only where it's installed (a Mac where Codex leads has no Claude account to fix).
     val showAccount = claudeHere && accountCardShown(account, now)
+    // Servers whose Claude sign-in ends within 10 days (LoginExpiryNotice.kt): this one, or with All servers each.
+    // Read again each time `now` moves (every 30 s).
+    val expiryNow = now.let { LoginExpiryClock.now() }
+    val expiring = (everywhere?.servers?.map { it.second } ?: listOf(hub))
+        .filter { it.claudeAvailable && com.prudnikweb.hypernova.data.LoginExpiry.notice(it.account, expiryNow) != null }
+    // Its Sign in again: that server's sign-in sheet.
+    var signInHub by remember { mutableStateOf<Hub?>(null) }
+    signInHub?.let { h -> SignInSheet(h, onDismiss = { signInHub = null }) }
     // The attention cards above the list, unless swiped away (an Undo stands in for a moment).
     val gone = AttentionStore.gone
     val showOffline = hub.link.state == LinkState.Offline && AttentionStore.show("offline", offlineAttention(hub.link)) != Attention.Show.Nothing
@@ -489,6 +497,12 @@ fun HomeScreen(
                 if (accountShown && !typed) {
                     item(key = ACCOUNT_CARD) {
                         AccountCard(hub, onOpen = onOpen, onNewSession = onNewSession, modifier = Modifier.screenSides().padding(bottom = 6.dp).animateItem())
+                    }
+                }
+                // A server's Claude sign-in ends within 10 days: each server's own, with All servers too.
+                if (!typed) for (h in expiring) {
+                    item(key = loginExpiryCard(h)) {
+                        LoginExpiryNotice(h, expiryNow, onSignIn = { signInHub = h }, modifier = Modifier.screenSides().padding(bottom = 6.dp).animateItem())
                     }
                 }
                 if (showOrphans && !typed) {

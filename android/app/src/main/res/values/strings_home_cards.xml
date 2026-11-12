@@ -22,4 +22,18 @@
     <!-- What a swipe on a Needs input card does, shown under the card as it slides (ui/home/CardSwipe.kt);
          Stop and Delete use the long-press menu's words. -->
     <string name="swipe_open">Open</string>
+    <!-- When the Claude sign-in ends (data/LoginExpiry.kt): Home's notice within 10 days of the end, and the line in
+         Settings › Claude Code › Account details. The date is in the phone's own format. -->
+    <string name="login_expiry_title_on">Claude Code\'s sign-in on %1$s ends on %2$s</string>
+    <plurals name="login_expiry_title_hours">
+        <item quantity="one">Claude Code\'s sign-in on %2$s ends in %1$d hour</item>
+        <item quantity="other">Claude Code\'s sign-in on %2$s ends in %1$d hours</item>
+    </plurals>
+    <string name="login_expiry_body">Sign in again before then so its sessions keep replying.</string>
+    <string name="login_expiry_until">Signed in until %1$s</string>
+    <plurals name="login_expiry_until_hours">
+        <item quantity="one">Sign-in ends in %1$d hour</item>
+        <item quantity="other">Sign-in ends in %1$d hours</item>
+    </plurals>
+    <string name="login_expiry_ended">Sign-in ended on %1$s</string>
 </resources>

@@ -295,9 +295,20 @@ private fun whyNotWords(why: String): Int? = when (why) {
 private fun ClaudeAccountCard(hub: Hub, server: String) {
     val (line, trouble) = claudeAccountSummary(hub.account, server)
     val u = hub.usage
+    // When the stored claude.ai sign-in ends (docs/DECISIONS.md, "When the Claude sign-in ends"): nothing when unknown.
+    val now = com.prudnikweb.hypernova.ui.home.LoginExpiryClock.now()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val ends = com.prudnikweb.hypernova.data.LoginExpiry.line(hub.account, now)
     Card(Modifier.fillMaxWidth()) {
         Column {
             HText(line, style = Type.small, color = if (trouble) HN.amber else HN.inkMuted, modifier = Modifier.padding(vertical = 4.dp))
+            if (ends != null) {
+                val soon = com.prudnikweb.hypernova.data.LoginExpiry.notice(hub.account, now) == com.prudnikweb.hypernova.data.LoginExpiry.Tone.Amber
+                HText(
+                    com.prudnikweb.hypernova.ui.home.loginExpiryLine(context, ends), style = Type.small,
+                    color = if (soon) HN.amber else HN.inkMuted, modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
             if (u.known) {
                 if (u.fiveHourReported) UsedRow(R.string.as_account_five, (u.fiveHour * 100).toInt())
                 UsedRow(R.string.as_account_week, (u.sevenDay * 100).toInt())

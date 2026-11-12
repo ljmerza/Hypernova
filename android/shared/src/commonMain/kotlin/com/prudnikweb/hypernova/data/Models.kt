@@ -226,7 +226,9 @@ data class Blocked(val kind: String, val text: String, val resetsAt: Long? = nul
  * Claude Code's account on the Mac (docs/PROTOCOL.md, "Account"): fine, resting at a limit, or
  * stopped until the owner does something. [state] is "ok", "limited", "no_credit", "logged_out",
  * "no_subscription", "on_hold" or "unknown"; [text] is Claude Code's own line; [sessionId] is the
- * session that hit it first; [login] is a sign-in under way.
+ * session that hit it first; [login] is a sign-in under way. [loginExpiresAt]: when the stored
+ * claude.ai sign-in ends (epoch ms), from `claude auth status`; null when unknown, not a claude.ai
+ * sign-in, or from an older server (see [LoginExpiry]).
  */
 @Immutable
 data class Account(
@@ -240,6 +242,7 @@ data class Account(
     val sessionId: String? = null,
     val checkedAt: Long? = null,
     val login: Login? = null,
+    val loginExpiresAt: Long? = null,
 ) {
     /**
      * [window]: "five_hour", "seven_day", "model" (one model, named in [label]) or "credits".
