@@ -28,6 +28,7 @@ import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.snapshot
 import com.prudnikweb.hypernova.data.storage
 import com.prudnikweb.hypernova.ui.settings.SettingsJump
+import com.prudnikweb.hypernova.data.share.ShortcutFolder
 import com.prudnikweb.hypernova.ui.share.LauncherShortcuts
 import com.prudnikweb.hypernova.ui.share.ShareLaunch
 import okhttp3.mockwebserver.MockResponse
@@ -266,7 +267,7 @@ class IntentGuardTest {
     }
 
     @Test fun theLaunchersShortcutsTargetTheAlias() {
-        LauncherShortcuts.publish(app, listOf(LauncherShortcuts.Recent("/p/app", "app")))
+        LauncherShortcuts.publish(app, listOf(ShortcutFolder("/p/app", "app")))
         val dynamic = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC).single()
         assertEquals(ALIAS, dynamic.intent.component?.className)
 

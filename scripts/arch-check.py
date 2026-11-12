@@ -51,6 +51,8 @@ ALLOWED = [
 SHARED_RUNTIME_STATE = {
     "Immutable", "Stable", "State", "MutableState", "getValue", "setValue", "mutableStateOf", "mutableIntStateOf",
     "mutableLongStateOf", "mutableStateListOf", "mutableStateMapOf", "snapshots.Snapshot",
+    # Reads state as a flow and draws nothing: the launcher's recent folders follow the sessions (data/share).
+    "snapshotFlow",
 }
 # The one composable in :shared: rememberFullText holds History's search results and draws nothing.
 SHARED_COMPOSABLES = {"FullTextSearch.kt": {"Composable", "LaunchedEffect", "remember"}}
@@ -504,7 +506,7 @@ def apply_margin_allowlist(found: List[Breach]) -> Tuple[List[Breach], int]:
 KIT_OWN = tuple(SHAREDUI_UI + p + "/" for p in ("components", "console", "theme", "fx", "platform")) + (PHONE_UI + "components/",)
 # Parts written in the sealed sandbox from a description (nebrio-clean), each with a look of its own from its host: they can't
 # know the kit and change only through their own CHANGE files (docs/PLATFORMS.md, "The shared drawing").
-KIT_SEALED = tuple(SHAREDUI_UI + p + "/" for p in ("activity", "changes", "files", "later", "message", "nav", "providers", "reply", "term", "usage", "voice", "web"))
+KIT_SEALED = tuple(SHAREDUI_UI + p + "/" for p in ("activity", "changes", "files", "later", "message", "nav", "providers", "reply", "share", "term", "usage", "voice", "web"))
 # What's hand-built, and the kit's piece for it.
 KIT_CALLS = [
     ("Pill", "Button (ButtonKind) or IconKey"),

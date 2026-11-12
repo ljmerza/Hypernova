@@ -1,318 +1,132 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.share
 
-import androidx.compose.foundation.lazy.items
-import com.prudnikweb.hypernova.ui.components.kitLook
-import com.prudnikweb.hypernova.ui.components.KitScreen
-import com.prudnikweb.hypernova.ui.components.Heading
-import com.prudnikweb.hypernova.ui.components.ListRow
-import com.prudnikweb.hypernova.ui.components.Button
-import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.components.Card
-import com.prudnikweb.hypernova.ui.components.screenSides
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement.spacedBy
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.prudnikweb.hypernova.BuildConfig
 import com.prudnikweb.hypernova.MainActivity
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.AttachDrafts
 import com.prudnikweb.hypernova.data.Core
-import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.Picked
-import com.prudnikweb.hypernova.data.Project
-import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.isImage
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Hairline
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.fx.AmbientClock
-import com.prudnikweb.hypernova.ui.fx.Grain
-import com.prudnikweb.hypernova.ui.fx.ProvideAmbientClock
+import com.prudnikweb.hypernova.data.share.ShareDelivery
+import com.prudnikweb.hypernova.data.share.ShareDeliveryHost
+import com.prudnikweb.hypernova.data.share.ShareStaged
+import com.prudnikweb.hypernova.data.share.ShareTarget
+import com.prudnikweb.hypernova.data.share.shareChoices
+import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.home.DRAFT
 import com.prudnikweb.hypernova.ui.home.PhaseChip
 import com.prudnikweb.hypernova.ui.session.AttachState
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.HypernovaTheme
-import com.prudnikweb.hypernova.ui.theme.Type
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
 
-/** What the share sheet handed over. */
-internal class Shared(val text: String?, val uris: List<Uri>)
-
-/** The staged copies of the shared files, kept while the screen turns. */
+/** Kept while the screen turns: the copies being made, and the delivery once a destination is tapped. */
 class ShareModel : ViewModel() {
-    var staging: Deferred<ShareStage.Result>? = null
-    var delivering by mutableStateOf(false)
+    var staging: Deferred<ShareStaged<Uri>>? = null
+    val delivery = ShareDelivery<Uri>(ShareLaunch.handOff)
 }
 
 /**
- * Share to Hypernova: "Share" in any app lists Hypernova; this screen asks where the text, link,
- * pictures or files go: a session (recent first), a project's new session, or a new session
- * where the sheet chooses. The files are put in that composer as attachments (the same upload as
- * the paperclip) and the text in its box, and the app opens there. Nothing is sent: it waits for
- * you to say what Claude should do with it.
+ * "Share" in another app lands here. The screen, the rules and the delivery are the share part's
+ * (data/share, ui/share); this activity starts the copies while the sender lends the files and
+ * answers what the delivery asks of the app.
  */
 class ShareActivity : ComponentActivity() {
-    private val shared by lazy { read(intent) }
+    private val content by lazy { readShared(intent) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-        )
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         window.isNavigationBarContrastEnforced = false
         ShareStage.sweep(this)
         val model: ShareModel by viewModels()
-        // Copy the files at once, while the sender's grant is alive.
-        if (model.staging == null && shared.uris.isNotEmpty()) {
-            model.staging = model.viewModelScope.async { ShareStage.stage(applicationContext, shared.uris.take(AttachDrafts.MAX)) }
+        if (model.staging == null && content.uris.isNotEmpty()) {
+            val app = applicationContext
+            val files = content.uris.take(AttachDrafts.MAX)
+            model.staging = model.viewModelScope.async { ShareStage.stage(app, files) }
         }
-        setContent { HypernovaTheme { Screen(model) } }
+        setContent { HypernovaTheme { KitScreen { Page(model) } } }
     }
 
-    private fun read(i: Intent): Shared = readShared(i)
-
-    /** Puts the shared content in the destination's composer and opens the app there. */
-    private fun deliver(model: ShareModel, sessionId: String?, projectPath: String?) {
-        if (model.delivering) return
-        model.delivering = true
-        val text = shared.text
+    private fun send(model: ShareModel, target: ShareTarget) {
         val staging = model.staging
-        val app = applicationContext
-        Core.scope.launch {
-            val staged = staging?.await()
-            val hub = Core.live
-            if (staged != null && hub != null && staged.uris.isNotEmpty()) {
-                val key = sessionId ?: DRAFT
-                AttachState(key, hub, app, Core.scope) { Core.toastSink?.invoke(it) }.add(staged.uris, temporary = true)
-            }
-            if (staged != null && (staged.failed > 0 || staged.tooBig > 0)) {
-                Core.toastSink?.invoke(app.getString(if (staged.tooBig > 0) R.string.attach_too_big else R.string.share_unreadable))
-            }
-            if (sessionId != null) {
-                // The session's composer takes the text the way it takes a send that failed.
-                if (!text.isNullOrBlank()) AttachDrafts.giveBack(sessionId, text)
-                startActivity(
-                    MainActivity.command(app)
-                        .setAction(MainActivity.ACTION_OPEN_SESSION)
-                        .putExtra(MainActivity.EXTRA_SESSION, sessionId)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                )
-            } else {
-                ShareLaunch.openNewSession(projectPath, text)
-                startActivity(
-                    Intent(app, MainActivity::class.java)
-                        .setAction(Intent.ACTION_MAIN)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                )
-            }
-            finish()
-        }
+        // In the app's scope: the copies' upload and the hand-over outlive this screen.
+        model.delivery.deliver(Core.scope, target, content.text, staged = { staging?.await() }, host = PhoneShareHost(applicationContext, this))
     }
 
     @Composable
-    private fun Screen(model: ShareModel) {
-        val clock = remember { AmbientClock() }
-        ProvideAmbientClock(clock) {
-            // In the kit's look (docs/DESIGN.md, "The kit").
-            KitScreen { Box(Modifier.fillMaxSize().background(HN.bg)) {
-                val hub = Core.live
-                val content = shared
-                val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                Column(Modifier.fillMaxSize().padding(top = top + 20.dp).screenSides()) {
-                    // To Claude (as always), to Codex where it leads, to either while both are in use.
-                    val title = stringResource(com.prudnikweb.hypernova.ui.components.byAgents(hub?.claude, hub?.codex, R.string.share_title, R.string.share_title_codex, R.string.share_title_both))
-                    HText(title.uppercase(), style = Type.label, color = HN.inkDim)
-                    Spacer(Modifier.height(4.dp))
-                    HText(title, style = Type.title)
-                    Spacer(Modifier.height(16.dp))
-                    when {
-                        content.text == null && content.uris.isEmpty() -> Message(stringResource(R.string.share_nothing))
-                        hub == null -> Message(stringResource(R.string.share_not_paired), open = true)
-                        else -> {
-                            Preview(content)
-                            Spacer(Modifier.height(16.dp))
-                            if (model.delivering) LoadingLine(stringResource(R.string.share_reading), Modifier.padding(top = 8.dp))
-                            else Destinations(hub.sessions, hub.projects, onSession = { deliver(model, it, null) }, onProject = { deliver(model, null, it) }, bottom = bottom)
-                        }
-                    }
-                }
-                Grain(Modifier.fillMaxSize())
-            } }
-        }
-    }
-
-    @Composable
-    private fun Message(text: String, open: Boolean = false) {
-        HText(text, style = Type.body, color = HN.inkMuted)
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = spacedBy(10.dp)) {
-            if (open) Button(stringResource(R.string.app_name), { startActivity(Intent(this@ShareActivity, MainActivity::class.java)); finish() }, kind = ButtonKind.Main)
-            Button(stringResource(R.string.share_cancel), { finish() }, kind = ButtonKind.Quiet)
-        }
-    }
-
-    /** What is being sent: pictures as thumbnails, other files by name, text as its first lines. */
-    @Composable
-    private fun Preview(c: Shared) {
+    private fun Page(model: ShareModel) {
         val context = LocalContext.current
-        val thumbs by produceState<List<ImageBitmap>>(emptyList(), c) {
-            value = c.uris.filter { isImage(Picked.mime(context, it), Picked.info(context, it).first) }.take(4)
+        val hub = Core.live
+        val shared = content
+        val names = remember(shared) { shared.uris.map { Picked.info(context, it).first } }
+        val thumbnails by produceState(emptyList<ImageBitmap>(), shared) {
+            value = shared.uris.filter { isImage(Picked.mime(context, it), Picked.info(context, it).first) }.take(4)
                 .mapNotNull { Picked.thumbnail(context, it, 240) }
         }
-        val names = remember(c) { c.uris.map { Picked.info(context, it).first } }
-        Card(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = spacedBy(10.dp)) {
-                if (thumbs.isNotEmpty()) {
-                    Row(horizontalArrangement = spacedBy(8.dp)) {
-                        for (t in thumbs) Image(
-                            t, null, Modifier.size(64.dp).border(1.dp, kitLook().line),
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                }
-                val others = if (thumbs.isEmpty()) names else names.drop(thumbs.size)
-                if (c.uris.size > 1 && thumbs.isNotEmpty()) {
-                    HText(stringResource(R.string.share_files_label, c.uris.size), style = Type.monoSmall, color = HN.inkDim)
-                } else if (others.isNotEmpty()) {
-                    for (n in others.take(3)) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Glyph.File, size = 13.dp, color = HN.accentDim)
-                        Spacer(Modifier.width(8.dp))
-                        HText(n, style = Type.monoSmall, color = HN.ink, modifier = Modifier.weight(1f, fill = false))
-                    }
-                    if (others.size > 3) HText("+${others.size - 3}", style = Type.monoSmall, color = HN.inkDim)
-                }
-                if (c.text != null) {
-                    HText(c.text, style = if (c.text.length < 200) Type.body else Type.small, color = HN.inkMuted, maxLines = 4)
-                }
-            }
-        }
+        val sessions = hub?.sessions.orEmpty()
+        val projects = hub?.projects.orEmpty()
+        val choices = remember(sessions, projects) { shareChoices(sessions.map { it.forShare() }, projects.map { it.forShare() }) }
+        SharePage(
+            look = phoneShareLook(), words = phoneShareWords(hub),
+            shown = ShareShown(shared.text, names, thumbnails),
+            paired = hub != null, delivering = model.delivery.delivering, choices = choices,
+            onSession = { send(model, ShareTarget.Session(it)) },
+            onProject = { send(model, ShareTarget.NewSession(it)) },
+            onOpenApp = { startActivity(Intent(this, MainActivity::class.java)); finish() },
+            onCancel = { finish() },
+            sessionBadge = { s -> sessions.firstOrNull { it.id == s.id }?.let { PhaseChip(it) } },
+            top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+            bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        )
     }
 }
 
-/** What [i], the share sheet's intent, hands over: its files (content:// and file:// only) and its text (a page's title, then its link). */
-internal fun readShared(i: Intent): Shared {
-    val uris = LinkedHashSet<Uri>()
-    val clip = i.clipData
-    if (clip != null) for (n in 0 until clip.itemCount) clip.getItemAt(n).uri?.let(uris::add)
-    if (Build.VERSION.SDK_INT >= 33) {
-        i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(uris::add)
-        i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(uris::addAll)
-    } else {
-        @Suppress("DEPRECATION")
-        (i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let(uris::add)
-        @Suppress("DEPRECATION")
-        i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let(uris::addAll)
+/** What the delivery asks of the app: the composer's attachments and box, a note, and where to open. */
+private class PhoneShareHost(private val app: Context, private val screen: Activity) : ShareDeliveryHost<Uri> {
+    override fun attach(sessionId: String?, items: List<Uri>) {
+        val hub = Core.live ?: return
+        AttachState(sessionId ?: DRAFT, hub, app, Core.scope) { Core.toastSink?.invoke(it) }.add(items, temporary = true)
     }
-    val body = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-    val subject = i.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
-    // A page shared from a browser: its title and then its link.
-    val text = listOf(subject.takeIf { it.isNotEmpty() && !body.contains(it) }, body.takeIf { it.isNotEmpty() })
-        .filterNotNull().joinToString("\n").takeIf { it.isNotBlank() }
-    return Shared(text, uris.filter(::lentByAnotherApp))
-}
 
-/**
- * Whether [uri] is what a share may hand over: another app's content. It's opened as this app, so
- * what only this app can read has to be refused here, or any app could send it up as an attachment.
- * So no file:// (this app has no storage permission: its own private files are all one can reach),
- * and none of this app's own providers. Android's lookup ignores a user id before an `@`, so this does too.
- */
-private fun lentByAnotherApp(uri: Uri): Boolean =
-    uri.scheme == "content" && uri.authority?.substringAfterLast('@')?.startsWith(BuildConfig.APPLICATION_ID) == false
-
-/** Where the shared content goes: a new session (the sheet chooses), a recent session, or a project's new session. */
-@Composable
-internal fun Destinations(sessions: List<Session>, projects: List<Project>, onSession: (String) -> Unit, onProject: (String?) -> Unit, bottom: androidx.compose.ui.unit.Dp) {
-    // Live sessions first, then the ended ones; each newest first.
-    val recent = remember(sessions) {
-        sessions.filter { it.phase != Phase.Ended }.sortedByDescending { it.updatedAt }.take(8)
+    override fun warn(tooBig: Boolean) {
+        Core.toastSink?.invoke(app.getString(if (tooBig) R.string.attach_too_big else R.string.share_unreadable))
     }
-    val byActivity = remember(projects) { projects.sortedByDescending { it.lastActivityAt ?: 0L }.take(10) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 96.dp), verticalArrangement = spacedBy(8.dp)) {
-        // The kit's list rows (docs/DESIGN.md, "The kit"), each in its own box, the names whole and wrapping.
-        item("new") {
-            ListRow(
-                stringResource(R.string.share_new_session), detail = stringResource(R.string.share_new_session_body),
-                glyph = Glyph.Plus, tone = HN.accent, onClick = { onProject(null) },
-            )
-        }
-        if (recent.isNotEmpty()) {
-            item("recent-h") { Heading(stringResource(R.string.share_recent)) }
-            items(recent, key = { "s:" + it.id }) { s ->
-                ListRow(s.name, detail = s.project, onClick = { onSession(s.id) }, chevron = false, trailing = { PhaseChip(s) })
-            }
-        }
-        if (byActivity.isNotEmpty()) {
-            item("projects-h") { Heading(stringResource(R.string.share_projects)) }
-            items(byActivity) { p ->
-                ListRow(
-                    p.name, glyph = Glyph.Folder, value = pluralStringResource(R.plurals.sessions_count, p.sessionCount, p.sessionCount),
-                    onClick = { onProject(p.path) }, chevron = false,
-                )
-            }
-        }
-        if (recent.isEmpty() && byActivity.isEmpty()) item("none") { HText(stringResource(R.string.share_no_sessions), style = Type.small, color = HN.inkDim) }
+
+    override fun giveBack(sessionId: String, text: String) = AttachDrafts.giveBack(sessionId, text)
+
+    override fun openSession(sessionId: String) = app.startActivity(
+        MainActivity.command(app).setAction(MainActivity.ACTION_OPEN_SESSION).putExtra(MainActivity.EXTRA_SESSION, sessionId).addFlags(OPEN),
+    )
+
+    override fun openApp() = app.startActivity(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(OPEN))
+
+    override fun finish() = screen.finish()
+
+    private companion object {
+        const val OPEN = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
 }
-

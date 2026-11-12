@@ -17,6 +17,9 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import com.prudnikweb.hypernova.MainActivity
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Picked
+import com.prudnikweb.hypernova.data.share.ShortcutProject
+import com.prudnikweb.hypernova.data.share.ShortcutSession
+import com.prudnikweb.hypernova.data.share.shortcutFolders
 import com.prudnikweb.hypernova.ui.share.Destinations
 import com.prudnikweb.hypernova.ui.share.LauncherShortcuts
 import com.prudnikweb.hypernova.ui.share.ShareLaunch
@@ -134,10 +137,10 @@ class ShareTest {
         lend("big", "dump.bin", ByteArray(1), size = Picked.MAX_BYTES + 1, mime = "application/octet-stream")
         lend("gone", "gone.txt", null)
         val r = ShareStage.stage(context, listOf(sent("ok"), sent("big"), sent("gone")))
-        assertEquals(1, r.uris.size)
+        assertEquals(1, r.items.size)
         assertEquals(1, r.tooBig)
         assertEquals(1, r.failed)
-        val copy = r.uris.single()
+        val copy = r.items.single()
         assertEquals("content", copy.scheme)
         assertEquals("${context.packageName}.files", copy.authority)
         assertTrue(copy.path!!.endsWith("/notes.txt"))
@@ -204,13 +207,13 @@ class ShareTest {
     }
 
     @Test fun theThreeProjectsWorkedInLatelyAreTheLaunchersOwn() {
-        val projects = listOf(Triple("/p/app", "app", 10L), Triple("/p/infra", "infra", 50L), Triple("/p/notes", "notes", 5L), Triple("/p/web", "web", 40L))
+        val projects = listOf(ShortcutProject("/p/app", "app", 10L), ShortcutProject("/p/infra", "infra", 50L), ShortcutProject("/p/notes", "notes", 5L), ShortcutProject("/p/web", "web", 40L))
         // Sessions' folders first, newest first; only folders the Mac lists; then the projects by their activity.
-        val sessions = listOf(Triple<String?, String, Long>("/p/notes", "notes", 100L), Triple("/tmp/scratch", "scratch", 90L), Triple("/p/notes", "notes", 80L), Triple(null, "x", 70L))
-        val recent = LauncherShortcuts.recent(sessions, projects)
+        val sessions = listOf(ShortcutSession("/p/notes", "notes", 100L), ShortcutSession("/tmp/scratch", "scratch", 90L), ShortcutSession("/p/notes", "notes", 80L), ShortcutSession(null, "x", 70L))
+        val recent = shortcutFolders(sessions, projects)
         assertEquals(listOf("/p/notes", "/p/infra", "/p/web"), recent.map { it.path })
         // With no projects listed, any session's folder.
-        assertEquals(listOf("/tmp/scratch"), LauncherShortcuts.recent(listOf(Triple("/tmp/scratch", "scratch", 1L)), emptyList()).map { it.path })
+        assertEquals(listOf("/tmp/scratch"), shortcutFolders(listOf(ShortcutSession("/tmp/scratch", "scratch", 1L)), emptyList()).map { it.path })
 
         LauncherShortcuts.publish(context, recent)
         val dynamic = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC)
