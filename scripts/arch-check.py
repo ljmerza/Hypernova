@@ -533,7 +533,7 @@ KIT_ALLOWED: Dict[str, Dict[str, int]] = {
     SHAREDUI_UI + "session/AgentLine.kt": {"clickable box": 1},
     SHAREDUI_UI + "session/AllowSeveral.kt": {"Pill": 1},
     SHAREDUI_UI + "session/BlockedTab.kt": {"GlassCard": 1, "Pill": 3},
-    SHAREDUI_UI + "session/CommandsTab.kt": {"Field": 3, "Pill": 7},
+    SHAREDUI_UI + "session/CommandsTab.kt": {"Field": 2, "Pill": 5},
     SHAREDUI_UI + "session/McpTab.kt": {"Pill": 6},
     SHAREDUI_UI + "session/ModelSwitch.kt": {"clickable box": 1},
     SHAREDUI_UI + "session/RulesPart.kt": {"Pill": 1},

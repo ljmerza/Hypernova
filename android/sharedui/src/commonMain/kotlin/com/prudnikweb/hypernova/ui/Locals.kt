@@ -1,6 +1,9 @@
 package com.prudnikweb.hypernova.ui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import com.prudnikweb.hypernova.data.Hub
 
 /*
  * What a screen asks of the app round it, on either system. The phone's App.kt and the desktop's provide them. What a window has no screen
@@ -47,3 +50,32 @@ val LocalOpener = staticCompositionLocalOf<Opener> { error("No Opener") }
 
 /** A scope that outlives screens: a prompt being sent finishes even if you leave the session. */
 val LocalAppScope = staticCompositionLocalOf<kotlinx.coroutines.CoroutineScope> { error("No app scope") }
+
+/**
+ * Voice typing into a shared text box, where the system has it: the phone's (its ui/voice), as its own screens have it. The
+ * desktop has no microphone, so none ([LocalVoiceTyping] null) and the box is typed in only. The session sheet's BTW tab is
+ * its first shared box (owner, 2026-11-12).
+ */
+interface VoiceTyping {
+    /** Voice for one box: [text] reads what's in it, [setText] puts the words heard there. */
+    @Composable
+    fun rememberBox(hub: Hub, text: () -> String, setText: (String) -> Unit): VoiceTypingBox
+}
+
+/** One box's voice parts, drawn where the box puts them. */
+interface VoiceTypingBox {
+    /** The note above the box: why listening stopped, a tip, the microphone's permission. */
+    @Composable
+    fun Note()
+
+    /** [field] (the box, given the modifier its input needs: voice's Edit focuses it), with the listening panel over it. */
+    @Composable
+    fun Over(field: @Composable (Modifier) -> Unit)
+
+    /** The microphone's key. */
+    @Composable
+    fun Key()
+}
+
+/** The system's voice typing: null where there's none (the desktop). */
+val LocalVoiceTyping = staticCompositionLocalOf<VoiceTyping?> { null }

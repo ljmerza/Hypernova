@@ -25,9 +25,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -39,8 +37,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -48,8 +44,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Aside
-import com.prudnikweb.hypernova.data.Asides
 import com.prudnikweb.hypernova.data.ClaudeEffort
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.Session
@@ -71,15 +65,12 @@ import com.prudnikweb.hypernova.ui.home.claudeEffortTitle
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * The session sheet's Commands tab (owner, 2026-10-30; docs/DECISIONS.md, "Commands in the session
- * sheet"): a side question first (Claude Code's /btw, typed in while Claude works too; its answer,
- * read off the terminal on the Mac, shows here; one asked from the prompt box has its answer in a
- * card over the box, and the chat has only its "/btw" line, data/Asides.kt), then Claude Code's commands
- * and the owner's skills for the project, as the "/" list has them: Recent and Pinned (kept on the
+ * sheet"): Claude Code's commands and the owner's skills for the project, as the "/" list has them
+ * (the side question, /btw, has its own tab since 2026-11-12, BtwTab.kt): Recent and Pinned (kept on the
  * phone, CommandsTabModel.kt), then all of them, with a search. A tap sends a command that takes
  * nothing; one that takes something opens its field under it first. Long-press pins or unpins.
  * The ones that open a screen of their own in the terminal come last, and send then open the
@@ -90,8 +81,6 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun CommandsTab(hub: Hub, session: Session, onDismiss: () -> Unit, onModel: (() -> Unit)? = null) {
-    SheetPartSeam(stringResource(Str.aside_seam))
-    AsidePart(hub, session, onDismiss)
     SheetPartSeam(stringResource(Str.commands_seam))
     CommandsPart(hub, session, onDismiss, onModel)
 }
@@ -99,95 +88,6 @@ internal fun CommandsTab(hub: Hub, session: Session, onDismiss: () -> Unit, onMo
 @Composable
 private fun SheetPartSeam(label: String) {
     Seam(label, Modifier.padding(top = 18.dp, bottom = 10.dp))
-}
-
-/** How often an answer being read on the Mac is asked for while the tab is open. */
-internal const val ASIDE_POLL_MS = 1200L
-
-/** The side question: its field and Ask, then the last one's answer (or how it stands). */
-@Composable
-private fun AsidePart(hub: Hub, s: Session, onDismiss: () -> Unit) {
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
-    val opener = LocalOpener.current
-    if (!asideReach(s)) {
-        HText(stringResource(Str.aside_unreachable), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp))
-        return
-    }
-    var question by remember(s.id) { mutableStateOf("") }
-    // Kept with the ones asked from the prompt box (data/Asides.kt), so the chat has its "/btw" line.
-    val aside = Asides.last(s.id)
-    var sending by remember(s.id) { mutableStateOf(false) }
-    LaunchedEffect(s.id) { hub.aside(s.id).onSuccess { a -> if (a != null) Asides.note(s.id, a) } }
-    // Asked for again while the Mac is still reading the answer off the terminal.
-    LaunchedEffect(s.id, aside?.id, aside?.asking) {
-        while (Asides.last(s.id)?.asking == true) {
-            delay(ASIDE_POLL_MS)
-            hub.aside(s.id).onSuccess { a -> if (a != null) Asides.note(s.id, a) }
-        }
-    }
-    val busy = sending || aside?.asking == true
-    fun ask() {
-        val q = question.trim()
-        if (q.isEmpty() || busy) return
-        sending = true
-        appScope.launch {
-            try {
-                hub.askAside(s.id, q)
-                    .onSuccess { Asides.note(s.id, it); question = "" }
-                    .onFailure { toast(it.message.orEmpty()) }
-            } finally {
-                sending = false
-            }
-        }
-    }
-    Field(
-        question, { question = it },
-        placeholder = stringResource(Str.aside_placeholder),
-        singleLine = false, maxLines = 4,
-        keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        label = stringResource(Str.aside_seam),
-        onSend = ::ask, canSend = question.isNotBlank() && !busy,
-    )
-    Spacer(Modifier.height(8.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        HText(stringResource(Str.aside_intro), style = Type.small, color = HN.inkDim, modifier = Modifier.weight(1f).padding(start = 4.dp))
-        Spacer(Modifier.width(10.dp))
-        Pill(stringResource(Str.aside_ask), ::ask, kind = PillKind.Primary, height = 44.dp, leading = Glyph.Send, enabled = question.isNotBlank() && !busy)
-    }
-    val a = aside ?: return
-    Spacer(Modifier.height(14.dp))
-    AsideAnswer(a, terminal = terminalReach(s), onTerminal = { onDismiss(); opener.terminal(s.id) })
-}
-
-/** The last side question and its answer, selectable, or how it stands. */
-@Composable
-private fun AsideAnswer(a: Aside, terminal: Boolean, onTerminal: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .choiceShape(14.dp)
-            .glassChoice(false, 14.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val said = stringResource(Str.aside_question_said, a.question)
-        HText(
-            stringResource(Str.aside_question, a.question), style = Type.monoSmall, color = HN.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.semantics { contentDescription = said },
-        )
-        when (a.state) {
-            Aside.ASKING -> LoadingLine(stringResource(Str.aside_asking))
-            Aside.ANSWERED -> {
-                SelectionContainer { HText(a.answer.orEmpty(), style = Type.body, color = HN.ink) }
-                if (a.clipped) HText(stringResource(Str.aside_clipped), style = Type.small, color = HN.inkDim)
-            }
-            Aside.FAILED -> HText(stringResource(Str.aside_failed, a.error.orEmpty()), style = Type.small, color = HN.amber)
-            else -> HText(stringResource(Str.aside_unseen), style = Type.small, color = HN.inkDim)
-        }
-        val more = a.state == Aside.UNSEEN || (a.state == Aside.ANSWERED && a.clipped)
-        if (more && terminal) Pill(stringResource(Str.open_terminal), onTerminal, kind = PillKind.Ghost, height = 40.dp, leading = Glyph.Terminal)
-    }
 }
 
 /** The project's commands and skills: Recent, Pinned, then all, with a search. */

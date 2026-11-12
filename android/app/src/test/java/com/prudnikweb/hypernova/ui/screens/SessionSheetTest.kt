@@ -83,7 +83,7 @@ class SessionSheetTest {
         // The sheet rises from the bottom, so its height shows at its top: the tab row's.
         fun rowTop() = rule.onNode(hasText(str(R.string.session_sheet_agents)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).getUnclippedBoundsInRoot().top
         val first = rowTop()
-        for (t in listOf(R.string.session_sheet_agents, R.string.session_sheet_tab_mcp, R.string.session_sheet_permissions, R.string.session_sheet_title, R.string.session_sheet_tab_commands)) {
+        for (t in listOf(R.string.session_sheet_agents, R.string.session_sheet_tab_mcp, R.string.session_sheet_permissions, R.string.session_sheet_title, R.string.session_sheet_tab_commands, R.string.session_sheet_tab_btw)) {
             tab(t)
             assertEquals("the sheet's top stays where it was on ${str(t)}", first, rowTop())
         }

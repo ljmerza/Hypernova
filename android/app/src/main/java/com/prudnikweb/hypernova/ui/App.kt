@@ -268,6 +268,8 @@ fun App(vm: HubViewModel, askNotifications: () -> Unit) {
             LocalConfirm provides { vm.confirm = it },
             LocalAppScope provides vm.appScope,
             LocalAskNotifications provides askNotifications,
+            // Voice typing for the shared boxes (the session sheet's BTW tab); the desktop has none.
+            LocalVoiceTyping provides com.prudnikweb.hypernova.ui.voice.PhoneVoiceTyping,
         ) {
             Box(Modifier.fillMaxSize()) {
                 AtlasBackground(

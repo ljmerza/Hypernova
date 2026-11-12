@@ -1,8 +1,6 @@
 package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.Aside
-import com.prudnikweb.hypernova.data.AsideWire
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.SessionState
@@ -12,11 +10,10 @@ import com.prudnikweb.hypernova.data.Wire
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The session sheet's Commands tab (ui/session/CommandsTabModel.kt) and the side question it reads (data/Aside.kt). */
+/** The session sheet's Commands tab (ui/session/CommandsTabModel.kt). The side question is BtwTabTest's. */
 class CommandsTabTest {
     private fun cmd(name: String, hint: String = "", builtin: Boolean = true, terminal: Boolean = false, aliases: List<String> = emptyList()) =
         SlashCommand(name, "about $name", hint, aliases, builtin, terminal)
@@ -138,28 +135,14 @@ class CommandsTabTest {
         assertTrue(commandSections(list, CommandPicks(), "zzz").isEmpty)
     }
 
-    @Test fun aSideQuestionGoesToAnOpenClaudeSessionInATerminalOrAJob() {
-        assertTrue(asideReach(session(term = TermLink("t", 0, 1))))
-        assertTrue(asideReach(session(agentJob = "feedbeef")))
-        assertFalse(asideReach(session(origin = "hypernova")))
-        assertFalse(asideReach(session(origin = "terminal")))
-        assertFalse(asideReach(session(phase = Phase.Ended, agentJob = "feedbeef")))
-        assertFalse(asideReach(session(term = TermLink("t", 0, 1), agent = AgentKind.CODEX)))
-        // Commands go to one the Mac runs too; a terminal command only where there's a terminal.
+    @Test fun commandsGoWhereASideQuestionDoesAndToOneTheMacRuns() {
+        // Where a side question goes (ui/session/BtwTabTest), and to one the Mac runs too; a terminal command only where
+        // there's a terminal.
+        assertTrue(commandReach(session(agentJob = "feedbeef")))
         assertTrue(commandReach(session(origin = "hypernova")))
         assertFalse(commandReach(session(origin = "terminal")))
         assertFalse(terminalReach(session(origin = "hypernova")))
         assertTrue(terminalReach(session(agentJob = "feedbeef")))
-    }
-
-    @Test fun theMacsAnswerReadsAsAnAside() {
-        val a = AsideWire.of(JSONObject("""{"aside":{"id":"a1","question":"why?","state":"answered","answer":"Because.","error":null,"clipped":true,"askedAt":5,"at":9}}"""))!!
-        assertEquals("Because.", a.answer)
-        assertEquals(Aside.ANSWERED, a.state)
-        assertTrue(a.clipped)
-        assertFalse(a.asking)
-        assertNull(AsideWire.of(JSONObject("""{"aside":null}""")))
-        assertTrue(AsideWire.of(JSONObject("""{"aside":{"id":"a2","question":"q","state":"asking"}}"""))!!.asking)
     }
 
     @Test fun theListSaysWhichOpenAScreenInTheTerminal() {

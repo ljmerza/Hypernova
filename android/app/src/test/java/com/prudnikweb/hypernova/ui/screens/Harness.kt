@@ -66,7 +66,7 @@ class AppSpy {
 
 /**
  * The app's frame for one screen, as App.kt gives it: the blur state, the opener, the app's scope,
- * toasts and confirms, over the app's background colour (the cosmos isn't drawn). Not
+ * toasts and confirms, voice typing, over the app's background colour (the cosmos isn't drawn). Not
  * HypernovaTheme itself: Robolectric's PowerManager has no thermal listener. Its motion is the
  * reduced one, so pictures don't depend on where an animation was.
  */
@@ -82,6 +82,7 @@ fun Harness(spy: AppSpy, content: @Composable () -> Unit) {
             LocalAppScope provides scope,
             LocalToast provides { spy.toasts += it },
             LocalConfirm provides { spy.confirms += it },
+            com.prudnikweb.hypernova.ui.LocalVoiceTyping provides com.prudnikweb.hypernova.ui.voice.PhoneVoiceTyping,
         ) {
             // The background is the blur's farthest source, beside the screen as the cosmos is (a
             // blur can't draw a source it sits inside).

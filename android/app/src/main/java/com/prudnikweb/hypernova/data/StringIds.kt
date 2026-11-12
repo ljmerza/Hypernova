@@ -142,14 +142,17 @@ val Str.id: Int
         Str.aside_ask -> R.string.aside_ask
         Str.aside_asking -> R.string.aside_asking
         Str.aside_clipped -> R.string.aside_clipped
+        Str.aside_empty -> R.string.aside_empty
         Str.aside_err_ask -> R.string.aside_err_ask
         Str.aside_err_read -> R.string.aside_err_read
         Str.aside_failed -> R.string.aside_failed
+        Str.aside_fold -> R.string.aside_fold
         Str.aside_intro -> R.string.aside_intro
         Str.aside_placeholder -> R.string.aside_placeholder
         Str.aside_question -> R.string.aside_question
         Str.aside_question_said -> R.string.aside_question_said
         Str.aside_seam -> R.string.aside_seam
+        Str.aside_unfold -> R.string.aside_unfold
         Str.aside_unreachable -> R.string.aside_unreachable
         Str.aside_unseen -> R.string.aside_unseen
         Str.ask_answered -> R.string.ask_answered
@@ -700,6 +703,7 @@ val Str.id: Int
         Str.session_sheet_shell_unknown -> R.string.session_sheet_shell_unknown
         Str.session_sheet_shells -> R.string.session_sheet_shells
         Str.session_sheet_started -> R.string.session_sheet_started
+        Str.session_sheet_tab_btw -> R.string.session_sheet_tab_btw
         Str.session_sheet_tab_commands -> R.string.session_sheet_tab_commands
         Str.session_sheet_tab_mcp -> R.string.session_sheet_tab_mcp
         Str.session_sheet_tab_overview -> R.string.session_sheet_tab_overview

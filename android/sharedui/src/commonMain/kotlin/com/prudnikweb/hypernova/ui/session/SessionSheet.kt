@@ -174,9 +174,11 @@ internal fun ColumnScope.SessionSheetBody(
         SheetTabs(tab, onTab = { tab = it })
 
         // The tab's parts, scrolling under the row, from the top for each tab; a floor under them
-        // so the sheet doesn't jump much from one tab to the next.
+        // so the sheet doesn't jump much from one tab to the next. BTW scrolls its questions itself,
+        // over its box, which stays at the foot.
         key(tab) {
-            Column(Modifier.weight(1f).heightIn(min = TAB_MIN_HEIGHT).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            val ownScroll = tab == SheetTab.Btw
+            Column(Modifier.weight(1f).heightIn(min = TAB_MIN_HEIGHT).fillMaxWidth().then(if (ownScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))) {
                 when (tab) {
                     SheetTab.Overview -> {
                         SheetSeam(stringResource(Str.model))
@@ -194,6 +196,7 @@ internal fun ColumnScope.SessionSheetBody(
                         // Compact, Rewind… and Clear… (ConversationPart.kt); none for Codex.
                         ConversationPart(hub, session, if (onCompact != null && change) ({ onCompact(); onDismiss() }) else null, onDismiss, rewindOf)
                     }
+                    SheetTab.Btw -> BtwTab(hub, session, onDismiss)
                     SheetTab.Permissions -> {
                         SheetSeam(stringResource(Str.session_sheet_permissions))
                         PermissionsPart(hub, session, canChangeMode(session), toBlocked, onRetried, onEmptied, onBrought = { toBlocked = false })
@@ -233,7 +236,7 @@ internal fun ColumnScope.SessionSheetBody(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                if (!ownScroll) Spacer(Modifier.height(8.dp))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), horizontalArrangement = Arrangement.End) {

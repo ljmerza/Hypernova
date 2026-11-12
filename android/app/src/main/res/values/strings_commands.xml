@@ -1,11 +1,17 @@
 <resources>
-    <!-- The session sheet's Commands tab (ui/session/CommandsTab.kt): a side question (Claude Code's /btw), then Claude Code's commands and the owner's skills. -->
+    <!-- The session sheet's Commands tab (ui/session/CommandsTab.kt): Claude Code's commands and the owner's skills. -->
     <string name="session_sheet_tab_commands">Commands</string>
 
-    <!-- A side question (docs/PROTOCOL.md, "Side questions"). -->
+    <!-- The session sheet's BTW tab (ui/session/BtwTab.kt): side questions, Claude Code's /btw (docs/PROTOCOL.md, "Side questions"). -->
+    <string name="session_sheet_tab_btw">BTW</string>
     <string name="aside_seam">Ask on the side</string>
     <string name="aside_placeholder">A quick question about this session</string>
-    <string name="aside_intro">Claude answers without stopping its work. The answer isn\'t kept in the chat.</string>
+    <!-- The tab with none asked yet: what a side question is. -->
+    <string name="aside_empty">No side questions yet</string>
+    <string name="aside_intro">Ask Claude something about this session while it works. It answers without stopping its work, and the answer isn\'t kept in the chat.</string>
+    <!-- An older answer, folded to its first lines: open it whole, and fold it again. -->
+    <string name="aside_unfold">Show the whole answer</string>
+    <string name="aside_fold">Show less</string>
     <string name="aside_ask">Ask</string>
     <string name="aside_asking">Claude is answering on the side…</string>
     <!-- Over the answer: the question as it was asked, after Claude Code's command. -->

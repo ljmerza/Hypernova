@@ -9,7 +9,8 @@ import androidx.compose.runtime.mutableStateMapOf
  * Code keeps them out of the transcript, so the chat has them from here: each one's "/btw …" line
  * in its place in time among the chat's items ([into]), and its answer in a card over the prompt
  * box until it's swiped away. In the app's memory per session: leaving and reopening the session
- * keeps them, a restart of the app doesn't.
+ * keeps them, a restart of the app doesn't. The session sheet's BTW tab (owner, 2026-11-12) lists
+ * them all, and what's typed in its box is kept here too ([draft]), the same way.
  */
 object Asides {
     /** One side question as this phone has it: [chat] when it came from the prompt box, [dismissed] once its card was let go. */
@@ -23,6 +24,25 @@ object Asides {
     const val KEY = "aside:"
 
     private val bySession = mutableStateMapOf<String, List<Entry>>()
+
+    /** What's typed in the BTW tab's box and not asked yet, per session. */
+    private val drafts = mutableStateMapOf<String, String>()
+
+    /**
+     * The question typed in session [sessionId]'s BTW tab and not asked yet (empty: none). It outlives the sheet closing, an
+     * approval answered in the chat and the session left and opened again (owner, 2026-11-12: "at least you don't lose it").
+     */
+    fun draft(sessionId: String): String = drafts[sessionId].orEmpty()
+
+    /** Keep [text] as session [sessionId]'s typed question (empty: forget it). */
+    fun draft(sessionId: String, text: String) {
+        if (text.isEmpty()) drafts.remove(sessionId) else drafts[sessionId] = text
+    }
+
+    /** [question] went: the typed question is cleared, unless more was typed while it went. */
+    fun asked(sessionId: String, question: String) {
+        if (draft(sessionId).trim() == question.trim()) drafts.remove(sessionId)
+    }
 
     /** Session [sessionId]'s side questions, oldest first. */
     fun of(sessionId: String): List<Entry> = bySession[sessionId].orEmpty()
@@ -38,8 +58,9 @@ object Asides {
         bySession[sessionId] = merged(of(sessionId), a, chat)
     }
 
-    /** A rewind replaced session [old] with [to]: its side questions go on there. */
+    /** A rewind replaced session [old] with [to]: its side questions and its typed one go on there. */
     fun moved(old: String, to: String) {
+        drafts.remove(old)?.let { drafts[to] = it }
         val list = bySession.remove(old) ?: return
         bySession[to] = list + of(to)
     }

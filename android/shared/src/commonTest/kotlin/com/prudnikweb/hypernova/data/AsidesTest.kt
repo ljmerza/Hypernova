@@ -82,4 +82,38 @@ class AsidesTest {
         // None: the same list back.
         assertTrue(Asides.into(events, emptyList()) === events)
     }
+
+    // ─── The BTW tab's typed question (owner, 2026-11-12) ───
+
+    @Test fun aTypedQuestionIsKeptPerSessionUntilCleared() {
+        assertEquals("", Asides.draft("d-one"))
+        Asides.draft("d-one", "why is the build slow")
+        Asides.draft("d-two", "something else")
+        assertEquals("why is the build slow", Asides.draft("d-one"))
+        assertEquals("something else", Asides.draft("d-two"))
+        // Cleared: nothing kept for it.
+        Asides.draft("d-one", "")
+        assertEquals("", Asides.draft("d-one"))
+        assertEquals("something else", Asides.draft("d-two"))
+        Asides.draft("d-two", "")
+    }
+
+    @Test fun askingClearsOnlyTheQuestionThatWasAsked() {
+        Asides.draft("d-asked", "  where are the flags? ")
+        Asides.asked("d-asked", "where are the flags?")
+        assertEquals("", Asides.draft("d-asked"))
+        // Typed on while it went: what's there now stays.
+        Asides.draft("d-asked", "where are the flags? and the tests")
+        Asides.asked("d-asked", "where are the flags?")
+        assertEquals("where are the flags? and the tests", Asides.draft("d-asked"))
+        Asides.draft("d-asked", "")
+    }
+
+    @Test fun aRewindTakesTheTypedQuestionToTheNewSession() {
+        Asides.draft("d-old", "half a question")
+        Asides.moved("d-old", "d-new")
+        assertEquals("", Asides.draft("d-old"))
+        assertEquals("half a question", Asides.draft("d-new"))
+        Asides.draft("d-new", "")
+    }
 }

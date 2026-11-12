@@ -21,13 +21,15 @@ import com.prudnikweb.hypernova.data.WShell
 internal enum class SheetTab(val label: Str) {
     /** The model and the plan's windows. */
     Overview(Str.session_sheet_tab_overview),
+    /** Side questions (Claude Code's /btw): those asked, their answers, and the box to ask one (BtwTab.kt; owner, 2026-11-12). */
+    Btw(Str.session_sheet_tab_btw),
     /** The mode, the blocked calls and Claude Code's rules in effect (RulesPart.kt). */
     Permissions(Str.session_sheet_permissions),
     /** The agents at work, by workflow, and the background commands (ShellsPart.kt). */
     Agents(Str.session_sheet_agents),
     /** This session's MCP servers, and what can be done to them (McpTab.kt). */
     Mcp(Str.session_sheet_tab_mcp),
-    /** A side question (/btw), and Claude Code's commands and the owner's skills (CommandsTab.kt). */
+    /** Claude Code's commands and the owner's skills (CommandsTab.kt); the side question has its own tab, [Btw]. */
     Commands(Str.session_sheet_tab_commands),
     /** Its time and git line (SessionInfo.kt), where it runs, and the Home card's menu. */
     Session(Str.session_sheet_title),
