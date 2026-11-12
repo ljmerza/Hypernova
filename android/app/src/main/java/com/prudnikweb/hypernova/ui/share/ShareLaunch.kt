@@ -1,43 +1,35 @@
+// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.share
 
 import android.content.Intent
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import com.prudnikweb.hypernova.data.share.NewSessionHandOff
+import com.prudnikweb.hypernova.data.share.NewSessionLaunch
 
-/** "Open the new-session sheet", asked by a launcher shortcut or by Share to Hypernova. */
-data class NewSessionLaunch(val projectPath: String?, val id: Long)
-
-/**
- * The hand-over from outside the app (a launcher shortcut, the share sheet) to the screens: the
- * activity records it here and the app opens the new-session sheet once it has a Mac. Process-wide
- * state, because the share screen and the app run in the same process, and the files and text
- * it carries are already in the app's own drafts by then.
- */
+/** The hand-over from outside the app (a launcher shortcut, the share screen) to the app's screens. One per process. */
 object ShareLaunch {
-    const val ACTION_NEW_SESSION = "com.prudnikweb.hypernova.NEW_SESSION"
+    const val ACTION_NEW_SESSION = ShareIds.ACTION_NEW_SESSION
     const val EXTRA_PROJECT = "project"
 
-    /** Set to open the sheet; the app clears it once it has. */
-    var newSession by mutableStateOf<NewSessionLaunch?>(null)
+    val handOff: NewSessionHandOff = NewSessionHandOff()
 
-    private var seq = 0L
-    private var text: String? = null
+    /** [handOff]'s Compose state. */
+    var newSession: NewSessionLaunch?
+        get() = handOff.newSession
+        set(value) {
+            handOff.newSession = value
+        }
 
-    fun owns(intent: Intent) = intent.action == ACTION_NEW_SESSION
+    /** Whether [intent] asks for the New session sheet. */
+    fun owns(intent: Intent): Boolean = intent.action == ACTION_NEW_SESSION
 
-    /** [path]: the project's folder on the Mac, or null for the sheet's own choice. */
-    fun openNewSession(path: String?, sharedText: String? = null) {
-        text = sharedText?.takeIf { it.isNotBlank() }
-        newSession = NewSessionLaunch(path, ++seq)
-    }
-
+    /** Opens the sheet on [EXTRA_PROJECT]'s folder (or null), and removes that extra so it's used once. */
     fun handle(intent: Intent) {
         val path = intent.getStringExtra(EXTRA_PROJECT)
         intent.removeExtra(EXTRA_PROJECT)
-        openNewSession(path)
+        handOff.openNewSession(path)
     }
 
-    /** The shared text waiting for the sheet's box (taken once). */
-    fun takeText(): String? = text.also { text = null }
+    fun openNewSession(path: String?, sharedText: String? = null) = handOff.openNewSession(path, sharedText)
+
+    fun takeText(): String? = handOff.takeText()
 }

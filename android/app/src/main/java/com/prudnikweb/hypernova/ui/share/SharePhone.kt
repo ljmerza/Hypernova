@@ -1,0 +1,149 @@
+package com.prudnikweb.hypernova.ui.share
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.core.content.FileProvider
+import com.prudnikweb.hypernova.BuildConfig
+import com.prudnikweb.hypernova.MainActivity
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.Picked
+import com.prudnikweb.hypernova.data.Project
+import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.share.ShareCopier
+import com.prudnikweb.hypernova.data.share.ShareProject
+import com.prudnikweb.hypernova.data.share.ShareSession
+import com.prudnikweb.hypernova.data.share.ShareSource
+import com.prudnikweb.hypernova.data.share.ShareStaged
+import com.prudnikweb.hypernova.data.share.ShortcutFolder
+import com.prudnikweb.hypernova.data.share.ShortcutProject
+import com.prudnikweb.hypernova.data.share.ShortcutSession
+import com.prudnikweb.hypernova.data.share.followShortcutFolders
+import com.prudnikweb.hypernova.data.share.shareChoices
+import com.prudnikweb.hypernova.data.share.shortcutFolders
+import com.prudnikweb.hypernova.ui.components.byAgents
+import com.prudnikweb.hypernova.ui.components.kitLook
+import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.console.heading
+import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.ui.console.tag
+import com.prudnikweb.hypernova.ui.home.PhaseChip
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.Spacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+// The phone's side of the share part (data/share in :shared, ui/share in :sharedui, ShareLaunch,
+// sharedContentOf and ShortcutPublisher here): its look, its words, and the app's own calls it asks for.
+
+/** The share screen in the kit's console look. */
+@Composable
+internal fun phoneShareLook(): ShareLook {
+    val c = kitLook()
+    return ShareLook(
+        ground = c.ground, panel = c.panel, line = c.line, ink = c.ink, muted = c.muted, dim = c.dim, accent = HN.accent,
+        title = c.heading, body = c.body, small = c.tag.copy(fontWeight = FontWeight.Normal), strong = c.strong,
+        side = Spacing.side,
+    )
+}
+
+/** The screen's words, from the app's strings; the title names the agent in use. */
+@Composable
+internal fun phoneShareWords(hub: Hub?): ShareWords {
+    val res = LocalContext.current.resources
+    return ShareWords(
+        title = stringResource(byAgents(hub?.claude, hub?.codex, R.string.share_title, R.string.share_title_codex, R.string.share_title_both)),
+        nothing = stringResource(R.string.share_nothing),
+        notPaired = stringResource(R.string.share_not_paired),
+        openApp = stringResource(R.string.app_name),
+        cancel = stringResource(R.string.share_cancel),
+        reading = stringResource(R.string.share_reading),
+        newSession = stringResource(R.string.share_new_session),
+        newSessionDetail = stringResource(R.string.share_new_session_body),
+        recent = stringResource(R.string.share_recent),
+        projects = stringResource(R.string.share_projects),
+        noSessions = stringResource(R.string.share_no_sessions),
+        files = { n -> res.getString(R.string.share_files_label, n) },
+        sessions = { n -> res.getQuantityString(R.plurals.sessions_count, n, n) },
+    )
+}
+
+internal fun Session.forShare() = ShareSession(id, name, project, updatedAt, ended = phase == Phase.Ended)
+
+internal fun Project.forShare() = ShareProject(path, name, lastActivityAt, sessionCount)
+
+/** The share part's list for the app's sessions and projects, each session's state chip at its end. */
+@Composable
+internal fun Destinations(sessions: List<Session>, projects: List<Project>, onSession: (String) -> Unit, onProject: (String?) -> Unit, bottom: Dp) {
+    val choices = remember(sessions, projects) { shareChoices(sessions.map { it.forShare() }, projects.map { it.forShare() }) }
+    ShareDestinations(
+        phoneShareLook(), phoneShareWords(Core.live), choices, onSession, onProject,
+        sessionBadge = { s -> sessions.firstOrNull { it.id == s.id }?.let { PhaseChip(it) } },
+        bottom = bottom,
+    )
+}
+
+/** What a share hands over, with this app's own files refused (a debug or preview build's id starts with the release's). */
+internal fun readShared(intent: Intent): SharedContent = sharedContentOf(intent, BuildConfig.APPLICATION_ID)
+
+/** The shared files' own copies, in the app's cache under `shared/` (res/xml/file_paths.xml), handed on as this app's content. */
+object ShareStage {
+    private fun folder(context: Context) = File(context.cacheDir, "shared")
+
+    fun sweep(context: Context) = ShareCopier.sweep(folder(context), System.currentTimeMillis())
+
+    suspend fun stage(context: Context, sources: List<Uri>): ShareStaged<Uri> = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val lent = sources.map { uri ->
+            val (name, size) = Picked.info(app, uri)
+            val picture = Picked.mime(app, uri)?.startsWith("image/") == true
+            ShareSource(name, size, picture) { app.contentResolver.openInputStream(uri) }
+        }
+        val copies = ShareCopier.copy(folder(app), lent, Picked.MAX_BYTES)
+        ShareStaged(copies.files.map { FileProvider.getUriForFile(app, "${app.packageName}.files", it) }, copies.failed, copies.tooBig)
+    }
+}
+
+/** The launcher's recent folders: followed from the active server's sessions and projects while the app runs. */
+object LauncherShortcuts {
+    private var following = false
+
+    fun start(app: Application) {
+        if (following) return
+        following = true
+        Core.scope.launch {
+            followShortcutFolders(
+                read = {
+                    val hub = Core.live
+                    if (hub == null) emptyList()
+                    else shortcutFolders(
+                        hub.sessions.map { ShortcutSession(it.cwd, it.project, it.updatedAt) },
+                        hub.projects.map { ShortcutProject(it.path, it.name, it.lastActivityAt ?: 0L) },
+                    )
+                },
+                publish = { publish(app, it) },
+            )
+        }
+    }
+
+    /** Each folder opens the New session sheet on it, through the app's own way in. */
+    fun publish(context: Context, folders: List<ShortcutFolder>) = ShortcutPublisher.publish(
+        context, folders,
+        intentFor = { f -> MainActivity.command(context).setAction(ShareLaunch.ACTION_NEW_SESSION).putExtra(ShareLaunch.EXTRA_PROJECT, f.path) },
+        longLabel = { name -> context.getString(R.string.shortcut_project_long, name) },
+        ground = HN.bg.toArgb(), mark = HN.accent.toArgb(),
+    )
+}
