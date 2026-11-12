@@ -1,14 +1,12 @@
 package com.prudnikweb.hypernova.ui.files
 
 import com.prudnikweb.hypernova.ui.theme.Spacing
-import com.prudnikweb.hypernova.ui.components.screenSides
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,7 +35,11 @@ import com.prudnikweb.hypernova.ui.chat.isWebPage
 import com.prudnikweb.hypernova.ui.chat.chatLook
 import com.prudnikweb.hypernova.ui.chat.markdownDocument
 import com.prudnikweb.hypernova.ui.chat.rememberChatCalls
-import com.prudnikweb.hypernova.ui.reply.replyRows
+import com.prudnikweb.hypernova.data.ViewerTextStore
+import com.prudnikweb.hypernova.data.storage
+import com.prudnikweb.hypernova.ui.changes.colourCode
+import com.prudnikweb.hypernova.ui.changes.phoneChangesLook
+import com.prudnikweb.hypernova.ui.viewer.readingRows
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphButton
 import com.prudnikweb.hypernova.ui.components.ScreenScaffold
@@ -94,7 +96,7 @@ fun FileViewer(hub: Hub, path: String, onBack: () -> Unit) {
     val transfer = remember(path) { FileTransfer(scope, name, null, downloadFolder(context.cacheDir, path), { t, r, s, p -> hub.download(path, t, r, s, p) }) }
     val handOff = rememberPhoneHandOff()
     LaunchedEffect(path) { withContext(Dispatchers.IO) { sweepDownloads(File(context.cacheDir, DOWNLOADS), System.currentTimeMillis()) } }
-    // Reading draws Markdown as the chat draws a reply.
+    // Reading draws Markdown as the chat draws a reply, with wide tables and code scrolling sideways.
     val chat = chatLook()
     val chatCalls = rememberChatCalls()
     val state = rememberFileViewState(
@@ -103,11 +105,16 @@ fun FileViewer(hub: Hub, path: String, onBack: () -> Unit) {
         decodePicture = ::decodeForScreen,
         prepareReading = { text ->
             val document = markdownDocument(text);
-            { replyRows(document, chat, chatCalls, rowModifier = Modifier.screenSides().padding(vertical = 4.dp), tone = HN.inkMuted) }
+            { readingRows(document, chat, chatCalls, side = Spacing.side, tone = HN.inkMuted) }
         },
         transfer = transfer,
     )
     val look = remember { phoneFilesLook() }
+    // Code in the Changes screen's colours; the text's zoom and wrapping kept for the next file.
+    val colours = remember { phoneChangesLook() }
+    val colourLine = remember(path, colours) { { line: String -> colourCode(line, path, colours) } }
+    val storage = remember(context) { context.storage }
+    val text by remember(storage) { ViewerTextStore.state(storage) }
     ScreenScaffold(
         sourceKey = "file:$path",
         title = name,
@@ -127,6 +134,11 @@ fun FileViewer(hub: Hub, path: String, onBack: () -> Unit) {
             onOpenOther = { opener.files(it, it.substringAfterLast('/')) },
             modifier = Modifier.then(source),
             contentPadding = PaddingValues(top = top, bottom = bottom),
+            colourLine = colourLine,
+            textZoom = text.zoom,
+            onTextZoom = { ViewerTextStore.set(storage, text.copy(zoom = it)) },
+            wrap = text.wrap,
+            onWrap = { ViewerTextStore.set(storage, text.copy(wrap = it)) },
         )
     }
 }

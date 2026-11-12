@@ -101,6 +101,8 @@ object FilesWords {
     const val viewAsWebPage = "View as a web page"
     const val sourceTab = "Source"
     const val readingTab = "Reading"
+    const val wrapOn = "Wrap lines: on"
+    const val wrapOff = "Wrap lines: off"
     const val viewOnlyNote = "Written by an agent. You can read it here, but it can't be copied or sent."
     const val onlyFirstPart = "Only the first 512 KB is shown."
     const val pictureHint = "Pinch to zoom. Double-tap to fit."
