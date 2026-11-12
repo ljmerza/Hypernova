@@ -9,6 +9,7 @@
     "since": 1800000000000,
     "sessionId": null,
     "checkedAt": 1800000000000,
+    "loginExpiresAt": null,
     "login": {
       "state": "starting",
       "url": null,

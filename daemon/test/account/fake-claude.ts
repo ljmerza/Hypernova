@@ -1,6 +1,6 @@
 // Writes the fake `claude` into a temp folder. It stands in for the real program's public interface:
 // `--version`, `auth status --json`, `auth login --claudeai|--console`. It never uses the network or a real home.
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { freshDir } from './sandbox.ts'
 
@@ -23,13 +23,21 @@ if (args[0] === '--version') {
 
 if (args[0] === 'auth' && args[1] === 'status') {
   const done = () => {
+    if (process.env.FAKE_CLAUDE_STATUS_GARBLED) { process.stdout.write('not json at all\n'); process.exit(0) }
     if (fs.existsSync(path.join(dir, 'signed-in'))) {
       const plan = process.env.FAKE_CLAUDE_NO_PLAN ? {} : { subscriptionType: 'max' }
-      process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty',
+      // 2.1.318 on: loginExpiresAt. FAKE_CLAUDE_LOGIN_EXPIRES: an ISO date, 'null', or 'absent' (an older version).
+      const ex = process.env.FAKE_CLAUDE_LOGIN_EXPIRES
+      const expiry = ex === 'absent' ? {} : ex === 'null' ? { loginExpiresAt: null }
+        : { loginExpiresAt: ex || new Date(Date.now() + 30 * 86400000).toISOString() }
+      process.stdout.write(JSON.stringify({ loggedIn: true,
+        authMethod: process.env.FAKE_CLAUDE_AUTH_METHOD || 'claude.ai',
+        apiProvider: process.env.FAKE_CLAUDE_API_PROVIDER || 'firstParty',
+        ...expiry,
         email: 'secret.person@example.com', orgId: 'org-0000-secret', orgName: 'Secret Org Name', ...plan }) + '\n')
       process.exit(0)
     }
-    process.stdout.write(JSON.stringify({ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty' }) + '\n')
+    process.stdout.write(JSON.stringify({ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty', loginExpiresAt: null }) + '\n')
     process.exit(1)
   }
   const d = num('FAKE_CLAUDE_STATUS_DELAY_MS', 0)
@@ -131,6 +139,7 @@ export type Fake = {
   logins(): number
   signedIn(): boolean
   signIn(): void
+  signOut(): void
 }
 
 /** The fake program, in a folder of its own; `env` carries its state folder and a throwaway home. */
@@ -162,5 +171,6 @@ export function makeFake(extraEnv: Record<string, string> = {}): Fake {
     logins: () => Number(read('logins')) || 0,
     signedIn: () => existsSync(join(stateDir, 'signed-in')),
     signIn: () => writeFileSync(join(stateDir, 'signed-in'), 'yes'),
+    signOut: () => rmSync(join(stateDir, 'signed-in'), { force: true }),
   }
 }

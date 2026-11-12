@@ -22,10 +22,14 @@ case "$1 $2" in
     printf 'Usage: claude [options] [command] [prompt]\n\nCommands:\n  auth            Manage authentication\n'
     ;;
   "auth status")
+    # When the stored sign-in ends, as 2.1.318 and later print it: an ISO date in UTC, or null
+    # ($FAKE_CLAUDE_LOGIN_EXPIRES: a date, or "null").
+    exp="${FAKE_CLAUDE_LOGIN_EXPIRES:-2027-02-14T09:30:00.000Z}"
+    [ "$exp" = null ] || exp="\"$exp\""
     if [ -f "$S/signed-in" ]; then
-      echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"someone@example.com","orgId":"org-1","orgName":"Example Org","subscriptionType":"max"}'
+      echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","loginExpiresAt":'"$exp"',"email":"someone@example.com","orgId":"org-1","orgName":"Example Org","subscriptionType":"max"}'
     else
-      echo '{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}'
+      echo '{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty","loginExpiresAt":null}'
       exit 1
     fi
     ;;

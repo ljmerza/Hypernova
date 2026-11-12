@@ -8,12 +8,13 @@ import type {
 import {
   answerBelowPrompt, betterAddress, countNotAccepted, findSignInPage, isNewSignIn, pageState, parseStatusOutput,
 } from './signin-reading.ts'
+import { readLoginExpiry } from './status-expiry.ts'
 
 export type * from './contract.ts'
 
 export const DEFAULT_TIMING: Timing = {
   lookMs: 400, codeWaitMs: 8000, codeRetryMs: 250, keyGapMs: 250, signInMs: 600000,
-  checkGapMs: 10000, recheckMs: 1800000, tickMs: 30000, lateOpenMs: 4000,
+  checkGapMs: 10000, recheckMs: 1800000, tickMs: 30000, lateOpenMs: 4000, dailyMs: 86400000,
 }
 
 const SECOND = 1000
@@ -95,6 +96,10 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+function positiveOrNull(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
+}
+
 function finiteOr0(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0
 }
@@ -104,7 +109,7 @@ function isState(v: unknown): v is AccountState {
 }
 
 function defaultAccount(): Account {
-  return { state: 'ok', providerId: 'anthropic', plan: null, limit: null, reason: null, text: null, since: null, sessionId: null, checkedAt: null }
+  return { state: 'ok', providerId: 'anthropic', plan: null, limit: null, reason: null, text: null, since: null, sessionId: null, checkedAt: null, loginExpiresAt: null }
 }
 
 const ACCOUNT_KEYS = Object.keys(defaultAccount()) as (keyof Account)[]
@@ -167,6 +172,7 @@ function readFile(host: AccountHost): StateFile {
     const merged = defaultAccount() as Record<string, unknown>
     for (const k of ACCOUNT_KEYS) if (k in f.account) merged[k] = f.account[k]
     merged.providerId = 'anthropic'
+    merged.loginExpiresAt = positiveOrNull(merged.loginExpiresAt)
     account = isState(merged.state) ? (merged as Account) : defaultAccount()
   }
 
@@ -209,6 +215,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
   let furtherRun = false
   let afterFlag = false
   let lastCheckAt = -Infinity
+  const openedAt = Date.now()   // the daily check counts from here until a check has begun
 
   const now = () => Date.now()
 
@@ -226,6 +233,7 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
       since: a.since,
       sessionId: a.sessionId,
       checkedAt: a.checkedAt,
+      loginExpiresAt: a.loginExpiresAt,
       login: signIn ? { ...signIn.view } : null,
     }
   }
@@ -280,7 +288,8 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
     } else if ((account.state === 'limited' || account.state === 'no_credit') && account.limit && !limitEnded(account.limit, account.since, now())) {
       under = { state: account.state, reason: account.reason, limit: account.limit, text: account.text, since: account.since, sessionId: account.sessionId }
     }
-    account = { ...defaultAccount(), state, reason, limit, text, since: at, sessionId, plan: account.plan, checkedAt: account.checkedAt }
+    account = { ...defaultAccount(), state, reason, limit, text, since: at, sessionId, plan: account.plan, checkedAt: account.checkedAt,
+      loginExpiresAt: account.loginExpiresAt }
     byCheck = foundByCheck
     host.log('account:', state, reason ?? limit?.window ?? '')
     publish()
@@ -295,12 +304,12 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
       const u = under
       account = {
         ...defaultAccount(), state: u.state, reason: u.reason, limit: { ...u.limit }, text: u.text, since: u.since,
-        sessionId: u.sessionId, plan: account.plan, checkedAt: account.checkedAt,
+        sessionId: u.sessionId, plan: account.plan, checkedAt: account.checkedAt, loginExpiresAt: account.loginExpiresAt,
       }
       fillUsage(account, u.since ?? n)
       host.log('account: signed in under a limit', u.limit.window)
     } else {
-      account = { ...defaultAccount(), plan: account.plan, checkedAt: account.checkedAt }
+      account = { ...defaultAccount(), plan: account.plan, checkedAt: account.checkedAt, loginExpiresAt: account.loginExpiresAt }
       clearedAt = Math.max(clearedAt, Math.min(at, n))
       host.log('account: ok again')
     }
@@ -366,9 +375,10 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
           } catch {
             // a trace is only for debugging
           }
-          const r = parseStatusOutput(typeof stdout === 'string' ? stdout : '')
+          const out = typeof stdout === 'string' ? stdout : ''
+          const r = parseStatusOutput(out)
           if (!r) host.log('account: status check failed', error ? errorCode(error) : 'unreadable')
-          resolve(r)
+          resolve(r ? { ...r, loginExpiresAt: readLoginExpiry(out) } : null)
         },
       )
     })
@@ -409,9 +419,14 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
   }
 
   function applyCheckResult(r: StatusResult | null, afterSignIn: boolean, n: number = now()): void {
-    account.checkedAt = n
-    if (!r) return publish()
+    if (!r) {
+      account.checkedAt = n
+      return publish()
+    }
     const firstParty = r.apiProvider == null || r.apiProvider === 'firstParty'
+    // Only a check sets this: a stored claude.ai sign-in's end, else none.
+    account.loginExpiresAt = r.loggedIn && firstParty && r.authMethod === 'claude.ai' ? (r.loginExpiresAt ?? null) : null
+    account.checkedAt = n
     const plan = r.loggedIn && firstParty ? normalisePlan(r.subscriptionType) : null
     if (plan) account.plan = plan
     if (!r.loggedIn) {
@@ -840,7 +855,11 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
       if (end != null && end <= n) clearProvider(id)
     }
     host.reviewBlocks()
-    if (account.state !== 'ok' && account.state !== 'limited' && n - lastCheckAt > T.recheckMs) requestCheck(false)
+    const exp = account.loginExpiresAt
+    const recheck = account.state !== 'ok' && account.state !== 'limited' && n - lastCheckAt > T.recheckMs
+    const daily = n - (lastCheckAt === -Infinity ? openedAt : lastCheckAt) > T.dailyMs
+    const pastExpiry = exp != null && exp <= n && lastCheckAt < exp
+    if (recheck || daily || pastExpiry) requestCheck(false)
   }
 
   function start(): void {

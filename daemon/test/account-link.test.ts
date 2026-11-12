@@ -154,3 +154,27 @@ test('the owner’s report (2026-11-11): a login turned down, signed in again fr
   const logs = readdirSync(process.env.HYPERNOVA_LOGS!).map((f) => readFileSync(join(process.env.HYPERNOVA_LOGS!, f), 'utf8')).join('\n')
   for (const secret of ['OwnerCase0123456789', state, 'oauth/authorize']) assert.ok(!logs.includes(secret), `a log has ${secret}`)
 })
+
+test('when the sign-in ends: the loginExpiresAt of claude auth status --json, read through the fake claude, on the account, in {t:"account"} and in the file', async () => {
+  // The fake prints it as Claude Code 2.1.318 and later do: an ISO date in UTC (test/fixtures/fake-claude.sh).
+  process.env.FAKE_CLAUDE_LOGIN_EXPIRES = '2027-03-01T12:00:00.000Z'
+  const at = Date.parse('2027-03-01T12:00:00.000Z')
+  writeFileSync(join(fakeState, 'signed-in'), '')
+  const before = heard('account').length
+  await account.requestCheck(true)
+  assert.deepEqual([account.getAccount().state, account.getAccount().loginExpiresAt], ['ok', at])
+  assert.ok(heard('account').slice(before).some((m) => m.account.loginExpiresAt === at), 'sent to the clients')
+  assert.equal(JSON.parse(readFileSync(join(support, 'account.json'), 'utf8')).account.loginExpiresAt, at, 'kept in the file')
+  // None to give (an API key, a long-lived token): null.
+  process.env.FAKE_CLAUDE_LOGIN_EXPIRES = 'null'
+  await account.requestCheck(true)
+  assert.equal(account.getAccount().loginExpiresAt, null)
+  // Signed out: null.
+  process.env.FAKE_CLAUDE_LOGIN_EXPIRES = '2027-03-01T12:00:00.000Z'
+  await account.requestCheck(true)
+  assert.equal(account.getAccount().loginExpiresAt, at)
+  rmSync(join(fakeState, 'signed-in'))
+  await account.requestCheck(true)
+  assert.deepEqual([account.getAccount().state, account.getAccount().loginExpiresAt], ['logged_out', null])
+  delete process.env.FAKE_CLAUDE_LOGIN_EXPIRES
+})

@@ -1159,6 +1159,12 @@ Account = {
   since: number | null,         // when this episode began (epoch ms)
   sessionId: string | null,     // the session that hit it first
   checkedAt: number | null,     // the last `claude auth status`
+  loginExpiresAt?: number | null,
+                                // when the stored claude.ai sign-in ends (epoch ms): `claude auth status --json`'s
+                                // `loginExpiresAt` (Claude Code 2.1.318 and later, an ISO date), read at each check.
+                                // null: none known (signed out, an API key, a long-lived token, another provider,
+                                // an older Claude Code); absent: an older daemon. Claude Code itself says the
+                                // sign-in may end up to 3 days before it. See "When the sign-in ends", below
   login: null | { state: "starting" | "waiting_code" | "finishing" | "failed",
                   url: string | null, where: "phone" | "mac", method: "subscription" | "console",
                   error: string | null }
@@ -5699,13 +5705,28 @@ known.
 
 #### The check
 
-`claude auth status --json` (10 s at most), reading `loggedIn`, `authMethod`, `apiProvider` and
-`subscriptionType` only. The email and organization it also prints are never kept, logged or sent.
+`claude auth status --json` (10 s at most), reading `loggedIn`, `authMethod`, `apiProvider`,
+`subscriptionType` and `loginExpiresAt` only. The email and organization it also prints are never kept, logged or sent.
 
 It runs: at start; on a sign-in or plan error; after a sign-in (here, or /login in a terminal); on
 `POST /v1/account/check`; when the status line has carried no limits for 30 minutes from any session
-on the built-in provider that wrote one lately; and every 30 minutes while the account is neither ok
-nor limited.
+on the built-in provider that wrote one lately; every 30 minutes while the account is neither ok
+nor limited; when a day has passed since the last one began, whatever the state; and once after
+`loginExpiresAt` has passed, if none began since. The last two are asked at the account's 30-second
+tick: no new timer.
+
+#### When the sign-in ends
+
+`Account.loginExpiresAt`: Claude Code 2.1.318 added the date a stored claude.ai sign-in ends to
+`claude auth status --json` (`loginExpiresAt`, an ISO date in UTC, or `null`). Its code takes it from
+the stored refresh token's end, only for a claude.ai sign-in to Anthropic's own API, and says the
+sign-in may end up to 3 days before it ("ends between <date − 3 days> and <date>"); renewing the token
+doesn't move it, signing in again does. Each check sets it: the date when signed in with
+`authMethod` `claude.ai` and a first-party `apiProvider`, else `null`; a check that fails keeps it.
+Kept in `account.json` and through a limit or a sign-out an API error reported; a check that finds
+it signed out clears it. A different date is a different `Account`, so `{t:"account"}` goes out.
+Only the date reaches a client, never the token. Clients show it in Settings, and on Home within 10
+days of it (Claude Code's own warning window), amber in the last 2.
 
 - Not signed in → `logged_out` (`not_logged_in`).
 - Signed in with Claude but no plan, when something pointed there (a refused login, a sign-in just

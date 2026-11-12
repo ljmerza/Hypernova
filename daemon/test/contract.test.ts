@@ -221,6 +221,7 @@ const T = 1_800_000_000_000
 const TIMES = new Set([
   'createdAt', 'lastActivityAt', 'ts', 'at', 'since', 'observedAt', 'expiresAt', 'turnStartedAt', 'waitingSince', 'startedAt', 'endedAt', 'resetsAt',
   'checkedAt', 'updatedAt', 'askedAt', 'autoResumeAt', 'modelsObservedAt', 'mtime', 'until', 'lastSeenAt', 'answeredAt', 'sleepAt', 'shownAt',
+  'loginExpiresAt',
 ])
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 /** The session ids this file picks itself: kept as they are, so both suites can name them. */
@@ -896,6 +897,9 @@ test('signing in from the phone: started, its page, cancelled, started again, it
   contract('rest-account-login-code', await ok(post('/v1/account/login/code', { code: `AuthCode0123456789#${state}` })))
   // Signed in: the sign-in is over and the plan known (the limit the account was on before comes back with it).
   await until('signed in', () => getAccount().login === null && getAccount().state !== 'logged_out' && getAccount().plan === 'max')
+  // The check after it read when the stored sign-in ends (loginExpiresAt, from the fake's `auth status --json`).
+  await until('the sign-in’s end', () => !!heard('account', (m) => typeof m.account.loginExpiresAt === 'number'))
+  contract('ws-account-signed-in', heard('account', (m) => typeof m.account.loginExpiresAt === 'number'))
   // A code with no sign-in running.
   const noLogin = await post('/v1/account/login/code', { code: 'AuthCode#state' })
   assert.equal(noLogin.status, 409)

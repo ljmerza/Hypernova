@@ -643,7 +643,7 @@ test('opening an old file: missing fields, legacy providers, invalid state, unde
   for (const o of [{}, { rawFile: '{not json' }, { file: [] }, { file: null }, { file: 'x' }] as const) {
     const t = makeHost({ noClaude: true, ...(o as object) })
     const a = openAccount(t.host)
-    assert.deepEqual(a.view(), { state: 'ok', providerId: 'anthropic', plan: null, limit: null, reason: null, text: null, since: null, sessionId: null, checkedAt: null, login: null })
+    assert.deepEqual(a.view(), { state: 'ok', providerId: 'anthropic', plan: null, limit: null, reason: null, text: null, since: null, sessionId: null, checkedAt: null, loginExpiresAt: null, login: null })
     assert.equal(t.writes.length, 0, 'opening writes nothing')
   }
   // fields present override; providerId forced

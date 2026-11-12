@@ -26,7 +26,7 @@ test('a successful sign-in from the phone: address, code, check, ok with the pla
   assert.equal(t.count('startSignInTerminal'), 1)
   // never in the file
   const file = JSON.stringify(t.writes)
-  assert.ok(!file.includes(l.state) && !file.includes('login'))
+  assert.ok(!file.includes(l.state) && !file.includes('"login"'), 'no login field (loginExpiresAt is a field of its own)')
   assert.ok(!JSON.stringify(t.writes).includes('authcode'))
   assert.equal(t.count('openWindow'), 0, 'a phone sign-in opens no window')
   assert.ok(t.count('ensureTerminal') > 0)

@@ -20,6 +20,7 @@ export type AccountView = {
   since: number | null               // when this episode began (epoch ms)
   sessionId: string | null
   checkedAt: number | null           // the last status check
+  loginExpiresAt: number | null      // when the stored claude.ai sign-in ends (epoch ms), from the last check that could tell
   login: LoginView | null
 }
 
@@ -43,8 +44,9 @@ export type LimitNotice =      // Claude Code's notices about carrying on after 
   | { kind: 'ready'; why: string; text: string }
   | { kind: 'reset'; text: string }
 
-export type StatusResult = { loggedIn: boolean; authMethod: string | null; apiProvider: string | null; subscriptionType: string | null }
-export type Timing = { lookMs: number; codeWaitMs: number; codeRetryMs: number; keyGapMs: number; signInMs: number; checkGapMs: number; recheckMs: number; tickMs: number; lateOpenMs: number }
+// loginExpiresAt (epoch ms): from `claude auth status --json` 2.1.318 on; a missing field means null.
+export type StatusResult = { loggedIn: boolean; authMethod: string | null; apiProvider: string | null; subscriptionType: string | null; loginExpiresAt?: number | null }
+export type Timing = { lookMs: number; codeWaitMs: number; codeRetryMs: number; keyGapMs: number; signInMs: number; checkGapMs: number; recheckMs: number; tickMs: number; lateOpenMs: number; dailyMs: number }
 
 export type AccountHost = {
   stateFile: string                                    // the path of the kept state (see "The file")

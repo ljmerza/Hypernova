@@ -16,6 +16,7 @@
     "since": 1800000000000,
     "sessionId": "c0ffee00-0000-4000-8000-00000000beef",
     "checkedAt": null,
+    "loginExpiresAt": null,
     "login": null
   }
 }
