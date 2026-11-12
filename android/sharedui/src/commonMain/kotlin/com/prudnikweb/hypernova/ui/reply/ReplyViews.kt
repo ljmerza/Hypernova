@@ -22,7 +22,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -40,7 +47,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.reply.DiffKind
+import com.prudnikweb.hypernova.data.reply.DiffLine
 import com.prudnikweb.hypernova.data.reply.ReplyBlock
+import com.prudnikweb.hypernova.data.reply.diffLines
 import com.prudnikweb.hypernova.data.reply.ReplyDoc
 import com.prudnikweb.hypernova.data.reply.parseBlocks
 
@@ -191,7 +201,7 @@ internal fun BlockView(block: ReplyBlock, look: ChatLook, calls: ChatCalls, tone
                 BasicText(s, Modifier.weight(1f), style = look.text.copy(color = tone))
             }
         }
-        is ReplyBlock.Code -> CodeBox(block.text, look, calls, modifier, paths = block.paths)
+        is ReplyBlock.Code -> CodeBox(block.text, look, calls, modifier, paths = block.paths && !block.diff, diff = block.diff)
         is ReplyBlock.Mermaid -> {
             val diagram = calls.diagram
             if (diagram != null) Box(modifier) { diagram(block.source) } else CodeBox(block.source, look, calls, modifier)
@@ -201,7 +211,10 @@ internal fun BlockView(block: ReplyBlock, look: ChatLook, calls: ChatCalls, tone
     }
 }
 
-/** A code box. endRoom: extra room kept at its end for a control the host lays over its corner. paths: its pictures' paths are links. */
+/**
+ * A code box. endRoom: extra room kept at its end for a control the host lays over its corner. paths: its pictures' paths are links.
+ * diff: a diff block; each line is coloured by its kind (diffLines), additions and removals on a band the box's inside width.
+ */
 @Composable
 fun CodeBox(
     text: String,
@@ -210,11 +223,18 @@ fun CodeBox(
     modifier: Modifier = Modifier,
     endRoom: Dp = 0.dp,
     paths: Boolean = false,
+    diff: Boolean = false,
 ) {
     val copy = remember(text, calls) { { calls.copy(text, ReplyWords.copyCode) } }
-    val shown: AnnotatedString = remember(text, paths, look, calls) {
-        if (paths) ownerText(text, look, calls) else AnnotatedString(text)
+    val lines = remember(text, diff) { if (diff) diffLines(text) else emptyList() }
+    val shown: AnnotatedString = remember(text, paths, diff, look, calls) {
+        when {
+            diff -> diffText(text, lines, look)
+            paths -> ownerText(text, look, calls)
+            else -> AnnotatedString(text)
+        }
     }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val accent = look.accent.copy(alpha = look.accent.alpha * 0.6f)
     val boxed = calls.longPressCopies(
         modifier
@@ -226,6 +246,7 @@ fun CodeBox(
     Box(
         boxed
             .background(look.codeFill, RectangleShape)
+            .drawBehind { if (diff) layout?.let { drawBands(it, lines, look) } }
             .drawWithContent {
                 drawContent()
                 val bar = 3.dp.toPx()
@@ -236,6 +257,51 @@ fun CodeBox(
             .padding(start = 3.dp + 10.dp, end = 10.dp + endRoom, top = 8.dp, bottom = 8.dp)
     ) {
         // The words take only the width their lines need, wrapping at the inside edge.
-        BasicText(shown, style = look.code.copy(color = look.ink))
+        BasicText(shown, style = look.code.copy(color = look.ink), onTextLayout = { layout = it })
+    }
+}
+
+/** A diff's line colours: addition accent, removal danger at 90%, header muted, context ink (the text's own colour). */
+private fun diffText(text: String, lines: List<DiffLine>, look: ChatLook): AnnotatedString {
+    val b = AnnotatedString.Builder(text)
+    for (line in lines) {
+        val color = when (line.kind) {
+            DiffKind.Addition -> look.accent
+            DiffKind.Removal -> look.danger.copy(alpha = look.danger.alpha * 0.9f)
+            DiffKind.Header -> look.muted
+            DiffKind.Context -> null
+        } ?: continue
+        if (line.end > line.start) b.addStyle(SpanStyle(color = color), line.start, line.end)
+    }
+    return b.toAnnotatedString()
+}
+
+/**
+ * Behind each addition and removal, a band from the inside of the start bar to the inside of the end border, from the top of
+ * its first wrapped line to the top of the next line (or its last's bottom), so two lines next to each other leave no gap.
+ * The words sit 8 dp down.
+ */
+private fun DrawScope.drawBands(layout: TextLayoutResult, lines: List<DiffLine>, look: ChatLook) {
+    val bar = 3.dp.toPx()
+    val border = 1.dp.toPx()
+    val top = 8.dp.toPx()
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val left = if (rtl) border else bar
+    val right = size.width - (if (rtl) bar else border)
+    if (right <= left) return
+    val textLength = layout.layoutInput.text.length
+    for (line in lines) {
+        val band = when (line.kind) {
+            DiffKind.Addition -> look.accent
+            DiffKind.Removal -> look.danger
+            else -> null
+        } ?: continue
+        if (line.start > textLength) continue
+        val first = layout.getLineForOffset(line.start)
+        val last = layout.getLineForOffset(minOf(line.end, textLength))
+        val y0 = top + layout.getLineTop(first)
+        // The layout may leave a pixel between one line's bottom and the next one's top: run down to the next line's top.
+        val y1 = top + if (last + 1 < layout.lineCount) layout.getLineTop(last + 1) else layout.getLineBottom(last)
+        drawRect(band.copy(alpha = band.alpha * 0.07f), Offset(left, y0), Size(right - left, y1 - y0))
     }
 }

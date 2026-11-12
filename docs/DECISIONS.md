@@ -5384,3 +5384,11 @@ The owner tapped the card of `explain.py`, which a job wrote in `~/.claude/jobs/
 2. **Still refused:** names that hold keys (`.env`, `*.pem`, `credentials.json` …), binaries, HTML, and everything else under the agent folder (settings, the sign-in file).
 3. **Accepted risk:** a key pasted into a throwaway script shows on the phone; only key-like names are caught. The owner's own phone, as for the pictures.
 4. The viewer shows code in monospace with line numbers; syntax colours are only in Changes. README gained a line on opening files and pictures.
+
+## A diff in a reply's code block, in a diff's colours (owner, 2026-11-11)
+
+The owner, of a reply whose code block was a diff drawn all in one grey: "should have proper diff colors". Offered: only a block marked `diff` or `patch` (1); 1 and an unmarked block that is clearly a diff (2); 2 and syntax colours for every language (3). The owner: "opt 1".
+
+1. **Only a fenced block whose language is `diff` or `patch`** (any case) is coloured; an unmarked block stays as it was, even when its lines start with `+` and `-`.
+2. **Colours as the chat's Edit cards:** an addition in the chat's accent on a 7% band of it, a removal in red (90%) on a 7% red band, `@@` lines (and `diff`, `index`, `---`, `+++` before the first `@@`) dim, the rest as code. The `+` and `-` stay as written; a wrapped line keeps its colour and band; copying copies the text as written.
+3. The sealed chat module's (nebrio-clean `chat-render` CHANGE-4).

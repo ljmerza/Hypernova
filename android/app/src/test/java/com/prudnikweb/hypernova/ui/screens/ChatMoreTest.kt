@@ -291,6 +291,29 @@ class ChatMoreTest {
         rule.snap("chat_markdown")
     }
 
+    /** Owner, 2026-11-11: "should have proper diff colors" (chose 1: only a block marked diff or patch). */
+    @Config(qualifiers = "+h1200dp")
+    @Test fun aDiffBlockShowsInADiffsColours() {
+        val reply = """
+            |In `lib/linden/people_api.rb`:
+            |
+            |```diff
+            |@@ -12,4 +12,4 @@
+            |-      @model = self.get_indra_model_user_status(user)
+            |-      preferred_maturity = @model.where(agent_id: user.agent_id).select('maturity_pref_max').first
+            |+      model = self.get_indra_model_user_status(user)
+            |+      preferred_maturity = model.where(agent_id: user.agent_id).select('maturity_pref_max').first
+            |       ...
+            |-      preferred_maturity = MATURITY_GENERAL if preferred_maturity = MATURITY_UNKNOWN
+            |+      preferred_maturity = MATURITY_GENERAL if preferred_maturity == MATURITY_UNKNOWN
+            |```
+        """.trimMargin()
+        chat(FakeHub(transcripts = mapOf(Samples.ZETA to listOf(Item.User("u1", "Show me"), Item.Assistant("a1", reply)))), Samples.ZETA)
+        rule.onNodeWithText("MATURITY_UNKNOWN", substring = true, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("```", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        rule.snap("chat_diff_block")
+    }
+
     @Test fun aPathOnItsOwnLineIsACodeBlockThatCopiesWhole() {
         val path = "/home/me/.claude/plans/handoff.md"
         val reply = "The handoff is saved.\n\n$path"

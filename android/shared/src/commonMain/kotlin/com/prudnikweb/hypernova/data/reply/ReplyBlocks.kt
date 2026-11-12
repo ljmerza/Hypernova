@@ -9,8 +9,11 @@ sealed interface ReplyBlock {
     /** A list item. mark: "•" for "-", "*" or "+" items; "3." for a numbered one (whether written "3." or "3)"). indent: its nesting depth. */
     data class Bullet(val text: String, val mark: String, val indent: Int) : ReplyBlock
 
-    /** A code block. paths: it was a paragraph of paths alone (see pathsAlone), whose pictures' paths are links. */
-    data class Code(val text: String, val paths: Boolean = false) : ReplyBlock
+    /**
+     * A code block. paths: it was a paragraph of paths alone (see pathsAlone), whose pictures' paths are links.
+     * diff: its fence's language is `diff` or `patch`; its lines are coloured by their kind (see diffLines). Never also paths.
+     */
+    data class Code(val text: String, val paths: Boolean = false, val diff: Boolean = false) : ReplyBlock
 
     /** A closed ```mermaid block: a diagram. */
     data class Mermaid(val source: String) : ReplyBlock
@@ -63,6 +66,53 @@ fun fenceLanguage(line: String): String? {
     return word.ifEmpty { null }
 }
 
+/** Whether a fence's language (fenceLanguage) marks a diff block: exactly `diff` or `patch`. */
+fun isDiffLanguage(lang: String?): Boolean = lang == "diff" || lang == "patch"
+
+/** A diff block's line's kind. */
+enum class DiffKind { Header, Addition, Removal, Context }
+
+/** One line of a diff block: [start, end) in its text (without the line break), and its kind. */
+data class DiffLine(val start: Int, val end: Int, val kind: DiffKind)
+
+/**
+ * A diff block's lines, split at "\n", "\r\n" or "\r", each with its kind.
+ * Header: any line starting `@@`; and, when the block has an `@@` line, a line starting `diff `, `index `, `--- ` or `+++ `
+ * before the first one. Addition: any other line starting `+`. Removal: any other line starting `-`. Context: the rest.
+ */
+fun diffLines(text: String): List<DiffLine> {
+    val ranges = ArrayList<IntArray>()
+    var start = 0
+    var i = 0
+    while (i < text.length) {
+        val c = text[i]
+        if (c == '\n' || c == '\r') {
+            ranges += intArrayOf(start, i)
+            if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
+            start = i + 1
+        }
+        i++
+    }
+    ranges += intArrayOf(start, text.length)
+    val lines = ranges.map { text.substring(it[0], it[1]) }
+    val firstHunk = lines.indexOfFirst { it.startsWith("@@") }
+    return lines.mapIndexed { n, line ->
+        val kind = when {
+            line.startsWith("@@") -> DiffKind.Header
+            firstHunk >= 0 && n < firstHunk && headerStarts.any { line.startsWith(it) } -> DiffKind.Header
+            line.startsWith("+") -> DiffKind.Addition
+            line.startsWith("-") -> DiffKind.Removal
+            else -> DiffKind.Context
+        }
+        DiffLine(ranges[n][0], ranges[n][1], kind)
+    }
+}
+
+/** Each line's kind in a diff block (see diffLines). */
+fun diffKinds(text: String): List<DiffKind> = diffLines(text).map { it.kind }
+
+private val headerStarts = listOf("diff ", "index ", "--- ", "+++ ")
+
 private val ruleLine = Regex("^([-*_])(?:[ \\t]*\\1){2,}[ \\t]*$")
 
 fun isRule(line: String): Boolean = ruleLine.matches(line.trim())
@@ -102,7 +152,11 @@ fun parseBlocks(src: String, streaming: Boolean = false): List<ReplyBlock> {
                 j++
             }
             val text = body.joinToString("\n").trimEnd()
-            out += if (lang == "mermaid" && closed && text.isNotBlank()) ReplyBlock.Mermaid(text) else ReplyBlock.Code(text)
+            out += when {
+                lang == "mermaid" && closed && text.isNotBlank() -> ReplyBlock.Mermaid(text)
+                isDiffLanguage(lang) -> ReplyBlock.Code(text, diff = true)
+                else -> ReplyBlock.Code(text)
+            }
             i = if (closed) j + 1 else j
             continue
         }
