@@ -163,9 +163,17 @@ class HomeUsageSheetTest {
     }
 
     @Test fun theSnapshotOfAWaitingPopUp() {
+        // Home's card behind the blur counts its age from the real clock: its session is made from it too,
+        // or the age (and so the picture) grows by a day each day. Only the pop-up's own times are fixed.
+        val real = Samples.NOW
+        val sessions = only(Samples.MID)
         Samples.NOW = fixedNow
-        val base = FakeHub(sessions = only(Samples.MID), usage = Samples.usage().copy(known = false, weekReported = false))
-        snapPopUp(base, "home_usage_popup")
+        try {
+            val base = FakeHub(sessions = sessions, usage = Samples.usage().copy(known = false, weekReported = false))
+            snapPopUp(base, "home_usage_popup")
+        } finally {
+            Samples.NOW = real
+        }
     }
 
     @Test fun bothAgentsEachHaveTheirSectionWithItsOwnResets() {
