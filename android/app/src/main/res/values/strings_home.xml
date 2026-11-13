@@ -69,6 +69,8 @@
     <string name="session_menu">Session menu</string>
     <string name="session_rename">Rename</string>
     <string name="session_name">Name</string>
+    <!-- The menu's Mode row (owner, 2026-11-13), over Model and Effort: the permission mode, as the session sheet changes it. -->
+    <string name="session_menu_mode">Mode</string>
     <string name="session_stop">Stop</string>
     <string name="session_remove">Remove from list</string>
     <string name="session_remove_short">Remove</string>

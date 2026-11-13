@@ -38,8 +38,24 @@ import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.ConfirmDialog
 import com.prudnikweb.hypernova.ui.components.DialogButton
 import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.data.ClaudeEffort
+import com.prudnikweb.hypernova.data.ModelNames
+import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.ListRow
+import com.prudnikweb.hypernova.ui.components.Section
+import com.prudnikweb.hypernova.ui.components.kitLook
+import com.prudnikweb.hypernova.ui.components.modeGlyph
 import com.prudnikweb.hypernova.ui.session.ChatGlyph
+import com.prudnikweb.hypernova.ui.session.EffortPicker
+import com.prudnikweb.hypernova.ui.session.ModeChangePart
+import com.prudnikweb.hypernova.ui.session.ModelPickerHost
 import com.prudnikweb.hypernova.ui.session.SheetAction
+import com.prudnikweb.hypernova.ui.session.canChangeMode
+import com.prudnikweb.hypernova.ui.session.canChangeModel
+import com.prudnikweb.hypernova.ui.session.modeFixedWhy
+import com.prudnikweb.hypernova.ui.session.modeWords
+import com.prudnikweb.hypernova.ui.session.modelSwitchWaits
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.Type
@@ -69,9 +85,21 @@ internal fun SessionMenu(hub: Hub, s: Session, onDismiss: () -> Unit, start: Men
             Spacer(Modifier.height(6.dp))
             HText(s.name, style = Type.small, color = HN.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
-            MenuActions(hub, s, { page = it }, onDismiss, mcp = true)
+            MenuActions(hub, s, { page = it }, onDismiss, mcp = true, change = true)
         }
         MenuPage.Rename -> RenameSheet(hub, s, onDismiss)
+        // The session sheet's own pickers (owner, 2026-11-13), on the card's own server's hub.
+        MenuPage.Mode -> PopupSheet(stringResource(Str.mode), onDismiss) {
+            // Its name over the picker, and the session's under it, as the menu has them.
+            Section(stringResource(Str.mode), note = s.name) {
+                ModeChangePart(hub, s, canChangeMode(s), onChanged = onDismiss)
+            }
+        }
+        MenuPage.Model -> ModelPage(hub, s, onDismiss)
+        MenuPage.Effort -> {
+            var shown by remember(s.id, s.effort) { mutableStateOf(s.effort) }
+            EffortPicker(hub, s, shown, onShown = { shown = it }, onClose = onDismiss)
+        }
         MenuPage.Delete -> when (val kind = DeleteKind.of(s)) {
             // There's nothing to ask: it says why, and what would let it go.
             DeleteKind.OpenElsewhere -> PopupDialog(
@@ -98,7 +126,20 @@ internal fun SessionMenu(hub: Hub, s: Session, onDismiss: () -> Unit, start: Men
     }
 }
 
-internal enum class MenuPage { Actions, Rename, Delete, Restart, Mcp }
+internal enum class MenuPage { Actions, Rename, Delete, Restart, Mcp, Mode, Model, Effort }
+
+/**
+ * The model picker from Home's menu: the session sheet's own ([ModelPickerHost]), with its "This costs money" card and
+ * Claude Code's "Switch model?". Its host stays while anything of the switch is left to ask or say, as the chat keeps
+ * it, then the menu goes ([onDismiss]).
+ */
+@Composable
+private fun ModelPage(hub: Hub, s: Session, onDismiss: () -> Unit) {
+    var open by remember(s.id) { mutableStateOf(true) }
+    ModelPickerHost(hub, s, open, onDismiss = { open = false })
+    val over = (!open || !canChangeModel(s)) && !modelSwitchWaits(s.id)
+    LaunchedEffect(over) { if (over) onDismiss() }
+}
 
 /** What Delete's confirm says it will do. */
 private fun deleteBody(kind: DeleteKind): Str = when (kind) {
@@ -152,10 +193,11 @@ private fun RestartConfirm(hub: Hub, s: Session, onDismiss: () -> Unit) {
 /**
  * The menu's actions as [MenuOffer] has them, in a sheet: Rename and Delete go to their page
  * ([onPage]), Stop goes at once and closes the sheet ([onDismiss]). [mcp]: MCP servers too, which the
- * Home card's menu has and the chat's session sheet doesn't.
+ * Home card's menu has and the chat's session sheet doesn't. [change]: Mode, Model and Effort after Rename ([ChangeRows]),
+ * which the Home card's menu has and the session sheet has on its own tabs.
  */
 @Composable
-internal fun MenuActions(hub: Hub, s: Session, onPage: (MenuPage) -> Unit, onDismiss: () -> Unit, mcp: Boolean = false) {
+internal fun MenuActions(hub: Hub, s: Session, onPage: (MenuPage) -> Unit, onDismiss: () -> Unit, mcp: Boolean = false, change: Boolean = false) {
     val res = wordsNow()
     val toast = LocalToast.current
     val appScope = LocalAppScope.current
@@ -168,6 +210,7 @@ internal fun MenuActions(hub: Hub, s: Session, onPage: (MenuPage) -> Unit, onDis
     // First on a job that runs an old Claude Code, as the sheet's notice above says so.
     if (offer.restart && s.agentOutdated != null) restart()
     if (offer.rename) SheetAction(ChatGlyph.Edit, stringResource(Str.session_rename), { onPage(MenuPage.Rename) })
+    if (change) ChangeRows(s, onPage)
     if (mcp && offer.mcp) SheetAction(ChatGlyph.Servers, stringResource(Str.as_mcp), { onPage(MenuPage.Mcp) })
     if (offer.stop) {
         SheetAction(ChatGlyph.Stop, stringResource(Str.session_stop), {
@@ -177,6 +220,40 @@ internal fun MenuActions(hub: Hub, s: Session, onPage: (MenuPage) -> Unit, onDis
     }
     if (offer.restart && s.agentOutdated == null) restart()
     if (offer.delete) SheetAction(ChatGlyph.Remove, stringResource(Str.session_remove), { onPage(MenuPage.Delete) }, color = HN.danger)
+}
+
+/**
+ * Mode, Model and Effort in Home's long-press menu (owner, 2026-11-13: "allow me to change the mode model and effort level
+ * here as well"), each the kit's [ListRow] with the session's value at its end, opening the session sheet's own picker
+ * ([onPage]). They change where the sheet changes them ([canChangeMode], [canChangeModel], [ClaudeEffort.changeable]), the
+ * same rule for all three; where they can't, they're dimmed and one line under them says why, in the sheet's words.
+ * Effort is where the sheet has it: a Claude Code session on the subscription (Codex's goes with its model).
+ */
+@Composable
+private fun ChangeRows(s: Session, onPage: (MenuPage) -> Unit) {
+    val look = kitLook()
+    val mode = canChangeMode(s)
+    val model = canChangeModel(s)
+    val effort = ClaudeEffort.changeable(s, mode)
+    val icon: (Glyph) -> @Composable (androidx.compose.ui.graphics.Color) -> Unit = { g -> { _ -> Icon(g, size = 16.dp, color = look.live) } }
+    val row = Modifier.padding(bottom = 8.dp)
+    ListRow(
+        stringResource(Str.session_menu_mode), row, value = modeWords(s.mode), lead = icon(modeGlyph(s.mode)), enabled = mode,
+        chevron = mode, onClick = { onPage(MenuPage.Mode) }, onClickLabel = stringResource(Str.mode_change),
+    )
+    ListRow(
+        stringResource(Str.model), row, value = ModelNames.chip(s.model), lead = icon(Glyph.Token), enabled = model,
+        chevron = model, onClick = { onPage(MenuPage.Model) }, onClickLabel = stringResource(Str.model_change),
+    )
+    val effortShown = ClaudeEffort.shown(s)
+    if (effortShown) ListRow(
+        stringResource(Str.effort), row, value = claudeEffortTitle(s.effort), lead = icon(Glyph.Usage), enabled = effort,
+        chevron = effort, onClick = { onPage(MenuPage.Effort) }, onClickLabel = stringResource(Str.ns_change),
+    )
+    // Why, once for the rows it dims: the same rule holds them all.
+    if (!mode || !model || (effortShown && !effort)) {
+        HText(stringResource(modeFixedWhy(s)), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp))
+    }
 }
 
 /** The new name, prefilled with the old one. It stays open while the Mac renames it, and says why when it can't. */

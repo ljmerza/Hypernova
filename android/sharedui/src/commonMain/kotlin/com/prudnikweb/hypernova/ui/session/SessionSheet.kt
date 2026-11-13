@@ -51,15 +51,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.AgentKind
 import com.prudnikweb.hypernova.data.ClaudeEffort
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.ModelNames
 import com.prudnikweb.hypernova.data.OutdatedClaude
-import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.WAgent
-import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.Button
@@ -89,7 +86,6 @@ import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.console.ConsoleRow
-import kotlinx.coroutines.launch
 
 /**
  * The session sheet, a tap on the chat's usage strip or its status line (owner, 2026-10-29: "it's
@@ -345,51 +341,8 @@ private fun ModelPart(hub: Hub, s: Session, usage: SessionUsage?, change: Boolea
  */
 @Composable
 private fun PermissionsPart(hub: Hub, s: Session, change: Boolean, atBlocked: Boolean, onRetried: () -> Unit, onEmptied: () -> Unit, onBrought: () -> Unit) {
-    val appScope = LocalAppScope.current
-    val res = wordsNow()
-    val codexNextTurn = stringResource(Str.cx_mode_next_turn)
-    val bypassNextTurn = stringResource(Str.mode_bypass_next_turn)
-    // What a change said, here in the sheet: its window is over the toast's, so a toast would never be seen (the owner, 2026-11-04).
-    var modeSaid by remember(s.id) { mutableStateOf<String?>(null) }
-    var modeRefused by remember(s.id) { mutableStateOf(false) }
-    fun modeChange(m: String, later: String) {
-        modeSaid = null
-        appScope.launch {
-            hub.setMode(s.id, m)
-                .onSuccess { nextTurn -> modeRefused = false; modeSaid = later.takeIf { nextTurn } }
-                .onFailure { modeRefused = true; modeSaid = it.message.orEmpty() }
-        }
-    }
-    when {
-        change && s.codex -> com.prudnikweb.hypernova.ui.components.Segmented(
-            AgentKind.CODEX_MODES.map { it to com.prudnikweb.hypernova.ui.home.modeTitle(it) },
-            s.mode,
-            { m ->
-                if (m != s.mode) modeChange(m, codexNextTurn)
-            },
-        )
-        change -> com.prudnikweb.hypernova.ui.components.ModePicker(
-            s.mode,
-            { m ->
-                if (m != s.mode) modeChange(m, bypassNextTurn)
-            },
-            bypassAvailable = s.bypassAvailable,
-        )
-        else -> {
-            val words = modeWords(s.mode)
-            val said = res.getString(Str.meta_mode_said, words)
-            ModeTag(s.mode, words, Modifier.padding(start = 4.dp).clearAndSetSemantics { contentDescription = said }, color = HN.inkMuted)
-            Spacer(Modifier.height(6.dp))
-            HText(
-                stringResource(if (s.phase == Phase.Ended) Str.session_sheet_mode_ended else Str.session_sheet_mode_watched),
-                style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp),
-            )
-        }
-    }
-    modeSaid?.takeIf { it.isNotBlank() }?.let { said ->
-        Spacer(Modifier.height(8.dp))
-        HText(said, style = Type.small, color = if (modeRefused) HN.danger else HN.inkMuted, modifier = Modifier.padding(start = 4.dp))
-    }
+    // The mode and the way to change it (ModeChange.kt), as Home's long-press menu opens it too.
+    ModeChangePart(hub, s, change)
     var seen by remember(s.id) { mutableStateOf(s.blockedCalls > 0) }
     LaunchedEffect(s.blockedCalls) { if (s.blockedCalls > 0) seen = true }
     if (s.blockedCalls == 0 && !seen) return

@@ -462,6 +462,7 @@ val Str.id: Int
         Str.mcp_tool_says -> R.string.mcp_tool_says
         Str.meta_mode_said -> R.string.meta_mode_said
         Str.meta_model_said -> R.string.meta_model_said
+        Str.mode -> R.string.mode
         Str.mode_accept -> R.string.mode_accept
         Str.mode_accept_desc -> R.string.mode_accept_desc
         Str.mode_auto -> R.string.mode_auto
@@ -470,6 +471,7 @@ val Str.id: Int
         Str.mode_bypass_desc -> R.string.mode_bypass_desc
         Str.mode_bypass_next_turn -> R.string.mode_bypass_next_turn
         Str.mode_bypass_unavailable -> R.string.mode_bypass_unavailable
+        Str.mode_change -> R.string.mode_change
         Str.mode_default -> R.string.mode_default
         Str.mode_default_desc -> R.string.mode_default_desc
         Str.mode_label_accept -> R.string.mode_label_accept
@@ -646,6 +648,7 @@ val Str.id: Int
         Str.session_delete_cant_body -> R.string.session_delete_cant_body
         Str.session_delete_cant_q -> R.string.session_delete_cant_q
         Str.session_delete_q -> R.string.session_delete_q
+        Str.session_menu_mode -> R.string.session_menu_mode
         Str.session_name -> R.string.session_name
         Str.session_outdated -> R.string.session_outdated
         Str.session_remove -> R.string.session_remove
