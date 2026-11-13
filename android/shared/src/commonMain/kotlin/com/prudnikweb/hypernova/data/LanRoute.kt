@@ -1,184 +1,169 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.prudnikweb.hypernova.data.web.PinnedListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import com.prudnikweb.hypernova.data.web.PinnedListener
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionSpec
+import okhttp3.CookieJar
 import okhttp3.Dispatcher
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import org.json.JSONObject
+import java.io.IOException
 import java.net.Inet4Address
-import java.net.Inet6Address
-import java.net.InetAddress
 import java.net.NetworkInterface
-import java.net.URI
+import java.net.Proxy
+import java.net.Socket
 import java.security.MessageDigest
-import java.security.SecureRandom
+import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.io.IOException
-import kotlin.coroutines.resume
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.X509ExtendedTrustManager
 import javax.net.ssl.X509TrustManager
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
-/*
- * The local network route (docs/PROTOCOL.md, "Local network (direct HTTPS)"): the daemon listens
- * on the Mac's own addresses with a self-signed certificate the pairing code vouched for, and asks
- * this phone for its device certificate. On Wi-Fi, or while this phone is the hotspot the Mac sits
- * on, or over a VPN into the Mac's network, the app tries those addresses and prefers the first
- * good mutual-TLS handshake; otherwise, or when none answers, it uses the paired base URL as it is.
- * Nothing here opens anything to the internet.
- */
-
-/** The daemon's local listener as the snapshot (or a `{t:"lan"}` message) describes it. */
-@Immutable
-data class LanInfo(
-    val port: Int,
-    /** The Mac's current private IPv4/IPv6 addresses. */
-    val addresses: List<String>,
-    /** Lowercase hex SHA-256 of the listener's certificate (DER). */
-    val fingerprint: String,
-    /** The Mac holds a device certificate for this phone (else the app asks for one). */
-    val deviceCert: Boolean,
-) {
-    companion object {
-        fun parse(o: JSONObject?): LanInfo? {
-            if (o == null) return null
-            val fp = o.str("fingerprint")?.lowercase()?.takeIf { it.length == 64 } ?: return null
-            return LanInfo(
-                port = o.int("port") ?: DEFAULT_PORT,
-                addresses = o.arr("addresses").strings().map { it.trim() }.filter { it.isNotEmpty() },
-                fingerprint = fp,
-                deviceCert = o.bool("deviceCert"),
-            )
-        }
-
-        const val DEFAULT_PORT = 47323
-    }
-}
-
-/**
- * How the app reaches the computer right now: its own network (or a VPN into it), or the paired
- * base URL as it is. Preferred in that order.
- */
-enum class RouteKind { Local, Remote }
-
-/**
- * Where requests go: a base URL and the client that fits it (pinned for the local route, with the
- * pin and the device certificate it holds, which an in-app page there needs too: [ActiveRoutes.listenerFor]).
- */
-class NetRoute(val base: String, val kind: RouteKind, val client: OkHttpClient, val fingerprint: String? = null, val identity: DeviceIdentity? = null) {
-    /** Uploads queue on their own, so prompts and approvals never wait behind a big file. */
-    val uploads: OkHttpClient by lazy {
-        if (client === Net.client) Net.uploads
-        else client.newBuilder().dispatcher(Dispatcher()).writeTimeout(2, TimeUnit.MINUTES).readTimeout(2, TimeUnit.MINUTES).build()
-    }
-
-    companion object {
-        fun remote(base: String) = NetRoute(base, RouteKind.Remote, Net.client)
-    }
-}
-
-/**
- * The routes in use, by paired base URL. Every [Api] made for a base looks here first, so whatever
- * the app builds from the base URL (pictures, downloads, previews, the terminal's
- * socket) follows the active route without each caller knowing about routes. The app's WebViews
- * can't use the pinned client, so on the local route the app steps in: a page's WebView asks it
- * about the certificate ([ActiveRoutes.listenerFor]), and the terminal's socket, which a WebView never asks about,
- * the app opens itself ([TermTicket]).
- */
-object ActiveRoutes {
-    private val routers = ConcurrentHashMap<String, LanRouter>()
-
-    fun register(base: String, r: LanRouter) { routers[base.trimEnd('/')] = r }
-    fun unregister(base: String, r: LanRouter) { routers.remove(base.trimEnd('/'), r) }
-    fun route(base: String): NetRoute = routers[base.trimEnd('/')]?.route ?: NetRoute.remote(base)
-
-    /**
-     * The local route [url] is on, if any: what an in-app page there is held to, and the device
-     * certificate it may show (ui/web/PageHost.kt).
-     */
-    fun listenerFor(url: String): Pair<PinnedListener, DeviceIdentity?>? = routers.entries.firstNotNullOfOrNull { (base, r) ->
-        val route = r.route
-        val fp = route.fingerprint
-        if (route.kind == RouteKind.Local && fp != null && RoutePolicy.sameOrigin(url, route.base)) PinnedListener(route.base, base, fp) to route.identity else null
-    }
-}
-
-// ─── The pin ────────────────────────────────────────────────────────────────
-
-/** Why a pinned certificate was refused. */
+/** What [Pin.check] found. */
 enum class PinResult { Ok, Wrong, Expired, Missing }
 
 /**
- * A trust decision from the pairing code alone: the server's certificate must be the very one the
- * fingerprint names, and it must be in its validity dates. Hostnames are IP addresses here, so the
- * pin replaces the hostname check.
+ * The pin: the SHA-256 of the listener certificate's DER encoding, learnt at pairing. It is the only trust
+ * there is for the local listener (SPEC security rules 1 to 4).
  */
 object Pin {
+    private val HEX = "0123456789abcdef".toCharArray()
+
+    /** 64 lowercase hexadecimal digits. */
+    fun sha256Hex(bytes: ByteArray): String {
+        val d = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val out = CharArray(d.size * 2)
+        for (i in d.indices) {
+            val v = d[i].toInt() and 0xff
+            out[2 * i] = HEX[v ushr 4]
+            out[2 * i + 1] = HEX[v and 0x0f]
+        }
+        return String(out)
+    }
+
     fun fingerprint(cert: X509Certificate): String = sha256Hex(cert.encoded)
 
-    fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-
+    /**
+     * Rule 1: only the first certificate counts, by fingerprint alone (letter case ignored); a blank or
+     * malformed pin matches nothing. Rule 2: the pinned certificate within its dates, both ends valid.
+     */
     fun check(chain: Array<out X509Certificate>?, fingerprint: String, now: Long = System.currentTimeMillis()): PinResult {
-        val leaf = chain?.firstOrNull() ?: return PinResult.Missing
-        if (!fingerprint(leaf).equals(fingerprint, ignoreCase = true)) return PinResult.Wrong
-        if (now < leaf.notBefore.time || now > leaf.notAfter.time) return PinResult.Expired
+        if (chain == null || chain.isEmpty()) return PinResult.Missing
+        @Suppress("USELESS_CAST")
+        val first = chain[0] as X509Certificate? ?: return PinResult.Missing // Java may hand us a null
+        val pin = wellFormed(fingerprint) ?: return PinResult.Wrong
+        val actual = try {
+            fingerprint(first)
+        } catch (e: Exception) {
+            return PinResult.Wrong
+        }
+        if (!MessageDigest.isEqual(actual.toByteArray(Charsets.US_ASCII), pin.toByteArray(Charsets.US_ASCII))) {
+            return PinResult.Wrong
+        }
+        val start = first.notBefore?.time ?: return PinResult.Expired
+        val end = first.notAfter?.time ?: return PinResult.Expired
+        if (now < start || now > end) return PinResult.Expired
         return PinResult.Ok
     }
 
-    /** A trust manager that accepts exactly the certificate [fingerprint] names. */
-    fun trustManager(fingerprint: String, now: () -> Long = System::currentTimeMillis): X509TrustManager = object : X509TrustManager {
-        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =
-            throw java.security.cert.CertificateException("not a server")
+    /** Rules 1 to 4: a trust manager for servers only, trusting nothing but the pin. */
+    fun trustManager(fingerprint: String, now: () -> Long = System::currentTimeMillis): X509TrustManager =
+        PinTrustManager(fingerprint, now)
 
-        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-            when (val r = check(chain, fingerprint, now())) {
-                PinResult.Ok -> Unit
-                else -> throw java.security.cert.CertificateException("pinned certificate: $r")
+    /** The pin lowercased when it is exactly 64 hexadecimal digits; anything else is no pin at all. */
+    private fun wellFormed(fp: String?): String? {
+        if (fp == null) return null
+        val p = fp.lowercase()
+        if (p.length != 64 || !p.all { it in '0'..'9' || it in 'a'..'f' }) return null
+        return p
+    }
+
+    /**
+     * Extended, so the platform adds no checks of its own around it (no hostname, no chain building): what
+     * this says is all there is. Every refusal is a [CertificateException] whose message holds only the
+     * verdict (rule 3).
+     */
+    private class PinTrustManager(private val fingerprint: String, private val now: () -> Long) : X509ExtendedTrustManager() {
+        private fun server(chain: Array<out X509Certificate>?) {
+            val r = try {
+                check(chain, fingerprint, now())
+            } catch (e: Exception) {
+                PinResult.Wrong
             }
+            if (r != PinResult.Ok) throw CertificateException("pinned certificate: ${r.name}")
         }
 
-        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        private fun client(): Nothing = throw CertificateException("pinned trust: never trusts a client")
+
+        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = server(chain)
+        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) = server(chain)
+        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) = server(chain)
+        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = client()
+        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) = client()
+        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) = client()
+        override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+        override fun toString() = "PinTrustManager" // never the pin
     }
 }
 
-/** An OkHttp client for the local route: the pin as its only trust, the device certificate as its identity. */
+/** The pinned TLS client (rules 5, 6, 8, 9). */
 object PinnedTls {
+    /** Every pinned socket factory made here, with the trust manager its context holds. */
+    private val made = WeakHashMap<SSLSocketFactory, X509TrustManager>()
+
+    /** The pin replaces the host name check (addresses are IP addresses). Only ever on a pinned client. */
+    private val anyHost = HostnameVerifier { _, _ -> true }
+
     fun client(fingerprint: String, identity: DeviceIdentity?, connectTimeoutMs: Long = 4_000): OkHttpClient {
         val tm = Pin.trustManager(fingerprint)
+        // Rule 6: the identity's key manager, or none at all (never the platform's default key store).
+        val kms: Array<KeyManager> = if (identity != null) arrayOf(identity.keyManager()) else arrayOf()
         val ctx = SSLContext.getInstance("TLS")
-        ctx.init(identity?.let { arrayOf(it.keyManager()) }, arrayOf(tm), SecureRandom())
+        ctx.init(kms, arrayOf(tm), null)
+        val sf = ctx.socketFactory
+        synchronized(made) { made[sf] = tm }
         return OkHttpClient.Builder()
-            .sslSocketFactory(ctx.socketFactory, tm)
-            // The pin is the identity check; the "hostname" is an IP address.
-            .hostnameVerifier { _, _ -> true }
+            .sslSocketFactory(sf, tm)
+            .hostnameVerifier(anyHost)
+            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS)) // TLS only: no plain http at all
+            .followSslRedirects(false) // rule 9: never between https and http
+            .proxy(Proxy.NO_PROXY) // the listener is on this network; no proxy learns where it is
+            .cookieJar(CookieJar.NO_COOKIES)
+            .cache(null)
             .connectTimeout(connectTimeoutMs, TimeUnit.MILLISECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
@@ -187,839 +172,726 @@ object PinnedTls {
             .build()
     }
 
-    /**
-     * The hotspot sweep's client: the same pin and identity, a dispatcher of its own that runs a
-     * whole wave at once (OkHttp's default stops at 64), and a short connect timeout, as an address
-     * with nobody on it never answers.
-     */
-    fun sweep(client: OkHttpClient): OkHttpClient = client.newBuilder()
-        .dispatcher(Dispatcher().apply { maxRequests = RoutePolicy.PARALLEL; maxRequestsPerHost = RoutePolicy.PARALLEL })
-        .connectTimeout(RoutePolicy.SWEEP_CONNECT_MS, TimeUnit.MILLISECONDS)
-        .build()
-}
-
-// ─── Choosing the route ─────────────────────────────────────────────────────
-
-/** What the phone is on, as far as the route cares. */
-enum class NetKind { None, Mobile, Wifi }
-
-/**
- * The route decision, with nothing of Android in it (unit-tested). The local addresses are worth
- * trying on Wi-Fi (the Mac may share it) and while this phone hosts a hotspot (the Mac may be on
- * it); on mobile data alone the Mac can't be next door, so the remote route it is.
- */
-object RoutePolicy {
-    /** At most this many addresses go into one probe: the known ones plus a /24 of a hotspot. */
-    const val MAX_CANDIDATES = 300
-    /**
-     * While on the remote route with local addresses worth trying, try them again after this long,
-     * then twice as long after each try, up to [RECHECK_MAX_MS]; a network change, or a hotspot appearing, starts over ([RecheckBackoff]).
-     * (Every 2 minutes for hours on end, with a hotspot's /24 swept each time, kept the radio and
-     * the phone warm for an answer that rarely changes without the network changing.)
-     */
-    const val RECHECK_MS = 120_000L
-    const val RECHECK_MAX_MS = 30 * 60_000L
-    /** How long one address gets to answer. */
-    const val PROBE_TIMEOUT_MS = 4_000L
-    /** How long the paired base URL, as it is, gets to answer. */
-    const val BASE_PROBE_MS = 8_000L
-    /**
-     * How long a route that fails in use again and again (within minutes of the last failure) is
-     * tried after the others: 8 s, then 16, 32… up to 2 minutes. Only that route's: Local is never
-     * held back by the base URL failing, nor the other way round ([RouteChooser.failedInUse]).
-     */
-    const val FAILED_RECHECK_MS = 8_000L
-
-    /** After [failures] more failures in a row (within minutes of each other): 8 s, 16 s, 32 s… up to 2 minutes. */
-    fun failedRecheckMs(failures: Int): Long = minOf(RECHECK_MS, FAILED_RECHECK_MS shl failures.coerceIn(0, 8))
-
-    /** How often the router looks at the network while not on the Local route (cheap: no probe unless a re-check is due). */
-    const val TICK_MS = 30_000L
-    /**
-     * On Wi-Fi in the same subnet as the Mac (it is most likely right there) while on another route,
-     * Local is looked for after 30 s, 1 minute, then every 2 minutes: one handshake to a known address.
-     */
-    const val NEAR_RECHECK_MS = 30_000L
-
-    fun nearRecheckMs(tries: Int): Long = minOf(RECHECK_MS, NEAR_RECHECK_MS shl tries.coerceIn(0, 8))
-    /** A route a round settled on is used as is by an attempt to connect this soon after (no second round). */
-    const val FRESH_MS = 3_000L
-
-    /**
-     * Whether this phone is on the same IPv4 subnet as any of the Mac's addresses: [phone] is this
-     * phone's addresses with their prefix lengths (Wi-Fi's, a hotspot's), [mac] the Mac's. Then
-     * Local is all but certain to answer, so it is tried at once and waited for.
-     */
-    fun sameSubnet(phone: List<Pair<String, Int>>, mac: List<String>): Boolean {
-        val macs = mac.mapNotNull(::v4)
-        if (macs.isEmpty()) return false
-        for ((addr, prefix) in phone) {
-            if (prefix !in 8..30) continue
-            val a = v4(addr) ?: continue
-            val mask = (-1L shl (32 - prefix)) and 0xffffffffL
-            if (macs.any { (it and mask) == (a and mask) }) return true
+    /** For a whole hotspot subnet at once; only ever from a pinned client (anything else is refused). */
+    fun sweep(client: OkHttpClient): OkHttpClient {
+        require(isPinned(client)) { "not a pinned client" }
+        val d = Dispatcher().apply {
+            maxRequests = RoutePolicy.PARALLEL
+            maxRequestsPerHost = RoutePolicy.PARALLEL
         }
-        return false
+        return client.newBuilder()
+            .dispatcher(d)
+            .connectTimeout(RoutePolicy.SWEEP_CONNECT_MS, TimeUnit.MILLISECONDS)
+            .build()
     }
 
-    /** An IPv4 address as a number, or null. */
-    private fun v4(a: String): Long? {
-        val p = a.trim().split('.')
-        if (p.size != 4) return null
-        var n = 0L
-        for (x in p) n = (n shl 8) or (x.toIntOrNull()?.takeIf { it in 0..255 } ?: return null).toLong()
-        return n
-    }
-
-    /**
-     * What a failed probe or request says about the route (unit-tested): refused, no answer, no
-     * such name, a certificate that isn't the paired one… and a short detail where the verdict
-     * alone doesn't say enough.
-     */
-    fun classify(e: Throwable): Pair<ConnResult, String?> {
-        val chain = generateSequence(e) { c -> c.cause?.takeIf { it !== c } }.take(8).toList()
-        chain.firstNotNullOfOrNull { c ->
-            val m = c.message ?: return@firstNotNullOfOrNull null
-            when {
-                c is java.security.cert.CertificateException && m.contains("pinned certificate: Wrong") -> ConnResult.PinWrong
-                c is java.security.cert.CertificateException && m.contains("pinned certificate: Expired") -> ConnResult.PinExpired
-                else -> null
-            }
-        }?.let { return it to null }
-        val words = chain.mapNotNull { it.message?.lowercase() }
-        return when {
-            chain.any { it is java.net.UnknownHostException } -> ConnResult.NoName to null
-            chain.any { it is java.net.NoRouteToHostException } || words.any { "unreachable" in it } -> ConnResult.Unreachable to null
-            words.any { "refused" in it } -> ConnResult.Refused to null
-            // An open connection cut (the Mac's end went, or the network under it).
-            words.any { "connection reset" in it || "broken pipe" in it } -> ConnResult.Closed to "connection reset"
-            chain.any { it is java.net.SocketTimeoutException } || words.any { "timed out" in it || it == "timeout" } -> ConnResult.Timeout to null
-            chain.any { it is java.net.ConnectException } -> ConnResult.Unreachable to null
-            chain.any { it is javax.net.ssl.SSLException } -> ConnResult.Tls to (e.message?.take(80))
-            else -> ConnResult.Failed to "${e.javaClass.simpleName}: ${e.message ?: ""}".take(100)
+    private fun isPinned(client: OkHttpClient): Boolean {
+        val sf = try {
+            client.sslSocketFactory
+        } catch (e: IllegalStateException) {
+            return false
         }
-    }
-
-    /** The most telling of several failures (a wrong certificate says more than a timeout). */
-    fun worst(results: Collection<ConnResult>): ConnResult? =
-        listOf(ConnResult.PinWrong, ConnResult.PinExpired, ConnResult.Refused, ConnResult.Tls, ConnResult.Http, ConnResult.Unreachable, ConnResult.Timeout, ConnResult.NoName, ConnResult.Failed)
-            .firstOrNull { it in results }
-    /** At most this many probes at once (OkHttp gives each a thread): a /24 goes in two waves. */
-    const val PARALLEL = 128
-    /**
-     * The hotspot sweep's connect timeout: a host on the phone's own hotspot answers within
-     * milliseconds, an address with nobody on it never (the connect would wait out ARP).
-     */
-    const val SWEEP_CONNECT_MS = 1_500L
-
-    // Fork: any network, mobile data included. The phone's own routing (a VPN into the Mac's network)
-    // decides whether a known address answers; the pinned certificate makes trying it safe.
-    fun shouldProbe(net: NetKind, hotspot: Boolean): Boolean = net != NetKind.None || hotspot
-
-    /** How long the re-check waits after [tries] periodic tries since the network last changed: 2, 4, 8, 16, then 30 minutes. */
-    fun recheckDelayMs(tries: Int): Long =
-        if (tries >= 5) RECHECK_MAX_MS else minOf(RECHECK_MAX_MS, RECHECK_MS shl tries.coerceAtLeast(0))
-
-    /**
-     * The addresses to try, in order: those the Mac said ([known], the last snapshot's and the
-     * pairing link's), then each hotspot's /24 (this phone is its gateway `x.y.z.1`; the Mac is any
-     * other host on it). Duplicates once, the gateway itself never.
-     */
-    fun candidates(known: List<String>, hotspotGateways: List<String>): List<String> {
-        val out = LinkedHashSet<String>()
-        for (a in known) a.trim().takeIf { it.isNotEmpty() }?.let(out::add)
-        for (g in hotspotGateways) {
-            val parts = g.split('.')
-            if (parts.size != 4 || parts.any { it.toIntOrNull() !in 0..255 }) continue
-            val prefix = parts.take(3).joinToString(".")
-            for (h in 1..254) {
-                val a = "$prefix.$h"
-                if (a != g) out.add(a)
-            }
-        }
-        return out.take(MAX_CANDIDATES)
-    }
-
-    /** `https://addr:port`, with the brackets an IPv6 address needs. */
-    fun baseOf(address: String, port: Int): String {
-        val a = address.trim().substringBefore('%')
-        return if (a.contains(':') && !a.startsWith("[")) "https://[$a]:$port" else "https://$a:$port"
-    }
-
-    /**
-     * Whether [base] is the computer's local listener itself, `https://<one of [addresses]>:<port>`
-     * (a pairing's `u` since 2026-10-30): then it is the Local route, and trying it "as it is" with
-     * the system's trust could only fail on the computer's own certificate.
-     */
-    fun isListener(base: String, addresses: List<String>, port: Int): Boolean {
-        val o = originOf(base) ?: return false
-        return o.scheme == "https" && o.port == port && addresses.any { hostOf(it.substringBefore('%')) == o.host }
-    }
-
-    /**
-     * Probes the candidates, [parallel] at a time in their order (the known addresses first; a
-     * hotspot's /24 in waves, each probe with [timeoutMs] from its own start, so every address gets
-     * its turn within the round), and answers with the first one whose [probe] succeeds, in the
-     * order they answer (the nearest is the quickest); null when none does. The rest are cancelled
-     * as soon as one wins.
-     */
-    suspend fun choose(candidates: List<String>, timeoutMs: Long = PROBE_TIMEOUT_MS, parallel: Int = PARALLEL, probe: suspend (String) -> Boolean): String? {
-        if (candidates.isEmpty()) return null
-        val width = parallel.coerceAtLeast(1)
-        // Fair: the probes get their turns in the candidates' order.
-        val gate = Semaphore(width)
-        val waves = (candidates.size + width - 1) / width
-        return withTimeoutOrNull(timeoutMs * waves + 500) {
-            coroutineScope {
-                val results = Channel<String?>(candidates.size)
-                val jobs = candidates.map { c ->
-                    launch {
-                        val ok = gate.withPermit {
-                            try { withTimeoutOrNull(timeoutMs) { probe(c) } == true } catch (e: CancellationException) { throw e } catch (_: Throwable) { false }
-                        }
-                        results.send(if (ok) c else null)
-                    }
-                }
-                var winner: String? = null
-                var left = candidates.size
-                while (winner == null && left > 0) {
-                    winner = results.receive()
-                    left--
-                }
-                jobs.forEach { it.cancel() }
-                winner
-            }
-        }
-    }
-
-    /** A URL's scheme, host (lowercase, no brackets) and port (the scheme's own when none). */
-    data class Origin(val scheme: String, val host: String, val port: Int)
-
-    fun originOf(url: String): Origin? = runCatching {
-        val u = URI(url.trim())
-        val scheme = u.scheme?.lowercase() ?: return null
-        val host = u.host?.let(::hostOf)?.takeIf { it.isNotEmpty() } ?: return null
-        val port = if (u.port >= 0) u.port else when (scheme) { "https", "wss" -> 443; "http", "ws" -> 80; else -> -1 }
-        Origin(scheme, host, port)
-    }.getOrNull()
-
-    fun hostOf(host: String): String = host.trim().removePrefix("[").removeSuffix("]").lowercase()
-
-    fun sameOrigin(a: String, b: String): Boolean = originOf(a)?.let { it == originOf(b) } ?: false
-
-    /**
-     * [url]'s path, query and fragment on [base] (an origin): the same page by another route. A page
-     * the Mac hands out (a preview, the checklist) works on either of its origins.
-     */
-    fun rebase(url: String, base: String): String {
-        val u = runCatching { URI(url.trim()) }.getOrNull() ?: return url
-        val path = u.rawPath?.takeIf { it.isNotEmpty() } ?: "/"
-        return base.trimEnd('/') + path + (u.rawQuery?.let { "?$it" } ?: "") + (u.rawFragment?.let { "#$it" } ?: "")
+        val tm = synchronized(made) { made[sf] } ?: return false
+        return tm === client.x509TrustManager && client.hostnameVerifier === anyHost
     }
 }
 
-/**
- * A route chooser's clock-free core, so the policy around re-checks is testable: which route to
- * hold given the network, the known addresses and the last probe's outcome.
- */
-class RouteChooser(private val remoteBase: String, private val port: Int) {
-    var kind: RouteKind = RouteKind.Remote
-        private set
-    var localBase: String? = null
-        private set
-    /** Where the Mac answered last (on a hotspot, often an address it hasn't reported yet): tried first next time. */
-    var lastWinner: String? = null
-        private set
-
-    /** The result of a probe round: a winning local address, or none (then the base URL). */
-    fun settle(winner: String?, lanPort: Int = port) {
-        // The port the winner answered on: the Mac's latest word (its snapshot), not only the pairing link's.
-        if (winner != null) { kind = RouteKind.Local; localBase = RoutePolicy.baseOf(winner, lanPort); lastWinner = winner }
-        else { kind = RouteKind.Remote; localBase = null }
+/** Where requests for one server go. */
+class NetRoute(
+    val base: String,
+    val kind: RouteKind,
+    val client: OkHttpClient,
+    val fingerprint: String? = null,
+    val identity: DeviceIdentity? = null,
+) {
+    /** For big transfers; derived from [client], so a pinned client stays pinned (rule 5). */
+    val uploads: OkHttpClient by lazy {
+        if (client === Net.client) {
+            Net.uploads
+        } else {
+            client.newBuilder()
+                .dispatcher(Dispatcher())
+                .readTimeout(2, TimeUnit.MINUTES)
+                .writeTimeout(2, TimeUnit.MINUTES)
+                .build()
+        }
     }
 
-    /** The addresses the Mac is known by, the last one to answer first. */
-    fun known(reported: List<String>): List<String> = listOfNotNull(lastWinner) + reported
-
-    /**
-     * The route in use failed (the Mac moved, the Wi-Fi or the VPN went): back to the base URL
-     * until the next probe.
-     */
-    fun localFailed() { kind = RouteKind.Remote; localBase = null }
-
-    private class Health(var failures: Int = 0, var lastFailAt: Long = Long.MIN_VALUE / 2, var heldUntil: Long = Long.MIN_VALUE / 2)
-    private val health = HashMap<RouteKind, Health>()
-
-    /**
-     * [k] failed in use at [now] (the snapshot or the socket over it). A first failure is a hiccup:
-     * the route is tried again first. Failing again within minutes of the last, it is tried after
-     * the others for 8 s, then 16, 32… up to 2 minutes ([RoutePolicy.failedRecheckMs]), still tried,
-     * and still used when nothing else answers. Each route counts its own: one failing never holds
-     * another back. Returns how long it is held back (0: not).
-     */
-    fun failedInUse(k: RouteKind, now: Long): Long {
-        val h = health.getOrPut(k) { Health() }
-        h.failures = if (now - h.lastFailAt > HEALTH_WINDOW_MS) 1 else h.failures + 1
-        h.lastFailAt = now
-        val hold = if (h.failures >= 2) RoutePolicy.failedRecheckMs(h.failures - 2) else 0L
-        h.heldUntil = now + hold
-        return hold
-    }
-
-    /** [k] is tried after the others until [until] (it answered, but can't be used: no device certificate, say). */
-    fun hold(k: RouteKind, until: Long) {
-        val h = health.getOrPut(k) { Health() }
-        h.heldUntil = maxOf(h.heldUntil, until)
-    }
-
-    /** The routes tried after the others at [now]. */
-    fun demoted(now: Long): Set<RouteKind> = health.filterValues { now < it.heldUntil }.keys.toSet()
-
-    val base: String get() = when (kind) {
-        RouteKind.Local -> localBase ?: remoteBase
-        RouteKind.Remote -> remoteBase
-    }
-
-    /**
-     * Whether a periodic re-check is due: not on the local route (the best there is), and only with
-     * something to try: local addresses on a network they could be on.
-     */
-    fun wantsRecheck(net: NetKind, hotspot: Boolean, known: List<String>, hotspotGateways: List<String>): Boolean {
-        if (kind == RouteKind.Local) return false
-        return RoutePolicy.shouldProbe(net, hotspot) && RoutePolicy.candidates(this.known(known), hotspotGateways).isNotEmpty()
-    }
+    override fun toString() = "NetRoute($kind)" // nothing about the pin or the identity
 
     companion object {
-        /** Failures further apart than this start the count over. */
-        const val HEALTH_WINDOW_MS = 5 * 60_000L
+        fun remote(base: String): NetRoute = NetRoute(base, RouteKind.Remote, Net.client)
     }
 }
 
-/**
- * The clock-free back-off for the periodic re-check (the sweep): a check of the network is cheap
- * and happens every [RoutePolicy.TICK_MS]; the re-check itself is due at 2, 4, 8, 16, then 30
- * minutes after the last. A hotspot switched on later, or the Mac joining it, doesn't change the
- * default network, so a gateway appearing (or the Wi-Fi network being another one) starts over.
- * In the same subnet as the Mac ([near]) it is due at once, then after 30 s, 1 minute, then every 2
- * ([RoutePolicy.nearRecheckMs]): the Mac is most likely right there, and one handshake costs little.
- */
-class RecheckBackoff(now: Long) {
-    private var tries = 1
-    private var dueAt = now + RoutePolicy.recheckDelayMs(0)
-    private var hadGateways = false
-    private var seen = false
-    private var networkId: Any? = null
-    private var wasNear = false
+/** Every request for a server asks here for its route (rules 14 and 16). Safe from any thread. */
+object ActiveRoutes {
+    private val routers = LinkedHashMap<String, LanRouter>()
 
-    /** Whether the re-check is due at [now], given what the cheap check saw; counts it as run when it is. */
-    fun due(now: Long, gateways: List<String>, network: Any?, near: Boolean = false): Boolean {
-        if ((gateways.isNotEmpty() && !hadGateways) || (seen && network != networkId) || (near && !wasNear)) { tries = 0; dueAt = now }
-        hadGateways = gateways.isNotEmpty()
-        networkId = network
-        wasNear = near
-        seen = true
-        if (now < dueAt) return false
-        dueAt = now + if (near) RoutePolicy.nearRecheckMs(tries++) else RoutePolicy.recheckDelayMs(tries++)
-        return true
-    }
-}
+    private fun key(base: String) = base.trimEnd('/')
 
-/** One route as a probe round found it: its answer, where it was tried, how long it took, and why it wasn't, when it wasn't. */
-@Immutable
-data class RouteTry(val route: RouteKind, val result: ConnResult, val target: String? = null, val ms: Long? = null, val why: String? = null) {
-    val tried: Boolean get() = result != ConnResult.Skipped
-}
-
-/**
- * A probe round's story: the network it saw, each route's answer, and the route it chose (null:
- * none answered, and the base URL is the fallback). The offline card words its problem from it.
- */
-@Immutable
-data class RouteReport(
-    val at: Long,
-    val net: NetKind,
-    /** On Wi-Fi in the same subnet as one of the Mac's addresses. */
-    val near: Boolean,
-    val tries: List<RouteTry>,
-    val winner: RouteKind?,
-) {
-    fun of(k: RouteKind): RouteTry? = tries.lastOrNull { it.route == k }
-}
-
-/**
- * When a probe round may settle, and on what (unit-tested). Every route is tried at once; the
- * order of preference is Local, then the base URL, with a route that keeps failing in
- * use ([demoted]) after the others. A round settles on the best route that answered as soon as
- * nothing better is still being tried, with one exception each way:
- * - Local still being tried holds the round up only where it's likely to answer ([waitForLocal]:
- *   the same subnet as the Mac, or this phone's hotspot); elsewhere the round settles on what
- *   answered and moves to Local if it answers later ([upgrade]), so a reconnect never waits on
- *   Local timing out on a café's Wi-Fi.
- * - A held-back route that answered waits for the others still being tried.
- */
-class RoundJudge(private val waitForLocal: Boolean, private val demoted: Set<RouteKind> = emptySet()) {
-    private val order = listOf(RouteKind.Local, RouteKind.Remote)
-    private fun rank(k: RouteKind) = order.indexOf(k) + if (k in demoted) order.size else 0
-
-    /** The route to settle on now, given the routes that [answered] and those still [pending]; null: wait. */
-    fun settle(answered: Set<RouteKind>, pending: Set<RouteKind>): RouteKind? {
-        val best = answered.minByOrNull(::rank) ?: return null
-        val better = pending.filter { rank(it) < rank(best) }
-        if (better.isEmpty()) return best
-        if (best in demoted) return null
-        // Only Local is worth waiting for, and only where it's likely.
-        return if (RouteKind.Local in better && waitForLocal) null else best
+    fun register(base: String, r: LanRouter) {
+        synchronized(routers) { routers[key(base)] = r }
     }
 
-    /** After settling on [current], whether [k] answering is worth moving to: Local, not held back. */
-    fun upgrade(current: RouteKind, k: RouteKind): Boolean = k == RouteKind.Local && current != RouteKind.Local && k !in demoted
-
-    /** Whether, settled on [current], a route still [pending] could still improve on it ([upgrade]). */
-    fun mayImprove(current: RouteKind, pending: Set<RouteKind>): Boolean = pending.any { upgrade(current, it) }
-}
-
-/** What the offline card says about the routes, from the last round (unit-tested). */
-enum class RouteProblem {
-    /** Tried Local: it didn't answer (nor did the base URL). */
-    LocalOnly,
-    /** Local answered with a certificate that isn't the paired one, and nothing else answered. */
-    WrongMac,
-}
-
-object RouteWords {
-    /** A route's answer in the log's words. */
-    fun result(r: ConnResult): String = when (r) {
-        ConnResult.Ok -> "answered"
-        ConnResult.Refused -> "refused"
-        ConnResult.Timeout -> "no answer"
-        ConnResult.Unreachable -> "unreachable"
-        ConnResult.NoName -> "no such name"
-        ConnResult.PinWrong -> "another certificate"
-        ConnResult.PinExpired -> "certificate out of date"
-        ConnResult.Tls -> "TLS failed"
-        ConnResult.Http -> "an error status"
-        ConnResult.Closed -> "closed"
-        ConnResult.Failed -> "failed"
-        ConnResult.Skipped -> "not tried"
-        ConnResult.Info -> "noted"
-    }
-
-    /** Why a round chose what it did, for the log: "the base URL answered as it is; Local refused". */
-    fun summary(rep: RouteReport, upgrade: Boolean): String {
-        fun part(k: RouteKind, name: String): String? = rep.of(k)?.takeIf { k != rep.winner }?.let { t ->
-            if (t.tried) "$name ${result(t.result)}" else "$name not tried (${t.why ?: "nothing to try"})"
-        }
-        val others = listOfNotNull(part(RouteKind.Local, "Local"), part(RouteKind.Remote, "base URL")).joinToString(", ")
-        fun and(s: String) = if (others.isEmpty()) s else "$s; $others"
-        return when (rep.winner) {
-            RouteKind.Local -> if (upgrade) and("Local answered after all: moving to it") else and("Local answered")
-            RouteKind.Remote -> and("the base URL answered as it is")
-            null -> "nothing answered${if (others.isEmpty()) "" else ": $others"}; the base URL is the fallback"
+    fun unregister(base: String, r: LanRouter) {
+        synchronized(routers) {
+            val k = key(base)
+            if (routers[k] === r) routers.remove(k)
         }
     }
 
-    /** Which sentence fits [r] when the link failed; null: none of these (the problem's own words serve). */
-    fun problem(r: RouteReport?): RouteProblem? {
-        if (r == null || r.winner != null) return null
-        val local = r.of(RouteKind.Local)?.takeIf { it.tried } ?: return null
-        return if (local.result == ConnResult.PinWrong) RouteProblem.WrongMac else RouteProblem.LocalOnly
+    fun route(base: String): NetRoute {
+        val r = synchronized(routers) { routers[key(base)] }
+        return r?.route ?: NetRoute.remote(base)
+    }
+
+    fun listenerFor(url: String): Pair<PinnedListener, DeviceIdentity?>? {
+        val all = synchronized(routers) { routers.entries.map { it.key to it.value } }
+        for ((paired, r) in all) {
+            val route = r.route
+            if (route.kind != RouteKind.Local) continue
+            val fp = route.fingerprint ?: continue
+            if (!RoutePolicy.sameOrigin(route.base, url)) continue
+            return PinnedListener(listenerBase = route.base, pairedBase = paired, pinSha256 = fp) to route.identity
+        }
+        return null
     }
 }
 
-// ─── The Android router ─────────────────────────────────────────────────────
-
-/**
- * Chooses the route for one paired Mac and keeps it current, Local first, always. A probe round
- * tries every route at once (the Mac's local addresses with the pinned client, the base URL as it
- * is) and settles as [RoundJudge] says: on Local whenever it answers. Rounds run before every
- * attempt to connect ([prepare], joining one under way), on every change of network (the default
- * network, its kind, its addresses), when the Mac reports new addresses, and now and then while not on Local with local
- * addresses worth trying ([RecheckBackoff]: every 30 s to 2 minutes in the same subnet as the Mac,
- * 2 to 30 minutes elsewhere). [onRoute] hears every change of route a round makes by itself (the
- * hub reconnects through it). Registered in [ActiveRoutes], so every [Api] for this base follows
- * along. What it sees and decides goes to [ConnLog].
- */
+/** Chooses the route for one paired server and keeps it current. */
 class LanRouter(
     private val network: NetworkWatcher,
     private val ticks: Ticks,
     private val scope: CoroutineScope,
     private val pairing: Pairing,
-    private val certs: DeviceCertStore,
+    private val identity: () -> DeviceIdentity?,
     private val onRoute: (NetRoute) -> Unit,
 ) {
+    constructor(
+        network: NetworkWatcher,
+        ticks: Ticks,
+        scope: CoroutineScope,
+        pairing: Pairing,
+        certs: DeviceCertStore,
+        onRoute: (NetRoute) -> Unit,
+    ) : this(network, ticks, scope, pairing, { certs.identity() }, onRoute)
+
+    /** The scope's own thread: all of the router's state is touched only there. */
+    private val home: CoroutineContext =
+        scope.coroutineContext[ContinuationInterceptor] ?: Dispatchers.Default.limitedParallelism(1)
+
     private val chooser = RouteChooser(pairing.baseUrl, pairing.lanPort)
 
-    /** The Mac's latest word on its listener; null until a snapshot says (then the pairing link's addresses serve). */
+    @Volatile private var closed = false
+    private var started = false
+    private var watch: Watch? = null
+    private var ticker: Job? = null
+    private var current: Round? = null
+    private var cached: Pinned? = null
+    private var identityGen = 0
+    private var decidedAt: Long? = null
+    private var trouble = 0L
+    private var troubleAtDecision = 0L
+
+    /** The server's latest word on its listener (null until one says). */
     var lan: LanInfo? = null
         set(v) {
-            val changed = v?.addresses != field?.addresses || v?.fingerprint != field?.fingerprint || v?.port != field?.port
+            val old = field
+            val pinBefore = pinInEffect()
             field = v
-            if (changed && !closed) {
-                ConnLog.add(
-                    ConnKind.Mac, ConnResult.Info, RouteKind.Local,
-                    text = if (v == null) "the Mac's local listener is off" else "the Mac is at ${v.addresses.take(3).joinToString(", ").ifEmpty { "no local address" }} on port ${v.port}",
-                )
-                recheck("the Mac's local addresses")
+            val changed = when {
+                old == null && v == null -> false
+                old == null || v == null -> true
+                else -> old.addresses != v.addresses || old.fingerprint != v.fingerprint || old.port != v.port
             }
+            if (!changed || closed) return
+            // Change 2 / rule 13: what decides is the pin in effect, not `lan`'s own fingerprint. The same pin
+            // keeps the same client (so a round settling at the same base publishes nothing new); another pin
+            // drops it, and a client is never used for a pin other than its own (`pinnedClient` checks that too).
+            if (pinInEffect() != pinBefore) cached = null
+            val text = if (v == null) {
+                "the Mac's local listener is off"
+            } else {
+                val at = v.addresses.take(3).joinToString(", ").ifEmpty { "no local address" }
+                "the Mac is at $at on port ${v.port}"
+            }
+            ConnLog.add(ConnKind.Mac, ConnResult.Info, RouteKind.Local, null, text)
+            startRound("the Mac's local addresses")
         }
 
-    var route by mutableStateOf(NetRoute.remote(pairing.baseUrl))
+    var route: NetRoute by mutableStateOf(NetRoute.remote(pairing.baseUrl))
         private set
+
     val kind: RouteKind get() = route.kind
 
-    /** The last round's story (what was tried, how each route answered): the offline card words its problem from it. */
-    var report by mutableStateOf<RouteReport?>(null)
+    var report: RouteReport? by mutableStateOf(null)
         private set
 
-    /** A probe round: [decided] completes with its report once it settles (null: it gave way to a newer round). */
-    private class Round(val reason: String) {
-        val decided = CompletableDeferred<RouteReport?>()
-        var job: Job? = null
-    }
-
-    // Rounds, decisions and failures are on the main thread (the hub's scope).
-    private var round: Round? = null
-    private var decidedAt = Long.MIN_VALUE / 2
-    private var failedAt = Long.MIN_VALUE / 2
-    @Volatile private var ticker: Job? = null
-    private var closed = false
-    /** The clients built for the current pin and device certificate (rebuilt when either changes). */
-    private var pinned: Pinned? = null
-    private var watch: Watch? = null
-
-    private fun elapsed(): Long = ticks.elapsed()
-
-    private class Pinned(val fingerprint: String, val identity: DeviceIdentity?, val client: OkHttpClient) {
-        /** The hotspot sweep's own ([PinnedTls.sweep]). */
-        val sweep: OkHttpClient by lazy { PinnedTls.sweep(client) }
-    }
-
+    // ---- lifecycle ------------------------------------------------------------------------------
 
     fun start() {
+        if (closed || started) return
+        started = true
         ActiveRoutes.register(pairing.baseUrl, this)
-        // Hears the default network come, go, become another kind (Wi-Fi to mobile, a VPN over it) or get
-        // other addresses (another Wi-Fi's subnet); each change is a round at once, Local first. The watch
-        // reports the current network at once, which is the first probe round; without one (no network)
-        // a round says so.
-        val made = runCatching { network.watchRoute { why -> scope.launch { recheck(why); tick() } } }.getOrNull()
-        watch = made
-        if (made == null) recheck("start")
-        tick()
-    }
-
-    /**
-     * (Re)starts the periodic check from the start: at start and on every network change. Every
-     * 30 s it looks at the network (cheap, no probe); the re-check itself backs off ([RecheckBackoff]).
-     * On mobile data alone it finds nothing worth trying.
-     */
-    private fun tick() {
-        if (closed) return
-        ticker?.cancel()
-        ticker = scope.launch {
-            val backoff = RecheckBackoff(elapsed())
-            while (isActive) {
-                delay(RoutePolicy.TICK_MS)
-                if (chooser.kind == RouteKind.Local) continue
-                val (net, gateways, look) = withContext(Dispatchers.IO) { Triple(network.kind(), network.hotspotGateways(), network.active() to network.subnets()) }
-                val known = knownAddresses()
-                val near = net == NetKind.Wifi && RoutePolicy.sameSubnet(look.second, chooser.known(known))
-                if (backoff.due(elapsed(), gateways, look.first, near) && chooser.wantsRecheck(net, gateways.isNotEmpty(), known, gateways)) {
-                    recheck(if (near) "looking for Local again (same subnet as the Mac)" else "periodic re-check")
-                }
+        scope.launch(home) {
+            val w = try {
+                withContext(Dispatchers.IO + NonCancellable) { network.watchRoute { why -> heard(why) } }
+            } catch (e: Exception) {
+                null
             }
+            if (closed) {
+                if (w != null) stopQuietly(w)
+                return@launch
+            }
+            watch = w
+            if (w == null) startRound("start")
+            restartTicker()
         }
     }
 
     fun close() {
+        if (closed) return
         closed = true
         ActiveRoutes.unregister(pairing.baseUrl, this)
-        runCatching { watch?.stop() }
-        round?.job?.cancel(); ticker?.cancel()
+        val w = watch
+        watch = null
+        if (w != null) stopQuietly(w)
+        ticker?.cancel()
+        ticker = null
+        current?.job?.cancel()
     }
 
-    /**
-     * A request over [kind] failed in use (the snapshot, the socket): the route falls back to the
-     * base URL until the next round, which the hub's next attempt runs, Local first ([prepare]). A
-     * route that keeps failing is tried after the others for a while ([RouteChooser.failedInUse]),
-     * that route only: the base URL failing never holds Local back. Not announced through [onRoute]:
-     * the caller is handling the failure (and its retry).
-     */
+    private fun stopQuietly(w: Watch) {
+        try {
+            w.stop()
+        } catch (e: Exception) {
+            // ignored: the router is closed either way
+        }
+    }
+
+    private fun heard(why: String) {
+        scope.launch(home) {
+            if (closed) return@launch
+            startRound(why)
+            restartTicker()
+        }
+    }
+
+    // ---- what the hub tells the router -----------------------------------------------------------
+
     fun failed(kind: RouteKind) {
-        val now = elapsed()
-        failedAt = now
-        val hold = chooser.failedInUse(kind, now)
-        if (hold > 0) ConnLog.add(ConnKind.Wait, ConnResult.Info, kind, text = "failed again within minutes: tried after the other routes for ${hold / 1000}s")
-        if (chooser.kind != RouteKind.Remote) {
+        if (closed) return
+        trouble++
+        val hold = chooser.failedInUse(kind, ticks.elapsed())
+        if (hold > 0) {
+            ConnLog.add(ConnKind.Wait, ConnResult.Info, kind, null, "failed again within minutes: tried after the other routes for ${hold / 1000}s")
+        }
+        if (chooser.kind == RouteKind.Local) {
             chooser.localFailed()
-            publish(notify = false)
+            publish(null, notify = false)
         }
     }
 
-    /** [kind] answers but can't be used for now ([why]): tried after the other routes for [ms]. */
     fun hold(kind: RouteKind, ms: Long, why: String) {
-        val now = elapsed()
-        chooser.hold(kind, now + ms)
-        failedAt = now
-        ConnLog.add(ConnKind.Wait, ConnResult.Info, kind, text = "$why: tried after the other routes for ${ms / 1000}s")
-        if (chooser.kind == kind && kind != RouteKind.Remote) {
+        if (closed) return
+        chooser.hold(kind, ticks.elapsed() + ms)
+        trouble++
+        ConnLog.add(ConnKind.Wait, ConnResult.Info, kind, null, "$why: tried after the other routes for ${ms / 1000}s")
+        if (chooser.kind == kind && kind == RouteKind.Local) {
             chooser.localFailed()
-            publish(notify = false)
+            publish(null, notify = false)
         }
     }
 
     /**
-     * The device certificate changed (just issued, or dropped). On the local route the pinned
-     * client is swapped in place, so the request under way carries on with the new identity; on
-     * the remote one the local addresses are tried again with it.
+     * Change 1: on Local, the route holds a client with the new identity **before this returns** (the hub's
+     * very next request goes through it), so the identity is read right here, on the caller's thread: the one
+     * exception to reading it on IO. No suspension, no coroutine. Off Local: a round, as before.
      */
     fun identityChanged() {
-        pinned = null
-        if (chooser.kind == RouteKind.Local) publish(notify = false) else recheck("a new device certificate")
+        if (closed) return
+        identityGen++ // a client a round is building meanwhile holds the old identity: it is never cached
+        cached = null
+        if (chooser.kind != RouteKind.Local) {
+            startRound("a new device certificate")
+            return
+        }
+        val pin = pinInEffect()
+        // Rule 13: the route keeps the pin that answered. If the pin in effect is another one now (the server's
+        // word changed and its round hasn't decided yet), this is no swap: leave Local and let a round decide.
+        if (pin == null || pin != route.fingerprint) {
+            leaveLocalAndLook()
+            return
+        }
+        val p = try {
+            val id = identity()
+            Pinned(pin, id, PinnedTls.client(pin, id)) // rule 6: the identity only ever in a pinned client
+        } catch (e: Exception) {
+            // The new identity can't be read: don't keep presenting the old one; let a round find the way.
+            leaveLocalAndLook()
+            return
+        }
+        cached = p
+        publish(p, notify = false) // same base, same pin, the new identity and client; no round, no onRoute
     }
 
-    private fun fingerprint(): String? = lan?.fingerprint ?: pairing.fingerprint
-    private val port: Int get() = lan?.port ?: pairing.lanPort
+    private fun leaveLocalAndLook() {
+        chooser.localFailed()
+        publish(null, notify = false)
+        startRound("a new device certificate")
+    }
+
+    fun recheck(reason: String = "re-check") {
+        if (closed) return
+        startRound(reason)
+    }
+
+    suspend fun prepare(reason: String): RouteReport = withContext(home) {
+        if (closed) throw CancellationException("the router is closed")
+        val last = report
+        val at = decidedAt
+        if (last != null && last.winner != null && at != null &&
+            ticks.elapsed() - at < RoutePolicy.FRESH_MS && trouble == troubleAtDecision
+        ) {
+            return@withContext last
+        }
+        var round = current?.takeIf { !it.decided && !it.result.isCompleted }
+            ?: startRound(reason)
+            ?: throw CancellationException("the router is closed")
+        var rounds = 1
+        while (true) {
+            val r = round.result.await()
+            if (closed) throw CancellationException("the router is closed")
+            if (r != null) return@withContext r
+            val next = round.next
+            if (next == null || rounds >= MAX_FOLLOWED) return@withContext report ?: emptyReport()
+            round = next
+            rounds++
+        }
+        @Suppress("UNREACHABLE_CODE")
+        throw IllegalStateException()
+    }
+
+    // ---- the pin, the port, the addresses ---------------------------------------------------------
+
+    private fun pinInEffect(): String? = wellFormedPin(lan?.fingerprint ?: pairing.fingerprint)
+
+    private fun port(): Int = lan?.port ?: pairing.lanPort
+
     private fun knownAddresses(): List<String> = (lan?.addresses ?: emptyList()) + pairing.lanAddresses
 
-    private fun pinnedClient(): Pinned? {
-        val fp = fingerprint() ?: return null
-        val have = pinned
-        if (have != null && have.fingerprint == fp) return have
-        val identity = certs.identity()
-        return Pinned(fp, identity, PinnedTls.client(fp, identity)).also { pinned = it }
+    private class Pinned(val fingerprint: String, val identity: DeviceIdentity?, val client: OkHttpClient) {
+        val sweep: OkHttpClient by lazy { PinnedTls.sweep(client) }
     }
 
-    /** A round now, replacing one under way ([reason] goes to the log). */
-    fun recheck(reason: String = "re-check") {
-        if (!closed) startRound(reason)
+    /** The pinned client for the pin in effect (null without one), built on IO and kept while the pin is. */
+    private suspend fun pinnedClient(): Pinned? {
+        val pin = pinInEffect() ?: return null
+        cached?.let { if (it.fingerprint == pin) return it }
+        val gen = identityGen
+        val p = withContext(Dispatchers.IO) {
+            val id = identity()
+            Pinned(pin, id, PinnedTls.client(pin, id))
+        }
+        if (!closed && gen == identityGen && pinInEffect() == pin) cached = p
+        return p
     }
 
-    /**
-     * The route for an attempt to connect: what a round settled on moments ago ([RoutePolicy.FRESH_MS],
-     * with no failure since), else the round under way, else a new one: Local first, always. The
-     * report says what was tried; its winner is null when nothing answered.
-     */
-    suspend fun prepare(reason: String): RouteReport {
-        repeat(MAX_JOINS) {
-            if (closed) throw CancellationException("router closed")
-            val rep = report
-            if (rep?.winner != null && elapsed() - decidedAt < RoutePolicy.FRESH_MS && decidedAt > failedAt) return rep
-            val cur = round
-            val r = if (cur != null && cur.job?.isActive == true && !cur.decided.isCompleted) cur else startRound(reason)
-            r.decided.await()?.let { return it }
-            // That round gave way to a newer one (the network changed, say): wait for the newer.
-            currentCoroutineContext().ensureActive()
-        }
-        return report ?: RouteReport(System.currentTimeMillis(), NetKind.None, false, emptyList(), null)
-    }
+    // ---- publishing ------------------------------------------------------------------------------
 
-    private fun startRound(reason: String): Round {
-        val old = round
-        val r = Round(reason)
-        round = r
-        old?.job?.cancel()
-        r.job = scope.launch {
-            try {
-                runRound(r)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                ConnLog.add(ConnKind.Route, ConnResult.Failed, text = "the round stopped: ${e.javaClass.simpleName}")
-                if (round === r) r.decided.complete(RouteReport(System.currentTimeMillis(), NetKind.None, false, emptyList(), null))
-            }
+    private fun publish(p: Pinned?, notify: Boolean) {
+        if (closed) return
+        val next = if (chooser.kind == RouteKind.Local && p != null) {
+            NetRoute(chooser.base, RouteKind.Local, p.client, p.fingerprint, p.identity)
+        } else {
+            NetRoute.remote(pairing.baseUrl)
         }
-        // However it ends, also cancelled before it began (its body never runs then): what waits on it goes on.
-        r.job?.invokeOnCompletion { r.decided.complete(null) }
-        return r
-    }
-
-    private class Env(val pin: Pinned?, val net: NetKind, val gateways: List<String>, val subnets: List<Pair<String, Int>>, val words: String)
-
-    /** One handshake's outcome. */
-    private class Probed(val result: ConnResult, val detail: String?, val ms: Long)
-
-    /** Tries every route at once and settles as [RoundJudge] says; every answer and the choice go to the log. */
-    private suspend fun runRound(r: Round) {
-        val t0 = elapsed()
-        // The key store and the interfaces are read off the main thread.
-        val env = withContext(Dispatchers.IO) { Env(pinnedClient(), network.kind(), network.hotspotGateways(), network.subnets(), network.words()) }
-        val known = chooser.known(knownAddresses())
-        val hotspot = env.gateways.isNotEmpty()
-        val near = env.net == NetKind.Wifi && RoutePolicy.sameSubnet(env.subnets, known)
-        val p = port
-        ConnLog.add(ConnKind.Network, ConnResult.Info, text = buildString {
-            append(r.reason)
-            append(": ")
-            append(env.words)
-            if (near) append(", same subnet as the Mac")
-            if (hotspot) append(", hosting a hotspot")
-        })
-        val tries = mutableListOf<RouteTry>()
-        fun skip(k: RouteKind, why: String) {
-            tries += RouteTry(k, ConnResult.Skipped, why = why)
-            ConnLog.add(ConnKind.Probe, ConnResult.Skipped, k, text = why)
-        }
-        val candidates = if (env.pin != null && RoutePolicy.shouldProbe(env.net, hotspot)) RoutePolicy.candidates(known, env.gateways) else emptyList()
-        when {
-            env.pin == null -> skip(RouteKind.Local, "no certificate pin from the Mac yet")
-            env.net == NetKind.None && !hotspot -> skip(RouteKind.Local, "no network")
-            !RoutePolicy.shouldProbe(env.net, hotspot) -> skip(RouteKind.Local, "on mobile data: the Mac can't be next door")
-            candidates.isEmpty() -> skip(RouteKind.Local, "no local address known")
-        }
-        val judge = RoundJudge(waitForLocal = near || hotspot, demoted = chooser.demoted(t0))
-        val results = Channel<RouteTry>(Channel.UNLIMITED)
-        val pending = mutableSetOf<RouteKind>()
-        var localWinner: String? = null
-        var settled: RouteKind? = null
-        coroutineScope {
-            val pin = env.pin
-            if (pin != null && candidates.isNotEmpty()) {
-                pending += RouteKind.Local
-                launch { results.send(local(pin, candidates, known, p) { localWinner = it }) }
-            }
-            // A base URL that is the listener itself is Local's to try (with the pin), not a route of its own.
-            if (RoutePolicy.isListener(pairing.baseUrl, known, p)) skip(RouteKind.Remote, "the base URL is the local listener")
-            else {
-                pending += RouteKind.Remote
-                launch { results.send(asIs(pairing.baseUrl)) }
-            }
-            while (pending.isNotEmpty()) {
-                val t = results.receive()
-                pending -= t.route
-                tries += t
-                val current = settled
-                if (current == null) {
-                    val pick = judge.settle(tries.filter { it.result.ok }.map { it.route }.toSet(), pending) ?: continue
-                    settled = pick
-                    decide(r, pick, localWinner, p, tries, env.net, near, t0, upgrade = false)
-                    if (!judge.mayImprove(pick, pending)) break
-                } else if (t.result.ok && judge.upgrade(current, t.route)) {
-                    settled = t.route
-                    decide(r, t.route, localWinner, p, tries, env.net, near, t0, upgrade = true)
-                    break
-                }
-            }
-            // The rest aren't needed (the base URL once Local answered, say).
-            coroutineContext.cancelChildren()
-        }
-        if (settled == null) decide(r, null, null, p, tries, env.net, near, t0, upgrade = false)
-    }
-
-    private fun decide(r: Round, pick: RouteKind?, localWinner: String?, port: Int, tries: List<RouteTry>, net: NetKind, near: Boolean, t0: Long, upgrade: Boolean) {
-        if (round !== r || closed) return
-        chooser.settle(if (pick == RouteKind.Local) localWinner else null, lanPort = port)
-        val rep = RouteReport(System.currentTimeMillis(), net, near, tries.toList(), pick)
-        report = rep
-        decidedAt = elapsed()
-        ConnLog.add(
-            ConnKind.Route, if (pick != null) ConnResult.Ok else ConnResult.Failed, pick ?: RouteKind.Remote,
-            target = ConnScrub.hostPort(chooser.base), text = RouteWords.summary(rep, upgrade), ms = elapsed() - t0,
-        )
-        publish()
-        r.decided.complete(rep)
-    }
-
-    /** The Mac's local addresses (and a hotspot's), Local's way: the first good handshake wins. */
-    private suspend fun local(pin: Pinned, candidates: List<String>, known: List<String>, port: Int, won: (String) -> Unit): RouteTry {
-        val named = known.map { it.trim() }.toSet()
-        val seen = ConcurrentHashMap<String, Probed>()
-        val winner = RoutePolicy.choose(candidates) { addr ->
-            val base = RoutePolicy.baseOf(addr, port)
-            val mine = addr in named
-            val res = probe(if (mine) pin.client else pin.sweep, base)
-            seen[addr] = res
-            // A hotspot sweep's hundreds of silences aren't news one by one; what answers is.
-            if (mine || res.result.ok) ConnLog.add(ConnKind.Probe, res.result, RouteKind.Local, ConnScrub.hostPort(base), res.detail ?: if (!mine) "on this phone's hotspot" else null, res.ms)
-            res.result.ok
-        }
-        if (winner != null) {
-            won(winner)
-            return RouteTry(RouteKind.Local, ConnResult.Ok, ConnScrub.hostPort(RoutePolicy.baseOf(winner, port)), seen[winner]?.ms)
-        }
-        // Known addresses that never said a word ran out of time.
-        for (a in candidates.filter { it in named && !seen.containsKey(it) }) {
-            seen[a] = Probed(ConnResult.Timeout, null, RoutePolicy.PROBE_TIMEOUT_MS)
-            ConnLog.add(ConnKind.Probe, ConnResult.Timeout, RouteKind.Local, ConnScrub.hostPort(RoutePolicy.baseOf(a, port)), "no answer in ${RoutePolicy.PROBE_TIMEOUT_MS / 1000}s", RoutePolicy.PROBE_TIMEOUT_MS)
-        }
-        val swept = candidates.count { it !in named }
-        if (swept > 0) ConnLog.add(ConnKind.Probe, ConnResult.Timeout, RouteKind.Local, text = "hotspot sweep: $swept addresses, none answered")
-        val mine = seen.filterKeys { it in named }
-        val worst = RoutePolicy.worst(mine.values.map { it.result }) ?: ConnResult.Timeout
-        val at = mine.entries.firstOrNull { it.value.result == worst }
-        return RouteTry(RouteKind.Local, worst, at?.key?.let { ConnScrub.hostPort(RoutePolicy.baseOf(it, port)) }, at?.value?.ms, at?.value?.detail)
-    }
-
-    /** The paired base URL as it is (an address the phone reaches without the local route). */
-    private suspend fun asIs(base: String): RouteTry {
-        val t0 = elapsed()
-        val res = withTimeoutOrNull(RoutePolicy.BASE_PROBE_MS) { probe(Net.client, base) }
-            ?: Probed(ConnResult.Timeout, "no answer in ${RoutePolicy.BASE_PROBE_MS / 1000}s", elapsed() - t0)
-        ConnLog.add(ConnKind.Probe, res.result, RouteKind.Remote, ConnScrub.hostPort(base), listOfNotNull("the base URL as it is", res.detail).joinToString(": "), res.ms)
-        return RouteTry(RouteKind.Remote, res.result, ConnScrub.hostPort(base), res.ms, res.detail)
-    }
-
-    private fun publish(notify: Boolean = true) {
-        val pin = if (chooser.kind == RouteKind.Local) pinnedClient() else null
-        val next = when {
-            chooser.kind == RouteKind.Local && pin != null -> NetRoute(chooser.base, RouteKind.Local, pin.client, pin.fingerprint, pin.identity)
-            else -> NetRoute.remote(pairing.baseUrl)
-        }
-        if (next.base == route.base && next.kind == route.kind && next.client === route.client) return
+        val cur = route
+        if (cur.base == next.base && cur.kind == next.kind && cur.client === next.client) return
         route = next
         if (notify) onRoute(next)
     }
 
-    /**
-     * One handshake and `GET /v1/health`: [ConnResult.Ok] when the server (the pinned one, on the
-     * local route) answered. Asynchronous, so a losing probe is cut short the moment another wins
-     * (OkHttp's cancel closes its socket; a blocking connect would hold the round up until its own
-     * timeout); one cut short says nothing.
-     */
-    private suspend fun probe(client: OkHttpClient, base: String): Probed = suspendCancellableCoroutine { cont ->
-        val t0 = elapsed()
-        val call = client.newCall(Request.Builder().url("$base/v1/health").build())
-        cont.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (call.isCanceled()) return
-                val (result, detail) = RoutePolicy.classify(e)
-                if (cont.isActive) cont.resume(Probed(result, detail, elapsed() - t0))
+    private fun emptyReport() = RouteReport(System.currentTimeMillis(), NetKind.None, false, emptyList(), null)
+
+    // ---- the ticker ------------------------------------------------------------------------------
+
+    private class TickNet(val kind: NetKind, val gateways: List<String>, val active: Any?, val subnets: List<Pair<String, Int>>)
+
+    private fun restartTicker() {
+        ticker?.cancel()
+        ticker = null
+        if (closed) return
+        ticker = scope.launch(home) {
+            val backoff = RecheckBackoff(ticks.elapsed())
+            while (true) {
+                delay(RoutePolicy.TICK_MS)
+                if (chooser.kind == RouteKind.Local) continue
+                try {
+                    val s = withContext(Dispatchers.IO) {
+                        TickNet(network.kind(), network.hotspotGateways(), network.active(), network.subnets())
+                    }
+                    if (closed) return@launch
+                    val addrs = knownAddresses()
+                    val near = s.kind == NetKind.Wifi && RoutePolicy.sameSubnet(s.subnets, chooser.known(addrs))
+                    if (backoff.due(ticks.elapsed(), s.gateways, s.active, near) &&
+                        chooser.wantsRecheck(s.kind, s.gateways.isNotEmpty(), addrs, s.gateways)
+                    ) {
+                        startRound(if (near) "looking for Local again (same subnet as the Mac)" else "periodic re-check")
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // the network couldn't be read this time; the next tick tries again
+                }
             }
+        }
+    }
+
+    // ---- rounds ----------------------------------------------------------------------------------
+
+    private class Round(val reason: String) {
+        /** The round's first decision; null when it ended without one (replaced, cancelled). */
+        val result = CompletableDeferred<RouteReport?>()
+        var job: Job? = null
+        var decided = false
+        var next: Round? = null
+    }
+
+    private fun startRound(reason: String): Round? {
+        if (closed) return null
+        val r = Round(reason)
+        val old = current
+        current = r
+        if (old != null) {
+            old.next = r // before cancelling, so whoever waits on it moves on to this one
+            old.job?.cancel()
+        }
+        val job = scope.launch(home) { runRound(r) }
+        r.job = job
+        job.invokeOnCompletion { r.result.complete(null) } // also when cancelled before it began
+        return r
+    }
+
+    private suspend fun runRound(round: Round) {
+        try {
+            roundBody(round)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Rule 12: a round that throws changes no route and reports that nothing answered.
+            ConnLog.add(ConnKind.Route, ConnResult.Failed, null, null, "the round stopped: ${e.javaClass.simpleName}")
+            if (current === round && !closed && !round.decided) {
+                val rep = emptyReport()
+                report = rep
+                round.result.complete(rep)
+            }
+        }
+    }
+
+    private class NetNow(val kind: NetKind, val gateways: List<String>, val subnets: List<Pair<String, Int>>, val words: String)
+
+    private class Tried(val t: RouteTry, val winner: String?)
+
+    private class Probe(val result: ConnResult, val detail: String?, val ms: Long)
+
+    private suspend fun roundBody(round: Round) {
+        val t0 = ticks.elapsed()
+        val pinned = pinnedClient()
+        val net = withContext(Dispatchers.IO) {
+            NetNow(network.kind(), network.hotspotGateways(), network.subnets(), network.words())
+        }
+        val known = chooser.known(knownAddresses())
+        val hotspot = net.gateways.isNotEmpty()
+        val near = net.kind == NetKind.Wifi && RoutePolicy.sameSubnet(net.subnets, known)
+        val port = port()
+
+        ConnLog.add(
+            ConnKind.Network, ConnResult.Info, null, null,
+            buildString {
+                append(round.reason).append(": ").append(net.words)
+                if (near) append(", same subnet as the Mac")
+                if (hotspot) append(", hosting a hotspot")
+            },
+        )
+
+        val tries = ArrayList<RouteTry>()
+        val probeLocal = pinned != null && RoutePolicy.shouldProbe(net.kind, hotspot)
+        val candidates = if (probeLocal) RoutePolicy.candidates(known, net.gateways) else emptyList()
+        val localSkip = when {
+            pinned == null -> "no certificate pin from the Mac yet"
+            net.kind == NetKind.None && !hotspot -> "no network"
+            !RoutePolicy.shouldProbe(net.kind, hotspot) -> "on mobile data: the Mac can't be next door"
+            candidates.isEmpty() -> "no local address known"
+            else -> null
+        }
+        if (localSkip != null) {
+            tries += RouteTry(RouteKind.Local, ConnResult.Skipped, why = localSkip)
+            ConnLog.add(ConnKind.Probe, ConnResult.Skipped, RouteKind.Local, null, localSkip)
+        }
+        // Rule 11: the listener itself is never an ordinary site.
+        val baseIsListener = RoutePolicy.isListener(pairing.baseUrl, known, port)
+        if (baseIsListener) {
+            val why = "the base URL is the local listener"
+            tries += RouteTry(RouteKind.Remote, ConnResult.Skipped, why = why)
+            ConnLog.add(ConnKind.Probe, ConnResult.Skipped, RouteKind.Remote, null, why)
+        }
+
+        val judge = RoundJudge(waitForLocal = near || hotspot, demoted = chooser.demoted(t0))
+        coroutineScope {
+            val done = Channel<Tried>(Channel.UNLIMITED)
+            val pending = LinkedHashSet<RouteKind>()
+            val jobs = ArrayList<Job>()
+            if (localSkip == null && pinned != null) {
+                pending += RouteKind.Local
+                jobs += launch { done.send(tryLocal(pinned, candidates, known, port)) }
+            }
+            if (!baseIsListener) {
+                pending += RouteKind.Remote
+                jobs += launch { done.send(tryBase()) }
+            }
+            val answered = LinkedHashSet<RouteKind>()
+            var settled: RouteKind? = null
+            var localWinner: String? = null
+            fun decideOn(k: RouteKind?, upgrade: Boolean) =
+                decide(round, k, localWinner, pinned, net.kind, near, tries, t0, port, upgrade)
+            while (pending.isNotEmpty()) {
+                val r = done.receive()
+                val k = r.t.route
+                pending -= k
+                tries += r.t
+                if (r.t.result == ConnResult.Ok) {
+                    answered += k
+                    if (k == RouteKind.Local) localWinner = r.winner
+                }
+                val s = settled
+                if (s == null) {
+                    val now = judge.settle(answered, pending) ?: continue
+                    settled = now
+                    decideOn(now, upgrade = false)
+                    if (!judge.mayImprove(now, pending)) break
+                } else if (r.t.result == ConnResult.Ok && judge.upgrade(s, k)) {
+                    settled = k
+                    decideOn(k, upgrade = true)
+                    break
+                }
+            }
+            jobs.forEach { it.cancel() } // the losers: their calls cancelled, their sockets closed
+            if (settled == null) decideOn(null, upgrade = false)
+        }
+    }
+
+    private fun decide(
+        round: Round,
+        k: RouteKind?,
+        localWinner: String?,
+        pinned: Pinned?,
+        net: NetKind,
+        near: Boolean,
+        tries: List<RouteTry>,
+        t0: Long,
+        port: Int,
+        upgrade: Boolean,
+    ) {
+        if (closed || current !== round) return
+        // Never Local without an answer through a client holding the pin in effect (rules 12, 13).
+        if (k == RouteKind.Local && (pinned == null || localWinner == null || pinned.fingerprint != pinInEffect())) return
+        chooser.settle(if (k == RouteKind.Local) localWinner else null, lanPort = port)
+        val rep = RouteReport(System.currentTimeMillis(), net, near, tries.toList(), k)
+        // Logged before the report shows, so whoever sees the report finds its line already written.
+        ConnLog.add(
+            ConnKind.Route,
+            if (k != null) ConnResult.Ok else ConnResult.Failed,
+            k ?: RouteKind.Remote,
+            ConnScrub.hostPort(chooser.base),
+            RouteWords.summary(rep, upgrade),
+            ticks.elapsed() - t0,
+        )
+        report = rep
+        decidedAt = ticks.elapsed()
+        troubleAtDecision = trouble
+        round.decided = true
+        // A newer identity's client with the same pin, if one was made meanwhile.
+        val use = if (k == RouteKind.Local) cached?.takeIf { it.fingerprint == pinned?.fingerprint } ?: pinned else pinned
+        publish(use, notify = true)
+        round.result.complete(rep)
+    }
+
+    private suspend fun tryBase(): Tried {
+        val target = ConnScrub.hostPort(pairing.baseUrl)
+        val t = ticks.elapsed()
+        val p = withTimeoutOrNull(RoutePolicy.BASE_PROBE_MS) { probe(Net.client, baseHealth(pairing.baseUrl)) }
+        val result = p?.result ?: ConnResult.Timeout
+        val detail = if (p == null) "no answer in 8s" else p.detail
+        val ms = p?.ms ?: (ticks.elapsed() - t)
+        ConnLog.add(ConnKind.Probe, result, RouteKind.Remote, target, "the base URL as it is" + (detail?.let { ": $it" } ?: ""), ms)
+        return Tried(RouteTry(RouteKind.Remote, result, target, ms, detail), null)
+    }
+
+    private suspend fun tryLocal(p: Pinned, candidates: List<String>, known: List<String>, port: Int): Tried {
+        val named = known.map { it.trim() }.filter { it.isNotEmpty() }.toHashSet()
+        // Probes never follow a redirect: an answer is from the address asked (rule 10).
+        val namedClient = noRedirects(p.client)
+        val sweepClient by lazy { noRedirects(p.sweep) }
+        val got = ConcurrentHashMap<String, Probe>()
+        val started = ConcurrentHashMap.newKeySet<String>()
+        val winner = RoutePolicy.choose(candidates) { addr ->
+            started += addr
+            val isNamed = addr in named
+            val base = RoutePolicy.baseOf(addr, port)
+            val r = probe(if (isNamed) namedClient else sweepClient, localHealth(addr, port))
+            currentCoroutineContext().ensureActive() // one cut short reports nothing
+            got[addr] = r
+            val responded = r.result == ConnResult.Ok || r.result == ConnResult.Http
+            if (isNamed || responded) {
+                ConnLog.add(ConnKind.Probe, r.result, RouteKind.Local, ConnScrub.hostPort(base), r.detail ?: if (isNamed) null else "on this phone's hotspot", r.ms)
+            }
+            r.result == ConnResult.Ok
+        }
+        if (winner != null) {
+            val ms = got[winner]?.ms
+            return Tried(RouteTry(RouteKind.Local, ConnResult.Ok, ConnScrub.hostPort(RoutePolicy.baseOf(winner, port)), ms), winner)
+        }
+        val verdicts = candidates.filter { it in named }.map { addr ->
+            addr to (got[addr] ?: Probe(ConnResult.Timeout, "no answer in 4s", 4000).also {
+                ConnLog.add(ConnKind.Probe, it.result, RouteKind.Local, ConnScrub.hostPort(RoutePolicy.baseOf(addr, port)), it.detail, it.ms)
+            })
+        }
+        val swept = candidates.count { it !in named && it in started }
+        if (swept > 0) {
+            ConnLog.add(ConnKind.Probe, ConnResult.Timeout, RouteKind.Local, null, "hotspot sweep: $swept addresses, none answered")
+        }
+        val worst = RoutePolicy.worst(verdicts.map { it.second.result }) ?: ConnResult.Timeout
+        val first = verdicts.firstOrNull { it.second.result == worst }
+        return Tried(
+            RouteTry(
+                RouteKind.Local, worst,
+                first?.let { ConnScrub.hostPort(RoutePolicy.baseOf(it.first, port)) },
+                first?.second?.ms,
+                first?.second?.detail,
+            ),
+            null,
+        )
+    }
+
+    /** One `GET <base>/v1/health`, nothing else on it (rule 7); cancellable, never blocking. */
+    private suspend fun probe(client: OkHttpClient, url: HttpUrl?): Probe {
+        val start = ticks.elapsed()
+        val (result, detail) = try {
+            if (url == null) throw IllegalArgumentException("not a usable address")
+            val code = call(client, Request.Builder().url(url).get().build())
+            if (code in 200..299) ConnResult.Ok to null else ConnResult.Http to "HTTP $code"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val (r, d) = RoutePolicy.classify(e)
+            r to scrub(d)
+        }
+        return Probe(result, detail, ticks.elapsed() - start)
+    }
+
+    private suspend fun call(client: OkHttpClient, req: Request): Int = suspendCancellableCoroutine { cont ->
+        val c = client.newCall(req)
+        cont.invokeOnCancellation { c.cancel() }
+        c.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                cont.resumeWithException(e) // ignored once cancelled
+            }
+
             override fun onResponse(call: Call, response: Response) {
                 val code = response.use { it.code }
-                val ok = code in 200..299
-                if (cont.isActive) cont.resume(Probed(if (ok) ConnResult.Ok else ConnResult.Http, if (ok) null else "HTTP $code", elapsed() - t0))
+                cont.resume(code)
             }
         })
     }
 
-
     companion object {
-        /** How many newer rounds an attempt to connect follows before it takes what it has. */
-        private const val MAX_JOINS = 20
+        private const val MAX_FOLLOWED = 20
 
-        /** This phone's IPv4 addresses with their prefix lengths (Wi-Fi's, a hotspot's), for [RoutePolicy.sameSubnet]. */
-        fun phoneSubnets(): List<Pair<String, Int>> = runCatching {
-            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-                .filter { runCatching { it.isUp && !it.isLoopback }.getOrDefault(false) }
-                .flatMap { it.interfaceAddresses.orEmpty() }
-                .filter { it.address is Inet4Address && it.address.isSiteLocalAddress }
-                .mapNotNull { a -> a.address.hostAddress?.let { it to a.networkPrefixLength.toInt() } }
-        }.getOrDefault(emptyList())
+        /** A run as long as a fingerprint or a key, with a digit in it: never in the log. */
+        private val LONG_RUN = Regex("[A-Za-z0-9+/=_-]{24,}")
+        private val URLISH = Regex("[A-Za-z][A-Za-z0-9+.-]*://\\S*")
 
-        /**
-         * The IPv4 gateways of the hotspots this phone hosts: an up interface (not loopback) with a
-         * private address ending in `.1`, which is what Android gives the phone's own side of a
-         * hotspot or USB tether. Android has no public "is my hotspot on" API, so the interfaces say.
-         */
-        fun hotspotGateways(): List<String> = runCatching {
-            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-                .filter { runCatching { it.isUp && !it.isLoopback }.getOrDefault(false) }
-                .flatMap { it.inetAddresses.toList() }
-                .filterIsInstance<Inet4Address>()
-                .filter { it.isSiteLocalAddress && it.address.last() == 1.toByte() }
-                .map { it.hostAddress ?: "" }
-                .filter { it.isNotEmpty() }
-        }.getOrDefault(emptyList())
+        private fun wellFormedPin(fp: String?): String? {
+            if (fp == null) return null
+            val p = fp.lowercase()
+            if (p.length != 64 || !p.all { it in '0'..'9' || it in 'a'..'f' }) return null
+            return p
+        }
+
+        private fun noRedirects(c: OkHttpClient): OkHttpClient =
+            c.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
+        /** `https://<address>:<port>/v1/health`, only when the address really is just a host (rule 10). */
+        private fun localHealth(address: String, port: Int): HttpUrl? {
+            val u = RoutePolicy.baseOf(address, port).toHttpUrlOrNull() ?: return null
+            if (u.scheme != "https" || u.port != port || u.encodedPath != "/" || u.query != null ||
+                u.fragment != null || u.username.isNotEmpty() || u.password.isNotEmpty()
+            ) {
+                return null
+            }
+            return u.newBuilder().encodedPath("/v1/health").build()
+        }
+
+        /** `<base>/v1/health`: the base's own path, without its query, fragment or user info (rule 7). */
+        private fun baseHealth(base: String): HttpUrl? {
+            val u = base.toHttpUrlOrNull() ?: return null
+            val path = u.encodedPath.trimEnd('/')
+            return u.newBuilder().encodedPath("$path/v1/health").query(null).fragment(null).username("").password("").build()
+        }
+
+        /** Rule 15: a verdict's detail on one line, with no URL beyond `host:port` and no key-like run. */
+        private fun scrub(d: String?): String? {
+            if (d == null) return null
+            var s = d.substringBefore('\n').substringBefore('\r')
+            s = URLISH.replace(s) { m -> ConnScrub.hostPort(m.value) ?: "…" }
+            s = LONG_RUN.replace(s) { m -> if (m.value.any { it.isDigit() }) "…" else m.value }
+            return s
+        }
+
+        fun phoneSubnets(): List<Pair<String, Int>> = try {
+            val out = ArrayList<Pair<String, Int>>()
+            for (ni in interfaces()) {
+                for (ia in ni.interfaceAddresses ?: emptyList()) {
+                    val a = ia?.address
+                    if (a is Inet4Address && a.isSiteLocalAddress) {
+                        val text = a.hostAddress ?: continue
+                        out += text to ia.networkPrefixLength.toInt()
+                    }
+                }
+            }
+            out
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+        fun hotspotGateways(): List<String> = try {
+            val out = ArrayList<String>()
+            for (ni in interfaces()) {
+                for (ia in ni.interfaceAddresses ?: emptyList()) {
+                    val a = ia?.address
+                    if (a is Inet4Address && a.isSiteLocalAddress && (a.address[3].toInt() and 0xff) == 1) {
+                        val text = a.hostAddress
+                        if (!text.isNullOrEmpty()) out += text
+                    }
+                }
+            }
+            out
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+        /** Up, non-loopback interfaces; one whose state can't be read is skipped. */
+        private fun interfaces(): List<NetworkInterface> {
+            val all = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
+            return all.toList().filter { ni ->
+                try {
+                    ni.isUp && !ni.isLoopback
+                } catch (e: Exception) {
+                    false
+                }
+            }
+        }
     }
 }
