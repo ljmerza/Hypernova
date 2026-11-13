@@ -4335,7 +4335,7 @@ The panel as the daemon expects it (read from Claude Code 2.1.314's code, seen l
 
 A session's main agent starts agents (the Agent tool, almost always in the background) and workflows
 of them (the Workflow tool: a script that runs agents in phases). The daemon follows them in
-`daemon/src/agents.ts`; a client shows each under the call that started it.
+`daemon/src/agents.ts` (the board in `daemon/src/agents/board/`); a client shows each under the call that started it.
 
 #### Where they are
 
@@ -4602,7 +4602,7 @@ optional here.
 | "Move to background and exit" | taken over by a new session id | the new transcript is a fork that replays the start |
 | `/clear` | goes on, same process, under the new session id | SessionEnd `clear`; the new session's Stop names it; nothing in its transcript |
 
-**What the daemon does with that** (`daemon/src/agents.ts`, "Background commands")
+**What the daemon does with that** (`daemon/src/agents/shells/`)
 
 - Each is `running`, `done`, `error`, `stopped` or `unknown`. `unknown` says nothing can tell any more
   whether it runs. It's never counted as running and has no `endedAt`.
