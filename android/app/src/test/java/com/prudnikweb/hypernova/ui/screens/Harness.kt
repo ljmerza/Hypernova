@@ -125,6 +125,9 @@ fun resetPrefs() {
     com.prudnikweb.hypernova.ui.home.HomeSortPref.set(context, com.prudnikweb.hypernova.ui.home.HomeSort.DEFAULT)
     com.prudnikweb.hypernova.ui.home.HomeFoldPref.reset(context)
     com.prudnikweb.hypernova.data.voice.SpeechSettings.of(context.storage).choose(com.prudnikweb.hypernova.data.voice.SpeechChoice.Standard)
+    // The mic's first tip over the box shows once, and SpeechSettings is one for the whole run, so only the first test
+    // to draw a box had it: in a picture it came and went with the tests before (logout_confirm, chat_message_menu). Off.
+    com.prudnikweb.hypernova.data.voice.SpeechSettings.of(context.storage).firstTipShown = true
     com.prudnikweb.hypernova.data.NotificationPrefsStore.set(context.storage, com.prudnikweb.hypernova.data.NotificationPrefs())
     com.prudnikweb.hypernova.ui.theme.FontPref.set(context, com.prudnikweb.hypernova.ui.theme.FontChoice.Console)
     com.prudnikweb.hypernova.data.ViewerTextStore.set(context.storage, com.prudnikweb.hypernova.data.ViewerText())
