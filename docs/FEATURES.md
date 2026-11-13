@@ -36,7 +36,8 @@ Test names, shortened:
   - Every other app class is a plain unit test.
 - `file.test.ts › "…"` is a daemon test in `daemon/test/`, named by the start of its title.
 - **Layer 1** is `ContractTest` with `contract.test.ts`. A fixture is named by its file in
-  `protocol/fixtures/`.
+  `protocol/fixtures/`. The app's readers themselves (`data/Protocol.kt`, `data/SlashCommands.kt`)
+  have their own tests in `android/desktop/src/test`: `Wire*Test` and `Slash*Test`.
 - "(all)" means every test in that class or file.
 
 ## 1. Pairing and connection

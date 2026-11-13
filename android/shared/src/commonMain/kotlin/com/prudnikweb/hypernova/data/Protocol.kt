@@ -1,679 +1,567 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
+// Reads what the server sends (REST answers and live WebSocket messages, as org.json values) into the
+// app's own data types. Section layout: 1. the types, 2. the JSON helpers, 3. `object Wire`, the readers.
+// Reading is lenient throughout: unknown fields are ignored, missing or wrongly typed values read as
+// missing and get a default, unknown words are kept as sent. Only the required ids throw.
 package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.mutableStateMapOf
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
-import kotlin.math.roundToInt
 
-/*
- * The daemon's wire types (docs/PROTOCOL.md, v1), parsed with the platform's org.json.
- * Unknown fields are ignored and unknown enum values are kept as strings, so a newer
- * daemon never crashes an older app.
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+// 1. The types
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The computer the server runs on.
+ *
+ * @property id the server's stable id.
+ * @property name the computer's display name.
+ * @property daemonVersion the server's version, when it says.
+ * @property claudeVersion the installed Claude Code version, when known.
+ * @property projectsRoot the folder new projects live under.
+ * @property appVersionCode the build number of the app build the server offers, if any.
+ * @property appVersionName that build's version name.
+ * @property battery the computer's battery; `null` when it has none.
+ * @property platform [Mac.DARWIN] or [Mac.LINUX].
+ * @property browseOutsideProjects whether files outside the projects folder may be browsed; `null` when the server doesn't say.
+ * @property update the server's self-update state.
+ * @property debug the server's debug-logging state.
+ * @property unavailable features this server can't offer, each mapped to the reason shown to the person.
  */
-
 @Immutable
 data class MacInfo(
-    val id: String,
-    val name: String,
-    val daemonVersion: String?,
-    val claudeVersion: String?,
-    val projectsRoot: String?,
-    /** The Android app the Mac hands out (its build number), to offer an update. */
-    val appVersionCode: Int? = null,
-    val appVersionName: String? = null,
-    /** Null for a Mac without a battery, or a daemon too old to say. */
+    val id: String, val name: String, val daemonVersion: String?, val claudeVersion: String?, val projectsRoot: String?,
+    val appVersionCode: Int? = null, val appVersionName: String? = null,
     val battery: MacBattery? = null,
-    /** The computer's system: [Mac.DARWIN] (also an older daemon, which doesn't say) or [Mac.LINUX]. */
     val platform: String = Mac.DARWIN,
-    /** Settings → Browse outside projects (docs/PROTOCOL.md, "Files"); null from a daemon too old to have it. */
     val browseOutsideProjects: Boolean? = null,
-    /** The server updating itself (data/ServerUpdate.kt); null from a daemon too old to. */
     val update: ServerUpdate? = null,
-    /** The server's debug log: on until when; null from a daemon too old to have one. */
     val debug: ServerDebug? = null,
-    /** The Mac features this computer lacks, each with its sentence (docs/PROTOCOL.md, "Mac-only features"). */
     val unavailable: Map<String, String> = emptyMap(),
 )
 
+/**
+ * One coding-agent session on the computer.
+ *
+ * Holds what the session list and the session screen draw: identity and place ([id], [title], [cwd],
+ * [projectName]), where it came from ([origin]), its [state] word (kept as sent), the provider/model/
+ * permission settings, times in epoch milliseconds, the last text and current [activity], pending
+ * approvals, the prompts waiting ([queue], [held]), what runs in the background (agents, shells,
+ * monitors), why it's [blocked], the terminal it's linked to ([term]) and the terminal's own [menu],
+ * which agent drives it ([agent], [switchedFrom], [switchedTo], [agentJob], [agentRunning],
+ * [agentOutdated], [died]), the open [question], and the live progress of the current turn ([todo], [turn]).
+ */
 @Immutable
 data class WSession(
-    val id: String,
-    val title: String,
-    val cwd: String,
-    val projectName: String,
-    val origin: String,
-    val state: String,
-    val providerId: String?,
-    val model: String?,
-    val permissionMode: String,
-    val createdAt: Long,
-    val lastActivityAt: Long,
-    val lastText: String?,
-    val activity: String?,
-    val pendingApprovalIds: List<String>,
-    val stoppedForAway: Boolean,
-    val contextPct: Double?,
-    val costUsd: Double?,
-    val queued: Int,
-    /** The shared terminal it runs in right now, if any. */
+    val id: String, val title: String, val cwd: String, val projectName: String, val origin: String, val state: String,
+    val providerId: String?, val model: String?, val permissionMode: String,
+    val createdAt: Long, val lastActivityAt: Long, val lastText: String?, val activity: String?,
+    val pendingApprovalIds: List<String>, val stoppedForAway: Boolean, val contextPct: Double?, val costUsd: Double?, val queued: Int,
     val term: TermLink? = null,
-    /** A menu or dialog its terminal shows instead of the input box, to answer with buttons. */
     val menu: TermMenu? = null,
-    /** Its terminal shows Claude Code's own sign-in. */
     val loginScreen: Boolean = false,
-    /** Prompts waiting until Claude can take them, oldest first ([queued] of them). */
     val queue: List<WQueued> = emptyList(),
-    /** Agents its main agent started that are running now. */
     val agentsRunning: Int = 0,
-    /** Background commands it has running now, as Claude Code's status line counts them; an older Mac doesn't say. */
     val shellsRunning: Int = 0,
-    /** How many of those are Monitors holding it in Working; an older Mac doesn't say. */
     val monitorsRunning: Int = 0,
-    /** Stopped by an account or provider problem (a limit, signed out…), until a real reply clears it. */
     val blocked: Blocked? = null,
-    /** Can switch to Bypass (an older Mac doesn't say: then yes, and the switch reports if not). */
     val bypassAvailable: Boolean = true,
-    /** Why it ended when nobody ended it: "mac_restart" (the Mac restarted with it open); null otherwise. */
     val endedBy: String? = null,
-    /** Its folder can be browsed from the phone (an older Mac doesn't say: then yes). */
     val browsable: Boolean = true,
-    /** Its folder is in the home folder, outside the projects folder: Browse outside projects would open it. */
     val outsideProjects: Boolean = false,
-    /** Which agent runs it: [AgentKind.CLAUDE] (an older Mac doesn't say), or [AgentKind.CODEX] (data/Codex.kt). */
     val agent: String = AgentKind.CLAUDE,
-    /** It switched agents: the session it came from, and the one it went on in (docs/PROTOCOL.md, "Switching agents"). */
     val switchedFrom: String? = null,
     val switchedTo: String? = null,
-    /** Its `claude agents` job id, when it is one (docs/PROTOCOL.md, "Session menu"): it can be stopped or deleted. */
     val agentJob: String? = null,
-    /** Its `claude agents` job's process runs (docs/PROTOCOL.md, "Session menu"); null when the Mac doesn't say. */
     val agentRunning: Boolean? = null,
-    /** Its job runs an older Claude Code than the one installed: both versions; an older Mac doesn't say. */
     val agentOutdated: OutdatedClaude? = null,
-    /** Its `claude agents` job died (docs/PROTOCOL.md, Session.died): Claude Code marked it failed; an older Mac doesn't say. */
     val died: Boolean = false,
-    /** What a `claude agents` job asked in words, when it waits on a reply rather than a dialog. */
     val question: String? = null,
-    /** Claude's own question, whole, while it waits on that reply and nothing else (docs/PROTOCOL.md, Session.questionText); an older Mac doesn't say. */
     val questionText: String? = null,
-    /** Calls refused without the owner (docs/PROTOCOL.md, "Blocked calls"); an older Mac doesn't say: none. */
     val blockedCalls: Int = 0,
-    /** Fork: prompts the Mac holds until Claude Code's input box is back, oldest first (docs/PROTOCOL.md, "Held prompts"). */
     val held: List<WQueued> = emptyList(),
-    /** One entry of [queue] can be removed or taken out to edit (docs/PROTOCOL.md, "Taking a prompt out of the queue"); not from an older Mac, nor a terminal started before it could. */
     val queueEdit: Boolean = false,
-    /** Open in a terminal Hypernova doesn't hold, on a server whose Remove from list leaves that terminal open (docs/PROTOCOL.md, Session.removeLeavesOpen); an older Mac doesn't say. */
     val removeLeavesOpen: Boolean = false,
-    /** Claude Code's reasoning effort ("low"…"max"; docs/PROTOCOL.md, "A session's effort"); null: not known (its default), Codex, or an older Mac. */
     val effort: String? = null,
-    /** When its turn started (docs/PROTOCOL.md, Session.turnStartedAt); null out of a turn, or from an older Mac. */
     val turnStartedAt: Long? = null,
-    /** Claude's to-do list in short (docs/PROTOCOL.md, Session.todo); null: none, or an older Mac. */
     val todo: TodoNow? = null,
-    /** The turn under way (docs/PROTOCOL.md, Session.turn); null: out of a turn, or an older Mac. */
     val turn: TurnNow? = null,
 )
 
-/**
- * An agent a session's main agent started (or an agent started, [parentAgentId]), alone or in a
- * workflow run ([workflowId], in [phase]). [toolUseId] is the Agent call that started it. [status]
- * is "running", "done", "error" or "stopped" (an unknown one draws as stopped); [activity] says
- * what it does while it runs ("Bash: ./gradlew build"); [result] is its report, trimmed.
- */
+/** A sub-agent a session started (possibly inside a workflow [phase]); [status] is kept as sent. */
 @Immutable
 data class WAgent(
-    val id: String,
-    val sessionId: String,
-    val toolUseId: String?,
-    val parentAgentId: String?,
-    val workflowId: String?,
-    val phase: String?,
-    val label: String,
-    val type: String,
-    val model: String?,
-    val background: Boolean,
-    val status: String,
-    val activity: String?,
-    val startedAt: Long,
-    val endedAt: Long?,
-    val lastActivityAt: Long,
-    val tokens: Long?,
-    val toolUses: Int?,
-    val result: String?,
+    val id: String, val sessionId: String, val toolUseId: String?, val parentAgentId: String?, val workflowId: String?, val phase: String?,
+    val label: String, val type: String, val model: String?, val background: Boolean, val status: String, val activity: String?,
+    val startedAt: Long, val endedAt: Long?, val lastActivityAt: Long, val tokens: Long?, val toolUses: Int?, val result: String?,
 ) {
+    /** Whether the agent is still running ([status] is `"running"`). */
     val running: Boolean get() = status == "running"
 }
 
-/**
- * A background command of a session's (docs/PROTOCOL.md, "Background commands"): a shell or a Monitor.
- * [status]: `running`, `done`, `error`, `stopped`, or `unknown` when nothing says any more whether
- * it runs.
- */
+/** A background command (or, when [monitor], a monitor) a session started. */
 @Immutable
 data class WShell(
-    val id: String,
-    val sessionId: String,
-    val monitor: Boolean,
-    val command: String?,
-    val description: String?,
-    val status: String,
-    val startedAt: Long,
-    val endedAt: Long?,
-    val exitCode: Int?,
+    val id: String, val sessionId: String, val monitor: Boolean, val command: String?, val description: String?,
+    val status: String, val startedAt: Long, val endedAt: Long?, val exitCode: Int?,
 ) {
+    /** Whether it is still running ([status] is `"running"`). */
     val running: Boolean get() = status == "running"
+
+    /** Whether the server lost track of it ([status] is `"unknown"`). */
     val unknown: Boolean get() = status == "unknown"
 }
 
-/** A workflow run: agents in phases, started by one Workflow call ([toolUseId]). Its [id] is the run id. */
+/** A workflow run a session started, with its [phases] and agent counts. */
 @Immutable
 data class WWorkflow(
-    val id: String,
-    val sessionId: String,
-    val toolUseId: String?,
-    val name: String,
-    val summary: String?,
-    val status: String,
-    val phases: List<WPhase>,
-    val agentCount: Int,
-    val done: Int,
-    val failed: Int,
-    val startedAt: Long,
-    val endedAt: Long?,
-    val tokens: Long?,
-    val toolUses: Int?,
+    val id: String, val sessionId: String, val toolUseId: String?, val name: String, val summary: String?, val status: String,
+    val phases: List<WPhase>, val agentCount: Int, val done: Int, val failed: Int,
+    val startedAt: Long, val endedAt: Long?, val tokens: Long?, val toolUses: Int?,
 ) {
+    /** Whether the workflow is still running ([status] is `"running"`). */
     val running: Boolean get() = status == "running"
 }
 
+/** One phase of a workflow. */
 @Immutable
 data class WPhase(val title: String, val detail: String?)
 
-/**
- * A prompt waiting until Claude can take it: in Claude Code's queue (typed while Claude works),
- * or behind the running prompt of an SDK session. [text] is cut at 300 characters (ending in
- * "…"); [clientId] names the phone send it came from, null when it was typed on the Mac.
- * [editing]: a held one the owner has open to change, which nothing sends until they've finished.
- */
+/** A prompt waiting to be sent to the agent (queued or held), with its attached [files]. */
 @Immutable
 data class WQueued(val id: String, val text: String, val files: List<Attachment>, val at: Long, val clientId: String?, val editing: Boolean = false)
 
-/**
- * Queued prompts that left the queue without reaching Claude: [returned] to the terminal's input
- * box (the Up arrow on the Mac), or else dropped (cleared, or a Stop in an SDK session).
- */
+/** Queued prompts that didn't reach the agent; [returned] when they were handed back to the person. */
 @Immutable
 data class Unsent(val returned: Boolean, val prompts: List<Prompt>) {
-    @Immutable data class Prompt(val text: String, val clientId: String?)
+    /** One unsent prompt. */
+    @Immutable
+    data class Prompt(val text: String, val clientId: String?)
 }
 
-/**
- * A slash command or skill Claude Code offers in a project (the "/" list): Claude Code's own
- * ([builtin]), or the owner's, the project's, a plugin's. [terminal]: one of Claude Code's own that
- * opens a screen of its own in the terminal, which the phone can't work (an older Mac never says).
- */
-@Immutable
-data class SlashCommand(val name: String, val description: String, val argumentHint: String, val aliases: List<String>, val builtin: Boolean, val terminal: Boolean = false)
-
-/** A session's shared terminal on the Mac, and who has it open ([mac] terminal windows, [phone] screens). */
+/** The terminal a session is linked to, with the window counts on the computer ([mac]) and on phones ([phone]). */
 @Immutable
 data class TermLink(val id: String, val mac: Int, val phone: Int)
 
-/**
- * A menu Claude Code shows in a shared terminal (the /model picker, a dialog with no card here),
- * read off its screen. [cursor] is the option Enter picks there; [more] means it scrolls past
- * what the screen shows; [cancel] means Esc closes it; [alt] is the footer's second way to pick
- * ("s to use this session only"). [permission]: it's Claude Code's own permission dialog (an ask
- * rule over auto mode, or an ask its hook handed back), drawn as an approval card ([TerminalAsk]).
- */
+/** What the agent's terminal shows instead of its input box, to be answered with buttons. */
 @Immutable
 data class TermMenu(
-    val id: String,
-    val title: String?,
-    val body: List<String>,
-    val options: List<Option>,
-    val cursor: Int,
-    val more: Boolean,
-    val cancel: Boolean,
-    val alt: Alt?,
+    val id: String, val title: String?, val body: List<String>, val options: List<Option>,
+    val cursor: Int, val more: Boolean, val cancel: Boolean, val alt: Alt?,
     val permission: Permission? = null,
-    /**
-     * AskUserQuestion's form with several questions in the terminal: each question's tab (its
-     * header as the screen shows it, and whether it has an answer), Submit the one after the last.
-     * Which is open isn't known. Null for any other menu, and from an older daemon.
-     */
     val steps: Steps? = null,
-    /**
-     * A checklist's submit item ("Enable selected", "Submit", "Next"): its place in [options]. Null
-     * for any other menu, and from an older daemon.
-     */
     val submit: Int? = null,
-    /**
-     * When this showing of it came up on the session: a notification's answer sends it back, so the
-     * server refuses one from an earlier showing of the same words (docs/PROTOCOL.md, POST
-     * /v1/sessions/{id}/menu). Null from an older daemon.
-     */
     val shownAt: Long? = null,
 ) {
-    @Immutable data class Steps(val labels: List<String>, val answered: List<Boolean>)
-    /** [checked]: a checklist's row, ticked or not as the terminal shows it; null on any other option. */
-    @Immutable data class Option(val label: String, val detail: String?, val current: Boolean, val checked: Boolean? = null)
-
-    /** Claude Code's checklist (rows with tick boxes): a tap ticks or unticks a row, [submit] submits. */
+    /** Whether this menu is a checklist (some option has a check state). */
     val checklist: Boolean get() = options.any { it.checked != null }
-    @Immutable data class Alt(val enter: String, val key: String, val label: String)
-    /**
-     * [tool]: the dialog's title ("Bash command"); [command]: what it would run, as the screen shows
-     * it; [why]: why it asked ([Why]), null when neither the dialog nor the daemon says.
-     */
-    @Immutable data class Permission(val tool: String?, val command: String?, val question: String, val why: Why? = null)
+
+    /** The steps of a multi-step form, and which have been answered. */
+    @Immutable
+    data class Steps(val labels: List<String>, val answered: List<Boolean>)
+
+    /** One option of the menu. */
+    @Immutable
+    data class Option(val label: String, val detail: String?, val current: Boolean, val checked: Boolean? = null)
+
+    /** An alternative answer typed rather than chosen. */
+    @Immutable
+    data class Alt(val enter: String, val key: String, val label: String)
+
+    /** The permission the menu asks for. */
+    @Immutable
+    data class Permission(val tool: String?, val command: String?, val question: String, val why: Why? = null)
 }
 
+/** One hunk of a diff. */
 @Immutable
 data class WHunk(val oldStart: Int, val oldLines: Int, val newStart: Int, val newLines: Int, val lines: List<String>)
 
+/** A file's diff, as a tool event shows it. */
 @Immutable
 data class WDiff(val path: String, val added: Int, val removed: Int, val hunks: List<WHunk>)
 
 /**
- * A command the owner ran in Claude Code: [name] with its "/" ("/effort"), or "!" for a shell line
- * typed in bash mode; [args] is the rest ("ultracode", or the shell command). [kind] is "local"
- * (Claude Code's own), "skill", "prompt" (the owner's other commands: a prompt or a plugin's
- * command) or "bash"; a kind this build doesn't know draws as "prompt". [guessed]: read from text
- * typed on this phone, so the kind is a guess until the Mac's copy arrives.
+ * One entry of a session's transcript. [ts] is in epoch milliseconds; when the server sent none, it is
+ * the time it was read and [tsGuessed] is `true` (good for ordering, never shown as a time).
  */
 @Immutable
-data class CommandRun(val name: String, val args: String, val kind: String, val guessed: Boolean = false) {
-    val bash: Boolean get() = kind == "bash" || name == "!"
-
-    /** How the transcript draws it. */
-    val type: CommandKind get() = when {
-        bash -> CommandKind.Bash
-        kind == "local" -> CommandKind.Local
-        kind == "skill" -> CommandKind.Skill
-        else -> CommandKind.Prompt
-    }
-
-    /** The name as the "/" list shows it: "effort", "telegram:access". */
-    val bare: String get() = name.removePrefix("/")
-
-    /**
-     * A guess made with the project's "/" list ([known], null when it hasn't been fetched): Claude
-     * Code's own command is local, anything else on the list is one of the owner's. Whether that
-     * is a skill or a command, only the Mac's copy says.
-     */
-    fun refined(known: List<SlashCommand>?): CommandRun {
-        if (!guessed || bash || known == null) return this
-        val c = known.find(name) ?: return this
-        // Claude Code marks its own prompt-type commands and bundled skills (/init, /code-review) as
-        // built-in too; those are recorded like skills, so only the plain settings commands are local.
-        val k = if (c.builtin && (c.name in BUILTIN || c.aliases.any { it in BUILTIN })) "local" else "prompt"
-        return if (k == kind) this else copy(kind = k)
-    }
-
-    companion object {
-        // One word after the slash: "/Users/me/shot.png what's this" is a path, not a command.
-        private val NAME = Regex("^/[A-Za-z0-9][\\w.:-]*$")
-        private val SPACE = Regex("\\s")
-
-        /**
-         * Claude Code's own commands, for the guess made before the "/" list is known: anything
-         * else is taken for one of the owner's (a skill or a command, drawn as a prompt).
-         */
-        private val BUILTIN = setOf(
-            "effort", "model", "compact", "clear", "reset", "new", "context", "usage", "cost", "stats",
-            "config", "settings", "fast", "rename", "color", "theme", "login", "logout", "resume",
-            "export", "rewind", "help", "status", "permissions", "allowed-tools", "memory", "mcp",
-            "agents", "hooks", "doctor", "add-dir", "exit", "quit", "plugin", "todos", "ide", "upgrade",
-            "output-style", "privacy-settings", "reload-plugins", "reload-skills", "skills", "autocompact",
-            "rate-limit-options", "usage-credits", "advisor",
-            // Claude Code's own that it runs at once, even while Claude works (owner, 2026-10-30: "/btw
-            // I'm testing the btw" read as a skill's chip and its words): drawn as typed, a COMMAND row.
-            "btw", "version", "stop", "tasks", "workflows", "loops", "focus", "bug", "feedback",
-        )
-
-        /**
-         * How Claude Code will read a prompt typed on the phone, so its bubble looks like a command
-         * before the Mac's copy arrives: "/name args", "!command", or null for plain text. Whether
-         * a slash command is Claude Code's own is a guess until then ([refined] sharpens it).
-         */
-        fun typed(text: String): CommandRun? {
-            val t = text.trim()
-            if (t.startsWith("!")) return t.drop(1).trim().takeIf { it.isNotEmpty() }?.let { CommandRun("!", it, "bash", guessed = true) }
-            if (!t.startsWith("/")) return null
-            val parts = t.split(SPACE, limit = 2)
-            if (!NAME.matches(parts[0])) return null
-            val kind = if (parts[0].drop(1).lowercase() in BUILTIN) "local" else "prompt"
-            return CommandRun(parts[0], parts.getOrNull(1)?.trim().orEmpty(), kind, guessed = true)
-        }
-
-        /**
-         * Where, in text being typed, the command it starts with sits: "/name" (or a lone "/", the
-         * list is open), or bash mode's "!". Null for a prompt (or a path like "/Users/…").
-         */
-        fun lead(text: String): IntRange? {
-            val start = text.indexOfFirst { !it.isWhitespace() }
-            if (start < 0) return null
-            return when (text[start]) {
-                '!' -> start..start
-                '/' -> {
-                    var end = start + 1
-                    while (end < text.length && !text[end].isWhitespace()) end++
-                    val token = text.substring(start, end)
-                    if ((token == "/" && end == text.length) || NAME.matches(token)) start until end else null
-                }
-                else -> null
-            }
-        }
-    }
-}
-
-/**
- * The command on a project's "/" list called [name] ("cost" or "/cost"): by its name, or else one
- * of its aliases, since Claude Code logs a command under its own name ("/cost" as "/usage").
- */
-fun List<SlashCommand>.find(name: String): SlashCommand? {
-    val n = name.removePrefix("/")
-    return firstOrNull { it.name == n } ?: firstOrNull { n in it.aliases }
-}
-
-/**
- * Whether two command names ("/cost", "/usage") are one command on the project's "/" list
- * ([known]), by its name or an alias. Without the list, only the same name is.
- */
-fun sameCommand(a: String, b: String, known: List<SlashCommand>?): Boolean {
-    if (a == b) return true
-    val c = known?.find(a) ?: return false
-    return c == known.find(b)
-}
-
-/**
- * The last "/" list fetched for each project (by its folder). State, so what reads it redraws
- * once a list arrives: a command sent from the phone draws as Claude Code's own or as the
- * owner's before the Mac's copy says which, and the hub matches "/cost" to its "/usage" copy.
- */
-private val fetchedCommands = mutableStateMapOf<String, List<SlashCommand>>()
-
-/** The project's "/" list if this app has fetched it, else null; it never asks the Mac itself. */
-fun knownCommands(cwd: String?): List<SlashCommand>? = fetchedCommands[cwd.orEmpty()]
-
-/** A "/" list just fetched for the project in [cwd], for [knownCommands]. */
-fun noteCommands(cwd: String?, list: List<SlashCommand>) {
-    fetchedCommands[cwd.orEmpty()] = list
-}
-
 sealed interface WEvent {
     val id: String
     val ts: Long
-    /**
-     * The Mac sent no [ts]: it's this phone's clock at reading (good for ordering), not when this
-     * happened, so nothing shows it as a time ([ChatTimes]).
-     */
     val tsGuessed: Boolean
 
-    /**
-     * [files]: attached on a phone (on the Mac now), shown apart from the text. [command]: it was a
-     * command. [clientId]: the phone send it came from, when the Mac knows it.
-     */
-    @Immutable data class User(
+    /** What the person sent, with attached [files] and, for a command, the [command] run. */
+    @Immutable
+    data class User(
         override val id: String, override val ts: Long, val text: String,
         val files: List<Attachment> = emptyList(),
         val command: CommandRun? = null,
         val clientId: String? = null,
         override val tsGuessed: Boolean = false,
     ) : WEvent
-    @Immutable data class Assistant(override val id: String, override val ts: Long, val text: String, val streaming: Boolean, override val tsGuessed: Boolean = false) : WEvent
-    @Immutable data class Thinking(override val id: String, override val ts: Long, val chars: Int, override val tsGuessed: Boolean = false) : WEvent
-    @Immutable data class Tool(
+
+    /** The agent's reply text, possibly still [streaming]. */
+    @Immutable
+    data class Assistant(override val id: String, override val ts: Long, val text: String, val streaming: Boolean, override val tsGuessed: Boolean = false) : WEvent
+
+    /** The agent thought, for [chars] characters. */
+    @Immutable
+    data class Thinking(override val id: String, override val ts: Long, val chars: Int, override val tsGuessed: Boolean = false) : WEvent
+
+    /** A tool call and its outcome. */
+    @Immutable
+    data class Tool(
         override val id: String, override val ts: Long,
-        val toolUseId: String?, val name: String, val summary: String?,
-        /** A few useful input fields, flattened (command, file_path, url, pattern…). */
-        val input: Map<String, String>,
-        val status: String, val output: String?, val exitCode: Int?, val durationMs: Long?,
-        val diff: WDiff?, val path: String?,
+        val toolUseId: String?, val name: String, val summary: String?, val input: Map<String, String>,
+        val status: String, val output: String?, val exitCode: Int?, val durationMs: Long?, val diff: WDiff?, val path: String?,
         override val tsGuessed: Boolean = false,
     ) : WEvent
-    @Immutable data class Approval(override val id: String, override val ts: Long, val approvalId: String, val summary: String?, val resolution: String?, override val tsGuessed: Boolean = false) : WEvent
-    @Immutable data class Result(
+
+    /** An approval asked for, and how it was resolved. */
+    @Immutable
+    data class Approval(override val id: String, override val ts: Long, val approvalId: String, val summary: String?, val resolution: String?, override val tsGuessed: Boolean = false) : WEvent
+
+    /** The end of a turn. */
+    @Immutable
+    data class Result(
         override val id: String, override val ts: Long,
         val ok: Boolean, val durationMs: Long?, val costUsd: Double?, val turns: Int?, val error: String?,
         override val tsGuessed: Boolean = false,
     ) : WEvent
-    /**
-     * [command]: what a command printed, with the id of the command's own user event. [unsent]:
-     * queued prompts this notice says didn't reach Claude.
-     */
-    /**
-     * [blocker]: Claude Code's own API-error line (a limit, signed out…), with the kind of block it
-     * put on the session ([Blocked.kind]); drawn as a slim row, never as Claude's reply.
-     */
-    @Immutable data class Notice(override val id: String, override val ts: Long, val text: String, val tone: String, val command: String? = null, val unsent: Unsent? = null, val blocker: String? = null, override val tsGuessed: Boolean = false) : WEvent
-    /** A kind this build doesn't know: shown generically as a notice. */
-    @Immutable data class Unknown(override val id: String, override val ts: Long, val kind: String, val text: String?, override val tsGuessed: Boolean = false) : WEvent
+
+    /** A note from the server; [command] is the id of the user event whose command output this is. */
+    @Immutable
+    data class Notice(
+        override val id: String, override val ts: Long, val text: String, val tone: String,
+        val command: String? = null, val unsent: Unsent? = null, val blocker: String? = null,
+        override val tsGuessed: Boolean = false,
+    ) : WEvent
+
+    /** An event of a kind this app doesn't know, shown generically. */
+    @Immutable
+    data class Unknown(override val id: String, override val ts: Long, val kind: String, val text: String?, override val tsGuessed: Boolean = false) : WEvent
 }
 
+/** A question the agent asked before going on (a tool permission, a plan, or questions to answer). */
 @Immutable
 data class WApproval(
-    val id: String,
-    val sessionId: String,
-    val createdAt: Long,
-    /** When it leaves the phone for nobody answering; null when it never does (it waits for the phone). */
-    val expiresAt: Long?,
-    val kind: String,
-    val toolName: String,
-    val summary: String,
-    val input: Map<String, String>,
-    val reason: String?,
+    val id: String, val sessionId: String, val createdAt: Long, val expiresAt: Long?,
+    val kind: String, val toolName: String, val summary: String, val input: Map<String, String>, val reason: String?,
     val canAlways: Boolean,
-    /** Can be allowed for the rest of the session at once (web and read tools). */
     val canSession: Boolean = false,
     val questions: List<Question>,
     val plan: String?,
-    /** An agent the main agent started asks (not the main agent), and what it's called. */
     val agentId: String? = null,
     val agentLabel: String? = null,
-    /** A MultiEdit's edits, old text to new ([input] has only their flattened text). */
     val edits: List<Pair<String, String>> = emptyList(),
-    /**
-     * At [expiresAt] the Mac says no for nobody answering (Codex). Never for the
-     * owner's Claude Code sessions (docs/DECISIONS.md, "Never auto-deny"): their asks go back to the
-     * terminal's dialog or wait for the phone, so they have no countdown.
-     */
     val autoDeny: Boolean = false,
-    /**
-     * The rules Claude Code suggests for Always (`Bash(npm test *)`) and where it would put them
-     * (`session`, `project`, `everywhere`); the Always sheet starts from them. Empty from an older
-     * Mac, or when the suggestion holds no rule (a mode, a folder): Always then goes as it is.
-     */
     val alwaysRules: List<String> = emptyList(),
     val alwaysScope: String? = null,
-    /** Why it asked ([Why]); null from an older Mac, for a question or a plan. */
     val why: Why? = null,
 )
 
+/** A usage window: the percentage used and when it resets (epoch ms, 0 when unknown). */
 @Immutable
 data class Window(val pct: Double, val resetsAt: Long)
 
-/**
- * [source]: "official" (the status line's numbers), "none", or "stale": the account is signed out
- * or stopped, so these are the last numbers known and no longer move. [models]: the weeks some
- * models have of their own (data/ModelWeeks.kt), none from an older Mac.
- */
+/** The account's usage windows. */
 @Immutable
 data class WUsage(val fiveHour: Window?, val sevenDay: Window?, val source: String, val observedAt: Long?, val models: List<WModelWeek> = emptyList(), val rate: UsageRate? = null)
 
+/** A project folder on the computer. */
 @Immutable
 data class Project(val path: String, val name: String, val lastActivityAt: Long?, val sessionCount: Int)
 
+/** The model names a provider maps each role to. */
 @Immutable
 data class ProviderModels(val default: String? = null, val opus: String? = null, val sonnet: String? = null, val haiku: String? = null) {
-    fun toJson(): JSONObject = JSONObject().apply {
-        default?.takeIf { it.isNotBlank() }?.let { put("default", it.trim()) }
-        opus?.takeIf { it.isNotBlank() }?.let { put("opus", it.trim()) }
-        sonnet?.takeIf { it.isNotBlank() }?.let { put("sonnet", it.trim()) }
-        haiku?.takeIf { it.isNotBlank() }?.let { put("haiku", it.trim()) }
+    /** The non-blank names, trimmed; `{}` when there are none. */
+    fun toJson(): JSONObject = JSONObject().also { o ->
+        putTrimmed(o, "default", default)
+        putTrimmed(o, "opus", opus)
+        putTrimmed(o, "sonnet", sonnet)
+        putTrimmed(o, "haiku", haiku)
     }
 }
 
+/** A model provider the agent can use. */
 @Immutable
 data class Provider(
-    val id: String,
-    val name: String,
-    val kind: String,
-    val baseUrl: String?,
-    val hasKey: Boolean,
-    val models: ProviderModels,
-    val builtIn: Boolean,
-    /** What went wrong with it lately (out of credits, key rejected), or null when nothing did. */
+    val id: String, val name: String, val kind: String, val baseUrl: String?, val hasKey: Boolean,
+    val models: ProviderModels, val builtIn: Boolean,
     val status: ProviderStatus? = null,
-    /** What's left to spend on it, where its API says (OpenRouter); null when unknown. */
     val balance: Balance? = null,
 )
 
-/**
- * A provider's trouble: [state] is "no_credit", "bad_key", "limited" or "down" (unknown ones show
- * generically); [text] is its own words. [resetsAt]: when a limit lifts, only when the provider
- * said. [budget]: out of credit under a cap someone set (the key's limit), not the account's balance.
- */
+/** A provider's health ([state] is one of the constants below, or kept as sent). */
 @Immutable
 data class ProviderStatus(val state: String, val text: String, val since: Long?, val resetsAt: Long? = null, val budget: Boolean = false) {
-    companion object {
-        const val NO_CREDIT = "no_credit"
-        const val BAD_KEY = "bad_key"
-        const val LIMITED = "limited"
-        const val DOWN = "down"
-    }
+    companion object { const val NO_CREDIT = "no_credit"; const val BAD_KEY = "bad_key"; const val LIMITED = "limited"; const val DOWN = "down" }
 }
 
-/** What the app sends to create or edit a provider. A null [apiKey] keeps the saved one; a null [paid] keeps what was said (new: it costs money). */
+/** A provider as the person edits it, to be sent to the server. */
+@Immutable
 data class ProviderInput(val name: String, val kind: String, val baseUrl: String?, val apiKey: String?, val models: ProviderModels) {
-    fun toJson(): JSONObject = JSONObject().apply {
-        put("name", name.trim())
-        put("kind", kind)
-        baseUrl?.takeIf { it.isNotBlank() }?.let { put("baseUrl", it.trim()) }
-        apiKey?.takeIf { it.isNotBlank() }?.let { put("apiKey", it.trim()) }
-        put("models", models.toJson())
+    /** `name` trimmed, `kind` as is, `baseUrl`/`apiKey` only when not blank (trimmed), `models` always. */
+    fun toJson(): JSONObject = JSONObject().also { o ->
+        o.put("name", name.trim())
+        o.put("kind", kind)
+        putTrimmed(o, "baseUrl", baseUrl)
+        putTrimmed(o, "apiKey", apiKey)
+        o.put("models", models.toJson())
     }
 }
 
+/** Everything the app loads first. [replaced] maps sessions a rewind replaced, old id to new. */
 @Immutable
 data class Snapshot(
-    val mac: MacInfo,
-    val usage: WUsage?,
-    val sessions: List<WSession>,
-    val approvals: List<WApproval>,
-    val projects: List<Project>,
-    val providers: List<Provider>,
-    /** Claude Code's account on the Mac; null from a daemon that doesn't report it. */
+    val mac: MacInfo, val usage: WUsage?, val sessions: List<WSession>, val approvals: List<WApproval>,
+    val projects: List<Project>, val providers: List<Provider>,
     val account: Account? = null,
-    /** The Mac's local-network listener (data/LanRoute.kt); null when off, or from a daemon without one. */
     val lan: LanInfo? = null,
-    /** Codex as a second agent (data/Codex.kt); null where it isn't installed, and from an older daemon. */
     val codex: CodexState? = null,
-    /** Claude Code on the computer (data/AgentLead.kt); null from an older daemon, where it always was. */
     val claude: ClaudeState? = null,
-    /** Sessions a rewind replaced, and what each is now (docs/PROTOCOL.md, "Rewind"); none from an older daemon. */
     val replaced: Map<String, String> = emptyMap(),
 )
 
-// ─── Parsing ────────────────────────────────────────────────────────────────
+private fun putTrimmed(o: JSONObject, key: String, value: String?) {
+    if (value != null && value.isNotBlank()) o.put(key, value.trim())
+}
 
-fun JSONObject.str(key: String): String? = if (has(key) && !isNull(key)) optString(key) else null
-fun JSONObject.long(key: String): Long? = if (has(key) && !isNull(key)) optDouble(key).takeIf { !it.isNaN() }?.toLong() else null
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+// 2. The JSON helpers. A key that is absent or holds JSON null is "missing" for all of them.
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Text that is exactly a decimal number (no spaces, no NaN/Infinity, no hex, no type suffix). */
+private val NUMERIC_TEXT = Regex("[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?")
+
+private fun present(o: JSONObject, key: String): Any? {
+    val v = o.opt(key)
+    return if (v == null || JSONObject.NULL == v) null else v
+}
+
+/** A number as a Long: exact for integer types, else truncated toward zero and clamped; NaN reads as missing. */
+private fun numberToLong(n: Number): Long? = when (n) {
+    is Long -> n
+    is Int -> n.toLong()
+    is Short -> n.toLong()
+    is Byte -> n.toLong()
+    else -> {
+        val d = n.toDouble()
+        if (d.isNaN()) null else d.toLong() // Double.toLong truncates toward zero and clamps to Long's range.
+    }
+}
+
+private fun finiteDouble(d: Double): Double? = when {
+    d.isNaN() -> null
+    d == Double.POSITIVE_INFINITY -> Double.MAX_VALUE
+    d == Double.NEGATIVE_INFINITY -> -Double.MAX_VALUE
+    else -> d
+}
+
+private fun textToLong(s: String): Long? {
+    if (!NUMERIC_TEXT.matches(s)) return null
+    s.toLongOrNull()?.let { return it }
+    val d = s.toDoubleOrNull() ?: return null
+    return if (d.isNaN()) null else d.toLong()
+}
+
+private fun textToDouble(s: String): Double? {
+    if (!NUMERIC_TEXT.matches(s)) return null
+    return s.toDoubleOrNull()?.let(::finiteDouble)
+}
+
+/**
+ * The value as text: text as is; anything else as its own `toString()` (a number's usual text, `"true"`,
+ * an object's or a list's JSON text); missing: `null`.
+ */
+fun JSONObject.str(key: String): String? = present(this, key)?.toString()
+
+/** A number, or text that is exactly a number, truncated toward zero and clamped to Long's range; else `null`. */
+fun JSONObject.long(key: String): Long? = when (val v = present(this, key)) {
+    is Number -> numberToLong(v)
+    is String -> textToLong(v)
+    else -> null
+}
+
+/** [long] narrowed with `Long.toInt()`. */
 fun JSONObject.int(key: String): Int? = long(key)?.toInt()
-fun JSONObject.dbl(key: String): Double? = if (has(key) && !isNull(key)) optDouble(key).takeIf { !it.isNaN() } else null
-fun JSONObject.bool(key: String): Boolean = optBoolean(key, false)
-fun JSONObject.obj(key: String): JSONObject? = if (has(key) && !isNull(key)) optJSONObject(key) else null
-fun JSONObject.arr(key: String): JSONArray? = if (has(key) && !isNull(key)) optJSONArray(key) else null
 
+/** As [long], but as a Double with its fraction kept; never NaN (infinities are clamped to ±Double.MAX_VALUE). */
+fun JSONObject.dbl(key: String): Double? = when (val v = present(this, key)) {
+    is Number -> finiteDouble(v.toDouble())
+    is String -> textToDouble(v)
+    else -> null
+}
+
+/** `true` for JSON true or text equal to "true" ignoring case; `false` otherwise. */
+fun JSONObject.bool(key: String): Boolean = when (val v = present(this, key)) {
+    is Boolean -> v
+    is String -> v.equals("true", ignoreCase = true)
+    else -> false
+}
+
+/** The value when it is a JSON object, else `null`. */
+fun JSONObject.obj(key: String): JSONObject? = opt(key) as? JSONObject
+
+/** The value when it is a JSON list, else `null`. */
+fun JSONObject.arr(key: String): JSONArray? = opt(key) as? JSONArray
+
+/**
+ * Each object entry through [f], in order, keeping non-null results. Entries that aren't objects are
+ * skipped; an entry whose [f] throws is dropped and the rest are still read. A `null` list gives empty.
+ */
 inline fun <T> JSONArray?.mapObjects(f: (JSONObject) -> T?): List<T> {
     if (this == null) return emptyList()
-    val out = ArrayList<T>(length())
-    for (i in 0 until length()) {
-        val o = optJSONObject(i) ?: continue
-        // One malformed entry shouldn't hide the rest.
-        runCatching { f(o) }.getOrNull()?.let(out::add)
-    }
-    return out
-}
-
-fun JSONArray?.strings(): List<String> {
-    if (this == null) return emptyList()
-    return (0 until length()).mapNotNull { i -> if (isNull(i)) null else optString(i) }
-}
-
-/** Tool input, trimmed by the daemon: keep the scalar fields as strings. */
-private fun flatInput(o: JSONObject?): Map<String, String> {
-    if (o == null) return emptyMap()
-    val out = LinkedHashMap<String, String>()
-    for (k in o.keys()) {
-        if (o.isNull(k)) continue
-        when (val v = o.opt(k)) {
-            is String -> out[k] = v
-            is Number, is Boolean -> out[k] = v.toString()
-            is JSONArray -> if (v.length() <= 8) out[k] = (0 until v.length()).joinToString(", ") { i -> v.opt(i)?.toString().orEmpty() }
+    val n = length()
+    val out = ArrayList<T>(n)
+    for (i in 0 until n) {
+        val entry = opt(i) as? JSONObject ?: continue
+        try {
+            val r = f(entry)
+            if (r != null) out.add(r)
+        } catch (e: Exception) {
+            // A malformed entry is dropped; the rest of the list is still read.
         }
     }
     return out
 }
 
+/** Every entry that isn't JSON null, as text (other entries as their own `toString()`). A `null` list gives empty. */
+fun JSONArray?.strings(): List<String> {
+    if (this == null) return emptyList()
+    val out = ArrayList<String>(length())
+    for (i in 0 until length()) {
+        val v = opt(i)
+        if (v == null || JSONObject.NULL == v) continue
+        out.add(v.toString())
+    }
+    return out
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+// 3. The readers
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Reads the server's JSON (live message payloads, REST answers, the first snapshot) into the app's types. */
 object Wire {
-    /**
-     * The app the computer hands out, from `{t:"app", app}` (docs/PROTOCOL.md, "The app update"): the
-     * snapshot's [MacInfo] with its offer replaced; `app` null or without a versionCode: none any more.
-     */
-    fun withApp(m: MacInfo, app: JSONObject?): MacInfo {
-        val code = app?.int("versionCode")
-        return m.copy(appVersionCode = code, appVersionName = if (code != null) app?.str("versionName") else null)
+
+    // ── Small private readers, in the words of the specification ──
+
+    /** Non-blank text: [str], but `null` when blank. */
+    private fun JSONObject.text(key: String): String? = str(key)?.takeIf { it.isNotBlank() }
+
+    /** A positive whole number, else `null`. */
+    private fun JSONObject.positive(key: String): Long? = long(key)?.takeIf { it > 0 }
+
+    /** `false` only for JSON false or text "false" (any case); `true` otherwise, missing included. */
+    private fun JSONObject.trueUnlessFalse(key: String): Boolean = when (val v = opt(key)) {
+        is Boolean -> v
+        is String -> !v.equals("false", ignoreCase = true)
+        else -> true
     }
 
-    fun mac(o: JSONObject) = MacInfo(
-        id = o.str("id").orEmpty(),
-        name = o.str("name") ?: "Mac",
-        daemonVersion = o.str("daemonVersion"),
-        claudeVersion = o.str("claudeVersion"),
-        projectsRoot = o.str("projectsRoot"),
-        appVersionCode = o.obj("app")?.int("versionCode"),
-        appVersionName = o.obj("app")?.str("versionName"),
-        battery = battery(o.obj("battery")),
-        platform = if (o.str("platform") == Mac.LINUX) Mac.LINUX else Mac.DARWIN,
-        browseOutsideProjects = o.obj("files")?.bool("browseOutsideProjects"),
-        update = ServerUpdate.parse(o.obj("update")),
-        debug = ServerDebug.parse(o.obj("debug")),
-        unavailable = o.obj("unavailable")?.let { u -> u.keys().asSequence().mapNotNull { k -> u.str(k)?.let { k to it } }.toMap() }.orEmpty(),
-    )
+    /** Required JSON text: throws [JSONException] when missing or not text. */
+    private fun JSONObject.required(key: String): String =
+        opt(key) as? String ?: throw JSONException("JSONObject[\"$key\"] is missing or not text")
 
-    /**
-     * `{percent, charging, onAC, minutesLeft}`, or null: no battery (`null` or absent, as a Mac mini
-     * reports it), or no percentage to show.
-     */
+    /** The last part of a path after removing any trailing `/`. */
+    private fun lastPart(path: String): String = path.trimEnd('/').substringAfterLast('/')
+
+    /** The non-blank text values of an object's keys, by key; values without text left out. */
+    private fun textMap(o: JSONObject?, nonBlank: Boolean): Map<String, String> {
+        if (o == null) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (k in o.keys()) {
+            val v = (if (nonBlank) o.text(k) else o.str(k)) ?: continue
+            out[k] = v
+        }
+        return out
+    }
+
+    /** A tool's input, flattened to strings (see SPEC section 2). */
+    private fun flatInput(input: JSONObject?): Map<String, String> {
+        if (input == null) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (k in input.keys()) {
+            val v = input.opt(k)
+            when {
+                v == null || JSONObject.NULL == v -> Unit
+                v is JSONObject -> Unit
+                v is String -> out[k] = v
+                v is JSONArray -> if (v.length() <= 8) {
+                    out[k] = (0 until v.length()).joinToString(", ") { v.opt(it).toString() }
+                }
+                else -> out[k] = v.toString()
+            }
+        }
+        return out
+    }
+
+    // ── mac ──
+
+    /** [m] with the offered app build replaced by [app]'s (cleared when it has no `versionCode`). */
+    fun withApp(m: MacInfo, app: JSONObject?): MacInfo {
+        val code = app?.int("versionCode")
+        return m.copy(appVersionCode = code, appVersionName = if (code != null) app.str("versionName") else null)
+    }
+
+    /** The computer the server runs on. */
+    fun mac(o: JSONObject): MacInfo {
+        val app = o.obj("app")
+        return MacInfo(
+            id = o.str("id") ?: "",
+            name = o.str("name") ?: "Mac",
+            daemonVersion = o.str("daemonVersion"),
+            claudeVersion = o.str("claudeVersion"),
+            projectsRoot = o.str("projectsRoot"),
+            appVersionCode = app?.int("versionCode"),
+            appVersionName = app?.str("versionName"),
+            battery = battery(o.obj("battery")),
+            platform = if (o.str("platform") == "linux") Mac.LINUX else Mac.DARWIN,
+            browseOutsideProjects = o.obj("files")?.bool("browseOutsideProjects"),
+            update = ServerUpdate.parse(o.obj("update")),
+            debug = ServerDebug.parse(o.obj("debug")),
+            unavailable = textMap(o.obj("unavailable"), nonBlank = false),
+        )
+    }
+
+    /** The computer's battery; `null` without one (no number `percent`). */
     fun battery(o: JSONObject?): MacBattery? {
-        val pct = o?.dbl("percent") ?: return null
+        if (o == null) return null
+        val pct = o.dbl("percent") ?: return null
+        val rounded = kotlin.math.floor(pct + 0.5).coerceIn(0.0, 100.0).toInt()
         return MacBattery(
-            percent = pct.roundToInt().coerceIn(0, 100),
+            percent = rounded,
             charging = o.bool("charging"),
             onAC = o.bool("onAC"),
             minutesLeft = o.int("minutesLeft")?.takeIf { it >= 0 },
         )
     }
 
+    // ── sessions ──
+
+    /** One session. Throws [JSONException] without a text `id`. */
     fun session(o: JSONObject): WSession {
-        val cwd = o.str("cwd").orEmpty()
+        val id = o.required("id")
+        val cwd = o.str("cwd") ?: ""
+        val createdAt = o.long("createdAt")
         return WSession(
-            id = o.getString("id"),
-            title = o.str("title").orEmpty(),
+            id = id,
+            title = o.str("title") ?: "",
             cwd = cwd,
-            projectName = o.str("projectName")?.takeIf { it.isNotBlank() } ?: cwd.trimEnd('/').substringAfterLast('/').ifBlank { "~" },
+            projectName = o.text("projectName") ?: lastPart(cwd).ifBlank { "~" },
             origin = o.str("origin") ?: "hypernova",
             state = o.str("state") ?: "idle",
             providerId = o.str("providerId"),
             model = o.str("model"),
             permissionMode = o.str("permissionMode") ?: "default",
-            bypassAvailable = o.optBoolean("bypassAvailable", true),
-            createdAt = o.long("createdAt") ?: 0L,
-            lastActivityAt = o.long("lastActivityAt") ?: o.long("createdAt") ?: 0L,
+            createdAt = createdAt ?: 0L,
+            lastActivityAt = o.long("lastActivityAt") ?: createdAt ?: 0L,
             lastText = o.str("lastText"),
             activity = o.str("activity"),
             pendingApprovalIds = o.arr("pendingApprovalIds").strings(),
@@ -688,128 +576,192 @@ object Wire {
             agentsRunning = o.int("agentsRunning") ?: 0,
             shellsRunning = o.int("shellsRunning") ?: 0,
             monitorsRunning = o.int("monitorsRunning") ?: 0,
-            blocked = runCatching { blocked(o.obj("blocked")) }.getOrNull(),
-            endedBy = o.str("endedBy")?.takeIf { it.isNotBlank() },
-            browsable = o.optBoolean("browsable", true),
+            blocked = try { blocked(o.obj("blocked")) } catch (e: Exception) { null },
+            bypassAvailable = o.trueUnlessFalse("bypassAvailable"),
+            endedBy = o.text("endedBy"),
+            browsable = o.trueUnlessFalse("browsable"),
             outsideProjects = o.bool("outsideProjects"),
-            agent = o.str("agent")?.takeIf { it.isNotBlank() } ?: AgentKind.CLAUDE,
-            switchedFrom = o.str("switchedFrom")?.takeIf { it.isNotBlank() },
-            switchedTo = o.str("switchedTo")?.takeIf { it.isNotBlank() },
-            agentJob = o.str("agentJob")?.takeIf { it.isNotBlank() },
+            agent = o.text("agent") ?: AgentKind.CLAUDE,
+            switchedFrom = o.text("switchedFrom"),
+            switchedTo = o.text("switchedTo"),
+            agentJob = o.text("agentJob"),
             agentRunning = if (o.has("agentRunning")) o.bool("agentRunning") else null,
-            agentOutdated = o.obj("agentOutdated")?.let { v ->
-                val runs = v.str("runs")?.takeIf { it.isNotBlank() }
-                val installed = v.str("installed")?.takeIf { it.isNotBlank() }
+            agentOutdated = o.obj("agentOutdated")?.let { a ->
+                val runs = a.text("runs")
+                val installed = a.text("installed")
                 if (runs != null && installed != null) OutdatedClaude(runs, installed) else null
             },
-            died = o.obj("died") != null,
-            question = o.str("question")?.takeIf { it.isNotBlank() },
-            questionText = o.str("questionText")?.takeIf { it.isNotBlank() },
+            died = o.opt("died") is JSONObject,
+            question = o.text("question"),
+            questionText = o.text("questionText"),
             blockedCalls = o.int("blockedCalls") ?: 0,
             held = o.arr("held").mapObjects(::queued),
             queueEdit = o.bool("queueEdit"),
             removeLeavesOpen = o.bool("removeLeavesOpen"),
-            effort =o.str("effort")?.takeIf { it.isNotBlank() },
-            turnStartedAt = o.long("turnStartedAt")?.takeIf { it > 0 },
-            todo = o.obj("todo")?.let { t ->
-                val total = t.int("total") ?: 0
-                if (total > 0) TodoNow(t.str("active")?.takeIf { it.isNotBlank() }, (t.int("done") ?: 0).coerceIn(0, total), total) else null
-            },
-            turn = o.obj("turn")?.let { t ->
-                TurnNow(
-                    waitedMs = (t.long("waitedMs") ?: 0L).coerceAtLeast(0L),
-                    waitingSince = t.long("waitingSince")?.takeIf { it > 0 },
-                    tokens = t.long("tokens")?.takeIf { it > 0 },
-                    step = t.obj("step")?.let { s ->
-                        s.long("startedAt")?.takeIf { it > 0 }?.let { at ->
-                            TurnStep(s.str("tool").orEmpty(), s.str("command")?.takeIf { it.isNotBlank() }, at, (s.int("running") ?: 0).coerceAtLeast(0))
-                        }
-                    },
-                )
-            },
+            effort = o.text("effort"),
+            turnStartedAt = o.positive("turnStartedAt"),
+            todo = o.obj("todo")?.let(::todo),
+            turn = o.obj("turn")?.let(::turn),
         )
     }
 
-    /** `session.blocked`; an older daemon has none. */
-    fun blocked(o: JSONObject?): Blocked? {
-        if (o == null) return null
-        val kind = o.str("kind")?.takeIf { it.isNotBlank() } ?: return null
-        return Blocked(kind, o.str("text").orEmpty(), o.long("resetsAt")?.takeIf { it > 0 }, o.long("autoResumeAt")?.takeIf { it > 0 }, ProviderWire.resume(o.obj("resume")))
+    private fun todo(t: JSONObject): TodoNow? {
+        val total = t.int("total") ?: 0
+        if (total <= 0) return null
+        return TodoNow(t.text("active"), (t.int("done") ?: 0).coerceIn(0, total), total)
     }
 
-    /**
-     * `Snapshot.account` and the `account` message. Anything missing reads as fine: a malformed
-     * account never stops the app from showing the rest.
-     */
-    fun account(o: JSONObject): Account {
-        val limit = o.obj("limit")?.let { l ->
-            Account.Limit(
-                window = l.str("window") ?: "five_hour",
-                label = l.str("label")?.takeIf { it.isNotBlank() },
-                resetsAt = l.long("resetsAt")?.takeIf { it > 0 },
-                autoResumeAt = l.long("autoResumeAt")?.takeIf { it > 0 },
-                usingCredits = l.bool("usingCredits"),
+    private fun turn(t: JSONObject): TurnNow = TurnNow(
+        waitedMs = (t.long("waitedMs") ?: 0L).coerceAtLeast(0L),
+        waitingSince = t.positive("waitingSince"),
+        tokens = t.positive("tokens"),
+        step = t.obj("step")?.let { s ->
+            s.positive("startedAt")?.let { startedAt ->
+                TurnStep(s.str("tool") ?: "", s.text("command"), startedAt, (s.int("running") ?: 0).coerceAtLeast(0))
+            }
+        },
+    )
+
+    /** A queued or held prompt; `null` without a text `id` (a blank one is kept). */
+    private fun queued(q: JSONObject): WQueued? {
+        val id = q.str("id") ?: return null
+        return WQueued(
+            id = id,
+            text = q.str("text") ?: "",
+            files = q.arr("files").mapObjects(::attachment),
+            at = q.long("at") ?: 0L,
+            clientId = q.text("clientId"),
+            editing = q.bool("editing"),
+        )
+    }
+
+    /** A terminal menu; `null` without a text `id`, a list `options` or at least 2 usable options. */
+    private fun menu(m: JSONObject): TermMenu? {
+        val id = m.str("id") ?: return null
+        val list = m.arr("options") ?: return null
+        val options = list.mapObjects { e ->
+            val label = e.str("label") ?: return@mapObjects null
+            TermMenu.Option(
+                label = label,
+                detail = e.str("detail"),
+                current = e.bool("current"),
+                checked = if (present(e, "checked") == null) null else e.bool("checked"),
             )
         }
-        val login = o.obj("login")?.let { l ->
+        if (options.size < 2) return null
+        return TermMenu(
+            id = id,
+            title = m.str("title"),
+            body = m.arr("body").strings(),
+            options = options,
+            cursor = m.int("cursor") ?: 0,
+            more = m.bool("more"),
+            cancel = m.bool("cancel"),
+            alt = m.obj("alt")?.let { a ->
+                val enter = a.str("enter")
+                val key = a.str("key")
+                val label = a.str("label")
+                if (enter != null && key != null && label != null) TermMenu.Alt(enter, key, label) else null
+            },
+            permission = m.obj("permission")?.let { p ->
+                p.str("question")?.let { q -> TermMenu.Permission(p.str("tool"), p.text("command"), q, Why.wire(p.obj("why"))) }
+            },
+            steps = m.obj("steps")?.let { s ->
+                val labels = s.arr("labels").strings()
+                if (labels.isEmpty()) null
+                else {
+                    val answered = s.arr("answered")
+                    TermMenu.Steps(labels, labels.indices.map { i ->
+                        when (val v = answered?.opt(i)) {
+                            is Boolean -> v
+                            is String -> v.equals("true", ignoreCase = true)
+                            else -> false
+                        }
+                    })
+                }
+            },
+            submit = m.int("submit")?.takeIf { it in options.indices },
+            shownAt = m.long("shownAt"),
+        )
+    }
+
+    /** Why a session is blocked; `null` without a non-blank `kind`. */
+    fun blocked(o: JSONObject?): Blocked? {
+        if (o == null) return null
+        val kind = o.text("kind") ?: return null
+        return Blocked(kind, o.str("text") ?: "", o.positive("resetsAt"), o.positive("autoResumeAt"), ProviderWire.resume(o.obj("resume")))
+    }
+
+    // ── account ──
+
+    /** The agent's sign-in and plan; every field has a default, so this never fails. */
+    fun account(o: JSONObject): Account = Account(
+        state = o.str("state") ?: Account.OK,
+        providerId = o.str("providerId") ?: "anthropic",
+        plan = o.str("plan"),
+        limit = o.obj("limit")?.let { l ->
+            Account.Limit(
+                window = l.str("window") ?: "five_hour",
+                label = l.text("label"),
+                resetsAt = l.positive("resetsAt"),
+                autoResumeAt = l.positive("autoResumeAt"),
+                usingCredits = l.bool("usingCredits"),
+            )
+        },
+        reason = o.str("reason"),
+        text = o.text("text"),
+        since = o.long("since"),
+        sessionId = o.text("sessionId"),
+        checkedAt = o.long("checkedAt"),
+        login = o.obj("login")?.let { l ->
             Account.Login(
                 state = l.str("state") ?: "starting",
                 url = l.str("url")?.takeIf { it.startsWith("https://") || it.startsWith("http://") },
                 onMac = l.str("where") == "mac",
-                error = l.str("error")?.takeIf { it.isNotBlank() },
+                error = l.text("error"),
                 console = l.str("method") == "console",
             )
-        }
-        return Account(
-            state = o.str("state") ?: "ok",
-            providerId = o.str("providerId") ?: "anthropic",
-            plan = o.str("plan"),
-            limit = limit,
-            reason = o.str("reason"),
-            text = o.str("text")?.takeIf { it.isNotBlank() },
-            since = o.long("since"),
-            sessionId = o.str("sessionId")?.takeIf { it.isNotBlank() },
-            checkedAt = o.long("checkedAt"),
-            login = login,
-            // Optional: an older server sends none.
-            loginExpiresAt = o.long("loginExpiresAt")?.takeIf { it > 0 },
-        )
-    }
+        },
+        loginExpiresAt = o.positive("loginExpiresAt"),
+    )
 
+    // ── agents, shells, workflows ──
+
+    /** A sub-agent; `null` without a non-blank `id`. */
     fun agent(o: JSONObject): WAgent? {
-        val id = o.str("id")?.takeIf { it.isNotBlank() } ?: return null
-        val started = o.long("startedAt") ?: 0L
+        val id = o.text("id") ?: return null
+        val startedAt = o.long("startedAt") ?: 0L
         return WAgent(
             id = id,
-            sessionId = o.str("sessionId").orEmpty(),
+            sessionId = o.str("sessionId") ?: "",
             toolUseId = o.str("toolUseId"),
             parentAgentId = o.str("parentAgentId"),
             workflowId = o.str("workflowId"),
-            phase = o.str("phase")?.takeIf { it.isNotBlank() },
-            label = o.str("label")?.takeIf { it.isNotBlank() } ?: o.str("type") ?: "agent",
-            type = o.str("type")?.takeIf { it.isNotBlank() } ?: "agent",
+            phase = o.text("phase"),
+            label = o.text("label") ?: o.str("type") ?: "agent",
+            type = o.text("type") ?: "agent",
             model = o.str("model"),
             background = o.bool("background"),
             status = o.str("status") ?: "running",
-            activity = o.str("activity")?.takeIf { it.isNotBlank() },
-            startedAt = started,
+            activity = o.text("activity"),
+            startedAt = startedAt,
             endedAt = o.long("endedAt"),
-            lastActivityAt = o.long("lastActivityAt") ?: started,
+            lastActivityAt = o.long("lastActivityAt") ?: startedAt,
             tokens = o.long("tokens"),
             toolUses = o.int("toolUses"),
-            result = o.str("result")?.takeIf { it.isNotBlank() },
+            result = o.text("result"),
         )
     }
 
+    /** A background command or monitor; `null` without a non-blank `id`. */
     fun shell(o: JSONObject): WShell? {
-        val id = o.str("id")?.takeIf { it.isNotBlank() } ?: return null
+        val id = o.text("id") ?: return null
         return WShell(
             id = id,
-            sessionId = o.str("sessionId").orEmpty(),
+            sessionId = o.str("sessionId") ?: "",
             monitor = o.str("kind") == "monitor",
-            command = o.str("command")?.takeIf { it.isNotBlank() },
-            description = o.str("description")?.takeIf { it.isNotBlank() },
-            // One this build doesn't know says nothing it can't stand behind.
+            command = o.text("command"),
+            description = o.text("description"),
             status = o.str("status") ?: "unknown",
             startedAt = o.long("startedAt") ?: 0L,
             endedAt = o.long("endedAt"),
@@ -817,16 +769,17 @@ object Wire {
         )
     }
 
+    /** A workflow run; `null` without a non-blank `id`. */
     fun workflow(o: JSONObject): WWorkflow? {
-        val id = o.str("id")?.takeIf { it.isNotBlank() } ?: return null
+        val id = o.text("id") ?: return null
         return WWorkflow(
             id = id,
-            sessionId = o.str("sessionId").orEmpty(),
+            sessionId = o.str("sessionId") ?: "",
             toolUseId = o.str("toolUseId"),
-            name = o.str("name")?.takeIf { it.isNotBlank() } ?: "workflow",
-            summary = o.str("summary")?.takeIf { it.isNotBlank() },
+            name = o.text("name") ?: "workflow",
+            summary = o.text("summary"),
             status = o.str("status") ?: "running",
-            phases = o.arr("phases").mapObjects { p -> p.str("title")?.takeIf { it.isNotBlank() }?.let { WPhase(it, p.str("detail")?.takeIf { d -> d.isNotBlank() }) } },
+            phases = o.arr("phases").mapObjects { p -> p.text("title")?.let { WPhase(it, p.text("detail")) } },
             agentCount = o.int("agentCount") ?: 0,
             done = o.int("done") ?: 0,
             failed = o.int("failed") ?: 0,
@@ -837,90 +790,27 @@ object Wire {
         )
     }
 
-    private fun queued(o: JSONObject): WQueued? {
-        val id = o.str("id") ?: return null
-        return WQueued(id, o.str("text").orEmpty(), o.arr("files").mapObjects(::attachment), o.long("at") ?: 0L, o.str("clientId")?.takeIf { it.isNotBlank() }, o.bool("editing"))
-    }
+    // ── events ──
 
-    /** `notice.unsent`; an older daemon has none. */
-    private fun unsent(o: JSONObject?): Unsent? {
-        if (o == null) return null
-        val prompts = o.arr("prompts").mapObjects { p -> Unsent.Prompt(p.str("text").orEmpty(), p.str("clientId")?.takeIf { it.isNotBlank() }) }
-        return Unsent(o.str("reason") == "returned", prompts)
-    }
-
-    private fun menu(o: JSONObject): TermMenu? {
-        val id = o.str("id") ?: return null
-        val opts = o.arr("options") ?: return null
-        val options = (0 until opts.length()).mapNotNull { i ->
-            opts.optJSONObject(i)?.let { x ->
-                x.str("label")?.let { TermMenu.Option(it, x.str("detail"), x.bool("current"), if (x.has("checked") && !x.isNull("checked")) x.optBoolean("checked") else null) }
-            }
-        }
-        if (options.size < 2) return null
-        return TermMenu(
-            id = id,
-            title = o.str("title"),
-            body = o.arr("body").strings(),
-            options = options,
-            cursor = o.int("cursor") ?: 0,
-            more = o.bool("more"),
-            cancel = o.bool("cancel"),
-            alt = o.obj("alt")?.let { a ->
-                val enter = a.str("enter"); val key = a.str("key"); val label = a.str("label")
-                if (enter != null && key != null && label != null) TermMenu.Alt(enter, key, label) else null
-            },
-            // An older daemon sends none: the menu card as before.
-            permission = o.obj("permission")?.let { p ->
-                p.str("question")?.let { q -> TermMenu.Permission(p.str("tool"), p.str("command")?.takeIf { it.isNotBlank() }, q, Why.wire(p.obj("why"))) }
-            },
-            steps = o.obj("steps")?.let { st ->
-                val labels = st.arr("labels").strings()
-                val answered = st.optJSONArray("answered")
-                if (labels.isEmpty()) null else TermMenu.Steps(labels, labels.indices.map { answered?.optBoolean(it) == true })
-            },
-            submit = o.int("submit")?.takeIf { it in options.indices },
-            shownAt = o.long("shownAt"),
-        )
-    }
-
-    private fun diff(o: JSONObject?): WDiff? {
-        if (o == null) return null
-        return WDiff(
-            path = o.str("path").orEmpty(),
-            added = o.int("added") ?: 0,
-            removed = o.int("removed") ?: 0,
-            hunks = o.arr("hunks").mapObjects { h ->
-                WHunk(h.int("oldStart") ?: 0, h.int("oldLines") ?: 0, h.int("newStart") ?: 0, h.int("newLines") ?: 0, h.arr("lines").strings())
-            },
-        )
-    }
-
-    /**
-     * `user.command`; an older daemon has none, and a malformed one only loses the command look.
-     * Its kind is kept as sent: one this build doesn't know draws as a prompt ([CommandRun.type]).
-     */
-    private fun commandRun(o: JSONObject?): CommandRun? {
-        val name = o?.str("name")?.takeIf { it.isNotBlank() } ?: return null
-        return CommandRun(name, o.str("args")?.trim().orEmpty(), o.str("kind") ?: "local")
-    }
-
+    /** One transcript entry. Throws [JSONException] without a text `id`. */
     fun event(o: JSONObject): WEvent {
-        val id = o.getString("id")
+        val id = o.required("id")
         val sent = o.long("ts")
         val ts = sent ?: System.currentTimeMillis()
         val guessed = sent == null
         return when (val kind = o.str("kind")) {
             "user" -> WEvent.User(
-                id, ts, o.str("text").orEmpty(), o.arr("files").mapObjects(::attachment),
-                command = runCatching { commandRun(o.obj("command")) }.getOrNull(),
-                clientId = o.str("clientId")?.takeIf { it.isNotBlank() },
+                id = id, ts = ts,
+                text = o.str("text") ?: "",
+                files = o.arr("files").mapObjects(::attachment),
+                command = o.obj("command")?.let { c -> try { commandRun(c) } catch (e: Exception) { null } },
+                clientId = o.text("clientId"),
                 tsGuessed = guessed,
             )
-            "assistant" -> WEvent.Assistant(id, ts, o.str("text").orEmpty(), o.bool("streaming"), tsGuessed = guessed)
-            "thinking" -> WEvent.Thinking(id, ts, o.int("chars") ?: 0, tsGuessed = guessed)
+            "assistant" -> WEvent.Assistant(id, ts, o.str("text") ?: "", o.bool("streaming"), guessed)
+            "thinking" -> WEvent.Thinking(id, ts, o.int("chars") ?: 0, guessed)
             "tool" -> WEvent.Tool(
-                id, ts,
+                id = id, ts = ts,
                 toolUseId = o.str("toolUseId"),
                 name = o.str("name") ?: "Tool",
                 summary = o.str("summary"),
@@ -929,14 +819,14 @@ object Wire {
                 output = o.str("output"),
                 exitCode = o.int("exitCode"),
                 durationMs = o.long("durationMs"),
-                diff = diff(o.obj("diff")),
+                diff = o.obj("diff")?.let(::diff),
                 path = o.str("path"),
                 tsGuessed = guessed,
             )
-            "approval" -> WEvent.Approval(id, ts, o.str("approvalId").orEmpty(), o.str("summary"), o.str("resolution"), tsGuessed = guessed)
+            "approval" -> WEvent.Approval(id, ts, o.str("approvalId") ?: "", o.str("summary"), o.str("resolution"), guessed)
             "result" -> WEvent.Result(
-                id, ts,
-                ok = o.optBoolean("ok", true),
+                id = id, ts = ts,
+                ok = o.trueUnlessFalse("ok"),
                 durationMs = o.long("durationMs"),
                 costUsd = o.dbl("costUsd"),
                 turns = o.int("turns"),
@@ -944,77 +834,113 @@ object Wire {
                 tsGuessed = guessed,
             )
             "notice" -> WEvent.Notice(
-                id, ts, o.str("text").orEmpty(), o.str("tone") ?: "info",
+                id = id, ts = ts,
+                text = o.str("text") ?: "",
+                tone = o.str("tone") ?: "info",
                 command = (o.opt("command") as? String)?.takeIf { it.isNotBlank() },
-                unsent = runCatching { unsent(o.obj("unsent")) }.getOrNull(),
-                blocker = o.str("blocker")?.takeIf { it.isNotBlank() },
+                unsent = o.obj("unsent")?.let { u -> try { unsent(u) } catch (e: Exception) { null } },
+                blocker = o.text("blocker"),
                 tsGuessed = guessed,
             )
-            else -> WEvent.Unknown(id, ts, kind ?: "?", o.str("text") ?: o.str("summary"), tsGuessed = guessed)
+            else -> WEvent.Unknown(id, ts, kind ?: "?", o.str("text") ?: o.str("summary"), guessed)
         }
     }
 
-    private fun question(o: JSONObject) = Question(
-        question = o.str("question").orEmpty(),
-        header = o.str("header").orEmpty(),
-        multiSelect = o.bool("multiSelect"),
-        options = o.arr("options").mapObjects { op -> Question.Option(op.str("label").orEmpty(), op.str("description")?.takeIf { it.isNotBlank() }) },
-    )
-
-    fun approval(o: JSONObject) = WApproval(
-        id = o.getString("id"),
-        sessionId = o.str("sessionId").orEmpty(),
-        createdAt = o.long("createdAt") ?: System.currentTimeMillis(),
-        expiresAt = o.long("expiresAt"),
-        kind = o.str("kind") ?: "tool",
-        toolName = o.str("toolName") ?: "Tool",
-        summary = o.str("summary").orEmpty(),
-        input = flatInput(o.obj("input")),
-        reason = o.str("reason")?.takeIf { it.isNotBlank() },
-        canAlways = o.bool("canAlways"),
-        canSession = o.bool("canSession"),
-        questions = o.arr("questions").mapObjects(::question),
-        plan = o.str("plan"),
-        agentId = o.str("agentId")?.takeIf { it.isNotBlank() },
-        agentLabel = o.str("agentLabel")?.takeIf { it.isNotBlank() },
-        edits = o.obj("input")?.optJSONArray("edits")?.let { a ->
-            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { e -> e.str("old_string").orEmpty() to e.str("new_string").orEmpty() } }
-        }.orEmpty(),
-        autoDeny = o.bool("autoDeny"),
-        alwaysRules = o.optJSONArray("alwaysRules")?.let { a -> (0 until a.length()).mapNotNull { i -> a.opt(i) as? String }.filter { it.isNotBlank() } }.orEmpty(),
-        alwaysScope = o.str("alwaysScope")?.takeIf { it.isNotBlank() },
-        why = Why.wire(o.obj("why")),
-    )
-
-    private fun window(o: JSONObject?): Window? {
-        if (o == null) return null
-        val pct = o.dbl("pct") ?: return null
-        return Window(pct, o.long("resetsAt") ?: 0L)
+    private fun commandRun(c: JSONObject): CommandRun? {
+        val name = c.text("name") ?: return null
+        return CommandRun(name = name, args = c.str("args")?.trim() ?: "", kind = c.str("kind") ?: "local")
     }
 
+    private fun diff(d: JSONObject): WDiff = WDiff(
+        path = d.str("path") ?: "",
+        added = d.int("added") ?: 0,
+        removed = d.int("removed") ?: 0,
+        hunks = d.arr("hunks").mapObjects { h ->
+            WHunk(h.int("oldStart") ?: 0, h.int("oldLines") ?: 0, h.int("newStart") ?: 0, h.int("newLines") ?: 0, h.arr("lines").strings())
+        },
+    )
+
+    private fun unsent(u: JSONObject): Unsent = Unsent(
+        returned = u.str("reason") == "returned",
+        prompts = u.arr("prompts").mapObjects { p -> Unsent.Prompt(p.str("text") ?: "", p.text("clientId")) },
+    )
+
+    // ── approvals ──
+
+    /** A question the agent asked. Throws [JSONException] without a text `id`. */
+    fun approval(o: JSONObject): WApproval {
+        val id = o.required("id")
+        val input = o.obj("input")
+        return WApproval(
+            id = id,
+            sessionId = o.str("sessionId") ?: "",
+            createdAt = o.long("createdAt") ?: System.currentTimeMillis(),
+            expiresAt = o.long("expiresAt"),
+            kind = o.str("kind") ?: "tool",
+            toolName = o.str("toolName") ?: "Tool",
+            summary = o.str("summary") ?: "",
+            input = flatInput(input),
+            reason = o.text("reason"),
+            canAlways = o.bool("canAlways"),
+            canSession = o.bool("canSession"),
+            questions = o.arr("questions").mapObjects { q ->
+                Question(
+                    question = q.str("question") ?: "",
+                    header = q.str("header") ?: "",
+                    multiSelect = q.bool("multiSelect"),
+                    options = q.arr("options").mapObjects { op -> Question.Option(op.str("label") ?: "", op.text("description")) },
+                )
+            },
+            plan = o.str("plan"),
+            agentId = o.text("agentId"),
+            agentLabel = o.text("agentLabel"),
+            edits = input?.arr("edits").mapObjects { e -> (e.str("old_string") ?: "") to (e.str("new_string") ?: "") },
+            autoDeny = o.bool("autoDeny"),
+            alwaysRules = o.arr("alwaysRules").let { a ->
+                if (a == null) emptyList()
+                else (0 until a.length()).mapNotNull { i -> (a.opt(i) as? String)?.takeIf { it.isNotBlank() } }
+            },
+            alwaysScope = o.text("alwaysScope"),
+            why = Why.wire(o.obj("why")),
+        )
+    }
+
+    // ── usage ──
+
+    /** The account's usage windows; `null` when [o] is `null`. */
     fun usage(o: JSONObject?): WUsage? {
         if (o == null) return null
-        return WUsage(window(o.obj("fiveHour")), window(o.obj("sevenDay")), o.str("source") ?: "none", o.long("observedAt"), ModelWeeks.wire(o.arr("models")), rate(o.obj("rate")))
+        return WUsage(
+            fiveHour = window(o.obj("fiveHour")),
+            sevenDay = window(o.obj("sevenDay")),
+            source = o.str("source") ?: "none",
+            observedAt = o.long("observedAt"),
+            models = ModelWeeks.wire(o.arr("models")),
+            rate = o.obj("rate")?.let { r -> UsageRate(r.dbl("fiveHour")?.toFloat(), r.dbl("sevenDay")?.toFloat()) },
+        )
     }
 
-    /** The spend rate while something works; null idle and from an older Mac. An older one's time to the limit (`fiveHourEtaMs` and so on) is ignored. */
-    private fun rate(o: JSONObject?): UsageRate? {
-        if (o == null) return null
-        return UsageRate(o.dbl("fiveHour")?.toFloat(), o.dbl("sevenDay")?.toFloat())
+    private fun window(w: JSONObject?): Window? {
+        if (w == null) return null
+        val pct = w.dbl("pct") ?: return null
+        return Window(pct, w.long("resetsAt") ?: 0L)
     }
 
-    fun project(o: JSONObject) = Project(
-        path = o.getString("path"),
-        name = o.str("name") ?: o.getString("path").trimEnd('/').substringAfterLast('/'),
-        lastActivityAt = o.long("lastActivityAt"),
-        sessionCount = o.int("sessionCount") ?: 0,
-    )
+    // ── projects, providers, commands, attachments ──
 
+    /** A project folder. Throws [JSONException] without a text `path`. */
+    fun project(o: JSONObject): Project {
+        val path = o.required("path")
+        return Project(path, o.str("name") ?: lastPart(path), o.long("lastActivityAt"), o.int("sessionCount") ?: 0)
+    }
+
+    /** A model provider. Throws [JSONException] without a text `id`. */
     fun provider(o: JSONObject): Provider {
+        val id = o.required("id")
         val m = o.obj("models")
         return Provider(
-            id = o.getString("id"),
-            name = o.str("name") ?: o.getString("id"),
+            id = id,
+            name = o.str("name") ?: id,
             kind = o.str("kind") ?: "custom",
             baseUrl = o.str("baseUrl"),
             hasKey = o.bool("hasKey"),
@@ -1022,37 +948,42 @@ object Wire {
             builtIn = o.bool("builtIn"),
             status = ProviderWire.status(o.obj("status")),
             balance = ProviderWire.balance(o.obj("balance")),
-            // An older Mac doesn't say: every provider but the built-in one costs money.
         )
     }
 
-    fun commands(o: JSONObject): List<SlashCommand> {
-        val a = o.arr("commands") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { i ->
-            a.optJSONObject(i)?.let { c ->
-                c.str("name")?.takeIf { it.isNotBlank() }?.let {
-                    SlashCommand(it, c.str("description").orEmpty(), c.str("argumentHint").orEmpty(), c.arr("aliases").strings(), c.bool("builtin"), c.bool("terminal"))
-                }
-            }
-        }
+    /** A project's "/" command list. */
+    fun commands(o: JSONObject): List<SlashCommand> = o.arr("commands").mapObjects { c ->
+        val name = c.text("name") ?: return@mapObjects null
+        SlashCommand(
+            name = name,
+            description = c.str("description") ?: "",
+            argumentHint = c.str("argumentHint") ?: "",
+            aliases = c.arr("aliases").strings(),
+            builtin = c.bool("builtin"),
+            terminal = c.bool("terminal"),
+        )
     }
 
+    /** A file the person attached; `null` without a text `path`. */
     fun attachment(o: JSONObject): Attachment? {
         val path = o.str("path") ?: return null
-        return Attachment(path, o.str("name") ?: path.substringAfterLast('/'), o.str("mime"), o.long("size") ?: 0)
+        return Attachment(path, o.str("name") ?: path.substringAfterLast('/'), o.str("mime"), o.long("size") ?: 0L)
     }
 
-    fun snapshot(o: JSONObject) = Snapshot(
+    // ── snapshot ──
+
+    /** Everything the app loads first. Malformed list entries are dropped. */
+    fun snapshot(o: JSONObject): Snapshot = Snapshot(
         mac = mac(o.obj("mac") ?: JSONObject()),
         usage = usage(o.obj("usage")),
         sessions = o.arr("sessions").mapObjects(::session),
         approvals = o.arr("approvals").mapObjects(::approval),
         projects = o.arr("projects").mapObjects(::project),
         providers = o.arr("providers").mapObjects(::provider),
-        account = o.obj("account")?.let { runCatching { account(it) }.getOrNull() },
+        account = o.obj("account")?.let { a -> try { account(a) } catch (e: Exception) { null } },
         lan = LanInfo.parse(o.obj("lan")),
-        codex = runCatching { CodexWire.state(o.obj("codex")) }.getOrNull(),
-        claude = runCatching { ClaudeState.parse(o.obj("claude")) }.getOrNull(),
-        replaced = o.obj("replaced")?.let { r -> r.keys().asSequence().mapNotNull { k -> r.str(k)?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap() }.orEmpty(),
+        codex = try { CodexWire.state(o.obj("codex")) } catch (e: Exception) { null },
+        claude = try { ClaudeState.parse(o.obj("claude")) } catch (e: Exception) { null },
+        replaced = textMap(o.obj("replaced"), nonBlank = true),
     )
 }
