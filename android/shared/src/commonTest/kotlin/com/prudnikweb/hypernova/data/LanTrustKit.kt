@@ -197,6 +197,7 @@ internal object LanTrustKit {
         @Volatile var broken = false
         val kindCalls = AtomicInteger()
         val activeCalls = AtomicInteger()
+        val watchCalls = AtomicInteger()
         val stopped = AtomicBoolean()
         @Volatile var report: ((String) -> Unit)? = null
 
@@ -214,7 +215,7 @@ internal object LanTrustKit {
             return active
         }
         override fun watchLink(onChange: () -> Unit) = Watch { }
-        override fun watchRoute(changed: (why: String) -> Unit): Watch? = when (mode) {
+        override fun watchRoute(changed: (why: String) -> Unit): Watch? = when (mode.also { watchCalls.incrementAndGet() }) {
             WatchMode.Report -> {
                 report = changed
                 changed(firstWhy)
