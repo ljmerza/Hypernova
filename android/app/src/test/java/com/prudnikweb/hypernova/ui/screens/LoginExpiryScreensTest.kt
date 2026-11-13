@@ -238,8 +238,10 @@ class LoginExpiryScreensTest {
         rule.onNodeWithText(confirmTitle).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.logout_confirm_line, "z2")).assertIsDisplayed()
         assertEquals("nothing sent before the confirm", emptyList<String>(), sent(hub))
-        // The pop-up's arrival over: its outline where it rests, not mid-rise.
+        // The pop-up's arrival over, as the other dialogs' pictures wait for it: a hand-advanced clock with no
+        // idle after it caught the dialog's own window mid-rise in some runs (narrower by a few dp).
         rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
         rule.snap("logout_confirm")
         rule.onNodeWithText(str(R.string.cancel)).performClick()
         rule.waitForIdle()
