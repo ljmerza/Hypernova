@@ -4301,6 +4301,13 @@ The panel as the daemon expects it (read from Claude Code 2.1.314's code, seen l
   4 agents") shares its rows: the daemon reads the footer's rows as one, without what sits far to
   their right.
 - Seen live: `claude attach` draws the panel itself, and the answer isn't in the transcript.
+- Measured on 2.1.322 and 2.1.323 alike (`btw-e2e.test.ts`, the fake provider): one question with no
+  earlier ones has the footer `↑/↓ to scroll · c to copy · f to fork · Esc to close`, with `· ← for
+  agents` after it in a `claude attach` holder; Space closes the panel; the request /btw sends is the
+  session's own (model, effort, tools). In a job, the registry says `waiting` while the panel shows.
+  A job with no name of its own (its name is its first prompt) has its `claude attach` titled
+  "Claude Code" once the panel opens, which the daemon takes for another job's view (`attachDrifted`),
+  so its answer comes back `unseen`; a named job's is read.
 - Not confirmed: that the panel replaces the input box rather than sitting over it (the daemon takes
   the box's going as "sent"); that Space closes it; and that a terminal Claude Code thinks isn't in
   front doesn't hold the panel back (Claude Code then asks unwatched and reopens the panel later,
@@ -4328,6 +4335,13 @@ state, tokens and tool calls).
 
 None of it is documented by Claude Code, so every field is optional and anything unreadable leaves
 an agent running or stopped rather than failing.
+
+The subagents folder is found from the transcript's own place, not from the session's folder. A
+session resumed from another folder of the same repository (`claude --resume <id>` in a git worktree)
+keeps writing its first folder's transcript, and its agents go beside it there. Its large tool results
+(`<session id>/tool-results/`, named in the transcript's "Full output saved to: …") went to the second
+folder's project folder on 2.1.322, and beside the transcript from 2.1.323; the daemon shows the path as
+the transcript names it and reads no such file (`subagent-files-e2e.test.ts`).
 
 #### Links
 
@@ -5766,6 +5780,15 @@ terminal echoes, the code is what's there), and from the lines below it:
 - A code without both halves gets "Invalid code…" and the prompt waits for another (→ `waiting_code`
   with `error`).
 - A code Anthropic's server refuses ends the command ("Login failed: …", exit 1).
+- So does a request that never got an answer, in the same words: measured on 2.1.322 and 2.1.323
+  against a stand-in server on loopback, `Login failed: getaddrinfo EAI_AGAIN platform.claude.com`, `…
+  connect ECONNREFUSED …`, `… proxy refused the connection`, `… socket hang up`, `… Request failed with
+  status code 500`, `… timeout of 30000ms exceeded`. The daemon reads every one as a refused code and
+  starts over. Where the server takes the request and never answers, the words show after 30 seconds
+  but the command doesn't exit (2.1.322 and 2.1.323 alike, still running after 150 s), so the sign-in
+  waits for its own time limit. 2.1.323's better sign-in errors are in the interactive /login only
+  ("OAuth error: Couldn't get an answer from the sign-in service (timed out). …", "… (HTTP 500). Try
+  again in a moment."), whose words the daemon doesn't read.
 - A right code can end it with exit 1 too, without "Login failed", when the account can't sign in
   (on hold, or an organization's policy).
 - The command's answer is read below its prompt, on the screen it ended with (the holder's `exit`
@@ -6539,6 +6562,11 @@ provider, in a session where Claude changed no files:
   same.
 - **Until the next line, the card still shows the later turns:** Claude Code writes nothing to say it
   rewound. The next message, typed in the terminal or sent from a client, takes them out.
+- **The mode goes back too.** Restore conversation puts the session in the mode the message rewound to
+  was sent in (a session switched to Accept edits after it was sent, rewound to it, is in Manual), on
+  2.1.322 and 2.1.323 alike (2.1.323's binary also has a path that makes the switch through its own
+  checks, behind a flag: read, not measured). No hook fires, so the
+  card keeps the mode from before until the next message's hook says the new one.
 - **Rewound to before the very first message,** 2.1.322 logs the next one after the old last entry,
   so its own `/resume` shows the earlier messages before it, and so does the app.
 - **Summarize from here / up to here** write a compaction (a `compact_boundary` with a null parent,
