@@ -416,6 +416,8 @@ test('no line is made from a string built at the call: every event is a fixed wo
   for (const f of walk(src)) {
     if (f.endsWith('debug-log.ts')) continue
     for (const m of readFileSync(f, 'utf8').matchAll(/\bdbg(?:Error)?\(\s*(.{0,60})/g)) {
+      // A host type's member (`dbg(area: string, …)`) declares the function: it isn't a call.
+      if (/^\w+\s*:/.test(m[1]!)) continue
       calls++
       const event = /^(?:area|'[a-z]+'), '([a-z-]+)'/.exec(m[1]!)?.[1]
       assert.ok(event && scrub.EVENTS.has(event), `${f}: dbg(${m[1]}`)
