@@ -1,14 +1,13 @@
 package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,6 +15,7 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.URI
+import java.net.URISyntaxException
 import java.net.UnknownHostException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
@@ -105,79 +105,71 @@ object RoutePolicy {
     /** Grace added to a round's overall time in [choose]. */
     private const val ROUND_GRACE_MS = 500L
 
-    /** How many causes [classify] looks at, `e` included. */
+    /** How many exceptions [classify] looks at, `e` included. */
     private const val CHAIN_MAX = 8
 
     // ---- the numbers ----------------------------------------------------------------------------
+    //
+    // Each back-off is a short table whose last entry repeats for ever; an argument picks its row,
+    // anything below the first row reading as the first and anything past the end as the last.
 
-    fun failedRecheckMs(failures: Int): Long =
-        minOf(FAILED_RECHECK_MS shl failures.coerceIn(0, 8), RECHECK_MS)
+    private val FAILED_STEPS = longArrayOf(8_000, 16_000, 32_000, 64_000, RECHECK_MS)
+    private val NEAR_STEPS = longArrayOf(NEAR_RECHECK_MS, 60_000, RECHECK_MS)
+    private val DELAY_STEPS = longArrayOf(RECHECK_MS, 240_000, 480_000, 960_000, RECHECK_MAX_MS)
 
-    fun nearRecheckMs(tries: Int): Long =
-        minOf(NEAR_RECHECK_MS shl tries.coerceIn(0, 8), RECHECK_MS)
+    private fun LongArray.row(n: Int): Long = this[n.coerceIn(0, lastIndex)]
 
-    fun recheckDelayMs(tries: Int): Long {
-        if (tries >= 5) return RECHECK_MAX_MS
-        return minOf(RECHECK_MS shl tries.coerceAtLeast(0), RECHECK_MAX_MS)
-    }
+    fun failedRecheckMs(failures: Int): Long = FAILED_STEPS.row(failures)
+
+    fun nearRecheckMs(tries: Int): Long = NEAR_STEPS.row(tries)
+
+    fun recheckDelayMs(tries: Int): Long = DELAY_STEPS.row(tries)
 
     fun shouldProbe(net: NetKind, hotspot: Boolean): Boolean = net != NetKind.None || hotspot
 
     // ---- addresses ------------------------------------------------------------------------------
 
     /**
-     * The four parts of a strict dotted-quad IPv4 address (trimmed), or null. Each part is 1 to 3
-     * ASCII digits with a value 0..255.
+     * A strict dotted-quad IPv4 address (surrounding whitespace ignored) as its 32 bits, or null:
+     * exactly four parts, each 1 to 3 ASCII digits with a value 0..255.
      */
-    private fun ipv4Parts(s: String): IntArray? {
+    private fun ipv4(s: String): Int? {
         val parts = s.trim().split('.')
         if (parts.size != 4) return null
-        val out = IntArray(4)
-        for ((i, p) in parts.withIndex()) {
-            if (p.isEmpty() || p.length > 3 || !p.all { it in '0'..'9' }) return null
-            val n = p.toInt()
-            if (n > 255) return null
-            out[i] = n
+        return parts.fold(0) { acc, part ->
+            if (part.length !in 1..3 || part.any { it !in '0'..'9' }) return null
+            val octet = part.toInt()
+            if (octet > 255) return null
+            (acc shl 8) or octet
         }
-        return out
     }
 
-    private fun ipv4Bits(s: String): Long? {
-        val p = ipv4Parts(s) ?: return null
-        return (p[0].toLong() shl 24) or (p[1].toLong() shl 16) or (p[2].toLong() shl 8) or p[3].toLong()
-    }
+    private fun dotted(bits: Int): String =
+        (24 downTo 0 step 8).joinToString(".") { ((bits ushr it) and 0xFF).toString() }
+
+    /** Whether [a] and [b] agree on their first [prefix] bits (prefix 1..31). */
+    private fun samePrefix(a: Int, b: Int, prefix: Int): Boolean = (a xor b) ushr (32 - prefix) == 0
 
     fun sameSubnet(phone: List<Pair<String, Int>>, mac: List<String>): Boolean {
-        val macs = mac.mapNotNull { ipv4Bits(it) }
-        if (macs.isEmpty()) return false
-        for ((addr, prefix) in phone) {
-            if (prefix !in 8..30) continue
-            val a = ipv4Bits(addr) ?: continue
-            val mask = (0xFFFF_FFFFL shl (32 - prefix)) and 0xFFFF_FFFFL
-            if (macs.any { (it and mask) == (a and mask) }) return true
+        val server = mac.mapNotNull(::ipv4)
+        return phone.any { (address, prefix) ->
+            val mine = if (prefix in 8..30) ipv4(address) else null
+            mine != null && server.any { samePrefix(it, mine, prefix) }
         }
-        return false
+    }
+
+    /** The hosts 1..254 of [gateway]'s own /24 but the gateway itself; nothing for a malformed one. */
+    private fun hotspotHosts(gateway: String): Sequence<String> {
+        val gw = ipv4(gateway) ?: return emptySequence()
+        val net = gw and 0xFFFFFF00.toInt()
+        return (1..254).asSequence().map { net or it }.filter { it != gw }.map(::dotted)
     }
 
     /** Security rule 1: only what was given, plus the hotspots' own /24s; never a gateway; capped. */
     fun candidates(known: List<String>, hotspotGateways: List<String>): List<String> {
-        val out = LinkedHashSet<String>()
-        for (k in known) {
-            if (out.size >= MAX_CANDIDATES) break
-            val t = k.trim()
-            if (t.isNotEmpty()) out.add(t)
-        }
-        for (g in hotspotGateways) {
-            if (out.size >= MAX_CANDIDATES) break
-            val p = ipv4Parts(g) ?: continue
-            val net = "${p[0]}.${p[1]}.${p[2]}"
-            for (h in 1..254) {
-                if (out.size >= MAX_CANDIDATES) break
-                if (h == p[3]) continue // the gateway is this phone itself
-                out.add("$net.$h")
-            }
-        }
-        return out.toList()
+        val given = known.asSequence().map(String::trim).filter(String::isNotEmpty)
+        val swept = hotspotGateways.asSequence().flatMap(::hotspotHosts)
+        return (given + swept).distinct().take(MAX_CANDIDATES).toList()
     }
 
     /** Security rule 2: always `https://`. */
@@ -201,41 +193,54 @@ object RoutePolicy {
 
     // ---- failures -------------------------------------------------------------------------------
 
-    private fun chainOf(e: Throwable): List<Throwable> {
-        val out = ArrayList<Throwable>()
-        var cur: Throwable? = e
-        while (cur != null && out.size < CHAIN_MAX) {
-            out.add(cur)
-            val next = cur.cause
-            if (next === cur) break
-            cur = next
-        }
-        return out
+    /** What [classify] reads: `e` and its causes, at most [CHAIN_MAX], ending at a self-cause. */
+    private class Chain(val top: Throwable) {
+        val items: List<Throwable> =
+            generateSequence(top) { t -> t.cause?.takeUnless { it === t } }.take(CHAIN_MAX).toList()
+        private val said: List<String> = items.mapNotNull { it.message?.lowercase() }
+
+        fun has(type: Class<out Throwable>): Boolean = items.any(type::isInstance)
+        fun says(vararg words: String): Boolean = said.any { m -> words.any { it in m } }
+        fun saysExactly(word: String): Boolean = word in said
     }
 
+    private fun verdict(r: ConnResult, detail: String? = null) = r to detail
+
+    /** Security rule 6: the first pin refusal in chain order, read case-sensitively. */
+    private fun pinOf(chain: Chain): Pair<ConnResult, String?>? = chain.items
+        .filterIsInstance<CertificateException>()
+        .firstNotNullOfOrNull { x ->
+            val m = x.message ?: ""
+            when {
+                "pinned certificate: Wrong" in m -> verdict(ConnResult.PinWrong)
+                "pinned certificate: Expired" in m -> verdict(ConnResult.PinExpired)
+                else -> null
+            }
+        }
+
+    /** The rows of [classify] after the pin, top to bottom; the first that applies decides. */
+    private val ROWS: List<(Chain) -> Pair<ConnResult, String?>?> = listOf(
+        { c -> if (c.has(UnknownHostException::class.java)) verdict(ConnResult.NoName) else null },
+        { c ->
+            if (c.has(NoRouteToHostException::class.java) || c.says("unreachable")) verdict(ConnResult.Unreachable)
+            else null
+        },
+        { c -> if (c.says("refused")) verdict(ConnResult.Refused) else null },
+        { c -> if (c.says("connection reset", "broken pipe")) verdict(ConnResult.Closed, "connection reset") else null },
+        { c ->
+            if (c.has(SocketTimeoutException::class.java) || c.says("timed out") || c.saysExactly("timeout"))
+                verdict(ConnResult.Timeout)
+            else null
+        },
+        { c -> if (c.has(ConnectException::class.java)) verdict(ConnResult.Unreachable) else null },
+        { c -> if (c.has(SSLException::class.java)) verdict(ConnResult.Tls, c.top.message?.take(80)) else null },
+    )
+
     fun classify(e: Throwable): Pair<ConnResult, String?> {
-        val chain = chainOf(e)
-        // 1. The pin refusal, wherever it is (security rule 6).
-        for (x in chain) {
-            if (x !is CertificateException) continue
-            val m = x.message ?: continue
-            if (m.contains("pinned certificate: Wrong")) return ConnResult.PinWrong to null
-            if (m.contains("pinned certificate: Expired")) return ConnResult.PinExpired to null
-        }
-        val msgs = chain.mapNotNull { it.message?.lowercase() }
-        fun anyMsg(p: (String) -> Boolean) = msgs.any(p)
-        return when {
-            chain.any { it is UnknownHostException } -> ConnResult.NoName to null
-            chain.any { it is NoRouteToHostException } || anyMsg { "unreachable" in it } ->
-                ConnResult.Unreachable to null
-            anyMsg { "refused" in it } -> ConnResult.Refused to null
-            anyMsg { "connection reset" in it || "broken pipe" in it } -> ConnResult.Closed to "connection reset"
-            chain.any { it is SocketTimeoutException } || anyMsg { "timed out" in it || it == "timeout" } ->
-                ConnResult.Timeout to null
-            chain.any { it is ConnectException } -> ConnResult.Unreachable to null
-            chain.any { it is SSLException } -> ConnResult.Tls to e.message?.take(80)
-            else -> ConnResult.Failed to "${e.javaClass.simpleName}: ${e.message ?: ""}".take(100)
-        }
+        val chain = Chain(e)
+        return pinOf(chain)
+            ?: ROWS.firstNotNullOfOrNull { it(chain) }
+            ?: verdict(ConnResult.Failed, "${e.javaClass.simpleName}: ${e.message.orEmpty()}".take(100))
     }
 
     private val WORST_ORDER = listOf(
@@ -250,6 +255,9 @@ object RoutePolicy {
     /**
      * Security rule 7: returns only a candidate whose probe returned `true` within [timeoutMs] of its
      * own start, and nothing once the round's overall time is up.
+     *
+     * One loop owns the round: it starts probes in list order while fewer than `parallel` are out,
+     * then waits for the next outcome on a channel. The first answer ends the round.
      */
     suspend fun choose(
         candidates: List<String>,
@@ -258,102 +266,112 @@ object RoutePolicy {
         probe: suspend (String) -> Boolean,
     ): String? {
         if (candidates.isEmpty()) return null
+        val queue = ArrayDeque(candidates) // a snapshot: the caller's list may change under us
         val width = parallel.coerceAtLeast(1)
-        val waves = ((candidates.size.toLong() + width - 1) / width).coerceAtLeast(1)
-        val overall = when {
-            timeoutMs <= 0 -> ROUND_GRACE_MS
-            timeoutMs > (Long.MAX_VALUE - ROUND_GRACE_MS) / waves -> Long.MAX_VALUE
-            else -> timeoutMs * waves + ROUND_GRACE_MS
-        }
-        val list = candidates.toList() // a snapshot: the caller's list may change under us
-        return withTimeoutOrNull(overall) {
+        return withTimeoutOrNull(roundLimit(queue.size, width, timeoutMs)) {
             coroutineScope {
-                val winner = CompletableDeferred<String?>()
-                val slots = Semaphore(width)
-                launch {
-                    coroutineScope {
-                        for (c in list) {
-                            slots.acquire()
-                            if (winner.isCompleted) {
-                                slots.release()
-                                break
-                            }
-                            // UNDISPATCHED: the probe has begun before the next candidate can, so
-                            // candidates always start in list order, whatever the dispatcher.
-                            launch(start = CoroutineStart.UNDISPATCHED) {
-                                try {
-                                    if (answers(c, timeoutMs, probe)) winner.complete(c)
-                                } finally {
-                                    slots.release()
-                                }
-                            }
+                val outcomes = Channel<String?>(Channel.UNLIMITED) // the address that answered, or null
+                var out = 0
+                var winner: String? = null
+                while (winner == null && (out > 0 || queue.isNotEmpty())) {
+                    while (out < width && queue.isNotEmpty()) {
+                        val c = queue.removeFirst()
+                        out++
+                        // UNDISPATCHED: this probe has begun before the next one is started.
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            outcomes.trySend(c.takeIf { answers(c, timeoutMs, probe) })
                         }
                     }
-                    winner.complete(null) // everyone finished and nobody answered
+                    winner = outcomes.receive()
+                    out--
                 }
-                val r = winner.await()
-                coroutineContext.cancelChildren() // the losers, running or waiting
-                r
+                coroutineContext.cancelChildren() // the losers still out
+                winner
             }
         }
     }
 
-    /** Whether one probe answered `true` in its time. Only the caller's cancellation escapes. */
-    private suspend fun answers(c: String, timeoutMs: Long, probe: suspend (String) -> Boolean): Boolean =
-        try {
-            withTimeoutOrNull(timeoutMs) { probe(c) } == true
-        } catch (e: Throwable) {
-            // Our own cancellation propagates; anything else, a probe's stray CancellationException
-            // (e.g. its own inner timeout) included, is simply not an answer.
-            currentCoroutineContext().ensureActive()
-            false
-        }
+    /** `timeoutMs` for each wave of `width` candidates, plus the grace; saturating, never negative. */
+    private fun roundLimit(count: Int, width: Int, timeoutMs: Long): Long {
+        val waves = (count + width - 1L) / width
+        val perWave = timeoutMs.coerceAtLeast(0)
+        if (perWave != 0L && waves > (Long.MAX_VALUE - ROUND_GRACE_MS) / perWave) return Long.MAX_VALUE
+        return perWave * waves + ROUND_GRACE_MS
+    }
+
+    /** Whether one probe answered `true` in its time. Only the caller's own cancellation escapes. */
+    private suspend fun answers(c: String, timeoutMs: Long, probe: suspend (String) -> Boolean): Boolean {
+        val said = runCatching { withTimeoutOrNull(timeoutMs) { probe(c) } }
+        // A probe's failure, its own stray CancellationException included, is just not an answer;
+        // but if this coroutine itself was cancelled, that propagates.
+        currentCoroutineContext().ensureActive()
+        return said.getOrNull() == true
+    }
 
     // ---- URLs -----------------------------------------------------------------------------------
 
     data class Origin(val scheme: String, val host: String, val port: Int)
 
-    private fun uriOf(s: String): URI? = try {
-        URI(s.trim())
-    } catch (e: Exception) {
-        null
-    }
+    /**
+     * One reading of a URL into the parts this file needs; every URL function works from it.
+     *
+     * [origin] is the URL's origin, null unless it has a scheme and a non-empty host. [tail] is
+     * the path (or `/`), `?query` and `#fragment`, exactly as written: what [rebase] carries over.
+     */
+    private class Url private constructor(val origin: Origin?, val tail: String) {
+        companion object {
+            private val DEFAULT_PORTS = mapOf("https" to 443, "wss" to 443, "http" to 80, "ws" to 80)
 
-    fun originOf(url: String): Origin? {
-        val u = uriOf(url) ?: return null
-        val scheme = u.scheme?.lowercase() ?: return null
-        val rawHost = u.host ?: return null
-        val host = hostOf(rawHost)
-        if (host.isEmpty()) return null
-        val port = if (u.port != -1) u.port else when (scheme) {
-            "https", "wss" -> 443
-            "http", "ws" -> 80
-            else -> -1
+            /** [text] (surrounding whitespace ignored), or null when `java.net.URI` can't parse it. */
+            fun read(text: String): Url? {
+                val u = try {
+                    URI(text.trim())
+                } catch (e: URISyntaxException) {
+                    return null
+                }
+                return Url(originOf(u), tailOf(u))
+            }
+
+            private fun originOf(u: URI): Origin? {
+                val scheme = u.scheme?.lowercase() ?: return null
+                val host = normalHost(u.host ?: return null).ifEmpty { return null }
+                val port = if (u.port >= 0) u.port else DEFAULT_PORTS[scheme] ?: -1
+                return Origin(scheme, host, port)
+            }
+
+            private fun tailOf(u: URI): String = buildString {
+                append(u.rawPath.orEmpty().ifEmpty { "/" })
+                u.rawQuery?.let { append('?').append(it) }
+                u.rawFragment?.let { append('#').append(it) }
+            }
+
+            /**
+             * A host as compared: whitespace around it ignored, then at most one `[` at the start and
+             * one `]` at the end left out, in lower case. The two ends are found on the trimmed text
+             * at once; they can't overlap, because one character can't be both brackets.
+             */
+            fun normalHost(host: String): String {
+                val t = host.trim()
+                val from = if (t.startsWith('[')) 1 else 0
+                val to = if (t.endsWith(']')) t.length - 1 else t.length
+                return t.substring(from, to).lowercase()
+            }
         }
-        return Origin(scheme, host, port)
     }
 
-    fun hostOf(host: String): String {
-        var h = host.trim()
-        if (h.startsWith("[")) h = h.substring(1)
-        if (h.endsWith("]")) h = h.substring(0, h.length - 1)
-        return h.lowercase()
-    }
+    fun originOf(url: String): Origin? = Url.read(url)?.origin
+
+    fun hostOf(host: String): String = Url.normalHost(host)
 
     /** Security rule 4: scheme, host and port, all three; anything unparsable is never the same. */
     fun sameOrigin(a: String, b: String): Boolean {
         val oa = originOf(a) ?: return false
-        val ob = originOf(b) ?: return false
-        return oa == ob
+        return oa == originOf(b)
     }
 
     fun rebase(url: String, base: String): String {
-        val u = uriOf(url) ?: return url
-        val path = u.rawPath.let { if (it.isNullOrEmpty()) "/" else it }
-        val sb = StringBuilder(base.trimEnd('/')).append(path)
-        u.rawQuery?.let { sb.append('?').append(it) }
-        u.rawFragment?.let { sb.append('#').append(it) }
-        return sb.toString()
+        val u = Url.read(url) ?: return url
+        return base.trimEnd('/') + u.tail
     }
 }
 
@@ -366,15 +384,17 @@ class RouteChooser(private val remoteBase: String, private val port: Int) {
     var lastWinner: String? = null
         private set
 
-    private val failures = IntArray(RouteKind.entries.size)
-    private val lastFailure = arrayOfNulls<Long>(RouteKind.entries.size)
-    private val demotedUntil = arrayOfNulls<Long>(RouteKind.entries.size)
+    /** One route kind's failures in use: the current streak, when it last failed, and its demotion end. */
+    private class Health {
+        var streak = 0
+        var lastFailure: Long? = null
+        var demotedUntil: Long? = null
+    }
+
+    private val health: Map<RouteKind, Health> = RouteKind.entries.associateWith { Health() }
 
     val base: String
-        get() = when (kind) {
-            RouteKind.Local -> localBase ?: remoteBase
-            RouteKind.Remote -> remoteBase
-        }
+        get() = localBase?.takeIf { kind == RouteKind.Local } ?: remoteBase
 
     fun settle(winner: String?, lanPort: Int = port) {
         if (winner != null) {
@@ -398,60 +418,69 @@ class RouteChooser(private val remoteBase: String, private val port: Int) {
     }
 
     fun failedInUse(k: RouteKind, now: Long): Long {
-        val i = k.ordinal
-        val prev = lastFailure[i]
-        failures[i] = if (prev == null || now - prev > HEALTH_WINDOW_MS) 1 else failures[i] + 1
-        lastFailure[i] = now
-        val hold = if (failures[i] <= 1) 0L else RoutePolicy.failedRecheckMs(failures[i] - 2)
-        demotedUntil[i] = now + hold
+        val h = health.getValue(k)
+        val continues = h.lastFailure?.let { now - it <= HEALTH_WINDOW_MS } == true
+        h.streak = if (continues) (h.streak + 1).coerceAtMost(STREAK_HOLDS.size) else 1
+        h.lastFailure = now
+        val hold = STREAK_HOLDS[h.streak - 1]
+        h.demotedUntil = now + hold // replaces any end, a later one included
         return hold
     }
 
     fun hold(k: RouteKind, until: Long) {
-        val i = k.ordinal
-        val cur = demotedUntil[i]
-        if (cur == null || until > cur) demotedUntil[i] = until
+        val h = health.getValue(k)
+        h.demotedUntil = maxOf(h.demotedUntil ?: until, until)
     }
 
     fun demoted(now: Long): Set<RouteKind> =
-        RouteKind.entries.filterTo(LinkedHashSet()) { k -> demotedUntil[k.ordinal]?.let { it > now } == true }
+        health.filterValues { h -> h.demotedUntil.let { it != null && it > now } }.keys
 
-    fun wantsRecheck(net: NetKind, hotspot: Boolean, known: List<String>, hotspotGateways: List<String>): Boolean {
-        if (kind == RouteKind.Local) return false
-        if (!RoutePolicy.shouldProbe(net, hotspot)) return false
-        return RoutePolicy.candidates(known(known), hotspotGateways).isNotEmpty()
-    }
+    fun wantsRecheck(net: NetKind, hotspot: Boolean, known: List<String>, hotspotGateways: List<String>): Boolean =
+        kind != RouteKind.Local &&
+            RoutePolicy.shouldProbe(net, hotspot) &&
+            (known(known).any(String::isNotBlank) || RoutePolicy.candidates(emptyList(), hotspotGateways).isNotEmpty())
 
     companion object {
         const val HEALTH_WINDOW_MS = 300_000L
+
+        /** The hold after a failure, by the streak's length (1, 2, …); the last one for longer streaks. */
+        private val STREAK_HOLDS = longArrayOf(0, 8_000, 16_000, 32_000, 64_000, 120_000)
     }
 }
 
 /** How often to look for Local again while not on it. */
 class RecheckBackoff(now: Long) {
-    private var dueAt: Long = now + RoutePolicy.recheckDelayMs(0)
-    private var tries: Int = 1
-    private var first = true
-    private var hadGateways = false
-    private var lastNetwork: Any? = null
-    private var wasNear = false
+    /** What one call to [due] saw, to compare the next call with. */
+    private data class Seen(val hotspot: Boolean, val network: Any?, val near: Boolean)
+
+    private var previous: Seen? = null
+
+    /** When the next re-check falls due. Gap 0 counts as set when this was made. */
+    private var nextAt: Long = now + RoutePolicy.recheckDelayMs(0)
+
+    /** The number of the next gap to set (saturating; every table is flat by then). */
+    private var gapNo: Int = 1
+
+    private fun startsOver(was: Seen?, now: Seen): Boolean =
+        (now.hotspot && was?.hotspot != true) ||
+            (was != null && now.network != was.network) ||
+            (now.near && was?.near != true)
 
     fun due(now: Long, gateways: List<String>, network: Any?, near: Boolean = false): Boolean {
-        val startOver = (gateways.isNotEmpty() && !hadGateways) ||
-            (!first && network != lastNetwork) ||
-            (near && !wasNear)
-        if (startOver) {
-            dueAt = now
-            tries = 0
+        val seen = Seen(gateways.isNotEmpty(), network, near)
+        if (startsOver(previous, seen)) {
+            nextAt = now
+            gapNo = 0
         }
-        first = false
-        hadGateways = gateways.isNotEmpty()
-        lastNetwork = network
-        wasNear = near
-        if (now < dueAt) return false
-        dueAt = now + if (near) RoutePolicy.nearRecheckMs(tries) else RoutePolicy.recheckDelayMs(tries)
-        if (tries < Int.MAX_VALUE) tries++
+        previous = seen
+        if (now < nextAt) return false
+        nextAt = now + if (near) RoutePolicy.nearRecheckMs(gapNo) else RoutePolicy.recheckDelayMs(gapNo)
+        gapNo = (gapNo + 1).coerceAtMost(GAP_CAP)
         return true
+    }
+
+    private companion object {
+        const val GAP_CAP = 64
     }
 }
 
@@ -473,26 +502,28 @@ data class RouteReport(val at: Long, val net: NetKind, val near: Boolean, val tr
 
 /** When a round may settle. */
 class RoundJudge(private val waitForLocal: Boolean, private val demoted: Set<RouteKind> = emptySet()) {
-    // Local before Remote, but every demoted route after every route that isn't.
-    private val order: List<RouteKind> =
-        RouteKind.entries.filter { it !in demoted } + RouteKind.entries.filter { it in demoted }
-
-    private fun rank(k: RouteKind) = order.indexOf(k)
+    /** Most preferred first: not demoted before demoted, then Local before Remote. */
+    private val preference: Comparator<RouteKind> = compareBy({ it in demoted }, { it.ordinal })
 
     /** Security rule 7: only ever a route in [answered]; null when nothing answered. */
     fun settle(answered: Set<RouteKind>, pending: Set<RouteKind>): RouteKind? {
-        val chosen = answered.minByOrNull { rank(it) } ?: return null
-        val better = pending.filter { rank(it) < rank(chosen) }
-        if (better.isEmpty()) return chosen
-        if (chosen in demoted) return null
-        if (waitForLocal && RouteKind.Local in better) return null
-        return chosen
+        val best = answered.minWithOrNull(preference) ?: return null
+        val couldBeatIt = (pending - answered).filter { preference.compare(it, best) < 0 }
+        return when {
+            couldBeatIt.isEmpty() -> best
+            best in demoted -> null // a demoted route is only taken once nothing better can come
+            waitForLocal && RouteKind.Local in couldBeatIt -> null
+            else -> best
+        }
     }
 
-    fun upgrade(current: RouteKind, k: RouteKind): Boolean =
-        k == RouteKind.Local && current != RouteKind.Local && RouteKind.Local !in demoted
+    private val localUsable: Boolean get() = RouteKind.Local !in demoted
 
-    fun mayImprove(current: RouteKind, pending: Set<RouteKind>): Boolean = pending.any { upgrade(current, it) }
+    fun upgrade(current: RouteKind, k: RouteKind): Boolean =
+        current == RouteKind.Remote && k == RouteKind.Local && localUsable
+
+    fun mayImprove(current: RouteKind, pending: Set<RouteKind>): Boolean =
+        current == RouteKind.Remote && RouteKind.Local in pending && localUsable
 }
 
 enum class RouteProblem { LocalOnly, WrongMac }
@@ -546,9 +577,7 @@ object RouteWords {
     }
 
     fun problem(r: RouteReport?): RouteProblem? {
-        if (r == null || r.winner != null) return null
-        val t = r.of(RouteKind.Local) ?: return null
-        if (!t.tried) return null
-        return if (t.result == ConnResult.PinWrong) RouteProblem.WrongMac else RouteProblem.LocalOnly
+        val local = r?.takeIf { it.winner == null }?.of(RouteKind.Local)?.takeIf { it.tried } ?: return null
+        return if (local.result == ConnResult.PinWrong) RouteProblem.WrongMac else RouteProblem.LocalOnly
     }
 }
