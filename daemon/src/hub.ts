@@ -1835,6 +1835,22 @@ function agentNeeds(job: string | undefined): string | null {
   }
 }
 
+/**
+ * What `claude agents` job [job]'s state file says of it: its state there ("working", "blocked") and its
+ * session. A job blocked on a dialog before its first prompt ("2 new MCP servers need approval") has no
+ * registry entry yet (sessionOfAgentJob), only this (Claude Code 2.1.323, undocumented). Null when it
+ * can't be read.
+ */
+export function agentJobState(job: string): { state: string | null; sessionId: string | null } | null {
+  try {
+    const o = JSON.parse(readFileSync(join(CLAUDE_DIR, 'jobs', job, 'state.json'), 'utf8'))
+    if (!o || typeof o !== 'object') return null
+    return { state: typeof o.state === 'string' ? o.state : null, sessionId: typeof o.sessionId === 'string' && o.sessionId ? o.sessionId : null }
+  } catch {
+    return null
+  }
+}
+
 /** A job resumed with no prompt (`claude --bg --resume <id>`) says this; it waits on nothing. */
 const FIRST_PROMPT = 'send a prompt to start'
 /** How a job's `needs` opens while the login stops it (Claude Code 2.1.317): "login required — run /login · API Error: 401 …". */
@@ -1922,7 +1938,10 @@ export function applyAgentList(list: AgentJob[]): void {
     if (r.pid) continue
     const state: SessionState = waitsForNothing ? 'idle' : j.state === 'blocked' ? 'needs_you' : j.state === 'working' ? 'starting' : 'idle'
     // Stopped on the owner: no dialog can show without a process, so what it waits for is a reply.
-    const question = state === 'needs_you' ? (agentNeeds(j.id) ?? null) : null
+    const waitsOn = state === 'needs_you' ? agentNeeds(j.id) : null
+    // Unless it's a dialog a `claude attach` holder shows (one blocked before its first prompt has a process
+    // but no registry entry yet): the menu on the session says it, not "… — attach to respond".
+    const question = waitsOn && !(r.term && dialogNeeds(waitsOn)) ? waitsOn : null
     if (r.state !== state || (r.question ?? null) !== question) upsertSession(r.id, { state, activity: question, question })
   }
   for (const [id] of agentJobs) {
