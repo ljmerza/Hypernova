@@ -62,6 +62,8 @@ class LoginExpiryScreensTest {
 
     private companion object {
         const val NOW = 1_794_000_000_000L   // 2026-11-06T21:20:00Z
+        /** What Claude Code reports for a sign-in whose earliest end (what the phone shows, owner "1") is [shown]. */
+        fun reported(shown: Long) = shown + com.prudnikweb.hypernova.data.LoginExpiry.EARLY_MS
         const val HOUR = 3_600_000L
         const val DAY = 24 * HOUR
         const val SMALL = 0.85f
@@ -80,7 +82,7 @@ class LoginExpiryScreensTest {
     }
 
     private fun ending(at: Long?, base: FakeHub = FakeHub(sessions = emptyList(), approvals = emptyMap(), transcripts = emptyMap()), state: String = Account.OK) =
-        Ending(base, Account(state = state, plan = "max", loginExpiresAt = at))
+        Ending(base, Account(state = state, plan = "max", loginExpiresAt = at?.let(::reported)))
 
     /** A hub whose account a test can change, so the screen reads it, and the clock, again. */
     private class Ending(base: FakeHub, first: Account) : Hub by base {
@@ -146,11 +148,11 @@ class LoginExpiryScreensTest {
         home(hub)
         rule.onNodeWithText(str(R.string.login_expiry_body)).assertDoesNotExist()
         // Exactly 10 days: it's there.
-        hub.acc = hub.acc.copy(loginExpiresAt = NOW + 10 * DAY)
+        hub.acc = hub.acc.copy(loginExpiresAt = reported(NOW + 10 * DAY))
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.login_expiry_body)).assertIsDisplayed()
         for (at in listOf(NOW - HOUR, NOW, null)) {
-            hub.acc = hub.acc.copy(loginExpiresAt = at)
+            hub.acc = hub.acc.copy(loginExpiresAt = at?.let(::reported))
             rule.waitForIdle()
             rule.onNodeWithText(str(R.string.login_expiry_body)).assertDoesNotExist()
         }

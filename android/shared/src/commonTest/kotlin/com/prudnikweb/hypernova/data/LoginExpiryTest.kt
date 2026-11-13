@@ -13,6 +13,8 @@ class LoginExpiryTest {
     private val now = 1_800_000_000_000L
 
     private fun ok(at: Long?) = Account(loginExpiresAt = at)
+    /** An account whose earliest end ([LoginExpiry.earliest]) is [at]: Claude Code reports 3 days later. */
+    private fun early(at: Long) = Account(loginExpiresAt = at + LoginExpiry.EARLY_MS)
 
     @Test fun theWireFieldIsReadAndNullWhenAbsentOrNull() {
         val at = 1_802_000_000_000L
@@ -36,24 +38,37 @@ class LoginExpiryTest {
         assertEquals(LoginExpiry.Ends.Past(now - day), LoginExpiry.ends(now - day, now))
         // Settings says nothing when the end isn't known.
         assertNull(LoginExpiry.line(ok(null), now))
-        assertEquals(LoginExpiry.Ends.Date(now + 20 * day), LoginExpiry.line(ok(now + 20 * day), now))
+        assertEquals(LoginExpiry.Ends.Date(now + 20 * day), LoginExpiry.line(early(now + 20 * day), now))
+    }
+
+    /** Owner, 2026-11-12, "1": Claude Code says the sign-in "ends between <date - 3d> and <date>"; the phone shows the earliest. */
+    @Test fun theLineAndTheNoticeCountFromThreeDaysBeforeTheReportedEnd() {
+        assertEquals(now + 17 * day, LoginExpiry.earliest(ok(now + 20 * day)))
+        assertNull(LoginExpiry.earliest(ok(null)))
+        assertEquals(LoginExpiry.Ends.Date(now + 17 * day), LoginExpiry.line(ok(now + 20 * day), now))
+        // Reported 12 days off: 9 days by the earliest, so Home already warns; reported 4 days off: amber.
+        assertEquals(LoginExpiry.Tone.Calm, LoginExpiry.notice(ok(now + 12 * day), now))
+        assertEquals(LoginExpiry.Tone.Amber, LoginExpiry.notice(ok(now + 4 * day), now))
+        // Reported 2 days off: the earliest has passed, so the account's own card speaks instead.
+        assertNull(LoginExpiry.notice(ok(now + 2 * day), now))
+        assertEquals(LoginExpiry.Ends.Past(now - day), LoginExpiry.line(ok(now + 2 * day), now))
     }
 
     @Test fun homesNoticeOnlyWithin10DaysAmberInTheLast2() {
         assertNull(LoginExpiry.notice(ok(null), now))
-        assertNull(LoginExpiry.notice(ok(now + 10 * day + 1), now))
-        assertEquals(LoginExpiry.Tone.Calm, LoginExpiry.notice(ok(now + 10 * day), now))
-        assertEquals(LoginExpiry.Tone.Calm, LoginExpiry.notice(ok(now + 2 * day + 1), now))
-        assertEquals(LoginExpiry.Tone.Amber, LoginExpiry.notice(ok(now + 2 * day), now))
-        assertEquals(LoginExpiry.Tone.Amber, LoginExpiry.notice(ok(now + hour), now))
+        assertNull(LoginExpiry.notice(early(now + 10 * day + 1), now))
+        assertEquals(LoginExpiry.Tone.Calm, LoginExpiry.notice(early(now + 10 * day), now))
+        assertEquals(LoginExpiry.Tone.Calm, LoginExpiry.notice(early(now + 2 * day + 1), now))
+        assertEquals(LoginExpiry.Tone.Amber, LoginExpiry.notice(early(now + 2 * day), now))
+        assertEquals(LoginExpiry.Tone.Amber, LoginExpiry.notice(early(now + hour), now))
         // Past the end, and signed out, no plan or on hold: the account's own card, not this.
-        assertNull(LoginExpiry.notice(ok(now), now))
-        assertNull(LoginExpiry.notice(ok(now - hour), now))
+        assertNull(LoginExpiry.notice(early(now), now))
+        assertNull(LoginExpiry.notice(early(now - hour), now))
         for (s in listOf(Account.LOGGED_OUT, Account.NO_SUBSCRIPTION, Account.ON_HOLD)) {
             assertNull(s, LoginExpiry.notice(Account(state = s, loginExpiresAt = now + day), now))
         }
         // At a limit the sign-in still ends: both say so.
-        assertEquals(LoginExpiry.Tone.Amber, LoginExpiry.notice(Account(state = Account.LIMITED, loginExpiresAt = now + day), now))
+        assertEquals(LoginExpiry.Tone.Amber, LoginExpiry.notice(Account(state = Account.LIMITED, loginExpiresAt = now + day + LoginExpiry.EARLY_MS), now))
     }
 
     @Test fun aDismissalLastsUntilTheNextDayAnotherDateOrTheAmberDays() {

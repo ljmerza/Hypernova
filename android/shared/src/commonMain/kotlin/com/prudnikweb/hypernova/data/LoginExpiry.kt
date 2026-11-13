@@ -15,6 +15,15 @@ object LoginExpiry {
     /** The notice is amber in the last 2 days. */
     const val AMBER_MS = 2 * DAY
 
+    /**
+     * Claude Code's own warning says a sign-in "ends between <date - 3d> and <date>", and renewing doesn't
+     * move them. The phone shows the earliest (owner, 2026-11-12: "1"), so it's never later than the real end.
+     */
+    const val EARLY_MS = 3 * DAY
+
+    /** The earliest the sign-in may end: the reported end less [EARLY_MS]; null when unknown. */
+    fun earliest(a: Account): Long? = a.loginExpiresAt?.minus(EARLY_MS)
+
     /** Within this, the words count hours instead of giving a date. */
     const val HOURS_MS = 48 * HOUR
 
@@ -34,18 +43,18 @@ object LoginExpiry {
         }
     }
 
-    /** Settings' line: nothing when the end isn't known. */
-    fun line(a: Account, now: Long): Ends? = a.loginExpiresAt?.let { ends(it, now) }
+    /** Settings' line, from the earliest end: nothing when the end isn't known. */
+    fun line(a: Account, now: Long): Ends? = earliest(a)?.let { ends(it, now) }
 
     /** Home's notice: calm, or amber in the last 2 days. */
     enum class Tone { Calm, Amber }
 
     /**
-     * Whether Home shows the notice, and in which tone: only within [NOTICE_MS] of a known end that hasn't
-     * come. Signed out, no plan or on hold, the account's own card speaks instead (also past the end).
+     * Whether Home shows the notice, and in which tone: only within [NOTICE_MS] of the earliest end, while it
+     * hasn't come. Signed out, no plan or on hold, the account's own card speaks instead (also past the end).
      */
     fun notice(a: Account, now: Long): Tone? {
-        val at = a.loginExpiresAt ?: return null
+        val at = earliest(a) ?: return null
         if (a.state == Account.LOGGED_OUT || a.state == Account.NO_SUBSCRIPTION || a.state == Account.ON_HOLD) return null
         val left = at - now
         if (left <= 0 || left > NOTICE_MS) return null

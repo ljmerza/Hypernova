@@ -58,7 +58,7 @@ internal fun loginExpiryCard(hub: Hub): String = "login-expiry:${ReadState.serve
 internal fun LoginExpiryNotice(hub: Hub, now: Long, onSignIn: () -> Unit, modifier: Modifier = Modifier) {
     val a = hub.account
     val tone = LoginExpiry.notice(a, now) ?: return
-    val at = a.loginExpiresAt ?: return
+    val at = LoginExpiry.earliest(a) ?: return
     val context = LocalContext.current
     AttentionCard(
         id = loginExpiryCard(hub),
