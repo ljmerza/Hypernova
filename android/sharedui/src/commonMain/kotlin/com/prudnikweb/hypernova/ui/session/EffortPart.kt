@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -21,7 +23,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.ClaudeEffort
 import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.SwitchAsked
 import com.prudnikweb.hypernova.ui.LocalAppScope
@@ -46,10 +47,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun EffortPart(hub: Hub, s: Session) {
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
     val res = wordsNow()
-    val nextTurn = stringResource(Str.effort_next_turn)
     val change = ClaudeEffort.changeable(s, canChangeMode(s))
     // What was picked, until the Mac says otherwise (its answer, or the status line later).
     var shown by remember(s.id, s.effort) { mutableStateOf(s.effort) }
@@ -66,21 +64,36 @@ internal fun EffortPart(hub: Hub, s: Session) {
     // Not said yet (Claude Code's default until its status line says), and why it can't change here.
     val lines = listOfNotNull(
         Str.session_sheet_effort_unknown.takeIf { shown == null },
-        when {
-            change -> null
-            s.phase == Phase.Ended -> Str.session_sheet_mode_ended
-            else -> Str.session_sheet_mode_watched
-        },
+        if (change) null else modeFixedWhy(s),
     )
     for (line in lines) {
         Spacer(Modifier.height(6.dp))
         HText(stringResource(line), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp))
     }
-    // The change the open picker waits on: the level on its way, Claude Code's question about it, or why it was refused.
+    if (picking) EffortPicker(hub, s, shown, onShown = { shown = it }, onClose = { picking = false })
+}
+
+/**
+ * The effort picker for a running Claude Code session, as the session sheet's Effort row and Home's long-press menu open it
+ * (owner, 2026-11-13): the levels, [shown] marked, and a pick types `/effort` ([Hub.setEffort]). It stays open for the
+ * Mac's answer: where Claude Code asked "Change effort level?", its own words with Switch and Keep ([ChangeAskedPart]); a
+ * refusal, said there. Done, [onShown] has the new level and it closes ([onClose]); an answer after it closed is a toast.
+ */
+@Composable
+internal fun EffortPicker(hub: Hub, s: Session, shown: String?, onShown: (String) -> Unit, onClose: () -> Unit) {
+    val toast = LocalToast.current
+    val appScope = LocalAppScope.current
+    val nextTurn = stringResource(Str.effort_next_turn)
+    val nowShown by rememberUpdatedState(onShown)
+    val closed by rememberUpdatedState(onClose)
+    // Whether it's still open when the Mac answers: a refusal is said in it, else in a toast.
+    val open = remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { open.value = false } }
+    // The change it waits on: the level on its way, Claude Code's question about it, or why it was refused.
     var going by remember(s.id) { mutableStateOf<String?>(null) }
     var asked by remember(s.id) { mutableStateOf<Pair<String, SwitchAsked>?>(null) }
     var refused by remember(s.id) { mutableStateOf<String?>(null) }
-    val close = { picking = false; going = null; asked = null; refused = null }
+    val close = { going = null; asked = null; refused = null; closed() }
     fun change(level: String, confirm: Boolean) {
         going = level
         asked = null
@@ -88,7 +101,7 @@ internal fun EffortPart(hub: Hub, s: Session) {
         appScope.launch {
             hub.setEffort(s.id, level, confirmSwitch = confirm)
                 .onSuccess { later ->
-                    shown = level
+                    nowShown(level)
                     if (going == level) close()
                     if (later) toast(nextTurn)
                 }
@@ -96,13 +109,13 @@ internal fun EffortPart(hub: Hub, s: Session) {
                     if (going == level) going = null
                     when {
                         e is SwitchAsked && !confirm -> asked = level to e
-                        picking -> refused = e.message.orEmpty()
+                        open.value -> refused = e.message.orEmpty()
                         else -> toast(e.message.orEmpty())
                     }
                 }
         }
     }
-    if (picking) EffortSheet(
+    EffortSheet(
         shown,
         // It stays open for the Mac's answer, as the model picker does: Claude Code may ask "Change effort level?" first.
         onPick = { level -> if (level != null && level != shown) change(level, confirm = false) else close() },

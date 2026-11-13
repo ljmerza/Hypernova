@@ -154,6 +154,15 @@ private object ModelSwitching {
     var confirming by mutableStateOf<SwitchConfirm?>(null)
     /** A switch refused while the picker waited on it: session and why, said there. */
     var refused by mutableStateOf<Pair<String, String>?>(null)
+    /** The switch sent and not answered yet, whether or not a picker waits on it. */
+    var sent by mutableStateOf<Triple<String, String?, String>?>(null)
+
+    /**
+     * Something of session [sessionId]'s switch isn't over: its "This costs money" question, a switch to send or sent, or
+     * Claude Code's question. Home's menu keeps its host until it is (SessionMenuSheet.kt).
+     */
+    fun waits(sessionId: String): Boolean =
+        asking?.first == sessionId || pending?.t?.first == sessionId || sent?.first == sessionId || confirming?.go?.t?.first == sessionId
 
     fun ask(sessionId: String, model: String?, name: String, paid: Boolean) {
         val t = Triple(sessionId, model, name)
@@ -203,6 +212,7 @@ private fun ModelSwitchHost(hub: Hub, s: Session, pickerOpen: () -> Boolean, onD
         val g = go ?: return@LaunchedEffect
         val t = g.t
         ModelSwitching.pending = null
+        ModelSwitching.sent = t
         appScope.launch {
             hub.setModel(t.first, t.second, confirmPaid = g.paid, confirmSwitch = g.confirm)
                 .onSuccess { sw ->
@@ -219,6 +229,8 @@ private fun ModelSwitchHost(hub: Hub, s: Session, pickerOpen: () -> Boolean, onD
                         else -> toast(e.message.orEmpty())
                     }
                 }
+            // Answered: what comes next (a question, a refusal) is set above first, so a waiting host never sees a gap.
+            if (ModelSwitching.sent == t) ModelSwitching.sent = null
         }
     }
     val q = ModelSwitching.asking?.takeIf { it.first == s.id } ?: return
@@ -234,6 +246,9 @@ private fun ModelSwitchHost(hub: Hub, s: Session, pickerOpen: () -> Boolean, onD
         tint = HN.amber,
     )
 }
+
+/** Session [sessionId]'s model switch isn't over yet ([ModelSwitching.waits]): Home's menu keeps the picker's host till it is. */
+internal fun modelSwitchWaits(sessionId: String): Boolean = ModelSwitching.waits(sessionId)
 
 /** The model picker, while it's [open], and the switch's question: both systems' session sheets open them the same way. */
 @Composable

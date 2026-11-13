@@ -1,0 +1,97 @@
+package com.prudnikweb.hypernova.ui.session
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.data.AgentKind
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.components.ModeTag
+import com.prudnikweb.hypernova.ui.platform.stringResource
+import com.prudnikweb.hypernova.ui.platform.wordsNow
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.Type
+import kotlinx.coroutines.launch
+
+/**
+ * A session's permission mode and the way to change it, as the session sheet's Permissions tab has it and Home's long-press
+ * menu opens it (owner, 2026-11-13): Codex's two sandboxes as segments (from its next turn while one runs); Claude Code's
+ * five with Auto and Bypass behind the think-twice card ([com.prudnikweb.hypernova.ui.components.ModePicker]); or, where
+ * [change] is false, the mode alone with why it can't change. [Hub.setMode] changes it, and what the server says of a
+ * change shows under the picker, in its words, not in a toast (the owner, 2026-11-04). [onChanged]: a change went and has
+ * nothing more to say (Home's sheet closes on it; the session sheet stays open, showing the new mode).
+ */
+@Composable
+internal fun ModeChangePart(hub: Hub, s: Session, change: Boolean, onChanged: (() -> Unit)? = null) {
+    val appScope = LocalAppScope.current
+    val res = wordsNow()
+    val codexNextTurn = stringResource(Str.cx_mode_next_turn)
+    val bypassNextTurn = stringResource(Str.mode_bypass_next_turn)
+    val changed by rememberUpdatedState(onChanged)
+    // What a change said, here in the sheet: its window is over the toast's, so a toast would never be seen (the owner, 2026-11-04).
+    var modeSaid by remember(s.id) { mutableStateOf<String?>(null) }
+    var modeRefused by remember(s.id) { mutableStateOf(false) }
+    fun modeChange(m: String, later: String) {
+        modeSaid = null
+        appScope.launch {
+            hub.setMode(s.id, m)
+                .onSuccess { nextTurn ->
+                    modeRefused = false
+                    modeSaid = later.takeIf { nextTurn }
+                    if (!nextTurn) changed?.invoke()
+                }
+                .onFailure { modeRefused = true; modeSaid = it.message.orEmpty() }
+        }
+    }
+    when {
+        change && s.codex -> com.prudnikweb.hypernova.ui.components.Segmented(
+            AgentKind.CODEX_MODES.map { it to com.prudnikweb.hypernova.ui.home.modeTitle(it) },
+            s.mode,
+            { m ->
+                if (m != s.mode) modeChange(m, codexNextTurn)
+            },
+        )
+        change -> com.prudnikweb.hypernova.ui.components.ModePicker(
+            s.mode,
+            { m ->
+                if (m != s.mode) modeChange(m, bypassNextTurn)
+            },
+            bypassAvailable = s.bypassAvailable,
+        )
+        else -> {
+            val words = modeWords(s.mode)
+            val said = res.getString(Str.meta_mode_said, words)
+            ModeTag(s.mode, words, Modifier.padding(start = 4.dp).clearAndSetSemantics { contentDescription = said }, color = HN.inkMuted)
+            Spacer(Modifier.height(6.dp))
+            HText(
+                stringResource(modeFixedWhy(s)),
+                style = Type.small, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+    }
+    modeSaid?.takeIf { it.isNotBlank() }?.let { said ->
+        Spacer(Modifier.height(8.dp))
+        HText(said, style = Type.small, color = if (modeRefused) HN.danger else HN.inkMuted, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+/**
+ * Why a session's mode, model or effort can't be changed from here, as the session sheet says it: it has ended (writing in
+ * it resumes it), or it's a terminal Hypernova only watches.
+ */
+internal fun modeFixedWhy(s: Session): Str =
+    if (s.phase == Phase.Ended) Str.session_sheet_mode_ended else Str.session_sheet_mode_watched
