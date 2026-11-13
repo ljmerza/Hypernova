@@ -416,8 +416,9 @@ How a client picks between the two ways to reach a server. This is the shared da
   opening and closing (with the close code) and the waits. The last 600 entries in memory, the
   newest 250 on disk (`files/connlog.jsonl`), logcat (`HypernovaConn`) in debug builds; Copy puts it
   on the clipboard as text. Never a token, key or code: a host and port at most.
-- **Tests:** on Android `LanRouteTest`, `LocalFirstTest`, `RouteRecheckTest`, `PairLinksTest` and
-  `ServersTest`; in the daemon `test/lan.test.ts` and `test/cli/pair.test.ts`.
+- **Tests:** on Android `LanRouteTest`, `LocalFirstTest`, `RouteRecheckTest`, `PairLinksTest`,
+  `ServersTest`, the rules' `RouteChoice*Test` and the trust's `LanTrust*Test` (docs/DECISIONS.md,
+  "The route and its pinned TLS, written anew"); in the daemon `test/lan.test.ts` and `test/cli/pair.test.ts`.
 
 
 ## Types
