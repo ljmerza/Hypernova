@@ -8,6 +8,7 @@ import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.EmptyState
 import com.prudnikweb.hypernova.ui.components.FactRow
+import com.prudnikweb.hypernova.ui.components.FactRows
 import com.prudnikweb.hypernova.ui.components.Heading
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.ListRow
@@ -397,9 +398,12 @@ private fun ServerCard(live: LiveHub, waiting: Boolean, onForget: () -> Unit) {
             if (link.state == LinkState.Connected && routeWord(live.mac.via) != null) {
                 com.prudnikweb.hypernova.ui.onboarding.RouteRow(stringResource(R.string.mac_route), live.mac.via)
             }
-            FactRow(stringResource(R.string.mac_address), live.mac.url ?: live.pairing.baseUrl, code = true)
-            if (waiting) HText(stringResource(R.string.st_all_waiting), style = Type.small, color = HN.inkMuted)
-            else ServerVersions(live)
+            // The address and the versions in one column, their values lined up (owner, 2026-11-12).
+            FactRows(code = true) {
+                fact(stringResource(R.string.mac_address), live.mac.url ?: live.pairing.baseUrl)
+                if (waiting) HText(stringResource(R.string.st_all_waiting), style = Type.small, color = HN.inkMuted)
+                else serverVersions(live)
+            }
             // A MacBook's charge; a desktop Mac has no battery and no row. Only while
             // linked: one that can't be reached may have been plugged in or run down since.
             val battery = live.mac.battery?.takeIf { link.state == LinkState.Connected }
@@ -534,15 +538,15 @@ private fun AboutSection(offer: com.prudnikweb.hypernova.data.AppUpdate?, testin
 
 /** A server's daemon, Claude Code (or that it isn't installed) and Codex (only where it's installed). */
 @Composable
-private fun ServerVersions(live: com.prudnikweb.hypernova.data.Hub) {
+private fun com.prudnikweb.hypernova.ui.console.ConsoleFactsScope.serverVersions(live: com.prudnikweb.hypernova.data.Hub) {
     val unknown = stringResource(R.string.unknown)
-    FactRow(stringResource(R.string.about_daemon), live.mac.daemonVersion ?: unknown, code = true)
+    fact(stringResource(R.string.about_daemon), live.mac.daemonVersion ?: unknown)
     // Claude Code's version, or that it isn't installed (Codex leads then: data/AgentLead.kt).
     val claude = if (!com.prudnikweb.hypernova.data.AgentLead.claudeAvailable(live.claude)) stringResource(R.string.ag_about_not_installed)
     else live.claude?.version ?: live.mac.claudeVersion ?: unknown
-    FactRow(stringResource(R.string.about_claude), claude, code = true)
+    fact(stringResource(R.string.about_claude), claude)
     // Codex's, only where it's installed.
-    live.codex?.let { c -> FactRow(stringResource(R.string.ag_about_codex), c.version ?: unknown, code = true) }
+    live.codex?.let { c -> fact(stringResource(R.string.ag_about_codex), c.version ?: unknown) }
 }
 
 /**

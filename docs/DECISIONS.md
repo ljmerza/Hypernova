@@ -5503,3 +5503,11 @@ The owner: "one bug I noticed that when I start a new session if the terminal un
 5. **daemon.log** says "menu before the first prompt in <id> (checklist of 3, claude agents job, needs_you)" when a menu comes up on a session with no transcript yet: its kind, its rows' count, the terminal's kind and the state, never its words.
 6. **The phone is unchanged:** its menu card already draws for a session in any state with a terminal and a menu, and the start now answers, so the New session sheet opens the chat as usual and the card is there.
 7. **Not proven:** a real phone, and the owner's own server's setting (`claude agents` on matches the report; this was read from the symptoms, not from his settings). A shared terminal's session stays `starting` while its dialog shows, so Home doesn't say it needs you and no notification comes until it's opened; left as it was. Two `claude attach` holders could open if a message is sent in the second or two before the start's own attach is up.
+
+## Facts that line up (owner, 2026-11-12)
+
+The owner, of the server page's Connection box (Address, Daemon 0.28.125, Claude Code 2.1.323, Codex 0.167.0, each value starting right after its own key): "align the versioning".
+
+1. **Facts shown together share one key column** (console-kit Change 13, `ConsoleFacts`; the kit's `FactRows`): as wide as the widest key on one line, at most 45% of the box; every value starts 16 dp after it; a longer key wraps inside the column. A plain `FactRow` is unchanged.
+2. **The Connection box** draws the address and the versions as one group, so the versions sit in one column. The facts stack with no space between them beyond their own, so the box is a little shorter.
+3. Not changed, on purpose: "Updated itself to 0.28.2 (from 0.28.1)" is the last official release the server took by itself; the local builds in between don't count there (owner: "that's fine").

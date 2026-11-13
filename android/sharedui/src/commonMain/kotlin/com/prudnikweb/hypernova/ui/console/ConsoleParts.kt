@@ -19,7 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -28,12 +32,14 @@ import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 
@@ -276,7 +282,6 @@ fun ConsoleEmpty(
  * A key and its value as a row: the key at most 45% of the row, 16 dp, the value in the rest, both
  * wrapping. Optionally one touch target (tap and long press).
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConsoleFact(
     key: String, value: String, look: ConsoleLook,
@@ -284,6 +289,97 @@ fun ConsoleFact(
     tone: Color? = null,
     onClick: (() -> Unit)? = null, onClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null,
+) {
+    ConsoleFactRow(key, value, look, modifier, tone, onClick, onClickLabel, onLongClick, onLongClickLabel, column = null)
+}
+
+/**
+ * The key column shared by every fact in one [ConsoleFacts]: its width in px, written by
+ * [ConsoleFacts]' layout before it measures its facts, read by each fact's layout.
+ */
+internal class ConsoleFactsColumn {
+    var px by mutableIntStateOf(0)
+    var last = -1
+}
+
+/** Marks a child of [ConsoleFacts] as a fact and carries its key, so the column can be measured. */
+private data class ConsoleFactsKey(val key: String)
+
+/** What [ConsoleFacts]' content can draw: [fact]s (and ordinary composables between them). */
+@Stable
+class ConsoleFactsScope internal constructor(
+    private val look: ConsoleLook,
+    private val column: ConsoleFactsColumn,
+) {
+    /** A fact as [ConsoleFact] draws it, its value starting where every other fact's value starts. */
+    @Composable
+    fun fact(
+        key: String, value: String,
+        modifier: Modifier = Modifier,
+        tone: Color? = null,
+        onClick: (() -> Unit)? = null, onClickLabel: String? = null,
+        onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null,
+    ) {
+        ConsoleFactRow(
+            key, value, look, Modifier.layoutId(ConsoleFactsKey(key)).then(modifier), tone,
+            onClick, onClickLabel, onLongClick, onLongClickLabel, column = column,
+        )
+    }
+}
+
+/**
+ * Facts one under the other whose values all start at the same place: every key is drawn in one
+ * column as wide as the widest key on one line (at most 45% of the width), every value 16 dp after it.
+ * Other composables between the facts take the full width and don't change the column.
+ */
+@Composable
+fun ConsoleFacts(look: ConsoleLook, modifier: Modifier = Modifier, content: @Composable ConsoleFactsScope.() -> Unit) {
+    val column = remember { ConsoleFactsColumn() }
+    val scope = remember(look, column) { ConsoleFactsScope(look, column) }
+    val measurer = rememberTextMeasurer()
+    val keyStyle = look.body
+    Layout(modifier = modifier, content = { scope.content() }) { ms, constraints ->
+        val bounded = constraints.hasBoundedWidth
+        val keys = ms.mapNotNull { (it.layoutId as? ConsoleFactsKey)?.key }
+        val widest = keys.maxOfOrNull { k ->
+            if (k.isEmpty()) 0
+            else measurer.measure(AnnotatedString(k), keyStyle, softWrap = false, maxLines = 1).size.width
+        } ?: 0
+        val cap = if (bounded) (constraints.maxWidth * 0.45f).toInt() else Int.MAX_VALUE
+        val col = minOf(widest, cap)
+        if (column.last != col) {
+            column.last = col
+            column.px = col
+        }
+        val childConstraints = if (bounded) {
+            Constraints(minWidth = constraints.maxWidth, maxWidth = constraints.maxWidth)
+        } else Constraints()
+        val ps = ms.map { it.measure(childConstraints) }
+        val width = if (bounded) constraints.maxWidth else maxOf(ps.maxOfOrNull { it.width } ?: 0, constraints.minWidth)
+        val height = maxOf(ps.sumOf { it.height }, constraints.minHeight)
+        layout(width, height) {
+            var y = 0
+            ps.forEach { p ->
+                p.placeRelative(0, y)
+                y += p.height
+            }
+        }
+    }
+}
+
+/**
+ * One fact's row. With [column] null it is [ConsoleFact] exactly; with [column] the key is drawn in
+ * that shared column and the value starts 16 dp after the column.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ConsoleFactRow(
+    key: String, value: String, look: ConsoleLook,
+    modifier: Modifier,
+    tone: Color?,
+    onClick: (() -> Unit)?, onClickLabel: String?,
+    onLongClick: (() -> Unit)?, onLongClickLabel: String?,
+    column: ConsoleFactsColumn?,
 ) {
     val target = onClick != null || onLongClick != null
     val touch = if (target) {
@@ -308,9 +404,18 @@ fun ConsoleFact(
         val bounded = constraints.hasBoundedWidth
         val gap = 16.dp.roundToPx()
         val six = 6.dp.roundToPx()
-        val keyMax = if (bounded) (constraints.maxWidth * 0.45f).toInt() else Constraints.Infinity
-        val keyP = keyM.measure(Constraints(maxWidth = keyMax))
-        val valueX = keyP.width + gap
+        val keyP: Placeable
+        val valueX: Int
+        if (column == null) {
+            val keyMax = if (bounded) (constraints.maxWidth * 0.45f).toInt() else Constraints.Infinity
+            keyP = keyM.measure(Constraints(maxWidth = keyMax))
+            valueX = keyP.width + gap
+        } else {
+            // The shared column (never wider than the row itself); the key wraps inside it.
+            val col = if (bounded) column.px.coerceAtMost(constraints.maxWidth) else column.px
+            keyP = keyM.measure(Constraints(maxWidth = col.coerceAtLeast(0)))
+            valueX = col + gap
+        }
         val valueMax = if (bounded) (constraints.maxWidth - valueX).coerceAtLeast(0) else Constraints.Infinity
         val valueP = valueM.measure(Constraints(maxWidth = valueMax))
         val width = if (bounded) constraints.maxWidth else maxOf(valueX + valueP.width, constraints.minWidth)

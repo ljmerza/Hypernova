@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.ConsoleCard
 import com.prudnikweb.hypernova.ui.console.ConsoleChoices
 import com.prudnikweb.hypernova.ui.console.ConsoleFact
+import com.prudnikweb.hypernova.ui.console.ConsoleFacts
+import com.prudnikweb.hypernova.ui.console.ConsoleFactsScope
 import com.prudnikweb.hypernova.ui.console.ConsoleRow
 import com.prudnikweb.hypernova.ui.console.ConsoleStateLine
 import com.prudnikweb.hypernova.ui.console.ConsoleTag
@@ -222,6 +224,17 @@ fun TabRow(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifie
 fun Tag(word: String, modifier: Modifier = Modifier, tone: Color? = null, filled: Boolean = false) {
     val look = kitLook()
     ConsoleTag(word, tone ?: look.muted, look, modifier, filled = filled)
+}
+
+/**
+ * Facts shown together whose values all start at one place (owner, 2026-11-12: "align the versioning"):
+ * each `fact(key, value)` inside as [FactRow] draws it, the keys in one column as wide as the widest
+ * (console-kit Change 13). [code] draws them all monospaced, as [FactRow]'s `code` does.
+ */
+@Composable
+fun FactRows(modifier: Modifier = Modifier, code: Boolean = false, content: @Composable ConsoleFactsScope.() -> Unit) {
+    val look = kitLook()
+    ConsoleFacts(if (code) consoleCodeLook(look) else look, modifier, content)
 }
 
 /**
