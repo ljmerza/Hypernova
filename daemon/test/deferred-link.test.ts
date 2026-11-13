@@ -289,12 +289,29 @@ function aFolder(mcp?: Record<string, unknown>): string {
 const newOf = (folder: string, permissionMode: string | null = null, agent: 'claude' | 'codex' = 'claude', title: string | null = null) => ({ folder, agent, permissionMode, title })
 const now = () => ({ kind: 'at' as const, at: Date.now() })
 const itemOf = (id: string) => deferred().list().find((i) => i.id === id)!
+/**
+ * Until [cond] holds. A new session reads the folder's `.mcp.json` and Claude Code's files first, which on a busy machine takes longer
+ * than [settle]: a start still on its way then lands in the next test's `started`. So each waits for its own items to be done.
+ */
+async function until(cond: () => boolean, what: string): Promise<void> {
+  const end = Date.now() + 10_000
+  while (!cond()) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`)
+    await new Promise((ok) => setTimeout(ok, 5))
+  }
+}
+const delivered = (...ids: string[]) => until(() => ids.every((id) => itemOf(id).status === 'sent'), `${ids.join(', ')} to be sent`)
+/** Until the start of [id] has been tried and answered: no longer waiting for its turn, or waiting again after a failure. */
+const answered = (id: string) => until(() => {
+  const i = itemOf(id)
+  return i.failuresInARow > 0 || (i.status !== 'waiting' && i.status !== 'ready')
+}, `${id} to be answered`)
 
 test('a new session: it starts in the folder with the words and a mode, and says which session it started', async () => {
   started.length = 0
   const folder = aFolder()
   const item = deferred().add({ newSession: newOf(folder, 'acceptEdits', 'claude', 'Nightly'), text: 'Do the thing.', when: now() })
-  await settle()
+  await delivered(item.id)
   assert.deepEqual(started, [{ agent: 'claude', folder, permissionMode: 'acceptEdits', prompt: 'Do the thing.', title: 'Nightly', mcpArgs: [], id: 'new-1' }])
   const after = itemOf(item.id)
   assert.equal(after.status, 'sent')
@@ -314,8 +331,7 @@ test('a new session with no mode is the agent’s own default as New session off
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }))
   const claudeItem = deferred().add({ newSession: newOf(aFolder()), text: 'Claude’s default.', when: now() })
   const codexItem = deferred().add({ newSession: newOf(aFolder(), null, 'codex'), text: 'Codex’s default.', when: now() })
-  await settle()
-  await settle()
+  await delivered(claudeItem.id, codexItem.id)
   assert.equal(started[0]!.permissionMode, 'default', 'a Bypass default is Ask here')
   assert.equal(started[1]!.permissionMode, 'read-only')
   assert.equal(started[1]!.mcpArgs, undefined, 'Codex has no folder of servers to hold back')
@@ -328,7 +344,7 @@ test('files go as an existing session’s do: the same mentions before the words
   started.length = 0
   const path = attached('plan.txt')
   const item = deferred().add({ newSession: newOf(aFolder()), text: withAttachments('Read it.', [path]), when: now() })
-  await settle()
+  await delivered(item.id)
   assert.equal(started[0]!.prompt, `@"${path}"\n\nRead it.`)
   deferred().cancel(item.id)
 })
@@ -337,11 +353,11 @@ test('a folder that’s gone fails it, and what New session refuses otherwise is
   started.length = 0
   refuse = { code: 'bad_project', message: 'That project folder doesn’t exist.' }
   const gone = deferred().add({ newSession: newOf(aFolder()), text: 'Gone.', when: now() })
-  await settle()
+  await answered(gone.id)
   assert.deepEqual([itemOf(gone.id).status, itemOf(gone.id).why], ['failed', 'folder_gone'])
   refuse = { code: 'mac_privacy', message: 'macOS hasn’t let it.' }
   const refused = deferred().add({ newSession: newOf(aFolder()), text: 'Refused.', when: now() })
-  await settle()
+  await answered(refused.id)
   assert.deepEqual([itemOf(refused.id).status, itemOf(refused.id).failuresInARow], ['waiting', 1])
   refuse = null
   assert.equal(started.length, 0)
@@ -354,10 +370,9 @@ test('a repeat starts a session of its own each time, and its copy keeps the sch
   const folder = aFolder()
   const repeat = deferred().add({ newSession: newOf(folder), text: 'Every day.', when: { kind: 'repeat', days: [0, 1, 2, 3, 4, 5, 6], time: '09:00' } })
   const one = sendNow(repeat.id)
-  await settle()
+  await delivered(one.id)
   const two = sendNow(repeat.id)
-  await settle()
-  await settle()
+  await delivered(two.id)
   assert.equal(started.length, 2, 'one each')
   assert.notEqual(started[0]!.id, started[1]!.id)
   assert.equal(itemOf(repeat.id).status, 'waiting', 'the schedule stays')
@@ -373,7 +388,7 @@ test('only approved MCP servers: the unapproved one is named to be left out, wit
   const folder = aFolder({ okay: { command: 'true' }, waiting: { command: 'true' }, nope: { command: 'true' } })
   const notesBefore = feed.filter((m) => m.t === 'note').length
   const one = deferred().add({ newSession: newOf(folder), text: 'private words here', when: now() })
-  await settle()
+  await delivered(one.id)
   assert.deepEqual(JSON.parse(started[0]!.mcpArgs![1]!).disabledMcpjsonServers.sort(), ['nope', 'waiting'], 'what’s not approved is off; what is, stays')
   assert.equal(started[0]!.mcpArgs!.includes('--strict-mcp-config'), false)
   const said = feed.filter((m) => m.t === 'note').slice(notesBefore)
@@ -386,14 +401,14 @@ test('only approved MCP servers: the unapproved one is named to be left out, wit
   deferred().cancel(one.id)
   // A repeat fires over and over: the phone isn't told the same thing each time, the chat is.
   const two = deferred().add({ newSession: newOf(folder), text: 'again', when: now() })
-  await settle()
+  await delivered(two.id)
   assert.equal(feed.filter((m) => m.t === 'note').slice(notesBefore).length, 1, 'same words, same folder: not said again')
   assert.match(chatOf(started[1]!.id).join(' '), /waiting/)
   deferred().cancel(two.id)
   // The words change: said again.
   writeFileSync(join(folder, '.mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'true' } } }))
   const three = deferred().add({ newSession: newOf(folder), text: 'changed', when: now() })
-  await settle()
+  await delivered(three.id)
   const noted = feed.filter((m) => m.t === 'note').slice(notesBefore)
   assert.equal(noted.length, 2, 'different words')
   assert.match(noted[1].note.text, /other/)
@@ -404,13 +419,12 @@ test('only approved MCP servers: the unapproved one is named to be left out, wit
 test('nothing to hold back: no flags; a .mcp.json that can’t be read: no MCP servers at all', async () => {
   started.length = 0
   const clear = deferred().add({ newSession: newOf(aFolder()), text: 'Clear.', when: now() })
-  await settle()
+  await delivered(clear.id)
   assert.deepEqual(started[0]!.mcpArgs, [])
   const folder = aFolder()
   mkdirSync(join(folder, '.mcp.json'))
   const unread = deferred().add({ newSession: newOf(folder), text: 'Unread.', when: now() })
-  await settle()
-  await settle()
+  await delivered(unread.id)
   assert.ok(started[1]!.mcpArgs!.includes('--strict-mcp-config'), 'nothing it can’t see the name of may start')
   deferred().cancel(clear.id)
   deferred().cancel(unread.id)
@@ -423,7 +437,7 @@ test('the account’s limit holds a new session', async () => {
   account.noteBlocker({ kind: 'limit', tone: 'warn', text: 'limit', account: { state: 'limited', reason: null, limit: { window: 'five_hour', resetsAt, usingCredits: false } as any }, provider: null, resetsAt, check: false }, { at: Date.now(), sessionId: null, providerId: 'anthropic' })
   assert.equal(account.getAccount().state, 'limited')
   const item = deferred().add({ newSession: newOf(aFolder()), text: 'After it.', when: now() })
-  await settle()
+  await answered(item.id)
   assert.deepEqual([itemOf(item.id).status, itemOf(item.id).why], ['held', 'limited'])
   assert.equal(started.length, 0, 'nothing started under a limit')
   deferred().cancel(item.id)
@@ -434,7 +448,7 @@ test('held and failed notices of a new-session item have none of its words', asy
   refuse = { code: 'bad_project', message: 'gone' }
   const before = feed.filter((m) => m.t === 'note').length
   const item = deferred().add({ newSession: newOf(aFolder(), null, 'claude', 'Secret title'), text: 'secret words here', when: now() })
-  await settle()
+  await answered(item.id)
   refuse = null
   const heard = feed.filter((m) => m.t === 'note').slice(before)
   assert.ok(heard.length >= 1)
