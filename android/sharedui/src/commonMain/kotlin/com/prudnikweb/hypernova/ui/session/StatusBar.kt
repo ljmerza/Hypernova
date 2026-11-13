@@ -1,15 +1,6 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.data.Strings
-import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.data.Todo
-import com.prudnikweb.hypernova.data.spokenHours
-import com.prudnikweb.hypernova.ui.platform.SharedUi
-import com.prudnikweb.hypernova.data.TodoStatus
-import com.prudnikweb.hypernova.data.ChatRepo
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -20,16 +11,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -37,19 +28,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableStateSetOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,11 +53,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import com.prudnikweb.hypernova.ui.platform.pluralStringResource
-import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -74,347 +66,436 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import com.prudnikweb.hypernova.ui.components.Activity
 import com.prudnikweb.hypernova.data.AgentState
 import com.prudnikweb.hypernova.data.AgentView
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.WorkflowView
-import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.data.ChatRepo
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.Planet
-import com.prudnikweb.hypernova.ui.fx.LocalAmbient
-import com.prudnikweb.hypernova.ui.fx.Pace
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.data.Item
+import com.prudnikweb.hypernova.ui.fx.LocalAmbient
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.fx.Pace
+import com.prudnikweb.hypernova.ui.components.Planet
+import com.prudnikweb.hypernova.data.Plural
+import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.ui.platform.SharedUi
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.Strings
+import com.prudnikweb.hypernova.data.Todo
+import com.prudnikweb.hypernova.data.TodoStatus
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.data.WorkflowView
+import com.prudnikweb.hypernova.ui.components.agentName
+import com.prudnikweb.hypernova.data.spokenHours
+import com.prudnikweb.hypernova.ui.platform.windowHeightDp
+import com.prudnikweb.hypernova.ui.platform.wordsNow
 
-/** One pass of the moving highlight across the line (seconds), and its width as a share of the line. */
-private const val SWEEP_S = 1.7f
-private const val SWEEP_WIDTH = 0.30f
-/** One breath of the to-do the agent is on (seconds). */
-private const val BREATH_S = 1.6f
+// ─── State ──────────────────────────────────────────────────────────────────
 
-/** What the screen needs to know about the bar: the session header hides its own words while it shows. */
-@androidx.compose.runtime.Stable
+@Stable
 internal class StatusBarState(
-    /** What the bar says now, or null when it isn't showing (no turn, or an error bar that timed out). */
     val model: BarModel?,
     val todos: List<Todo>,
     val open: Boolean,
     val onToggle: () -> Unit,
-    /** The Mac isn't linked: the link's word, said instead of what Claude was last doing; no Stop, no clock. */
     val away: String? = null,
-    /** The session's running workflow: opened, the bar lists its agents (and the to-dos under them). */
     val workflow: WorkflowView? = null,
-    /** The agents at work outside a running workflow: opened, the bar lists the main agent and them. */
     val agents: List<BarAgent> = emptyList(),
 ) {
     val visible: Boolean get() = model != null
 }
 
-/**
- * The sessions whose bar is opened, while their chat is on screen: leaving it closes the bar (owner,
- * 2026-11-01). Not saved state, which the screens' state holder (App.kt) would hand back on the way
- * back, and a restart would too. In memory, as a configuration change recreates the activity and
- * that's not leaving; a process restart starts with none.
- */
-private val openBars = mutableStateSetOf<String>()
+/** The sessions whose panel is open, for the whole process (not saved: a restart starts folded). */
+private val openPanels = mutableStateMapOf<String, Boolean>()
 
-/**
- * The bar's state for a session. The to-do list is asked of the Mac here. The red error bar
- * folds by itself after [ERROR_SHOW_MS] so a stopped session doesn't wear it forever; a tap on it
- * keeps it until tapped again.
- */
 @Composable
-internal fun rememberStatusBar(hub: Hub, session: Session, items: List<Item>, sending: Boolean, away: String? = null, todosOf: suspend (String) -> Result<List<Todo>> = ChatRepo::todos): StatusBarState {
+internal fun rememberStatusBar(
+    hub: Hub,
+    session: Session,
+    items: List<Item>,
+    sending: Boolean,
+    away: String? = null,
+    todosOf: suspend (String) -> Result<List<Todo>> = ChatRepo::todos,
+): StatusBarState {
     val todos = rememberTodos(session.id, items, todosOf)
-    val pending = remember(items) { items.lastOrNull { it is Item.Approval && it.resolved == null } as? Item.Approval }
-    val reads = remember(items) { trailingReads(items) }
-    val workflow = remember(items) { runningWorkflow(items) }
-    // The agents at work beside the main one, from the board (a new board as they change).
-    val board = hub.agents(session.id)
-    val asking = remember(items) { askingAgents(items) }
-    val agents = remember(board, asking) { barAgents(board, asking) }
-    // Stop sends Esc to a shared terminal or interrupts a session the Mac runs; a terminal session
-    // the Mac only watches can't be stopped from here (the Mac answers 409).
-    val stoppable = session.term != null || session.origin == "hypernova"
-    val raw = statusBar(
-        BarInput(
-            session.phase, session.state, session.activity, sending, session.agentsRunning, pending, todos, reads, stoppable = stoppable, workflow = workflow, agents = agents, monitorsRunning = session.monitorsRunning,
-            // Only a question in words: an approval, a question card or Claude Code's own dialog keep "Waiting for you".
-            reply = session.questionText?.takeIf { pending == null && session.menu == null },
-        ),
+    val pending = items.lastOrNull { it is Item.Approval && it.resolved == null } as Item.Approval?
+    val input = BarInput(
+        phase = session.phase,
+        state = session.state,
+        activity = session.activity,
+        sending = sending,
+        agentsRunning = session.agentsRunning,
+        pending = pending,
+        todos = todos,
+        trailingReads = trailingReads(items),
+        workflow = runningWorkflow(items),
+        stoppable = session.term != null || session.origin == "hypernova",
+        agents = barAgents(hub.agents(session.id), askingAgents(items)),
+        monitorsRunning = session.monitorsRunning,
+        reply = if (pending == null && session.menu == null) session.questionText else null,
     )
+    val raw = statusBar(input)
     val isError = raw?.tone == BarTone.Error
-    // Kept out here so the list stays open (or folded) across short gaps between two steps.
-    val open = session.id in openBars
-    val recreating = SharedUi.platform.device.recreating()
-    DisposableEffect(session.id) {
-        val id = session.id
-        onDispose { if (!recreating()) openBars.remove(id) }
-    }
+
+    // The red panel folds by itself after ERROR_SHOW_MS unless a tap keeps it.
     var kept by remember(session.id) { mutableStateOf(false) }
     var expired by remember(session.id) { mutableStateOf(false) }
-    LaunchedEffect(isError, kept) {
-        if (!isError) { expired = false; kept = false; return@LaunchedEffect }
-        if (kept) { expired = false; return@LaunchedEffect }
-        kotlinx.coroutines.delay(ERROR_SHOW_MS)
-        expired = true
+    LaunchedEffect(session.id, isError, kept) {
+        if (!isError) {
+            kept = false
+            expired = false
+        } else if (!kept) {
+            expired = false
+            delay(ERROR_SHOW_MS)
+            expired = true
+        }
     }
-    // While an approval waits the bar stays, amber, saying what it waits on (owner, 2026-10-18).
-    val model = if (raw != null && isError && errorFolded(expired, kept)) null else raw
-    return StatusBarState(model, todos, open, {
-        if (!openBars.remove(session.id)) openBars.add(session.id)
-        if (isError) kept = !kept
-    }, away = away, workflow = workflow, agents = agents)
+    val model = if (isError && errorFolded(expired, kept)) null else raw
+
+    // Open or folded, per session; leaving the chat folds it unless the screen is only being rebuilt.
+    val id = session.id
+    val recreating = SharedUi.platform.device.recreating()
+    val recreatingNow by rememberUpdatedState(recreating)
+    DisposableEffect(id) {
+        onDispose { if (!recreatingNow()) openPanels.remove(id) }
+    }
+    val open = openPanels[id] == true
+    val errorNow by rememberUpdatedState(isError)
+    val onToggle: () -> Unit = remember(id) {
+        {
+            if (openPanels[id] == true) openPanels.remove(id) else openPanels[id] = true
+            if (errorNow) kept = !kept
+        }
+    }
+    return StatusBarState(model, todos, open, onToggle, away, input.workflow, input.agents)
 }
 
-/**
- * The agent status bar above the prompt box, only while a turn runs (owner, 2026-10-17): one line
- * of what Claude is doing, the to-dos as 3/7, the turn's time and Stop, with a thin progress line
- * along the bottom. It is the to-do panel folded: tap it to open the checklist, tap again to fold
- * it. When the turn ends it folds away; it keeps its last look while it does. While a workflow
- * runs it says the workflow's name and counts its agents instead, with its own time and tokens
- * as Claude Code's footer writes them ("review-changes 1/7 · 19m08s · ↓ 181.1k"), and opens to
- * them, the to-dos under them. With no workflow, while the main agent's agents work, it says
- * "main + 3 agents" and opens to the main agent and a row for each, as Claude Code's footer lists
- * them (owner, 2026-10-30). The to-dos keep a labelled tally of their own, never read as agents.
- */
+// ─── The panel ──────────────────────────────────────────────────────────────
+
 @Composable
 internal fun ChatStatusBar(hub: Hub, session: Session, bar: StatusBarState, modifier: Modifier = Modifier) {
-    val model = bar.model
-    val last = remember { arrayOfNulls<BarModel>(1) }
-    if (model != null) last[0] = model
-    // Only for a Mac that doesn't say when the turn began (barClockMs): from the moment the bar appears.
-    var since by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val alive = model != null
-    LaunchedEffect(alive) { if (alive) since = System.currentTimeMillis() }
-    // No turn and no agents while only a Monitor runs: how long that has, as the board knows it.
-    val monitorSince = hub.agents(session.id).shells.values.filter { it.running && it.monitor }.minOfOrNull { it.startedAt }
-    // Stop pressed: "Stopping…" and no second Esc (a second one opens Claude Code's rewind menu
-    // in a shared terminal) until the turn ends, or 3 seconds pass.
+    val held = remember { arrayOfNulls<BarModel>(1) }
+    if (bar.model != null) held[0] = bar.model
+    val shownModel = bar.model ?: held[0]
+    val visible = bar.model != null
+    // The moment the panel appeared is the moment it is on screen: taken in an effect once the composition that shows it has been applied,
+    // not while composing (a slow first composition must not count). Each appearance gets a fresh holder; while leaving, the last one stays.
+    val appearance = remember(visible) { if (visible) mutableStateOf<Long?>(null) else null }
+    val heldAppearance = remember { arrayOfNulls<MutableState<Long?>>(1) }
+    if (appearance != null) heldAppearance[0] = appearance
+    LaunchedEffect(appearance) { appearance?.value = System.currentTimeMillis() }
+    val appearedAt = heldAppearance[0]?.value
+
+    // Stop: one interrupt, then "Stopping…" until the turn stops working or 3 seconds pass.
     var stopping by remember(session.id) { mutableStateOf(false) }
-    val turnOn = model != null && model.tone == BarTone.Working
-    LaunchedEffect(stopping, turnOn) {
-        if (!stopping) return@LaunchedEffect
-        if (!turnOn) { stopping = false; return@LaunchedEffect }
-        kotlinx.coroutines.delay(STOPPING_MS)
-        stopping = false
+    val working = bar.model?.tone == BarTone.Working
+    LaunchedEffect(stopping, working) {
+        if (stopping) {
+            if (!working) stopping = false
+            else {
+                delay(STOPPING_MS)
+                stopping = false
+            }
+        }
     }
+    val onStop: () -> Unit = {
+        if (!stopping) {
+            stopping = true
+            hub.interrupt(session.id)
+        }
+    }
+
     AnimatedVisibility(
-        model != null,
-        modifier,
+        visible = visible,
+        modifier = modifier,
         enter = fadeIn(tween(Motion.DIALOG)) + expandVertically(tween(Motion.REVEAL, easing = Motion.Expo)),
         exit = fadeOut(tween(Motion.DIALOG)) + shrinkVertically(tween(Motion.DIALOG, easing = Motion.Expo)),
     ) {
-        val shown = model ?: last[0]
-        if (shown != null) {
-            Column {
-                val opener = com.prudnikweb.hypernova.ui.LocalOpener.current
-                StatusBarCard(shown, session, bar.todos, bar.workflow, bar.agents, bar.open, bar.onToggle, monitorSince ?: since, bar.away, stopping, codex = session.codex, onOpenAgent = { id -> opener.agent(session.id, id) }, modifier = Modifier.weight(1f, fill = false)) {
-                    if (!stopping) {
-                        stopping = true
-                        hub.interrupt(session.id)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
+        val m = shownModel ?: return@AnimatedVisibility
+        val board = hub.agents(session.id)
+        val monitorsSince = board.shells.values.filter { it.running && it.monitor }.minOfOrNull { it.startedAt }
+        Column {
+            PanelCard(
+                session = session,
+                bar = bar,
+                m = m,
+                fallbackStart = monitorsSince ?: appearedAt,
+                stopping = stopping,
+                onStop = onStop,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.height(10.dp))
         }
     }
 }
 
-/** How far the panel's head row is drawn up into the card's top padding (its 48dp target kept). */
-internal val HEAD_LIFT = 12.dp
+private const val STOPPING_MS = 3_000L
+private val SLIVER = 52.dp
 
 @Composable
-private fun StatusBarCard(model: BarModel, session: Session, todos: List<Todo>, workflow: WorkflowView?, barAgents: List<BarAgent>, open: Boolean, onToggle: () -> Unit, since: Long, away: String?, stopping: Boolean, codex: Boolean, onOpenAgent: (String) -> Unit, modifier: Modifier = Modifier, onStop: () -> Unit) {
-    // Ticks once a second while the card is on screen and the Mac is linked; gone with it.
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(away == null) {
-        while (away == null) {
-            now = System.currentTimeMillis()
-            kotlinx.coroutines.delay(1000)
+private fun PanelCard(
+    session: Session,
+    bar: StatusBarState,
+    m: BarModel,
+    fallbackStart: Long?,
+    stopping: Boolean,
+    onStop: () -> Unit,
+    modifier: Modifier,
+) {
+    val res = wordsNow()
+    val away = bar.away
+    // "Now" is taken when the ticking starts (in the effect, once the card is on screen), not while composing. Until then the card uses the
+    // moment it was composed, and an unknown appearance counts as now, so the first frame reads 0:00.
+    val composedAt = remember { System.currentTimeMillis() }
+    var tickedAt by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(away) {
+        tickedAt = System.currentTimeMillis()
+        if (away == null) {
+            while (true) {
+                delay(1_000)
+                tickedAt = System.currentTimeMillis()
+            }
         }
     }
-    val tone by animateColorAsState(if (away != null) HN.inkDim else toneColor(model.tone), tween(300), label = "statusTone")
-    val res = wordsNow()
-    val said = away ?: sayText(model.say)
-    val turnMs = barClockMs(session.turnStartedAt, session.turn, barAgents, since, now)
+    val now = tickedAt ?: composedAt
+    val since = fallbackStart?.coerceAtMost(now) ?: now
+
+    val target = when {
+        away != null -> HN.inkDim
+        m.tone == BarTone.Working -> HN.accent
+        m.tone == BarTone.NeedsYou -> HN.amber
+        else -> HN.danger
+    }
+    val tone by animateColorAsState(target, tween(300), label = "tone")
+
+    val said = away ?: res.say(m.say)
+    val turnMs = barClockMs(session.turnStartedAt, session.turn, bar.agents, since, now)
     val details = barDetails(session.activity, session.turnStartedAt, session.turn, now)
-    // A running workflow's own time and tokens, as Claude Code's footer writes them (19m08s,
-    // ↓ 181.1k); otherwise the turn's clock.
-    val run = workflow?.takeIf { model.hasWorkflow }
-    val runMs = run?.let { (now - it.startedAt).coerceAtLeast(0) }
-    val runTokens = run?.let { workflowTokens(it) }
-    val time = if (runMs != null) {
-        listOfNotNull(ccDuration(runMs), runTokens?.let { stringResource(Str.status_tokens_short, ccTokens(it)) }).joinToString(" · ")
-    } else clockText(turnMs)
-    val timeSaid = if (runMs != null) {
-        listOfNotNull(stringResource(Str.status_run_said, durationSaid(res, runMs)), runTokens?.let { tokensSaid(res, it) }).joinToString(", ")
-    } else clockText(turnMs)
-    // The workflow's agents, phase by phase as its card has them, then any of no phase.
-    val agents = remember(workflow) { workflow?.let { w -> w.phases.flatMap { it.agents } + w.loose }.orEmpty() }
-    val listsAgents = model.hasWorkflow && agents.isNotEmpty()
-    // No workflow: the main agent and the agents it runs, a row each.
-    val listsMain = model.hasAgents
-    // It opens whenever Claude works and there's something to say (owner, 2026-11-03). The chevron stays
-    // what it was: nothing new on the folded bar, so a plain line wears one only once it's open.
-    val hinted = model.hasTodos || listsAgents || listsMain
-    // Claude's question in words (owner, 2026-11-11): two lines folded, whole opened.
-    val reply = model.say.arg.takeIf { model.say.kind == SayKind.WaitReply && away == null && it.isNotBlank() }
-    val expandable = hinted || (model.tone == BarTone.Working && details.any) || reply != null
-    // The rows above the agents in the opened list.
-    val top = if (details.any) 1 else 0
+    val run = if (m.hasWorkflow) bar.workflow else null
+    val timeShown: String
+    val timeSaid: String
+    if (run != null) {
+        val runMs = (now - run.startedAt).coerceAtLeast(0L)
+        val tokens = workflowTokens(run)
+        timeShown = ccDuration(runMs) + (tokens?.let { " · " + res.getString(Str.status_tokens_short, ccTokens(it)) } ?: "")
+        timeSaid = res.getString(Str.status_run_said, durationSaid(res, runMs)) + (tokens?.let { ", " + tokensSaid(res, it) } ?: "")
+    } else {
+        timeShown = clockText(turnMs)
+        timeSaid = timeShown
+    }
+    val wfAgents = bar.workflow?.let { w -> w.phases.flatMap { it.agents } + w.loose } ?: emptyList()
+    val listsAgents = m.hasWorkflow && wfAgents.isNotEmpty()
+    val listsMain = m.hasAgents
+    val hinted = m.hasTodos || listsAgents || listsMain
+    val question = if (m.say.kind == SayKind.WaitReply && away == null && m.say.arg.isNotBlank()) m.say.arg else null
+    val expandable = hinted || (m.tone == BarTone.Working && details.any) || question != null
+    val open = bar.open
+
+    // The spoken sentence.
     val saidAloud = when {
-        away == null && model.say.kind == SayKind.MainAndAgents -> pluralStringResource(Plural.status_main_agents_said, model.say.n, model.say.n)
-        reply != null -> stringResource(Str.status_wait_reply_said, reply)
+        away == null && m.say.kind == SayKind.MainAndAgents ->
+            res.getQuantityString(Plural.status_main_agents_said, m.say.n, m.say.n)
+        question != null -> res.getString(Str.status_wait_reply_said, question)
         else -> said
     }
     val spoken = when {
-        model.hasWorkflow && away == null && model.say.kind == SayKind.Workflow ->
-            stringResource(Str.status_desc_workflow_only, model.workflow!!, model.done, model.total, timeSaid)
-        model.hasWorkflow -> stringResource(Str.status_desc_workflow, said, model.workflow!!, model.done, model.total, timeSaid)
-        model.hasTodos -> stringResource(Str.status_desc_todos, saidAloud, model.done, model.total, timeSaid)
-        else -> stringResource(Str.status_desc_plain, saidAloud, timeSaid)
+        m.hasWorkflow && away == null && m.say.kind == SayKind.Workflow ->
+            res.getString(Str.status_desc_workflow_only, m.workflow, m.done, m.total, timeSaid)
+        m.hasWorkflow -> res.getString(Str.status_desc_workflow, said, m.workflow, m.done, m.total, timeSaid)
+        m.hasTodos -> res.getString(Str.status_desc_todos, saidAloud, m.done, m.total, timeSaid)
+        else -> res.getString(Str.status_desc_plain, saidAloud, timeSaid)
     }
-    val stateWord = stringResource(if (open) Str.status_open else Str.status_folded)
-    val label = stringResource(
+    val clickLabel = res.getString(
         when {
             listsAgents -> if (open) Str.status_fold_agents else Str.status_expand_agents
             listsMain -> if (open) Str.status_fold_main else Str.status_expand_main
-            reply != null -> if (open) Str.status_fold_question else Str.status_expand_question
-            !model.hasTodos && model.tone == BarTone.Working -> if (open) Str.status_fold_details else Str.status_expand_details
+            question != null -> if (open) Str.status_fold_question else Str.status_expand_question
+            bar.todos.isEmpty() && m.tone == BarTone.Working -> if (open) Str.status_fold_details else Str.status_expand_details
             else -> if (open) Str.status_fold else Str.status_expand
         },
     )
-    // The kit's card (docs/DESIGN.md, "The kit"), square over the star chart.
-    Card(modifier.fillMaxWidth().animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo))) {
-        // Owner, 2026-11-12: "less top padding". The head row keeps its 48dp target, drawn [HEAD_LIFT]
-        // up into the card's own top padding, so the air above its words is no more than below the bar.
-        Row(
-            Modifier.fillMaxWidth().layout { m, c ->
-                val lift = HEAD_LIFT.roundToPx()
-                val p = m.measure(c)
-                layout(p.width, (p.height - lift).coerceAtLeast(0)) { p.place(0, -lift) }
-            },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                Modifier
-                    .weight(1f)
-                    // 48dp, the touch target for opening the list.
-                    .heightIn(min = 48.dp)
-                    .then(
-                        if (expandable || model.tone == BarTone.Error) Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label, onClick = onToggle)
-                        else Modifier,
-                    )
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = spoken
-                        if (expandable) stateDescription = stateWord
-                        // Said aloud when it needs you or fails, never for the tool-by-tool chatter.
-                        if (model.tone != BarTone.Working) liveRegion = LiveRegionMode.Polite
+
+    Card(
+        modifier
+            .fillMaxWidth()
+            .animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
+    ) {
+        HeadRow(
+            m = m,
+            tone = tone,
+            said = said,
+            timeShown = timeShown,
+            spoken = spoken,
+            stateWords = if (expandable) res.getString(if (open) Str.status_open else Str.status_folded) else null,
+            clickLabel = clickLabel,
+            tappable = expandable || m.tone == BarTone.Error,
+            chevron = hinted || (open && expandable),
+            open = open,
+            onToggle = bar.onToggle,
+            showStop = m.canStop && away == null,
+            stopping = stopping,
+            stopDesc = if (stopping) res.getString(Str.status_stopping) else res.getString(Str.status_stop_desc, agentName(session.codex)),
+            onStop = onStop,
+        )
+        if (question != null && !open) QuestionRow(question, maxLines = 2)
+        if (open) {
+            val body = Modifier.weight(1f, fill = false)
+            when {
+                question != null -> NoSliver(body) { QuestionBody(question, bar.todos) }
+                listsAgents -> NoSliver(body) {
+                    val a = wfAgents.indexOfFirst { it.running }
+                    val follow = if (a > 1) a - 1 + (if (details.any) 1 else 0) else 0
+                    PanelList(bar.todos, follow, atTop = details.any) {
+                        if (details.any) item(key = "details") { DetailsRow(details, res) }
+                        items(wfAgents, key = { it.id }) { WorkflowAgentRow(it, res) }
                     }
-                    .padding(start = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(7.dp).background(tone))
-                Spacer(Modifier.width(10.dp))
-                HText(said, style = Type.small, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (model.hasTodos) {
-                    // The to-dos' tally, labelled so it never reads as a count of agents.
-                    Spacer(Modifier.width(10.dp))
-                    TodoTally(model.done, model.total)
-                } else if (model.counted) {
-                    Spacer(Modifier.width(10.dp))
-                    HText("${model.done}/${model.total}", style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
                 }
-                Spacer(Modifier.width(10.dp))
-                HText(time, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-                if (hinted || (open && expandable)) {
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Glyph.Chevron, Modifier.rotate(if (open) 90f else -90f), size = 12.dp, color = HN.inkDim)
+                listsMain -> NoSliver(body) {
+                    val n = bar.agents.size
+                    val follow = if (n > 3) n - 1 + (if (details.any) 1 else 0) else 0
+                    PanelList(bar.todos, follow, atTop = details.any) {
+                        if (details.any) item(key = "details") { DetailsRow(details, res) }
+                        item(key = "main") { MainRow(m, turnMs, res) }
+                        items(bar.agents, key = { it.id }) { AgentRow(session.id, it, now, res) }
+                    }
+                }
+                expandable && !details.any -> NoSliver(body) { TodoChecklist(bar.todos) }
+                expandable -> NoSliver(body) {
+                    val t = bar.todos.indexOfFirst { it.status == TodoStatus.Active }
+                    PanelList(bar.todos, if (t > 1) t + 1 else 0, atTop = true) {
+                        item(key = "details") { DetailsRow(details, res) }
+                    }
                 }
             }
-            if (model.canStop && away == null) StopButton(stopping, codex, onStop)
-            else Spacer(Modifier.width(8.dp))
         }
-        // Folded, the question's first two lines under the state (the row above says it whole to TalkBack).
-        if (reply != null && !open) ReplyLines(reply, whole = false)
-        // The body takes what the row above and the line below leave (weight: measured after them),
-        // so the card's own cap can never squeeze either of those.
-        if (open && reply != null) {
-            // Opened: the question whole, scrolling if it must, then the to-dos when there are any.
-            Column(Modifier.weight(1f, fill = false).panelBody()) {
-                ReplyLines(reply, whole = true, Modifier.weight(1f, fill = false))
-                if (model.hasTodos) TodoChecklist(todos, Modifier.weight(1f, fill = false))
-            }
-        } else if (open && listsAgents) {
-            // The running agent stays in view.
-            val at = agents.indexOfFirst { it.running }
-            PanelList(todos, follow = if (at > 1) at - 1 + top else 0, Modifier.weight(1f, fill = false).panelBody(), atTop = details.any) {
-                detailRows(details)
-                items(agents, key = { it.id }) { WorkflowAgentRow(it) }
-            }
-        } else if (open && listsMain) {
-            // The newest agent stays in view, with the one before it.
-            PanelList(todos, follow = if (barAgents.size > 3) barAgents.size - 1 + top else 0, Modifier.weight(1f, fill = false).panelBody(), atTop = details.any) {
-                detailRows(details)
-                item(key = "main") { MainRow(model, turnMs) }
-                items(barAgents, key = { it.id }) { a -> BarAgentRow(a, now, onOpen = { onOpenAgent(a.id) }) }
-            }
-        } else if (open && expandable && !details.any) TodoChecklist(todos, Modifier.weight(1f, fill = false).panelBody())
-        else if (open && expandable) {
-            // The to-do Claude is on stays in view as the list moves on, under the details and the to-dos' heading.
-            val at = todos.indexOfFirst { it.status == TodoStatus.Active }
-            PanelList(todos, follow = if (at > 1) at + 1 else 0, Modifier.weight(1f, fill = false).panelBody(), atTop = true) { detailRows(details) }
-        }
-        StatusLine(model, tone, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 2.dp), frozen = away != null)
+        ProgressLine(m, tone, frozen = away != null)
     }
 }
 
-/** Stop, or "Stopping…" (dim, not a button) once pressed until the turn ends. TalkBack: "Stop Claude", or Codex ([codex]). */
+// ─── The head row ───────────────────────────────────────────────────────────
+
+private val HEAD_RISE = 12.dp
+
 @Composable
-private fun StopButton(stopping: Boolean, codex: Boolean, onClick: () -> Unit) {
-    val desc = if (stopping) stringResource(Str.status_stopping) else stringResource(Str.status_stop_desc, com.prudnikweb.hypernova.ui.components.agentName(codex))
-    // The kit's quiet button, square in the card's row.
-    com.prudnikweb.hypernova.ui.components.Button(
-        stringResource(if (stopping) Str.status_stopping else Str.status_stop), onClick,
-        // Its old height, 30dp, so the panel stays as short as it was (owner, 2026-11-11).
-        Modifier.padding(start = 6.dp).height(30.dp).semantics { contentDescription = desc },
-        kind = com.prudnikweb.hypernova.ui.components.ButtonKind.Quiet, enabled = !stopping,
-    )
+private fun HeadRow(
+    m: BarModel,
+    tone: Color,
+    said: String,
+    timeShown: String,
+    spoken: String,
+    stateWords: String?,
+    clickLabel: String,
+    tappable: Boolean,
+    chevron: Boolean,
+    open: Boolean,
+    onToggle: () -> Unit,
+    showStop: Boolean,
+    stopping: Boolean,
+    stopDesc: String,
+    onStop: () -> Unit,
+) {
+    val res = wordsNow()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                val rise = HEAD_RISE.roundToPx()
+                layout(p.width, (p.height - rise).coerceAtLeast(0)) { p.place(0, -rise) }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val tap = if (tappable) {
+            Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClickLabel = clickLabel,
+                onClick = onToggle,
+            )
+        } else Modifier
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .then(tap)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = spoken
+                    if (stateWords != null) stateDescription = stateWords
+                    if (m.tone != BarTone.Working) liveRegion = LiveRegionMode.Polite
+                }
+                .padding(start = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(7.dp).background(tone))
+            Spacer(Modifier.width(10.dp))
+            HText(said, Modifier.weight(1f, fill = false), style = Type.small, color = HN.ink, maxLines = 1)
+            if (m.hasTodos) {
+                Spacer(Modifier.width(10.dp))
+                TodoTally(m.done, m.total)
+            } else if (m.counted) {
+                Spacer(Modifier.width(10.dp))
+                HText("${m.done}/${m.total}", style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
+            }
+            Spacer(Modifier.width(10.dp))
+            HText(timeShown, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+            if (chevron) {
+                Spacer(Modifier.width(8.dp))
+                Icon(Glyph.Chevron, Modifier.rotate(if (open) 90f else -90f), size = 12.dp, color = HN.inkDim)
+            }
+        }
+        if (showStop) {
+            Button(
+                text = res.getString(if (stopping) Str.status_stopping else Str.status_stop),
+                onClick = onStop,
+                modifier = Modifier
+                    .padding(start = 6.dp)
+                    .height(30.dp)
+                    .semantics { contentDescription = stopDesc },
+                kind = ButtonKind.Quiet,
+                enabled = !stopping,
+            )
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
+    }
 }
 
-/**
- * Claude's question under "Waiting for your reply": at most two lines folded, whole ([whole]) when the
- * bar is opened, scrolling there if it's longer than the room. Lined up with the state's words; silent
- * to TalkBack, which hears it with the state from the row above.
- */
-/** The question's lines in the bar, for tests to measure (they're silent to TalkBack, so no text to find). */
-const val REPLY_TAG = "status-reply"
+@Composable
+private fun TodoTally(done: Int, total: Int) {
+    val res = wordsNow()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        HText(res.getString(Str.status_todo_label).uppercase(res.locale), style = Type.label, color = HN.accentDim, maxLines = 1)
+        Spacer(Modifier.width(5.dp))
+        HText("$done/$total", style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
+    }
+}
+
+// ─── The question ───────────────────────────────────────────────────────────
 
 @Composable
-private fun ReplyLines(question: String, whole: Boolean, modifier: Modifier = Modifier) {
-    val scroll = androidx.compose.foundation.rememberScrollState()
-    // Under the state's words: past the row's 2dp, its 7dp mark and the 10dp after it; clear of the card's end.
+private fun QuestionRow(question: String, maxLines: Int, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth()) {
         Spacer(Modifier.width(19.dp))
         Column(Modifier.weight(1f)) {
             HText(
-                question, style = Type.small, color = HN.ink,
-                maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clearAndSetSemantics { testTag = REPLY_TAG }
-                    .then(if (whole) Modifier.weight(1f, fill = false).verticalScroll(scroll) else Modifier),
+                question,
+                Modifier.fillMaxWidth().clearAndSetSemantics { testTag = REPLY_TAG },
+                style = Type.small,
+                color = HN.ink,
+                maxLines = maxLines,
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -422,135 +503,59 @@ private fun ReplyLines(question: String, whole: Boolean, modifier: Modifier = Mo
     }
 }
 
-/** How long "Stopping…" holds at most when the turn doesn't end (the Esc didn't take). */
-private const val STOPPING_MS = 3000L
-
-/**
- * The thin line. Without a to-do list: a soft highlight sweeps along it while Claude works.
- * With one (or a workflow's agents): the share done fills it and the item Claude is on breathes.
- * Still when Claude waits for you or stopped on an error, and under Reduce Motion or battery saver.
- * The clock is read only inside the draw lambda and only when something moves, so a still line
- * asks for no frames.
- */
 @Composable
-private fun StatusLine(model: BarModel, tone: Color, modifier: Modifier = Modifier, frozen: Boolean = false) {
-    val motion = LocalMotion.current
-    val clock = LocalAmbient.current
-    val moves = model.tone == BarTone.Working && !frozen && !motion.reduced && !motion.powerSave
-    val progress = model.progress
-    val still = frozen || model.tone != BarTone.Working
-    Canvas(modifier.height(3.dp).clearAndSetSemantics { }) {
-        val w = size.width
-        val h = size.height
-        val r = CornerRadius(h / 2, h / 2)
-        val gap = 1.5.dp.toPx()
-        // A divider for each step (owner, 2026-11-01), while there's room for them to read as steps.
-        val steps = model.total.takeIf { progress != null && !still && stepsFit(it, w, gap) } ?: 0
-        // The track.
-        if (steps == 0) drawRoundRect(HN.ink.copy(alpha = 0.09f), Offset.Zero, size, r)
-        when {
-            // Stopped for you or by an error: the whole line in that colour.
-            still -> drawRoundRect(tone.copy(alpha = 0.75f), Offset.Zero, size, r)
-            progress == null -> {
-                if (!moves) {
-                    // Held: a soft bar across the middle instead of a travelling one.
-                    drawRoundRect(tone.copy(alpha = 0.55f), Offset(w * 0.2f, 0f), Size(w * 0.6f, h), r)
-                } else {
-                    val seg = w * SWEEP_WIDTH
-                    val t = (clock.seconds(Pace.Live) / SWEEP_S) % 1f
-                    // From fully off the left edge to fully off the right.
-                    val x = -seg + (w + seg) * t
-                    val brush = Brush.horizontalGradient(listOf(Color.Transparent, tone, Color.Transparent), startX = 0f, endX = seg)
-                    translate(x) { drawRect(brush, Offset.Zero, Size(seg, h)) }
-                }
-            }
-            steps > 0 -> {
-                val doneSteps = kotlin.math.round(progress!! * steps).toInt()
-                val a = if (moves) 0.25f + 0.6f * clock.pulse(BREATH_S, pace = Pace.Calm) else 0.5f
-                val seg = w / steps
-                for (i in 0 until steps) {
-                    val color = when {
-                        i < doneSteps -> tone
-                        // The item Claude is on, breathing.
-                        i == doneSteps -> tone.copy(alpha = a)
-                        else -> HN.ink.copy(alpha = 0.09f)
-                    }
-                    drawRoundRect(color, Offset(seg * i, 0f), Size(if (i < steps - 1) seg - gap else seg, h), r)
-                }
-            }
-            else -> {
-                val done = w * progress!!
-                if (done > 0f) drawRoundRect(tone, Offset.Zero, Size(done, h), r)
-                // The item Claude is on: the stretch after the done part, breathing.
-                if (progress < 1f && model.total > 0) {
-                    val seg = w / model.total
-                    val a = if (moves) 0.25f + 0.6f * clock.pulse(BREATH_S, pace = Pace.Calm) else 0.5f
-                    drawRoundRect(tone.copy(alpha = a), Offset(done + gap, 0f), Size((seg - gap).coerceAtLeast(h), h), r)
-                }
-            }
+private fun QuestionBody(question: String, todos: List<Todo>) {
+    // The question first, taking its room without filling it; the checklist takes what's left.
+    Layout(
+        content = {
+            QuestionRow(question, Int.MAX_VALUE, Modifier.verticalScroll(rememberScrollState()))
+            if (todos.isNotEmpty()) TodoChecklist(todos) else Box(Modifier)
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val first = measurables[0].measure(loose)
+        val left = if (loose.hasBoundedHeight) (loose.maxHeight - first.height).coerceAtLeast(0) else loose.maxHeight
+        val second = measurables[1].measure(loose.copy(maxHeight = left))
+        val w = maxOf(first.width, second.width).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val h = (first.height + second.height).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(w, h) {
+            first.place(0, 0)
+            second.place(0, first.height)
         }
     }
 }
 
-/** Whether [total] steps can each show as their own piece of a line [width] wide: two or more, each at least 3 gaps long. */
-internal fun stepsFit(total: Int, width: Float, gap: Float): Boolean = total >= 2 && width / total >= gap * 3
+// ─── The opened body ────────────────────────────────────────────────────────
 
-private fun toneColor(t: BarTone): Color = when (t) {
-    BarTone.Working -> HN.accent
-    BarTone.NeedsYou -> HN.amber
-    BarTone.Error -> HN.danger
+/** A body that never shows as a sliver: with less than 52 dp of room it takes no space and draws nothing. */
+@Composable
+private fun NoSliver(modifier: Modifier, content: @Composable () -> Unit) {
+    val window = windowHeightDp().dp
+    BoxWithConstraints(modifier) {
+        val room = if (constraints.hasBoundedHeight) maxHeight else window
+        if (room >= SLIVER) {
+            Box(Modifier.heightIn(max = room)) { content() }
+        }
+    }
 }
 
 @Composable
-private fun sayText(s: Say): String = when (s.kind) {
-    SayKind.Starting -> stringResource(Str.status_starting)
-    SayKind.Sending -> stringResource(Str.status_sending)
-    SayKind.Thinking -> stringResource(Str.status_thinking)
-    SayKind.Writing -> stringResource(Str.status_writing)
-    SayKind.Working -> stringResource(Str.status_working)
-    SayKind.Retrying -> stringResource(Str.status_retrying, s.arg)
-    SayKind.Reading -> stringResource(Str.status_reading, s.arg)
-    SayKind.ReadingMany -> stringResource(Str.status_reading_many, s.n)
-    SayKind.Searching -> stringResource(Str.status_searching, s.arg)
-    SayKind.Editing -> stringResource(Str.status_editing, s.arg)
-    SayKind.Creating -> stringResource(Str.status_creating, s.arg)
-    SayKind.Running -> stringResource(Str.status_running, s.arg)
-    SayKind.Fetching -> stringResource(Str.status_fetching, s.arg)
-    SayKind.SearchingWeb -> stringResource(Str.status_searching_web, s.arg)
-    SayKind.Agents -> pluralStringResource(Plural.status_agents, s.n, s.n)
-    SayKind.Planning -> stringResource(Str.status_planning)
-    SayKind.Tool -> stringResource(Str.status_tool, s.arg)
-    SayKind.Workflow -> stringResource(Str.status_workflow, s.arg)
-    SayKind.MainAndAgents -> pluralStringResource(Plural.status_main_agents, s.n, s.n)
-    SayKind.MainWaiting -> stringResource(Str.status_main_waiting)
-    SayKind.WaitingMonitors -> pluralStringResource(Plural.status_waiting_monitors, s.n, s.n)
-    SayKind.Raw -> s.arg
-    SayKind.WaitApprove -> stringResource(Str.status_wait_approve, s.arg)
-    SayKind.WaitAnswer -> stringResource(Str.status_wait_answer)
-    SayKind.WaitPlan -> stringResource(Str.status_wait_plan)
-    SayKind.WaitYou -> stringResource(Str.status_wait_you)
-    SayKind.WaitReply -> stringResource(Str.status_wait_reply)
-    SayKind.Failed -> stringResource(Str.status_failed)
-}
-
-/**
- * The opened bar's agents ([rows]) and, under their heading, the to-dos: one list that scrolls as
- * one, since a list each couldn't share a small panel (the first took all of it, leaving the to-dos
- * out of reach). It follows the agents ([follow], a row to bring into view; 0 for none), not the
- * to-dos, whose tally stays in the row above: two things to follow in one list would pull it about.
- * [atTop]: the details are its first row: it opens on them, and follows only once something moves on.
- */
-@Composable
-private fun PanelList(todos: List<Todo>, follow: Int, modifier: Modifier = Modifier, atTop: Boolean = false, rows: LazyListScope.() -> Unit) {
-    val list = rememberLazyListState()
-    val opened = remember { follow }
-    LaunchedEffect(follow) { if (follow > 0 && !(atTop && follow == opened)) list.animateScrollToItem(follow) }
+private fun PanelList(
+    todos: List<Todo>,
+    follow: Int,
+    atTop: Boolean,
+    rows: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) {
+    val state = rememberLazyListState()
+    val openedWith = remember { follow }
+    LaunchedEffect(follow) {
+        if (follow > 0 && !(atTop && follow == openedWith)) state.animateScrollToItem(follow)
+    }
     LazyColumn(
-        modifier.fillMaxWidth().panelViewport(list),
-        state = list,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        // The kit's card already holds it 12dp in.
+        Modifier.fillMaxWidth().panelViewport(state),
+        state = state,
         contentPadding = PaddingValues(start = 2.dp, end = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         rows()
         if (todos.isNotEmpty()) {
@@ -560,101 +565,82 @@ private fun PanelList(todos: List<Todo>, follow: Int, modifier: Modifier = Modif
     }
 }
 
-/**
- * What the terminal says above its box, as the first row of the opened bar's list (owner, 2026-11-03):
- * what it's doing whole, wrapped, then the turn's time and tokens, the step's time and how many
- * commands run at once. What isn't known has no row. Commands running in the background (the session
- * sheet's Agents tab) aren't here; a row of theirs would go last.
- */
-private fun LazyListScope.detailRows(d: BarDetails) {
-    if (!d.any) return
-    item(key = "details") {
-        val res = wordsNow()
-        Column(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            // A command is in the chat already, where a tap opens it (the owner, 2026-11-09): only words of another kind say something here.
-            d.doing?.takeUnless { d.isCommand }?.let { HText(it, style = Type.small, color = HN.ink, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) }
-            d.turnMs?.let { DetailRow(stringResource(Str.status_detail_turn), spinnerDuration(it), durationSaid(res, it)) }
-            d.tokens?.let { DetailRow(stringResource(Str.status_detail_tokens), stringResource(Str.status_tokens_figure, ccTokens(it)), tokensSaid(res, it)) }
-            d.stepMs?.let { DetailRow(stringResource(Str.status_detail_step), spinnerDuration(it), durationSaid(res, it)) }
-            if (d.atOnce > 0) {
-                val n = pluralStringResource(Plural.status_detail_commands, d.atOnce, d.atOnce)
-                DetailRow(stringResource(Str.status_detail_at_once), n, n)
+@Composable
+private fun TodoHeading(todos: List<Todo>) {
+    val res = wordsNow()
+    val done = todos.count { it.status == TodoStatus.Done }
+    val said = res.getString(Str.status_todo_heading_said, done, todos.size)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics {
+                heading()
+                contentDescription = said
             }
+            .padding(start = 6.dp, top = 12.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { TodoTally(done, todos.size) }
+}
+
+@Composable
+private fun DetailsRow(d: BarDetails, res: Strings) {
+    if (!d.any) return
+    Column(
+        Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (d.doing != null && !d.isCommand) {
+            HText(d.doing, Modifier.fillMaxWidth().padding(bottom = 4.dp), style = Type.small, color = HN.ink)
+        }
+        d.turnMs?.let { FactLine(res.getString(Str.status_detail_turn), spinnerDuration(it), durationSaid(res, it)) }
+        d.tokens?.let {
+            FactLine(res.getString(Str.status_detail_tokens), res.getString(Str.status_tokens_figure, ccTokens(it)), tokensSaid(res, it))
+        }
+        d.stepMs?.let { FactLine(res.getString(Str.status_detail_step), spinnerDuration(it), durationSaid(res, it)) }
+        if (d.atOnce > 0) {
+            val c = res.getQuantityString(Plural.status_detail_commands, d.atOnce, d.atOnce)
+            FactLine(res.getString(Str.status_detail_at_once), c, c)
         }
     }
 }
 
-/** A fact in the opened bar: its name, its value on the right; TalkBack hears the two as one. */
 @Composable
-private fun DetailRow(name: String, value: String, said: String) {
+private fun FactLine(name: String, value: String, said: String) {
     Row(
         Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$name, $said" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(name, style = Type.small, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        HText(name, Modifier.weight(1f), style = Type.small, color = HN.inkMuted, maxLines = 1)
         Spacer(Modifier.width(10.dp))
         HText(value, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
     }
 }
 
-/**
- * The opened bar's list gets no sliver: with less room than a row and its gap it isn't drawn, and
- * the bar reads as folded until there's room (the chevron still folds and opens it).
- */
-private fun Modifier.panelBody(): Modifier = layout { measurable, constraints ->
-    if (constraints.maxHeight < StatusPanel.ONE_ROW.roundToPx()) layout(0, 0) {}
-    else {
-        val list = measurable.measure(constraints)
-        layout(list.width, list.height) { list.place(0, 0) }
-    }
-}
+private val ROW_SHAPE = RoundedCornerShape(8.dp)
 
-/**
- * Keeps the bar to its share of the room above the prompt box ([statusPanelMaxPx]). For a child of
- * weight in the box's column: all that column's other children are measured first, so what this
- * sees is what they left, keyboard and a grown box already taken off. [columnTop]: the padding at
- * the top of that column; [headerPx]: how tall the session's header is.
- */
-internal fun Modifier.statusPanelRoom(columnTop: Dp, headerPx: () -> Int): Modifier = layout { measurable, constraints ->
-    val max = statusPanelMaxPx(constraints.maxHeight, headerPx(), columnTop.roundToPx(), StatusPanel.FOLDED.roundToPx(), StatusPanel.ONE_ROW.roundToPx())
-    if (max == 0) layout(0, 0) {}
-    else {
-        val bar = measurable.measure(constraints.copy(minHeight = 0, maxHeight = max))
-        layout(bar.width, bar.height) { bar.place(0, 0) }
-    }
-}
-
-/** The heights the bar's room is reckoned in. */
-private object StatusPanel {
-    /** The folded bar: its 48dp row, the 3dp line and the 10dp under it, and the 10dp between the card and what's below. */
-    val FOLDED = 71.dp
-    /** One row of the list whichever it is (an agent's is 44dp, a to-do's 30dp), and the 8dp under it. */
-    val ONE_ROW = 52.dp
-}
-
-/**
- * One of a running workflow's agents inside the opened bar: a turning planet while it runs (amber
- * while it asks), a tick once done, a cross when it failed, a ring when stopped; its label, and its
- * state in a word, or what it does now while it runs. No tap through to an agent yet (LATER L95);
- * its card in the chat opens it.
- */
 @Composable
-private fun WorkflowAgentRow(a: AgentView) {
-    val state = when (a.state) {
-        AgentState.Running -> a.activity?.takeIf { it.isNotBlank() } ?: stringResource(Str.status_agent_running)
-        AgentState.Done -> stringResource(Str.status_agent_done)
-        AgentState.Failed -> stringResource(Str.agent_failed_short)
-        AgentState.Stopped -> stringResource(Str.tool_stopped)
+private fun WorkflowAgentRow(a: AgentView, res: Strings) {
+    val stateWord = when (a.state) {
+        AgentState.Running -> a.activity?.takeIf { it.isNotBlank() } ?: res.getString(Str.status_agent_running)
+        AgentState.Done -> res.getString(Str.status_agent_done)
+        AgentState.Failed -> res.getString(Str.agent_failed_short)
+        AgentState.Stopped -> res.getString(Str.tool_stopped)
     }
-    val said = if (a.running && a.activity != null) stringResource(Str.status_agent_said_doing, a.label, a.activity)
-    else stringResource(Str.status_agent_said, a.label, state)
+    val sentence = if (a.running && !a.activity.isNullOrBlank()) res.getString(Str.status_agent_said_doing, a.label, a.activity)
+    else res.getString(Str.status_agent_said, a.label, stateWord)
+    val stateColor = when {
+        a.asking -> HN.amber
+        a.state == AgentState.Done -> HN.accentDim
+        a.state == AgentState.Failed -> HN.danger.copy(alpha = 0.85f)
+        else -> HN.inkDim
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 30.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (a.running) HN.accent.copy(alpha = 0.07f) else HN.bg.copy(alpha = 0f))
-            .clearAndSetSemantics { contentDescription = said }
+            .clip(ROW_SHAPE)
+            .background(if (a.running) HN.accent.copy(alpha = 0.07f) else Color.Transparent)
+            .clearAndSetSemantics { contentDescription = sentence }
             .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -663,73 +649,33 @@ private fun WorkflowAgentRow(a: AgentView) {
                 AgentState.Running -> Planet(if (a.asking) Activity.Alert else Activity.Live)
                 AgentState.Done -> Icon(Glyph.Check, size = 13.dp, color = HN.accentDim, stroke = 1.6.dp)
                 AgentState.Failed -> Icon(Glyph.Cross, size = 9.dp, color = HN.danger)
-                AgentState.Stopped -> Canvas(Modifier.size(9.dp)) { drawCircle(HN.inkGhost, radius = size.minDimension / 2 - 0.5.dp.toPx(), style = Stroke(1.dp.toPx())) }
+                AgentState.Stopped -> Canvas(Modifier.size(9.dp)) {
+                    val w = 1.dp.toPx()
+                    drawCircle(HN.inkGhost, radius = size.minDimension / 2f - w / 2f, style = Stroke(w))
+                }
             }
         }
         Spacer(Modifier.width(10.dp))
-        HText(a.label, style = Type.monoSmall, color = if (a.running) HN.ink else HN.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        HText(a.label, Modifier.weight(1f), style = Type.monoSmall, color = if (a.running) HN.ink else HN.inkMuted, maxLines = 1)
         Spacer(Modifier.width(10.dp))
-        HText(
-            state, style = Type.monoSmall,
-            color = when {
-                a.asking -> HN.amber
-                a.state == AgentState.Done -> HN.accentDim
-                a.state == AgentState.Failed -> HN.danger.copy(alpha = 0.85f)
-                else -> HN.inkDim
-            },
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-        )
+        HText(stateWord, style = Type.monoSmall, color = stateColor, maxLines = 1)
     }
 }
 
-/** The folded bar's to-do tally, `TO-DO 7/10`: labelled, so it never reads as a count of agents. */
 @Composable
-private fun TodoTally(done: Int, total: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        HText(stringResource(Str.status_todo_label).uppercase(), style = Type.label, color = HN.accentDim, maxLines = 1)
-        Spacer(Modifier.width(5.dp))
-        HText("$done/$total", style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
-    }
-}
-
-/** The to-dos' heading in the opened bar, under the agents: `TO-DO 7/10`. TalkBack hears a heading. */
-@Composable
-private fun TodoHeading(todos: List<Todo>) {
-    val done = todos.count { it.status == TodoStatus.Done }
-    val said = stringResource(Str.status_todo_heading_said, done, todos.size)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clearAndSetSemantics { contentDescription = said; heading() }
-            // In the list, which gives 14dp at the sides and 2dp between rows.
-            .padding(start = 6.dp, top = 12.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TodoTally(done, todos.size)
-    }
-}
-
-/**
- * The main agent, first of the rows the opened bar lists as Claude Code's footer does (owner,
- * 2026-10-30), with what it does and the turn's time: turning while it works, amber when it needs
- * you, still while it waits on its agents. A row per agent follows, oldest first.
- */
-@Composable
-private fun MainRow(model: BarModel, turnMs: Long) {
-    val res = wordsNow()
-    val doing = sayText(model.main)
-    val name = stringResource(Str.status_main)
-    val said = listOf(name, doing, durationSaid(res, turnMs)).joinToString(", ")
+private fun MainRow(m: BarModel, turnMs: Long, res: Strings) {
+    val words = res.say(m.main)
+    val sentence = listOf(res.getString(Str.status_main), words, durationSaid(res, turnMs)).joinToString(", ")
     val activity = when {
-        model.tone == BarTone.NeedsYou -> Activity.Alert
-        model.tone == BarTone.Working && model.main.kind != SayKind.MainWaiting -> Activity.Live
+        m.tone == BarTone.NeedsYou -> Activity.Alert
+        m.tone == BarTone.Working && m.main.kind != SayKind.MainWaiting -> Activity.Live
         else -> Activity.Rest
     }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .clearAndSetSemantics { contentDescription = said }
+            .clearAndSetSemantics { contentDescription = sentence }
             .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -737,53 +683,56 @@ private fun MainRow(model: BarModel, turnMs: Long) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                HText(name, style = Type.monoSmall, color = HN.ink, maxLines = 1, modifier = Modifier.weight(1f))
+                HText(res.getString(Str.status_main), Modifier.weight(1f), style = Type.monoSmall, color = HN.ink, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
                 HText(ccDuration(turnMs), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
             }
-            HText(
-                doing, style = Type.small, color = if (model.tone == BarTone.NeedsYou) HN.amber else HN.inkMuted,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            HText(words, style = Type.small, color = if (m.tone == BarTone.NeedsYou) HN.amber else HN.inkMuted, maxLines = 1)
         }
-        // As wide as the agents' chevron, so the times line up.
         Spacer(Modifier.width(16.dp))
     }
 }
 
-/**
- * One agent at work: what it's for in mono, on a line of its own so the words fit; under it what it
- * does now in words, or its kind before its first step, and on the right how long it has run and its
- * tokens as Claude Code writes them (`4m12s · ↓ 81.2k tokens`). Amber while it asks. A tap opens its screen.
- */
 @Composable
-private fun BarAgentRow(a: BarAgent, now: Long, onOpen: () -> Unit) {
-    val res = wordsNow()
-    val ms = (now - a.startedAt).coerceAtLeast(0)
-    val doing = when {
-        a.asking -> stringResource(Str.status_wait_you)
-        else -> a.doing?.let { sayText(it) } ?: a.kind
-    }
-    val figures = listOfNotNull(ccDuration(ms), a.tokens?.let { stringResource(Str.status_tokens_figure, ccTokens(it)) }).joinToString(" · ")
-    val said = listOfNotNull(a.title, a.kind, a.doing?.let { sayText(it) }, if (a.asking) doing else null, durationSaid(res, ms), a.tokens?.let { tokensSaid(res, it) })
-        .joinToString(", ")
+private fun AgentRow(sessionId: String, a: BarAgent, now: Long, res: Strings) {
+    val opener = LocalOpener.current
+    val ranMs = (now - a.startedAt).coerceAtLeast(0L)
+    val doingWords = a.doing?.let { res.say(it) }
+    val waiting = res.getString(Str.status_wait_you)
+    val sentence = listOfNotNull(
+        a.title, a.kind, doingWords, if (a.asking) waiting else null, durationSaid(res, ranMs), a.tokens?.let { tokensSaid(res, it) },
+    ).joinToString(", ")
+    val what = if (a.asking) waiting else doingWords ?: a.kind
+    val figures = ccDuration(ranMs) + (a.tokens?.let { " · " + res.getString(Str.status_tokens_figure, ccTokens(it)) } ?: "")
+    val openLabel = res.getString(Str.session_sheet_open_agent)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(ROW_SHAPE)
             .background(if (a.asking) HN.amber.copy(alpha = 0.07f) else HN.accent.copy(alpha = 0.05f))
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = stringResource(Str.session_sheet_open_agent), onClick = onOpen)
-            .semantics(mergeDescendants = true) { contentDescription = said }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClickLabel = openLabel,
+            ) { opener.agent(sessionId, a.id) }
+            .semantics(mergeDescendants = true) { contentDescription = sentence }
             .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) { Planet(if (a.asking) Activity.Alert else Activity.Live) }
+        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+            Planet(if (a.asking) Activity.Alert else Activity.Live)
+        }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            HText(a.title, style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            HText(a.title, style = Type.monoSmall, color = HN.ink, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                HText(doing.orEmpty(), style = Type.small, color = if (a.asking) HN.amber else HN.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (what != null) {
+                    HText(what, Modifier.weight(1f), style = Type.small, color = if (a.asking) HN.amber else HN.inkMuted, maxLines = 1)
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 Spacer(Modifier.width(8.dp))
                 HText(figures, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
             }
@@ -793,19 +742,150 @@ private fun BarAgentRow(a: BarAgent, now: Long, onOpen: () -> Unit) {
     }
 }
 
-/** How long, for TalkBack: "42 seconds", "4 minutes", "1 hour 12 minutes". */
-internal fun durationSaid(res: Strings, ms: Long): String {
-    val s = (ms / 1000).coerceAtLeast(0).toInt()
-    return if (s < 60) res.getQuantityString(Plural.status_seconds_said, s, s)
-    else spokenHours(res, ms)
+// ─── The progress line ──────────────────────────────────────────────────────
+
+private val STEP_GAP = 1.5.dp
+private const val HIGHLIGHT_PERIOD_S = 1.7f
+private const val BREATH_PERIOD_S = 1.6f
+
+/** Whether [total] steps can each show as their own piece of a line [width] wide. */
+internal fun stepsFit(total: Int, width: Float, gap: Float): Boolean =
+    total >= 2 && width / total >= 3f * gap
+
+@Composable
+private fun ProgressLine(m: BarModel, tone: Color, frozen: Boolean) {
+    val prefs = LocalMotion.current
+    val clock = LocalAmbient.current
+    val moves = m.tone == BarTone.Working && !frozen && !prefs.reduced && !prefs.powerSave
+    val still = frozen || m.tone != BarTone.Working
+    val p = m.progress
+    val total = m.total
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 2.dp, end = 2.dp, top = 2.dp)
+            .height(3.dp)
+            .clearAndSetSemantics {},
+    ) {
+        val w = size.width
+        val h = size.height
+        val gap = STEP_GAP.toPx()
+        val r = CornerRadius(h / 2f, h / 2f)
+        val track = HN.ink.copy(alpha = 0.09f)
+        val steps = p != null && !still && stepsFit(total, w, gap)
+        fun breath(): Float = if (moves) 0.25f + 0.6f * clock.pulse(BREATH_PERIOD_S, pace = Pace.Calm) else 0.5f
+        fun piece(x: Float, len: Float, c: Color) = drawRoundRect(c, Offset(x, 0f), Size(len, h), r)
+
+        if (!steps) piece(0f, w, track)
+        when {
+            still -> piece(0f, w, tone.copy(alpha = 0.75f))
+            p == null -> if (moves) highlight(clock.seconds(Pace.Live), w, h, tone) else piece(0.2f * w, 0.6f * w, tone.copy(alpha = 0.55f))
+            steps -> {
+                val share = w / total
+                val done = Math.round(p * total)
+                for (k in 0 until total) {
+                    val len = if (k == total - 1) share else share - gap
+                    val c = when {
+                        k < done -> tone
+                        k == done -> tone.copy(alpha = breath())
+                        else -> track
+                    }
+                    piece(k * share, len, c)
+                }
+            }
+            else -> {
+                val doneW = p * w
+                if (doneW > 0f) piece(0f, doneW, tone)
+                if (p < 1f && total > 0) {
+                    val start = doneW + gap
+                    val len = (w / total - gap).coerceAtLeast(h)
+                    piece(start, len, tone.copy(alpha = breath()))
+                }
+            }
+        }
+    }
 }
 
-/** Tokens, for TalkBack: "980 tokens", "81 thousand tokens", "1.2 million tokens". */
+private fun DrawScope.highlight(seconds: Float, w: Float, h: Float, tone: Color) {
+    val len = 0.3f * w
+    val t = (seconds % HIGHLIGHT_PERIOD_S) / HIGHLIGHT_PERIOD_S
+    val x = -len + t * (w + len)
+    drawRect(
+        Brush.horizontalGradient(listOf(Color.Transparent, tone, Color.Transparent), startX = x, endX = x + len),
+        topLeft = Offset(x, 0f),
+        size = Size(len, h),
+    )
+}
+
+// ─── Room ───────────────────────────────────────────────────────────────────
+
+private val FOLDED_PANEL = 71.dp
+private val ONE_ROW = 52.dp
+
+internal fun Modifier.statusPanelRoom(columnTop: Dp, headerPx: () -> Int): Modifier = this.layout { measurable, constraints ->
+    if (!constraints.hasBoundedHeight) {
+        val p = measurable.measure(constraints.copy(minHeight = 0))
+        return@layout layout(p.width, p.height) { p.place(0, 0) }
+    }
+    val cap = statusPanelMaxPx(constraints.maxHeight, headerPx(), columnTop.roundToPx(), FOLDED_PANEL.roundToPx(), ONE_ROW.roundToPx())
+    if (cap <= 0) {
+        layout(0, 0) {}
+    } else {
+        val p = measurable.measure(constraints.copy(minHeight = 0, maxHeight = cap))
+        layout(p.width, p.height) { p.place(0, 0) }
+    }
+}
+
+/** The test tag on the question's lines in the panel (they are silent to screen readers, so tests find them by this). */
+const val REPLY_TAG = "status-reply"
+
+// ─── Words ──────────────────────────────────────────────────────────────────
+
+private fun Strings.say(s: Say): String = when (s.kind) {
+    SayKind.Starting -> getString(Str.status_starting)
+    SayKind.Sending -> getString(Str.status_sending)
+    SayKind.Thinking -> getString(Str.status_thinking)
+    SayKind.Writing -> getString(Str.status_writing)
+    SayKind.Working -> getString(Str.status_working)
+    SayKind.Planning -> getString(Str.status_planning)
+    SayKind.MainWaiting -> getString(Str.status_main_waiting)
+    SayKind.WaitAnswer -> getString(Str.status_wait_answer)
+    SayKind.WaitPlan -> getString(Str.status_wait_plan)
+    SayKind.WaitYou -> getString(Str.status_wait_you)
+    SayKind.WaitReply -> getString(Str.status_wait_reply)
+    SayKind.Failed -> getString(Str.status_failed)
+    SayKind.Retrying -> getString(Str.status_retrying, s.arg)
+    SayKind.Reading -> getString(Str.status_reading, s.arg)
+    SayKind.Searching -> getString(Str.status_searching, s.arg)
+    SayKind.Editing -> getString(Str.status_editing, s.arg)
+    SayKind.Creating -> getString(Str.status_creating, s.arg)
+    SayKind.Running -> getString(Str.status_running, s.arg)
+    SayKind.Fetching -> getString(Str.status_fetching, s.arg)
+    SayKind.SearchingWeb -> getString(Str.status_searching_web, s.arg)
+    SayKind.Tool -> getString(Str.status_tool, s.arg)
+    SayKind.Workflow -> getString(Str.status_workflow, s.arg)
+    SayKind.WaitApprove -> getString(Str.status_wait_approve, s.arg)
+    SayKind.ReadingMany -> getString(Str.status_reading_many, s.n)
+    SayKind.Agents -> getQuantityString(Plural.status_agents, s.n, s.n)
+    SayKind.MainAndAgents -> getQuantityString(Plural.status_main_agents, s.n, s.n)
+    SayKind.WaitingMonitors -> getQuantityString(Plural.status_waiting_monitors, s.n, s.n)
+    SayKind.Raw -> s.arg
+}
+
+internal fun durationSaid(res: Strings, ms: Long): String {
+    val t = ms.coerceAtLeast(0L)
+    if (t < 60_000L) {
+        val s = (t / 1000).toInt()
+        return res.getQuantityString(Plural.status_seconds_said, s, s)
+    }
+    return spokenHours(res, t)
+}
+
 internal fun tokensSaid(res: Strings, n: Long): String {
-    val t = spokenTokens(n)
-    return when (t.scale) {
-        TokenScale.Units -> res.getQuantityString(Plural.status_tokens_said_units, t.count, t.count)
-        TokenScale.Thousands -> res.getString(Str.status_tokens_said_thousands, t.figure)
-        TokenScale.Millions -> res.getString(Str.status_tokens_said_millions, t.figure)
+    val s = spokenTokens(n)
+    return when (s.scale) {
+        TokenScale.Units -> res.getQuantityString(Plural.status_tokens_said_units, s.count, s.count)
+        TokenScale.Thousands -> res.getString(Str.status_tokens_said_thousands, s.figure)
+        TokenScale.Millions -> res.getString(Str.status_tokens_said_millions, s.figure)
     }
 }
