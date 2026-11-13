@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import type { WebSocket } from 'ws'
 import { CLAUDE_DIR, HOME, SUPPORT, findClaude, log, randomToken, readJson, trimText, writeText } from './util.ts'
 import { getManaged, getProvider, isClaudeEffort, isSdk, isSubscription, providerEnv, saveManaged, settings, saveSettings, useProvider } from './store.ts'
-import { agentJobOf, carryClearedTitle, ensureParsed, forgetPaste, getSession, isCodexRec, keepTyped, listSessionRecs, noteAgentJob, noteDialogOnScreen, notePaste, noteScreenTokens, noteTermDialog, sessionAllowedTools, sessionAlwaysRules, sessionOfAgentJob, upsertSession, view } from './hub.ts'
+import { agentJobOf, agentJobState, carryClearedTitle, ensureParsed, forgetPaste, getSession, isCodexRec, keepTyped, listSessionRecs, noteAgentJob, noteDialogOnScreen, notePaste, noteScreenTokens, noteTermDialog, sessionAllowedTools, sessionAlwaysRules, sessionOfAgentJob, upsertSession, view } from './hub.ts'
 import { undelete } from './deleted.ts'
 import { linkCleared } from './cleared.ts'
 import { moveHeld } from './held.ts'
@@ -543,6 +543,9 @@ export async function watchMenus(): Promise<void> {
           // A dialog that prints no reason: Hypernova's reading, worked out once per dialog.
           if (p && !p.why) p.why = r.menu?.id === menu.id ? (r.menu.permission?.why ?? null) : dialogWhy(r, p)
           menu.shownAt = shownAt(r.menu, menu.id)
+          // Claude Code asked before it took the first prompt (new MCP servers, say): what kind, for a later
+          // report read from the log. Never the menu's words.
+          if (r.menu?.id !== menu.id && !existsSync(r.transcriptPath)) log('menu before the first prompt in', r.id.slice(0, 8), `(${menu.submit != null ? 'checklist' : p ? 'permission' : 'menu'} of ${menu.options.length}, ${agentJobOf(r.id) ? 'claude agents job' : 'shared terminal'}, ${r.state})`)
           upsertSession(r.id, { menu, ...(p && r.state !== 'needs_you' ? { state: 'needs_you' as const, activity: permissionActivity(menu.title, p), lastActivityAt: Date.now() } : {}) })
         }
         // An ask handed back to this dialog: its notice points at the card, and goes once it's answered.
@@ -1016,9 +1019,19 @@ export async function createAgentsSession(o: { cwd: string; model?: string | nul
     throw Object.assign(new Error('Claude Code didn’t start the session in the background.'), { status: 409 })
   }
   let sid: string | null = null
+  // A job that stopped on a dialog before its first prompt (new MCP servers in .mcp.json, say) registers
+  // only once it's answered: its own state file names its session meanwhile, and nothing shows the dialog.
+  let blocked = false
   const t0 = Date.now()
   while (!sid && Date.now() - t0 < 15_000) {
     sid = sessionOfAgentJob(job)
+    if (!sid) {
+      const st = agentJobState(job)
+      if (st?.state === 'blocked' && st.sessionId) {
+        sid = st.sessionId
+        blocked = true
+      }
+    }
     if (!sid) await sleep(250)
   }
   if (!sid) throw Object.assign(new Error('The background session didn’t start. Look in claude agents.'), { status: 409 })
@@ -1030,7 +1043,27 @@ export async function createAgentsSession(o: { cwd: string; model?: string | nul
     : upsertSession(sid, { cwd: o.cwd, origin: 'terminal', state: 'starting', activity: null, stoppedForAway: false, lastActivityAt: Date.now(), title, model: o.model || null, ...(o.effort ? { effort: o.effort } : {}), permissionMode: o.permissionMode ?? 'default', createdAt: Date.now() })
   ensureParsed(r)
   log('started claude agents job', job, 'for', sid.slice(0, 8), 'in', o.cwd)
+  // Its dialog reaches the phone as a menu only from a terminal: `claude attach` now, not after a message.
+  // The prompt it was started with waits in the job and goes once the dialog is answered.
+  if (blocked) void attachAtStart(sid, o.cwd, job)
   return sid
+}
+
+/**
+ * `claude attach` for job [job] of session [sessionId], blocked on a dialog before its first prompt
+ * ([createAgentsSession]), so watchMenus puts the dialog on the session. Once, as [watchHandedBack].
+ */
+async function attachAtStart(sessionId: string, cwd: string, job: string): Promise<void> {
+  if (attachingFor.has(sessionId)) return
+  attachingFor.add(sessionId)
+  try {
+    log('claude agents job', job, 'waits on a dialog before its first prompt: claude attach')
+    if (!(await attachAgentsTerm(sessionId, cwd, job))) log('claude attach for job', job, 'before its first prompt didn’t open')
+  } catch (e) {
+    log('claude attach before a first prompt failed', e)
+  } finally {
+    attachingFor.delete(sessionId)
+  }
 }
 
 /**

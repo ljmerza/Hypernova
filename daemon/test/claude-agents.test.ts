@@ -41,6 +41,14 @@ case "$1" in
     # bg-as: "<job> <session id>" for this one, in place of the usual pair.
     J=feedbeef; I=feedbeef-0000-4000-8000-000000000001
     if [ -e "$S/bg-as" ]; then read -r J I < "$S/bg-as"; fi
+    # bg-blocked: stopped on a dialog before its first prompt, as Claude Code 2.1.323 is on new MCP servers:
+    # its state file says so and names its session, and nothing is in the registry until it's answered.
+    if [ -e "$S/bg-blocked" ]; then
+      mkdir -p "$CLAUDE_CONFIG_DIR/jobs/$J"
+      printf '{"state":"blocked","needs":"approve 3 new project MCP servers (alpha, bravo, charlie) — attach to respond","sessionId":"%s"}' "$I" > "$CLAUDE_CONFIG_DIR/jobs/$J/state.json"
+      echo "backgrounded · $J · fake"
+      exit 0
+    fi
     sleep 30 >/dev/null 2>&1 &
     printf '{"pid":%s,"sessionId":"%s","cwd":"%s","kind":"bg","jobId":"%s","status":"idle","updatedAt":%s000}' "$!" "$I" "$PWD" "$J" "$(date +%s)" > "$CLAUDE_CONFIG_DIR/sessions/$!.json"
     echo "backgrounded · $J · fake"
@@ -63,6 +71,8 @@ case "$1" in
     if [ "$2" = "form0000" ]; then
       cat "$S/form-screen.txt"; stty -echo -icanon min 1 time 0 2>/dev/null; exec cat > "$S/keys-$2"
     fi
+    # decaf*: a job's MCP servers dialog before its first prompt (mcp-screen.txt); keys land in a file.
+    case "$2" in decaf*) cat "$S/mcp-screen.txt"; stty -echo 2>/dev/null; exec cat > "$S/keys-$2" ;; esac
     # hb*: the dialog of an ask handed back (perm-screen.txt) until a key answers it (that key lands
     # in keys-<job>-<n>, n counting attaches), then the input box. hbdrift0's first attach shows
     # another session's title, as a holder that drifted does.
@@ -273,6 +283,49 @@ test('createAgentsSession: `claude --bg` with the phone’s choices, the session
   assert.match(args, /-- Tidy the README$/)
   assert.equal(hub.getSession(sid)?.title, 'Tidy the README')
   assert.equal(hub.getSession(sid)?.cwd, scratch)
+})
+
+test('createAgentsSession: a job stopped on a dialog before its first prompt (nothing registered) is read from its state file, and claude attach shows the dialog at once', async () => {
+  // The owner (2026-11-12): a new session in a folder with new MCP servers "kind of gets stuck and I need to send a message in
+  // order to display the pop-up". Before: 15 s of waiting for the registry, then 409, and the dialog only after a message attached.
+  settings.claudeAgents = true
+  const S = process.env.FAKE_AGENTS_DIR!
+  const id = 'agents-mcpstart-0000-4000-8000-000000000001'
+  writeFileSync(join(S, 'mcp-screen.txt'), readFileSync(join(import.meta.dirname, 'fixtures', 'checklist-screens', 'mcp-three.txt')))
+  writeFileSync(join(S, 'bg-as'), `decaf001 ${id}\n`)
+  writeFileSync(join(S, 'bg-blocked'), '')
+  try {
+    const t0 = Date.now()
+    const sid = await createAgentsSession({ cwd: scratch, prompt: 'Tidy the README' })
+    assert.equal(sid, id)
+    assert.ok(Date.now() - t0 < 5000, `answered after ${Date.now() - t0} ms`)
+    assert.equal(hub.agentJobOf(id), 'decaf001')
+    // No message sent: claude attach of its own, and the dialog on the session.
+    const t1 = Date.now()
+    while (!termOf(id) && Date.now() - t1 < 8000) {
+      scanTerms()
+      await new Promise((ok) => setTimeout(ok, 100))
+    }
+    assert.ok(termOf(id), 'a claude attach holder')
+    assert.equal(readFileSync(join(S, 'attached'), 'utf8').trim(), 'decaf001')
+    await settleMenus(id, (m: any) => m?.submit != null)
+    const menu = hub.getSession(id)!.menu!
+    assert.equal(menu.title, '3 new MCP servers found in this project')
+    assert.deepEqual(menu.options.map((o) => o.label), ['alpha', 'bravo', 'charlie', 'Enable selected'])
+    // claude agents lists it blocked: it needs you, and the card says what, not "… — attach to respond".
+    hub.applyAgentList([{ id: 'decaf001', sessionId: id, cwd: scratch, state: 'blocked' }])
+    const s = hub.listSessions().find((x) => x.id === id)!
+    assert.equal(s.state, 'needs_you')
+    assert.equal(s.question ?? null, null)
+    assert.equal(s.activity ?? null, null)
+    // The log says it by kind, never with the dialog's words.
+    const logged = readdirSync(process.env.HYPERNOVA_LOGS!).map((f) => readFileSync(join(process.env.HYPERNOVA_LOGS!, f), 'utf8')).join('')
+    assert.match(logged, /menu before the first prompt in agents-m \(checklist of 4, claude agents job, (starting|needs_you)\)/)
+    assert.doesNotMatch(logged, /MCP servers found/)
+  } finally {
+    rmSync(join(S, 'bg-blocked'), { force: true })
+    rmSync(join(S, 'bg-as'), { force: true })
+  }
 })
 
 test('attachAgentsTerm: Claude asking something (no input box) is still an open terminal, so typing says why', async () => {

@@ -1952,6 +1952,17 @@ daemon doesn't know.
   Code session runs in a shared terminal when the server can, else through the Agent SDK; with
   settings.claudeAgents on and the subscription as provider (`providerId` absent or `anthropic`) it
   runs as a `claude agents` job.
+- **A dialog before the first prompt** (Claude Code's "2 new MCP servers found in this project" for a
+  folder whose `.mcp.json` names servers not yet approved): the session has it as its `menu` within a
+  second or two, with no message sent, and the prompt waits in Claude Code until it's answered
+  (`POST /v1/sessions/{id}/menu`), then goes as the first prompt, once. A shared terminal stays
+  `starting` meanwhile. A `claude agents` job blocked on one has no registry entry until it's
+  answered (2.1.323): its session is read from the job's own state file
+  (`<claude dir>/jobs/<job>/state.json`, `sessionId`), the answer comes at once, and the daemon runs
+  `claude attach` for it straight away so the dialog can be read; it's `needs_you` with no `question`
+  while that terminal shows it. Before (2026-11-12), the job's start waited 15 s for the registry and
+  answered 409, and the dialog reached the phone only after a message attached to the job.
+  daemon.log says "menu before the first prompt" with the menu's kind, never its words.
 
 #### POST /v1/sessions/{id}/prompt
 
