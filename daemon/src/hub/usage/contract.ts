@@ -1,0 +1,51 @@
+// Wire shapes and the host/meter contract. Types only.
+
+export type Window = { pct: number; resetsAt: number } // pct 0..100, resetsAt epoch ms
+/** A reading offered to the meter. pace: the value the spend pace is told, when not pct. */
+export type Reading = Window & { pace?: number }
+/** A model's own week, from the /usage screen. resetsAt null when the screen gave none. */
+export type ModelWindow = { label: string; pct: number; resetsAt: number | null }
+export type ProbeHealth = { ok: boolean; since: number | null }
+/** The spend pace: owned by the host, passed through untouched. */
+export type Rate = Record<string, unknown>
+export type Usage = {
+  fiveHour: Window | null
+  sevenDay: Window | null
+  rate?: Rate | null
+  models?: ModelWindow[]
+  modelsObservedAt?: number | null
+  modelsStale?: boolean
+  probe?: ProbeHealth
+  source: 'official' | 'none' | 'stale'
+  observedAt: number | null
+}
+/** A window as the /usage screen shows it: a whole percent, the reset to the minute or missing. */
+export type PlanWindow = { pct: number; resetsAt: number | null }
+export type WindowKey = 'five' | 'seven'
+
+export type UsageHost = {
+  /** The account is signed out, has no plan, or is on hold: status lines stop reporting limits then. */
+  stale(): boolean
+  /** The account is stopped right now at this window's limit. */
+  limitedAt(window: 'five_hour' | 'seven_day'): boolean
+  /** A session on the subscription, or agents one started, is at work now. */
+  working(): boolean
+  /** Tell the spend-pace keeper about a reading the meter took (see "Taking a reading"). */
+  recordReading(window: WindowKey, pct: number, resetsAt: number, observedAt: number, forced: boolean): void
+  /** The spend pace for these windows now; null when there is none. */
+  rate(working: boolean, fiveHour: Window | null, sevenDay: Window | null, now: number): Rate | null
+  /** Send a message to every connected phone. */
+  broadcast(msg: object): void
+}
+
+export type UsageMeter = {
+  getUsage(): Usage
+  offerUsage(five: Reading | null, seven: Reading | null, observedAt: number, forced?: boolean, noFive?: boolean): void
+  offerScreenUsage(five: PlanWindow | null, seven: PlanWindow | null, observedAt: number, noFive?: boolean): void
+  forceUsage(window: 'five_hour' | 'seven_day', resetsAt: number, observedAt: number): void
+  offerModelUsage(models: ModelWindow[], now?: number): void
+  markModelUsageStale(): void
+  setProbeHealth(ok: boolean, since: number | null): void
+  sendUsage(): void
+  tickUsage(): void
+}
