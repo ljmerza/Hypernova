@@ -1,11 +1,9 @@
 package com.prudnikweb.hypernova.ui.components
 
-import com.prudnikweb.hypernova.data.Str
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,41 +16,44 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import com.prudnikweb.hypernova.ui.platform.stringResource
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Motion
-import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.console.ConsoleChoices
 import com.prudnikweb.hypernova.ui.console.ConsoleRow
 import com.prudnikweb.hypernova.ui.console.ConsoleSwitch
 import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.platform.stringResource
 
-/* The kit's rows and controls for a form: labels, switches, segments. */
-
-/** A label above a field, tracked like the seam labels. */
+/**
+ * A label above a field: its words in tracked capitals (as given in the Console look), with an optional [trail] (a
+ * count, a limit) after them in figures.
+ */
 @Composable
 fun FieldLabel(text: String, modifier: Modifier = Modifier, trail: String? = null) {
+    val console = LocalConsole.current
     Row(modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        // The Console look keeps the words as given (sentence case).
-        HText(if (LocalConsole.current != null) text else text.uppercase(), style = Type.label, color = HN.inkDim)
+        HText(if (console != null) text else text.uppercase(), style = Type.label, color = HN.inkDim)
         if (trail != null) {
             Spacer(Modifier.width(8.dp))
             HText(trail, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
@@ -60,11 +61,15 @@ fun FieldLabel(text: String, modifier: Modifier = Modifier, trail: String? = nul
     }
 }
 
-/** A switch in the house style: a glass track that washes mint, a mint knob. */
+/** An on or off switch, drawn only: a glass track that washes in the accent when [checked], and a knob. */
 @Composable
 fun Toggle(checked: Boolean, modifier: Modifier = Modifier) {
-    LocalConsole.current?.let { look -> ConsoleSwitch(checked, look, modifier); return }
-        val x by animateDpAsState(if (checked) 18.dp else 0.dp, tween(Motion.DIALOG, easing = Motion.Expo), label = "knob")
+    val look = LocalConsole.current
+    if (look != null) {
+        ConsoleSwitch(checked, look, modifier)
+        return
+    }
+    val knob by animateDpAsState(if (checked) 18.dp else 0.dp, tween(Motion.DIALOG, easing = Motion.Expo))
     Box(
         modifier
             .size(width = 42.dp, height = 24.dp)
@@ -72,18 +77,25 @@ fun Toggle(checked: Boolean, modifier: Modifier = Modifier) {
             .glassChoice(checked)
             .padding(3.dp),
     ) {
-        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), 0) }.size(18.dp).clip(CircleShape).background(if (checked) HN.accent else HN.inkMuted))
+        Box(
+            Modifier
+                .offset { IntOffset(knob.roundToPx(), 0) }
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(if (checked) HN.accent else HN.inkMuted),
+        )
     }
 }
 
-/** A settings row with a title, a description and a switch. The whole row toggles (48dp+). */
+/** A settings row with a [title], an optional [body] and a switch: a tap anywhere on it calls [onChange] with the other state. */
 @Composable
 fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val source = remember { MutableInteractionSource() }
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Switch) { onChange(!checked) }
+            .clickable(interactionSource = source, indication = null, role = Role.Switch) { onChange(!checked) }
             .semantics { toggleableState = ToggleableState(checked) }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -100,23 +112,46 @@ fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean
     }
 }
 
-/** A tappable settings row: title, description, and a chevron (or a trailing value). */
+/**
+ * A row that opens something: [title] in [color], an optional [body], then an optional [trailing] value and [end]
+ * piece, and a chevron. A tap calls [onClick].
+ */
 @Composable
-fun NavRow(title: String, body: String?, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = HN.ink, trailing: String? = null, end: (@Composable () -> Unit)? = null) {
-    // In the Console look: a row's box, its words, a quiet value and a chevron.
-    LocalConsole.current?.let { look ->
+fun NavRow(
+    title: String,
+    body: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = HN.ink,
+    trailing: String? = null,
+    end: (@Composable () -> Unit)? = null,
+) {
+    val look = LocalConsole.current
+    if (look != null) {
         ConsoleRow(
-            title, look, modifier.fillMaxWidth(), detail = body, tone = if (color == HN.ink) look.ink else color, end = trailing,
-            trail = { tint -> Row(verticalAlignment = Alignment.CenterVertically) { end?.invoke(); if (end != null) Spacer(Modifier.width(8.dp)); Icon(Glyph.Chevron, size = 12.dp, color = tint) } },
+            title, look, modifier.fillMaxWidth(),
+            detail = body,
+            tone = if (color == HN.ink) look.ink else color,
+            end = trailing,
+            trail = { tint ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (end != null) {
+                        end()
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Icon(Glyph.Chevron, size = 12.dp, color = tint)
+                }
+            },
             onClick = onClick,
         )
         return
     }
+    val source = remember { MutableInteractionSource() }
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -140,15 +175,18 @@ fun NavRow(title: String, body: String?, onClick: () -> Unit, modifier: Modifier
     }
 }
 
-/** A key and a value on one line (mono value). */
+/** A [key] and its [value] on one line, the value in [valueColor]. */
 @Composable
 fun InfoRow(key: String, value: String, modifier: Modifier = Modifier, valueColor: Color = HN.inkMuted) {
-    // In the Console look: the key quiet, the value whole after it, wrapping (no middle ellipsis).
-    LocalConsole.current?.let { look ->
+    val look = LocalConsole.current
+    if (look != null) {
         Row(modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             HText(key, style = look.body, color = look.dim)
             Spacer(Modifier.width(16.dp))
-            HText(value, style = look.body, color = if (valueColor == HN.inkMuted) look.ink else valueColor, modifier = Modifier.weight(1f), )
+            HText(
+                value, style = look.body, color = if (valueColor == HN.inkMuted) look.ink else valueColor,
+                modifier = Modifier.weight(1f),
+            )
         }
         return
     }
@@ -161,9 +199,8 @@ fun InfoRow(key: String, value: String, modifier: Modifier = Modifier, valueColo
 }
 
 /**
- * A confirmation, as the house pop-up ([GlassDialog]): the question as its title, one line on what
- * it means, Cancel on the left and the action on the right ([danger] makes it red, and the card's
- * thin accent with it). Tap outside or Back to cancel.
+ * A confirmation as the app's pop-up, shown while [visible]: [title], [body], a [confirm] button calling [onConfirm]
+ * (red when [danger]) and a [dismiss] button (Cancel by default) calling [onDismiss].
  */
 @Composable
 fun ConfirmDialog(
@@ -174,7 +211,6 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     danger: Boolean = false,
-    /** The quiet pill's words: Cancel unless said ("Keep editing"). */
     dismiss: String? = null,
 ) {
     if (!visible) return
@@ -188,12 +224,28 @@ fun ConfirmDialog(
     )
 }
 
-/** Hyperscribe segmented control: glass track, the active segment washed mint. 48dp tall for touch. */
+/**
+ * Segments, one chosen: each option is its value and its words; [value] is the chosen one, [onChange] gets a tapped
+ * one's value, and [enabled] false dims one that can't be chosen now.
+ */
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, value: T, onChange: (T) -> Unit, modifier: Modifier = Modifier, enabled: (T) -> Boolean = { true }) {
-    // In the Console look: boxes, the chosen one reversed, wrapping onto lines rather than squeezing their words.
-    LocalConsole.current?.let { look ->
-        ConsoleChoices(options.map { it.second }, options.indexOfFirst { it.first == value }, { i -> onChange(options[i].first) }, look, modifier.fillMaxWidth(), enabled = { i -> enabled(options[i].first) })
+fun <T> Segmented(
+    options: List<Pair<T, String>>,
+    value: T,
+    onChange: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: (T) -> Boolean = { true },
+) {
+    val look = LocalConsole.current
+    if (look != null) {
+        ConsoleChoices(
+            options.map { it.second },
+            options.indexOfFirst { it.first == value },
+            { i -> onChange(options[i].first) },
+            look,
+            modifier.fillMaxWidth(),
+            enabled = { i -> enabled(options[i].first) },
+        )
         return
     }
     Row(
@@ -203,22 +255,24 @@ fun <T> Segmented(options: List<Pair<T, String>>, value: T, onChange: (T) -> Uni
             .frostedGlass(null, glowX = 0.dp)
             .padding(4.dp),
     ) {
-        for ((o, label) in options) {
-            val selected = o == value
-            // A segment that can't be chosen now (Bypass in a session that can't switch to it) is dimmed.
-            val on = enabled(o)
+        for ((option, words) in options) {
+            val chosen = option == value
+            val can = enabled(option)
+            val source = remember { MutableInteractionSource() }
             Box(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 40.dp)
                     .clip(CircleShape)
-                    .glassChoice(selected)
-                    .graphicsLayer { alpha = if (on) 1f else 0.35f }
-                    .selectable(selected, enabled = on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton) { onChange(o) }
+                    .glassChoice(chosen)
+                    .graphicsLayer { alpha = if (can) 1f else 0.35f }
+                    .selectable(chosen, enabled = can, interactionSource = source, indication = null, role = Role.RadioButton) {
+                        onChange(option)
+                    }
                     .padding(vertical = 9.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                HText(label, style = Type.small, color = if (selected) HN.accent else HN.inkMuted, maxLines = 1)
+                HText(words, style = Type.small, color = if (chosen) HN.accent else HN.inkMuted, maxLines = 1)
             }
         }
     }
