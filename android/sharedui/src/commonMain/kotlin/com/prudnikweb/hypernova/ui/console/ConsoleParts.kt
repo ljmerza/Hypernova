@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.Role
@@ -452,14 +453,14 @@ fun ConsoleSection(
                     style = look.title.copy(color = look.ink),
                     softWrap = true,
                 )
-                if (end != null) BasicText(AnnotatedString(end), style = look.body.copy(color = look.dim), softWrap = true)
+                if (end != null) BasicText(AnnotatedString(end), style = look.body.copy(color = look.dim, textAlign = TextAlign.End), softWrap = true)
             },
         ) { ms, constraints ->
             val width = constraints.maxWidth
             val gap = 10.dp.roundToPx()
-            // `end` keeps its natural width up to half the row, so the heading always has room.
+            // Change 14: the heading keeps its room; `end` gets what's left, at most 55% of the row.
             val endP = ms.getOrNull(1)?.let { m ->
-                m.measure(Constraints(maxWidth = minOf(m.maxIntrinsicWidth(Constraints.Infinity), ((width - gap) / 2).coerceAtLeast(0))))
+                m.measure(Constraints(maxWidth = minOf(m.maxIntrinsicWidth(Constraints.Infinity), consoleEndRoom(width, gap, ms[0], m))))
             }
             val headW = (width - (if (endP != null) endP.width + gap else 0)).coerceAtLeast(0)
             val headP = ms[0].measure(Constraints(maxWidth = headW))

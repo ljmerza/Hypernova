@@ -5670,3 +5670,11 @@ The owner is replacing the code that came with the original piece by piece ("eve
 8. **The sealed runs' logs** (seven runs: five first runs and two changes) show every file each read or wrote inside its own folder and no `claude`, `/opt`, `curl`, `wget` or real `/home` command. Three runs listed their own home folder's names once (`ls -la .home`) without reading anything in it.
 9. **Licence notice:** `hub.ts` sits where the original's file was, so `scripts/license-notices.sh` gave it the notice line. The pieces are new and have none.
 10. **Not proven:** a real phone through the new hub beyond the routes' and contract tests (no fixture moved), a real `claude agents` job's registry entry and state file beyond the recorded shapes the tests write, the output watch on a Mac (its folder is the Mac's `/private/tmp`, as before), and the Android and desktop suites, which weren't run: nothing under `android/` or `protocol/` changed.
+
+## The model's name, and a row's long value (owner, 2026-11-13)
+
+The owner sent a screenshot of the session sheet's Overview: the model read "`Fable 5.2` and saved as your default for new sessions" (backticks and all) and the row's title "Model" was squeezed into a column of single letters; then: "letters squish".
+
+1. **The name.** Claude Code 2.1.32x writes `Set model to \`Fable 5.2\` and saved as your default for new sessions`; the reader took the whole rest of the line. It now takes a name quoted in backticks or `**`, drops an unquoted "and saved as your default…" clause, and reads older lines as before (nebrio-clean `normalize-server` CHANGE-4, 9 new tests).
+2. **The row.** A title keeps at least its longest word and 30% of the room; an end value gets at most 55% and wraps onto more lines, the row growing; one-line rows look as before (no picture changed). Every row drawn this way gets it (nebrio-clean `console-kit` CHANGE-14, `ConsoleEndTest`).
+3. The console-kit run read one of its own saved outputs under the sandbox's `/home/sealed/.claude` (nothing of the original was reachable); its prompts now forbid that, as the newer jobs' do.

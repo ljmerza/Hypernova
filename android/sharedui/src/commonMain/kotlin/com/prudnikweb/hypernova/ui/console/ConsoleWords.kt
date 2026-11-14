@@ -75,23 +75,43 @@ fun ConsoleStateLine(
     filled: Boolean = true,
     end: String? = null,
 ) {
-    Row(modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        ConsoleTag(tag, tone, look, Modifier.alignByBaseline(), filled = filled)
-        Spacer(Modifier.width(8.dp))
-        BasicText(
-            text = AnnotatedString(words),
-            modifier = Modifier.weight(1f).alignByBaseline(),
-            style = look.strong.copy(color = tone),
-            softWrap = true,
+    // Change 14: laid out by hand so a long `end` can't squeeze the words: the words keep their
+    // room (see `consoleEndRoom`) and `end` wraps, aligned to the end, in what's left.
+    Layout(
+        modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        content = {
+            ConsoleTag(tag, tone, look, filled = filled)
+            BasicText(text = AnnotatedString(words), style = look.strong.copy(color = tone), softWrap = true)
+            if (end != null) {
+                BasicText(
+                    text = AnnotatedString(end),
+                    style = look.body.copy(color = look.dim, textAlign = TextAlign.End),
+                    softWrap = true,
+                )
+            }
+        },
+    ) { ms, constraints ->
+        val gap = 8.dp.roundToPx()
+        val w = constraints.maxWidth
+        val tagP = ms[0].measure(Constraints(maxWidth = w))
+        val space = (w - tagP.width - gap).coerceAtLeast(0)
+        val endP = ms.getOrNull(2)?.let { m -> m.measure(Constraints(maxWidth = consoleEndRoom(space, gap, ms[1], m))) }
+        val wordsW = (space - (if (endP != null) endP.width + gap else 0)).coerceAtLeast(0)
+        val wordsP = ms[1].measure(Constraints(minWidth = wordsW, maxWidth = wordsW))
+        fun base(p: androidx.compose.ui.layout.Placeable): Int =
+            p[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: p.height
+        val b = maxOf(base(tagP), base(wordsP), endP?.let(::base) ?: 0)
+        val tagY = b - base(tagP)
+        val wordsY = b - base(wordsP)
+        val endY = if (endP != null) b - base(endP) else 0
+        val h = maxOf(
+            tagY + tagP.height, wordsY + wordsP.height,
+            if (endP != null) endY + endP.height else 0, constraints.minHeight,
         )
-        if (end != null) {
-            Spacer(Modifier.width(8.dp))
-            BasicText(
-                text = AnnotatedString(end),
-                modifier = Modifier.alignByBaseline(),
-                style = look.body.copy(color = look.dim),
-                softWrap = true,
-            )
+        layout(w, h) {
+            tagP.placeRelative(0, tagY)
+            wordsP.placeRelative(tagP.width + gap, wordsY)
+            endP?.placeRelative(w - endP.width, endY)
         }
     }
 }
@@ -137,7 +157,7 @@ fun ConsoleTitleLine(
                 maxLines = if (held) maxLines.coerceAtLeast(1) else Int.MAX_VALUE,
             )
             if (end != null) {
-                BasicText(text = AnnotatedString(end), style = look.body.copy(color = look.dim), softWrap = true)
+                BasicText(text = AnnotatedString(end), style = look.body.copy(color = look.dim, textAlign = TextAlign.End), softWrap = true)
             }
         },
     ) { measurables, constraints ->
@@ -156,10 +176,10 @@ fun ConsoleTitleLine(
         val pointP = pointM?.measure(Constraints.fixed(pointSize, pointSize))
         val lead = tagP.width + gap + (if (pointP != null) pointSize + pointGap else 0)
         val left = (maxW - lead).coerceAtLeast(0)
-        // `end` keeps its natural width, but never more than half of what's left beside the tag,
-        // so the name always has room; a longer `end` wraps its words.
+        // Change 14: the name keeps its room and `end` gets what's left, at most 55% of the space
+        // beside the tag; a longer `end` wraps its words, aligned to the end.
         val endP = endM?.let { m ->
-            val cap = if (bounded) ((left - gap) / 2).coerceAtLeast(0) else Int.MAX_VALUE
+            val cap = if (bounded) consoleEndRoom(left, gap, textM, m) else Int.MAX_VALUE
             m.measure(Constraints(maxWidth = minOf(m.maxIntrinsicWidth(Constraints.Infinity), cap)))
         }
         val endRoom = if (endP != null) gap + endP.width else 0

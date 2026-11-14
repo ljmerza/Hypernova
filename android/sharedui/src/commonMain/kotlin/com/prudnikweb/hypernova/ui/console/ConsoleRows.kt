@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -115,7 +116,7 @@ fun ConsoleRow(
         }
     }
     val endContent: @Composable () -> Unit = {
-        if (end != null) BasicText(AnnotatedString(end), style = look.body.copy(color = look.dim), softWrap = true)
+        if (end != null) BasicText(AnnotatedString(end), style = look.body.copy(color = look.dim, textAlign = TextAlign.End), softWrap = true)
     }
     val trailContent: @Composable () -> Unit = {
         if (trail != null) Box(contentAlignment = Alignment.Center) { trail(look.dim) }
@@ -150,11 +151,15 @@ fun ConsoleRow(
         val leadP = leadMs.firstOrNull()?.measure(loose)
         val trailP = trailMs.firstOrNull()?.measure(loose)
         val chosenP = chosenMs.firstOrNull()?.measure(loose)
-        val endP = endMs.firstOrNull()?.measure(Constraints(maxWidth = width / 2))
         val leadW = if (leadP != null) leadP.width + ten else 0
-        val endW = if (endP != null) endP.width + ten else 0
         val trailW = if (trailP != null) trailP.width + ten else 0
         val chosenW = if (chosenP != null) chosenP.width + ten else 0
+        // Change 14: the title keeps its room; `end` gets what's left, at most 55% of the space.
+        val space = (width - leadW - trailW - chosenW).coerceAtLeast(0)
+        val endP = endMs.firstOrNull()?.let { m ->
+            m.measure(Constraints(maxWidth = consoleEndRoom(space, ten, textMs.first(), m)))
+        }
+        val endW = if (endP != null) endP.width + ten else 0
         val textW = (width - leadW - endW - trailW - chosenW).coerceAtLeast(0)
         val textP = textMs.first().measure(Constraints(minWidth = textW, maxWidth = textW))
 
@@ -181,6 +186,25 @@ fun ConsoleRow(
             if (chosenP != null) chosenP.placeRelative(x + ten, (height - chosenP.height) / 2)
         }
     }
+}
+
+/**
+ * Change 14: the widest an `end` value may be measured with, beside a title, in [space] (what's left
+ * after `lead` and `trail`) with [gap] between them. The title keeps at least its longest word and at
+ * least 30% of [space] (or its whole width when it's shorter than that); `end` gets what's left, at
+ * most its own width and never more than 55% of [space]. Only when the title's longest word alone
+ * leaves `end` less than 15% of [space] (or its own width, when smaller) does `end` keep that much
+ * and the over-long title word break.
+ */
+internal fun consoleEndRoom(space: Int, gap: Int, title: IntrinsicMeasurable, end: IntrinsicMeasurable): Int {
+    if (space <= 0) return 0
+    val endMax = end.maxIntrinsicWidth(Constraints.Infinity)
+    val titleMin = title.minIntrinsicWidth(Constraints.Infinity)
+    val titleMax = title.maxIntrinsicWidth(Constraints.Infinity)
+    val cap = (space * 0.55f).toInt()
+    val floor = maxOf(titleMin, minOf(titleMax, kotlin.math.ceil(space * 0.30f).toInt()))
+    val least = minOf(endMax, (space * 0.15f).toInt())
+    return minOf(endMax, cap, maxOf(space - gap - floor, least)).coerceAtLeast(0)
 }
 
 /** One of several, or the tabs inside a box: boxes that wrap onto lines, each line full width. */
