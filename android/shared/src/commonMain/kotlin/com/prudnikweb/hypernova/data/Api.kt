@@ -1,16 +1,21 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
+// The server's REST API and WebSocket: one request and its errors, file downloads, the app's shared HTTP
+// clients, and why a request failed in terms a person can be told (SPEC.md, section 1).
 package com.prudnikweb.hypernova.data
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import com.prudnikweb.hypernova.data.files.FetchResult
 import com.prudnikweb.hypernova.data.files.OpenedFile
 import com.prudnikweb.hypernova.data.files.ResumePoint
 import com.prudnikweb.hypernova.data.files.writePlaceFor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Dispatcher
+import okhttp3.Interceptor
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -18,284 +23,386 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.Buffer
 import okio.BufferedSink
 import org.json.JSONObject
+import java.io.EOFException
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
+import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.net.UnknownServiceException
+import java.util.IdentityHashMap
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Why a request failed, in terms we can explain to a person. */
+private val JSON_TYPE: MediaType = "application/json; charset=utf-8".toMediaType()
+
+/** Why a request failed, in terms a person can be told. */
 enum class Problem {
-    /** The phone itself has no network. */
+    /** The device itself has no network (set by callers, never by [Net.classify]). */
     NoNetwork,
-    /** The Mac's name doesn't resolve on this network. */
+    /** The server's name doesn't resolve. */
     NoName,
-    /** Nothing answered: the Mac is asleep, offline, or this phone isn't on its network (nor its VPN). */
+    /** Nothing answered: asleep, offline, or not on its network. */
     Unreachable,
-    /** The Mac answered but nothing listens on the port: Hypernova isn't running there. */
+    /** The machine answered but nothing listens: the server program isn't running. */
     NotRunning,
     /** The secure connection failed. */
     Tls,
-    /** A plain-http address in a build that only allows https. */
+    /** A plain-`http` address where only `https` is allowed. */
     Cleartext,
-    /** The token was rejected: this phone was unpaired. */
+    /** The token was refused: this device was unpaired. */
     Unauthorized,
-    /** The pairing code expired or was already used. */
+    /** A pairing code expired or was used (set by the pairing code, never here). */
     CodeExpired,
-    /** The daemon answered with an error. */
+    /** The server answered with an error, or something it sent can't be read. */
     Server,
 }
 
-/** A failed call. [message] is the daemon's own human text when it sent one. */
+/**
+ * A request that failed: why ([problem]), the HTTP [status] (0 when there was no answer), the server's
+ * error [code] and [error] object when it sent one. [serverMessage] is exactly the message given.
+ */
 class ApiException(
     val problem: Problem,
     val status: Int = 0,
     val code: String? = null,
     message: String? = null,
     cause: Throwable? = null,
-    /** The daemon's whole error object (some carry more, like the text that's in the way). */
     val error: JSONObject? = null,
 ) : IOException(message ?: problem.name, cause) {
     val serverMessage: String? = message
 }
 
-private val JSON = "application/json; charset=utf-8".toMediaType()
-
-/** One client for the app: short connect timeout (a Mac on the phone's own network answers quickly or not at all). */
+/** The app's shared HTTP clients, and failures in a person's terms. */
 object Net {
-    /**
-     * Plain http is refused, every request and socket, with what [classify] calls [Problem.Cleartext]. On a
-     * phone Android's network security config does this (res/xml/network_security_config.xml) and this stays
-     * off. A desktop JVM has no such config and OkHttp would send the token in the clear, so the desktop app
-     * turns this on before it pairs or connects.
-     */
-    @Volatile var httpsOnly = false
+    /** True on a desktop once it pairs: only `https`/`wss` may go out. Read at each request. */
+    @Volatile var httpsOnly: Boolean = false
 
+    /** Refuses a plain-http request while [httpsOnly], before anything is sent. */
+    private val cleartextGuard = Interceptor { chain ->
+        val request = chain.request()
+        if (httpsOnly && !request.url.isHttps) {
+            throw UnknownServiceException("CLEARTEXT communication to ${request.url.host} not permitted: https only")
+        }
+        chain.proceed(request)
+    }
+
+    /** One client for the whole app. */
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
-        // Detects a dead socket even if the daemon's own pings stop arriving.
         .pingInterval(20, TimeUnit.SECONDS)
+        .addInterceptor(cleartextGuard)
         .eventListenerFactory(DebugNet.events)
-        .addInterceptor { chain ->
-            if (httpsOnly && !chain.request().isHttps) throw UnknownServiceException("CLEARTEXT communication is not permitted here")
-            chain.proceed(chain.request())
-        }
         .build()
 
-    /** Uploads queue on their own, so prompts and approvals never wait behind a big file. */
+    /** For big or slow transfers: [client]'s setup, a queue of its own, two-minute read and write timeouts. */
     val uploads: OkHttpClient = client.newBuilder()
         .dispatcher(Dispatcher())
-        .writeTimeout(2, TimeUnit.MINUTES)
         .readTimeout(2, TimeUnit.MINUTES)
+        .writeTimeout(2, TimeUnit.MINUTES)
         .build()
 
-    private fun mentions(e: Throwable, word: String, depth: Int = 0): Boolean {
-        if (depth > 6) return false
-        if (e.message?.contains(word, ignoreCase = true) == true) return true
-        if (e.suppressed.any { mentions(it, word, depth + 1) }) return true
-        val c = e.cause
-        return c != null && c !== e && mentions(c, word, depth + 1)
+    /** How many links (causes or suppressed exceptions) [classify] follows looking for "refused". */
+    private const val MAX_LINKS = 6
+
+    /** Any throwable as an [ApiException] with it as the cause; never throws. */
+    fun classify(e: Throwable): ApiException {
+        if (e is ApiException) return e
+        val problem = when (e) {
+            is UnknownHostException -> Problem.NoName
+            is ConnectException -> if (saysRefused(e)) Problem.NotRunning else Problem.Unreachable
+            is NoRouteToHostException, is SocketTimeoutException -> Problem.Unreachable
+            is SSLException -> Problem.Tls
+            is UnknownServiceException -> Problem.Cleartext
+            else -> Problem.Unreachable
+        }
+        return ApiException(problem, cause = e)
     }
 
-    fun classify(e: Throwable): ApiException = when (e) {
-        is ApiException -> e
-        is UnknownHostException -> ApiException(Problem.NoName, cause = e)
-        is ConnectException -> {
-            // "Connection refused" means a machine answered; "timed out"/"unreachable" means nobody did.
-            // OkHttp keeps the errno in the cause chain (and in suppressed route attempts).
-            if (mentions(e, "refused")) ApiException(Problem.NotRunning, cause = e)
-            else ApiException(Problem.Unreachable, cause = e)
+    /** "refused" in [e]'s message, its causes' or their suppressed exceptions', at most [MAX_LINKS] links away. */
+    private fun saysRefused(e: Throwable): Boolean {
+        val seen = IdentityHashMap<Throwable, Unit>()
+        val queue = ArrayDeque<Pair<Throwable, Int>>()
+        queue.addLast(e to 0)
+        while (queue.isNotEmpty()) {
+            val (t, depth) = queue.removeFirst()
+            if (seen.put(t, Unit) != null) continue
+            try {
+                if (t.message?.contains("refused", ignoreCase = true) == true) return true
+                if (depth >= MAX_LINKS) continue
+                t.cause?.let { queue.addLast(it to depth + 1) }
+                for (s in t.suppressed) queue.addLast(s to depth + 1)
+            } catch (x: Exception) {
+                // A throwable whose getMessage/getCause misbehaves: nothing more to learn from it.
+            }
         }
-        is NoRouteToHostException, is SocketTimeoutException -> ApiException(Problem.Unreachable, cause = e)
-        is SSLException -> ApiException(Problem.Tls, cause = e)
-        is UnknownServiceException -> ApiException(Problem.Cleartext, cause = e)
-        else -> ApiException(Problem.Unreachable, cause = e)
+        return false
     }
 }
 
 /**
- * The daemon's REST API for the Mac paired at [base] (e.g. `http://10.0.2.2:47321`),
- * authenticated with the device [token]. Every call is cancellable and throws [ApiException].
- *
- * Each request goes by the route active for that base ([ActiveRoutes]): the Mac's own address on
- * the local network with the pinned client, or [base] itself. So does every URL built with [url],
- * which is how pictures, tickets, downloads and previews follow the route. [fixed] pins one route
- * instead (pairing over the local network, before there is a hub).
+ * The server paired at [base], authenticated with this device's [token] (null while pairing). Requests go by
+ * [route]: [fixed] when given, else the route [ActiveRoutes] answers now.
  */
 class Api(val base: String, private val token: String?, private val fixed: NetRoute? = null) {
     init {
-        // Whatever else goes wrong, this device's token never reaches the debug log.
         DebugScrub.remember(token)
     }
 
-    /** The route requests go by right now (the terminal's socket takes its client too: [TermTicket]). */
     fun route(): NetRoute = fixed ?: ActiveRoutes.route(base)
 
     fun url(path: String): String = route().base.trimEnd('/') + path
 
-    private fun request(path: String): Request.Builder {
-        val b = Request.Builder().url(url(path))
+    suspend fun get(path: String, max: Long = 8L * 1024 * 1024): JSONObject =
+        json(route().client, request(url(path)).get().build(), max)
+
+    suspend fun getSlow(path: String): JSONObject =
+        json(route().uploads, request(url(path)).get().build(), MAX_JSON)
+
+    suspend fun post(path: String, body: JSONObject = JSONObject()): JSONObject =
+        json(route().client, request(url(path)).post(body.toString().toRequestBody(JSON_TYPE)).build(), MAX_JSON)
+
+    suspend fun postSlow(path: String, body: JSONObject = JSONObject()): JSONObject =
+        json(route().uploads, request(url(path)).post(body.toString().toRequestBody(JSON_TYPE)).build(), MAX_JSON)
+
+    suspend fun put(path: String, body: JSONObject): JSONObject =
+        json(route().client, request(url(path)).put(body.toString().toRequestBody(JSON_TYPE)).build(), MAX_JSON)
+
+    suspend fun delete(path: String): JSONObject =
+        json(route().client, request(url(path)).delete().build(), MAX_JSON)
+
+    suspend fun upload(path: String, file: Upload): JSONObject =
+        json(route().uploads, request(url(path)).post(StreamBody(file)).build(), MAX_JSON)
+
+    /** A file's raw bytes, at most [max]. */
+    suspend fun bytes(path: String, max: Long = 20L * 1024 * 1024): OpenedFile {
+        val read = call(route().client, request(url(path)).get().build(), max)
+        if (read.status !in 200..299) throw errorOf(read.status, read.text())
+        return OpenedFile(read.bytes, read.type, read.viewOnly)
+    }
+
+    /** Streams a file to [target], resuming from [resume] when given. */
+    suspend fun download(
+        pathOrUrl: String,
+        target: File,
+        resume: ResumePoint?,
+        onStart: (etag: String?) -> Unit = {},
+        onProgress: (done: Long, total: Long) -> Unit,
+    ): FetchResult {
+        val builder = request(if (pathOrUrl.startsWith("http")) pathOrUrl else url(pathOrUrl))
+        if (resume != null) {
+            builder.header("Range", "bytes=${resume.fromByte}-")
+            builder.header("If-Range", resume.tag)
+        }
+        val call = route().client.newCall(builder.get().build())
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            val worker = Thread({
+                try {
+                    val result = fetch(call, target, resume, onStart, onProgress)
+                    cont.resume(result)
+                } catch (t: Throwable) {
+                    // After cancellation the coroutine already ended as cancelled: this resume is ignored.
+                    if (call.isCanceled()) cont.resumeWithException(CancellationException("download cancelled"))
+                    else cont.resumeWithException(Net.classify(t))
+                }
+            }, "api-download")
+            worker.isDaemon = true
+            worker.start()
+        }
+    }
+
+    fun socket(path: String, listener: WebSocketListener): WebSocket {
+        val u = url(path)
+        val ws = if (u.startsWith("http")) "ws" + u.substring(4) else u
+        val route = route()
+        return route.client.newWebSocket(request(ws).build(), listener)
+    }
+
+    // ── Internals ──
+
+    private fun request(url: String): Request.Builder {
+        val b = Request.Builder().url(url)
         if (token != null) b.header("Authorization", "Bearer $token")
         return b
     }
 
-    suspend fun get(path: String, max: Long = 8L * 1024 * 1024): JSONObject = json(request(path).get().build(), max)
-    /** A GET the server takes a while to answer (it starts the agent to ask): two minutes, the uploads client's. */
-    suspend fun getSlow(path: String): JSONObject = json(request(path).get().build(), client = route().uploads)
-    suspend fun post(path: String, body: JSONObject = JSONObject()): JSONObject = json(request(path).post(body.toString().toRequestBody(JSON)).build())
-    /** A POST the Mac takes a while to answer (restarting several jobs one after another): two minutes, the uploads client's. */
-    suspend fun postSlow(path: String, body: JSONObject = JSONObject()): JSONObject = json(request(path).post(body.toString().toRequestBody(JSON)).build(), client = route().uploads)
-    suspend fun put(path: String, body: JSONObject): JSONObject = json(request(path).put(body.toString().toRequestBody(JSON)).build())
-    suspend fun delete(path: String): JSONObject = json(request(path).delete().build())
-    /** A picked file as the body, streamed (uploads). */
-    suspend fun upload(path: String, file: Upload): JSONObject {
-        val body = object : RequestBody() {
-            override fun contentType() = file.mime.toMediaTypeOrNull()
-            override fun contentLength() = file.length
-            override fun writeTo(sink: BufferedSink) = file.write(sink.outputStream())
+    /** A body that streams [file] as OkHttp writes it. */
+    private class StreamBody(private val file: Upload) : RequestBody() {
+        override fun contentType(): MediaType? = file.mime.toMediaTypeOrNull()
+        override fun contentLength(): Long = file.length
+        override fun writeTo(sink: BufferedSink) {
+            val out = sink.outputStream()
+            // The caller's code may close what it's given: the sink stays OkHttp's to close.
+            val guarded = object : OutputStream() {
+                override fun write(b: Int) = out.write(b)
+                override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
+                override fun flush() = out.flush()
+                override fun close() = out.flush()
+            }
+            file.write(guarded)
+            out.flush()
         }
-        return json(request(path).post(body).build(), client = route().uploads)
     }
 
-    /** Raw bytes (files), with the server's content type. */
-    suspend fun bytes(path: String, max: Long = 20L * 1024 * 1024): OpenedFile {
-        val r = execute(request(path).get().build(), max)
-        if (r.code !in 200..299) throw errorOf(r.code, String(r.body))
-        return OpenedFile(r.body, r.type, r.viewOnly)
+    /** An answer read whole, at most the asked size. */
+    private class Read(val status: Int, val bytes: ByteArray, val type: String?, val viewOnly: Boolean) {
+        fun text(): String = String(bytes, Charsets.UTF_8)
     }
 
-    /**
-     * Streams [pathOrUrl] (a daemon path like `/v1/file?path=…&download=1`, or a full page URL) into [target], never
-     * through memory. With [resume] it asks for the rest (`Range` + `If-Range`) and appends when the Mac answers 206
-     * from exactly that byte; otherwise it starts over. [onProgress] gets (written, total) as bytes arrive.
-     */
-    suspend fun download(pathOrUrl: String, target: File, resume: ResumePoint?, onStart: (etag: String?) -> Unit = {}, onProgress: (done: Long, total: Long) -> Unit): FetchResult =
-        suspendCancellableCoroutine { cont ->
-            val req = (if (pathOrUrl.startsWith("http")) Request.Builder().url(pathOrUrl).apply { if (token != null) header("Authorization", "Bearer $token") } else request(pathOrUrl))
-                .apply { if (resume != null) { header("Range", "bytes=${resume.fromByte}-"); header("If-Range", resume.tag) } }
-                .get().build()
-            val call = route().client.newCall(req)
-            cont.invokeOnCancellation { call.cancel() }
-            Thread {
-                try {
-                    val result = call.execute().use { r ->
-                        if (r.code == 416) {
-                            // The part is past the end of what the Mac has now: start over.
-                            target.delete()
-                            throw ApiException(Problem.Unreachable, 416, "range")
-                        }
-                        if (r.code !in 200..299) throw errorOf(r.code, r.body?.string().orEmpty())
-                        val len = r.body?.contentLength() ?: -1L
-                        val place = writePlaceFor(r.code, resume?.fromByte ?: 0L, r.header("Content-Range"), len)
-                            ?: run { target.delete(); throw ApiException(Problem.Unreachable, r.code, "bad_range") }
-                        val total = if (place.total > 0) place.total else -1L
-                        var done = place.startAt
-                        onStart(r.header("ETag"))
-                        target.parentFile?.mkdirs()
-                        java.io.FileOutputStream(target, place.startAt > 0).use { out ->
-                            if (place.startAt == 0L) out.channel.truncate(0)
-                            val src = r.body!!.source()
-                            val buf = ByteArray(64 * 1024)
-                            var lastTick = 0L
-                            onProgress(done, total)
-                            while (true) {
-                                val n = src.read(buf)
-                                if (n < 0) break
-                                out.write(buf, 0, n)
-                                done += n
-                                val now = System.nanoTime()
-                                if (now - lastTick > 80_000_000L) { lastTick = now; onProgress(done, total) }
-                            }
-                        }
-                        onProgress(done, total)
-                        if (total > 0 && done < total) throw java.io.EOFException("The connection dropped.")
-                        FetchResult(done, r.header("ETag"))
-                    }
-                    if (cont.isActive) cont.resume(result)
-                } catch (e: Throwable) {
-                    if (cont.isActive) cont.resumeWithException(if (call.isCanceled()) e else Net.classify(e))
-                }
-            }.apply { isDaemon = true; start() }
-        }
-
-    fun socket(path: String, listener: WebSocketListener): WebSocket {
-        val wsUrl = url(path).replaceFirst(Regex("^http"), "ws")
-        val req = Request.Builder().url(wsUrl).apply { if (token != null) header("Authorization", "Bearer $token") }.build()
-        return route().client.newWebSocket(req, listener)
-    }
-
-    private suspend fun json(req: Request, max: Long = 8L * 1024 * 1024, client: OkHttpClient = route().client): JSONObject {
-        val r = execute(req, max, client)
-        val text = String(r.body)
-        if (r.code !in 200..299) throw errorOf(r.code, text)
+    private suspend fun json(client: OkHttpClient, request: Request, max: Long): JSONObject {
+        val read = call(client, request, max)
+        if (read.status !in 200..299) throw errorOf(read.status, read.text())
+        val text = read.text()
         if (text.isBlank()) {
-            // Every GET here answers JSON, so nothing at all means something went wrong on the way. Read as {},
-            // a blank snapshot would empty the session list. Failing keeps what the phone has, and it reconnects.
-            if (req.method == "GET") throw ApiException(Problem.Server, r.code, "empty_body")
+            if (request.method == "GET") throw ApiException(Problem.Server, read.status, "empty_body")
             return JSONObject()
         }
-        // Parsed off the main thread: a long history is a few hundred kilobytes.
         return withContext(Dispatchers.Default) {
-            runCatching { JSONObject(text) }.getOrElse { throw ApiException(Problem.Server, r.code, "bad_json") }
+            try {
+                JSONObject(text)
+            } catch (e: Exception) {
+                throw ApiException(Problem.Server, read.status, "bad_json")
+            }
         }
     }
 
-    private class Raw(val code: Int, val type: String?, val body: ByteArray, val viewOnly: Boolean = false)
-
-    /** Runs [req] and reads the whole body on OkHttp's thread, never on the caller's. */
-    private suspend fun execute(req: Request, max: Long, client: OkHttpClient = route().client): Raw = suspendCancellableCoroutine { cont ->
-        val call = client.newCall(req)
-        cont.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (cont.isActive) cont.resumeWithException(Net.classify(e))
-            }
-            override fun onResponse(call: Call, response: Response) {
-                try {
-                    response.use { r ->
-                        val body = r.body
-                        val len = body?.contentLength() ?: -1L
-                        if (len > max) throw ApiException(Problem.Server, 413, "too_large")
-                        val bytes = body?.bytes() ?: ByteArray(0)
-                        if (bytes.size > max) throw ApiException(Problem.Server, 413, "too_large")
-                        if (cont.isActive) cont.resume(Raw(r.code, body?.contentType()?.let { "${it.type}/${it.subtype}" }, bytes, r.header("X-Hypernova-View-Only") == "1"))
-                    }
-                } catch (e: Throwable) {
-                    if (cont.isActive) cont.resumeWithException(Net.classify(e))
+    /** One call on OkHttp's own threads; cancelling the coroutine cancels it. */
+    private suspend fun call(client: OkHttpClient, request: Request, max: Long): Read {
+        val call = client.newCall(request)
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    cont.resumeWithException(Net.classify(e))
                 }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val read = response.use { readCapped(it, max) }
+                        cont.resume(read)
+                    } catch (t: Throwable) {
+                        cont.resumeWithException(Net.classify(t))
+                    }
+                }
+            })
+        }
+    }
+
+    private fun readCapped(response: Response, max: Long): Read {
+        val body = response.body ?: return Read(response.code, ByteArray(0), null, viewOnly(response))
+        return Read(response.code, cappedBytes(body, max), body.contentType()?.let { "${it.type}/${it.subtype}" }, viewOnly(response))
+    }
+
+    private fun viewOnly(response: Response) = response.header("X-Hypernova-View-Only") == "1"
+
+    private fun fetch(
+        call: Call,
+        target: File,
+        resume: ResumePoint?,
+        onStart: (String?) -> Unit,
+        onProgress: (Long, Long) -> Unit,
+    ): FetchResult {
+        call.execute().use { response ->
+            val status = response.code
+            if (status == 416) {
+                target.delete()
+                throw ApiException(Problem.Unreachable, 416, "range")
             }
-        })
+            val body = response.body ?: throw EOFException("The connection dropped.")
+            if (status !in 200..299) {
+                throw errorOf(status, String(cappedBytes(body, MAX_ERROR_BODY, tooLarge = false), Charsets.UTF_8))
+            }
+            val place = writePlaceFor(status, resume?.fromByte ?: 0L, response.header("Content-Range"), body.contentLength())
+            if (place == null) {
+                target.delete()
+                throw ApiException(Problem.Unreachable, status, "bad_range")
+            }
+            val total = if (place.total > 0) place.total else -1L
+            val etag = response.header("ETag")
+            onStart(etag)
+            target.absoluteFile.parentFile?.mkdirs()
+            var done = place.startAt
+            FileOutputStream(target, place.startAt > 0).use { out ->
+                onProgress(done, total)
+                var last = System.nanoTime()
+                val buf = ByteArray(64 * 1024)
+                val input = body.byteStream()
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    if (n == 0) continue
+                    out.write(buf, 0, n)
+                    done += n
+                    val now = System.nanoTime()
+                    if (now - last >= PROGRESS_EVERY_NS) {
+                        last = now
+                        onProgress(done, total)
+                    }
+                }
+                out.flush()
+            }
+            onProgress(done, total)
+            if (total > 0 && done < total) throw EOFException("The connection dropped.")
+            return FetchResult(done, etag)
+        }
     }
 
     companion object {
-        /** `{"error": {"code", "message"}}` → [ApiException]. */
-        fun errorOf(status: Int, body: String): ApiException {
-            val err = runCatching { JSONObject(body).optJSONObject("error") }.getOrNull()
-            val code = err?.str("code")
-            val msg = err?.str("message")
-            // Pairing maps its own 4xx to CodeExpired (see Pairing.pair). A gateway error without
-            // the daemon's JSON means a proxy in front answered but Hypernova isn't running behind it.
-            val problem = when {
-                status == 401 -> Problem.Unauthorized
-                status in 502..504 && err == null -> Problem.NotRunning
-                else -> Problem.Server
+        private const val MAX_JSON = 8L * 1024 * 1024
+        private const val MAX_ERROR_BODY = 1L * 1024 * 1024
+        private const val PROGRESS_EVERY_NS = 80_000_000L
+
+        /**
+         * At most [max] bytes of [body]: over that, by its declared length or as read, a 413 `too_large`
+         * (or, without [tooLarge], just the first [max] bytes).
+         */
+        private fun cappedBytes(body: ResponseBody, max: Long, tooLarge: Boolean = true): ByteArray {
+            val declared = body.contentLength()
+            if (tooLarge && declared > max) throw ApiException(Problem.Server, 413, "too_large")
+            val source = body.source()
+            val buffer = Buffer()
+            while (buffer.size <= max) {
+                val n = source.read(buffer, 64L * 1024)
+                if (n < 0) break
             }
-            return ApiException(problem, status, code, msg, error = err)
+            if (buffer.size > max) {
+                if (tooLarge) throw ApiException(Problem.Server, 413, "too_large")
+                return buffer.readByteArray(max)
+            }
+            return buffer.readByteArray()
         }
 
-        /** Query-string encode a path for `?path=`. */
-        fun q(path: String): String = java.net.URLEncoder.encode(path, "UTF-8")
+        /** The server's `{"error": {"code", "message"}}` (or none) as an [ApiException]. */
+        fun errorOf(status: Int, body: String): ApiException {
+            val error = try {
+                JSONObject(body).obj("error")
+            } catch (e: Exception) {
+                null
+            }
+            val problem = when {
+                status == 401 -> Problem.Unauthorized
+                status in 502..504 && error == null -> Problem.NotRunning
+                else -> Problem.Server
+            }
+            return ApiException(problem, status, error?.str("code"), error?.str("message"), error = error)
+        }
+
+        /** [path] as a query string value (`/a b` → `%2Fa+b`). */
+        fun q(path: String): String = URLEncoder.encode(path, "UTF-8")
     }
 }

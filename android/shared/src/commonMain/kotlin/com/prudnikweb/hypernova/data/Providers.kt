@@ -1,16 +1,16 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
+// Other model providers (OpenRouter, a gateway): reading their parts of the server's messages, and saying
+// their trouble and balance in words, with the notices they raise (SPEC.md, section 3).
 package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
-
 import org.json.JSONObject
-import java.util.Locale
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 /**
- * Whether a session a limit stopped carries on by itself (docs/PROTOCOL.md, "Auto-continue"):
- * [ARMED] at [at], [OFF] (back at [at], when known), or [READY]: what stopped it is over and it
- * didn't carry on, so Continue. [byClaude]: Claude Code decides, in its terminal; else the Mac does.
- * [why]: one of the daemon's reasons ("cancelled", "slept", "back"…), unknown ones shown generically.
+ * Whether a session a limit stopped carries on by itself: [ARMED] (at [at]), [OFF], or [READY] (the owner
+ * presses Continue). [byClaude]: Claude Code decides, in its terminal. [why]: one of the server's reasons.
  */
 @Immutable
 data class Resume(val state: String, val at: Long?, val byClaude: Boolean, val canCancel: Boolean, val canArm: Boolean, val why: String?) {
@@ -25,21 +25,11 @@ data class Resume(val state: String, val at: Long?, val byClaude: Boolean, val c
     }
 }
 
-/**
- * What's left to spend on a provider, as far as its API tells (OpenRouter): [remaining] dollars
- * under its key's cap (null: no cap, so the account's balance can't be told), [usedToday] dollars
- * spent today, free-model requests left. [error]: the last read failed ("bad_key", "unreachable").
- */
+/** What's left on a provider as far as its API tells (dollars, free requests), and the last read's [error]. */
 @Immutable
 data class Balance(val remaining: Double?, val usedToday: Double?, val freeLeft: Int?, val freeLimit: Int?, val checkedAt: Long, val error: String?)
 
-/**
- * An address and a key tried without saving them, or what the Mac found when it saved them
- * (docs/PROTOCOL.md, "Providers", Check): [state] is [OK], [BAD_KEY], [NO_CREDIT], [LIMITED],
- * [NOT_FOUND] or [UNREACHABLE] (an unknown one reads like unreachable); [text] the Mac's own words
- * ("Key works. $4.20 left."); [models] a custom provider's model ids when it answered; [balance]
- * OpenRouter's, when read.
- */
+/** A key tried (or found on saving): [text] the server's own words, [models] a custom provider's model ids. */
 @Immutable
 data class ProviderCheck(val state: String, val text: String, val models: List<String>?, val balance: Balance?, val checkedAt: Long) {
     val ok: Boolean get() = state == OK
@@ -54,57 +44,63 @@ data class ProviderCheck(val state: String, val text: String, val models: List<S
     }
 }
 
-/** A provider saved: as the Mac has it now, what it found when it tried the key, and whether the key was dropped (the address moved to another host). */
+/** A provider as the server now has it, its check, and whether its key was dropped. */
 data class ProviderSaved(val provider: Provider, val check: ProviderCheck?, val keyDropped: Boolean)
 
-/**
- * The Mac refused a provider's address, key or name: [code] is its own ("insecure_url",
- * "bad_url", "bad_key_format", "bad_name", "missing_url"…), so the editor puts it under its field.
- */
+/** The server refused a provider's address, key or name, with its own [code]. */
 class ProviderRefused(val code: String?, message: String) : HubException(message)
 
-/** Reading the providers' and resumes' parts of the protocol; anything malformed reads as absent. */
+/** The providers' parts of the server's messages. Anything malformed reads as absent. */
 object ProviderWire {
-    /** `ProviderCheck`; null when it isn't one. */
-    fun check(o: JSONObject?): ProviderCheck? {
-        val state = o?.str("state")?.takeIf { it.isNotBlank() } ?: return null
-        val models = o.arr("models")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf { m -> m.isNotBlank() } } }
-        return ProviderCheck(state, o.str("text").orEmpty(), models, balance(o.obj("balance")), o.long("checkedAt") ?: 0L)
+    fun check(o: JSONObject?): ProviderCheck? = lenient {
+        if (o == null) return@lenient null
+        val state = o.str("state")?.takeIf { it.isNotBlank() } ?: return@lenient null
+        val models = o.arr("models")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
+        ProviderCheck(state, o.str("text") ?: "", models, balance(o.obj("balance")), o.long("checkedAt") ?: 0L)
     }
 
-    fun resume(o: JSONObject?): Resume? {
-        if (o == null) return null
-        val state = o.str("state")?.takeIf { it.isNotBlank() } ?: return null
-        return Resume(state, o.long("at")?.takeIf { it > 0 }, o.str("by") == "claude", o.bool("canCancel"), o.bool("canArm"), o.str("why"))
+    fun resume(o: JSONObject?): Resume? = lenient {
+        if (o == null) return@lenient null
+        val state = o.str("state")?.takeIf { it.isNotBlank() } ?: return@lenient null
+        Resume(state, o.long("at")?.takeIf { it > 0 }, o.str("by") == "claude", o.bool("canCancel"), o.bool("canArm"), o.str("why"))
     }
 
-    fun balance(o: JSONObject?): Balance? {
-        if (o == null) return null
-        return Balance(o.dbl("remaining"), o.dbl("usedToday"), o.int("freeLeft"), o.int("freeLimit"), o.long("checkedAt") ?: 0L, o.str("error"))
+    fun balance(o: JSONObject?): Balance? = lenient {
+        if (o == null) return@lenient null
+        Balance(o.dbl("remaining"), o.dbl("usedToday"), o.int("freeLeft"), o.int("freeLimit"), o.long("checkedAt") ?: 0L, o.str("error"))
     }
 
-    fun status(o: JSONObject?): ProviderStatus? {
-        val state = o?.str("state")?.takeIf { it.isNotBlank() } ?: return null
-        return ProviderStatus(state, o.str("text").orEmpty(), o.long("since"), o.long("resetsAt")?.takeIf { it > 0 }, o.bool("budget"))
+    fun status(o: JSONObject?): ProviderStatus? = lenient {
+        if (o == null) return@lenient null
+        val state = o.str("state")?.takeIf { it.isNotBlank() } ?: return@lenient null
+        ProviderStatus(state, o.str("text") ?: "", o.long("since"), o.long("resetsAt")?.takeIf { it > 0 }, o.bool("budget"))
+    }
+
+    private inline fun <T> lenient(read: () -> T?): T? = try {
+        read()
+    } catch (e: Exception) {
+        null
     }
 }
 
-/**
- * True for a Claude Code session on a provider other than the built-in subscription (OpenRouter, a
- * gateway): the companion star's. A Codex session isn't one, though its providerId is "codex": it's
- * the other agent's (ui/fx/SkySplit.kt).
- */
-val Session.onOtherProvider: Boolean get() = providerId != null && providerId != "anthropic" && !codex
+/** A Claude Code session on a provider other than the subscription (a Codex session is the other agent's). */
+val Session.onOtherProvider: Boolean
+    get() = providerId != null && providerId != ModelCatalog.SUBSCRIPTION && !codex
 
-/**
- * Other providers in words: their trouble, what's left, a session's line, and the notices
- * (docs/specs/spec-providers.md, §6). Dollars are always written as dollars ("$4.20"): it's what
- * OpenRouter bills in, whatever the phone's language.
- */
+/** Providers' trouble and balance in words. Dollars are always US-style dollars: it's what providers bill in. */
 object ProviderWords {
-    fun usd(v: Double): String = String.format(Locale.US, "$%.2f", v.coerceAtLeast(0.0))
+    private const val PREFS = "hypernova"
+    private const val NOTICED = "providerNoticed"
+    private const val KEEP = 20
+    private const val SOON_MS = 300_000L
+    private const val OLD_NEWS_MS = 600_000L
 
-    /** "Out of credits", "Budget reached", "Key refused", "Rate limited", "Not answering". */
+    fun usd(v: Double): String {
+        if (v.isNaN() || v < 0) return "$0.00"
+        if (v.isInfinite()) return "$0.00"
+        return "$" + BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).toPlainString()
+    }
+
     fun state(res: Strings, st: ProviderStatus): String = res.getString(
         when (st.state) {
             ProviderStatus.NO_CREDIT -> if (st.budget) Str.provider_state_budget else Str.provider_state_no_credit
@@ -115,52 +111,36 @@ object ProviderWords {
         },
     )
 
-    /** The provider needs the owner (credit, a key), rather than time. */
-    fun needsYou(st: ProviderStatus?): Boolean = st != null && (st.state == ProviderStatus.NO_CREDIT || st.state == ProviderStatus.BAD_KEY)
+    fun needsYou(st: ProviderStatus?): Boolean =
+        st != null && (st.state == ProviderStatus.NO_CREDIT || st.state == ProviderStatus.BAD_KEY)
 
-    /**
-     * What's left under the key's cap, when it may be shown beside [st]. The cap says nothing about
-     * the account's own credit: when the account ran out (no_credit, not a budget), "$3.00 left"
-     * beside "out of credits" would be untrue, so it isn't shown.
-     */
-    fun capLeft(b: Balance?, st: ProviderStatus?): Double? =
-        b?.remaining?.takeUnless { st?.state == ProviderStatus.NO_CREDIT && !st.budget }
+    fun capLeft(b: Balance?, st: ProviderStatus?): Double? {
+        if (b == null) return null
+        if (st != null && st.state == ProviderStatus.NO_CREDIT && !st.budget) return null
+        return b.remaining
+    }
 
-    /**
-     * What's left, in a few words: "$4.20 left", "$1.10 today" (no cap), "37 of 50 free today".
-     * Null when nothing's known. [st]: the provider's trouble, if any (see [capLeft]).
-     */
     fun balance(res: Strings, b: Balance?, st: ProviderStatus? = null): String? {
         if (b == null) return null
-        val left = capLeft(b, st)
-        return when {
-            left != null -> res.getString(Str.balance_left, usd(left))
-            b.usedToday != null && b.usedToday > 0.0 -> res.getString(Str.balance_today, usd(b.usedToday))
-            b.freeLeft != null && b.freeLimit != null && b.freeLimit > 0 -> res.getString(Str.balance_free, b.freeLeft, b.freeLimit)
-            b.usedToday != null -> res.getString(Str.balance_today, usd(b.usedToday))
-            else -> null
-        }
+        capLeft(b, st)?.let { return res.getString(Str.balance_left, usd(it)) }
+        val today = b.usedToday
+        if (today != null && today > 0) return res.getString(Str.balance_today, usd(today))
+        val left = b.freeLeft
+        val limit = b.freeLimit
+        if (left != null && limit != null && limit > 0) return res.getString(Str.balance_free, left, limit)
+        if (today != null) return res.getString(Str.balance_today, usd(today))
+        return null
     }
 
-    /**
-     * A provider row's trail: its trouble (amber when it needs the owner), else what's left. The
-     * second value: amber.
-     */
     fun trail(res: Strings, p: Provider, now: Long = System.currentTimeMillis()): Pair<String, Boolean>? {
-        val st = p.status
-        if (st != null) {
-            if (st.state == ProviderStatus.LIMITED && st.resetsAt != null && st.resetsAt > now) {
-                return res.getString(Str.provider_limited_back, AccountWords.clock(res, st.resetsAt, now)) to true
-            }
-            return state(res, st) to true
+        val st = p.status ?: return balance(res, p.balance)?.let { it to false }
+        val back = st.resetsAt
+        if (st.state == ProviderStatus.LIMITED && back != null && back > now) {
+            return res.getString(Str.provider_limited_back, AccountWords.clock(res, back, now)) to true
         }
-        return balance(res, p.balance)?.let { it to false }
+        return state(res, st) to true
     }
 
-    /**
-     * The provider's trouble as a sentence: "OpenRouter is out of credits", "… refused its key",
-     * "… is rate limited", "… isn't answering", "… can't reply" (Home's provider card says the same).
-     */
     fun sentence(res: Strings, name: String, st: ProviderStatus): String = res.getString(
         when (st.state) {
             ProviderStatus.NO_CREDIT -> if (st.budget) Str.provider_card_budget else Str.provider_card_no_credit
@@ -172,84 +152,73 @@ object ProviderWords {
         name,
     )
 
-    /** "OpenRouter is out of credits": the blocked card's title. */
     fun title(res: Strings, name: String, st: ProviderStatus?): String =
         if (st == null) res.getString(Str.blocked_provider, name) else sentence(res, name, st)
 
-    /**
-     * A session's activity line while its provider stops it, a short phrase: "OpenRouter is out of
-     * credits", "OpenRouter carries on by itself at 14:05", "OpenRouter is ready to continue".
-     */
     fun activity(res: Strings, b: Blocked, provider: Provider?, now: Long = System.currentTimeMillis()): String {
-        val name = provider?.name ?: return b.text
+        if (provider == null) return b.text
+        val name = provider.name
         val r = b.resume
+        val at = r?.at
         return when {
-            r?.armed == true && r.at != null -> res.getString(Str.activity_provider_auto, name, AccountWords.clock(res, r.at, now))
-            r?.ready == true -> res.getString(Str.activity_provider_ready, name)
+            r != null && r.armed && at != null -> res.getString(Str.activity_provider_auto, name, AccountWords.clock(res, at, now))
+            r != null && r.ready -> res.getString(Str.activity_provider_ready, name)
             provider.status != null -> sentence(res, name, provider.status)
             else -> res.getString(Str.activity_provider, name)
         }
     }
 
-    /**
-     * The notice for a provider's new trouble, or its credit coming back ([before] → [after]),
-     * once per episode (provider and since); null when there's nothing to say. [paused]: sessions
-     * on it that can't reply now.
-     */
+    fun worthNotice(st: ProviderStatus, now: Long): Boolean {
+        val back = st.resetsAt
+        return !(st.state == ProviderStatus.LIMITED && back != null && back - now <= SOON_MS)
+    }
+
     fun notice(res: Strings, storage: Storage, before: Provider?, after: Provider, paused: Int, now: Long = System.currentTimeMillis()): Notice? {
         if (after.builtIn) return null
-        val r = res
-        val st = after.status
-        val was = before?.status
         val name = after.name
+        val id = "provider:${after.id}"
+        val old = before?.status
+        val st = after.status
         if (st == null) {
-            // Over, said once, when sessions were waiting on it.
-            if (was?.state != ProviderStatus.NO_CREDIT || paused == 0) return null
-            if (!episodeNoticed(storage, "${after.id}:back:${was.since}")) return null
-            // Only a budget's end is the balance saying there's credit: anything else (a reply on a
-            // free model, an edited key) just says it answers again.
-            val title = if (was.budget) Str.notice_provider_back_title else Str.notice_provider_answering_title
-            return Notice("provider:${after.id}", Notice.Kind.Limit, null, r.getString(title, name), r.getString(Str.notice_provider_back))
+            if (old == null || old.state != ProviderStatus.NO_CREDIT || paused <= 0) return null
+            if (!firstTime(storage, "${after.id}:back:${old.since}")) return null
+            val title = if (old.budget) res.getString(Str.notice_provider_back_title, name)
+            else res.getString(Str.notice_provider_answering_title, name)
+            return Notice(id, Notice.Kind.Limit, null, title, res.getString(Str.notice_provider_back))
         }
-        if (was != null && was.state == st.state && was.since == st.since) return null
-        // Old news (a reconnect bringing an episode long begun) says nothing.
-        if (st.since != null && now - st.since > 10 * 60_000L) return null
+        if (old != null && old.state == st.state && old.since == st.since) return null
+        val since = st.since
+        if (since != null && now - since > OLD_NEWS_MS) return null
         if (!worthNotice(st, now)) return null
-        if (!episodeNoticed(storage, "${after.id}:${st.state}:${st.since}")) return null
-        val n = { kind: Notice.Kind, title: String, text: String -> Notice("provider:${after.id}", kind, null, title, text) }
+        if (!firstTime(storage, "${after.id}:${st.state}:${st.since}")) return null
         return when (st.state) {
-            ProviderStatus.NO_CREDIT -> n(
-                Notice.Kind.Account,
-                r.getString(if (st.budget) Str.notice_provider_budget_title else Str.notice_provider_no_credit_title, name),
-                if (paused > 0) r.getQuantityString(Plural.notice_provider_no_credit, paused, paused) else r.getString(Str.notice_provider_no_credit_none),
+            ProviderStatus.NO_CREDIT -> Notice(
+                id, Notice.Kind.Account, null,
+                if (st.budget) res.getString(Str.notice_provider_budget_title, name) else res.getString(Str.notice_provider_no_credit_title, name),
+                if (paused > 0) res.getQuantityString(Plural.notice_provider_no_credit, paused, paused) else res.getString(Str.notice_provider_no_credit_none),
             )
-            ProviderStatus.BAD_KEY -> n(Notice.Kind.Account, r.getString(Str.notice_provider_bad_key_title, name), r.getString(Str.notice_provider_bad_key))
-            ProviderStatus.LIMITED -> n(
-                Notice.Kind.Limit,
-                r.getString(Str.notice_provider_limited_title, name),
-                st.resetsAt?.let { r.getString(Str.notice_provider_limited, AccountWords.atClock(res, it, now)) } ?: r.getString(Str.notice_provider_limited_unknown),
+            ProviderStatus.BAD_KEY -> Notice(
+                id, Notice.Kind.Account, null,
+                res.getString(Str.notice_provider_bad_key_title, name),
+                res.getString(Str.notice_provider_bad_key),
             )
-            // Not answering comes and goes: the card says so, no notification.
+            ProviderStatus.LIMITED -> Notice(
+                id, Notice.Kind.Limit, null,
+                res.getString(Str.notice_provider_limited_title, name),
+                st.resetsAt?.let { res.getString(Str.notice_provider_limited, AccountWords.atClock(res, it, now)) }
+                    ?: res.getString(Str.notice_provider_limited_unknown),
+            )
             else -> null
         }
     }
 
-    /**
-     * A rate limit over within a few minutes carries on by itself, and OpenRouter's per-minute
-     * free-model limit starts a new one every minute: no notification for those. One with no
-     * reset (Try again) or a longer wait still says so.
-     */
-    fun worthNotice(st: ProviderStatus, now: Long): Boolean =
-        st.state != ProviderStatus.LIMITED || st.resetsAt == null || st.resetsAt - now > SHORT_LIMIT_MS
-
-    private const val SHORT_LIMIT_MS = 5 * 60_000L
-
-    /** True the first time it's asked about this episode (remembered on the phone, the last 20). */
-    private fun episodeNoticed(storage: Storage, episode: String): Boolean {
-        val prefs = storage.prefs("hypernova")
-        val seen = prefs.getString("providerNoticed", "").orEmpty().split('\n').filter { it.isNotBlank() }
-        if (episode in seen) return false
-        prefs.edit().putString("providerNoticed", (seen + episode).takeLast(20).joinToString("\n")).apply()
+    /** True the first time [episode] comes up on this device, which then remembers it (the last [KEEP] kept). */
+    private fun firstTime(storage: Storage, episode: String): Boolean {
+        val prefs = storage.prefs(PREFS)
+        val said = (prefs.getString(NOTICED, null) ?: "").split('\n').filter { it.isNotBlank() }
+        if (episode in said) return false
+        val kept = (said + episode).takeLast(KEEP)
+        prefs.edit().putString(NOTICED, kept.joinToString("\n")).apply()
         return true
     }
 }
