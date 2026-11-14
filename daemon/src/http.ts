@@ -64,6 +64,7 @@ import { clearedTo, noteCleared, unnoteCleared } from './cleared.ts'
 import { rebuildingQueue, takeFromQueue } from './queue-edit.ts'
 import { isImmediateCommand, listCommands, splitCommand, waitsInQueue } from './commands.ts'
 import { typeAsking } from './model-confirm.ts'
+import { keepDefaultAround } from './keep-default.ts'
 import { agentJobCommand, ranAsJob, setClaudeAgents } from './claude-agents.ts'
 import { checkReleaseNow } from './releases.ts'
 import { setAutoUpdate, updateView } from './server-update.ts'
@@ -295,7 +296,7 @@ const sending = openSending({
   pressKeys: (term, keys) => void terms.pressKeys(term, keys),
   typeContinue: (io, text) => typeContinue(as(io), text),
   continueText: (id) => continueText(id),
-  typeAsking: (term, kind, command, confirm) => typeAsking(term, kind, command, confirm),
+  typeAsking: (term, kind, command, confirm) => (kind === 'model' ? keepDefaultAround(command, () => typeAsking(term, kind, command, confirm)) : typeAsking(term, kind, command, confirm)),
   endTermAndWait: (term) => terms.endTermAndWait(term),
   termChildPid: (term) => terms.termChildPid(term),
   scanTerms: () => terms.scanTerms(),

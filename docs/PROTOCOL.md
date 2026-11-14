@@ -4860,7 +4860,7 @@ picker. Every list is the provider's whole offer; a client groups and searches i
   tried again after five minutes.
 - **Any other provider, `source: "settings"`:** the models its settings name, as above.
 - **The default the owner set,** `setDefault`, on the subscription's list only: `model` in Claude
-  Code's user `settings.json`, which the Default model card and every `/model` in a session write,
+  Code's user `settings.json`, which the Default model card and a `/model` typed in a session write,
   read again on every ask. `value` as saved; `model` and `name` from Claude Code's list when it has
   that value (or that id), else `model` is the value when it's a `claude-…` id (null otherwise) and
   `name` the value. Null when none is set or it isn't a model's shape. A new session started on
@@ -4959,8 +4959,9 @@ advance). The server flags it and logs it; confirming with the owner is the clie
 
 **Each agent's default model** (docs/DECISIONS.md, "A default model for each agent"): `model` in `editable` has a
 choice with `value: null` first, then the agent's list, each with its `label`. Null takes `model` out of the file, so
-the agent chooses, as `/model`'s Default does. A `/model` in a Claude Code session writes the same key, with no
-`{t:"agent_settings"}`, so a client reads again before showing the choice. Nothing here loosens anything.
+the agent chooses, as `/model`'s Default does. A `/model` typed in a Claude Code session writes the same key, with no
+`{t:"agent_settings"}`, so a client reads again before showing the choice; a switch through `…/model` has it put back
+(A session's model, "The default model stays"). Nothing here loosens anything.
 
 | Status | Code | When (nothing is written in any of them) |
 |---|---|---|
@@ -5534,6 +5535,17 @@ it, then:
 A session on a provider other than the subscription costs money: the switch needs
 `confirmPaid: true` (409 `confirm_paid` otherwise), unless the model is free
 (price 0).
+
+**The default model stays** (`daemon/src/keep-default.ts`; docs/DECISIONS.md, "A switch from
+Hypernova keeps the default model"). Claude Code's interactive `/model` saves its pick as `model` in
+the user `settings.json`. Around each `/model` this route types (a shared terminal, a job's attach),
+the daemon notes that `model`, present or absent, and once Claude Code has saved the pick (up to 20 s
+after), writes the noted value back, absent as absent. The running session keeps its pick (Claude
+Code doesn't load the file's `model` into it) and a new session starts on the noted one. Left alone:
+a `model` that's neither the noted value nor a pick in flight, and any change of `model` through
+Agent settings in between. Two switches close together share the first one's noted value. Nothing on
+the wire changes: the answer comes once a save already made has been put back. A `/model` typed in a
+terminal, or sent as a message, saves as Claude Code does.
 
 **Claude Code asks first** ("Switch model?"; `daemon/src/model-confirm.ts`). After `/model`, Claude
 Code 2.1.321 shows its own dialog when the conversation's prompt cache may still be warm (a reply
