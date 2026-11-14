@@ -1,77 +1,141 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
-// Paths, logging and small helpers shared by the daemon.
-import { appendFileSync, statSync, closeSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync, chmodSync, existsSync } from 'node:fs'
+// The server's shared helpers: folders and ports, the everyday log, safe state files, small text and crypto
+// helpers, finding Claude Code and its version, and the time zone. Every export is contract (see SPEC.md).
 import { homedir, hostname } from 'node:os'
+import {
+  appendFileSync,
+  chmodSync,
+  closeSync,
+  existsSync,
+  fchmodSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeSync,
+} from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
-import { ON_MAC, PLATFORM, claudeCandidates, isWsl, loginShell, onWindowsDrive, places } from './platform.ts'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { PLATFORM, ON_MAC, places, claudeCandidates, loginShell, isWsl, onWindowsDrive } from './platform.ts'
 
-export const HOME = homedir()
+// ---------------------------------------------------------------------------------------------------------------
+// 1. The program path: this process's own node folder goes at the end of PATH when it isn't there yet.
 
-// Claude Code or Codex installed with `npm i -g` is a `#!/usr/bin/env node` script, which can't start
-// on a service's PATH with no Node on it. This daemon's own Node goes last, so the owner's comes first.
 {
-  const parts = (process.env.PATH ?? '').split(':').filter(Boolean)
-  const own = dirname(process.execPath)
-  if (!parts.includes(own)) process.env.PATH = [...parts, own].join(':')
+  const nodeDir = dirname(process.execPath)
+  const entries = (process.env.PATH ?? '').split(':')
+  if (!entries.includes(nodeDir)) {
+    process.env.PATH = [...entries.filter((e) => e !== ''), nodeDir].join(':')
+  }
 }
-// The Mac's folders, or XDG's on Linux (platform.ts); HYPERNOVA_SUPPORT and HYPERNOVA_LOGS win.
-const PLACES = places(PLATFORM, process.env, HOME)
-export const SUPPORT = PLACES.support
-export const LOGS = PLACES.logs
-export const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR ?? join(HOME, '.claude')
-export const API_PORT = Number(process.env.HYPERNOVA_API_PORT ?? 47321)
-export const LOCAL_PORT = Number(process.env.HYPERNOVA_LOCAL_PORT ?? 47322)
-// The daemon's own package.json: the release build stamps the release's version into it
-// (.github/workflows/android-release.yml), so `hypernova --version` and the snapshot say the
-// release a server runs.
-export const VERSION: string = (() => {
+
+// ---------------------------------------------------------------------------------------------------------------
+// 2. The constants
+
+export const HOME: string = homedir()
+
+const where = places(PLATFORM, process.env, HOME)
+export const SUPPORT: string = where.support
+export const LOGS: string = where.logs
+
+export const CLAUDE_DIR: string = process.env.CLAUDE_CONFIG_DIR !== undefined ? process.env.CLAUDE_CONFIG_DIR : join(HOME, '.claude')
+
+export const API_PORT: number = process.env.HYPERNOVA_API_PORT !== undefined ? Number(process.env.HYPERNOVA_API_PORT) : 47321
+export const LOCAL_PORT: number = process.env.HYPERNOVA_LOCAL_PORT !== undefined ? Number(process.env.HYPERNOVA_LOCAL_PORT) : 47322
+
+const readOwnVersion = (): string => {
   try {
-    const v = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')).version
-    return typeof v === 'string' && v ? v : '0.0.0'
+    const file = join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json')
+    const v: unknown = (JSON.parse(readFileSync(file, 'utf8')) as { version?: unknown } | null)?.version
+    return typeof v === 'string' && v !== '' ? v : '0.0.0'
   } catch {
     return '0.0.0'
   }
-})()
-export const PROTOCOL = 1
+}
+export const VERSION: string = readOwnVersion()
+
+export const PROTOCOL: number = 1
+export const LOG_MAX_BYTES: number = 5 * 1024 * 1024
+
+const LOG_FILE = join(LOGS, 'daemon.log')
+
+// ---------------------------------------------------------------------------------------------------------------
+// 3. The folders (made at import; the log folder and file are the owner's alone)
 
 mkdirSync(SUPPORT, { recursive: true, mode: 0o700 })
 mkdirSync(LOGS, { recursive: true, mode: 0o700 })
-
-const LOG_FILE = join(LOGS, 'daemon.log')
-// The log names devices and the tailnet account: the owner's alone, also where homes are 0755
-// (Debian) and on a log folder made before.
 try {
   chmodSync(LOGS, 0o700)
+} catch {}
+try {
   closeSync(openSync(LOG_FILE, 'a', 0o600))
+} catch {}
+try {
   chmodSync(LOG_FILE, 0o600)
 } catch {}
-/** A log file grows to this, then becomes `<name>.1` (the one before is dropped): about 10 MB at most per log. */
-export const LOG_MAX_BYTES = 5 * 1024 * 1024
-/** Rolls [file] to `<file>.1` when it has reached [max] bytes; true when it did. */
-export function rollLog(file: string, max = LOG_MAX_BYTES): boolean {
+
+// ---------------------------------------------------------------------------------------------------------------
+// The everyday log
+
+export function rollLog(file: string, max: number = LOG_MAX_BYTES): boolean {
   try {
     if (statSync(file).size < max) return false
-    renameSync(file, file + '.1')
-    closeSync(openSync(file, 'a', 0o600))
-    chmodSync(file + '.1', 0o600)
-    return true
+    renameSync(file, `${file}.1`)
   } catch {
     return false
   }
-}
-let sinceRollCheck = 0
-export function log(...parts: unknown[]): void {
-  const line = `${new Date().toISOString()} ${parts.map((p) => (typeof p === 'string' ? p : p instanceof Error ? p.stack ?? p.message : JSON.stringify(p))).join(' ')}`
+  // The roll happened; what follows is best effort.
   try {
-    // Looked at on the first line and then every 200 lines, so a chatty day costs no stat per line.
-    if (sinceRollCheck++ % 200 === 0) rollLog(LOG_FILE)
-    appendFileSync(LOG_FILE, line + '\n', { mode: 0o600 })
+    closeSync(openSync(file, 'a', 0o600))
+    chmodSync(file, 0o600)
   } catch {}
-  // A terminal, or a container's log (`hypernova run` sets HYPERNOVA_LOG_STDOUT): the line there too.
-  if (process.stdout.isTTY || process.env.HYPERNOVA_LOG_STDOUT) console.log(line)
+  try {
+    chmodSync(`${file}.1`, 0o600)
+  } catch {}
+  return true
 }
+
+const ROLL_EVERY = 200
+let linesWritten = 0
+
+const partText = (p: unknown): string => {
+  if (typeof p === 'string') return p
+  if (p instanceof Error) return p.stack ? p.stack : p.message
+  try {
+    const s = JSON.stringify(p)
+    return s === undefined ? String(p) : s
+  } catch {
+    try {
+      return String(p)
+    } catch {
+      return '[unprintable]'
+    }
+  }
+}
+
+export function log(...parts: unknown[]): void {
+  try {
+    if (linesWritten % ROLL_EVERY === 0) rollLog(LOG_FILE)
+    linesWritten++
+    const line = `${new Date().toISOString()} ${parts.map(partText).join(' ')}`
+    try {
+      appendFileSync(LOG_FILE, line + '\n', { mode: 0o600 })
+    } catch {}
+    const env = process.env.HYPERNOVA_LOG_STDOUT
+    if (process.stdout.isTTY || (env !== undefined && env !== '')) console.log(line)
+  } catch {}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// State files
 
 export function readJson<T>(path: string, fallback: T): T {
   try {
@@ -81,176 +145,248 @@ export function readJson<T>(path: string, fallback: T): T {
   }
 }
 
-/**
- * Atomic write (temp file + rename), 0600 by default. A missing folder is made first (0700, as it
- * may hold secrets): ~/.claude doesn't exist yet on a Mac where Claude Code has never run.
- */
-export function writeJson(path: string, value: unknown, mode = 0o600): void {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  const tmp = `${path}.${process.pid}.tmp`
-  writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', { mode })
-  chmodSync(tmp, mode)
-  renameSync(tmp, path)
+/** Writes `data` to a fresh file next to `path` with exactly `mode`, then renames it over `path`. */
+function writeAtomic(path: string, data: string, mode: number): void {
+  const dir = dirname(path)
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const tmp = join(dir, `.${basename(path)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
+  let fd: number | null = null
+  try {
+    fd = openSync(tmp, 'wx', mode)
+    fchmodSync(fd, mode) // the umask may have taken bits away
+    const buf = Buffer.from(data, 'utf8')
+    let off = 0
+    while (off < buf.length) off += writeSync(fd, buf, off, buf.length - off)
+    fsyncSync(fd)
+    closeSync(fd)
+    fd = null
+    renameSync(tmp, path)
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        closeSync(fd)
+      } catch {}
+    }
+    try {
+      unlinkSync(tmp)
+    } catch {}
+    throw err
+  }
 }
 
-/** Atomic write like [writeJson], for text. */
-export function writeText(path: string, text: string, mode = 0o600): void {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  const tmp = `${path}.${process.pid}.tmp`
-  writeFileSync(tmp, text, { mode })
-  renameSync(tmp, path)
+export function writeJson(path: string, value: unknown, mode: number = 0o600): void {
+  writeAtomic(path, JSON.stringify(value, null, 2) + '\n', mode)
 }
 
-export const randomToken = (bytes = 32) => randomBytes(bytes).toString('base64url')
-export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
+export function writeText(path: string, text: string, mode: number = 0o600): void {
+  writeAtomic(path, text, mode)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Small helpers
+
+export const randomToken = (bytes: number = 32): string => randomBytes(bytes).toString('base64url')
+
+export const sha256 = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex')
 
 export function safeEqual(a: string, b: string): boolean {
-  const x = Buffer.from(a)
-  const y = Buffer.from(b)
-  return x.length === y.length && timingSafeEqual(x, y)
+  try {
+    const x = Buffer.from(String(a), 'utf8')
+    const y = Buffer.from(String(b), 'utf8')
+    if (x.length !== y.length) return false
+    return timingSafeEqual(x, y)
+  } catch {
+    return false
+  }
 }
 
-let macNameCache: { at: number; v: string } | null = null
+const MINUTE = 60_000
+
+let macNameKept: { at: number; name: string } | null = null
+
 export function macName(): string {
-  if (macNameCache && Date.now() - macNameCache.at < 60_000) return macNameCache.v
-  let v = hostname()
-  // A Linux machine goes by its host name; a Mac by the name the owner gave it in System Settings.
+  const now = Date.now()
+  if (macNameKept && now - macNameKept.at <= MINUTE) return macNameKept.name
+  let name = ''
   if (ON_MAC) {
     try {
-      v = execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8' }).trim() || v
-    } catch {}
+      name = execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], {
+        encoding: 'utf8',
+        timeout: 5000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim()
+    } catch {
+      name = ''
+    }
   }
-  macNameCache = { at: Date.now(), v }
-  return v
+  if (name === '') name = hostname()
+  macNameKept = { at: now, name }
+  return name
 }
 
 export function trimText(s: string | null | undefined, max: number): string | null {
-  if (s == null) return null
-  return s.length > max ? s.slice(0, max - 1) + '…' : s
+  if (s === null || s === undefined) return null
+  if (s.length <= max) return s
+  if (max <= 0) return ''
+  return s.slice(0, max - 1) + '…'
 }
 
-/** Keep the tail of long output (that's where errors and results are). */
-export function tail(s: string, max = 64 * 1024): string {
-  return s.length > max ? '…\n' + s.slice(s.length - max) : s
+export function tail(s: string, max: number = 65536): string {
+  if (s.length <= max) return s
+  return '…\n' + (max > 0 ? s.slice(-max) : '')
 }
+
+export function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+export function projectSlug(cwd: string): string {
+  return cwd.replace(/[^A-Za-z0-9]/g, '-')
+}
+
+/** Trailing slashes off; the root stays `/`. */
+const withoutTrailingSlashes = (p: string): string => {
+  const t = p.replace(/\/+$/, '')
+  return t === '' && p !== '' ? '/' : t
+}
+
+export function projectNameOf(cwd: string, home: string = process.env.HOME ?? HOME): string {
+  if (home !== '' && withoutTrailingSlashes(cwd) === withoutTrailingSlashes(home)) return 'Home'
+  return basename(cwd)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The time zone
+
+const STARTING_ZONE: unknown = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone
+  } catch {
+    return undefined
+  }
+})()
+
+const acceptedZone = (z: unknown): z is string => {
+  if (typeof z !== 'string' || z === '') return false
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: z })
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function systemZone(): string {
+  let zone: unknown = STARTING_ZONE
+  try {
+    if (lstatSync('/etc/localtime').isSymbolicLink()) {
+      const m = /zoneinfo\/(.+)$/.exec(readlinkSync('/etc/localtime'))
+      if (m) zone = m[1]
+    }
+  } catch {}
+  return acceptedZone(zone) ? zone : 'UTC'
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Finding Claude Code
 
 export function findClaude(): string | null {
-  const candidates = [process.env.CLAUDE_BIN, ...claudeCandidates(PLATFORM, HOME)]
-  for (const c of candidates) if (c && existsSync(c)) return c
+  const env = process.env.CLAUDE_BIN
+  if (env && existsSync(env)) return env
+  for (const p of claudeCandidates(PLATFORM, HOME)) if (existsSync(p)) return p
+  let found: string
   try {
-    const p = execFileSync(loginShell(PLATFORM), ['-lc', 'command -v claude'], { encoding: 'utf8', timeout: 5000 }).trim() || null
-    // Under WSL, never Claude Code's Windows install found through Windows' PATH.
-    return p && PLATFORM === 'linux' && onWindowsDrive(p) && isWsl() ? null : p
+    found = execFileSync(loginShell(PLATFORM), ['-lc', 'command -v claude'], {
+      encoding: 'utf8',
+      timeout: 5000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+  } catch {
+    return null
+  }
+  if (found === '') return null
+  if (PLATFORM === 'linux' && isWsl() && onWindowsDrive(found)) return null
+  return found
+}
+
+let claudeLook: { at: number; path: string | null } | null = null
+
+export function claudeCached(): string | null {
+  const now = Date.now()
+  if (claudeLook && now - claudeLook.at <= MINUTE) return claudeLook.path
+  const path = findClaude()
+  claudeLook = { at: Date.now(), path }
+  return path
+}
+
+let keptVersion: string | null = null
+
+export function forgetClaudeVersion(): void {
+  keptVersion = null
+  claudeLook = null
+}
+
+const askVersion = (bin: string): string | null => {
+  try {
+    return execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] })
   } catch {
     return null
   }
 }
 
-/** [findClaude], looked up again at most once a minute: the snapshot asks often, and a computer without Claude Code would ask its login shell each time. */
-let claudeLooked: { at: number; bin: string | null } | null = null
-export function claudeCached(): string | null {
-  if (!claudeLooked || Date.now() - claudeLooked.at > 60_000) claudeLooked = { at: Date.now(), bin: findClaude() }
-  return claudeLooked.bin
-}
-
-let claudeVersionCache: string | null = null
-/** After an update from the phone (agent-update.ts): [claudeVersion] reads once, so it's told to read again, and the path may have moved. */
-export function forgetClaudeVersion(): void {
-  claudeVersionCache = null
-  claudeLooked = null
-}
 export function claudeVersion(): string | null {
-  if (claudeVersionCache) return claudeVersionCache
+  if (keptVersion) return keptVersion
   const bin = claudeCached()
-  if (!bin) return null
-  try {
-    claudeVersionCache = execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim().split(' ')[0] ?? null
-  } catch {}
-  return claudeVersionCache
+  if (bin === null) return null
+  const out = askVersion(bin)
+  if (out === null) return null
+  const word = out.trim().split(' ')[0] ?? ''
+  if (word === '') return null
+  keptVersion = word
+  return word
 }
 
-/** Each Claude Code install's version by its real path and change time: one `--version` per install. */
-const installedVersions = new Map<string, string | null>()
-/**
- * The Claude Code installed now ([claudeCached]), following its own updates, unlike [claudeVersion]
- * (read once): `~/.local/bin/claude` then points at the new `versions/<version>`, a file named for its
- * version, so nothing is run for it. Any other install (npm's) is asked once with `--version`.
- */
+const installs = new Map<string, string | null>()
+const VERSION_NAME = /^\d+\.\d+\.\d+$/
+
 export function installedClaudeVersion(): string | null {
   const bin = claudeCached()
-  if (!bin) return null
+  if (bin === null) return null
   let real = bin
-  let key = bin
+  let mtime = ''
   try {
     real = realpathSync(bin)
-    key = `${real}:${statSync(real).mtimeMs}`
-  } catch {}
-  if (installedVersions.has(key)) return installedVersions.get(key)!
-  let v = /^\d+\.\d+\.\d+$/.test(basename(real)) ? basename(real) : null
-  if (!v) {
-    try {
-      v = /(\d+\.\d+\.\d+)/.exec(execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 10_000 }))?.[1] ?? null
-    } catch {}
+    mtime = String(statSync(real).mtimeMs)
+  } catch {
+    real = bin
+    mtime = ''
   }
-  installedVersions.set(key, v)
-  return v
+  const key = `${real}\u0000${mtime}`
+  if (installs.has(key)) return installs.get(key) ?? null
+  let answer: string | null
+  if (VERSION_NAME.test(basename(real))) {
+    answer = basename(real)
+  } else {
+    const out = askVersion(bin)
+    answer = out === null ? null : (/\d+\.\d+\.\d+/.exec(out)?.[0] ?? null)
+  }
+  installs.set(key, answer)
+  return answer
 }
 
-/**
- * A `claude agents` job's process on an older Claude Code than [installed] (`claude respawn` puts it
- * on the installed one): both versions, for the phone. Undefined when it isn't, or either is unknown.
- * [runs] is its registry entry's `version`, as Claude Code writes it ("2.1.312").
- */
+const leadingVersion = (s: string): [number, number, number] | null => {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(s.trim())
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
+}
+
 export function outdatedClaude(runs: unknown, installed: string | null): { runs: string; installed: string } | undefined {
-  if (typeof runs !== 'string' || !installed) return undefined
-  const parts = (v: string) => /^(\d+)\.(\d+)\.(\d+)/.exec(v.trim())?.slice(1).map(Number) ?? null
-  const [a, b] = [parts(runs), parts(installed)]
-  if (!a || !b) return undefined
-  for (let i = 0; i < 3; i++) {
-    if (a[i]! < b[i]!) return { runs: runs.trim(), installed }
-    if (a[i]! > b[i]!) return undefined
+  if (typeof runs !== 'string' || typeof installed !== 'string') return undefined
+  const r = leadingVersion(runs)
+  const i = leadingVersion(installed)
+  if (!r || !i) return undefined
+  for (let k = 0; k < 3; k++) {
+    if (r[k]! < i[k]!) return { runs: runs.trim(), installed }
+    if (r[k]! > i[k]!) return undefined
   }
   return undefined
-}
-
-/** A zone name Intl knows, else UTC. */
-function validZone(tz: string | null | undefined): string {
-  if (!tz) return 'UTC'
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz })
-    return tz
-  } catch {
-    return 'UTC'
-  }
-}
-
-/**
- * The server's time zone now, read from /etc/localtime (macOS points it at the zone's file, and
- * moves it when the zone changes), else what this process started with.
- */
-export function systemZone(): string {
-  try {
-    const m = /zoneinfo\/(.+)$/.exec(readlinkSync('/etc/localtime'))
-    if (m) return validZone(m[1])
-  } catch {}
-  return validZone(Intl.DateTimeFormat().resolvedOptions().timeZone)
-}
-
-export function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms))
-}
-
-/**
- * A session's project as clients name it: its folder's name, except the home folder itself, which
- * is "Home" (audit P17: a session in ~ read as a project named after the user, like a
- * machine's name). Trailing slashes don't count.
- */
-export function projectNameOf(cwd: string, home: string = process.env.HOME ?? HOME): string {
-  const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p)
-  if (home && trim(cwd) === trim(home)) return 'Home'
-  return basename(cwd)
-}
-
-export function projectSlug(cwd: string): string {
-  return cwd.replace(/[^a-zA-Z0-9]/g, '-')
 }
