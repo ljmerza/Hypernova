@@ -622,7 +622,18 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
   function modelNamedIn(text: string): string | null {
     const m = /^Set model to (.*)$/m.exec(text.trim())
     if (!m) return null
-    const said = m[1].trim()
+    let said = m[1].trim()
+    for (const mark of ['`', '**']) {
+      if (!said.startsWith(mark)) continue
+      const close = said.indexOf(mark, mark.length)
+      if (close < 0) continue
+      const name = said.slice(mark.length, close).trim()
+      const group = /\(([^\s()]*)\)$/.exec(name)
+      if (group && (group[1].includes('-') || group[1].includes('/'))) return group[1]
+      return name && name.length <= 80 ? name : null
+    }
+    const clause = said.toLowerCase().indexOf(' and saved as your default')
+    if (clause >= 0) said = said.slice(0, clause).trim()
     let found: string | null = null
     for (const g of said.matchAll(/\(([^\s()]*)\)/g)) {
       if (g[1].includes('-') || g[1].includes('/')) found = g[1]
