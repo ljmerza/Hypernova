@@ -1,8 +1,6 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import com.prudnikweb.hypernova.ui.console.ConsoleRow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,26 +21,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.ui.console.ConsoleRow
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.components.PopupSheet
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.platform.rememberHaptics
 
-/**
- * The chat's sheets (a message's actions, a quick prompt's editor, the usage breakdown) and the
- * pickers': the app's one floating glass sheet ([com.prudnikweb.hypernova.ui.components.GlassSheet]),
- * rising from the bottom above the keyboard. A tap on the scrim or Back closes it.
- */
 @Composable
 internal fun ChatSheet(
     title: String,
@@ -52,43 +50,41 @@ internal fun ChatSheet(
     /** False: [content] scrolls by itself (a lazy list). */
     scroll: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
-) = com.prudnikweb.hypernova.ui.components.GlassSheet(title, onDismiss, height, scroll, content)
+) {
+    PopupSheet(title, onDismiss, height, scroll, content)
+}
 
-/**
- * One action in a sheet: a hairline glyph and a label, 52dp tall, with a quiet [hint] on the
- * right. [danger] draws it in red (it can't be undone from here).
- */
 @Composable
 internal fun SheetAction(glyph: ChatGlyph, label: String, onClick: () -> Unit, hint: String? = null, color: Color = HN.ink) {
     val haptics = rememberHaptics()
-    // In the Console look: a row's square box, 48dp at least, 8dp apart, its glyph before the words (ConsoleRow).
-    LocalConsole.current?.let { look ->
+    val press = { haptics.tick(); onClick() }
+    val plain = color == HN.ink
+    val look = LocalConsole.current
+    if (look != null) {
         ConsoleRow(
-            label, look, Modifier.fillMaxWidth().padding(bottom = 8.dp), tone = if (color == HN.ink) look.ink else color, end = hint,
-            lead = { tint -> ChatIcon(glyph, color = if (color == HN.ink) look.live else tint) },
-            onClick = { haptics.tick(); onClick() },
+            label, look, Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            tone = if (plain) look.ink else color,
+            end = hint,
+            lead = { tint -> ChatIcon(glyph, color = if (plain) look.live else tint) },
+            onClick = press,
         )
         return
     }
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val shape = RoundedCornerShape(14.dp)
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .clip(shape)
+            .clip(RoundedCornerShape(14.dp))
             .background(if (pressed) HN.ink.copy(alpha = 0.06f) else Color.Transparent)
-            .clickable(interaction, indication = null, role = Role.Button) {
-                haptics.tick()
-                onClick()
-            }
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = press)
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChatIcon(glyph, color = if (color == HN.ink) HN.accentDim else color)
+        ChatIcon(glyph, color = if (plain) HN.accentDim else color)
         Spacer(Modifier.width(14.dp))
-        HText(label, style = Type.body, color = color, maxLines = 1, modifier = Modifier.weight(1f))
+        HText(label, Modifier.weight(1f), style = Type.body, color = color, maxLines = 1)
         if (hint != null) {
             Spacer(Modifier.width(8.dp))
             HText(hint, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
@@ -96,71 +92,88 @@ internal fun SheetAction(glyph: ChatGlyph, label: String, onClick: () -> Unit, h
     }
 }
 
-/** The chat's own hairline glyphs, drawn in the same stroke as the app's (components/Icons.kt). */
 enum class ChatGlyph { Copy, Quote, Stop, Rewind, Bookmark, Select, Edit, Remove, NewSession, Restart, Servers }
 
 @Composable
 internal fun ChatIcon(glyph: ChatGlyph, modifier: Modifier = Modifier, size: Dp = 18.dp, color: Color = HN.ink, stroke: Dp = 1.5.dp) {
     Canvas(modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val st = Stroke(width = stroke.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        fun p(x: Float, y: Float) = Offset(x * w, y * h)
-        fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(color, p(x1, y1), p(x2, y2), st.width, StrokeCap.Round)
-        fun rect(x: Float, y: Float, rw: Float, rh: Float) = drawRoundRect(color, p(x, y), Size(rw * w, rh * h), androidx.compose.ui.geometry.CornerRadius(.08f * w), style = st)
+        val pen = Stroke(width = stroke.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        GlyphPen(this, color, pen).draw(glyph)
+    }
+}
+
+private class GlyphPen(val d: DrawScope, val color: Color, val pen: Stroke) {
+    val w = d.size.width
+    val h = d.size.height
+    fun p(x: Float, y: Float) = Offset(x * w, y * h)
+
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+        d.drawLine(color, p(x1, y1), p(x2, y2), strokeWidth = pen.width, cap = StrokeCap.Round)
+
+    fun path(vararg xy: Float, closed: Boolean = false) {
+        val path = Path()
+        path.moveTo(xy[0] * w, xy[1] * h)
+        var i = 2
+        while (i < xy.size) { path.lineTo(xy[i] * w, xy[i + 1] * h); i += 2 }
+        if (closed) path.close()
+        d.drawPath(path, color, style = pen)
+    }
+
+    fun box(x: Float, y: Float, bw: Float, bh: Float) =
+        d.drawRoundRect(color, p(x, y), Size(bw * w, bh * h), CornerRadius(0.08f * w), style = pen)
+
+    fun arc(start: Float, sweep: Float) =
+        d.drawArc(color, start, sweep, useCenter = false, topLeft = p(0.18f, 0.18f), size = Size(0.64f * w, 0.64f * h), style = pen)
+
+    fun draw(glyph: ChatGlyph) {
         when (glyph) {
             ChatGlyph.Copy -> {
-                rect(.32f, .30f, .48f, .54f)
-                drawPath(Path().apply { moveTo(.22f * w, .70f * h); lineTo(.18f * w, .70f * h); lineTo(.18f * w, .16f * h); lineTo(.64f * w, .16f * h); lineTo(.64f * w, .22f * h) }, color, style = st)
+                box(0.32f, 0.30f, 0.48f, 0.54f)
+                path(0.22f, 0.70f, 0.18f, 0.70f, 0.18f, 0.16f, 0.64f, 0.16f, 0.64f, 0.22f)
             }
             ChatGlyph.Quote -> {
-                line(.22f, .22f, .22f, .78f)
-                line(.40f, .34f, .82f, .34f)
-                line(.40f, .50f, .82f, .50f)
-                line(.40f, .66f, .66f, .66f)
+                line(0.22f, 0.22f, 0.22f, 0.78f)
+                line(0.40f, 0.34f, 0.82f, 0.34f)
+                line(0.40f, 0.50f, 0.82f, 0.50f)
+                line(0.40f, 0.66f, 0.66f, 0.66f)
             }
-            ChatGlyph.Stop -> rect(.28f, .28f, .44f, .44f)
+            ChatGlyph.Stop -> box(0.28f, 0.28f, 0.44f, 0.44f)
             ChatGlyph.Rewind -> {
-                // A turn back: three quarters of a circle, its arrowhead at the top left.
-                drawArc(color, 200f, 280f, false, p(.18f, .18f), Size(.64f * w, .64f * h), style = st)
-                drawPath(Path().apply { moveTo(.14f * w, .22f * h); lineTo(.21f * w, .40f * h); lineTo(.39f * w, .34f * h) }, color, style = st)
-                line(.50f, .36f, .50f, .52f)
-                line(.50f, .52f, .62f, .60f)
+                arc(200f, 280f)
+                path(0.14f, 0.22f, 0.21f, 0.40f, 0.39f, 0.34f)
+                line(0.50f, 0.36f, 0.50f, 0.52f)
+                line(0.50f, 0.52f, 0.62f, 0.60f)
             }
-            ChatGlyph.Bookmark -> drawPath(Path().apply { moveTo(.28f * w, .16f * h); lineTo(.72f * w, .16f * h); lineTo(.72f * w, .84f * h); lineTo(.50f * w, .66f * h); lineTo(.28f * w, .84f * h); close() }, color, style = st)
+            ChatGlyph.Bookmark -> path(0.28f, 0.16f, 0.72f, 0.16f, 0.72f, 0.84f, 0.50f, 0.66f, 0.28f, 0.84f, closed = true)
             ChatGlyph.Edit -> {
-                // A pencil, slanted, its tip at the lower left.
-                drawPath(Path().apply { moveTo(.20f * w, .80f * h); lineTo(.26f * w, .60f * h); lineTo(.66f * w, .20f * h); lineTo(.80f * w, .34f * h); lineTo(.40f * w, .74f * h); close() }, color, style = st)
-                line(.58f, .28f, .72f, .42f)
+                path(0.20f, 0.80f, 0.26f, 0.60f, 0.66f, 0.20f, 0.80f, 0.34f, 0.40f, 0.74f, closed = true)
+                line(0.58f, 0.28f, 0.72f, 0.42f)
             }
             ChatGlyph.Remove -> {
-                // A bin: lid, handle, body.
-                line(.20f, .30f, .80f, .30f)
-                line(.40f, .30f, .42f, .20f)
-                line(.60f, .30f, .58f, .20f)
-                line(.42f, .20f, .58f, .20f)
-                drawPath(Path().apply { moveTo(.28f * w, .30f * h); lineTo(.32f * w, .82f * h); lineTo(.68f * w, .82f * h); lineTo(.72f * w, .30f * h) }, color, style = st)
+                line(0.20f, 0.30f, 0.80f, 0.30f)
+                line(0.40f, 0.30f, 0.42f, 0.20f)
+                line(0.60f, 0.30f, 0.58f, 0.20f)
+                line(0.42f, 0.20f, 0.58f, 0.20f)
+                path(0.28f, 0.30f, 0.32f, 0.82f, 0.68f, 0.82f, 0.72f, 0.30f)
             }
             ChatGlyph.NewSession -> {
-                line(.50f, .22f, .50f, .78f)
-                line(.22f, .50f, .78f, .50f)
+                line(0.50f, 0.22f, 0.50f, 0.78f)
+                line(0.22f, 0.50f, 0.78f, 0.50f)
             }
             ChatGlyph.Select -> {
-                line(.50f, .18f, .50f, .82f)
-                line(.36f, .18f, .64f, .18f)
-                line(.36f, .82f, .64f, .82f)
+                line(0.50f, 0.18f, 0.50f, 0.82f)
+                line(0.36f, 0.18f, 0.64f, 0.18f)
+                line(0.36f, 0.82f, 0.64f, 0.82f)
             }
             ChatGlyph.Restart -> {
-                // Round again: most of a circle, clockwise, its arrowhead at the top left.
-                drawArc(color, -60f, 300f, false, p(.18f, .18f), Size(.64f * w, .64f * h), style = st)
-                drawPath(Path().apply { moveTo(.27f * w, .38f * h); lineTo(.34f * w, .22f * h); lineTo(.17f * w, .21f * h) }, color, style = st)
+                arc(-60f, 300f)
+                path(0.27f, 0.38f, 0.34f, 0.22f, 0.17f, 0.21f)
             }
             ChatGlyph.Servers -> {
-                // Two boxes in a rack, each with its light.
-                rect(.18f, .20f, .64f, .24f)
-                rect(.18f, .56f, .64f, .24f)
-                line(.32f, .32f, .34f, .32f)
-                line(.32f, .68f, .34f, .68f)
+                box(0.18f, 0.20f, 0.64f, 0.24f)
+                box(0.18f, 0.56f, 0.64f, 0.24f)
+                line(0.32f, 0.32f, 0.34f, 0.32f)
+                line(0.32f, 0.68f, 0.34f, 0.68f)
             }
         }
     }

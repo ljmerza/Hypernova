@@ -1,8 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.term
 
-import com.prudnikweb.hypernova.ui.theme.Spacing
 import android.annotation.SuppressLint
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Handler
@@ -22,82 +22,232 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.viewinterop.AndroidView
+import com.prudnikweb.hypernova.ui.components.GlyphButton
+import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.data.Hub
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.reply.LinkRules
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.prudnikweb.hypernova.ui.LocalToast
+import androidx.compose.ui.platform.LocalView
 import com.prudnikweb.hypernova.data.Mac
-import com.prudnikweb.hypernova.data.TermTicket
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.ui.components.ScreenScaffold
+import com.prudnikweb.hypernova.ui.theme.Spacing
 import com.prudnikweb.hypernova.data.term.TermKey
+import com.prudnikweb.hypernova.data.TermTicket
 import com.prudnikweb.hypernova.data.term.TermWords
+import com.prudnikweb.hypernova.ui.theme.Type
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.prudnikweb.hypernova.data.term.linkToOpen
 import com.prudnikweb.hypernova.data.term.terminalSubtitle
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphButton
-import com.prudnikweb.hypernova.ui.components.ScreenScaffold
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.Type
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-private fun phoneTermLook() = TermLook(
-    background = HN.bg, keyFill = HN.ink.copy(alpha = 0.14f), keyFillAccent = HN.accent.copy(alpha = 0.18f),
-    ink = HN.ink, inkMuted = HN.inkDim, inkDisabled = HN.inkGhost, accent = HN.accent, scrim = HN.bg.copy(alpha = 0.72f),
-    body = Type.body, keyLabel = Type.monoSmall,
-    side = Spacing.side,
-)
-
-/** The page's names for the keys in [TermKey] (assets/term/index.html, `hn.key`). */
-private val PAGE_KEY = mapOf(
-    TermKey.Esc to "esc", TermKey.Tab to "tab", TermKey.ShiftTab to "stab", TermKey.Up to "up", TermKey.Down to "down",
-    TermKey.Left to "left", TermKey.Right to "right", TermKey.CtrlC to "ctrlc", TermKey.Slash to "slash", TermKey.Enter to "enter",
-)
-
-/** What [PageSocket] has for the page, as one call: the items are `o`, `b<base64>`, `t<text>`, `c<code>`. */
+/** What the socket has for the page, as one call of the page's. */
 internal fun pageCall(id: Int, items: List<String>): String =
-    items.joinToString(",", "hn.rx($id,[", "])") { JSONObject.quote(it) }
+    items.joinToString(separator = ",", prefix = "hn.rx($id,[", postfix = "])") { JSONObject.quote(it) }
 
-/** An address tapped in the terminal, if it may go anywhere (http or https, and of a sane length). */
-internal fun termLink(url: String): String? = linkToOpen(url) { LinkRules.target(it) == LinkRules.Target.Never }
+/** An address tapped in the terminal, if it may be opened; null otherwise. */
+internal fun termLink(url: String): String? =
+    linkToOpen(url) { LinkRules.target(it) == LinkRules.Target.Never }
 
-/**
- * A session's live terminal: the real screen, drawn by the page in a web view over a socket from the
- * server. [TerminalPanel] draws what's round it, [TerminalInputView] takes the keyboard. Connects the
- * page's bridge and the phone's parts: haptics, the clipboard, the keyboard, the top bar.
- */
+// ─── The page's scripts (plain: no Android) ─────────────────────────────────
+
+/** The page's scripts, kept apart from anything Android so they stay plain. */
+private object PageScripts {
+    fun keyName(key: TermKey): String = when (key) {
+        TermKey.Esc -> "esc"
+        TermKey.Tab -> "tab"
+        TermKey.ShiftTab -> "stab"
+        TermKey.Up -> "up"
+        TermKey.Down -> "down"
+        TermKey.Left -> "left"
+        TermKey.Right -> "right"
+        TermKey.CtrlC -> "ctrlc"
+        TermKey.Slash -> "slash"
+        TermKey.Enter -> "enter"
+    }
+    fun key(key: TermKey): String = "hn.key('${keyName(key)}')"
+    fun text(text: String): String = "hn.text(${JSONObject.quote(text)})"
+    fun paste(text: String): String = "hn.paste(${JSONObject.quote(text)})"
+    fun connect(url: String?): String = if (url == null) "hn.connect(null)" else "hn.connect(${JSONObject.quote(url)})"
+    const val CLOSE = "hn.close()"
+    const val FOCUS = "hn.focus()"
+    const val LATEST = "hn.latest()"
+}
+
+// ─── The screen's web view ──────────────────────────────────────────────────
+
+/** Holds the screen's web view once the surface has made one; runs the page's scripts in it. */
+private class PageHolder {
+    @Volatile var web: TerminalInputView? = null
+
+    /** Runs [script] in the page; nothing when there's no web view yet. */
+    fun run(script: String) {
+        web?.evaluateJavascript(script, null)
+    }
+}
+
+// ─── The bridge the page calls ──────────────────────────────────────────────
+
+/** What the page calls in the app, handed to the web view as "HN". */
+private class PageBridge(
+    private val socket: PageSocket,
+    private val state: TerminalState,
+    private val haptic: (Int) -> Unit,
+    private val openUri: (String) -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+
+    private fun onMain(block: () -> Unit) {
+        main.post { block() }
+    }
+
+    @JavascriptInterface fun ready() = onMain { state.pageReady() }
+
+    @JavascriptInterface fun state(json: String) = onMain {
+        val o = try { JSONObject(json) } catch (_: Exception) { null }
+        if (o != null) state.pageState(o.optInt("cols", 0), o.optInt("rows", 0), o.optInt("mac", 0))
+    }
+
+    @JavascriptInterface fun closed(code: Int) = onMain { state.socketClosed() }
+
+    @JavascriptInterface fun exited(code: Int) = onMain { state.sessionEnded() }
+
+    @JavascriptInterface fun tapped() = onMain {
+        haptic(HapticFeedbackConstants.CONTEXT_CLICK)
+    }
+
+    @JavascriptInterface fun scrolled(away: Boolean) = onMain { state.onScrolled(away) }
+
+    @JavascriptInterface fun link(url: String) {
+        val target = termLink(url) ?: return
+        onMain { openUri(target) }
+    }
+
+    @JavascriptInterface fun open(cols: Int, rows: Int): Int = socket.open(cols, rows)
+
+    @JavascriptInterface fun send(id: Int, base64: String) = socket.send(id, base64)
+
+    @JavascriptInterface fun sendText(id: Int, text: String) = socket.sendText(id, text)
+
+    @JavascriptInterface fun shut(id: Int) = socket.shut(id)
+
+    @JavascriptInterface fun took() = socket.took()
+}
+
+// ─── The phone's pieces ─────────────────────────────────────────────────────
+
+/** The key row's key: a tap, then the key in the page. */
+private fun pressKey(haptic: (Int) -> Unit, page: PageHolder, key: TermKey) {
+    haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+    page.run(PageScripts.key(key))
+}
+
+/** Paste: a tap, then the clipboard's text (when there is some) into the page. */
+private fun pasteClip(haptic: (Int) -> Unit, context: Context, page: PageHolder) {
+    haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+    val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip ?: return
+    if (clip.itemCount <= 0) return
+    val text = clip.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+    if (text.isNotEmpty()) page.run(PageScripts.paste(text))
+}
+
+/** The keyboard key: hides the keyboard when it shows, else focuses the page and shows it. */
+@Suppress("DEPRECATION") // SHOW_IMPLICIT is what the specification asks for.
+private fun toggleKeyboard(haptic: (Int) -> Unit, context: Context, page: PageHolder) {
+    val web = page.web ?: return
+    haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+    val imm = context.getSystemService(InputMethodManager::class.java) ?: return
+    val showing = ViewCompat.getRootWindowInsets(web)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    if (showing) {
+        imm.hideSoftInputFromWindow(web.windowToken, 0)
+    } else {
+        web.requestFocus()
+        page.run(PageScripts.FOCUS)
+        imm.showSoftInput(web, InputMethodManager.SHOW_IMPLICIT)
+    }
+}
+
+/** Makes the screen's web view: typed words and keyboard keys go to the page; set up to show [page]. */
+private fun makeWebView(
+    ctx: Context,
+    state: TerminalState,
+    bridge: PageBridge,
+    pageUrl: String,
+    holder: PageHolder,
+): TerminalInputView {
+    val view = TerminalInputView(ctx)
+    view.onText = { typed ->
+        val text = state.withCtrl(typed)
+        if (text.isNotEmpty()) view.evaluateJavascript(PageScripts.text(text), null)
+    }
+    view.onKey = { key -> view.evaluateJavascript(PageScripts.key(key), null) }
+    val debuggable = (ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    configurePageWebView(view, bridge, "HN", pageUrl, TERM_HOST, ::termAsset, HN.bg.toArgb(), debuggable)
+    holder.web = view
+    return view
+}
+
+private const val PREFS = "ui"
+private const val HINTED = "terminalHinted"
+
+/** Whether this is the first visit to a terminal; marks it as visited. */
+private fun firstVisit(context: Context): Boolean {
+    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    if (prefs.getBoolean(HINTED, false)) return false
+    prefs.edit().putBoolean(HINTED, true).apply()
+    return true
+}
+
+// ─── The screen ─────────────────────────────────────────────────────────────
+
 @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 @Composable
 fun TerminalScreen(hub: Hub, sessionId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val toast = LocalToast.current
-    val links by rememberUpdatedState(LocalUriHandler.current)
     val scope = rememberCoroutineScope()
+    val latestView = rememberUpdatedState(view)
+    val latestUri = rememberUpdatedState(LocalUriHandler.current)
+
     val session = hub.session(sessionId)
     val term = session?.term
-    val look = remember { phoneTermLook() }
-    // The page is picked as the terminal opens: switching engines takes effect on the next one.
-    val engine = remember { TermEnginePref.state(context).value }
-    var web by remember { mutableStateOf<TerminalInputView?>(null) }
 
-    val socket = remember { PageSocket(deliver = { id, items -> web?.evaluateJavascript(pageCall(id, items), null) }, sized = TermTicket::sized) }
+    val look = remember {
+        TermLook(
+            background = HN.bg,
+            keyFill = HN.ink.copy(alpha = 0.14f),
+            keyFillAccent = HN.accent.copy(alpha = 0.18f),
+            ink = HN.ink,
+            inkMuted = HN.inkDim,
+            inkDisabled = HN.inkGhost,
+            accent = HN.accent,
+            scrim = HN.bg.copy(alpha = 0.72f),
+            body = Type.body,
+            keyLabel = Type.monoSmall,
+            side = Spacing.side,
+        )
+    }
+    val engine = remember { TermEnginePref.state(context).value }
+    val page = remember { PageHolder() }
+    val socket = remember {
+        PageSocket(deliver = { id, items -> page.run(pageCall(id, items)) }, sized = TermTicket::sized)
+    }
     val state = remember {
         TerminalState(
             connect = {
@@ -105,164 +255,98 @@ fun TerminalScreen(hub: Hub, sessionId: String, onBack: () -> Unit) {
                     val client = ticket.client
                     if (client != null) {
                         socket.prepare(ticket.url, client)
-                        web?.evaluateJavascript("hn.connect(null)", null)
+                        page.run(PageScripts.connect(null))
                     } else {
                         socket.forget()
-                        web?.evaluateJavascript("hn.connect(${JSONObject.quote(ticket.url)})", null)
+                        page.run(PageScripts.connect(ticket.url))
                     }
-                    Unit
                 }
             },
             hasTerminal = { hub.session(sessionId)?.term != null },
         )
     }
-    val bridge = remember {
-        TermPageBridge(
-            socket = socket,
-            onReady = state::pageReady,
-            onState = { json ->
-                runCatching { JSONObject(json) }.getOrNull()?.let { o -> state.pageState(o.optInt("cols"), o.optInt("rows"), o.optInt("mac")) }
-            },
-            onClosed = { state.socketClosed() },
-            onExited = { state.sessionEnded() },
-            onTapped = { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) },
-            onScrolled = state::onScrolled,
-            // The chat's way: the web asks first and opens in the browser, a dev server in its preview.
-            onLink = { links.openUri(it) },
-        )
+    val haptic: (Int) -> Unit = remember { { kind -> latestView.value.performHapticFeedback(kind) } }
+    val bridge = remember { PageBridge(socket, state, haptic) { url -> latestUri.value.openUri(url) } }
+
+    LaunchedEffect(term == null, session == null) {
+        state.sessionPresence(session != null, term != null)
     }
-
-    // The session left its terminal (it ended, or the terminal closed).
-    LaunchedEffect(term == null, session == null) { state.sessionPresence(session != null, term != null) }
-    LaunchedEffect(state.connectKey) { state.connectNow() }
-
-    // In the background the socket closes; it reopens (with a fresh screen) when you come back.
+    LaunchedEffect(state.connectKey) {
+        scope.launch { state.connectNow() }
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
-        val obs = LifecycleEventObserver { _, e ->
-            when (e) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
                 Lifecycle.Event.ON_STOP -> {
                     state.appStopped()
-                    web?.evaluateJavascript("hn.close()", null)
+                    page.run(PageScripts.CLOSE)
                     socket.closeAll()
                 }
                 Lifecycle.Event.ON_START -> state.appStarted()
                 else -> {}
             }
         }
-        lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs) }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
     DisposableEffect(Unit) {
         onDispose {
-            web?.evaluateJavascript("hn.close()", null)
-            // The page's own socket goes with the web view; the app's must be closed by the app.
+            page.run(PageScripts.CLOSE)
             socket.closeAll()
-            web?.destroy()
+            page.web?.destroy()
+            page.web = null
         }
     }
-
-    val firstHint = remember { firstTerminalVisit(context) }
-    LaunchedEffect(Unit) { if (firstHint) toast(TermWords.default.firstHint) }
-
-    fun press(key: TermKey) {
-        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        web?.evaluateJavascript("hn.key('${PAGE_KEY.getValue(key)}')", null)
-    }
-    fun paste() {
-        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        val clip = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
-        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-        if (text.isNotEmpty()) web?.evaluateJavascript("hn.paste(${JSONObject.quote(text)})", null)
-    }
-    fun keyboard() {
-        val w = web ?: return
-        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        val imm = context.getSystemService(InputMethodManager::class.java)
-        if (androidx.core.view.ViewCompat.getRootWindowInsets(w)?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true) {
-            imm?.hideSoftInputFromWindow(w.windowToken, 0)
-        } else {
-            w.requestFocus()
-            w.evaluateJavascript("hn.focus()", null)
-            imm?.showSoftInput(w, InputMethodManager.SHOW_IMPLICIT)
-        }
+    LaunchedEffect(Unit) {
+        if (firstVisit(context)) toast(TermWords.default.firstHint)
     }
 
+    val info = state.info
     ScreenScaffold(
         sourceKey = "terminal:$sessionId",
-        title = session?.name ?: stringResource(R.string.terminal),
-        subtitle = terminalSubtitle(TermWords.default, state.info?.cols, state.info?.rows, state.info?.windows ?: term?.mac ?: 0, session?.project),
+        title = session?.name ?: context.getString(R.string.terminal),
+        subtitle = terminalSubtitle(
+            TermWords.default, info?.cols, info?.rows, info?.windows ?: term?.mac ?: 0, session?.project,
+        ),
         onBack = onBack,
         actions = {
-            // A window on the computer's own screen: a Mac's (a Linux server has none to open).
             if (term != null && hub.mac.has(Mac.FEATURE_OPEN_WINDOW)) {
-                GlyphButton(Glyph.Laptop, stringResource(R.string.open_on_mac), {
+                GlyphButton(Glyph.Laptop, context.getString(R.string.open_on_mac), onClick = {
                     scope.launch {
-                        hub.openOnMac(sessionId)
-                            .onSuccess { (app, already) -> toast(context.getString(if (already) R.string.already_on_mac else R.string.opened_on_mac, app)) }
-                            .onFailure { toast(it.message.orEmpty()) }
+                        hub.openOnMac(sessionId).fold(
+                            onSuccess = { (app, already) ->
+                                toast(context.getString(if (already) R.string.already_on_mac else R.string.opened_on_mac, app))
+                            },
+                            onFailure = { toast(it.message.orEmpty()) },
+                        )
                     }
                 })
             }
         },
     ) { top, _ ->
-        // Native views can't sit under the blurred bar, so the terminal starts below it.
-        Column(Modifier.fillMaxSize().background(HN.bg).padding(top = top + 10.dp).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(HN.bg)
+                .padding(top = top + 10.dp)
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
+        ) {
             TerminalPanel(
                 state = state,
                 look = look,
-                surface = { m ->
-                    AndroidView(modifier = m, factory = { ctx ->
-                        TerminalInputView(ctx).also { v ->
-                            v.onText = { typed ->
-                                val text = state.withCtrl(typed)
-                                if (text.isNotEmpty()) v.evaluateJavascript("hn.text(${JSONObject.quote(text)})", null)
-                            }
-                            v.onKey = { key -> v.evaluateJavascript("hn.key('${PAGE_KEY.getValue(key)}')", null) }
-                            configurePageWebView(v, bridge, "HN", engine.page, TERM_HOST, ::termAsset, HN.bg.toArgb(), ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
-                            web = v
-                        }
-                    })
+                surface = { modifier ->
+                    AndroidView(
+                        modifier = modifier,
+                        factory = { ctx -> makeWebView(ctx, state, bridge, engine.page, page) },
+                    )
                 },
-                onKey = ::press,
-                onPaste = ::paste,
-                onKeyboard = ::keyboard,
-                onLatest = { web?.evaluateJavascript("hn.latest()", null) },
+                onKey = { key -> pressKey(haptic, page, key) },
+                onPaste = { pasteClip(haptic, context, page) },
+                onKeyboard = { toggleKeyboard(haptic, context, page) },
+                onLatest = { page.run(PageScripts.LATEST) },
                 onBack = onBack,
             )
         }
     }
-}
-
-private fun firstTerminalVisit(ctx: Context): Boolean {
-    val p = ctx.getSharedPreferences("ui", Context.MODE_PRIVATE)
-    if (p.getBoolean("terminalHinted", false)) return false
-    p.edit().putBoolean("terminalHinted", true).apply()
-    return true
-}
-
-/** The page's calls to the app: its events, moved to the main thread; the socket's go straight from the bridge's thread, so a keystroke doesn't wait. */
-private class TermPageBridge(
-    private val socket: PageSocket,
-    private val onReady: () -> Unit,
-    private val onState: (String) -> Unit,
-    private val onClosed: (Int) -> Unit,
-    private val onExited: (Int) -> Unit,
-    private val onTapped: () -> Unit,
-    private val onScrolled: (Boolean) -> Unit,
-    private val onLink: (String) -> Unit,
-) {
-    private val main = Handler(Looper.getMainLooper())
-    @JavascriptInterface fun ready() { main.post(onReady) }
-    @JavascriptInterface fun state(json: String) { main.post { onState(json) } }
-    @JavascriptInterface fun closed(code: Int) { main.post { onClosed(code) } }
-    @JavascriptInterface fun exited(code: Int) { main.post { onExited(code) } }
-    @JavascriptInterface fun tapped() { main.post(onTapped) }
-    @JavascriptInterface fun scrolled(away: Boolean) { main.post { onScrolled(away) } }
-    @JavascriptInterface fun link(url: String) { termLink(url)?.let { main.post { onLink(it) } } }
-    @JavascriptInterface fun open(cols: Int, rows: Int): Int = socket.open(cols, rows)
-    @JavascriptInterface fun send(id: Int, base64: String) = socket.send(id, base64)
-    @JavascriptInterface fun sendText(id: Int, text: String) = socket.sendText(id, text)
-    @JavascriptInterface fun shut(id: Int) = socket.shut(id)
-    @JavascriptInterface fun took() = socket.took()
 }
