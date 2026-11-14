@@ -1386,6 +1386,9 @@
     <string name="as_dm_codex_default">Codex\'s default</string>
     <string name="as_dm_claude_body">What a new session starts on when it isn\'t given a model: in a terminal, in this app and on the desktop client. Saved as model in settings.json. Claude Code\'s default takes it out, so Claude Code chooses. Switching a session\'s model, with /model in a terminal or from this app, saves it here too.</string>
     <string name="as_dm_codex_body">What a new thread starts on when it isn\'t given a model: in a terminal, in this app and on the desktop client. Saved as model in config.toml. Codex\'s default takes it out, so Codex chooses.</string>
+    <!-- The default model's line in the Settings list (owner, 2026-11-14: "make description shorter"). -->
+    <string name="as_dm_claude_short">What new sessions start on. Claude Code\'s default lets Claude Code choose.</string>
+    <string name="as_dm_codex_short">What new threads start on. Codex\'s default lets Codex choose.</string>
     <string name="as_dm_claude_clear">Takes model out of settings.json, as /model\'s Default does.</string>
     <string name="as_dm_codex_clear">Takes model out of config.toml.</string>
     <!-- Codex's keys. -->

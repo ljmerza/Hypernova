@@ -5731,3 +5731,10 @@ The owner is replacing the code that came with the original piece by piece ("eve
 7. **Licence notices:** `HomeScreen.kt`, `NewSessionSheet.kt` and `NewSessionPickers.kt` sit where the original's files were, so `scripts/license-notices.sh` gave them the notice line. The other files are new.
 8. **No behaviour a person sees changed.** Small differences: the notices' dismissal keys are built differently (same inputs, so they change exactly when before), `HomeScreen.kt` now holds the bar and filter chip itself and `HomeTopBar.kt` only the usage pop-up's body (the writer's choice, as private helpers can't cross files).
 9. **Not proven:** a real phone at the owner's small text size (the pictures are Robolectric's), TalkBack on a device, a real thumb on the swipes and the held keys, and the desktop's pane by eye (no picture of it is kept).
+
+## The default model in the Settings list (owner, 2026-11-14)
+
+The owner, of Claude Code's settings page: "move model selector down to settings section above effort level and make description shorter".
+
+1. **Default model is the first row of the Settings list**, above "Effort for older models", not a box of its own at the top. It shows the model by its name in the agent's list and opens the same picker; a tap reads the file again first, so a model a session's `/model` saved is what's ticked.
+2. **One short line:** "What new sessions start on. Claude Code's default lets Claude Code choose." (Codex: threads), then when it applies. The old line's "Switching a session's model … from this app, saves it here too" is gone: a switch from Hypernova now keeps the default (the section "A switch from Hypernova keeps the default model").
