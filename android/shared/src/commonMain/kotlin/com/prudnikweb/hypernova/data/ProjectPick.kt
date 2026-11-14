@@ -2,119 +2,150 @@
 package com.prudnikweb.hypernova.data
 
 /**
- * The new-session sheet's project picker, without the screen: the projects found by a few typed
- * letters (name or path), and the list unsearched: the most recent first, then the rest by the
- * folder they live in (the projects folder, a project's worktrees, any other folder). Pure,
- * unit-tested.
+ * The New session sheet's project picker, without the screen: the list before anything is typed,
+ * the search by a few typed letters, `~`-shortening, the rule for a new project's folder name, and
+ * which project the sheet opens on.
  */
 object ProjectPick {
-    /** How many of the most recently active projects lead the list. */
+    /** At most this many projects in the Recent group. */
     const val RECENT = 5
 
-    /** A part of the unsearched list. [label]: the folder, as [Group.kind] says how to word it. */
+    /** One group of the list: its [kind], its heading ([label], null for Recent) and its [projects] in order. */
     data class Group(val kind: Kind, val label: String?, val projects: List<Project>)
 
-    enum class Kind {
-        /** The most recently active, newest first. */
-        Recent,
-        /** Directly in the projects folder ([Group.label]: it, as `~/Programming`). */
-        Root,
-        /** A project's worktrees (`<project>/.claude/worktrees/…`; [Group.label]: the project's name). */
-        Worktrees,
-        /** Any other folder ([Group.label]: it, as `~/Documents/programming`). */
-        Folder,
-    }
+    enum class Kind { Recent, Root, Worktrees, Folder }
 
-    /** `/Users/me/Programming/x` (or `/home/me/…`) → `~/Programming/x`; anything else as it is. */
+    private val HOME = Regex("^/(?:Users|home)/[^/]+(?=/|$)")
+    private const val WORKTREES = "/.claude/worktrees/"
+    private const val NAME_MAX = 64
+
+    /** [path] with a leading `/Users/<name>` or `/home/<name>` shortened to `~`. */
     fun tilde(path: String): String {
         val m = HOME.find(path) ?: return path
-        return "~" + path.substring(m.value.length)
+        return "~" + path.substring(m.range.last + 1)
     }
 
-    private val HOME = Regex("^(/Users/[^/]+|/home/[^/]+)(?=/|$)")
+    /** The folder [path] lives in, `~`-shortened, without a trailing slash; empty when there's none. */
+    fun parent(path: String): String {
+        val t = tilde(path).trimEnd('/')
+        val at = t.lastIndexOf('/')
+        return if (at < 0) "" else t.substring(0, at)
+    }
 
-    /** The folder a project lives in, `~`-shortened, without a trailing slash. */
-    fun parent(path: String): String = tilde(path).trimEnd('/').substringBeforeLast('/', "")
-
-    private const val WORKTREES = "/.claude/worktrees/"
-
-    /**
-     * The list before anything is typed: the [RECENT] most recently active (that have been active at
-     * all), then the rest in groups, each by name: the projects folder [root] first, then the
-     * others, the most recently active group first.
-     */
+    /** The list before anything is typed: Recent, then the Root group, then the other groups. */
     fun groups(projects: List<Project>, root: String?): List<Group> {
-        val recent = projects.filter { it.lastActivityAt != null }.sortedByDescending { it.lastActivityAt }.take(RECENT)
-        val taken = recent.mapTo(HashSet()) { it.path }
-        val rootT = root?.let { tilde(it).trimEnd('/') }
-        val byKey = LinkedHashMap<Pair<Kind, String>, MutableList<Project>>()
+        val recent = projects.filter { it.lastActivityAt != null }
+            .sortedByDescending { it.lastActivityAt!! } // stable: equal times keep input order
+            .take(RECENT)
+        val recentPaths = recent.mapTo(HashSet()) { it.path }
+        val rootLabel = root?.let { tilde(it).trimEnd('/') }
+
+        // Keyed by (kind, label), in order of the groups' first projects in the input.
+        val buckets = LinkedHashMap<Pair<Kind, String>, MutableList<Project>>()
         for (p in projects) {
-            if (p.path in taken) continue
-            val t = tilde(p.path)
-            val parent = parent(p.path)
-            val key = when {
-                t.contains(WORKTREES) -> Kind.Worktrees to t.substringBefore(WORKTREES).substringAfterLast('/')
-                rootT != null && parent == rootT -> Kind.Root to rootT
-                else -> Kind.Folder to parent.ifEmpty { "/" }
-            }
-            byKey.getOrPut(key) { ArrayList() } += p
+            if (p.path in recentPaths) continue
+            buckets.getOrPut(keyOf(p, rootLabel)) { ArrayList() }.add(p)
         }
-        val rank = { k: Kind -> when (k) { Kind.Root -> 0; else -> 1 } }
-        val latest = { list: List<Project> -> list.maxOfOrNull { it.lastActivityAt ?: 0L } ?: 0L }
-        val rest = byKey.entries
-            .sortedWith(compareBy<Map.Entry<Pair<Kind, String>, MutableList<Project>>> { rank(it.key.first) }.thenByDescending { latest(it.value) }.thenBy { it.key.second })
-            .map { (k, list) -> Group(k.first, k.second, list.sortedWith(compareBy<Project> { it.name.lowercase() }.thenBy { it.path })) }
-        return (if (recent.isEmpty()) emptyList() else listOf(Group(Kind.Recent, null, recent))) + rest
+
+        val inside = compareBy<Project, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.path }
+        val result = ArrayList<Group>()
+        if (recent.isNotEmpty()) result.add(Group(Kind.Recent, null, recent))
+        buckets.entries.firstOrNull { it.key.first == Kind.Root }?.let {
+            result.add(Group(Kind.Root, it.key.second, it.value.sortedWith(inside)))
+        }
+        val others = buckets.entries.withIndex()
+            .filter { it.value.key.first != Kind.Root }
+            .sortedWith(
+                compareByDescending<IndexedValue<Map.Entry<Pair<Kind, String>, MutableList<Project>>>> { e ->
+                    e.value.value.maxOf { it.lastActivityAt ?: 0L }
+                }.thenBy { it.value.key.second }.thenBy { it.index },
+            )
+        for (e in others) result.add(Group(e.value.key.first, e.value.key.second, e.value.value.sortedWith(inside)))
+        return result
     }
 
-    /**
-     * The projects [query] finds, best first: each of its words in the name (counting most) or the
-     * `~`-shortened path; the more recently active first among equals. Empty query: none.
-     */
+    private fun keyOf(p: Project, rootLabel: String?): Pair<Kind, String> {
+        val t = tilde(p.path)
+        val w = t.indexOf(WORKTREES)
+        if (w >= 0) {
+            val owner = t.substring(0, w).trimEnd('/').substringAfterLast('/')
+            return Kind.Worktrees to owner.ifEmpty { "/" }
+        }
+        val parent = parent(p.path)
+        if (rootLabel != null && parent == rootLabel) return Kind.Root to rootLabel
+        return Kind.Folder to parent.ifEmpty { "/" }
+    }
+
+    private class Scored(val project: Project, val total: Int, val weakest: Int)
+
+    /** The projects matching every word of [query], best first, scattered-letter matches only when nothing better. */
     fun search(projects: List<Project>, query: String): List<Project> {
         val words = Fuzzy.words(query)
         if (words.isEmpty()) return emptyList()
-        // Each project with its total and its weakest word's score (without the name's bonus).
-        val scored = ArrayList<Triple<Project, Int, Int>>()
+        val scored = ArrayList<Scored>()
         for (p in projects) {
             val path = tilde(p.path)
             var total = 0
             var weakest = Int.MAX_VALUE
-            var ok = true
+            var matched = true
             for (w in words) {
-                val name = Fuzzy.word(w, p.name)
-                val where = Fuzzy.word(w, path)
-                val best = maxOf(name?.plus(NAME_BONUS) ?: -1, where ?: -1)
-                if (best < 0) { ok = false; break }
-                total += best
-                weakest = minOf(weakest, maxOf(name ?: -1, where ?: -1))
+                val n = Fuzzy.word(w, p.name)
+                val q = Fuzzy.word(w, path)
+                if (n == null && q == null) { matched = false; break }
+                val score = maxOf(n?.plus(150) ?: Int.MIN_VALUE, q ?: Int.MIN_VALUE)
+                val plain = maxOf(n ?: Int.MIN_VALUE, q ?: Int.MIN_VALUE)
+                total += score
+                weakest = minOf(weakest, plain)
             }
-            if (ok) scored += Triple(p, total, weakest)
+            if (matched) scored.add(Scored(p, total, weakest))
         }
-        val sorted = scored.sortedWith(compareByDescending<Triple<Project, Int, Int>> { it.second }.thenByDescending { it.first.lastActivityAt ?: 0L }.thenBy { it.first.name.lowercase() })
-        // Letters scattered through a path ("even" in "…/advent-of-code") only when nothing better matched.
-        return Fuzzy.keepStrong(sorted.map { it.first to it.third })
+        val ordered = scored.sortedWith(
+            compareByDescending<Scored> { it.total }
+                .thenByDescending { it.project.lastActivityAt ?: 0L }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.project.name },
+        )
+        return Fuzzy.keepStrong(ordered.map { it.project to it.weakest })
     }
 
-    /** A name found counts more than the same letters in the path. */
-    private const val NAME_BONUS = 150
+    /** Whether [name] (trimmed) may be a new project's folder name. */
+    fun validName(name: String): Boolean {
+        val n = name.trim()
+        if (n.isEmpty() || n.length > NAME_MAX) return false
+        if (!(isAsciiAlnum(n[0]) || n[0] == '_')) return false
+        return n.all { nameChar(it) }
+    }
 
-    /** What may be a new project's folder name (the daemon's rule): letters, digits, `.`, `_`, `-`; up to 64. */
-    private val NAME_OK = Regex("^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$")
+    /** What's typed, made into what a folder name could be (not promised valid: check with [validName]). */
+    fun asName(typed: String): String {
+        val t = typed.trim()
+        val sb = StringBuilder()
+        var inSpace = false
+        for (c in t) {
+            if (c.isWhitespace()) {
+                if (!inSpace) sb.append('-')
+                inSpace = true
+            } else {
+                inSpace = false
+                if (nameChar(c)) sb.append(c)
+            }
+        }
+        return sb.toString().take(NAME_MAX)
+    }
 
-    fun validName(name: String): Boolean = NAME_OK.matches(name.trim())
+    private fun isAsciiAlnum(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
+    private fun nameChar(c: Char) = isAsciiAlnum(c) || c == '.' || c == '_' || c == '-'
 
-    /** What's typed, as a folder name could be: spaces as dashes, nothing a folder name can't hold. */
-    fun asName(typed: String): String = typed.trim().replace(Regex("\\s+"), "-").replace(Regex("[^A-Za-z0-9._-]"), "").take(64)
-
-    /**
-     * Which project the sheet starts on: the one it was opened for ([asked]: a path, or a name from
-     * the one-project filter), else the last one a session started in ([last], a path) while it's still
-     * there, else the most recently active; null when there are none.
-     */
+    /** The path of the project the sheet opens on, or null when there are no projects. */
     fun initial(projects: List<Project>, asked: String?, last: String?): String? {
-        if (asked != null) (projects.firstOrNull { it.path == asked } ?: projects.firstOrNull { it.name == asked })?.let { return it.path }
+        if (asked != null) {
+            val hit = projects.firstOrNull { it.path == asked } ?: projects.firstOrNull { it.name == asked }
+            if (hit != null) return hit.path
+        }
         if (last != null && projects.any { it.path == last }) return last
-        return projects.maxByOrNull { it.lastActivityAt ?: Long.MIN_VALUE }?.path
+        var best: Project? = null
+        for (p in projects) {
+            if (best == null || (p.lastActivityAt ?: Long.MIN_VALUE) > (best.lastActivityAt ?: Long.MIN_VALUE)) best = p
+        }
+        return best?.path
     }
 }
