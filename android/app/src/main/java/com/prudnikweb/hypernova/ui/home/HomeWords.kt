@@ -1,0 +1,31 @@
+package com.prudnikweb.hypernova.ui.home
+
+import androidx.compose.runtime.Composable
+import com.prudnikweb.hypernova.R
+import androidx.compose.ui.res.stringResource
+
+/** A permission mode in plain words; a mode it doesn't know comes back as it is. */
+@Composable
+fun modeLabel(mode: String): String = when (mode) {
+    "default" -> stringResource(R.string.mode_label_default)
+    "acceptEdits" -> stringResource(R.string.mode_label_accept)
+    "plan" -> stringResource(R.string.mode_label_plan)
+    "auto" -> stringResource(R.string.mode_label_auto)
+    "bypassPermissions" -> stringResource(R.string.mode_label_bypass)
+    "dontAsk" -> stringResource(R.string.mode_label_dont_ask)
+    "read-only" -> stringResource(R.string.cx_mode_label_read_only)
+    "workspace-write" -> stringResource(R.string.cx_mode_label_can_edit)
+    else -> mode
+}
+
+/** How long ago [t] was at [now], in short words (`now`, `5m`, `2h`, `3d`). */
+@Composable
+fun ago(t: Long, now: Long): String {
+    val s = maxOf(0L, (now - t) / 1000)
+    return when {
+        s < 45 -> stringResource(R.string.ago_now)
+        s < 3600 -> stringResource(R.string.ago_minutes, maxOf(1L, s / 60).toInt())
+        s < 86_400 -> stringResource(R.string.ago_hours, (s / 3600).toInt())
+        else -> stringResource(R.string.ago_days, (s / 86_400).toInt())
+    }
+}
