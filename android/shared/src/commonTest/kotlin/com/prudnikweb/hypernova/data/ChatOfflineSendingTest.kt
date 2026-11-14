@@ -1,0 +1,211 @@
+package com.prudnikweb.hypernova.data
+
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** SPEC 5, "Sending them": the offline queue's rounds and every outcome. */
+class ChatOfflineSendingTest {
+    private val rig = ChatRig()
+    private val chat get() = rig.chat
+
+    @After fun close() = rig.close()
+
+    private fun path(id: String) = "/v1/sessions/$id/prompt"
+    private fun tries(id: String) = rig.requestsTo("POST", path(id)).size
+    private fun wait(id: String, text: String, files: List<Attachment> = emptyList()) =
+        rig.offline.add(id, text, files, cwd = "/p/$id", mode = "default", id = "$id-$text").also { rig.now += 1 }
+
+    /** No prompt is flying (each answer has been taken in). */
+    private fun settled() = rig.offline.all.all { w -> w.ended || rig.offline.of(w.sessionId).any { it.id == w.id } }
+
+    @Test fun connectingSendsEveryDuePromptUnderItsOwnName() {
+        rig.snapshot(ChatSession("s1"), ChatSession("s2"))
+        wait("s1", "one")
+        wait("s2", "two")
+        wait("s1", "three")
+        rig.answerPrompt("s1")
+        rig.answerPrompt("s2")
+        rig.answerPrompt("s1")
+        chat.connected()
+        rig.pump { rig.offline.all.isEmpty() }
+        val bodies = rig.requests.filter { it.method == "POST" }.map { rig.bodyOf(it) }
+        assertEquals(listOf("one", "two", "three"), bodies.map { it.getString("text") })
+        assertEquals(listOf("s1-one", "s2-two", "s1-three"), bodies.map { it.getString("clientId") })
+        assertTrue(bodies.all { it.getBoolean("hold") })
+        assertEquals(listOf("local-1", "local-3"), chat.transcript("s1").map { it.key })
+    }
+
+    @Test fun nothingIsSentWhileAway() {
+        rig.snapshot(ChatSession("s1"))
+        wait("s1", "one")
+        rig.link = LinkState.Reconnecting
+        chat.connected()
+        rig.drain()
+        assertEquals(0, tries("s1"))
+    }
+
+    @Test fun oneSendingAtATime() {
+        rig.snapshot(ChatSession("s1"))
+        wait("s1", "one")
+        wait("s1", "two")
+        val latch = rig.gate("POST", path("s1"), JSONObject())
+        rig.answerPrompt("s1")
+        chat.connected()
+        rig.pump { tries("s1") == 1 }
+        chat.connected()
+        chat.cancelWaitingEdit(WaitingEdit("s1", "two", waitingId = "s1-two"))
+        rig.drain()
+        assertEquals(1, tries("s1"))
+        latch.countDown()
+        rig.pump { rig.offline.all.isEmpty() }
+        assertEquals(2, tries("s1"))
+    }
+
+    @Test fun aSwitchedSessionIsPassedOverWithoutAnotherRound() {
+        rig.snapshot(ChatSession("s1"), ChatSession("s2"))
+        wait("s1", "one")
+        wait("s2", "two")
+        rig.refuse("POST", path("s1"), 409, "switched", "Went on") { put("to", "s9") }
+        rig.answerPrompt("s2")
+        chat.connected()
+        rig.pump { rig.offline.of("s2").isEmpty() && tries("s2") == 1 }
+        rig.drain()
+        assertEquals(listOf("s1-one"), rig.offline.of("s1").map { it.id })
+        rig.advance(60_000)
+        rig.drain()
+        assertEquals(1, tries("s1"))
+        assertTrue(rig.toasts.isEmpty())
+    }
+
+    @Test fun aBusyTerminalIsTriedAgainIn20SecondRoundsAtMostFour() {
+        rig.snapshot(ChatSession("s1"))
+        wait("s1", "one")
+        wait("s1", "two")
+        repeat(5) { rig.refuse("POST", path("s1"), 409, "typing", "Busy") { put("pending", "x") } }
+        chat.connected()
+        rig.pump { tries("s1") == 1 && settled() }
+        rig.drain()
+        assertEquals("its session is passed over this round", 1, tries("s1"))
+        rig.advance(19_999)
+        rig.drain()
+        assertEquals(1, tries("s1"))
+        rig.advance(1)
+        rig.pump { tries("s1") == 2 && settled() }
+        rig.advance(20_000)
+        rig.pump { tries("s1") == 3 && settled() }
+        rig.advance(20_000)
+        rig.pump { tries("s1") == 4 && settled() }
+        rig.advance(60_000)
+        rig.drain()
+        assertEquals(4, tries("s1"))
+        assertEquals(listOf("s1-one", "s1-two"), rig.offline.of("s1").map { it.id })
+        assertTrue("not a send failure: no toast", rig.toasts.isEmpty())
+    }
+
+    @Test fun aGoneSessionEndsThePrompt() {
+        rig.snapshot(ChatSession("s1"))
+        wait("s1", "one")
+        rig.refuse("POST", path("s1"), 404, "no_session", "No such session")
+        chat.connected()
+        rig.pump { rig.offline.orphans().isNotEmpty() }
+        assertEquals("s1-one", rig.offline.orphans().single().id)
+        assertEquals(listOf("waiting:s1-one"), chat.orphanedPrompts().map { it.key })
+        assertEquals(0, chat.waitingCount("s1"))
+        rig.advance(60_000)
+        rig.drain()
+        assertEquals(1, tries("s1"))
+    }
+
+    @Test fun goneFilesAreDroppedAndTheWordsGoWithoutThem() {
+        rig.snapshot(ChatSession("s1"))
+        wait("s1", "look", listOf(Attachment("/up/x.png", "x.png", "image/png", 1)))
+        rig.refuse("POST", path("s1"), 410, "attachment_gone", "Gone")
+        rig.answerPrompt("s1")
+        chat.connected()
+        rig.pump { rig.offline.all.isEmpty() }
+        assertEquals(listOf("waiting_files_gone"), rig.toasts)
+        val second = rig.bodyOf(rig.requestsTo("POST", path("s1")).last())
+        assertEquals("look", second.getString("text"))
+        assertTrue(!second.has("attachments"))
+    }
+
+    @Test fun whenNothingAnswersSendingStops() {
+        rig.snapshot(ChatSession("s1"), ChatSession("s2"))
+        wait("s1", "one")
+        wait("s2", "two")
+        rig.drop("POST", path("s1"))
+        chat.connected()
+        rig.pump { tries("s1") >= 1 }
+        rig.drain(300)
+        rig.undrop("POST", path("s1"))
+        rig.advance(60_000)
+        rig.drain()
+        assertEquals(0, tries("s2"))
+        assertEquals(2, rig.offline.all.size)
+        // The next connection sends them.
+        rig.answerPrompt("s1")
+        rig.answerPrompt("s2")
+        chat.connected()
+        rig.pump { rig.offline.all.isEmpty() }
+    }
+
+    @Test fun anyOtherRefusalToastsInTheFirstRoundOnly() {
+        rig.snapshot(ChatSession("s1"), ChatSession("s2"))
+        wait("s1", "one")
+        wait("s2", "two")
+        rig.refuse("POST", path("s1"), 409, "approval_open", "Answer the question first")
+        rig.answerPrompt("s2")
+        rig.refuse("POST", path("s1"), 409, "approval_open", "Answer the question first")
+        rig.answerPrompt("s1")
+        chat.connected()
+        rig.pump { rig.offline.of("s2").isEmpty() }
+        rig.drain()
+        assertEquals(listOf("Answer the question first"), rig.toasts)
+        rig.pump { settled() }
+        rig.advance(20_000)
+        rig.pump { tries("s1") == 2 && settled() }
+        rig.drain()
+        assertEquals(listOf("Answer the question first"), rig.toasts)
+        rig.advance(20_000)
+        rig.pump { rig.offline.all.isEmpty() }
+    }
+
+    @Test fun aPromptBeingEditedWaits() {
+        rig.snapshot(ChatSession("s1"))
+        wait("s1", "one")
+        rig.answerPrompt("s1")
+        val edit = rig.call { chat.openWaitingEdit("s1", chat.waiting("s1").single()) }.getOrThrow()
+        chat.connected()
+        rig.drain()
+        assertEquals(0, tries("s1"))
+        assertTrue(rig.call { chat.saveWaitingEdit(edit, " one, edited ") }.isSuccess)
+        rig.pump { rig.offline.all.isEmpty() }
+        assertEquals("one, edited", rig.bodyOf(rig.requestsTo("POST", path("s1")).single()).getString("text"))
+    }
+
+    @Test fun cancellingAnEditSendsIt() {
+        rig.snapshot(ChatSession("s1"))
+        wait("s1", "one")
+        rig.answerPrompt("s1")
+        val edit = rig.call { chat.openWaitingEdit("s1", chat.waiting("s1").single()) }.getOrThrow()
+        chat.connected()
+        rig.drain()
+        assertEquals(0, tries("s1"))
+        chat.cancelWaitingEdit(edit)
+        rig.pump { rig.offline.all.isEmpty() }
+    }
+
+    @Test fun editingAndRemovingWaitingPromptsDirectly() {
+        rig.snapshot(ChatSession("s1"))
+        rig.link = LinkState.Offline
+        wait("s1", "one")
+        assertTrue(chat.editWaiting("s1-one", "uno"))
+        assertEquals("uno", chat.waiting("s1").single().text)
+        assertTrue(!chat.editWaiting("nope", "x"))
+        chat.removeWaiting("s1-one")
+        assertTrue(chat.waiting("s1").isEmpty())
+    }
+}

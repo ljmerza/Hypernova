@@ -38,6 +38,10 @@ Test names, shortened:
 - **Layer 1** is `ContractTest` with `contract.test.ts`. A fixture is named by its file in
   `protocol/fixtures/`. The app's readers themselves (`data/Protocol.kt`, `data/SlashCommands.kt`)
   have their own tests in `android/desktop/src/test`: `Wire*Test` and `Slash*Test`.
+- The hub's parts (`data/HubLink.kt`, `HubState.kt`, `HubChat.kt`, `HubCalls.kt`, `LiveHub.kt` and the rest; docs/DECISIONS.md,
+  "The hub, written anew") have their own tests in `android/shared/src/commonTest`: `HubInterfaceTest`, `LinkWordsTest`,
+  `HubFailuresTest`, `HubLink*Test`, `State*Test`, `Chat*Test`, `Calls*Test` and `LiveHub*Test`. The hub's rows below still name
+  the tests of the whole hub against `FakeDaemon`.
 - "(all)" means every test in that class or file.
 
 ## 1. Pairing and connection
