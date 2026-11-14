@@ -1,9 +1,26 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
-// Usage feed (status line files), projects, files and artifact previews.
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, unlinkSync, createReadStream, realpathSync } from 'node:fs'
-import { basename, join, resolve, sep } from 'node:path'
-import { execFileSync } from 'node:child_process'
-import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
+// Four small services: the usage meter from Claude Code's status-line files, project folders,
+// serving a file as an HTTP answer, and previews (short-lived links to a folder's page or a dev server).
+import type { ClientRequest, IncomingMessage, ServerResponse, OutgoingHttpHeaders } from 'node:http'
+import { request as httpRequest } from 'node:http'
+import {
+  closeSync,
+  constants as fsConstants,
+  createReadStream,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  statSync,
+  unlinkSync,
+} from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { MACHINE } from './platform.ts'
 import { API_PORT, LOCAL_PORT, SUPPORT, log, randomToken } from './util.ts'
 import { attachmentFile } from './attachments.ts'
 import { isSubscription, settings } from './store.ts'
@@ -12,260 +29,509 @@ import { FileError, allowedPath, keyPlace, tooBroad } from './files.ts'
 import { isSecretFile } from './secretfiles.ts'
 import { mimeByName, needsSniff, sniff } from './mime.ts'
 import { requestCheck } from './account.ts'
-import { MACHINE } from './platform.ts'
 
-// ── Usage from the status line tap ───────────────────────────────────────
+export { allowedPath } from './files.ts'
+
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+const HOUR = 60 * MINUTE
+
+// =================================================================================================================
+// Usage from the status-line files
+
 const STATUS_DIR = join(SUPPORT, 'statusline')
-/**
- * Claude Code puts the plan's limits in the status line only while it's signed in with one. When
- * they're gone from every session on the built-in provider that wrote one lately, for half an
- * hour, the login or the plan may have ended: worth a check (once in that half hour).
- */
-const LIMITS_GONE_MS = 30 * 60_000
-let limitsSeenAt = 0
-let goneCheckAt = 0
-/**
- * When each session's limits were last true. A session's numbers only change when it talks to
- * Anthropic, but idle sessions keep repainting their status line with the old ones, so its file's
- * time says nothing: its API time going up does. First seen (after a restart), its transcript's
- * last write stands in.
- */
-const limitsAsOf = new Map<string, { api: number; at: number }>()
-export function pollStatusLine(): void {
-  let files: string[] = []
+
+const TEMP_MAX_AGE = 60 * SECOND
+const STATUS_MAX_AGE = 6 * HOUR
+const FRESH_AGE = 10 * MINUTE
+const PLAN_GONE_AFTER = 30 * MINUTE
+const CHECK_EVERY = 30 * MINUTE
+
+type Window = { pct: number; resetsAt: number }
+
+/** Per session: the last API time seen and when its numbers were last true. */
+const sessionsSeen = new Map<string, { api: number; at: number }>()
+/** The newest modification time of any read file that had limits, across rounds. */
+let limitsLastSeen: number | null = null
+/** When the plan check was last asked for. */
+let lastPlanCheck: number | null = null
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+const windowOf = (w: unknown): Window | null => {
+  if (!isObject(w)) return null
+  const used = w.used_percentage
+  if (used === null || used === undefined) return null
+  const pct = Number(used)
+  if (!Number.isFinite(pct)) return null
+  const resets = Number(w.resets_at)
+  return { pct, resetsAt: Number.isFinite(resets) ? resets * 1000 : 0 }
+}
+
+const mtimeOf = (p: string): number | null => {
   try {
-    files = readdirSync(STATUS_DIR)
+    return statSync(p).mtimeMs
+  } catch {
+    return null
+  }
+}
+
+export function pollStatusLine(): void {
+  let names: string[]
+  try {
+    names = readdirSync(STATUS_DIR)
   } catch {
     return
   }
-  let fresh = 0
-  let withLimits = 0
-  for (const f of files) {
-    const p = join(STATUS_DIR, f)
+  const now = Date.now()
+  let freshSubscription = 0
+  let freshSubscriptionWithLimits = 0
+
+  for (const name of names) {
+    const file = join(STATUS_DIR, name)
     try {
-      const s = statSync(p)
-      if (f.includes('.json.') && Date.now() - s.mtimeMs > 60_000) {
-        unlinkSync(p)
+      if (name.includes('.json.')) {
+        const st = statSync(file)
+        if (now - st.mtimeMs > TEMP_MAX_AGE) {
+          try {
+            unlinkSync(file)
+          } catch {}
+        }
         continue
       }
-      if (!f.endsWith('.json') || Date.now() - s.mtimeMs > 6 * 3600_000) continue
-      const o = JSON.parse(readFileSync(p, 'utf8'))
-      // A /model in the terminal shows here first (hub.ts).
-      noteStatusModel(String(o.session_id ?? ''), o.model?.id, s.mtimeMs)
-      // And its effort (its default's level too, and a /effort typed in the terminal).
-      noteStatusEffort(String(o.session_id ?? ''), o.effort?.level, s.mtimeMs)
-      const rl = o.rate_limits
-      const has = !!(rl && (rl.five_hour || rl.seven_day))
-      if (Date.now() - s.mtimeMs < 10 * 60_000 && isSubscription(getSession(String(o.session_id ?? ''))?.providerId)) {
-        fresh++
-        if (has) withLimits++
+      if (!name.endsWith('.json')) continue
+      const st = statSync(file)
+      if (!st.isFile()) continue
+      const mtime = st.mtimeMs
+      const age = now - mtime
+      if (age > STATUS_MAX_AGE) continue
+
+      let data: unknown
+      try {
+        data = JSON.parse(readFileSync(file, 'utf8'))
+      } catch {
+        continue
       }
-      if (has) limitsSeenAt = Math.max(limitsSeenAt, s.mtimeMs)
-      if (!rl) continue
-      const conv = (w: any) => (w && w.used_percentage != null ? { pct: Number(w.used_percentage), resetsAt: Number(w.resets_at) * 1000 } : null)
-      const sid = String(o.session_id ?? f)
-      const api = Number(o.cost?.total_api_duration_ms)
-      const prev = limitsAsOf.get(sid)
-      let at = prev?.at ?? 0
-      if (!prev) {
-        try {
-          at = statSync(String(o.transcript_path)).mtimeMs
-        } catch {
-          at = s.mtimeMs
-        }
-      } else if (Number.isFinite(api) && api > prev.api) at = s.mtimeMs
-      limitsAsOf.set(sid, { api: Number.isFinite(api) ? api : (prev?.api ?? 0), at })
-      // The week without a 5-hour window: the plan has none (Max, 2026-10-31), not "unchanged".
-      offerUsage(conv(rl.five_hour), conv(rl.seven_day), at, false, !rl.five_hour && !!rl.seven_day)
+      if (!isObject(data)) continue
+
+      const rawSid = data.session_id
+      const sid = rawSid === undefined || rawSid === null ? '' : String(rawSid)
+      const model = isObject(data.model) ? data.model.id : undefined
+      const effort = isObject(data.effort) ? data.effort.level : undefined
+      noteStatusModel(sid, model, mtime)
+      noteStatusEffort(sid, effort, mtime)
+
+      // When the numbers were last true.
+      const key = sid !== '' ? sid : name
+      const apiRaw = isObject(data.cost) ? data.cost.total_api_duration_ms : undefined
+      const api = typeof apiRaw === 'number' && Number.isFinite(apiRaw) ? apiRaw : null
+      let kept = sessionsSeen.get(key)
+      if (!kept) {
+        const transcript = typeof data.transcript_path === 'string' && data.transcript_path !== '' ? mtimeOf(data.transcript_path) : null
+        kept = { api: api ?? 0, at: transcript ?? mtime }
+        sessionsSeen.set(key, kept)
+      } else {
+        if (api !== null && api > kept.api) kept.at = mtime
+        if (api !== null) kept.api = api
+      }
+
+      const limits = data.rate_limits
+      const hasLimits = isObject(limits) && (isObject(limits.five_hour) || isObject(limits.seven_day))
+      if (hasLimits && (limitsLastSeen === null || mtime > limitsLastSeen)) limitsLastSeen = mtime
+
+      if (isObject(limits)) {
+        const noFive = !isObject(limits.five_hour) && isObject(limits.seven_day)
+        offerUsage(windowOf(limits.five_hour), windowOf(limits.seven_day), kept.at, false, noFive)
+      }
+
+      if (age < FRESH_AGE && isSubscription(getSession(sid)?.providerId)) {
+        freshSubscription++
+        if (hasLimits) freshSubscriptionWithLimits++
+      }
+    } catch {
+      // One bad file never spoils the round.
+    }
+  }
+
+  if (
+    freshSubscription > 0 &&
+    freshSubscriptionWithLimits === 0 &&
+    limitsLastSeen !== null &&
+    now - limitsLastSeen > PLAN_GONE_AFTER &&
+    (lastPlanCheck === null || now - lastPlanCheck >= CHECK_EVERY)
+  ) {
+    lastPlanCheck = now
+    try {
+      requestCheck().catch(() => {})
     } catch {}
   }
-  const now = Date.now()
-  if (fresh && !withLimits && limitsSeenAt && now - limitsSeenAt > LIMITS_GONE_MS && now - goneCheckAt > LIMITS_GONE_MS) {
-    goneCheckAt = now
-    void requestCheck()
-  }
 }
 
-// ── Projects ─────────────────────────────────────────────────────────────
+// =================================================================================================================
+// Projects
+
 export type Project = { path: string; name: string; lastActivityAt: number | null; sessionCount: number }
+
 export function listProjects(): Project[] {
-  const out = new Map<string, Project>()
+  const home = process.env.HOME
+  const out: Project[] = []
+  const seen = new Set<string>()
   for (const [path, p] of projectsFromSessions()) {
-    if (path === process.env.HOME) continue
-    out.set(path, { path, name: basename(path), lastActivityAt: p.lastActivityAt, sessionCount: p.count })
+    if (home && (path === home || resolve(path) === resolve(home))) continue
+    if (seen.has(path)) continue
+    seen.add(path)
+    out.push({ path, name: basename(path), lastActivityAt: p.lastActivityAt, sessionCount: p.count })
   }
+  const root = settings.projectsRoot
   try {
-    for (const d of readdirSync(settings.projectsRoot, { withFileTypes: true })) {
+    for (const d of readdirSync(root, { withFileTypes: true })) {
       if (!d.isDirectory() || d.name.startsWith('.')) continue
-      const path = join(settings.projectsRoot, d.name)
-      if (!out.has(path)) {
-        let m: number | null = null
-        try {
-          m = statSync(path).mtimeMs
-        } catch {}
-        out.set(path, { path, name: d.name, lastActivityAt: m, sessionCount: 0 })
-      }
+      const path = join(root, d.name)
+      if (seen.has(path)) continue
+      seen.add(path)
+      out.push({ path, name: d.name, lastActivityAt: mtimeOf(path), sessionCount: 0 })
     }
-  } catch {}
-  return [...out.values()].sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))
+  } catch {
+    // A missing or unreadable root adds nothing.
+  }
+  // Array.prototype.sort is stable, so ties keep the order above.
+  return out.sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))
 }
+
+const badRequest = (message: string): Error & { status: number } => Object.assign(new Error(message), { status: 400 })
 
 export function createProject(name: string, git: boolean): Project {
-  const clean = name.trim().replace(/[\/\\:]/g, '-').replace(/^\.+/, '')
-  if (!clean) throw Object.assign(new Error('Give the project a name.'), { status: 400 })
+  const clean = String(name ?? '')
+    .trim()
+    .replace(/[/\\:]/g, '-')
+    .replace(/^\.+/, '')
+  if (!clean) throw badRequest('Give the project a name.')
   const path = join(settings.projectsRoot, clean)
   if (!existsSync(path)) {
     mkdirSync(path, { recursive: true })
     if (git) {
       try {
-        execFileSync('git', ['init', '-q'], { cwd: path, timeout: 10000 })
+        spawnSync('git', ['init', '-q'], { cwd: path, timeout: 10 * SECOND, stdio: 'ignore' })
       } catch {}
     }
     log('project created', path)
   }
-  const p = { path, name: clean, lastActivityAt: Date.now(), sessionCount: 0 }
   broadcast({ t: 'projects', projects: listProjects() })
-  return p
+  return { path, name: clean, lastActivityAt: Date.now(), sessionCount: 0 }
 }
 
-// ── Files (files.ts) ─────────────────────────────────────────────────────
-// Kept here too for the callers from before the files moved.
-export { allowedPath } from './files.ts'
+// =================================================================================================================
+// Serving a file
 
-/** Serve a file as it is (a preview's, the checklist's screenshots); a folder serves its index.html. */
-export function sendFile(res: ServerResponse, full: string, maxBytes = 20 * 1024 * 1024): void {
-  let s
-  try {
-    s = statSync(full)
-  } catch {
-    res.writeHead(404).end()
-    return
-  }
-  if (s.isDirectory()) {
-    const idx = join(full, 'index.html')
-    if (existsSync(idx)) return sendFile(res, idx, maxBytes)
-    res.writeHead(404).end()
-    return
-  }
-  if (s.size > maxBytes) {
-    res.writeHead(413, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { code: 'too_large', message: 'That file is too large to open on the phone.', size: s.size, max: maxBytes } }))
-    return
-  }
-  const type = mimeByName(full) ?? (needsSniff(full) ? sniffSync(full) : 'application/octet-stream')
-  res.writeHead(200, { 'content-type': type, 'content-length': s.size, 'cache-control': 'no-store' })
-  const stream = createReadStream(full)
-  // Removed or unreadable mid-way: end the answer rather than leave it hanging.
-  stream.on('error', () => res.destroy())
-  stream.pipe(res)
+const MiB = 1024 * 1024
+const SNIFF_BYTES = 8192
+
+const endEmpty = (res: ServerResponse, status: number): void => {
+  res.writeHead(status, { 'content-length': 0 })
+  res.end()
 }
 
-function sniffSync(full: string): string {
-  let fd: number | null = null
-  try {
-    fd = openSync(full, 'r')
-    const buf = Buffer.alloc(8192)
-    return sniff(buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)))
-  } catch {
-    return 'application/octet-stream'
-  } finally {
-    if (fd != null) closeSync(fd)
-  }
+export function sendFile(res: ServerResponse, full: string, maxBytes: number = 20 * MiB): void {
+  sendFileAt(res, full, maxBytes, false)
 }
 
-// ── Previews: signed URLs a WebView can load without headers ─────────────
-type Preview = { kind: 'dir'; root: string; entry: string } | { kind: 'port'; port: number }
-const previews = new Map<string, { p: Preview; exp: number }>()
 /**
- * A preview of a file or a dev server. [allowed]: where a file may be, the phone's browsing rule
- * (files.ts allowedPath) unless the caller says otherwise.
+ * Answers with [full]. With [noFollow], a symbolic link swapped in at the last part of the path isn't followed
+ * (previews pass the real path they checked). Opening without blocking means a FIFO can't hang the answer.
  */
-export function createPreview(body: { path?: string; port?: number }, base: string, allowed: (p: string) => string | null = allowedPath): { url: string } {
-  const token = randomToken(18)
-  if (body.port) {
-    const port = Number(body.port)
-    if (!Number.isInteger(port) || port <= 0 || port >= 65536 || port === API_PORT || port === API_PORT + 1 || port === LOCAL_PORT) throw Object.assign(new Error('Not a valid port.'), { status: 400 })
-    previews.set(token, { p: { kind: 'port', port }, exp: Date.now() + 12 * 3600_000 })
+function sendFileAt(res: ServerResponse, full: string, maxBytes: number, noFollow: boolean): void {
+  let fd: number
+  try {
+    const flags = fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0) | (noFollow ? (fsConstants.O_NOFOLLOW ?? 0) : 0)
+    fd = openSync(full, flags)
+  } catch {
+    return endEmpty(res, 404)
+  }
+  let size: number
+  try {
+    const st = fstatSync(fd)
+    if (st.isDirectory()) {
+      closeSync(fd)
+      const index = join(full, 'index.html')
+      let isFile = false
+      try {
+        isFile = statSync(index).isFile()
+      } catch {}
+      if (!isFile) return endEmpty(res, 404)
+      return sendFileAt(res, index, maxBytes, noFollow)
+    }
+    if (!st.isFile()) {
+      closeSync(fd)
+      return endEmpty(res, 404)
+    }
+    size = st.size
+  } catch {
+    try {
+      closeSync(fd)
+    } catch {}
+    return endEmpty(res, 404)
+  }
+
+  if (size > maxBytes) {
+    closeSync(fd)
+    const body = JSON.stringify({ error: { code: 'too_large', message: 'That file is too large to open on the phone.', size, max: maxBytes } })
+    res.writeHead(413, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
+    res.end(body)
+    return
+  }
+
+  let type = mimeByName(full)
+  if (!type) {
+    if (needsSniff(full)) {
+      try {
+        const head = Buffer.alloc(Math.min(SNIFF_BYTES, size))
+        const n = head.length ? readSync(fd, head, 0, head.length, 0) : 0
+        type = sniff(head.subarray(0, n))
+      } catch {
+        type = 'application/octet-stream'
+      }
+    } else {
+      type = 'application/octet-stream'
+    }
+  }
+
+  res.writeHead(200, { 'content-type': type, 'content-length': size, 'cache-control': 'no-store' })
+  if (size === 0) {
+    closeSync(fd)
+    res.end()
+    return
+  }
+  const stream = createReadStream('', { fd, start: 0, end: size - 1, autoClose: true })
+  let sent = 0
+  stream.on('data', (chunk) => {
+    sent += chunk.length
+  })
+  stream.on('error', () => {
+    res.destroy()
+  })
+  stream.on('end', () => {
+    // A file that shrank part way can't fill the promised length: cut the answer off rather than leave it hanging.
+    if (sent === size) res.end()
+    else res.destroy()
+  })
+  res.on('close', () => {
+    if (!stream.destroyed) stream.destroy()
+  })
+  stream.pipe(res, { end: false })
+}
+
+// =================================================================================================================
+// Previews
+
+const PREVIEW_LIFE = 12 * HOUR
+const PREVIEW_MAX_BYTES = 200 * MiB
+const SWEEP_ABOVE = 200
+const COOKIE = 'hn_preview'
+
+type Preview = ({ kind: 'folder'; root: string; entry: string } | { kind: 'port'; port: number }) & { expires: number }
+
+const previews = new Map<string, Preview>()
+
+function forgetExpired(now = Date.now()): void {
+  for (const [token, p] of previews) if (p.expires <= now) previews.delete(token)
+}
+
+function keep(p: Preview): string {
+  if (previews.size > SWEEP_ABOVE) forgetExpired()
+  let token = randomToken(18)
+  while (previews.has(token)) token = randomToken(18)
+  previews.set(token, p)
+  return token
+}
+
+const realOf = (p: string): string | null => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return null
+  }
+}
+
+export function createPreview(
+  body: { path?: string; port?: number },
+  base: string,
+  allowed: (p: string) => string | null = allowedPath,
+): { url: string } {
+  const b = body ?? {}
+  if (b.port) {
+    const port = b.port
+    if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535 || port === API_PORT || port === API_PORT + 1 || port === LOCAL_PORT) {
+      throw badRequest('Not a valid port.')
+    }
+    const token = keep({ kind: 'port', port, expires: Date.now() + PREVIEW_LIFE })
     return { url: `${base}/p/${token}/` }
   }
-  // An HTML file attached from the phone opens as a page too.
-  const attached = body.path ? attachmentFile(body.path) : null
-  const full = body.path ? (allowed(body.path) ?? attached) : null
-  if (!full) throw new FileError(403, 'outside_projects', 'That file is outside the folders the phone can open.')
-  if (!existsSync(full)) throw new FileError(404, 'not_found', `That file isn’t on the ${MACHINE} any more.`)
-  if (!attached && isSecretFile(full)) throw new FileError(403, 'secret_file', `Files with keys and passwords stay on the ${MACHINE}.`)
-  const isDir = statSync(full).isDirectory()
-  const root = isDir ? full : resolve(full, '..')
-  const entry = isDir ? '' : basename(full)
-  // The link serves everything in [root] to whoever holds it: never the home folder, or a folder
-  // holding the daemon's state or Claude Code's (a page in ~ would serve ~/.claude with it).
-  let rootReal = root
+
+  const asked = typeof b.path === 'string' && b.path !== '' ? b.path : null
+  const viaAllowed = asked === null ? null : allowed(asked)
+  const attachment = asked === null ? null : attachmentFile(asked)
+  const found = viaAllowed ?? attachment
+  if (asked === null || found === null) {
+    throw new FileError(403, 'outside_projects', 'That file is outside the folders the phone can open.')
+  }
+  let isDir: boolean
   try {
-    rootReal = realpathSync(root)
-  } catch {}
-  if (!attached && tooBroad(rootReal)) throw new FileError(403, 'outside_projects', 'A page in that folder can’t be opened on the phone: the folder holds more than your project.')
-  previews.set(token, { p: { kind: 'dir', root, entry }, exp: Date.now() + 12 * 3600_000 })
+    isDir = statSync(found).isDirectory()
+  } catch {
+    throw new FileError(404, 'not_found', `That file isn’t on the ${MACHINE} any more.`)
+  }
+  const isAttachment = attachment !== null
+  if (!isAttachment && (isSecretFile(found) || isSecretFile(asked))) {
+    throw new FileError(403, 'secret_file', `Files with keys and passwords stay on the ${MACHINE}.`)
+  }
+  const root = isDir ? found : dirname(found)
+  const entry = isDir ? '' : basename(found)
+  const realRoot = realOf(root)
+  if (realRoot === null) throw new FileError(404, 'not_found', `That file isn’t on the ${MACHINE} any more.`)
+  if (!isAttachment && tooBroad(realRoot)) {
+    throw new FileError(403, 'outside_projects', 'A page in that folder can’t be opened on the phone: the folder holds more than your project.')
+  }
+  const token = keep({ kind: 'folder', root: realRoot, entry, expires: Date.now() + PREVIEW_LIFE })
   return { url: `${base}/p/${token}/${encodeURIComponent(entry)}` }
 }
 
-function previewFor(token: string): Preview | null {
-  if (previews.size > 200) for (const [k, x] of previews) if (x.exp < Date.now()) previews.delete(k)
-  const v = previews.get(token)
-  if (!v || v.exp < Date.now()) return null
-  return v.p
+const cookieHeader = (token: string): string => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`
+
+export function servePreview(req: IncomingMessage, res: ServerResponse, token: string, rest: string, setCookie: boolean): boolean {
+  const p = previews.get(token)
+  if (!p) return false
+  if (p.expires <= Date.now()) {
+    previews.delete(token)
+    return false
+  }
+  const cookie = setCookie ? cookieHeader(token) : null
+  if (p.kind === 'port') forward(req, res, p.port, rest, cookie)
+  else serveFolder(res, p.root, p.entry, rest, cookie)
+  return true
 }
 
-/** Serve /p/<token>/<rest>, or any other path when the request carries the preview cookie. */
-export function servePreview(req: IncomingMessage, res: ServerResponse, token: string, rest: string, setCookie: boolean): boolean {
-  const p = previewFor(token)
-  if (!p) return false
-  const headers: Record<string, string> = setCookie ? { 'set-cookie': `hn_preview=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200` } : {}
-  if (p.kind === 'dir') {
-    let rel = ''
-    try {
-      rel = decodeURIComponent(rest.split('?')[0] ?? '')
-    } catch {}
-    const full = resolve(p.root, rel || p.entry || 'index.html')
-    const realOf = (x: string) => {
-      try {
-        return realpathSync(x)
-      } catch {
-        return ''
-      }
-    }
-    let real = realOf(full)
-    // A folder is its index.html, checked as itself: a link there (a repository can carry one) must
-    // not lead out of the folder, to a key, or anywhere the checks below keep closed.
-    try {
-      if (real && statSync(real).isDirectory()) real = realOf(join(real, 'index.html'))
-    } catch {
-      real = ''
-    }
-    const rootReal = realOf(p.root) || p.root
-    // Follow symlinks before checking, and never serve dotfiles (.env, .git), files with keys
-    // (credentials.json, server.key, *.pem) or the home folder's key places: the link needs no token.
-    const inside = real && real.startsWith(rootReal + sep)
-    const dotted = real.slice(rootReal.length).split(sep).some((seg) => seg.startsWith('.'))
-    if (!inside || dotted || isSecretFile(real) || keyPlace(real)) {
-      res.writeHead(404, headers).end('Not found')
-      return true
-    }
-    for (const [k, v] of Object.entries(headers)) res.setHeader(k, v)
-    // The path checked, not the one asked for: a link swapped in meanwhile isn't followed again.
-    sendFile(res, real, 200 * 1024 * 1024)
-    return true
+const notFound = (res: ServerResponse, cookie: string | null): void => {
+  const headers: OutgoingHttpHeaders = { 'content-type': 'text/plain; charset=utf-8', 'content-length': 9 }
+  if (cookie) headers['set-cookie'] = cookie
+  res.writeHead(404, headers)
+  res.end('Not found')
+}
+
+/** Whether [real] is strictly inside [root] with no dotted part below it. */
+const insideWithoutDots = (root: string, real: string): boolean => {
+  const prefix = root.endsWith(sep) ? root : root + sep
+  if (!real.startsWith(prefix)) return false
+  const rel = relative(root, real)
+  if (rel === '' || isAbsolute(rel)) return false
+  return !rel.split(sep).some((part) => part === '' || part.startsWith('.'))
+}
+
+/** The checked real path to serve for [rest], or null when it must not be served. */
+function previewTarget(root: string, entry: string, rest: string): string | null {
+  const pathPart = rest.split('?')[0] ?? ''
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(pathPart)
+  } catch {
+    decoded = ''
   }
-  const fwd: Record<string, string | string[]> = {}
-  for (const [k, v] of Object.entries(req.headers)) if (v != null && !['host', 'authorization', 'cookie'].includes(k)) fwd[k] = v
-  fwd.host = `127.0.0.1:${p.port}`
-  const up = httpRequest({ host: '127.0.0.1', port: p.port, method: req.method, path: '/' + rest, headers: fwd }, (r) => {
-    res.writeHead(r.statusCode ?? 502, { ...r.headers, ...headers })
-    r.pipe(res)
+  if (decoded.includes('\0')) return null
+  const want = decoded !== '' ? decoded : entry !== '' ? entry : 'index.html'
+
+  const realRoot = realOf(root)
+  if (realRoot === null) return null
+  const asked = resolve(realRoot, want)
+  // What was asked for must not name a secret either (the real path is checked below, too).
+  if (isSecretFile(asked)) return null
+
+  let real = realOf(asked)
+  if (real === null) return null
+  let st
+  try {
+    st = statSync(real)
+  } catch {
+    return null
+  }
+  if (st.isDirectory()) {
+    real = realOf(join(real, 'index.html'))
+    if (real === null) return null
+    try {
+      st = statSync(real)
+    } catch {
+      return null
+    }
+  }
+  if (!st.isFile()) return null
+  if (!insideWithoutDots(realRoot, real)) return null
+  if (isSecretFile(real) || keyPlace(real)) return null
+  return real
+}
+
+function serveFolder(res: ServerResponse, root: string, entry: string, rest: string, cookie: string | null): void {
+  const real = previewTarget(root, entry, rest)
+  if (real === null) return notFound(res, cookie)
+  if (cookie) res.setHeader('set-cookie', cookie)
+  sendFileAt(res, real, PREVIEW_MAX_BYTES, true)
+}
+
+const DROP_REQUEST = new Set(['host', 'authorization', 'cookie'])
+const DROP_ANSWER = new Set(['connection', 'keep-alive'])
+
+function forward(req: IncomingMessage, res: ServerResponse, port: number, rest: string, cookie: string | null): void {
+  const headers: OutgoingHttpHeaders = {}
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (v === undefined || DROP_REQUEST.has(k.toLowerCase())) continue
+    headers[k] = v
+  }
+  headers.host = `127.0.0.1:${port}`
+
+  const unreachable = (): void => {
+    if (res.headersSent) {
+      res.destroy()
+      return
+    }
+    const body = `Nothing is running on port ${port} on the ${MACHINE} right now.`
+    const h: OutgoingHttpHeaders = { 'content-type': 'text/plain', 'content-length': Buffer.byteLength(body) }
+    if (cookie) h['set-cookie'] = cookie
+    res.writeHead(502, h)
+    res.end(body)
+  }
+
+  let upstream: ClientRequest
+  try {
+    upstream = httpRequest({ host: '127.0.0.1', port, method: req.method, path: '/' + rest, headers, agent: false })
+  } catch {
+    // A path or header Node refuses to send: nothing can be forwarded.
+    req.resume()
+    return unreachable()
+  }
+  let done = false
+
+  upstream.on('response', (answer) => {
+    const out: OutgoingHttpHeaders = {}
+    for (const [k, v] of Object.entries(answer.headers)) {
+      if (v === undefined || DROP_ANSWER.has(k.toLowerCase())) continue
+      out[k] = v
+    }
+    if (cookie) {
+      const theirs = out['set-cookie']
+      out['set-cookie'] = theirs === undefined ? [cookie] : [...(Array.isArray(theirs) ? theirs : [String(theirs)]), cookie]
+    }
+    res.writeHead(answer.statusCode ?? 502, out)
+    answer.on('error', () => res.destroy())
+    answer.on('aborted', () => res.destroy())
+    answer.pipe(res)
+    answer.on('end', () => {
+      done = true
+    })
   })
-  res.on('close', () => up.destroy())
-  up.on('error', () => {
-    if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain', ...headers })
-    res.end(`Nothing is running on port ${p.port} on the ${MACHINE} right now.`)
+
+  upstream.on('error', unreachable)
+
+  // The client went away: cancel the forwarded request.
+  res.on('close', () => {
+    if (!done && !res.writableFinished) upstream.destroy()
   })
-  req.pipe(up)
-  return true
+
+  req.pipe(upstream)
 }
