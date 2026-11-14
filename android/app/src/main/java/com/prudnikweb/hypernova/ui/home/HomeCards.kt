@@ -1,0 +1,438 @@
+package com.prudnikweb.hypernova.ui.home
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.ui.console.ConsoleAnswers
+import com.prudnikweb.hypernova.ui.console.ConsoleCard
+import com.prudnikweb.hypernova.ui.console.ConsoleHeading
+import com.prudnikweb.hypernova.ui.console.ConsoleLine
+import com.prudnikweb.hypernova.ui.console.ConsoleLook
+import com.prudnikweb.hypernova.ui.console.ConsolePair
+import com.prudnikweb.hypernova.ui.console.ConsolePairs
+import com.prudnikweb.hypernova.ui.console.ConsoleTitleLine
+import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.data.Answer
+import com.prudnikweb.hypernova.data.Blocked
+import android.os.Build
+import com.prudnikweb.hypernova.ui.components.EclipseMark
+import com.prudnikweb.hypernova.data.Finished
+import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.HText
+import android.view.HapticFeedbackConstants
+import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.LocalAppScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.R
+import android.content.res.Resources
+import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.ui.components.StatusChip
+import com.prudnikweb.hypernova.data.TextHit
+import com.prudnikweb.hypernova.ui.theme.atlasConsoleLook
+import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
+import com.prudnikweb.hypernova.ui.components.modeGlyph
+import androidx.compose.ui.res.pluralStringResource
+import com.prudnikweb.hypernova.ui.platform.rememberHaptics
+import com.prudnikweb.hypernova.ui.fx.rememberScrambled
+import com.prudnikweb.hypernova.ui.components.sessionSaid
+import androidx.compose.ui.res.stringResource
+
+// ─── The completed card's stamp ─────────────────────────────────────────────
+
+/** A completed card's drawn stamp ("just now", "5m ago", "yesterday" …). */
+private fun finishedStamp(res: Resources, f: Finished): String = when (f) {
+    Finished.Now -> res.getString(R.string.done_ago_now)
+    is Finished.Minutes -> res.getString(R.string.done_ago_minutes, f.n)
+    is Finished.Hours -> res.getString(R.string.done_ago_hours, f.n)
+    Finished.Yesterday -> res.getString(R.string.done_ago_yesterday)
+    is Finished.Days -> res.getString(R.string.done_ago_days, f.n)
+}
+
+/** The same for a screen reader: "Finished 5 minutes ago." */
+private fun finishedSaid(res: Resources, f: Finished): String {
+    val time = when (f) {
+        Finished.Now -> res.getString(R.string.meta_ago_now)
+        is Finished.Minutes -> res.getQuantityString(R.plurals.meta_ago_minutes, f.n, f.n)
+        is Finished.Hours -> res.getQuantityString(R.plurals.meta_ago_hours, f.n, f.n)
+        Finished.Yesterday -> res.getString(R.string.done_ago_yesterday)
+        is Finished.Days -> res.getQuantityString(R.plurals.meta_ago_days, f.n, f.n)
+    }
+    return res.getString(R.string.meta_finished_said, time)
+}
+
+// ─── The state ──────────────────────────────────────────────────────────────
+
+private class CardState(val tag: String, val tone: Color, val filled: Boolean, val said: String)
+
+private fun blockCalm(b: Blocked): Boolean = when (b.kind) {
+    Blocked.LIMIT, Blocked.MODEL -> true
+    Blocked.LOGGED_OUT, Blocked.NO_SUBSCRIPTION, Blocked.ON_HOLD, Blocked.NO_CREDIT -> false
+    else -> b.resume?.let { it.armed || it.ready } == true
+}
+
+private fun hasAnswers(block: Blocked?, ask: CardAsk?): Boolean =
+    block == null && (ask is CardAsk.Exact || ask is CardAsk.Partial || ask is CardAsk.Terminal)
+
+private fun isWorking(s: Session, block: Blocked?): Boolean =
+    s.state != SessionState.NeedsYou && s.busy && block == null &&
+        s.phase != Phase.Starting && s.phase != Phase.Error && s.phase != Phase.Ended
+
+private fun cardState(res: Resources, L: ConsoleLook, s: Session, block: Blocked?, ask: CardAsk?, working: Boolean, elapsed: Elapsed?): CardState = when {
+    block != null -> CardState(
+        res.getString(R.string.console_tag_wait), if (blockCalm(block)) L.dim else L.ask, true,
+        res.getString(
+            when (block.kind) {
+                Blocked.LOGGED_OUT -> R.string.console_signed_out
+                Blocked.NO_SUBSCRIPTION -> R.string.console_no_plan
+                Blocked.ON_HOLD -> R.string.console_on_hold
+                Blocked.NO_CREDIT -> R.string.console_no_credit
+                else -> R.string.console_paused
+            },
+        ),
+    )
+    s.phase == Phase.Starting -> CardState(res.getString(R.string.console_tag_run), L.live, false, res.getString(R.string.console_starting))
+    s.phase == Phase.Error -> CardState(res.getString(R.string.console_tag_err), L.stop, true, res.getString(R.string.console_error))
+    s.phase == Phase.Ended -> CardState(
+        res.getString(R.string.console_tag_end), L.dim, false,
+        res.getString(if (s.cutByRestart) R.string.console_restarted else R.string.console_ended),
+    )
+    s.state == SessionState.NeedsYou -> CardState(
+        res.getString(R.string.console_tag_ask), L.ask, true,
+        res.getString(if (hasAnswers(null, ask)) R.string.console_needs_allow else R.string.console_needs_answer),
+    )
+    working -> CardState(
+        res.getString(R.string.console_tag_run), L.live, true,
+        if (elapsed != null) res.getString(R.string.working_for_said, elapsedSaid(res, elapsed)) else res.getString(R.string.console_working),
+    )
+    else -> CardState(res.getString(R.string.console_tag_idle), L.idle, true, res.getString(R.string.console_finished))
+}
+
+// ─── The card ───────────────────────────────────────────────────────────────
+
+/** A session's card on Home: its state and name, two lines of what it's doing, Deny and Allow when it asks, and its facts. */
+@Composable
+fun SessionCard(
+    s: Session, now: Long, scramble: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, block: Blocked? = null, waiting: Int = 0, codex: Boolean = false,
+    ask: CardAsk? = null, onAnswer: suspend (id: String, answer: Answer) -> Boolean = { _, _ -> false },
+    menu: (@Composable (onDismiss: () -> Unit) -> Unit)? = null,
+    held: Int = 0,
+    completed: Boolean = false,
+    unread: Boolean = false,
+    hit: TextHit? = null,
+    server: String? = null,
+    offline: Boolean = false,
+    place: String? = server,
+    defaultModel: String? = null,
+) {
+    val L = atlasConsoleLook()
+    val res = LocalContext.current.resources
+    var menuOpen by rememberSaveable(s.id) { mutableStateOf(false) }
+    val haptics = rememberHaptics()
+
+    // The card's clock: moves on by itself while working with a known turn start.
+    val working = isWorking(s, block)
+    val turn = s.turnStartedAt
+    var clock by remember(now, turn, working) { mutableLongStateOf(now) }
+    LaunchedEffect(now, turn, working) {
+        if (working && turn > 0L) {
+            while (true) {
+                val wait = Elapsed.nextTick(turn, clock) + 50
+                delay(wait)
+                clock += wait
+            }
+        }
+    }
+    val elapsed = if (working) Elapsed.of(turn, clock) else null
+    val state = cardState(res, L, s, block, ask, working, elapsed)
+
+    val where = place?.let { if (offline) res.getString(R.string.servers_tag_offline, it) else it }
+    val spokenTitle = listOfNotNull(
+        state.said,
+        s.name,
+        if (where != null) res.getString(R.string.console_where_said, s.project, where) else s.project,
+        if (unread) res.getString(R.string.unread_said) else null,
+    ).joinToString(". ")
+
+    val answers = hasAnswers(block, ask)
+
+    ConsoleCard(
+        L,
+        modifier.fillMaxWidth(),
+        edge = if (s.state == SessionState.NeedsYou) L.ask else null,
+        onClick = onClick,
+        onClickLabel = res.getString(R.string.open_session),
+        onLongClick = if (menu != null) {
+            { haptics.longPress(); menuOpen = true }
+        } else null,
+        onLongClickLabel = res.getString(R.string.session_menu),
+    ) {
+        ConsoleTitleLine(
+            tag = state.tag,
+            tone = state.tone,
+            title = rememberScrambled(s.name, scramble),
+            look = L,
+            modifier = Modifier.clearAndSetSemantics {
+                contentDescription = spokenTitle
+                text = AnnotatedString(s.name)
+            },
+            filled = state.filled,
+            place = null,
+            end = where,
+            point = if (unread) L.live else null,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(6.dp))
+        TwoLines(L, s, block, ask, answers, hit)
+        if (answers && ask != null) {
+            Spacer(Modifier.height(12.dp))
+            Answers(L, ask, onAnswer)
+        }
+        Spacer(Modifier.height(8.dp))
+        LastLine(L, res, s, now, waiting, codex, ask, held, completed, defaultModel)
+    }
+    if (menuOpen && menu != null) menu { menuOpen = false }
+}
+
+/** The slot of exactly two `body` lines under the title. */
+@Composable
+private fun TwoLines(L: ConsoleLook, s: Session, block: Blocked?, ask: CardAsk?, answers: Boolean, hit: TextHit?) {
+    val res = LocalContext.current.resources
+    // Two lines added together in sp, then converted once (the sp → dp conversion need not be proportional).
+    val height = with(LocalDensity.current) { (L.body.lineHeight * 2).toDp() }
+    val needs = s.state == SessionState.NeedsYou
+    val plain = block == null && ask == null && (needs || !s.busy) && !s.diedLine
+    Box(Modifier.fillMaxWidth().height(height)) {
+        when {
+            answers && ask is CardAsk.Exact -> ConsoleLine(
+                ask.text, consoleCodeLook(L), tone = L.ask,
+                mark = if (ask.tool == "Bash") "$" else ask.tool, markTone = L.ask, maxLines = 2,
+            )
+            answers && ask is CardAsk.Terminal -> {
+                val t = ask.ask
+                ConsoleLine(
+                    t.command ?: t.lines.lastOrNull() ?: "", consoleCodeLook(L), tone = L.ask,
+                    mark = if (t.isBash) "$" else t.tool ?: res.getString(R.string.menu_in_terminal),
+                    markTone = L.ask, maxLines = 2,
+                )
+            }
+            answers && ask is CardAsk.Partial -> ConsoleLine(s.activity, L, tone = L.ask, maxLines = 2)
+            hit != null && plain -> HitSnippet(hit, maxLines = 2)
+            block != null -> {
+                val tone = if (block.kind == Blocked.LIMIT || block.kind == Blocked.MODEL) L.muted else L.ask
+                Row(verticalAlignment = Alignment.Top) {
+                    EclipseMark(tone, Modifier.padding(top = 3.dp), size = 11.dp)
+                    Spacer(Modifier.width(7.dp))
+                    ConsoleLine(s.activity, L, tone = tone, maxLines = 2)
+                }
+            }
+            !needs && s.busy -> when (val w = WorkingLine.of(s)) {
+                is WorkingLine.Todo -> ConsoleLine(w.text, L, mark = ">", after = w.tally, maxLines = 2)
+                is WorkingLine.Doing -> ConsoleLine(w.text, L, mark = ">", maxLines = 2)
+            }
+            s.diedLine -> ConsoleLine(res.getString(R.string.card_job_died), L, tone = L.stop, maxLines = 2)
+            else -> ConsoleLine(
+                s.activity, L, tone = if (needs) L.ask else L.muted,
+                mark = if (needs && ask is CardAsk.Open) "?" else null, markTone = L.ask, maxLines = 2,
+            )
+        }
+    }
+}
+
+/** Deny and Allow, or the answer on its way. */
+@Composable
+private fun Answers(L: ConsoleLook, ask: CardAsk, onAnswer: suspend (id: String, answer: Answer) -> Boolean) {
+    val res = LocalContext.current.resources
+    val scope = LocalAppScope.current
+    val view = LocalView.current
+    var going by remember(ask.id) { mutableStateOf<Answer?>(null) }
+    val send: (Answer) -> Unit = send@{ answer ->
+        if (going != null) return@send
+        going = answer
+        scope.launch {
+            val ok = onAnswer(ask.id, answer)
+            if (!ok) going = null
+        }
+    }
+    val now = going
+    if (now != null) {
+        val allow = now == Answer.Allow
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) {
+            HText(
+                res.getString(if (allow) R.string.widget_allowing else R.string.widget_denying),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = L.strong,
+                color = if (allow) L.live else L.muted,
+            )
+        }
+    } else {
+        ConsoleAnswers(
+            deny = res.getString(R.string.deny),
+            allow = res.getString(R.string.allow),
+            onDeny = { send(Answer.Deny) },
+            onAllow = {
+                view.performHapticFeedback(
+                    if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY,
+                )
+                send(Answer.Allow)
+            },
+            look = L,
+            denyMark = { tint -> Icon(Glyph.Cross, size = 13.dp, color = tint, stroke = 1.8.dp) },
+            allowMark = { tint -> Icon(Glyph.Check, size = 13.dp, color = tint, stroke = 1.8.dp) },
+        )
+    }
+}
+
+/** The facts on one line, the age and the mode's glyph at its end, heard as one sentence. */
+@Composable
+private fun LastLine(
+    L: ConsoleLook, res: Resources, s: Session, now: Long, waiting: Int, codex: Boolean, ask: CardAsk?, held: Int,
+    completed: Boolean, defaultModel: String?,
+) {
+    val defaultWord = res.getString(R.string.console_effort_default)
+    val model = cardModel(s, defaultModel, defaultWord)
+    val effort = s.effort?.takeIf { it.isNotBlank() } ?: defaultWord
+    val pairs = mutableListOf<ConsolePair>()
+    val said = mutableListOf<String>()
+    pairs += ConsolePair("", if (model != null) "$model / $effort" else "/ $effort")
+    if (model != null) said += res.getString(R.string.meta_model_said, model)
+    said += res.getString(R.string.console_effort_said, effort)
+    fun keyed(key: String, value: String) {
+        pairs += ConsolePair(key, value)
+        said += "$key $value."
+    }
+    if (s.blockedCalls > 0) {
+        pairs += ConsolePair(res.getString(R.string.console_blocked), s.blockedCalls.toString(), L.ask)
+        said += res.getQuantityString(R.plurals.blocked_mark_said, s.blockedCalls, s.blockedCalls)
+    }
+    if (waiting > 0) {
+        pairs += ConsolePair(res.getString(R.string.console_waiting), waiting.toString())
+        said += res.getString(R.string.waiting_a11y, waiting)
+    }
+    if (held > 0) keyed(res.getString(R.string.console_held), held.toString())
+    if (codex) keyed(res.getString(R.string.console_agent), res.getString(R.string.cx_agent_codex))
+    if (s.plainShells > 0 && ask == null) {
+        pairs += ConsolePair(res.getString(R.string.console_shells), s.plainShells.toString())
+        said += res.getQuantityString(R.plurals.session_sheet_shells_said, s.plainShells, s.plainShells)
+    }
+    said += res.getString(R.string.meta_mode_said, modeLabel(s.mode))
+    val age: String
+    val ageSaid: String
+    if (completed) {
+        val f = Finished.of(s.updatedAt, now)
+        age = finishedStamp(res, f)
+        ageSaid = finishedSaid(res, f)
+    } else {
+        age = ago(s.updatedAt, now)
+        ageSaid = sessionSaid(res, s.updatedAt, now)
+    }
+    said += "$ageSaid."
+    val spoken = said.joinToString(" ")
+    Row(
+        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ConsolePairs(pairs, L, Modifier.weight(1f), end = ConsolePair("", age, L.dim), oneLine = true)
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            modeGlyph(s.mode), size = 14.dp, stroke = 1.3.dp,
+            color = when (s.mode) {
+                "auto" -> L.ask
+                "bypassPermissions" -> L.stop
+                else -> L.muted
+            },
+        )
+    }
+}
+
+// ─── The group heading ──────────────────────────────────────────────────────
+
+/** A group's heading on Home: its name, count and fold mark; a tap folds or opens it. */
+@Composable
+internal fun GroupHeading(group: HomeGroup, count: Int, modifier: Modifier = Modifier, folded: Boolean = false, onToggle: () -> Unit = {}) {
+    val L = atlasConsoleLook()
+    val name = stringResource(
+        when (group) {
+            HomeGroup.NeedsInput -> R.string.group_needs
+            HomeGroup.Working -> R.string.group_working
+            HomeGroup.Completed -> R.string.group_done
+        },
+    )
+    ConsoleHeading(
+        name = name,
+        count = count,
+        look = L,
+        modifier = modifier,
+        tone = if (group == HomeGroup.NeedsInput) L.ask else L.ink,
+        said = stringResource(R.string.group_said, name, pluralStringResource(R.plurals.sessions_count, count, count)),
+        folded = folded,
+        onToggle = onToggle,
+        foldedWords = stringResource(R.string.group_folded),
+        openWords = stringResource(R.string.group_open),
+    )
+}
+
+// ─── The older state chip ───────────────────────────────────────────────────
+
+/** A session's state as the older look's chip. */
+@Composable
+fun PhaseChip(s: Session, block: Blocked? = null) {
+    if (block != null) {
+        when (block.kind) {
+            Blocked.LIMIT, Blocked.MODEL -> StatusChip(stringResource(R.string.state_paused), HN.inkDim)
+            Blocked.LOGGED_OUT -> StatusChip(stringResource(R.string.state_signed_out), HN.amber)
+            Blocked.NO_SUBSCRIPTION -> StatusChip(stringResource(R.string.state_no_plan), HN.amber)
+            Blocked.ON_HOLD -> StatusChip(stringResource(R.string.state_on_hold), HN.amber)
+            Blocked.NO_CREDIT -> StatusChip(stringResource(R.string.state_no_credit), HN.amber)
+            else -> StatusChip(
+                stringResource(R.string.state_paused),
+                if (block.resume?.let { it.armed || it.ready } == true) HN.inkDim else HN.amber,
+            )
+        }
+        return
+    }
+    when {
+        s.phase == Phase.Starting -> StatusChip(stringResource(R.string.state_starting), HN.accent, live = true)
+        s.phase == Phase.Error -> StatusChip(stringResource(R.string.state_error), HN.danger)
+        s.phase == Phase.Ended && s.cutByRestart -> StatusChip(stringResource(R.string.state_mac_restarted), HN.inkMuted, glyph = Glyph.Reload)
+        s.phase == Phase.Ended -> StatusChip(stringResource(R.string.state_ended), HN.inkDim, hollow = true)
+        else -> when (s.state) {
+            SessionState.Working -> StatusChip(stringResource(R.string.state_working), HN.accent, live = true)
+            SessionState.NeedsYou -> StatusChip(stringResource(R.string.state_needs_you), HN.amber, filled = true)
+            SessionState.Idle ->
+                if (s.busy) StatusChip(stringResource(R.string.state_working), HN.accent, live = true)
+                else StatusChip(stringResource(R.string.state_idle), HN.inkDim)
+        }
+    }
+}

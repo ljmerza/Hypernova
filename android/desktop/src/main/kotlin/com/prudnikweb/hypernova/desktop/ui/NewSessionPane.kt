@@ -1,18 +1,11 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -42,15 +34,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
@@ -69,283 +64,370 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.AgentKind
 import com.prudnikweb.hypernova.data.AgentLead
 import com.prudnikweb.hypernova.data.AgentReady
-import com.prudnikweb.hypernova.desktop.DesktopStrings
 import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.desktop.DeskIncidents
+import com.prudnikweb.hypernova.desktop.DesktopStrings
 import com.prudnikweb.hypernova.data.EnterDoes
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.EnterKeys
 import com.prudnikweb.hypernova.data.FolderPick
 import com.prudnikweb.hypernova.data.Folders
+import com.prudnikweb.hypernova.ui.components.GlassCard
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.later.LaterWords
 import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.NewSessionMemory
 import com.prudnikweb.hypernova.data.NewSessionRequest
+import com.prudnikweb.hypernova.ui.components.Pill
+import com.prudnikweb.hypernova.ui.components.PillKind
 import com.prudnikweb.hypernova.data.Project
 import com.prudnikweb.hypernova.data.ProjectPick
-import com.prudnikweb.hypernova.data.healthyOther
-import com.prudnikweb.hypernova.data.later.LaterWords
-import com.prudnikweb.hypernova.desktop.DeskIncidents
+import com.prudnikweb.hypernova.data.Provider
+import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.desktop.Shell
+import com.prudnikweb.hypernova.ui.later.StartLaterSheet
+import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.desktop.Ui
+import com.prudnikweb.hypernova.data.healthyOther
 import com.prudnikweb.hypernova.desktop.paneModeLine
 import com.prudnikweb.hypernova.desktop.paneModeTitle
 import com.prudnikweb.hypernova.desktop.whyWords
-import com.prudnikweb.hypernova.ui.later.StartLaterSheet
-import com.prudnikweb.hypernova.ui.platform.SharedUi
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-/** The project choice that names a new folder instead of a path, as on the phone's sheet. */
-private const val NEW_PROJECT = "\u0000new"
+/** The marker for a new project (no path yet). */
+private const val NEW = "\u0000new"
+private const val AUTO = "auto"
+private const val BYPASS = "bypassPermissions"
 
-/**
- * New session in the right pane, the phone's sheet (ui/home/NewSessionSheet.kt) with what the desktop can honestly
- * offer: the prompt first, the folder, the agent, the mode. What the phone remembers and how it starts come from
- * `:shared`; the server decides what's allowed. Bypass is chosen each time and is never remembered. Codex's
- * `danger-full-access` and approval `never` aren't offered: only [AgentKind.CODEX_MODES]. Auto and Bypass ask to think
- * twice, as on the phone. docs/DECISIONS.md, "The desktop client's New session" and "No fingerprints or screen locks".
- */
-@OptIn(ExperimentalLayoutApi::class)
+/** What lives outside composition for one showing of the form. */
+private class FormLife {
+    var open = true
+    var onTheirWay: String? = null
+}
+
+private fun isEnter(e: KeyEvent): Boolean = e.key == Key.Enter || e.key == Key.NumPadEnter
+
+private fun rootShort(root: String?): String = (root?.let { ProjectPick.tilde(it) } ?: "~").trimEnd('/')
+
 @Composable
 internal fun NewSessionPane(hub: Hub, shell: Shell, server: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     val storage = Core.platform.storage
-    val memory = remember { NewSessionMemory.load(storage) }
-    val projects = hub.projects
-    val providers = hub.providers
-    var project by remember { mutableStateOf(ProjectPick.initial(projects, null, memory.project) ?: NEW_PROJECT) }
-    var newName by remember { mutableStateOf("") }
-    // A folder chosen in the folder browser that isn't a project (yet): kept though the list doesn't have it.
-    var picked by remember { mutableStateOf<String?>(null) }
-    // While the subscription can't take a session (a limit, signed out), start on a provider that can.
-    val account = hub.account
+    val remembered = remember { NewSessionMemory.load(Core.platform.storage) }
     val opened = remember { System.currentTimeMillis() }
-    val stopped = account.stopsNewSessions(opened)
-    val healthy = if (stopped) providers.healthyOther(account, null, opened) else null
-    val providerId = remember { healthy?.id ?: memory.provider?.takeIf { id -> providers.any { it.id == id } } ?: providers.firstOrNull()?.id }
-    val provider = providers.firstOrNull { it.id == providerId } ?: providers.firstOrNull()
-    // Each agent's own setting on that server (NewSessionMemory.startsIn); changed here, it's this session's only.
-    var modePick by remember(hub) { mutableStateOf<String?>(null) }
-    val mode = modePick ?: NewSessionMemory.startsIn(AgentKind.CLAUDE, hub, memory)
-    var codexModePick by remember(hub) { mutableStateOf<String?>(null) }
-    val codexMode = codexModePick ?: NewSessionMemory.startsIn(AgentKind.CODEX, hub, memory)
-    var prompt by remember { mutableStateOf(TextFieldValue(NewSessionMemory.draft, TextRange(NewSessionMemory.draft.length))) }
-    val codex = hub.codex
-    val claudeHere = AgentLead.claudeAvailable(hub.claude)
-    val codexHere = codex?.available == true
-    // Only an agent that's set up on this server can be picked, as on the phone (data/AgentReady.kt).
-    val agents = AgentReady.of(hub.claude, codex, account, providers, opened)
-    val offerCodex = agents.choice
-    var agent by remember { mutableStateOf(memory.agent(AgentLead.leading(hub.claude, codex), claudeHere, codexHere)) }
-    val onCodex = codex != null && agents.on(agent) == AgentKind.CODEX
-    var open by remember { mutableStateOf(true) }
-    var starting by remember { mutableStateOf<String?>(null) }
+    val life = remember { FormLife() }
+
+    var chosenProject by remember { mutableStateOf(ProjectPick.initial(hub.projects, null, remembered.project) ?: NEW) }
+    var newName by remember { mutableStateOf("") }
+    var browserFolder by remember { mutableStateOf<String?>(null) }
+
+    val fixedProvider = remember {
+        val account = hub.account
+        val providers = hub.providers
+        (if (account.stopsNewSessions(opened)) providers.healthyOther(account, null, opened)?.id else null)
+            ?: remembered.provider?.takeIf { id -> providers.any { it.id == id } }
+            ?: providers.firstOrNull()?.id
+    }
+    var claudePicked by remember(hub) { mutableStateOf<String?>(null) }
+    var codexPicked by remember(hub) { mutableStateOf<String?>(null) }
+    var box by remember { mutableStateOf(NewSessionMemory.draft.let { TextFieldValue(it, TextRange(it.length)) }) }
+    var agent by remember {
+        mutableStateOf(remembered.agent(AgentLead.leading(hub.claude, hub.codex), AgentLead.claudeAvailable(hub.claude), hub.codex?.available == true))
+    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var pickingFolder by remember { mutableStateOf(false) }
-    var thinking by remember { mutableStateOf<DeskIncidents.Asked?>(null) }
-    // The chooser for starting later, over the form (the other mouse button on Start).
-    var scheduling by remember { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
-    DisposableEffect(Unit) {
-        onDispose {
-            open = false
-            // Closed with words in the box (or while they were on their way): kept for next time.
-            NewSessionMemory.draft = starting ?: prompt.text
-        }
+    var pageOpen by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf<DeskIncidents.Asked?>(null) }
+    var laterWords by remember { mutableStateOf<String?>(null) }
+
+    // Everything below reads the states at the moment it's called.
+    fun provider(): Provider? = hub.providers.firstOrNull { it.id == fixedProvider } ?: hub.providers.firstOrNull()
+    fun ready(): AgentReady = AgentReady.of(hub.claude, hub.codex, hub.account, hub.providers, opened)
+    fun onCodex(): Boolean = hub.codex != null && ready().on(agent) == AgentKind.CODEX
+    fun claudeMode(): String = claudePicked ?: NewSessionMemory.startsIn(AgentKind.CLAUDE, hub, remembered)
+    fun codexMode(): String = codexPicked ?: NewSessionMemory.startsIn(AgentKind.CODEX, hub, remembered)
+    fun modeNow(): String = if (onCodex()) codexMode() else claudeMode()
+    fun away(): Boolean = hub.link.state.let { it != LinkState.Connected && it != LinkState.Unpaired }
+    fun project(): String {
+        val p = chosenProject
+        if (p == NEW || p == browserFolder || hub.projects.any { it.path == p }) return p
+        return ProjectPick.initial(hub.projects, null, null) ?: NEW
     }
-    // Nothing can start while the server is away; the words stay here.
-    val away = hub.link.state != LinkState.Connected && hub.link.state != LinkState.Unpaired
-    if (project != NEW_PROJECT && project != picked && projects.none { it.path == project }) project = ProjectPick.initial(projects, null, null) ?: NEW_PROJECT
-    val ready = !busy && agents.any && prompt.text.isNotBlank() && (project != NEW_PROJECT || ProjectPick.validName(newName))
-    val canStart = ready && !away
+    fun canStart(): Boolean = !busy && ready().any && box.text.isNotBlank() &&
+        (project() != NEW || ProjectPick.validName(newName)) && !away()
 
     fun start() {
-        // busy read now too: two Enters before the pane redraws start one session.
-        if (!canStart || busy) return
+        if (!canStart() || busy) return
+        val codex = onCodex()
+        val proj = project()
+        val name = newName.trim()
+        val words = box.text
+        val prov = provider()
+        val cMode = codexMode()
+        val req = NewSessionRequest(
+            projectPath = if (proj == NEW) null else proj,
+            newProject = if (proj == NEW) name else null,
+            prompt = words,
+            providerId = if (codex) null else prov?.id,
+            model = null,
+            permissionMode = if (codex) cMode else claudeMode(),
+            files = emptyList(),
+            agent = if (codex) AgentKind.CODEX else AgentKind.CLAUDE,
+            effort = null,
+        )
+        val where = if (proj == NEW) (hub.projectsRoot ?: "~").trimEnd('/') + "/" + name else proj
         busy = true
         error = null
-        val words = prompt.text
-        starting = words
-        val name = newName.trim()
-        val path = project.takeIf { it != NEW_PROJECT }
-        // The app's scope: putting the form away meanwhile doesn't lose the session.
+        life.onTheirWay = words
         Core.scope.launch {
-            try {
-                hub.start(
-                    if (onCodex) NewSessionRequest(projectPath = path, newProject = name.takeIf { path == null }, prompt = words, providerId = null, model = null, permissionMode = codexMode, agent = AgentKind.CODEX)
-                    else NewSessionRequest(projectPath = path, newProject = name.takeIf { path == null }, prompt = words, providerId = provider?.id, model = null, permissionMode = mode),
-                ).onSuccess { id ->
-                    val kept = path ?: hub.projectsRoot?.let { "${it.trimEnd('/')}/$name" }
-                    if (onCodex) NewSessionMemory.saveCodex(storage, kept, null, null, codexMode)
-                    else NewSessionMemory.save(storage, kept, provider?.id, null, null)
-                    val stillOpen = open
-                    prompt = TextFieldValue("")
-                    newName = ""
-                    starting = null
-                    NewSessionMemory.draft = ""
-                    // Asked for and waited on: it's what's on screen next. Put away meanwhile, it's only in the list.
-                    if (stillOpen) shell.started(server, id)
-                }.onFailure {
-                    error = it.message
-                    starting = null
-                    // Nobody sees the form's line once it's closed: said here, and the words wait in it.
-                    if (!open) shell.say(it.message.orEmpty())
-                }
-            } finally {
-                busy = false
+            val result = try {
+                hub.start(req)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Result.failure(e)
             }
+            result.onSuccess { id ->
+                if (codex) NewSessionMemory.saveCodex(storage, where, null, null, cMode)
+                else NewSessionMemory.save(storage, where, prov?.id, null, null)
+                box = TextFieldValue("")
+                newName = ""
+                NewSessionMemory.draft = ""
+                if (life.open) shell.started(server, id)
+            }.onFailure { e ->
+                error = e.message ?: ""
+                if (!life.open) shell.say(e.message ?: "")
+            }
+            life.onTheirWay = null
+            busy = false
+        }
+    }
+
+    fun pickMode(m: String) {
+        if (onCodex()) {
+            codexPicked = m
+            return
+        }
+        if (m == claudeMode()) return
+        if (m == AUTO || m == BYPASS) {
+            val incident = DeskIncidents.next()
+            if (incident != null) asked = DeskIncidents.Asked(m, incident)
+            else if (m == AUTO) claudePicked = m
+            return
+        }
+        claudePicked = m
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            life.open = false
+            NewSessionMemory.draft = life.onTheirWay ?: box.text
+        }
+    }
+
+    val boxFocus = remember { FocusRequester() }
+    LaunchedEffect(pageOpen) {
+        if (!pageOpen) {
+            delay(50)
+            runCatching { boxFocus.requestFocus() }
         }
     }
 
     Box(modifier.testTag(PANE_TAG)) {
-        if (pickingFolder) {
+        if (pageOpen) {
             FolderPage(
-                hub, project, newName,
-                onPick = { project = it; picked = it; pickingFolder = false },
-                onNew = { newName = it; project = NEW_PROJECT; pickingFolder = false },
-                onBack = { pickingFolder = false },
+                hub = hub,
+                project = project(),
+                newName = newName,
+                onPick = { path ->
+                    chosenProject = path
+                    browserFolder = path
+                    pageOpen = false
+                },
+                onName = { name ->
+                    newName = name
+                    chosenProject = NEW
+                    pageOpen = false
+                },
+                onBack = { pageOpen = false },
             )
-            return@Box
-        }
-        LaunchedEffect(Unit) {
-            // A moment for the list's own focus to settle, then the box is ready to type into.
-            delay(50)
-            runCatching { focus.requestFocus() }
-        }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (onBack != null) Pill(Ui.back.text(), onBack, kind = PillKind.Ghost, height = 32.dp)
-            GlassCard(Modifier.widthIn(max = PANE_MAX).fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Seam(Ui.new_session.text(), Modifier.semantics { heading() })
-                    PromptBox(
-                        prompt, { prompt = it; error = null }, Modifier.focusRequester(focus),
-                        placeholder = if (onCodex) Ui.cx_prompt_new_hint.text() else Ui.prompt_new_hint.text(),
-                        canStart = canStart, onStart = ::start,
-                    )
-                    if (offerCodex) {
-                        Labelled(Ui.session_sheet_agent.text()) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                PaneChoice(Ui.claude.text(), !onCodex, enabled = agents.claudeReady) { agent = AgentKind.CLAUDE; error = null }
-                                PaneChoice(Ui.cx_agent_codex.text(), onCodex, enabled = agents.codexReady) { agent = AgentKind.CODEX; error = null }
-                            }
-                        }
-                    }
-                    // Why one isn't set up (the subscription's line below says Claude Code's while the form is on it), and when nothing can start.
-                    for (n in agents.reasons(subscriptionSays = stopped && !onCodex)) HText(agents.words(DesktopStrings, n, hub.mac.name), style = Type.small, color = HN.inkMuted)
-                    if (!agents.any) HText(Ui.ns_no_agent_ready.format(hub.mac.name), style = Type.small, color = HN.amber)
-                    Labelled(Ui.project.text()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val p = projects.firstOrNull { it.path == project }
-                            val shown = when {
-                                p != null -> ProjectPick.tilde(p.path)
-                                project == NEW_PROJECT && newName.isNotEmpty() -> newName
-                                project == NEW_PROJECT -> Ui.ns_no_project.text()
-                                else -> ProjectPick.tilde(project)
-                            }
-                            HText(shown, Modifier.weight(1f), style = Type.monoSmall, color = HN.ink, maxLines = 2)
-                            Spacer(Modifier.width(8.dp))
-                            Pill(Ui.ns_change.text(), { pickingFolder = true }, kind = PillKind.Ghost, height = 30.dp)
-                        }
-                        if (project == NEW_PROJECT && newName.isNotEmpty()) {
-                            val root = hub.projectsRoot?.let(ProjectPick::tilde) ?: "~"
-                            Spacer(Modifier.height(4.dp))
-                            HText(Ui.new_project_creates.format("$root/${newName.trim()}"), style = Type.monoSmall, color = HN.inkDim, maxLines = 2)
-                        }
-                    }
-                    Labelled(Ui.mode.text()) {
-                        val now = if (onCodex) codexMode else mode
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (m in if (onCodex) AgentKind.CODEX_MODES else NewSessionMemory.START_MODES + "bypassPermissions") {
-                                PaneChoice(paneModeTitle(m), m == now) {
-                                    when {
-                                        onCodex -> codexModePick = m
-                                        m == mode -> Unit
-                                        // Auto and Bypass stop at the think-twice card, every time; with no list to show, Auto goes on and Bypass doesn't.
-                                        m == "auto" -> DeskIncidents.next()?.let { thinking = DeskIncidents.Asked(m, it) } ?: run { modePick = m }
-                                        m == "bypassPermissions" -> DeskIncidents.next()?.let { thinking = DeskIncidents.Asked(m, it) }
-                                        else -> modePick = m
+        } else {
+            val ready = ready()
+            val codex = onCodex()
+            val account = hub.account
+            val subscriptionStops = account.stopsNewSessions(opened) && !codex
+            val project = project()
+            val can = canStart()
+            val mode = modeNow()
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (onBack != null) Pill(Ui.back.text(), onBack, kind = PillKind.Ghost, height = 32.dp)
+                GlassCard(Modifier.widthIn(max = PANE_MAX).fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Seam(Ui.new_session.text(), Modifier.semantics { heading() })
+                        AskArea(
+                            value = box,
+                            onChange = { box = it },
+                            placeholder = (if (codex) Ui.cx_prompt_new_hint else Ui.prompt_new_hint).text(),
+                            focus = boxFocus,
+                            onEnter = { shift ->
+                                when (EnterKeys.decide(EnterKey.DEFAULT, shift, canStart())) {
+                                    EnterDoes.Send -> start()
+                                    EnterDoes.NewLine -> {
+                                        val v = box
+                                        val s = v.selection.min
+                                        val e = v.selection.max
+                                        box = TextFieldValue(v.text.substring(0, s) + "\n" + v.text.substring(e), TextRange(s + 1))
+                                    }
+                                    EnterDoes.Nothing -> Unit
+                                }
+                            },
+                        )
+                        if (ready.choice) {
+                            Titled(Ui.session_sheet_agent.text()) {
+                                Flow {
+                                    WordPill(Ui.claude.text(), chosen = !codex, enabled = ready.claudeReady) {
+                                        agent = AgentKind.CLAUDE
+                                        error = null
+                                    }
+                                    WordPill(Ui.cx_agent_codex.text(), chosen = codex, enabled = ready.codexReady) {
+                                        agent = AgentKind.CODEX
+                                        error = null
                                     }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        HText(paneModeLine(now), style = Type.small, color = if (now == "bypassPermissions") HN.danger else if (now == "auto") HN.amber else HN.inkMuted)
-                    }
-                    HText(Ui.desk_new_defaults.text(), style = Type.small, color = HN.inkDim)
-                    // The subscription's trouble is Claude Code's: Codex goes by its own account.
-                    if (stopped && !onCodex) {
-                        val why = whyWords(account, hub.mac.name, opened)
-                        val onSubscription = provider == null || provider.builtIn
-                        HText(
-                            when {
+                        for (reason in ready.reasons(subscriptionSays = subscriptionStops)) {
+                            HText(ready.words(DesktopStrings, reason, hub.mac.name), style = Type.small, color = HN.inkMuted)
+                        }
+                        if (!ready.any) {
+                            HText(Ui.ns_no_agent_ready.format(hub.mac.name), style = Type.small, color = HN.amber)
+                        }
+                        Titled(Ui.project.text()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val shown = when {
+                                    project != NEW -> ProjectPick.tilde(project)
+                                    newName.isNotBlank() -> newName
+                                    else -> Ui.ns_no_project.text()
+                                }
+                                HText(shown, Modifier.weight(1f), style = Type.monoSmall, color = HN.ink, maxLines = 2)
+                                Spacer(Modifier.width(8.dp))
+                                Pill(Ui.ns_change.text(), { pageOpen = true }, kind = PillKind.Ghost, height = 30.dp)
+                            }
+                            if (project == NEW && newName.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                HText(
+                                    Ui.new_project_creates.format(rootShort(hub.projectsRoot) + "/" + newName.trim()),
+                                    style = Type.monoSmall, color = HN.inkDim, maxLines = 2,
+                                )
+                            }
+                        }
+                        Titled(Ui.mode.text()) {
+                            val modes = if (codex) AgentKind.CODEX_MODES else NewSessionMemory.START_MODES + BYPASS
+                            Flow {
+                                for (m in modes) WordPill(paneModeTitle(m), chosen = m == mode, enabled = true) { pickMode(m) }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            HText(
+                                paneModeLine(mode), style = Type.small,
+                                color = when (mode) {
+                                    BYPASS -> HN.danger
+                                    AUTO -> HN.amber
+                                    else -> HN.inkMuted
+                                },
+                            )
+                        }
+                        HText(Ui.desk_new_defaults.text(), style = Type.small, color = HN.inkDim)
+                        if (subscriptionStops) {
+                            val inUse = provider()
+                            val why = whyWords(account, hub.mac.name, opened)
+                            val healthy = hub.providers.healthyOther(account, null, opened)
+                            val onSubscription = inUse == null || inUse.builtIn
+                            val words = when {
                                 healthy == null -> Ui.new_session_add_provider.format(why)
-                                !onSubscription -> Ui.new_session_runs_on.format(why, provider?.name ?: healthy.name)
+                                !onSubscription -> Ui.new_session_runs_on.format(why, inUse?.name ?: healthy.name)
                                 else -> Ui.new_session_why.format(why)
-                            },
-                            style = Type.small, color = if (onSubscription) HN.amber else HN.inkMuted,
-                        )
-                    }
-                    if (away) HText(Ui.start_mac_away.text(), style = Type.small, color = HN.inkMuted)
-                    error?.let { HText(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, style = Type.small, color = HN.danger) }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                        Pill(Ui.cancel.text(), { shell.newSession = false }, kind = PillKind.Ghost)
-                        // The other mouse button starts it later, as Send's does in a session (ui/later/LaterHost.kt).
-                        Pill(
-                            if (busy) Ui.starting.text() else Ui.start.text(), ::start,
-                            if (canStart) SharedUi.platform.input.messageMenu(Modifier, LaterWords.startLater(), {}, { scheduling = true }) else Modifier,
-                            kind = PillKind.Primary, enabled = canStart || busy,
-                        )
+                            }
+                            HText(words, style = Type.small, color = if (onSubscription) HN.amber else HN.inkMuted)
+                        }
+                        if (away()) HText(Ui.start_mac_away.text(), style = Type.small, color = HN.inkMuted)
+                        error?.takeIf { it.isNotEmpty() }?.let {
+                            HText(it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, style = Type.small, color = HN.danger)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                            Pill(Ui.cancel.text(), { shell.newSession = false }, kind = PillKind.Ghost)
+                            Pill(
+                                (if (busy) Ui.starting else Ui.start).text(),
+                                { start() },
+                                modifier = if (can) SharedUi.platform.input.messageMenu(Modifier, LaterWords.startLater(), {}, { laterWords = box.text })
+                                else Modifier,
+                                kind = PillKind.Primary,
+                                enabled = can || busy,
+                            )
+                        }
                     }
                 }
             }
         }
-    }
-    thinking?.let { asked ->
-        ThinkTwice(asked, onKeep = { thinking = null }, onGoOn = { modePick = asked.mode; thinking = null })
-    }
-    if (scheduling) {
-        val words = prompt.text
-        StartLaterSheet(
-            hub,
-            post = { whenJson ->
-                val name = newName.trim()
-                val folder = project.takeIf { it != NEW_PROJECT }
-                val target = if (folder != null) Result.success(folder) else hub.createProject(name)
-                target.fold(
-                    onSuccess = { path ->
-                        hub.addDeferredNewSession(
-                            folder = path,
-                            agent = if (onCodex) AgentKind.CODEX else AgentKind.CLAUDE,
-                            permissionMode = if (onCodex) codexMode else mode,
-                            text = words,
-                            whenJson = whenJson,
-                            confirmRun = !onCodex && mode == "bypassPermissions",
-                        )
-                    },
-                    onFailure = { Result.failure(it) },
-                )
-            },
-            onSent = {
-                scheduling = false
-                prompt = TextFieldValue("")
-                newName = ""
-                NewSessionMemory.draft = ""
-                shell.newSession = false
-            },
-            onDismiss = { scheduling = false },
-        )
+
+        asked?.let { a ->
+            ThinkTwice(
+                a,
+                onUse = {
+                    claudePicked = a.mode
+                    asked = null
+                },
+                onKeep = { asked = null },
+            )
+        }
+
+        laterWords?.let { words ->
+            StartLaterSheet(
+                hub,
+                post = { whenJson ->
+                    val proj = project()
+                    val codex = onCodex()
+                    val folder = if (proj == NEW) {
+                        hub.createProject(newName.trim()).getOrElse { return@StartLaterSheet Result.failure(it) }
+                    } else proj
+                    val m = if (codex) codexMode() else claudeMode()
+                    hub.addDeferredNewSession(
+                        folder, if (codex) AgentKind.CODEX else AgentKind.CLAUDE, m, words, whenJson,
+                        confirmRun = !codex && m == BYPASS,
+                    )
+                },
+                onSent = {
+                    laterWords = null
+                    box = TextFieldValue("")
+                    newName = ""
+                    NewSessionMemory.draft = ""
+                    shell.newSession = false
+                },
+                onDismiss = { laterWords = null },
+            )
+        }
     }
 }
 
-/** What's asked for, under its name. */
+// ─── Pieces of the form ─────────────────────────────────────────────────────
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Labelled(label: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Flow(content: @Composable () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+}
+
+@Composable
+private fun Titled(label: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
         HText(label.uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
         Spacer(Modifier.height(6.dp))
@@ -353,44 +435,39 @@ private fun Labelled(label: String, content: @Composable ColumnScope.() -> Unit)
     }
 }
 
-/** One of a few, lit when it's the one. */
 @Composable
-private fun PaneChoice(word: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    Pill(word, onClick, Modifier.semantics { selected = on }, kind = if (on) PillKind.Primary else PillKind.Ghost, height = 32.dp, enabled = enabled)
+private fun WordPill(word: String, chosen: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Pill(
+        word, onClick, Modifier.semantics { selected = chosen },
+        kind = if (chosen) PillKind.Primary else PillKind.Ghost, height = 32.dp, enabled = enabled,
+    )
 }
 
-/** The prompt: the phone's Enter key, its default as there's no Typing setting here. Enter starts, Shift+Enter is a new line. A skill and the lines after it go as they're typed. */
 @Composable
-private fun PromptBox(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, modifier: Modifier, placeholder: String, canStart: Boolean, onStart: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+private fun AskArea(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, placeholder: String, focus: FocusRequester, onEnter: (Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val label = Ui.prompt.text()
+    val shape = RoundedCornerShape(14.dp)
+    val description = Ui.prompt.text()
     BasicTextField(
-        value, onChange,
-        minLines = 3,
-        maxLines = 8,
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth()
+            .focusRequester(focus)
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { e ->
+                if (!isEnter(e)) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown) onEnter(e.isShiftPressed)
+                true
+            }
+            .semantics { contentDescription = description },
         textStyle = Type.body.copy(color = HN.ink),
         cursorBrush = SolidColor(HN.accent),
-        modifier = modifier.fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .semantics { contentDescription = label }
-            .onPreviewKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown || (e.key != Key.Enter && e.key != Key.NumPadEnter)) return@onPreviewKeyEvent false
-                when (EnterKeys.decide(EnterKey.DEFAULT, e.isShiftPressed, canStart)) {
-                    EnterDoes.Send -> onStart()
-                    EnterDoes.NewLine -> {
-                        val s = value.selection
-                        val text = value.text.replaceRange(s.min, s.max, "\n")
-                        onChange(TextFieldValue(text, TextRange(s.min + 1)))
-                    }
-                    EnterDoes.Nothing -> Unit
-                }
-                true
-            },
+        minLines = 3,
+        maxLines = 8,
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().background(HN.bg800.copy(alpha = 0.6f), shape)
-                    .border(1.dp, if (focused) HN.accentDim else HN.ink.copy(alpha = 0.10f), shape)
+                Modifier.fillMaxWidth().clip(shape).background(HN.bg800.copy(alpha = 0.6f))
+                    .border(1.dp, if (focused) HN.accentDim else HN.ink.copy(alpha = 0.1f), shape)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 if (value.text.isEmpty()) HText(placeholder, style = Type.body, color = HN.inkDim, maxLines = 2)
@@ -400,42 +477,47 @@ private fun PromptBox(value: TextFieldValue, onChange: (TextFieldValue) -> Unit,
     )
 }
 
-/** Before Auto or Bypass, one real case of an agent with too much freedom, every time. "Keep asking" has the focus and is where Enter goes. */
 @Composable
-private fun ThinkTwice(asked: DeskIncidents.Asked, onKeep: () -> Unit, onGoOn: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    val bypass = asked.mode == "bypassPermissions"
+private fun ThinkTwice(a: DeskIncidents.Asked, onUse: () -> Unit, onKeep: () -> Unit) {
+    val keep = remember { FocusRequester() }
+    val bypass = a.mode == BYPASS
     Modal(onKeep) {
-        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        HText((if (bypass) Ui.think_kicker_bypass else Ui.think_kicker_auto).text().uppercase(), style = Type.label, color = if (bypass) HN.danger else HN.amber)
+        HText(
+            (if (bypass) Ui.think_kicker_bypass else Ui.think_kicker_auto).text().uppercase(),
+            style = Type.label, color = if (bypass) HN.danger else HN.amber,
+        )
         Spacer(Modifier.height(8.dp))
-        HText(asked.incident.headline, Modifier.semantics { heading() }, style = Type.title)
+        HText(a.incident.headline, Modifier.semantics { heading() }, style = Type.title)
         Spacer(Modifier.height(8.dp))
-        HText(asked.incident.what, style = Type.small, color = HN.inkMuted)
+        HText(a.incident.what, style = Type.small, color = HN.inkMuted)
         Spacer(Modifier.height(8.dp))
         HText(Ui.think_ai_mistakes.text(), style = Type.small, color = HN.ink)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            Pill((if (bypass) Ui.think_use_bypass else Ui.think_use_auto).text(), onGoOn, kind = PillKind.Ghost)
-            Pill(Ui.think_keep.text(), onKeep, Modifier.focusRequester(focus), kind = PillKind.Primary)
+            Pill((if (bypass) Ui.think_use_bypass else Ui.think_use_auto).text(), onUse, kind = PillKind.Ghost)
+            Pill(Ui.think_keep.text(), onKeep, Modifier.focusRequester(keep), kind = PillKind.Primary)
         }
     }
+    LaunchedEffect(a) { runCatching { keep.requestFocus() } }
 }
 
-/**
- * Where it runs, the phone's project picker (ProjectPicker): search, the recent ones then the rest by folder, a new
- * project named in the projects folder, or any folder at all through the folder browser.
- */
+// ─── The folder page ────────────────────────────────────────────────────────
+
 @Composable
-private fun FolderPage(hub: Hub, selected: String, newName: String, onPick: (String) -> Unit, onNew: (String) -> Unit, onBack: () -> Unit) {
-    var browsing by remember { mutableStateOf<String?>(null) }
+private fun FolderPage(hub: Hub, project: String, newName: String, onPick: (String) -> Unit, onName: (String) -> Unit, onBack: () -> Unit) {
+    var browserAt by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp).widthIn(max = PANE_MAX)) {
-        val from = browsing
+    Column(Modifier.fillMaxSize().widthIn(max = PANE_MAX).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+        val at = browserAt
         when {
-            from != null -> FolderBrowser(from, selected, { p, h -> hub.folders(p, h) }, onPick) { browsing = null }
-            naming -> NewProjectForm(newName, hub.projectsRoot, onNew) { naming = false }
-            else -> PaneProjects(hub, selected, onPick, onNew, { naming = true }, { browsing = it }, onBack)
+            at != null -> FolderBrowser(hub, at, project, onPick, onBack = { browserAt = null })
+            naming -> NewProjectForm(hub.projectsRoot, newName, onName, onBack = { naming = false })
+            else -> ProjectList(
+                hub, project, onPick, onName,
+                onNaming = { naming = true },
+                onBrowse = { browserAt = it },
+                onBack = onBack,
+            )
         }
     }
 }
@@ -450,99 +532,171 @@ private fun PageTop(title: String, onBack: () -> Unit) {
     Spacer(Modifier.height(10.dp))
 }
 
+/** A row the project list can put before the projects. */
+private sealed class Leading(val key: String) {
+    /** New project, [under] drawn beneath it; a click picks [name] when there is one, else starts naming. */
+    class Fresh(val under: String, val name: String?) : Leading("lead:new")
+
+    /** Choose a folder, [under] drawn beneath it; a click opens the browser at [startAt]. */
+    class Browse(val under: String, val startAt: String) : Leading("lead:browse")
+}
+
+/**
+ * The rows before the projects for the search words [query], given what the search [hits].
+ * [current] is the form's project (or [NEW]); [root] the projects folder.
+ */
+private fun leadingRows(query: String, hits: List<Project>, projects: List<Project>, root: String?, current: String): List<Leading> {
+    val asked = query.trim()
+    val nothingAsked = asked.isEmpty()
+    val pathLike = asked.startsWith("/") || asked.startsWith("~")
+    val out = ArrayList<Leading>(2)
+
+    if (nothingAsked || hits.isEmpty()) {
+        val shownRoot = rootShort(root)
+        val asFolder = ProjectPick.asName(query)
+        val free = asFolder.isNotEmpty() && ProjectPick.validName(asFolder) &&
+            projects.none { it.name.equals(asFolder, ignoreCase = true) }
+        out += if (free) Leading.Fresh("$shownRoot/$asFolder", asFolder)
+        else Leading.Fresh(Ui.ns_new_project_in.format(shownRoot), null)
+    }
+    if (nothingAsked || pathLike) {
+        out += when {
+            pathLike -> Leading.Browse(asked, asked)
+            current != NEW -> Leading.Browse(Ui.ns_browse_sub.text(), "$current/")
+            else -> Leading.Browse(Ui.ns_browse_sub.text(), "~/")
+        }
+    }
+    return out
+}
+
 @Composable
-private fun ColumnScope.PaneProjects(hub: Hub, selected: String, onPick: (String) -> Unit, onNew: (String) -> Unit, onName: () -> Unit, onBrowse: (String) -> Unit, onBack: () -> Unit) {
+private fun ColumnScope.ProjectList(
+    hub: Hub, project: String, onPick: (String) -> Unit, onName: (String) -> Unit,
+    onNaming: () -> Unit, onBrowse: (String) -> Unit, onBack: () -> Unit,
+) {
     var query by remember { mutableStateOf("") }
-    val projects = hub.projects
-    val rootT = hub.projectsRoot?.let(ProjectPick::tilde) ?: "~"
-    val groups = remember(projects, hub.projectsRoot) { ProjectPick.groups(projects, hub.projectsRoot) }
-    val found = remember(projects, query) { ProjectPick.search(projects, query) }
-    val typed = ProjectPick.asName(query)
-    val offer = typed.isNotEmpty() && ProjectPick.validName(typed) && projects.none { it.name.equals(typed, ignoreCase = true) }
-    val typedPath = query.trim().takeIf { it.startsWith("/") || it.startsWith("~") }
     PageTop(Ui.project.text(), onBack)
     SearchBox(query, { query = it }, Ui.ns_search_projects.text(), { false })
     Spacer(Modifier.height(6.dp))
+
+    val projects = hub.projects
+    val searching = query.isNotBlank()
+    val hits = if (searching) ProjectPick.search(projects, query) else emptyList()
+    val leading = leadingRows(query, hits, projects, hub.projectsRoot, project)
+
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 8.dp)) {
-        if (query.isBlank() || found.isEmpty()) item(key = "new") {
-            PickLine(Ui.new_project.text(), if (offer) "$rootT/$typed" else Ui.ns_new_project_in.format(rootT), false) { if (offer) onNew(typed) else onName() }
-        }
-        if (query.isBlank() || typedPath != null) item(key = "browse") {
-            PickLine(Ui.ns_browse.text(), typedPath ?: Ui.ns_browse_sub.text(), false) {
-                onBrowse(typedPath ?: selected.takeIf { !it.startsWith("\u0000") }?.let { it.trimEnd('/') + "/" } ?: "~/")
+        for (row in leading) {
+            item(key = row.key) {
+                when (row) {
+                    is Leading.Fresh -> ListEntry(Ui.new_project.text(), row.under, chosen = false) {
+                        val name = row.name
+                        if (name != null) onName(name) else onNaming()
+                    }
+                    is Leading.Browse -> ListEntry(Ui.ns_browse.text(), row.under, chosen = false) { onBrowse(row.startAt) }
+                }
             }
         }
-        if (query.isBlank()) {
-            for (g in groups) {
-                val label = when (g.kind) {
-                    ProjectPick.Kind.Recent -> Ui.ns_recent.text()
-                    ProjectPick.Kind.Worktrees -> Ui.ns_worktrees.format(g.label.orEmpty())
-                    else -> g.label.orEmpty()
+        if (!searching) {
+            ProjectPick.groups(projects, hub.projectsRoot).forEachIndexed { gi, g ->
+                item(key = "g:$gi:${g.kind}:${g.label}") {
+                    val label = when (g.kind) {
+                        ProjectPick.Kind.Recent -> Ui.ns_recent.text()
+                        ProjectPick.Kind.Worktrees -> Ui.ns_worktrees.format(g.label ?: "")
+                        else -> g.label ?: ""
+                    }
+                    HText(
+                        label.uppercase(),
+                        Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp).semantics { heading() },
+                        style = Type.label, color = HN.inkMuted, maxLines = 1,
+                    )
                 }
-                item(key = "h:${g.kind}:${g.label}") {
-                    HText(label.uppercase(), Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp).semantics { heading() }, style = Type.label, color = HN.inkMuted, maxLines = 1)
+                for (p in g.projects) {
+                    item(key = "p:$gi:${p.path}") {
+                        ListEntry(p.name, ProjectPick.tilde(p.path), chosen = p.path == project) { onPick(p.path) }
+                    }
                 }
-                items(g.projects, key = { "p:${g.kind}:${it.path}" }) { p -> ProjectLine(p, selected, onPick) }
             }
         } else {
-            if (found.isEmpty()) item(key = "none") {
-                HText(Ui.ns_no_match.format(query.trim()), Modifier.padding(horizontal = 10.dp, vertical = 14.dp), style = Type.small, color = HN.inkDim)
+            if (hits.isEmpty()) {
+                item(key = "nomatch") {
+                    HText(
+                        Ui.ns_no_match.format(query.trim()),
+                        Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
+                        style = Type.small, color = HN.inkDim,
+                    )
+                }
             }
-            items(found, key = { "f:${it.path}" }) { p -> ProjectLine(p, selected, onPick) }
+            for (p in hits) {
+                item(key = "f:${p.path}") {
+                    ListEntry(p.name, ProjectPick.tilde(p.path), chosen = p.path == project) { onPick(p.path) }
+                }
+            }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ProjectLine(p: Project, selected: String, onPick: (String) -> Unit) {
-    PickLine(p.name, ProjectPick.tilde(p.path), p.path == selected) { onPick(p.path) }
-}
-
-/** A line to choose: Tab reaches it, Enter presses it, the chosen one is lit. */
-@Composable
-private fun PickLine(name: String, sub: String?, on: Boolean, onClick: () -> Unit) {
+private fun ListEntry(name: String, sub: String?, chosen: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val focused by interaction.collectIsFocusedAsState()
+    var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
+    val click by rememberUpdatedState(onClick)
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp)
-            .background(if (on) HN.accent.copy(alpha = 0.10f) else if (hovered) HN.ink.copy(alpha = 0.05f) else Color.Transparent, shape)
-            .border(1.dp, if (focused) HN.ink else Color.Transparent, shape)
+        Modifier.fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(
+                when {
+                    chosen -> HN.accent.copy(alpha = 0.1f)
+                    hovered -> HN.ink.copy(alpha = 0.05f)
+                    else -> Color.Transparent
+                },
+            )
+            .then(if (focused) Modifier.border(1.dp, HN.ink, shape) else Modifier)
             .pointerHoverIcon(PointerIcon.Hand)
+            .semantics { selected = chosen }
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { e ->
+                if (!isEnter(e)) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown) click()
+                true
+            }
             .hoverable(interaction)
-            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { selected = on }
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) { click() }
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        HText(name, style = Type.body, color = if (on) HN.accent else HN.ink, maxLines = 1)
+        HText(name, style = Type.body, color = if (chosen) HN.accent else HN.ink, maxLines = 1)
         if (sub != null) HText(sub, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
     }
 }
 
-/** A one-line box in mono, for a folder's name or path. */
 @Composable
-private fun LineBox(value: String, onChange: (String) -> Unit, label: String, onEnter: () -> Unit, modifier: Modifier = Modifier, error: Boolean = false) {
-    val shape = RoundedCornerShape(10.dp)
+private fun ShortBox(
+    value: String, onChange: (String) -> Unit, label: String, error: Boolean, onEnter: () -> Unit, modifier: Modifier = Modifier,
+) {
     var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
     BasicTextField(
-        value, onChange,
-        singleLine = true,
-        textStyle = Type.mono.copy(color = HN.ink),
-        cursorBrush = SolidColor(HN.accent),
+        value = value,
+        onValueChange = onChange,
         modifier = modifier.fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .semantics { contentDescription = label }
             .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {
+                if (isEnter(e) && e.type == KeyEventType.KeyDown) {
                     onEnter()
                     true
                 } else false
-            },
+            }
+            .semantics { contentDescription = label },
+        singleLine = true,
+        textStyle = Type.mono.copy(color = HN.ink),
+        cursorBrush = SolidColor(HN.accent),
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().background(HN.bg900.copy(alpha = 0.9f), shape)
+                Modifier.fillMaxWidth().clip(shape).background(HN.bg900.copy(alpha = 0.9f))
                     .border(1.dp, if (error) HN.danger else if (focused) HN.accentDim else HN.line, shape)
                     .padding(horizontal = 12.dp, vertical = 11.dp),
             ) {
@@ -554,78 +708,126 @@ private fun LineBox(value: String, onChange: (String) -> Unit, label: String, on
 }
 
 @Composable
-private fun NewProjectForm(initial: String, root: String?, onUse: (String) -> Unit, onCancel: () -> Unit) {
-    var name by remember { mutableStateOf(initial) }
-    val valid = ProjectPick.validName(name)
-    val rootT = root?.let(ProjectPick::tilde) ?: "~"
+private fun NewProjectForm(root: String?, earlierName: String, onName: (String) -> Unit, onBack: () -> Unit) {
+    var name by remember { mutableStateOf(earlierName) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    PageTop(Ui.new_project.text(), onCancel)
+    val valid = ProjectPick.validName(name)
+    val inError = name.isNotEmpty() && !valid
+    PageTop(Ui.new_project.text(), onBack)
     HText(Ui.ns_name_it.text(), style = Type.small, color = HN.inkMuted)
     Spacer(Modifier.height(8.dp))
-    LineBox(name, { name = it.replace(' ', '-') }, Ui.new_project_hint.text(), { if (valid) onUse(name.trim()) }, Modifier.focusRequester(focus), error = name.isNotEmpty() && !valid)
-    Spacer(Modifier.height(8.dp))
-    HText(
-        if (name.isNotEmpty() && !valid) Ui.new_project_invalid.text() else Ui.new_project_creates.format("$rootT/${name.trim().ifEmpty { Ui.new_project_hint.text() }}"),
-        style = Type.monoSmall, color = if (name.isNotEmpty() && !valid) HN.danger else HN.inkDim,
+    ShortBox(
+        name, { name = it.replace(' ', '-') }, Ui.new_project_hint.text(), inError,
+        onEnter = { if (ProjectPick.validName(name)) onName(name.trim()) },
+        modifier = Modifier.focusRequester(focus),
     )
+    Spacer(Modifier.height(8.dp))
+    if (inError) {
+        HText(Ui.new_project_invalid.text(), style = Type.monoSmall, color = HN.danger)
+    } else {
+        val shown = name.trim().ifEmpty { Ui.new_project_hint.text() }
+        HText(Ui.new_project_creates.format(rootShort(root) + "/" + shown), style = Type.monoSmall, color = HN.inkDim)
+    }
     Spacer(Modifier.height(14.dp))
-    Pill(Ui.ns_use_name.text(), { if (valid) onUse(name.trim()) }, kind = PillKind.Primary, enabled = valid)
+    Pill(Ui.ns_use_name.text(), { if (ProjectPick.validName(name)) onName(name.trim()) }, kind = PillKind.Primary, enabled = valid)
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
-/** The phone's folder browser, by [FolderPick]: a path to type or paste, the folders in it to go into, and Use for the one it's on. */
+/**
+ * One request the browser wants answered: list [dir] (hidden folders when [withHidden]). [waitFirst]: it came from
+ * typing, so it waits 250 ms before going out. A new instance replaces the one before it, even if equal.
+ */
+private class FolderAsk(val dir: String, val withHidden: Boolean, val waitFirst: Boolean)
+
+/** What came back last: a listing with the folder it was asked for, or a failure's words. */
+private sealed class FolderReply {
+    class Listed(val dir: String, val folders: Folders) : FolderReply()
+    class Failed(val words: String) : FolderReply()
+}
+
 @Composable
-private fun ColumnScope.FolderBrowser(from: String, selected: String, load: suspend (String, Boolean) -> Result<Folders>, onUse: (String) -> Unit, onBack: () -> Unit) {
-    var typed by remember { mutableStateOf(from) }
-    var hidden by remember { mutableStateOf(false) }
-    // The last folder listed, and the folder as typed it answers: an answer to an older one is never used.
-    var listed by remember { mutableStateOf<Folders?>(null) }
-    var listedFor by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var jump by remember { mutableStateOf(true) }
-    val (dir, start) = FolderPick.split(typed)
-    LaunchedEffect(dir, hidden) {
-        // Typing waits a moment, so not every letter asks the computer; a click goes at once.
-        if (!jump) delay(250)
-        jump = false
-        load(dir, hidden)
-            .onSuccess { listed = it; listedFor = dir; error = null }
-            .onFailure { listedFor = null; error = it.message }
+private fun ColumnScope.FolderBrowser(hub: Hub, openedAt: String, project: String, onPick: (String) -> Unit, onBack: () -> Unit) {
+    var pathWords by remember { mutableStateOf(openedAt) }
+    var ask by remember { mutableStateOf(FolderAsk(FolderPick.split(openedAt).first, withHidden = false, waitFirst = false)) }
+    var reply by remember { mutableStateOf<FolderReply?>(null) }
+
+    // Each new ask cancels the one before it, so an older answer is never kept.
+    LaunchedEffect(ask) {
+        val asking = ask
+        if (asking.waitFirst) delay(250)
+        val result = try {
+            hub.folders(asking.dir, asking.withHidden)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Result.failure(e)
+        }
+        reply = result.fold({ FolderReply.Listed(asking.dir, it) }, { FolderReply.Failed(it.message ?: "") })
     }
-    val home = listed?.home
-    val current = listed?.takeIf { listedFor == dir && error == null }
-    val shown = current?.let { FolderPick.matching(it.folders, start) }.orEmpty()
-    val chosen = current?.let { FolderPick.chosen(it, start) }
-    val go = { path: String -> jump = true; typed = FolderPick.field(path, home) }
+
+    val (dir, nameStart) = FolderPick.split(pathWords)
+    val failure = (reply as? FolderReply.Failed)?.words
+    val current = (reply as? FolderReply.Listed)?.takeIf { it.dir == dir }?.folders
+    // The listing's own user folder (its third part), for drawing paths with `~`.
+    val userDir = current?.let { (_, _, mine) -> mine }
+    val shown = current?.let { FolderPick.matching(it.folders, nameStart) }.orEmpty()
+    val use = current?.let { FolderPick.chosen(it, nameStart) }
+
+    fun typeInto(words: String) {
+        pathWords = words
+        val wanted = FolderPick.split(words).first
+        if (wanted != ask.dir) ask = FolderAsk(wanted, ask.withHidden, waitFirst = true)
+    }
+    fun goInto(path: String) {
+        val words = FolderPick.field(path, userDir)
+        pathWords = words
+        ask = FolderAsk(FolderPick.split(words).first, ask.withHidden, waitFirst = false)
+    }
+    fun flipHidden() {
+        ask = FolderAsk(FolderPick.split(pathWords).first, !ask.withHidden, waitFirst = false)
+    }
+
     PageTop(Ui.ns_folder_title.text(), onBack)
-    LineBox(typed, { typed = it }, Ui.ns_folder_path.text(), { chosen?.let(onUse) })
-    error?.let {
+    ShortBox(pathWords, ::typeInto, Ui.ns_folder_path.text(), error = false, onEnter = { use?.let(onPick) })
+    failure?.let {
         Spacer(Modifier.height(6.dp))
         HText(it, style = Type.small, color = HN.danger)
     }
     Spacer(Modifier.height(6.dp))
-    PaneChoice(Ui.ns_folder_hidden.text(), hidden) { jump = true; hidden = !hidden }
+    WordPill(Ui.ns_folder_hidden.text(), chosen = ask.withHidden, enabled = true, onClick = ::flipHidden)
     Spacer(Modifier.height(6.dp))
     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
         if (current == null) {
-            if (error == null) item(key = "loading") { HText(Ui.loading.text(), Modifier.padding(10.dp), style = Type.small, color = HN.inkDim) }
-            return@LazyColumn
-        }
-        val parent = current.parent
-        if (parent != null && start.isEmpty()) item(key = "up") { PickLine(Ui.up_one.text(), FolderPick.tilde(parent, home), false) { go(parent) } }
-        items(shown, key = { it.path }) { f -> PickLine(f.name, null, f.path == selected) { go(f.path) } }
-        if (shown.isEmpty()) item(key = "none") {
-            HText(if (start.isEmpty()) Ui.ns_folder_empty.text() else Ui.ns_no_match.format(start), Modifier.padding(10.dp), style = Type.small, color = HN.inkDim)
-        }
-        if (current.truncated) item(key = "cut") {
-            HText(Ui.ns_folder_truncated.format(current.folders.size, current.total), Modifier.padding(10.dp), style = Type.small, color = HN.inkDim)
+            if (failure == null) item(key = "loading") { DimNote(Ui.loading.text()) }
+        } else {
+            val parent = current.parent
+            if (parent != null && nameStart.isEmpty()) {
+                item(key = "up") { ListEntry(Ui.up_one.text(), FolderPick.tilde(parent, userDir), chosen = false) { goInto(parent) } }
+            }
+            for (f in shown) {
+                item(key = "d:${f.path}") { ListEntry(f.name, null, chosen = f.path == project) { goInto(f.path) } }
+            }
+            if (shown.isEmpty()) {
+                item(key = "empty") { DimNote(if (nameStart.isEmpty()) Ui.ns_folder_empty.text() else Ui.ns_no_match.format(nameStart)) }
+            }
+            if (current.truncated) {
+                item(key = "truncated") { DimNote(Ui.ns_folder_truncated.format(current.folders.size, current.total)) }
+            }
         }
     }
     Spacer(Modifier.height(6.dp))
-    HText(chosen?.let { FolderPick.tilde(it, home) } ?: " ", style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+    HText(use?.let { FolderPick.tilde(it, userDir) } ?: " ", style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
     Spacer(Modifier.height(6.dp))
     Pill(
-        chosen?.let { Ui.ns_use_folder.format(FolderPick.name(it)) } ?: Ui.ns_use_this_folder.text(),
-        { chosen?.let(onUse) }, kind = PillKind.Primary, enabled = chosen != null,
+        use?.let { Ui.ns_use_folder.format(FolderPick.name(it)) } ?: Ui.ns_use_this_folder.text(),
+        { use?.let(onPick) },
+        kind = PillKind.Primary,
+        enabled = use != null,
     )
 }
+
+@Composable
+private fun DimNote(words: String) {
+    HText(words, Modifier.padding(10.dp), style = Type.small, color = HN.inkDim)
+}
+
