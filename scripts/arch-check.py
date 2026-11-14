@@ -53,6 +53,8 @@ SHARED_RUNTIME_STATE = {
     "mutableLongStateOf", "mutableStateListOf", "mutableStateMapOf", "snapshots.Snapshot",
     # Reads state as a flow and draws nothing: the launcher's recent folders follow the sessions (data/share).
     "snapshotFlow",
+    # How a state tells a change: by identity, so a new list equal to the last one still redraws (data/HubChat.kt).
+    "referentialEqualityPolicy",
 }
 # The one composable in :shared: rememberFullText holds History's search results and draws nothing.
 SHARED_COMPOSABLES = {"FullTextSearch.kt": {"Composable", "LaunchedEffect", "remember"}}
