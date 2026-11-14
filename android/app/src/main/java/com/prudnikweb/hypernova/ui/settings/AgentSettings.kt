@@ -166,20 +166,8 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
         ) {
             // Codex's file is TOML with inline tables that can't be masked safely, so it has no raw mode.
             if (!codex) item(key = "mode") { SettingsModeSwitch(json = false, onSettings = {}, onJson = onJson) }
-            // First, as what's looked for first (owner, 2026-11-09): the agent's own default model.
-            if (model != null) {
-                item(key = "model-seam") { Seam(stringResource(R.string.as_dm_title), modifier = Modifier.padding(bottom = 2.dp)) }
-                item(key = "model") {
-                    // A /model in any session saves this same key, so a tap reads the file again: the picker ticks what's there now.
-                    DefaultModelCard(codex, model, editable[MODEL], saving == MODEL, trouble?.takeIf { it.first == MODEL }?.second, enabled = saving == null) {
-                        trouble = null
-                        picking = MODEL
-                        attempt++
-                    }
-                }
-            }
             // Whatever the file says: this comes with the server's live state, and the file may be missing.
-            item(key = "account-seam") { Seam(stringResource(R.string.as_account), modifier = Modifier.padding(top = if (model != null) 4.dp else 0.dp, bottom = 2.dp)) }
+            item(key = "account-seam") { Seam(stringResource(R.string.as_account), modifier = Modifier.padding(bottom = 2.dp)) }
             item(key = "account") { if (codex) CodexAccountCard(hub, server) else ClaudeAccountCard(hub, server) }
             item(key = "version-seam") { Seam(stringResource(R.string.av_section), modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
             item(key = "version") { AgentVersionSection(hub, agent) }
@@ -232,10 +220,10 @@ fun AgentSettingsScreen(hub: Hub, agent: String, onBack: () -> Unit, onMcp: () -
                         file.state == AgentSettingsFile.OK -> file.values
                         file.state == AgentSettingsFile.MISSING -> editable.keys.map { ShownSetting(it, ShownSetting.UNSET, null, null) }
                         else -> emptyList()
-                    }.filter { it.key != MODEL } // It has its own card at the top.
+                    }.filter { it.key != MODEL }.let { listOfNotNull(model) + it } // First in the list, above effort (owner, 2026-11-14).
                     if (rows.isNotEmpty()) {
                         item(key = "values-seam") { Seam(stringResource(R.string.as_values), modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
-                        item(key = "values") { ValuesCard(rows, editable, saving, trouble, enabled = saving == null) { trouble = null; picking = it } }
+                        item(key = "values") { ValuesCard(rows, editable, saving, trouble, enabled = saving == null, codex = codex) { trouble = null; picking = it; if (it == MODEL) attempt++ } }
                     }
                     file.effort?.takeIf { it.rows.isNotEmpty() }?.let { table ->
                         item(key = "effort-seam") { Seam(stringResource(R.string.as_effort), modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
@@ -356,7 +344,7 @@ private fun FileState(state: String, codex: Boolean, server: String) {
 }
 
 @Composable
-private fun ValuesCard(values: List<ShownSetting>, editable: Map<String, EditableSetting>, saving: String?, trouble: Pair<String, String>?, enabled: Boolean, onPick: (String) -> Unit) {
+private fun ValuesCard(values: List<ShownSetting>, editable: Map<String, EditableSetting>, saving: String?, trouble: Pair<String, String>?, enabled: Boolean, codex: Boolean = false, onPick: (String) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column {
             values.forEachIndexed { i, v ->
@@ -370,7 +358,19 @@ private fun ValuesCard(values: List<ShownSetting>, editable: Map<String, Editabl
                     ShownSetting.UNSET -> HN.inkDim
                     else -> HN.ink
                 }
-                if (v.key in editable) {
+                if (v.key == MODEL) {
+                    // The default model, by its name in the agent's own list (owner, 2026-11-14: in the list, a short line).
+                    val edit = editable[MODEL]
+                    val named = edit?.choices?.firstOrNull { !it.clears && it.isCurrent(v) }?.label
+                    val value = when {
+                        saving == MODEL -> stringResource(R.string.as_saving)
+                        v.state == ShownSetting.UNSET -> stringResource(agentDefault(codex))
+                        else -> named ?: shownValue(v)
+                    }
+                    val shortBody = stringResource(if (codex) R.string.as_dm_codex_short else R.string.as_dm_claude_short)
+                    if (edit != null) EditableRow(stringResource(R.string.as_dm_title), value, color, shortBody, stringResource(modelWhenWords(codex)), enabled) { onPick(MODEL) }
+                    else ReadOnlyRow(stringResource(R.string.as_dm_title), value, color, shortBody)
+                } else if (v.key in editable) {
                     EditableRow(label, if (saving == v.key) stringResource(R.string.as_saving) else shownValue(v), color, body, whenWords(v.key)?.let { stringResource(it) }, enabled) { onPick(v.key) }
                 } else {
                     ReadOnlyRow(label, shownValue(v), color, body)
@@ -416,51 +416,6 @@ internal fun agentDefault(codex: Boolean): Int = if (codex) R.string.as_dm_codex
 /** When a new default model reaches the agent: Claude Code's new sessions (measured: test/default-model-e2e.test.ts), Codex's new threads. */
 @StringRes
 internal fun modelWhenWords(codex: Boolean): Int = if (codex) R.string.as_when_new_threads else R.string.as_when_new_sessions
-
-/**
- * The agent's default model, at the top of its page (docs/DECISIONS.md, "A default model for each agent"): what's set, by the
- * name the agent's own list gives it and the value saved under it, what it's for, and what its default means. Every line wraps:
- * the owner reads the small text size. A tap opens its picker when the server offers one; otherwise it's only shown.
- */
-@Composable
-private fun DefaultModelCard(codex: Boolean, now: ShownSetting, edit: EditableSetting?, saving: Boolean, trouble: String?, enabled: Boolean, onPick: () -> Unit) {
-    val named = edit?.choices?.firstOrNull { !it.clears && it.isCurrent(now) }?.label
-    val (value, color) = when {
-        saving -> stringResource(R.string.as_saving) to HN.inkMuted
-        now.state == ShownSetting.UNSET -> stringResource(agentDefault(codex)) to HN.ink
-        now.state == ShownSetting.UNRECOGNISED -> stringResource(R.string.as_unrecognised) to HN.amber
-        else -> (named ?: now.text.orEmpty()) to HN.ink
-    }
-    // What's saved, under its name when the name isn't it.
-    val saved = now.text?.takeIf { !saving && named != null && it != named }
-    val tap = if (edit != null) {
-        Modifier.clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = Role.Button, onClick = onPick)
-    } else {
-        Modifier.semantics(mergeDescendants = true) {}
-    }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().then(tap)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                HText(value, style = Type.body, color = color, modifier = Modifier.weight(1f))
-                if (edit != null) {
-                    Spacer(Modifier.width(12.dp))
-                    Icon(Glyph.Chevron, size = 12.dp, color = HN.inkDim)
-                }
-            }
-            if (saved != null) HText(saved, style = Type.monoSmall, color = HN.inkMuted)
-            Spacer(Modifier.height(6.dp))
-            HText(stringResource(if (codex) R.string.as_dm_codex_body else R.string.as_dm_claude_body), style = Type.small, color = HN.inkDim)
-            if (edit != null) {
-                Spacer(Modifier.height(2.dp))
-                HText(stringResource(modelWhenWords(codex)), style = Type.small, color = HN.inkMuted)
-            }
-            if (trouble != null) {
-                Spacer(Modifier.height(6.dp))
-                HText(trouble, style = Type.small, color = HN.amber)
-            }
-        }
-    }
-}
 
 /** As [ReadOnlyRow], with a chevron and when a change applies. A tap opens its picker. */
 @Composable

@@ -664,23 +664,24 @@ class AgentSettingsScreenTest {
     )
     private fun withModel(value: ShownSetting, undo: SettingUndo? = null) = claude.copy(values = claude.values + value, editable = listOf(claudeModels) + claude.editable, undo = undo)
 
-    @Config(qualifiers = "+h1800dp")
-    @Test fun claudesDefaultModelIsAtTheTopByItsNameWithWhatsSavedAndWhatTheDefaultMeans() {
+    @Config(qualifiers = "+h2600dp")
+    /** Owner, 2026-11-14: "move model selector down to settings section above effort level and make description shorter". */
+    @Test fun claudesDefaultModelIsTheFirstSettingByItsNameWithAShortLine() {
         hub.answer = Result.success(AgentSettingsReply(withModel(set("model", "opus")), file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
         rule.onNodeWithText(str(R.string.as_dm_title)).assertExists()
-        rule.onNodeWithText("Opus 5.5").assertExists()
-        rule.onNodeWithText("opus").assertExists()
-        // What it's for, what its default means, and when it applies, on the card itself. A tap reads the file again first (below).
-        rule.onNode(hasText("Opus 5.5") and hasText(str(R.string.as_dm_claude_body)) and hasText(str(R.string.as_when_new_sessions))).assertExists()
-        // Above the account, not again in the list below.
-        val top = rule.onNodeWithText("Opus 5.5").fetchSemanticsNode().boundsInRoot.top
-        assert(top < rule.onNodeWithText(str(R.string.as_account)).fetchSemanticsNode().boundsInRoot.top)
+        // Its name, the short line and when it applies, as one row.
+        rule.onNode(hasText("Opus 5.5") and hasText(str(R.string.as_dm_claude_short)) and hasText(str(R.string.as_when_new_sessions))).assertExists()
+        // In the Settings list, under its heading and below the account, not in a box of its own at the top.
+        val row = rule.onNodeWithText("Opus 5.5").fetchSemanticsNode().boundsInRoot.top
+        assert(row > rule.onNodeWithText(str(R.string.as_account)).fetchSemanticsNode().boundsInRoot.top)
+        assert(row > rule.onNodeWithText(str(R.string.as_values)).fetchSemanticsNode().boundsInRoot.top)
         rule.onNodeWithText(str(R.string.as_k_model)).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.as_dm_claude_body)).assertDoesNotExist()
         rule.snap("agent_settings_default_model")
     }
 
-    @Config(qualifiers = "+h1500dp")
+    @Config(qualifiers = "+h2600dp")
     @Test fun claudesModelPickerOffersItsOwnListAndItsDefaultAndSavesTheValue() {
         hub.answer = Result.success(AgentSettingsReply(withModel(set("model", "opus")), file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
@@ -721,7 +722,7 @@ class AgentSettingsScreenTest {
     }
 
     /** A /model in any session saves the same key, and no message says so: a tap reads the file again, and the picker ticks what's there now. */
-    @Config(qualifiers = "+h1500dp")
+    @Config(qualifiers = "+h2600dp")
     @Test fun aTapReadsTheFileAgainSoASwitchInASessionIsWhatsTicked() {
         hub.answer = Result.success(AgentSettingsReply(withModel(set("model", "opus")), file(AgentSettingsFile.MISSING)))
         open(AgentSettingsReply.CLAUDE)
@@ -737,12 +738,12 @@ class AgentSettingsScreenTest {
         assertEquals(listOf("claude model opus hash-after-switch"), hub.changes)
     }
 
-    @Config(qualifiers = "+h1500dp")
-    @Test fun codexsDefaultModelIsTheSameCardWithItsOwnWords() {
+    @Config(qualifiers = "+h2600dp")
+    @Test fun codexsDefaultModelIsTheSameRowWithItsOwnWords() {
         val models = EditableSetting("model", listOf(SettingChoice(null, null, false, null), SettingChoice("gpt-6.1-sol", null, false, "GPT 6.1 Sol")))
         hub.answer = Result.success(AgentSettingsReply(file(AgentSettingsFile.MISSING), codex.copy(editable = listOf(models) + codex.editable)))
         open(AgentSettingsReply.CODEX)
-        rule.onNode(hasText("GPT 6.1 Sol") and hasText(str(R.string.as_dm_codex_body)) and hasText(str(R.string.as_when_new_threads))).assertExists()
+        rule.onNode(hasText("GPT 6.1 Sol") and hasText(str(R.string.as_dm_codex_short)) and hasText(str(R.string.as_when_new_threads))).assertExists()
         rule.onNodeWithText("GPT 6.1 Sol").performClick()
         rule.waitForIdle()
         choiceText(str(R.string.as_dm_codex_default)).performClick()
@@ -757,7 +758,7 @@ class AgentSettingsScreenTest {
         seen(str(R.string.as_undo_to, str(R.string.as_dm_title), str(R.string.as_dm_claude_default)))
     }
 
-    @Config(qualifiers = "+h1500dp")
+    @Config(qualifiers = "+h2600dp")
     @Test fun aMissingFileHasTheCardNotSetAndARefusalStaysUnderIt() {
         val missing = AgentSettingsFile(AgentSettingsFile.MISSING, emptyList(), null, null, editable = listOf(claudeModels))
         hub.answer = Result.success(AgentSettingsReply(missing, file(AgentSettingsFile.MISSING)))
