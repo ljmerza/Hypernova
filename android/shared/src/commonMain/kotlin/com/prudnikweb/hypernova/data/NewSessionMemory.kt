@@ -1,14 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
-
-/**
- * What the new-session sheet starts with next time: the project, provider, model and Claude Code's
- * effort the last session was started with, kept on the phone. Fork: the mode isn't the last one
- * used but that agent's own setting on that server ([NewSessionMemory.startsIn]); [codexMode] is only for
- * a server too old to say it. With Codex (data/Codex.kt): which agent, and Codex's own model and
- * reasoning effort, kept apart from Claude's.
- */
+/** What the New session sheet starts with next time. [models]: provider id → model last used there (null: its default). */
 data class Remembered(
     val project: String?,
     val provider: String?,
@@ -17,24 +10,29 @@ data class Remembered(
     val codexModel: String? = null,
     val codexEffort: String? = null,
     val codexMode: String = AgentKind.READ_ONLY,
-    /** An agent was saved ([agent] is the last one used); false before the first session from here. */
     val agentSaved: Boolean = false,
-    /** Claude Code's effort last started with (data/Effort.kt); null: its own default. */
     val effort: String? = null,
 ) {
-    /** The model last used on [providerId]; null (the default) when none was. */
+    /** The model last used on [providerId]; null for no provider, an unknown one, or its default. */
     fun model(providerId: String?): String? = providerId?.let { models[it] }
 
-    /** The agent the sheet opens on: see [NewSessionMemory.keptAgent]. */
+    /** The agent the sheet opens on; an agent never saved isn't taken as a choice. */
     fun agent(lead: String, claudeAvailable: Boolean, codexAvailable: Boolean): String =
-        NewSessionMemory.keptAgent(agent.takeIf { agentSaved }, lead, claudeAvailable, codexAvailable)
+        NewSessionMemory.keptAgent(if (agentSaved) agent else null, lead, claudeAvailable, codexAvailable)
 }
 
+/**
+ * What the New session sheet remembers on this device, the words typed but not sent yet, and the
+ * permission mode a form opens on. Never stores or yields Bypass, `dontAsk`, `danger-full-access` or `never`.
+ */
 object NewSessionMemory {
-    /** The sheet's words not sent yet, for this run of the app: they're back when it opens again (put away, or a start that failed after it closed). */
+    /** The sheet's words not sent yet, for this run of the app only. */
     @Volatile var draft: String = ""
 
-    private const val PREFS = "hypernova"
+    /** The modes a new Claude Code session may open on (Ask, Accept edits, Plan, Auto). Never Bypass. */
+    val START_MODES: List<String> = listOf("default", "acceptEdits", "plan", "auto")
+
+    private const val FILE = "hypernova"
     private const val PROJECT = "newSession.project"
     private const val PROVIDER = "newSession.provider"
     private const val MODEL = "newSession.model."
@@ -46,92 +44,90 @@ object NewSessionMemory {
     private const val OLD_START_MODE = "newSession.startMode"
     private const val OLD_START_MODE_OWED = "newSession.startModeOwed"
 
-    /**
-     * Fork: the modes a new Claude session can start in (owner, 2026-10-30): Ask, Accept edits, Plan
-     * and Auto. Never Bypass: it's chosen each time, with its think-twice card.
-     */
-    val START_MODES = listOf("default", "acceptEdits", "plan", "auto")
+    /** Words that must never be stored here, compared trimmed and case aside. */
+    private val UNSAFE = setOf("bypasspermissions", "dontask", "danger-full-access", "never")
 
-    /** The mode new sessions start in, from what was saved: one of [START_MODES], else Ask. */
-    fun startMode(saved: String?): String = saved?.takeIf { it in START_MODES } ?: "default"
+    /** [value], or null when it is one of the [UNSAFE] words. */
+    private fun safe(value: String?): String? = value?.takeUnless { it.trim().lowercase() in UNSAFE }
 
-    /**
-     * What a form opens on for [agent] (docs/DECISIONS.md, "One starting mode, the agent's own"): what the
-     * server said ([served]), from that agent's own file there, only ever one of that agent's own modes, so
-     * another agent's word, Bypass or `danger-full-access` is Ask or Read only. [served] null, a server too
-     * old to say: Ask for Claude Code, and for Codex its last mode here.
-     */
-    fun startsIn(agent: String, served: String?, memory: Remembered): String = when {
-        agent == AgentKind.CODEX -> if (served != null) keptCodexMode(served) else memory.codexMode
-        else -> startMode(served)
-    }
+    /** [saved] when it is one of [START_MODES], else `"default"`. */
+    fun startMode(saved: String?): String = if (saved != null && saved in START_MODES) saved else START_MODES[0]
 
+    /** The mode a form opens on for [agent], from what the server says ([served]); only ever one of that agent's own modes. */
+    fun startsIn(agent: String, served: String?, memory: Remembered): String =
+        if (agent == AgentKind.CODEX) {
+            // memory.codexMode goes through keptCodexMode too: a hand-built Remembered can't widen it.
+            keptCodexMode(served ?: memory.codexMode)
+        } else {
+            startMode(served)
+        }
+
+    /** [startsIn] with what [hub] says for [agent]. */
     fun startsIn(agent: String, hub: Hub, memory: Remembered): String =
         startsIn(agent, if (agent == AgentKind.CODEX) hub.codex?.startMode else hub.claude?.startMode, memory)
 
-    /**
-     * At each start ([Core.init]): the phone-wide setting from before v0.27.0, and the list of servers v0.27.0
-     * still owed it, go. Forms open on the agent's own file now, and writing this there would loosen asks with
-     * no check, so it isn't moved anywhere.
-     */
+    /** Removes the phone-wide mode older versions kept, and its list of servers owed it, without moving it anywhere. */
     fun forgetOldStartMode(storage: Storage) {
-        val p = storage.prefs(PREFS)
-        if (p.contains(OLD_START_MODE) || p.contains(OLD_START_MODE_OWED)) p.edit().remove(OLD_START_MODE).remove(OLD_START_MODE_OWED).apply()
+        val prefs = storage.prefs(FILE)
+        if (prefs.contains(OLD_START_MODE) || prefs.contains(OLD_START_MODE_OWED)) {
+            prefs.edit().remove(OLD_START_MODE).remove(OLD_START_MODE_OWED).apply()
+        }
     }
 
-    /**
-     * The agent the sheet opens on (data/AgentLead.kt): the one last used ([saved]) while it's still
-     * here; before any, or when it's gone, the leading agent ([lead]: Claude Code, or Codex where
-     * Claude Code isn't installed). Where Claude Code isn't installed and Codex is, always Codex.
-     */
+    /** The agent the sheet opens on: the one last used while it's still there, else the leading one. */
     fun keptAgent(saved: String?, lead: String, claudeAvailable: Boolean, codexAvailable: Boolean): String = when {
         !claudeAvailable && codexAvailable -> AgentKind.CODEX
         saved == AgentKind.CODEX && codexAvailable -> AgentKind.CODEX
         saved == AgentKind.CLAUDE && claudeAvailable -> AgentKind.CLAUDE
-        else -> if (lead == AgentKind.CODEX && codexAvailable) AgentKind.CODEX else AgentKind.CLAUDE
+        lead == AgentKind.CODEX && codexAvailable -> AgentKind.CODEX
+        else -> AgentKind.CLAUDE
     }
 
-    /** Codex's mode carried over: either of its two (nothing it does goes without asking); anything else is Read only. */
+    /** `workspace-write` when [mode] is exactly that; anything else is `read-only`. */
     fun keptCodexMode(mode: String?): String = if (mode == AgentKind.CAN_EDIT) AgentKind.CAN_EDIT else AgentKind.READ_ONLY
 
+    /** What this device remembers. Writes nothing. */
     fun load(storage: Storage): Remembered {
-        val p = storage.prefs(PREFS)
-        val models = HashMap<String, String?>()
-        for ((k, v) in p.all) if (k.startsWith(MODEL) && v is String) models[k.removePrefix(MODEL)] = v.ifEmpty { null }
+        val prefs = storage.prefs(FILE)
+        val all = prefs.all
+        fun text(key: String): String? = all[key] as? String
+        val models = LinkedHashMap<String, String?>()
+        for ((key, value) in all) {
+            if (key.startsWith(MODEL) && value is String) models[key.substring(MODEL.length)] = value.ifEmpty { null }
+        }
         return Remembered(
-            p.getString(PROJECT, null), p.getString(PROVIDER, null), models,
-            agent = if (p.getString(AGENT, null) == AgentKind.CODEX) AgentKind.CODEX else AgentKind.CLAUDE,
-            codexModel = p.getString(CODEX_MODEL, null)?.ifEmpty { null },
-            codexEffort = p.getString(CODEX_EFFORT, null)?.ifEmpty { null },
-            codexMode = keptCodexMode(p.getString(CODEX_MODE, null)),
-            agentSaved = p.contains(AGENT),
-            effort = ClaudeEffort.known(p.getString(EFFORT, null)),
+            project = text(PROJECT),
+            provider = text(PROVIDER),
+            models = models,
+            agent = if (text(AGENT) == AgentKind.CODEX) AgentKind.CODEX else AgentKind.CLAUDE,
+            codexModel = text(CODEX_MODEL)?.ifEmpty { null },
+            codexEffort = text(CODEX_EFFORT)?.ifEmpty { null },
+            codexMode = keptCodexMode(text(CODEX_MODE)),
+            agentSaved = prefs.contains(AGENT),
+            effort = ClaudeEffort.known(text(EFFORT)),
         )
     }
 
-    /**
-     * A session started on these: the sheet opens on them next time. [project] null: a new one, which
-     * isn't a path yet. Its mode isn't kept (Fork: [startsIn]); its [effort] is (null: the default).
-     */
+    /** A Claude Code session was just started with these: one applied edit. The mode isn't stored. */
     fun save(storage: Storage, project: String?, provider: String?, model: String?, effort: String?) {
-        val e = storage.prefs(PREFS).edit()
-        if (project != null) e.putString(PROJECT, project)
-        if (provider != null) {
-            e.putString(PROVIDER, provider)
-            e.putString(MODEL + provider, model.orEmpty())
+        val e = storage.prefs(FILE).edit()
+        safe(project)?.let { e.putString(PROJECT, it) }
+        safe(provider)?.let {
+            e.putString(PROVIDER, it)
+            e.putString(MODEL + it, safe(model) ?: "")
         }
-        e.putString(EFFORT, ClaudeEffort.known(effort).orEmpty())
+        e.putString(EFFORT, ClaudeEffort.known(effort) ?: "")
         e.putString(AGENT, AgentKind.CLAUDE)
         e.apply()
     }
 
-    /** A Codex session started on these: the sheet opens on Codex with them next time; Claude's choices stay as they were. */
+    /** A Codex session was just started with these: one applied edit. */
     fun saveCodex(storage: Storage, project: String?, model: String?, effort: String?, mode: String) {
-        val e = storage.prefs(PREFS).edit()
-        if (project != null) e.putString(PROJECT, project)
+        val e = storage.prefs(FILE).edit()
+        safe(project)?.let { e.putString(PROJECT, it) }
         e.putString(AGENT, AgentKind.CODEX)
-        e.putString(CODEX_MODEL, model.orEmpty())
-        e.putString(CODEX_EFFORT, effort.orEmpty())
+        e.putString(CODEX_MODEL, safe(model) ?: "")
+        e.putString(CODEX_EFFORT, safe(effort) ?: "")
         e.putString(CODEX_MODE, keptCodexMode(mode))
         e.apply()
     }
