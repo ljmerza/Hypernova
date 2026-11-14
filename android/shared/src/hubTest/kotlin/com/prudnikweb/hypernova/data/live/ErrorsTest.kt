@@ -3,6 +3,7 @@ package com.prudnikweb.hypernova.data.live
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Answer
 import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.data.ConnLog
 import com.prudnikweb.hypernova.data.sendPrompt
 import com.prudnikweb.hypernova.data.Item
 import com.prudnikweb.hypernova.data.LinkState
@@ -63,15 +64,43 @@ class ErrorsTest {
         rig.hub.start()
         rig.until("unpaired") { rig.hub.link.state == LinkState.Unpaired }
         assertEquals(Problem.Unauthorized, rig.hub.link.problem)
-        val asked = daemon.requests.size
+        // A request already on its way when the 401 came may still land (a probe of the route's last round): let
+        // those arrive first, so the count holds every request started before unpairing. The hub's own timers
+        // don't move meanwhile (they wait for advance()), so nothing new can start during this wait.
+        val asked = landed()
+        val tries = attempts()
         rig.advance(5 * 60_000L)
         rig.hub.retry()
         rig.hub.foreground(true)
+        rig.networkChanged()
+        rig.screenOn()
         rig.pump()
         Thread.sleep(150)
         rig.pump()
         assertEquals("no request after unpairing", asked, daemon.requests.size)
+        assertEquals("no attempt after unpairing", tries, attempts())
         assertEquals(0, daemon.opened.get())
+    }
+
+    /** How many attempts the hub has started at this daemon: each writes "<why>: asking for the snapshot" to the connection log. */
+    private fun attempts(): Int {
+        val at = ":" + daemon.base.substringAfterLast(':')
+        return ConnLog.entries().count { it.text?.endsWith(": asking for the snapshot") == true && it.target?.endsWith(at) == true }
+    }
+
+    /** How many requests the daemon has had once none has arrived for 300 ms (at most 5 s). */
+    private fun landed(): Int {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        var seen = daemon.requests.size
+        var quietSince = System.nanoTime()
+        while (System.nanoTime() < deadline) {
+            rig.pump()
+            Thread.sleep(20)
+            val now = daemon.requests.size
+            if (now != seen) { seen = now; quietSince = System.nanoTime() }
+            else if (System.nanoTime() - quietSince > 300_000_000L) break
+        }
+        return seen
     }
 
     @Test fun a401OnTheSocketUnpairs() {
