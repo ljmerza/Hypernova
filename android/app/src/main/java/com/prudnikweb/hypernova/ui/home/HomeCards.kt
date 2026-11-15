@@ -1,6 +1,9 @@
 package com.prudnikweb.hypernova.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -27,7 +35,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.console.ConsoleAnswers
@@ -40,6 +55,8 @@ import com.prudnikweb.hypernova.ui.console.ConsolePairs
 import com.prudnikweb.hypernova.ui.console.ConsoleTitleLine
 import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.ui.console.tag
+import com.prudnikweb.hypernova.ui.console.title
 import com.prudnikweb.hypernova.data.Answer
 import com.prudnikweb.hypernova.data.Blocked
 import android.os.Build
@@ -155,6 +172,7 @@ fun SessionCard(
     offline: Boolean = false,
     place: String? = server,
     defaultModel: String? = null,
+    stateTag: Boolean = true,
 ) {
     val L = atlasConsoleLook()
     val res = LocalContext.current.resources
@@ -198,21 +216,31 @@ fun SessionCard(
         } else null,
         onLongClickLabel = res.getString(R.string.session_menu),
     ) {
-        ConsoleTitleLine(
-            tag = state.tag,
-            tone = state.tone,
-            title = rememberScrambled(s.name, scramble),
-            look = L,
-            modifier = Modifier.clearAndSetSemantics {
-                contentDescription = spokenTitle
-                text = AnnotatedString(s.name)
-            },
-            filled = state.filled,
-            place = null,
-            end = where,
-            point = if (unread) L.live else null,
-            maxLines = 1,
-        )
+        val firstLine = Modifier.clearAndSetSemantics {
+            contentDescription = spokenTitle
+            text = AnnotatedString(s.name)
+        }
+        val title = rememberScrambled(s.name, scramble)
+        val point = if (unread) L.live else null
+        if (stateTag) {
+            ConsoleTitleLine(
+                tag = state.tag,
+                tone = state.tone,
+                title = title,
+                look = L,
+                modifier = firstLine,
+                filled = state.filled,
+                place = null,
+                end = where,
+                point = point,
+                maxLines = 1,
+            )
+        } else {
+            UntaggedTitleLine(
+                title, L, firstLine, end = where, point = point,
+                tag = state.tag, tone = state.tone, filled = state.filled,
+            )
+        }
         Spacer(Modifier.height(6.dp))
         TwoLines(L, s, block, ask, answers, hit)
         if (answers && ask != null) {
@@ -223,6 +251,115 @@ fun SessionCard(
         LastLine(L, res, s, now, waiting, codex, ask, held, completed, defaultModel)
     }
     if (menuOpen && menu != null) menu { menuOpen = false }
+}
+
+/**
+ * The first line without the state's tag (Change 2): [ConsoleTitleLine]'s layout with the tag's box and the 8 dp
+ * after it taken out. The optional [point] (6 dp, then 6 dp) and the title (one line, "…") start at the line's
+ * start; [end] keeps its natural width at the end edge, never more than half of what's left beside the point, and
+ * wraps its words when longer. All share the first baseline.
+ *
+ * Change 3: the state's [ConsoleTag] is still measured, never placed, so it takes part in the first baseline and
+ * in the line's height exactly as in [ConsoleTitleLine]; the line is as tall as the tagged one, with every part at
+ * the same y. Only the horizontal room differs.
+ */
+@Composable
+private fun UntaggedTitleLine(
+    title: String, L: ConsoleLook, modifier: Modifier, end: String?, point: Color?,
+    tag: String, tone: Color, filled: Boolean,
+) {
+    val titleStyle = L.title
+    // Change 3: the tag's word is set as ConsoleTag sets it, and its box is measured but never composed, so no
+    // pixels and no semantics node carry it (a composed BasicText keeps its word in the semantics tree even when
+    // unplaced or under clearAndSetSemantics). Tone and filling only colour the box, so they don't change its size.
+    val tagMeasurer = rememberTextMeasurer(cacheSize = 4)
+    val tagStyle = L.tag.copy(color = if (filled) L.ground else tone, textAlign = TextAlign.Center)
+    Layout(
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        content = {
+            if (point != null) Box(Modifier.size(6.dp).background(point))
+            BasicText(
+                text = AnnotatedString(title),
+                style = titleStyle.copy(color = L.ink),
+                softWrap = true,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+            )
+            if (end != null) {
+                BasicText(text = AnnotatedString(end), style = L.body.copy(color = L.dim), softWrap = true)
+            }
+        },
+    ) { measurables, constraints ->
+        val gap = 8.dp.roundToPx()
+        val pointSize = 6.dp.roundToPx()
+        val pointGap = 6.dp.roundToPx()
+        val bounded = constraints.hasBoundedWidth
+        val maxW = if (bounded) constraints.maxWidth else Int.MAX_VALUE
+        var i = 0
+        val pointM = if (point != null) measurables[i++] else null
+        val textM = measurables[i++]
+        val endM = if (end != null) measurables[i] else null
+
+        val tagBox = measureTagBox(tagMeasurer, tag, tagStyle, maxW)
+        val pointP = pointM?.measure(Constraints.fixed(pointSize, pointSize))
+        val lead = if (pointP != null) pointSize + pointGap else 0
+        val left = if (bounded) (maxW - lead).coerceAtLeast(0) else Int.MAX_VALUE
+        val endP = endM?.let { m ->
+            val cap = if (bounded) ((left - gap) / 2).coerceAtLeast(0) else Int.MAX_VALUE
+            m.measure(Constraints(maxWidth = minOf(m.maxIntrinsicWidth(Constraints.Infinity), cap)))
+        }
+        val endRoom = if (endP != null) gap + endP.width else 0
+        val textMax = if (bounded) (left - endRoom).coerceAtLeast(0) else Int.MAX_VALUE
+        val textP = textM.measure(Constraints(maxWidth = textMax))
+
+        val w = if (bounded) constraints.maxWidth
+        else maxOf(lead + textP.width + endRoom, constraints.minWidth)
+        fun base(p: Placeable): Int = p[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: p.height
+        val tagB = tagBox.baseline
+        val textB = base(textP)
+        val endB = endP?.let(::base) ?: 0
+        val b = maxOf(tagB, textB, endB)
+        val tagY = b - tagB
+        val textY = b - textB
+        val endY = if (endP != null) b - endB else 0
+        val pointY = textY + titleStyle.lineHeight.roundToPx() / 2 - pointSize / 2
+        val h = maxOf(
+            tagY + tagBox.height,
+            textY + textP.height,
+            if (endP != null) endY + endP.height else 0,
+            if (pointP != null) pointY + pointSize else 0,
+            constraints.minHeight,
+        )
+        layout(w, h) {
+            var x = 0
+            if (pointP != null) {
+                pointP.placeRelative(x, pointY)
+                x += pointSize + pointGap
+            }
+            textP.placeRelative(x, textY)
+            endP?.placeRelative(w - endP.width, endY)
+        }
+    }
+}
+
+/** The height and first baseline of a [ConsoleTag]'s box, in px. */
+private class TagBox(val height: Int, val baseline: Int)
+
+/**
+ * Measures [ConsoleTag]'s box for [word] without composing it: the same text (in [style], already given
+ * ConsoleTag's colour and centring), the same 6 dp × 1 dp padding inside a box at least 40 dp wide, under the same
+ * width the title line gives the tag ([maxW]). The box's first baseline is its top padding plus the text's.
+ */
+private fun MeasureScope.measureTagBox(measurer: TextMeasurer, word: String, style: TextStyle, maxW: Int): TagBox {
+    val padH = 6.dp.roundToPx()
+    val padV = 1.dp.roundToPx()
+    val textMax = if (maxW == Int.MAX_VALUE) Constraints.Infinity else (maxW - 2 * padH).coerceAtLeast(0)
+    val t = measurer.measure(
+        AnnotatedString(word), style, softWrap = true,
+        constraints = Constraints(maxWidth = textMax),
+        layoutDirection = layoutDirection, density = this,
+    )
+    return TagBox(height = t.size.height + 2 * padV, baseline = padV + t.firstBaseline.roundToInt())
 }
 
 /** The slot of exactly two `body` lines under the title. */

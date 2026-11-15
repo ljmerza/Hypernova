@@ -15,6 +15,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.getOrNull
@@ -282,6 +284,55 @@ class HomeScreenTest {
         // Nothing else on the card says the project or the state's words any more (the picture shows the rest).
         rule.onAllNodesWithText("pkgx", substring = true, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithText(str(R.string.console_working), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    private val stateTags = listOf(
+        R.string.console_tag_ask, R.string.console_tag_run, R.string.console_tag_idle,
+        R.string.console_tag_end, R.string.console_tag_err, R.string.console_tag_wait,
+    )
+
+    /** Home's groups say the state, so its cards have no tag (owner, 2026-11-15, "do when only grouped"); TalkBack still hears it first. */
+    @Config(qualifiers = "w378dp-h1400dp")
+    @Test fun homeCardsHaveNoStateTagAndStillSayTheirState() {
+        home(FakeHub(sessions = Samples.sessions()))
+        for (t in stateTags) rule.onAllNodesWithText(str(t), useUnmergedTree = true).assertCountEquals(0)
+        fun firstLine(name: String) = said(rule.onNode(hasText(name) and hasContentDescription(name, substring = true), useUnmergedTree = true))
+        for (name in listOf("Mid sprint notes", "Alpha release")) {
+            val words = firstLine(name)
+            assertTrue(words, words.startsWith(str(R.string.console_finished)))
+        }
+        val working = firstLine("Refactor parser")
+        assertTrue(working, working.startsWith(str(R.string.working_for_said, "").removeSuffix(".")))
+        val asking = firstLine("Fix the build")
+        assertTrue(asking, asking.startsWith(str(R.string.console_needs_allow)) || asking.startsWith(str(R.string.console_needs_answer)))
+    }
+
+    /** Without its tag a card says exactly what it said with it, and is exactly as tall. */
+    @Test fun aCardWithoutItsTagSaysTheSameAndIsAsTall() {
+        val samples = Samples.sessions() + Samples.session("s-end", "Old run", SessionState.Idle, 5).copy(phase = com.prudnikweb.hypernova.data.Phase.Ended)
+        val shown = androidx.compose.runtime.mutableStateOf(samples.first())
+        rule.setContent {
+            Harness(spy) {
+                val s = shown.value
+                val unread = s.id == Samples.MID
+                androidx.compose.foundation.layout.Column {
+                    SessionCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("with"), place = "z2", unread = unread)
+                    SessionCard(s, Samples.NOW, scramble = false, onClick = {}, modifier = Modifier.testTag("without"), place = "z2", unread = unread, stateTag = false)
+                }
+            }
+        }
+        for (s in samples) {
+            shown.value = s
+            rule.waitForIdle()
+            val lines = rule.onAllNodes(hasText(s.name) and hasContentDescription(s.name, substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            assertEquals(s.name, 2, lines.size)
+            val heard = lines.map { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() } }
+            assertEquals(s.name, heard[0], heard[1])
+            // Only the card with its tag draws one.
+            val drawn = stateTags.sumOf { t -> rule.onAllNodes(hasText(str(t)), useUnmergedTree = true).fetchSemanticsNodes().size }
+            assertEquals(s.name, 1, drawn)
+            assertEquals(s.name, rule.onNodeWithTag("with").fetchSemanticsNode().size.height, rule.onNodeWithTag("without").fetchSemanticsNode().size.height)
+        }
     }
 
     /** `Opus 5.5 / high`, then the mode's words alone against the end, heard as "Model: … Effort: … Permission mode: …". */

@@ -61,6 +61,14 @@ class HistoryTabTest {
         assertTrue("a tap opens it to read, and starts nothing", hub.calls.isEmpty())
     }
 
+    /** History isn't grouped, so its cards keep the state's tag (owner, 2026-11-15: only Home's grouped cards lost it). */
+    @Test fun historyCardsKeepTheStateTag() {
+        val hub = FakeHub(sessions = listOf(ended("h-today", "Tidy the README", 1), ended("h-yday", "Port the plugin", 24 * 60)))
+        rule.setContent { Harness(spy) { HistoryTab(hub, top = 0.dp, bottom = 0.dp, now = Samples.NOW, onOpen = {}) } }
+        rule.waitForIdle()
+        assertEquals(2, rule.onAllNodes(hasText(str(R.string.console_tag_end)), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
     @Test fun allServersOpensOnTheRowsOwnComputerAndStartsNothingLinkedOrNot() {
         val z2 = FakeHub(sessions = listOf(ended("h-z2", "Removed on z2", 1)))
         val k1 = FakeHub(sessions = listOf(ended("h-k1", "Removed on k1", 2)), link = Link(LinkState.Reconnecting))

@@ -617,6 +617,7 @@ private fun LazyItemScope.CardItem(
         offline = c.offline,
         place = c.name ?: h.mac.name.takeIf { it.isNotBlank() },
         defaultModel = defaultModel,
+        stateTag = false,
     )
     menuPage?.let { page ->
         SessionMenu(h, s, onDismiss = { menuPage = null }, start = MenuPage.valueOf(page))
