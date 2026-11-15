@@ -16,7 +16,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import com.prudnikweb.hypernova.data.Answer
 import com.prudnikweb.hypernova.data.ApprovalKind
 import com.prudnikweb.hypernova.data.DiffLine
@@ -378,6 +382,96 @@ class ApprovalCardTest {
         rule.onNode(hasSetTextAction()).performTextInput("3.0")
         rule.onNodeWithText("Send answer").assertIsEnabled().performClick()
         assertEquals(listOf<Answer>(Answer.Answers(mapOf("Which version comes first?" to "3.0"))), answers)
+    }
+
+    // ─── Change 4: ticking Other shows its box ───
+
+    /** A question with options as tall as a coding agent writes them: enough to fill the options column. */
+    private fun tall(n: Int) = Question(
+        "Question $n: which way should the parser go?", "Step $n", false,
+        (1..8).map { k ->
+            Question.Option(
+                "Way $n.$k",
+                "A long description of way $n.$k, as a coding agent writes it: it explains the trade-offs, " +
+                    "what changes in the lexer and the parser, what stays, what the tests will need, and why this " +
+                    "might or might not be the best choice for the release that is coming up next month.",
+            )
+        },
+    )
+
+    /** The options column: the nearest vertically scrolling node holding the question's words. */
+    private fun column(question: String): SemanticsNode {
+        var node: SemanticsNode? = rule.onNodeWithText(question, useUnmergedTree = true).fetchSemanticsNode()
+        while (node != null && SemanticsProperties.VerticalScrollAxisRange !in node.config) node = node.parent
+        return requireNotNull(node) { "no scrolling column around \"$question\"" }
+    }
+
+    private fun scrollOf(node: SemanticsNode): Float = node.config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    /** The Other box's whole bounds in the root, not clipped. */
+    private fun otherBox(): Rect {
+        val box = rule.onNode(hasSetTextAction(), useUnmergedTree = true).fetchSemanticsNode()
+        return Rect(box.positionInRoot, androidx.compose.ui.geometry.Size(box.size.width.toFloat(), box.size.height.toFloat()))
+    }
+
+    private fun assertOtherBoxShown(question: String) {
+        rule.waitForIdle()
+        val box = otherBox()
+        val seen = column(question).boundsInRoot
+        val inside = box.left >= seen.left - 0.5f && box.right <= seen.right + 0.5f &&
+            box.top >= seen.top - 0.5f && box.bottom <= seen.bottom + 0.5f
+        assert(inside) { "Other box $box isn't wholly inside the column's visible $seen" }
+    }
+
+    /** Taps the Other row of the question shown, scrolled to it first as the user does. */
+    private fun tickOther() {
+        rule.onNodeWithText("Other…").performScrollTo()
+        rule.waitForIdle()
+        rule.onNodeWithText("Other…").performClick()
+    }
+
+    @Test fun tickingOtherBringsItsBoxIntoViewOnALaterStep() {
+        val a = tall(1); val b = tall(2); val c = tall(3)
+        show(ask(a, b, c))
+        rule.onNodeWithText("Next").performClick()
+        rule.waitForIdle()
+        assertEquals(0f, scrollOf(column(b.question)))
+        tickOther()
+        rule.onNodeWithText("Other…").assertIsSelected()
+        assertOtherBoxShown(b.question)
+    }
+
+    @Test fun tickingOtherBringsItsBoxIntoViewForOneQuestion() {
+        val a = tall(1)
+        show(ask(a))
+        tickOther()
+        rule.onNodeWithText("Other…").assertIsSelected()
+        assertOtherBoxShown(a.question)
+    }
+
+    @Test fun aStepShownAgainWithOtherOnDoesNotScroll() {
+        val a = tall(1); val b = tall(2); val c = tall(3)
+        show(ask(a, b, c))
+        rule.onNodeWithText("Next").performClick()
+        tickOther()
+        rule.waitForIdle()
+        rule.onNodeWithText("Next").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Back").performClick()
+        rule.waitForIdle()
+        text(b.question).assertExists()
+        rule.onNodeWithText("Other…").assertIsSelected()
+        assertEquals(0f, scrollOf(column(b.question)))
+    }
+
+    @Test fun theBoxStillTakesWordsAfterTheTap() {
+        val a = tall(1)
+        show(ask(a))
+        tickOther()
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).performTextInput("Keep the old parser")
+        rule.onNodeWithText("Send answer").assertIsEnabled().performClick()
+        assertEquals(listOf<Answer>(Answer.Answers(mapOf(a.question to "Keep the old parser"))), answers)
     }
 
     // ─── A plan ───
