@@ -1,20 +1,12 @@
 package com.prudnikweb.hypernova.desktop.ui
 
-import com.prudnikweb.hypernova.ui.components.GlassCard
-import com.prudnikweb.hypernova.ui.components.HomeMark
-import com.prudnikweb.hypernova.ui.components.Pill
-import com.prudnikweb.hypernova.ui.components.PillKind
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -28,362 +20,412 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.prudnikweb.hypernova.data.AgentSettingsReply
 import com.prudnikweb.hypernova.data.Core
 import com.prudnikweb.hypernova.data.DebugLog
-import com.prudnikweb.hypernova.data.EnterKey
-import com.prudnikweb.hypernova.desktop.EnterKeyPref
 import com.prudnikweb.hypernova.data.DebugLogger
 import com.prudnikweb.hypernova.data.DebugSendFlow
 import com.prudnikweb.hypernova.data.DebugSendState
 import com.prudnikweb.hypernova.desktop.DesktopPlatform
 import com.prudnikweb.hypernova.desktop.DesktopStrings
 import com.prudnikweb.hypernova.desktop.DesktopTokens
-import com.prudnikweb.hypernova.data.AgentSettingsReply
+import com.prudnikweb.hypernova.data.EnterKey
+import com.prudnikweb.hypernova.desktop.EnterKeyPref
 import com.prudnikweb.hypernova.desktop.FileWhy
+import com.prudnikweb.hypernova.ui.components.GlassCard
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.HomeMark
+import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.desktop.KeyPlace
+import com.prudnikweb.hypernova.ui.components.Pill
+import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.Seam
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.TokenPlace
-import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.ui.settings.TopBarSection
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.desktop.Ui
 import java.text.SimpleDateFormat
 import java.util.Date
 
-/** How wide its column gets. */
-private val COLUMN = 640.dp
-
-/**
- * Settings on this computer: whether alerts can show here, where its key and tokens are, and Debug logging as on a phone (data/DebugLog.kt),
- * except that there's no share sheet here: Open folder and Copy path instead.
- */
+/** The desktop's Settings screen. */
 @Composable
 fun SettingsScreen(shell: Shell) {
-    var agentForm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val hub = Core.live
-    if (agentForm != null && hub != null) {
-        AgentFormPane(hub, agentForm!!, onBack = { agentForm = null })
+    var form by remember { mutableStateOf<String?>(null) }
+    val open = form
+    if (open != null && hub != null) {
+        AgentFormPane(hub, open, onBack = { form = null })
         return
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = COLUMN).fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                HomeMark(shell::goHome, target = 32.dp)
-                Spacer(Modifier.width(12.dp))
-                HText(Ui.desk_settings.text(), Modifier.weight(1f).semantics { heading() }, style = Type.title)
-                Pill(Ui.back.text(), { shell.settings = false }, kind = PillKind.Ghost, height = 32.dp)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+            SettingsHeader(shell)
+            SettingsGap(16.dp)
+            AlertsSection()
+            val platform = Core.platform
+            if (platform is DesktopPlatform) {
+                SettingsGap(16.dp)
+                KeySection(platform)
             }
-            Spacer(Modifier.height(16.dp))
-            Alerts()
-            Spacer(Modifier.height(16.dp))
-            KeyPlaceSection()
-            Spacer(Modifier.height(16.dp))
-            DebugLogging(shell)
-            Spacer(Modifier.height(16.dp))
-            Typing()
-            Spacer(Modifier.height(16.dp))
+            val logger = DebugLog.logger
+            if (logger != null) {
+                SettingsGap(16.dp)
+                DebugSection(shell, logger)
+            }
+            SettingsGap(16.dp)
+            EnterKeySection()
+            SettingsGap(16.dp)
             Seam(Ui.st_top_bar.text())
-            Spacer(Modifier.height(8.dp))
+            SettingsGap(8.dp)
             TopBarSection()
             if (hub != null) {
-                Spacer(Modifier.height(16.dp))
-                RulesRow(shell, hub.mac.name)
-                Spacer(Modifier.height(16.dp))
-                AgentFormLinks { agentForm = it }
+                SettingsGap(16.dp)
+                RulesSection(shell, hub)
+                SettingsGap(16.dp)
+                AgentFormLinks(onOpen = { form = it })
             }
         }
     }
 }
 
-/** The way to each agent's Permission rules on the server on screen: all the phone's screen does, drawn by the same parts. */
+// ─── Pieces ─────────────────────────────────────────────────────────────────
+
 @Composable
-private fun RulesRow(shell: Shell, server: String) {
-    Seam(Ui.as_rules.text())
-    Spacer(Modifier.height(10.dp))
+private fun SettingsGap(height: Dp) = Spacer(Modifier.height(height))
+
+@Composable
+private fun Small(text: String, color: Color = HN.ink) = HText(text, style = Type.small, color = color)
+
+@Composable
+private fun SmallPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    kind: PillKind = PillKind.Outline,
+    enabled: Boolean = true,
+) = Pill(text, onClick = onClick, modifier = modifier, kind = kind, height = 36.dp, enabled = enabled)
+
+@Composable
+private fun SettingsSection(title: String, live: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    Seam(title)
+    SettingsGap(10.dp)
     GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            HText(Ui.desk_rules_row.format(server), style = Type.small)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(Ui.desk_rules_for_claude.text(), { shell.rulesAgent = AgentSettingsReply.CLAUDE }, kind = PillKind.Outline, height = 36.dp)
-                Pill(Ui.desk_rules_for_codex.text(), { shell.rulesAgent = AgentSettingsReply.CODEX }, kind = PillKind.Ghost, height = 36.dp)
-            }
-        }
+        val inner = Modifier.fillMaxWidth().padding(16.dp)
+        Column(if (live) inner.semantics { liveRegion = LiveRegionMode.Polite } else inner, content = content)
     }
 }
 
-/** Settings → Typing as on the phone: what Enter does in the chat's box. */
 @Composable
-private fun Typing() {
-    val enter = EnterKeyPref.state().value
-    Seam(Ui.st_enter_key.text())
-    Spacer(Modifier.height(10.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            HText(Ui.st_enter_key_desc.text(), style = Type.small)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((key, words) in listOf(EnterKey.Send to Ui.st_enter_send, EnterKey.NewLine to Ui.st_enter_newline)) {
-                    Pill(
-                        words.text(), { EnterKeyPref.set(key) },
-                        Modifier.semantics { selected = enter == key },
-                        kind = if (enter == key) PillKind.Primary else PillKind.Ghost, height = 36.dp,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Whether alerts can reach the owner here, and that they stop with the app. */
-@Composable
-private fun Alerts() {
-    Seam(Ui.desk_alerts_title.text())
-    Spacer(Modifier.height(10.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            HText(if (Core.notifier.canPost()) Ui.desk_alerts_tray.text() else Ui.desk_alerts_no_tray.text(), style = Type.small)
-            Spacer(Modifier.height(8.dp))
-            HText(Ui.desk_alerts_only_open.text(), style = Type.small, color = HN.inkMuted)
-        }
-    }
-}
-
-/** Where this computer's key and sign-in tokens are, and in plain words what that doesn't protect from. */
-@Composable
-private fun KeyPlaceSection() {
-    val platform = Core.platform as? DesktopPlatform ?: return
-    val place = platform.keys.place
-    val tokens = platform.tokens
-    Seam(Ui.desk_key_title.text())
-    Spacer(Modifier.height(10.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-            // "No key yet" would be wrong with a keychain that hasn't said.
-            if (place != KeyPlace.Nowhere || tokens.waiting.isEmpty()) {
-                val words = when (place) {
-                    KeyPlace.Nowhere -> Ui.desk_key_none
-                    KeyPlace.InKeychain -> Ui.desk_key_keychain
-                    is KeyPlace.InFile -> when (place.why) {
-                        FileWhy.Down -> Ui.desk_key_file_down
-                        FileWhy.NoHelper -> Ui.desk_key_file_no_helper
-                        FileWhy.DidNotHold -> Ui.desk_key_file_did_not_hold
-                        FileWhy.TurnedOff -> Ui.desk_key_file_off
-                    }
-                }
-                HText(words.text(), style = Type.small, color = if (place is KeyPlace.InFile && place.why != FileWhy.TurnedOff) HN.amber else HN.ink)
-                if (place is KeyPlace.InFile) {
-                    Spacer(Modifier.height(8.dp))
-                    HText(Ui.desk_key_file_note.text(), style = Type.small, color = HN.inkMuted)
-                }
-            }
-            TokenPlaceWords(tokens)
-            if (tokens.waiting.isNotEmpty() || canMove(place, tokens.place)) {
-                Spacer(Modifier.height(12.dp))
-                TryAgain(tokens)
-            }
-        }
-    }
-}
-
-/** The keychain was there to try and may have come back. */
-private fun canMove(key: KeyPlace, token: TokenPlace): Boolean =
-    (key as? KeyPlace.InFile)?.why.let { it == FileWhy.Down || it == FileWhy.DidNotHold } ||
-        (token as? TokenPlace.InFile)?.why.let { it == FileWhy.Down || it == FileWhy.DidNotHold }
-
-@Composable
-private fun TokenPlaceWords(tokens: DesktopTokens) {
-    for (w in tokens.waiting) {
-        Spacer(Modifier.height(8.dp))
-        HText(waitWords(w), style = Type.small, color = HN.amber)
-    }
-    when (val place = tokens.place) {
-        TokenPlace.None -> Unit
-        TokenPlace.InKeychain -> {
-            Spacer(Modifier.height(8.dp))
-            HText(Ui.desk_token_keychain.text(), style = Type.small)
-        }
-        is TokenPlace.InFile -> {
-            val words = when (place.why) {
-                FileWhy.Down -> Ui.desk_token_file_down
-                FileWhy.NoHelper -> Ui.desk_token_file_no_helper
-                FileWhy.DidNotHold -> Ui.desk_token_file_did_not_hold
-                FileWhy.TurnedOff -> Ui.desk_token_file_off
-            }
-            Spacer(Modifier.height(8.dp))
-            HText(words.text(), style = Type.small, color = if (place.why != FileWhy.TurnedOff) HN.amber else HN.ink)
-            Spacer(Modifier.height(8.dp))
-            HText(Ui.desk_token_file_note.text(), style = Type.small, color = HN.inkMuted)
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DebugLogging(shell: Shell) {
-    val l = DebugLog.logger ?: return
-    val scope = rememberCoroutineScope()
-    val flow = remember(l) { DebugSendFlow(scope, { l }) }
-    LaunchedEffect(l) { withContext(Dispatchers.IO) { l.refresh() } }
-    val confirming = remember { androidx.compose.runtime.mutableStateOf(false) }
-    Seam(Ui.debuglog_title.text())
-    Spacer(Modifier.height(10.dp))
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            LogSwitch(l)
-            Spacer(Modifier.height(8.dp))
-            HText(Ui.debuglog_holds.text(), style = Type.small, color = HN.inkMuted)
-            Spacer(Modifier.height(8.dp))
-            HText(Ui.debuglog_crash_note.text(), style = Type.small, color = HN.inkMuted)
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(HN.line))
-            Spacer(Modifier.height(12.dp))
-            val size = when {
-                l.empty -> Ui.debuglog_none.text()
-                l.hasCrash -> Ui.debuglog_size_crash.format(DebugLog.size(l.sizeBytes))
-                else -> Ui.debuglog_size.format(DebugLog.size(l.sizeBytes))
-            }
-            HText(size, style = Type.small)
-            Spacer(Modifier.height(12.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (Core.servers.isNotEmpty()) {
-                    Pill(Ui.debuglog_send.text(), flow::send, kind = PillKind.Primary, height = 36.dp, enabled = !l.empty && flow.state !is DebugSendState.Sending)
-                }
-                Pill(
-                    Ui.desk_open_folder.text(),
-                    {
-                        scope.launch {
-                            val opened = withContext(Dispatchers.IO) {
-                                l.flush()
-                                shell.desk.openFolder(l.folder)
-                            }
-                            if (!opened) shell.say(Ui.desk_folder_failed.text())
-                        }
-                    },
-                    height = 36.dp, enabled = !l.empty,
-                )
-                Pill(
-                    Ui.debuglog_copy_path.text(),
-                    {
-                        shell.desk.copy(l.folder.path)
-                        shell.say(Ui.desk_folder_copied.text())
-                    },
-                    height = 36.dp, enabled = !l.empty,
-                )
-                Pill(Ui.debuglog_clear.text(), { confirming.value = true }, kind = PillKind.Ghost, height = 36.dp, enabled = !l.empty)
-            }
-            if (confirming.value) {
-                Spacer(Modifier.height(12.dp))
-                HText(Ui.debuglog_clear_q.text(), style = Type.small)
-                Spacer(Modifier.height(4.dp))
-                HText(Ui.debuglog_clear_body.text(), style = Type.small, color = HN.inkMuted)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill(
-                        Ui.debuglog_clear.text(),
-                        {
-                            confirming.value = false
-                            scope.launch {
-                                withContext(Dispatchers.IO) { l.clear() }
-                                flow.dismiss()
-                                shell.say(Ui.debuglog_cleared.text())
-                            }
-                        },
-                        kind = PillKind.Danger, height = 36.dp,
-                    )
-                    Pill(Ui.cancel.text(), { confirming.value = false }, kind = PillKind.Ghost, height = 36.dp)
-                }
-            }
-            SendState(flow, shell)
-        }
-    }
-}
-
-/** The switch: its words say until when, and a click anywhere on the row turns it over. */
-@Composable
-private fun LogSwitch(l: DebugLogger) {
-    val on = l.until > 0
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Switch) { if (on) l.turnOff() else l.turnOn() }
-            .semantics { toggleableState = ToggleableState(on) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            HText(Ui.debuglog_switch.text(), style = Type.body)
-            Spacer(Modifier.height(2.dp))
-            val body = if (on) Ui.debuglog_on_until.format(SimpleDateFormat(DesktopStrings.timePattern(withDay = true), DesktopStrings.locale).format(Date(l.until))) else Ui.debuglog_off.text()
-            HText(body, style = Type.small, color = HN.inkDim)
-        }
+private fun SettingsHeader(shell: Shell) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        HomeMark(onClick = { shell.goHome() }, target = 32.dp)
         Spacer(Modifier.width(12.dp))
-        Canvas(Modifier.size(width = 36.dp, height = 20.dp)) {
-            val r = size.height / 2
-            drawRoundRect(if (on) HN.accent.copy(alpha = 0.55f) else HN.ink.copy(alpha = 0.16f), Offset.Zero, Size(size.width, size.height), CornerRadius(r))
-            drawCircle(if (on) HN.accent else HN.inkMuted, r * 0.72f, Offset(if (on) size.width - r else r, r))
+        HText(Ui.desk_settings.text(), Modifier.weight(1f).semantics { heading() }, style = Type.title)
+        Pill(Ui.back.text(), onClick = { shell.settings = false }, kind = PillKind.Ghost, height = 32.dp)
+    }
+}
+
+// ─── Alerts ─────────────────────────────────────────────────────────────────
+
+@Composable
+private fun AlertsSection() {
+    SettingsSection(Ui.desk_alerts_title.text()) {
+        Small(if (Core.notifier.canPost()) Ui.desk_alerts_tray.text() else Ui.desk_alerts_no_tray.text())
+        SettingsGap(8.dp)
+        Small(Ui.desk_alerts_only_open.text(), HN.inkMuted)
+    }
+}
+
+// ─── Key and tokens ─────────────────────────────────────────────────────────
+
+private fun keyWords(key: KeyPlace): Ui = when (key) {
+    KeyPlace.Nowhere -> Ui.desk_key_none
+    KeyPlace.InKeychain -> Ui.desk_key_keychain
+    is KeyPlace.InFile -> when (key.why) {
+        FileWhy.Down -> Ui.desk_key_file_down
+        FileWhy.NoHelper -> Ui.desk_key_file_no_helper
+        FileWhy.DidNotHold -> Ui.desk_key_file_did_not_hold
+        FileWhy.TurnedOff -> Ui.desk_key_file_off
+    }
+}
+
+private fun tokenWords(why: FileWhy): Ui = when (why) {
+    FileWhy.Down -> Ui.desk_token_file_down
+    FileWhy.NoHelper -> Ui.desk_token_file_no_helper
+    FileWhy.DidNotHold -> Ui.desk_token_file_did_not_hold
+    FileWhy.TurnedOff -> Ui.desk_token_file_off
+}
+
+private fun mightAnswer(why: FileWhy): Boolean = why == FileWhy.Down || why == FileWhy.DidNotHold
+
+@Composable
+private fun KeySection(platform: DesktopPlatform) {
+    val key = platform.keys.place
+    val tokens: DesktopTokens = platform.tokens
+    val token = tokens.place
+    val waiting = tokens.waiting
+    SettingsSection(Ui.desk_key_title.text(), live = true) {
+        var any = false
+        if (!(key == KeyPlace.Nowhere && waiting.isNotEmpty())) {
+            val inFile = key as? KeyPlace.InFile
+            Small(keyWords(key).text(), if (inFile != null && inFile.why != FileWhy.TurnedOff) HN.amber else HN.ink)
+            if (inFile != null) {
+                SettingsGap(8.dp)
+                Small(Ui.desk_key_file_note.text(), HN.inkMuted)
+            }
+            any = true
+        }
+        for (w in waiting) {
+            if (any) SettingsGap(8.dp)
+            Small(waitWords(w), HN.amber)
+            any = true
+        }
+        when (token) {
+            TokenPlace.None -> Unit
+            TokenPlace.InKeychain -> {
+                if (any) SettingsGap(8.dp)
+                Small(Ui.desk_token_keychain.text())
+                any = true
+            }
+            is TokenPlace.InFile -> {
+                if (any) SettingsGap(8.dp)
+                Small(tokenWords(token.why).text(), if (token.why == FileWhy.TurnedOff) HN.ink else HN.amber)
+                SettingsGap(8.dp)
+                Small(Ui.desk_token_file_note.text(), HN.inkMuted)
+                any = true
+            }
+        }
+        val tryAgain = waiting.isNotEmpty() ||
+            (key is KeyPlace.InFile && mightAnswer(key.why)) ||
+            (token is TokenPlace.InFile && mightAnswer(token.why))
+        if (tryAgain) {
+            if (any) SettingsGap(12.dp)
+            TryAgain(tokens)
         }
     }
 }
 
-/** Where Send logs stands: which server, sending, where it landed, or what stopped it. */
+// ─── Debug logging ──────────────────────────────────────────────────────────
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SendState(flow: DebugSendFlow, shell: Shell) {
+private fun DebugSection(shell: Shell, logger: DebugLogger) {
+    val scope = rememberCoroutineScope()
+    val flow = remember(logger) { DebugSendFlow(scope, logger = { logger }) }
+    LaunchedEffect(logger) { withContext(Dispatchers.IO) { logger.refresh() } }
+    var asking by remember(logger) { mutableStateOf(false) }
+    val on = logger.until > 0
+    val empty = logger.empty
     val state = flow.state
-    if (state == DebugSendState.Idle) return
-    Spacer(Modifier.height(12.dp))
-    Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-        when (state) {
-            DebugSendState.Idle -> Unit
-            is DebugSendState.Choosing -> {
-                HText(Ui.debuglog_send_to.text(), style = Type.small)
-                Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (s in state.servers) Pill(s.name, { flow.sendTo(s.id) }, height = 36.dp)
-                    Pill(Ui.cancel.text(), flow::dismiss, kind = PillKind.Ghost, height = 36.dp)
+
+    SettingsSection(Ui.debuglog_title.text()) {
+        // The switch row: one switch node with the row's words.
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                value = on,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Switch,
+                onValueChange = { if (on) logger.turnOff() else logger.turnOn() },
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                HText(Ui.debuglog_switch.text(), style = Type.body)
+                SettingsGap(2.dp)
+                val detail = if (on) {
+                    val time = SimpleDateFormat(DesktopStrings.timePattern(withDay = true), DesktopStrings.locale).format(Date(logger.until))
+                    Ui.debuglog_on_until.format(time)
+                } else {
+                    Ui.debuglog_off.text()
                 }
+                Small(detail, HN.inkDim)
             }
-            is DebugSendState.Sending -> HText(Ui.debuglog_sending.format(state.server), style = Type.small, color = HN.inkMuted)
-            is DebugSendState.Sent -> {
-                HText(Ui.debuglog_sent.format(state.server), style = Type.small, color = HN.accent)
-                Spacer(Modifier.height(4.dp))
-                SelectionContainer { HText(state.saved.path, style = Type.monoSmall) }
-                Spacer(Modifier.height(8.dp))
-                Pill(
-                    Ui.debuglog_copy_path.text(),
-                    {
-                        shell.desk.copy(state.saved.path)
-                        shell.say(Ui.debuglog_copied.text())
-                    },
-                    height = 36.dp,
+            Spacer(Modifier.width(12.dp))
+            SwitchDrawing(on)
+        }
+        SettingsGap(8.dp)
+        Small(Ui.debuglog_holds.text(), HN.inkMuted)
+        SettingsGap(8.dp)
+        Small(Ui.debuglog_crash_note.text(), HN.inkMuted)
+        SettingsGap(12.dp)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(HN.line))
+        SettingsGap(12.dp)
+        val size = when {
+            empty -> Ui.debuglog_none.text()
+            logger.hasCrash -> Ui.debuglog_size_crash.format(DebugLog.size(logger.sizeBytes))
+            else -> Ui.debuglog_size.format(DebugLog.size(logger.sizeBytes))
+        }
+        Small(size)
+        SettingsGap(12.dp)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (Core.servers.isNotEmpty()) {
+                SmallPill(
+                    Ui.debuglog_send.text(),
+                    onClick = { flow.send() },
+                    kind = PillKind.Primary,
+                    enabled = !empty && state !is DebugSendState.Sending,
                 )
             }
-            is DebugSendState.TooOld -> HText(Ui.debuglog_too_old.format(state.server), style = Type.small, color = HN.amber)
-            is DebugSendState.Failed -> HText(state.why.ifBlank { Ui.debuglog_send_failed.text() }, style = Type.small, color = HN.danger)
+            SmallPill(Ui.desk_open_folder.text(), enabled = !empty, onClick = {
+                scope.launch {
+                    val opened = withContext(Dispatchers.IO) {
+                        logger.flush()
+                        shell.desk.openFolder(logger.folder)
+                    }
+                    if (!opened) shell.say(Ui.desk_folder_failed.text())
+                }
+            })
+            SmallPill(Ui.debuglog_copy_path.text(), enabled = !empty, onClick = {
+                shell.desk.copy(logger.folder.path)
+                shell.say(Ui.desk_folder_copied.text())
+            })
+            SmallPill(Ui.debuglog_clear.text(), kind = PillKind.Ghost, enabled = !empty, onClick = { asking = true })
+        }
+        if (asking) {
+            SettingsGap(12.dp)
+            Small(Ui.debuglog_clear_q.text())
+            SettingsGap(4.dp)
+            Small(Ui.debuglog_clear_body.text(), HN.inkMuted)
+            SettingsGap(8.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallPill(Ui.debuglog_clear.text(), kind = PillKind.Danger, onClick = {
+                    asking = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) { logger.clear() }
+                        flow.dismiss()
+                        shell.say(Ui.debuglog_cleared.text())
+                    }
+                })
+                SmallPill(Ui.cancel.text(), kind = PillKind.Ghost, onClick = { asking = false })
+            }
+        }
+        if (state !is DebugSendState.Idle) {
+            SettingsGap(12.dp)
+            Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+                SendStateView(shell, flow, state)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SendStateView(shell: Shell, flow: DebugSendFlow, state: DebugSendState) {
+    when (state) {
+        DebugSendState.Idle -> Unit
+        is DebugSendState.Choosing -> {
+            Small(Ui.debuglog_send_to.text())
+            SettingsGap(8.dp)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (s in state.servers) SmallPill(s.name, onClick = { flow.sendTo(s.id) })
+                SmallPill(Ui.cancel.text(), kind = PillKind.Ghost, onClick = { flow.dismiss() })
+            }
+        }
+        is DebugSendState.Sending -> Small(Ui.debuglog_sending.format(state.server), HN.inkMuted)
+        is DebugSendState.Sent -> {
+            Small(Ui.debuglog_sent.format(state.server), HN.accent)
+            SettingsGap(4.dp)
+            SelectionContainer { HText(state.saved.path, style = Type.monoSmall) }
+            SettingsGap(8.dp)
+            SmallPill(Ui.debuglog_copy_path.text(), onClick = {
+                shell.desk.copy(state.saved.path)
+                shell.say(Ui.debuglog_copied.text())
+            })
+        }
+        is DebugSendState.TooOld -> Small(Ui.debuglog_too_old.format(state.server), HN.amber)
+        is DebugSendState.Failed -> Small(state.why.ifBlank { Ui.debuglog_send_failed.text() }, HN.danger)
+    }
+}
+
+@Composable
+private fun SwitchDrawing(on: Boolean) {
+    Canvas(Modifier.size(36.dp, 20.dp)) {
+        val half = size.height / 2f
+        drawRoundRect(
+            color = if (on) HN.accent.copy(alpha = 0.55f) else HN.ink.copy(alpha = 0.16f),
+            cornerRadius = CornerRadius(half, half),
+        )
+        val atEnd = on == (layoutDirection == LayoutDirection.Ltr)
+        val x = if (atEnd) size.width - half else half
+        drawCircle(
+            color = if (on) HN.accent else HN.inkMuted,
+            radius = half * 0.72f,
+            center = Offset(x, half),
+        )
+    }
+}
+
+// ─── Typing ─────────────────────────────────────────────────────────────────
+
+@Composable
+private fun EnterKeySection() {
+    val current = EnterKeyPref.state().value
+    SettingsSection(Ui.st_enter_key.text()) {
+        Small(Ui.st_enter_key_desc.text())
+        SettingsGap(10.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((key, words) in listOf(EnterKey.Send to Ui.st_enter_send, EnterKey.NewLine to Ui.st_enter_newline)) {
+                val isCurrent = key == current
+                SmallPill(
+                    words.text(),
+                    onClick = { EnterKeyPref.set(key) },
+                    modifier = Modifier.semantics { selected = isCurrent },
+                    kind = if (isCurrent) PillKind.Primary else PillKind.Ghost,
+                )
+            }
+        }
+    }
+}
+
+// ─── Permission rules ───────────────────────────────────────────────────────
+
+@Composable
+private fun RulesSection(shell: Shell, hub: Hub) {
+    SettingsSection(Ui.as_rules.text()) {
+        Small(Ui.desk_rules_row.format(hub.mac.name))
+        SettingsGap(10.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallPill(Ui.desk_rules_for_claude.text(), kind = PillKind.Outline, onClick = { shell.rulesAgent = AgentSettingsReply.CLAUDE })
+            SmallPill(Ui.desk_rules_for_codex.text(), kind = PillKind.Ghost, onClick = { shell.rulesAgent = AgentSettingsReply.CODEX })
         }
     }
 }
