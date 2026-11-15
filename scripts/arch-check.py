@@ -42,8 +42,6 @@ ALLOWED = [
             "New session's pickers, after NewSessionPickers.kt, which is still the phone's."),
     Allowed("phone-desktop-same-name", DESK_UI + "HistoryList.kt", ("HistoryList",), "L129",
             "History's list, after the phone's History.kt: the rows came down to :shared, the drawing hasn't."),
-    Allowed("phone-desktop-same-name", DESK_UI + "SettingsScreen.kt", ("SendState",), "L129",
-            "The debug log's send state, after the phone's DebugLogSection.kt, which is still the phone's."),
 ]
 
 # :shared may hold state for the screens to read, but not draw them (docs/PLATFORMS.md, "The shared module": JetBrains'
