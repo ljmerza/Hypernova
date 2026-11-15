@@ -1,0 +1,447 @@
+// "What changed": the files a session's folder changed since the last commit, one file's diff,
+// and the branch line. Read-only: everything goes through `git` (see git.ts) and plain reads.
+import { promises as fs, constants as fsc } from 'node:fs'
+import path from 'node:path'
+import type { ChangedFile, Changes, ChangesHost, FileDiff } from './contract.ts'
+import { runGit, type GitResult } from './git.ts'
+
+export type { ChangedFile, Changes, ChangesHost, FileDiff } from './contract.ts'
+
+export const MAX_DIFF = 256 * 1024
+export const gitLineTimeout = { ms: 3000 }
+
+export class ChangeError extends Error {
+  status: number
+  code: string
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'ChangeError'
+    this.status = status
+    this.code = code
+  }
+}
+
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+const GIT_TIMEOUT_MS = 15_000
+const GIT_MAX_OUT = 8 * 1024 * 1024
+const LINE_MAX_OUT = 16 * 1024
+const LINE_KEEP_MS = 5_000
+const MAX_FILES = 300
+const UNTRACKED_MAX = 1024 * 1024
+const BINARY_SNIFF = 8 * 1024
+
+const STATUS_ARGS = ['status', '--porcelain=v1', '-z', '-uall', '--no-renames', '--', '.']
+const DIFF_FLAGS = ['--no-color', '--no-ext-diff', '--no-textconv']
+/** A user's `diff.relative` would make diff paths relative to the folder instead of the top. */
+const DIFF_GLOBALS = ['-c', 'diff.relative=false']
+
+type Line = { upstream: string | null; ahead: number | null; behind: number | null; worktree: string | null }
+const NO_LINE: Line = { upstream: null, ahead: null, behind: null, worktree: null }
+
+type Entry = { xy: string; top: string /* path from the repository's top */ }
+type Listed = { rel: string; abs: string; top: string; xy: string }
+
+function emptyChanges(): Changes {
+  return {
+    git: false, branch: null, scope: 'tree', files: [], others: 0, hidden: 0, more: false,
+    totalAdd: 0, totalDel: 0, upstream: null, ahead: null, behind: null, dirty: 0, worktree: null,
+  }
+}
+
+function git(cwd: string, args: readonly string[], extra?: { maxBytes?: number; globals?: readonly string[]; env?: Record<string, string> }): Promise<GitResult> {
+  return runGit(cwd, args, {
+    timeoutMs: GIT_TIMEOUT_MS,
+    maxBytes: extra?.maxBytes ?? GIT_MAX_OUT,
+    globals: extra?.globals,
+    env: extra?.env,
+  })
+}
+
+const ok = (r: GitResult) => r.started && r.code === 0
+const firstLine = (r: GitResult) => r.out.toString('utf8').split('\n')[0]!.replace(/\r$/, '')
+const toSlash = (p: string) => p.split(path.sep).join('/')
+
+/** Strictly inside `root` (not `root` itself). Both absolute. */
+function isInside(root: string, p: string): boolean {
+  const r = path.relative(root, p)
+  return r !== '' && r !== '..' && !r.startsWith('..' + path.sep) && !path.isAbsolute(r)
+}
+
+/**
+ * The real path of `p`. When it doesn't exist: a dangling link is followed by its text, anything
+ * else is its folder's real path plus its name. Null when it can't be told (a link loop).
+ */
+async function realOf(p: string, depth = 0): Promise<string | null> {
+  if (depth > 40) return null
+  try { return await fs.realpath(p) } catch { /* fall through */ }
+  try {
+    const st = await fs.lstat(p)
+    if (st.isSymbolicLink()) {
+      const target = await fs.readlink(p)
+      return realOf(path.resolve(path.dirname(p), target), depth + 1)
+    }
+    // It exists but realpath failed (a loop further up, permissions): judge by its folder.
+  } catch { /* gone */ }
+  const dir = path.dirname(p)
+  if (dir === p) return p
+  const realDir = await realOf(dir, depth + 1)
+  return realDir === null ? null : path.join(realDir, path.basename(p))
+}
+
+async function realFolder(cwd: string): Promise<string | null> {
+  try {
+    const real = await fs.realpath(cwd)
+    if (!(await fs.stat(real)).isDirectory()) return null
+    return real
+  } catch {
+    return null
+  }
+}
+
+/** Entries of `git status --porcelain=v1 -z`. A cut-off last entry (output limit) is dropped. */
+function parseStatus(r: GitResult): Entry[] {
+  const text = r.out.toString('utf8')
+  const tokens = text.split('\0')
+  tokens.pop() // after the last NUL: empty, or a cut-off entry
+  const entries: Entry[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!
+    if (t.length < 4) continue
+    const xy = t.slice(0, 2)
+    entries.push({ xy, top: t.slice(3) })
+    // With renames git adds the origin as its own entry; --no-renames means it shouldn't.
+    if (xy[0] === 'R' || xy[0] === 'C' || xy[1] === 'R' || xy[1] === 'C') i++
+  }
+  return entries
+}
+
+type Count = { add: number | null; del: number | null; binary: boolean }
+
+/** `git diff --numstat -z`, by path from the top. */
+function parseNumstat(r: GitResult): Map<string, Count> {
+  const map = new Map<string, Count>()
+  const tokens = r.out.toString('utf8').split('\0')
+  tokens.pop()
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!.replace(/^\n/, '')
+    const m = /^(-|\d+)\t(-|\d+)\t([\s\S]*)$/.exec(t)
+    if (!m) continue
+    let file = m[3]!
+    if (file === '') { i += 2; file = tokens[i] ?? '' } // a rename: "a\td\t\0from\0to"
+    if (file === '') continue
+    const binary = m[1] === '-' && m[2] === '-'
+    map.set(file, {
+      add: m[1] === '-' ? null : Number(m[1]),
+      del: m[2] === '-' ? null : Number(m[2]),
+      binary,
+    })
+  }
+  return map
+}
+
+function statusOf(xy: string): 'M' | 'A' | 'D' {
+  if (xy === '??') return 'A'
+  if (xy[0] === 'D' || xy[1] === 'D') return 'D'
+  if (xy[0] === 'A' || xy[1] === 'A') return 'A'
+  return 'M'
+}
+
+/** An untracked file's count, read without following a link and never past 1 MB. */
+async function countUntracked(abs: string): Promise<Count> {
+  const none: Count = { add: null, del: null, binary: false }
+  let fh: fs.FileHandle | undefined
+  try {
+    const lst = await fs.lstat(abs)
+    if (!lst.isFile() || lst.size > UNTRACKED_MAX) return none
+    fh = await fs.open(abs, fsc.O_RDONLY | fsc.O_NOFOLLOW | fsc.O_NONBLOCK)
+    const st = await fh.stat()
+    if (!st.isFile() || st.size > UNTRACKED_MAX) return none
+    const buf = Buffer.alloc(UNTRACKED_MAX + 1)
+    let n = 0
+    while (n < buf.length) {
+      const { bytesRead } = await fh.read(buf, n, buf.length - n, n)
+      if (bytesRead === 0) break
+      n += bytesRead
+    }
+    if (n > UNTRACKED_MAX) return none
+    const data = buf.subarray(0, n)
+    if (data.subarray(0, BINARY_SNIFF).includes(0)) return { add: null, del: null, binary: true }
+    let lines = 0
+    for (let i = 0; i < n; i++) if (data[i] === 0x0a) lines++
+    if (n > 0 && data[n - 1] !== 0x0a) lines++
+    return { add: lines, del: 0, binary: false }
+  } catch {
+    return none
+  } finally {
+    await fh?.close().catch(() => {})
+  }
+}
+
+function parseTrack(r: GitResult): Pick<Line, 'upstream' | 'ahead' | 'behind'> {
+  const none = { upstream: null, ahead: null, behind: null }
+  if (!ok(r) || r.limited || r.timedOut) return none
+  const line = r.out.toString('utf8').split('\n')[0] ?? ''
+  const nul = line.indexOf('\0')
+  const upstream = (nul < 0 ? line : line.slice(0, nul)).trim()
+  if (!upstream) return none
+  const track = nul < 0 ? '' : line.slice(nul + 1).trim()
+  if (/\bgone\b/.test(track)) return { upstream, ahead: null, behind: null }
+  const ahead = /ahead (\d+)/.exec(track)
+  const behind = /behind (\d+)/.exec(track)
+  return { upstream, ahead: ahead ? Number(ahead[1]) : 0, behind: behind ? Number(behind[1]) : 0 }
+}
+
+async function worktreeOf(folder: string, r: GitResult): Promise<string | null> {
+  if (!ok(r) || r.limited || r.timedOut) return null
+  const [own, common] = r.out.toString('utf8').split('\n').map((s) => s.replace(/\r$/, ''))
+  if (!own || !common) return null
+  const ownAbs = path.resolve(folder, own)
+  const commonAbs = path.resolve(folder, common)
+  const ownReal = (await realOf(ownAbs)) ?? ownAbs
+  const commonReal = (await realOf(commonAbs)) ?? commonAbs
+  if (ownReal === commonReal) return null
+  return path.basename(ownAbs) || null
+}
+
+/** The bytes of a diff cut to at most MAX_DIFF and back to the end of its last whole line. */
+function cutDiff(out: Buffer): Buffer {
+  const head = out.subarray(0, MAX_DIFF)
+  const nl = head.lastIndexOf(0x0a)
+  return nl < 0 ? Buffer.alloc(0) : head.subarray(0, nl + 1)
+}
+
+export function openChanges(host: ChangesHost): {
+  changesOf(cwd: string, touchedPaths: Iterable<string>, all?: boolean): Promise<Changes>
+  diffOf(cwd: string, rel: string): Promise<FileDiff>
+} {
+  const lineKept = new Map<string, { at: number; line: Promise<Line> }>()
+
+  const isSecret = (...paths: (string | null)[]) => {
+    for (const p of paths) {
+      if (p === null) continue
+      try { if (host.isSecretFile(p)) return true } catch { return true }
+    }
+    return false
+  }
+
+  /** The branch line, each part bounded by gitLineTimeout.ms, kept 5 s per folder and branch. */
+  function branchLine(folder: string, branch: string | null): Promise<Line> {
+    const now = Date.now()
+    for (const [k, v] of lineKept) if (now - v.at >= LINE_KEEP_MS) lineKept.delete(k)
+    const key = `${folder}\0${branch ?? ''}`
+    const kept = lineKept.get(key)
+    if (kept) return kept.line
+    const ms = gitLineTimeout.ms
+    const limits = { timeoutMs: ms, maxBytes: LINE_MAX_OUT }
+    const line = (async (): Promise<Line> => {
+      const [track, dirs] = await Promise.all([
+        branch === null
+          ? null
+          : runGit(folder, ['for-each-ref', '--format=%(upstream:short)%00%(upstream:track)', `refs/heads/${branch}`], limits),
+        runGit(folder, ['rev-parse', '--git-dir', '--git-common-dir'], limits),
+      ])
+      const up = track === null ? { upstream: null, ahead: null, behind: null } : parseTrack(track)
+      return { ...up, worktree: await worktreeOf(folder, dirs) }
+    })().catch(() => NO_LINE)
+    lineKept.set(key, { at: now, line })
+    return line
+  }
+
+  /** The repository's top (real path), or why there's none. */
+  async function topOf(folder: string): Promise<{ top: string } | { failed: 'start' | 'no_git' }> {
+    const r = await git(folder, ['rev-parse', '--show-toplevel'], { maxBytes: 64 * 1024 })
+    if (!r.started) return { failed: 'start' }
+    if (r.code !== 0) return { failed: 'no_git' }
+    const raw = firstLine(r)
+    if (!raw || !path.isAbsolute(raw)) return { failed: 'no_git' }
+    return { top: (await realOf(raw)) ?? raw }
+  }
+
+  async function baseOf(folder: string): Promise<string> {
+    const r = await git(folder, ['rev-parse', '--verify', '-q', 'HEAD'], { maxBytes: 4096 })
+    const hash = ok(r) ? firstLine(r).trim() : ''
+    return /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(hash) ? hash : ok(r) ? 'HEAD' : EMPTY_TREE
+  }
+
+  /**
+   * Step 3's filter of one status entry: null when skipped, else where it is.
+   * Inside the folder by its path and by its real path; credentials reported separately.
+   */
+  async function place(folder: string, given: string, top: string, e: Entry): Promise<Listed | 'secret' | null> {
+    if (e.top === '' || e.top.endsWith('/')) return null
+    if (e.xy === '!!') return null
+    const abs = path.join(top, e.top)
+    if (!isInside(folder, abs)) return null
+    const real = await realOf(abs)
+    if (real === null || !isInside(folder, real)) return null
+    const rel = toSlash(path.relative(folder, abs))
+    if (isSecret(abs, real, path.join(path.resolve(given), rel))) return 'secret'
+    return { rel, abs, top: e.top, xy: e.xy }
+  }
+
+  async function changesOf(cwd: string, touchedPaths: Iterable<string>, all = false): Promise<Changes> {
+    const folder = await realFolder(cwd)
+    if (folder === null) return emptyChanges()
+    const found = await topOf(folder)
+    if (!('top' in found)) return emptyChanges()
+    const { top } = found
+
+    const statusP = git(folder, STATUS_ARGS)
+    const baseP = baseOf(folder)
+    const branchP = git(folder, ['symbolic-ref', '--short', '-q', 'HEAD'], { maxBytes: 64 * 1024 }).then((r) => {
+      const b = ok(r) ? firstLine(r).trim() : ''
+      return b === '' ? null : b
+    })
+    const lineP = branchP.then((b) => branchLine(folder, b))
+    const numstatP = baseP.then((base) =>
+      git(folder, ['diff', base, '--numstat', '-z', '--no-renames', ...DIFF_FLAGS, '--', '.'], { globals: DIFF_GLOBALS }))
+
+    // Touched paths, by real path (as given when there's none), relative to the folder.
+    let anyTouched = false
+    const touched = new Set<string>()
+    for (const t of touchedPaths) {
+      if (typeof t !== 'string' || t === '' || t.includes('\0')) continue
+      anyTouched = true
+      const given = path.resolve(folder, t)
+      let real: string | null = null
+      try { real = await fs.realpath(given) } catch { /* none */ }
+      const candidates = real !== null ? [real] : [given, await realOf(given)]
+      for (const c of candidates) if (c !== null && isInside(folder, c)) touched.add(toSlash(path.relative(folder, c)))
+    }
+
+    const status = await statusP
+    if (!ok(status) && !status.limited) {
+      // Git ran out of time or failed on status: nothing can be listed truthfully.
+      throw new ChangeError(500, 'git_failed', 'Could not read the changes.')
+    }
+    const entries = parseStatus(status)
+
+    let hidden = 0
+    const listed: Listed[] = []
+    const seen = new Set<string>()
+    for (const e of entries) {
+      const p = await place(folder, cwd, top, e)
+      if (p === null) continue
+      if (p === 'secret') { hidden++; continue }
+      if (seen.has(p.rel)) continue
+      seen.add(p.rel)
+      listed.push(p)
+    }
+
+    const isTouched = (l: Listed) => touched.has(l.rel)
+    const session = anyTouched && !all && listed.some(isTouched)
+    const chosen = session ? listed.filter(isTouched) : listed
+    chosen.sort((a, b) => {
+      const ta = isTouched(a), tb = isTouched(b)
+      if (ta !== tb) return ta ? -1 : 1
+      return a.rel.localeCompare(b.rel)
+    })
+    const more = chosen.length > MAX_FILES || status.limited
+    const shown = chosen.slice(0, MAX_FILES)
+
+    const numstat = await numstatP
+    const counts = ok(numstat) || numstat.limited ? parseNumstat(numstat) : new Map<string, Count>()
+
+    const files: ChangedFile[] = []
+    let totalAdd = 0, totalDel = 0
+    for (const l of shown) {
+      const untracked = l.xy === '??'
+      const c: Count = untracked
+        ? await countUntracked(l.abs)
+        : counts.get(l.top) ?? { add: null, del: null, binary: false }
+      files.push({ path: l.rel, status: statusOf(l.xy), untracked, add: c.add, del: c.del, binary: c.binary, touched: isTouched(l) })
+      totalAdd += c.add ?? 0
+      totalDel += c.del ?? 0
+    }
+
+    const [branch, line] = await Promise.all([branchP, lineP])
+    return {
+      git: true,
+      branch,
+      scope: session ? 'session' : 'tree',
+      files,
+      others: session ? listed.length - chosen.length : 0,
+      hidden,
+      more,
+      totalAdd,
+      totalDel,
+      upstream: line.upstream,
+      ahead: line.ahead,
+      behind: line.behind,
+      dirty: listed.length + hidden,
+      worktree: line.worktree,
+    }
+  }
+
+  async function diffOf(cwd: string, rel: string): Promise<FileDiff> {
+    const folder = await realFolder(cwd)
+    if (folder === null) throw new ChangeError(404, 'no_folder', 'That folder is gone.')
+    if (typeof rel !== 'string' || rel === '' || rel.includes('\0') || path.isAbsolute(rel)) {
+      throw new ChangeError(400, 'bad_path', 'That is not a file of this session.')
+    }
+    const outside = () => new ChangeError(403, 'outside', 'That file is outside the session’s folder.')
+    const abs = path.resolve(folder, rel)
+    if (!isInside(folder, abs)) throw outside()
+    const real = await realOf(abs)
+    if (real === null || !isInside(folder, real)) throw outside()
+    const givenAbs = path.resolve(cwd, rel)
+    if (isSecret(abs, real, givenAbs)) {
+      throw new ChangeError(403, 'secret', `That file holds credentials; it stays on the ${host.machine}.`)
+    }
+
+    const failed = () => new ChangeError(500, 'git_failed', 'Could not read the changes.')
+    const found = await topOf(folder)
+    if (!('top' in found)) {
+      if (found.failed === 'start') throw failed()
+      throw new ChangeError(404, 'no_git', 'This folder is not a git repository.')
+    }
+    const { top } = found
+
+    const [status, base] = await Promise.all([git(folder, STATUS_ARGS), baseOf(folder)])
+    if (!status.started) throw failed()
+    if (!ok(status) && !status.limited) throw failed()
+    const wanted = toSlash(path.relative(top, abs))
+    const entry = parseStatus(status).find((e) => e.top === wanted && e.xy !== '!!' && !e.top.endsWith('/'))
+    if (!entry) throw new ChangeError(404, 'unchanged', 'That file has no changes.')
+
+    const relPosix = toSlash(path.relative(folder, abs))
+    let out: Buffer
+    let truncated = false
+
+    if (entry.xy === '??') {
+      let st
+      try { st = await fs.lstat(abs) } catch { throw new ChangeError(404, 'unchanged', 'That file has no changes.') }
+      if (st.isSymbolicLink()) {
+        // Never read through a link: show what git would, the link's own text.
+        let target = ''
+        try { target = await fs.readlink(abs) } catch { throw failed() }
+        out = Buffer.from(
+          `diff --git a/${relPosix} b/${relPosix}\nnew file mode 120000\n--- /dev/null\n+++ b/${relPosix}\n` +
+          `@@ -0,0 +1 @@\n+${target}\n\\ No newline at end of file\n`, 'utf8')
+      } else if (!st.isFile()) {
+        out = Buffer.alloc(0)
+      } else {
+        const r = await git(folder, ['diff', '--no-index', ...DIFF_FLAGS, '-U3', '--', '/dev/null', relPosix],
+          { maxBytes: MAX_DIFF + 1 })
+        if (!r.started) throw failed()
+        if (!r.limited && !r.timedOut && r.code !== 0 && r.code !== 1) throw failed()
+        out = r.out
+        truncated = r.limited || r.timedOut
+      }
+    } else {
+      const r = await git(folder, ['diff', base, ...DIFF_FLAGS, '--no-renames', '-U3', '--', relPosix],
+        { maxBytes: MAX_DIFF + 1, globals: DIFF_GLOBALS, env: { GIT_LITERAL_PATHSPECS: '1' } })
+      if (!r.started) throw failed()
+      if (!r.limited && !r.timedOut && r.code !== 0 && r.code !== 1) throw failed()
+      out = r.out
+      truncated = r.limited || r.timedOut
+    }
+
+    const binary = /^(Binary files .* differ|GIT binary patch)$/m.test(out.toString('utf8'))
+    if (out.length > MAX_DIFF) truncated = true
+    if (truncated) out = cutDiff(out)
+    return { path: rel, diff: out.toString('utf8'), truncated, binary }
+  }
+
+  return { changesOf, diffOf }
+}

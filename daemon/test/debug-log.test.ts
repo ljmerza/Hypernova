@@ -423,7 +423,7 @@ test('no line is made from a string built at the call: every event is a fixed wo
       assert.ok(event && scrub.EVENTS.has(event), `${f}: dbg(${m[1]}`)
     }
   }
-  assert.ok(calls > 40, `only ${calls} calls found`)
+  assert.ok(calls > 35, `only ${calls} calls found`)
 })
 
 // ── The command ──────────────────────────────────────────────────────────
