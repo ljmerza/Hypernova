@@ -15,6 +15,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import org.robolectric.Shadows.shadowOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
@@ -48,8 +58,9 @@ import org.robolectric.annotation.Config
 /**
  * The owner, 2026-11-15: "when there's a series of questions if I select other and try to type in my own custom response
  * then it won't let me". A question card of several steps in a session's chat, Other picked on one, and words typed there:
- * through semantics, hardware keys, and the input connection a soft keyboard uses, with the keyboard's insets. These pass
- * on the card as it is; the terminal's form (PromptCards.kt's menu card) is where "Type something." has no box.
+ * through semantics, hardware keys, and the input connection a soft keyboard uses, with the keyboard's insets. The cause
+ * (docs/DECISIONS.md, "Other's box shows when it's ticked"): at the owner's size, long options fill the step's scrolling
+ * column and ticking Other put its box below what the column shows, under the buttons.
  */
 @RunWith(RobolectricTestRunner::class)
 class QuestionOtherTest {
@@ -212,6 +223,87 @@ class QuestionOtherTest {
         rule.waitForIdle()
         assertTrue("the connection took the words", composing && committed)
         typedBox("2.0").assertExists()
+    }
+
+    private fun long(vararg l: String) = l.map { Question.Option(it, "A longer description of $it, as Claude Code writes them: what it means and what it costs later.") }
+    private val realAsk = Item.Approval(
+        "ap-r", tool = "AskUserQuestion", detail = "Delete rule", reason = "", approvalId = "ap-r",
+        kind = ApprovalKind.Question, canAlways = false,
+        questions = listOf(
+            Question("What should win when one device deletes a row another device edited offline?", "Delete rule", false, long("Keep the edit", "Keep the delete", "Ask each time")),
+            Question("Which version should the first release carry?", "First version", false, long("0.1.0", "1.0.0", "Keep current", "2.0.0")),
+            Question("Which extras should the release include?", "Extras", true, long("Changelog", "Release notes", "Signed tags")),
+        ),
+    )
+
+    /** The screen's pixels inside [r] (dp, in the root). */
+    private fun pixels(r: DpRect): IntArray {
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        val d = rootView.resources.displayMetrics.density
+        val x = (r.left.value * d).toInt().coerceIn(0, bmp.width - 1)
+        val y = (r.top.value * d).toInt().coerceIn(0, bmp.height - 1)
+        val w = ((r.right.value * d).toInt() - x).coerceIn(1, bmp.width - x)
+        val h = ((r.bottom.value * d).toInt() - y).coerceIn(1, bmp.height - y)
+        return IntArray(w * h).also { bmp.getPixels(it, 0, w, x, y, w, h) }
+    }
+
+    /**
+     * The owner's phone (about 378dp wide, small text) and questions as long as Claude Code's: each step's options fill the
+     * part of the card that scrolls. Ticking Other shows its box there, whole, where a finger can reach it; a tap on it
+     * takes the keyboard, and the words typed are drawn in it, on every step.
+     */
+    @Config(qualifiers = "w378dp-h830dp")
+    @Test fun onTheOwnersPhoneOthersBoxShowsAndTakesWordsOnEveryStep() {
+        val hub = FakeHub(
+            sessions = Samples.sessions().map { if (it.id == Samples.ZETA) it.copy(state = SessionState.NeedsYou) else it },
+            transcripts = mapOf(Samples.ZETA to listOf(Item.User("u1", "Ship it"), realAsk)),
+            approvals = emptyMap(),
+        )
+        rule.setContent {
+            rootView = LocalView.current
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, 0.85f)) {
+                Harness(spy) { SessionScreen(hub, Samples.ZETA, onBack = {}, usageOf = { _, _ -> null }) }
+            }
+        }
+        rule.waitForIdle()
+        val typed = mutableMapOf<String, String>()
+        for ((step, q) in realAsk.questions.withIndex()) {
+            // A finger scrolls the step's options to Other and taps it.
+            rule.onNodeWithText(str(R.string.other)).performScrollTo().performClick()
+            rule.waitForIdle()
+            val node = otherBox().fetchSemanticsNode()
+            val whole = node.layoutInfo.coordinates.let { c -> with(rootView.resources.displayMetrics) { c.size.height / density } }
+            val shown = node.boundsInRoot.height / rootView.resources.displayMetrics.density
+            assertTrue("step ${step + 1}: Other's box shows whole ($shown of ${whole}dp)", shown >= whole - 1f)
+            // The finger's tap, where the box is on the screen.
+            val box = otherBox().getUnclippedBoundsInRoot()
+            rule.onRoot().performTouchInput { click(Offset(((box.left + box.right) / 2).toPx(), ((box.top + box.bottom) / 2).toPx())) }
+            rule.waitForIdle()
+            otherBox().assertIsFocused()
+            var ic: InputConnection? = null
+            rule.runOnUiThread { ic = rootView.onCreateInputConnection(EditorInfo()) }
+            assertTrue("step ${step + 1}: the keyboard has a box to type into", ic != null)
+            keyboard(330.dp)
+            rule.mainClock.advanceTimeBy(2_000)
+            rule.waitForIdle()
+            val words = "Words ${step + 1}"
+            val field = otherBox().getUnclippedBoundsInRoot()
+            val before = pixels(field)
+            rule.runOnUiThread { ic!!.setComposingText(words, 1) }
+            rule.waitForIdle()
+            rule.runOnUiThread { ic!!.commitText(words, 1) }
+            rule.mainClock.advanceTimeBy(1_000)
+            rule.waitForIdle()
+            val now = typedBox(words).assertExists().getUnclippedBoundsInRoot()
+            assertTrue("step ${step + 1}: the words are drawn where the box is", !before.contentEquals(pixels(now)))
+            typed[q.question] = words
+            keyboard(0.dp)
+            rule.waitForIdle()
+            rule.onNodeWithText(str(if (step < 2) R.string.ask_next else R.string.send_answers)).performScrollTo().performClick()
+            rule.waitForIdle()
+        }
+        assertEquals(listOf("answer(${Samples.ZETA}, ap-r, ${Answer.Answers(typed)})"), hub.calls)
     }
 
     /** The server says the same ask again while it's typed in (its event arriving, a reconnect). */

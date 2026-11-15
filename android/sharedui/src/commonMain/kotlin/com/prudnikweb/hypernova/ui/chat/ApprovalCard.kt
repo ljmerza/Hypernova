@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -337,6 +338,9 @@ private fun QuestionBody(item: Item.Approval, onAnswer: (Answer) -> Unit) {
     val density = LocalDensity.current
     val ime = WindowInsets.ime.getBottom(density)
     val imeNow by rememberUpdatedState(ime)
+    /** The step whose Other was just turned on by a tap on its row: its box is to be brought into view once. */
+    var revealOther by remember(item.key, item.questions) { mutableStateOf<Int?>(null) }
+    val otherRequester = remember { BringIntoViewRequester() }
 
     LaunchedEffect(otherFocused, ime > 0) {
         if (otherFocused && imeNow > 0) {
@@ -351,6 +355,8 @@ private fun QuestionBody(item: Item.Approval, onAnswer: (Answer) -> Unit) {
         HText(item.detail.takeIf { it.isNotBlank() } ?: stringResource(Str.approval_loading), style = Type.body, color = HN.ink)
     } else {
         val i = steps.at
+        // A reveal belongs to the tap that asked for it: never carried over to a step shown again later.
+        if (revealOther != null && revealOther != i) revealOther = null
         val header = q.header.takeIf { it.isNotBlank() } ?: stringResource(Str.question)
         val pick = stringResource(if (q.multiSelect) Str.pick_many else Str.pick_one)
         if (steps.stepped) {
@@ -386,13 +392,26 @@ private fun QuestionBody(item: Item.Approval, onAnswer: (Answer) -> Unit) {
                 }
                 val otherOn = i in steps.otherOn
                 val other = stringResource(Str.other)
-                if (q.multiSelect) CheckRow(other, otherOn, { steps = steps.toggleOther() })
-                else RadioRow(other, otherOn, { steps = steps.toggleOther() })
+                val tapOther = {
+                    revealOther = if (i in steps.otherOn) null else i
+                    steps = steps.toggleOther()
+                }
+                if (q.multiSelect) CheckRow(other, otherOn, { tapOther() })
+                else RadioRow(other, otherOn, { tapOther() })
                 if (otherOn) {
+                    if (revealOther == i) {
+                        LaunchedEffect(i) {
+                            // Wait for a frame so the box has been laid out, then show all of it.
+                            withFrameNanos { }
+                            otherRequester.bringIntoView()
+                            revealOther = null
+                        }
+                    }
                     MultiLineInput(
                         value = steps.other[i].orEmpty(),
                         onValueChange = { steps = steps.type(it) },
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { otherFocused = it.isFocused },
+                        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(otherRequester)
+                            .onFocusChanged { otherFocused = it.isFocused },
                         placeholder = stringResource(Str.other_hint),
                         minLines = 1,
                         maxLines = 4,
