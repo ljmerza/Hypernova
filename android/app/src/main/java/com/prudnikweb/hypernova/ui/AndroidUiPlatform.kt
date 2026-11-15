@@ -106,9 +106,12 @@ private object PhoneWords : UiWords {
 
     @Composable @ReadOnlyComposable
     override fun strings(): Strings {
-        val res = LocalContext.current.resources
+        // With the Context, not Resources alone: a clock's words ask it for the phone's 12/24-hour choice, and
+        // without it a time (a limit's reset in the box's hint) threw (owner's crash, 2026-11-14).
+        val context = LocalContext.current
+        val res = context.resources
         last?.takeIf { it.first === res }?.let { return it.second }
-        return res.strings.also { last = res to it }
+        return context.strings.also { last = res to it }
     }
 }
 
