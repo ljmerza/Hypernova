@@ -1,45 +1,60 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
-import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.prudnikweb.hypernova.ui.fx.AmbientClock
-import com.prudnikweb.hypernova.ui.fx.LimitFeel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.ui.fx.AmbientClock
+import androidx.lifecycle.AndroidViewModel
+import android.app.Application
+import com.prudnikweb.hypernova.ui.fx.LimitFeel
+import android.os.SystemClock
+import androidx.lifecycle.viewModelScope
+import com.prudnikweb.hypernova.ui.settings.SettingsJump
 
-/**
- * The app's root state: which hub is active (a paired computer's, or none → onboarding), the
- * pairing flow, navigation and toasts. It outlives the Activity.
- */
+private const val NOTICE_SHORT_MS = 6_000L
+private const val NOTICE_LONG_MS = 9_000L
+private const val TOAST_MS = 3_600L
+
+/** The root state of the app's screens, above the process-wide [Core]. All calls on the main thread. */
 class HubViewModel(application: Application) : AndroidViewModel(application) {
-    private val app = application
-    /** Which limits were already felt, kept here so a recreated Activity doesn't buzz again. */
-    internal val limitFeel = LimitFeel()
-    val clock = AmbientClock()
-    val nav = Nav()
-
     init {
-        AndroidCore.init(app)
-        Core.toastSink = ::showToast
+        AndroidCore.init(application)
     }
 
-    private val store get() = Core.store
+    internal val limitFeel: LimitFeel = LimitFeel()
+    val clock: AmbientClock = AmbientClock()
+    val nav: Nav = Nav()
 
-    /** The active paired Mac, if any (process-wide, see [Core]). */
+    private val sink: (String) -> Unit = { showToast(it) }
+
+    init {
+        Core.toastSink = sink
+    }
+
+    override fun onCleared() {
+        if (Core.toastSink === sink) Core.toastSink = null
+    }
+
+    // ---- Read from Core each time ----
+
     val pairing: Pairing? get() = Core.pairing
     val live: LiveHub? get() = Core.live
-
-    /** Every paired computer for the switcher, the active one first (data/Servers.kt). */
+    val hub: Hub? get() = Core.live
     val servers: List<ServerStatus> get() = Core.statuses
+    val allServers: Boolean get() = Core.all
+    val everyHub: List<Pair<ServerStatus, LiveHub>> get() = Core.everyHub
+    val agentUpdateWaiting: Boolean get() = Core.everyHub.any { it.second.agentUpdateWaiting }
+    fun hubOf(server: String): Hub? = Core.hub(server)
 
-    /** The switcher: another paired computer on screen (from "All servers" too: that one alone). */
+    // ---- The computer on screen ----
+
     fun switchServer(id: String) {
         if (id == Core.activeId && !Core.all) return
         Core.switchTo(id)
@@ -47,22 +62,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         notice = null
     }
 
-    /** Holding Home's server key: one step to the next paired computer, the last back to the first (Servers.nextAfter). */
     fun nextServer() {
         val next = Servers.nextAfter(Core.servers, Core.activeId, Core.all) ?: return
         switchServer(next)
     }
 
-    /** Home shows every paired computer together (the switcher's "All servers", two or more paired). */
-    val allServers: Boolean get() = Core.all
-
-    /** Settings, at [server]'s own section (a notification's tap; null: the one on screen). */
-    fun openServerSettings(server: String?) {
-        nav.reset()
-        com.prudnikweb.hypernova.ui.settings.SettingsJump.show(com.prudnikweb.hypernova.ui.settings.SettingsJump.SERVER, server ?: Core.activeId)
-    }
-
-    /** The switcher's "All servers". */
     fun showAll() {
         if (Core.all) return
         Core.showAll()
@@ -70,70 +74,150 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         notice = null
     }
 
-    /** A session of [server] opens from "All servers" (a card, a new session, a notification): its screens are that computer's. */
     fun visit(server: String) = Core.visit(server)
 
-    /** Home is back in "All servers": History, Settings and Statistics are the one picked's again. */
     fun backToPicked() = Core.backToPicked()
 
-    /** Every paired computer with its hub, for Home's "All servers". */
-    val everyHub: List<Pair<ServerStatus, LiveHub>> get() = Core.everyHub
+    fun openServerSettings(server: String?) {
+        nav.reset()
+        SettingsJump.show(SettingsJump.SERVER, server ?: Core.activeId)
+    }
 
-    /** An agent on any server Settings shows (every paired one) has a newer version waiting: the Settings tab's dot. */
-    val agentUpdateWaiting: Boolean get() = everyHub.any { it.second.agentUpdateWaiting }
-
-    /** A paired computer's hub (null: not paired any more). */
-    fun hubOf(server: String): Hub? = Core.hub(server)
-
-    /** "Add a server" (the switcher): the pairing steps over the app, the computers paired kept. */
-    var addingServer by mutableStateOf(false)
+    var addingServer: Boolean by mutableStateOf(false)
         private set
-    fun addServer(on: Boolean) { addingServer = on }
 
-    /** The hub the screens use; null means "not paired": show onboarding. */
-    val hub: Hub? get() = live
+    fun addServer(on: Boolean) {
+        addingServer = on
+    }
 
-    var pairFlow by mutableStateOf<PairFlow?>(null)
+    // ---- Pairing ----
+
+    var pairFlow: PairFlow? by mutableStateOf(null)
         private set
+    var offeredLink: PairLink? by mutableStateOf(null)
+        private set
+
     private var pairJob: Job? = null
 
-    var toast by mutableStateOf<Toast?>(null)
-        private set
-    private var toastSeq = 0L
+    fun offerLink(text: String?) {
+        val link = PairLinks.parse(text)
+        if (link != null) {
+            offeredLink = link
+        } else if (pairFlow == null && offeredLink == null) {
+            pairFlow = unreadable()
+        }
+    }
 
-    /** The confirm dialog on screen, if any (drawn above every screen and bar). */
-    var confirm by mutableStateOf<Confirm?>(null)
+    fun acceptOffer() {
+        val link = offeredLink ?: return
+        offeredLink = null
+        addingServer = false
+        pair(link)
+    }
 
-    /** Set by a notification tap: open this session once the hub has it. */
-    var pendingOpen by mutableStateOf<String?>(null)
+    fun declineOffer() {
+        offeredLink = null
+    }
 
-    /**
-     * The computer [pendingOpen] is on, while Home shows "All servers": it is visited as the session
-     * opens ([visit]), and "All servers" stays. Null: the computer on screen.
-     */
-    var pendingServer by mutableStateOf<String?>(null)
+    fun handleLink(text: String?) {
+        val link = PairLinks.parse(text)
+        if (link == null) {
+            pairFlow = unreadable()
+            return
+        }
+        addingServer = false
+        pair(link)
+    }
 
+    fun pair(link: PairLink) {
+        pairJob?.cancel()
+        pairJob = null
+        pairFlow = PairFlow.Working(link)
+        pairJob = viewModelScope.launch {
+            val p = try {
+                Pairer.pair(Core.platform, link)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Cancelled meanwhile (a pairer that finished anyway): this pairing is no longer the one shown.
+                currentCoroutineContext().ensureActive()
+                pairFlow = failed(link, e)
+                return@launch
+            }
+            currentCoroutineContext().ensureActive()
+            Core.paired(p)
+            nav.reset()
+            pairFlow = PairFlow.Done(p.macName)
+        }
+    }
 
-    /** "Stay connected in the background". */
-    val background: Boolean get() = Core.background
-    fun stayConnected(on: Boolean) = Core.stayConnected(on)
+    fun closePairFlow() {
+        pairJob?.cancel()
+        pairJob = null
+        pairFlow = null
+    }
 
-    /** Work that must finish even if the screen that started it goes away (sending a prompt). */
-    val appScope get() = Core.scope
+    private fun unreadable(): PairFlow = PairFlow.Failed(null, null, null)
 
-    /** The banner on screen (a session needs you, finished, failed; an app update). */
-    var notice by mutableStateOf<Notice?>(null)
+    private fun failed(link: PairLink, e: Throwable): PairFlow {
+        val c = Net.classify(e)
+        val problem = if (c.problem != Problem.CodeExpired && !Core.platform.network.hasNetwork()) Problem.NoNetwork else c.problem
+        return PairFlow.Failed(link, problem, c.serverMessage, c.code, c.error?.optInt("retryAfterSeconds") ?: 0)
+    }
+
+    // ---- Forgetting ----
+
+    fun forget(server: String? = null, onDone: (reachedMac: Boolean) -> Unit = {}) {
+        val id: String?
+        val target: LiveHub?
+        if (server == null) {
+            id = Core.activeId
+            target = Core.live
+        } else {
+            if (Core.servers.none { it.id == server }) return
+            id = server
+            target = Core.everyHub.firstOrNull { it.first.id == server }?.second
+        }
+        viewModelScope.launch {
+            val reached = if (target == null) true else try {
+                target.forget().isSuccess
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                false
+            }
+            if (id != null) Core.forget(id)
+            nav.reset()
+            onDone(reached)
+        }
+    }
+
+    fun clearPairing() {
+        Core.clear()
+        nav.reset()
+    }
+
+    fun pairAgain() {
+        clearPairing()
+        if (Core.servers.isNotEmpty()) addingServer = true
+    }
+
+    // ---- Banners ----
+
+    var notice: Notice? by mutableStateOf(null)
         private set
 
     private val putAway = PutAway()
 
-    /** False when it isn't shown: one like it was put away a moment ago ([PutAway]). */
     fun showNotice(n: Notice): Boolean {
-        if (putAway.quiet(n, android.os.SystemClock.elapsedRealtime())) return false
+        if (putAway.quiet(n, SystemClock.elapsedRealtime())) return false
         notice = n
+        val lasts = when (n.kind) {
+            Notice.Kind.Finished, Notice.Kind.Update -> NOTICE_SHORT_MS
+            else -> NOTICE_LONG_MS
+        }
         viewModelScope.launch {
-            // Something to answer stays a little longer.
-            delay(if (n.kind == Notice.Kind.Finished || n.kind == Notice.Kind.Update) 6000 else 9000)
+            delay(lasts)
             if (notice == n) notice = null
         }
         return true
@@ -143,135 +227,47 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         notice = null
     }
 
-    /** Fork: the owner put the banner away (swiped it or tapped ×), not opened it. */
     fun putAwayNotice() {
-        notice?.let { putAway.put(it, android.os.SystemClock.elapsedRealtime()) }
+        val n = notice ?: return
+        putAway.put(n, SystemClock.elapsedRealtime())
         notice = null
     }
 
-    fun showToast(text: String) {
-        val t = Toast(toastSeq++, text)
-        toast = t
-        viewModelScope.launch {
-            delay(3600)
-            if (toast == t) toast = null
-        }
-    }
+    // ---- Toasts ----
 
-    fun dismissToast() { toast = null }
-
-    fun setVisible(v: Boolean) = Core.setVisible(v)
-
-    // ─── Pairing ───────────────────────────────────────────────────────────
-
-    /** "Add this server?": a link from outside the app, waiting for its one tap. */
-    var offeredLink by mutableStateOf<PairLink?>(null)
+    var toast: Toast? by mutableStateOf(null)
         private set
 
-    /**
-     * A link from outside the app (the server's page handing over, a browser, another app): anything
-     * can send one, so nothing happens until the owner says, and it asks first. It leaves a pairing
-     * under way and every server alone. A link that can't be read says so only if nothing else is on.
-     */
-    fun offerLink(text: String?) {
-        val link = PairLinks.parse(text)
-        if (link != null) offeredLink = link
-        else if (pairFlow == null && offeredLink == null) pairFlow = PairFlow.Failed(null, null, null)
-    }
+    private var nextToastId = 0L
 
-    /** The tap on "Add this server?". */
-    fun acceptOffer() {
-        val link = offeredLink ?: return
-        offeredLink = null
-        addingServer = false
-        pair(link)
-    }
-
-    /** Cancel on "Add this server?": nothing was sent, so nothing is spent. */
-    fun declineOffer() { offeredLink = null }
-
-    /** A link the owner gave the app themselves, by Scan or a paste: nothing more to ask. */
-    fun handleLink(text: String?) {
-        val link = PairLinks.parse(text)
-        if (link == null) {
-            pairFlow = PairFlow.Failed(null, null, null)
-            return
-        }
-        // Another computer's code while this phone is paired: it joins the ones paired (data/Servers.kt),
-        // nothing is replaced, so nothing is asked first (audit P12 asked while one was all there was).
-        addingServer = false
-        pair(link)
-    }
-
-    fun pair(link: PairLink) {
-        pairJob?.cancel()
-        pairFlow = PairFlow.Working(link)
-        pairJob = viewModelScope.launch {
-            try {
-                val p = Pairer.pair(Core.platform, link)
-                // Added next to the computers paired already (or in the place of the same one paired
-                // before), and on screen.
-                Core.paired(p)
-                nav.reset()
-                pairFlow = PairFlow.Done(p.macName)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                val ex = Net.classify(e)
-                val problem = if (!hasNetwork() && ex.problem != Problem.CodeExpired) Problem.NoNetwork else ex.problem
-                pairFlow = PairFlow.Failed(link, problem, ex.serverMessage, ex.code, ex.error?.optInt("retryAfterSeconds") ?: 0)
-            }
-        }
-    }
-
-    fun closePairFlow() {
-        pairJob?.cancel()
-        pairFlow = null
-    }
-
-    private fun hasNetwork(): Boolean = Core.platform.network.hasNetwork()
-
-
-    /**
-     * Forget this Mac (the one on screen, or [server] when given: Settings' block for it with "All
-     * servers") here and (if it can be reached) on the Mac too; only this one, even if the switcher
-     * shows another meanwhile. The next one paired comes on screen.
-     */
-    fun forget(server: String? = null, onDone: (reachedMac: Boolean) -> Unit = {}) {
-        val id = server?.takeIf { s -> Core.servers.any { it.id == s } } ?: if (server == null) Core.activeId else return
-        val l = if (server == null) live else Core.everyHub.firstOrNull { it.first.id == id }?.second
+    fun showToast(text: String) {
+        val t = Toast(nextToastId++, text)
+        toast = t
         viewModelScope.launch {
-            val ok = l?.forget()?.isSuccess ?: true
-            if (id != null) Core.forget(id)
-            nav.reset()
-            onDone(ok)
+            delay(TOAST_MS)
+            if (toast?.id == t.id) toast = null
         }
     }
 
-    /**
-     * Forget the computer on screen here (Forget, or after "This phone was unpaired": the dead token).
-     * Another computer still paired comes on screen in its place.
-     */
-    fun clearPairing() {
-        Core.clear()
-        nav.reset()
+    fun dismissToast() {
+        toast = null
     }
 
-    /**
-     * "Pair again" after "This phone was unpaired": the dead pairing goes, and the pairing steps show
-     * (over the next computer while another is paired; the onboarding otherwise).
-     */
-    fun pairAgain() {
-        clearPairing()
-        if (Core.servers.isNotEmpty()) addingServer = true
-    }
+    // ---- Plain state for the screens ----
 
+    var confirm: Confirm? by mutableStateOf(null)
+    var pendingOpen: String? by mutableStateOf(null)
+    var pendingServer: String? by mutableStateOf(null)
+
+    // ---- The rest ----
+
+    val background: Boolean get() = Core.background
+    fun stayConnected(on: Boolean) = Core.stayConnected(on)
+    fun setVisible(v: Boolean) = Core.setVisible(v)
+    val appScope: CoroutineScope get() = Core.scope
     var askedNotifications: Boolean
-        get() = store.askedNotifications
-        set(v) { store.askedNotifications = v }
-
-    override fun onCleared() {
-        // The connection belongs to the process (Core), not to this screen: keep it.
-        if (Core.toastSink == ::showToast) Core.toastSink = null
-    }
+        get() = Core.store.askedNotifications
+        set(value) {
+            Core.store.askedNotifications = value
+        }
 }
