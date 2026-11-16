@@ -624,7 +624,8 @@ A container for leaving Claude Code to work on a repository by itself, with its 
 phone to watch it: its own Claude Code, its own sessions and its own `~/.claude`, sharing nothing live
 with the computer it runs on. Your Claude Code settings, `CLAUDE.md`, skills, agents, commands,
 plugins and MCP servers are copied in each time it starts; your sessions, history and login aren't.
-It signs in with a long-lived token, reaches only an allowlist of hosts, and is built on your machine
+It signs in with a long-lived token, reaches the internet but not your computer, your local network or
+other containers, and is built on your machine
 (Linux host, x86_64 tried). Every detail: [LINUX.md, "The box"](LINUX.md#the-box).
 
 1. **A token**, on any computer where you're signed in to Claude: `claude setup-token`. It lasts a
@@ -662,8 +663,12 @@ It signs in with a long-lived token, reaches only an allowlist of hosts, and is 
 Bypass, for work nobody is watching. Off unless you add it. It's only safe because of what the box
 can't reach: read [SECURITY-MODEL.md, "The box"](SECURITY-MODEL.md#the-box) first.
 
-**More hosts**: `-e HYPERNOVA_BOX_ALLOW=pkg.example.com,10.0.0.5` adds names, addresses or ranges to
-the allowlist (an MCP server on your network, say); `-e HYPERNOVA_BOX_NETWORK=open` drops it.
+**The network**: by default the box reaches any public address, and private and local ones (your
+computer, your network, other containers) are refused; your phone and the desktop app still come in
+through the published port. `-e HYPERNOVA_BOX_NETWORK=allowlist` narrows it to an allowlist of hosts
+(Anthropic, GitHub, npm, PyPI, Ubuntu's archive), and `-e HYPERNOVA_BOX_ALLOW=pkg.example.com,10.0.0.5`
+adds names, addresses or ranges to that list (an MCP server on your network, say).
+`-e HYPERNOVA_BOX_NETWORK=open` goes without a firewall. Any other value and the box doesn't start.
 
 With Docker Compose, the same, from a `compose.yaml` in the clone:
 

@@ -1,7 +1,8 @@
 #!/bin/sh
 # The box's first step (Dockerfile.box; docs/LINUX.md, "The box"), as root, the only part that is:
-#   1. the outgoing allowlist (box-firewall.sh), unless HYPERNOVA_BOX_NETWORK=open; without it the
-#      box doesn't start, rather than start open;
+#   1. the firewall (box-firewall.sh): internet (the default: public addresses only) or allowlist,
+#      from HYPERNOVA_BOX_NETWORK, unless it's open; without it the box doesn't start, rather than
+#      start open;
 #   2. the host's Claude Code configuration, read from /host-claude (root's alone) into a fresh
 #      folder for the user: only the allowed items, and of ~/.claude.json only its mcpServers;
 #   3. then everything else as the `hypernova` user, with no capabilities and no way to gain any
@@ -19,15 +20,16 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-case "${HYPERNOVA_BOX_NETWORK:-allowlist}" in
-  open) say "network: open (HYPERNOVA_BOX_NETWORK=open): no allowlist, the box reaches anything the host's network does" ;;
-  allowlist)
-    if ! "$BOX/firewall.sh"; then
-      say "the allowlist couldn't be set up, so the box won't start. Run it with --cap-add NET_ADMIN, or HYPERNOVA_BOX_NETWORK=open to go without." >&2
+NETWORK="${HYPERNOVA_BOX_NETWORK:-internet}"
+case "$NETWORK" in
+  open) say "network: open (HYPERNOVA_BOX_NETWORK=open): no firewall, the box reaches anything the host's network does" ;;
+  internet|allowlist)
+    if ! "$BOX/firewall.sh" "$NETWORK"; then
+      say "the firewall ($NETWORK) couldn't be set up, so the box won't start. Run it with --cap-add NET_ADMIN, or HYPERNOVA_BOX_NETWORK=open to go without." >&2
       exit 1
     fi
     ;;
-  *) say "HYPERNOVA_BOX_NETWORK is allowlist (the default) or open, not ${HYPERNOVA_BOX_NETWORK}" >&2; exit 2 ;;
+  *) say "HYPERNOVA_BOX_NETWORK is internet (the default), allowlist or open, not $NETWORK, so the box won't start" >&2; exit 2 ;;
 esac
 
 # The host's folder goes under /host-claude (at /host-claude/claude), never over it: /host-claude

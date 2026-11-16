@@ -3,7 +3,7 @@
 # It shares nothing live with the host: its own daemon, its own Claude Code and its own ~/.claude.
 # The host's Claude Code configuration (settings, CLAUDE.md, skills, agents, commands, plugins and
 # the MCP servers) is copied in at each start from read-only mounts; the login is a token from
-# `claude setup-token` in CLAUDE_CODE_OAUTH_TOKEN. Outgoing traffic is an allowlist (box-firewall.sh).
+# `claude setup-token` in CLAUDE_CODE_OAUTH_TOKEN. Outgoing traffic reaches public addresses only, or an allowlist (box-firewall.sh).
 #
 #   docker build -f Dockerfile.box -t hypernova-box .
 #
@@ -14,7 +14,7 @@
 FROM ubuntu:24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
-# The server image's packages (Dockerfile), plus iptables, ipset and dig for the allowlist.
+# The server image's packages (Dockerfile), plus iptables, ipset and dig for the firewall.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl tar gzip xz-utils openssl git \
       build-essential python3 procps lsof less nano tini iptables ipset dnsutils iproute2 \
