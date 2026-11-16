@@ -159,6 +159,24 @@ describe('typing', { concurrency: true }, () => {
     await stop()
   })
 
+  test('change 2: a quoted @-mention at the end gets a space too', async () => {
+    const { c, evs, stop } = await boxKeeper()
+    const cases: [string, string][] = [
+      ['@"/srv/docs/my notes.md"', '@"/srv/docs/my notes.md" '],
+      ['@"/srv/one.md" @"/srv/two words.md"', '@"/srv/one.md" @"/srv/two words.md" '],
+      ['read @"/srv/x y/z.md"', 'read @"/srv/x y/z.md" '],
+      ['@"/srv/p q.md"\n\nwhat is this', '@"/srv/p q.md"\n\nwhat is this'],
+      ['quote @"a b" back', 'quote @"a b" back'],
+      ['say @"open but never closed', 'say @"open but never closed'],
+      ['x@"/srv/a b.md"', 'x@"/srv/a b.md"'],
+    ]
+    for (const [text] of cases) assert.equal((await paste(c, text)).ok, true, text)
+    const e = evs()
+    assert.deepEqual(e.filter(x => x.paste !== undefined).map(x => x.paste), cases.map(([, typed]) => typed))
+    assert.deepEqual(e.filter(x => x.enter !== undefined).map(x => x.enter), cases.map(([, typed]) => typed))
+    await stop()
+  })
+
   test('without bracketed paste, newlines are typed as spaces', async () => {
     const { c, evs, stop } = await boxKeeper({ bracketed: false })
     const r = await paste(c, 'one\ntwo')

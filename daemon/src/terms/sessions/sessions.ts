@@ -70,8 +70,12 @@ function statusError(message: string, status: number): Error {
   return Object.assign(new Error(message), { status })
 }
 
-/** A text ending in an `@`-mention: an `@` at the start or after a space, then no space to the end. */
-const ENDS_IN_MENTION = /(^|\s)@\S*$/
+/**
+ * A text ending in an `@`-mention: an `@` at the start or after whitespace, then either no whitespace
+ * to the end, or (Change 3) a quoted path: `"`, one or more characters that are neither `"` nor a
+ * line break, and `"` as the very last character.
+ */
+const ENDS_IN_MENTION = /(^|\s)@(\S*|"[^"\r\n]+")$/
 
 function fileExists(p: unknown): boolean {
   if (typeof p !== 'string' || p === '') return false

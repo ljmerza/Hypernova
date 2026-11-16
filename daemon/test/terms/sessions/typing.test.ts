@@ -189,6 +189,30 @@ test('older holder: a text ending in an @-mention gets a space; a holder with re
   assert.equal(n.h.pastes()[0].text, 'look at @src/a.ts')
 })
 
+test('change 3: a text ending in a quoted @-mention gets a space in an older holder; a holder with replace gets it as it is', async t => {
+  const cases: [string, string][] = [
+    ['@"/srv/docs/my notes.md"', '@"/srv/docs/my notes.md" '],
+    ['@"/srv/one.md" @"/srv/two words.md"', '@"/srv/one.md" @"/srv/two words.md" '],
+    ['read @"/srv/x y/z.md"', 'read @"/srv/x y/z.md" '],
+    ['@"/srv/p q.md"\n\nwhat is this', '@"/srv/p q.md"\n\nwhat is this'],
+    ['quote @"a b" back', 'quote @"a b" back'],
+    ['say @"open but never closed', 'say @"open but never closed'],
+    ['x@"/srv/a b.md"', 'x@"/srv/a b.md"'],
+  ]
+  const { h, rr } = await older(t)
+  h.state.screen = boxScreen('')
+  for (const [text] of cases) {
+    h.state.answers.push({ ok: true })
+    assert.deepEqual(await rr.sessionsApi.typeInto(h.id, text, false), { ok: true, queued: false })
+  }
+  assert.deepEqual(h.pastes().map(p => p.text), cases.map(c => c[1]))
+
+  const n = await older(t, { caps: ['replace', 'mode', 'queued', 'unqueue'] })
+  n.h.state.answers.push({ ok: true, queued: false })
+  await n.rr.sessionsApi.typeInto(n.h.id, '@"/srv/docs/my notes.md"', false)
+  assert.equal(n.h.pastes()[0].text, '@"/srv/docs/my notes.md"')
+})
+
 test('queued: the holder\'s own answer when it says one, else whether Claude was busy before typing', async t => {
   const { h, rr, s } = await older(t, {}, { ownPid: true })
   const pid = rr.host.getSession(s)!.pid as number

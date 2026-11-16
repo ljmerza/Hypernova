@@ -417,7 +417,7 @@ async function paste(text: string, replace: boolean): Promise<Result> {
     }
   }
   let clean = String(text).replace(/\x1b\[20[01]~/g, '').replace(/\r\n?/g, '\n')
-  if (/(^|\s)@\S+$/.test(clean)) clean += ' '
+  if (/(^|\s)@\S+$/.test(clean) || /(^|\s)@"[^"\r\n]+"$/.test(clean)) clean += ' '
   lastTyped = cmp(clean)
 
   if (term.modes.bracketedPasteMode) {
