@@ -280,7 +280,7 @@ The rules are at the write (`daemon/src/debug-scrub.ts`), so no call site has to
    page's certificate is self-signed at the IP address (`hypernova pair` shows the checksum).
 4. (Removed with the glasses, 2026-10-30: a relay on the Lens bridge.)
 5. **Tokens at rest.** Device tokens on the phone, and the Mac's admin token and provider keys, are
-   plain private files or preferences, not the Keychain or Keystore (LATER L30 for the keys). The desktop client's are in its
+   plain private files or preferences, not the Keychain or Keystore. The desktop client's are in its
    system's keychain where one works, and that isn't a wall either. Anyone who
    already runs code as the user on the Mac, the desktop or the phone has them.
 6. (Removed with the name service, 2026-10-30: the private name in Certificate Transparency logs and DNS.)
@@ -288,7 +288,7 @@ The rules are at the write (`daemon/src/debug-scrub.ts`), so no call site has to
    and the VPN into it is the user's to set.
 8. (Removed with the glasses, 2026-10-30: an iframe on a Telescope page.)
 9. **Approval notifications** show the raw command on the lock screen unless the phone hides sensitive
-   notifications (LATER L41).
+   notifications.
 10. *Gone with Automations (2026-11-08): outside words reached a session's prompt only through them.*
 11. **The confirm flags are the client's word** (section 6): a stolen device token can send them.
 12. *Gone with Automations (2026-11-08): the fire token.*

@@ -3,7 +3,8 @@
 A long list, gathered 2026-10-30 from the code at `96098c4`, `docs/DECISIONS.md`, `docs/LATER.md`,
 `docs/PROTOCOL.md` and what Claude Code 2.1.314 itself offers (`claude --help`, `claude agents --help`, and the
 names and descriptions in its command table). Nothing here is agreed: an idea becomes work only when the owner picks
-it, and then it goes into DECISIONS. Ideas already parked in LATER are named by their row (L18, L34…), not repeated.
+it, and then it goes into DECISIONS. Ideas already parked in LATER are named by their row, not repeated. Rows L1 to L94 were the
+original's and were removed on 2026-11-15, so an idea that named one says "was parked before the fork" and is open again.
 
 The owner's constraints hold throughout: local only (no public services, no Tailscale, no hypernova.observer, no
 cloud voice), never auto-deny, no Bypass for agents, Codex stays but Claude Code comes first, and a simple,
@@ -78,7 +79,7 @@ minutes per folder.
 | SC2 | Command palette ✓ built 2026-10-30, the Commands tab | A "/" button opens a sheet: recent and pinned first, then Built-in, Skills, Yours, Plugins, MCP, with search. The list today shows only while the box starts with "/". | M | app |
 | SC3 | Argument helpers ✓ built 2026-10-31 | Use the argument hint to offer a field or chips: `/effort` as five chips, `/model` as the model picker, `/rename` with the name filled. | S | app |
 | SC4 | Panels as cards | Commands that draw a panel in the TUI (`/context`, `/usage`, `/status`, `/permissions`, `/hooks`, `/mcp`, `/tasks`, `/workflows`, `/skills`) come back as a card with the screen's text, or open the terminal by themselves. Check first how each shows on the phone today. | M | both |
-| SC5 | Skills list ✓ built 2026-10-30, the Commands tab | The skills Claude Code reports for the project (his ~20 personal ones and the project's), with descriptions, tap to insert. Not a market (that is L21). | S | app |
+| SC5 | Skills list ✓ built 2026-10-30, the Commands tab | The skills Claude Code reports for the project (his ~20 personal ones and the project's), with descriptions, tap to insert. Not a market (that was parked before the fork, L21). | S | app |
 | SC6 | Commands in quick prompts | Let a quick prompt chip hold a command (`/compact`, `/code-review`) and draw it as a command. | S | app |
 | SC7 | "Opens in the terminal" mark | Commands that need the TUI's own picker (`/config`, `/theme`, `/resume`, `/login`, `/keybindings`) say so in the list, or are hidden. | S | both |
 | SC8 | `/compact` with a focus ✓ built 2026-10-31 | A small sheet for Compact with an optional "keep…" line, sent as `/compact <focus>`. | S | app |
@@ -91,11 +92,11 @@ minutes per folder.
 | SC15 | Reports | `/insights` and `/skill-doctor` reports opened as a document on the phone. | S | both |
 | SC16 | Advisor and autocompact | Toggles for `/advisor` ("consult a stronger model at key moments") and `/autocompact` thresholds in the sheet. | S | both |
 | SC17 | Refresh the list | A refresh in the list (the cache is five minutes) for a skill just added (`/reload-skills`). | S | app |
-| SC18 | `/` commands for Codex | Already parked: L82. | | |
+| SC18 | `/` commands for Codex | Was parked before the fork (L82). | | |
 
 ## Permissions and approvals
 
-Today: Allow, Deny, Always (fingerprint; the rule shown, L72), "session" for a tool, Allow & retry on blocked calls,
+Today: Allow, Deny, Always (the rule shown), "session" for a tool, Allow & retry on blocked calls,
 Claude Code's own terminal dialog answered from the phone, held prompts, the mode picker, never auto-deny.
 
 | ID | Idea | What and why | Size | Where |
@@ -107,14 +108,14 @@ Claude Code's own terminal dialog answered from the phone, held prompts, the mod
 | PA5 | Suggest a rule | From the log: "You allowed `npm test` 14 times this week. Always allow it in this project?" Never adds one on its own. | M | both |
 | PA6 | Allow several ✓ built 2026-10-31 | When one session has several asks waiting (parallel agents), "Allow these 3", each command listed. Only ever Allow; Deny stays one at a time. | S | app |
 | PA7 | Why it asked ✓ built 2026-10-31 | Show what caused the ask: an ask rule ("Ask rule Bash(python:*) overrides auto mode"), no matching rule, or a file outside the folder. | S | both |
-| PA8 | Risk on the card | Already parked: L34 (risk in the daemon). A colour and a long-press for high-risk commands; never a deny. | | |
+| PA8 | Risk on the card | Was parked before the fork (L34, risk in the daemon). A colour and a long-press for high-risk commands; never a deny. | | |
 | PA9 | Auto mode rules | Show `claude auto-mode config` (the effective allow, soft_deny and hard_deny) read-only, so blocked calls make sense, and link to `/auto-mode-setup`. `claude auto-mode critique` costs a model call. | M | both |
 | PA10 | Allow & add rule | On a blocked call, beside Allow & retry: add an auto mode allow rule so the same call isn't blocked again. Writes settings; behind the fingerprint. | M | both |
 | PA11 | Default mode per project | An agent's "New sessions start in" per project as well as per server (Plan for one repo, Auto elsewhere). Extends DECISIONS "New sessions start in, per server and agent". | S | app |
 | PA12 | Approvals inbox | One screen with every waiting ask across sessions and servers, oldest first. Home's cards hold them now, mixed with everything else. | M | app |
 | PA13 | Reminder, never a no | An ask left 5 minutes buzzes again, quietly; at 10 it goes back to the terminal as today. | S | app |
 | PA14 | Mode changes in the log | Each mode change (who, from what, to what) in the session's log, so a session that went to Auto is never a surprise. | S | both |
-| PA15 | Masked commands in notifications | Already parked: L41. | | |
+| PA15 | Masked commands in notifications | Was parked before the fork (L41). | | |
 
 ## Home and the session list
 
@@ -134,7 +135,7 @@ switcher, usage cards, account and offline cards, the long-press menu.
 | HM9 | Reply from the card | An inline reply field on Needs input and Completed cards, without opening the chat. | M | app |
 | HM10 | All servers on one Home | Every paired server's sessions in one list, each tagged with its server (see MS1). | M | app |
 | HM11 | Compact density | A denser card for many sessions. | S | app |
-| HM12 | Restarted cards, odds and ends | Already parked: L50. | | |
+| HM12 | Restarted cards, odds and ends | Was parked before the fork (L50). | | |
 
 ## Chat
 
@@ -153,8 +154,8 @@ panel, the status bar with agents.
 | CH7 | Brief messages | Claude Code's `--brief` (a SendUserMessage tool for agent-to-user messages) could give short phone-friendly updates. Unsure how it behaves; worth a test. | M | both |
 | CH8 | Code blocks | Wrap toggle and syntax colours (Highlight.kt has them for diffs). | S | app |
 | CH9 | Drafts kept | The unsent text per session kept across an app restart, if it isn't already. | S | app |
-| CH10 | Streaming text | Already parked: L18. | | |
-| CH11 | Rewind files too | Already parked: L46. `/rewind` now says "restore the code and/or conversation". | | |
+| CH10 | Streaming text | Was parked before the fork (L18). | | |
+| CH11 | Rewind files too | Was parked before the fork (L46). `/rewind` now says "restore the code and/or conversation". | | |
 
 ## Terminal
 
@@ -168,7 +169,7 @@ latest.
 | TM3 | Copy from scrollback | Select and copy terminal text. | M | app |
 | TM4 | Logs without attaching | `claude logs <id>` for a job: its recent output, read-only, never pressing a key in it. | S | both |
 | TM5 | A plain shell | A shell in a project folder for `git` and friends. **Bends** "simple": it turns the phone into a remote shell, so behind the fingerprint and off by default. | M | both |
-| TM6 | Landscape terminal | Already parked: L9. | | |
+| TM6 | Landscape terminal | Was parked before the fork (L9). | | |
 
 ## Notifications and widgets
 
@@ -181,8 +182,8 @@ latest.
 | NT5 | Long turn | Optional "working for 30 min" notice. | S | app |
 | NT6 | Quick Settings tile | In the 1.0 scope (DECISIONS, Sessions) but not built: a tile with the needs-you count, opening Home. | S | app |
 | NT7 | What changed from the notification | A "What changed" action on a finished notice. | S | app |
-| NT8 | Agents in widgets | Already parked: L28. | | |
-| NT9 | Push without the app open | Already parked: L1, L12, L70. Needs a relay, which breaks local-only. | | |
+| NT8 | Agents in widgets | Was parked before the fork (L28). | | |
+| NT9 | Push without the app open | Was parked before the fork (L1, L12, L70). Needs a relay, which breaks local-only. | | |
 
 ## New session
 
@@ -194,7 +195,7 @@ Today: folder browser, model, mode (default in Settings), Codex's model and effo
 | NS2 | Worktree | A switch for `--worktree [name]`, so parallel jobs don't share files. | M | both |
 | NS3 | Name | `--name` at start, so `claude agents` and Home show it from the first second. | S | both |
 | NS4 | Agent | `--agent` from the user's and project's agents (none in `~/.claude/agents` today). | M | both |
-| NS5 | Presets | Save folder, model, mode, effort and a first prompt as a preset. Quick prompts in this sheet are L47. | M | app |
+| NS5 | Presets | Save folder, model, mode, effort and a first prompt as a preset. Quick prompts in this sheet were parked before the fork (L47). | M | app |
 | NS6 | Extra folders | `--add-dir` from the folder browser. | S | both |
 | NS7 | From a PR | `--from-pr <number>` for a repo with `gh` signed in on the server. | M | both |
 | NS8 | Fallback model | `--fallback-model` for an overloaded model. | S | both |
@@ -228,7 +229,7 @@ Today: folder browser, model, mode (default in Settings), Codex's model and effo
 | FL4 | Search in files | Read-only search in a project from the phone. | M | both |
 | FL5 | Markdown rendered | READMEs and plans drawn as Markdown in the viewer, if not already. | S | app |
 | FL6 | Upload into the project | Put a file into the folder, not only as an attachment. A write from the phone, behind a confirm. | M | both |
-| FL7 | PDF viewer and share-in | Already parked: L20. | | |
+| FL7 | PDF viewer and share-in | Was parked before the fork (L20). | | |
 
 ## History and search
 
@@ -248,7 +249,7 @@ Today: folder browser, model, mode (default in Settings), Codex's model and effo
 | ST2 | Model mix | Tokens by model over time. | S | app |
 | ST3 | Hours heatmap | When Claude works, by hour and weekday. | S | app |
 | ST4 | Per-project weeks | Tokens per project per week. | S | app |
-| ST5 | Codex in Statistics | Already parked: L84, L85. | | |
+| ST5 | Codex in Statistics | Was parked before the fork (L84, L85). | | |
 
 ## Settings
 
@@ -257,7 +258,7 @@ Today: folder browser, model, mode (default in Settings), Codex's model and effo
 | SE1 | Claude Code's settings, read-only | Default model, autocompact, output style, hooks, plugins, MCP servers. | M | both |
 | SE2 | Search in Settings | Settings is long. | S | app |
 | SE3 | Phone settings kept on the server | Quick prompts, defaults and servers, so a new phone starts as the old one. | M | both |
-| SE4 | Testing checklist row | Already parked: L75. | | |
+| SE4 | Testing checklist row | Was parked before the fork (L75). | | |
 
 ## Agents, workflows and background jobs
 
@@ -278,7 +279,7 @@ Today: folder browser, model, mode (default in Settings), Codex's model and effo
 | RD4 | Daemon restarted | A notice saying the daemon restarted and why. | S | both |
 | RD5 | Disk space | A warning when the server's disk is low (transcripts, attachments). | S | daemon |
 | RD6 | "Mac" wording on Linux | Check every string that says "Mac" goes through ComputerWords on a server ("Couldn't reach your Mac", "Your Mac is away"). | S | app |
-| RD7 | Claude Code minimum version | Already parked: L88. | | |
+| RD7 | Claude Code minimum version | Was parked before the fork (L88). | | |
 
 ## Security
 
@@ -290,7 +291,7 @@ Today: folder browser, model, mode (default in Settings), Codex's model and effo
 | SEC4 | App lock | Fingerprint on opening the app, optional. | S | app |
 | SEC5 | No screenshots | FLAG_SECURE on approvals and file views, optional. | S | app |
 | SEC6 | Certificate expiry | Warn before the listener's certificate expires, with the steps. | S | both |
-| SEC7 | Secrets in notifications | Already parked: L41. | | |
+| SEC7 | Secrets in notifications | Was parked before the fork (L41). | | |
 
 ## Developer experience and testing
 
@@ -310,7 +311,7 @@ Today: folder browser, model, mode (default in Settings), Codex's model and effo
 | RL1 | Server update from the phone | "Hypernova 0.2.4 is out on the server": Update, with the release notes. | M | both |
 | RL2 | What's new | The release notes after an app update. | S | app |
 | RL3 | Debug and release side by side | A separate application id for debug builds. | S | app |
-| RL4 | Reproducible APK, image on a registry | Already parked: L86, L87. | | |
+| RL4 | Reproducible APK, image on a registry | Was parked before the fork (L86, L87). | | |
 
 ## Claude Code features checked
 
@@ -334,8 +335,8 @@ Listed so they're not suggested again without the owner's say.
 
 - **Cloud sessions:** `--remote-control`, `--cloud`, `/teleport`, `/ultraplan`, `/ultrareview`, `/schedule`
   (routines run remotely). They send the work to Anthropic's cloud, outside the local-only setup.
-- **Push through a relay** (L1, L12, L70) and a **public name or web client** (L59, L69).
-- **Bypass:** a live Bypass switch (L35) and Bypass in other apps (L36) go against "no Bypass for agents".
+- **Push through a relay** and a **public name or web client** (parked before the fork: L1, L12, L70, L59, L69).
+- **Bypass:** a live Bypass switch and Bypass in other apps (parked before the fork: L35, L36) go against "no Bypass for agents".
 - **Any automatic "no"**: no timeouts, batch denies or risk rules that deny for him (PA6, PA8 and PA13 stay
   Allow-only or reminders).
 - **Cloud voice** (Soniox, removed 2026-10-30): voice stays on the phone.

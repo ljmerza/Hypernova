@@ -1,4 +1,5 @@
-// What the fake provider answers when it's told to misbehave (docs/specs/spec-providers.md, §5):
+// Modified by Leonardo Merza, 2026. See NOTICE.
+// What the fake provider answers when it's told to misbehave (docs/DEV-SETUP.md, "Fake provider"):
 // each fault is one real provider's error, as OpenRouter and Anthropic send it (status, headers,
 // body), so Claude Code reacts the way it would to the real thing and the daemon reads the same
 // lines from its transcript. Nothing here talks to a real provider.

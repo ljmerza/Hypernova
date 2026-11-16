@@ -18,7 +18,7 @@ The owner's idea, in his words:
 > "what I meant was I think people have released independent models that you can run voice on, like
 > some kind of CLI voice, open source model stuff, maybe we can connect that somehow."
 
-The bar is the phone's (`spec-voice.md`): you talk, and your words are in the box before you've
+The bar is the phone's: you talk, and your words are in the box before you've
 finished looking down. The rule here: no cloud, audio stays on the machine. Soniox is already gone
 (`DECISIONS.md`, "Voice stays on the phone", 2026-10-30).
 
@@ -391,7 +391,7 @@ enough (step 2); how slow is a real server's first request after idle.
 
 **Tools you install yourself.** [whisper-server][wcpp-srv] · [whisper-cli][wcpp-cli] · [whisper-stream][wcpp-stream] · [whisper.cpp latest release][wcpp-latest] · [`--inference-path` config][wcpp-flag] · [whisper-server and WAV][wcpp-wav] · [Speaches][speaches] · [its Realtime API][speaches-rt] · [its releases][speaches-rel] · [its commits][speaches-c] · [LocalAI][localai-r] · [LocalAI audio][localai-a] · [Lemonade][lem-r] · [Lemonade Moonshine][lem-m] · [Lemonade releases][lem-rel] · [WhisperLive][wl] · [its commits][wl-c] · [TranscriptionSuite][ts] · [its commits][ts-c] · [achetronic/parakeet][ach] · [its commits][ach-c] · [stt-server][stts] · [sherpa-onnx online server][sh-ws] · [sherpa-onnx offline server][sh-wso] · [Wyoming][wy] · [wyoming-faster-whisper][wyfw] · [its releases][wyfw-rel] · [its wiki][wyfw-wiki] · [Vosk server][vs] · [its commits][vs-c] · [Handy README][handy-md] · [Handy releases][handy-rel] · [nerd-dictation][nd] · [its commits][nd-c] · [VoxType][voxtype] · [awesome-voice-typing][awesome] · [Whisperio][whisperio] · [OpenAI speech to text][oa-stt] · [OpenAI Realtime transcription][oa-rt]
 
-**This repo.** [DECISIONS.md][dec] · [PROTOCOL.md][proto] · [spec-voice.md][sv]
+**This repo.** [DECISIONS.md][dec] · [PROTOCOL.md][proto] · [the phone's old voice spec][sv] (removed 2026-11-15; the link is to the fork point)
 
 **Hosting.** [GitHub release limits][gh-rel] · [Hugging Face rate limits][hf-rl]
 
@@ -525,4 +525,4 @@ enough (step 2); how slow is a real server's first request after idle.
 [oa-rt]: https://developers.openai.com/api/docs/guides/realtime-transcription
 [dec]: ../DECISIONS.md
 [proto]: ../PROTOCOL.md
-[sv]: spec-voice.md
+[sv]: https://github.com/ljmerza/Hypernova/blob/c64bbf9/docs/specs/spec-voice.md

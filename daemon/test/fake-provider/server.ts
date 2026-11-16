@@ -1,5 +1,5 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
-// A fake Anthropic-compatible provider for tests (docs/specs/spec-providers.md, §5; docs/DEV-SETUP.md,
+// A fake Anthropic-compatible provider for tests (docs/DEV-SETUP.md,
 // "Fake provider"). Claude Code points ANTHROPIC_BASE_URL at it and gets canned replies, streamed
 // the way Anthropic streams them; told to, it answers with another provider's errors (out of
 // credits, a rate limit with its reset, a refused key, overloaded…), so switching providers, limits
