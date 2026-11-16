@@ -1,117 +1,134 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.fx
 
-import kotlin.math.max
-
 /**
- * How fast something on screen moves, and so how often it needs a new frame. Each reader of the
- * [AmbientClock] says which pace it needs; the frame rate for that pace comes from [FrameBudget],
- * which lowers it on battery saver and as the phone warms.
- *
- * Why paces at all: the owner's phone ran hot with the whole app redrawing 30 times a second on
- * every screen. A screen where nothing works
- * needs no frames at all.
+ * How fast something on screen moves. The shared animation clock gives each pace its own number of frames a second
+ * (see [FrameBudget.fps]), and every pace gets fewer frames as the phone warms. Other code relies on the ordinals:
+ * keep these three, in this order.
  */
 enum class Pace {
-    /** Something is happening: a timeline plays, a dictation listens. */
+    /** The fastest pace, for movement the owner is watching happen. */
     Live,
-    /** Something signals in place: a working mark's arcs turn, a needs-you mark pulses, a cursor blinks. */
+
+    /** For marks that loop in place to say a state. */
     Calm,
-    /**
-     * Things that barely move, at 5 frames a second. Nothing reads it today: Atlas's background holds still
-     * (fx/Atlas.kt), so a slow turn or the like would come back to it.
-     */
+
+    /** For very slow drift. */
     Slow,
 }
 
-/** What the phone's temperature lets the app afford (from [HeatPolicy]), mildest first. */
+/**
+ * How warm the phone is, as a level: [COOL] draws everything as designed, and each warmer level draws less.
+ * Battery saver counts as at least [WARM] for the frame rates.
+ */
 object Heat {
-    /** Everything as designed. */
+    /** Cool: everything as designed. */
     const val COOL = 0
-    /** Lower frame rates and a slower grain. Battery saver gets its frame rates, with a still grain. */
+
+    /** Warm, or battery saver on: fewer frames. */
     const val WARM = 1
-    /** As warm, and [Pace.Slow] holds still. */
+
+    /** Hot: fewer frames still; slow drift and the film grain hold still. */
     const val HOT = 2
-    /** As hot, and the edge bars swap their live blur for a still frosted fill. */
+
+    /** Critical (or anything warmer): the fewest frames, and the edge bars stop blurring live. */
     const val CRITICAL = 3
 }
 
-/** Frames per second for each [Pace], and which effects stay on, by heat. Pure, unit-tested. */
+/** How much drawing each kind of movement may do at a given heat. */
 object FrameBudget {
-    /** Frames per second for [pace]; 0 means it holds still (no frames of its own). */
-    fun fps(pace: Pace, heat: Int, powerSave: Boolean): Int {
-        // Battery saver gets what a warm phone gets: 20 frames a second for what moves.
-        val level = max(heat, if (powerSave) Heat.WARM else Heat.COOL)
-        return when (pace) {
-            Pace.Live -> when (level) { Heat.COOL -> 30; Heat.WARM -> 20; Heat.HOT -> 15; else -> 10 }
-            // What moves stays smooth: 15 looked laggy to the owner on Home (2026-10-17). The
-            // savings come from screens that draw nothing; this steps down only as the phone heats.
-            // Never under 10: the marks and the chips look broken below it, hot or not.
-            Pace.Calm -> when (level) { Heat.COOL -> 30; Heat.WARM -> 20; Heat.HOT -> 15; else -> 10 }
-            Pace.Slow -> when (level) { Heat.COOL -> 5; Heat.WARM -> 4; else -> 0 }
-        }
+    /** Frames a second for each heat level from COOL to CRITICAL, by pace ordinal. */
+    private val table = arrayOf(
+        intArrayOf(30, 20, 15, 10), // Live
+        intArrayOf(30, 20, 15, 10), // Calm
+        intArrayOf(5, 4, 0, 0), // Slow
+    )
+
+    private val grainTable = intArrayOf(12, 8, 0, 0)
+
+    /** The level that counts for frame rates: the warmer of [heat] and battery saver's WARM, within COOL..CRITICAL. */
+    private fun effective(heat: Int, powerSave: Boolean): Int {
+        val h = if (powerSave) maxOf(heat, Heat.WARM) else heat
+        return h.coerceIn(Heat.COOL, Heat.CRITICAL)
     }
 
     /**
-     * New grain patterns a second, from the
-     * grain's own lane ([AmbientClock.grain]); 0 holds it still. The owner wanted it alive
-     * everywhere (it froze there after the heat work), and a gentle rate is enough for that: each
-     * new pattern only moves the grain's layer and redraws nothing, the background and the blurred bars
-     * included. Still under
-     * battery saver and on a hot phone, where every frame counts.
+     * Frames a second for things moving at [pace] when the phone is at [heat] (a [Heat] level) and battery saver is
+     * [powerSave]; 0 means the pace holds still. Live and Calm never drop under 10; Slow holds still from HOT on.
      */
-    fun grainFps(heat: Int, powerSave: Boolean): Int = when {
-        powerSave -> 0
-        heat == Heat.COOL -> 12
-        heat == Heat.WARM -> 8
-        else -> 0
-    }
+    fun fps(pace: Pace, heat: Int, powerSave: Boolean): Int = table[pace.ordinal][effective(heat, powerSave)]
 
-    /** The film grain changes its pattern at all; otherwise it's a still texture. */
+    /**
+     * How many times a second the film grain over every screen shows a new noise pattern; 0 holds it still. Battery
+     * saver always holds it still. Never more than [Pace.Calm]'s frames at the same heat.
+     */
+    fun grainFps(heat: Int, powerSave: Boolean): Int =
+        if (powerSave) 0 else grainTable[effective(heat, false)]
+
+    /** Whether the film grain changes at all: true exactly when [grainFps] is above 0. */
     fun grainMoves(heat: Int, powerSave: Boolean): Boolean = grainFps(heat, powerSave) > 0
 
-
-    /** The edge bars blur what scrolls under them live; past this, a still frosted fill of the same shape. */
+    /**
+     * Whether the bars at the screen's edges blur what scrolls under them live (true below CRITICAL), or show a
+     * still fill instead (from CRITICAL on).
+     */
     fun liveBlur(heat: Int): Boolean = heat < Heat.CRITICAL
 }
 
-/**
- * The heat level from what Android says about the phone's temperature (API 29+): its thermal
- * status, and on API 30+ the forecast headroom, where 1.0 is the point at which the system starts
- * throttling hard (THERMAL_STATUS_SEVERE). The headroom moves before the status does, so the app
- * can step down early; it steps back up only once the headroom has fallen a margin below the
- * threshold, so a phone hovering at one doesn't flap between looks.
- */
+/** Turns what Android reports about the phone's temperature into a [Heat] level. */
 object HeatPolicy {
-    // android.os.PowerManager.THERMAL_STATUS_*: copied so this stays testable on the JVM.
+    /** Android's thermal status: none. */
     const val STATUS_NONE = 0
+
+    /** Android's thermal status: light. */
     const val STATUS_LIGHT = 1
+
+    /** Android's thermal status: moderate. */
     const val STATUS_MODERATE = 2
+
+    /** Android's thermal status: severe. */
     const val STATUS_SEVERE = 3
 
-    /** Headroom at which each level starts (WARM, HOT, CRITICAL). */
-    private val UP = floatArrayOf(0.85f, 0.95f, 1.0f)
-    /** Headroom it must fall under to leave that level again. */
-    private val DOWN = floatArrayOf(0.78f, 0.88f, 0.93f)
+    /** Headroom at which each level from WARM to CRITICAL is reached, by level − 1. */
+    private val rising = floatArrayOf(0.85f, 0.95f, 1.0f)
 
+    /** Headroom under which each level from WARM to CRITICAL is left, by level − 1. */
+    private val falling = floatArrayOf(0.78f, 0.88f, 0.93f)
+
+    /**
+     * The heat level from Android's thermal [status] (0 none … 6 shutdown) and its thermal [headroom] forecast (1.0
+     * is where throttling gets hard; `NaN` when the phone couldn't say, negative when it can't forecast), given the
+     * level the app is at now, [previous]. The answer is the warmer of the status's level (no memory) and the
+     * headroom's level (with a margin between rising and falling thresholds so it doesn't flap), within
+     * COOL..CRITICAL.
+     */
     fun level(status: Int, headroom: Float, previous: Int): Int {
         val fromStatus = when {
-            // LIGHT is how a phone in normal use reads most of the time (the owner's did, at 47 °C):
-            // stepping down there froze the grain and slowed everything for nothing.
-            status >= STATUS_SEVERE + 1 -> Heat.CRITICAL
-            status == STATUS_SEVERE -> Heat.HOT
+            status <= STATUS_LIGHT -> Heat.COOL
             status == STATUS_MODERATE -> Heat.WARM
-            else -> Heat.COOL
+            status == STATUS_SEVERE -> Heat.HOT
+            else -> Heat.CRITICAL
         }
-        val fromHeadroom = if (headroom.isNaN()) previous else if (headroom < 0f) Heat.COOL else {
-            val up = UP.count { headroom >= it }
-            val down = DOWN.count { headroom >= it }
-            when {
-                up > previous -> up
-                down < previous -> down
-                else -> previous
+        val fromHeadroom = when {
+            headroom.isNaN() -> previous
+            headroom < 0f -> Heat.COOL
+            else -> {
+                val up = highest(rising, headroom)
+                if (up > previous) {
+                    up
+                } else {
+                    val down = highest(falling, headroom)
+                    if (down < previous) down else previous
+                }
             }
         }
-        return max(fromStatus, fromHeadroom).coerceIn(Heat.COOL, Heat.CRITICAL)
+        return maxOf(fromStatus, fromHeadroom).coerceIn(Heat.COOL, Heat.CRITICAL)
+    }
+
+    /** The highest level whose threshold in [thresholds] [headroom] is at or above; COOL when none. */
+    private fun highest(thresholds: FloatArray, headroom: Float): Int {
+        var level = Heat.COOL
+        for (i in thresholds.indices) if (headroom >= thresholds[i]) level = i + 1
+        return level
     }
 }

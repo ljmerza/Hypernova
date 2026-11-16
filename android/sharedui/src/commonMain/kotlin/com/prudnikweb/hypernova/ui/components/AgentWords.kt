@@ -1,28 +1,30 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.components
 
+import androidx.compose.runtime.Composable
+import com.prudnikweb.hypernova.data.AgentLead
+import com.prudnikweb.hypernova.data.ClaudeState
+import com.prudnikweb.hypernova.data.CodexState
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
-import androidx.compose.runtime.Composable
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
-/**
- * "Claude" or "Codex", for the words that name a session's agent ("Claude is still at work",
- * "Codex didn't start"): one helper for every screen (data/AgentLead.kt says which agent leads).
- */
+/** The key naming one of the two agents. */
+private fun agentKey(codex: Boolean): Str = if (codex) Str.cx_agent_codex else Str.claude
+
+/** The name of the agent a session runs, in the app's words: Codex when [codex], else Claude. */
 @Composable
-fun agentName(codex: Boolean): String = stringResource(if (codex) Str.cx_agent_codex else Str.claude)
+fun agentName(codex: Boolean): String = stringResource(agentKey(codex))
 
-/** [agentName] outside composition (notifications, widgets, run words). */
-fun agentName(res: Strings, codex: Boolean): String = res.getString(if (codex) Str.cx_agent_codex else Str.claude)
+/** The agent's name from [res], for words built outside composition (notifications, widgets). */
+fun agentName(res: Strings, codex: Boolean): String = res.getString(agentKey(codex))
 
 /**
- * One of three wordings, by the agents in use on the paired computer (data/AgentLead.kt): [claude]
- * where Claude Code is alone (the words from before Codex, unchanged), [codex] where Codex leads
- * (Claude Code isn't installed), [both] while both are in use.
+ * Picks one of three wordings by which agents are in use on the paired computer: [both] when both are, [codex] when
+ * Codex leads (Claude Code isn't there and Codex is), else [claude].
  */
-fun <T> byAgents(claudeState: com.prudnikweb.hypernova.data.ClaudeState?, codexState: com.prudnikweb.hypernova.data.CodexState?, claude: T, codex: T, both: T): T = when {
-    com.prudnikweb.hypernova.data.AgentLead.both(claudeState, codexState) -> both
-    com.prudnikweb.hypernova.data.AgentLead.codexLeads(claudeState, codexState) -> codex
+fun <T> byAgents(claudeState: ClaudeState?, codexState: CodexState?, claude: T, codex: T, both: T): T = when {
+    AgentLead.both(claudeState, codexState) -> both
+    AgentLead.codexLeads(claudeState, codexState) -> codex
     else -> claude
 }

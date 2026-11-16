@@ -267,8 +267,7 @@ class NewSessionSheetTest {
     }
 
     @Test fun withNoCaseToShowBypassIsntChosen() {
-        val cache = com.prudnikweb.hypernova.ui.components.Incidents::class.java.getDeclaredField("cache").apply { isAccessible = true }
-        cache.set(null, emptyList<com.prudnikweb.hypernova.ui.components.Incident>())
+        com.prudnikweb.hypernova.ui.components.Incidents.loaded = emptyList()
         try {
             sheet(FakeHub())
             modeChip(R.string.mode_label_default).performClick()
@@ -278,7 +277,7 @@ class NewSessionSheetTest {
             rule.onNode(saidStartsWith(str(R.string.mode_title_bypass) + ".")).assertExists()
             modeChip(R.string.mode_label_bypass).assertDoesNotExist()
         } finally {
-            cache.set(null, null)
+            com.prudnikweb.hypernova.ui.components.Incidents.loaded = null
         }
     }
 

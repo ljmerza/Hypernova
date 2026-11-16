@@ -1,75 +1,118 @@
 package com.prudnikweb.hypernova.ui.onboarding
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Mac
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Icon
-import com.prudnikweb.hypernova.ui.components.frostedGlass
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.data.Mac
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.components.kitLook
+import androidx.compose.ui.res.stringResource
+import com.prudnikweb.hypernova.ui.console.tag
+
+/** The home-network glyph's square, and its line. */
+private val netGlyphSide = 12.dp
+private val netGlyphLine = 1.2.dp
+
+/** The glyph's drawing, in fractions of its side: the dot's centre height and radius, and the two arcs' radii. */
+private const val NET_DOT_RADIUS = 1f / 12f
+private const val NET_INNER_ARC = 4f / 12f
+private const val NET_OUTER_ARC = 7f / 12f
+
+/** The arcs' sweep, centred straight up (Compose measures angles clockwise from 3 o'clock). */
+private const val NET_ARC_SWEEP = 90f
+private const val NET_ARC_START = -90f - NET_ARC_SWEEP / 2f
 
 /**
- * Which route the app uses now ([Mac.via]), drawn: a capsule with its glyph and word. Local: the
- * home network's arcs. The base URL as it is: the globe.
+ * A small square chip in the Console look saying how the phone reaches this computer: over the home network when
+ * [via] is [Mac.VIA_LOCAL], at a remote address otherwise. A screen reader hears it as one element saying the route.
  */
 @Composable
 fun RouteChip(via: String, modifier: Modifier = Modifier) {
+    val look = kitLook()
     val local = via == Mac.VIA_LOCAL
+    val word = stringResource(if (local) R.string.route_chip_local else R.string.route_chip_remote)
     val said = stringResource(if (local) R.string.route_said_local else R.string.route_said_remote)
+    val ink = if (local) HN.accent else look.dim
+    val outline = if (local) HN.accent else look.line
+
     Row(
         modifier
             .clearAndSetSemantics { contentDescription = said }
-            .frostedGlass(if (local) HN.accent else null, glowX = 14.dp)
-            .heightIn(min = 26.dp)
-            .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+            .border(1.dp, outline, RectangleShape)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val caps = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.6f)
-        if (local) HomeNetIcon(HN.accent) else Icon(Glyph.Globe, size = 12.dp, color = HN.inkDim, stroke = 1.2.dp)
-        Spacer(Modifier.width(6.dp))
-        HText(stringResource(if (local) R.string.route_chip_local else R.string.route_chip_remote).uppercase(), style = caps, color = HN.inkMuted, maxLines = 1)
+        if (local) HomeNetIcon(ink) else Icon(Glyph.Globe, size = netGlyphSide, color = ink)
+        HText(word.uppercase(), style = look.tag, color = ink)
     }
 }
 
-/** Settings' route line: its key as an info row has it, and the [RouteChip] at the end. */
+/**
+ * Settings' line for a computer's route: its name [key] in quiet small words at the start, the [RouteChip] for [via]
+ * at the end, across the full width and at least 48dp tall. A long key wraps and leaves the chip its room.
+ */
 @Composable
 fun RouteRow(key: String, via: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        HText(key, style = Type.small, color = HN.inkDim)
-        Spacer(Modifier.weight(1f))
+    val look = kitLook()
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Weighted, so it's measured after the chip: it takes only what the chip leaves, and wraps in it.
+        HText(key, Modifier.weight(1f).padding(end = 12.dp), style = look.body, color = look.dim)
         RouteChip(via)
     }
 }
 
-/** The home network, 12dp in the icon set's hairline: two arcs over a point. */
+/**
+ * The home-network glyph, 12dp square, in thin round-capped lines of [color]: a dot low in the middle with two
+ * concentric arcs above it like a signal's waves, the smaller nearer the dot, the whole drawing centred in its square.
+ */
 @Composable
 internal fun HomeNetIcon(color: Color) {
-    Canvas(Modifier.size(12.dp)) {
-        val w = size.width
-        val st = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round)
-        drawArc(color, 225f, 90f, false, Offset(w * 0.06f, w * 0.18f), Size(w * 0.88f, w * 0.88f), style = st)
-        drawArc(color, 225f, 90f, false, Offset(w * 0.26f, w * 0.4f), Size(w * 0.48f, w * 0.48f), style = st)
-        drawCircle(color, w * 0.08f, Offset(w * 0.5f, w * 0.8f))
+    Canvas(Modifier.size(netGlyphSide)) {
+        val side = size.minDimension
+        val line = netGlyphLine.toPx()
+        val dotR = NET_DOT_RADIUS * side
+        val outer = NET_OUTER_ARC * side
+        val inner = NET_INNER_ARC * side
+        // Centre the drawing vertically: from the outer arc's top (with its line) to the dot's bottom.
+        val dotY = (side + outer + line / 2f - dotR) / 2f
+        val centre = Offset(size.width / 2f, dotY)
+        drawCircle(color, radius = dotR, center = centre)
+        for (r in floatArrayOf(inner, outer)) {
+            drawArc(
+                color = color,
+                startAngle = NET_ARC_START,
+                sweepAngle = NET_ARC_SWEEP,
+                useCenter = false,
+                topLeft = Offset(centre.x - r, centre.y - r),
+                size = Size(r * 2f, r * 2f),
+                style = Stroke(width = line, cap = StrokeCap.Round),
+            )
+        }
     }
 }
