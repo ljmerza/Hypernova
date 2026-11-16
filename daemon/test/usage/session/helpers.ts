@@ -31,9 +31,11 @@ export function compaction(extra: Record<string, unknown> = {}): string {
 export const FIVE: Window = { pct: 23, resetsAt: 1_800_000_000_000 }
 export const SEVEN: Window = { pct: 41, resetsAt: 1_800_500_000_000 }
 
-export function fakeHost(statusLineFolder: string, subscription = true): UsageHost & { usageCalls: number } {
+/** A fake host. Its learned-windows file defaults to `learned-windows.json` next to the status line folder (inside the test's mkdtemp folder). */
+export function fakeHost(statusLineFolder: string, subscription = true, windowsFile = path.join(path.dirname(statusLineFolder), 'learned-windows.json')): UsageHost & { usageCalls: number } {
   const host = {
     statusLineFolder,
+    windowsFile,
     usageCalls: 0,
     usage() { host.usageCalls++; return { fiveHour: FIVE, sevenDay: SEVEN, source: 'official' as const } },
     isSubscription(providerId: string) { return subscription && providerId === 'anthropic' },

@@ -11,7 +11,8 @@ function price(input: number, output: number, write5m: number, write1h: number, 
 
 type Row = { key: string; info: ModelInfo; re: RegExp }
 
-const RAW: Array<[string, string, Price, number]> = [
+/** A null price: the model's name and window are known, its prices aren't. */
+const RAW: Array<[string, string, Price | null, number]> = [
   ['opus-5-5', 'Opus 5.5', price(4, 20, 5, 8, 0.2), 1_000_000],
   ['opus-5', 'Opus 5', price(5, 25, 6.25, 10, 0.5), 1_000_000],
   ['opus-4-8', 'Opus 4.8', price(5, 25, 6.25, 10, 0.5), 1_000_000],
@@ -33,6 +34,7 @@ const RAW: Array<[string, string, Price, number]> = [
   }, 1_000_000],
   ['haiku-4-5', 'Haiku 4.5', price(1, 5, 1.25, 2, 0.1), 200_000],
   ['3-5-haiku', 'Haiku 3.5', price(0.8, 4, 1, 1.6, 0.08), 200_000],
+  ['fable-5-2', 'Fable 5.2', null, 1_000_000],
   ['fable-5-1', 'Fable 5.1', price(10, 50, 12.5, 20, 0.25), 1_000_000],
   ['fable-5', 'Fable 5', price(10, 50, 12.5, 20, 1), 1_000_000],
   ['mythos-5-1', 'Mythos 5.1', price(10, 50, 12.5, 20, 0.25), 1_000_000],
@@ -82,8 +84,8 @@ function isObject(v: unknown): v is Record<string, unknown> {
 }
 
 export function callCost(model: string | null, usage: Record<string, any>): number | null {
-  const info = modelInfo(model)
-  if (!info) return null
+  const p = modelInfo(model)?.price
+  if (!p) return null
   const u: Record<string, unknown> = isObject(usage) ? usage : {}
   const input = count(u.input_tokens)
   const output = count(u.output_tokens)
@@ -94,7 +96,6 @@ export function callCost(model: string | null, usage: Record<string, any>): numb
   const write5m = write - write1h
   const searches = isObject(u.server_tool_use) ? count(u.server_tool_use.web_search_requests) : 0
 
-  const p = info.price
   const rates = p.long && input + read + write > p.long.above ? p.long : p
   const tokensCost = input * rates.input + output * rates.output + write5m * rates.write5m +
     write1h * rates.write1h + read * rates.read

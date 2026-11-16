@@ -33,6 +33,8 @@ export type UsageHost = {
   usage(): { fiveHour: Window | null; sevenDay: Window | null; source: 'official' | 'none' | 'stale' }
   /** True for the subscription (Claude's own plan); false for any other provider. */
   isSubscription(providerId: string): boolean
+  /** The file the module keeps its learned windows in. The only file it ever writes. */
+  windowsFile: string
 }
 
 /** US dollars per million tokens; `search` is dollars per web search. */
@@ -41,4 +43,11 @@ export type Price = {
   long?: { above: number; input: number; output: number; write5m: number; write1h: number; read: number }
 }
 
-export type ModelInfo = { name: string; price: Price; window: number }
+/** `price` is null for a model whose prices aren't known (its name and window are). */
+export type ModelInfo = { name: string; price: Price | null; window: number }
+
+/** A session's context figure, worked out by the window rule. */
+export type ContextFigure = { window: number; pct: number; exact: boolean }
+
+/** A session known from elsewhere: its id, its model, its prompt size and the model it asked for. */
+export type ContextQuery = { id: string; model: string | null; used: number; asked: string | null }

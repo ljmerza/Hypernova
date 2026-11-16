@@ -17,6 +17,28 @@ export const MAX_MESSAGES = 256
 /** Bytes at the start of the file kept to notice it was replaced in place. */
 const HEAD = 1024
 
+/** The model and context the main chain's lines give, read in order. */
+type MainState = { model: string | null; used: number | null; replied: boolean }
+
+/**
+ * What one line does to the main chain's model and context: a counted reply (an assistant line with a
+ * usage object, not `<synthetic>`, not a sidechain) sets the model (when it names one) and, when its
+ * prompt is above 0, the context; a compaction empties the context.
+ */
+function applyMain(st: MainState, f: LineFacts | null): void {
+  if (!f || f.isSidechain) return
+  if (f.type === 'system') {
+    if (f.subtype === 'compact_boundary') st.used = null
+    return
+  }
+  if (f.type !== 'assistant' || f.model === '<synthetic>' || !f.usage) return
+  st.replied = true
+  if (f.model) st.model = f.model
+  const u = f.usage
+  const prompt = count(u.input_tokens) + count(u.cache_read_input_tokens) + count(u.cache_creation_input_tokens)
+  if (prompt > 0) st.used = prompt
+}
+
 type Seen = { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; unpriced: boolean; model: string | null }
 
 function zero(): SessionTokens {
@@ -42,15 +64,36 @@ export class TranscriptFile {
   cost = 0
   /** Messages whose model has no known price. */
   unpriced = 0
-  model: string | null = null
-  /** The prompt of the last reply; null when unknown (none yet, or a compaction since). */
-  used: number | null = null
+  /** The model and context from the front reading (what has been read so far, in order). */
+  private front: MainState = { model: null, used: null, replied: false }
+  /**
+   * While the main transcript isn't read to its end yet: the model and context its last MAX_READ
+   * bytes give (the latest counted reply in the whole file). Null once caught up.
+   */
+  private endLook: MainState | null = null
   /** Modification time (ms) at the last read; 0 when missing. */
   mtimeMs = 0
 
   constructor(path: string, main: boolean) {
     this.path = path
     this.main = main
+  }
+
+  /** The model of the latest counted main-chain reply; null before any. */
+  get model(): string | null {
+    if (this.endLook?.replied) return this.endLook.model ?? this.front.model
+    return this.front.model
+  }
+
+  /** The prompt of the latest counted main-chain reply; null when unknown (none yet, or a compaction since). */
+  get used(): number | null {
+    if (this.endLook) return this.endLook.replied ? this.endLook.used : null
+    return this.front.used
+  }
+
+  /** Whether the file has been read to its end (as of the last call). */
+  get caughtUp(): boolean {
+    return this.endLook === null
   }
 
   /** Bytes kept between calls for an unfinished line. */
@@ -70,8 +113,8 @@ export class TranscriptFile {
     this.tokens = zero()
     this.cost = 0
     this.unpriced = 0
-    this.model = null
-    this.used = null
+    this.front = { model: null, used: null, replied: false }
+    this.endLook = null
     this.mtimeMs = 0
   }
 
@@ -91,6 +134,7 @@ export class TranscriptFile {
       this.ino = st.ino
     }
     this.mtimeMs = st.mtimeMs
+    this.endLook = null
     if (st.size === this.offset) return true
     let fd: number
     try {
@@ -120,6 +164,11 @@ export class TranscriptFile {
         this.offset += got
         this.consume(buf.subarray(0, got))
       }
+      // Not read to the end yet: the model and context come from the file's end (CHANGE-2).
+      if (this.main && this.offset < st.size) {
+        // A failed end look forgets nothing counted: no reply seen there (context unknown this call).
+        try { this.endLook = this.lookAtEnd(fd, st.size) } catch { this.endLook = { model: null, used: null, replied: false } }
+      }
     } catch {
       // A read that failed part-way: forget the file; it is read again from the start next time.
       this.reset()
@@ -128,6 +177,38 @@ export class TranscriptFile {
       fs.closeSync(fd)
     }
     return true
+  }
+
+  /**
+   * The model and context of the file's last MAX_READ bytes: only whole lines (the first may be cut
+   * and is skipped unless it starts right after a newline; an unfinished last line is ignored).
+   * Nothing is kept but the result.
+   */
+  private lookAtEnd(fd: number, size: number): MainState {
+    const st: MainState = { model: null, used: null, replied: false }
+    const start = Math.max(0, size - MAX_READ)
+    const from = start > 0 ? start - 1 : 0 // one byte more, to see whether `start` begins a line
+    const want = size - from
+    const buf = Buffer.allocUnsafe(want)
+    let got = 0
+    while (got < want) {
+      const n = fs.readSync(fd, buf, got, want - got, from + got)
+      if (n <= 0) break
+      got += n
+    }
+    let pos = 0
+    if (start > 0) {
+      const nl = buf.indexOf(0x0a)
+      if (nl < 0 || nl >= got) return st
+      pos = nl + 1
+    }
+    for (;;) {
+      const nl = buf.indexOf(0x0a, pos)
+      if (nl < 0 || nl >= got) break
+      if (nl > pos) applyMain(st, factsFromText(buf.toString('utf8', pos, nl)))
+      pos = nl + 1
+    }
+    return st
   }
 
   /** Whether the bytes the file started with are no longer there (replaced in place). */
@@ -188,10 +269,8 @@ export class TranscriptFile {
 
   private line(f: LineFacts | null): void {
     if (!f) return
-    if (f.type === 'system') {
-      if (f.subtype === 'compact_boundary' && !f.isSidechain && this.main) this.used = null
-      return
-    }
+    if (this.main) applyMain(this.front, f)
+    if (f.type === 'system') return
     if (f.type !== 'assistant' || f.model === '<synthetic>') return
     const u = f.usage
     const now = {
@@ -200,13 +279,8 @@ export class TranscriptFile {
       cacheRead: count(u?.cache_read_input_tokens),
       cacheWrite: count(u?.cache_creation_input_tokens),
     }
-    // Only a counted line (one with a usage object) sets the model and the context (CHANGE-1).
+    // Only a counted line (one with a usage object) counts, and sets the model and context (CHANGE-1, applyMain).
     if (!u) return
-    if (this.main && !f.isSidechain) {
-      if (f.model) this.model = f.model
-      const prompt = now.input + now.cacheRead + now.cacheWrite
-      if (prompt > 0) this.used = prompt
-    }
 
     let seen: Seen | undefined
     if (f.msgId !== null) {

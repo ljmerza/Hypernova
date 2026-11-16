@@ -56,8 +56,8 @@ test('modelInfo: every row of the table, by its family-version part', () => {
   for (const [id, name, input, window] of rows) {
     const info = modelInfo(id)
     assert.equal(info?.name, name, id)
-    assert.equal(info?.price.input, input, id)
-    assert.equal(info?.price.search, 0.01, id)
+    assert.equal(info?.price?.input, input, id)
+    assert.equal(info?.price?.search, 0.01, id)
     assert.equal(info?.window, window, id)
   }
   assert.equal(modelInfo('CLAUDE-OPUS-5-5')?.name, 'Opus 5.5', 'compared in lower case')

@@ -353,7 +353,7 @@ test('another provider: no cost, no windows, none', (t) => {
 
 test('the host\'s windows and source are passed through', (t) => {
   const l = workedExample(t)
-  const host = { statusLineFolder: l.statusFolder, isSubscription: () => true, usage: () => ({ fiveHour: null, sevenDay: FIVE, source: 'stale' as const }) }
+  const host = { statusLineFolder: l.statusFolder, windowsFile: path.join(l.root, 'w.json'), isSubscription: () => true, usage: () => ({ fiveHour: null, sevenDay: FIVE, source: 'stale' as const }) }
   const r = openSessionUsage(host).sessionUsage(l.rec)
   assert.equal(r.fiveHour, null)
   assert.equal(r.sevenDay, FIVE)
