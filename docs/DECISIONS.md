@@ -4597,3 +4597,22 @@ The owner, on what the box is for: "I just wanted to make it as secure sandbox f
 7. **What it means for safety:** with the whole public internet open, anything the box can read (the repository, the token, the copied configuration) a bad prompt can send to any site, where the allowlist limited that to allowed hosts. The box's walls are now its own files and the local network.
 8. **Tried** by `scripts/test-box.sh` (Docker, x86_64, 2026-11-16, 60 checks): by default example.com and Anthropic's API answer; the gateway at a port published there, another container, `192.168.0.1`, `169.254.169.254` and DNS to another server are refused, each try counted by the box's own reject rule, while a box with no firewall reached the same gateway port and container; the published local-route port answers from the host and a stand-in phone pairs; on a network of its own, names resolve through `127.0.0.11`, example.com answers and both gateways are refused; the allowlist mode passes its old checks; an unknown mode and a missing NET_ADMIN refuse to start.
 9. **Not proven:** a real phone or desktop app pairing to a real box through a published port on a LAN address (the test pairs over the box's loopback and reaches the published port from the host's loopback); a real token and a real model (`scripts/test-box-token.sh`, the owner's to run); a host whose Docker forwards DNS to LAN servers (this one forwards to the host's own resolver, so the `ExtServers` rule wasn't exercised); IPv6 networks; arm64.
+
+## The phone's key is never replaced after a failed read (owner, 2026-11-16)
+
+The rewrite of the phone's platform seams kept the original's rule that a failure reading the phone's key from
+Android's keystore counts as no key, so the next certificate request made a new key under the same alias and
+overwrote the old one: every paired server's certificate for the phone would stop working. Asked, the owner chose the
+suggestion: "do the suggestion".
+
+1. **A new key only when the keystore clearly holds none:** it loads, says it has nothing under the alias, and only
+   then is a key made, as before (same alias, kind and curve).
+2. **A failed read is tried three times** (about 100 ms, then 300 ms apart). Still failing, the request throws "the
+   phone's key couldn't be read" and nothing is made, deleted or written. The certificate request fails as any other
+   failure does: logged, the local route held, the other route used, and asked again later. An entry under the alias
+   that isn't a private key with a certificate is never replaced either; unpairing (which deletes the key) clears it.
+3. **No note on screen** for now, to keep it small: the failure shows in the phone's log.
+4. **Through the sealed folder:** shell-platform CHANGE-2. The decision is a JVM-tested rule (`phone/KeyRules.kt`,
+   SeamDeviceKeyTest, 8 cases against a stand-in keystore); `AndroidPlatform.kt` only translates. Copied in with only
+   package, import and notice lines changed; the run's log shows every path under its folder.
+5. **Not proven:** a real keystore failing on a real phone.

@@ -27,7 +27,9 @@ import com.prudnikweb.hypernova.BuildConfig
 import com.prudnikweb.hypernova.ConnectionService
 import com.prudnikweb.hypernova.widget.WidgetSync
 import com.prudnikweb.hypernova.data.phone.AlarmRules
+import com.prudnikweb.hypernova.data.phone.DeviceKeyLookup
 import com.prudnikweb.hypernova.data.phone.DeviceKeyRules
+import com.prudnikweb.hypernova.data.phone.KeyShelf
 import com.prudnikweb.hypernova.data.phone.DeviceWords
 import com.prudnikweb.hypernova.data.phone.LatestFire
 import com.prudnikweb.hypernova.data.phone.LinkNews
@@ -311,9 +313,30 @@ object AndroidDeviceKeys : DeviceKeys {
         null
     }
 
+    /** Change 2: a new key only when the keystore clearly holds nothing under the alias; a failed read throws. */
     @Synchronized
-    override fun ensure(): Pair<PublicKey, PrivateKey> {
-        entry()?.let { return it.certificate.publicKey to it.privateKey }
+    override fun ensure(): Pair<PublicKey, PrivateKey> = DeviceKeyLookup.ensure(
+        object : KeyShelf<Pair<PublicKey, PrivateKey>> {
+            private var loaded: KeyStore? = null
+
+            override fun holdsAlias(): Boolean {
+                val store = store()
+                loaded = store
+                return store.containsAlias(DeviceIdentity.ALIAS)
+            }
+
+            override fun read(): Pair<PublicKey, PrivateKey>? {
+                val entry = (loaded ?: store()).getEntry(DeviceIdentity.ALIAS, null) as? KeyStore.PrivateKeyEntry
+                    ?: return null
+                val publicKey = entry.certificate?.publicKey ?: return null
+                return publicKey to entry.privateKey
+            }
+
+            override fun make(): Pair<PublicKey, PrivateKey> = generate()
+        },
+    )
+
+    private fun generate(): Pair<PublicKey, PrivateKey> {
         val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, DeviceKeyRules.STORE)
         generator.initialize(
             KeyGenParameterSpec.Builder(DeviceIdentity.ALIAS, KeyProperties.PURPOSE_SIGN)
