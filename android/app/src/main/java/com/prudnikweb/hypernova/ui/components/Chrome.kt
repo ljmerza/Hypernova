@@ -1,54 +1,54 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.components
 
-import android.os.Build
 import androidx.compose.animation.core.Easing
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import android.os.Build
 import com.prudnikweb.hypernova.ui.fx.FrameBudget
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeSourceSelection
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
+import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import dev.chrisbanes.haze.blur.hazeBlur
 
-/** One blur state for the whole app: the chart is source z=0, each screen's content z=1. */
-val LocalHaze = staticCompositionLocalOf<HazeState> { error("No HazeState") }
+/**
+ * The app's one blur state, which every blur source (the star chart, each screen's content) registers with and every
+ * frosted bar reads from. The app's root provides it; reading it where none is provided fails with a message saying so.
+ */
+val LocalHaze: ProvidableCompositionLocal<HazeState> = staticCompositionLocalOf {
+    error("LocalHaze: no HazeState provided. The app's root must provide one (CompositionLocalProvider(LocalHaze provides HazeState())) above any blurred bar or blur source.")
+}
 
+/** The blur sources' z-indices: the star chart behind everything ([COSMOS]) and a screen's own content ([CONTENT]). */
 object Z {
     const val COSMOS = 0f
     const val CONTENT = 1f
 }
 
-/** Real blur needs RenderEffect (Android 12+). Below that we draw a designed scrim instead. */
-private val CanBlur = Build.VERSION.SDK_INT >= 31
-
 /**
- * What an edge bar blurs: the chart plus *its own* screen's content. During a
- * screen transition both screens are composed at once, and without this filter
- * each screen's bars would also pick up the other screen's list.
+ * What a screen's frosted bars blur: the star chart (z-index [Z.COSMOS]) and only that screen's own content (the source
+ * keyed [sourceKey]) out of [haze], so during a cross-fade a bar never picks up the other screen. Remembered per pair.
  */
 @Composable
 fun rememberEdgeInput(haze: HazeState, sourceKey: String): HazeInput = remember(haze, sourceKey) {
@@ -56,94 +56,144 @@ fun rememberEdgeInput(haze: HazeState, sourceKey: String): HazeInput = remember(
 }
 
 /**
- * Blur at full strength under the chrome, fading to sharp over the last [fade] of the bar
- * (its padding beyond the content), measured in dp from the bar's real height, so text in
- * the bar never sits over the fading part.
+ * A frosted bar at the screen's top edge (a page's title bar): [content] over a blur of the chart and the screen keyed
+ * [sourceKey], full strength at the edge and fading to none over the bar's last [fade] toward the screen's middle. On
+ * phones without a live blur (before Android 12, or near the thermal limit) a still fill of the page's colour instead.
  */
-private fun edgeStyle(fromTop: Boolean, heightPx: Float, fadePx: Float) = HazeBlurStyle {
-    blurRadius(22.dp)
-    noiseFactor(0f) // our own grain already sits on top
-    backgroundColor(HN.bg)
-    colorEffects(listOf(HazeColorEffect.tint(HN.bg.copy(alpha = 0.42f))))
-    val hold = if (heightPx > 0f) ((heightPx - fadePx) / heightPx).coerceIn(0f, 1f) else 0.65f
-    progressive(
-        if (fromTop) HazeProgressive.verticalGradient(easing = Easing { f -> ((f - hold) / (1f - hold)).coerceIn(0f, 1f) }, startIntensity = 1f, endIntensity = 0f)
-        else HazeProgressive.verticalGradient(easing = Easing { f -> (f / (1f - hold)).coerceIn(0f, 1f) }, startIntensity = 0f, endIntensity = 1f),
-    )
-}
+@Composable
+fun BlurredTop(
+    haze: HazeState,
+    sourceKey: String,
+    modifier: Modifier = Modifier,
+    fade: Dp = 30.dp,
+    content: @Composable BoxScope.() -> Unit,
+) = FrostedEdge(rememberEdgeInput(haze, sourceKey), atTop = true, modifier, fade, content)
 
 /**
- * Full resolution only where Haze has its single-pass progressive shader (Android 13+).
- * On 12/12L full resolution switches Haze to a layered path (several full-res blurs per
- * bar, banded); the default downscaled, masked path looks and performs better there.
+ * A frosted bar at the screen's bottom edge (the tabs, the chat's message box): as [BlurredTop], mirrored, so the blur is
+ * full at the bottom edge and fades over the bar's top [fade].
  */
-private val EdgeMode: HazePerformanceMode? = if (Build.VERSION.SDK_INT >= 33) HazePerformanceMode.Quality else null
+@Composable
+fun BlurredBottom(
+    haze: HazeState,
+    sourceKey: String,
+    modifier: Modifier = Modifier,
+    fade: Dp = 36.dp,
+    content: @Composable BoxScope.() -> Unit,
+) = FrostedEdge(rememberEdgeInput(haze, sourceKey), atTop = false, modifier, fade, content)
+
+/**
+ * A frosted bottom bar that stays while screens change beneath it (the tabs on Settings' pages). Having no screen of its
+ * own, it blurs the chart and every screen's content.
+ */
+@Composable
+fun BlurredBottomOverScreens(
+    haze: HazeState,
+    modifier: Modifier = Modifier,
+    fade: Dp = 36.dp,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val input = remember(haze) {
+        HazeInput.Sources(haze, HazeSourceSelection.All.where { it.zIndex == Z.COSMOS || it.zIndex == Z.CONTENT })
+    }
+    FrostedEdge(input, atTop = false, modifier, fade, content)
+}
+
+// ─── The bar itself ──────────────────────────────────────────────────────────────
+
+/** How strong the blur is: words beneath can't be read. */
+private val FrostRadius = 28.dp
+
+/** The tint over the blur: the chart's shapes still show, the bar's words still read. */
+private const val FrostTint = 0.55f
+
+/** The still fill's strength where it's solid. */
+private const val StillAlpha = 0.94f
+
+/** Before the bar is measured, the fade is taken to start this far across it, from its edge. */
+private const val GuessHold = 2f / 3f
+
+/**
+ * 0 up to [from], 1 from [to] on, a smooth step between. Fractions run from the bar's top to its bottom.
+ */
+private fun stepEasing(from: Float, to: Float): Easing {
+    val a = from.coerceIn(0f, 1f)
+    val b = to.coerceIn(a, 1f)
+    return Easing { t ->
+        when {
+            t <= a -> 0f
+            t >= b || b - a < 1e-4f -> 1f
+            else -> {
+                val x = (t - a) / (b - a)
+                x * x * (3f - 2f * x)
+            }
+        }
+    }
+}
 
 @Composable
-private fun EdgeBar(
-    input: HazeInput, fromTop: Boolean, fade: Dp,
-    modifier: Modifier, content: @Composable BoxScope.() -> Unit,
+private fun FrostedEdge(
+    input: HazeInput,
+    atTop: Boolean,
+    modifier: Modifier,
+    fade: Dp,
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    val density = LocalDensity.current
-    var heightPx by remember { mutableFloatStateOf(0f) }
-    val fadePx = with(density) { fade.toPx() }
-    val style = remember(fromTop, heightPx, fadePx) { edgeStyle(fromTop, heightPx, fadePx) }
-    // A phone near its thermal limit gets the still frosted fill instead of a blur run again for
-    // every frame of what scrolls or moves under the bar (ui/fx/Pace.kt); it comes back as it cools.
-    val live = CanBlur && FrameBudget.liveBlur(LocalMotion.current.heat)
+    val sdk = Build.VERSION.SDK_INT
+    val live = sdk >= 31 && FrameBudget.liveBlur(LocalMotion.current.heat)
+    var heightPx by remember { mutableIntStateOf(0) }
+    val fadePx = with(LocalDensity.current) { fade.toPx() }
+
+    val behind = if (live) {
+        val style = remember(heightPx, fadePx, atTop) { frostStyle(heightPx, fadePx, atTop) }
+        Modifier.hazeBlur(input, style, if (sdk >= 33) HazePerformanceMode.Quality else null)
+    } else {
+        Modifier.drawWithCache {
+            val h = size.height
+            val solid = HN.bg.copy(alpha = StillAlpha)
+            val clear = HN.bg.copy(alpha = 0f)
+            val fadeShare = if (h > 0f) (fadePx / h).coerceIn(0f, 1f) else 1f - GuessHold
+            val brush = if (atTop) {
+                Brush.verticalGradient(0f to solid, (1f - fadeShare) to solid, 1f to clear)
+            } else {
+                Brush.verticalGradient(0f to clear, fadeShare to solid, 1f to solid)
+            }
+            onDrawBehind { drawRect(brush) }
+        }
+    }
+
     Box(
         modifier
-            .onSizeChanged { heightPx = it.height.toFloat() }
-            // Own layer: animated chrome (live bars) re-records only itself, not the blurred source.
+            .onSizeChanged { heightPx = it.height }
             .graphicsLayer()
-            .then(
-                if (live) Modifier.hazeBlur(input, style, performanceMode = EdgeMode)
-                else Modifier.drawBehind {
-                    // Android 10/11, or a hot phone: a designed scrim with the same shape as the blur.
-                    val hold = ((size.height - fadePx) / size.height).coerceIn(0f, 1f)
-                    val solid = HN.bg.copy(alpha = 0.94f)
-                    drawRect(
-                        if (fromTop) Brush.verticalGradient(0f to solid, hold to solid, 1f to Color.Transparent)
-                        else Brush.verticalGradient(0f to Color.Transparent, (1f - hold) to solid, 1f to solid),
-                    )
-                },
-            ),
+            .then(behind),
         content = content,
     )
 }
 
-/**
- * Edge chrome, Telegram-style: whatever scrolls under the status bar is blurred,
- * strongest at the screen edge and fading to sharp, so there's no black strip and
- * no hard line.
- */
-@Composable
-fun BlurredTop(haze: HazeState, sourceKey: String, modifier: Modifier = Modifier, fade: Dp = 30.dp, content: @Composable BoxScope.() -> Unit) =
-    EdgeBar(rememberEdgeInput(haze, sourceKey), fromTop = true, fade = fade, modifier = modifier, content = content)
-
-@Composable
-fun BlurredBottom(haze: HazeState, sourceKey: String, modifier: Modifier = Modifier, fade: Dp = 36.dp, content: @Composable BoxScope.() -> Unit) =
-    EdgeBar(rememberEdgeInput(haze, sourceKey), fromTop = false, fade = fade, modifier = modifier, content = content)
-
-/**
- * [BlurredBottom] for a bar that stays while the screens change under it (Settings' pages, TabBar.kt):
- * it has no one screen of its own, so it blurs the chart and whichever screens are there.
- */
-@Composable
-fun BlurredBottomOverScreens(haze: HazeState, modifier: Modifier = Modifier, fade: Dp = 36.dp, content: @Composable BoxScope.() -> Unit) =
-    EdgeBar(
-        remember(haze) { HazeInput.Sources(haze, HazeSourceSelection.All.where { it.zIndex == Z.COSMOS || it.zIndex == Z.CONTENT }) },
-        fromTop = false, fade = fade, modifier = modifier, content = content,
-    )
-
-private val SheetStyle = HazeBlurStyle {
-    blurRadius(28.dp)
-    noiseFactor(0f)
-    backgroundColor(HN.bg)
-    colorEffects(listOf(HazeColorEffect.tint(HN.bg900.copy(alpha = 0.62f))))
+private fun frostStyle(heightPx: Int, fadePx: Float, atTop: Boolean): HazeBlurStyle {
+    val known = heightPx > 0
+    // The share of the bar's height, from its top, where the fading part starts (top bar) or ends (bottom bar).
+    val fadeShare = if (known) (fadePx / heightPx).coerceIn(0f, 1f) else 1f - GuessHold
+    val endY = if (known) heightPx.toFloat() else Float.POSITIVE_INFINITY
+    val progressive = if (atTop) {
+        // Full at the top edge, held until the fade starts, none at the bar's inner border.
+        HazeProgressive.verticalGradient(
+            easing = stepEasing(1f - fadeShare, 1f),
+            startY = 0f, startIntensity = 1f, endY = endY, endIntensity = 0f,
+        )
+    } else {
+        // None at the bar's inner border, full once past the fade, held to the bottom edge.
+        HazeProgressive.verticalGradient(
+            easing = stepEasing(0f, fadeShare),
+            startY = 0f, startIntensity = 0f, endY = endY, endIntensity = 1f,
+        )
+    }
+    return HazeBlurStyle {
+        blurRadius(FrostRadius)
+        noiseFactor(0f)
+        backgroundColor(HN.bg)
+        colorEffects(listOf(HazeColorEffect.tint(HN.bg.copy(alpha = FrostTint))))
+        progressive(progressive)
+    }
 }
-
-/** A full, heavier blur for sheets (not progressive). Solid on Android 10/11. */
-fun Modifier.sheetBlur(input: HazeInput, shape: Shape): Modifier =
-    // A uniform blur has no fade to show a seam, so the cheapest input scale is fine.
-    if (CanBlur) this.hazeBlur(input, SheetStyle, performanceMode = HazePerformanceMode.Performance) else this.background(HN.bg900.copy(alpha = 0.97f), shape)
