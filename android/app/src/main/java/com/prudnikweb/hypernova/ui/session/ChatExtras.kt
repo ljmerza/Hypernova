@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.theme.Motion
 
-// The chat's quick wins (docs/DECISIONS.md, "Everyday quick wins"), as the session screen places
+// The chat's quick wins, as the session screen places
 // them: the usage strip under the status line, Claude's to-do list and the quick prompts over the
 // prompt box, and a message's long-press menu. Each piece lives in its own file beside this one.
 

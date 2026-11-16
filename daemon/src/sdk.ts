@@ -1,8 +1,8 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 // Claude Code's Agent SDK (@anthropic-ai/claude-agent-sdk), loaded the first time something needs
 // it. It is Anthropic's ("All rights reserved"), so a release doesn't carry it: `hypernova setup` gets the
-// version the lockfile pins from npm with the rest of `npm ci` (docs/DECISIONS.md, "Going
-// public"). The daemon starts and serves
+// version the lockfile pins from npm with the rest of `npm ci` (docs/DECISIONS.md, "Before
+// the fork (summary)"). The daemon starts and serves
 // without it: Codex, shared terminals and everything else work, and only what drives Claude Code
 // through it (sessions the daemon runs itself, the "/" list, Rewind) answers 409 `sdk_missing`
 // with the way to get it (docs/PROTOCOL.md, "Claude Code's SDK").

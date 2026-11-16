@@ -6,8 +6,8 @@ import org.json.JSONObject
 import java.util.UUID
 
 /*
- * Several paired computers (docs/DECISIONS.md, "One phone can pair with several Macs, with a
- * switcher in the app"). Each keeps its own pairing (token, device id, pin), its own
+ * Several paired computers (docs/DECISIONS.md, "Before the fork (summary)", "One phone,
+ * several servers"). Each keeps its own pairing (token, device id, pin), its own
  * device certificate and its own offline queue, under [Server.id]. One is active: the screens,
  * the widgets and the glasses show it, as they showed the one pairing before. The others are
  * watched in the background by a LiveHub of their own, only for their notifications and their

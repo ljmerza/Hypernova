@@ -416,8 +416,7 @@ How a client picks between the two ways to reach a server. This is the shared da
   opening and closing (with the close code) and the waits. The last 600 entries in memory, the
   newest 250 on disk (`files/connlog.jsonl`), logcat (`HypernovaConn`) in debug builds; Copy puts it
   on the clipboard as text. Never a token, key or code: a host and port at most.
-- **Tests:** on Android `LanRouteTest`, `LocalFirstTest`, `RouteRecheckTest`, `PairLinksTest`,
-  `ServersTest`, the rules' `RouteChoice*Test` and the trust's `LanTrust*Test` (docs/DECISIONS.md,
+- **Tests:** on Android `DataPairingLinksTest`, `ServersTest`, the rules' `RouteChoice*Test` and the trust's `LanTrust*Test` (docs/DECISIONS.md,
   "The route and its pinned TLS, written anew"); in the daemon `test/lan.test.ts` and `test/cli/pair.test.ts`.
 
 
@@ -7092,8 +7091,8 @@ Mac-only features). `daemon/src/battery.ts`. Type: `Battery`.
   same number). Each is its last minute's and swings with the load, so the daemon averages the pace
   (percent to go over minutes) of the last five minutes' readings in the same state and applies it
   to the percent to go now. Plugging in or out, a full battery or a gap (sleep) starts it over.
-  pmset's own time is macOS's power-source estimate, which caps at 20 hours (docs/DECISIONS.md, "The
-  Mac's battery, signing in again, and one rule for secrets"): it counts only without ioreg's
+  pmset's own time is macOS's power-source estimate, which caps at 20 hours (seen on macOS 26 before the
+  fork): it counts only without ioreg's
   numbers, and then "(no estimate)", "0:00" and "20:00" (the cap) are no time.
 - **Sent** as `{t:"battery"}`; `Snapshot.mac.battery` always has the latest reading.
 
@@ -7166,7 +7165,7 @@ three things: the sessions it runs itself (where shared terminals can't run, or 
 aren't in), the "/" list (`GET /v1/commands`, and Claude Code's model list with it) and Rewind
 (`forkSession`). The SDK is Anthropic's ("All rights reserved"), so it isn't bundled: the install gets
 the version the daemon's lockfile pins with the rest of `npm ci` (docs/INSTALL.md, docs/DECISIONS.md
-"Going public"). The daemon loads it the first time one of those needs it
+"Before the fork (summary)"). The daemon loads it the first time one of those needs it
 (`daemon/src/sdk.ts`), and starts and serves without it: Codex, shared terminals, approvals, usage
 and everything else work.
 

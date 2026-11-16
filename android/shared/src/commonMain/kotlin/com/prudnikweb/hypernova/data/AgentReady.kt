@@ -33,7 +33,7 @@ enum class NotReady {
  *   provider choice already allows ([healthyOther]). A limit, a hold or no credit isn't "not set up": the sheet
  *   says those as before.
  * - **Codex** is set up when it's installed, not too old, signed in, with no problem reported. Off for Hypernova
- *   still counts: its first session turns it on by design ("Codex as a second agent"), and while it's off the
+ *   still counts: its first session turns it on by design, and while it's off the
  *   server reads neither its account nor a problem.
  *
  * [codexProblem]: the server's own words for [NotReady.CodexTooOld] and [NotReady.CodexProblem].
