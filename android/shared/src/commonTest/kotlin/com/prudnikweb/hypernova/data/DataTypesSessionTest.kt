@@ -122,6 +122,13 @@ class DataTypesSessionTest {
         assertFalse(s(SessionState.Idle).copy(phase = Phase.Ended, agentsRunning = 1).busy)
     }
 
+    @Test fun busyWhileStartingAndNeverOverAnAsk() {
+        // A session whose first turn is still being set up already counts as at work.
+        assertTrue(s(SessionState.Working).copy(phase = Phase.Starting).busy)
+        // A waiting Monitor and a plain shell together still lose to a question for the owner.
+        assertFalse(s(SessionState.NeedsYou).copy(monitorsRunning = 1, shellsRunning = 1).busy)
+    }
+
     @Test fun plainShells() {
         assertEquals(2, s().copy(shellsRunning = 3, monitorsRunning = 1).plainShells)
         assertEquals(0, s().copy(shellsRunning = 1, monitorsRunning = 3).plainShells)
