@@ -8,117 +8,157 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.json.JSONObject
 
-/** A conversation the Mac found by the words inside it: [snippet] around the first hit, the words at [marks]. */
+/** One session the server found by its conversation's text: an excerpt ([snippet]) and where the words are in it ([marks]). */
 data class TextHit(val id: String, val snippet: String, val marks: List<IntRange>, val fromClaude: Boolean, val matches: Int)
 
-/** The Mac's full-text answer; [partial]: it ran out of time before it had looked in every conversation. */
+/** The server's answer to a full-text search; [partial] when it stopped before looking through every conversation. */
 data class TextHits(val hits: List<TextHit>, val partial: Boolean) {
+    /** The first hit for the session [id], or null. */
     fun of(id: String): TextHit? = hits.firstOrNull { it.id == id }
 }
 
-/** A History row: one ended session. */
+/** One row of the ended-sessions list; [key] is the session's id. A plain class, not a data class. */
 class HistoryEntry(val key: String, val session: Session)
 
-/**
- * Finding an old session in History (audit P9: up to 300 conversations over 30 days in one flat
- * list): a search over each one's title, project and last line, a project to narrow it to, and the
- * days they ended on as headers. From 3 characters the Mac also looks inside the conversations
- * (idea HI1, [merge]). Pure, unit-tested; ui/home/History.kt draws it.
- */
+/** The rules for narrowing the list of ended sessions: by typed words, by project, and by the server's full-text answer. */
 object HistorySearch {
-    /** Chips for projects at most; the rest are reached by typing. */
+    /** The most project chips shown. */
     const val MAX_PROJECTS = 8
 
-    /**
-     * The ended sessions [query] finds, most recent first, in [project] only when given. Every
-     * word of the query has to be in the title, the project or the last line ([Fuzzy]); when some
-     * sessions have each word as a word, the ones with only scattered letters are left out.
-     * [by]: what a session is searched by (Home adds its folder and short id, [HomeSearch]).
-     */
-    fun find(ended: List<Session>, query: String, project: String? = null, by: (Session) -> String = ::searched): List<Session> {
-        val pool = ended.filter { project == null || it.project == project }.sortedByDescending { it.updatedAt }
+    /** The fewest characters (of the trimmed query) before the server is asked. */
+    const val FULL_TEXT_MIN = 3
+
+    /** How long the caller waits after the last keystroke before asking the server. */
+    const val FULL_TEXT_DEBOUNCE_MS = 300L
+
+    // ── Finding ────────────────────────────────────────────────────────────────────────────────────
+
+    /** The sessions of [ended] that match [query] (and are in [project] when given), newest first. */
+    fun find(
+        ended: List<Session>,
+        query: String,
+        project: String? = null,
+        by: (Session) -> String = ::searched,
+    ): List<Session> {
+        val newest = newestFirst(inProject(ended, project))
         val words = Fuzzy.words(query)
-        if (words.isEmpty()) return pool
-        val scored = pool.mapNotNull { s ->
+        if (words.isEmpty()) return newest
+        val scored = ArrayList<Pair<Session, Int>>()
+        for (s in newest) {
             val text = by(s)
-            var weakest = Int.MAX_VALUE
-            for (w in words) weakest = minOf(weakest, Fuzzy.word(w, text) ?: return@mapNotNull null)
-            s to weakest
+            var lowest = Int.MAX_VALUE
+            var all = true
+            for (w in words) {
+                val score = Fuzzy.word(w, text)
+                if (score == null) { all = false; break }
+                if (score < lowest) lowest = score
+            }
+            if (all) scored.add(s to lowest)
         }
         return Fuzzy.keepStrong(scored)
     }
 
-    /** What History searches a session by: its title, project and last line. */
-    private fun searched(s: Session): String = "${s.name} ${s.project} ${s.activity}"
-
-    /** The Mac is asked to look inside the conversations from this many characters. */
-    const val FULL_TEXT_MIN = 3
-    /** How long typing has to pause before the Mac is asked. */
-    const val FULL_TEXT_DEBOUNCE_MS = 300L
-
+    /** Whether the query is long enough to ask the server. */
     fun wantsFullText(query: String): Boolean = query.trim().length >= FULL_TEXT_MIN
 
-    /**
-     * [local] (what [find] found) and the ended sessions the Mac found by their words ([hits]),
-     * each once, most recent first, in [project] only when given. A hit on a session not in
-     * [ended] is left out: History passes its ended sessions (so a hit on one on Home stays off
-     * it), Home its live ones ([HomeSearch]); the Mac answers for both alike.
-     */
+    // ── Merging ────────────────────────────────────────────────────────────────────────────────────
+
+    /** [local] with the sessions of [ended] the server found added, each once, newest first. */
     fun merge(ended: List<Session>, local: List<Session>, hits: TextHits?, project: String? = null): List<Session> {
         if (hits == null || hits.hits.isEmpty()) return local
-        val ids = hits.hits.mapTo(HashSet()) { it.id }
+        val hitIds = hits.hits.mapTo(HashSet()) { it.id }
         val seen = local.mapTo(HashSet()) { it.id }
-        val more = ended.filter { it.id in ids && it.id !in seen && (project == null || it.project == project) }
-        if (more.isEmpty()) return local
-        return (local + more).sortedByDescending { it.updatedAt }
+        val added = ArrayList<Session>()
+        for (s in ended) {
+            if (s.id !in hitIds) continue
+            if (project != null && s.project != project) continue
+            if (!seen.add(s.id)) continue
+            added.add(s)
+        }
+        if (added.isEmpty()) return local
+        return newestFirst(local + added)
     }
 
-    /**
-     * One computer's History rows: what [query] finds of its [ended] sessions, in [project] only when
-     * given, with the Mac's [hits] merged in.
-     */
+    /** The rows to show: [find] then [merge], each session keyed by its id. */
     fun rows(ended: List<Session>, query: String = "", project: String? = null, hits: TextHits? = null): List<HistoryEntry> =
         merge(ended, find(ended, query, project), hits, project).map { HistoryEntry(it.id, it) }
 
-    /** `GET /v1/history/search`'s answer. */
-    fun wire(o: JSONObject): TextHits = TextHits(
-        o.arr("results").mapObjects { r ->
-            val id = r.str("id") ?: return@mapObjects null
-            val snippet = r.str("snippet").orEmpty()
-            val raw = r.arr("marks").mapObjects { m -> (m.int("start") ?: return@mapObjects null) to (m.int("end") ?: return@mapObjects null) }
-            TextHit(id, snippet, marks(snippet, raw), r.str("role") == "assistant", r.int("matches") ?: 0)
-        },
-        o.bool("partial"),
-    )
+    // ── The server's answer ────────────────────────────────────────────────────────────────────────
 
-    /** The hits' places in [snippet], kept inside it, in order, none empty or overlapping (a newer Mac's slips are dropped, not drawn). */
-    fun marks(snippet: String, raw: List<Pair<Int, Int>>): List<IntRange> {
-        val out = ArrayList<IntRange>()
-        for ((s, e) in raw.sortedBy { it.first }) {
-            val start = s.coerceIn(0, snippet.length)
-            val end = e.coerceIn(0, snippet.length)
-            if (end <= start) continue
-            val last = out.lastOrNull()
-            if (last != null && start <= last.last) continue
-            out += start until end
+    /** Reads the server's answer leniently. */
+    fun wire(o: JSONObject): TextHits {
+        val hits = o.arr("results").mapObjects { h ->
+            val id = h.str("id") ?: return@mapObjects null
+            val snippet = h.str("snippet") ?: ""
+            val raw = h.arr("marks").mapObjects { m ->
+                val start = clampedInt(m.long("start")) ?: return@mapObjects null
+                val end = clampedInt(m.long("end")) ?: return@mapObjects null
+                start to end
+            }
+            TextHit(
+                id = id,
+                snippet = snippet,
+                marks = marks(snippet, raw),
+                fromClaude = h.str("role") == "assistant",
+                matches = h.int("matches") ?: 0,
+            )
         }
-        return out
+        return TextHits(hits, o.bool("partial"))
     }
 
-    /** The projects to offer as chips: only with two or more, the busiest first (then by name), [MAX_PROJECTS] at most. */
+    /** The [raw] (start, end-exclusive) pairs that can be drawn on [snippet], as ranges in order of their start. */
+    fun marks(snippet: String, raw: List<Pair<Int, Int>>): List<IntRange> {
+        val n = snippet.length
+        val clamped = raw.map { (a, b) -> a.coerceIn(0, n) to b.coerceIn(0, n) }
+            .sortedBy { it.first } // stable: equal starts keep their order
+        val kept = ArrayList<IntRange>()
+        var lastEnd = -1
+        for ((a, b) in clamped) {
+            if (b <= a) continue
+            if (kept.isNotEmpty() && a < lastEnd) continue
+            kept.add(a until b)
+            lastEnd = b
+        }
+        return kept
+    }
+
+    // ── Project chips ──────────────────────────────────────────────────────────────────────────────
+
+    /** The projects as chips: none for fewer than two; else most sessions first, then by name, at most [max]. */
     fun projects(ended: List<Session>, max: Int = MAX_PROJECTS): List<String> {
-        val counts = ended.groupingBy { it.project }.eachCount()
+        val counts = LinkedHashMap<String, Int>()
+        for (s in ended) counts[s.project] = (counts[s.project] ?: 0) + 1
         if (counts.size < 2) return emptyList()
-        return counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(max).map { it.key }
+        return counts.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .take(max.coerceAtLeast(0))
+            .map { it.key }
     }
 
-    /** The day [t] falls on, on this phone's clock. */
+    // ── Days ───────────────────────────────────────────────────────────────────────────────────────
+
+    /** The calendar date of the moment [t] (epoch ms) in [zone]. */
     fun day(t: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
 
-    /** A day's header: [today] or [yesterday] in words, else "Mon 13 Oct" (with the year when it isn't this one). */
-    fun label(day: LocalDate, now: LocalDate, today: String, yesterday: String, locale: Locale): String = when (day) {
-        now -> today
-        now.minusDays(1) -> yesterday
-        else -> day.format(DateTimeFormatter.ofPattern(if (day.year == now.year) "EEE d MMM" else "EEE d MMM yyyy", locale))
+    /** The heading of one day's group: [today], [yesterday], or `Fri 5 Jun` (with ` 2025` when not [now]'s year). */
+    fun label(day: LocalDate, now: LocalDate, today: String, yesterday: String, locale: Locale): String {
+        if (day == now) return today
+        if (day == now.minusDays(1)) return yesterday
+        val text = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(day)
+        return if (day.year == now.year) text else "$text ${day.year}"
     }
+
+    // ── Helpers ────────────────────────────────────────────────────────────────────────────────────
+
+    /** The default searched text: title, project and last line, joined by single spaces. */
+    private fun searched(s: Session): String = s.name + " " + s.project + " " + s.activity
+
+    private fun inProject(list: List<Session>, project: String?): List<Session> =
+        if (project == null) list else list.filter { it.project == project }
+
+    /** By updatedAt, larger first; a stable sort, so equal times keep their order. */
+    private fun newestFirst(list: List<Session>): List<Session> = list.sortedByDescending { it.updatedAt }
+
+    /** A long kept within Int's range, so a huge mark position is cut to the snippet rather than wrapping around. */
+    private fun clampedInt(v: Long?): Int? = v?.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())?.toInt()
 }
