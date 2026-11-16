@@ -2,59 +2,48 @@ package com.prudnikweb.hypernova.data
 
 import android.content.res.Configuration
 import android.content.res.Resources
+import com.prudnikweb.hypernova.data.phone.Rewording
+import com.prudnikweb.hypernova.data.phone.WrapperCache
+import java.util.Locale
 
-/**
- * The paired computer's words ([ComputerWords]) where Android's strings come from: [wrap] gives the app
- * (and the Activity) Resources whose text is reworded while the paired computer isn't a Mac, so every
- * screen, notification and widget line follows without each string knowing.
- */
 object ComputerResources {
-    /** Strings that say what to do on a Mac, and the server's own way ([ComputerWords.INSTEAD]). */
-    private val INSTEAD: Map<Int, Int> by lazy { ComputerWords.INSTEAD.entries.associate { (from, to) -> from.id to to.id } }
+    private val rewording by lazy { Rewording.forComputer() }
 
-    /** [base] as is for a Mac; for a Linux computer, Resources that reword their text. */
-    fun wrap(base: Resources): Resources = if (ComputerWords.platform != Mac.LINUX) base else reworded(base)
+    private val wrappers = WrapperCache<Resources, Configuration>(
+        keep = WrapperCache.KEEP,
+        configOf = { Configuration(it.configuration) },
+        isWrapper = { it is RewordedResources },
+        make = { RewordedResources(it, rewording) },
+    )
 
-    /** [base] worded for [computer] ([ComputerWords.wordedFor], for what the screens read from Resources). */
-    fun wordedFor(base: Resources, computer: String): Resources {
-        val plain = plain(base)
-        return if (computer == Mac.LINUX) reworded(plain) else plain
-    }
+    fun wrap(base: Resources): Resources =
+        if (!Rewording.applies(ComputerWords.platform)) base else wrappers.get(base)
 
-    /** [base] without a rewording. */
-    fun plain(base: Resources): Resources = (base as? Reworded)?.base ?: base
+    fun plain(base: Resources): Resources = (base as? RewordedResources)?.base ?: base
+}
 
-    private fun reworded(base: Resources): Resources {
-        synchronized(made) {
-            val cached = made[base]
-            if (cached != null && cached.config == base.configuration) return cached
-            return Reworded(base).also { made[base] = it }
-        }
-    }
+/** [base]'s resources with every text read through [words]; everything else is the superclass's. */
+@Suppress("DEPRECATION")
+private class RewordedResources(
+    val base: Resources,
+    private val words: Rewording,
+) : Resources(base.assets, base.displayMetrics, base.configuration) {
 
-    /**
-     * One wrapper per Resources (the app's, the Activity's), made again when its configuration
-     * changes; the few newest only (Resources compare by identity), so an Activity made again lets the old go.
-     */
-    private val made = object : java.util.LinkedHashMap<Resources, Reworded>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Resources, Reworded>?) = size > 4
-    }
+    private val locale: Locale get() = base.configuration.locales[0]
 
-    /** The app's Resources, their text reworded; everything else read from the same assets and configuration. */
-    @Suppress("DEPRECATION")
-    private class Reworded(val base: Resources) : Resources(base.assets, base.displayMetrics, base.configuration) {
-        val config: Configuration = Configuration(base.configuration)
-        override fun getText(id: Int): CharSequence {
-            val use = INSTEAD[id] ?: id
-            val t = base.getText(use)
-            return if (use != id) t else ComputerWords.reword(t.toString())
-        }
-        override fun getText(id: Int, def: CharSequence?): CharSequence? = runCatching { getText(id) }.getOrDefault(def)
-        override fun getQuantityText(id: Int, quantity: Int): CharSequence = ComputerWords.reword(base.getQuantityText(id, quantity).toString())
-        override fun getString(id: Int): String = getText(id).toString()
-        override fun getString(id: Int, vararg formatArgs: Any?): String = String.format(base.configuration.locales[0], getString(id), *formatArgs)
-        override fun getQuantityString(id: Int, quantity: Int): String = getQuantityText(id, quantity).toString()
-        override fun getQuantityString(id: Int, quantity: Int, vararg formatArgs: Any?): String =
-            String.format(base.configuration.locales[0], getQuantityString(id, quantity), *formatArgs)
-    }
+    override fun getText(id: Int): CharSequence = words.text(id) { base.getText(it) }
+
+    override fun getText(id: Int, def: CharSequence?): CharSequence? = words.textOr(id, def) { base.getText(it, null) }
+
+    override fun getQuantityText(id: Int, quantity: Int): CharSequence =
+        words.quantityText(id, quantity) { i, q -> base.getQuantityText(i, q) }
+
+    override fun getString(id: Int): String = getText(id).toString()
+
+    override fun getString(id: Int, vararg formatArgs: Any?): String = words.format(getText(id), locale, formatArgs)
+
+    override fun getQuantityString(id: Int, quantity: Int): String = getQuantityText(id, quantity).toString()
+
+    override fun getQuantityString(id: Int, quantity: Int, vararg formatArgs: Any?): String =
+        words.format(getQuantityText(id, quantity), locale, formatArgs)
 }
