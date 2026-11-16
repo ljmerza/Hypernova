@@ -1,154 +1,297 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.components
 
-import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.Strings
-import com.prudnikweb.hypernova.ui.platform.wordsNow
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.UsageWindow
-import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Motion
-import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.Strings
+import com.prudnikweb.hypernova.data.UsageWindow
+import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.fx.formatDuration
+import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.ui.platform.wordsNow
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** How tall a bar is laid out, how thick its fill and its track are drawn. */
+private val BarBand = 6.dp
+private val FillThickness = 4.dp
+private val TrackThickness = 1.dp
+
+/** Below this share nothing is filled: a sliver would read as a speck, not as spending. */
+private const val SliverShare = 0.002f
+
+/** Space between the head line's words, and between that line and the bar under it. */
+private val WordGap = 8.dp
+private val BarGap = 6.dp
+
+/** The narrowest the head line's words may get beside the tag before the tag goes onto a line of its own. */
+private val NarrowestWords = 72.dp
+
+/** The whole percent of [UsageWindow.used], rounded down and kept within 0..100 (a hair of slack absorbs float noise). */
+private fun wholePercent(p: UsageWindow): Int {
+    val u = p.used
+    if (u.isNaN()) return 0
+    val raw = floor(u.toDouble() * 100.0 + 1e-4)
+    return raw.coerceIn(0.0, 100.0).toInt()
+}
+
+private fun percentWords(p: UsageWindow): String = "${wholePercent(p)}%"
 
 /**
- * A usage window as a meter (owner, 2026-10-18: spending drawn, "not stupidly written as text and
- * separated with bullets"; 2026-11-01: facts only, no estimate of when it runs out). One component
- * wherever a window shows: Home's usage card, the chat's usage breakdown, the per-model weeks, and
- * (compact) the chat's strip.
- *
- * - The track is a hairline; the **used** part a solid 3dp fill in the window's colour (mint, amber
- *   from 80%, red when spent).
- * - The one tag beside the bar is the reset countdown, dim, after a drawn reset glyph ("↻ 2h 1m").
- * - The percentage is a number beside the label. One tag, never a sentence.
- *
- * Changes ease once (600ms, expo) when the numbers do; nothing moves otherwise, so an idle screen
- * draws no frames. TalkBack reads one full sentence ([usageSaid]).
- *
- * [resetText] words the reset when a countdown isn't the right words (a week's "Tue 20:00").
- * [model]: a window of one model's own (Fable's week), its name as a model chip before the label
- * ("[FABLE] 7 DAYS"), never "Fable · week".
+ * The colour a usage window is drawn in: [HN.danger] once it's spent, [HN.amber] from 80% used, else [HN.accent].
  */
-@Composable
-fun UsageMeter(label: String, p: UsageWindow, spoken: String, modifier: Modifier = Modifier, resetText: String? = null, model: String? = null) {
-    val colour = meterColour(p)
-    Column(modifier.clearAndSetSemantics { contentDescription = spoken }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // The label and its number take the row's start; the tag keeps to its end.
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                if (model != null) {
-                    ModelChip(model, compact = true)
-                    Spacer(Modifier.width(8.dp))
-                }
-                HText(label.uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                Spacer(Modifier.width(8.dp))
-                HText(percent(p.used), style = Type.monoSmall, color = if (p.full) HN.danger else HN.ink, maxLines = 1)
-            }
-            Spacer(Modifier.width(10.dp))
-            MeterTag(p, resetText)
-        }
-        Spacer(Modifier.height(4.dp))
-        UsageBar(p, colour, Modifier.fillMaxWidth())
-    }
-}
-
-/**
- * The compact meter for a single row (the chat's strip): its short label ("5H"), the percentage, a
- * thin bar [barWidth] wide and the one tag. Short of room, the strip asks for less: [bar] false
- * leaves the bar out, [reset] false the reset countdown. [resetText]: the reset in other words than
- * a countdown (a model's week: "Tue 20:00").
- */
-@Composable
-fun UsageMeterCompact(label: String, p: UsageWindow, modifier: Modifier = Modifier, barWidth: Dp = 40.dp, bar: Boolean = true, reset: Boolean = true, resetText: String? = null) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        HText(label.uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
-        Spacer(Modifier.width(5.dp))
-        HText(percent(p.used), style = Type.monoSmall, color = if (p.full) HN.danger else if (p.used >= 0.8f) HN.amber else HN.inkMuted, maxLines = 1)
-        if (bar) {
-            Spacer(Modifier.width(6.dp))
-            UsageBar(p, meterColour(p), Modifier.width(barWidth))
-        }
-        if (reset) {
-            Spacer(Modifier.width(6.dp))
-            MeterTag(p, resetText)
-        }
-    }
-}
-
-/** The bar: hairline track and the used fill. */
-@Composable
-fun UsageBar(p: UsageWindow, colour: Color, modifier: Modifier = Modifier) {
-    val used by animateFloatAsState(p.used, tween(Motion.SECTION, easing = Motion.Expo), label = "used")
-    Canvas(modifier.height(9.dp)) { usageBar(used, colour) }
-}
-
-/** Draws the bar in this scope's width, centred on its height. */
-fun DrawScope.usageBar(used: Float, colour: Color) {
-    val y = size.height / 2f
-    val w = size.width
-    drawLine(HN.line, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
-    if (used > 0.002f) drawLine(colour, Offset(0f, y), Offset(w * used, y), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-}
-
-/** The one tag: the reset after a reset glyph, dim. Nothing when the window's end isn't known. */
-@Composable
-private fun MeterTag(p: UsageWindow, resetText: String?) {
-    if (p.resetIn < 0L) return
-    val res = wordsNow()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Glyph.Reload, size = 10.dp, color = HN.inkDim, stroke = 1.2.dp)
-        Spacer(Modifier.width(4.dp))
-        HText(resetText ?: formatDuration(res, p.resetIn), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-    }
-}
-
-/** The window's colour: red when spent, amber from 80%, mint otherwise. */
 fun meterColour(p: UsageWindow): Color = when {
     p.full -> HN.danger
-    p.used >= 0.8f -> HN.amber
+    wholePercent(p) >= 80 -> HN.amber
     else -> HN.accent
 }
 
-private fun percent(v: Float): String = "${(v * 100).toInt().coerceIn(0, 100)}%"
-
 /**
- * One full sentence for TalkBack about a window called [name] ("5-hour window"): "5-hour window 62%
- * used, resets in 2h 1m." [resetAt]: the reset as a day and time to say ("Tuesday at 3:56 PM"), for
- * a window whose meter shows a clock time rather than a countdown: "… resets on Tuesday at 3:56 PM."
- * (never "resets in Tue 3:56 PM").
+ * The one sentence a screen reader hears for the usage window called [name] ("5-hour window"): how much is used (or that
+ * the limit is reached) and when it resets, if known. [resetAt] is a day and time already in words ("Tuesday at 3:56 PM")
+ * and is said as "resets on …"; without it the countdown to [UsageWindow.resetIn] is said as "resets in …".
  */
 fun usageSaid(res: Strings, name: String, p: UsageWindow, resetAt: String? = null): String {
-    val pct = (p.used * 100).toInt().coerceIn(0, 100)
-    val at = resetAt != null
-    val reset = resetAt ?: p.resetIn.takeIf { it >= 0 }?.let { formatDuration(res, it) }
-    return when {
-        p.full && reset != null -> res.getString(if (at) Str.usage_said_full_at else Str.usage_said_full, name, reset)
-        p.full -> res.getString(Str.usage_said_full_plain, name)
-        reset != null -> res.getString(if (at) Str.usage_said_reset_at else Str.usage_said_reset, name, pct, reset)
-        else -> res.getString(Str.usage_said_plain, name, pct)
+    val countdown = if (resetAt == null && p.resetIn >= 0) formatDuration(res, p.resetIn) else null
+    val percent = wholePercent(p)
+    return if (p.full) when {
+        resetAt != null -> res.getString(Str.usage_said_full_at, name, resetAt)
+        countdown != null -> res.getString(Str.usage_said_full, name, countdown)
+        else -> res.getString(Str.usage_said_full_plain, name)
+    } else when {
+        resetAt != null -> res.getString(Str.usage_said_reset_at, name, percent, resetAt)
+        countdown != null -> res.getString(Str.usage_said_reset, name, percent, countdown)
+        else -> res.getString(Str.usage_said_plain, name, percent)
     }
 }
 
+/** [usageSaid] in the app's words now, for a meter's spoken sentence built inside composition. */
 @Composable
 fun usageSaid(name: String, p: UsageWindow, resetAt: String? = null): String = usageSaid(wordsNow(), name, p, resetAt)
+
+/**
+ * Draws a usage bar in this scope's own size: a 1dp track across the whole width, centred on the height, and over its
+ * start a thicker solid fill in [colour] as long as [used] (0..1) of the width. Square ends; nothing filled under about
+ * 0.2%. The track is in the app's line colour ([HN.line]); [UsageBar] draws the same in its look's line colour.
+ */
+fun DrawScope.usageBar(used: Float, colour: Color) = drawUsageBand(used, colour, HN.line)
+
+/** The bar's drawing, with the track's colour given; snapped to whole pixels so its edges stay crisp. */
+private fun DrawScope.drawUsageBand(used: Float, colour: Color, track: Color) {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+    val trackH = max(1f, TrackThickness.toPx().roundToInt().toFloat()).coerceAtMost(h)
+    val trackTop = floor((h - trackH) / 2f)
+    drawRect(track, Offset(0f, trackTop), Size(w, trackH))
+    val share = if (used.isNaN()) 0f else used.coerceIn(0f, 1f)
+    if (share < SliverShare) return
+    val fillH = max(1f, min(h, FillThickness.toPx()).roundToInt().toFloat()).coerceAtMost(h)
+    val fillTop = floor((h - fillH) / 2f)
+    val fillW = max(1f, (w * share).roundToInt().toFloat())
+    drawRect(colour, Offset(0f, fillTop), Size(fillW, fillH))
+}
+
+/**
+ * A thin bar showing how much of a usage window is spent, filling the width it's given: a track across it and a solid
+ * fill in [colour] over its start. When [UsageWindow.used] changes the fill eases to its new length once (it jumps under
+ * Reduce Motion); at rest it asks for no frames.
+ */
+@Composable
+fun UsageBar(p: UsageWindow, colour: Color, modifier: Modifier = Modifier) {
+    val target = if (p.used.isNaN()) 0f else p.used.coerceIn(0f, 1f)
+    val reduced = LocalMotion.current.reduced
+    val track = kitLook().line
+    val shown = remember { Animatable(target) }
+    LaunchedEffect(target, reduced) {
+        if (reduced) shown.snapTo(target)
+        else if (shown.value != target) shown.animateTo(target, tween(Motion.SECTION, easing = Motion.Expo))
+    }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(BarBand)
+            .drawBehind { drawUsageBand(shown.value, colour, track) },
+    )
+}
+
+/** Stands in for a missing tag in [HeadLine]'s contents. */
+private val NoTag: @Composable () -> Unit = {}
+
+/** The reset tag: the reload glyph then [words], quiet, kept whole on one line. */
+@Composable
+private fun ResetMark(words: String, look: ConsoleLook, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(Glyph.Reload, size = 12.dp, color = look.dim)
+        BasicText(words, style = look.body.copy(color = look.dim), softWrap = false, maxLines = 1, overflow = TextOverflow.Visible)
+    }
+}
+
+/** The reset tag's words, or null when the reset isn't known. */
+@Composable
+private fun resetWords(p: UsageWindow, resetText: String?): String? =
+    if (p.resetIn < 0) null else resetText ?: formatDuration(wordsNow(), p.resetIn)
+
+/**
+ * Lays its children out as words do: each kept whole when it fits a line, the next going to a further line when the
+ * line is full; one too wide for any line gets the whole width and wraps inside itself.
+ */
+@Composable
+private fun WrapRow(modifier: Modifier = Modifier, gap: Dp = WordGap, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val gapPx = gap.roundToPx()
+        val maxW = constraints.maxWidth
+        val placeables = measurables.map { it.measure(Constraints(maxWidth = maxW)) }
+        val xs = IntArray(placeables.size)
+        val ys = IntArray(placeables.size)
+        var x = 0; var y = 0; var lineH = 0; var widest = 0
+        val lineStart = ArrayList<Int>()
+        placeables.forEachIndexed { i, pl ->
+            if (x > 0 && x + pl.width > maxW) { y += lineH; x = 0; lineH = 0 }
+            if (x == 0) lineStart += i
+            xs[i] = x; ys[i] = y
+            x += pl.width + gapPx
+            lineH = max(lineH, pl.height)
+            widest = max(widest, x - gapPx)
+        }
+        val height = y + lineH
+        // Centre each item on its line's height.
+        val lineHeights = IntArray(placeables.size)
+        for (li in lineStart.indices) {
+            val from = lineStart[li]
+            val to = if (li + 1 < lineStart.size) lineStart[li + 1] else placeables.size
+            var h = 0
+            for (k in from until to) h = max(h, placeables[k].height)
+            for (k in from until to) lineHeights[k] = h
+        }
+        val width = widest.coerceIn(constraints.minWidth, maxW)
+        layout(width, max(height, constraints.minHeight)) {
+            placeables.forEachIndexed { i, pl -> pl.place(xs[i], ys[i] + (lineHeights[i] - pl.height) / 2) }
+        }
+    }
+}
+
+/**
+ * The meter's head line: [words] start it and [tag] keeps the end. The tag is measured first and whole; the words take
+ * what's left and wrap. When so little is left that the words would be squeezed, the tag moves under them, still at
+ * the end.
+ */
+@Composable
+private fun HeadLine(words: @Composable () -> Unit, tag: (@Composable () -> Unit)?, modifier: Modifier = Modifier) {
+    Layout(
+        contents = listOf(words, tag ?: NoTag),
+        modifier = modifier,
+    ) { (wordsM, tagM), constraints ->
+        val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+        val gap = WordGap.roundToPx()
+        val tagP = tagM.firstOrNull()?.measure(Constraints(maxWidth = maxW))
+        val tagW = tagP?.width ?: 0
+        val beside = tagP == null || maxW == Int.MAX_VALUE || maxW - tagW - gap >= NarrowestWords.roundToPx()
+        val wordsMax = if (tagP != null && beside && maxW != Int.MAX_VALUE) maxW - tagW - gap else maxW
+        val wordsP = wordsM.first().measure(Constraints(maxWidth = wordsMax))
+        val width = if (maxW != Int.MAX_VALUE) maxW else wordsP.width + (if (tagP != null) gap + tagW else 0)
+        val height = if (tagP == null) wordsP.height
+        else if (beside) max(wordsP.height, tagP.height)
+        else wordsP.height + tagP.height
+        layout(width, height) {
+            wordsP.place(0, 0)
+            if (tagP != null) {
+                if (beside) tagP.place(width - tagW, 0) else tagP.place(width - tagW, wordsP.height)
+            }
+        }
+    }
+}
+
+/**
+ * A usage window's full meter, filling the width it's given: a line with the [model]'s chip (when given), [label] and the
+ * percentage used, the reset tag at its end ([resetText], or a countdown, none when the reset isn't known), and the bar
+ * under it. A screen reader hears it as one element saying [spoken].
+ */
+@Composable
+fun UsageMeter(
+    label: String,
+    p: UsageWindow,
+    spoken: String,
+    modifier: Modifier = Modifier,
+    resetText: String? = null,
+    model: String? = null,
+) {
+    val look = kitLook()
+    val reset = resetWords(p, resetText)
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }) {
+        HeadLine(
+            words = {
+                WrapRow {
+                    if (model != null) ModelChip(model, compact = true)
+                    BasicText(label, style = look.body.copy(color = look.dim))
+                    BasicText(percentWords(p), style = look.strong.copy(color = if (p.full) look.stop else look.ink))
+                }
+            },
+            tag = if (reset != null) ({ ResetMark(reset, look) }) else null,
+        )
+        Spacer(Modifier.height(BarGap))
+        UsageBar(p, meterColour(p))
+    }
+}
+
+/**
+ * A usage window's meter on one short row, for a strip or a picker's row: [label], the percentage, a bar [barWidth] wide
+ * (when [bar]) and the reset tag (when [reset] and the reset is known). Its words are heard as they are.
+ */
+@Composable
+fun UsageMeterCompact(
+    label: String,
+    p: UsageWindow,
+    modifier: Modifier = Modifier,
+    barWidth: Dp = 40.dp,
+    bar: Boolean = true,
+    reset: Boolean = true,
+    resetText: String? = null,
+) {
+    val look = kitLook()
+    val percentColour = when {
+        p.full -> look.stop
+        wholePercent(p) >= 80 -> look.ask
+        else -> look.muted
+    }
+    val tag = if (reset) resetWords(p, resetText) else null
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(label, style = look.body.copy(color = look.dim))
+        BasicText(percentWords(p), style = look.body.copy(color = percentColour), softWrap = false)
+        if (bar) UsageBar(p, meterColour(p), Modifier.width(barWidth))
+        if (tag != null) ResetMark(tag, look)
+    }
+}
+
