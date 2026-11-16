@@ -2,81 +2,88 @@
 package com.prudnikweb.hypernova.data
 
 /**
- * A model's name as its chip shows it (ui/components/SessionMeta.kt): short, without the provider's
- * prefix, "claude-" or the release date, a Claude id as its family and version ("Opus 4.5"), a
- * million-token window ("[1m]") as a 1M mark. Pure, unit-tested.
+ * Model ids as the app shows them on a chip, and whether two ids name the same model.
+ *
+ * Ids come from Claude Code's aliases (`haiku`), its full ids (`claude-haiku-4-5-20251001`), ids with a
+ * provider in front (`vendor/claude-opus-4.1`), a `[1m]` mark at the very end, and names a person typed.
  */
 object ModelNames {
-    private val DATE = Regex("-\\d{8}$")
-    private val ONE_M = Regex("\\[1m]$", RegexOption.IGNORE_CASE)
+    private const val MILLION = "[1m]"
+    private const val CLAUDE = "claude-"
     private const val FAMILIES = "opus|sonnet|haiku|fable"
-    /** "opus-4-5", "sonnet-4.5", "haiku-4": Claude's ids since the 4 models. */
-    private val FAMILY_FIRST = Regex("^($FAMILIES)-(\\d+)(?:[-.](\\d{1,2}))?$", RegexOption.IGNORE_CASE)
-    /** "3-5-sonnet", "3-opus": the older ids, version first. */
-    private val VERSION_FIRST = Regex("^(\\d+)(?:[-.](\\d{1,2}))?-($FAMILIES)$", RegexOption.IGNORE_CASE)
 
-    /**
-     * "opus" → "opus", "Opus 5.5" → "Opus 5.5", "openai/gpt-5" → "gpt-5",
-     * "anthropic/claude-sonnet-4.5" → "Sonnet 4.5", "claude-opus-4-5-20251101" → "Opus 4.5",
-     * "claude-opus-4-6[1m]" → "Opus 4.6 1M", "claude-3-5-sonnet-20241022" → "Sonnet 3.5".
-     */
+    private val DATE = Regex("-[0-9]{8}$")
+    private val FAMILY_FIRST = Regex("^($FAMILIES)-([0-9]+)(?:[-.]([0-9]{1,2}))?$", RegexOption.IGNORE_CASE)
+    private val VERSION_FIRST = Regex("^([0-9]+)(?:[-.]([0-9]{1,2}))?-($FAMILIES)$", RegexOption.IGNORE_CASE)
+
+    /** What a model label on screen reads: `claude-haiku-4-5-20251001` → `Haiku 4.5`, `CLAUDE-SONNET-4-6[1M]` → `Sonnet 4.6 1M`. */
     fun chip(model: String): String {
-        val raw = model.trim()
-        var name = raw.substringAfterLast('/')
-        val million = ONE_M.containsMatchIn(name)
-        name = name.replace(ONE_M, "")
-        if (name.startsWith("claude-", ignoreCase = true) && name.length > 7) name = name.substring(7)
-        name = pretty(name.replace(DATE, ""))
-        if (name.isBlank()) return raw
-        return if (million) "$name 1M" else name
+        val trimmed = model.trim()
+        var s = trimmed.substringAfterLast('/')
+        val million = s.endsWith(MILLION, ignoreCase = true)
+        if (million) s = s.dropLast(MILLION.length)
+        if (s.startsWith(CLAUDE, ignoreCase = true) && s.length > CLAUDE.length) s = s.substring(CLAUDE.length)
+        s = s.replace(DATE, "")
+        if (s.isBlank()) return trimmed
+        val shown = claude(s) ?: s
+        return if (million) "$shown 1M" else shown
     }
 
-    private fun pretty(id: String): String {
-        FAMILY_FIRST.matchEntire(id)?.let { m ->
-            val (family, major, minor) = m.destructured
-            return version(family, major, minor)
+    /** `Family version` when [s] is a Claude id in either order, otherwise null. */
+    private fun claude(s: String): String? {
+        FAMILY_FIRST.matchEntire(s)?.let { m ->
+            val (fam, major, minor) = m.destructured
+            return named(fam, major, minor)
         }
-        VERSION_FIRST.matchEntire(id)?.let { m ->
-            val (major, minor, family) = m.destructured
-            return version(family, major, minor)
+        VERSION_FIRST.matchEntire(s)?.let { m ->
+            val (major, minor, fam) = m.destructured
+            return named(fam, major, minor)
         }
-        return id
+        return null
     }
 
-    private fun version(family: String, major: String, minor: String) =
-        family.lowercase().replaceFirstChar { it.uppercase() } + " " + major + (if (minor.isNotEmpty()) ".$minor" else "")
+    private fun named(family: String, major: String, minor: String): String {
+        val lower = family.lowercase()
+        val name = lower.substring(0, 1).uppercase() + lower.substring(1)
+        return if (minor.isEmpty()) "$name $major" else "$name $major.$minor"
+    }
 
-    /**
-     * Just the family, for a chip with little room: "Opus 5.5" → "Opus", "sonnet-4.5" → "Sonnet",
-     * "gpt-5" → "gpt". Null when there's nothing shorter to say ("opus").
-     */
+    /** Only the model line's name, without its version (`Sonnet`, `devstral`), or null when there is none to cut out. */
     fun family(model: String): String? {
-        val name = chip(model)
-        val space = name.indexOf(' ')
-        val cut = if (space > 0) space else Regex("-\\d").find(name)?.range?.first ?: -1
+        val c = chip(model)
+        val space = c.indexOf(' ')
+        val cut = if (space >= 0) space else dashBeforeDigit(c)
         if (cut <= 0) return null
-        return name.substring(0, cut).takeIf { it.isNotBlank() }
+        val before = c.substring(0, cut)
+        return before.takeIf { it.isNotBlank() }
     }
 
-    /**
-     * A model id as it compares: lower case, without the provider's prefix, "claude-", the date or
-     * the 1M mark, dots as dashes ("anthropic/claude-sonnet-4.5" and "claude-sonnet-4-5-20250929"
-     * are both "sonnet-4-5").
-     */
-    fun key(model: String): String = model.trim().substringAfterLast('/').lowercase()
-        .replace(ONE_M, "").removePrefix("claude-").replace(DATE, "").replace('.', '-')
+    private fun dashBeforeDigit(s: String): Int {
+        for (i in 0 until s.length - 1) {
+            if (s[i] == '-' && s[i + 1] in '0'..'9') return i
+        }
+        return -1
+    }
 
-    /**
-     * True when [a] and [b] name the same model: the same id, or an alias and an id of its family
-     * ("opus" and "claude-opus-5-5").
-     */
+    /** The form two ids are compared in: `vendor/claude-opus-4.1` → `opus-4-1`. */
+    fun key(model: String): String {
+        var s = model.trim().substringAfterLast('/').lowercase()
+        if (s.endsWith(MILLION)) s = s.dropLast(MILLION.length)
+        if (s.startsWith(CLAUDE)) s = s.substring(CLAUDE.length)
+        s = s.replace(DATE, "")
+        return s.replace('.', '-')
+    }
+
+    /** Whether [a] and [b] name one model: equal keys, or an alias (`haiku`) against a full id of that line. */
     fun same(a: String?, b: String?): Boolean {
         if (a.isNullOrBlank() || b.isNullOrBlank()) return false
-        val x = key(a)
-        val y = key(b)
-        if (x.isEmpty() || y.isEmpty()) return false
-        if (x == y) return true
-        fun alias(s: String) = s.none(Char::isDigit) && !s.contains('-')
-        return alias(x) && y.startsWith("$x-") || alias(y) && x.startsWith("$y-")
+        val ka = key(a)
+        val kb = key(b)
+        if (ka.isEmpty() || kb.isEmpty()) return false
+        if (ka == kb) return true
+        return aliasOf(ka, kb) || aliasOf(kb, ka)
     }
+
+    private fun aliasOf(alias: String, full: String): Boolean =
+        alias.none { it.isDigit() || it == '-' } && full.startsWith("$alias-")
 }
