@@ -40,6 +40,7 @@ import { alwaysUpdates, suggestedRules, suggestedScope } from './always.ts'
 import { rulesInEffect } from './permission-rules.ts'
 import { whyFromRules, whyFromSdk, whyFromSuggestions } from './why.ts'
 import { openRunner, type QueryFn, type RunnerHost } from './runner/core.ts'
+import { sdkContextPct } from './session-usage.ts'
 
 // The piece's shapes are its own; these are the daemon's same records under the daemon's types.
 const as = <T>(v: unknown) => v as T
@@ -79,6 +80,7 @@ const host: RunnerHost = {
   setBlocked: (id, b, at) => setBlocked(id, as(b), at),
   sessionHealthy: (id, at, model) => sessionHealthy(id, at, model),
   offerUsage: (five, seven, at) => offerUsage(five, seven, at),
+  contextPct: (id, model, used) => sdkContextPct(id, model, used),
   startTool: (id, toolUseId, name, input) => startTool(id, toolUseId, name, input),
   sdkTask: (id, message) => sdkTask(id, message),
   agentLabel: (id, agentId) => agentLabel(id, agentId),

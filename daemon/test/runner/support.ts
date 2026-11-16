@@ -123,6 +123,8 @@ export type TestHost = RunnerHost & {
   why: { sdk: unknown; suggestions: unknown; rules: unknown; throws: boolean }
   attachment: boolean
   launchers: Set<string>
+  /** What the stand-in `contextPct` answers (a number, or a function of its arguments), and whether it throws instead. */
+  context: { answer: number | ((id: string, model: string | null, used: number) => number); throws: boolean }
   of(fn: string): unknown[][]
   events(id: string): Ev[]
   cleanup(): void
@@ -161,6 +163,7 @@ export function makeHost(): TestHost {
     why: { sdk: null, suggestions: null, rules: { from: 'rules' }, throws: false },
     attachment: false,
     launchers: new Set(['Task', 'Agent', 'Workflow']),
+    context: { answer: 0, throws: false },
 
     machine: 'server',
     removedText: 'This provider was removed.',
@@ -268,6 +271,12 @@ export function makeHost(): TestHost {
     },
     sessionHealthy(id: string, at: number, model: string) {
       rec('sessionHealthy', [id, at, model])
+    },
+    contextPct(id: string, model: string | null, used: number) {
+      rec('contextPct', [id, model, used])
+      if (h.context.throws) throw new Error('no context window')
+      const a = h.context.answer
+      return typeof a === 'function' ? a(id, model, used) : a
     },
     offerUsage(five: unknown, seven: unknown, at: number) {
       rec('offerUsage', [five, seven, at])

@@ -29,7 +29,6 @@ export function isObj(v: unknown): v is Obj {
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const STREAM_EMIT_MS = 120
-const CONTEXT_TOKENS = 200000
 
 /** "Stop by b with text": a notice, the session blocked, and (with a kind) the turn's blocker. */
 export function stopBy(host: RunnerHost, t: Turn, b: Blocker, text: string): void {
@@ -191,7 +190,16 @@ function assistant(host: RunnerHost, t: Turn, msg: Obj): void {
   if (isObj(message.usage)) {
     const u = message.usage
     const used = (num(u.input_tokens) ?? 0) + (num(u.cache_read_input_tokens) ?? 0) + (num(u.cache_creation_input_tokens) ?? 0)
-    if (used > 0) host.upsertSession(id, { contextPct: Math.min(100, Math.round((used / CONTEXT_TOKENS) * 100)) })
+    if (used > 0) {
+      // The window comes from the host (the same place as the session's usage strip); its answer is used as it is.
+      let pct: number | undefined
+      try {
+        pct = host.contextPct(id, model, used)
+      } catch (err) {
+        host.log('[sdk]', id, 'context figure failed:', err) // contextPct is left as it was
+      }
+      if (pct !== undefined) host.upsertSession(id, { contextPct: pct })
+    }
   }
 }
 

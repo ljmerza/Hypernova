@@ -86,6 +86,8 @@ export type RunnerHost = {
   setBlocked(id: string, b: { kind: string; text: string; resetsAt: number | null; autoResumeAt: number | null }, at: number): void
   sessionHealthy(id: string, at: number, model: string): void
   offerUsage(five: Window | null, seven: Window | null, at: number): void
+  /** How full session `id`'s context is, as a whole percent from 0 to 100 (the window is the host's, from the model). */
+  contextPct(id: string, model: string | null, used: number): number
   startTool(id: string, toolUseId: string, name: string, input: Record<string, unknown>): { summary: string }
   sdkTask(id: string, message: unknown): void
   agentLabel(id: string, agentId: string): string | null

@@ -113,7 +113,7 @@ test('tool calls start with their activity; results applied with links; a Workfl
   assert.ok(host.calls.slice(i).some((c) => c.fn === 'setState' && c.args[2] === 'Thinking'))
 })
 
-test('text and thinking blocks are fed and emitted; lastText; sessionHealthy with askedAt; contextPct capped', async (t) => {
+test('text and thinking blocks are fed and emitted; lastText; sessionHealthy with askedAt; contextPct from the host', async (t) => {
   let clock = 5_000
   t.mock.method(Date, 'now', () => clock)
   const { host } = await turn(t, [], { steps: [
@@ -129,7 +129,7 @@ test('text and thinking blocks are fed and emitted; lastText; sessionHealthy wit
     { msg: { type: 'assistant', message: { id: 'a3', model: '<synthetic>', content: [{ type: 'text', text: 'synthetic' }], usage: {} } } },
     { msg: { type: 'assistant', message: { id: 'a4', model: 'claude-x', content: [] } } },
     { msg: RESULT_OK },
-  ] })
+  ], prep: (h) => { h.context.answer = (_id, _model, used) => (used === 10000 ? 7 : 100) } })
   assert.deepEqual(host.of('feedAssistantBlock').map((a) => [a[0], (a[1] as any).type]), [
     ['a1', 'thinking'], ['a1', 'text'], ['a1', 'text'], ['a2', 'text'], ['a3', 'text'],
   ])
@@ -139,7 +139,54 @@ test('text and thinking blocks are fed and emitted; lastText; sessionHealthy wit
   assert.deepEqual(last, ['Answer here', 'more', 'synthetic'])
   assert.deepEqual(host.of('sessionHealthy'), [['s1', 5_000, 'claude-x'], ['s1', 7_000, 'claude-x']])
   const pct = host.of('upsertSession').filter((a) => 'contextPct' in (a[1] as object)).map((a) => (a[1] as any).contextPct)
-  assert.deepEqual(pct, [5, 100])
+  assert.deepEqual(pct, [7, 100]) // the host's answers, used as they are
+  assert.deepEqual(host.of('contextPct'), [['s1', 'claude-x', 10000], ['s1', 'claude-x', 250000]])
+})
+
+test('contextPct: the host is asked with the session, the model and used; its answer is used exactly', async (t) => {
+  const { host } = await turn(t, [
+    { type: 'assistant', message: { id: 'a1', model: 'claude-m', content: [], usage: { input_tokens: 100000, cache_read_input_tokens: 200000 } } },
+    RESULT_OK,
+  ], { prep: (h) => { h.context.answer = 30 } })
+  assert.deepEqual(host.of('contextPct'), [['s1', 'claude-m', 300000]])
+  const pct = host.of('upsertSession').filter((a) => 'contextPct' in (a[1] as object)).map((a) => (a[1] as any).contextPct)
+  assert.deepEqual(pct, [30])
+  assert.equal(host.sessions.get('s1')!.contextPct, 30)
+})
+
+test('contextPct: a missing or non-string model is passed as null', async (t) => {
+  const { host } = await turn(t, [
+    { type: 'assistant', message: { id: 'a1', content: [], usage: { cache_creation_input_tokens: 5 } } },
+    { type: 'assistant', message: { id: 'a2', model: 42, content: [], usage: { input_tokens: 6 } } },
+    RESULT_OK,
+  ], { prep: (h) => { h.context.answer = 1 } })
+  assert.deepEqual(host.of('contextPct'), [['s1', null, 5], ['s1', null, 6]])
+})
+
+test('contextPct: no usage, or used of 0, never asks the host and sets nothing', async (t) => {
+  const { host } = await turn(t, [
+    { type: 'assistant', message: { id: 'a1', model: 'claude-m', content: [{ type: 'text', text: 'hi' }] } },
+    { type: 'assistant', message: { id: 'a2', model: 'claude-m', content: [], usage: {} } },
+    { type: 'assistant', message: { id: 'a3', model: 'claude-m', content: [], usage: { input_tokens: 0, cache_read_input_tokens: 0 } } },
+    RESULT_OK,
+  ], { prep: (h) => { h.context.answer = 50 } })
+  assert.equal(host.of('contextPct').length, 0)
+  assert.ok(!host.of('upsertSession').some((a) => 'contextPct' in (a[1] as object)))
+})
+
+test('contextPct: a throwing host leaves contextPct as it was; the message and the stream go on', async (t) => {
+  const { host } = await turn(t, [
+    { type: 'assistant', message: { id: 'a1', model: 'claude-m', content: [{ type: 'text', text: 'first' }], usage: { input_tokens: 10 } } },
+    { type: 'assistant', message: { id: 'a2', model: 'claude-m', content: [{ type: 'text', text: 'second' }], usage: { input_tokens: 20 } } },
+    RESULT_OK,
+  ], { prep: (h) => { h.sessions.get('s1')!.contextPct = 12; h.context.throws = true } })
+  assert.equal(host.of('contextPct').length, 2)
+  assert.ok(!host.of('upsertSession').some((a) => 'contextPct' in (a[1] as object)))
+  assert.equal(host.sessions.get('s1')!.contextPct, 12)
+  assert.deepEqual(host.of('feedAssistantBlock').map((a) => a[0]), ['a1', 'a2'])
+  assert.equal(host.sessions.get('s1')!.lastText, 'second')
+  assert.equal(host.sessions.get('s1')!.state, 'idle')
+  assert.equal(host.events('s1').filter((e) => e.kind === 'result').length, 1)
 })
 
 test('usage windows offered: fractions and percentages; missing parts null', async (t) => {
