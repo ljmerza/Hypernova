@@ -524,6 +524,18 @@
     <string name="attach_no_camera">There\'s no camera app on this phone.</string>
     <string name="attach_camera_refused">Hypernova can\'t take a photo without the camera. Allow the camera in the phone\'s settings, or attach a photo instead.</string>
     <string name="attach_subtitle">Attached from your phone</string>
+    <!-- Attach, then Files: where the files are (owner, 2026-11-16). -->
+    <string name="attach_on_phone">On this phone</string>
+    <string name="attach_on_server">On the server</string>
+    <!-- The server's folders, opened to tick files for the message. -->
+    <string name="attach_pick_title">Attach from the server</string>
+    <string name="attach_pick_none">Tap a file to tick it. Folders open.</string>
+    <plurals name="attach_pick_count">
+        <item quantity="one">%d file ticked</item>
+        <item quantity="other">%d files ticked</item>
+    </plurals>
+    <string name="attach_pick_add">Add</string>
+    <string name="attach_pick_unsafe">%1$s can\'t be attached from here: its name has a quote or a line break in it.</string>
     <string name="err_upload">Couldn\'t send the file to your Mac.</string>
 
     <!-- Banners and notifications -->

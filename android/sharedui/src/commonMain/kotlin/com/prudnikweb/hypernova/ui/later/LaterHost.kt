@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.Attachment
 import com.prudnikweb.hypernova.data.Blocked
 import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.ServerFiles
 import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.ServerStatus
 import com.prudnikweb.hypernova.data.Session
@@ -172,7 +173,9 @@ internal fun SendLaterSheet(hub: Hub, session: Session, text: String, attach: At
                         sending = true
                         refused = null
                         scope.launch {
-                            hub.addDeferred(session.id, text, chosen.toJson(), files.mapNotNull { it.attachment?.path })
+                            // Files picked on the server wait as mentions in the words (data/ServerFiles.kt).
+                            val (words, uploads) = ServerFiles.forSend(text, files)
+                            hub.addDeferred(session.id, words, chosen.toJson(), uploads.map { it.path })
                                 .onSuccess {
                                     hub.loadDeferred(session.id)
                                     files.forEach(attach::remove)

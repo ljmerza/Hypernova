@@ -27,6 +27,7 @@ import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -54,6 +55,7 @@ import com.prudnikweb.hypernova.data.PastedImage
 import com.prudnikweb.hypernova.data.Picked
 import com.prudnikweb.hypernova.data.isImage
 import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.Button
@@ -153,8 +155,11 @@ internal fun rememberPasteReceiver(attach: AttachState, field: TextFieldState): 
     }
 }
 
-/** The pickers: the system photo picker, the camera app, and the files picker. */
-class AttachPickers(val photos: () -> Unit, val camera: () -> Unit, val files: () -> Unit)
+/**
+ * The pickers: the system photo picker, the camera app, and the files picker. [serverFiles]: the server's folder
+ * browser, to tick files there; null where the session has no folder it can browse (or there's no session).
+ */
+class AttachPickers(val photos: () -> Unit, val camera: () -> Unit, val files: () -> Unit, val serverFiles: (() -> Unit)? = null)
 
 @Composable
 fun rememberAttach(key: String, hub: Hub): Pair<AttachState, AttachPickers> {
@@ -183,7 +188,13 @@ fun rememberAttach(key: String, hub: Hub): Pair<AttachState, AttachPickers> {
     val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) shoot() else toast(cameraRefused)
     }
-    val pickers = remember(state) {
+    // The server's folders, from the session's own, where the browser can show it (owner, 2026-11-16: Files asks
+    // "on this phone or on the server"). The New session sheet's key has no session, so it has none.
+    val opener = LocalOpener.current
+    val session = hub.session(key)
+    val serverRoot = session?.cwd?.takeIf { session.browsable }
+    val serverTitle = session?.project.orEmpty()
+    val pickers = remember(state, serverRoot, serverTitle, opener) {
         AttachPickers(
             photos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             camera = {
@@ -191,6 +202,7 @@ fun rememberAttach(key: String, hub: Hub): Pair<AttachState, AttachPickers> {
                 if (held) shoot() else askCamera.launch(Manifest.permission.CAMERA)
             },
             files = { files.launch(arrayOf("*/*")) },
+            serverFiles = serverRoot?.let { root -> { opener.pickFiles(root, serverTitle, key) } },
         )
     }
     return state to pickers
@@ -207,15 +219,29 @@ private fun cameraFile(context: Context): Uri {
 /**
  * Photos, Camera, Files: in the Console look (owner, 2026-11-10: "I don't think all the buttons were adjusted like the
  * attachment buttons"), three square buttons sharing the row, 48dp tall and 12dp apart, their words wrapping, never cut.
+ * Where the server's folders can be picked from ([AttachPickers.serverFiles]), Files asks where first, in a second row of
+ * the same buttons: On this phone (the phone's picker, as before) or On the server (owner, 2026-11-16).
  */
 @Composable
 fun AttachTray(pickers: AttachPickers, modifier: Modifier = Modifier, onPicked: () -> Unit = {}) {
+    val server = pickers.serverFiles
+    var asking by remember { mutableStateOf(false) }
     // The kit's buttons (docs/DESIGN.md, "The kit").
-    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val share = Modifier.weight(1f).fillMaxHeight()
-        Button(stringResource(R.string.attach_photos), { onPicked(); pickers.photos() }, share, glyph = Glyph.Image)
-        Button(stringResource(R.string.attach_camera), { onPicked(); pickers.camera() }, share, glyph = Glyph.Camera)
-        Button(stringResource(R.string.attach_files), { onPicked(); pickers.files() }, share, glyph = Glyph.File)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val share = Modifier.weight(1f).fillMaxHeight()
+            Button(stringResource(R.string.attach_photos), { onPicked(); pickers.photos() }, share, glyph = Glyph.Image)
+            Button(stringResource(R.string.attach_camera), { onPicked(); pickers.camera() }, share, glyph = Glyph.Camera)
+            val files = if (server == null) ({ onPicked(); pickers.files() }) else ({ asking = !asking })
+            Button(stringResource(R.string.attach_files), files, share, glyph = Glyph.File)
+        }
+        if (server != null && asking) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val share = Modifier.weight(1f).fillMaxHeight()
+                Button(stringResource(R.string.attach_on_phone), { onPicked(); pickers.files() }, share, glyph = Glyph.File)
+                Button(stringResource(R.string.attach_on_server), { onPicked(); server() }, share, glyph = Glyph.Laptop)
+            }
+        }
     }
 }
 

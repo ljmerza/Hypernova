@@ -19,7 +19,9 @@ suspend fun sendPrompt(
     // The conversation went on with the other agent: the words wait in that session's box.
     var movedTo: String? = null
     try {
-        hub.send(sessionId, text, files.mapNotNull { it.attachment }, replace)
+        // Files picked on the server go as mentions in the words; only uploads go as attachments (data/ServerFiles.kt).
+        val (words, uploads) = ServerFiles.forSend(text, files)
+        hub.send(sessionId, words, uploads, replace)
             .onSuccess { id ->
                 sent = true
                 if (id != sessionId) onSwitch(id)

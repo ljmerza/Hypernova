@@ -102,8 +102,12 @@ class FakeHub(
     /** What [send] answers (null: it went). */
     var sendAnswer: Result<String>? = null
 
+    /** The files the last [send] carried as attachments (uploads), its text aside. */
+    var sentFiles: List<Attachment> = emptyList()
+
     override suspend fun send(sessionId: String, text: String, files: List<Attachment>, replace: Boolean): Result<String> {
         record("send", sessionId, text)
+        sentFiles = files
         return sendAnswer ?: Result.success(sessionId)
     }
 

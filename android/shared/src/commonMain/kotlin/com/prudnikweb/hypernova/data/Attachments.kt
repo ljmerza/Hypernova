@@ -33,10 +33,11 @@ class Upload(val name: String, val mime: String, val length: Long, val write: (O
 
 /**
  * A file in a composer: a preview now, and its [attachment] once it's on the Mac. [failed]: why its
- * upload didn't go; it stays in the composer, to try again or remove.
+ * upload didn't go; it stays in the composer, to try again or remove. [onServer]: picked in the server's
+ * own folders, so nothing is uploaded and it goes as a mention in the text ([ServerFiles]).
  */
 @Stable
-class DraftFile(val id: Long, val name: String, val isImage: Boolean) {
+class DraftFile(val id: Long, val name: String, val isImage: Boolean, val onServer: Boolean = false) {
     /** The preview, as the platform draws it (on Android, an ImageBitmap: `thumbImage`). */
     var thumb by mutableStateOf<Any?>(null)
     var attachment by mutableStateOf<Attachment?>(null)

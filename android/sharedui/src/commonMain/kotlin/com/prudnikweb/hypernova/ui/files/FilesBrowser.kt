@@ -1,7 +1,12 @@
 package com.prudnikweb.hypernova.ui.files
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +55,8 @@ fun FilesBrowser(
     onOpenFile: (String) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    picked: Set<String>? = null,
+    pickMark: @Composable (ticked: Boolean) -> Unit = {},
 ) {
     // The path whose locked explanation is showing; it closes when the folder changes.
     var shownLock by remember(state.path, state.page) { mutableStateOf<String?>(null) }
@@ -67,7 +75,8 @@ fun FilesBrowser(
                     look = look,
                     steps = steps,
                     onUp = if (state.atRoot) null else ({ state.up() }),
-                    onOpenOther = if (trouble.isActuallyFolder) null else ({ onOpenFile(path) }),
+                    // In pick mode, showing the "folder" as a file would tick a path that was never listed.
+                    onOpenOther = if (trouble.isActuallyFolder || picked != null) null else ({ onOpenFile(path) }),
                     onDownload = null,
                     onRetry = { state.retry() },
                 )
@@ -91,6 +100,8 @@ fun FilesBrowser(
                             look = look,
                             nowMs = nowMs,
                             enabled = !dimmed,
+                            ticked = if (picked != null && row.lock == null && !row.isFolder) row.path in picked else null,
+                            pickMark = pickMark,
                             onClick = {
                                 when {
                                     row.lock != null -> shownLock = if (shownLock == row.path) null else row.path
@@ -127,21 +138,63 @@ internal fun OpeningLine(look: FilesLook, modifier: Modifier = Modifier) {
     PlainWords(FilesWords.opening, look.small, look.muted, modifier.padding(horizontal = look.side, vertical = RowRoom))
 }
 
+/**
+ * One row. [ticked] is null outside pick mode, and for rows that can't be picked (folders and locked rows);
+ * otherwise the row is a checkbox for screen readers and ends with the host's [pickMark].
+ */
 @Composable
-private fun FolderRowView(row: FolderRow, look: FilesLook, nowMs: Long, enabled: Boolean, onClick: () -> Unit) {
+private fun FolderRowView(
+    row: FolderRow,
+    look: FilesLook,
+    nowMs: Long,
+    enabled: Boolean,
+    ticked: Boolean?,
+    pickMark: @Composable (ticked: Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
     val description = FilesWords.rowDescription(row, nowMs)
     val line = FilesWords.rowLine(row, nowMs)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) { contentDescription = description }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .defaultMinSize(minHeight = MinTouch)
-            .padding(horizontal = look.side, vertical = RowRoom),
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-        horizontalAlignment = Alignment.Start,
-    ) {
-        PlainWords(FilesWords.rowName(row), look.body, if (row.lock != null) look.faint else look.ink)
-        if (line != null) PlainWords(line, look.small, look.faint, Modifier.padding(top = 2.dp))
+    if (ticked == null) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) { contentDescription = description }
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .defaultMinSize(minHeight = MinTouch)
+                .padding(horizontal = look.side, vertical = RowRoom),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.Start,
+        ) {
+            RowWords(row, line, look)
+        }
+    } else {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) { contentDescription = description }
+                .toggleable(value = ticked, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
+                .defaultMinSize(minHeight = MinTouch)
+                .padding(horizontal = look.side, vertical = RowRoom),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).testTag(PickWordsTag), verticalArrangement = Arrangement.Center) {
+                RowWords(row, line, look)
+            }
+            Spacer(Modifier.width(PickGap))
+            Box(Modifier.testTag(PickMarkTag), contentAlignment = Alignment.Center) { pickMark(ticked) }
+        }
     }
 }
+
+@Composable
+private fun RowWords(row: FolderRow, line: String?, look: FilesLook) {
+    PlainWords(FilesWords.rowName(row), look.body, if (row.lock != null) look.faint else look.ink)
+    if (line != null) PlainWords(line, look.small, look.faint, Modifier.padding(top = 2.dp))
+}
+
+/** The space between a picked row's words and its mark. */
+internal val PickGap = 12.dp
+
+/** Tags on a pick-mode row's words and its mark, for tests and hosts. */
+const val PickWordsTag = "files.pickWords"
+const val PickMarkTag = "files.pickMark"

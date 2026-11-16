@@ -44,6 +44,8 @@ class Opener(
     val mcpServers: (agent: String) -> Unit = {},
     /** Whether [file] opens anything on this system: where it doesn't, a read row or a diff has nothing to open. */
     val opensFiles: Boolean = true,
+    /** The server's folder browser at [root], to tick files there for the message box [key] (a session's id); nothing where there's no browser. */
+    val pickFiles: (root: String, title: String, key: String) -> Unit = { _, _, _ -> },
 )
 
 val LocalOpener = staticCompositionLocalOf<Opener> { error("No Opener") }

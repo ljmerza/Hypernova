@@ -13,8 +13,13 @@ sealed interface Route {
 
     data object Home : Route { override val key = "home" }
     data class Session(val id: String) : Route { override val key = "session:$id" }
-    /** Browse files under [root], starting at [start]. */
-    data class Files(val root: String, val title: String, val start: String = root) : Route { override val key = "files:$root" }
+    /**
+     * Browse files under [root], starting at [start]. [pickFor]: a message box's key (a session's id), to tick files there and
+     * add them to that box instead of opening them (docs/DECISIONS.md, "Files in Attach: on this phone or on the server").
+     */
+    data class Files(val root: String, val title: String, val start: String = root, val pickFor: String? = null) : Route {
+        override val key = if (pickFor == null) "files:$root" else "files-pick:$pickFor:$root"
+    }
     data class FileView(val path: String) : Route { override val key = "file:$path" }
     /** A web page; [preview]: one the owner opened as a preview ([title] is what he tapped), [port] its dev server's. */
     data class Web(val url: String, val title: String, val preview: Boolean = false, val port: Int? = null) : Route { override val key = "web:$url" }

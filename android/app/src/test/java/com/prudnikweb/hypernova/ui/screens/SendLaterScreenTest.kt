@@ -109,6 +109,21 @@ class SendLaterScreenTest {
         rule.onNodeWithText("notes.pdf").assertDoesNotExist()
     }
 
+    /** A file picked on the server (docs/DECISIONS.md, "Files in Attach"): a mention before the words, never an attachment's path. */
+    @Test fun aServerFileGoesAsAMentionAndAnUploadAsItsPath() {
+        inBox("notes.pdf")
+        com.prudnikweb.hypernova.data.ServerFiles.add(id, listOf("/home/owner/projects/hypernova/plan b.md" to 40L))
+        chat()
+        longPressSend()
+        rule.onNodeWithText("When this finishes").performClick()
+        rule.waitForIdle()
+        assertEquals(
+            listOf("addDeferred($id, @\"/home/owner/projects/hypernova/plan b.md\"\n\nlater please, {\"kind\":\"idle\"}, [${attachment("notes.pdf").path}])"),
+            hub.calls.filter { it.startsWith("addDeferred") },
+        )
+        assertTrue(AttachDrafts.of(id).isEmpty())
+    }
+
     @Test fun wordsAndAFileGoTogetherAndBothLeaveTheBox() {
         inBox("notes.pdf")
         chat()

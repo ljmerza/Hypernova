@@ -61,6 +61,7 @@ class AppSpy {
         settings = { opened += "settings:$it" },
         signIn = { opened += "signIn" },
         mcpServers = { opened += "mcpServers:$it" },
+        pickFiles = { root, _, key -> opened += "pick:$key:$root" },
     )
 }
 

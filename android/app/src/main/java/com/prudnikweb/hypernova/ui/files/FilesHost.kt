@@ -3,8 +3,31 @@ package com.prudnikweb.hypernova.ui.files
 import com.prudnikweb.hypernova.ui.theme.Spacing
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.data.ServerFiles
+import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.components.BlurredBottom
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
+import com.prudnikweb.hypernova.ui.components.CheckBox
+import com.prudnikweb.hypernova.ui.components.LocalHaze
+import com.prudnikweb.hypernova.ui.theme.HText
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
@@ -67,6 +90,11 @@ private fun troubleSteps(hub: Hub, opener: Opener) = TroubleSteps(
 
 @Composable
 fun FilesScreen(hub: Hub, route: Route.Files, onBack: () -> Unit) {
+    val pickFor = route.pickFor
+    if (pickFor != null) {
+        PickServerFiles(hub, route, pickFor, onBack)
+        return
+    }
     val opener = LocalOpener.current
     var saved by rememberSaveable(route.key) { mutableStateOf(route.start) }
     val state = rememberFolderState(route.root, saved) { hub.files(it) }
@@ -83,6 +111,80 @@ fun FilesScreen(hub: Hub, route: Route.Files, onBack: () -> Unit) {
         actions = { if (!state.atRoot) GlyphButton(Glyph.Up, stringResource(R.string.up_one), { state.up() }) },
     ) { top, source ->
         FilesBrowser(state, look, nowMs, troubleSteps(hub, opener), { opener.file(it) }, Modifier.then(source), PaddingValues(top = top, bottom = bottom + 24.dp))
+    }
+}
+
+/** The ticked files as saved state: each path, then its size. */
+private val TickedSaver = listSaver<List<Pair<String, Long>>, String>(
+    save = { ticked -> ticked.flatMap { (path, size) -> listOf(path, size.toString()) } },
+    restore = { saved -> saved.chunked(2).map { (path, size) -> path to size.toLong() } },
+)
+
+/**
+ * The server's folders opened from Attach, Files, On the server (owner, 2026-11-16: "Pick into the message"): the shared
+ * browser at the session's folder, with its limits, in pick mode. A tap on a file ticks or unticks it and folders open; Add
+ * puts what's ticked in the message box [key] as chips (data/ServerFiles.kt), and Back or Cancel adds nothing. Nothing is
+ * read, fetched or sent but the folders' listings. A name the mention can't quote, and more than the box holds, say why.
+ */
+@Composable
+private fun PickServerFiles(hub: Hub, route: Route.Files, key: String, onBack: () -> Unit) {
+    val opener = LocalOpener.current
+    val toast = LocalToast.current
+    val context = LocalContext.current
+    val haze = LocalHaze.current
+    val density = LocalDensity.current
+    var saved by rememberSaveable(route.key) { mutableStateOf(route.start) }
+    val state = rememberFolderState(route.root, saved) { hub.files(it) }
+    LaunchedEffect(state) { snapshotFlow { state.path }.collect { saved = it } }
+    BackHandler(enabled = !state.atRoot) { state.up() }
+    var ticked by rememberSaveable(route.key, stateSaver = TickedSaver) { mutableStateOf(emptyList<Pair<String, Long>>()) }
+    val tick = { path: String ->
+        val row = state.page?.rows?.firstOrNull { it.path == path }
+        val room = AttachDrafts.MAX - AttachDrafts.of(key).size
+        when {
+            ticked.any { it.first == path } -> ticked = ticked.filterNot { it.first == path }
+            !ServerFiles.mentionable(path) -> toast(context.getString(R.string.attach_pick_unsafe, row?.name ?: path.substringAfterLast('/')))
+            ticked.size >= room -> toast(context.getString(R.string.attach_limit, AttachDrafts.MAX))
+            else -> ticked = ticked + (path to (row?.size ?: 0L))
+        }
+    }
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val nowMs = remember { System.currentTimeMillis() }
+    val look = remember { phoneFilesLook() }
+    var barPx by remember { mutableIntStateOf(0) }
+    ScreenScaffold(
+        sourceKey = route.key,
+        title = stringResource(R.string.attach_pick_title),
+        subtitle = tilde(state.path),
+        onBack = onBack,
+        actions = { if (!state.atRoot) GlyphButton(Glyph.Up, stringResource(R.string.up_one), { state.up() }) },
+    ) { top, source ->
+        val pickedPaths = remember(ticked) { ticked.map { it.first }.toSet() }
+        FilesBrowser(
+            state, look, nowMs, troubleSteps(hub, opener), tick, Modifier.then(source),
+            PaddingValues(top = top, bottom = with(density) { barPx.toDp() } + 16.dp),
+            picked = pickedPaths,
+            pickMark = { on -> CheckBox(on) },
+        )
+        BlurredBottom(haze, route.key, Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barPx = it.height }) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = Spacing.side, end = Spacing.side, top = 16.dp, bottom = bottom + 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val count = if (ticked.isEmpty()) stringResource(R.string.attach_pick_none)
+                else pluralStringResource(R.plurals.attach_pick_count, ticked.size, ticked.size)
+                HText(count, style = Type.small, color = if (ticked.isEmpty()) HN.inkMuted else HN.ink)
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val share = Modifier.weight(1f).fillMaxHeight()
+                    Button(stringResource(R.string.cancel), onBack, share, kind = ButtonKind.Quiet)
+                    Button(
+                        stringResource(R.string.attach_pick_add),
+                        { ServerFiles.add(key, ticked); onBack() },
+                        share, kind = ButtonKind.Main, enabled = ticked.isNotEmpty(), glyph = Glyph.Clip,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -397,6 +397,8 @@ private fun rootOpener(vm: HubViewModel, hub: Hub?, nav: Nav, ui: RootUi, scope:
     },
     signIn = { ui.signingIn = true },
     mcpServers = { nav.push(Route.McpServers(it)) },
+    // Change 1: the server's folder browser in pick mode, for the message box keyed [key].
+    pickFiles = { root, title, key -> nav.push(Route.Files(root, title, pickFor = key)) },
 )
 
 // ---- layer 1: the chart ----

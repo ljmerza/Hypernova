@@ -457,12 +457,6 @@ private fun SessionChat(
                             Icon(Glyph.Terminal, size = 15.dp, color = if ((session.term?.mac ?: 0) > 0) L.live else tint, stroke = 1.4.dp)
                         }
                     }
-                    val cwd = session.cwd
-                    if (cwd != null && (session.browsable || session.outsideProjects)) add {
-                        ConsoleKey(stringResource(R.string.files), { opener.files(cwd, session.project) }, L) { tint ->
-                            Icon(Glyph.Folder, size = 15.dp, color = if (session.browsable) tint else L.dim, stroke = 1.4.dp)
-                        }
-                    }
                 }
                 ConsoleBar(
                     L,
