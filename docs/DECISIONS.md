@@ -4692,3 +4692,81 @@ for the licence notice line.
 10. **Not proven:** a real Mac (the Mac step ran only under stand-ins, with bash 3.2), macOS's `tar` (the BSD
     branch only against a stand-in), WSL, arm64, a real release built by the workflow, and the owner's own deploy
     (the same `pack-linux.sh`, built here from the same tree).
+## A session's helper agents, which agent leads, the chat's own calls and three small helpers, written anew (2026-11-16)
+
+The owner: "everything just do the rest". The licence audit of 2026-11-15 listed seven files in `:shared`'s `data/` that
+had moved from the original app without being rewritten, and that earlier jobs had been handed as host code: `Agents.kt`,
+`AgentLead.kt`, `ChatRepo.kt`, `Attention.kt`, `TermTicket.kt`, `UsageRefresh.kt` and `Phrases.kt`. Together 129 of their
+158 code lines over 25 characters still matched the fork point's same files (81.6%). They are now three pieces written in
+the sealed sandbox from descriptions of behaviour only, under the 2026-11-15 rules (no code, expressions, comments,
+internal names, test cases or fixtures of the original in any description; stand-ins of the host's types written fresh;
+each description saying nothing there may run `/opt/claude`): nebrio-clean `agentsdata-board`, `agentsdata-calls` and
+`agentsdata-helpers`, run one after another and copied in with only their `package` and `import` lines changed (and the
+notice line where the original's file sat). A change to any of them is a `CHANGE-n.md` there, never an edit here. Nothing
+is hand-written.
+
+1. **Three pieces, by responsibility.** `agentsdata-board`: the board of a session's agents, workflows and background
+   commands and the cards made from it (`Agents.kt`), and Claude Code's state on the server and the rule for which agent
+   leads and how Codex's usage stands in for Claude's (`AgentLead.kt`). `agentsdata-calls`: the chat's own calls (usage,
+   to-do list, rewind) and their readers (`ChatRepo.kt`), and asking for fresh usage (`UsageRefresh.kt`). `agentsdata-helpers`:
+   the swiped-away cards' rules (`Attention.kt`), a list read as a phrase (`Phrases.kt`) and the terminal's socket address
+   (`TermTicket.kt`).
+2. **Kept as contract:** every public name and signature (the data classes' parameter order, which callers use
+   positionally, and `TodoStatus`'s order), `AgentBoard` compared by identity with `without` of an absent agent giving the
+   same board, `Attention.settle`/`forgetChanged` giving the very same map when there is nothing to do, and every wire
+   field, read as `docs/PROTOCOL.md` and `protocol/fixtures` have them (the fixtures for the board, Claude Code, the
+   session's usage, its to-do list, a rewind, the refresh and the terminal were copied into the jobs as data, and the
+   jobs' tests read them as the host's tests do, from the classpath). `ChatRepo`'s `contextPct` is still exactly the host's
+   `int` reading of `context.pct`, as the CTX fix of 2026-11-15 relies on (`ChatWireUsageTest.pctIsTheHostIntHelper`,
+   `pctNotClampedNorWorkedOut`). No caller changed.
+3. **The original tests are gone, each case covered first.** `AgentLeadTest` → `BoardLeadRulesTest.everyCombination`,
+   `BoardLeadClaudeStateTest` (parse, `agents`), `BoardLeadCodexUsageTest` (the windows, the sun usage, signed out);
+   its snapshot case → `WireCatalogSnapshotTest` and `ContractTest` (the snapshot's `claude`, `codex.min`, a missing or odd
+   `claude`). `AttentionTest` → `HelperRulesAttentionTest`. `TermTicketTest` → `HelperRulesTermTicketTest`.
+   `UsageRefreshTest` → `ChatWireTypesTest.due*`. `PhrasesTest` → `HelperRulesPhrasesTest`. `ChatTest.readsTheUsage` and
+   `readsTheTodoList` (its other cases test the chat's own words and stay) → `ChatWireUsageTest`, `ChatWireTodosTest`. Three
+   original tests of other code went with them, their cases already covered by the clean tests of that code:
+   `AnswersTest` (the battery's low rule → `DataTypesItemsTest.battery`; thinking → `ItemsThinkingTest`,
+   `ItemsCacheTest.thinkingStillRightWhenReused`), `ApprovalChangeTest` (→ `ItemsChangeTest`,
+   `ItemsApprovalTest.changePassedThrough`, `closedBeforeBy`, `WireApprovalUsageTest`, `WireSessionTest.trueUnlessFalse`,
+   `DataTypesSessionTest`) and `SessionsTest` (→ `WireSessionTest`, `WireHelpersTest.strMissingAndNull`,
+   `DataTypesSessionTest.cutByRestart`). The new tests in `:shared`'s `commonTest`: `BoardLead*` 75, `ChatWire*` 39,
+   `HelperRules*` 35. The calls' own tests through the stand-ins' hooks (`Sandbox*`, 38) stay in their sandbox; the calls
+   against the real host are still `ChatRepoTest` and `UsageRefreshCallTest`, unchanged. `docs/FEATURES.md` names them.
+4. **Differences, none a person should see.**
+   - A rewind whose answer has a blank session id fails with the usual words (an empty id was taken before).
+   - A refusal whose message is blank says the app's own words (404: the server is older; else: can't reach it) instead
+     of an empty message. The chat's calls and the refresh catch `Exception`, no longer `Throwable`: a JVM `Error` is
+     not turned into a failed result. The person's message is wrapped with the original failure as its cause.
+   - A Codex window whose percentage is NaN reads 0 (it never comes from the wire, whose reader has no NaN).
+   - The limiting Codex window is told by its slot, never by comparing objects: the same `Window` object in both slots
+     (which the wire never makes) no longer counts as both limits.
+5. **How alike, measured as before** (lines over 25 characters, whitespace-normalised, comments and imports aside,
+   against the fork point's same files): before 129 of 158 (81.6%), after 42 of 218 (19.3%). `Agents.kt` 84.6% → 19.3%,
+   `AgentLead.kt` 81.4% → 17.2%, `ChatRepo.kt` 68.8% → 19.0%, `Attention.kt` 100% → 23.5%, `TermTicket.kt` 100% → 20.0%,
+   `UsageRefresh.kt` 100% → 22.2%, `Phrases.kt` 100% → 33.3% (one line of three). What matches is the contract: the
+   signatures, the `Hub` properties (one-line delegations), the status words and their states, the data classes, the
+   wire fields read, `catch (e: CancellationException)`. Some internal names came out the same by chance in one-line
+   idioms (`val out = ArrayList<AgentView>()`, `titles` and `mine` in `workflowView`); no description named them. The
+   new tests: 7 of 1,003 lines (0.7%), each a one-line assertion idiom.
+6. **The sealed runs' logs** (three runs) show every file each read or wrote inside its own folder, and no command that
+   runs `claude`, `/opt`, `curl` or `wget`, reads `/home/sealed/.claude` or names a real `/home`; the only flags were
+   test data (a `claude-opus-…` model id, a made-up `/home/me/…` attachment path) and the word "which" in a comment.
+7. **Copy check:** the mapping first reproduced `shared-notices`' copy byte for byte (`Notices.kt` and its two tests);
+   after copying, each of the 7 files and 12 tests differs from its sandbox source only in `package`, `import` and notice
+   lines.
+8. **One change went through the sealed folder.** `agentsdata-calls` CHANGE-1: three `ChatWireTodosTest` cases failed on
+   Android's host test only, because a test helper put a Kotlin list into a `JSONObject`, which Android's `org.json`
+   keeps as it is rather than turning into a JSON list. The tests now build JSON lists as `JSONArray`; no main code
+   changed (checked by checksum), and the run's log shows every path under its folder.
+9. **Checks:** `scripts/arch-check.py` and `license-notices.sh --check` pass. From clean: `:app:assembleDebug`,
+   `:app:testDebugUnitTest` (1,849), `:app:verifyRoborazziDebug` (no picture changed: nothing here draws),
+   `:desktop:test` (2,222, one skipped) and `:app:checkRuntimeClasspath` pass. `:shared:desktopTest` (2,649) had one
+   failure, `LanTrustSecurityTest.rule9_…` (an empty request log); it isn't on the known-flakes list and nothing it
+   checks reads these files; it passed three times run alone and in the next whole `:shared:desktopTest` (2,649, none
+   failed). `:shared:testAndroidHostTest` (2,649) had only the three cases CHANGE-1 fixed; after it the new tests and
+   `ContractTest` pass on both targets (151). The daemon is unchanged: `tsc` passes, and `npm test` gave 4,559 of 4,561
+   with one skipped and one failure, `status-details-e2e` (a known flake under load), which passed run alone.
+10. **Not proven:** a real phone and a real server for the calls (the rewind, the usage strip, the refresh); those
+    run against the real host only in `ChatRepoTest` and `UsageRefreshCallTest` with `FakeDaemon`, unchanged and
+    passing.

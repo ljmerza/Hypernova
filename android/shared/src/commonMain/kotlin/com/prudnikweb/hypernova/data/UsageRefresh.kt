@@ -1,48 +1,42 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.data
 
-import kotlinx.coroutines.CancellationException
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
-/**
- * Asks the Mac for a fresh look at Claude Code's /usage screen (`POST /v1/usage/refresh`,
- * docs/PROTOCOL.md "Per-model weeks") when the owner opens the chat's usage breakdown.
- * Otherwise the per-model weeks (Fable's) are only read
- * every 15 minutes, so the meter he came to look at could be that old.
- *
- * Fire and forget: whatever the look finds reaches every app as a `usage` message, so the answer
- * itself isn't needed, and a Mac without the route (404) or a slow look changes nothing on screen.
- * At most once every few minutes from this phone, because each look starts Claude Code on the Mac
- * for several seconds; the Mac also joins looks that overlap.
- */
+/** Asks the server for a fresh reading of the account's usage, at most once every [EVERY_MS]. */
 object UsageRefresh {
-    const val EVERY_MS = 5 * 60_000L
+    const val EVERY_MS: Long = 300_000L
 
-    @Volatile private var last = 0L
+    /** When the last request went out (0: none yet), for the life of the process, whatever server is on screen. */
+    private val last = AtomicLong(0L)
 
-    /** Whether a look asked at [now] goes out, given the last one went out at [last]. */
-    fun due(now: Long, last: Long): Boolean = last == 0L || now - last >= EVERY_MS || now < last
+    /** Whether a request asked for at [now] goes out, given the last one went at [last] (0: none yet). */
+    fun due(now: Long, last: Long): Boolean = last == 0L || now < last || now - last >= EVERY_MS
 
-    /** A test's start: no look asked yet from this process. */
+    /** Forgets the last time, as if none had gone. */
     fun reset() {
-        last = 0L
+        last.set(0L)
     }
 
+    /** Sends `POST /v1/usage/refresh` on [Core.scope] when one is due; returns at once. The answer is ignored. */
     fun ask() {
-        val p = Core.pairing ?: return
+        val pairing = Core.pairing ?: return
         val now = System.currentTimeMillis()
-        synchronized(this) {
-            if (!due(now, last)) return
-            last = now
+        while (true) {
+            val before = last.get()
+            if (!due(now, before)) return
+            if (last.compareAndSet(before, now)) break
         }
-        // The app's scope, not the screen's: closing the sheet mustn't cancel a look under way.
         Core.scope.launch {
             try {
-                Api(p.baseUrl, p.token).post("/v1/usage/refresh")
+                Api(pairing.baseUrl, pairing.token).post("/v1/usage/refresh", JSONObject())
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
-                // An older Mac, a dropped connection, a look that took too long: the timed looks carry on.
+            } catch (_: Exception) {
+                // The answer isn't used, and neither is a failure.
             }
         }
     }
