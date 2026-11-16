@@ -1,191 +1,293 @@
 #!/usr/bin/env bash
-# Hypernova's daemon on a Linux server or PC (Ubuntu or Debian, x86_64 or arm64), command line only,
-# for Claude Code, Codex or both. See docs/INSTALL.md and docs/LINUX.md.
-#
-#   scripts/install-linux.sh                        from the repository this script is in
-#   scripts/install-linux.sh --from <dir>           a checkout, or an unpacked tarball
-#   scripts/install-linux.sh --from <file.tar.gz>   a tarball (scripts/pack-linux.sh makes one)
-#
-# Options: --no-claude (don't install Claude Code: Codex alone), --no-integration (leave the hooks
-# and the shell function for the first start: a container image), --yes (no questions).
-#
-# What it does, as the user who will run Claude Code (not root; it asks sudo for packages only):
-#   1. the system packages it needs: curl, tar, openssl, git, and build tools for the terminal
-#      module (node-pty has no prebuilt Linux binary), plus ps and lsof;
-#   2. Node.js 24 from nodejs.org, checked against nodejs.org's SHASUMS256.txt, into
-#      ~/.local/share/hypernova/node (nothing outside Hypernova's folder);
-#   3. then `hypernova setup`, which installs the daemon, Claude Code (Anthropic's installer), the
-#      hooks, the shell integration and the systemd service.
-# Nothing listens on a public port: phones use the local route (47323, mutual TLS) on your network.
 # Modified by Leonardo Merza, 2026. See NOTICE.
+# Installs Hypernova's server on Ubuntu or Debian: system packages, a recent
+# enough Node.js, then hands over to Hypernova's own setup command.
 set -euo pipefail
 
+say() { local IFS=' '; printf '  %s\n' "$*"; }
+die() { printf 'install-linux.sh: %s\n' "$*" >&2; exit 1; }
+# Succeeds when $1 is a Node.js at or above the security floor
+# (24.22.1+, 26.12.1+, or 27 and later).
+node_ok() { [ -f "$1" ] && [ -x "$1" ] && "$1" -e "var v=String(process.versions.node).split('.').map(function(x){return parseInt(x,10)});var a=v[0],b=v[1],c=v[2];process.exit(a>=27||(a==26&&(b>12||(b==12&&c>=1)))||(a==24&&(b>22||(b==22&&c>=1)))?0:1)" 2>/dev/null; }
+
+usage() {
+  cat <<'EOF'
+Installs Hypernova's server on this Linux machine (Ubuntu or Debian, x86_64
+or arm64): installs the system packages it needs (asking sudo), makes sure a
+recent enough Node.js is there (downloading one from nodejs.org into
+Hypernova's own folder if not), then runs Hypernova's setup.
+
+Usage:
+scripts/install-linux.sh
+scripts/install-linux.sh --from <dir>
+scripts/install-linux.sh --from <file.tar.gz>
+
+Options:
+  --from <path>, --from=<path>
+                    Where Hypernova's files are: a checkout of the repository,
+                    an unpacked server package, its daemon folder, or a
+                    package archive (.tar.gz or .tgz). Without it, the
+                    checkout this script is in.
+  --no-claude       Set up for Codex only.
+  --no-integration  Leave the shell integration for later.
+  --yes, -y         Ask no questions.
+  -h, --help        Show this help.
+EOF
+}
+
+# ── Options
 FROM=""
-SETUP_ARGS=()
 YES=0
+SETUP_FLAGS=()
 while [ $# -gt 0 ]; do
-  case "$1" in
-    --from) FROM="${2:?--from needs a path}"; shift 2 ;;
-    --from=*) FROM="${1#--from=}"; shift ;;
-    --no-claude) SETUP_ARGS+=(--no-claude); shift ;;
-    --no-integration) SETUP_ARGS+=(--no-integration); shift ;;
-    --yes|-y) YES=1; shift ;;
-    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "install-linux.sh: unknown option $1 (try --help)" >&2; exit 2 ;;
+  case $1 in
+    --from)
+      [ $# -ge 2 ] && [ -n "$2" ] || die "--from needs a path (a folder, or a .tar.gz or .tgz package)"
+      FROM=$2
+      shift 2
+      continue
+      ;;
+    --from=*) FROM=${1#--from=} ;;
+    --no-claude | --no-integration) SETUP_FLAGS+=("$1") ;;
+    --yes | -y) YES=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'install-linux.sh: unknown option %s (try --help)\n' "$1" >&2
+      exit 2
+      ;;
   esac
+  shift
 done
 
-say() { printf '  %s\n' "$*"; }
-die() { printf 'install-linux.sh: %s\n' "$*" >&2; exit 1; }
-
-# ── The machine ────────────────────────────────────────────────────────────
-[ "$(uname -s)" = "Linux" ] || die "this script is for Linux. On a Mac, use scripts/install-macos.sh."
-case "$(uname -m)" in
-  x86_64|amd64) ARCH=x64 ;;
-  aarch64|arm64) ARCH=arm64 ;;
-  *) die "Hypernova is built for x86_64 and arm64; this machine is $(uname -m)." ;;
+# ── The machine
+[ "$(uname -s)" = Linux ] || die "this script is for Linux; on a Mac, use scripts/install-macos.sh"
+machine=$(uname -m)
+case $machine in
+  x86_64 | amd64) ARCH=x64 ;;
+  aarch64 | arm64) ARCH=arm64 ;;
+  *) die "this machine is $machine; only x86_64 and arm64 are supported" ;;
 esac
-if [ -r /etc/os-release ]; then
-  . /etc/os-release
-  case " ${ID:-} ${ID_LIKE:-} " in
-    *" debian "*|*" ubuntu "*) ;;
-    *) say "This script knows Ubuntu and Debian; ${PRETTY_NAME:-this system} may need its packages installed by hand." ;;
-  esac
-fi
-# Under sudo, everything would land in root's home and run as root: the daemon and Claude Code
-# belong to the person who uses them.
-if [ -n "${SUDO_USER:-}" ] && [ "$(id -u)" -eq 0 ]; then
-  die "run this as ${SUDO_USER}, without sudo: it asks sudo for the system packages itself."
-fi
-if [ "$(id -u)" -eq 0 ]; then
-  say "Running as root: Claude Code's sessions would have the whole server, and Claude Code refuses to skip permissions as root, so phone sessions run without the Bypass mode."
-  say "Safer: adduser claude; loginctl enable-linger claude; su - claude, and install there."
+
+# Prints the value of key $1 in the os-release file $2 (the last one wins),
+# without running the file as shell code.
+os_value() {
+  local line val=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in
+      "$1="*)
+        val=${line#*=}
+        case $val in
+          \"*\") val=${val#\"}; val=${val%\"} ;;
+          \'*\') val=${val#\'}; val=${val%\'} ;;
+        esac
+        ;;
+    esac
+  done <"$2"
+  printf '%s' "$val"
+}
+
+# A note when the os-release file $1 names neither Debian nor Ubuntu.
+os_note() {
+  local pretty w words=()
+  [ -f "$1" ] && [ -r "$1" ] || return 0
+  read -r -a words <<<"$(os_value ID "$1") $(os_value ID_LIKE "$1")"
+  for w in "${words[@]}"; do
+    case $w in debian | ubuntu) return 0 ;; esac
+  done
+  pretty=$(os_value PRETTY_NAME "$1")
+  say "This script knows Ubuntu and Debian; on ${pretty:-this system} you may need to install"
+  say "its packages by hand if the steps below fail."
+  return 0
+}
+os_note /etc/os-release
+
+uid=$(id -u)
+if [ "$uid" = 0 ]; then
+  if [ -n "${SUDO_USER:-}" ]; then
+    die "this was started with sudo; run it as $SUDO_USER, without sudo (it asks sudo for the packages itself)"
+  fi
+  say "Running as root: the agents' sessions would have the whole server, and Claude Code refuses to skip permissions as root, so phone sessions can't use the Bypass mode."
+  say "Safer: make a user for it and install there: adduser claude; loginctl enable-linger claude; su - claude"
 fi
 
-# WSL on a Windows PC (experimental: docs/INSTALL.md, "Windows (experimental)"): a word on what
-# differs there, and on systemd, which the service needs and which /etc/wsl.conf may leave off. The
-# install goes on either way, with no question. $1: the kernel's version file, $2: the folder that
-# exists while systemd runs the system. Not in a container (Docker Desktop's run on WSL's kernel).
+# ── WSL (Windows Subsystem for Linux): notes only, asks nothing.
+# $1: the kernel's version file; $2: a folder that exists only under systemd.
 wsl_hint() {
-  [ "${HYPERNOVA_WSL:-}" = 0 ] && return 0
-  [ "${HYPERNOVA_CONTAINER:-}" = 1 ] && return 0
-  local release distro="${WSL_DISTRO_NAME:-Ubuntu}"
-  release="$(sed -n 's/^Linux version \([^ ]*\).*/\1/p' "$1" 2>/dev/null || true)"
-  case "$release" in
-    *[Mm]icrosoft*) ;;
-    *) [ "${HYPERNOVA_WSL:-}" = 1 ] || [ -n "${WSL_DISTRO_NAME:-}" ] || return 0 ;;
+  local text="" rel="" rest="" distro=""
+  if [ "${HYPERNOVA_WSL:-}" = 0 ] || [ "${HYPERNOVA_CONTAINER:-}" = 1 ]; then
+    return 0
+  fi
+  text=$(cat -- "${1:-/proc/version}" 2>/dev/null) || text=""
+  case $text in
+    *"Linux version "*)
+      rest=${text#*Linux version }
+      rel=${rest%%[[:space:]]*}
+      ;;
   esac
-  say "This is WSL on Windows. Hypernova's support for it is experimental (docs/INSTALL.md, \"Windows (experimental)\")."
-  case "$release" in
-    *microsoft-standard*|*WSL2*|"") ;;
+  case $rel in
+    *microsoft* | *Microsoft*) ;;
+    *)
+      if [ "${HYPERNOVA_WSL:-}" != 1 ] && [ -z "${WSL_DISTRO_NAME:-}" ]; then
+        return 0
+      fi
+      ;;
+  esac
+  distro=${WSL_DISTRO_NAME:-Ubuntu}
+  say "This is WSL on Windows. Hypernova's support for it is experimental: see docs/INSTALL.md, \"Windows (experimental)\"."
+  case $rel in
+    *microsoft-standard* | *WSL2*) ;;
     *Microsoft*) say "WSL 1: Hypernova is meant for WSL 2. In PowerShell on Windows: wsl --set-version $distro 2" ;;
   esac
-  if [ ! -d "$2" ]; then
-    say "WSL doesn't run systemd here, so Hypernova can't install its service yet. To turn it on, add"
+  if [ ! -d "${2:-/run/systemd/system}" ]; then
+    say "WSL doesn't run systemd here, so Hypernova's background service can't be installed yet."
+    say "To turn systemd on, put these two lines"
     say "    [boot]"
     say "    systemd=true"
-    say "  to /etc/wsl.conf (sudo nano /etc/wsl.conf), run  wsl --shutdown  in PowerShell, open $distro"
-    say "  again and run this script again. Installing anyway: until then, start it with  hypernova run"
+    say "in /etc/wsl.conf (sudo nano /etc/wsl.conf), then run  wsl --shutdown  in PowerShell on Windows,"
+    say "open $distro again and run this script again."
+    say "Installing anyway: until then, start it with  hypernova run"
   fi
-  say "WSL's default network (NAT) keeps this PC off your phone's Wi-Fi; mirrored networking lets the"
-  say "phone in. That, and keeping WSL running with no window open, are in the guide."
+  say "WSL's default network (NAT) keeps this PC off your phone's Wi-Fi."
+  say "Mirrored networking lets the phone in; that, and keeping WSL running with no window open, are in the guide."
   echo
+  return 0
 }
 wsl_hint /proc/version /run/systemd/system
 
-DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
-case "$DATA" in /*) ;; *) DATA="$HOME/.local/share" ;; esac
-SUPPORT="${HYPERNOVA_SUPPORT:-$DATA/hypernova}"
-# Where Node lives and which file names it: beside the state by default; a container keeps them in
-# its image (Dockerfile) so the state's volume never hides a newer program.
-NODE_ROOT="${HYPERNOVA_NODE_ROOT:-$SUPPORT/node}"
-NODE_PATH_FILE="${HYPERNOVA_NODE_PATH:-$SUPPORT/node-path}"
-mkdir -p "$SUPPORT"
-chmod 700 "$SUPPORT"
+# ── Hypernova's state folder
+if [ -n "${HYPERNOVA_SUPPORT:-}" ]; then
+  SUPPORT=$HYPERNOVA_SUPPORT
+else
+  case ${XDG_DATA_HOME:-} in
+    /*) DATA=$XDG_DATA_HOME ;;
+    *) DATA=$HOME/.local/share ;;
+  esac
+  SUPPORT=$DATA/hypernova
+fi
+NODE_ROOT=${HYPERNOVA_NODE_ROOT:-$SUPPORT/node}
+NODE_PATH_FILE=${HYPERNOVA_NODE_PATH:-$SUPPORT/node-path}
+mkdir -p -- "$SUPPORT"
+chmod 700 -- "$SUPPORT"
 
-# ── 1. System packages ─────────────────────────────────────────────────────
-# command → Debian package. build-essential brings make and g++.
-need=()
-for pair in curl:curl tar:tar gzip:gzip openssl:openssl git:git make:build-essential g++:build-essential python3:python3 ps:procps lsof:lsof sha256sum:coreutils; do
-  cmd="${pair%%:*}"; pkg="${pair#*:}"
-  command -v "$cmd" >/dev/null 2>&1 || need+=("$pkg")
-done
-# ca-certificates has no command to look for.
-[ -e /etc/ssl/certs/ca-certificates.crt ] || need+=(ca-certificates)
-if [ ${#need[@]} -gt 0 ]; then
-  pkgs=$(printf '%s\n' "${need[@]}" | sort -u | tr '\n' ' ')
-  say "Installing system packages: $pkgs"
-  if ! command -v apt-get >/dev/null 2>&1; then
-    die "no apt-get here: install these yourself, then run this again: $pkgs"
+# ── 1. System packages
+missing=()
+need() { command -v "$1" >/dev/null 2>&1 || missing+=("$2"); }
+need curl curl
+need tar tar
+need gzip gzip
+need openssl openssl
+need git git
+need make build-essential
+need g++ build-essential
+need python3 python3
+need ps procps
+need lsof lsof
+need sha256sum coreutils
+[ -e /etc/ssl/certs/ca-certificates.crt ] || missing+=(ca-certificates)
+
+if [ ${#missing[@]} -gt 0 ]; then
+  list=$(printf '%s\n' "${missing[@]}" | LC_ALL=C sort -u | tr '\n' ' ')
+  list=${list% }
+  read -r -a packages <<<"$list"
+  say "Installing system packages: $list"
+  command -v apt-get >/dev/null 2>&1 || die "no apt-get here: install these yourself, then run this again: $list"
+  as_root=()
+  if [ "$uid" != 0 ]; then
+    command -v sudo >/dev/null 2>&1 ||
+      die "installing packages needs root, and there's no sudo: as root, run  apt-get install -y $list"
+    as_root=(sudo)
   fi
-  SUDO=""
-  if [ "$(id -u)" -ne 0 ]; then
-    command -v sudo >/dev/null 2>&1 || die "installing packages needs root, and there's no sudo: as root, run apt-get install -y $pkgs"
-    SUDO="sudo"
-  fi
-  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get update -qq
-  # shellcheck disable=SC2086
-  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $pkgs >/dev/null
+  "${as_root[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+  "${as_root[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${packages[@]}" >/dev/null
 fi
 
-# ── 2. Node.js 24 ──────────────────────────────────────────────────────────
-NODE_MAJOR=24
-DIST="${HYPERNOVA_NODE_DIST:-https://nodejs.org/dist}"
-# The security floor: October 2026's release on each line, as daemon/src/cli/core/node-runtime.ts has it. Line 25 ended before it.
-node_ok() { [ -x "$1" ] && "$1" -e "const [a,b,c]=process.versions.node.split('.').map(Number),at=(y,z)=>b>y||(b===y&&c>=z);process.exit((a===24&&at(22,1))||(a===26&&at(12,1))||a>26?0:1)" 2>/dev/null; }
+# ── 2. Node.js
 NODE=""
-if [ -f "$NODE_PATH_FILE" ] && node_ok "$(cat "$NODE_PATH_FILE")"; then
-  NODE="$(cat "$NODE_PATH_FILE")"
-elif command -v node >/dev/null 2>&1 && node_ok "$(command -v node)"; then
-  NODE="$(command -v node)"
+if [ -e "$NODE_PATH_FILE" ]; then
+  recorded=$(head -n 1 -- "$NODE_PATH_FILE" 2>/dev/null) || recorded=""
+  if node_ok "$recorded"; then NODE=$recorded; fi
 fi
 if [ -z "$NODE" ]; then
-  # nodejs.org keeps the newest of each line in latest-v24.x; its SHASUMS256.txt names the files.
-  sums="$(curl -fsSL "$DIST/latest-v$NODE_MAJOR.x/SHASUMS256.txt")" || die "couldn't reach nodejs.org: check this server's internet connection."
-  file="$(printf '%s\n' "$sums" | awk -v a="linux-$ARCH.tar.gz" '$2 ~ ("^node-v[0-9.]+-" a "$") {print $2; exit}')"
-  [ -n "$file" ] || die "nodejs.org has no Node.js $NODE_MAJOR for linux-$ARCH."
-  want="$(printf '%s\n' "$sums" | awk -v f="$file" '$2 == f {print $1; exit}')"
-  version="${file#node-}"; version="${version%-linux-*}"
-  say "Downloading Node.js $version from nodejs.org…"
-  tmp="$(mktemp -d)"
-  curl -fsSL "$DIST/latest-v$NODE_MAJOR.x/$file" -o "$tmp/$file"
-  got="$(sha256sum "$tmp/$file" | awk '{print $1}')"
-  if [ "$got" != "$want" ]; then
-    rm -rf "$tmp"
-    die "the Node.js download didn't match nodejs.org's checksum, so it was thrown away. Try again."
+  found=$(command -v node 2>/dev/null) || found=""
+  if [ -n "$found" ] && node_ok "$found"; then NODE=$found; fi
+fi
+if [ -z "$NODE" ]; then
+  base=${HYPERNOVA_NODE_DIST:-https://nodejs.org/dist}/latest-v24.x
+  sums=$(curl -fsSL "$base/SHASUMS256.txt") ||
+    die "nodejs.org couldn't be reached to download Node.js; check this server's internet connection and run this again"
+
+  # The first line naming this machine's Linux archive.
+  want='^node-v([0-9.]+)-linux-'"$ARCH"'\.tar\.gz$'
+  sum="" name="" version=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    case $line in *"  "*) ;; *) continue ;; esac
+    if [[ ${line#*  } =~ $want ]]; then
+      sum=${line%%  *}
+      name=${line#*  }
+      version=v${BASH_REMATCH[1]}
+      break
+    fi
+  done <<<"$sums"
+  [ -n "$name" ] || die "nodejs.org has no Node.js 24 for linux-$ARCH"
+
+  say "Downloading Node.js $version from nodejs.org..."
+  tmp=$(mktemp -d)
+  # On failure: remove the temporary folder, end with the command's status.
+  in_tmp() { "$@" || { rc=$?; rm -rf -- "$tmp"; exit "$rc"; }; }
+  in_tmp curl -fsSL "$base/$name" -o "$tmp/$name"
+  got=$(in_tmp sha256sum "$tmp/$name")
+  got=${got%% *}
+  if [ "$got" != "$sum" ]; then
+    rm -rf -- "$tmp"
+    die "the download of $name didn't match nodejs.org's checksum, so it was thrown away; please try again"
   fi
-  mkdir -p "$NODE_ROOT/$version" "$(dirname "$NODE_PATH_FILE")"
-  tar -xzf "$tmp/$file" -C "$NODE_ROOT/$version" --strip-components=1 --no-same-owner
-  rm -rf "$tmp"
-  NODE="$NODE_ROOT/$version/bin/node"
-  node_ok "$NODE" || die "Node.js $version doesn't run here, or is older than Hypernova's floor of 24.22.1."
-  printf '%s\n' "$NODE" > "$NODE_PATH_FILE"
-  chmod 600 "$NODE_PATH_FILE"
+  in_tmp mkdir -p -- "$NODE_ROOT/$version" "$(dirname -- "$NODE_PATH_FILE")"
+  in_tmp tar -xzf "$tmp/$name" -C "$NODE_ROOT/$version" --strip-components=1 --no-same-owner
+  rm -rf -- "$tmp"
+
+  NODE=$NODE_ROOT/$version/bin/node
+  node_ok "$NODE" ||
+    die "Node.js $version doesn't run on this machine, or is older than the floor of 24.22.1 (it was left in $NODE_ROOT/$version)"
+  (umask 077 && printf '%s\n' "$NODE" >"$NODE_PATH_FILE")
+  chmod 600 -- "$NODE_PATH_FILE"
 fi
 say "Node.js $("$NODE" --version) at $NODE"
 
-# ── 3. The daemon's files, then setup ──────────────────────────────────────
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# ── 3. Hypernova's files
 if [ -z "$FROM" ]; then
-  if [ -f "$HERE/../daemon/package.json" ]; then
-    FROM="$(cd "$HERE/.." && pwd)"
+  here=${BASH_SOURCE[0]:-}
+  if [ -n "$here" ] && [ -e "$(dirname -- "$here")/../daemon/package.json" ]; then
+    FILES=$(CDPATH='' cd -- "$(dirname -- "$here")/.." && pwd)
   else
-    die "say where the daemon is: --from <repository folder or tarball> (the server package, hypernova-server-<tag>-linux.tar.gz: https://github.com/ljmerza/Hypernova/releases/latest)."
+    die "say where Hypernova's daemon is with --from <repository folder or tarball>: download the server package hypernova-server-<tag>-linux.tar.gz from https://github.com/ljmerza/Hypernova/releases/latest"
   fi
+else
+  case $FROM in
+    *.tar.gz | *.tgz)
+      [ -f "$FROM" ] || die "there's no such file: $FROM"
+      unpacked=$(mktemp -d)
+      tar -xzf "$FROM" -C "$unpacked" --no-same-owner
+      FILES=$(find "$unpacked" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort | head -n 1)
+      [ -n "$FILES" ] || die "$FROM doesn't hold Hypernova's daemon (no folder inside)"
+      ;;
+    *) FILES=$FROM ;;
+  esac
 fi
-case "$FROM" in
-  *.tar.gz|*.tgz)
-    [ -f "$FROM" ] || die "no file $FROM"
-    unpack="$(mktemp -d)"
-    tar -xzf "$FROM" -C "$unpack" --no-same-owner
-    # The tarball holds one folder (hypernova-<version>/).
-    FROM="$(find "$unpack" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-    ;;
-esac
-[ -f "$FROM/daemon/package.json" ] || [ -f "$FROM/package.json" ] || die "$FROM doesn't hold Hypernova's daemon."
-DAEMON="$FROM/daemon"
-[ -f "$DAEMON/package.json" ] || DAEMON="$FROM"
 
-[ "$YES" -eq 1 ] && SETUP_ARGS+=(--yes)
+if [ -e "$FILES/daemon/package.json" ]; then
+  DAEMON=$FILES/daemon
+elif [ -e "$FILES/package.json" ]; then
+  DAEMON=$FILES
+else
+  die "$FILES doesn't hold Hypernova's daemon (no daemon/package.json or package.json there)"
+fi
+
+# ── 4. Setup
+setup=(setup --from "$DAEMON" "${SETUP_FLAGS[@]}")
+[ "$YES" = 0 ] || setup+=(--yes)
 echo
-exec "$NODE" --disable-warning=ExperimentalWarning "$DAEMON/src/cli/hypernova.ts" setup --from "$DAEMON" "${SETUP_ARGS[@]}"
+exec "$NODE" --disable-warning=ExperimentalWarning "$DAEMON/src/cli/hypernova.ts" "${setup[@]}"

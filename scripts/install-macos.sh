@@ -69,39 +69,70 @@ NODE_PATH_FILE="${HYPERNOVA_NODE_PATH:-$SUPPORT/node-path}"
 mkdir -p "$SUPPORT"
 chmod 700 "$SUPPORT"
 
-# ── 1. Node.js 24 ──────────────────────────────────────────────────────────
-NODE_MAJOR=24
-DIST="${HYPERNOVA_NODE_DIST:-https://nodejs.org/dist}"
-# The security floor: October 2026's release on each line, as daemon/src/cli/core/node-runtime.ts has it. Line 25 ended before it.
-node_ok() { [ -x "$1" ] && "$1" -e "const [a,b,c]=process.versions.node.split('.').map(Number),at=(y,z)=>b>y||(b===y&&c>=z);process.exit((a===24&&at(22,1))||(a===26&&at(12,1))||a>26?0:1)" 2>/dev/null; }
+# ── Node.js: use a recent enough one, or download one from nodejs.org.
+# Sets NODE. Written for bash 3.2.
+
+# Succeeds when $1 is a Node.js at or above the security floor
+# (24.22.1+, 26.12.1+, or 27 and later).
+node_ok() { [ -f "$1" ] && [ -x "$1" ] && "$1" -e "var v=String(process.versions.node).split('.').map(function(x){return parseInt(x,10)});var a=v[0],b=v[1],c=v[2];process.exit(a>=27||(a==26&&(b>12||(b==12&&c>=1)))||(a==24&&(b>22||(b==22&&c>=1)))?0:1)" 2>/dev/null; }
+
 NODE=""
-if [ -f "$NODE_PATH_FILE" ] && node_ok "$(cat "$NODE_PATH_FILE")"; then
-  NODE="$(cat "$NODE_PATH_FILE")"
-elif command -v node >/dev/null 2>&1 && node_ok "$(command -v node)"; then
-  NODE="$(command -v node)"
+# 1. The Node.js recorded by an earlier install.
+if [ -e "$NODE_PATH_FILE" ]; then
+  nstep_rec=$(head -n 1 -- "$NODE_PATH_FILE" 2>/dev/null) || nstep_rec=""
+  if node_ok "$nstep_rec"; then NODE=$nstep_rec; fi
 fi
+# 2. The node on PATH.
 if [ -z "$NODE" ]; then
-  # nodejs.org keeps the newest of each line in latest-v24.x; its SHASUMS256.txt names the files.
-  sums="$(curl -fsSL "$DIST/latest-v$NODE_MAJOR.x/SHASUMS256.txt")" || die "couldn't reach nodejs.org: check this Mac's internet connection."
-  file="$(printf '%s\n' "$sums" | awk -v a="darwin-$ARCH.tar.gz" '$2 ~ ("^node-v[0-9.]+-" a "$") {print $2; exit}')"
-  [ -n "$file" ] || die "nodejs.org has no Node.js $NODE_MAJOR for darwin-$ARCH."
-  want="$(printf '%s\n' "$sums" | awk -v f="$file" '$2 == f {print $1; exit}')"
-  version="${file#node-}"; version="${version%-darwin-*}"
-  say "Downloading Node.js $version from nodejs.org…"
-  tmp="$(mktemp -d)"
-  curl -fsSL "$DIST/latest-v$NODE_MAJOR.x/$file" -o "$tmp/$file"
-  got="$(shasum -a 256 "$tmp/$file" | awk '{print $1}')"
-  if [ "$got" != "$want" ]; then
-    rm -rf "$tmp"
-    die "the Node.js download didn't match nodejs.org's checksum, so it was thrown away. Try again."
+  nstep_found=$(command -v node 2>/dev/null) || nstep_found=""
+  if [ -n "$nstep_found" ] && node_ok "$nstep_found"; then NODE=$nstep_found; fi
+fi
+# 3. Download the newest 24.x, checked against nodejs.org's checksums.
+if [ -z "$NODE" ]; then
+  nstep_base=${HYPERNOVA_NODE_DIST:-https://nodejs.org/dist}/latest-v24.x
+  nstep_sums=$(curl -fsSL "$nstep_base/SHASUMS256.txt") ||
+    die "nodejs.org couldn't be reached to download Node.js; check this Mac's internet connection and run this again"
+
+  nstep_want='^node-v([0-9.]+)-darwin-'"$ARCH"'\.tar\.gz$'
+  nstep_sum="" nstep_name="" nstep_version=""
+  while IFS= read -r nstep_line || [ -n "$nstep_line" ]; do
+    nstep_line=${nstep_line%$'\r'}
+    case $nstep_line in *"  "*) ;; *) continue ;; esac
+    nstep_file=${nstep_line#*  }
+    if [[ $nstep_file =~ $nstep_want ]]; then
+      nstep_sum=${nstep_line%%  *}
+      nstep_name=$nstep_file
+      nstep_version=v${BASH_REMATCH[1]}
+      break
+    fi
+  done <<<"$nstep_sums"
+  [ -n "$nstep_name" ] || die "nodejs.org has no Node.js 24 for darwin-$ARCH"
+
+  say "Downloading Node.js $nstep_version from nodejs.org..."
+  nstep_tmp=$(mktemp -d)
+  # A failing step removes the temporary folder and ends with its own status.
+  curl -fsSL "$nstep_base/$nstep_name" -o "$nstep_tmp/$nstep_name" ||
+    { nstep_rc=$?; rm -rf -- "$nstep_tmp"; exit "$nstep_rc"; }
+  nstep_got=$(shasum -a 256 "$nstep_tmp/$nstep_name") ||
+    { nstep_rc=$?; rm -rf -- "$nstep_tmp"; exit "$nstep_rc"; }
+  nstep_got=${nstep_got%% *}
+  if [ "$nstep_got" != "$nstep_sum" ]; then
+    rm -rf -- "$nstep_tmp"
+    die "the download of $nstep_name didn't match nodejs.org's checksum, so it was thrown away; please try again"
   fi
-  mkdir -p "$NODE_ROOT/$version" "$(dirname "$NODE_PATH_FILE")"
-  tar -xzf "$tmp/$file" -C "$NODE_ROOT/$version" --strip-components=1 --no-same-owner
-  rm -rf "$tmp"
-  NODE="$NODE_ROOT/$version/bin/node"
-  node_ok "$NODE" || die "Node.js $version doesn't run on this Mac, or is older than Hypernova's floor of 24.22.1: it needs macOS 13.5 or later (this is $(sw_vers -productVersion 2>/dev/null || echo unknown))."
-  printf '%s\n' "$NODE" > "$NODE_PATH_FILE"
-  chmod 600 "$NODE_PATH_FILE"
+  mkdir -p -- "$NODE_ROOT/$nstep_version" "$(dirname -- "$NODE_PATH_FILE")" ||
+    { nstep_rc=$?; rm -rf -- "$nstep_tmp"; exit "$nstep_rc"; }
+  tar -xzf "$nstep_tmp/$nstep_name" -C "$NODE_ROOT/$nstep_version" --strip-components=1 --no-same-owner ||
+    { nstep_rc=$?; rm -rf -- "$nstep_tmp"; exit "$nstep_rc"; }
+  rm -rf -- "$nstep_tmp"
+
+  NODE=$NODE_ROOT/$nstep_version/bin/node
+  if ! node_ok "$NODE"; then
+    nstep_mac=$(sw_vers -productVersion 2>/dev/null) || nstep_mac=""
+    die "Node.js $nstep_version doesn't run on this Mac, or is older than the floor of 24.22.1 (it was left in $NODE_ROOT/$nstep_version). Node.js 24 needs macOS 13.5 or later (this is ${nstep_mac:-unknown})."
+  fi
+  (umask 077 && printf '%s\n' "$NODE" >"$NODE_PATH_FILE")
+  chmod 600 -- "$NODE_PATH_FILE"
 fi
 say "Node.js $("$NODE" --version) at $NODE"
 
