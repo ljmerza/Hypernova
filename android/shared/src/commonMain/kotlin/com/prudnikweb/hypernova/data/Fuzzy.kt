@@ -2,75 +2,107 @@
 package com.prudnikweb.hypernova.data
 
 /**
- * Typing a few letters to find a name in a long list (projects, models): every word of the query
- * must be found in order, letter by letter; whole names, starts and word starts count most. Pure,
- * unit-tested.
+ * Picking one entry out of many by typing a few of its letters.
+ *
+ * Scores come in five kinds, each band strictly above the one below it:
+ *
+ * | kind | match                                  | score                         |
+ * |------|----------------------------------------|-------------------------------|
+ * | 1    | the whole text is the word             | 4000                          |
+ * | 2    | the text starts with the word          | 3000 + 100 − min(left, 100)   |
+ * | 3    | found at the start of a word inside    | 2000 + 100 − min(at, 100)     |
+ * | 4    | found anywhere inside                  | 1000 + 100 − min(at, 100)     |
+ * | 5    | only its letters, in order             | 1 .. 901                      |
+ *
+ * Kinds 1 to 4 are at or above [STRONG] (1000); kind 5 is always below it.
  */
 object Fuzzy {
-    /**
-     * How well [query] matches [text]: null when one of its words doesn't, higher is better. Case
-     * and accents of ASCII letters aside, a word scores most as the whole text, then as its start,
-     * a word's start inside it ("g2" in "even_realities/g2-local"), anywhere in it, and last as
-     * letters in order ("hnv" in "hypernova"), the closer together the better.
-     */
-    fun score(query: String, text: String): Int? {
-        val words = words(query)
-        if (words.isEmpty()) return 0
-        var total = 0
-        for (w in words) total += word(w, text) ?: return null
-        return total
-    }
+    /** Kinds 1 to 4 (a word found as itself) score at or above this; kind 5 below it. */
+    const val STRONG: Int = 1000
 
-    /** A word found as itself (whole, a start, a word's start, inside), not only as letters in order. */
-    const val STRONG = 300
+    private const val CAP = 100
+    private const val EXACT = 4 * STRONG
+    private const val PREFIX = 3 * STRONG
+    private const val WORD_START = 2 * STRONG
+    private const val INSIDE = STRONG
 
-    /**
-     * Of [scored] matches (each with its weakest word's score), the ones worth showing: when some
-     * matched every word as itself, only those; letters scattered in order only when nothing did.
-     */
-    fun <T> keepStrong(scored: List<Pair<T, Int>>): List<T> {
-        val strong = scored.filter { it.second >= STRONG }
-        return (strong.ifEmpty { scored }).map { it.first }
-    }
-
-    /** The query's words, lower case. */
-    fun words(query: String): List<String> = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-
-    /** One word of the query against [text]; null when its letters aren't all there in order. */
-    fun word(w: String, text: String): Int? {
-        val t = text.lowercase()
-        if (t == w) return 1000
-        if (t.startsWith(w)) return 800 - (t.length - w.length).coerceAtMost(100)
-        var at = t.indexOf(w)
-        while (at > 0) {
-            if (boundary(text, at)) return 600 - at.coerceAtMost(100)
-            at = t.indexOf(w, at + 1)
-        }
-        val inside = t.indexOf(w)
-        if (inside >= 0) return 400 - inside.coerceAtMost(100)
-        // Letters in order: each found as early as it can be, a word's start or a run scoring more.
-        var score = 100
-        var from = 0
-        var last = -2
-        for (c in w) {
-            val i = t.indexOf(c, from)
-            if (i < 0) return null
-            if (i == last + 1) score += 8
-            if (boundary(text, i)) score += 10
-            score -= (i - from).coerceAtMost(12)
-            last = i
-            from = i + 1
-        }
-        return score.coerceAtLeast(1)
-    }
-
-    /** Where a word starts: the beginning, after a separator, or a capital after a small letter. */
-    private fun boundary(text: String, i: Int): Boolean {
-        if (i <= 0) return true
-        val prev = text[i - 1]
-        if (prev in SEPARATORS) return true
-        return text[i].isUpperCase() && prev.isLowerCase()
-    }
+    // Kind 5's parts; their sum plus one stays below STRONG.
+    private const val SPREAD_PART = 500
+    private const val NEIGHBOUR_PART = 200
+    private const val START_PART = 200
 
     private const val SEPARATORS = " -_./:~"
+
+    /** The query trimmed, in lower case, split on runs of whitespace, without empty pieces. */
+    fun words(query: String): List<String> =
+        lower(query.trim()).split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+    /** How well one query word [w] matches [text], higher is better; null when its letters aren't all in the text in order. */
+    fun word(w: String, text: String): Int? {
+        if (w.isEmpty()) return null
+        val q = lower(w)
+        val t = lower(text)
+        if (t == q) return EXACT
+        if (t.startsWith(q)) return PREFIX + CAP - minOf(t.length - q.length, CAP)
+        var at = t.indexOf(q, 1)
+        val firstInside = at
+        while (at >= 0) {
+            if (startsWord(text, at)) return WORD_START + CAP - minOf(at, CAP)
+            at = t.indexOf(q, at + 1)
+        }
+        if (firstInside >= 0) return INSIDE + CAP - minOf(firstInside, CAP)
+        return letters(q, t, text)
+    }
+
+    /** Kind 5: each letter as early as it can be; less skipped text, neighbouring letters and word starts score higher. */
+    private fun letters(q: String, t: String, text: String): Int? {
+        val n = q.length
+        var from = 0
+        var prev = -1
+        var skipped = 0L
+        var neighbours = 0
+        var starts = 0
+        for (i in 0 until n) {
+            val p = t.indexOf(q[i], from)
+            if (p < 0) return null
+            if (prev >= 0) {
+                if (p == prev + 1) neighbours++ else skipped += (p - prev - 1)
+            }
+            if (startsWord(text, p)) starts++
+            prev = p
+            from = p + 1
+        }
+        val spread = (SPREAD_PART.toLong() * n / (n + skipped)).toInt()
+        val near = if (n > 1) NEIGHBOUR_PART * neighbours / (n - 1) else 0
+        val begun = START_PART * starts / n
+        return 1 + spread + near + begun
+    }
+
+    /** Whether a word starts at [i] in [text], judged on the text as it is (before case is set aside). */
+    private fun startsWord(text: String, i: Int): Boolean {
+        if (i == 0) return true
+        val before = text[i - 1]
+        if (before.isWhitespace() || before in SEPARATORS) return true
+        return text[i].isUpperCase() && before.isLowerCase()
+    }
+
+    /** Lower case one character at a time, so positions in the result are positions in the original. */
+    private fun lower(s: String): String {
+        val b = StringBuilder(s.length)
+        for (c in s) b.append(c.lowercaseChar())
+        return b.toString()
+    }
+
+    /** 0 for a query with no words; null when any word misses; otherwise the sum of its words' scores. */
+    fun score(query: String, text: String): Int? {
+        var sum = 0
+        for (w in words(query)) sum += word(w, text) ?: return null
+        return sum
+    }
+
+    /** The candidates to list, in the order given: only those at or above [STRONG] when there are any, otherwise all. */
+    fun <T> keepStrong(scored: List<Pair<T, Int>>): List<T> {
+        val strong = scored.filter { it.second >= STRONG }
+        return (if (strong.isNotEmpty()) strong else scored).map { it.first }
+    }
 }
