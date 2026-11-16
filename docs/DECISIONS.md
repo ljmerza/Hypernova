@@ -4377,3 +4377,44 @@ nothing still in use goes with it.
 7. **From now on, rewrites are specified by behaviour and the Console look.** Their pictures are recorded
    afresh, not matched to the old ones pixel for pixel. A spec never copies the original's code, constants,
    comments or internal names: it says what the app does and how it should look.
+
+## CTX from the window Claude Code reports (owner, 2026-11-15)
+
+The owner, on a session's context figure: it "is different and jumps up and down" every time he opens a session.
+Offered ways to fix it, he chose "Learn windows": the daemon keeps the window Claude Code's own status line
+reports for each model and uses it for every session of that model.
+
+1. **The causes, each shown by a test that failed before the fix** (`daemon/test/ctx-window.test.ts`):
+   - **Fable 5.2 wasn't in the model table.** With no fresh status line (older than 6 hours, or none), its window
+     was guessed at 200,000, while Claude Code says 1,000,000. The same session read 15% or 75% depending on the
+     status line's age, and dropped when its prompt passed 200,000.
+   - **SDK-run sessions divided by a fixed 200,000** (`runner/stream.ts`) for the record's `contextPct`, which
+     the desktop's Home cards show. An Opus 5.5 session at 300k read 100% there and 30% in its strip.
+   - **The 8 MB read mattered.** The first look at a transcript over 8 MB took the context from a reply in its
+     first 8 MB, then caught up over the next calls: a 10 MB test transcript read 1,000 tokens first, not its last
+     reply's 150,000.
+2. **The window rule**, the same for the strip (`/usage`) and the record: the session's own status line when it's
+   fresh and of the same model (`exact` true, and only then); else the learned window for the model, when it's
+   at least the prompt (a `[1m]` session tries `<model>[1m]` first); else the table; else the old fallback.
+3. **Learned windows** are kept in `<support>/context-windows.json`: at most 64 models, written atomically
+   (mode 0600) only when something changes, read once with every entry checked. They're learned from the asked
+   session's status line on each look, and from the whole status line folder on the first look and then at
+   most once a minute (only changed files, at most 2,000, none over 1 MiB). When two files disagree, the newer
+   one wins. A broken or unwritable file is never an error.
+4. **Fable 5.2 is in the table** with its 1,000,000 window and its name. Its prices aren't known, so the table
+   can now hold a model with no price, and its cost stays unpriced exactly as before.
+5. **A long transcript's first look** also reads its last 8 MB while catching up, for the model and the
+   context only. The totals still come from reading from the start, so nothing counts twice.
+6. **Through the sealed folders.** `usage-session` CHANGE-2 and `runner-server` CHANGE-1 (nebrio-clean),
+   specified by behaviour, with the usual SAFETY lines. Each writer saw its new tests fail first (usage-session
+   17 new tests, runner-server 4 new and 1 changed). Every Read and Write in both runs' logs was under `/job`,
+   and no command ran `claude`, `/opt`, `curl` or `wget`. The `claude` matches in the logs were test model ids. Both
+   copies first reproduced today's files byte for byte (25 files). After copying, the sources are identical
+   and the tests differ only in import lines. Hand-written, fresh against the sealed APIs: `session-usage.ts`
+   names the windows file and adds `sdkContextPct`, which chooses the asked model as `/usage` does. One line in
+   `runner.ts` hands it to the runner.
+7. **The wire is unchanged.** `context.exact` still means "from this session's status line". A learned or
+   table window is `exact: false`.
+8. **Not proven:** the owner's phone and desktop on his real sessions. Fable 5.2's window is the 1,000,000 the
+   owner's status lines report, not from a published table. A last reply line over 8 MB isn't seen by the
+   first look (it catches up as before).

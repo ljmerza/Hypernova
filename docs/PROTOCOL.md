@@ -1256,7 +1256,8 @@ SessionUsage = {
     used: number,               // the last reply's whole prompt: input + cache reads + cache writes
     window: number,             // tokens the window holds
     pct: number,                // 0–100
-    exact: boolean },           // window from Claude Code's status line; else the model's usual one
+    exact: boolean },           // window from this session's Claude Code status line; else the one a status
+                                // line last reported for the model, else the model's usual one
                                 // (1M for "[1m]" or a prompt bigger than the usual window)
   tokens: {input, output, cacheRead, cacheWrite},  // every reply, its agents' included, each message once;
                                 // lines a fork copied from its parent don't count
