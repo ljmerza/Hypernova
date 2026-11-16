@@ -1,30 +1,110 @@
 #!/usr/bin/env bash
 # Modified by Leonardo Merza, 2026. See NOTICE.
-# Packs Hypernova's daemon for a Linux server: dist/linux/hypernova-<version>.tar.gz, holding the
-# daemon's sources and lockfile (no node_modules: the install builds them for the server), the font
-# it draws the terminal with, and the install script. Then, on the server:
-#   tar -xzf hypernova-<version>.tar.gz && hypernova-<version>/scripts/install-linux.sh
-# or: scripts/install-linux.sh --from hypernova-<version>.tar.gz   (docs/LINUX.md)
-# A release (.github/workflows/android-release.yml) attaches it as hypernova-server-<tag>-linux.tar.gz.
+# Builds the Linux server package: dist/linux/hypernova-<version>.tar.gz in
+# the repository this script sits in (the parent of its scripts/ folder).
+#
+# Prints the archive's absolute path on stdout and nothing else; any other
+# message goes to stderr. Takes no arguments; any given are ignored.
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' "$ROOT/daemon/package.json" | head -n 1)"
-NAME="hypernova-$VERSION"
-OUT="$ROOT/dist/linux"
-STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
-mkdir -p "$STAGE/$NAME/daemon" "$STAGE/$NAME/Fonts" "$STAGE/$NAME/scripts" "$OUT"
-cp -R "$ROOT/daemon/src" "$ROOT/daemon/package.json" "$ROOT/daemon/package-lock.json" "$STAGE/$NAME/daemon/"
-cp "$ROOT/android/app/src/main/res/font/jetbrains_mono.ttf" "$STAGE/$NAME/Fonts/JetBrainsMono.ttf"
-cp "$ROOT/third_party/fonts/OFL-JetBrainsMono.txt" "$STAGE/$NAME/Fonts/"
-# The licence, the notice, the third-party notices and the list of changes travel with the package.
-cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$ROOT/THIRD-PARTY-NOTICES.md" "$ROOT/CHANGES.md" "$STAGE/$NAME/"
-cp "$ROOT/scripts/install-linux.sh" "$STAGE/$NAME/scripts/"
-[ -f "$ROOT/docs/LINUX.md" ] && cp "$ROOT/docs/LINUX.md" "$STAGE/$NAME/README.md"
-# No macOS metadata in a tarball meant for Linux: no ._ files (COPYFILE_DISABLE), and with macOS's
-# tar no extended attributes either (com.apple.provenance), which GNU tar warns about on unpacking.
-# Nor the packer's own user and group names: files belong to root, as in any release tarball.
-TARFLAGS=(--owner=0 --group=0 --numeric-owner)
-tar --version 2>/dev/null | grep -q bsdtar && TARFLAGS=(--no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname root)
-COPYFILE_DISABLE=1 tar ${TARFLAGS[@]+"${TARFLAGS[@]}"} -czf "$OUT/$NAME.tar.gz" -C "$STAGE" "$NAME"
-echo "$OUT/$NAME.tar.gz"
+
+# A set CDPATH can make `cd` print, which would spoil stdout.
+unset CDPATH
+
+die() {
+	printf 'pack-linux: %s\n' "$*" >&2
+	exit 1
+}
+
+# The repository's logical path (links in it kept, ".." gone): callers
+# compare and copy the printed archive path as it is.
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo=$(dirname -- "$script_dir")
+
+# The version: the first line of daemon/package.json that starts with exactly
+# two spaces and "version": ", up to the next quote. Not parsed as JSON.
+read_version() {
+	local line prefix='  "version": "'
+	while IFS= read -r line || [[ -n $line ]]; do
+		if [[ $line == "$prefix"* ]]; then
+			line=${line#"$prefix"}
+			printf '%s\n' "${line%%\"*}"
+			return 0
+		fi
+	done <"$1"
+	return 1
+}
+
+[[ -f $repo/daemon/package.json ]] || die "missing: $repo/daemon/package.json"
+version=$(read_version "$repo/daemon/package.json") ||
+	die "no '  \"version\": \"...' line in $repo/daemon/package.json"
+[[ -n $version && $version != */* && $version != . && $version != .. ]] ||
+	die "unusable version '$version' in $repo/daemon/package.json"
+
+top=hypernova-$version
+out_dir=$repo/dist/linux
+archive=$out_dir/$top.tar.gz
+
+# Archive path => repository path, for every single file that goes in.
+files=(
+	"daemon/package.json=daemon/package.json"
+	"daemon/package-lock.json=daemon/package-lock.json"
+	"Fonts/JetBrainsMono.ttf=android/app/src/main/res/font/jetbrains_mono.ttf"
+	"Fonts/OFL-JetBrainsMono.txt=third_party/fonts/OFL-JetBrainsMono.txt"
+	"LICENSE=LICENSE"
+	"NOTICE=NOTICE"
+	"THIRD-PARTY-NOTICES.md=THIRD-PARTY-NOTICES.md"
+	"CHANGES.md=CHANGES.md"
+	"scripts/install-linux.sh=scripts/install-linux.sh"
+)
+
+# Check every input before making anything, so a failure leaves nothing new.
+missing=0
+for pair in "${files[@]}"; do
+	src=$repo/${pair#*=}
+	[[ -f $src ]] || { printf 'pack-linux: missing: %s\n' "$src" >&2; missing=1; }
+done
+[[ -d $repo/daemon/src ]] || { printf 'pack-linux: missing: %s/\n' "$repo/daemon/src" >&2; missing=1; }
+((missing == 0)) || exit 1
+
+# Scratch space and a half-written archive are removed however we end.
+stage=''
+partial=''
+cleanup() {
+	[[ -z $stage ]] || rm -rf -- "$stage"
+	[[ -z $partial ]] || rm -f -- "$partial"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+stage=$(mktemp -d "${TMPDIR:-/tmp}/hypernova-pack.XXXXXX")
+root=$stage/$top
+
+# Plain mkdir and cp (no -p): modes follow the umask, times are not kept.
+mkdir "$root" "$root/daemon" "$root/Fonts" "$root/scripts"
+cp -RP -- "$repo/daemon/src" "$root/daemon/src"
+for pair in "${files[@]}"; do
+	cp -- "$repo/${pair#*=}" "$root/${pair%%=*}"
+done
+if [[ -f $repo/docs/LINUX.md ]]; then
+	cp -- "$repo/docs/LINUX.md" "$root/README.md"
+fi
+
+# Owner and group 0, with whichever options this tar understands.
+tar_version=$(tar --version 2>/dev/null || true)
+if [[ $tar_version == *bsdtar* ]]; then
+	owner_opts=(--no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname root)
+else
+	owner_opts=(--owner=0 --group=0 --numeric-owner)
+fi
+
+# Write next to the final name, then move it over in one step, so an old
+# archive is only ever replaced by a complete new one.
+mkdir -p -- "$out_dir"
+partial=$out_dir/.$top.tar.gz.partial.$$
+(cd -- "$stage" && COPYFILE_DISABLE=1 tar "${owner_opts[@]}" -czf "$partial" "$top") >&2
+mv -f -- "$partial" "$archive"
+partial=''
+
+printf '%s\n' "$archive"
