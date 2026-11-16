@@ -10,6 +10,7 @@
 // sources, hooks and MCP servers off and no transcript. Claude Code's login is its own business.
 import { childEnv } from './runner.ts'
 import { claudeSdk } from './sdk.ts'
+import { withQuietProcess } from './sdk-query.ts'
 import { findClaude } from './util.ts'
 import type { ModelWeek, PlanWindow } from './usage-screen.ts'
 
@@ -47,22 +48,8 @@ const realRunner: Runner = async (cwd, env, work) => {
   if (process.env.NODE_TEST_CONTEXT) throw new Error('not_in_tests')
   const claude = findClaude()
   if (!claude) throw new Error('no_claude')
-  const { query } = await claudeSdk()
-  let release = () => {}
-  const idle = (async function* () {
-    await new Promise<void>((r) => (release = r))
-  })()
-  const abort = new AbortController()
-  const q = query({ prompt: idle as AsyncIterable<never>, options: queryOptions(cwd, env, claude, abort) as any })
-  const timer = setTimeout(() => abort.abort(), LOOK_MS)
-  try {
-    await q.initializationResult()
-    return await work(q as unknown as UsageQuery)
-  } finally {
-    clearTimeout(timer)
-    release()
-    abort.abort()
-  }
+  const options = queryOptions(cwd, env, claude, new AbortController()) as Parameters<typeof withQuietProcess>[0]
+  return withQuietProcess(options, LOOK_MS, (q) => work(q as unknown as UsageQuery), claudeSdk)
 }
 
 let runner: Runner = realRunner

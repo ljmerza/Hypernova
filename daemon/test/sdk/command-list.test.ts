@@ -1,0 +1,585 @@
+import assert from 'node:assert/strict'
+import { describe, test, type TestContext } from 'node:test'
+import type { AccountInfo, Query, SlashCommand } from '@anthropic-ai/claude-agent-sdk'
+import { openCommandList, type Command, type CommandListHost } from '../../src/commands/list.ts'
+import { SdkMissingError } from '../../src/sdk.ts'
+import { emptyInit, fakeSdk, untilAborted, type Script } from './fake-sdk.ts'
+import { settle, track } from './helpers.ts'
+
+/** A broken rule must fail the test, not hang the suite. */
+const LIMIT = { timeout: 5_000 }
+
+const PROGRAM = '/made-up/never-run/cc-standin'
+const FOLDER = '/made-up/projects/lexer'
+const OTHER = '/made-up/projects/parser'
+const FIVE_MINUTES = 5 * 60_000
+
+type HostOptions = Partial<CommandListHost> & { script?: Script }
+
+/** A stand-in host with a stand-in SDK; records everything it is asked. */
+function fakeHost(options: HostOptions = {}) {
+  const fake = fakeSdk(options.script)
+  const record = {
+    loadSdk: 0,
+    guardArgs: [] as string[],
+    serversSettled: [] as Array<{ q: Query; ms: number }>,
+    notePlan: [] as unknown[],
+    log: [] as unknown[][],
+    clock: 1_000_000,
+  }
+  const flags = { '--made-up-hooks-off': null, '--made-up-mcp-config': '{"mcpServers":{}}' }
+  const env = { PATH: '/made-up/bin', HN_TEST: '1' }
+  const host: CommandListHost = {
+    findClaude: () => PROGRAM,
+    machine: 'server',
+    loadSdk: () => {
+      record.loadSdk++
+      return fake.load()
+    },
+    guardArgs: async (folder) => {
+      record.guardArgs.push(folder)
+      return flags
+    },
+    processEnv: () => env,
+    serversSettled: async (q, ms) => {
+      record.serversSettled.push({ q, ms })
+      return []
+    },
+    notePlan: (plan) => record.notePlan.push(plan),
+    log: (...parts) => record.log.push(parts),
+    now: () => record.clock,
+    ...options,
+  }
+  return { host, fake, record, flags, env, list: openCommandList(host) }
+}
+
+const cmd = (name: string, more: Partial<SlashCommand> = {}): SlashCommand => ({
+  name,
+  description: `What ${name} does`,
+  argumentHint: '',
+  ...more,
+})
+
+const names = (list: Command[]) => list.map((c) => c.name)
+
+async function rejection(promise: Promise<unknown>): Promise<Error & { status?: number; code?: string }> {
+  return promise.then(
+    () => assert.fail('expected a rejection'),
+    (e: unknown) => e as Error & { status?: number; code?: string },
+  )
+}
+
+async function waitFor(condition: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (condition()) return
+    await settle()
+  }
+  assert.fail(`never happened: ${what}`)
+}
+
+describe('rules 1 and 2: refusals before anything starts', () => {
+  test('no Claude Code: the message, status 409, nothing loaded or started', LIMIT, async () => {
+    for (const machine of ['server', 'Mac']) {
+      const { list, record, fake } = fakeHost({ findClaude: () => null, machine })
+      const error = await rejection(list.refreshCommands(FOLDER))
+      assert.ok(error instanceof Error)
+      assert.equal(error.message, `Claude Code isn’t installed on this ${machine}.`)
+      assert.equal(error.status, 409)
+      assert.equal('code' in error, false)
+      assert.equal(record.loadSdk, 0)
+      assert.deepEqual(record.guardArgs, [])
+      assert.equal(fake.started.length, 0)
+      assert.deepEqual(record.log, [])
+    }
+  })
+
+  test('a missing SDK’s error is passed through untouched, and nothing is started', LIMIT, async () => {
+    const missing = new SdkMissingError()
+    const { list, record, fake } = fakeHost({ loadSdk: () => Promise.reject(missing) })
+    const error = await rejection(list.refreshCommands(FOLDER))
+    assert.equal(error, missing)
+    assert.equal(error.status, 409)
+    assert.equal(error.code, 'sdk_missing')
+    assert.equal(fake.started.length, 0)
+    assert.deepEqual(record.log, [])
+    // Also through listCommands, with nothing cached.
+    assert.equal(await rejection(list.listCommands(FOLDER)), missing)
+    assert.equal(fake.started.length, 0)
+  })
+
+  test('a guardArgs rejection is passed through untouched, and nothing is started', LIMIT, async () => {
+    const failure = new Error('could not read the project settings')
+    const { list, fake, record } = fakeHost({
+      guardArgs: () => Promise.reject(failure),
+    })
+    assert.equal(await rejection(list.refreshCommands(FOLDER)), failure)
+    assert.equal(fake.started.length, 0)
+    assert.deepEqual(record.log, [])
+  })
+})
+
+describe('rule 3: the quiet process', () => {
+  test('exactly these options, the SDK the host gave, never a prompt, and the process ended', LIMIT, async () => {
+    const { list, fake, flags, env, record } = fakeHost({ script: { init: emptyInit([cmd('review')]) } })
+    await list.refreshCommands(FOLDER)
+    assert.equal(record.loadSdk, 1)
+    assert.deepEqual(record.guardArgs, [FOLDER])
+    assert.equal(fake.started.length, 1)
+    const run = fake.started[0]!
+    const { abortController, ...options } = run.params.options!
+    assert.ok(abortController instanceof AbortController)
+    assert.deepEqual(options, {
+      cwd: FOLDER,
+      settingSources: ['user', 'project', 'local'],
+      extraArgs: flags,
+      persistSession: false,
+      env,
+      pathToClaudeCodeExecutable: PROGRAM,
+    })
+    assert.equal(options.extraArgs, flags, 'the flags untouched')
+    assert.notEqual(typeof run.params.prompt, 'string')
+    await settle()
+    assert.deepEqual(run.yielded, [])
+    assert.equal(run.signal.aborted, true, 'ended after a success')
+    assert.equal(run.promptEnded, true)
+  })
+
+  test('the process is ended after a failure', LIMIT, async () => {
+    const { list, fake } = fakeHost({ script: { init: () => Promise.reject(new Error('exited with code 1')) } })
+    await rejection(list.refreshCommands(FOLDER))
+    await settle()
+    assert.equal(fake.started[0]!.signal.aborted, true)
+    assert.equal(fake.started[0]!.promptEnded, true)
+  })
+
+  test('the time limit is 20 seconds', LIMIT, async (t: TestContext) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const { list, fake, record } = fakeHost({ script: { init: (signal) => untilAborted(signal) } })
+    const asking = list.refreshCommands(FOLDER)
+    const state = track(asking)
+    await waitFor(() => fake.started.length === 1, 'the process started')
+    t.mock.timers.tick(19_999)
+    await settle()
+    assert.equal(fake.started[0]!.signal.aborted, false, 'not yet')
+    assert.equal(state.settled, false)
+    t.mock.timers.tick(1)
+    assert.equal(fake.started[0]!.signal.aborted, true, 'aborted at 20 s')
+    const error = await rejection(asking)
+    assert.equal(error.status, 502)
+    assert.equal(record.log.length, 1)
+  })
+})
+
+describe('rules 4 to 8: the list', () => {
+  test('starts as init.commands in their order; MCP prompts appended only when servers were listed, only new names', LIMIT, async () => {
+    const { list, record, fake } = fakeHost({
+      serversSettled: async (q, ms) => {
+        record.serversSettled.push({ q, ms })
+        return [{ name: 'tracker', status: 'connected' }]
+      },
+      script: {
+        init: emptyInit([cmd('zeta'), cmd('alpha'), cmd('mid')]),
+        supportedCommands: async () => [
+          cmd('alpha', { description: 'a second alpha' }),
+          cmd('mcp__tracker__open-issue'),
+          cmd('tracker:triage'),
+          cmd('tracker:triage', { description: 'twice in one answer' }),
+          cmd('zeta'),
+        ],
+      },
+    })
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(names(result), ['zeta', 'alpha', 'mid', 'mcp__tracker__open-issue', 'tracker:triage'])
+    assert.equal(result[1]!.description, 'What alpha does', 'the first one is kept')
+    assert.equal(result[4]!.description, 'What tracker:triage does')
+    assert.equal(record.serversSettled.length, 1)
+    assert.equal(record.serversSettled[0]!.ms, 3000)
+    assert.equal(record.serversSettled[0]!.q, fake.started[0]!.q)
+  })
+
+  test('no servers listed: supportedCommands is not asked', LIMIT, async () => {
+    const { list, fake } = fakeHost({
+      script: { init: emptyInit([cmd('one')]), supportedCommands: async () => [cmd('extra')] },
+    })
+    assert.deepEqual(names(await list.refreshCommands(FOLDER)), ['one'])
+    assert.equal(fake.started[0]!.calls.includes('supportedCommands'), false)
+  })
+
+  test('a failure while asking for MCP prompts leaves the list as it was, and the ask goes on', LIMIT, async () => {
+    const failures: Array<Partial<CommandListHost> & { script?: Script }> = [
+      { serversSettled: () => Promise.reject(new Error('servers broke')) },
+      {
+        serversSettled: async () => [{ name: 'x' }],
+        script: { init: emptyInit([cmd('one')]), supportedCommands: () => Promise.reject(new Error('no answer')) },
+      },
+      { serversSettled: async () => 'not a list' as unknown as unknown[] },
+    ]
+    for (const failure of failures) {
+      const { list, record } = fakeHost({ script: { init: emptyInit([cmd('one')]) }, ...failure })
+      assert.deepEqual(names(await list.refreshCommands(FOLDER)), ['one'])
+      assert.deepEqual(record.log, [])
+    }
+  })
+
+  test('each field of Command', LIMIT, async () => {
+    const { list } = fakeHost({
+      script: {
+        init: emptyInit([
+          { name: 'review', description: '  Review a pull request \n', argumentHint: ' <pr number> ', aliases: ['rv', 'pr'] },
+          { name: 'plain' } as SlashCommand,
+          { name: 'model', description: 'Set the model', argumentHint: '[model]', builtin: true },
+          { name: 'mcp', description: 'Manage MCP servers', argumentHint: '', builtin: true, aliases: [] },
+          { name: 'skills', description: 'A skill of a plugin', argumentHint: '' },
+        ]),
+      },
+    })
+    assert.deepEqual(await list.refreshCommands(FOLDER), [
+      { name: 'review', description: 'Review a pull request', argumentHint: '<pr number>', aliases: ['rv', 'pr'], builtin: false, terminal: false },
+      { name: 'plain', description: '', argumentHint: '', aliases: [], builtin: false, terminal: false },
+      { name: 'model', description: 'Set the model', argumentHint: '[model]', aliases: [], builtin: true, terminal: false },
+      { name: 'mcp', description: 'Manage MCP servers', argumentHint: '', aliases: [], builtin: true, terminal: true },
+      { name: 'skills', description: 'A skill of a plugin', argumentHint: '', aliases: [], builtin: false, terminal: false },
+    ])
+  })
+
+  test('terminal only for built-in commands in the terminal set', LIMIT, async () => {
+    const terminalNames = ['config', 'resume', 'theme', 'usage', 'workflows']
+    const { list } = fakeHost({
+      script: {
+        init: emptyInit([
+          ...terminalNames.map((name) => cmd(name, { builtin: true })),
+          ...terminalNames.map((name) => cmd(`${name}-x`, { builtin: true })),
+          cmd('help', { builtin: false }),
+        ]),
+      },
+    })
+    const result = await list.refreshCommands(FOLDER)
+    for (const command of result) {
+      assert.equal(command.terminal, terminalNames.includes(command.name), command.name)
+    }
+  })
+
+  test('every leave-out rule; the hidden set only for built-in commands', LIMIT, async () => {
+    const hidden = ['color', 'exit', 'focus', 'heapdump', 'ide', 'quit', 'statusline', 'terminal-setup', 'vim', 'workflow-launch-exec']
+    const { list } = fakeHost({
+      script: {
+        init: emptyInit([
+          cmd('__internal'),
+          cmd('__x', { builtin: true }),
+          cmd('_single-underscore'),
+          ...hidden.map((name) => cmd(name, { builtin: true })),
+          ...hidden.map((name) => cmd(name)), // a plugin's or the person's own: kept
+          cmd('gone', { description: '(removed) use /other' }),
+          cmd('gone2', { description: '  (REMOVED)' }),
+          cmd('old', { description: '(deprecated) still works' }),
+          cmd('old2', { description: '(Deprecated)' }),
+          cmd('moved', { description: 'renamed to /newer' }),
+          cmd('moved2', { description: '  Renamed To /newer' }),
+          cmd('moved3', { description: 'RENAMED\tTO newer' }),
+          cmd('kept1', { description: 'renamed tomorrow' }),
+          cmd('kept2', { description: 'Shows what was (removed) lately' }),
+          cmd('kept3', { description: 'unrenamed to x' }),
+          cmd('kept4', { description: '(removedx) hm' }),
+        ]),
+      },
+    })
+    const result = await list.refreshCommands(FOLDER)
+    assert.deepEqual(names(result), ['_single-underscore', ...hidden, 'kept1', 'kept2', 'kept3', 'kept4'])
+    assert.ok(result.slice(1, 1 + hidden.length).every((c) => !c.builtin))
+  })
+})
+
+describe('rule 5: listeners', () => {
+  test('hear the init answer in order, before the list is built; one that throws stops nothing', LIMIT, async () => {
+    const init = emptyInit([cmd('one'), cmd('two')])
+    const heard: string[] = []
+    let listAtFirstListener: unknown = 'unset'
+    const { list, record } = fakeHost({ script: { init } })
+    list.onClaudeInit((answer) => {
+      assert.equal(answer, init)
+      heard.push('first')
+      listAtFirstListener = record.serversSettled.length
+    })
+    list.onClaudeInit(() => {
+      heard.push('second')
+      throw new Error('a listener that breaks')
+    })
+    list.onClaudeInit(async () => {
+      heard.push('third')
+      throw new Error('a listener that rejects')
+    })
+    list.onClaudeInit((answer) => {
+      assert.equal(answer, init)
+      heard.push('fourth')
+    })
+    assert.deepEqual(names(await list.refreshCommands(FOLDER)), ['one', 'two'])
+    assert.deepEqual(heard, ['first', 'second', 'third', 'fourth'])
+    assert.equal(listAtFirstListener, 0, 'heard before the MCP step')
+    assert.deepEqual(record.log, [])
+    await settle()
+  })
+
+  test('each list has its own listeners', LIMIT, async () => {
+    const a = fakeHost()
+    const b = fakeHost()
+    let heardA = 0
+    a.list.onClaudeInit(() => heardA++)
+    await b.list.refreshCommands(FOLDER)
+    assert.equal(heardA, 0)
+    await a.list.refreshCommands(FOLDER)
+    assert.equal(heardA, 1)
+  })
+})
+
+describe('rule 10: the plan', () => {
+  const plans: Array<{ info: AccountInfo; noted: unknown[] }> = [
+    { info: { subscriptionType: 'max', apiProvider: 'firstParty', email: 'x@example.invalid' }, noted: ['max'] },
+    { info: { subscriptionType: 'pro' }, noted: ['pro'] },
+    { info: {}, noted: [undefined] },
+    { info: { subscriptionType: 'enterprise', apiProvider: 'bedrock' }, noted: [] },
+    { info: { subscriptionType: 'team', apiProvider: 'vertex' }, noted: [] },
+  ]
+  for (const { info, noted } of plans) {
+    test(`account ${JSON.stringify(info)} notes ${JSON.stringify(noted)}`, LIMIT, async () => {
+      const { list, record } = fakeHost({ script: { init: emptyInit([cmd('a')]), accountInfo: async () => info } })
+      assert.deepEqual(names(await list.refreshCommands(FOLDER)), ['a'])
+      assert.deepEqual(record.notePlan, noted)
+    })
+  }
+
+  test('the plan is asked after the list is cached, before answering', LIMIT, async () => {
+    let cachedWhenAsked: Command[] | undefined
+    const holder: { list?: ReturnType<typeof openCommandList> } = {}
+    const { list } = fakeHost({
+      script: {
+        init: emptyInit([cmd('a')]),
+        accountInfo: async () => {
+          cachedWhenAsked = await holder.list!.listCommands(FOLDER)
+          return { subscriptionType: 'pro' }
+        },
+      },
+    })
+    holder.list = list
+    const result = await list.refreshCommands(FOLDER)
+    assert.equal(cachedWhenAsked, result)
+  })
+
+  test('a slow account answer holds the list no longer than 3 s, and notes nothing', LIMIT, async (t: TestContext) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const { list, record, fake } = fakeHost({
+      script: { init: emptyInit([cmd('a')]), accountInfo: () => new Promise<AccountInfo>(() => {}) },
+    })
+    const asking = list.refreshCommands(FOLDER)
+    const state = track(asking)
+    await waitFor(() => fake.started[0]?.calls.includes('accountInfo') ?? false, 'the account asked')
+    t.mock.timers.tick(2_999)
+    await settle()
+    assert.equal(state.settled, false)
+    t.mock.timers.tick(1)
+    assert.deepEqual(names(await asking), ['a'])
+    assert.deepEqual(record.notePlan, [])
+    assert.equal(fake.started[0]!.signal.aborted, true)
+  })
+
+  test('the 20-second limit firing during the plan step still answers the cached list', LIMIT, async (t: TestContext) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const { list, record, fake } = fakeHost({
+      script: {
+        init: () => new Promise((resolve) => setTimeout(() => resolve(emptyInit([cmd('late')])), 18_000)),
+        accountInfo: () => new Promise<AccountInfo>(() => {}),
+      },
+    })
+    const asking = list.refreshCommands(FOLDER)
+    await waitFor(() => fake.started.length === 1, 'the process started')
+    t.mock.timers.tick(18_000)
+    await waitFor(() => fake.started[0]!.calls.includes('accountInfo'), 'the account asked')
+    t.mock.timers.tick(2_000)
+    assert.equal(fake.started[0]!.signal.aborted, true, 'the limit aborted the process')
+    assert.deepEqual(names(await asking), ['late'])
+    assert.deepEqual(record.log, [])
+    assert.deepEqual(names(await list.listCommands(FOLDER)), ['late'])
+  })
+
+  test('a failing account answer, or a notePlan that throws, changes nothing', LIMIT, async () => {
+    for (const variant of ['rejects', 'throws', 'notePlan throws'] as const) {
+      const { list, record } = fakeHost({
+        notePlan: () => {
+          throw new Error('cannot note')
+        },
+        script: {
+          init: emptyInit([cmd('a')]),
+          accountInfo:
+            variant === 'rejects'
+              ? () => Promise.reject(new Error('no account'))
+              : variant === 'throws'
+                ? () => {
+                    throw new Error('sync throw')
+                  }
+                : async () => ({ subscriptionType: 'pro' }),
+        },
+      })
+      assert.deepEqual(names(await list.refreshCommands(FOLDER)), ['a'], variant)
+      assert.deepEqual(record.log, [])
+      assert.deepEqual(names(await list.listCommands(FOLDER)), ['a'], 'cached')
+    }
+  })
+})
+
+describe('rule 11: a failure after the start', () => {
+  const failures: Array<{ name: string; script: Script }> = [
+    { name: 'the process never initialised', script: { init: () => Promise.reject(new Error('exited early')) } },
+    { name: 'the SDK throws', script: { queryThrows: new TypeError('spawn ENOENT') } },
+  ]
+  for (const { name, script } of failures) {
+    test(`${name}: logged, 502, the cache left as it was`, LIMIT, async () => {
+      let mode: 'good' | 'bad' = 'good'
+      const goodInit = emptyInit([cmd('cached-one')])
+      const { list, record, fake } = fakeHost({
+        script: {
+          get init() {
+            return mode === 'good' ? goodInit : script.init
+          },
+          get queryThrows() {
+            return mode === 'good' ? undefined : script.queryThrows
+          },
+        } as Script,
+      })
+      await list.refreshCommands(FOLDER)
+      mode = 'bad'
+      const error = await rejection(list.refreshCommands(FOLDER))
+      assert.equal(error.message, 'Couldn’t get the commands from Claude Code. Try again in a moment.')
+      assert.equal(error.status, 502)
+      assert.equal(record.log.length, 1)
+      const line = record.log[0]!
+      assert.equal(line[0], 'listing commands failed in')
+      assert.equal(line[1], FOLDER)
+      assert.ok(line[2] instanceof Error)
+      assert.deepEqual(names(await list.listCommands(FOLDER)), ['cached-one'], 'the cache untouched')
+      assert.equal(fake.started.length, 2)
+      assert.equal(fake.started[1]!.signal.aborted, true)
+    })
+  }
+})
+
+describe('the cache', () => {
+  test('within 5 minutes listCommands asks nothing', LIMIT, async () => {
+    const { list, fake, record } = fakeHost({ script: { init: emptyInit([cmd('a')]) } })
+    const first = await list.listCommands(FOLDER)
+    assert.equal(fake.started.length, 1)
+    record.clock += FIVE_MINUTES - 1
+    assert.equal(await list.listCommands(FOLDER), first)
+    assert.equal(fake.started.length, 1)
+    assert.equal(record.loadSdk, 1)
+  })
+
+  test('stale: answers the older list at once and refreshes in the background', LIMIT, async () => {
+    let commands = [cmd('old')]
+    const { list, fake, record } = fakeHost({ script: { init: (() => Promise.resolve(emptyInit(commands))) as Script['init'] } })
+    const older = await list.listCommands(FOLDER)
+    record.clock += FIVE_MINUTES
+    commands = [cmd('new')]
+    assert.equal(await list.listCommands(FOLDER), older, 'the older list, at once')
+    await waitFor(() => fake.started.length === 2, 'a background refresh')
+    await waitFor(() => fake.started[1]!.signal.aborted, 'the background refresh finished')
+    await settle()
+    assert.deepEqual(names(await list.listCommands(FOLDER)), ['new'])
+    assert.equal(fake.started.length, 2, 'fresh again: nothing asked')
+  })
+
+  test('a failing background refresh is swallowed and the older list stays', LIMIT, async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      let fail = false
+      const { list, fake, record } = fakeHost({
+        script: {
+          init: (() => (fail ? Promise.reject(new Error('busy')) : Promise.resolve(emptyInit([cmd('kept')])))) as Script['init'],
+        },
+      })
+      const older = await list.listCommands(FOLDER)
+      record.clock += FIVE_MINUTES + 1
+      fail = true
+      assert.equal(await list.listCommands(FOLDER), older)
+      await waitFor(() => record.log.length === 1, 'the failure logged')
+      for (let i = 0; i < 5; i++) await settle()
+      assert.deepEqual(unhandled, [])
+      assert.equal(fake.started.length, 2)
+      assert.equal(await list.listCommands(FOLDER), older, 'the older list stays')
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  test('concurrent refreshCommands share one ask; after it settles the next call asks again', LIMIT, async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const { list, fake } = fakeHost({
+      script: { init: (async () => (await gate, emptyInit([cmd('a')]))) as Script['init'] },
+    })
+    const one = list.refreshCommands(FOLDER)
+    const two = list.refreshCommands(FOLDER)
+    const three = list.listCommands(FOLDER)
+    assert.equal(one, two)
+    release()
+    const [a, b, c] = await Promise.all([one, two, three])
+    assert.equal(a, b)
+    assert.equal(b, c)
+    assert.equal(fake.started.length, 1)
+    const again = await list.refreshCommands(FOLDER)
+    assert.notEqual(again, a)
+    assert.equal(fake.started.length, 2)
+  })
+
+  test('a failed ask is not shared with the next call', LIMIT, async () => {
+    let fail = true
+    const { list, fake } = fakeHost({
+      script: { init: (() => (fail ? Promise.reject(new Error('x')) : Promise.resolve(emptyInit([cmd('b')])))) as Script['init'] },
+    })
+    await rejection(list.refreshCommands(FOLDER))
+    fail = false
+    assert.deepEqual(names(await list.refreshCommands(FOLDER)), ['b'])
+    assert.equal(fake.started.length, 2)
+  })
+
+  test('folders are separate', LIMIT, async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const { list, fake } = fakeHost({
+      script: { init: (async () => (await gate, emptyInit([cmd('x')]))) as Script['init'] },
+    })
+    const a = list.refreshCommands(FOLDER)
+    const b = list.refreshCommands(OTHER)
+    assert.notEqual(a, b)
+    release()
+    await Promise.all([a, b])
+    assert.equal(fake.started.length, 2)
+    assert.deepEqual(
+      fake.started.map((s) => s.params.options!.cwd),
+      [FOLDER, OTHER],
+    )
+    await list.listCommands(FOLDER)
+    await list.listCommands(OTHER)
+    assert.equal(fake.started.length, 2, 'each cached on its own')
+    await list.listCommands('/made-up/projects/third')
+    assert.equal(fake.started.length, 3)
+  })
+
+  test('each list has its own cache', LIMIT, async () => {
+    const shared = fakeSdk({ init: emptyInit([cmd('a')]) })
+    const host = fakeHost().host
+    const withShared: CommandListHost = { ...host, loadSdk: shared.load }
+    await openCommandList(withShared).listCommands(FOLDER)
+    await openCommandList(withShared).listCommands(FOLDER)
+    assert.equal(shared.started.length, 2)
+  })
+
+  test('the clock defaults to Date.now', LIMIT, async () => {
+    const { host, fake } = fakeHost()
+    const { now: _unused, ...withoutClock } = host
+    const list = openCommandList(withoutClock)
+    await list.listCommands(FOLDER)
+    await list.listCommands(FOLDER)
+    assert.equal(fake.started.length, 1)
+  })
+})

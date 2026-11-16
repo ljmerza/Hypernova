@@ -1,97 +1,113 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
-// Claude's to-do list in a session (docs/PROTOCOL.md, "Session usage, the to-do list and Rewind"), as its
-// own tool calls left it: the TodoWrite list it last wrote, or the tasks it made with TaskCreate
-// and moved on with TaskUpdate (Claude Code's newer task list). The phone pins it over the
-// composer while a turn runs.
-import type { Ev, ToolEv } from './normalize.ts'
+// Claude's to-do list, worked out from a session's events. Pure: no host, no files, no clock.
 
 export type TodoStatus = 'pending' | 'in_progress' | 'completed'
-/** [text]: what it is ("Run the tests"); [active]: how it reads while under way ("Running the tests"). */
+/** One item, as phones receive it; fields in this order. text: what it is ("Write the report");
+ *  active: how it reads while under way ("Writing the report"), or null. */
 export type Todo = { id: string; text: string; active: string | null; status: TodoStatus }
+/** The list in short for a session's card. */
+export type TodoNow = { active: string | null; done: number; total: number }
+/** The event fields this module reads. The daemon passes its own, much wider event list: every
+ *  other field, and every other kind of event, must be accepted by the types and ignored. */
+export type TodoEvent = { kind: string; ts: number; name?: string; status?: string; input?: Record<string, unknown>; output?: string | null }
 
-const STATUSES = new Set<TodoStatus>(['pending', 'in_progress', 'completed'])
-const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+/** The names of the tools that change the list: an event of one of them is news for todoNow. */
+export const TODO_TOOLS: ReadonlySet<string> = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate'])
 
-/** TodoWrite's list, as its input has it (null when the input was too big to send whole). */
-function written(input: Record<string, unknown>): Todo[] | null {
-  const list = input.todos
-  if (!Array.isArray(list)) return null
+const STATUSES: ReadonlySet<string> = new Set(['pending', 'in_progress', 'completed'])
+const ACTIVE_MAX = 120
+
+/** A string that isn't empty after trimming, trimmed; anything else is null. */
+function textOf(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const t = v.trim()
+  return t === '' ? null : t
+}
+
+function statusOf(v: unknown): TodoStatus | null {
+  return typeof v === 'string' && STATUSES.has(v) ? (v as TodoStatus) : null
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+function item(id: string, text: string, active: string | null, status: TodoStatus): Todo {
+  return { id, text, active, status }
+}
+
+function fromTodoWrite(todos: unknown[]): Todo[] {
   const out: Todo[] = []
-  list.forEach((t, i) => {
-    if (!t || typeof t !== 'object') return
-    const o = t as Record<string, unknown>
-    const text = str(o.content) ?? str(o.subject)
-    if (!text) return
-    const status = STATUSES.has(o.status as TodoStatus) ? (o.status as TodoStatus) : 'pending'
-    out.push({ id: str(o.id) ?? String(i + 1), text, active: str(o.activeForm), status })
+  todos.forEach((raw, i) => {
+    if (!isObject(raw)) return
+    const text = textOf(raw.content) ?? textOf(raw.subject)
+    if (text === null) return
+    const id = textOf(raw.id) ?? String(i + 1)
+    out.push(item(id, text, textOf(raw.activeForm), statusOf(raw.status) ?? 'pending'))
   })
   return out
 }
 
-/** The task id TaskCreate's result names ("Task #3 created successfully: …"), as Claude Code reads it. */
-function createdId(ev: ToolEv): string | null {
-  return /Task #(\S+) created successfully/.exec(ev.output ?? '')?.[1] ?? null
-}
+const CREATED = /Task #(\S+) created successfully/
 
-/**
- * The to-do list after [events], or null when Claude made none. A list whose items are all done
- * is still returned (the phone hides it); one written empty is gone.
- */
-export function todosOf(events: Ev[]): { todos: Todo[]; updatedAt: number } | null {
-  let list = null as Todo[] | null
-  let at = 0
-  for (const e of events) {
-    if (e.kind !== 'tool' || e.status === 'error') continue
-    if (e.name === 'TodoWrite') {
-      const w = written(e.input)
-      if (w == null) continue
-      list = w
-      at = e.ts
-    } else if (e.name === 'TaskCreate') {
-      // Its id is only known from its result.
-      const id = createdId(e)
-      const text = str(e.input.subject)
-      if (!id || !text) continue
-      list = (list ?? []).filter((t) => t.id !== id)
-      list.push({ id, text, active: str(e.input.activeForm), status: 'pending' })
-      at = e.ts
-    } else if (e.name === 'TaskUpdate') {
-      if (e.status !== 'done') continue
-      const id = str(e.input.taskId)
-      if (!id || !list) continue
-      const status = e.input.status
-      if (status === 'deleted') list = list.filter((t) => t.id !== id)
-      else
-        list = list.map((t) =>
-          t.id !== id
-            ? t
-            : {
-                ...t,
-                text: str(e.input.subject) ?? t.text,
-                active: str(e.input.activeForm) ?? t.active,
-                status: STATUSES.has(status as TodoStatus) ? (status as TodoStatus) : t.status,
-              },
-        )
-      at = e.ts
+export function todosOf(events: readonly TodoEvent[]): { todos: Todo[]; updatedAt: number } | null {
+  let list: Todo[] | null = null
+  let updatedAt = 0
+  for (const ev of events) {
+    if (ev.kind !== 'tool' || ev.status === 'error') continue
+    const input: Record<string, unknown> = isObject(ev.input) ? ev.input : {}
+    switch (ev.name) {
+      case 'TodoWrite': {
+        if (!Array.isArray(input.todos)) break
+        list = fromTodoWrite(input.todos)
+        updatedAt = ev.ts
+        break
+      }
+      case 'TaskCreate': {
+        const m = typeof ev.output === 'string' ? CREATED.exec(ev.output) : null
+        const id = m ? m[1] : null
+        const text = textOf(input.subject)
+        if (id === null || text === null) break
+        const prev: Todo[] = list ?? []
+        list = prev.filter((t) => t.id !== id)
+        list.push(item(id, text, textOf(input.activeForm), 'pending'))
+        updatedAt = ev.ts
+        break
+      }
+      case 'TaskUpdate': {
+        if (ev.status !== 'done' || list === null) break
+        const id = textOf(input.taskId)
+        if (id === null) break
+        if (input.status === 'deleted') {
+          list = list.filter((t) => t.id !== id)
+        } else {
+          list = list.map((t) =>
+            t.id !== id
+              ? t
+              : item(t.id, textOf(input.subject) ?? t.text, textOf(input.activeForm) ?? t.active, statusOf(input.status) ?? t.status),
+          )
+        }
+        updatedAt = ev.ts
+        break
+      }
     }
   }
-  if (list == null || list.length === 0) return null
-  return { todos: list, updatedAt: at }
+  if (list === null || list.length === 0) return null
+  return { todos: list, updatedAt }
 }
 
-/** The tools that change the list: an event of one of them is news for [todoNow]. */
-export const TODO_TOOLS = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate'])
+function cut(s: string): string {
+  const chars = Array.from(s)
+  return chars.length > ACTIVE_MAX ? chars.slice(0, ACTIVE_MAX - 1).join('') + '…' : s
+}
 
-/**
- * The list in short, for Home's Working card (docs/PROTOCOL.md, Session.todo): the item under way
- * as it reads while under way ("Running the tests"; its text when it has no such form; null when
- * none is), how many are done, and how many there are. Null when Claude made no list.
- */
-export type TodoNow = { active: string | null; done: number; total: number }
-export function todoNow(events: Ev[]): TodoNow | null {
-  const l = todosOf(events)
-  if (!l) return null
-  const on = l.todos.find((t) => t.status === 'in_progress')
-  const active = on ? (on.active ?? on.text) : null
-  return { active: active && active.length > 120 ? active.slice(0, 119) + '…' : active, done: l.todos.filter((t) => t.status === 'completed').length, total: l.todos.length }
+export function todoNow(events: readonly TodoEvent[]): TodoNow | null {
+  const got = todosOf(events)
+  if (got === null) return null
+  const under = got.todos.find((t) => t.status === 'in_progress')
+  return {
+    active: under ? cut(under.active ?? under.text) : null,
+    done: got.todos.filter((t) => t.status === 'completed').length,
+    total: got.todos.length,
+  }
 }

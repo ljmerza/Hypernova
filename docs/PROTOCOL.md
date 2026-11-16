@@ -2070,7 +2070,7 @@ daemon doesn't know.
   An agent's MCP servers, "Status and tools". Commands bound to a terminal on the server (vim, statusline,
   …), internal, removed and renamed ones are left out. `terminal`: one of Claude Code's own that
   opens a screen of its own in the terminal, which a client can't work (/config, /permissions,
-  /resume, /mcp, /status…; a list the daemon keeps by hand in `commands.ts`, since Claude Code's
+  /resume, /mcp, /status…; a list the daemon keeps by hand in `commands/words.ts`, since Claude Code's
   list doesn't say how a command draws). A numbered picker such as /model's isn't one: it is
   answered as `session.menu`.
 
@@ -3905,7 +3905,7 @@ input box is back, so a client's message box can always send (`daemon/src/held.t
 - **Order:** a prompt sent while others are held for an open session is held behind them, so they go
   in order.
 - **Never held:** one of Claude Code's own commands it runs at once, while Claude works (`/btw`,
-  `/status`, `/stop`… `commands.ts`, `isImmediateCommand`, from 2.1.314's command table): typed now,
+  `/status`, `/stop`… `commands/words.ts`, `isImmediateCommand`, from 2.1.314's command table): typed now,
   or the route's own 409.
 - **Being edited** (`editing`): `PUT …/held/{heldId}` with `{editing: true}`, or a prompt taken out of the
   queue. It isn't sent, nor anything behind it, however ready the session is, until `{text}` or

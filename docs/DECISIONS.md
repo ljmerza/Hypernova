@@ -4437,3 +4437,68 @@ tabs a little bit smaller also the buttons for the by the way just make them in 
    unchanged); screens/BtwTabTest.askSitsInTheCloseRowUnderTheBox (`btw_close_row`) and
    otherTabsKeepCloseAloneAtTheEnd. 21 pictures of the sheet and `kit_gallery_rows` re-recorded, each looked at.
 4. **Not proven:** the owner's phone, with the keyboard up while typing a side question.
+## The SDK loader, the "/" list, Rewind, the to-do list and the spend rate, written anew (2026-11-16)
+
+The owner: "everything just do the rest". Five daemon files were still mostly the original's code lines:
+`sdk.ts` (97%), `commands.ts` (58%), `rewind.ts` (50%), `todos.ts` (85%) and `usage-rate.ts` (87%), 178 of 252
+lines over 25 characters. They're now three pieces written in the sealed sandbox from behaviour-only
+descriptions that said nothing there may run `/opt/claude` (nebrio-clean `sdk-server`, `rewind-todos`,
+`usage-pace`), copied in with only their `import` lines changed.
+
+1. **The pieces.** `sdk-server`: the loader (`sdk.ts`, at its own path), one shared helper that starts Claude Code
+   through the SDK with no prompt, asks it things and always ends it (`sdk-query.ts`, `withQuietProcess`), and the
+   "/" list with the command words (`commands/`). The "/" list, the MCP probe (`mcp-probe.ts`) and the SDK's usage
+   call (`usage-api.ts`) all use that helper now; in the last two only the runner changed. `rewind-todos`: the
+   to-do list (`todos.ts`, at its own path) and Rewind (`rewind/`). `usage-pace`: the spend rate (`usage-rate.ts`,
+   at its own path). The SDK's types were a types-only stand-in written fresh for the job; the command names are
+   Claude Code's, given as alphabetical tables.
+2. **Hand-written connecting files:** `commands.ts` and `rewind.ts`, written against the pieces' hosts. They hand
+   the pieces the daemon's functions and keep every name callers import, so no caller changed. `rewindTo` keeps an
+   optional fourth argument that stands in for the three ways of stopping a session, for the two older tests kept
+   below. Neither file has a line that matches the original.
+3. **What stayed the same:** the refusal and its words (409 `sdk_missing`), the state's 5-second look, `wanted` from
+   `sdk-version` or the lockfile, a broken copy loading afresh; the "/" list's options, 20 s, 3 s for MCP prompts,
+   3 s for the plan, 5-minute cache, one ask per folder, what's left out and what opens in the terminal; Rewind's
+   codes, words, order (the copy first, the stop within 20 s, the original hidden only when it stopped) and log
+   line; the to-do rules; the rate's stretches, spans and rounding. The contract fixtures didn't move.
+4. **The old tests ran first, unchanged, against the new code, and passed:** `sdk`, `sdk-missing`, `chat`
+   (every to-do and Rewind case, with the real SDK's `forkSession`), `usage-rate`, `usage-merge`,
+   `usage-probe-pace`, `contract`, `commands-order`, `mcp-guard-e2e`, `mcp-e2e`, `usage-api`. Then they were
+   replaced by the sealed tests (229: sdk 96, rewind and to-dos 88, rate 45), in `test/sdk/`, `test/rewind/`
+   and `test/usage-rate/`. `test/sdk/no-sdk-e2e.test.ts` was written blind from the protocol (it skips itself in
+   the sandbox) and runs the real daemon without the SDK here.
+5. **Each deleted case and what covers it now.** `sdk.test.ts`: missing → `sdk-loader` "a missing package is
+   refused…" and `SdkMissingError`; fetched later → "a package that appears after a missing load…"; a broken copy →
+   "an entry that throws on import…"; the pinned version → `sdkLoader: wanted` and `the entry file`; the daemon's
+   own state → "sdkState() describes DAEMON_DIR" and no-sdk-e2e "it says the SDK isn't there". `sdk-missing.test.ts`:
+   its three cases → no-sdk-e2e's four. `usage-rate.test.ts`: every case → `test/usage-rate/`. `usage-merge.test.ts`:
+   the merge cases → `test/hub/usage/offer-usage` rows 4 to 9 and `screen-usage` (resets, floors, forced limits);
+   the pace from /usage looks → `screen-usage` "the pace is pct + 0.5", `offer-usage` "taking calls recordReading
+   with the pace" and `test/usage-rate/`. `usage-probe-pace.test.ts`: timing, back-off, staleness, the sweep,
+   "Refreshing…" and the 5-hour limit → `test/usage/probe/when`, `probe-usage`, `run-probe`; working and other
+   providers → `test/hub/records` "anythingWorking…". `chat.test.ts`: the to-do cases → `test/rewind/todos` and
+   `test/hub/records/turn` "refreshTodo…"; the Rewind cases → `test/rewind/rewind`, with `contract.test.ts`'s
+   real-SDK rewind, `test/hub/registry` rule 6 and lifecycle, `records` "removeRecord…" and rule 4, and
+   `transcripts/discovery` "replaced ones left out".
+6. **Kept:** in `chat.test.ts`, the session-usage cases (not this cluster) and two Rewind cases, "a rewind stops a
+   claude agents job…" and "rewinding twice…": they also check `rewound.ts` (a new claude bringing a session back,
+   the first id following a chain of rewinds), which no clean test covers.
+7. **Small differences, none a person sees.** The quiet process ends the wait itself once its time limit passed
+   and nothing answered the abort. A late time limit during the plan step answers the list it already has instead
+   of 502. A fork that answers without a session id is `fork_failed`. A to-do item longer than 120 characters is cut
+   by code points. A reading's non-finite time is ignored by the rate.
+8. **How alike** (lines over 25 characters, whitespace-normalised, comments and imports aside, against the fork
+   point): 70.6% before (178 of 252); after, 3.7% across the 11 files (21 of 574), none in either connecting file.
+   What matches: exported signatures and types (`SdkState`, `SdkLoader`, `Todo`, `TodoStatus`, `RewindError`'s,
+   `paceOf`'s), the two constants the descriptions fixed (`SDK_PACKAGE`, `SDK_VERSION_FILE`), and commonplaces
+   (`const FRESH_MS = 5 * 60_000`, `timer = setTimeout(() => {`, `for (let i = 0; i < n; i++) {`). `mcp-probe.ts`
+   and `usage-api.ts` went from 17 to 7 matching lines.
+9. **The sealed runs' logs** (four: three first runs and `sdk-server` CHANGE-1, which only completed a test's
+   stand-in `initialize` answer for the real SDK's wider type) show every file each read or wrote inside its own
+   folder and no command that runs `claude`, `curl` or `wget` or reads `/home/sealed/.claude`. The first run read
+   its own task's output under the sandbox's `/tmp`, listed its home folder's names once, and printed the
+   types-only stand-in.
+10. **Licence notices:** the five files at the original's paths got the notice line from
+    `scripts/license-notices.sh --fix`; the pieces are new and have none.
+11. **Not proven:** a real phone's "/" list, Rewind and to-do list through the new code (the routes ran with the
+    real SDK and the stand-in Claude Code), a real subscription's pace, a Mac.
