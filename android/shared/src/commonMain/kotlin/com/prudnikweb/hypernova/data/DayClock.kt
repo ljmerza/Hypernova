@@ -4,22 +4,39 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-/** "9:00", or "9:00 AM" on a 12-hour device. */
-fun clockTime(t: LocalTime, h24: Boolean, locale: Locale): String = DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm a", locale).format(t)
+private fun twoDigits(n: Int): String = if (n < 10) "0$n" else n.toString()
 
-/** When something was or is due, as the widgets say it: "9:00" today, "Mon 9:00" this week, "17 Oct 9:00" further off. [time] says the clock's part, [dayAnd] joins a day to it. */
-fun dayClock(t: Long, now: Long, zone: ZoneId, locale: Locale, time: (LocalTime) -> String, dayAnd: (day: String, time: String) -> String): String {
+/** [t] as a short clock time: `19:05` on a 24-hour clock, `7:05 PM` on a 12-hour one. */
+fun clockTime(t: LocalTime, h24: Boolean, locale: Locale): String {
+    if (h24) return "${t.hour}:${twoDigits(t.minute)}"
+    val h12 = if (t.hour % 12 == 0) 12 else t.hour % 12
+    val marker = DateTimeFormatter.ofPattern("a", locale).format(t)
+    return "$h12:${twoDigits(t.minute)} $marker"
+}
+
+/**
+ * The moment [t] as small screens say it: the clock part alone today, with the short weekday within six
+ * days either way, and with the day and short month further away.
+ */
+fun dayClock(
+    t: Long,
+    now: Long,
+    zone: ZoneId,
+    locale: Locale,
+    time: (LocalTime) -> String,
+    dayAnd: (day: String, time: String) -> String,
+): String {
     val at = Instant.ofEpochMilli(t).atZone(zone)
     val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     val clock = time(at.toLocalTime())
     val days = ChronoUnit.DAYS.between(today, at.toLocalDate())
     return when {
         days == 0L -> clock
-        // This week either way: a reset ahead, or one a skipped run waited for.
-        days in -6..6 -> dayAnd(DateTimeFormatter.ofPattern("EEE", locale).format(at), clock)
-        else -> dayAnd(DateTimeFormatter.ofPattern("d MMM", locale).format(at), clock)
+        days in -6L..6L -> dayAnd(at.dayOfWeek.getDisplayName(TextStyle.SHORT, locale), clock)
+        else -> dayAnd("${at.dayOfMonth} ${at.month.getDisplayName(TextStyle.SHORT, locale)}", clock)
     }
 }
