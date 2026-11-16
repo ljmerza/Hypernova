@@ -4616,3 +4616,79 @@ suggestion: "do the suggestion".
    SeamDeviceKeyTest, 8 cases against a stand-in keystore); `AndroidPlatform.kt` only translates. Copied in with only
    package, import and notice lines changed; the run's log shows every path under its folder.
 5. **Not proven:** a real keystore failing on a real phone.
+
+## The Linux install, the server package, the image and their end-to-end tests, written anew (2026-11-16)
+
+The owner: "everything just do the rest". The licence audit of 2026-11-15 listed the Linux scripts among the
+code never rewritten: `scripts/install-linux.sh`, `pack-linux.sh`, `docker-entrypoint.sh`, `test-linux-systemd.sh`,
+`test-linux-docker.sh` and the root `Dockerfile` (79% to 100% the original's lines), plus the Node.js download
+copied into `install-macos.sh` and the helpers copied into `test-server-deb.sh`. Two of them are live:
+`pack-linux.sh` builds the server package every release and the owner's own deploy installs, and
+`install-linux.sh` is what setup's packages and the server's own update run. They are now three pieces written
+in the sealed sandbox from descriptions of behaviour only, each saying nothing there may run `/opt/claude`
+(nebrio-clean `linux-install`, `linux-pack`, `linux-tests`), run one after another and copied in unchanged but
+for the licence notice line.
+
+1. **Three pieces.** `linux-install`: `install-linux.sh`, and the Mac's Node.js step as a fragment pasted in place
+   of `install-macos.sh`'s (the rest of that file, the owner's, is untouched). `linux-pack`: `pack-linux.sh`,
+   `docker-entrypoint.sh` and the `Dockerfile` (with CHANGE-1: the printed path is the logical one, as before, and
+   arguments are ignored, as before). `linux-tests`: a new shared library, `scripts/test-lib.sh`, and the two Docker
+   tests on it. The descriptions fixed what callers and people see (flags, exit codes, the commands run, paths,
+   files and modes, the `HYPERNOVA_*` variables, the archive's layout, the image's settings) and the words that a
+   test, a doc or code checks; everything else the writers worded themselves.
+2. **Words kept as contract,** because something checks them: the WSL note's (`daemon/test/wsl.test.ts` copies
+   `say` and `wsl_hint` out of the script and runs them), `Installing system packages:`, `Downloading Node.js v…`,
+   `didn't match nodejs.org's checksum`, `macOS 13.5 or later (this is …)` (`test-install-macos.sh` and the Docker
+   tests), `no apt-get here: install these yourself, then run this again` and `installing packages needs root, and
+   there's no sudo` (INSTALL.md), `install-linux.sh: unknown option … (try --help)`, and `Node.js <version> at
+   <path>`. The `node_ok` line keeps its one-line shape for `daemon/test/node-floor.test.ts`. Reworded: the help
+   (now the script's own text, no longer its header comment), the root, sudo, machine and OS notes, the other
+   refusals, and the entrypoint's one line.
+3. **Shown to behave the same.** The old and the new `install-linux.sh` ran side by side in a throwaway container
+   with no network, with stand-ins for `uname`, `id`, `apt-get`, `sudo`, `curl` and `node`, in 55 situations (every
+   flag, `--from` as a folder, a relative folder, the daemon folder, `.tar.gz`, `.tgz`, missing and wrong; root,
+   sudo, other systems, WSL; missing packages with and without `apt-get` and `sudo`; Node.js recorded, on the path,
+   downloaded, with a bad checksum, none for this machine, unreachable, failing its download or the floor; every
+   variable). Exit codes, every command the stand-ins saw (the `apt-get` lines, the `curl` lines, the setup line),
+   and the files left (paths, modes, contents) were the same in all 55; only the reworded lines differed. The
+   package built from one tree by the old and the new `pack-linux.sh`: the same 307 entries, modes, owners (0/0),
+   order and bytes, one line on stdout; built from the branch's start and from its end, only
+   `scripts/install-linux.sh` differs. The `.deb` built on each has the same 316 files. The image built by the old
+   and the new `Dockerfile` (`CLAUDE=no`): the same user, folder, entrypoint, command, health check and
+   environment, and the same files under `/opt/hypernova` and `/home/hypernova`, but for `install.json`'s
+   timestamp and `entrypoint.sh` now always 755 (it took the checkout's mode, 775 under a 002 umask).
+4. **Small differences, none a person relies on.** The install script now removes its Node.js download folder
+   when the download or unpacking fails (the exit status is still the failing command's), reads `/etc/os-release`
+   without running it, takes the first line of `node-path`, and picks a `--from` archive's top folder by name. The
+   packer refuses a `package.json` with no version line (it made `hypernova-.tar.gz`) and replaces the archive in
+   one step. The Mac step removes its download folder on failure too.
+5. **The tests.** The library has the checks' counting and words (`tl_pass`, `tl_fail`, `tl_has`, `tl_lacks`,
+   `tl_end`), JSON reading, the systemd machine in a container (its image, start, boot wait, running as the user,
+   the service's pid, health), a stand-in Claude Code and a holder's screen. `test-server-deb.sh` now uses it in
+   place of its copies (hand-written: the `source` line, the machine's four lines, the stand-in's two and the
+   renamed calls; none of its checks changed, and no line of it matches the original's but `ROOT=`). The two
+   rewritten tests had gone stale before this: the old ones gave 25 of 30 (Docker) and 21 of 32 (systemd) on this
+   branch (the pairing link's form, the version line they edited, Node.js 25, and sessions going to `claude
+   agents`). The descriptions said what the product does now, so they check that. The systemd test's container
+   now has a cgroup namespace of its own, as the `.deb` test's has (before it shared the host's), and
+   `HYPERNOVA_SYSTEMD_PREFIX` names it.
+6. **Runs, all with `hn-rw-linux` names, removed after:** `test-linux-docker.sh` 33 of 33, `test-linux-systemd.sh`
+   38 of 38, `test-server-deb.sh` 139 of 139 on Ubuntu 24.04, Debian 12 and 13 (the old one, 49 of 49 on Ubuntu
+   24.04), `test-install-macos.sh` 42 of 42 under this bash and under bash 3.2 (as before), `wsl.test.ts` and
+   `node-floor.test.ts` 15 of 15.
+7. **How alike, measured as before** (lines over 25 characters, whitespace-normalised, comments included, against
+   the fork point's same file; the library and the two copied-into files against the original's scripts): 500 of
+   711 (70.3%) before, 42 of 1,020 (4.1%) after. `install-linux.sh` 91.6% → 3.1%, `pack-linux.sh` 79.2% → 0%,
+   `docker-entrypoint.sh` 100% → 14.3% (`hypernova integrate`'s line), `Dockerfile` 88.9% → 20.4% (the `COPY` lines,
+   the entrypoint and the health check, which the description fixed), `test-linux-systemd.sh` 98.6% → 1.5%,
+   `test-linux-docker.sh` 91.2% → 0.5%, `test-lib.sh` 3.0% (an `ARG`, `PATH` and the stand-in's `auth` answer),
+   `test-server-deb.sh` 17.1% → 1.6%, `install-macos.sh` 38.6% → 16.5%: what still matches there is outside its
+   Node.js step (its options and `--from` handling, 15 lines), which this didn't cover.
+8. **The sealed runs' logs** (four: three first runs and `linux-pack` CHANGE-1) show every file each read or wrote
+   inside its own folder, except the first run's read of its own task's output under the sandbox's `/tmp`, and no
+   command that runs `claude`, `/opt/claude`, `curl` or `wget` or reads `/home/sealed/.claude`; one command named
+   `/home/hypernova` (a path in the `Dockerfile`, in a test of its own).
+9. **Licence notices:** the six files at the original's paths got the notice line; `test-lib.sh` is new.
+10. **Not proven:** a real Mac (the Mac step ran only under stand-ins, with bash 3.2), macOS's `tar` (the BSD
+    branch only against a stand-in), WSL, arm64, a real release built by the workflow, and the owner's own deploy
+    (the same `pack-linux.sh`, built here from the same tree).
