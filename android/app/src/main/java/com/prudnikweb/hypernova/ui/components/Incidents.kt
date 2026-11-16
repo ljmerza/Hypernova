@@ -2,39 +2,51 @@
 package com.prudnikweb.hypernova.ui.components
 
 import android.content.Context
-import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.IncidentList
+import com.prudnikweb.hypernova.R
 import kotlin.random.Random
+import com.prudnikweb.hypernova.data.Incident as HostIncident
+
+/** A real case of an AI agent given too much freedom that did damage, as the think-twice card tells it. */
+typealias Incident = HostIncident
 
 /**
- * Real cases where an AI agent with too much freedom did damage, for the think-twice card
- * (ThinkTwice.kt). They live in `res/raw/incidents.json`; each one was checked against two
- * reputable reports, and the first source is what "Read the story" opens.
- *
- * To add one: append an object to that file with the same fields (id, tool, when as YYYY-MM,
- * headline, what in two plain sentences, sources with two or more reports, notes for maintainers
- * on what is disputed). Tell it without exaggeration, and with "says" wording where it rests on
- * one person's account. Nothing else changes: the card picks from whatever the file holds.
+ * The cases the think-twice card tells, read from the file the app ships ([R.raw.incidents]) once per process and
+ * shared by every screen. Call it on the main thread.
  */
-typealias Incident = com.prudnikweb.hypernova.data.Incident
-
 object Incidents {
-    private var cache: List<Incident>? = null
-    /** The one shown last, so the next card is another one. */
-    private var last: String? = null
+    /** The id of the case [next] returned last, so the same story isn't told twice in a row. */
+    private var lastTold: String? = null
 
-    fun all(context: Context): List<Incident> = cache ?: load(context).also { cache = it }
+    /**
+     * What was read from the file (an empty list if it couldn't be read or parsed), or null before it's been read.
+     * Tests set it to put a list in place, or null to read the file again; setting it keeps the last case told.
+     */
+    internal var loaded: List<Incident>? = null
 
-    fun byId(context: Context, id: String?): Incident? = all(context).firstOrNull { it.id == id }
+    /** Every case in the file, read on first use and kept; empty when the file can't be read or parsed. */
+    fun all(context: Context): List<Incident> = loaded ?: readFile(context).also { loaded = it }
 
-    /** A random incident, never the one shown last (unless it is the only one). Remembers it as shown. */
-    fun next(context: Context, random: Random = Random): Incident? {
-        val pick = IncidentList.pick(all(context), last, random) ?: return null
-        last = pick.id
-        return pick
+    /** The case with [id], or null when there's none (or no id). */
+    fun byId(context: Context, id: String?): Incident? {
+        if (id == null) return null
+        return all(context).firstOrNull { it.id == id }
     }
 
-    private fun load(context: Context): List<Incident> = runCatching {
-        IncidentList.parse(context.resources.openRawResource(R.raw.incidents).bufferedReader().use { it.readText() })
-    }.getOrDefault(emptyList())
+    /**
+     * A case to tell now, chosen with [random]: never the one this returned last unless it's the only one; null when
+     * there's nothing to tell. Remembers what it returns.
+     */
+    fun next(context: Context, random: Random = Random): Incident? {
+        val picked = IncidentList.pick(all(context), lastTold, random) ?: return null
+        lastTold = picked.id
+        return picked
+    }
+
+    private fun readFile(context: Context): List<Incident> = try {
+        val fileText = context.resources.openRawResource(R.raw.incidents).bufferedReader().use { it.readText() }
+        IncidentList.parse(fileText)
+    } catch (e: Exception) {
+        emptyList()
+    }
 }

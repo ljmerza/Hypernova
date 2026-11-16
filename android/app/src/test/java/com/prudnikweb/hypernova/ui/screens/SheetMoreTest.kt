@@ -80,7 +80,7 @@ class SheetMoreTest {
 
     /** What the think-twice card has to pick from, as a damaged file would leave it (null: read the file again). */
     private fun incidents(list: List<com.prudnikweb.hypernova.ui.components.Incident>?) {
-        com.prudnikweb.hypernova.ui.components.Incidents::class.java.getDeclaredField("cache").apply { isAccessible = true }.set(null, list)
+        com.prudnikweb.hypernova.ui.components.Incidents.loaded = list
     }
 
     private fun sheet(hub: Hub, id: String) {
