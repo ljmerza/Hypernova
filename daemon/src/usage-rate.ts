@@ -1,97 +1,117 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
-// How fast the 5-hour and weekly windows are being spent, in % per minute, from the official
-// readings: the status lines', and the usage probe's look at /usage (every 2 minutes while something
-// works, usage-probe.ts), which keeps them coming while no status line refreshes (agents at work in
-// the background). Pure: hub.ts feeds it readings and asks for the pace. The phones get it and nothing
-// draws it since the sky went; no client gets a time to the limit from here any more (owner,
-// 2026-11-01: that estimate wasn't accurate; docs/DECISIONS.md).
-//
-// The meters are whole percents, so one reading says little; the pace is a least-squares line over
-// the readings of a recent stretch (5-hour: 10 minutes; the week, which moves slowly: 30). With too
-// few readings, or readings that cover too little time, there is no pace (null) rather than a
-// guess built from one step of a staircase.
+// Spend pace of the usage windows (5-hour and 7-day), in percent per minute.
+// Pure: no I/O, no timers. The only state is the readings held below.
 
-export type RateKey = 'five' | 'seven'
-type Sample = { t: number; pct: number }
+export type RateKey = 'five' | 'seven' // the 5-hour window, the week
+/** The block phones receive; fields in this order. Paces in % per minute. */
+export type Rate = { fiveHour: number | null; sevenDay: number | null; working: boolean }
 
-const CONFIG: Record<RateKey, { windowMs: number; minSpanMs: number }> = {
-  five: { windowMs: 10 * 60_000, minSpanMs: 4 * 60_000 },
-  seven: { windowMs: 30 * 60_000, minSpanMs: 12 * 60_000 },
-}
-const MIN_SAMPLES = 3
-/** Under this the pace counts as standing still. */
-const IDLE_PER_MIN = 0.005
+type Reading = { t: number; pct: number }
+type Window = { resetsAt: number | null; readings: Reading[] }
 
-const history: Record<RateKey, { resetsAt: number; samples: Sample[] }> = {
-  five: { resetsAt: 0, samples: [] },
-  seven: { resetsAt: 0, samples: [] },
+const MINUTE = 60_000
+/** How far back readings count for the pace. */
+const STRETCH: Record<RateKey, number> = { five: 10 * MINUTE, seven: 30 * MINUTE }
+/** Least time between the first and last reading in the stretch. */
+const SHORTEST_SPAN: Record<RateKey, number> = { five: 4 * MINUTE, seven: 12 * MINUTE }
+const MIN_READINGS = 3
+const STILL = 0.005 // %/min under this is standing still
+const SAME_WINDOW_MS = 120_000 // reset time moving by no more than this is the same window
+const SAME_READING_MS = 1_000 // readings no more than this apart are one reading
+const FUTURE_SLACK_MS = 5_000 // readings up to this after `now` still count
+
+const windows: Record<RateKey, Window> = {
+  five: { resetsAt: null, readings: [] },
+  seven: { resetsAt: null, readings: [] },
 }
 
-/** Remember one official reading. A limit Claude Code hit (pct forced to 100) says nothing about pace. */
-export function recordReading(k: RateKey, pct: number, resetsAt: number, t: number, forced = false): void {
-  if (forced || !Number.isFinite(pct) || pct >= 100) return
-  const h = history[k]
-  // A new window starts from nothing; a reset time that only drifts by a minute is the same window.
-  if (Math.abs(resetsAt - h.resetsAt) > 120_000) {
-    h.samples = []
-    h.resetsAt = resetsAt
+export function recordReading(k: RateKey, pct: number, resetsAt: number, t: number, forced: boolean = false): void {
+  if (forced) return
+  if (typeof pct !== 'number' || !Number.isFinite(pct) || pct >= 100) return
+  // Not covered by the contract: a reading whose time or reset time isn't a finite number
+  // can't be placed on a timeline, so it is ignored too (see NOTES.md).
+  if (typeof t !== 'number' || !Number.isFinite(t)) return
+  if (typeof resetsAt !== 'number' || !Number.isFinite(resetsAt)) return
+
+  const w = windows[k]
+  if (w.resetsAt === null || Math.abs(resetsAt - w.resetsAt) > SAME_WINDOW_MS) {
+    w.readings = []
+    w.resetsAt = resetsAt
   }
-  const last = h.samples[h.samples.length - 1]
-  if (last && t <= last.t + 1000) {
-    // Same second: keep the higher, like the merge does.
-    if (pct > last.pct) last.pct = pct
+
+  const newest = w.readings[w.readings.length - 1]
+  if (newest !== undefined && t <= newest.t + SAME_READING_MS) {
+    newest.pct = Math.max(newest.pct, pct)
     return
   }
-  // Readings can arrive out of order across sessions; keep them sorted.
-  h.samples.push({ t, pct })
-  h.samples.sort((a, b) => a.t - b.t)
-  const cutoff = Math.max(...h.samples.map((s) => s.t)) - 2 * CONFIG[k].windowMs
-  h.samples = h.samples.filter((s) => s.t >= cutoff)
+
+  w.readings.push({ t, pct })
+  const oldest = t - 2 * STRETCH[k]
+  w.readings = w.readings.filter((r) => r.t >= oldest)
 }
 
-/** %/min over the recent stretch ending at [now], or null when there is too little to go on. */
 export function paceOf(k: RateKey, now: number): number | null {
-  const { windowMs, minSpanMs } = CONFIG[k]
-  const s = history[k].samples.filter((x) => x.t >= now - windowMs && x.t <= now + 5000)
-  if (s.length < MIN_SAMPLES) return null
-  if (s[s.length - 1].t - s[0].t < minSpanMs) return null
-  const t0 = s[0].t
-  const n = s.length
-  let sx = 0, sy = 0, sxx = 0, sxy = 0
-  for (const p of s) {
-    const x = (p.t - t0) / 60_000
-    sx += x; sy += p.pct; sxx += x * x; sxy += x * p.pct
+  const from = now - STRETCH[k]
+  const to = now + FUTURE_SLACK_MS
+  const pts = windows[k].readings.filter((r) => r.t >= from && r.t <= to)
+  if (pts.length < MIN_READINGS) return null
+
+  let tMin = Infinity
+  let tMax = -Infinity
+  for (const p of pts) {
+    if (p.t < tMin) tMin = p.t
+    if (p.t > tMax) tMax = p.t
   }
-  const den = n * sxx - sx * sx
-  if (den <= 0) return null
-  return Math.max(0, (n * sxy - sx * sy) / den)
+  if (tMax - tMin < SHORTEST_SPAN[k]) return null
+
+  // Least squares, time in minutes measured from the first point (keeps the numbers small).
+  const n = pts.length
+  const xs = pts.map((p) => (p.t - tMin) / MINUTE)
+  const ys = pts.map((p) => p.pct)
+  const mx = xs.reduce((a, b) => a + b, 0) / n
+  const my = ys.reduce((a, b) => a + b, 0) / n
+  let sxy = 0
+  let sxx = 0
+  for (let i = 0; i < n; i++) {
+    const dx = xs[i]! - mx
+    sxy += dx * (ys[i]! - my)
+    sxx += dx * dx
+  }
+  if (!(sxx > 0)) return null
+  const slope = sxy / sxx
+  if (!Number.isFinite(slope)) return null
+  return slope < 0 ? 0 : slope
 }
 
-export type Rate = {
-  fiveHour: number | null
-  sevenDay: number | null
-  working: boolean
+function windowValue(k: RateKey, win: { pct: number; resetsAt: number } | null, now: number): number | null {
+  if (win === null || win === undefined) return null
+  if (!Number.isFinite(win.pct) || win.pct >= 100) return null
+  if (now >= win.resetsAt) return null
+  const kept = windows[k].resetsAt
+  if (kept === null || !(Math.abs(win.resetsAt - kept) <= SAME_WINDOW_MS)) return null
+  const pace = paceOf(k, now)
+  if (pace === null) return null
+  if (pace < STILL) return 0
+  return Math.round(pace * 100) / 100
 }
 
-type Win = { pct: number; resetsAt: number } | null
-
-/**
- * The rate block of Usage: null while nothing works. The pace is rounded (0.01 %/min) so an
- * unchanged pace doesn't make a new message every few seconds.
- */
-export function rateFor(working: boolean, five: Win, seven: Win, now = Date.now()): Rate | null {
+export function rateFor(
+  working: boolean,
+  five: { pct: number; resetsAt: number } | null,
+  seven: { pct: number; resetsAt: number } | null,
+  now: number = Date.now(),
+): Rate | null {
   if (!working) return null
-  const one = (k: RateKey, w: Win): number | null => {
-    // A window that has rolled over or is at its limit has no pace; its history is of the old one.
-    if (!w || w.pct >= 100 || now >= w.resetsAt || Math.abs(w.resetsAt - history[k].resetsAt) > 120_000) return null
-    const p = paceOf(k, now)
-    if (p == null) return null
-    return p < IDLE_PER_MIN ? 0 : Math.round(p * 100) / 100
+  return {
+    fiveHour: windowValue('five', five, now),
+    sevenDay: windowValue('seven', seven, now),
+    working: true,
   }
-  return { fiveHour: one('five', five), sevenDay: one('seven', seven), working: true }
 }
 
-/** For tests. */
+/** Forgets everything (tests use it between cases). */
 export function resetRateHistory(): void {
-  for (const k of ['five', 'seven'] as const) history[k] = { resetsAt: 0, samples: [] }
+  for (const k of ['five', 'seven'] as const) {
+    windows[k] = { resetsAt: null, readings: [] }
+  }
 }
