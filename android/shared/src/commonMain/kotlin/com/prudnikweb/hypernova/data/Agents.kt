@@ -3,32 +3,68 @@ package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
 
+// A session's helpers as one immutable board, and how they turn into the cards the chat draws.
+
 /**
- * The agents a session's main agent started and the workflows of them, as the Mac reports them
- * (`GET /v1/sessions/{id}/agents`, then `agent` and `workflow` messages; docs/PROTOCOL.md, "Agents
- * and workflows"), and its background commands ("Background commands", `shell` messages). A change makes a new board, so a transcript is rebuilt only when it changes.
+ * A session's helper agents, workflows and background commands ("shells"), each keyed by its id. Never
+ * changes: every change makes a new board. Deliberately not a data class: two boards are equal only when
+ * they are the same object, which is how the app notices a change.
  */
 @Immutable
-class AgentBoard(val agents: Map<String, WAgent>, val workflows: Map<String, WWorkflow>, val shells: Map<String, WShell> = emptyMap()) {
-    /** Agents by the Agent call that started them (in the session's transcript, or in an agent's own). */
-    val byCall: Map<String, WAgent> by lazy { agents.values.filter { it.toolUseId != null }.associateBy { it.toolUseId!! } }
-    val workflowByCall: Map<String, WWorkflow> by lazy { workflows.values.filter { it.toolUseId != null }.associateBy { it.toolUseId!! } }
-    /** What each agent started itself, oldest first. */
-    val children: Map<String, List<WAgent>> by lazy { agents.values.filter { it.parentAgentId != null }.groupBy { it.parentAgentId!! }.mapValues { (_, v) -> v.sortedBy { it.startedAt } } }
-    val inWorkflow: Map<String, List<WAgent>> by lazy { agents.values.filter { it.workflowId != null }.groupBy { it.workflowId!! }.mapValues { (_, v) -> v.sortedBy { it.startedAt } } }
+class AgentBoard(
+    val agents: Map<String, WAgent>,
+    val workflows: Map<String, WWorkflow>,
+    val shells: Map<String, WShell> = emptyMap(),
+) {
+    /** Agents with a `toolUseId`, keyed by it; on a shared id the later one in [agents] wins. */
+    val byCall: Map<String, WAgent> by lazy {
+        val m = LinkedHashMap<String, WAgent>()
+        for (a in agents.values) a.toolUseId?.let { m[it] = a }
+        m
+    }
 
-    fun isEmpty() = agents.isEmpty() && workflows.isEmpty()
-    fun with(a: WAgent) = AgentBoard(agents + (a.id to a), workflows, shells)
-    fun without(agentId: String) = if (agentId in agents) AgentBoard(agents - agentId, workflows, shells) else this
-    fun with(w: WWorkflow) = AgentBoard(agents, workflows + (w.id to w), shells)
-    fun with(s: WShell) = AgentBoard(agents, workflows, shells + (s.id to s))
+    /** Workflows with a `toolUseId`, keyed by it; on a shared id the later one in [workflows] wins. */
+    val workflowByCall: Map<String, WWorkflow> by lazy {
+        val m = LinkedHashMap<String, WWorkflow>()
+        for (w in workflows.values) w.toolUseId?.let { m[it] = w }
+        m
+    }
+
+    /** For each parent agent id: the agents it started, oldest first (ties keep map order). */
+    val children: Map<String, List<WAgent>> by lazy { groupOldestFirst { it.parentAgentId } }
+
+    /** For each workflow id: its agents, oldest first (ties keep map order). */
+    val inWorkflow: Map<String, List<WAgent>> by lazy { groupOldestFirst { it.workflowId } }
+
+    /** True when there are no agents and no workflows; shells don't count. */
+    fun isEmpty(): Boolean = agents.isEmpty() && workflows.isEmpty()
+
+    fun with(a: WAgent): AgentBoard = AgentBoard(agents = agents + (a.id to a), workflows = workflows, shells = shells)
+
+    /** Without that agent; this same board when there is no such agent. */
+    fun without(agentId: String): AgentBoard =
+        if (!agents.containsKey(agentId)) this else AgentBoard(agents = agents - agentId, workflows = workflows, shells = shells)
+
+    fun with(w: WWorkflow): AgentBoard = AgentBoard(agents = agents, workflows = workflows + (w.id to w), shells = shells)
+
+    fun with(s: WShell): AgentBoard = AgentBoard(agents = agents, workflows = workflows, shells = shells + (s.id to s))
+
+    private inline fun groupOldestFirst(key: (WAgent) -> String?): Map<String, List<WAgent>> {
+        val m = LinkedHashMap<String, MutableList<WAgent>>()
+        for (a in agents.values) {
+            val k = key(a) ?: continue
+            m.getOrPut(k) { ArrayList() }.add(a)
+        }
+        // sortedBy is stable: equal startedAt keep the agents map's order.
+        return m.mapValues { (_, list) -> list.sortedBy { it.startedAt } }
+    }
 
     companion object {
-        val Empty = AgentBoard(emptyMap(), emptyMap())
+        val Empty: AgentBoard = AgentBoard(agents = emptyMap(), workflows = emptyMap(), shells = emptyMap())
     }
 }
 
-/** The Mac's word for an agent's status as the app draws it; one this build doesn't know is a stop. */
+/** The server's status word as a card state; exact, case-sensitive. */
 fun agentState(status: String): AgentState = when (status) {
     "running" -> AgentState.Running
     "done" -> AgentState.Done
@@ -36,43 +72,69 @@ fun agentState(status: String): AgentState = when (status) {
     else -> AgentState.Stopped
 }
 
-fun WAgent.view(asking: Boolean = false, depth: Int = 0) = AgentView(
-    id = id, label = label, type = type, state = agentState(status), activity = activity, startedAt = startedAt, endedAt = endedAt,
-    tokens = tokens, toolUses = toolUses, result = result, asking = asking, depth = depth, phase = phase,
+/** This agent's card. */
+fun WAgent.view(asking: Boolean = false, depth: Int = 0): AgentView = AgentView(
+    id = id,
+    label = label,
+    type = type,
+    state = agentState(status),
+    activity = activity,
+    startedAt = startedAt,
+    endedAt = endedAt,
+    tokens = tokens,
+    toolUses = toolUses,
+    result = result,
+    asking = asking,
+    depth = depth,
+    phase = phase,
 )
 
-/** The agents [agentId] started, and theirs, depth first, under it (a few levels, a dozen at most). */
+private const val NESTED_MAX_DEPTH = 4
+private const val NESTED_MAX_CARDS = 12
+
+/**
+ * Everything under [agentId], as one flat list in tree-reading order (each child, oldest first, followed at
+ * once by everything under it). At most [NESTED_MAX_DEPTH] levels and [NESTED_MAX_CARDS] cards; the level
+ * limit also ends any loop of parent ids.
+ */
 fun AgentBoard.nested(agentId: String, asking: Set<String>): List<AgentView> {
-    if (children.isEmpty()) return emptyList()
     val out = ArrayList<AgentView>()
-    fun walk(id: String, depth: Int) {
-        for (c in children[id].orEmpty()) {
-            if (out.size >= 12 || depth > 4) return
-            out += c.view(c.id in asking, depth)
-            walk(c.id, depth + 1)
-        }
-    }
-    walk(agentId, 1)
+    nestedInto(this, agentId, 1, asking, out)
     return out
 }
 
-/**
- * A workflow as its card draws it: each phase of its script with its agents and how far it is, and
- * agents in a phase the script didn't name.
- */
+private fun nestedInto(board: AgentBoard, parentId: String, depth: Int, asking: Set<String>, out: MutableList<AgentView>) {
+    if (depth > NESTED_MAX_DEPTH) return
+    val kids = board.children[parentId] ?: return
+    for (k in kids) {
+        if (out.size >= NESTED_MAX_CARDS) return
+        out.add(k.view(asking = k.id in asking, depth = depth))
+        nestedInto(board, k.id, depth + 1, asking, out)
+    }
+}
+
+/** A workflow's card, its agents placed in the script's phases. */
 fun AgentBoard.workflowView(w: WWorkflow, asking: Set<String>): WorkflowView {
-    val mine = inWorkflow[w.id].orEmpty()
+    val mine = inWorkflow[w.id] ?: emptyList()
+    fun card(a: WAgent) = a.view(asking = a.id in asking, depth = 0)
     val titles = w.phases.mapTo(HashSet()) { it.title }
     val phases = w.phases.map { p ->
-        val agents = mine.filter { it.phase == p.title }
+        val inPhase = mine.filter { it.phase == p.title }
         val state = when {
-            agents.any { it.running } -> PhaseState.Live
-            agents.isEmpty() -> PhaseState.Waiting
-            agents.any { it.status == "error" } -> PhaseState.Failed
+            inPhase.any { it.status == "running" } -> PhaseState.Live
+            inPhase.isEmpty() -> PhaseState.Waiting
+            inPhase.any { it.status == "error" } -> PhaseState.Failed
             else -> PhaseState.Done
         }
-        PhaseView(p.title, p.detail, agents.map { it.view(it.id in asking) }, agents.count { it.status == "done" }, state)
+        PhaseView(
+            title = p.title,
+            detail = p.detail,
+            agents = inPhase.map(::card),
+            done = inPhase.count { it.status == "done" },
+            state = state,
+        )
     }
+    val running = mine.count { it.status == "running" }
     return WorkflowView(
         id = w.id,
         name = w.name,
@@ -82,11 +144,9 @@ fun AgentBoard.workflowView(w: WWorkflow, asking: Set<String>): WorkflowView {
         endedAt = w.endedAt,
         tokens = w.tokens,
         agentCount = maxOf(w.agentCount, mine.size),
-        running = mine.count { it.running },
+        running = running,
         phases = phases,
-        // The daemon counts the done and the failed but not the stopped; the board has them (all but
-        // the oldest of a big run's agents, which it only counts).
-        finished = maxOf(w.done + w.failed, mine.count { !it.running }),
-        loose = mine.filter { it.phase == null || it.phase !in titles }.map { it.view(it.id in asking) },
+        finished = maxOf(w.done + w.failed, mine.size - running),
+        loose = mine.filter { it.phase == null || it.phase !in titles }.map(::card),
     )
 }

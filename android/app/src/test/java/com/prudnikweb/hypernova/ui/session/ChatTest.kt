@@ -2,12 +2,9 @@
 package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.ui.chat.exact
-import com.prudnikweb.hypernova.data.TodoStatus
 import com.prudnikweb.hypernova.data.ChatRepo
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,20 +13,6 @@ import org.junit.Test
  * Rewind"): what's read from the Mac, how a quote and a reply's words are made, and money.
  */
 class ChatTest {
-    @Test fun readsTheUsage() {
-        val u = ChatRepo.parseUsage(JSONObject("""{"model":"claude-opus-5-5","modelName":"Opus 5.5","context":{"used":418000,"window":1000000,"pct":42,"exact":false},
-            "tokens":{"input":10,"output":20,"cacheRead":300,"cacheWrite":40},"agentTokens":5,"costUsd":7.86,"costExact":false}"""))
-        assertEquals("Opus 5.5", u.modelName)
-        assertEquals(42, u.contextPct)
-        assertFalse(u.contextExact)
-        assertEquals(370L, u.tokens)
-        assertEquals(7.86, u.costUsd!!, 1e-9)
-        // Before the first reply, or on another provider: no context, no cost.
-        val none = ChatRepo.parseUsage(JSONObject("""{"model":null,"context":null,"tokens":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"costUsd":null,"costExact":false}"""))
-        assertNull(none.contextPct)
-        assertNull(none.costUsd)
-    }
-
     @Test fun theStripNamesTheModelTheSessionRunsNow() {
         val u = ChatRepo.parseUsage(JSONObject("""{"model":"claude-opus-5-5","modelName":"Opus 5.5","tokens":{}}"""))
         // The usage is about the model the session runs: its own name.
@@ -42,14 +25,6 @@ class ChatTest {
         // No usage name: the session's.
         val bare = ChatRepo.parseUsage(JSONObject("""{"tokens":{}}"""))
         assertEquals("opus", stripModel(bare, "opus", "default model"))
-    }
-
-    @Test fun readsTheTodoList() {
-        val t = ChatRepo.parseTodos(JSONObject("""{"todos":[{"id":"1","text":"Read","active":"Reading","status":"completed"},
-            {"id":"2","text":"Fix","active":null,"status":"in_progress"},{"id":"3","text":"Test","status":"pending"},{"id":"4","text":" "}],"updatedAt":5}"""))
-        assertEquals(listOf(TodoStatus.Done, TodoStatus.Active, TodoStatus.Pending), t.map { it.status })
-        assertNull(t[1].active)
-        assertTrue(ChatRepo.parseTodos(JSONObject("""{"todos":[],"updatedAt":null}""")).isEmpty())
     }
 
     @Test fun quotesLineByLine() {

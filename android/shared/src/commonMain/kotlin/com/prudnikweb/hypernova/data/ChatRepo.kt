@@ -2,14 +2,10 @@
 package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
-import kotlinx.coroutines.CancellationException
+import kotlin.coroutines.cancellation.CancellationException
 import org.json.JSONObject
 
-/**
- * A session's usage as the chat's strip shows it (docs/PROTOCOL.md, "Session usage, the to-do list and Rewind"). [contextExact]
- * and [costExact]: Claude Code's own numbers; otherwise worked out on the Mac, so the strip says
- * "about". [costUsd] is null where no price applies (another provider).
- */
+/** One session's usage: the strip under the chat (model, context, tokens, cost). */
 @Immutable
 data class SessionUsage(
     val model: String?,
@@ -26,102 +22,118 @@ data class SessionUsage(
     val costUsd: Double?,
     val costExact: Boolean,
 ) {
+    /** The session's own tokens: the four counts added up ([agentTokens] is not part of it). */
     val tokens: Long get() = input + output + cacheRead + cacheWrite
 }
 
+/** Where one to-do stands. */
 enum class TodoStatus { Pending, Active, Done }
 
-/** One line of Claude's to-do list: what it is, and how it reads while under way. */
+/** One entry of the agent's to-do list; [active] is its wording while it is being worked on. */
 @Immutable
 data class Todo(val id: String, val text: String, val active: String?, val status: TodoStatus)
 
-/**
- * A rewind's result: the session that carries on, the message for its prompt box, and
- * [originalStays]: why the session it replaces is still there (null when it's gone, as it should be):
- * the server's words, or the app's for an older server, which always leaves it.
- */
+/** The answer to "rewind to here": the new session, the message to put back in the box and its files. */
 data class Rewound(val sessionId: String, val text: String, val files: List<Attachment>, val originalStays: String? = null)
 
-/**
- * The chat's own calls to the Mac: the usage strip, Claude's to-do list and "Rewind to here".
- */
+/** A session's chat screen's own calls to the server on screen, and the readers of their answers. */
 object ChatRepo {
-    private fun api(): Api {
-        val p = Core.pairing ?: throw HubException(Core.platform.strings.getString(Str.chat_err_mac))
-        return Api(p.baseUrl, p.token)
+
+    // ── The calls ─────────────────────────────────────────────────────────────────────────────────
+
+    suspend fun usage(sessionId: String): Result<SessionUsage> = call { api ->
+        val o = api.get("/v1/sessions/$sessionId/usage")
+        parseUsage(o.obj("usage") ?: throw HubException(words(Str.chat_err_mac)))
     }
 
-    private fun fail(e: Throwable): Throwable = when {
-        e is CancellationException -> e
-        e is ApiException && e.serverMessage != null -> HubException(e.serverMessage)
-        // A Mac that doesn't have these yet answers 404 with no message of its own.
-        e is ApiException && e.status == 404 -> HubException(Core.platform.strings.getString(Str.chat_err_old_mac))
-        e is HubException -> e
-        else -> HubException(Core.platform.strings.getString(Str.chat_err_mac))
+    suspend fun todos(sessionId: String): Result<List<Todo>> = call { api ->
+        parseTodos(api.get("/v1/sessions/$sessionId/todos"))
     }
 
-    suspend fun usage(sessionId: String): Result<SessionUsage> = try {
-        Result.success(parseUsage(api().get("/v1/sessions/$sessionId/usage").getJSONObject("usage")))
-    } catch (e: CancellationException) {
-        // Left the screen: not a failure to show ("StandaloneCoroutine was cancelled").
-        throw e
-    } catch (e: Throwable) {
-        Result.failure(fail(e))
+    suspend fun rewind(sessionId: String, eventId: String): Result<Rewound> = call { api ->
+        parseRewound(api.post("/v1/sessions/$sessionId/rewind", JSONObject().put("eventId", eventId)))
     }
 
-    suspend fun todos(sessionId: String): Result<List<Todo>> = try {
-        Result.success(parseTodos(api().get("/v1/sessions/$sessionId/todos")))
-    } catch (e: CancellationException) {
-        // Left the screen: not a failure to show ("StandaloneCoroutine was cancelled").
-        throw e
-    } catch (e: Throwable) {
-        Result.failure(fail(e))
-    }
+    // ── Reading the answers ───────────────────────────────────────────────────────────────────────
 
-    suspend fun rewind(sessionId: String, eventId: String): Result<Rewound> = try {
-        val o = api().post("/v1/sessions/$sessionId/rewind", JSONObject().put("eventId", eventId))
-        val id = o.obj("session")?.str("id") ?: throw HubException(Core.platform.strings.getString(Str.chat_err_mac))
-        val files = o.arr("files")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(Wire::attachment) } }.orEmpty()
-        val stays = if (o.has("originalStays")) o.str("originalStays")?.takeIf { it.isNotBlank() } else Core.platform.strings.getString(Str.chat_rewound_older)
-        Result.success(Rewound(id, o.str("text").orEmpty(), files, stays))
-    } catch (e: CancellationException) {
-        // Left the screen: not a failure to show ("StandaloneCoroutine was cancelled").
-        throw e
-    } catch (e: Throwable) {
-        Result.failure(fail(e))
-    }
-
+    /** Reads the `usage` object of `GET /v1/sessions/{id}/usage`. */
     fun parseUsage(o: JSONObject): SessionUsage {
-        val c = o.obj("context")
-        val t = o.obj("tokens")
+        val context = o.obj("context")
+        val tokens = o.obj("tokens")
         return SessionUsage(
             model = o.str("model"),
             modelName = o.str("modelName"),
-            contextUsed = c?.long("used"),
-            contextWindow = c?.long("window"),
-            contextPct = c?.long("pct")?.toInt(),
-            contextExact = c?.bool("exact") == true,
-            input = t?.long("input") ?: 0,
-            output = t?.long("output") ?: 0,
-            cacheRead = t?.long("cacheRead") ?: 0,
-            cacheWrite = t?.long("cacheWrite") ?: 0,
-            agentTokens = o.long("agentTokens") ?: 0,
+            contextUsed = context?.long("used"),
+            contextWindow = context?.long("window"),
+            contextPct = context?.int("pct"),
+            contextExact = context?.bool("exact") ?: false,
+            input = tokens?.long("input") ?: 0L,
+            output = tokens?.long("output") ?: 0L,
+            cacheRead = tokens?.long("cacheRead") ?: 0L,
+            cacheWrite = tokens?.long("cacheWrite") ?: 0L,
+            agentTokens = o.long("agentTokens") ?: 0L,
             costUsd = o.dbl("costUsd"),
             costExact = o.bool("costExact"),
         )
     }
 
+    /** Reads the whole answer of `GET /v1/sessions/{id}/todos`. */
     fun parseTodos(o: JSONObject): List<Todo> {
-        val a = o.arr("todos") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { i ->
-            val t = a.optJSONObject(i) ?: return@mapNotNull null
-            val text = t.str("text")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val status = when (t.str("status")) {
-                "completed" -> TodoStatus.Done
-                "in_progress" -> TodoStatus.Active
-                else -> TodoStatus.Pending
+        val list = o.arr("todos") ?: return emptyList()
+        val out = ArrayList<Todo>(list.length())
+        for (i in 0 until list.length()) {
+            val e = list.opt(i) as? JSONObject ?: continue
+            val text = e.str("text")
+            if (text.isNullOrBlank()) continue
+            out += Todo(
+                id = e.str("id") ?: i.toString(),
+                text = text,
+                active = e.str("active")?.takeIf { it.isNotBlank() },
+                status = when (e.str("status")) {
+                    "completed" -> TodoStatus.Done
+                    "in_progress" -> TodoStatus.Active
+                    else -> TodoStatus.Pending
+                },
+            )
+        }
+        return out
+    }
+
+    // ── Inside ────────────────────────────────────────────────────────────────────────────────────
+
+    private fun parseRewound(o: JSONObject): Rewound {
+        val id = o.obj("session")?.str("id")
+        if (id.isNullOrBlank()) throw HubException(words(Str.chat_err_mac))
+        val list = o.arr("files")
+        val files = ArrayList<Attachment>()
+        if (list != null) {
+            for (i in 0 until list.length()) {
+                val f = list.opt(i) as? JSONObject ?: continue
+                Wire.attachment(f)?.let { files += it }
             }
-            Todo(t.str("id") ?: "$i", text, t.str("active")?.takeIf { it.isNotBlank() }, status)
+        }
+        val stays = if (o.has("originalStays")) o.str("originalStays")?.takeIf { it.isNotBlank() } else words(Str.chat_rewound_older)
+        return Rewound(sessionId = id, text = o.str("text") ?: "", files = files, originalStays = stays)
+    }
+
+    /** Runs [block] against the server paired at this moment; every failure but cancellation becomes a [HubException]. */
+    private suspend fun <T> call(block: suspend (Api) -> T): Result<T> {
+        val pairing = Core.pairing ?: return Result.failure(HubException(words(Str.chat_err_mac)))
+        return try {
+            Result.success(block(Api(pairing.baseUrl, pairing.token)))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(personal(e))
         }
     }
+
+    private fun personal(e: Exception): HubException = when {
+        e is HubException -> e
+        e is ApiException && !e.serverMessage.isNullOrBlank() -> HubException(e.serverMessage.orEmpty()).also { it.initCause(e) }
+        e is ApiException && e.status == 404 -> HubException(words(Str.chat_err_old_mac)).also { it.initCause(e) }
+        else -> HubException(words(Str.chat_err_mac)).also { it.initCause(e) }
+    }
+
+    private fun words(key: Str): String = Core.platform.strings.getString(key)
 }
