@@ -1,21 +1,23 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * A row of small drawn parts (a model chip, a figure with its glyph) that gives way, whole, when
- * it's too narrow, instead of cutting one off in the middle. Each part has its variants, widest
- * first ([parts]; an empty list is a part with nothing to show); [giveWay] lists, in order, the part
- * that steps down to its next variant, or out after its last, until the row fits ([RowFit]). The
- * parts sit [gap] apart, centred on the row's height, from its start (or its end, [end]).
+ * A row of short figures side by side that never clips or cuts one: when the row lacks room, figures are swapped
+ * for shorter forms of themselves, or left out, in the order [giveWay] names them (see [RowFit.choose]).
  *
- * Every variant is measured, only the chosen ones are placed, and only placed ones draw.
+ * Each entry of [parts] is one part's variants, widest first (build them with [fitPart], or [NoPart] for nothing).
+ * Every variant is composed and measured at its natural width; only the chosen ones are placed, side by side in
+ * the parts' order, [gap] apart and centred on the row's height. With [end] and a bounded width, the row fills its
+ * width and the parts sit against its end edge. Right-to-left layouts mirror it.
  */
 @Composable
 fun FitRow(
@@ -25,21 +27,38 @@ fun FitRow(
     gap: Dp = 8.dp,
     end: Boolean = false,
 ) {
-    Layout(content = { parts.forEach { variants -> variants.forEach { it() } } }, modifier = modifier) { measurables, constraints ->
+    Layout(
+        content = {
+            // One wrapper per variant, so each variant is exactly one measurable whatever it emits.
+            for (part in parts) for (variant in part) Box { variant() }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
         val loose = Constraints(maxHeight = constraints.maxHeight)
-        val placeables = measurables.map { it.measure(loose) }
-        // The placeables part by part, as [parts] has them.
-        var i = 0
-        val byPart = parts.map { variants -> List(variants.size) { placeables[i++] } }
-        val gapPx = gap.roundToPx()
+        val placeables = ArrayList<Array<Placeable>>(parts.size)
+        var next = 0
+        for (part in parts) {
+            placeables += Array(part.size) { measurables[next++].measure(loose) }
+        }
+        val gapPx = gap.roundToPx().coerceAtLeast(0)
         val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
-        val pick = RowFit.choose(byPart.map { v -> IntArray(v.size) { v[it].width } }, gapPx, room, giveWay)
-        val shown = byPart.indices.mapNotNull { p -> pick[p].takeIf { it >= 0 }?.let { byPart[p][it] } }
-        val used = shown.sumOf { it.width } + gapPx * (shown.size - 1).coerceAtLeast(0)
-        val width = if (end && constraints.hasBoundedWidth) constraints.maxWidth else used.coerceIn(constraints.minWidth, room)
-        val height = (shown.maxOfOrNull { it.height } ?: 0).coerceIn(constraints.minHeight, constraints.maxHeight)
+        val widths = placeables.map { row -> IntArray(row.size) { row[it].width } }
+        val chosen = RowFit.choose(widths, gapPx, room, giveWay)
+
+        val shown = ArrayList<Placeable>(parts.size)
+        for (p in chosen.indices) if (chosen[p] >= 0) shown += placeables[p][chosen[p]]
+
+        val contentWidth = widthOf(shown.map { it.width }, gapPx).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val contentHeight = shown.maxOfOrNull { it.height } ?: 0
+        val width = if (end && constraints.hasBoundedWidth) {
+            constraints.maxWidth
+        } else {
+            contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        }
+        val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
         layout(width, height) {
-            var x = if (end) width - used else 0
+            // Against the end edge with [end]; a row still too wide keeps its start in view either way.
+            var x = if (end) (width - contentWidth).coerceAtLeast(0) else 0
             for (pl in shown) {
                 pl.placeRelative(x, (height - pl.height) / 2)
                 x += pl.width + gapPx
@@ -48,33 +67,51 @@ fun FitRow(
     }
 }
 
-/** What [FitRow] shows in the room it has. Pure, unit-tested. */
+/** The total width of parts this wide, with [gap] between each two. */
+private fun widthOf(widths: List<Int>, gap: Int): Long {
+    if (widths.isEmpty()) return 0
+    var sum = gap.toLong() * (widths.size - 1)
+    for (w in widths) sum += w
+    return sum
+}
+
+/** The rule [FitRow] uses to pick which form of each part shows. */
 object RowFit {
     /**
-     * For each part (its variants' [widths], widest first), the variant shown, or -1 when it's left
-     * out: everything at its widest, then [giveWay]'s steps one by one until the parts and the
-     * [gap]s between them fit in [room]. A step naming a part that's already out does nothing.
+     * Which variant of each part shows, given each part's variants' [widths] (px, widest first, possibly empty),
+     * the [gap] between shown parts, and the [room] the row has. The answer has one entry per part: the index of
+     * the variant shown, or −1 when the part is left out.
+     *
+     * Every part starts at its first variant. While the row is wider than [room], the next entry of [giveWay]
+     * steps the part it names to its next variant, or out from its last; an entry naming a part already out, or no
+     * part at all, is used up without effect. It stops once the row fits or [giveWay] runs out (the row may then
+     * still be too wide).
      */
     fun choose(widths: List<IntArray>, gap: Int, room: Int, giveWay: IntArray): IntArray {
-        val pick = IntArray(widths.size) { if (widths[it].isEmpty()) -1 else 0 }
-        fun total(): Int {
-            var sum = 0
-            var n = 0
-            for (p in widths.indices) if (pick[p] >= 0) { sum += widths[p][pick[p]]; n++ }
-            return sum + gap * (n - 1).coerceAtLeast(0)
+        val chosen = IntArray(widths.size) { if (widths[it].isEmpty()) -1 else 0 }
+        fun total(): Long {
+            var sum = 0L
+            var count = 0
+            for (p in chosen.indices) {
+                if (chosen[p] < 0) continue
+                sum += widths[p][chosen[p]]
+                count++
+            }
+            if (count > 1) sum += gap.toLong() * (count - 1)
+            return sum
         }
         var step = 0
         while (total() > room && step < giveWay.size) {
             val p = giveWay[step++]
-            if (p !in widths.indices || pick[p] < 0) continue
-            pick[p] = if (pick[p] + 1 < widths[p].size) pick[p] + 1 else -1
+            if (p !in chosen.indices || chosen[p] < 0) continue
+            chosen[p] = if (chosen[p] + 1 < widths[p].size) chosen[p] + 1 else -1
         }
-        return pick
+        return chosen
     }
 }
 
-/** One part of a [FitRow]: its [variants], widest first. */
+/** One part of a [FitRow]: its [variants] in the order given, widest first. */
 fun fitPart(vararg variants: @Composable () -> Unit): List<@Composable () -> Unit> = variants.toList()
 
-/** A [FitRow] part with nothing to show (left out). */
+/** A part of a [FitRow] with nothing to show: it takes no room and no gap. */
 val NoPart: List<@Composable () -> Unit> = emptyList()

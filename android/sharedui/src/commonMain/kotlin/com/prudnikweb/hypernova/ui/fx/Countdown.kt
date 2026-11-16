@@ -1,55 +1,71 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.fx
 
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
-import com.prudnikweb.hypernova.data.Str
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.Strings
+
+/** Under this many seconds left, a countdown shows minutes and seconds and changes every second. */
+private const val SECONDS_BAND = 600L
+
+/** Under this many seconds left (and from [SECONDS_BAND] on), a countdown changes every whole minute. */
+private const val DAY = 86_400L
+
+private const val HOUR = 3_600L
+private const val MINUTE = 60L
+
+/** How long after a countdown's change the clock is read again, so the new text is already true when drawn. */
+private const val SLACK_MS = 5L
 
 /**
- * Every countdown in the app counts the same way: the account card's
- * "resets in 5:59", the meters' "resets in 2h 11m". The owner saw the old sky say 5:59 while the card
- * under it said 6:06: the card only looked at the clock every 20 seconds. Now each one rounds the
- * same way ([seconds]) and looks again exactly when its text would change ([nextChange]), so two
- * countdowns to the same moment always read the same. Pure, unit-tested.
+ * The rules every countdown on screen shares, so two countdowns to the same moment always read the same: how they
+ * round, and when they next read differently. Times are milliseconds since the epoch.
  */
 object Countdown {
     /**
-     * Whole seconds left until [at], rounded up: it reads 0:01 until the moment itself and 0:00 only
-     * from then on, so nothing says "0:00" while there's still time left.
+     * Whole seconds left from [now] until [at], rounded up: any part of a second counts as a whole one, so it reads 1
+     * until the very moment and 0 from [at] on. Never negative.
      */
-    fun seconds(at: Long, now: Long): Long = if (at <= now) 0L else (at - now + 999L) / 1000L
-
-    /**
-     * The step [formatDuration] counts [s] seconds in: seconds under ten minutes ("9:59"), minutes
-     * under a day ("12m", "4h 12m"), hours after that ("2d 4h").
-     */
-    private fun step(s: Long): Long = when {
-        s < 600 -> 1L
-        s < 86_400 -> 60L
-        else -> 3_600L
+    fun seconds(at: Long, now: Long): Long {
+        if (at <= now) return 0
+        val left = at - now
+        return (left - 1) / 1_000 + 1
     }
 
     /**
-     * Milliseconds from [now] until a countdown to [at] next reads differently, or null once it
-     * reads 0:00 for good. Waking then (and not every 20 or 30 seconds) is what keeps a card in step
-     * with the others, and costs a minute-long countdown one wake a minute.
+     * Milliseconds from [now] until the countdown to [at] first reads differently (seconds below ten minutes, whole
+     * minutes below a day, whole hours from a day on); `null` once it reads 0 for good.
      */
     fun nextChange(at: Long, now: Long): Long? {
         val s = seconds(at, now)
-        if (s <= 0L) return null
-        // The text holds while the seconds left stay at or above the start of their step; it
-        // changes the moment they fall below it, which is when the time left reaches (start − 1) s.
-        val start = s / step(s) * step(s)
-        return (at - now) - (start - 1L) * 1000L
+        if (s == 0L) return null
+        // The lowest number of seconds that still reads the same as now.
+        val lowest = when {
+            s < SECONDS_BAND -> s
+            s < DAY -> s - s % MINUTE
+            else -> s - s % HOUR
+        }
+        // seconds(at, t) first reads lowest − 1 when at − t falls to (lowest − 1) seconds exactly.
+        return at - (lowest - 1) * 1_000 - now
     }
 
-    /** The soonest change among several countdowns (nulls and past ones ignored), capped at [most] ms. */
+    /**
+     * For a screen showing several countdowns: milliseconds from [now] until the first of the countdowns to [at]
+     * reads differently, ignoring nulls and countdowns already at 0; never more than [most] (so the screen looks
+     * at least that often, even with nothing to count) and never less than 1.
+     */
     fun nextChange(now: Long, at: List<Long?>, most: Long = 60_000L): Long {
         var soonest = most
         for (a in at) {
-            val n = a?.let { nextChange(it, now) } ?: continue
+            if (a == null) continue
+            val n = nextChange(a, now) ?: continue
             if (n < soonest) soonest = n
         }
         return soonest.coerceAtLeast(1L)
@@ -57,33 +73,42 @@ object Countdown {
 }
 
 /**
- * The wall clock for a screen that shows countdowns to [at]: it moves exactly when one of them
- * would read differently (see [Countdown]), and at least once a minute.
+ * The wall clock (`System.currentTimeMillis()`) as Compose state, for a screen showing countdowns to the moments
+ * [at] (nulls allowed). It is read when first composed and again just after each moment any of the countdowns
+ * would read differently (and at least once a minute), starts over when the moments change, and stops when it
+ * leaves the composition.
  */
 @Composable
-fun rememberCountdownNow(vararg at: Long?): Long {
-    val ends = at.toList()
-    val now by produceState(System.currentTimeMillis(), ends) {
+fun rememberCountdownNow(vararg at: Long?): Long = rememberCountdownNowWith(::wallClock, at.toList())
+
+private fun wallClock(): Long = System.currentTimeMillis()
+
+/** [rememberCountdownNow] reading [clock] instead of the wall clock. */
+@Composable
+internal fun rememberCountdownNowWith(clock: () -> Long, at: List<Long?>): Long {
+    val currentClock by rememberUpdatedState(clock)
+    var now by remember { mutableLongStateOf(clock()) }
+    LaunchedEffect(at) {
+        now = currentClock()
         while (true) {
-            value = System.currentTimeMillis()
-            // A few ms past the change, so the new text is already true when it's drawn.
-            delay(Countdown.nextChange(value, ends) + 5L)
+            delay(Countdown.nextChange(now, at) + SLACK_MS)
+            now = currentClock()
         }
     }
     return now
 }
 
 /**
- * "0:24", "12m", "1h 12m", "2d 4h". Seconds round up, as every countdown here does ([Countdown]):
- * two countdowns to the same moment then always read the same.
+ * [ms] as a duration in words from [res], rounded up to whole seconds as every countdown is (a negative duration
+ * reads as zero): minutes and seconds under ten minutes, whole minutes under an hour, hours and minutes under a
+ * day, days and hours from then on.
  */
-fun formatDuration(res: com.prudnikweb.hypernova.data.Strings, ms: Long): String {
+fun formatDuration(res: Strings, ms: Long): String {
     val s = Countdown.seconds(ms, 0L)
     return when {
-        s < 60 -> res.getString(Str.dur_s, 0, s)
-        s < 600 -> res.getString(Str.dur_s, s / 60, s % 60)
-        s < 3600 -> res.getString(Str.dur_m, s / 60)
-        s < 86400 -> res.getString(Str.dur_hm, s / 3600, (s % 3600) / 60)
-        else -> res.getString(Str.dur_dh, s / 86400, (s % 86400) / 3600)
+        s < SECONDS_BAND -> res.getString(Str.dur_s, s / MINUTE, s % MINUTE)
+        s < HOUR -> res.getString(Str.dur_m, s / MINUTE)
+        s < DAY -> res.getString(Str.dur_hm, s / HOUR, s % HOUR / MINUTE)
+        else -> res.getString(Str.dur_dh, s / DAY, s % DAY / HOUR)
     }
 }
