@@ -13,6 +13,7 @@ import type { Query } from '@anthropic-ai/claude-agent-sdk'
 import { maskSecrets } from './normalize.ts'
 import { childEnv } from './runner.ts'
 import { claudeSdk } from './sdk.ts'
+import { withQuietProcess } from './sdk-query.ts'
 import { getProvider, providerEnv } from './store.ts'
 import { findClaude, log } from './util.ts'
 import { MACHINE } from './platform.ts'
@@ -60,33 +61,19 @@ export async function guardArgs(cwd: string, also: readonly string[] = []): Prom
 const realRunner: Runner = async (cwd, waiting, work) => {
   const claude = findClaude()
   if (!claude) throw Object.assign(new Error(`Claude Code isn’t installed on this ${MACHINE}.`), { status: 409, code: 'no_claude' })
-  const { query } = await claudeSdk()
-  let release = () => {}
-  const idle = (async function* () {
-    await new Promise<void>((r) => (release = r))
-  })()
-  const abort = new AbortController()
+  const sdk = await claudeSdk()
   const started = dbgProc(claude, [], { via: 'sdk-probe' })
-  const q = query({
-    prompt: idle as AsyncIterable<never>,
-    options: {
+  try {
+    const options = {
       cwd,
-      settingSources: ['user', 'project', 'local'],
+      settingSources: ['user', 'project', 'local'] as ('user' | 'project' | 'local')[],
       extraArgs: await guardArgs(cwd, waiting),
       persistSession: false,
       env: childEnv(providerEnv(getProvider(null))),
       pathToClaudeCodeExecutable: claude,
-      abortController: abort,
-    },
-  })
-  const timer = setTimeout(() => abort.abort(), PROBE_MS)
-  try {
-    await q.initializationResult()
-    return await work(q)
+    }
+    return await withQuietProcess(options, PROBE_MS, (q) => work(q), async () => sdk)
   } finally {
-    clearTimeout(timer)
-    release()
-    abort.abort()
     started(0)
   }
 }
