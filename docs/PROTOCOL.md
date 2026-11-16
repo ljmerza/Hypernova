@@ -6174,6 +6174,12 @@ returned paths with the prompt: `attachments`, up to 10 (400 `bad_attachments` o
   so a PDF too long to read whole can't loop.
 - **Reading a transcript,** the daemon splits these mentions back out of the prompt: the `user`
   event gets the text alone and `files`.
+- **Files already on the server** (the phone's Attach, Files, On the server): no upload and no field
+  of their own. The phone puts their mentions in `text` itself, in the same form (`@"<path>" @"<path>"\n\n<text>`,
+  or `@"<path>" ` with no words), each a path the files routes listed and with no `"`, line break or
+  control character in it; uploads keep going in `attachments`, and their mentions land ahead of these.
+  The daemon passes them on as it does any text, so an older daemon reads them the same way. They
+  aren't under the attachments folder, so reading a transcript leaves them in the `user` event's text.
 
 The Android app scales photos to 2048 px on the long side and re-encodes them as JPEG, and keeps PNG
 screenshots as they are. An image pasted into a box with a paperclip, the session's prompt box or the
