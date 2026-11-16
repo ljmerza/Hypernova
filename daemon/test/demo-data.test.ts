@@ -4,7 +4,7 @@
 // daemon really sends: a field the protocol lost, gained or changed the type of fails here, naming
 // the file and the field, rather than making a screenshot quietly wrong. Then the demo server itself
 // runs, through a real pairing and the mutual TLS a phone uses, and must answer with those files.
-import { test, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { X509Certificate, createHash } from 'node:crypto'
@@ -258,18 +258,45 @@ const freePort = () =>
     })
   })
 
-const PORT = await freePort()
-const child = spawn(process.execPath, [join(ROOT, 'demo', 'server.ts'), 'atlas'], {
-  env: { ...process.env, HYPERNOVA_DEMO_HOME: join(scratch, 'home'), HYPERNOVA_DEMO_PORT: String(PORT), HYPERNOVA_DEMO_ADDRESS: '127.0.0.1' },
-  stdio: ['ignore', 'pipe', 'pipe'],
-})
+// A free port is only free until someone takes it: another test file running alongside can bind it between freePort()
+// closing it and the server listening (EADDRINUSE, 2026-11-16). So the server is started on a fresh port again, up to
+// five times, until it says its pairing link; a server that can't listen on any of them fails here, with what it said.
+// The demo server starts a process of its own, so each is started as the head of its own process group and stopped as a
+// group: before, the servers outlived the test (2026-11-16).
+let PORT = 0
+let child: ReturnType<typeof spawn> | null = null
 let printed = ''
-child.stdout!.on('data', (b) => (printed += b))
-child.stderr!.on('data', (b) => (printed += b))
-after(() => {
-  child.kill('SIGTERM')
+function stop(c: ReturnType<typeof spawn>): void {
+  try { process.kill(-c.pid!, 'SIGTERM') } catch { /* already gone */ }
+  c.stdout?.destroy()
+  c.stderr?.destroy()
+  c.unref()
+}
+// Not after(): the test runner can run a file's after() while the file's top level is still awaiting, here before the
+// server exists, so the server was never stopped and outlived every run (2026-11-16). The process's exit comes last.
+process.on('exit', () => {
+  if (child) stop(child)
   rmSync(scratch, { recursive: true, force: true })
 })
+for (let attempt = 1; ; attempt++) {
+  PORT = await freePort()
+  printed = ''
+  const c = spawn(process.execPath, [join(ROOT, 'demo', 'server.ts'), 'atlas'], {
+    env: { ...process.env, HYPERNOVA_DEMO_HOME: join(scratch, 'home'), HYPERNOVA_DEMO_PORT: String(PORT), HYPERNOVA_DEMO_ADDRESS: '127.0.0.1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true,
+  })
+  child = c
+  c.stdout!.on('data', (b) => (printed += b))
+  c.stderr!.on('data', (b) => (printed += b))
+  // Nothing of the server's may keep this file running: it is stopped when the file's process exits.
+  c.unref()
+  ;(c.stdout as unknown as { unref(): void }).unref()
+  ;(c.stderr as unknown as { unref(): void }).unref()
+  for (let i = 0; i < 200 && !/pair with |EADDRINUSE/.test(printed); i++) await new Promise((r) => setTimeout(r, 50))
+  if (!/EADDRINUSE/.test(printed) || attempt === 5) break
+  stop(c)
+}
 
 type Reply = { status: number; body: any; peer: Buffer | null }
 function call(path: string, o: { method?: string; body?: unknown; token?: string; key?: string; cert?: string } = {}): Promise<Reply> {
