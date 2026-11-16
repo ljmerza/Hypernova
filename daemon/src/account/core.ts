@@ -6,7 +6,7 @@ import type {
   LoginView, Method, ProviderState, ProviderStatus, StatusResult, Timing,
 } from './contract.ts'
 import {
-  answerBelowPrompt, betterAddress, countNotAccepted, findSignInPage, isNewSignIn, pageState, parseStatusOutput,
+  answerBelowPrompt, betterAddress, countNotAccepted, findSignInPage, isNewSignIn, isRefusedAnswer, pageState, parseStatusOutput,
 } from './signin-reading.ts'
 import { readLoginExpiry } from './status-expiry.ts'
 
@@ -558,15 +558,15 @@ export function openAccount(host: AccountHost, timing?: Partial<Timing>): Accoun
       'sign-in ended:', s.id, `exit ${code ?? 'unknown'},`,
       answer == null ? 'answer none,'
         : answer.includes('Login successful') ? 'answer signed in,'
-        : answer.includes('Login failed') ? 'answer login failed,'
+        : isRefusedAnswer(answer) ? 'answer login failed,'
         : 'answer other words,',
       s.codeTyped ? 'code typed yes,' : 'code typed no,',
       s.timedOut ? 'timed out yes' : 'timed out no',
     )
     const signedIn = answer != null ? answer.includes('Login successful') : text == null && code === 0 && !s.timedOut
     const failed = !signedIn && !s.timedOut && (code != null ? code !== 0 : answer != null)
-    const answered = failed && (s.codeTyped || (answer != null && answer.includes('Login failed')))
-    const refused = answered && (answer == null || answer.includes('Login failed'))
+    const answered = failed && (s.codeTyped || (answer != null && isRefusedAnswer(answer)))
+    const refused = answered && (answer == null || isRefusedAnswer(answer))
     let turnedAway: string | null = null
     if (answered && !refused && answer != null) turnedAway = host.cleanText(answer, 300) || null
 

@@ -17,7 +17,7 @@ fs.appendFileSync(path.join(dir, 'calls.log'), JSON.stringify({ args, home, conf
 const num = (name, d) => { const v = Number(process.env[name]); return Number.isFinite(v) && v >= 0 ? v : d }
 
 if (args[0] === '--version') {
-  process.stdout.write('9.9.9 (Fake Claude Code)\n')
+  process.stdout.write((process.env.FAKE_CLAUDE_V326 ? '2.1.326' : '9.9.9') + ' (Fake Claude Code)\n')
   process.exit(0)
 }
 
@@ -85,6 +85,7 @@ if (args[0] === 'auth' && args[1] === 'login') {
   const again = num('FAKE_CLAUDE_NEW_ADDRESS_MS', 0)
   if (again > 0) setTimeout(() => { newAddress(); out('\x1b[2J\x1b[H'); out('Opening the sign-in page in your browser…\n'); showAddress() }, again)
 
+  const v326 = !!process.env.FAKE_CLAUDE_V326 // behave as version 2.1.326 at the prompt
   const delay = num('FAKE_CLAUDE_DELAY_MS', 1500)
   let busy = false
   let buf = ''
@@ -96,7 +97,21 @@ if (args[0] === 'auth' && args[1] === 'login') {
       const line = buf.slice(0, i).replace(/\r$/, '').trim()
       buf = buf.slice(i + 1)
       if (busy) continue
-      if (!line.includes('#') || line.startsWith('Bad')) {
+      if (v326) {
+        // 2.1.326: the prompt echoes (the host's echoing terminal shows the line); a line turned away gets one
+        // sentence on the next line and the prompt again, empty, on the line after it.
+        const hash = line.indexOf('#')
+        let why = null
+        if (line === '') why = ''
+        else if (hash <= 0 || hash === line.length - 1) why = "That doesn't look like the full code. Copy all of it, including the # in the middle."
+        else if (line.includes('https://')) why = "That's a web address, not the code. If it's a sign-in link, open it in your browser. If the last page shows a code, paste it here."
+        if (why !== null) {
+          if (why) out(why + '\n')
+          prompt()
+          continue
+        }
+        out('Signing in…\n')
+      } else if (!line.includes('#') || line.startsWith('Bad')) {
         out('Invalid code. Please make sure the full code was copied.\n')
         // The real program, its terminal's echo off, doesn't show the prompt again: it waits on.
         if (!process.env.FAKE_CLAUDE_NO_REPROMPT) prompt()
@@ -107,7 +122,9 @@ if (args[0] === 'auth' && args[1] === 'login') {
       setTimeout(() => {
         const after = line.slice(line.indexOf('#') + 1)
         if (line.startsWith('Wrong') || after !== state) {
-          process.stderr.write('Login failed: Authentication failed: Invalid authorization code\n')
+          process.stderr.write(v326
+            ? "Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt. Sign in again to get a new code.\n"
+            : 'Login failed: Authentication failed: Invalid authorization code\n')
           process.exit(1)
         }
         if (line.startsWith('Held')) {

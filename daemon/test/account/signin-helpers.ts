@@ -47,6 +47,7 @@ export function assertNoSecrets(t: TestHost, codes: string[] = []) {
   for (const c of codes) assert.ok(!log.includes(c), 'code in log')
   assert.ok(!/https?:\/\//.test(log), 'no address of any kind in log')
   // The program's own words, as it prints them. (The log's own `answer login failed` is lowercase.)
-  assert.ok(!/Login successful|Login failed|Paste code|Invalid code|Authentication failed/.test(log), 'no screen line in log')
+  assert.ok(!/Login successful|Login failed|Couldn['’]t log in|Signing in…|Paste code|Invalid code|Authentication failed/.test(log), 'no screen line in log')
+  assert.ok(!/full code|web address|verification code|wasn't accepted/i.test(log), 'no 2.1.326 sentence in log')
   assert.ok(!/on hold|appeal|settings\/account/i.test(log), 'no on-hold words in log')
 }
