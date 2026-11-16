@@ -1256,12 +1256,193 @@ class ConsoleKitTest {
             near(0.dp, line.first().left)
             near(320.dp, line.last().right, what = "line runs the full width")
             line.zipWithNext().forEach { (a, b) -> near(8.dp, b.left - a.right) }
+            // Change 15: with `tabs` each target is 48 dp around a 40 dp drawn box, and the
+            // targets of neighbouring lines meet (the drawn boxes stay 8 dp apart).
             line.forEach { near(48.dp, it.height) }
         }
-        near(lines[0].first().bottom + 8.dp, lines[1].first().top, what = "8 between lines")
+        near(lines[0].first().bottom, lines[1].first().top, what = "targets meet between lines")
         assertTrue(lines[0].size >= lines[1].size)
         labels.forEach { assertEquals(Role.Tab, onNodeWithText(it).fetchSemanticsNode().config[SemanticsProperties.Role]) }
         assertNoTextOverflow()
+    }
+
+    // ---- Change 15: shorter drawn boxes for tabs inside a box ----
+
+    /** The drawn box's top and bottom (in dp, from the node's top) found by its edge column. */
+    private fun ComposeUiTest.drawnSpan(node: SemanticsNodeInteraction): Pair<Dp, Dp> {
+        val img = node.captureToImage().toPixelMap()
+        val rows = (0 until img.height).filter { !sameColour(back, img[1, it]) }
+        val d = density.density
+        return (rows.first() / d).dp to ((rows.last() + 1) / d).dp
+    }
+
+    @Test
+    fun tabsDrawShorterBoxesInFullTargets() = runComposeUiTest {
+        val labels = listOf("chat", "files", "git")
+        show(392.dp) { ConsoleChoices(labels, 1, {}, look, Modifier.testTag("c"), tabs = true) }
+        labels.forEach {
+            val target = onNodeWithText(it).box()
+            near(48.dp, target.height, what = "target")
+            val (top, bottom) = drawnSpan(onNodeWithText(it))
+            near(4.dp, top, what = "reach above")
+            near(40.dp, bottom - top, what = "drawn box")
+            near(4.dp, target.height - bottom, what = "reach below")
+        }
+        near(48.dp, onNodeWithTag("c").box().height, what = "one line: 4 + 40 + 4")
+        val boxes = labels.map { onNodeWithText(it).box() }
+        near(0.dp, boxes.first().left)
+        near(392.dp, boxes.last().right)
+        boxes.zipWithNext().forEach { (a, b) -> near(8.dp, b.left - a.right) }
+        // The word is centred in the drawn box.
+        labels.forEach { val b = onNodeWithText(it).box(); val t = text(it); near((b.top + b.bottom) / 2, (t.top + t.bottom) / 2, what = "centred") }
+        val sel = onNodeWithText("files").captureToImage().toPixelMap()
+        assertColour(look.ink, sel[px(2.dp), px(6.dp)], "selected filled ink")
+        assertColour(back, sel[px(2.dp), px(2.dp)], "reach not drawn")
+        val other = onNodeWithText("chat").captureToImage().toPixelMap()
+        assertColour(look.line, other[0, other.height / 2], "outline")
+        assertColour(look.panel, other[px(3.dp), px(8.dp)], "panel")
+    }
+
+    @Test
+    fun tabsOnTwoLinesKeepDrawnGapsAndTargetsApart() = runComposeUiTest {
+        val labels = listOf("chat", "files", "git", "terminal", "notes", "usage", "settings")
+        show(320.dp) { ConsoleChoices(labels, 0, {}, look, Modifier.testTag("c"), tabs = true) }
+        val targets = labels.map { onNodeWithText(it).box() }
+        val lines = targets.withIndex().groupBy { it.value.top.value.toInt() }.values.toList()
+        assertEquals(2, lines.size, "two lines")
+        near(96.dp, onNodeWithTag("c").box().height, what = "two lines: 4 + 40 + 8 + 40 + 4")
+        val first = lines[0].first()
+        val second = lines[1].first()
+        val (t0, b0) = drawnSpan(onNodeWithText(labels[first.index]))
+        val (t1, _) = drawnSpan(onNodeWithText(labels[second.index]))
+        near(8.dp, (second.value.top + t1) - (first.value.top + b0), what = "8 between drawn boxes")
+        near(40.dp, b0 - t0)
+        near(0.dp, first.value.top - onNodeWithTag("c").box().top + t0 - 4.dp, what = "4 above the first line")
+        for (i in targets.indices) for (j in i + 1 until targets.size) {
+            assertFalse(overlaps(targets[i], targets[j]), "targets overlap: ${targets[i]} ${targets[j]}")
+        }
+        targets.forEach { near(48.dp, it.height) }
+        near(first.value.bottom, second.value.top, what = "targets meet")
+    }
+
+    @Test
+    fun tabsTapInTheReachSelectsThatBox() = runComposeUiTest {
+        val picked = mutableListOf<Int>()
+        val labels = listOf("chat", "files", "git", "terminal", "notes", "usage", "settings")
+        show(320.dp) { ConsoleChoices(labels, 0, { picked += it }, look, tabs = true) }
+        val target = onNodeWithText("usage").box()
+        val lineOne = labels.map { onNodeWithText(it).box() }.minOf { it.top }
+        assertTrue(target.top > lineOne, "usage is on the second line")
+        val (top, _) = drawnSpan(onNodeWithText("usage"))
+        // 3 dp above the drawn top, inside the reach (and inside the 8 dp gap between drawn boxes).
+        val y = top - 3.dp
+        onNodeWithText("usage").performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, y.toPx())) }
+        assertEquals(listOf(labels.indexOf("usage")), picked)
+    }
+
+    @Test
+    fun tabsLongLabelStillWrapsAndGrowsItsLine() = runComposeUiTest {
+        val long = "an-extraordinarily-long-unbroken-tab-label"
+        show(200.dp) { ConsoleChoices(listOf("a", long, "b"), 1, {}, look.copy(textScale = 1.3f), tabs = true) }
+        val box = onNodeWithText(long).box()
+        near(200.dp, box.width)
+        val (top, bottom) = drawnSpan(onNodeWithText(long))
+        assertTrue(bottom - top > 40.dp, "grows: ${bottom - top}")
+        near(4.dp, top, what = "reach above")
+        near(4.dp, box.height - bottom, what = "reach below")
+        assertTrue(text(long).height > 30.dp, "wraps")
+        val a = onNodeWithText("a").box()
+        val b = onNodeWithText("b").box()
+        near(a.bottom, box.top, what = "targets meet")
+        near(box.bottom, b.top, what = "targets meet")
+        assertNoTextOverflow()
+    }
+
+    // ---- Change 16: a tab's drawn box fills its share again ----
+
+    /** The runs of drawn (not background) pixels across [img]'s row [y], as start and end in px. */
+    private fun drawnRuns(img: androidx.compose.ui.graphics.PixelMap, y: Int): List<Pair<Int, Int>> {
+        val runs = mutableListOf<Pair<Int, Int>>()
+        var start = -1
+        for (x in 0 until img.width) {
+            val drawn = !sameColour(back, img[x, y])
+            if (drawn && start < 0) start = x
+            if (!drawn && start >= 0) { runs += start to x; start = -1 }
+        }
+        if (start >= 0) runs += start to img.width
+        return runs
+    }
+
+    @Test
+    fun tabsDrawnBoxesFillTheirSharesOnEveryLine() = runComposeUiTest {
+        val labels = listOf("Overview", "BTW", "Permissions", "Agents", "MCP", "Commands", "Session")
+        show(322.dp) { ConsoleChoices(labels, 0, {}, look, Modifier.testTag("c"), tabs = true) }
+        val row = onNodeWithTag("c").box()
+        val targets = labels.map { onNodeWithText(it).box() }
+        val lines = targets.withIndex().groupBy { it.value.top.value.toInt() }.values.toList()
+        assertEquals(2, lines.size, "two lines")
+        // Where the lines split depends on the font; what matters is that every line has room left
+        // over, so each target is wider than its word plus 12 dp at each side.
+        lines.forEach { line ->
+            assertTrue(line.any { it.value.width > text(labels[it.index]).width + 24.dp + 2.dp }, "room left over on the line")
+        }
+        val img = onNodeWithTag("c").captureToImage().toPixelMap()
+        val d = density.density
+        lines.forEach { line ->
+            // Two rows of pixels inside the drawn boxes, clear of the words: 1 dp under the drawn
+            // top (the outline) and 2.5 dp under it (the fill).
+            val (top, _) = drawnSpan(onNodeWithText(labels[line.first().index]))
+            val lineTop = line.first().value.top - row.top
+            listOf(1.5.dp, 3.dp).forEach { under ->
+                val y = ((lineTop + top + under).value * d).toInt()
+                val runs = drawnRuns(img, y).map { (a, b) -> (a / d).dp to (b / d).dp }
+                assertEquals(line.size, runs.size, "one drawn box per tab at $under: $runs")
+                near(0.dp, runs.first().first, what = "drawn line starts at the row's start")
+                near(row.width, runs.last().second, what = "drawn line ends at the row's end")
+                runs.zipWithNext().forEach { (a, b) -> near(8.dp, b.first - a.second, what = "8 between drawn boxes") }
+                runs.zip(line).forEach { (run, t) ->
+                    val target = t.value
+                    near(target.width, run.second - run.first, what = "drawn width = target width (${labels[t.index]})")
+                    near(target.left - row.left, run.first, what = "drawn left = target left")
+                }
+            }
+            // The fill of an unselected box spans its whole drawn width (outline at its edges).
+            line.filter { it.index != 0 }.forEach { t ->
+                val y = ((lineTop + top + 3.dp).value * d).toInt()
+                val left = ((t.value.left - row.left).value * d).toInt()
+                val right = ((t.value.right - row.left).value * d).toInt() - 1
+                assertColour(look.line, img[left, y], "outline at the target's left (${labels[t.index]})")
+                assertColour(look.line, img[right, y], "outline at the target's right (${labels[t.index]})")
+                assertColour(look.panel, img[left + px(3.dp), y], "fill inside the left edge")
+                assertColour(look.panel, img[right - px(3.dp), y], "fill inside the right edge")
+            }
+        }
+        // The selected box is filled with ink across its whole target width.
+        val sel = onNodeWithText("Overview").captureToImage().toPixelMap()
+        assertColour(look.ink, sel[0, px(6.dp)], "selected fill at its left")
+        assertColour(look.ink, sel[sel.width - 1, px(6.dp)], "selected fill at its right")
+        // Heights stay as Change 15 made them.
+        targets.forEach { near(48.dp, it.height) }
+        labels.forEach { val (t, b) = drawnSpan(onNodeWithText(it)); near(4.dp, t); near(40.dp, b - t) }
+        near(96.dp, row.height)
+    }
+
+    @Test
+    fun choicesWithoutTabsKeep48dpBoxes() = runComposeUiTest {
+        val labels = (1..5).map { "option-$it" }
+        show(320.dp) { ConsoleChoices(labels, 0, {}, look, Modifier.testTag("c")) }
+        val boxes = labels.map { onNodeWithText(it).box() }
+        val lines = boxes.groupBy { it.top.value.toInt() }.values.toList()
+        assertEquals(2, lines.size)
+        lines.forEach { line -> line.forEach { near(48.dp, it.height) } }
+        near(0.dp, lines[0].first().top - onNodeWithTag("c").box().top)
+        near(lines[0].first().bottom + 8.dp, lines[1].first().top, what = "8 between lines")
+        near(104.dp, onNodeWithTag("c").box().height)
+        labels.forEach {
+            val (top, bottom) = drawnSpan(onNodeWithText(it))
+            near(0.dp, top); near(48.dp, bottom, what = "drawn the full 48 dp")
+            assertEquals(Role.RadioButton, onNodeWithText(it).fetchSemanticsNode().config[SemanticsProperties.Role])
+        }
     }
 
     @Test

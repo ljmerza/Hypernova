@@ -4418,3 +4418,22 @@ reports for each model and uses it for every session of that model.
 8. **Not proven:** the owner's phone and desktop on his real sessions. Fable 5.2's window is the 1,000,000 the
    owner's status lines report, not from a published table. A last reply line over 8 MB isn't seen by the
    first look (it catches up as before).
+## A roomier session sheet (owner, 2026-11-15)
+
+The owner, on the sheet's BTW tab: "there's not really a whole lot of room here make the top and bottom padding of the
+tabs a little bit smaller also the buttons for the by the way just make them in line with the close button".
+
+1. **Shorter tabs.** The tabs inside a box (the console kit's choices with `tabs = true`; only the session sheet uses
+   them) draw 40 dp boxes instead of 48 dp, the word centred. Each still answers a 48 dp touch: it reaches 4 dp above
+   and below into the 8 dp gap, so two lines' targets meet and never overlap. Two lines of tabs now take 96 dp, not
+   104 dp. Widths and every line running the full width are as before (console-kit CHANGE-15, and CHANGE-16, which
+   fixed CHANGE-15 drawing the second line's boxes only as wide as their words).
+2. **BTW's buttons in the Close row.** With BTW open, the row at the sheet's foot has the microphone at its start,
+   then Ask and Close at its end; the tab keeps the questions and the box, and gains the room the buttons' own row
+   took. What the box and the buttons share (the voice parts, whether a question is being sent, the asking) is made
+   by the sheet while the tab is open (`rememberBtwBox`). Every other tab keeps Close alone at the end.
+3. **Tests:** desktop ConsoleKitTest (40 dp drawn boxes measured by pixels in 48 dp targets, lines 8 dp apart with
+   targets meeting, a tap in the reach, long labels wrapping, every line full width by pixels, `tabs = false`
+   unchanged); screens/BtwTabTest.askSitsInTheCloseRowUnderTheBox (`btw_close_row`) and
+   otherTabsKeepCloseAloneAtTheEnd. 21 pictures of the sheet and `kit_gallery_rows` re-recorded, each looked at.
+4. **Not proven:** the owner's phone, with the keyboard up while typing a side question.

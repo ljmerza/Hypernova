@@ -193,6 +193,29 @@ class BtwTabTest {
         question("where are the flags read?").assertExists()
     }
 
+    @Test fun askSitsInTheCloseRowUnderTheBox() {
+        // Owner, 2026-11-15: "the buttons for the by the way just make them in line with the close button".
+        val s = session("s-btw-row")
+        sheet(FakeHub(sessions = listOf(s)), s)
+        val ask = rule.onNode(hasText(str(R.string.aside_ask)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .getUnclippedBoundsInRoot()
+        val close = rule.onNodeWithText(str(R.string.chat_close)).getUnclippedBoundsInRoot()
+        val field = box().getUnclippedBoundsInRoot()
+        // One line: the same middle, Ask before Close, both under the box.
+        assertEquals(((close.top + close.bottom) / 2).value, ((ask.top + ask.bottom) / 2).value, 1f)
+        assertTrue(ask.right <= close.left)
+        assertTrue(ask.top >= field.bottom)
+        rule.snap("btw_close_row")
+    }
+
+    @Test fun otherTabsKeepCloseAloneAtTheEnd() {
+        val s = session("s-btw-other")
+        sheet(FakeHub(sessions = listOf(s)), s)
+        tab(R.string.session_sheet_tab_overview)
+        rule.onAllNodesWithText(str(R.string.aside_ask)).assertCountEquals(0)
+        rule.onNodeWithText(str(R.string.chat_close)).assertExists()
+    }
+
     @Test fun whereNoneCanBeAskedItSaysWhyAndStillListsThem() {
         val s = session("s-btw-away", reach = false)
         Asides.note(s.id, aside("w1", "where are the flags read?", 9, answer = "In config.ts."))
