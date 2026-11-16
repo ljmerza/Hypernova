@@ -1,18 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
-<resources>
-    <!-- Home screen widgets. The launcher draws them, not Compose, so the app's tokens
-         (ui/theme/Tokens.kt) are repeated here as resources. -->
-    <color name="widget_ink">#FFF1E9D6</color>
-    <color name="widget_ink_muted">#FFB6B1A2</color>
-    <color name="widget_ink_dim">#FF8E8C80</color>
-    <color name="widget_ink_ghost">#FF43444F</color>
-    <color name="widget_line">#FF252A3A</color>
-    <color name="widget_bg">#FF060A17</color>
-    <color name="widget_accent">#FF6FE0C2</color>
-    <color name="widget_amber">#FFFFA63C</color>
-    <color name="widget_danger">#FFEE4468</color>
+<!-- The "Console" look, repeated here: a launcher can't read the app's own tokens. -->
+<resources xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The page's darkest colour; the card is it at about 92% (0xEB), so a photo behind doesn't show through. -->
+    <color name="widget_dark">#060A17</color>
+    <color name="widget_card">#EB060A17</color>
+    <!-- A session's box: a little lighter than the card. -->
+    <color name="widget_row_fill">#FF101626</color>
+    <color name="widget_ink">#F1E9D6</color>
+    <color name="widget_muted">#B6B1A2</color>
+    <color name="widget_quiet">#8E8C80</color>
+    <!-- The line: strong enough to see on a dark wallpaper. -->
+    <color name="widget_line">#535A6E</color>
+    <color name="widget_accent">#6FE0C2</color>
+    <color name="widget_amber">#FFA63C</color>
+    <!-- Amber at about 55%: a session's outline while it can be answered. -->
+    <color name="widget_amber_edge">#8CFFA63C</color>
+    <color name="widget_danger">#EE4468</color>
+    <!-- A pressed button darkens a little. -->
+    <color name="widget_press">#40060A17</color>
 
-    <!-- Android 12+ takes the launcher's own widget radii (values-v31). -->
-    <dimen name="widget_radius">16dp</dimen>
-    <dimen name="widget_inner_radius">10dp</dimen>
+    <!-- The card's corners: square below Android 12 (values-v31 has the launcher's). -->
+    <dimen name="widget_corner">0dp</dimen>
 </resources>

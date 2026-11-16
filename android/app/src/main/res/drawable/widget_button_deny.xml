@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Deny: an outline in red (its words red, set in the layout). Square; the view is the full 48dp touch target and the visible box sits 6dp in from
+     its top and bottom (36dp tall). A press darkens it. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/widget_press">
+    <item android:top="6dp" android:bottom="6dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="1dp" android:color="@color/widget_danger" />
+        </shape>
+    </item>
+</ripple>

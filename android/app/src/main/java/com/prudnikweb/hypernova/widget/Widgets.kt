@@ -2,6 +2,7 @@
 package com.prudnikweb.hypernova.widget
 
 import android.app.Activity
+import android.app.Application
 import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -10,117 +11,154 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import com.prudnikweb.hypernova.MainActivity
+import com.prudnikweb.hypernova.widget.rules.ActionPlan
+import com.prudnikweb.hypernova.widget.rules.ActionRoute
+import com.prudnikweb.hypernova.widget.rules.IntentKeys
+import com.prudnikweb.hypernova.widget.rules.TapPlan
+import com.prudnikweb.hypernova.widget.rules.TapRoute
+import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * The home screen widget: every session that needs you, on every paired computer, grouped by
- * computer, with Deny and Allow on a tool's request (data from [WidgetSync], the rows from
- * [WidgetListService]). The platform's callbacks only ask for a redraw (there's no update period:
- * the app pushes every change itself). Each holds the broadcast open ([goAsync]) until the picture
- * is drawn, since a process started just for this broadcast may be stopped as soon as it returns.
- * The class keeps its name from when this was the "Sessions" widget, so placed widgets stay.
- */
+/** The provider: every callback only asks for a picture. */
 class SessionsWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        val async = goAsync()
-        WidgetSync.redraw(context) { async.finish() }
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) = held(context)
+
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) =
+        held(context)
+
+    override fun onEnabled(context: Context) = ask(context)
+
+    override fun onDisabled(context: Context) = ask(context)
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) = ask(context)
+
+    /** Holds the broadcast open until the picture is done: Android may end a process it started just for it. */
+    private fun held(context: Context) {
+        val pending = goAsync()
+        val done = AtomicBoolean(false)
+        val finish = {
+            if (done.compareAndSet(false, true)) {
+                try {
+                    pending?.finish()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        try {
+            WidgetSync.start(context.applicationContext as Application)
+            WidgetSync.refreshPresence()
+            WidgetSync.redraw(context, finish)
+        } catch (_: Throwable) {
+            finish()
+        }
     }
 
-    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
-        val async = goAsync()
-        WidgetSync.redraw(context) { async.finish() }
+    private fun ask(context: Context) {
+        try {
+            WidgetSync.start(context.applicationContext as Application)
+            WidgetSync.refreshPresence()
+            WidgetSync.redraw(context)
+        } catch (_: Throwable) {
+        }
     }
-
-    override fun onEnabled(context: Context) = WidgetSync.redraw(context)
-
-    override fun onDisabled(context: Context) = WidgetSync.redraw(context)
-
-    override fun onDeleted(context: Context, appWidgetIds: IntArray) = WidgetSync.redraw(context)
 }
 
-/**
- * Allow and Deny from the widget (sent by [WidgetTap]), and the widget's own alarm: a picture that
- * goes out of date by itself (an approval the computer has let go of) is redrawn, and a live one
- * checks its process is still there (WidgetSync.schedule). Reached only through the app's own
- * intents (not exported).
- */
+/** The broadcasts the app's own intents and alarm send to the widget. */
 class WidgetActions : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_TICK) {
-            val async = goAsync()
-            WidgetSync.tick(context) { async.finish() }
-            return
+        val plan = ActionRoute.decide(
+            action = intent.action,
+            approval = intent.getStringExtra(EXTRA_APPROVAL),
+            locked = locked(context),
+            menu = intent.getBooleanExtra(EXTRA_MENU, false),
+            session = intent.getStringExtra(EXTRA_SESSION),
+            server = intent.getStringExtra(EXTRA_SERVER),
+            choice = if (intent.hasExtra(EXTRA_CHOICE)) intent.getIntExtra(EXTRA_CHOICE, -1) else null,
+        )
+        if (plan == ActionPlan.Ignore) return
+        val pending = goAsync()
+        val done = AtomicBoolean(false)
+        val finish = {
+            if (done.compareAndSet(false, true)) {
+                try {
+                    pending?.finish()
+                } catch (_: Throwable) {
+                }
+            }
         }
-        val id = intent.getStringExtra(EXTRA_APPROVAL) ?: return
-        val allow = when (intent.action) {
-            ACTION_ALLOW -> true
-            ACTION_DENY -> false
-            else -> return
-        }
-        // As a notification's buttons: never on a locked phone (WidgetTap opens the session then).
-        if (context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return
-        val server = intent.getStringExtra(EXTRA_SERVER)
-        // Answering takes a round trip to the computer: keep the process until the widget shows how it went.
-        val async = goAsync()
-        if (intent.getBooleanExtra(EXTRA_MENU, false)) {
-            val session = intent.getStringExtra(EXTRA_SESSION)
-            if (session == null) { async.finish(); return }
-            WidgetSync.answerMenu(context, server, session, id, intent.getIntExtra(EXTRA_CHOICE, -1), allow) { async.finish() }
-        } else {
-            WidgetSync.answer(context, id, allow, server = server) { async.finish() }
+        try {
+            when (plan) {
+                ActionPlan.Tick -> WidgetSync.tick(context, finish)
+                is ActionPlan.Menu ->
+                    WidgetSync.answerMenu(context, plan.server, plan.session, plan.menuId, plan.choice, plan.allow, finish)
+                is ActionPlan.Approval ->
+                    WidgetSync.answer(context, plan.id, plan.allow, server = plan.server, finished = finish)
+                ActionPlan.Ignore -> finish()
+            }
+        } catch (_: Throwable) {
+            finish()
         }
     }
 
     companion object {
-        const val ACTION_ALLOW = "com.prudnikweb.hypernova.widget.ALLOW"
-        const val ACTION_DENY = "com.prudnikweb.hypernova.widget.DENY"
-        const val ACTION_TICK = "com.prudnikweb.hypernova.widget.TICK"
-        /** The approval's id, or the terminal dialog's menu id ([EXTRA_MENU]). */
-        const val EXTRA_APPROVAL = "approval"
-        /** The paired computer the row is on (data/Servers.kt). */
-        const val EXTRA_SERVER = "server"
-        const val EXTRA_SESSION = "session"
-        /** It's Claude Code's dialog in the terminal: answered with [EXTRA_CHOICE], its option, through the menu route. */
-        const val EXTRA_MENU = "menu"
-        const val EXTRA_CHOICE = "choice"
+        const val ACTION_ALLOW = IntentKeys.ALLOW_ACTION
+        const val ACTION_DENY = IntentKeys.DENY_ACTION
+        const val ACTION_TICK = IntentKeys.TICK_ACTION
+        const val EXTRA_APPROVAL = IntentKeys.APPROVAL
+        const val EXTRA_SERVER = IntentKeys.SERVER
+        const val EXTRA_SESSION = IntentKeys.SESSION
+        const val EXTRA_MENU = IntentKeys.MENU
+        const val EXTRA_CHOICE = IntentKeys.CHOICE
     }
 }
 
-/**
- * Where every tap on the widget's list lands. A list's rows can only share one PendingIntent (the
- * template, filled in per row), and a row has both a session to open and Deny and Allow to answer
- * with, so the template is this activity, which never shows ([android.R.style.Theme_NoDisplay]):
- * - Open (a row, its Open, a computer's name): the app on that computer, at that session.
- * - Deny and Allow: handed to [WidgetActions], whose broadcast keeps the process for the round trip.
- *   On a locked phone (a lock-screen widget) nothing is answered: the session opens once the phone
- *   is unlocked, as a notification's Allow needs unlocking first.
- */
+/** Where every tap on the list lands. Never shows a window; always finishes at once. */
 class WidgetTap : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val what = intent.getStringExtra(EXTRA_DO)
-        val server = intent.getStringExtra(WidgetActions.EXTRA_SERVER)
-        val session = intent.getStringExtra(WidgetActions.EXTRA_SESSION)
-        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-        if ((what == DO_ALLOW || what == DO_DENY) && !locked) {
-            sendBroadcast(
-                Intent(this, WidgetActions::class.java)
-                    .setAction(if (what == DO_ALLOW) WidgetActions.ACTION_ALLOW else WidgetActions.ACTION_DENY)
-                    .putExtras(intent),
+        try {
+            val tap = intent ?: Intent()
+            val plan = TapRoute.decide(
+                doValue = tap.getStringExtra(EXTRA_DO),
+                locked = locked(this),
+                server = tap.getStringExtra(WidgetActions.EXTRA_SERVER),
+                session = tap.getStringExtra(WidgetActions.EXTRA_SESSION),
             )
-        } else {
-            val open = MainActivity.command(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            if (server != null) open.putExtra(MainActivity.EXTRA_SERVER, server)
-            if (session != null) open.setAction(MainActivity.ACTION_OPEN_SESSION).putExtra(MainActivity.EXTRA_SESSION, session)
-            runCatching { startActivity(open) }
+            when (plan) {
+                is TapPlan.Forward -> {
+                    val b = Intent(this, WidgetActions::class.java).setAction(plan.action)
+                    tap.extras?.let { b.putExtras(it) }
+                    sendBroadcast(b)
+                }
+                is TapPlan.OpenApp -> {
+                    val o = MainActivity.command(this)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    plan.server?.let { o.putExtra(MainActivity.EXTRA_SERVER, it) }
+                    if (plan.opensSession) {
+                        o.action = MainActivity.ACTION_OPEN_SESSION
+                        o.putExtra(MainActivity.EXTRA_SESSION, plan.session)
+                    } else {
+                        o.action = null
+                    }
+                    startActivity(o)
+                }
+            }
+        } catch (_: Throwable) {
+            // A failure to start it is swallowed.
         }
         finish()
     }
 
     companion object {
-        /** What the tap does: [DO_OPEN], [DO_ALLOW] or [DO_DENY]. */
-        const val EXTRA_DO = "do"
-        const val DO_OPEN = "open"
-        const val DO_ALLOW = "allow"
-        const val DO_DENY = "deny"
+        const val EXTRA_DO = IntentKeys.DO
+        const val DO_OPEN = IntentKeys.DO_OPEN_VALUE
+        const val DO_ALLOW = IntentKeys.DO_ALLOW_VALUE
+        const val DO_DENY = IntentKeys.DO_DENY_VALUE
     }
+}
+
+/** The phone is locked; when that can't be told, it counts as locked (nothing is answered then). */
+private fun locked(ctx: Context): Boolean = try {
+    ctx.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true
+} catch (_: Throwable) {
+    true
 }
