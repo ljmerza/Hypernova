@@ -384,6 +384,9 @@ MARGIN_ALLOWED = [
                     "The working panel's own list of agents and to-dos, inside the kit's card above the message box: the card's padding."),
     MarginException(SHAREDUI_UI + "session/TodoPanel.kt", "LazyColumn:PaddingValues(start = 2.dp, end = 2.dp)",
                     "The to-do list inside the kit's card: the card's padding, not the screen's."),
+    MarginException(SHAREDUI_UI + "console/ConsoleRows.kt", "Box:padding(horizontal = 12.dp, vertical = 4.dp)",
+                    "A tab's word inside its drawn box (console-kit Change 16): the box fills its touch target and its fill and "
+                    "outline come in through then(box), so the check can't see the surface; the padding is the box's own."),
 ]
 
 # A screen's outermost edges, on the one side margin (docs/DESIGN.md, "Spacing"; owner, 2026-11-09): through the pieces in

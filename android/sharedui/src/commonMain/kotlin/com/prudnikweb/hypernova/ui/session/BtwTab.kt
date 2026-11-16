@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,11 +17,13 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -40,6 +42,7 @@ import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.LocalVoiceTyping
+import com.prudnikweb.hypernova.ui.VoiceTypingBox
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.EmptyState
@@ -72,14 +75,11 @@ internal const val ASIDE_FOLD_LINES = 4
  * The card over the prompt box and the chat's "/btw" line are unchanged.
  */
 @Composable
-internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit) {
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
+internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit, box: BtwBox) {
     val opener = LocalOpener.current
     val reach = asideReach(s)
     val entries = Asides.of(s.id)
     val last = entries.lastOrNull()?.aside
-    var sending by remember(s.id) { mutableStateOf(false) }
     if (reach) {
         LaunchedEffect(s.id) { hub.aside(s.id).onSuccess { a -> if (a != null) Asides.note(s.id, a) } }
         // Asked for again while the Mac is still reading the answer off the terminal.
@@ -131,23 +131,7 @@ internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit) {
         return
     }
     val draft = Asides.draft(s.id)
-    val busy = sending || last?.asking == true
-    val canAsk = draft.isNotBlank() && !busy
-    fun ask() {
-        val q = Asides.draft(s.id).trim()
-        if (q.isEmpty() || busy) return
-        sending = true
-        appScope.launch {
-            try {
-                hub.askAside(s.id, q)
-                    .onSuccess { Asides.note(s.id, it); Asides.asked(s.id, q) }
-                    .onFailure { toast(it.message.orEmpty()) }
-            } finally {
-                sending = false
-            }
-        }
-    }
-    val voice = LocalVoiceTyping.current?.rememberBox(hub, { Asides.draft(s.id) }, { Asides.draft(s.id, it) })
+    val voice = box.voice
     voice?.Note()
     val said = stringResource(Str.aside_seam)
     val placeholder = stringResource(Str.aside_placeholder)
@@ -157,16 +141,67 @@ internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit) {
             placeholder = placeholder, said = said,
             minLines = 2, maxLines = 5,
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            onSend = ::ask, canSend = canAsk,
+            onSend = box::ask, canSend = box.canAsk,
         )
     }
     if (voice != null) voice.Over(field) else field(Modifier)
-    Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        voice?.Key()
-        Spacer(Modifier.weight(1f))
-        Button(stringResource(Str.aside_ask), ::ask, kind = ButtonKind.Main, enabled = canAsk, glyph = Glyph.Send)
+}
+
+/**
+ * What the BTW tab's box shares with its microphone and Ask, which sit in the sheet's Close row (owner, 2026-11-15: "make them
+ * in line with the close button"): the voice parts for the box, whether a question is being sent, and the asking itself. The
+ * sheet makes it while the tab is open ([rememberBtwBox]) and hands it to both [BtwTab] and [BtwActions].
+ */
+@Stable
+internal class BtwBox(private val sessionId: String, val voice: VoiceTypingBox?, private val send: (BtwBox, String) -> Unit) {
+    /** A question is on its way to the Mac. */
+    var sending by mutableStateOf(false)
+
+    private val busy: Boolean get() = sending || Asides.last(sessionId)?.asking == true
+
+    /** Something is typed and nothing is being asked. */
+    val canAsk: Boolean get() = Asides.draft(sessionId).isNotBlank() && !busy
+
+    /** Asks what's typed; nothing when the box is empty or a question is still out. */
+    fun ask() {
+        val q = Asides.draft(sessionId).trim()
+        if (q.isEmpty() || busy) return
+        send(this, q)
     }
+}
+
+/** The BTW tab's shared parts for session [s], kept while the tab is open. */
+@Composable
+internal fun rememberBtwBox(hub: Hub, s: Session): BtwBox {
+    val toast by rememberUpdatedState(LocalToast.current)
+    val appScope = LocalAppScope.current
+    val voice = LocalVoiceTyping.current?.rememberBox(hub, { Asides.draft(s.id) }, { Asides.draft(s.id, it) })
+    return remember(s.id, voice) {
+        BtwBox(s.id, voice) { box, q ->
+            box.sending = true
+            appScope.launch {
+                try {
+                    hub.askAside(s.id, q)
+                        .onSuccess { Asides.note(s.id, it); Asides.asked(s.id, q) }
+                        .onFailure { toast(it.message.orEmpty()) }
+                } finally {
+                    box.sending = false
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The BTW tab's microphone (where the system has one) and its Ask, for the start of the sheet's Close row; nothing while the
+ * session can't be asked ([asideReach]), as the tab then has no box.
+ */
+@Composable
+internal fun RowScope.BtwActions(s: Session, box: BtwBox) {
+    if (!asideReach(s)) return
+    box.voice?.Key()
+    Spacer(Modifier.weight(1f))
+    Button(stringResource(Str.aside_ask), box::ask, kind = ButtonKind.Main, enabled = box.canAsk, glyph = Glyph.Send)
 }
 
 /**

@@ -152,6 +152,8 @@ internal fun ColumnScope.SessionSheetBody(
     val change = canChange(session)
     // The open tab, kept while the sheet is (a new one opens on Overview again).
     var tab by rememberSaveable { mutableStateOf(openingTab(atBlocked, atAgents)) }
+    // The BTW tab's box, shared with its buttons in the Close row, while that tab is open.
+    val btw = if (tab == SheetTab.Btw) rememberBtwBox(hub, session) else null
     // The blocked calls into view once, not each time Permissions is chosen again.
     var toBlocked by remember { mutableStateOf(atBlocked) }
     val agents = sheetAgents(hub.agents(session.id))
@@ -186,7 +188,7 @@ internal fun ColumnScope.SessionSheetBody(
                         // Compact, Rewind… and Clear… (ConversationPart.kt); none for Codex.
                         ConversationPart(hub, session, if (onCompact != null && change) ({ onCompact(); onDismiss() }) else null, onDismiss, rewindOf)
                     }
-                    SheetTab.Btw -> BtwTab(hub, session, onDismiss)
+                    SheetTab.Btw -> btw?.let { BtwTab(hub, session, onDismiss, it) }
                     SheetTab.Permissions -> {
                         SheetSeam(stringResource(Str.session_sheet_permissions))
                         PermissionsPart(hub, session, canChangeMode(session), toBlocked, onRetried, onEmptied, onBrought = { toBlocked = false })
@@ -229,7 +231,15 @@ internal fun ColumnScope.SessionSheetBody(
                 if (!ownScroll) Spacer(Modifier.height(8.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), horizontalArrangement = Arrangement.End) {
+        // Close at the end; with BTW open, its microphone and Ask go in the same row (owner, 2026-11-15).
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (btw != null) {
+                BtwActions(session, btw)
+                Spacer(Modifier.width(8.dp))
+            }
             Button(stringResource(Str.chat_close), onDismiss, kind = ButtonKind.Quiet)
         }
     }

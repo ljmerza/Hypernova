@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -224,28 +225,48 @@ fun ConsoleChoices(
             val held by source.collectIsPressedAsState()
             val box = if (on) Modifier.background(look.ink)
             else Modifier.background(if (held) look.pressed else look.panel).border(1.dp, look.line)
-            Box(
-                modifier = Modifier
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .alpha(if (can) 1f else 0.4f)
-                    .then(box)
-                    .semantics { this.selected = on }
-                    .clickable(
-                        interactionSource = source,
-                        indication = null,
-                        enabled = can,
-                        onClickLabel = label,
-                        role = if (tabs) Role.Tab else Role.RadioButton,
-                        onClick = { onSelect(index) },
-                    )
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+            val touch = Modifier
+                .alpha(if (can) 1f else 0.4f)
+                .semantics { this.selected = on }
+                .clickable(
+                    interactionSource = source,
+                    indication = null,
+                    enabled = can,
+                    onClickLabel = label,
+                    role = if (tabs) Role.Tab else Role.RadioButton,
+                    onClick = { onSelect(index) },
+                )
+            val word: @Composable () -> Unit = {
                 BasicText(
                     text = AnnotatedString(label),
                     style = look.button.copy(color = if (on) look.ground else look.muted, textAlign = TextAlign.Center),
                     softWrap = true,
                 )
+            }
+            if (tabs) {
+                // Change 15: the drawn box is at least 40 dp tall; the touch target reaches
+                // [consoleTabReach] above and below it, so it stays at least 48 dp tall.
+                // Change 16: the drawn box fills its target (less the reach), so it is exactly as
+                // wide as the target's share and as tall as its line's drawn height.
+                Box(Modifier.sizeIn(minWidth = 48.dp).then(touch).padding(vertical = consoleTabReach)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .sizeIn(minWidth = 48.dp, minHeight = 40.dp)
+                            .then(box)
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { word() }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .then(touch)
+                        .then(box)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) { word() }
             }
         }
     }
@@ -275,19 +296,25 @@ fun ConsoleChoices(
                 if (rest > 0) rest--
             }
         }
+        // A line's height is its tallest target's (at least 48 dp). With `tabs` the targets reach
+        // into the 8 dp between drawn boxes, so neighbouring lines' targets meet.
+        val step = gap - (if (tabs) 2 * consoleTabReach.roundToPx() else 0)
         val lineH = lines.map { line -> line.maxOf { maxOf(measurables[it].minIntrinsicHeight(boxW[it]), 48.dp.roundToPx()) } }
         val placeables = lines.mapIndexed { li, line -> line.map { measurables[it].measure(Constraints.fixed(boxW[it], lineH[li])) } }
-        val height = lineH.sum() + gap * (lines.size - 1)
+        val height = lineH.sum() + step * (lines.size - 1)
         layout(width, height) {
             var y = 0
             placeables.forEachIndexed { li, ps ->
                 var x = 0
                 ps.forEach { p -> p.placeRelative(x, y); x += p.width + gap }
-                y += lineH[li] + gap
+                y += lineH[li] + step
             }
         }
     }
 }
+
+/** Change 15: how far a tab's touch target reaches above and below its drawn box. */
+private val consoleTabReach: Dp = 4.dp
 
 /** The mark of an on or off setting: drawn only, the host's row is the toggle. */
 @Composable
