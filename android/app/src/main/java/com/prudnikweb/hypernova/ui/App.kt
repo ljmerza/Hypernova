@@ -1,9 +1,6 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui
 
-import android.os.Build
-import android.view.HapticFeedbackConstants
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -16,590 +13,835 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.HubViewModel
-import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.LinkState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import com.prudnikweb.hypernova.data.Phase
-import com.prudnikweb.hypernova.data.Route
-import com.prudnikweb.hypernova.data.isSettingsPage
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
+import com.prudnikweb.hypernova.ui.settings.AgentEnvScreen
+import com.prudnikweb.hypernova.ui.settings.AgentFormScreen
+import com.prudnikweb.hypernova.data.AgentLead
+import com.prudnikweb.hypernova.ui.settings.AgentRawScreen
+import com.prudnikweb.hypernova.ui.settings.AgentRulesScreen
+import com.prudnikweb.hypernova.ui.session.AgentScreen
+import com.prudnikweb.hypernova.ui.settings.AgentSettingsScreen
+import com.prudnikweb.hypernova.data.AppUpdater
+import com.prudnikweb.hypernova.ui.fx.AtlasBackground
+import androidx.activity.compose.BackHandler
+import android.os.Build
+import com.prudnikweb.hypernova.data.Confirm
 import com.prudnikweb.hypernova.ui.components.ConfirmDialog
-import com.prudnikweb.hypernova.ui.components.LocalHaze
-import com.prudnikweb.hypernova.ui.components.LocalTabsAsk
-import com.prudnikweb.hypernova.ui.components.LocalTabsRoom
-import com.prudnikweb.hypernova.ui.components.NoticeHost
-import com.prudnikweb.hypernova.data.Notice
-import com.prudnikweb.hypernova.ui.components.ToastHost
-import com.prudnikweb.hypernova.ui.components.Z
+import com.prudnikweb.hypernova.ui.settings.ConnectionLogScreen
+import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.DebugLog
+import com.prudnikweb.hypernova.ui.home.Everywhere
 import com.prudnikweb.hypernova.ui.files.FileViewer
 import com.prudnikweb.hypernova.ui.files.FilesScreen
-import com.prudnikweb.hypernova.ui.fx.AtlasBackground
 import com.prudnikweb.hypernova.ui.fx.Grain
-import com.prudnikweb.hypernova.ui.fx.ProvideAmbientClock
+import android.view.HapticFeedbackConstants
+import dev.chrisbanes.haze.HazeState
 import com.prudnikweb.hypernova.ui.home.HomeScreen
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.HubViewModel
+import com.prudnikweb.hypernova.ui.components.LinkConfirmHost
+import com.prudnikweb.hypernova.ui.chat.LinkHandler
+import com.prudnikweb.hypernova.data.LinkState
+import androidx.compose.ui.platform.LocalContext
+import com.prudnikweb.hypernova.ui.components.LocalHaze
+import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.components.LocalTabsAsk
+import com.prudnikweb.hypernova.ui.components.LocalTabsRoom
+import com.prudnikweb.hypernova.ui.components.LocalToastNow
+import androidx.compose.ui.platform.LocalView
+import com.prudnikweb.hypernova.data.MarkReadOnScreen
+import com.prudnikweb.hypernova.ui.settings.McpEditScreen
+import com.prudnikweb.hypernova.ui.settings.McpServerScreen
+import com.prudnikweb.hypernova.ui.settings.McpServersScreen
+import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.data.Nav
 import com.prudnikweb.hypernova.ui.home.NewSessionSheet
-import com.prudnikweb.hypernova.ui.home.SheetScrim
+import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.ui.components.NoticeHost
+import com.prudnikweb.hypernova.ui.onboarding.OfferScreen
 import com.prudnikweb.hypernova.ui.onboarding.Onboarding
 import com.prudnikweb.hypernova.ui.onboarding.PairScreen
-import com.prudnikweb.hypernova.ui.onboarding.UnpairedScreen
-import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.ui.voice.PhoneVoiceTyping
+import com.prudnikweb.hypernova.ui.settings.PluginBrowseScreen
+import com.prudnikweb.hypernova.ui.settings.PluginScreen
+import com.prudnikweb.hypernova.ui.settings.PluginsScreen
+import com.prudnikweb.hypernova.ui.fx.ProvideAmbientClock
 import com.prudnikweb.hypernova.ui.settings.ProviderEditScreen
 import com.prudnikweb.hypernova.ui.settings.ProvidersScreen
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.Route
+import com.prudnikweb.hypernova.ui.settings.ScheduledScreen
+import com.prudnikweb.hypernova.ui.home.ServerChoice
+import com.prudnikweb.hypernova.ui.session.SessionScreen
+import com.prudnikweb.hypernova.ui.settings.SettingsJump
+import com.prudnikweb.hypernova.ui.home.SettingsPageBar
+import com.prudnikweb.hypernova.ui.settings.SettingsSubPage
 import com.prudnikweb.hypernova.ui.settings.SettingsTab
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.theme.Motion
-import dev.chrisbanes.haze.hazeSource
-import kotlinx.coroutines.delay
-import com.prudnikweb.hypernova.data.AgentLead
+import com.prudnikweb.hypernova.ui.share.ShareLaunch
+import com.prudnikweb.hypernova.ui.home.SheetScrim
+import com.prudnikweb.hypernova.ui.home.SignInSheet
+import com.prudnikweb.hypernova.ui.settings.SkillsScreen
+import com.prudnikweb.hypernova.ui.settings.StatisticsScreen
+import com.prudnikweb.hypernova.ui.home.Tab
+import com.prudnikweb.hypernova.ui.term.TerminalScreen
+import com.prudnikweb.hypernova.ui.components.ToastHost
+import com.prudnikweb.hypernova.ui.components.ToastNow
+import com.prudnikweb.hypernova.ui.onboarding.UnpairedScreen
+import com.prudnikweb.hypernova.ui.update.UpdateBannerHost
+import com.prudnikweb.hypernova.data.Usage
+import com.prudnikweb.hypernova.ui.web.WebPageHost
+import com.prudnikweb.hypernova.ui.components.Z
 import com.prudnikweb.hypernova.data.codexLeads
-import com.prudnikweb.hypernova.data.strings
+import dev.chrisbanes.haze.hazeSource
+import com.prudnikweb.hypernova.data.inSettings
+import com.prudnikweb.hypernova.data.isSettingsPage
+import com.prudnikweb.hypernova.ui.home.rememberHomeTab
 import com.prudnikweb.hypernova.data.storage
-import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.data.strings
+import com.prudnikweb.hypernova.data.updateNotice
+import com.prudnikweb.hypernova.data.updateNoticed
+import java.security.MessageDigest
 
-/** Ask for notification permission (or open the system settings if it was refused). */
-val LocalAskNotifications = staticCompositionLocalOf<() -> Unit> { {} }
+/** How any screen asks for the notification permission (or opens its settings page once refused). */
+val LocalAskNotifications: ProvidableCompositionLocal<() -> Unit> = staticCompositionLocalOf { {} }
 
-
-/**
- * Layers, back to front:
- *  1. the chart (one instance for the whole app, so it never restarts),
- *  2. the current screen (onboarding when nothing is paired),
- *  3. the sheet (dim and panel animate separately),
- *  4. pairing / unpaired overlays, toasts,
- *  5. grain over everything.
- */
+/** The root of the app's screens: the chart, the screen the stack says, the sheet, pairing, dialogs and banners. */
 @Composable
 fun App(vm: HubViewModel, askNotifications: () -> Unit) {
+    val ui = rememberRootUi()
     val hub = vm.hub
     val nav = vm.nav
-    val haze = remember { dev.chrisbanes.haze.HazeState() }
-    val screens = rememberSaveableStateHolder()
-    // Home's tab stays as the switcher changes the computer (HomeScreen.kt, rememberHomeTab).
-    val homeTab = com.prudnikweb.hypernova.ui.home.rememberHomeTab()
-    // Counts the tabs tapped on Settings' pages: each starts the main Settings page again, at its top.
-    val settingsFresh = rememberSaveable { mutableStateOf(0) }
-    // The logo, wherever it's shown: Home goes to the top of Sessions and clears this.
-    val toTop = remember { mutableStateOf(false) }
-    var sheet by rememberSaveable { mutableStateOf(false) }
-    // The project the new-session sheet opens on (a path, or the filtered project's name), and the
-    // launch that asked for it: its own, not the list's filter, which lets go of a project with
-    // nothing live in it at once (a launcher shortcut's project is often one).
-    var sheetProject by rememberSaveable { mutableStateOf<String?>(null) }
-    var sheetLaunch by rememberSaveable { mutableStateOf(0L) }
-    // The computer the sheet starts the session on, picked first while Home shows "All servers"
-    // (ui/home/ServerSwitcher.kt, ServerPicker); null: the one on screen.
-    var sheetServer by rememberSaveable { mutableStateOf<String?>(null) }
-    // The one project the home list shows, from a launcher shortcut or Share; null shows everything.
-    var focusProject by rememberSaveable { mutableStateOf<String?>(null) }
-    // An account banner was tapped: Home scrolls to the account card (and clears this).
-    val toAccount = remember { mutableStateOf(false) }
-    val sessions = hub?.sessions.orEmpty()
-    // Ended sessions live in History. A conversation that switched agents shows as its newest session.
-    val alive = remember(sessions) { sessions.filter { it.phase != Phase.Ended && it.switchedTo == null } }
-    // A project with nothing live in it ends the filter.
-    if (focusProject != null && alive.none { it.project == focusProject }) focusProject = null
-    if (hub == null && sheet) sheet = false
-
     val route = nav.top
-    // The debug log's line for each screen and tab: by kind and ids (Route.debugWords), never a title or a path.
-    androidx.compose.runtime.LaunchedEffect(route.key) { com.prudnikweb.hypernova.data.DebugLog.screen(route) }
-    androidx.compose.runtime.LaunchedEffect(homeTab.value) { com.prudnikweb.hypernova.data.DebugLog.i("screen") { "Home's ${homeTab.value.name} tab" } }
     val unpaired = vm.live?.link?.state == LinkState.Unpaired
-    // The chart steps back behind a screen of text, as the far sky did (fx/Atlas.kt).
-    val chartStrength by animateFloatAsState(if (route == Route.Home && hub != null) 1f else 0.45f, tween(Motion.SECTION, easing = Motion.Expo), label = "chart")
-    // The usage that counts: the leading agent's, Claude Code's or Codex's where Claude Code isn't installed.
-    val codexLeads = hub?.codexLeads == true
-    val codexState = hub?.codex
-    val leadUsage = remember(codexLeads, codexState, hub?.usage) { if (codexLeads) AgentLead.codexSunUsage(codexState, System.currentTimeMillis()) else hub?.usage }
+    val adding = vm.addingServer && vm.pairFlow == null
+    val covered = vm.pairFlow != null || unpaired || adding
 
-    // A limit you can feel: a heavy thud as it's hit, and a second just after (ui/fx/LimitFeel.kt).
-    val view = LocalView.current
-    val reducedMotion = LocalMotion.current.reduced
-    LaunchedEffect(leadUsage) {
-        val u = leadUsage ?: return@LaunchedEffect
-        if (!vm.limitFeel.see(u, System.currentTimeMillis(), reducedMotion)) return@LaunchedEffect
-        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        delay(140)
-        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
-    }
-
-    // A tapped approval notification opens its session once the hub knows it.
-    val pendingOpen = vm.pendingOpen
-    // With "All servers", a notification's session is on its own computer, visited as it opens.
-    val pendingServer = vm.pendingServer
-    val openHub = pendingServer?.let(vm::hubOf) ?: hub
-    LaunchedEffect(pendingOpen, openHub, pendingServer) {
-        val id = pendingOpen ?: return@LaunchedEffect
-        val h = openHub ?: return@LaunchedEffect
-        androidx.compose.runtime.snapshotFlow { h.session(id) != null }.first { it }
-        sheet = false
-        if (pendingServer != null) vm.visit(pendingServer)
-        nav.openSession(id, fresh = true)
-        vm.pendingOpen = null
-        vm.pendingServer = null
-    }
-    // One the hub doesn't know (it ended and left, audit P11): it isn't waited for forever, nor
-    // opened minutes later out of nowhere. Once the hub has caught up and 10 s more have passed,
-    // or after 30 s without reaching the Mac, it's said and let go.
-    val openContext = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(pendingOpen, openHub) {
-        val id = pendingOpen ?: return@LaunchedEffect
-        val h = openHub ?: return@LaunchedEffect
-        val synced = kotlinx.coroutines.withTimeoutOrNull(30_000L) {
-            androidx.compose.runtime.snapshotFlow { h.link.state }.first { it == LinkState.Connected }
-        }
-        if (synced != null) kotlinx.coroutines.delay(10_000L)
-        if (vm.pendingOpen == id && h.session(id) == null) {
-            vm.pendingOpen = null
-            vm.pendingServer = null
-            vm.showToast(openContext.getString(if (synced != null) R.string.open_gone else R.string.open_unreachable))
-        }
-    }
-
-    // A launcher shortcut or Share to Hypernova asks for the new-session sheet, on a project or not.
-    val launch = com.prudnikweb.hypernova.ui.share.ShareLaunch.newSession
-    LaunchedEffect(launch, hub) {
-        if (launch == null || hub == null) return@LaunchedEffect
-        nav.reset()
-        focusProject = hub.projects.firstOrNull { it.path == launch.projectPath }?.name
-        sheetProject = launch.projectPath
-        sheetLaunch = launch.id
-        sheetServer = null
-        sheet = true
-        com.prudnikweb.hypernova.ui.share.ShareLaunch.newSession = null
-    }
-
-    // Home again with "All servers": the other tabs (and the cards above the sessions) are the one
-    // picked last's again, after a session of another computer was open (Core.visit).
-    val allServers = vm.allServers
-    val activeNow = com.prudnikweb.hypernova.data.Core.activeId
-    LaunchedEffect(route == Route.Home, allServers, activeNow) {
-        // Settings visits a server's screens whichever Home shows, so this holds for one server on Home too.
-        if (route == Route.Home) vm.backToPicked()
-    }
-
-    BackHandler(enabled = sheet || nav.depth > 1 || focusProject != null) {
-        when {
-            sheet -> sheet = false
-            nav.pop() -> Unit
-            else -> focusProject = null // the whole list again
-        }
-    }
+    // The two rules that hold at every composition.
+    val focus = ui.focus
+    if (focus != null && !hasAliveIn(hub, focus)) ui.focus = null
+    if (hub == null && ui.sheetOpen) ui.sheetOpen = false
 
     val scope = rememberCoroutineScope()
-    var previewBusy by remember { mutableStateOf(false) }
-    var signingIn by remember { mutableStateOf(false) }
-    val opener = remember(hub, nav) {
-        Opener(
-            signIn = { signingIn = true },
-            session = { nav.openSession(it) },
-            switchSession = { nav.switchSession(it) },
-            files = { root, title -> nav.push(Route.Files(root, title)) },
-            file = { nav.push(Route.FileView(it)) },
-            preview = { path, port, title ->
-                val h = hub
-                if (h != null && !previewBusy) {
-                    previewBusy = true
-                    scope.launch {
-                        h.preview(path, port)
-                            .onSuccess { nav.push(Route.Web(it, title, preview = true, port = port)) }
-                            .onFailure { vm.showToast(it.message.orEmpty()) }
-                        previewBusy = false
-                    }
-                }
-            },
-            web = { url, title -> nav.push(Route.Web(url, title)) },
-            terminal = { nav.push(Route.Terminal(it)) },
-            // Fork: an agent opened from another agent's screen takes its place rather than stacking
-            // on it, so Back always lands on the session, where its agents are chosen.
-            agent = { sessionId, agentId ->
-                val r = Route.Agent(sessionId, agentId)
-                if (nav.top is Route.Agent) nav.replaceTop(r) else nav.push(r)
-            },
-            providers = {
-                sheet = false
-                nav.push(Route.Providers)
-            },
-            provider = { id, kind ->
-                sheet = false
-                nav.push(Route.ProviderEdit(id, kind))
-            },
-            connectionLog = { nav.push(Route.ConnectionLog) },
-            mcpServers = { nav.push(Route.McpServers(it)) },
-            settings = { key ->
-                // The server on screen as it's asked (a session's own, opened from "All servers"), before Home brings the one picked back.
-                val server = com.prudnikweb.hypernova.data.Core.activeId
-                sheet = false
-                nav.reset()
-                com.prudnikweb.hypernova.ui.settings.SettingsJump.show(key, server)
-            },
-        )
+    val haze = remember { HazeState() }
+    val opener = remember(hub, nav) { rootOpener(vm, hub, nav, ui, scope) }
+    val links = remember(opener) { LinkHandler(opener) }
+    val toast = remember(vm) { { text: String -> vm.showToast(text) } }
+    val toastNow = remember(vm) { ToastNow({ vm.toast?.text }, vm::dismissToast) }
+    val confirm = remember(vm) { { c: Confirm -> vm.confirm = c } }
+
+    val leads = hub?.codexLeads == true
+    val codex = hub?.codex
+    val usage = hub?.usage
+    val lead = remember(hub, leads, codex, usage) {
+        when {
+            hub == null -> null
+            leads -> AgentLead.codexSunUsage(codex, System.currentTimeMillis())
+            else -> usage
+        }
     }
 
-    // Every link the chat draws comes here when tapped: the web asks first, a dev server opens its preview.
-    val links = remember(opener) { com.prudnikweb.hypernova.ui.chat.LinkHandler(opener) }
     ProvideAmbientClock(vm.clock) {
         CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalUriHandler provides links,
-            LocalHaze provides haze, LocalToast provides vm::showToast, LocalOpener provides opener,
-            com.prudnikweb.hypernova.ui.components.LocalToastNow provides remember(vm) { com.prudnikweb.hypernova.ui.components.ToastNow({ vm.toast?.text }, vm::dismissToast) },
-            LocalConfirm provides { vm.confirm = it },
+            LocalUriHandler provides links,
+            LocalHaze provides haze,
+            LocalToast provides toast,
+            LocalOpener provides opener,
+            LocalToastNow provides toastNow,
+            LocalConfirm provides confirm,
             LocalAppScope provides vm.appScope,
             LocalAskNotifications provides askNotifications,
-            // Voice typing for the shared boxes (the session sheet's BTW tab); the desktop has none.
-            LocalVoiceTyping provides com.prudnikweb.hypernova.ui.voice.PhoneVoiceTyping,
+            LocalVoiceTyping provides PhoneVoiceTyping,
         ) {
+            RootByItself(vm, hub, ui, lead)
             Box(Modifier.fillMaxSize()) {
-                AtlasBackground(
-                    week = leadUsage?.sevenDay ?: 0f,
-                    modifier = Modifier.fillMaxSize(),
-                    strength = { chartStrength },
-                    // The bars blur only this (and their screen): it hardly ever changes.
-                    backdrop = Modifier.hazeSource(haze, zIndex = Z.COSMOS),
-                )
+                // 1. The chart, the same one under every screen.
+                RootChart(week = lead?.sevenDay ?: 0f, full = route == Route.Home && hub != null && !covered, haze = haze)
 
-                // A full-screen state (pairing, unpaired) replaces the screen instead of covering
-                // it, so nothing underneath can read through; the chart stays.
-                // "Add a server" (the switcher) shows the onboarding's steps in the screen's place.
-                val adding = vm.addingServer && vm.pairFlow == null
-                val covered = vm.pairFlow != null || unpaired || adding
-                if (adding || (!covered && hub == null)) {
-                    // While "Add this server?" asks: not behind it, with its camera on.
-                    if (vm.offeredLink == null) Onboarding(
-                        onPaste = vm::handleLink,
-                        onClose = if (adding && hub != null) ({ vm.addServer(false) }) else null,
-                    )
-                } else if (!covered && hub != null) {
-                    Screens(
-                        hub, vm, route, nav.depth, screens, homeTab, settingsFresh, focusProject, { focusProject = null },
-                        { sheetProject = focusProject; sheetServer = null; sheet = true }, toAccount, toTop,
-                        onNewSessionOn = { server -> sheetProject = focusProject; sheetServer = server; sheet = true },
-                    )
-                }
-
-                if (hub != null && !covered) {
-                    AnimatedVisibility(visible = sheet, enter = fadeIn(tween(Motion.DIALOG)), exit = fadeOut(tween(Motion.DIALOG))) {
-                        SheetScrim(onDismiss = { sheet = false })
-                    }
-                    AnimatedVisibility(
-                        visible = sheet,
-                        enter = slideInVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { it / 3 } + fadeIn(tween(Motion.DIALOG)),
-                        exit = slideOutVertically(tween(Motion.DIALOG)) { it / 4 } + fadeOut(tween(Motion.DIALOG)),
-                    ) {
-                        // Back closes the sheet first. Home's own Back handlers come after the one above, so it needs its own here, after them.
-                        BackHandler(enabled = sheet) { sheet = false }
-                        // From "All servers", the computer picked first: its folders, models and providers.
-                        val onServer = sheetServer
-                        val sheetHub = onServer?.let(vm::hubOf) ?: hub
-                        androidx.compose.runtime.key(onServer) {
-                            NewSessionSheet(
-                                hub = sheetHub,
-                                initialProject = sheetProject,
-                                launch = sheetLaunch,
-                                onStarted = onStarted@{ id ->
-                                    // Closing, but still sliding away: already put away.
-                                    if (!sheet) return@onStarted
-                                    sheet = false
-                                    focusProject = null
-                                    // Its screens are that computer's (Home stays on "All servers").
-                                    if (onServer != null) vm.visit(onServer)
-                                    nav.openSession(id)
-                                },
-                                onScheduled = { sheet = false; focusProject = null },
-                            )
-                        }
+                // Back for the root: registered before the screens, so their own handlers come first.
+                BackHandler(enabled = ui.sheetOpen || nav.depth > 1 || ui.focus != null) {
+                    when {
+                        ui.sheetOpen -> ui.sheetOpen = false
+                        nav.pop() -> Unit
+                        else -> ui.focus = null
                     }
                 }
 
-                // A /login from a session, or Sign in here on its card: this computer's sign-in.
-                hub?.takeIf { signingIn }?.let { h -> com.prudnikweb.hypernova.ui.home.SignInSheet(h, onDismiss = { signingIn = false }) }
+                // 2. The screen.
+                when {
+                    adding || (!covered && hub == null) -> if (vm.offeredLink == null) {
+                        Onboarding(onPaste = vm::handleLink, onClose = if (adding && hub != null) ({ vm.addServer(false) }) else null)
+                    }
+                    !covered && hub != null -> RootScreens(vm, hub, ui, opener)
+                    else -> Unit
+                }
 
-                // The Mac forgot this phone (401): say so, and offer the way back.
+                // 3. The New session sheet.
+                if (hub != null && !covered) RootSheet(vm, hub, ui)
+
+                // 4. Signing in.
+                if (ui.signingIn && hub != null) SignInSheet(hub, onDismiss = { ui.signingIn = false })
+
+                // 5. Unpaired.
                 val live = vm.live
-                if (unpaired && live != null && !adding) {
-                    UnpairedScreen(
-                        macName = live.mac.name,
-                        onPairAgain = vm::pairAgain,
-                    )
-                }
+                if (unpaired && live != null && !adding) UnpairedScreen(macName = live.mac.name, onPairAgain = vm::pairAgain)
 
-                val flow = vm.pairFlow
-                if (flow != null) {
+                // 6. The pairing steps.
+                vm.pairFlow?.let { flow ->
                     PairScreen(
-                        flow = flow,
+                        flow,
                         onRetry = vm::pair,
                         onClose = vm::closePairFlow,
-                        onDone = {
-                            vm.closePairFlow()
-                            askNotifications()
-                        },
+                        onDone = { vm.closePairFlow(); askNotifications() },
                     )
                 }
 
-                val confirm = vm.confirm
-                val lastConfirm = remember { arrayOfNulls<com.prudnikweb.hypernova.data.Confirm>(1) }
-                if (confirm != null) lastConfirm[0] = confirm
-                val shown = lastConfirm[0]
-                if (shown != null) {
-                    ConfirmDialog(
-                        visible = confirm != null,
-                        title = shown.title, body = shown.body, confirm = shown.action, danger = shown.danger,
-                        onConfirm = { vm.confirm = null; shown.onConfirm() },
-                        onDismiss = { vm.confirm = null },
-                    )
-                }
+                // 7. The confirm dialog.
+                RootConfirm(vm)
 
-                // A tapped link in the chat: "Open this link?" (ui/components/LinkConfirm.kt).
-                com.prudnikweb.hypernova.ui.components.LinkConfirmHost(links, vm::showToast)
-
+                // 8, 9.
+                LinkConfirmHost(links, toast)
                 ToastHost(vm.toast, onDismiss = vm::dismissToast)
 
-                // Banners for what happens elsewhere: not for the session that's on screen.
-                val context = androidx.compose.ui.platform.LocalContext.current
-                val onScreen by androidx.compose.runtime.rememberUpdatedState(
-                    when (val r = route) {
-                        is Route.Session -> r.id
-                        is Route.Terminal -> r.sessionId
-                        // An agent's screen is part of its session.
-                        is Route.Agent -> r.sessionId
-                        else -> null
-                    },
-                )
-                // On Home the cards already say what a session's banner would (owner, 2026-10-30):
-                // its banners wait for another screen; the app's own (an update, the account) still show.
-                val atHome by androidx.compose.runtime.rememberUpdatedState(route == Route.Home)
-                LaunchedEffect(hub) {
-                    hub?.notices?.collect { n ->
-                        if (n.sessionId == null || (n.sessionId != onScreen && !atHome)) {
-                            if (!vm.showNotice(n)) return@collect
-                            if (n.kind != Notice.Kind.Finished && n.kind != Notice.Kind.Update) view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP)
-                        }
-                    }
-                }
-                // A newer app on the Mac: a banner once per version.
-                val update = hub?.appUpdate
-                LaunchedEffect(update?.versionCode) {
-                    if (update != null && com.prudnikweb.hypernova.data.updateNoticed(context.storage, update.versionCode)) {
-                        vm.showNotice(com.prudnikweb.hypernova.data.updateNotice(context.strings, update))
-                    }
-                }
-                // Opening that session (or the chat it's in) takes the banner away; so does Home, for any session's.
-                LaunchedEffect(onScreen) { if (onScreen != null && vm.notice?.sessionId == onScreen) vm.dismissNotice() }
-                LaunchedEffect(atHome) { if (atHome && vm.notice?.sessionId != null) vm.dismissNotice() }
-                // A session's chat on screen is read up to its last activity, and stays read while
-                // replies come in (data/Unread.kt): its Completed card on Home has no unread dot.
-                com.prudnikweb.hypernova.data.MarkReadOnScreen(hub, (route as? Route.Session)?.id)
-                NoticeHost(
-                    vm.notice,
-                    onOpen = { n ->
-                        vm.dismissNotice()
-                        val id = n.sessionId
-                        when {
-                            // The update itself, in the app (data/AppUpdater.kt): its banner takes over.
-                            n.kind == Notice.Kind.Update -> hub?.appUpdate?.let { com.prudnikweb.hypernova.data.AppUpdater.start(context, it) }
-                            // A server's update that failed: its section of Settings says what and what next.
-                            n.kind == Notice.Kind.ServerUpdateFailed -> opener.settings(com.prudnikweb.hypernova.ui.settings.SettingsJump.SERVER)
-                            // A limit or a sign-out: Home's account card says why and what to do.
-                            n.kind == Notice.Kind.Limit || n.kind == Notice.Kind.Account -> {
-                                sheet = false
-                                nav.reset()
-                                toAccount.value = true
-                            }
-                            id != null && hub?.session(id) != null -> {
-                                sheet = false
-                                nav.openSession(id)
-                            }
-                        }
-                    },
-                    onDismiss = vm::putAwayNotice,
-                )
-                // The update under way (its progress, Install, what stopped it), where a notice's banner sits, giving way to one.
-                com.prudnikweb.hypernova.ui.update.UpdateBannerHost(covered = vm.notice != null)
+                // 10, 11. Banners.
+                RootBanners(vm, hub, ui, opener)
+                UpdateBannerHost(covered = vm.notice != null)
 
-                // "Add this server?", above everything, which stays as it is underneath.
-                vm.offeredLink?.let { com.prudnikweb.hypernova.ui.onboarding.OfferScreen(it, onAdd = vm::acceptOffer, onCancel = vm::declineOffer) }
+                // 12. "Add this server?" over everything.
+                vm.offeredLink?.let { OfferScreen(it, onAdd = vm::acceptOffer, onCancel = vm::declineOffer) }
 
+                // 13.
                 Grain(Modifier.fillMaxSize())
             }
         }
     }
 }
 
-@Composable
-private fun Screens(
-    hub: Hub,
-    vm: HubViewModel,
-    route: Route,
-    depth: Int,
-    screens: androidx.compose.runtime.saveable.SaveableStateHolder,
-    homeTab: androidx.compose.runtime.MutableState<com.prudnikweb.hypernova.ui.home.Tab>,
-    settingsFresh: androidx.compose.runtime.MutableState<Int>,
-    focusProject: String?,
-    onClearProject: () -> Unit,
-    onNewSession: () -> Unit,
-    toAccount: androidx.compose.runtime.MutableState<Boolean>,
-    toTop: androidx.compose.runtime.MutableState<Boolean>,
-    /** New session from "All servers", on the computer picked for it. */
-    onNewSessionOn: (String) -> Unit = {},
+// ---- the root's own state ----
+
+private const val CHART_DIMMED = 0.42f
+
+/** The tab bar's height before it's measured (the navigation bar's inset is added to it). */
+private val TAB_BAR_GUESS = 72.dp
+
+/** How long a tapped notification's session is waited for: its computer's link, then the session itself. */
+private const val CONNECT_WAIT_MS = 30_000L
+private const val ARRIVE_WAIT_MS = 10_000L
+
+/** Between the two buzzes of a limit. */
+private const val SECOND_BUZZ_MS = 90L
+
+private class RootUi(
+    sheetOpen: MutableState<Boolean>,
+    sheetProject: MutableState<String?>,
+    sheetLaunch: MutableState<Long>,
+    sheetServer: MutableState<String?>,
+    focus: MutableState<String?>,
+    tabTaps: MutableState<Int>,
+    val homeTab: MutableState<Tab>,
 ) {
+    var sheetOpen by sheetOpen
+    var sheetProject by sheetProject
+    var sheetLaunch by sheetLaunch
+    var sheetServer by sheetServer
+
+    /** The one project Home lists (a project's name); null: all. */
+    var focus by focus
+
+    /** Tab taps on Settings' pages: Home's Settings tab is made anew on each. */
+    var tabTaps by tabTaps
+
+    val toTop = mutableStateOf(false)
+    val toAccount = mutableStateOf(false)
+    var signingIn by mutableStateOf(false)
+
+    /** A preview is being asked for (one at a time). */
+    var previewAsking = false
+
+    /** A Settings page's ask-first, for the tab bar. */
+    val tabsAsk: MutableState<((go: () -> Unit) -> Unit)?> = mutableStateOf(null)
+
+    /** The tab bar's measured height; 0 until measured. */
+    var tabBarHeight by mutableStateOf(0.dp)
+
+    fun openSheet(project: String?, server: String?) {
+        sheetProject = project
+        sheetServer = server
+        sheetOpen = true
+    }
+}
+
+@Composable
+private fun rememberRootUi(): RootUi {
+    val sheetOpen = rememberSaveable { mutableStateOf(false) }
+    val sheetProject = rememberSaveable { mutableStateOf<String?>(null) }
+    val sheetLaunch = rememberSaveable { mutableLongStateOf(0L) }
+    val sheetServer = rememberSaveable { mutableStateOf<String?>(null) }
+    val focus = rememberSaveable { mutableStateOf<String?>(null) }
+    val tabTaps = rememberSaveable { mutableIntStateOf(0) }
+    val homeTab = rememberHomeTab()
+    return remember { RootUi(sheetOpen, sheetProject, sheetLaunch, sheetServer, focus, tabTaps, homeTab) }
+}
+
+/** Whether [hub] has a session that's alive (not ended, not switched away) in [project], by name or by its path. */
+private fun hasAliveIn(hub: Hub?, project: String): Boolean {
+    if (hub == null) return false
+    val paths = hub.projects.filter { it.name == project }.map { it.path }.toSet()
+    return hub.sessions.any { s ->
+        s.phase != Phase.Ended && s.switchedTo == null && (s.project == project || s.project in paths)
+    }
+}
+
+/** The session a route shows: the chat, its terminal, one of its agents. */
+private fun sessionOnScreen(r: Route): String? = when (r) {
+    is Route.Session -> r.id
+    is Route.Terminal -> r.sessionId
+    is Route.Agent -> r.sessionId
+    else -> null
+}
+
+/** Home's saveable-state key for a computer: from its pairing token, without keeping the token itself. */
+private fun homeKeyOf(token: String?): String {
+    if (token == null) return "home:none"
+    val digest = MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
+    return "home:" + digest.take(8).joinToString("") { "%02x".format(it) }
+}
+
+// ---- the opener ----
+
+private fun rootOpener(vm: HubViewModel, hub: Hub?, nav: Nav, ui: RootUi, scope: CoroutineScope): Opener = Opener(
+    session = { nav.openSession(it) },
+    switchSession = { nav.switchSession(it) },
+    files = { root, title -> nav.push(Route.Files(root, title)) },
+    file = { nav.push(Route.FileView(it)) },
+    preview = preview@{ path, port, title ->
+        // The hub on screen as the preview is asked (the opener is made again with it, but a screen may hold an older one).
+        val hub = vm.hub
+        if (hub == null || ui.previewAsking) return@preview
+        ui.previewAsking = true
+        scope.launch {
+            try {
+                val answer = try {
+                    hub.preview(path, port)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+                answer.fold(
+                    onSuccess = { url -> nav.push(Route.Web(url, title, preview = true, port = port)) },
+                    onFailure = { e -> vm.showToast(e.message ?: "") },
+                )
+            } finally {
+                ui.previewAsking = false
+            }
+        }
+    },
+    web = { url, title -> nav.push(Route.Web(url, title)) },
+    terminal = { nav.push(Route.Terminal(it)) },
+    agent = { sessionId, agentId ->
+        val r = Route.Agent(sessionId, agentId)
+        if (nav.top is Route.Agent) nav.replaceTop(r) else nav.push(r)
+    },
+    providers = {
+        ui.sheetOpen = false
+        nav.push(Route.Providers)
+    },
+    provider = { id, kind ->
+        ui.sheetOpen = false
+        nav.push(Route.ProviderEdit(id, kind))
+    },
+    connectionLog = { nav.push(Route.ConnectionLog) },
+    settings = { key ->
+        val server = Core.activeId
+        ui.sheetOpen = false
+        nav.reset()
+        SettingsJump.show(key, server)
+    },
+    signIn = { ui.signingIn = true },
+    mcpServers = { nav.push(Route.McpServers(it)) },
+)
+
+// ---- layer 1: the chart ----
+
+@Composable
+private fun RootChart(week: Float, full: Boolean, haze: HazeState) {
+    val strength = animateFloatAsState(
+        targetValue = if (full) 1f else CHART_DIMMED,
+        animationSpec = tween(Motion.SECTION, easing = Motion.Expo),
+        label = "chart",
+    )
+    val read = remember(strength) { { strength.value } }
+    AtlasBackground(
+        week = week,
+        modifier = Modifier.fillMaxSize(),
+        strength = read,
+        backdrop = Modifier.hazeSource(haze, zIndex = Z.COSMOS),
+    )
+}
+
+// ---- what happens by itself ----
+
+@Composable
+private fun RootByItself(vm: HubViewModel, hub: Hub?, ui: RootUi, lead: Usage?) {
     val nav = vm.nav
-    val opener = LocalOpener.current
-    // Opening goes deeper (scale up from slightly small); going back settles out.
-    var lastDepth by remember { mutableStateOf(depth) }
-    val opening = depth >= lastDepth
-    LaunchedEffect(depth) { lastDepth = depth }
-    // Settings' pages keep the tabs (owner, 2026-11-03; docs/DECISIONS.md, "The tabs on Settings' pages").
-    val onPages = com.prudnikweb.hypernova.data.inSettings(nav.stack)
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var tabsPx by remember { mutableStateOf(0) }
-    // Before the bar has been measured: about what it measures, so a page doesn't start short of it.
-    val tabsRoom = if (tabsPx > 0) with(density) { tabsPx.toDp() } else navBottom + 60.dp
-    val tabsAsk = remember { mutableStateOf<((go: () -> Unit) -> Unit)?>(null) }
-    AnimatedContent(
-        targetState = route,
-        transitionSpec = {
-            (fadeIn(tween(Motion.REVEAL, easing = Motion.Expo)) +
-                scaleIn(tween(Motion.REVEAL, easing = Motion.Expo), initialScale = if (opening) 0.97f else 1.02f)) togetherWith
-                (fadeOut(tween(Motion.DIALOG)) + scaleOut(tween(Motion.DIALOG), targetScale = if (opening) 1.02f else 0.98f))
+    val route = nav.top
+    val view by rememberUpdatedState(LocalView.current)
+    val context = LocalContext.current
+    val reduced = LocalMotion.current.reduced
+
+    LaunchedEffect(route.key) { DebugLog.screen(route) }
+
+    val tab = ui.homeTab.value
+    LaunchedEffect(tab) { DebugLog.i("screen") { "Home's ${tab.name} tab" } }
+
+    // A usage limit felt: two buzzes.
+    LaunchedEffect(lead) {
+        if (lead != null && vm.limitFeel.see(lead, System.currentTimeMillis(), reduced)) {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            delay(SECOND_BUZZ_MS)
+            view.performHapticFeedback(
+                if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS,
+            )
+        }
+    }
+
+    // A tapped notification's session: opened once its computer has it, given up on after a while.
+    val pending = vm.pendingOpen
+    val pendingServer = vm.pendingServer
+    val target = pendingServer?.let { vm.hubOf(it) } ?: hub
+    if (pending != null && target != null) {
+        LaunchedEffect(pending, pendingServer, target) {
+            val arrival = launch {
+                snapshotFlow { target.session(pending) != null }.first { it }
+                ui.sheetOpen = false
+                if (pendingServer != null) vm.visit(pendingServer)
+                nav.openSession(pending, fresh = true)
+                vm.pendingOpen = null
+                vm.pendingServer = null
+            }
+            // Raced with a plain delay (not withTimeout) so the wait runs on the composition's clock.
+            val connected = coroutineScope {
+                val timeUp = async { delay(CONNECT_WAIT_MS); false }
+                val link = async { snapshotFlow { target.link.state == LinkState.Connected }.first { it }; true }
+                select { timeUp.onAwait { it }; link.onAwait { it } }.also { timeUp.cancel(); link.cancel() }
+            }
+            if (connected) delay(ARRIVE_WAIT_MS)
+            if (vm.pendingOpen == pending && target.session(pending) == null) {
+                arrival.cancel()
+                vm.pendingOpen = null
+                vm.pendingServer = null
+                vm.showToast(context.getString(if (connected) R.string.open_gone else R.string.open_unreachable))
+            }
+        }
+    }
+
+    // A launcher shortcut or Share asks for the sheet.
+    val launchAsk = ShareLaunch.newSession
+    LaunchedEffect(launchAsk, hub) {
+        if (launchAsk == null || hub == null) return@LaunchedEffect
+        nav.reset()
+        ui.focus = launchAsk.projectPath?.let { path -> hub.projects.firstOrNull { it.path == path }?.name }
+        ui.sheetLaunch = launchAsk.id
+        ui.openSheet(project = launchAsk.projectPath, server = null)
+        ShareLaunch.newSession = null
+    }
+
+    // Home again: the picked computer's History, Settings and Statistics.
+    val atHome = route == Route.Home
+    val all = vm.allServers
+    val activeId = Core.activeId
+    LaunchedEffect(atHome, all, activeId) { if (atHome) vm.backToPicked() }
+}
+
+// ---- layer 3: the New session sheet ----
+
+@Composable
+private fun RootSheet(vm: HubViewModel, hub: Hub, ui: RootUi) {
+    AnimatedVisibility(
+        visible = ui.sheetOpen,
+        enter = fadeIn(tween(Motion.DIALOG)),
+        exit = fadeOut(tween(Motion.DIALOG)),
+    ) {
+        SheetScrim(onDismiss = { ui.sheetOpen = false })
+    }
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = ui.sheetOpen,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = fadeIn(tween(Motion.REVEAL, easing = Motion.Expo)) +
+                slideInVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { (it * 0.08f).toInt() },
+            exit = fadeOut(tween(Motion.DIALOG)) + slideOutVertically(tween(Motion.DIALOG)) { (it * 0.04f).toInt() },
+        ) {
+            val server = ui.sheetServer
+            key(server) {
+                NewSessionSheet(
+                    hub = server?.let { vm.hubOf(it) } ?: hub,
+                    initialProject = ui.sheetProject,
+                    onStarted = started@{ id ->
+                        if (!ui.sheetOpen) return@started
+                        ui.sheetOpen = false
+                        ui.focus = null
+                        ui.sheetServer?.let { vm.visit(it) }
+                        vm.nav.openSession(id)
+                    },
+                    launch = ui.sheetLaunch,
+                    onScheduled = {
+                        ui.sheetOpen = false
+                        ui.focus = null
+                    },
+                )
+            }
+        }
+        // Registered when the sheet opens, so after Home's own handlers: Back closes the sheet first.
+        if (ui.sheetOpen) BackHandler { ui.sheetOpen = false }
+    }
+}
+
+// ---- layer 7: the confirm dialog ----
+
+/** The last confirm shown, kept so the dialog can animate out with its words. */
+private class RootConfirmMemo {
+    var last: Confirm? = null
+}
+
+@Composable
+private fun RootConfirm(vm: HubViewModel) {
+    val current = vm.confirm
+    val memo = remember { RootConfirmMemo() }
+    if (current != null) memo.last = current
+    val c = memo.last ?: return
+    ConfirmDialog(
+        visible = current != null,
+        title = c.title,
+        body = c.body,
+        confirm = c.action,
+        onConfirm = {
+            vm.confirm = null
+            c.onConfirm()
         },
-        contentKey = { it.key },
-        label = "screen",
-    ) { r ->
-        // Each screen keeps its saveable state (list scroll, tab) while it's off screen.
-        // Home starts at the top of its list for each computer, on the tab it was on (homeTab); "All
-        // servers" is one Home of its own, kept while its cards' sessions (on their own computers) come and go.
-        val all = vm.allServers
-        val key = if (r == Route.Home) (if (all) "home:all" else "home:${vm.pairing?.token?.hashCode()}") else r.key
-        // A screen over Home stays on the computer it opened on (a session from "All servers" is
-        // its own computer's), though Home's hub changes back under it as it closes.
-        val shown = if (r == Route.Home) hub else remember { hub }
-        // Whether this screen has the tabs under it stays as it was while it fades out.
-        val hasTabs = remember { onPages }
-        // Settings' pages end where the keyboard starts, as the window doesn't resize: a focused field
-        // scrolls clear of it. The tabs, drawn outside this, stay where they are behind it.
-        CompositionLocalProvider(
-            LocalTabsRoom provides if (hasTabs) tabsRoom else 0.dp,
-            LocalTabsAsk provides tabsAsk,
-        ) { screens.SaveableStateProvider(key) { Box(if (r.isSettingsPage) Modifier.fillMaxSize().imePadding() else Modifier.fillMaxSize()) {
-            when (r) {
-                Route.Home -> HomeScreen(
-                    hub,
-                    project = focusProject, onClearProject = onClearProject,
-                    onOpen = opener.session, onNewSession = onNewSession,
-                    settings = { top -> androidx.compose.runtime.key(settingsFresh.value) { SettingsTab(vm, top) } },
-                    tabState = homeTab,
-                    toAccount = toAccount,
-                    toTop = toTop,
-                    servers = com.prudnikweb.hypernova.ui.home.ServerChoice(vm.servers, vm::switchServer, { vm.addServer(true) }, all = all, onAll = vm::showAll, onNext = vm::nextServer),
-                    everywhere = if (!all) null else com.prudnikweb.hypernova.ui.home.Everywhere(
+        onDismiss = { vm.confirm = null },
+        danger = c.danger,
+    )
+}
+
+// ---- layer 10: banners ----
+
+@Composable
+private fun RootBanners(vm: HubViewModel, hub: Hub?, ui: RootUi, opener: Opener) {
+    val nav = vm.nav
+    val view by rememberUpdatedState(LocalView.current)
+    val context = LocalContext.current
+
+    LaunchedEffect(hub) {
+        val h = hub ?: return@LaunchedEffect
+        h.notices.collect { n ->
+            // As things are now, not as they were when collecting began.
+            val top = nav.top
+            val show = n.sessionId == null || (n.sessionId != sessionOnScreen(top) && top != Route.Home)
+            if (show && vm.showNotice(n) && n.kind != Notice.Kind.Finished && n.kind != Notice.Kind.Update) {
+                view.performHapticFeedback(
+                    if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP,
+                )
+            }
+        }
+    }
+
+    val update = hub?.appUpdate
+    LaunchedEffect(update?.versionCode) {
+        if (update != null && updateNoticed(context.storage, update.versionCode)) {
+            vm.showNotice(updateNotice(context.strings, update))
+        }
+    }
+
+    val onScreen = sessionOnScreen(nav.top)
+    LaunchedEffect(onScreen) {
+        if (onScreen != null && vm.notice?.sessionId == onScreen) vm.dismissNotice()
+    }
+    val atHome = nav.top == Route.Home
+    LaunchedEffect(atHome) {
+        if (atHome && vm.notice?.sessionId != null) vm.dismissNotice()
+    }
+
+    MarkReadOnScreen(hub, (nav.top as? Route.Session)?.id)
+
+    NoticeHost(
+        vm.notice,
+        onOpen = { n ->
+            vm.dismissNotice()
+            val id = n.sessionId
+            when {
+                n.kind == Notice.Kind.Update -> hub?.appUpdate?.let { AppUpdater.start(context, it) }
+                n.kind == Notice.Kind.ServerUpdateFailed -> opener.settings(SettingsJump.SERVER)
+                n.kind == Notice.Kind.Limit || n.kind == Notice.Kind.Account -> {
+                    ui.sheetOpen = false
+                    nav.reset()
+                    ui.toAccount.value = true
+                }
+                id != null && hub?.session(id) != null -> {
+                    ui.sheetOpen = false
+                    nav.openSession(id)
+                }
+                else -> Unit
+            }
+        },
+        onDismiss = vm::putAwayNotice,
+    )
+}
+
+// ---- layer 2: the screens ----
+
+/** What the screens' animated change is keyed on: the route, how deep the stack was, and the session's opening. */
+private data class RootStage(val route: Route, val depth: Int, val opening: Int)
+
+/** A number for each new route object of a session's chat, so each opening lands at the latest. */
+private class RootOpenings {
+    private val seen = HashMap<String, Route>()
+    private val numbers = HashMap<String, Int>()
+    private var next = 0
+
+    fun of(r: Route): Int {
+        if (r !is Route.Session) return 0
+        if (seen[r.key] !== r) {
+            seen[r.key] = r
+            numbers[r.key] = ++next
+        }
+        return numbers.getValue(r.key)
+    }
+}
+
+@Composable
+private fun RootScreens(vm: HubViewModel, hub: Hub, ui: RootUi, opener: Opener) {
+    val nav = vm.nav
+    val route = nav.top
+    val onPages = inSettings(nav.stack)
+    val holder = rememberSaveableStateHolder()
+    val openings = remember { RootOpenings() }
+    val stage = RootStage(route, nav.depth, openings.of(route))
+    val homeKey = if (vm.allServers) "home:all" else homeKeyOf(vm.pairing?.token)
+    val density = LocalDensity.current
+    val inset = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val barRoom = if (ui.tabBarHeight > 0.dp) ui.tabBarHeight else inset + TAB_BAR_GUESS
+
+    AnimatedContent(
+        targetState = stage,
+        modifier = Modifier.fillMaxSize(),
+        contentKey = { it.route.key },
+        label = "screens",
+        transitionSpec = {
+            val enter = tween<Float>(Motion.REVEAL, easing = Motion.Expo)
+            val exit = tween<Float>(Motion.DIALOG)
+            if (targetState.depth >= initialState.depth) {
+                (fadeIn(enter) + scaleIn(enter, initialScale = 0.96f)) togetherWith
+                    (fadeOut(exit) + scaleOut(exit, targetScale = 1.03f))
+            } else {
+                (fadeIn(enter) + scaleIn(enter, initialScale = 1.04f)) togetherWith
+                    (fadeOut(exit) + scaleOut(exit, targetScale = 0.97f))
+            }
+        },
+    ) { s ->
+        val isHome = s.route is Route.Home
+        holder.SaveableStateProvider(if (isHome) homeKey else s.route.key) {
+            val firstHub = remember { hub }
+            val hadTabs = remember { onPages }
+            CompositionLocalProvider(
+                LocalTabsRoom provides (if (hadTabs) barRoom else 0.dp),
+                LocalTabsAsk provides ui.tabsAsk,
+            ) {
+                val fill = if (s.route.isSettingsPage) Modifier.fillMaxSize().imePadding() else Modifier.fillMaxSize()
+                Box(fill) {
+                    RootRoute(vm, s, if (isHome) hub else firstHub, ui, opener)
+                }
+            }
+        }
+    }
+
+    SettingsPageBar(
+        visible = onPages,
+        settingsDot = vm.agentUpdateWaiting,
+        onSelect = { tab ->
+            val go = {
+                ui.tabsAsk.value = null
+                nav.reset()
+                ui.tabTaps += 1
+                ui.homeTab.value = tab
+            }
+            val ask = ui.tabsAsk.value
+            if (ask != null) ask(go) else go()
+        },
+        modifier = Modifier
+            .fillMaxSize()
+            .wrapContentHeight(Alignment.Bottom)
+            .onSizeChanged { size ->
+                if (size.height > 0) ui.tabBarHeight = with(density) { size.height.toDp() }
+            },
+    )
+}
+
+@Composable
+private fun RootRoute(vm: HubViewModel, s: RootStage, shown: Hub, ui: RootUi, opener: Opener) {
+    val nav = vm.nav
+    val pop: () -> Unit = { nav.pop() }
+    val every = vm.everyHub.takeIf { it.size > 1 }
+    val goHome: () -> Unit = {
+        nav.reset()
+        ui.homeTab.value = Tab.Sessions
+        ui.toTop.value = true
+    }
+    when (val r = s.route) {
+        Route.Home -> {
+            val taps = ui.tabTaps
+            val settings: @Composable (Dp) -> Unit = remember(taps) { { top -> key(taps) { SettingsTab(vm, top) } } }
+            HomeScreen(
+                hub = shown,
+                project = ui.focus,
+                onClearProject = { ui.focus = null },
+                onOpen = opener.session,
+                onNewSession = { ui.openSheet(project = ui.focus, server = null) },
+                settings = settings,
+                tabState = ui.homeTab,
+                toAccount = ui.toAccount,
+                toTop = ui.toTop,
+                servers = ServerChoice(
+                    vm.servers,
+                    vm::switchServer,
+                    { vm.addServer(true) },
+                    all = vm.allServers,
+                    onAll = vm::showAll,
+                    onNext = vm::nextServer,
+                ),
+                everywhere = if (vm.allServers) {
+                    Everywhere(
                         vm.everyHub,
-                        pickedName = hub.mac.name,
+                        pickedName = shown.mac.name,
                         onOpen = { server, id ->
-                            // Its chat, sheet and terminal are its own computer's; Back is Home on "All servers" again.
                             vm.visit(server)
                             nav.openSession(id)
                         },
-                        onNewSession = onNewSessionOn,
-                    ),
-                    settingsDot = vm.agentUpdateWaiting,
-                )
-                // Fork: a new route each time it's opened, so each opening lands at the latest (SessionScreen).
-                is Route.Session -> SessionScreen(shown, r.id, onBack = { nav.pop() }, opening = System.identityHashCode(r))
-                // The one on screen's, or with All servers every one's, whichever is chosen when it's opened.
-                Route.Statistics -> com.prudnikweb.hypernova.ui.settings.StatisticsScreen(
-                    shown, onBack = { nav.pop() },
-                    every = vm.everyHub.takeIf { it.size > 1 },
-                    onHome = {
-                        nav.reset()
-                        homeTab.value = com.prudnikweb.hypernova.ui.home.Tab.Sessions
-                        toTop.value = true
-                    },
-                )
-                // The same choice of whose, and each row's "Open the last one" reaches that server's session.
-                Route.Scheduled -> com.prudnikweb.hypernova.ui.settings.ScheduledScreen(
-                    shown, onBack = { nav.pop() },
-                    every = vm.everyHub.takeIf { it.size > 1 },
-                    onHome = {
-                        nav.reset()
-                        homeTab.value = com.prudnikweb.hypernova.ui.home.Tab.Sessions
-                        toTop.value = true
-                    },
-                    onOpenSession = { server, id ->
-                        vm.everyHub.firstOrNull { it.second === server }?.let { (status, _) -> if (status.id != vm.live?.serverId) vm.visit(status.id) }
-                        nav.openSession(id)
-                    },
-                )
-                is Route.Files -> FilesScreen(shown, r, onBack = { nav.pop() })
-                is Route.FileView -> FileViewer(shown, r.path, onBack = { nav.pop() })
-                is Route.Web -> com.prudnikweb.hypernova.ui.web.WebPageHost(r.url, r.title, onBack = { nav.pop() }, preview = r.preview, port = r.port)
-                is Route.Terminal -> com.prudnikweb.hypernova.ui.term.TerminalScreen(shown, r.sessionId, onBack = { nav.pop() })
-                is Route.Agent -> com.prudnikweb.hypernova.ui.session.AgentScreen(shown, r.sessionId, r.agentId, onBack = { nav.pop() })
-                Route.Providers -> ProvidersScreen(shown, onBack = { nav.pop() }, onEdit = { id, kind -> nav.push(Route.ProviderEdit(id, kind)) }, onAgentSettings = { nav.push(Route.AgentSettings(it)) })
-                is Route.AgentSettings -> com.prudnikweb.hypernova.ui.settings.AgentSettingsScreen(shown, r.agent, onBack = { nav.pop() }, onMcp = { nav.push(Route.McpServers(r.agent)) }, onPlugins = { nav.push(Route.Plugins(r.agent)) }, onSkills = { nav.push(Route.Skills(r.agent)) }, onEnv = { nav.push(Route.AgentEnv(r.agent)) }, onJson = { nav.push(Route.AgentRaw(r.agent)) }, onRules = { nav.push(Route.AgentRules(r.agent)) }, onAll = { nav.push(Route.AgentForm(r.agent)) })
-                is Route.AgentRaw -> com.prudnikweb.hypernova.ui.settings.AgentRawScreen(shown, r.agent, onBack = { nav.pop() })
-                is Route.AgentRules -> com.prudnikweb.hypernova.ui.settings.AgentRulesScreen(shown, r.agent, onBack = { nav.pop() })
-                is Route.AgentForm -> com.prudnikweb.hypernova.ui.settings.AgentFormScreen(shown, r.agent, onBack = { nav.pop() }, onScreen = { screen ->
-                    when (screen) {
-                        "mcp" -> nav.push(Route.McpServers(r.agent))
-                        "plugins" -> nav.push(Route.Plugins(r.agent))
-                        "env" -> nav.push(Route.AgentEnv(r.agent))
-                        "rules" -> nav.push(Route.AgentRules(r.agent))
-                        // Effort by model is on the list screen.
-                        else -> nav.pop()
-                    }
-                })
-                is Route.AgentEnv -> com.prudnikweb.hypernova.ui.settings.AgentEnvScreen(shown, r.agent, onBack = { nav.pop() })
-                is Route.Skills -> com.prudnikweb.hypernova.ui.settings.SkillsScreen(shown, r.agent, onBack = { nav.pop() })
-                is Route.Plugins -> com.prudnikweb.hypernova.ui.settings.PluginsScreen(shown, r.agent, onBack = { nav.pop() }, onOpen = { id, scope, folder, on -> nav.push(Route.PluginPage(r.agent, id, scope, folder, on)) }, onBrowse = { folder -> nav.push(Route.PluginBrowse(r.agent, folder)) })
-                is Route.PluginPage -> com.prudnikweb.hypernova.ui.settings.PluginScreen(shown, r.agent, r.id, r.scope, r.folder, r.enabled, onBack = { nav.pop() })
-                is Route.PluginBrowse -> com.prudnikweb.hypernova.ui.settings.PluginBrowseScreen(shown, r.agent, r.folder, onBack = { nav.pop() })
-                is Route.McpServers -> com.prudnikweb.hypernova.ui.settings.McpServersScreen(shown, r.agent, onBack = { nav.pop() }, onOpen = { name, scope, folder -> nav.push(Route.McpServerPage(r.agent, name, scope, folder)) }, onAdd = { nav.push(Route.McpEdit(r.agent, null, null, null)) })
-                is Route.McpServerPage -> com.prudnikweb.hypernova.ui.settings.McpServerScreen(shown, r.agent, r.name, r.scope, r.folder, onBack = { nav.pop() }, onEdit = { nav.push(Route.McpEdit(r.agent, r.name, r.scope, r.folder)) })
-                is Route.McpEdit -> com.prudnikweb.hypernova.ui.settings.McpEditScreen(shown, r.agent, r.name, r.scope, r.folder, onBack = { nav.pop() })
-                Route.ConnectionLog -> com.prudnikweb.hypernova.ui.settings.ConnectionLogScreen(onBack = { nav.pop() })
-                is Route.ServerSettings, Route.NotificationSettings, Route.TopBarSettings, Route.CardSwipeSettings, Route.TypingVoiceSettings, Route.LogSettings ->
-                    com.prudnikweb.hypernova.ui.settings.SettingsSubPage(r, vm, onBack = { nav.pop() })
-                is Route.ProviderEdit -> ProviderEditScreen(shown, r.id, r.kind, onBack = { nav.pop() })
+                        onNewSession = { server -> ui.openSheet(project = ui.focus, server = server) },
+                    )
+                } else {
+                    null
+                },
+                settingsDot = vm.agentUpdateWaiting,
+            )
+        }
+        is Route.Session -> SessionScreen(shown, r.id, onBack = pop, opening = s.opening)
+        Route.Statistics -> StatisticsScreen(shown, onBack = pop, every = every, onHome = goHome)
+        Route.Scheduled -> ScheduledScreen(
+            shown,
+            onBack = pop,
+            every = every,
+            onHome = goHome,
+            onOpenSession = { server, id ->
+                val entry = vm.everyHub.firstOrNull { it.second === server }
+                if (entry != null && entry.first.id != vm.live?.serverId) vm.visit(entry.first.id)
+                nav.openSession(id)
+            },
+        )
+        is Route.Files -> FilesScreen(shown, r, pop)
+        is Route.FileView -> FileViewer(shown, r.path, pop)
+        is Route.Web -> WebPageHost(r.url, r.title, pop, preview = r.preview, port = r.port)
+        is Route.Terminal -> TerminalScreen(shown, r.sessionId, pop)
+        is Route.Agent -> AgentScreen(shown, r.sessionId, r.agentId, pop)
+        Route.Providers -> ProvidersScreen(
+            shown,
+            pop,
+            onEdit = { id, kind -> nav.push(Route.ProviderEdit(id, kind)) },
+            onAgentSettings = { nav.push(Route.AgentSettings(it)) },
+        )
+        is Route.AgentSettings -> AgentSettingsScreen(
+            shown,
+            r.agent,
+            pop,
+            onMcp = { nav.push(Route.McpServers(r.agent)) },
+            onPlugins = { nav.push(Route.Plugins(r.agent)) },
+            onSkills = { nav.push(Route.Skills(r.agent)) },
+            onEnv = { nav.push(Route.AgentEnv(r.agent)) },
+            onJson = { nav.push(Route.AgentRaw(r.agent)) },
+            onRules = { nav.push(Route.AgentRules(r.agent)) },
+            onAll = { nav.push(Route.AgentForm(r.agent)) },
+        )
+        is Route.AgentRaw -> AgentRawScreen(shown, r.agent, pop)
+        is Route.AgentRules -> AgentRulesScreen(shown, r.agent, pop)
+        is Route.AgentEnv -> AgentEnvScreen(shown, r.agent, pop)
+        is Route.Skills -> SkillsScreen(shown, r.agent, pop)
+        is Route.AgentForm -> AgentFormScreen(shown, r.agent, pop, onScreen = { name ->
+            when (name) {
+                "mcp" -> nav.push(Route.McpServers(r.agent))
+                "plugins" -> nav.push(Route.Plugins(r.agent))
+                "env" -> nav.push(Route.AgentEnv(r.agent))
+                "rules" -> nav.push(Route.AgentRules(r.agent))
+                else -> nav.pop()
             }
-        } } }
+        })
+        is Route.Plugins -> PluginsScreen(
+            shown,
+            r.agent,
+            pop,
+            onOpen = { id, scope, folder, on -> nav.push(Route.PluginPage(r.agent, id, scope, folder, on)) },
+            onBrowse = { folder -> nav.push(Route.PluginBrowse(r.agent, folder)) },
+        )
+        is Route.PluginPage -> PluginScreen(shown, r.agent, r.id, r.scope, r.folder, r.enabled, pop)
+        is Route.PluginBrowse -> PluginBrowseScreen(shown, r.agent, r.folder, pop)
+        is Route.McpServers -> McpServersScreen(
+            shown,
+            r.agent,
+            pop,
+            onOpen = { name, scope, folder -> nav.push(Route.McpServerPage(r.agent, name, scope, folder)) },
+            onAdd = { nav.push(Route.McpEdit(r.agent, null, null, null)) },
+        )
+        is Route.McpServerPage -> McpServerScreen(
+            shown,
+            r.agent,
+            r.name,
+            r.scope,
+            r.folder,
+            pop,
+            onEdit = { nav.push(Route.McpEdit(r.agent, r.name, r.scope, r.folder)) },
+        )
+        is Route.McpEdit -> McpEditScreen(shown, r.agent, r.name, r.scope, r.folder, pop)
+        Route.ConnectionLog -> ConnectionLogScreen(pop)
+        is Route.ServerSettings, Route.NotificationSettings, Route.TopBarSettings, Route.CardSwipeSettings,
+        Route.TypingVoiceSettings, Route.LogSettings,
+        -> SettingsSubPage(r, vm, pop)
+        is Route.ProviderEdit -> ProviderEditScreen(shown, r.id, r.kind, pop)
     }
-    com.prudnikweb.hypernova.ui.home.SettingsPageBar(
-        visible = onPages,
-        settingsDot = vm.agentUpdateWaiting,
-        // A tab goes straight there, from any depth, and Settings is its main page from the top, the
-        // same rule from wherever it's tapped; Back is the way up one level. A page that asks before it
-        // loses what's typed asks first.
-        onSelect = { to ->
-            val go = {
-                nav.reset()
-                settingsFresh.value++
-                homeTab.value = to
-            }
-            tabsAsk.value?.invoke(go) ?: go()
-        },
-        modifier = Modifier.fillMaxSize().wrapContentHeight(androidx.compose.ui.Alignment.Bottom).onSizeChanged { if (it.height > 0) tabsPx = it.height },
-    )
 }

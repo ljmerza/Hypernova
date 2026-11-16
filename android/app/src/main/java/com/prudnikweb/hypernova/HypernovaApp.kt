@@ -2,26 +2,30 @@
 package com.prudnikweb.hypernova
 
 import android.app.Application
+import android.content.res.Resources
 import com.prudnikweb.hypernova.data.AndroidCore
+import com.prudnikweb.hypernova.ui.AndroidUiPlatform
+import com.prudnikweb.hypernova.data.ComputerResources
+import com.prudnikweb.hypernova.data.ComputerWords
 import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.ui.theme.FontPref
+import com.prudnikweb.hypernova.ui.share.LauncherShortcuts
+import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.storage
 
-/** Starts [Core] (pairing + live connection) once per process, for the Activity and the service. */
+/** The app's Application: starts the long-lived core once per process. */
 class HypernovaApp : Application() {
-    /** Notifications and widgets word the paired computer as the screens do (data/ComputerWords.kt). */
-    override fun getResources(): android.content.res.Resources = com.prudnikweb.hypernova.data.ComputerResources.wrap(super.getResources())
+    /** Every text the app reads is worded for the kind of computer paired. */
+    override fun getResources(): Resources = ComputerResources.wrap(super.getResources())
 
     override fun onCreate() {
-        // Before anything draws: what the shared drawing asks of this app.
-        com.prudnikweb.hypernova.ui.platform.SharedUi.install(com.prudnikweb.hypernova.ui.AndroidUiPlatform)
-        // The Font setting the owner picked (Settings → Display → Font).
-        com.prudnikweb.hypernova.ui.theme.FontPref.load(this)
+        // Before anything at all can draw, even before super.onCreate().
+        SharedUi.install(AndroidUiPlatform)
+        FontPref.load(this)
         super.onCreate()
         Core.applicationStarted()
-        // The paired computer's words ("your Mac", "your server") before anything is said.
-        com.prudnikweb.hypernova.data.ComputerWords.load(this.storage)
+        ComputerWords.load(this.storage)
         AndroidCore.init(this)
-        // The launcher's long-press menu follows the sessions.
-        com.prudnikweb.hypernova.ui.share.LauncherShortcuts.start(this)
+        LauncherShortcuts.start(this)
     }
 }

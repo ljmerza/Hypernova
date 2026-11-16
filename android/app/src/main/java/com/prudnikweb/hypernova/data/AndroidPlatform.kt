@@ -1,6 +1,7 @@
 package com.prudnikweb.hypernova.data
 
 import android.app.AlarmManager
+import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -25,6 +26,18 @@ import androidx.core.content.ContextCompat
 import com.prudnikweb.hypernova.BuildConfig
 import com.prudnikweb.hypernova.ConnectionService
 import com.prudnikweb.hypernova.widget.WidgetSync
+import com.prudnikweb.hypernova.data.phone.AlarmRules
+import com.prudnikweb.hypernova.data.phone.DeviceKeyRules
+import com.prudnikweb.hypernova.data.phone.DeviceWords
+import com.prudnikweb.hypernova.data.phone.LatestFire
+import com.prudnikweb.hypernova.data.phone.LinkNews
+import com.prudnikweb.hypernova.data.phone.LogLevel
+import com.prudnikweb.hypernova.data.phone.LogOutlet
+import com.prudnikweb.hypernova.data.phone.LogRouting
+import com.prudnikweb.hypernova.data.phone.NetFacts
+import com.prudnikweb.hypernova.data.phone.NetRules
+import com.prudnikweb.hypernova.data.phone.RouteNews
+import com.prudnikweb.hypernova.data.phone.TimeSkeleton
 import java.io.File
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -32,30 +45,33 @@ import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.spec.ECGenParameterSpec
 import java.util.Locale
+import android.util.Log as SystemLog
 
-/*
- * The shared data layer's seams (shared: data/Seams.kt) on Android: what the code there called
- * directly while it lived in the app.
- */
+// ---- Strings ----
 
-/** [res]'s strings, by way of [Str.id] and [Plural.id]; a clock's style needs a [context]. */
 class AndroidStrings(private val context: Context?, private val res: Resources) : Strings {
     override fun text(key: Str): String = res.getString(key.id)
+
     override fun quantityText(key: Plural, quantity: Int): String = res.getQuantityString(key.id, quantity)
+
     override val locale: Locale get() = res.configuration.locales[0]
-    override val plain: Strings get() = ComputerResources.plain(res).let { if (it === res) this else AndroidStrings(context, it) }
+
+    override val plain: Strings by lazy {
+        val plainRes = ComputerResources.plain(res)
+        if (plainRes === res) this else AndroidStrings(context, plainRes)
+    }
 
     override fun timePattern(withDay: Boolean): String {
-        val h24 = DateFormat.is24HourFormat(checkNotNull(context) { "a clock's words need a Context" })
-        return DateFormat.getBestDateTimePattern(Locale.getDefault(), (if (withDay) "EEE" else "") + (if (h24) "Hm" else "hm"))
+        val skeleton = TimeSkeleton.of(context?.let { DateFormat.is24HourFormat(it) }, withDay)
+        return DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
     }
 }
 
-/** This context's strings, as its Resources word them now. */
 val Context.strings: Strings get() = AndroidStrings(this, resources)
 
-/** These Resources' strings, for words that tell no time ([AndroidStrings]). */
 val Resources.strings: Strings get() = AndroidStrings(null, this)
+
+// ---- Small settings and storage ----
 
 class AndroidPrefs(private val prefs: SharedPreferences) : Prefs {
     override fun getString(key: String, default: String?): String? = prefs.getString(key, default)
@@ -64,289 +80,298 @@ class AndroidPrefs(private val prefs: SharedPreferences) : Prefs {
     override fun getBoolean(key: String, default: Boolean): Boolean = prefs.getBoolean(key, default)
     override fun contains(key: String): Boolean = prefs.contains(key)
     override val all: Map<String, *> get() = prefs.all
-    override fun edit(): PrefsEditor = Editor(prefs.edit())
-
-    private class Editor(private val e: SharedPreferences.Editor) : PrefsEditor {
-        override fun putString(key: String, value: String?): PrefsEditor = apply { e.putString(key, value) }
-        override fun putInt(key: String, value: Int): PrefsEditor = apply { e.putInt(key, value) }
-        override fun putLong(key: String, value: Long): PrefsEditor = apply { e.putLong(key, value) }
-        override fun putBoolean(key: String, value: Boolean): PrefsEditor = apply { e.putBoolean(key, value) }
-        override fun remove(key: String): PrefsEditor = apply { e.remove(key) }
-        override fun clear(): PrefsEditor = apply { e.clear() }
-        override fun apply() = e.apply()
-    }
+    override fun edit(): PrefsEditor = PrefsEditing(prefs.edit())
 }
 
+private class PrefsEditing(private val editor: SharedPreferences.Editor) : PrefsEditor {
+    override fun putString(key: String, value: String?): PrefsEditor = apply { editor.putString(key, value) }
+    override fun putInt(key: String, value: Int): PrefsEditor = apply { editor.putInt(key, value) }
+    override fun putLong(key: String, value: Long): PrefsEditor = apply { editor.putLong(key, value) }
+    override fun putBoolean(key: String, value: Boolean): PrefsEditor = apply { editor.putBoolean(key, value) }
+    override fun remove(key: String): PrefsEditor = apply { editor.remove(key) }
+    override fun clear(): PrefsEditor = apply { editor.clear() }
+    override fun apply() = editor.apply()
+}
+
+private fun Context.app(): Context = applicationContext ?: this
+
 class AndroidStorage(context: Context) : Storage {
-    private val app = context.applicationContext
+    private val app = context.app()
+
     override fun prefs(name: String): Prefs = AndroidPrefs(app.getSharedPreferences(name, Context.MODE_PRIVATE))
+
     override val filesDir: File get() = app.filesDir
 }
 
-/** This app's storage, whichever context asks. */
 val Context.storage: Storage get() = AndroidStorage(this)
 
-/** Android's main thread. */
+// ---- Main thread, log, build, device ----
+
 object AndroidMainThread : MainThread {
-    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val handler by lazy { Handler(Looper.getMainLooper()) }
+
     override fun post(block: () -> Unit) {
-        main.post(block)
+        handler.post { block() }
     }
 }
 
-/** Logcat, in a debug build only; and the debug log, in any build, while it's on (data/DebugLog.kt). */
 object AndroidLog : Log {
-    override fun d(tag: String, message: String) {
-        if (BuildConfig.DEBUG) android.util.Log.d(tag, message)
-        if (tag != ConnLog.TAG) DebugLog.d(tag.lowercase()) { message }
-    }
-    override fun i(tag: String, message: String) {
-        if (BuildConfig.DEBUG) android.util.Log.i(tag, message)
-        DebugLog.i(tag.lowercase()) { message }
-    }
-    override fun w(tag: String, message: String) {
-        if (BuildConfig.DEBUG) android.util.Log.w(tag, message)
-        DebugLog.w(tag.lowercase()) { message }
-    }
-    override fun e(tag: String, message: String, t: Throwable?) {
-        if (BuildConfig.DEBUG) android.util.Log.e(tag, message)
-        DebugLog.e(tag.lowercase(), t) { message }
-    }
+    private val routing = LogRouting(BuildConfig.DEBUG, LogOutlet { level, tag, message, t ->
+        when (level) {
+            LogLevel.D -> SystemLog.d(tag, message)
+            LogLevel.I -> SystemLog.i(tag, message)
+            LogLevel.W -> SystemLog.w(tag, message)
+            LogLevel.E -> SystemLog.e(tag, message, t)
+        }
+    })
+
+    override fun d(tag: String, message: String) = routing.route(LogLevel.D, tag, message)
+    override fun i(tag: String, message: String) = routing.route(LogLevel.I, tag, message)
+    override fun w(tag: String, message: String) = routing.route(LogLevel.W, tag, message)
+    override fun e(tag: String, message: String, t: Throwable?) = routing.route(LogLevel.E, tag, message, t)
 }
 
 object AndroidAppInfo : AppInfo {
     override val versionCode: Int get() = BuildConfig.VERSION_CODE
     override val versionName: String get() = BuildConfig.VERSION_NAME
-    override val build: String get() = "${BuildConfig.BUILD_TYPE} build"
+    override val build: String get() = DeviceWords.build(BuildConfig.BUILD_TYPE)
 }
 
-class AndroidDevice(private val context: Context) : DeviceInfo {
+class AndroidDevice(context: Context) : DeviceInfo {
+    private val resolver = context.app().contentResolver
+
     override val name: String
-        get() = runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
-    override val model: String get() = "${Build.MANUFACTURER} ${Build.MODEL}"
-    override val os: String get() = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
+        get() {
+            val set = try {
+                Settings.Global.getString(resolver, Settings.Global.DEVICE_NAME)
+            } catch (e: Exception) {
+                null
+            }
+            return DeviceWords.name(set, Build.MANUFACTURER, Build.MODEL)
+        }
+
+    override val model: String get() = DeviceWords.model(Build.MANUFACTURER, Build.MODEL)
+
+    override val os: String get() = DeviceWords.os(Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
+}
+
+// ---- The network ----
+
+private fun NetworkCapabilities.facts() = NetFacts(
+    wifi = hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+    ethernet = hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+    mobile = hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+    vpn = hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+    internet = hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+    validated = hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+)
+
+private fun ConnectivityManager.quietlyUnregister(callback: ConnectivityManager.NetworkCallback) {
+    try {
+        unregisterNetworkCallback(callback)
+    } catch (e: Exception) {
+    }
 }
 
 class AndroidNetwork(context: Context) : NetworkWatcher {
-    private val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java)
+    private val cm: ConnectivityManager? = context.app().getSystemService(ConnectivityManager::class.java)
 
-    override fun hasNetwork(): Boolean {
-        val cm = connectivity ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
-
-    override fun kind(): NetKind {
-        val cm = connectivity ?: return NetKind.None
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return NetKind.None
-        return when {
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetKind.Wifi
-            // A VPN over whatever carries it, mobile data included: a VPN into the Mac's own network
-            // (WireGuard, UniFi) reaches its local addresses, so the local route is worth probing.
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> NetKind.Wifi
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetKind.Mobile
-            else -> NetKind.None
+    private fun facts(): NetFacts? {
+        val cm = cm ?: return null
+        return try {
+            cm.getNetworkCapabilities(cm.activeNetwork)?.facts()
+        } catch (e: Exception) {
+            null
         }
     }
 
-    override fun words(): String {
-        val cm = connectivity ?: return "no network"
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return "no network"
-        return capsWords(caps)
-    }
+    override fun hasNetwork(): Boolean = NetRules.hasNetwork(facts(), managed = cm != null)
 
-    override fun active(): Any? = connectivity?.activeNetwork
+    override fun kind(): NetKind = NetRules.kind(facts())
 
-    /**
-     * Hears a network worth trying again on: a new default network, the same one becoming another
-     * kind or reaching the internet, or a VPN coming up or moving to another network under it. A
-     * VPN that carries only the home network's addresses needn't become the default network: it
-     * has a watch of its own. Signal strength and speed estimates change all
-     * the time and aren't news, hence the key. A watch's callbacks come one at a time on one
-     * thread, which is the only one reading its key.
-     */
-    private class NetWatch(private val onChange: () -> Unit) : ConnectivityManager.NetworkCallback() {
-        private var key: List<Any>? = null
-        private var blocked = false
+    override fun words(): String = NetRules.words(facts())
 
-        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-            val k = listOf(
-                network,
-                TRANSPORTS.filter(caps::hasTransport),
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
-            )
-            if (k == key) return
-            key = k
-            onChange()
-        }
-
-        // Data Saver or a battery restriction let the app back onto the network.
-        override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
-            val freed = this.blocked && !blocked
-            this.blocked = blocked
-            if (freed) onChange()
-        }
+    override fun active(): Any? = try {
+        cm?.activeNetwork
+    } catch (e: Exception) {
+        null
     }
 
     override fun watchLink(onChange: () -> Unit): Watch {
-        val defaultNet = NetWatch(onChange)
-        val vpnNet = NetWatch(onChange)
-        runCatching { connectivity?.registerDefaultNetworkCallback(defaultNet) }
-        runCatching {
-            val vpn = NetworkRequest.Builder()
+        val cm = cm ?: return Watch {}
+        val registered = ArrayList<ConnectivityManager.NetworkCallback>(2)
+        val default = linkCallback(onChange)
+        try {
+            cm.registerDefaultNetworkCallback(default)
+            registered += default
+        } catch (e: Exception) {
+        }
+        val vpn = linkCallback(onChange)
+        try {
+            val request = NetworkRequest.Builder()
                 .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                 .build()
-            connectivity?.registerNetworkCallback(vpn, vpnNet)
+            cm.registerNetworkCallback(request, vpn)
+            registered += vpn
+        } catch (e: Exception) {
         }
-        return Watch {
-            runCatching { connectivity?.unregisterNetworkCallback(defaultNet) }
-            runCatching { connectivity?.unregisterNetworkCallback(vpnNet) }
+        return Watch { registered.forEach { cm.quietlyUnregister(it) } }
+    }
+
+    private fun linkCallback(onChange: () -> Unit): ConnectivityManager.NetworkCallback {
+        val news = LinkNews()
+        return object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (news.capabilities(network, caps.facts())) onChange()
+            }
+
+            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+                if (news.blocked(blocked)) onChange()
+            }
         }
     }
 
     override fun watchRoute(changed: (why: String) -> Unit): Watch? {
-        val watch = object : ConnectivityManager.NetworkCallback() {
-            private var key: Any? = null
-            private var addrsOf: Network? = null
-            private var addrs: List<String>? = null
-            override fun onLost(network: Network) { changed(listOf("down", network), "network lost") }
+        val cm = cm ?: return null
+        val news = RouteNews()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                news.lost(network)?.let(changed)
+            }
+
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                changed(listOf(network, TRANSPORTS_WATCHED.filter(caps::hasTransport), caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)), "the network changed")
+                news.capabilities(network, caps.facts())?.let(changed)
             }
-            override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
-                val a = lp.linkAddresses.map { it.toString() }.sorted()
-                // The same network with other addresses (not its first ones arriving): another subnet, say.
-                val again = addrsOf == network && addrs?.isNotEmpty() == true && addrs != a
-                addrsOf = network
-                addrs = a
-                if (again) changed("the phone's addresses changed")
-            }
-            private fun changed(k: Any, why: String) {
-                if (k == key) return
-                key = k
-                changed(why)
+
+            override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) {
+                news.addresses(network, link.linkAddresses.map { it.toString() })?.let(changed)
             }
         }
-        if (runCatching { connectivity?.registerDefaultNetworkCallback(watch) }.isFailure) return null
-        return Watch { runCatching { connectivity?.unregisterNetworkCallback(watch) } }
-    }
-
-    private companion object {
-        /** The kinds of network whose change is worth a try (see [NetWatch]). */
-        val TRANSPORTS = intArrayOf(
-            NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_WIFI,
-            NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_ETHERNET,
-        )
-        val TRANSPORTS_WATCHED = listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_ETHERNET, NetworkCapabilities.TRANSPORT_VPN)
-
-        fun capsWords(caps: NetworkCapabilities): String {
-            val under = listOfNotNull(
-                "Wi-Fi".takeIf { caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) },
-                "Ethernet".takeIf { caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) },
-                "mobile data".takeIf { caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) },
-            ).joinToString(" and ").ifEmpty { "a network" }
-            val vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-            val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            return (if (vpn) "a VPN over $under" else under) + if (validated) "" else ", not validated yet"
+        try {
+            cm.registerDefaultNetworkCallback(callback)
+        } catch (e: Exception) {
+            return null
         }
+        return Watch { cm.quietlyUnregister(callback) }
     }
 }
+
+// ---- Screen, alarm, keys, background ----
 
 class AndroidScreen(context: Context) : ScreenWatcher {
-    private val app = context.applicationContext
+    private val app = context.app()
 
     override fun watch(onScreenOn: () -> Unit): Watch {
-        val screenOn = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = onScreenOn()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) = onScreenOn()
         }
-        runCatching { ContextCompat.registerReceiver(app, screenOn, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED) }
-        return Watch { runCatching { app.unregisterReceiver(screenOn) } }
+        try {
+            ContextCompat.registerReceiver(app, receiver, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
+        } catch (e: Exception) {
+        }
+        return Watch {
+            try {
+                app.unregisterReceiver(receiver)
+            } catch (e: Exception) {
+            }
+        }
     }
 }
 
-/**
- * The alarm counts real time but doesn't wake the phone: it goes off with the next thing that does
- * (another app's alarm, a message, the screen). It holds no wake lock.
- */
 class AndroidRetryAlarm(context: Context) : RetryAlarm {
-    private val alarms = context.applicationContext.getSystemService(AlarmManager::class.java)
-    private var fire: (() -> Unit)? = null
-    private val alarm = AlarmManager.OnAlarmListener { fire?.invoke() }
+    private val alarms: AlarmManager? = context.app().getSystemService(AlarmManager::class.java)
+    private val latest = LatestFire()
+    private val listener = AlarmManager.OnAlarmListener { latest.fire() }
 
     override fun set(waitMs: Long, fire: () -> Unit) {
-        this.fire = fire
-        runCatching { alarms?.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + waitMs, ALARM_TAG, alarm, null) }
+        latest.set(fire)
+        try {
+            // The same listener again replaces this instance's alarm.
+            alarms?.set(AlarmManager.ELAPSED_REALTIME, AlarmRules.at(SystemClock.elapsedRealtime(), waitMs), AlarmRules.TAG, listener, null)
+        } catch (e: Exception) {
+        }
     }
 
     override fun cancel() {
-        runCatching { alarms?.cancel(alarm) }
-    }
-
-    private companion object {
-        const val ALARM_TAG = "hypernova:retry"
+        latest.clear()
+        try {
+            alarms?.cancel(listener)
+        } catch (e: Exception) {
+        }
     }
 }
 
-/** The key in AndroidKeyStore: it never leaves. */
 object AndroidDeviceKeys : DeviceKeys {
-    private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private fun store(): KeyStore = KeyStore.getInstance(DeviceKeyRules.STORE).apply { load(null) }
 
-    /** The key, made once. TLS needs the raw (NONE) digest too: Android's TLS signs the handshake itself. */
+    private fun entry(): KeyStore.PrivateKeyEntry? = try {
+        store().getEntry(DeviceIdentity.ALIAS, null) as? KeyStore.PrivateKeyEntry
+    } catch (e: Exception) {
+        null
+    }
+
+    @Synchronized
     override fun ensure(): Pair<PublicKey, PrivateKey> {
-        val ks = keyStore()
-        val have = runCatching { ks.getEntry(DeviceIdentity.ALIAS, null) as? KeyStore.PrivateKeyEntry }.getOrNull()
-        if (have != null) return have.certificate.publicKey to have.privateKey
-        val gen = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
-        gen.initialize(
+        entry()?.let { return it.certificate.publicKey to it.privateKey }
+        val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, DeviceKeyRules.STORE)
+        generator.initialize(
             KeyGenParameterSpec.Builder(DeviceIdentity.ALIAS, KeyProperties.PURPOSE_SIGN)
-                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                .setAlgorithmParameterSpec(ECGenParameterSpec(DeviceKeyRules.CURVE))
+                .setDigests(
+                    KeyProperties.DIGEST_NONE,
+                    KeyProperties.DIGEST_SHA256,
+                    KeyProperties.DIGEST_SHA384,
+                    KeyProperties.DIGEST_SHA512,
+                )
                 .build(),
         )
-        val kp = gen.generateKeyPair()
-        return kp.public to kp.private
+        val pair = generator.generateKeyPair()
+        return pair.public to pair.private
     }
 
-    override fun privateKey(): PrivateKey? = (keyStore().getEntry(DeviceIdentity.ALIAS, null) as? KeyStore.PrivateKeyEntry)?.privateKey
+    override fun privateKey(): PrivateKey? = entry()?.privateKey
 
+    @Synchronized
     override fun delete() {
-        keyStore().deleteEntry(DeviceIdentity.ALIAS)
+        store().deleteEntry(DeviceIdentity.ALIAS)
     }
 }
 
-/** The foreground service that keeps the sockets alive with the app closed. */
 class AndroidBackgroundLink(private val context: Context) : BackgroundLink {
     override val running: Boolean get() = ConnectionService.running
     override fun start() = ConnectionService.start(context)
     override fun stop() = ConnectionService.stop(context)
 }
 
-/** Everything the data layer needs, on this phone. */
+// ---- The platform ----
+
 class AndroidPlatform(context: Context) : Platform {
-    private val app = context.applicationContext
-    // Read each time: the app's Resources are worded for the computer paired now.
+    private val app: Context = context.app()
+
     override val strings: Strings get() = app.strings
     override val storage: Storage = AndroidStorage(app)
     override val ticks: Ticks = Ticks { SystemClock.elapsedRealtime() }
     override val main: MainThread = AndroidMainThread
     override val log: Log = AndroidLog
     override val appInfo: AppInfo = AndroidAppInfo
-    override val device: DeviceInfo = AndroidDevice(app)
-    override val network: NetworkWatcher = AndroidNetwork(app)
-    override val screen: ScreenWatcher = AndroidScreen(app)
+    override val device: DeviceInfo by lazy { AndroidDevice(app) }
+    override val network: NetworkWatcher by lazy { AndroidNetwork(app) }
+    override val screen: ScreenWatcher by lazy { AndroidScreen(app) }
     override val deviceKeys: DeviceKeys = AndroidDeviceKeys
-    override val background: BackgroundLink = AndroidBackgroundLink(app)
+    override val background: BackgroundLink by lazy { AndroidBackgroundLink(app) }
+
     override fun retryAlarm(): RetryAlarm = AndroidRetryAlarm(app)
     override fun notes(server: String?): NoteNotifier = NoteNotifications(app, server)
     override fun notifier(): Notifier = AndroidNotifier(app)
     override fun thumbOf(path: String): Any? = Thumbs.get(path)
-    override fun started() = WidgetSync.start(app as android.app.Application)
+    override fun started() = WidgetSync.start(app as Application)
 }
 
-/** A web page (claude.ai's usage or billing, the sign-in page) in the phone's browser. */
 fun openLink(context: Context, url: String) {
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+        // Nothing can open it (ActivityNotFoundException) or the system refused: nothing happens.
+    }
 }

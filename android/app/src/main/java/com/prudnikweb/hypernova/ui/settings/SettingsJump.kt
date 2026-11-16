@@ -2,46 +2,41 @@
 package com.prudnikweb.hypernova.ui.settings
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * A part of Settings another screen sends the owner to, such as "Turn on in Settings" on a folder
- * outside the projects folder: Home switches to the Settings tab, the tab opens the server's own page,
- * and that page scrolls to the part (its list item's key), once. Compose state, written on the main thread.
+ * A one-shot "go to this part of Settings": another screen asks, Home switches to the Settings tab, the tab opens
+ * the server's page, and the page scrolls to the part once ([shown]). An ask is fresh for 10 seconds.
  */
 object SettingsJump {
-    /** Settings → the server → Files (Browse outside projects). */
     const val FILES = "files"
-
-    /** Settings → the server's own card (an update that failed): the first thing on its page. */
     const val SERVER = "mac"
 
-    /** How long an ask stands: a screen that opens later doesn't jump. */
     private const val FRESH_MS = 10_000L
 
-    /** The part asked for; null: nothing to do. */
-    var asked by mutableStateOf<String?>(null)
-        private set
-    private var at by mutableLongStateOf(0L)
-    /**
-     * The server whose part is asked for (the one on screen when it was asked, a session's own from
-     * "All servers"): whose page opens. Null: the one on screen.
-     */
-    var server by mutableStateOf<String?>(null)
+    /** The part asked for; null once shown (or never asked). */
+    var asked: String? by mutableStateOf(null)
         private set
 
+    /** The server the ask is for; null: the server on screen. Kept after [shown]. */
+    var server: String? by mutableStateOf(null)
+        private set
+
+    private var askedAt: Long by mutableStateOf(0L)
+
     fun show(key: String, server: String? = null, now: Long = System.currentTimeMillis()) {
-        at = now
+        askedAt = now
         this.server = server
         asked = key
     }
 
-    /** The part still asked for at [now], or null. */
-    fun wanted(now: Long = System.currentTimeMillis()): String? = asked?.takeIf { now - at in 0..FRESH_MS }
+    fun wanted(now: Long = System.currentTimeMillis()): String? {
+        val key = asked ?: return null
+        val age = now - askedAt
+        return if (age in 0L..FRESH_MS) key else null
+    }
 
-    /** The page scrolled to it. */
     fun shown() {
         asked = null
     }

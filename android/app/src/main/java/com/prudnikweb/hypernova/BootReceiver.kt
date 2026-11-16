@@ -7,19 +7,16 @@ import android.content.Context
 import android.content.Intent
 import com.prudnikweb.hypernova.data.AndroidCore
 import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.entry.BootRules
 
-/**
- * "Stay connected in the background" after the phone restarts, or after this app is updated: the
- * background connection comes back without the app being opened first, so approvals and the
- * widgets work again. Both broadcasts let an app start a foreground service from the
- * background, and a specialUse one is allowed from boot (Android 15 limits only dataSync, media,
- * camera, microphone and phone calls there). Only while a computer is paired and the switch is on.
- */
+/** Brings the connection service back after the phone restarts or the app is updated. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        // HypernovaApp has started Core for this process already; this is only in case.
-        AndroidCore.init(context.applicationContext as Application)
-        if (Core.wantsService()) ConnectionService.start(context)
+        BootRules.onBroadcast(
+            BootRules.broadcast(intent.action, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED),
+            startCore = { AndroidCore.init(context.applicationContext as Application) },
+            wantsService = { Core.wantsService() },
+            startService = { ConnectionService.start(context) },
+        )
     }
 }
