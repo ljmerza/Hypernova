@@ -6892,7 +6892,7 @@ conversations (`daemon/src/search.ts`) and shows both, each session once, by day
   (an older daemon) turns the full-text search off for that server until History is opened again;
   offline, or any other failure, leaves its own filter alone. Home's search asks the same route the
   same way and keeps the hits on its own sessions, History only those on its ended ones. Tests:
-  `test/search.test.ts`, Android `HistorySearchTest`, `HomeSearchTest`.
+  `test/search.test.ts`, Android `HistoryFind*Test`, `HomeSearchTest`.
 
 ### Activity
 

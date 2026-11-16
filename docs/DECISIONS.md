@@ -4377,3 +4377,70 @@ nothing still in use goes with it.
 7. **From now on, rewrites are specified by behaviour and the Console look.** Their pictures are recorded
    afresh, not matched to the old ones pixel for pixel. A spec never copies the original's code, constants,
    comments or internal names: it says what the app does and how it should look.
+
+## Model names, the matcher, History's search, notices and the server's word, written anew (2026-11-16)
+
+The owner: "everything just do the rest". Eleven files that had moved into `:shared` and `:sharedui` without
+being rewritten, and that earlier sealed jobs had been handed as finished host code, still carried the
+original's code: `ModelNames.kt`, `Fuzzy.kt`, `ModelWeeks.kt` and `ModelWeekMeters.kt` (all but the last
+100% the original's lines), `HistorySearch.kt`, `Notices.kt`, `Incidents.kt`, `ComputerWords.kt`,
+`SpokenHours.kt` and `DayClock.kt`. They are now four pieces written in the sealed sandbox from descriptions of
+behaviour only (nebrio-clean `shared-models-words`, `shared-history-search`, `shared-notices`,
+`shared-words`), under the 2026-11-15 rules: no code, expressions, comments, internal names, constants beyond
+the contract, test cases or fixtures of the original in any description, and stand-ins of the host's types
+written fresh. Copied in with only their `package` and `import` lines changed.
+
+1. **Four pieces, one after another.** The model words and the matcher went together (`ModelWeekMeters` with
+   them, as it only lays out the kit's meter from `ModelWeeks`' rules); History's search second, given the
+   finished `Fuzzy.kt` as host code, since it is built on it; the notices and the account's words third; the
+   server's word, the spoken and short counts, the day clock and the think-twice stories last. Every public
+   name, signature, stored key (`updateNoticed`, `accountNoticed`, `serverUpdateFailNoticed.<server>`,
+   `computerPlatform`) and wire field is as before, so no caller changed and nothing was written by hand.
+   `res/raw/incidents.json` and `docs/specs/incidents-sources.json` are content and weren't touched;
+   `Incidents.kt` only reads them.
+2. **The original tests are gone, each case covered first:** `ModelNamesTest`, `ModelWeeksTest`,
+   `ComputerWordsTest` and `HistorySearchTest`. Their cases map to `ModelWordsChipTest`, `ModelWordsSameTest`,
+   `ModelWordsWeeksTest`, `ModelWordsWeekdayTest`, `WordsForServerTest`, `HistoryFind*Test`, with
+   `DataTypesSessionTest` for what History lists (`Session.inHistory`) and `ContractTest`/`StateUsageTest` for
+   `Wire.usage` handing its `models` over. The sealed tests (371: `ModelWords*` 67, `HistoryFind*` 79,
+   `NoticeWords*` 151, `WordsFor*` 74) are in `:shared`'s `commonTest`, so they run on the desktop JVM and on
+   Android's host test. `docs/FEATURES.md` names them.
+3. **Differences on purpose, none a person should notice in use.**
+   - The matcher's scores are new numbers (`Fuzzy.STRONG` is 1000, not 300); the five kinds of match keep
+     their order, and scattered letters now always score below `STRONG`, however long the word (before, a
+     scattered match of more than about 20 letters at word starts could count as strong).
+   - `ModelWeekMeters` stacks its meters in a `Column` of its own, and its default gap is 12 dp (was 14). Its
+     one caller, the session's usage breakdown, already passes 12 dp, so only the test picture moved.
+   - History's merge adds a session the server found once even if the server names it twice.
+   - The failed server update's line treats a reason that is blank or only dots as no reason.
+   - `PutAway` forgets dismissals once they can no longer quieten anything.
+   - `compactCount` and `groupedCount` handle `Long.MIN_VALUE` as a number like any other.
+   - `IncidentList.parse` refuses a number where text is required on every platform (Android's `org.json`
+     used to turn it into text); the shipped file has only text.
+4. **How alike, measured as before** (lines over 25 characters, whitespace-normalised, comments and imports
+   aside, against the fork point's same file, or the whole fork point for `SpokenHours.kt` and `DayClock.kt`):
+   before 170 of 317 (53.6%), after 46 of 484 (9.5%). `ModelNames.kt` 100% → 11.1% (5 of 45: the signatures,
+   the four families and the blank guard), `Fuzzy.kt` 100% → 13.5% (signatures, the separators the
+   description fixes, `keepStrong`'s filter), `ModelWeeks.kt` 100% → 29.4% (the data classes, `Trail`'s cases,
+   signatures, the label guard), `ModelWeekMeters.kt` 54.5% → 16.7% (two lines: the empty guard and the
+   spacer), `HistorySearch.kt` 33.3% → 9.4%, `Notices.kt` 31.7% → 5.3% (the five fixed addresses and ids),
+   `ComputerWords.kt` 41.7% → 6.7% (the stored file and key, the state line, `reword`'s signature),
+   `Incidents.kt` 76.9% → 5.9%, `SpokenHours.kt` 28.6% → 3.0%, `DayClock.kt` 37.5% → 21.4% (three `java.time`
+   lines). The new tests: 6 of 1,542 lines (0.4%), each a one-line idiom.
+5. **Licence notices:** the files that sit where the original's were keep the notice line, the one line
+   besides `package` and `import` that differs from what the writers wrote; `SpokenHours.kt`, `DayClock.kt`,
+   `Incidents.kt` and the tests are new and have none.
+6. **The sealed runs' logs** (four runs) show every file each read or wrote inside its own folder and no
+   command that runs `claude`, `/opt`, `curl`, `wget` or `git`, or reads `/home/sealed/.claude`.
+7. **Checks:** `scripts/arch-check.py` and `license-notices.sh --check` pass. From clean: `:app:assembleDebug`,
+   `:shared:desktopTest` (2,533) and `:desktop:test` (2,216, one skipped) pass. One picture changed,
+   `home_model_weeks`: the meters sit 2 dp higher (the 12 dp gap); the words, chips and bars are the same and
+   readable; re-recorded, after which `:app:testDebugUnitTest` with `:app:verifyRoborazziDebug` passes (1,665).
+   `:shared:testAndroidHostTest` (2,533) failed once on `LiveHubConnectingTest.beforeTheFirstSnapshotTheHub…`
+   ("nothing is asked before start()") at a load of about 36; it isn't on the known-flakes list, it passed on
+   the desktop target in the same run, and it passed three times in a row run alone. Nothing it checks reads
+   the files rewritten here, but that it was only the load is not proven. The daemon is unchanged and wasn't
+   run.
+8. **Not proven:** the new rewording, counts and clock on a real phone's locale data (the JVM's CLDR data is
+   what the tests ran on), and the stored keys read back from a phone that ran the old code (the tests write
+   the same keys themselves).
