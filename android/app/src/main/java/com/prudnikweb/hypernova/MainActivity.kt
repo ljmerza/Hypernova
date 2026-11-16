@@ -2,42 +2,59 @@
 package com.prudnikweb.hypernova
 
 import android.Manifest
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
+import android.provider.Settings
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
-import com.prudnikweb.hypernova.data.HubViewModel
+import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.App
+import com.prudnikweb.hypernova.data.AppUpdater
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.ComponentActivity
+import com.prudnikweb.hypernova.data.ComputerResources
+import com.prudnikweb.hypernova.data.ComputerWords
+import com.prudnikweb.hypernova.data.Core
+import com.prudnikweb.hypernova.data.DebugLog
+import com.prudnikweb.hypernova.data.HubViewModel
 import com.prudnikweb.hypernova.ui.theme.HypernovaTheme
+import com.prudnikweb.hypernova.ui.share.ShareLaunch
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import com.prudnikweb.hypernova.entry.Arrival
+import com.prudnikweb.hypernova.entry.ArrivalStep
+import com.prudnikweb.hypernova.entry.Commands
+import com.prudnikweb.hypernova.entry.ComponentForm
+import com.prudnikweb.hypernova.entry.EntryNames
+import com.prudnikweb.hypernova.entry.IntentForm
+import com.prudnikweb.hypernova.entry.NotificationAsk
+import com.prudnikweb.hypernova.entry.NotificationAsking
+import com.prudnikweb.hypernova.entry.changesAfterFirst
 
+/** The app's one Activity: holds the screens; every link and every tap on a notification, widget or shortcut arrives here. */
 class MainActivity : ComponentActivity() {
-    // Sessions, the cosmos and its clock outlive configuration changes.
     private val vm: HubViewModel by viewModels()
 
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Fully edge to edge: transparent bars with light icons, no scrims.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        // No translucent scrim behind the 3-button nav bar: the cosmos shows through.
         window.isNavigationBarContrastEnforced = false
-        // Draw around the camera cutout too (the punch hole on Nothing Phone 3).
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -45,21 +62,17 @@ class MainActivity : ComponentActivity() {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-        // A recreated Activity already handled its intent (the ViewModel kept the result).
         if (savedInstanceState == null) {
-            // A new start with no update under way: whatever an earlier one left in the cache goes.
-            if (com.prudnikweb.hypernova.data.AppUpdater.state == com.prudnikweb.hypernova.data.UpdateState.Idle) com.prudnikweb.hypernova.data.AppUpdater.cleanUp(this)
+            if (Arrival.cleansUpOldUpdate(AppUpdater.state)) AppUpdater.cleanUp(this)
             handle(intent)
         }
         setContent { HypernovaTheme { App(vm, askNotifications = ::askNotifications) } }
-        // Paired with a Linux server (or back with a Mac): made again, so every string says it right.
         lifecycleScope.launch {
-            androidx.compose.runtime.snapshotFlow { com.prudnikweb.hypernova.data.ComputerWords.platform }.drop(1).collect { recreate() }
+            snapshotFlow { ComputerWords.platform }.changesAfterFirst().collect { recreate() }
         }
     }
 
-    /** The app's words for the paired computer: "your Mac", or "your server" for a Linux one (data/ComputerWords.kt). */
-    override fun getResources(): android.content.res.Resources = com.prudnikweb.hypernova.data.ComputerResources.wrap(super.getResources())
+    override fun getResources(): Resources = ComputerResources.wrap(super.getResources())
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -70,8 +83,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         vm.setVisible(true)
-        // Back from "Install unknown apps": the update carries on.
-        com.prudnikweb.hypernova.data.AppUpdater.resumed(this)
+        AppUpdater.resumed(this)
     }
 
     override fun onStop() {
@@ -79,94 +91,87 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    // A phone rarely says when a process ends: Android just stops it. This is the one stop there is to see.
     override fun onDestroy() {
-        if (isFinishing) com.prudnikweb.hypernova.data.DebugLog.stopped("the last screen closed; the background link may go on")
+        if (isFinishing) DebugLog.stopped("the last screen closed; the background link may go on")
         super.onDestroy()
     }
 
-    /**
-     * A pairing link (camera or another app), or a command: a tap on a notification, the widget, a
-     * shortcut. This activity is exported for the launcher and the link, so any app can send it any
-     * intent: only one that came through [COMMANDS], which no other app can name, is obeyed. From
-     * anywhere else, an older build's notifications too, the app just opens.
-     */
     private fun handle(intent: Intent?) {
         if (intent == null) return
-        // Reopened from Recents: the old pairing link or notification was handled already.
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val link = if (intent.action == Intent.ACTION_VIEW) com.prudnikweb.hypernova.data.PairLinks.kind(intent.dataString) else null
-        val command = isCommand(intent, packageName)
-        // A notification from a computer the app doesn't show now: that one comes on screen first
-        // (data/Servers.kt), then what the notification opens, there.
-        // With Home on "All servers" a session opens on its computer and All stays (vm.pendingServer).
-        if (command && intent.action == ACTION_OPEN_SESSION) vm.pendingServer = null
-        // With All servers each has its own section of Settings: a failed update's stays on All too.
-        // A pairing link chooses nothing but the question it asks: an intent:// link can carry any extra a page likes.
-        if (command) intent.getStringExtra(EXTRA_SERVER)?.let {
-            if (vm.allServers && intent.action == ACTION_OPEN_SESSION) vm.pendingServer = it
-            else if (!(vm.allServers && intent.action == ACTION_SERVER_UPDATE)) vm.switchServer(it)
-        }
-        when {
-            // The app link hypernova://pair?…, as the server's pairing page (its QR code) hands it
-            // over, or from anything else on the phone: data/Pairing.kt, PairLinks. It asks first.
-            link == com.prudnikweb.hypernova.data.PairLinks.Kind.Pair -> vm.offerLink(intent.dataString)
-            !command -> return
-            intent.action == ACTION_OPEN_SESSION -> vm.pendingOpen = intent.getStringExtra(EXTRA_SESSION)
-            // A launcher shortcut or Share to Hypernova: the new-session sheet (ui/share).
-            com.prudnikweb.hypernova.ui.share.ShareLaunch.owns(intent) -> com.prudnikweb.hypernova.ui.share.ShareLaunch.handle(intent)
-            // The "update available" notification: the update, downloaded and installed in the app.
-            intent.action == ACTION_UPDATE -> com.prudnikweb.hypernova.data.Core.live?.appUpdate?.let {
-                com.prudnikweb.hypernova.data.AppUpdater.start(this, it)
+        val form = IntentForm(
+            action = intent.action,
+            dataString = intent.dataString,
+            isView = intent.action == Intent.ACTION_VIEW,
+            fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0,
+            isCommand = isCommand(intent, packageName),
+            session = intent.getStringExtra(EXTRA_SESSION),
+            server = intent.getStringExtra(EXTRA_SERVER),
+        )
+        val plan = Arrival.plan(
+            form,
+            allServers = vm.allServers,
+            sharedOwns = { ShareLaunch.owns(intent) },
+            updateOffer = { Core.live?.appUpdate },
+        )
+        for (step in plan.steps) {
+            when (step) {
+                ArrivalStep.ClearPendingServer -> vm.pendingServer = null
+                is ArrivalStep.SetPendingServer -> vm.pendingServer = step.server
+                is ArrivalStep.SwitchServer -> vm.switchServer(step.server)
+                is ArrivalStep.OfferLink -> vm.offerLink(step.text)
+                is ArrivalStep.OpenSession -> vm.pendingOpen = step.session
+                ArrivalStep.HandOverShare -> ShareLaunch.handle(intent)
+                is ArrivalStep.StartUpdate -> AppUpdater.start(this, step.update)
+                is ArrivalStep.OpenServerSettings -> vm.openServerSettings(step.server)
             }
-            // A server's update that failed: that server's section of Settings.
-            intent.action == ACTION_SERVER_UPDATE -> vm.openServerSettings(intent.getStringExtra(EXTRA_SERVER))
-            else -> return
         }
-        // Handled once: a recreated Activity or Recents must not run it again.
-        intent.data = null
-        intent.action = Intent.ACTION_MAIN
-        intent.removeExtra(EXTRA_SESSION)
-        intent.removeExtra(EXTRA_SERVER)
-        setIntent(intent)
+        if (plan.consumed) {
+            val left = Arrival.consume(form, Intent.ACTION_MAIN)
+            intent.action = left.action
+            intent.data = null
+            if (left.session == null) intent.removeExtra(EXTRA_SESSION)
+            if (left.server == null) intent.removeExtra(EXTRA_SERVER)
+            setIntent(intent)
+        }
     }
 
-    /**
-     * After pairing (and from Settings): approvals can then reach you while the app is in the
-     * background. Once refused, Android won't ask again, so Settings opens the system page.
-     */
     private fun askNotifications() {
-        if (Build.VERSION.SDK_INT < 33) return
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        if (!vm.askedNotifications || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
-            vm.askedNotifications = true
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            runCatching {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        val ask = NotificationAsking.decide(
+            Build.VERSION.SDK_INT,
+            granted = { ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED },
+            askedBefore = vm.askedNotifications,
+            rationale = { shouldShowRequestPermissionRationale(permission) },
+        )
+        when (ask) {
+            NotificationAsk.Nothing -> {}
+            NotificationAsk.Ask -> {
+                vm.askedNotifications = true
+                notificationPermission.launch(permission)
+            }
+            NotificationAsk.OpenSettings -> try {
                 startActivity(
-                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName),
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
                 )
+            } catch (_: Exception) {
+                // No settings page to open: nothing more to do.
             }
         }
     }
 
     companion object {
-        const val ACTION_OPEN_SESSION = "com.prudnikweb.hypernova.OPEN_SESSION"
-        const val ACTION_UPDATE = "com.prudnikweb.hypernova.UPDATE"
-        const val ACTION_SERVER_UPDATE = "com.prudnikweb.hypernova.SERVER_UPDATE"
-        const val EXTRA_SESSION = "session"
-        /** The paired computer a notification came from (data/Servers.kt): a tap switches to it. */
-        const val EXTRA_SERVER = "server"
+        const val ACTION_OPEN_SESSION = EntryNames.ACTION_OPEN_SESSION
+        const val ACTION_UPDATE = EntryNames.ACTION_UPDATE
+        const val ACTION_SERVER_UPDATE = EntryNames.ACTION_SERVER_UPDATE
+        const val EXTRA_SESSION = EntryNames.EXTRA_SESSION
+        const val EXTRA_SERVER = EntryNames.EXTRA_SERVER
 
-        /** The manifest's non-exported alias of this activity: the way in for commands. */
-        private const val COMMANDS = "com.prudnikweb.hypernova.AppCommands"
+        /** A new intent through the app's command alias; notifications, the widget and shortcuts build on it. */
+        fun command(context: Context): Intent = Intent().setClassName(context, Commands.ALIAS)
 
-        /** An intent that gives this activity a command. Android refuses any other app that names this target. */
-        fun command(context: android.content.Context): Intent = Intent().setClassName(context, COMMANDS)
-
-        /** Android keeps the alias on the intent it delivers; nothing else can put it there. */
         internal fun isCommand(intent: Intent, packageName: String): Boolean =
-            intent.component?.let { it.packageName == packageName && it.className == COMMANDS } == true
+            Commands.isCommand(intent.component?.let(::form), packageName)
+
+        private fun form(c: ComponentName): ComponentForm = ComponentForm(c.packageName, c.className)
     }
 }
