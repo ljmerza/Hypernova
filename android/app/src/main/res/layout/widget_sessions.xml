@@ -1,131 +1,129 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
-<!-- The widget: "Needs you" across every paired computer. A header (NEEDS YOU, the count in amber,
-     a hairline, and "Last updated 14:32" while nothing keeps it current), then the list, which
-     scrolls: each computer's name and count, then its sessions that need you (widget_need_server,
-     widget_need; WidgetListService). Nothing waiting: one quiet line in the list's place. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
+<!-- The widget at every size: a header, then the list, which scrolls and takes whatever height there is.
+     The root is android:id/background so the launcher can clip and animate it; it clips to the card's outline. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
+    android:background="@drawable/widget_card"
     android:clipToOutline="true"
-    android:orientation="vertical"
-    android:paddingStart="12dp"
-    android:paddingTop="12dp"
-    android:paddingEnd="12dp"
-    android:paddingBottom="10dp"
-    tools:targetApi="31">
+    android:padding="1dp">
 
     <LinearLayout
-        android:id="@+id/w_header"
         android:layout_width="match_parent"
-        android:layout_height="20dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="2dp"
-        android:paddingEnd="2dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/w_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif"
-            android:includeFontPadding="false"
-            android:letterSpacing="0.18"
-            android:maxLines="1"
-            android:text="@string/state_needs_you"
-            android:textAllCaps="true"
-            android:textColor="@color/widget_ink_muted"
-            android:textFontWeight="600"
-            android:textSize="10sp" />
-
-        <TextView
-            android:id="@+id/w_count"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:fontFamily="monospace"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/widget_amber"
-            android:textFontWeight="600"
-            android:textSize="11sp"
-            android:visibility="gone" />
-
-        <FrameLayout
-            android:id="@+id/w_hairline"
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="10dp"
-            android:layout_weight="1"
-            android:background="@color/widget_line" />
-
-        <TextView
-            android:id="@+id/w_note"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/widget_ink_dim"
-            android:textSize="10.5sp"
-            android:visibility="gone" />
-    </LinearLayout>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_weight="1">
-
-        <ListView
-            android:id="@+id/w_list"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:divider="@android:color/transparent"
-            android:dividerHeight="6dp"
-            android:listSelector="@android:color/transparent"
-            android:scrollbars="none" />
-
+        <!-- The header: label, count, a rule filling the line, the "Last updated" note. TalkBack hears it as one. -->
         <LinearLayout
-            android:id="@+id/w_empty"
+            android:id="@+id/w_header"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp">
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="4dp">
 
             <TextView
-                android:id="@+id/w_empty_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:maxLines="2"
-                android:text="@string/widget_nothing"
-                android:textColor="@color/widget_ink_muted"
-                android:textFontWeight="500"
-                android:textSize="14sp" />
+                android:fontFamily="monospace"
+                android:importantForAccessibility="no"
+                android:lineSpacingExtra="3sp"
+                android:maxLines="1"
+                android:text="@string/state_needs_you"
+                android:textAllCaps="true"
+                android:textColor="@color/widget_quiet"
+                android:textSize="12sp" />
 
             <TextView
-                android:id="@+id/w_empty_sub"
+                android:id="@+id/w_count"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:maxLines="2"
-                android:textColor="@color/widget_ink_dim"
+                android:layout_marginStart="8dp"
+                android:fontFamily="monospace"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:textColor="@color/widget_amber"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:background="@color/widget_line"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/w_note"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:importantForAccessibility="no"
+                android:maxLines="1"
+                android:textColor="@color/widget_quiet"
                 android:textSize="12sp"
                 android:visibility="gone" />
         </LinearLayout>
-    </FrameLayout>
-</LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <ListView
+                android:id="@+id/w_list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:divider="@null"
+                android:dividerHeight="0dp"
+                android:listSelector="@android:color/transparent"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="4dp"
+                android:scrollbarStyle="outsideOverlay" />
+
+            <!-- Shown while the list is empty; opens the app. -->
+            <LinearLayout
+                android:id="@+id/w_empty"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/w_empty_first"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:lineSpacingExtra="3sp"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/w_empty_second"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:lineSpacingExtra="3sp"
+                    android:textColor="@color/widget_muted"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

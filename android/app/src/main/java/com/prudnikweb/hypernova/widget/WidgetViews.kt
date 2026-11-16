@@ -13,288 +13,210 @@ import android.text.format.DateUtils
 import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.RemoteViews
-import com.prudnikweb.hypernova.MainActivity
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.widget.WidgetModel.Answering
-import com.prudnikweb.hypernova.widget.WidgetModel.Kind
-import java.util.Calendar
+import com.prudnikweb.hypernova.widget.rules.IntentKeys
+import com.prudnikweb.hypernova.widget.rules.RowRule
+import com.prudnikweb.hypernova.widget.rules.Say
+import com.prudnikweb.hypernova.widget.rules.TapRoute
+import com.prudnikweb.hypernova.widget.rules.TimeReading
+import com.prudnikweb.hypernova.widget.rules.Tone
 import java.util.Date
+import java.util.TimeZone
 
-/**
- * Builds the widget's RemoteViews from a [WidgetModel]: a header (NEEDS YOU and how many), then a
- * list that scrolls ([WidgetListService] makes its rows): each computer's name and count, then its
- * sessions that need you. Plain: the app's colours and type on a dark card, no pictures. One
- * layout for every size; the list takes whatever height the widget has.
- */
+/** The widget's views: each part as the rules say, translated into `RemoteViews` calls. */
 internal object WidgetViews {
-
+    /** The whole widget [id] showing [m]. */
     fun build(ctx: Context, id: Int, m: WidgetModel): RemoteViews {
-        val res = ctx.resources
         val v = RemoteViews(ctx.packageName, R.layout.widget_sessions)
-        v.setOnClickPendingIntent(android.R.id.background, Taps.openApp(ctx))
-        v.setOnClickPendingIntent(R.id.w_header, Taps.openApp(ctx))
+        val open = Taps.openApp(ctx)
+        v.setOnClickPendingIntent(android.R.id.background, open)
+        v.setOnClickPendingIntent(R.id.w_header, open)
 
-        val n = m.count
-        v.setTextViewText(R.id.w_count, if (n > 0) n.toString() else "")
-        v.setViewVisibility(R.id.w_count, if (n > 0) View.VISIBLE else View.GONE)
-        val note = note(ctx, m)
-        v.setTextViewText(R.id.w_note, note ?: "")
-        v.setViewVisibility(R.id.w_note, if (note == null) View.GONE else View.VISIBLE)
-        v.setContentDescription(
-            R.id.w_header,
-            listOfNotNull(
-                if (n > 0) res.getQuantityString(R.plurals.widget_a11y_count, n, n) else res.getString(R.string.widget_nothing),
-                note,
-            ).joinToString(". "),
-        )
+        val h = m.header(WidgetSync.clock(), TimeZone.getDefault())
+        v.setTextViewText(R.id.w_count, h.count ?: "")
+        v.setViewVisibility(R.id.w_count, shown(h.count != null))
+        v.setTextViewText(R.id.w_note, h.note?.let { say(ctx, it) } ?: "")
+        v.setViewVisibility(R.id.w_note, shown(h.note != null))
+        v.setContentDescription(R.id.w_header, say(ctx, h.speech))
 
-        // The list: its rows come from the service, its taps go through one template (WidgetTap).
         @Suppress("DEPRECATION")
         v.setRemoteAdapter(R.id.w_list, Taps.list(ctx, id))
         v.setPendingIntentTemplate(R.id.w_list, Taps.template(ctx))
         v.setEmptyView(R.id.w_list, R.id.w_empty)
-
-        // Shown while the list is empty: nothing waits anywhere, or nothing is known yet.
-        val (title, sub) = empty(ctx, m)
-        v.setTextViewText(R.id.w_empty_title, title)
-        v.setTextViewText(R.id.w_empty_sub, sub ?: "")
-        v.setViewVisibility(R.id.w_empty_sub, if (sub == null) View.GONE else View.VISIBLE)
-        v.setOnClickPendingIntent(R.id.w_empty, Taps.openApp(ctx))
+        val e = m.empty()
+        v.setTextViewText(R.id.w_empty_first, say(ctx, e.first))
+        v.setTextViewText(R.id.w_empty_second, e.second?.let { say(ctx, it) } ?: "")
+        v.setViewVisibility(R.id.w_empty_second, shown(e.second != null))
+        v.setOnClickPendingIntent(R.id.w_empty, open)
         return v
     }
 
-    /** The quiet line in the header while nothing keeps the widget current: "Last updated 14:32". */
-    private fun note(ctx: Context, m: WidgetModel): String? = when {
-        !m.paired || m.live || m.updatedAt <= 0L -> null
-        else -> ctx.getString(R.string.widget_last_updated, stamp(ctx, m.updatedAt))
-    }
-
-    /** What the empty list says, and a second line under it. */
-    private fun empty(ctx: Context, m: WidgetModel): Pair<String, String?> {
-        val res = ctx.resources
-        return when {
-            !m.paired -> res.getString(R.string.widget_no_computer) to res.getString(R.string.widget_pair)
-            // Nothing heard from any computer yet, and nothing kept from before.
-            !m.known -> res.getString(if (m.live) R.string.widget_connecting else R.string.widget_app_only) to null
-            else -> res.getString(R.string.widget_nothing) to when {
-                // Nothing needs you on the ones it can reach: said with the ones it can't.
-                m.offline.isNotEmpty() -> res.getString(R.string.widget_cant_reach, m.offline.joinToString(", "))
-                !m.live -> res.getString(R.string.widget_app_only)
-                else -> null
-            }
+    /** A computer's line; null: an empty one (a position the list no longer has). */
+    internal fun serverLine(ctx: Context, item: ListItem.ServerLine?): RemoteViews {
+        val v = RemoteViews(ctx.packageName, R.layout.widget_server_line)
+        if (item == null) {
+            v.setTextViewText(R.id.s_name, "")
+            v.setTextViewText(R.id.s_count, "")
+            v.setViewVisibility(R.id.s_state, View.GONE)
+            v.setContentDescription(R.id.s_root, "")
+            return v
         }
-    }
-
-    // ─── The list ───────────────────────────────────────────────────────────
-
-    /** One line of the list: a computer's name, or a session that needs you. */
-    sealed interface Item {
-        /** Stable across redraws, so the list keeps its place. */
-        val key: String
-
-        data class Header(val group: WidgetModel.Group) : Item {
-            override val key: String get() = "h:" + group.server
-        }
-
-        data class Need(val row: WidgetModel.Row, val dimmed: Boolean) : Item {
-            override val key: String get() = "r:" + row.server + ":" + row.sessionId
-        }
-    }
-
-    /** The list as drawn: each computer's name and count, then its rows. Its rows are dim while the computer can't be reached. */
-    fun items(m: WidgetModel): List<Item> =
-        m.groups.flatMap { g -> listOf<Item>(Item.Header(g)) + g.rows.map { Item.Need(it, dimmed = g.offline || g.kept) } }
-
-    fun item(ctx: Context, item: Item): RemoteViews = when (item) {
-        is Item.Header -> header(ctx, item.group)
-        is Item.Need -> need(ctx, item.row, item.dimmed)
-    }
-
-    /** A computer's name in tracked caps and its count in amber; "Offline" after it when it can't be reached. Opens the app there. */
-    private fun header(ctx: Context, g: WidgetModel.Group): RemoteViews {
-        val res = ctx.resources
-        val v = RemoteViews(ctx.packageName, R.layout.widget_need_server)
-        val name = g.name.ifBlank { res.getString(R.string.widget_computer) }
-        v.setTextViewText(R.id.s_name, name)
-        v.setTextViewText(R.id.s_count, g.rows.size.toString())
-        v.setViewVisibility(R.id.s_state, if (g.offline) View.VISIBLE else View.GONE)
-        v.setContentDescription(
-            R.id.s_root,
-            res.getQuantityString(R.plurals.widget_a11y_server, g.rows.size, g.rows.size, name) +
-                if (g.offline) ". " + res.getString(R.string.widget_offline) else "",
-        )
-        v.setOnClickFillInIntent(R.id.s_root, Taps.open(g.server, null))
+        val l = item.look
+        v.setTextViewText(R.id.s_name, say(ctx, l.name))
+        v.setTextViewText(R.id.s_count, l.count)
+        v.setViewVisibility(R.id.s_state, shown(l.offline))
+        v.setContentDescription(R.id.s_root, say(ctx, l.speech))
+        v.setOnClickFillInIntent(R.id.s_root, Taps.open(item.server, null))
         return v
     }
 
-    /** The prompt sign before a command: "$ " for a shell command, "› " for anything else. */
-    private fun promptSign(r: WidgetModel.Row) = if (r.tool.startsWith("Bash", ignoreCase = true)) "$ " else "› "
+    /** A session's row: every view set, visibility and colour included (the list hands one row's views to another). */
+    internal fun sessionRow(ctx: Context, item: ListItem.SessionRow): RemoteViews {
+        val v = RemoteViews(ctx.packageName, R.layout.widget_session_row)
+        val l = item.look
+        val r = item.row
 
-    /** What a row's small amber label says it waits on: the tool, "Question", "Plan to review"… */
-    private fun kindLabel(ctx: Context, r: WidgetModel.Row): String = when (r.kind) {
-        Kind.Tool -> r.tool.ifBlank { ctx.getString(R.string.widget_kind_tool) }
-        Kind.Terminal -> r.tool.ifBlank { ctx.getString(R.string.widget_kind_terminal) }
-        Kind.Question -> ctx.getString(R.string.widget_question)
-        Kind.Plan -> ctx.getString(R.string.widget_plan)
-        Kind.Waiting -> ctx.getString(R.string.widget_kind_waiting)
-    }
+        v.setViewVisibility(R.id.n_box, shown(l.boxAnswerable))
+        v.setViewVisibility(R.id.n_box_dim, shown(!l.boxAnswerable))
 
-    /**
-     * A session that needs you: its name (and "+2 more" when other approvals wait behind), what it
-     * waits on in amber with its project, the detail (a command in a mono well, whole when Allow is
-     * offered; a question or a plan as prose), and its buttons: Deny and Allow, Deny and Open, or
-     * Open. A tap anywhere else opens the session, on its computer.
-     */
-    private fun need(ctx: Context, r: WidgetModel.Row, dimmed: Boolean): RemoteViews {
-        val res = ctx.resources
-        val v = RemoteViews(ctx.packageName, R.layout.widget_need)
-        val title = r.title.ifBlank { r.project.ifBlank { res.getString(R.string.untitled_session) } }
-        v.setTextViewText(R.id.n_title, title)
-        v.setTextColor(R.id.n_title, res.getColor(if (dimmed) R.color.widget_ink_muted else R.color.widget_ink, null))
-        val more = if (r.more > 0) res.getQuantityString(R.plurals.widget_more, r.more, r.more) else null
-        v.setTextViewText(R.id.n_more, more ?: "")
-        v.setViewVisibility(R.id.n_more, if (more == null) View.GONE else View.VISIBLE)
-        val kind = kindLabel(ctx, r)
-        v.setTextViewText(R.id.n_kind, kind)
-        v.setTextColor(R.id.n_kind, res.getColor(if (dimmed) R.color.widget_ink_dim else R.color.widget_amber, null))
-        // The project after the label, unless it's already the row's name.
-        val project = r.project.takeIf { it.isNotBlank() && r.title.isNotBlank() }
-        v.setTextViewText(R.id.n_project, project ?: "")
-        v.setViewVisibility(R.id.n_project, if (project == null) View.GONE else View.VISIBLE)
+        val tag = say(ctx, l.tag)
+        val amberTag = l.tagFill == Tone.Amber
+        v.setTextViewText(R.id.n_tag, tag)
+        v.setTextViewText(R.id.n_tag_quiet, tag)
+        v.setViewVisibility(R.id.n_tag, shown(amberTag))
+        v.setViewVisibility(R.id.n_tag_quiet, shown(!amberTag))
 
-        val command = r.kind == Kind.Tool || r.kind == Kind.Terminal
-        if (command && r.detail.isNotEmpty()) {
-            val cmd = SpannableStringBuilder()
-            cmd.append(promptSign(r), ForegroundColorSpan(res.getColor(if (dimmed) R.color.widget_ink_dim else R.color.widget_amber, null)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            cmd.append(r.detail)
-            v.setTextViewText(R.id.n_command, cmd)
-            // Whole, with its own line breaks, beside Allow: never cut (it's at most 400 characters).
-            v.setInt(R.id.n_command, "setMaxLines", if (r.allow) WHOLE_LINES else 2)
-            v.setViewVisibility(R.id.n_command, View.VISIBLE)
-            v.setViewVisibility(R.id.n_text, View.GONE)
+        v.setTextViewText(R.id.n_title, say(ctx, l.title))
+        v.setTextColor(R.id.n_title, color(ctx, l.titleTone))
+        v.setTextViewText(R.id.n_more, l.more?.let { say(ctx, it) } ?: "")
+        v.setViewVisibility(R.id.n_more, shown(l.more != null))
+
+        v.setTextViewText(R.id.n_kind, say(ctx, l.waitsOn))
+        v.setTextColor(R.id.n_kind, color(ctx, l.waitsOnTone))
+        v.setTextViewText(R.id.n_project, l.project ?: "")
+        v.setViewVisibility(R.id.n_project, shown(l.project != null))
+
+        val c = l.command
+        if (c != null) {
+            val text = SpannableStringBuilder(c.prompt).append(c.text)
+            text.setSpan(ForegroundColorSpan(color(ctx, c.promptTone)), 0, c.prompt.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            v.setTextViewText(R.id.n_command, text)
+            v.setInt(R.id.n_command, "setMaxLines", c.maxLines)
         } else {
-            v.setTextViewText(R.id.n_text, r.detail)
-            v.setViewVisibility(R.id.n_text, if (r.detail.isEmpty()) View.GONE else View.VISIBLE)
-            v.setViewVisibility(R.id.n_command, View.GONE)
+            v.setTextViewText(R.id.n_command, "")
         }
+        v.setViewVisibility(R.id.n_command, shown(c != null))
+
+        v.setTextViewText(R.id.n_text, l.prose ?: "")
+        v.setInt(R.id.n_text, "setMaxLines", RowRule.PROSE_LINES)
+        v.setViewVisibility(R.id.n_text, shown(l.prose != null))
+
+        v.setTextViewText(R.id.n_note, l.note?.let { say(ctx, it) } ?: "")
+        v.setTextColor(R.id.n_note, color(ctx, l.noteTone))
+
+        v.setViewVisibility(R.id.n_deny, shown(l.deny))
+        v.setViewVisibility(R.id.n_allow, shown(l.allow))
+        v.setViewVisibility(R.id.n_open, shown(l.open))
+        v.setContentDescription(R.id.n_deny, say(ctx, l.denySpeech))
+        v.setContentDescription(R.id.n_allow, say(ctx, l.allowSpeech))
+        v.setContentDescription(R.id.n_open, say(ctx, l.openSpeech))
+        v.setContentDescription(R.id.n_root, say(ctx, l.rowSpeech))
 
         val open = Taps.open(r.server, r.sessionId)
         v.setOnClickFillInIntent(R.id.n_root, open)
-        val sending = r.answering == Answering.Allowing || r.answering == Answering.Denying
-        val note: Pair<String, Int>? = when (r.answering) {
-            Answering.Allowing -> res.getString(R.string.widget_allowing) to R.color.widget_accent
-            Answering.Denying -> res.getString(R.string.widget_denying) to R.color.widget_ink_muted
-            Answering.Failed -> res.getString(R.string.widget_failed) to R.color.widget_danger
-            null -> null
-        }
-        // Every view set every time: the list may draw this row into another row's views.
-        v.setTextViewText(R.id.n_note, note?.first ?: "")
-        v.setTextColor(R.id.n_note, res.getColor(note?.second ?: R.color.widget_ink_dim, null))
-        fun shown(b: Boolean) = if (b && !sending) View.VISIBLE else View.GONE
-        v.setViewVisibility(R.id.n_deny, shown(r.deny))
-        v.setViewVisibility(R.id.n_allow, shown(r.allow))
-        // Open wherever Allow isn't: the app shows all of it, and answers it there.
-        v.setViewVisibility(R.id.n_open, shown(!r.allow))
-        if (r.deny) v.setOnClickFillInIntent(R.id.n_deny, Taps.answer(r, allow = false))
-        if (r.allow) v.setOnClickFillInIntent(R.id.n_allow, Taps.answer(r, allow = true))
         v.setOnClickFillInIntent(R.id.n_open, open)
-        v.setContentDescription(R.id.n_deny, res.getString(R.string.widget_a11y_deny, r.detail))
-        v.setContentDescription(R.id.n_allow, res.getString(R.string.widget_a11y_allow, r.detail))
-        v.setContentDescription(R.id.n_open, res.getString(R.string.widget_a11y_open, title))
-        v.setContentDescription(
-            R.id.n_root,
-            if (r.detail.isEmpty()) res.getString(R.string.widget_a11y_row_plain, title, kind)
-            else res.getString(R.string.widget_a11y_row, title, kind, r.detail),
-        )
+        v.setOnClickFillInIntent(R.id.n_deny, Taps.answer(r, false))
+        v.setOnClickFillInIntent(R.id.n_allow, Taps.answer(r, true))
         return v
     }
 
-    /** Lines enough for any whole command a row offers Allow for (400 characters, wrapped at a narrow widget's width). */
-    private const val WHOLE_LINES = 60
+    private fun shown(b: Boolean): Int = if (b) View.VISIBLE else View.GONE
 
-    // ─── Times ──────────────────────────────────────────────────────────────
+    private fun color(ctx: Context, t: Tone): Int = ctx.getColor(
+        when (t) {
+            Tone.Ink -> R.color.widget_ink
+            Tone.Muted -> R.color.widget_muted
+            Tone.Quiet -> R.color.widget_quiet
+            Tone.Accent -> R.color.widget_accent
+            Tone.Amber -> R.color.widget_amber
+            Tone.Danger -> R.color.widget_danger
+            Tone.Dark -> R.color.widget_dark
+            Tone.Line -> R.color.widget_line
+        },
+    )
 
-    /**
-     * Times on a widget are clock times ("Last updated 16:40"), never countdowns: the widget isn't
-     * redrawn every minute, and a clock time stays true until it passes.
-     */
-    fun clock(ctx: Context, t: Long): String = DateFormat.getTimeFormat(ctx).format(Date(t))
+    /** The words [s] in the phone's language and formats. */
+    internal fun say(ctx: Context, s: Say): CharSequence = when (s) {
+        is Say.Plain -> s.text
+        is Say.Res -> if (s.args.isEmpty()) ctx.getString(s.id) else ctx.getString(s.id, *args(ctx, s.args))
+        is Say.Plural -> ctx.resources.getQuantityString(s.id, s.count, *args(ctx, s.args))
+        is Say.Clock -> clock(ctx, s.at, s.form)
+        is Say.Join -> s.parts.joinToString(s.separator) { say(ctx, it) }
+    }
 
-    /** When the widget last heard: a time today, a weekday and time this week ("Wed 21:56"), else a date. */
-    fun stamp(ctx: Context, t: Long): String {
-        val now = System.currentTimeMillis()
-        return when {
-            sameDay(t, now) -> clock(ctx, t)
-            now - t < 6 * DateUtils.DAY_IN_MILLIS ->
-                DateUtils.formatDateTime(ctx, t, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY) + " " + clock(ctx, t)
-            else -> DateUtils.formatDateTime(ctx, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR)
+    private fun args(ctx: Context, a: List<Any>): Array<Any> = Array(a.size) { i ->
+        val x = a[i]
+        if (x is Say) say(ctx, x).toString() else x
+    }
+
+    private fun clock(ctx: Context, at: Long, form: TimeReading.Form): String {
+        val time = DateFormat.getTimeFormat(ctx).format(Date(at))
+        return when (form) {
+            TimeReading.Form.Clock -> time
+            TimeReading.Form.WeekdayClock ->
+                DateUtils.formatDateTime(ctx, at, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY) + " " + time
+            TimeReading.Form.Date ->
+                DateUtils.formatDateTime(ctx, at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR)
         }
-    }
-
-    /**
-     * When [stamp] of [t] next reads differently, seen at [now]: at midnight a time from today
-     * needs its weekday ("Wed 21:56"), and after six days a date. Null once it's a date.
-     */
-    fun stampChanges(t: Long, now: Long): Long? = when {
-        sameDay(t, now) -> Calendar.getInstance().apply {
-            timeInMillis = now
-            add(Calendar.DAY_OF_YEAR, 1)
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        now - t < 6 * DateUtils.DAY_IN_MILLIS -> t + 6 * DateUtils.DAY_IN_MILLIS
-        else -> null
-    }
-
-    private fun sameDay(a: Long, b: Long): Boolean {
-        val x = Calendar.getInstance().apply { timeInMillis = a }
-        val y = Calendar.getInstance().apply { timeInMillis = b }
-        return x.get(Calendar.YEAR) == y.get(Calendar.YEAR) && x.get(Calendar.DAY_OF_YEAR) == y.get(Calendar.DAY_OF_YEAR)
     }
 }
 
-/** Where the widget's taps go. Distinct data per target, so their PendingIntents don't replace each other. */
+/** What each tap carries. */
 internal object Taps {
-    private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    /** A fill-in: open the app on [server], at [session]. */
+    fun open(server: String, session: String?): Intent = fill(TapRoute.openFill(server, session))
 
-    fun openApp(ctx: Context): PendingIntent = PendingIntent.getActivity(
-        ctx, 1, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS,
+    /** A fill-in: Deny or Allow on [r]. */
+    fun answer(r: WidgetModel.Row, allow: Boolean): Intent = fill(
+        TapRoute.answerFill(
+            server = r.server,
+            session = r.sessionId,
+            askId = r.askId,
+            terminal = r.kind == WidgetModel.Kind.Terminal,
+            allowChoice = r.allowChoice,
+            denyChoice = r.denyChoice,
+            allow = allow,
+        ),
     )
 
-    /**
-     * The list's one template ([WidgetTap]), filled in per row by [open] and [answer]. Mutable, as a
-     * template must be for its rows' extras to reach it; its target is fixed (an explicit component
-     * a fill-in can't change).
-     */
-    fun template(ctx: Context): PendingIntent = PendingIntent.getActivity(
-        ctx, 2,
-        Intent(ctx, WidgetTap::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-    )
-
-    /** The list's rows for widget [id] ([WidgetListService]); its own data per widget, so each gets its own. */
+    /** The list's rows for widget [id] (WidgetListService), with its own data so each widget gets its own. */
     fun list(ctx: Context, id: Int): Intent = Intent(ctx, WidgetListService::class.java)
         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-        .setData(Uri.parse("hypernova-widget://list/$id"))
+        .setData(Uri.parse(TapRoute.listData(id)))
 
-    /** A row's (or a computer's) tap: the app on [server], at [session] when there is one. */
-    fun open(server: String, session: String?): Intent = Intent()
-        .putExtra(WidgetTap.EXTRA_DO, WidgetTap.DO_OPEN)
-        .putExtra(WidgetActions.EXTRA_SERVER, server)
-        .apply { if (session != null) putExtra(WidgetActions.EXTRA_SESSION, session) }
+    /** The whole widget and its header: open the app's main activity. */
+    internal fun openApp(ctx: Context): PendingIntent {
+        val i = Intent().setClassName(ctx.packageName, IntentKeys.MAIN_ACTIVITY).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(ctx, IntentKeys.OPEN_REQUEST, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
 
-    /** Deny or Allow on [r], on its computer: an approval's id, or the terminal dialog's menu and option. */
-    fun answer(r: WidgetModel.Row, allow: Boolean): Intent = Intent()
-        .putExtra(WidgetTap.EXTRA_DO, if (allow) WidgetTap.DO_ALLOW else WidgetTap.DO_DENY)
-        .putExtra(WidgetActions.EXTRA_SERVER, r.server)
-        .putExtra(WidgetActions.EXTRA_SESSION, r.sessionId)
-        .putExtra(WidgetActions.EXTRA_APPROVAL, r.askId)
-        .putExtra(WidgetActions.EXTRA_MENU, r.kind == Kind.Terminal)
-        .putExtra(WidgetActions.EXTRA_CHOICE, if (allow) r.allowChoice else r.denyChoice)
+    /** The list's template: every row's tap lands on WidgetTap; mutable so each row's fill-in reaches it. */
+    internal fun template(ctx: Context): PendingIntent {
+        val i = Intent(ctx, WidgetTap::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        return PendingIntent.getActivity(ctx, IntentKeys.TEMPLATE_REQUEST, i, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
 
-    /** The widget's own wake-up when a picture goes out of date by itself (WidgetSync.schedule); null when [create] is false and none is set. */
-    fun tick(ctx: Context, create: Boolean): PendingIntent? = PendingIntent.getBroadcast(
-        ctx, 0,
-        Intent(ctx, WidgetActions::class.java).setAction(WidgetActions.ACTION_TICK),
-        if (create) FLAGS else PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-    )
+    private fun fill(extras: Map<String, Any?>): Intent {
+        val i = Intent()
+        for ((k, x) in extras) {
+            when (x) {
+                null -> i.putExtra(k, null as String?)
+                is String -> i.putExtra(k, x)
+                is Boolean -> i.putExtra(k, x)
+                is Int -> i.putExtra(k, x)
+                else -> i.putExtra(k, x.toString())
+            }
+        }
+        return i
+    }
 }
