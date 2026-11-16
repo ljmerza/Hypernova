@@ -12,6 +12,8 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const realClaude = [process.env.HN_E2E_CLAUDE, join(homedir(), '.local/bin/claude')].find((p) => p && existsSync(p))
+/** HN_REWIND_DUMP=<folder> records the rewind's screens, as they are, to compare Claude Code versions. */
+const dump = process.env.HN_REWIND_DUMP
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-rwfollow-')))
 for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
 const claudeDir = join(scratch, 'claude')
@@ -164,6 +166,11 @@ async function command(term: string, name: string): Promise<void> {
   pressKeys(term, '\r')
 }
 const UP = '\u001b[A'
+function record(name: string, text: string): void {
+  if (!dump) return
+  mkdirSync(dump, { recursive: true })
+  writeFileSync(join(dump, `${name}.txt`), text)
+}
 
 const skip = realClaude ? false : 'Claude Code isn’t installed here'
 let a = { id: '', term: '' }
@@ -177,17 +184,19 @@ test('/rewind in the terminal: the card shows the conversation the terminal is i
 
   // Claude Code's own rewind: back to before "alpha two", the conversation only.
   await command(a.term, '/rewind')
-  await onScreen(a.term, 'Restore the code and/or conversation to the point before')
+  record('rewind-list', await onScreen(a.term, 'Restore the code and/or conversation to the point before'))
   pressKeys(a.term, UP)
   await sleep(300)
   pressKeys(a.term, UP)
   // The menu's pick is indented; the conversation's own messages start the line.
-  await onScreen(a.term, /^ +❯ \[Hypernova test\] alpha two/m)
+  record('rewind-picked', await onScreen(a.term, /^ +❯ \[Hypernova test\] alpha two/m))
   pressKeys(a.term, '\r')
-  await onScreen(a.term, /Confirm you want to restore[\s\S]*❯ 1\. Restore conversation/)
+  // The confirm's heading: "Confirm you want to restore …" up to 2.1.325, a "Rewind" title over "Restore to
+  // the point before you sent this message:" from 2.1.326. The choices are the same.
+  record('rewind-confirm', await onScreen(a.term, /(?:Confirm you want to restore|Restore to the point before you sent this message)[\s\S]*❯ 1\. Restore conversation/))
   pressKeys(a.term, '\r')
   // The message rewound to is back in the input box, under its rule.
-  await onScreen(a.term, /─\s*\n❯\s\[Hypernova test\] alpha two/, 10_000)
+  record('rewind-restored', await onScreen(a.term, /─\s*\n❯\s\[Hypernova test\] alpha two/, 10_000))
   assert.equal(termOf(a.id), a.term, 'the same session id: Claude Code keeps it')
   pressKeys(a.term, '\u0015')
   await sleep(400)
