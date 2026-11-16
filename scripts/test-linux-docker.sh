@@ -1,190 +1,360 @@
 #!/usr/bin/env bash
 # Modified by Leonardo Merza, 2026. See NOTICE.
-# Hypernova on Linux, end to end, in Docker (docs/LINUX.md): builds the image from this checkout
-# (the Dockerfile runs scripts/install-linux.sh in it), starts the daemon as the container's command,
-# and checks from inside the container what a server's owner would use: `hypernova status`,
-# `doctor`, `pair`, the phone API's health, pairing a stand-in phone, the Mac-only features answering
-# "not here" with their reasons, a shared terminal started by the `claude` shell function (running a
-# harmless stand-in for Claude Code), `hypernova logs` and `hypernova uninstall`.
+# End-to-end test of the product's own container image: builds it, starts it
+# the documented way and checks from inside what an owner would use (status,
+# doctor, the local route, pairing a stand-in phone, a shared terminal from
+# the claude shell function, logs), that two containers share no identity,
+# that a rebuilt image keeps the volume's identity and phones, the restart
+# policy, and the uninstall.
 #
 #   scripts/test-linux-docker.sh [--no-build] [--no-claude] [--keep]
 #
-# --no-build uses the image as it is; --no-claude builds without Claude Code (faster, offline from
-# claude.ai); --keep leaves the container running afterwards. Nothing is published to the network,
-# and nothing signs in to Claude: Claude Code is only asked its version and whether it's signed in.
+# --no-build uses the image as it is; --no-claude builds it without Claude
+# Code; --keep leaves the last container running. Image: $HYPERNOVA_E2E_IMAGE
+# (default hypernova-e2e, kept); containers, volumes and the derived image are
+# named from $HYPERNOVA_E2E_PREFIX-<pid> and removed at the end.
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE="${HYPERNOVA_E2E_IMAGE:-hypernova-e2e}"
-PREFIX="${HYPERNOVA_E2E_PREFIX:-hypernova-e2e}"
-NAME="$PREFIX-$$"
-BUILD=1 CLAUDE=yes KEEP=0
-for a in "$@"; do
-  case "$a" in
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd "$HERE/.." && pwd)
+
+BUILD=1
+CLAUDE=yes
+KEEP=0
+for arg in "$@"; do
+  case $arg in
     --no-build) BUILD=0 ;;
     --no-claude) CLAUDE=no ;;
     --keep) KEEP=1 ;;
-    *) echo "test-linux-docker.sh: unknown option $a" >&2; exit 2 ;;
+    *)
+      echo "test-linux-docker.sh: unknown option $arg" >&2
+      exit 2
+      ;;
   esac
 done
 
-PASS=0 FAIL=0
-VOL="$PREFIX-$$-home"
-ok() { PASS=$((PASS + 1)); printf '  \033[32m✓\033[0m %s\n' "$1"; }
-bad() { FAIL=$((FAIL + 1)); printf '  \033[31m✗\033[0m %s\n' "$1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/      /' | head -40; return 0; }
-# expect <what> <text> <pattern...>: every pattern (grep -E) is in the text.
-expect() {
-  local what="$1" text="$2" missing=""
-  shift 2
-  for p in "$@"; do printf '%s' "$text" | grep -qE -- "$p" || missing="$missing [$p]"; done
-  if [ -z "$missing" ]; then ok "$what"; else bad "$what: missing$missing" "$text"; fi
-}
-in_box() { docker exec "$NAME" "$@"; }
-json() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1], {'d': d}))" "$1"; }
+# shellcheck source=test-lib.sh
+source "$HERE/test-lib.sh"
+TL_KEEP=$KEEP
 
-if [ "$BUILD" -eq 1 ]; then
-  echo "Building $IMAGE (Claude Code: $CLAUDE)…"
-  docker build -q -t "$IMAGE" --build-arg CLAUDE="$CLAUDE" "$ROOT" >/dev/null
-fi
+IMAGE=${HYPERNOVA_E2E_IMAGE:-hypernova-e2e}
+IMAGE_UP=$IMAGE-up
+P=${HYPERNOVA_E2E_PREFIX:-hypernova-e2e}-$$
+BOX_A=$P
+BOX_B=$P-b
+BOX_UP=$P-up
+VOL_A=$P-home
+VOL_B=$P-home-b
+HOST=nova-box
+HOST_B=nova-box-b
+DEVICE='Kestrel Phone'
+WORD=quillwort
+
+H=/home/hypernova
+DATA=$H/.local/share/hypernova
+HN=/opt/hypernova/bin/hypernova
+
+# The library's helpers work on the current container as the user hypernova.
+TL_BOX=$BOX_A
+TL_USER=hypernova
+
 cleanup() {
-  if [ "$KEEP" -eq 1 ]; then echo "Kept: docker exec -it $NAME bash"; return; fi
-  docker rm -f "$NAME" "$NAME-b" "$NAME-up" >/dev/null 2>&1 || true
-  docker volume rm "$VOL" "$VOL-b" >/dev/null 2>&1 || true
-  docker image rm "$IMAGE-up" >/dev/null 2>&1 || true
+  if [[ $KEEP == 1 ]]; then
+    echo "Kept: docker exec -it -u hypernova $TL_BOX bash"
+    return 0
+  fi
+  local c v
+  for c in "$BOX_A" "$BOX_B" "$BOX_UP"; do docker rm -f "$c" >/dev/null 2>&1 || true; done
+  for v in "$VOL_A" "$VOL_B"; do docker volume rm "$v" >/dev/null 2>&1 || true; done
+  docker image rm "$IMAGE_UP" >/dev/null 2>&1 || true
+  return 0
 }
 trap cleanup EXIT
-# The documented way to run it: a volume for the state, a restart policy.
-docker run -d --name "$NAME" --hostname hypernova-e2e --restart unless-stopped -v "$VOL:/home/hypernova" "$IMAGE" >/dev/null
-IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$NAME")"
-echo "Container $NAME at $IP"
+trap 'exit 130' INT TERM
 
-# ── The daemon comes up ────────────────────────────────────────────────────
-up=""
-for _ in $(seq 1 60); do
-  up="$(in_box curl -fsS --max-time 2 http://127.0.0.1:47321/v1/health 2>/dev/null || true)"
-  [ -n "$up" ] && break
-  sleep 1
-done
-expect "the phone API answers its health check on 127.0.0.1:47321" "$up" '"ok":true' '"name":"hypernova-e2e"'
-expect "the local API answers on 127.0.0.1:47322" "$(in_box curl -fsS --max-time 2 http://127.0.0.1:47322/v1/health || true)" '"ok":true'
-expect "the daemon's log names the system" "$(docker logs "$NAME" 2>&1 | head -5)" 'starting on linux'
+step() { printf '\n▸ %s\n' "$*"; }
+re() { printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'; }
+hn() { tl_user "$HN" "$@"; }
+# no_answer <url>: curl in the box can't connect to it (refused or timed out).
+no_answer() {
+  local rc=0
+  tl_user curl -sS --max-time 3 "$1" >/dev/null 2>&1 || rc=$?
+  [[ $rc == 7 || $rc == 28 ]]
+}
+# start <container> <hostname> <volume> <image> [<docker run option>...]
+start() {
+  local name=$1 host=$2 vol=$3 image=$4
+  shift 4
+  docker run -d --name "$name" --hostname "$host" "$@" -v "$vol:$H" "$image" >/dev/null 2>&1
+}
+# wait_up <container> <seconds>: its port 47321 answers with "ok":true.
+wait_up() {
+  local TL_BOX=$1 i
+  for ((i = 1; i <= $2; i++)); do
+    if grep -q '"ok":true' <<<"$(tl_health 47321)"; then return 0; fi
+    if ((i < $2)); then sleep 1; fi
+  done
+  return 1
+}
+# read_file <container> <path>: the file's content, or nothing.
+read_file() {
+  docker exec -u hypernova "$1" cat "$2" 2>/dev/null || true
+}
 
-# A container is no phone's network: the local route is off until the owner turns it on, and the
-# image carries no identity of its own (each volume makes its own at its first start).
-expect "the local route is off by default in a container" "$(in_box hypernova status 2>&1)" 'Local route +off'
-expect "the daemon runs the image's program, not a copy in the volume" "$(in_box hypernova version 2>&1)" '^hypernova [0-9]'
-expect "the program is in the image (/opt/hypernova), the state in the volume" "$(in_box sh -c 'ls /opt/hypernova/app/daemon/src/main.ts; ls ~/.local/share/hypernova/daemon.json ~/.local/share/hypernova/admin-token; ls ~/.local/share/hypernova/app 2>&1' 2>&1)" 'main\.ts' 'daemon\.json' 'admin-token' 'No such file'
-in_box hypernova lan on >/dev/null 2>&1 || true
-# Nothing but the LAN listener (device certificates) faces the container's network.
-if in_box curl -s --max-time 3 -o /dev/null "http://$IP:47321/v1/health"; then bad "the phone API is reachable on $IP:47321"; else ok "the phone API isn't reachable on the container's address"; fi
-if in_box curl -s --max-time 3 -o /dev/null "http://$IP:47322/v1/health"; then bad "the local API is reachable on $IP:47322"; else ok "the local API isn't reachable on the container's address"; fi
-expect "the LAN listener answers over HTTPS on the container's address" "$(in_box curl -sk --max-time 3 "https://$IP:47323/v1/health" || true)" '"ok":true'
-
-# ── The command line ───────────────────────────────────────────────────────
-st="$(in_box hypernova status 2>&1)" && rc=0 || rc=$?
-[ "$rc" -eq 0 ] && ok "hypernova status exits 0" || bad "hypernova status exited $rc" "$st"
-expect "hypernova status says what runs and how phones reach it" "$st" 'Daemon +running' 'Phone API +127\.0\.0\.1:47321' "Local route +port 47323 on $IP" 'Integration +hooks, status line, claude function' 'Devices +none yet'
-
-doc="$(in_box hypernova doctor 2>&1 || true)"
-expect "hypernova doctor checks every piece, each with its fix" "$doc" \
-  '✓ Linux on (x64|arm64)' '✓ Node\.js v[0-9]+\.' '✓ The daemon in /opt/hypernova/app/daemon' '✓ Shared terminals: node-pty works' \
-  '! No systemd user service here' '✓ Daemon answering as “hypernova-e2e”' '✓ Phone API and local API on loopback only' \
-  '✓ Hooks and the status line' '✓ `claude` in your shell starts a shared terminal' 'Local network route on port 47323'
-if [ "$CLAUDE" = yes ]; then
-  expect "doctor: Claude Code installed by Anthropic's installer, not signed in, and how to sign in" "$doc" '✓ Claude Code [0-9]+\.[0-9]+\.[0-9]+ \(~/\.local/bin/claude\)' '✗ Claude Code isn’t signed in\.' 'Run claude once on this server'
+if [[ $BUILD == 1 ]]; then
+  step "The image: $IMAGE (Claude Code: $CLAUDE)"
+  if docker build -q -t "$IMAGE" --build-arg "CLAUDE=$CLAUDE" "$REPO" >/dev/null 2>&1; then
+    tl_pass "image $IMAGE built"
+  else
+    tl_fail "image $IMAGE couldn't be built (docker build -t $IMAGE --build-arg CLAUDE=$CLAUDE $REPO)"
+  fi
 fi
 
-pairing="$(in_box hypernova pair --no-wait 2>&1)"
-link="$(printf '%s\n' "$pairing" | grep -oE 'https://hypernova\.observer/pair#[^ ]+' | head -n 1 || true)"
-expect "hypernova pair prints the QR code, the https link with the local route, and when it expires" "$pairing" '█' 'https://hypernova\.observer/pair#v=1&' "lan=$IP" 'It works once, for [0-9]+ minutes \(until [0-9:]+\)'
-# --no-wait must not hang.
-start=$SECONDS
-in_box hypernova pair --no-wait >/dev/null 2>&1 || true
-[ $((SECONDS - start)) -lt 60 ] && ok "hypernova pair --no-wait returns at once" || bad "hypernova pair --no-wait took $((SECONDS - start)) s"
+step "Start: $BOX_A"
+if start "$BOX_A" "$HOST" "$VOL_A" "$IMAGE" --restart unless-stopped; then
+  tl_pass "$BOX_A started"
+else
+  tl_fail "$BOX_A didn't start"
+fi
+IP=$(tl_vps_ip 2>/dev/null) || IP=''
+echo "Container $BOX_A, IP ${IP:-unknown}"
+IP_RE=$(re "${IP:-no-ip}")
 
-# ── A stand-in phone pairs with that code and asks for the Mac-only features ──
-code="$(printf '%s' "$link" | sed -n 's/.*[#&]c=\([^&]*\).*/\1/p')"
-paired="$(in_box curl -fsS --max-time 5 -H 'content-type: application/json' -d "{\"code\":\"$code\",\"deviceName\":\"E2E phone\",\"model\":\"Docker\",\"appVersion\":\"0\"}" http://127.0.0.1:47321/v1/pair 2>&1 || true)"
-token="$(printf '%s' "$paired" | json "d['token']" 2>/dev/null || true)"
-if [ -n "$token" ]; then ok "the pairing code pairs a phone"; else bad "pairing failed" "$paired"; fi
-snap="$(in_box curl -fsS --max-time 5 -H "authorization: Bearer $token" http://127.0.0.1:47321/v1/snapshot || true)"
-expect "the snapshot says Linux, no battery, and each Mac-only feature with its reason" \
-  "$(printf '%s' "$snap" | json "' '.join([d['mac']['platform'], str(d['mac']['battery'])] + sorted(d['mac']['unavailable'].keys()))" 2>&1)" \
-  '^linux None battery openWindow$'
-lanSnap="$(in_box curl -sk --max-time 3 -w ' HTTP %{http_code}' -H "authorization: Bearer $token" "https://$IP:47323/v1/snapshot" || true)"
-expect "over the LAN listener even a paired phone's token needs its device certificate" "$lanSnap" 'device_cert_required' 'HTTP 401'
-expect "the phone shows up in hypernova status" "$(in_box hypernova status 2>&1)" 'Devices +1 paired \(E2E phone\)'
+step "Up"
+wait_up "$BOX_A" 60 || true
+tl_has "phone API (47321) healthy, named after the host" "$(tl_health 47321)" '"ok":true' "\"name\":\"$(re "$HOST")\""
+tl_has "local API (47322) healthy" "$(tl_health 47322)" '"ok":true'
+logs=$(docker logs "$BOX_A" 2>&1) || true
+tl_has "the log starts with the daemon starting" "$(sed -n 1,5p <<<"$logs")" 'starting on linux'
 
-# ── A shared terminal, started the way an owner would: `claude` in an interactive bash ──
-# The stand-in for Claude Code prints its arguments and waits; the real one is never run here.
-in_box sh -c 'mkdir -p /tmp/fake && printf "#!/bin/sh\necho \"stand-in claude: \$*\"\nsleep 120\n" > /tmp/fake/claude && chmod +x /tmp/fake/claude'
-# script(1) gives bash a terminal; `sleep | …` keeps its input open, as a person at the keyboard would.
-docker exec -d "$NAME" sh -c "sleep 150 | script -qfec \"env PATH=/tmp/fake:\\\$PATH bash -ic 'claude e2e-hello'\" /dev/null >/tmp/term.out 2>&1"
-HN=/home/hypernova/.local/share/hypernova/bin/hn
-ls_out=""
-for _ in $(seq 1 20); do
-  ls_out="$(in_box "$HN" ls 2>&1 || true)"
-  printf '%s' "$ls_out" | grep -q 'window open' && break
-  sleep 0.5
+step "What's in the image and what's in the volume"
+st=$(hn status 2>&1) || true
+tl_has "status: no local route until the owner turns it on" "$st" 'Local route +off'
+tl_has "hypernova version" "$(hn version 2>&1 || true)" '^hypernova [0-9]'
+listing=$(tl_user sh -c 'ls -d "$@" 2>&1' sh /opt/hypernova/app/daemon/src/main.ts \
+  "$DATA/daemon.json" "$DATA/admin-token" "$DATA/app" 2>&1) || true
+tl_has "the daemon in the image; identity in the volume, no app copy there" "$listing" \
+  '^/opt/hypernova/app/daemon/src/main\.ts$' \
+  "^$(re "$DATA")/daemon\.json\$" \
+  "^$(re "$DATA")/admin-token\$" \
+  "$(re "$DATA")/app'?: No such file"
+
+step "The local route"
+hn lan on >/dev/null 2>&1 || true
+for port in 47321 47322; do
+  if [[ -n $IP ]] && no_answer "http://$IP:$port/v1/health"; then
+    tl_pass "port $port doesn't answer plain HTTP on $IP"
+  else
+    tl_fail "port $port answers on ${IP:-the container IP}, or curl couldn't run" \
+      "$(tl_user curl -sS --max-time 3 "http://$IP:$port/v1/health" 2>&1 || true)"
+  fi
 done
-expect "hn ls lists the shared terminal the claude function started" "$ls_out" '^[0-9a-f]{10}  hypernova +[0-9]+s  window open'
-# What the holder shows anyone joining (the phone gets the same screen): asked over its socket.
-probe='
-const { readdirSync } = await import("node:fs")
-const { join } = await import("node:path")
-const { connect } = await import("node:net")
-const shared = await import(process.env.HYPERNOVA_APP + "/daemon/src/term-link.ts")
-const id = readdirSync(shared.TERMS).find((f) => f.endsWith(".json")).slice(0, -5)
-const s = connect(shared.sockPath(id))
-const frames = new shared.Frames((type, p) => {
-  if (type !== shared.MSG) return
-  const m = JSON.parse(p.toString("utf8"))
-  if (m.t === "hello") s.write(shared.msg({ t: "screen" }))
-  if (m.t === "screen") { console.log(m.text); process.exit(0) }
-})
-s.on("data", (b) => frames.push(b))
-s.on("connect", () => s.write(shared.msg({ t: "hello", v: 1, role: "control" })))
-setTimeout(() => process.exit(3), 5000)
-'
-NODE="$(in_box cat /opt/hypernova/node-path)"
-screen="$(in_box sh -c "cd /opt/hypernova/app/daemon && \"$NODE\" --input-type=module -e '$probe'" 2>&1 || true)"
-expect "the holder's screen shows the stand-in, run through node-pty with the arguments given" "$screen" 'stand-in claude: e2e-hello'
+lan=''
+for ((i = 1; i <= 10; i++)); do
+  lan=$(tl_user curl -sk --max-time 3 "https://$IP:47323/v1/health" 2>&1) || true
+  if grep -q '"ok":true' <<<"$lan"; then break; fi
+  if ((i < 10)); then sleep 1; fi
+done
+tl_has "the local route answers over HTTPS on $IP:47323" "$lan" '"ok":true'
 
-expect "hypernova logs shows the daemon's log" "$(in_box hypernova logs -n 50 2>&1)" 'api on 127\.0\.0\.1:47321' 'local api on 127\.0\.0\.1:47322' 'lan api on'
+step "hypernova status"
+st=$(hn status 2>&1) && rc=0 || rc=$?
+if [[ $rc == 0 ]]; then tl_pass "status exited 0"; else tl_fail "status exited $rc" "$st"; fi
+tl_has "status: daemon, phone API, local route, integration, devices" "$st" \
+  'Daemon +running' \
+  'Phone API +127\.0\.0\.1:47321' \
+  "Local route +port 47323 on $IP_RE" \
+  'Integration +hooks, status line, claude function' \
+  'Devices +none yet'
 
-# ── No shared identity: a second container from the same image has its own ──
-docker run -d --name "$NAME-b" --hostname hypernova-e2e-b -v "$VOL-b:/home/hypernova" "$IMAGE" >/dev/null
-for _ in $(seq 1 60); do docker exec "$NAME-b" curl -fsS --max-time 2 http://127.0.0.1:47321/v1/health >/dev/null 2>&1 && break; sleep 1; done
-S=/home/hypernova/.local/share/hypernova
-id_a="$(in_box cat $S/daemon.json)"; id_b="$(docker exec "$NAME-b" cat $S/daemon.json)"
-tok_a="$(in_box cat $S/admin-token)"; tok_b="$(docker exec "$NAME-b" cat $S/admin-token)"
-hk_a="$(in_box cat $S/hook-secret)"; hk_b="$(docker exec "$NAME-b" cat $S/hook-secret)"
-if [ -n "$id_a" ] && [ "$id_a" != "$id_b" ] && [ -n "$tok_a" ] && [ "$tok_a" != "$tok_b" ] && [ -n "$hk_a" ] && [ "$hk_a" != "$hk_b" ]; then ok "two containers from one image have different computer ids, admin tokens and hook secrets"; else bad "two containers share an identity" "$id_a / $id_b"; fi
-expect "the hooks in Claude Code's settings carry this volume's own secret" "$(in_box cat /home/hypernova/.claude/settings.json)" "$hk_a"
-docker rm -f "$NAME-b" >/dev/null 2>&1 || true
+step "hypernova doctor"
+doc=$(hn doctor 2>&1) || true
+want=(
+  '✓ Linux on .*(x64|arm64)'
+  '✓ Node\.js v[0-9]+\.'
+  '✓ The daemon in /opt/hypernova/app/daemon'
+  '✓ Shared terminals: node-pty works'
+  '! No systemd user service here'
+  "✓ Daemon answering as “$(re "$HOST")”"
+  '✓ Phone API and local API on loopback only'
+  '✓ Hooks and the status line'
+  '✓ `claude` in your shell starts a shared terminal'
+  'Local network route on port 47323'
+)
+if [[ $CLAUDE == yes ]]; then
+  want+=(
+    '✓ Claude Code [0-9]+\.[0-9]+\.[0-9]+ \(~/\.local/bin/claude\)'
+    '✗ Claude Code isn’t signed in\.'
+    'Run claude once on this server'
+  )
+fi
+tl_has "doctor: what a container has and hasn't" "$doc" "${want[@]}"
 
-# ── A rebuilt image with the same volume runs the new daemon ──
-printf 'FROM %s\nRUN sed -i "s/^export const VERSION = .*/export const VERSION = \x279.9.9\x27/" /opt/hypernova/app/daemon/src/util.ts\n' "$IMAGE" | docker build -q -t "$IMAGE-up" - >/dev/null
-docker stop -t 3 "$NAME" >/dev/null
-docker rm "$NAME" >/dev/null
-docker run -d --name "$NAME-up" --hostname hypernova-e2e -v "$VOL:/home/hypernova" "$IMAGE-up" >/dev/null
-for _ in $(seq 1 60); do docker exec "$NAME-up" curl -fsS --max-time 2 http://127.0.0.1:47321/v1/health >/dev/null 2>&1 && break; sleep 1; done
-expect "after a rebuild with the same volume the new daemon runs, with the old state" "$(docker exec "$NAME-up" hypernova version 2>&1; docker exec "$NAME-up" hypernova status 2>&1)" 'hypernova 9\.9\.9' 'Hypernova 9\.9\.9' 'Devices +1 paired \(E2E phone\)'
-[ "$(docker exec "$NAME-up" cat $S/daemon.json)" = "$id_a" ] && ok "the volume's identity survives the upgrade" || bad "the identity changed across the upgrade"
-# A killed daemon is started again by the restart policy.
-docker update --restart unless-stopped "$NAME-up" >/dev/null
-docker exec "$NAME-up" sh -c 'kill -9 $(pgrep -f "cli/hypernova.ts run" | head -n 1)' >/dev/null 2>&1 || true
-back=""
-for _ in $(seq 1 60); do back="$(docker exec "$NAME-up" curl -fsS --max-time 2 http://127.0.0.1:47321/v1/health 2>/dev/null || true)"; [ -n "$back" ] && break; sleep 1; done
-expect "the container comes back after its daemon is killed (--restart)" "$back" '"ok":true'
-NAME="$NAME-up"
+step "Pairing a stand-in phone"
+t0=$SECONDS
+pair=$(tl_user timeout 70 "$HN" pair --no-wait 2>&1) && rc=0 || rc=$?
+took=$((SECONDS - t0))
+if ((took <= 60)) && [[ $rc != 124 ]]; then
+  tl_pass "pair --no-wait returned in ${took} s"
+else
+  tl_fail "pair --no-wait took ${took} s (status $rc)" "$pair"
+fi
+link=$(grep -Eo 'https://[^[:space:]]*/pair\?c=[^[:space:]]+' <<<"$pair" | head -n 1) || link=''
+tl_has "pair shows a QR code, a one-time link and its expiry" "$pair$(printf '\nlink: %s' "$link")" \
+  '█' \
+  "^link: https://$IP_RE:47323/pair\?c=[^&]+&" \
+  "^link: .*[?&]lan=$IP_RE(&|\$)" \
+  "^link: .*[?&]fp=[0-9a-fA-F]{64}(&|\$)" \
+  'It works once, for [0-9]+ minutes \(until [0-9:]+\)'
+code=${link#*\?c=}
+code=${code%%&*}
+paired=$(tl_user curl -sS --max-time 15 -X POST -H 'content-type: application/json' \
+  -d "{\"code\":\"$code\",\"deviceName\":\"$DEVICE\",\"model\":\"Docker\",\"appVersion\":\"0\"}" \
+  http://127.0.0.1:47321/v1/pair 2>&1) || true
+token=$(tl_json token <<<"$paired" 2>/dev/null) || token=''
+if [[ -n $token && $token != null && -n $code ]]; then
+  tl_pass "the stand-in phone paired with code $code"
+else
+  tl_fail "pairing with code \"$code\" gave no token" "$paired"
+fi
+snap=$(tl_user curl -sS --max-time 15 -H "authorization: Bearer $token" \
+  http://127.0.0.1:47321/v1/snapshot 2>&1) || true
+platform=$(tl_json mac.platform <<<"$snap" 2>/dev/null) || platform='(none)'
+battery=$(tl_json mac.battery <<<"$snap" 2>/dev/null) || battery='(none)'
+unavailable=$(tl_json_keys mac.unavailable <<<"$snap" 2>/dev/null) || unavailable='(none)'
+if [[ $platform == linux && $battery == null && $unavailable == 'battery openWindow' ]]; then
+  tl_pass "snapshot: linux, no battery, battery and openWindow unavailable"
+else
+  tl_fail "snapshot: platform $platform, battery $battery, unavailable: $unavailable" "$snap"
+fi
+lan_snap=$(tl_user curl -sk --max-time 10 -w '\nHTTP %{http_code}\n' -H "authorization: Bearer $token" \
+  "https://$IP:47323/v1/snapshot" 2>&1) || true
+tl_has "the local route refuses a token without the device's certificate" "$lan_snap" \
+  'device_cert_required' '^HTTP 401$'
+tl_has "status lists the phone" "$(hn status 2>&1 || true)" "Devices +1 paired \($(re "$DEVICE")\)"
 
-# ── Uninstall ──────────────────────────────────────────────────────────────
-un="$(in_box hypernova uninstall --yes 2>&1)" && rc=0 || rc=$?
-[ "$rc" -eq 0 ] && ok "hypernova uninstall exits 0" || bad "hypernova uninstall exited $rc" "$un"
-expect "uninstall says what it removed and what stays" "$un" 'Hooks, status line and the claude function removed' 'Kept: paired phones and settings' 'Claude Code and its sign-in stay'
-left="$(in_box sh -c 'grep -c "hypernova shared terminals" ~/.bashrc; grep -c "/hooks/" ~/.claude/settings.json; ls /opt/hypernova/app /opt/hypernova/bin/hypernova 2>&1; ls ~/.local/share/hypernova' 2>&1 || true)"
-expect "nothing of the integration, the command or the daemon is left; the state is" "$left" '^0$' 'No such file' 'devices\.json|identity|admin-token'
+step "A shared terminal started by the claude shell function"
+tl_user sh -c 'mkdir -p /tmp/fake && printf "%s\n" "$1" >/tmp/fake/claude && chmod 755 /tmp/fake/claude' sh \
+  '#!/bin/sh
+echo "boxed-claude says: $*"
+exec sleep 120' >/dev/null 2>&1 || true
+# An interactive bash in a pseudo-terminal whose input stays open; PATH is
+# set again after ~/.bashrc so the stand-in comes first.
+docker exec -d -u hypernova -w "$H" -e "HOME=$H" -e "INNER=PATH=/tmp/fake:\$PATH; claude $WORD" "$TL_BOX" \
+  sh -c 'sleep 150 | PATH="/tmp/fake:$PATH" script -qfec "bash -i -c \"\$INNER\"" /dev/null >/tmp/claude-shell.log 2>&1' \
+  >/dev/null 2>&1 || true
+holders=''
+for ((i = 1; i <= 10; i++)); do
+  holders=$(tl_user "$DATA/bin/hn" ls 2>&1) || true
+  if grep -Eq '^[0-9a-f]{10}  hypernova +[0-9]+s  window open' <<<"$holders"; then break; fi
+  if ((i < 10)); then sleep 1; fi
+done
+tl_has "hn ls shows the terminal, open in a window" "$holders" '^[0-9a-f]{10}  hypernova +[0-9]+s  window open'
+node=$(tl_user cat /opt/hypernova/node-path 2>/dev/null) || node=''
+node=${node//[$'\r\n']/}
+screen=$(tl_holder_screen "$TL_BOX" hypernova /opt/hypernova/app/daemon "${node:-/opt/hypernova/node-path}")
+tl_has "the holder's terminal shows the stand-in with the word" \
+  "$screen"$'\n'"$(tr -d '\n' <<<"$screen")" "boxed-claude says: $WORD"
 
-echo
-echo "$PASS passed, $FAIL failed."
-[ "$FAIL" -eq 0 ]
+step "The log"
+tl_has "the daemon logs its three listeners" "$(hn logs -n 50 2>&1 || true)" \
+  'api on 127\.0\.0\.1:47321' 'local api on 127\.0\.0\.1:47322' 'lan api on'
+
+step "No shared identity: $BOX_B"
+start "$BOX_B" "$HOST_B" "$VOL_B" "$IMAGE" --restart unless-stopped || true
+wait_up "$BOX_B" 60 || true
+same=''
+empty=''
+for f in daemon.json admin-token hook-secret; do
+  a=$(read_file "$BOX_A" "$DATA/$f")
+  b=$(read_file "$BOX_B" "$DATA/$f")
+  [[ -n $a ]] || empty+=" $BOX_A:$f"
+  [[ -n $b ]] || empty+=" $BOX_B:$f"
+  [[ -z $a || $a != "$b" ]] || same+=" $f"
+done
+if [[ -z $same && -z $empty ]]; then
+  tl_pass "daemon.json, admin-token and hook-secret all differ between the two"
+else
+  tl_fail "identity: empty:${empty:- none}; the same in both:${same:- none}"
+fi
+DAEMON_JSON_A=$(read_file "$BOX_A" "$DATA/daemon.json")
+secret=$(read_file "$BOX_A" "$DATA/hook-secret")
+secret=${secret//[$'\r\n']/}
+settings=$(read_file "$BOX_A" "$H/.claude/settings.json")
+if [[ -n $secret && $settings == *"$secret"* ]]; then
+  tl_pass "Claude Code's settings carry this container's hook secret"
+else
+  tl_fail "~/.claude/settings.json doesn't have the hook secret" "$settings"
+fi
+docker rm -f "$BOX_B" >/dev/null 2>&1 || true
+
+step "A rebuilt image with the same volume: $BOX_UP"
+user=$(docker image inspect -f '{{.Config.User}}' "$IMAGE" 2>/dev/null) || user=''
+user=${user//[$'\r\n']/}
+# Only the version changes; the image's user is put back as it was.
+bump='RUN python3 -c '\''import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["version"] = "9.9.9"; open(p, "w").write(json.dumps(d, indent=2) + "\n")'\'' /opt/hypernova/app/daemon/package.json'
+dockerfile="FROM $IMAGE"
+if [[ -n $user ]]; then
+  dockerfile+=$'\nUSER root\n'"$bump"$'\n'"USER $user"
+else
+  dockerfile+=$'\n'"$bump"
+fi
+if docker build -q -t "$IMAGE_UP" - <<<"$dockerfile" >/dev/null 2>&1; then
+  tl_pass "image $IMAGE_UP built (version 9.9.9)"
+else
+  tl_fail "image $IMAGE_UP couldn't be built" "$dockerfile"
+fi
+docker stop -t 3 "$BOX_A" >/dev/null 2>&1 || true
+docker rm -f "$BOX_A" >/dev/null 2>&1 || true
+TL_BOX=$BOX_UP
+start "$BOX_UP" "$HOST" "$VOL_A" "$IMAGE_UP" || true
+if wait_up "$BOX_UP" 60; then
+  tl_pass "$BOX_UP answers"
+else
+  tl_fail "$BOX_UP doesn't answer within 60 s" "$(docker logs "$BOX_UP" 2>&1 | tail -n 20 || true)"
+fi
+tl_has "the new version, the phone still paired" "$(hn version 2>&1 || true)"$'\n'"$(hn status 2>&1 || true)" \
+  'hypernova 9\.9\.9' 'Hypernova 9\.9\.9' "Devices +1 paired \($(re "$DEVICE")\)"
+daemon_json_up=$(read_file "$BOX_UP" "$DATA/daemon.json")
+if [[ -n $DAEMON_JSON_A && $daemon_json_up == "$DAEMON_JSON_A" ]]; then
+  tl_pass "the identity (daemon.json) carried over in the volume"
+else
+  tl_fail "daemon.json changed with the new image" "before: $DAEMON_JSON_A"$'\n'"after:  $daemon_json_up"
+fi
+
+step "The restart policy"
+docker update --restart unless-stopped "$BOX_UP" >/dev/null 2>&1 || true
+pid=$(docker exec "$BOX_UP" pgrep -f 'cli/hypernova.ts run' 2>/dev/null) || pid=''
+pid=$(head -n 1 <<<"$pid")
+pid=${pid//[$'\r\n ']/}
+if [[ $pid =~ ^[0-9]+$ ]]; then
+  docker exec -u root "$BOX_UP" kill -9 "$pid" >/dev/null 2>&1 || true
+  if wait_up "$BOX_UP" 60; then
+    tl_pass "Docker restarted the daemon after kill -9 $pid"
+  else
+    tl_fail "port 47321 didn't come back within 60 s of kill -9 $pid"
+  fi
+else
+  tl_fail "no daemon process (cli/hypernova.ts run) found" "$pid"
+fi
+
+step "Uninstall"
+un=$(hn uninstall --yes 2>&1) && rc=0 || rc=$?
+if [[ $rc == 0 ]]; then tl_pass "uninstall --yes exited 0"; else tl_fail "uninstall --yes exited $rc" "$un"; fi
+tl_has "uninstall says what it removed and what stays" "$un" \
+  'Hooks, status line and the claude function removed' \
+  'Kept: paired phones and settings' \
+  'Claude Code and its sign-in stay'
+left=$(tl_user sh -c '
+  n=$(grep -c "hypernova shared terminals" "$HOME/.bashrc" 2>/dev/null); echo "bashrc marker lines: ${n:-0}"
+  n=$(grep -c "/hooks/" "$HOME/.claude/settings.json" 2>/dev/null); echo "settings hook lines: ${n:-0}"
+  ls -d /opt/hypernova/app /opt/hypernova/bin/hypernova 2>&1
+  ls "$HOME/.local/share/hypernova" 2>&1' 2>&1) || true
+tl_has "the integration and the program are gone, the state stays" "$left" \
+  '^bashrc marker lines: 0$' \
+  '^settings hook lines: 0$' \
+  "/opt/hypernova/app'?: No such file" \
+  "/opt/hypernova/bin/hypernova'?: No such file" \
+  '^(devices\.json|identity|admin-token)$'
+
+tl_end
