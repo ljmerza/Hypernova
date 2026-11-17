@@ -1,10 +1,9 @@
-// Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.chat
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,19 +11,22 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,444 +36,573 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import java.util.Locale
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import com.prudnikweb.hypernova.ui.console.ConsoleLook
+import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.ui.components.Activity
 import com.prudnikweb.hypernova.data.Blocked
 import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.data.CommandOutput
 import com.prudnikweb.hypernova.data.DiffLine
 import com.prudnikweb.hypernova.ui.components.EclipseMark
-import com.prudnikweb.hypernova.ui.components.FitRow
 import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.GlyphFigure
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.ui.theme.JetBrainsMono
 import com.prudnikweb.hypernova.ui.fx.LocalAmbient
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Motion
-import com.prudnikweb.hypernova.ui.components.NoPart
+import com.prudnikweb.hypernova.ui.components.Planet
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.components.SeamWords
 import com.prudnikweb.hypernova.ui.platform.SelectableOutput
 import com.prudnikweb.hypernova.ui.components.Stamp
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.ui.components.ThinkingText
 import com.prudnikweb.hypernova.data.Tone
-import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.ui.components.fitPart
+import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
+import com.prudnikweb.hypernova.ui.components.kitLook
+import com.prudnikweb.hypernova.ui.platform.pluralStringResource
+import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
-import com.prudnikweb.hypernova.ui.components.Activity as Act
+import java.util.Locale
+import kotlin.math.roundToInt
 
-/** Whether a long-press on a message selects its text (the host's messages read it). Default true. */
+/**
+ * Whether a long press on a message's text selects it. The host provides false where a long press opens the message's
+ * menu instead; unless provided it's true. Read by [MiniTerminal] for its command and output.
+ */
 val LocalSelectableText: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { true }
 
-// ─── Shared helpers (both files) ────────────────────────────────────────────
+// ---- Shared bits (private) ----
 
-/** A plain tap with no ripple: its own interaction source, no indication. Put it on a chain of its own. */
-@Composable
-internal fun txTap(label: String?, role: Role? = Role.Button, onClick: () -> Unit): Modifier {
-    val source = remember { MutableInteractionSource() }
-    return Modifier.clickable(interactionSource = source, indication = null, onClickLabel = label, role = role, onClick = onClick)
+/** How many lines a printed output shows while folded. */
+private const val TR_OUTPUT_FOLD = 5
+
+/** How many printed lines a terminal card shows while folded. */
+private const val TR_TERMINAL_FOLD = 7
+
+/** How many lines of a command a terminal card shows while folded. */
+private const val TR_COMMAND_FOLD = 4
+
+/** How many lines of a change show while folded. */
+private const val TR_DIFF_FOLD = 8
+
+/** The test tag of the running block cursor. */
+private const val TR_CURSOR_TAG = "chat-cursor"
+
+/** The code face, small: printed output, a diff's lines. */
+private fun ConsoleLook.trSmallCode(): TextStyle =
+    consoleCodeLook(this).body.copy(fontSize = (11 * textScale).sp, lineHeight = (15 * textScale).sp)
+
+/** The code face at the body size: a command, a file's name. */
+private fun ConsoleLook.trCode(): TextStyle = consoleCodeLook(this).body
+
+/** A tone's colour: plain words quiet, a warning `ask`, an error `stop`. */
+private fun trToneColour(tone: Tone, look: ConsoleLook): Color = when (tone) {
+    Tone.Info -> look.muted
+    Tone.Warn -> look.ask
+    Tone.Error -> look.stop
 }
 
-/** The terminal cursor: a 6 × 12 dp block in the accent, 2 dp after what precedes it, blinking on the host's clock. */
-@Composable
-internal fun TxCursor() {
-    val ambient = LocalAmbient.current
-    val reduced = LocalMotion.current.reduced
-    Box(
-        Modifier
-            .padding(start = 2.dp)
-            .size(width = 6.dp, height = 12.dp)
-            .testTag(CURSOR_TAG)
-            .graphicsLayer { alpha = if (reduced || ambient.blink(1.06f)) 1f else 0f }
-            .background(HN.accent),
-    )
+/** A turn's or a command's running time: one decimal of seconds under a minute, else minutes and seconds. */
+private fun trElapsed(res: Strings, ms: Long): String {
+    val safe = ms.coerceAtLeast(0)
+    return if (safe < 60_000) res.getString(Str.elapsed_secs, safe / 1000.0)
+    else res.getString(Str.elapsed_min_secs, safe / 60_000, (safe / 1000) % 60)
 }
 
-private const val CURSOR_TAG = "tx-cursor"
+/** A whole-second time: seconds under a minute, else minutes and seconds. */
+private fun trWholeTime(res: Strings, ms: Long): String {
+    val s = ms.coerceAtLeast(0) / 1000
+    return if (s < 60) res.getString(Str.clock_secs, s) else res.getString(Str.elapsed_min_secs, s / 60, s % 60)
+}
 
-/** An elapsed time in the host's words: "1.5s" under a minute, "2m 5s" from one; always Locale.ROOT. */
-private fun elapsedWords(res: Strings, ms: Long): String {
-    val safe = if (ms < 0) 0L else ms
-    return if (safe < 60_000L) {
-        String.format(Locale.ROOT, res.text(Str.elapsed_secs), safe / 1000f)
-    } else {
-        val s = safe / 1000L
-        String.format(Locale.ROOT, res.text(Str.elapsed_min_secs), s / 60L, s % 60L)
+/** [text]'s lines, a single trailing line break not counting as a line. */
+private fun trLinesOf(text: String): List<String> {
+    val body = when {
+        text.endsWith("\r\n") -> text.dropLast(2)
+        text.endsWith("\n") -> text.dropLast(1)
+        else -> text
+    }
+    return body.split('\n')
+}
+
+/** [text] with each `name` between backticks drawn without them in [bright]; an unclosed backtick stays as it is. */
+private fun trBackticks(text: String, bright: Color): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    while (i < text.length) {
+        val open = text.indexOf('`', i)
+        if (open < 0) { append(text.substring(i)); break }
+        val close = text.indexOf('`', open + 1)
+        if (close < 0) { append(text.substring(i)); break }
+        append(text.substring(i, open))
+        withStyle(SpanStyle(color = bright)) { append(text.substring(open + 1, close)) }
+        i = close + 1
     }
 }
 
-// ─── Private helpers ────────────────────────────────────────────────────────
+/** A printed line's colour, from what it says. */
+private fun trTerminalLineColour(line: String, look: ConsoleLook): Color = when {
+    line.contains("error", ignoreCase = true) || line.contains("FAILED") || line.startsWith("e: ") -> look.stop
+    line.startsWith("w: ") || line.contains("warning", ignoreCase = true) -> look.ask
+    line.contains("SUCCESS") || line.startsWith("✓") -> look.live
+    else -> look.muted
+}
 
-private fun Modifier.fadeTop(): Modifier = this
+/** The height of one line of [style], so a mark can sit level with a first line. */
+@Composable
+private fun trLineHeight(style: TextStyle): Dp = with(LocalDensity.current) { style.lineHeight.toDp() }
+
+/** Fades the top of what it draws out, so a tail reads as continuing above. */
+private fun Modifier.trFadeTop(on: Boolean): Modifier = if (!on) this else this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
+        val fade = 18.dp.toPx().coerceAtMost(size.height / 2f)
         drawRect(
-            brush = Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black, 1f to Color.Black),
-            blendMode = BlendMode.DstIn,
+            Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = 0f, endY = fade),
+            size = Size(size.width, fade), blendMode = BlendMode.DstOut,
         )
     }
 
-private fun toneColor(tone: Tone): Color = when (tone) {
-    Tone.Info -> HN.inkMuted
-    Tone.Warn -> HN.amber
-    Tone.Error -> HN.danger
-}
+/** The height change of a fold, as the app moves (still under Reduce Motion). */
+@Composable
+private fun Modifier.trFoldMotion(): Modifier =
+    if (LocalMotion.current.reduced) this.animateContentSize(snap())
+    else this.animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo))
 
-/** Drops the backticks around marked names and draws them brighter; an unclosed backtick stays with what follows. */
-private fun marked(text: String, tone: Tone): AnnotatedString {
-    val base = toneColor(tone)
-    val bright = if (tone == Tone.Info) HN.ink else base
-    return buildAnnotatedString {
-        var i = 0
-        while (i < text.length) {
-            val open = text.indexOf('`', i)
-            if (open < 0) { append(text.substring(i)); break }
-            val close = text.indexOf('`', open + 1)
-            if (close < 0) { append(text.substring(i)); break }
-            append(text.substring(i, open))
-            withStyle(SpanStyle(color = bright)) { append(text.substring(open + 1, close)) }
-            i = close + 1
+/** The time now, refreshed every [everyMs] while [live]. */
+@Composable
+private fun trNow(live: Boolean, everyMs: Long): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    if (live) {
+        LaunchedEffect(everyMs) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(everyMs)
+            }
         }
     }
+    return now
 }
 
-private fun splitLines(text: String): List<String> = text.removeSuffix("\n").lines()
+/** A terminal's block cursor in `live`, blinking with the app's clock (read only while drawing), steady under Reduce Motion. */
+@Composable
+private fun TrBlockCursor(look: ConsoleLook, modifier: Modifier = Modifier) {
+    val clock = LocalAmbient.current
+    val still = LocalMotion.current.reduced
+    Box(
+        modifier
+            .testTag(TR_CURSOR_TAG)
+            .size(6.dp, 12.dp)
+            .drawBehind { if (still || clock.blink(1.0f)) drawRect(look.live) },
+    )
+}
 
-private const val OUT_LINES = 5
-private const val TERM_LINES = 7
-private const val TERM_COMMAND_LINES = 4
-private const val DIFF_LINES = 8
+/** A tap target with no ripple. */
+@Composable
+private fun Modifier.trTap(label: String?, onClick: () -> Unit): Modifier = this.clickable(
+    interactionSource = remember { MutableInteractionSource() },
+    indication = null,
+    onClickLabel = label,
+    role = Role.Button,
+    onClick = onClick,
+)
 
-// ─── Outputs ────────────────────────────────────────────────────────────────
+// ---- Printed output ----
 
+/**
+ * What a command printed, line by line: each [CommandOutput] as a [CommandOutputRow] keyed by its key, with a little room
+ * above each, the full width. With [tail] the lines are a stream's last lines and fold to their ends.
+ */
 @Composable
 internal fun Outputs(output: List<CommandOutput>, tail: Boolean) {
     Column(Modifier.fillMaxWidth()) {
-        for (o in output) {
-            androidx.compose.runtime.key(o.key) {
-                Spacer(Modifier.height(4.dp))
-                CommandOutputRow(o.key, o.text, o.tone, tail = tail)
+        output.forEach { line ->
+            key(line.key) {
+                CommandOutputRow(line.key, line.text, line.tone, Modifier.padding(top = 2.dp), tail = tail)
             }
         }
     }
 }
 
+/**
+ * One piece of what a command printed, under its command: a quiet `└`, then [text] in the code face, small, in [tone]'s
+ * colour. Names between backticks are drawn brighter without them (not with [tail]). A long text folds to its first five
+ * lines (its last five with [tail], fading at the top) and the whole row unfolds and folds it; the open state is kept per
+ * [key] across a configuration change.
+ */
 @Composable
 fun CommandOutputRow(key: String, text: String, tone: Tone, modifier: Modifier = Modifier, tail: Boolean = false) {
-    val res = wordsNow()
-    val color = toneColor(tone)
+    val look = kitLook()
+    val colour = trToneColour(tone, look)
+    val bright = if (tone == Tone.Info) look.ink else colour
+    val all = remember(text) { trLinesOf(text) }
     var open by rememberSaveable(key) { mutableStateOf(false) }
-    var width by remember { mutableIntStateOf(0) }
-    val measurer = rememberTextMeasurer()
-    val annotated = remember(text, tone, tail) { if (tail) AnnotatedString(text) else marked(text, tone) }
-    val lines = remember(text) { splitLines(text) }
-    val style = Type.monoSmall.copy(color = color)
-    val cut = remember(annotated, lines, tail, width, measurer) {
-        if (tail) {
-            lines.size > OUT_LINES || (width > 0 && lines.takeLast(OUT_LINES).any {
-                measurer.measure(it, style, overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = width)).hasVisualOverflow
-            })
-        } else {
-            width > 0 && measurer.measure(annotated, style, overflow = TextOverflow.Ellipsis, maxLines = OUT_LINES, constraints = Constraints(maxWidth = width)).hasVisualOverflow
-        }
-    }
-    val canOpen = cut || open
-    val label = if (open) res.getString(Str.collapse) else res.getString(Str.show_all)
-    val tap = txTap(label) { open = !open }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo))
-            .then(if (canOpen) tap else Modifier)
-            .padding(start = 2.dp),
-    ) {
-        HText("└", Modifier.clearAndSetSemantics {}, style = Type.monoSmall, color = HN.inkGhost)
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f).onSizeChanged { width = it.width }) {
-            when {
-                open -> HText(annotated, style = Type.monoSmall, color = color)
-                tail -> {
-                    val shown = lines.takeLast(OUT_LINES)
-                    Column(Modifier.fillMaxWidth().then(if (lines.size > OUT_LINES) Modifier.fadeTop() else Modifier)) {
-                        for (l in shown) HText(l, style = Type.monoSmall, color = color, maxLines = 1)
-                    }
-                }
-                else -> HText(annotated, style = Type.monoSmall, color = color, maxLines = OUT_LINES)
-            }
-            if (canOpen) {
-                Spacer(Modifier.height(2.dp))
-                HText(label, Modifier.clearAndSetSemantics {}, style = Type.monoSmall, color = HN.inkDim)
+    var visual by remember(text) { mutableIntStateOf(0) }
+    val moreLines = all.size > TR_OUTPUT_FOLD
+    val shown = when {
+        open || !moreLines -> all
+        tail -> all.takeLast(TR_OUTPUT_FOLD)
+        else -> all.take(TR_OUTPUT_FOLD)
+    }.joinToString("\n")
+    val words = if (tail) AnnotatedString(shown) else trBackticks(shown, bright)
+    val foldable = moreLines || visual > TR_OUTPUT_FOLD
+    val folded = foldable && !open
+    val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
+    val style = look.trSmallCode()
+    val showAll = stringResource(Str.show_all)
+    val collapse = stringResource(Str.collapse)
+    val toggle = if (foldable) Modifier.trTap(if (open) collapse else showAll) { open = !open }
+    else Modifier.semantics(mergeDescendants = true) {}
+
+    Row(modifier.fillMaxWidth().trFoldMotion().then(toggle)) {
+        BasicText("└", Modifier.clearAndSetSemantics {}.padding(end = 6.dp), style = style.copy(color = look.dim))
+        Column(Modifier.weight(1f)) {
+            BasicText(
+                words,
+                Modifier
+                    .fillMaxWidth()
+                    .trFadeTop(tail && folded)
+                    .clipToBounds()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
+                        val result = laid[0]
+                        val height = if (!open && result != null && result.lineCount > TR_OUTPUT_FOLD) {
+                            if (tail) placeable.height - result.getLineTop(result.lineCount - TR_OUTPUT_FOLD).roundToInt()
+                            else result.getLineBottom(TR_OUTPUT_FOLD - 1).roundToInt()
+                        } else placeable.height
+                        layout(placeable.width, height) { placeable.place(0, if (tail) height - placeable.height else 0) }
+                    },
+                style = style.copy(color = colour),
+                softWrap = true,
+                onTextLayout = { result ->
+                    laid[0] = result
+                    if (visual != result.lineCount) visual = result.lineCount
+                },
+            )
+            if (foldable) {
+                BasicText(
+                    if (open) collapse else showAll,
+                    Modifier.clearAndSetSemantics {}.padding(top = 2.dp),
+                    style = style.copy(color = look.dim),
+                )
             }
         }
     }
 }
 
-// ─── Preview buttons ────────────────────────────────────────────────────────
+// ---- Preview buttons ----
 
+/**
+ * Buttons that open a development server's preview: nothing for no [ports]; otherwise, after a gap, one kit button per
+ * port (a globe and "Open preview on :port") calling [onPreview] with it, in a row that wraps.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PreviewPills(ports: List<Int>, onPreview: (Int) -> Unit) {
     if (ports.isEmpty()) return
-    val res = wordsNow()
-    Column {
-        Spacer(Modifier.height(10.dp))
+    Column(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(8.dp))
         FlowRow(
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (port in ports) {
-                Button(res.getString(Str.open_preview_port, port), onClick = { onPreview(port) }, glyph = Glyph.Globe)
+            ports.forEach { port ->
+                key(port) {
+                    Button(
+                        text = stringResource(Str.open_preview_port, port),
+                        onClick = { onPreview(port) },
+                        kind = ButtonKind.Outline,
+                        glyph = Glyph.Globe,
+                    )
+                }
             }
         }
     }
 }
 
-// ─── Thinking ───────────────────────────────────────────────────────────────
+// ---- Thinking ----
 
+/**
+ * The agent thinking, as a quiet line: a small chevron, then "Thinking" while it goes on, how long it took once done, or
+ * how much it thought, through [ThinkingText] (breathing while live). The words wrap.
+ */
 @Composable
 fun ThinkingRow(item: Item.Thinking, modifier: Modifier = Modifier) {
+    val look = kitLook()
     val res = wordsNow()
-    val text = when {
+    val words = when {
         item.ongoing -> res.getString(Str.thinking)
-        item.tookMs != null -> {
-            val s = (item.tookMs ?: 0L).coerceAtLeast(0L) / 1000L
-            res.getString(Str.thought_for, if (s < 60) res.getString(Str.clock_secs, s) else res.getString(Str.elapsed_min_secs, s / 60, s % 60))
-        }
+        item.tookMs != null -> res.getString(Str.thought_for, trWholeTime(res, item.tookMs))
         item.chars > 0 -> res.getString(Str.thought_chars, String.format(Locale.ROOT, "%,d", item.chars))
         else -> res.getString(Str.thinking)
     }
-    Row(modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Glyph.Chevron, size = 10.dp, color = HN.inkGhost)
+    val style = look.body
+    Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.height(trLineHeight(style)), contentAlignment = Alignment.Center) {
+            Icon(Glyph.Chevron, size = 10.dp, color = look.dim)
+        }
         Spacer(Modifier.width(8.dp))
-        ThinkingText(text, live = item.ongoing, style = Type.small)
+        ThinkingText(words, live = item.ongoing, modifier = Modifier.weight(1f), style = style, maxLines = Int.MAX_VALUE)
     }
 }
 
-// ─── End of a turn ──────────────────────────────────────────────────────────
+// ---- The end of a turn ----
 
+/**
+ * How a turn ended: a tick and "Done" in `live` or a cross and the failure in `stop`, then its quiet figures (turns, time,
+ * cost from half a cent) beside it or on the next line, and a failed turn's error under it. A screen reader hears the line
+ * as one sentence and the error on its own.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResultRow(item: Item.Result, modifier: Modifier = Modifier) {
+    val look = kitLook()
     val res = wordsNow()
-    val color = if (item.ok) HN.accentDim else HN.danger
+    val colour = if (item.ok) look.live else look.stop
     val head = res.getString(if (item.ok) Str.result_done else Str.result_failed)
     val turns = item.turns?.let { res.getQuantityString(Plural.turns, it, it) }
-    val took = item.durationMs?.let { elapsedWords(res, it) }
-    val cost = item.costUsd?.takeIf { it >= 0.005 }?.let { String.format(Locale.ROOT, res.text(Str.cost), it) }
-    val figures = listOfNotNull(
+    val time = item.durationMs?.let { trElapsed(res, it) }
+    val cost = item.costUsd?.takeIf { it >= 0.005 }?.let { res.getString(Str.cost, it) }
+    val heard = listOfNotNull(
         turns,
-        took?.let { res.getString(Str.result_took, it) },
+        time?.let { res.getString(Str.result_took, it) },
         cost?.let { res.getString(Str.result_cost, it) },
     )
-    val said = if (figures.isEmpty()) head else res.getString(Str.result_said, head, figures.joinToString(", "))
-    Column(modifier.padding(vertical = 2.dp)) {
-        Row(Modifier.clearAndSetSemantics { contentDescription = said }, verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (item.ok) Glyph.Check else Glyph.Cross, size = 12.dp, color = color)
-            Spacer(Modifier.width(8.dp))
-            HText(head.uppercase(), style = Type.label, color = color)
-            Spacer(Modifier.width(12.dp))
-            FitRow(
-                parts = listOf(
-                    if (turns != null) fitPart({ HText(turns, style = Type.monoSmall, color = HN.inkDim, maxLines = 1) }) else NoPart,
-                    if (took != null) fitPart({ GlyphFigure(Glyph.Timer, took, color = HN.inkDim) }) else NoPart,
-                    if (cost != null) fitPart({ GlyphFigure(Glyph.Note, cost, color = HN.inkDim) }) else NoPart,
-                ),
-                giveWay = intArrayOf(0, 1),
-                modifier = Modifier.weight(1f, fill = false),
-                gap = 12.dp,
-            )
+    val sentence = if (heard.isEmpty()) head else res.getString(Str.result_said, head, heard.joinToString(", "))
+    Column(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        FlowRow(
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = sentence },
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (item.ok) Glyph.Check else Glyph.Cross,
+                    size = 12.dp,
+                    color = if (item.ok) look.live.copy(alpha = look.live.alpha * 0.67f) else look.stop,
+                )
+                Spacer(Modifier.width(6.dp))
+                BasicText(head, style = look.strong.copy(color = colour), softWrap = true)
+            }
+            if (turns != null) Stamp(null, turns, color = look.dim)
+            if (time != null) Stamp(Glyph.Timer, time, color = look.dim)
+            if (cost != null) Stamp(Glyph.Note, cost, color = look.dim)
         }
         val error = item.error
         if (!item.ok && !error.isNullOrBlank()) {
             Spacer(Modifier.height(4.dp))
-            HText(error, Modifier.padding(start = 20.dp), style = Type.small, color = HN.danger.copy(alpha = 0.85f))
+            BasicText(error, Modifier.fillMaxWidth(), style = look.body.copy(color = look.stop), softWrap = true)
         }
     }
 }
 
-// ─── Notices ────────────────────────────────────────────────────────────────
+// ---- Notices ----
 
+/**
+ * A notice in the chat. A blocker (the session can't go on) is an eclipse mark and its words, quiet when it only waits
+ * (a usage or model limit) and in `ask` otherwise, with what follows " · " after a gap in the code face. Any other notice is
+ * a square box washed faintly in its tone, with a short bar in the tone and the words after it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NoticeRow(item: Item.Notice, modifier: Modifier = Modifier) {
+    val look = kitLook()
+    val style = look.body
     val blocker = item.blocker
     if (blocker != null) {
-        val color = if (blocker == Blocked.LIMIT || blocker == Blocked.MODEL) HN.inkMuted else HN.amber
-        val sep = item.text.indexOf(" · ")
-        val head = (if (sep >= 0) item.text.substring(0, sep) else item.text).trim()
-        val rest = if (sep >= 0) item.text.substring(sep + 3).trim() else ""
-        val text = buildAnnotatedString {
-            append(head)
-            if (rest.isNotEmpty()) {
-                append("  ")
-                withStyle(SpanStyle(fontFamily = JetBrainsMono, fontSize = Type.monoSmall.fontSize, color = HN.inkDim)) { append(rest) }
+        val colour = if (blocker == Blocked.LIMIT || blocker == Blocked.MODEL) look.muted else look.ask
+        val cut = item.text.indexOf(" · ")
+        val head = if (cut >= 0) item.text.substring(0, cut).trim() else item.text
+        val rest = if (cut >= 0) item.text.substring(cut + 3).trim() else ""
+        Row(
+            modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(Modifier.height(trLineHeight(style)), contentAlignment = Alignment.Center) { EclipseMark(colour) }
+            Spacer(Modifier.width(8.dp))
+            FlowRow(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                BasicText(head, Modifier.alignByBaseline(), style = style.copy(color = colour), softWrap = true)
+                if (rest.isNotEmpty()) {
+                    BasicText(rest, Modifier.alignByBaseline(), style = look.trSmallCode().copy(color = look.dim), softWrap = true)
+                }
             }
         }
-        Row(modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            EclipseMark(color)
-            Spacer(Modifier.width(10.dp))
-            HText(text, style = Type.small, color = color)
+        return
+    }
+    val colour = trToneColour(item.tone, look)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(colour.copy(alpha = colour.alpha * 0.07f))
+            .border(1.dp, colour.copy(alpha = colour.alpha * 0.25f))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.height(trLineHeight(style)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(width = 3.dp, height = 12.dp).background(colour))
         }
-    } else {
-        val color = toneColor(item.tone)
-        val shape = RoundedCornerShape(12.dp)
-        Row(
-            modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(color.copy(alpha = 0.06f))
-                .border(1.dp, color.copy(alpha = 0.25f), shape)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(width = 3.dp, height = 14.dp).clip(RoundedCornerShape(2.dp)).background(color))
-            Spacer(Modifier.width(10.dp))
-            HText(item.text, style = Type.small, color = if (item.tone == Tone.Info) HN.inkMuted else color)
-        }
+        Spacer(Modifier.width(10.dp))
+        BasicText(item.text, Modifier.weight(1f), style = style.copy(color = colour), softWrap = true)
     }
 }
 
-// ─── The terminal card ──────────────────────────────────────────────────────
+// ---- A command's terminal card ----
 
-private fun lineColor(line: String): Color {
-    val lower = line.lowercase()
-    return when {
-        "error" in lower || "FAILED" in line || line.startsWith("e: ") -> HN.danger
-        line.startsWith("w: ") || "warning" in lower -> HN.amber
-        "SUCCESS" in line || line.startsWith("✓") -> HN.accent
-        else -> HN.inkMuted
-    }
-}
-
+/**
+ * A command the agent ran, drawn as a small terminal: its state and time, `$ command`, what it printed (its last seven
+ * lines while folded, a blinking cursor while it runs) and how it ended. A long one folds and a tap on the card unfolds it,
+ * kept per [Item.Terminal.key]. Its preview buttons, calling [onPreview], sit under it.
+ */
 @Composable
 fun MiniTerminal(item: Item.Terminal, modifier: Modifier = Modifier, onPreview: (Int) -> Unit = {}) {
+    val look = kitLook()
     val res = wordsNow()
     val running = item.running
-    val code = item.exitCode
-    val failed = code != null && code != 0
-    val stopped = !running && (item.stopped || code == null)
+    val stopped = item.stopped || (!running && item.exitCode == null)
+    val failed = !running && item.exitCode != null && item.exitCode != 0
     var open by rememberSaveable(item.key) { mutableStateOf(false) }
-    val canOpen = item.lines.size > TERM_LINES
-    val startedAt = item.startedAt
-
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(running, startedAt) {
-        while (running && startedAt != null) {
-            now = System.currentTimeMillis()
-            delay(250)
-        }
-    }
-    val ms = if (running && startedAt != null) (now - startedAt).coerceAtLeast(0L) else item.elapsedMs
-    val time = elapsedWords(res, ms)
-
-    val edge by animateColorAsState(
+    val commandLines = remember(item.command) { item.command.split('\n') }
+    val longOutput = item.lines.size > TR_TERMINAL_FOLD
+    val longCommand = commandLines.size > TR_COMMAND_FOLD
+    val foldable = longOutput || longCommand
+    val outline by animateColorAsState(
         when {
-            running -> HN.accent.copy(alpha = 0.28f)
-            failed -> HN.danger.copy(alpha = 0.35f)
-            else -> HN.ink.copy(alpha = 0.08f)
+            running -> look.live.copy(alpha = look.live.alpha * 0.4f)
+            failed -> look.stop.copy(alpha = look.stop.alpha * 0.4f)
+            else -> look.line
         },
-        tween(Motion.SECTION),
+        tween(Motion.SECTION, easing = Motion.Expo),
+        label = "terminal outline",
     )
-    val shape = RoundedCornerShape(14.dp)
-    val tap = txTap(null) { open = !open }
-    Column(modifier) {
+    val counting = running && item.startedAt != null
+    val now = trNow(counting, 250)
+    val ms = if (counting) (now - item.startedAt).coerceAtLeast(0) else item.elapsedMs
+    val time = trElapsed(res, ms)
+    val showAll = stringResource(Str.show_all)
+    val collapse = stringResource(Str.collapse)
+    val tap = if (foldable) Modifier.trTap(if (open) collapse else showAll) { open = !open } else Modifier
+    val wash = if (running) {
+        Modifier.background(Brush.verticalGradient(listOf(look.live.copy(alpha = look.live.alpha * 0.07f), Color.Transparent)))
+    } else Modifier
+    val code = look.trCode()
+    val small = look.trSmallCode()
+
+    Column(modifier.fillMaxWidth()) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(HN.bg950.copy(alpha = 0.86f))
-                .then(if (running) Modifier.background(Brush.verticalGradient(listOf(HN.accent.copy(alpha = 0.06f), Color.Transparent))) else Modifier)
-                .border(1.dp, edge, shape)
-                .then(if (canOpen) tap else Modifier)
-                .then(if (running) Modifier else Modifier.animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo)))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .then(if (!running) Modifier.trFoldMotion() else Modifier)
+                .background(look.ground.copy(alpha = 0.94f))
+                .then(wash)
+                .border(1.dp, outline)
+                .then(tap)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            Seam(
-                label = res.getString(Str.bash),
-                activity = if (running) Act.Live else Act.Rest,
-                color = if (running) HN.accent else HN.inkMuted,
-                trailContent = {
-                    if (stopped) {
-                        SeamWords(res.getString(Str.tool_stopped))
-                    } else {
-                        val said = res.getString(if (running) Str.running_for else Str.ran_for, time)
-                        Stamp(Glyph.Timer, time, Modifier.clearAndSetSemantics { contentDescription = said })
-                    }
-                },
-            )
-            Spacer(Modifier.height(10.dp))
-            SelectableOutput {
-                HText(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = HN.accent)) { append("$ ") }
-                        withStyle(SpanStyle(color = HN.ink)) { append(item.command) }
-                    },
-                    style = Type.mono,
-                    color = HN.ink,
-                    maxLines = if (open) Int.MAX_VALUE else TERM_COMMAND_LINES,
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Planet(if (running) Activity.Live else Activity.Rest)
+                Spacer(Modifier.width(8.dp))
+                BasicText(
+                    stringResource(Str.bash),
+                    Modifier.weight(1f),
+                    style = look.strong.copy(color = if (running) look.live else look.muted),
+                    softWrap = true,
                 )
+                Spacer(Modifier.width(8.dp))
+                if (stopped) {
+                    BasicText(stringResource(Str.tool_stopped), style = look.body.copy(color = look.dim))
+                } else {
+                    val heard = res.getString(if (running) Str.running_for else Str.ran_for, time)
+                    Stamp(Glyph.Timer, time, Modifier.clearAndSetSemantics { contentDescription = heard }, color = look.dim)
+                }
             }
-            if (item.lines.isNotEmpty() || running) {
-                Spacer(Modifier.height(6.dp))
-                val shown = if (open) item.lines else item.lines.takeLast(TERM_LINES)
-                SelectableOutput {
-                    Column(Modifier.fillMaxWidth().then(if (!open && canOpen) Modifier.fadeTop() else Modifier)) {
-                        if (shown.isEmpty()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                HText("", style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
-                                TxCursor()
-                            }
-                        } else {
+            Spacer(Modifier.height(8.dp))
+            val body: @Composable () -> Unit = {
+                Column(Modifier.fillMaxWidth()) {
+                    val command = if (longCommand && !open) commandLines.take(TR_COMMAND_FOLD) else commandLines
+                    BasicText(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = look.live)) { append("$ ") }
+                            append(command.joinToString("\n"))
+                        },
+                        Modifier.fillMaxWidth(),
+                        style = code.copy(color = look.ink),
+                        softWrap = true,
+                    )
+                    if (item.lines.isNotEmpty() || running) {
+                        val shown = if (longOutput && !open) item.lines.takeLast(TR_TERMINAL_FOLD) else item.lines
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 6.dp).trFadeTop(longOutput && !open),
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
                             shown.forEachIndexed { i, line ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    HText(line, Modifier.weight(1f, fill = false), style = Type.monoSmall, color = lineColor(line), maxLines = 1)
-                                    if (running && i == shown.lastIndex) TxCursor()
+                                val lineStyle = small.copy(color = trTerminalLineColour(line, look))
+                                if (running && i == shown.lastIndex) {
+                                    Row(verticalAlignment = Alignment.Bottom) {
+                                        BasicText(line, Modifier.weight(1f, fill = false), style = lineStyle, softWrap = true)
+                                        Spacer(Modifier.width(3.dp))
+                                        TrBlockCursor(look, Modifier.padding(bottom = 2.dp))
+                                    }
+                                } else {
+                                    BasicText(line, Modifier.fillMaxWidth(), style = lineStyle, softWrap = true)
                                 }
                             }
+                            if (shown.isEmpty() && running) TrBlockCursor(look)
                         }
                     }
                 }
             }
-            if (!running && code != null) {
-                val c = if (failed) HN.danger else HN.accent
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (failed) Glyph.Cross else Glyph.Check, size = 12.dp, color = c)
+            if (LocalSelectableText.current) SelectableOutput(body) else body()
+            val exit = item.exitCode
+            if (!running && exit != null) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val ok = exit == 0
+                    val tone = if (ok) look.live else look.stop
+                    Icon(if (ok) Glyph.Check else Glyph.Cross, size = 12.dp, color = tone)
                     Spacer(Modifier.width(6.dp))
-                    HText(res.getString(Str.exit_code, code), style = Type.monoSmall, color = c)
-                    if (canOpen) {
-                        Spacer(Modifier.weight(1f))
-                        HText(
-                            if (open) res.getString(Str.collapse) else res.getQuantityString(Plural.lines, item.lines.size, item.lines.size),
-                            style = Type.monoSmall,
-                            color = HN.inkDim,
+                    BasicText(res.getString(Str.exit_code, exit), Modifier.weight(1f), style = look.body.copy(color = tone))
+                    if (longOutput) {
+                        Spacer(Modifier.width(8.dp))
+                        BasicText(
+                            if (open) collapse else pluralStringResource(Plural.lines, item.lines.size, item.lines.size),
+                            style = look.body.copy(color = look.dim),
                         )
                     }
                 }
@@ -481,92 +612,126 @@ fun MiniTerminal(item: Item.Terminal, modifier: Modifier = Modifier, onPreview: 
     }
 }
 
-// ─── The diff card ──────────────────────────────────────────────────────────
+// ---- A file's change ----
 
+/**
+ * A change to a file: its verb, its name (wrapping) and the counts added and removed, then its lines through [DiffLines],
+ * folded to the first eight with a line that unfolds and folds them (kept per [Item.Diff.key]). A tap elsewhere on the card
+ * calls [onOpen] with the path when both are given. A web page gets a button under the card calling [onPreviewFile].
+ */
 @Composable
-fun DiffCard(item: Item.Diff, modifier: Modifier = Modifier, onOpen: ((String) -> Unit)? = null, onPreviewFile: ((String) -> Unit)? = null) {
-    val res = wordsNow()
-    val path = item.path
+fun DiffCard(
+    item: Item.Diff,
+    modifier: Modifier = Modifier,
+    onOpen: ((String) -> Unit)? = null,
+    onPreviewFile: ((String) -> Unit)? = null,
+) {
+    val look = kitLook()
+    val code = look.trCode()
     var open by rememberSaveable(item.key) { mutableStateOf(false) }
-    val long = item.lines.size > DIFF_LINES
-    val shape = RoundedCornerShape(14.dp)
-    val cardTap = txTap(null) { if (path != null) onOpen?.invoke(path) }
-    val toggleTap = txTap(null) { open = !open }
-    Column(modifier) {
+    val more = item.lines.size > TR_DIFF_FOLD
+    val shown = if (open || !more) item.lines else item.lines.take(TR_DIFF_FOLD)
+    val path = item.path
+    val tap = if (path != null && onOpen != null) Modifier.trTap(null) { onOpen(path) } else Modifier
+    Column(modifier.fillMaxWidth()) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(HN.bg950.copy(alpha = 0.78f))
-                .border(1.dp, HN.ink.copy(alpha = 0.08f), shape)
-                .then(if (path != null && onOpen != null) cardTap else Modifier)
-                .padding(vertical = 12.dp),
+                .trFoldMotion()
+                .background(look.ground)
+                .border(1.dp, look.line)
+                .then(tap),
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                HText((item.verb ?: res.getString(Str.edit)).uppercase(), style = Type.label, color = HN.inkDim)
-                Spacer(Modifier.width(10.dp))
-                HText(item.file, Modifier.weight(1f), style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                Spacer(Modifier.width(10.dp))
-                HText("+${item.added}", style = Type.monoSmall, color = HN.accent)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
+                BasicText(item.verb ?: stringResource(Str.edit), style = look.body.copy(color = look.dim))
+                Spacer(Modifier.width(8.dp))
+                BasicText(item.file, Modifier.weight(1f), style = code.copy(color = look.ink), softWrap = true)
+                Spacer(Modifier.width(8.dp))
+                BasicText("+${item.added}", style = code.copy(color = look.live))
                 Spacer(Modifier.width(6.dp))
-                HText("−${item.removed}", style = Type.monoSmall, color = HN.danger)
+                BasicText("−${item.removed}", style = code.copy(color = look.stop))
             }
-            Spacer(Modifier.height(10.dp))
-            DiffLines(if (long && !open) item.lines.take(DIFF_LINES) else item.lines)
-            if (long) {
-                Spacer(Modifier.height(6.dp))
-                Box(toggleTap.padding(horizontal = 14.dp, vertical = 4.dp)) {
-                    val hidden = item.lines.size - DIFF_LINES
-                    HText(
-                        if (open) res.getString(Str.collapse) else res.getQuantityString(Plural.more_lines, hidden, hidden),
-                        style = Type.monoSmall,
-                        color = HN.accentDim,
-                        maxLines = 1,
-                    )
+            if (shown.isNotEmpty()) DiffLines(shown, side = 12.dp)
+            if (more) {
+                val hidden = item.lines.size - TR_DIFF_FOLD
+                val words = if (open) stringResource(Str.collapse) else pluralStringResource(Plural.more_lines, hidden, hidden)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .trTap(null) { open = !open }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    BasicText(words, style = look.body.copy(color = HN.accentDim))
                 }
+            } else {
+                Spacer(Modifier.height(8.dp))
             }
         }
         if (path != null && onPreviewFile != null && isWebPage(path)) {
-            Spacer(Modifier.height(10.dp))
-            Button(res.getString(Str.open_preview), onClick = { onPreviewFile(path) }, glyph = Glyph.Globe)
+            Spacer(Modifier.height(8.dp))
+            Button(
+                text = stringResource(Str.open_preview),
+                onClick = { onPreviewFile(path) },
+                kind = ButtonKind.Outline,
+                glyph = Glyph.Globe,
+            )
         }
     }
 }
 
+/**
+ * A change's lines in a column, each padded [side] at its start and end: added on a faint wash of `live`, removed on a
+ * faint wash of `stop`, a gap as `⋯`, "N more lines", and unchanged lines quiet. The marks share one width so the texts
+ * line up, and every line wraps whole; [wrap] is kept for callers and changes nothing.
+ */
 @Composable
 internal fun DiffLines(lines: List<DiffLine>, side: Dp = 14.dp, wrap: Int = 1) {
-    val res = wordsNow()
-    Column {
-        for (line in lines) {
+    val look = kitLook()
+    val small = look.trSmallCode()
+    val markWidth = (12 * look.textScale).dp
+    Column(Modifier.fillMaxWidth()) {
+        lines.forEach { line ->
             when (line.kind) {
-                '~' -> HText("⋯", Modifier.padding(horizontal = side, vertical = 2.dp), style = Type.monoSmall, color = HN.inkGhost)
+                '+' -> TrDiffRow("+", line.text, HN.accentBright, look.live.copy(alpha = look.live.alpha * 0.08f), side, markWidth, small)
+                '-' -> TrDiffRow("−", line.text, look.stop, look.stop.copy(alpha = look.stop.alpha * 0.08f), side, markWidth, small)
+                '~' -> BasicText(
+                    "⋯",
+                    Modifier.fillMaxWidth().padding(horizontal = side, vertical = 1.dp),
+                    style = small.copy(color = look.dim),
+                )
                 '…' -> {
                     val n = line.text.trim().toIntOrNull() ?: 0
-                    HText(
-                        res.getQuantityString(Plural.more_lines, n, n),
-                        Modifier.padding(horizontal = side, vertical = 4.dp),
-                        style = Type.monoSmall,
-                        color = HN.inkDim,
+                    BasicText(
+                        pluralStringResource(Plural.more_lines, n, n),
+                        Modifier.fillMaxWidth().padding(horizontal = side, vertical = 1.dp),
+                        style = small.copy(color = look.dim),
+                        softWrap = true,
                     )
                 }
-                else -> {
-                    val (fill, mark, color) = when (line.kind) {
-                        '+' -> Triple(HN.accent.copy(alpha = 0.07f), "+", HN.accentBright)
-                        '-' -> Triple(HN.danger.copy(alpha = 0.07f), "−", HN.danger.copy(alpha = 0.9f))
-                        else -> Triple(Color.Transparent, " ", HN.inkDim)
-                    }
-                    Row(Modifier.fillMaxWidth().background(fill).padding(horizontal = side, vertical = 1.dp)) {
-                        HText(mark, style = Type.monoSmall, color = color)
-                        Spacer(Modifier.width(8.dp))
-                        HText(line.text, style = Type.monoSmall, color = color, maxLines = wrap.coerceAtLeast(1))
-                    }
-                }
+                else -> TrDiffRow(" ", line.text, look.dim, null, side, markWidth, small)
             }
         }
     }
 }
 
+/** One line of a change: its mark in a fixed width, then its text, both in [colour], on [wash] the full width. */
+@Composable
+private fun TrDiffRow(mark: String, text: String, colour: Color, wash: Color?, side: Dp, markWidth: Dp, style: TextStyle) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (wash != null) Modifier.background(wash) else Modifier)
+            .padding(horizontal = side, vertical = 1.dp),
+    ) {
+        BasicText(mark, Modifier.width(markWidth), style = style.copy(color = colour))
+        BasicText(text, Modifier.weight(1f), style = style.copy(color = colour), softWrap = true)
+    }
+}
+
+/** Whether [path] is a web page: it ends in `.html` or `.htm`, in any letter case. */
 fun isWebPage(path: String): Boolean {
-    val p = path.lowercase()
-    return p.endsWith(".html") || p.endsWith(".htm")
+    val lower = path.lowercase(Locale.ROOT)
+    return lower.endsWith(".html") || lower.endsWith(".htm")
 }

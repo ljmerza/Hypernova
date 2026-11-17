@@ -10,7 +10,7 @@
         378,
         72
       ],
-      "sha256": "88102735501de4a0a49545ce555052819deec89a24b4eee55b31bdc5dfcddabb"
+      "sha256": "7b319b07fd9d916972f27629037ccd71bd98a05d9e573492e8fd8b1480bf7290"
     },
     {
       "name": "tip_home_cards",
@@ -32,7 +32,7 @@
         588,
         320
       ],
-      "sha256": "691b8a9d4b324cb9b53e200c9b06a721b3102c70231f60e005ceb57c55d71105"
+      "sha256": "a103d6f9130ef33bc38f80d407885510134ccc0ce5cabb27c4cc4ce78abf9942"
     },
     {
       "name": "tip_chat_top",
@@ -109,7 +109,7 @@
         378,
         350
       ],
-      "sha256": "bc802fb22bdfbc0bd4b3a12215f069a3db20ba77dbdf4c3617d6949ce6179466"
+      "sha256": "f4e4d7dd052d34e372cc48664ec79e4dd225c94e2f7601b1ed5b2425b147fdea"
     },
     {
       "name": "tip_sheet_top",
@@ -120,7 +120,7 @@
         588,
         1250
       ],
-      "sha256": "b9add04d542ec01709369a83f967af718cb53ae03a1976eb2dfcd58767805e6f"
+      "sha256": "9ab903f12b30888772a6372394882fd685cb070e7bd6b53730a59fade91cefab"
     },
     {
       "name": "tip_new_session",
@@ -142,7 +142,7 @@
         378,
         260
       ],
-      "sha256": "9ce60b191d8631aad3bf2aed773bb75e2236f0db6220ee4d80bf6756bb61387a"
+      "sha256": "d9d6f96b7e27b41f432fb1f4e9c58ca3a7d3a14761d43e9e8f067c3ef9b1e568"
     },
     {
       "name": "tip_terminal_key",

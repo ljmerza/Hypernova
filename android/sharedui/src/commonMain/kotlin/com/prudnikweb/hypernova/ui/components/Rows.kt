@@ -1,279 +1,168 @@
 package com.prudnikweb.hypernova.ui.components
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.ConsoleChoices
+import com.prudnikweb.hypernova.ui.console.ConsoleFact
 import com.prudnikweb.hypernova.ui.console.ConsoleRow
 import com.prudnikweb.hypernova.ui.console.ConsoleSwitch
 import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.console.strong
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
-import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
 /**
- * A label above a field: its words in tracked capitals (as given in the Console look), with an optional [trail] (a
- * count, a limit) after them in figures.
+ * The words over a text box, exactly as given (never put in capitals): quiet and small and bold, then, when [trail] is
+ * given (a count or a limit such as `12/80`), that in the plain body style a small gap after them. Both wrap; there is a
+ * little room under the label before the box it names.
  */
 @Composable
 fun FieldLabel(text: String, modifier: Modifier = Modifier, trail: String? = null) {
-    val console = LocalConsole.current
-    Row(modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        HText(if (console != null) text else text.uppercase(), style = Type.label, color = HN.inkDim)
-        if (trail != null) {
-            Spacer(Modifier.width(8.dp))
-            HText(trail, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-        }
-    }
-}
-
-/** An on or off switch, drawn only: a glass track that washes in the accent when [checked], and a knob. */
-@Composable
-fun Toggle(checked: Boolean, modifier: Modifier = Modifier) {
-    val look = LocalConsole.current
-    if (look != null) {
-        ConsoleSwitch(checked, look, modifier)
-        return
-    }
-    val knob by animateDpAsState(if (checked) 18.dp else 0.dp, tween(Motion.DIALOG, easing = Motion.Expo))
-    Box(
-        modifier
-            .size(width = 42.dp, height = 24.dp)
-            .clip(CircleShape)
-            .glassChoice(checked)
-            .padding(3.dp),
-    ) {
-        Box(
-            Modifier
-                .offset { IntOffset(knob.roundToPx(), 0) }
-                .size(18.dp)
-                .clip(CircleShape)
-                .background(if (checked) HN.accent else HN.inkMuted),
-        )
-    }
-}
-
-/** A settings row with a [title], an optional [body] and a switch: a tap anywhere on it calls [onChange] with the other state. */
-@Composable
-fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val source = remember { MutableInteractionSource() }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(interactionSource = source, indication = null, role = Role.Switch) { onChange(!checked) }
-            .semantics { toggleableState = ToggleableState(checked) }
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            HText(title, style = Type.body, color = HN.ink)
-            if (body != null) {
-                Spacer(Modifier.height(2.dp))
-                HText(body, style = Type.small, color = HN.inkDim)
-            }
-        }
-        Spacer(Modifier.width(16.dp))
-        Toggle(checked)
-    }
+    val look = kitLook()
+    LabelAndTrail(
+        modifier = modifier.fillMaxWidth().padding(bottom = 6.dp),
+        label = { BasicText(AnnotatedString(text), style = look.strong.copy(color = look.dim), softWrap = true) },
+        trail = if (trail == null) null else {
+            { BasicText(AnnotatedString(trail), style = look.body.copy(color = look.dim), softWrap = true) }
+        },
+    )
 }
 
 /**
- * A row that opens something: [title] in [color], an optional [body], then an optional [trailing] value and [end]
- * piece, and a chevron. A tap calls [onClick].
+ * The label's words and its trail on one line when they fit side by side, 8dp apart, the trail level with the label's
+ * first line; otherwise the trail goes under the label. Each wraps its own words in the width it gets.
+ */
+@Composable
+private fun LabelAndTrail(modifier: Modifier, label: @Composable () -> Unit, trail: (@Composable () -> Unit)?) {
+    Layout(modifier = modifier, content = { label(); trail?.invoke() }) { ms, constraints ->
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
+        val gap = 8.dp.roundToPx()
+        val labelP = ms[0].measure(Constraints(maxWidth = width))
+        val trailM = ms.getOrNull(1)
+        if (trailM == null) {
+            val w = if (constraints.hasBoundedWidth) constraints.maxWidth else labelP.width
+            return@Layout layout(w, maxOf(labelP.height, constraints.minHeight)) { labelP.placeRelative(0, 0) }
+        }
+        val trailWide = trailM.maxIntrinsicWidth(Constraints.Infinity)
+        val side = width == Constraints.Infinity || labelP.width + gap + trailWide <= width
+        val trailP = trailM.measure(Constraints(maxWidth = if (side) trailWide else width))
+        val w = if (constraints.hasBoundedWidth) constraints.maxWidth
+        else if (side) labelP.width + gap + trailP.width else maxOf(labelP.width, trailP.width)
+        if (side) {
+            val h = maxOf(labelP.height, trailP.height, constraints.minHeight)
+            layout(w, h) {
+                labelP.placeRelative(0, 0)
+                trailP.placeRelative(labelP.width + gap, 0)
+            }
+        } else {
+            val h = maxOf(labelP.height + trailP.height, constraints.minHeight)
+            layout(w, h) {
+                labelP.placeRelative(0, 0)
+                trailP.placeRelative(0, labelP.height)
+            }
+        }
+    }
+}
+
+/** A switch's mark alone, on or off as [checked]; the row it sits in takes the tap. */
+@Composable
+fun Toggle(checked: Boolean, modifier: Modifier = Modifier) {
+    ConsoleSwitch(checked, kitLook(), modifier)
+}
+
+/**
+ * A row that opens something (a page, a picker): [title] over [body] as its quiet line, [trailing] as its quiet value,
+ * then [end] when given and a small chevron, in the full width it's given. [color] tones the row's words; the default
+ * ([HN.ink]) means the look's own ink. One tap calls [onClick]; a screen reader hears one button with the row's words.
  */
 @Composable
 fun NavRow(
-    title: String,
-    body: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    color: Color = HN.ink,
-    trailing: String? = null,
-    end: (@Composable () -> Unit)? = null,
+    title: String, body: String?, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = HN.ink,
+    trailing: String? = null, end: (@Composable () -> Unit)? = null,
 ) {
-    val look = LocalConsole.current
-    if (look != null) {
-        ConsoleRow(
-            title, look, modifier.fillMaxWidth(),
-            detail = body,
-            tone = if (color == HN.ink) look.ink else color,
-            end = trailing,
-            trail = { tint ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (end != null) {
-                        end()
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Icon(Glyph.Chevron, size = 12.dp, color = tint)
+    val look = kitLook()
+    ConsoleRow(
+        title = title,
+        look = look,
+        modifier = modifier.fillMaxWidth(),
+        detail = body,
+        tone = if (color == HN.ink) look.ink else color,
+        end = trailing,
+        trail = { tint ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (end != null) {
+                    Box(contentAlignment = Alignment.Center) { end() }
+                    Spacer(Modifier.width(8.dp))
                 }
-            },
-            onClick = onClick,
-        )
-        return
-    }
-    val source = remember { MutableInteractionSource() }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            HText(title, style = Type.body, color = color)
-            if (body != null) {
-                Spacer(Modifier.height(2.dp))
-                HText(body, style = Type.small, color = HN.inkDim)
+                Icon(Glyph.Chevron, size = 12.dp, color = tint)
             }
-        }
-        Spacer(Modifier.width(12.dp))
-        if (trailing != null) {
-            HText(trailing, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-            Spacer(Modifier.width(8.dp))
-        }
-        if (end != null) {
-            end()
-            Spacer(Modifier.width(8.dp))
-        }
-        Icon(Glyph.Chevron, size = 12.dp, color = HN.inkDim)
-    }
-}
-
-/** A [key] and its [value] on one line, the value in [valueColor]. */
-@Composable
-fun InfoRow(key: String, value: String, modifier: Modifier = Modifier, valueColor: Color = HN.inkMuted) {
-    val look = LocalConsole.current
-    if (look != null) {
-        Row(modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            HText(key, style = look.body, color = look.dim)
-            Spacer(Modifier.width(16.dp))
-            HText(
-                value, style = look.body, color = if (valueColor == HN.inkMuted) look.ink else valueColor,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        return
-    }
-    Row(modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        HText(key, style = Type.small, color = HN.inkDim)
-        Spacer(Modifier.width(16.dp))
-        Spacer(Modifier.weight(1f))
-        HText(value, style = Type.monoSmall, color = valueColor, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-    }
+        },
+        onClick = onClick,
+    )
 }
 
 /**
- * A confirmation as the app's pop-up, shown while [visible]: [title], [body], a [confirm] button calling [onConfirm]
- * (red when [danger]) and a [dismiss] button (Cancel by default) calling [onDismiss].
+ * A fact: [key] quiet at the start, a gap, then [value] in the rest of the width, on one line when it fits. A long value
+ * wraps (it is never cut). [valueColor] tones the value; the default ([HN.inkMuted]) means the look's own ink.
+ */
+@Composable
+fun InfoRow(key: String, value: String, modifier: Modifier = Modifier, valueColor: Color = HN.inkMuted) {
+    val look = kitLook()
+    ConsoleFact(key, value, look, modifier.fillMaxWidth(), tone = if (valueColor == HN.inkMuted) null else valueColor)
+}
+
+/**
+ * A yes-or-no question, on screen only while [visible]: a [GlassDialog] with [title], [body] as its line, [dismiss] (or
+ * the app's "Cancel") as the quiet button calling [onDismiss], and [confirm] as the main button calling [onConfirm]. With
+ * [danger] the main button and the card's outline are red. Dismissing the window (outside tap, Back, a pull down) calls
+ * [onDismiss].
  */
 @Composable
 fun ConfirmDialog(
-    visible: Boolean,
-    title: String,
-    body: String,
-    confirm: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    danger: Boolean = false,
-    dismiss: String? = null,
+    visible: Boolean, title: String, body: String, confirm: String, onConfirm: () -> Unit,
+    onDismiss: () -> Unit, danger: Boolean = false, dismiss: String? = null,
 ) {
     if (!visible) return
     GlassDialog(
         onDismiss = onDismiss,
         title = title,
-        line = body,
-        tint = if (danger) HN.danger else null,
-        secondary = DialogButton(dismiss ?: stringResource(Str.cancel), onDismiss, PillKind.Ghost),
         primary = DialogButton(confirm, onConfirm, if (danger) PillKind.Danger else PillKind.Primary),
+        line = body,
+        secondary = DialogButton(dismiss ?: stringResource(Str.cancel), onDismiss, PillKind.Ghost),
+        tint = if (danger) HN.danger else null,
     )
 }
 
 /**
- * Segments, one chosen: each option is its value and its words; [value] is the chosen one, [onChange] gets a tapped
- * one's value, and [enabled] false dims one that can't be chosen now.
+ * A few short choices with one chosen, in the full width given: the chosen one is the option whose value equals [value]
+ * (none when no option does); a tap calls [onChange] with that option's value; an option for which [enabled] is false is
+ * shown as one that can't be chosen. Options wrap onto further lines rather than squeezing.
  */
 @Composable
 fun <T> Segmented(
-    options: List<Pair<T, String>>,
-    value: T,
-    onChange: (T) -> Unit,
-    modifier: Modifier = Modifier,
+    options: List<Pair<T, String>>, value: T, onChange: (T) -> Unit, modifier: Modifier = Modifier,
     enabled: (T) -> Boolean = { true },
 ) {
-    val look = LocalConsole.current
-    if (look != null) {
-        ConsoleChoices(
-            options.map { it.second },
-            options.indexOfFirst { it.first == value },
-            { i -> onChange(options[i].first) },
-            look,
-            modifier.fillMaxWidth(),
-            enabled = { i -> enabled(options[i].first) },
-        )
-        return
-    }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .frostedGlass(null, glowX = 0.dp)
-            .padding(4.dp),
-    ) {
-        for ((option, words) in options) {
-            val chosen = option == value
-            val can = enabled(option)
-            val source = remember { MutableInteractionSource() }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 40.dp)
-                    .clip(CircleShape)
-                    .glassChoice(chosen)
-                    .graphicsLayer { alpha = if (can) 1f else 0.35f }
-                    .selectable(chosen, enabled = can, interactionSource = source, indication = null, role = Role.RadioButton) {
-                        onChange(option)
-                    }
-                    .padding(vertical = 9.dp, horizontal = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                HText(words, style = Type.small, color = if (chosen) HN.accent else HN.inkMuted, maxLines = 1)
-            }
-        }
-    }
+    ConsoleChoices(
+        labels = options.map { it.second },
+        selected = options.indexOfFirst { it.first == value },
+        onSelect = { index -> options.getOrNull(index)?.let { onChange(it.first) } },
+        look = kitLook(),
+        modifier = modifier.fillMaxWidth(),
+        enabled = { index -> options.getOrNull(index)?.let { enabled(it.first) } ?: false },
+    )
 }

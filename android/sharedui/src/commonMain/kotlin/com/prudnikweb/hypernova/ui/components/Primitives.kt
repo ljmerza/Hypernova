@@ -3,6 +3,7 @@ package com.prudnikweb.hypernova.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -17,75 +18,64 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import com.prudnikweb.hypernova.ui.console.ConsoleButton
 import com.prudnikweb.hypernova.ui.console.ConsoleKey
 import com.prudnikweb.hypernova.ui.console.ConsoleTag
 import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.console.heading
 import com.prudnikweb.hypernova.ui.console.strong
-import com.prudnikweb.hypernova.ui.fx.LocalAmbient
-import com.prudnikweb.hypernova.ui.fx.Pace
+import com.prudnikweb.hypernova.ui.console.tag
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.data.LinkState
-import com.prudnikweb.hypernova.ui.theme.LocalConsole
+import com.prudnikweb.hypernova.ui.fx.LocalAmbient
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.data.Mac
 import com.prudnikweb.hypernova.data.MacBattery
-import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.fx.Pace
 import com.prudnikweb.hypernova.data.Plural
-import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.ui.platform.blurredOutside
-import com.prudnikweb.hypernova.ui.platform.pillFocusRing
-import com.prudnikweb.hypernova.ui.platform.pillHovered
 import com.prudnikweb.hypernova.ui.platform.pillPointer
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.rememberHaptics
@@ -93,749 +83,435 @@ import com.prudnikweb.hypernova.ui.platform.stringResource
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 
-// ─── Seam and Planet ────────────────────────────────────────────────────────
+// ---------------------------------------------------------------------------------------------------------------------
+// 1. A section's heading line
+// ---------------------------------------------------------------------------------------------------------------------
 
-/** What a section (or a session) is doing, as its activity mark shows it: at rest, at work, or needing the owner. */
-enum class Activity {
-    /** Nothing happening: a hollow diamond, still. */
-    Rest,
-
-    /** At work: a diamond in two turning arcs. */
-    Live,
-
-    /** Needs the owner: a larger diamond in its brackets, pulsing. */
-    Alert,
-}
+/** What something is doing, as the activity mark ([Planet]) and a heading line ([Seam]) show it. */
+enum class Activity { Rest, Live, Alert }
 
 /**
- * A section's heading line: its activity mark ([Planet]), [label] in tracked capitals, a hairline filling the row, and
- * a trail at its end. In the Console look it is the label as given, [after], and the trail, with no mark or line.
+ * A line naming a part of a screen or a card: [label] as given (never put in capitals) in the look's strong style, in
+ * the look's `ask` colour when [activity] is [Activity.Alert] and its `muted` colour otherwise; then [after] (a small
+ * figure such as a timer) a small gap after it, quiet; and at the row's end [trailContent] when given, else [trail] (a
+ * count, an age), quiet. The row fills its width; a label too long for one line wraps onto further lines (never cut)
+ * while the end stays at the end. An empty label draws nothing for itself. A screen reader hears the words as they are.
  *
- * @param label the section's name (upper-cased in the older look; may be empty).
- * @param trail short words at the row's end (a count, an age); ignored when [trailContent] is given.
- * @param activity the state the mark shows; Alert also turns the label amber by default.
- * @param color the label's colour in the older look, eased when it changes.
- * @param after small words right after the label (a timer).
- * @param bars whether the activity mark is drawn (older look).
- * @param line whether the hairline fills the row (older look); otherwise empty space does.
- * @param thinking whether the label breathes as Claude's thinking label (older look).
- * @param trailContent something of the caller's own at the row's end, in place of [trail].
+ * [color], [bars], [line] and [thinking] belonged to the older look (its mark and rule) and have no effect.
  */
 @Composable
 fun Seam(
-    label: String,
-    modifier: Modifier = Modifier,
-    trail: String? = null,
-    activity: Activity = Activity.Rest,
-    color: Color = if (activity == Activity.Alert) HN.amber else HN.inkMuted,
-    after: String? = null,
-    bars: Boolean = true,
-    line: Boolean = true,
-    thinking: Boolean = false,
-    trailContent: (@Composable () -> Unit)? = null,
+    label: String, modifier: Modifier = Modifier, trail: String? = null, activity: Activity = Activity.Rest,
+    color: Color = if (activity == Activity.Alert) HN.amber else HN.inkMuted, after: String? = null, bars: Boolean = true,
+    line: Boolean = true, thinking: Boolean = false, trailContent: (@Composable () -> Unit)? = null,
 ) {
-    val look = LocalConsole.current
-    if (look != null) {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            if (label.isNotEmpty()) {
-                HText(label, style = look.strong, color = if (activity == Activity.Alert) look.ask else look.muted)
-            }
-            if (after != null) {
-                Spacer(Modifier.width(8.dp))
-                HText(after, style = look.body, color = look.dim)
-            }
-            Spacer(Modifier.weight(1f))
-            if (trailContent != null) {
-                Spacer(Modifier.width(10.dp))
-                trailContent()
-            } else if (trail != null) {
-                Spacer(Modifier.width(10.dp))
-                HText(trail, style = look.body, color = look.dim)
-            }
-        }
-        return
+    val look = kitLook()
+    val labelStyle = look.strong.copy(color = if (activity == Activity.Alert) look.ask else look.muted)
+    val quiet = look.body.copy(color = look.dim)
+    val labelPart: @Composable () -> Unit = {
+        if (label.isNotEmpty()) BasicText(AnnotatedString(label), style = labelStyle, softWrap = true)
     }
-    val eased by animateColorAsState(color, tween(900))
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (bars) {
-            Planet(activity)
-            Spacer(Modifier.width(10.dp))
+    val afterPart: @Composable () -> Unit = {
+        if (after != null) BasicText(AnnotatedString(after), style = quiet, softWrap = true)
+    }
+    val endPart: @Composable () -> Unit = {
+        when {
+            trailContent != null -> Box(contentAlignment = Alignment.CenterEnd) { trailContent() }
+            trail != null -> BasicText(AnnotatedString(trail), style = quiet.copy(textAlign = TextAlign.End), softWrap = true)
         }
-        if (thinking) {
-            ThinkingText(label.uppercase(), live = true, style = Type.label)
-        } else {
-            HText(label.uppercase(), style = Type.label, color = eased, maxLines = 1)
-        }
-        if (after != null) {
-            Spacer(Modifier.width(8.dp))
-            HText(after, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-        }
-        if (label.isNotEmpty() || after != null) Spacer(Modifier.width(10.dp))
-        if (line) {
-            Box(Modifier.weight(1f).height(1.dp).background(HN.line))
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-        if (trailContent != null) {
-            Spacer(Modifier.width(10.dp))
-            trailContent()
-        } else if (trail != null) {
-            Spacer(Modifier.width(10.dp))
-            HText(
-                trail,
-                style = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.5f),
-                color = HN.inkDim,
-                maxLines = 1,
-            )
+    }
+    Layout(contents = listOf(labelPart, afterPart, endPart), modifier = modifier.fillMaxWidth()) { (labelMs, afterMs, endMs), c ->
+        val afterGap = 6.dp.roundToPx()
+        val endGap = 12.dp.roundToPx()
+        val bounded = c.hasBoundedWidth
+        val labelM = labelMs.firstOrNull()
+        val afterM = afterMs.firstOrNull()
+        val endM = endMs.firstOrNull()
+        fun natural(m: Measurable?): Int = m?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
+        val width = if (bounded) c.maxWidth else {
+            listOfNotNull(labelM, afterM, endM).sumOf { natural(it) } +
+                (if (labelM != null && afterM != null) afterGap else 0) + (if (endM != null) endGap else 0)
+        }.coerceAtLeast(c.minWidth)
+        // The end keeps its own width when it fits beside the label (and `after`); when they don't all fit, it still
+        // keeps up to half the row, and wraps beyond that.
+        val besideEnd = natural(labelM) + natural(afterM) + (if (labelM != null && afterM != null) afterGap else 0)
+        val endCap = max(width / 2, width - endGap - besideEnd)
+        val endP = endM?.measure(Constraints(maxWidth = min(natural(endM), endCap)))
+        val room = (width - (if (endP != null) endP.width + endGap else 0)).coerceAtLeast(0)
+        // `after` is a small figure: its own width, but at most 40% of the room when a label shares it.
+        val afterCap = if (labelM != null) ((room - afterGap) * 0.4f).toInt() else room
+        val afterP = afterM?.measure(Constraints(maxWidth = min(natural(afterM), afterCap.coerceAtLeast(0))))
+        val afterRoom = if (afterP != null && labelM != null) afterP.width + afterGap else 0
+        val labelP = labelM?.measure(Constraints(maxWidth = (room - afterRoom).coerceAtLeast(0)))
+        val height = maxOf(labelP?.height ?: 0, afterP?.height ?: 0, endP?.height ?: 0, c.minHeight)
+        layout(width, height) {
+            var x = 0
+            if (labelP != null) {
+                labelP.placeRelative(0, (height - labelP.height) / 2)
+                x = labelP.width + afterGap
+            }
+            afterP?.placeRelative(x, (height - afterP.height) / 2)
+            endP?.placeRelative(width - endP.width, (height - endP.height) / 2)
         }
     }
 }
 
-/** A [Planet]'s turn, kept across frames: degrees round, and when it last drew (null: not turning). */
-private class PrimPlanetTurn {
-    var turn: Float = -60f
-    var last: Float? = null
-}
+// ---------------------------------------------------------------------------------------------------------------------
+// 2. The activity mark
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The working mark's turning speed, degrees a second: a turn in 3.6 s. */
+private const val PLANET_SPIN = 100f
+
+/** How long one of the needs-you mark's pulses takes, seconds. */
+private const val PLANET_BEAT = 1.2f
 
 /**
- * The 12 dp activity mark: a hollow diamond at [Activity.Rest], a diamond in two arcs turning once every 3 s at
- * [Activity.Live], a larger diamond in its brackets pulsing gently at [Activity.Alert]. It eases between states and holds
- * still under Reduce Motion; it reads the clock only while drawing, and only while it moves.
+ * Where a turning mark has got to: its angle, kept between frames, stepped by the time between two clock reads (capped,
+ * so a long pause doesn't fling it). Forgets the last read when the mark stops, so it starts again from where it was.
+ */
+private class TurnKeeper {
+    var degrees = 0f
+    private var last = Float.NaN
+
+    fun advance(now: Float, speed: Float) {
+        val dt = if (last.isNaN()) 0f else (now - last).coerceIn(0f, MAX_FRAME)
+        last = now
+        degrees = (degrees + speed * dt) % 360f
+    }
+
+    fun pause() {
+        last = Float.NaN
+    }
+}
+
+/** The longest time step between two frames a moving mark takes, seconds. */
+private const val MAX_FRAME = 0.1f
+
+/**
+ * The activity mark, about 12dp square: what something is doing by its shape as well as its colour. [Activity.Rest] is
+ * the idle mark (a hollow diamond) in `HN.idle`, still; [Activity.Live] the working mark in `HN.accent`, its arcs turning
+ * slowly; [Activity.Alert] the needs-you mark in `HN.amber`, pulsing gently. A change eases (colour, shapes, the turning's
+ * speed); under Reduce Motion nothing turns or pulses. Time comes from the ambient clock, read only while drawing and only
+ * while the mark moves. No semantics.
  */
 @Composable
 fun Planet(activity: Activity, modifier: Modifier = Modifier) {
     val reduced = LocalMotion.current.reduced
     val clock = LocalAmbient.current
-    val target = when (activity) {
-        Activity.Rest -> HN.idle
-        Activity.Live -> HN.accent
-        Activity.Alert -> HN.amber
-    }
-    val colour = animateColorAsState(target, tween(1000))
-    val speedTarget = if (activity == Activity.Live && !reduced) 1f else 0f
-    val speed = animateFloatAsState(
-        speedTarget,
-        if (speedTarget == 1f) tween(700, easing = Motion.Expo) else tween(1400, easing = Motion.Expo),
+    val tone = animateColorAsState(
+        when (activity) {
+            Activity.Rest -> HN.idle
+            Activity.Live -> HN.accent
+            Activity.Alert -> HN.amber
+        },
+        tween(1000), label = "planetTone",
     )
-    val alert = animateFloatAsState(if (activity == Activity.Alert && !reduced) 1f else 0f, tween(700))
-    val working = animateFloatAsState(if (activity == Activity.Live) 1f else 0f, tween(700))
-    val asking = animateFloatAsState(if (activity == Activity.Alert) 1f else 0f, tween(700))
-    val turn = remember { PrimPlanetTurn() }
-    Canvas(modifier.graphicsLayer().size(12.dp)) {
-        val v = speed.value
-        val a = alert.value
-        if (v > 0f || a > 0f) {
+    val rest = animateFloatAsState(if (activity == Activity.Rest) 1f else 0f, tween(600), label = "planetRest")
+    val live = animateFloatAsState(if (activity == Activity.Live) 1f else 0f, tween(600), label = "planetLive")
+    val alert = animateFloatAsState(if (activity == Activity.Alert) 1f else 0f, tween(600), label = "planetAlert")
+    val spin = animateFloatAsState(
+        if (activity == Activity.Live && !reduced) PLANET_SPIN else 0f,
+        if (reduced) snap() else tween(1400), label = "planetSpin",
+    )
+    val beat = animateFloatAsState(
+        if (activity == Activity.Alert && !reduced) 1f else 0f,
+        if (reduced) snap() else tween(800), label = "planetBeat",
+    )
+    val turn = remember { TurnKeeper() }
+    Canvas(modifier.size(12.dp).graphicsLayer()) {
+        val speed = spin.value
+        val beating = beat.value
+        var pulse = 0f
+        if (speed > 0f || beating > 0f) {
             val now = clock.seconds(Pace.Calm)
-            val last = turn.last
-            if (last != null) turn.turn += (now - last).coerceIn(0f, 0.2f) * v * 120f
-            turn.last = now
+            turn.advance(now, speed)
+            if (beating > 0f) pulse = clock.pulse(PLANET_BEAT, pace = Pace.Calm) * beating
         } else {
-            turn.last = null
+            turn.pause()
         }
-        val pulse = if (a > 0f) 1f - a * 0.45f * (1f - clock.pulse(1.4f, pace = Pace.Calm)) else 1f
-        val u = size.minDimension / 14f
-        val c = colour.value
-        val w = working.value
-        val k = asking.value
-        val rest = (1f - w - k).coerceIn(0f, 1f)
-        if (rest > 0f) idleMark(center, u, c, alpha = rest)
-        if (w > 0f) workingMark(center, u, c, turn.turn, alpha = w)
-        if (k > 0f) needsYouMark(center, u, c, alpha = k * pulse)
+        val unit = size.minDimension / 14f
+        val c = tone.value
+        if (rest.value > 0f) idleMark(center, unit, c, rest.value)
+        if (live.value > 0f) workingMark(center, unit, c, turn.degrees, live.value)
+        if (alert.value > 0f) needsYouMark(center, unit, c, alert.value * (1f - 0.35f * pulse))
     }
 }
 
-// ─── Cards ──────────────────────────────────────────────────────────────────
+// ---------------------------------------------------------------------------------------------------------------------
+// 3. A card
+// ---------------------------------------------------------------------------------------------------------------------
 
-/** A card's light along its top edge: a horizontal line of ink brightest in the middle (shared with a table's card). */
-internal val TopHighlight: Brush = Brush.horizontalGradient(listOf(Color.Transparent, HN.ink.copy(alpha = 0.25f), Color.Transparent))
-
-private val PrimCardFill: Brush =
-    Brush.verticalGradient(listOf(HN.bg800.copy(alpha = 0.84f), HN.bg900.copy(alpha = 0.78f), HN.bg900.copy(alpha = 0.86f)))
-
-private val PrimCardFoot: Brush = Brush.horizontalGradient(listOf(Color.Transparent, HN.ink.copy(alpha = 0.12f), Color.Transparent))
-
-/** The clicks a card takes, on its own [source]: a tap, and with it a long press with a haptic. */
+/**
+ * A card: a square box holding [content] in a column, in the look's `panel` fill (its `pressed` fill while a finger is
+ * down on a card that takes taps) with a 1dp outline in the look's `line`, or in [edge] at about 55% when given (a card
+ * that needs a look). No padding of its own: callers pad their content. [modifier] comes first.
+ *
+ * With [onClick] the whole card is one button, [onClickLabel] saying what a tap does; with [onLongClick] as well a long
+ * press gives a long-press haptic and calls it, labelled [onLongClickLabel]. A long press without [onClick] is ignored;
+ * without [onClick] the card takes no taps. [accent] only matters as [edge]'s default; [shape] has no effect (the card is
+ * always square).
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun primCardClicks(
-    source: MutableInteractionSource,
-    onClick: (() -> Unit)?,
-    onClickLabel: String?,
-    onLongClick: (() -> Unit)?,
-    onLongClickLabel: String?,
-): Modifier {
+fun GlassCard(
+    modifier: Modifier = Modifier, accent: Color? = null, shape: Shape = RoundedCornerShape(16.dp),
+    onClick: (() -> Unit)? = null, onClickLabel: String? = null, edge: Color? = accent, onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null, content: @Composable ColumnScope.() -> Unit,
+) {
+    val look = kitLook()
     val haptics = rememberHaptics()
-    return when {
-        onClick != null && onLongClick != null -> Modifier.combinedClickable(
+    val source = remember { MutableInteractionSource() }
+    val held by source.collectIsPressedAsState()
+    val touch = if (onClick != null) {
+        Modifier.combinedClickable(
             interactionSource = source,
             indication = null,
             onClickLabel = onClickLabel,
             role = Role.Button,
-            onLongClickLabel = onLongClickLabel,
-            onLongClick = {
-                haptics.longPress()
-                onLongClick()
-            },
+            onLongClickLabel = if (onLongClick != null) onLongClickLabel else null,
+            onLongClick = onLongClick?.let { hold -> { haptics.longPress(); hold() } },
+            hapticFeedbackEnabled = false,
             onClick = onClick,
         )
-        onClick != null -> Modifier.clickable(source, indication = null, onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
-        else -> Modifier
-    }
-}
-
-/**
- * A card of frosted glass (in the Console look a square box) holding [content] in a column.
- *
- * @param accent a colour for a card that needs a look: a thin edge of light down its start side.
- * @param shape the card's outline in the older look (the Console look is always square).
- * @param onClick called on a tap; without it the card takes no clicks.
- * @param onClickLabel what a screen reader says the tap does.
- * @param edge the start edge's colour; the same as [accent] unless given.
- * @param onLongClick called on a long press (with a haptic), only when [onClick] is given too.
- * @param onLongClickLabel what a screen reader says the long press does.
- */
-@Composable
-fun GlassCard(
-    modifier: Modifier = Modifier,
-    accent: Color? = null,
-    shape: Shape = RoundedCornerShape(16.dp),
-    onClick: (() -> Unit)? = null,
-    onClickLabel: String? = null,
-    edge: Color? = accent,
-    onLongClick: (() -> Unit)? = null,
-    onLongClickLabel: String? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val clicks = primCardClicks(source, onClick, onClickLabel, onLongClick, onLongClickLabel)
-    val look = LocalConsole.current
-    if (look != null) {
-        Column(
-            modifier
-                .background(if (pressed) look.pressed else look.panel)
-                .border(1.dp, edge?.copy(alpha = 0.55f) ?: look.line)
-                .then(clicks),
-            content = content,
-        )
-        return
-    }
-    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, tween(Motion.FAST))
+    } else Modifier
     Column(
-        modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .background(PrimCardFill)
-            .then(if (edge != null) Modifier.accentEdge(edge) else Modifier)
-            .drawWithContent {
-                drawContent()
-                val s = 1.dp.toPx()
-                drawLine(TopHighlight, Offset(0f, s / 2f), Offset(size.width, s / 2f), strokeWidth = s)
-                drawLine(PrimCardFoot, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), strokeWidth = s)
-            }
-            .border(1.dp, edge?.copy(alpha = 0.12f) ?: HN.ink.copy(alpha = 0.08f), shape)
-            .then(clicks),
+        modifier = modifier
+            .background(if (held && onClick != null) look.pressed else look.panel)
+            .border(1.dp, edge?.copy(alpha = edge.alpha * 0.55f) ?: look.line)
+            .then(touch),
         content = content,
     )
 }
 
-/**
- * A card's thin accent in [color], drawn behind its content: a 2 dp line down its start edge, brightest in the middle
- * and fading toward the corners, with a soft glow beside it inside the card (mirrored in a right-to-left layout).
- */
-internal fun Modifier.accentEdge(color: Color): Modifier = drawWithCache {
-    val lw = 2.dp.toPx()
-    val gw = 40.dp.toPx()
-    val rtl = layoutDirection == LayoutDirection.Rtl
-    val glowColour = color.copy(alpha = 0.09f)
-    val glow = if (rtl) {
-        Brush.horizontalGradient(listOf(Color.Transparent, glowColour), startX = size.width - gw, endX = size.width)
-    } else {
-        Brush.horizontalGradient(listOf(glowColour, Color.Transparent), startX = 0f, endX = gw)
-    }
-    val glowAt = if (rtl) Offset(size.width - gw, 0f) else Offset.Zero
-    val lineBrush = Brush.verticalGradient(
-        0f to color.copy(alpha = 0.15f),
-        0.22f to color.copy(alpha = 0.85f),
-        0.78f to color.copy(alpha = 0.85f),
-        1f to color.copy(alpha = 0.15f),
-    )
-    val x = if (rtl) size.width - lw / 2f else lw / 2f
-    onDrawBehind {
-        drawRect(glow, topLeft = glowAt, size = Size(gw, size.height))
-        drawLine(lineBrush, Offset(x, 0f), Offset(x, size.height), strokeWidth = lw)
-    }
-}
+// ---------------------------------------------------------------------------------------------------------------------
+// 4. A button
+// ---------------------------------------------------------------------------------------------------------------------
 
-// ─── Pill ───────────────────────────────────────────────────────────────────
-
-/** A [Pill]'s kind: the light inside its glass (or, in the Console look, its tone and fill). */
-enum class PillKind {
-    /** The main thing to do: accent words, washed and lit in the accent. */
-    Primary,
-
-    /** An ordinary choice: ink words in plain glass. */
-    Outline,
-
-    /** A quiet choice: muted words in thin glass. */
-    Ghost,
-
-    /** Something that can't be undone: danger words, washed in danger. */
-    Danger,
-
-    /** Ink words in glass that glows with the accent. */
-    Glass,
-}
+/** What a [Pill] is for, and so its tone: the main action, a plain one, a quiet one, a dangerous one. */
+enum class PillKind { Primary, Outline, Ghost, Danger, Glass }
 
 /**
- * A capsule button: [text], with an optional [leading] glyph before it, and a light haptic tick on every press.
+ * A button: the Console look's button with [text] as its words, wrapping when long. [kind] picks its tone:
+ * [PillKind.Primary] filled in the look's `live`; [PillKind.Danger] outlined in its `stop`; [PillKind.Ghost] outlined in
+ * its `muted`; [PillKind.Outline] and [PillKind.Glass] outlined in its `ink`. Every press gives a light tick, then calls
+ * [onClick]; with [onLongClick] a long press ticks and calls it, labelled [longClickLabel]. [leading] is drawn before the
+ * words as the button's mark. With [enabled] false it draws as disabled, ignores taps and is reported disabled.
  *
- * @param kind which light the capsule holds.
- * @param height the capsule's drawn height in the older look; the touch target is at least the system's minimum.
- * @param enabled false draws it faded, ignores taps and reports it disabled.
- * @param onLongClick called after a tick on a long press, when given.
- * @param longClickLabel what a screen reader says the long press does.
+ * [height] has no effect: the button keeps its own height, at least 48dp.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Pill(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    kind: PillKind = PillKind.Outline,
-    height: Dp = 44.dp,
-    leading: Glyph? = null,
-    enabled: Boolean = true,
-    onLongClick: (() -> Unit)? = null,
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: PillKind = PillKind.Outline,
+    height: Dp = 44.dp, leading: Glyph? = null, enabled: Boolean = true, onLongClick: (() -> Unit)? = null,
     longClickLabel: String? = null,
 ) {
+    val look = kitLook()
     val haptics = rememberHaptics()
-    val look = LocalConsole.current
-    if (look != null) {
-        val (tone, filled) = when (kind) {
-            PillKind.Primary -> look.live to true
-            PillKind.Danger -> look.stop to false
-            PillKind.Ghost -> look.muted to false
-            PillKind.Outline, PillKind.Glass -> look.ink to false
-        }
-        ConsoleButton(
-            text,
-            {
-                haptics.tick()
-                onClick()
-            },
-            tone,
-            look,
-            modifier,
-            filled = filled,
-            enabled = enabled,
-            onLongClick = if (onLongClick != null) {
-                {
-                    haptics.tick()
-                    onLongClick()
-                }
-            } else null,
-            longClickLabel = longClickLabel,
-            mark = if (leading != null) {
-                { tint -> Icon(leading, size = 13.dp, color = tint) }
-            } else null,
-        )
-        return
+    val tone = when (kind) {
+        PillKind.Primary -> look.live
+        PillKind.Danger -> look.stop
+        PillKind.Ghost -> look.muted
+        PillKind.Outline, PillKind.Glass -> look.ink
     }
-    val fg: Color
-    val tint: Color?
-    val glow: Color?
-    val dense: Boolean
-    when (kind) {
-        PillKind.Primary -> { fg = HN.accent; tint = HN.accent; glow = HN.accent; dense = true }
-        PillKind.Outline -> { fg = HN.ink; tint = null; glow = null; dense = true }
-        PillKind.Ghost -> { fg = HN.inkMuted; tint = null; glow = null; dense = false }
-        PillKind.Danger -> { fg = HN.danger; tint = HN.danger; glow = HN.danger; dense = true }
-        PillKind.Glass -> { fg = HN.ink; tint = null; glow = HN.accent; dense = true }
-    }
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val hovered = pillHovered(source)
-    val drop by animateFloatAsState(if (pressed) 1f else 0f, tween(Motion.FAST))
-    val pad = ((SharedUi.platform.input.minTouchTarget - height) / 2).coerceAtLeast(0.dp)
-    val click = if (onLongClick == null) {
-        Modifier.clickable(source, indication = null, enabled = enabled, role = Role.Button) {
-            haptics.tick()
-            onClick()
-        }
-    } else {
-        Modifier.combinedClickable(
-            interactionSource = source,
-            indication = null,
-            enabled = enabled,
-            role = Role.Button,
-            onLongClickLabel = longClickLabel,
-            onLongClick = {
-                haptics.tick()
-                onLongClick()
-            },
-            onClick = {
-                haptics.tick()
-                onClick()
-            },
-        )
-    }
-    val shownGlow = if (hovered) fg else if (leading != null || kind == PillKind.Glass) glow else null
-    Box(
-        modifier
-            .pillPointer(source, enabled)
-            .then(click)
-            .padding(vertical = pad),
-        propagateMinConstraints = true,
-    ) {
-        Box(
-            Modifier
-                .graphicsLayer {
-                    translationY = drop * 1.dp.toPx()
-                    alpha = if (!enabled) 0.45f else if (pressed) 0.8f else 1f
-                }
-                .height(height)
-                .clip(CircleShape)
-                .frostedGlass(shownGlow, glowX = 27.dp, dense = dense, tint = tint)
-                .then(pillFocusRing(source, CircleShape))
-                .padding(horizontal = 20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (leading != null) {
-                    Icon(leading, size = 14.dp, color = if (kind == PillKind.Glass) HN.accent else fg)
-                    Spacer(Modifier.width(8.dp))
-                }
-                HText(text, style = Type.small.copy(fontWeight = FontWeight(600)), color = fg, maxLines = 1)
-            }
-        }
-    }
+    ConsoleButton(
+        word = text,
+        onClick = { haptics.tick(); onClick() },
+        tone = tone,
+        look = look,
+        modifier = modifier,
+        filled = kind == PillKind.Primary,
+        enabled = enabled,
+        onLongClick = onLongClick?.let { hold -> { haptics.tick(); hold() } },
+        longClickLabel = longClickLabel,
+        mark = leading?.let { glyph -> { tint -> Icon(glyph, size = 13.dp, color = tint) } },
+    )
 }
 
-// ─── StatusChip and the glass ───────────────────────────────────────────────
+// ---------------------------------------------------------------------------------------------------------------------
+// 5. A state tag
+// ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * A state chip (WORKING, NEEDS YOU, 2 AGENTS…): [text] in tracked capitals after a mark for the state, in [color].
- *
- * @param live the mark's arcs turn (a session at work).
- * @param filled the one solid element on a screen (needs you): solid glass of [color], dark words.
- * @param hollow a state that's over (ended): a short rule for the mark.
- * @param glyph a glyph standing in the mark's place.
+ * A state as a short tag: [text] in capitals (whatever case it comes in), in [color], filled when [filled] and outlined
+ * otherwise. A screen reader hears the words as drawn. [live], [hollow] and [glyph] belonged to the older look and have
+ * no effect.
  */
 @Composable
 fun StatusChip(
-    text: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-    live: Boolean = false,
-    filled: Boolean = false,
-    hollow: Boolean = false,
-    glyph: Glyph? = null,
+    text: String, color: Color, modifier: Modifier = Modifier, live: Boolean = false,
+    filled: Boolean = false, hollow: Boolean = false, glyph: Glyph? = null,
 ) {
-    val look = LocalConsole.current
-    if (look != null) {
-        ConsoleTag(text.uppercase(), color, look, modifier, filled = filled)
-        return
-    }
-    val lit = color != HN.inkDim && color != HN.inkMuted && color != HN.inkGhost
-    Row(
-        modifier
-            .then(if (filled) Modifier.primFilledGlass(color) else Modifier.frostedGlass(if (lit) color else null, glowX = 11.dp))
-            .heightIn(min = 22.dp)
-            .padding(start = 6.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (glyph != null) {
-            Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) {
-                Icon(glyph, size = 10.dp, color = color, stroke = 1.2.dp)
-            }
-        } else {
-            PrimStateLight(color, lit, live = live && !filled, filled = filled, hollow = hollow && !filled)
-        }
-        Spacer(Modifier.width(5.dp))
-        HText(
-            text.uppercase(),
-            style = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.75f),
-            color = if (filled) HN.bg else color,
-            maxLines = 1,
-        )
-    }
+    ConsoleTag(text.uppercase(), color, kitLook(), modifier, filled = filled)
 }
 
-/** A [StatusChip]'s 10 dp mark for its state. */
-@Composable
-private fun PrimStateLight(color: Color, lit: Boolean, live: Boolean, filled: Boolean, hollow: Boolean) {
-    val on = animateFloatAsState(if (live) 1f else 0f, tween(600))
-    val reduced = LocalMotion.current.reduced
-    val clock = LocalAmbient.current
-    Spacer(
-        Modifier
-            .graphicsLayer()
-            .size(10.dp)
-            .drawWithCache {
-                val side = size.minDimension
-                val u = side / 14f
-                val halo = Brush.radialGradient(listOf(color.copy(alpha = 0.3f), color.copy(alpha = 0f)), center = Offset(size.width / 2f, size.height / 2f), radius = side / 2f)
-                onDrawBehind {
-                    val c = center
-                    when {
-                        filled -> needsYouMark(c, u, HN.bg)
-                        hollow -> drawLine(
-                            color,
-                            Offset(c.x - 3.4f * u, c.y),
-                            Offset(c.x + 3.4f * u, c.y),
-                            strokeWidth = 1.3f * u,
-                            cap = StrokeCap.Round,
-                        )
-                        else -> {
-                            if (lit) drawCircle(halo, radius = side / 2f, center = c)
-                            val o = on.value
-                            if (o > 0f) {
-                                val turn = if (reduced) -60f else -60f + clock.seconds(Pace.Calm) * 120f
-                                workingArcs(c, 5.5f * u, color, 1.15f * u, turn, alpha = o)
-                            }
-                            if (lit) diamond(c, 2.6f * u, color) else idleMark(c, u, color)
-                        }
-                    }
-                }
-            },
-    )
-}
+// ---------------------------------------------------------------------------------------------------------------------
+// 6. Boxes for small parts
+// ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * Frosted glass for a small capsule, drawn behind: a body a little lighter than what's under it, a light along its top
- * edge that fades by the middle, and [glow], when given, as a soft light inside around [glowX] from the start edge.
- *
- * @param dense glass over the chart rather than on a card: a darker, denser body.
- * @param tint a button's meaning: washes the body faintly and lights the top edge in it.
- * @param radius the corners' radius; null makes a capsule.
+ * The backdrop of a small box (a chip, a figure in a box), drawn behind what it's on without changing its size: a square
+ * fill of `HN.bg900` at about 90% with a 1dp outline a little stronger than `HN.line`. With [tint] the fill is washed
+ * faintly with it and the outline is [tint] at about half strength. Not composable, so it takes its colours from `HN`.
+ * [glow], [glowX], [dense] and [radius] belonged to the older look and have no effect.
  */
 internal fun Modifier.frostedGlass(glow: Color?, glowX: Dp, dense: Boolean = false, tint: Color? = null, radius: Dp? = null): Modifier =
-    primFrostedGlass({ glow }, glowX, dense, tint, radius)
-
-/** [frostedGlass] with its glow read while the cache is built, so a `State` read there rebuilds it when it changes. */
-private fun Modifier.primFrostedGlass(glow: () -> Color?, glowX: Dp, dense: Boolean, tint: Color?, radius: Dp?): Modifier =
-    drawWithCache {
-        val h = size.height
-        val r = radius?.toPx() ?: (h / 2f)
-        val sw = 1.dp.toPx()
-        val gx = if (layoutDirection == LayoutDirection.Rtl) size.width - glowX.toPx() else glowX.toPx()
-        val body = if (dense) {
-            Brush.verticalGradient(listOf(lerp(HN.bg800, HN.ink, 0.07f).copy(alpha = 0.8f), HN.bg900.copy(alpha = 0.74f)))
-        } else {
-            Brush.verticalGradient(listOf(HN.ink.copy(alpha = 0.09f), HN.ink.copy(alpha = 0.04f)))
-        }
-        val g = glow()
-        val light = if (g != null && g.alpha > 0.01f) {
-            Brush.radialGradient(
-                listOf(g.copy(alpha = (if (dense) 0.15f else 0.18f) * g.alpha), g.copy(alpha = 0.05f * g.alpha), Color.Transparent),
-                center = Offset(gx, h / 2f),
-                radius = h * 1.2f,
-            )
-        } else null
-        val wash = tint?.let { Brush.verticalGradient(listOf(it.copy(alpha = 0.16f), it.copy(alpha = 0.06f))) }
-        val e = tint ?: HN.ink
-        val edge = Brush.verticalGradient(
-            0f to e.copy(alpha = if (tint != null) 0.55f else 0.22f),
-            0.5f to e.copy(alpha = 0f),
-            1f to e.copy(alpha = 0.05f),
-        )
-        val corner = CornerRadius(r)
-        onDrawBehind {
-            drawRoundRect(body, cornerRadius = corner)
-            if (wash != null) drawRoundRect(wash, cornerRadius = corner)
-            if (light != null) drawRoundRect(light, cornerRadius = corner)
-            drawRoundRect(
-                edge,
-                topLeft = Offset(sw / 2f, sw / 2f),
-                size = Size(size.width - sw, h - sw),
-                cornerRadius = CornerRadius(r - sw / 2f),
-                style = Stroke(sw),
-            )
-        }
+    drawBehind {
+        drawRect(HN.bg900.copy(alpha = 0.9f))
+        if (tint != null) drawRect(tint.copy(alpha = tint.alpha * 0.1f))
+        squareOutline(tint?.copy(alpha = tint.alpha * 0.5f) ?: lerp(HN.line, HN.lineStrong, 0.5f))
     }
 
+/** A 1dp outline just inside this drawing's bounds. */
+private fun DrawScope.squareOutline(color: Color) {
+    val w = 1.dp.toPx()
+    drawRect(color, Offset(w / 2f, w / 2f), Size(size.width - w, size.height - w), style = Stroke(w))
+}
+
 /**
- * Glass for a choice (a mode chip, a day, a tile): neutral when not [on], washed and edge-lit in [color] when on.
- *
- * @param radius the corners' radius in the older look; null makes a capsule. The Console look is square.
+ * The box of a choice (a mode, a day, a tile): off, the look's `panel` fill with a 1dp outline in the look's `line`; on,
+ * the panel washed with [color] at about a tenth and a 1dp outline in [color] at about 60%. Square: [radius] has no
+ * effect. It doesn't change the size of what it's on.
  */
 @Composable
 internal fun Modifier.glassChoice(on: Boolean, radius: Dp? = null, color: Color = HN.accent): Modifier {
-    val look = LocalConsole.current
-    if (look != null) {
-        return if (on) {
-            background(color.copy(alpha = 0.1f).compositeOver(look.panel)).border(1.dp, color.copy(alpha = 0.6f))
-        } else {
-            background(look.panel).border(1.dp, look.line)
-        }
-    }
-    return frostedGlass(null, glowX = 0.dp, dense = true, tint = if (on) color else null, radius = radius)
-}
-
-/** The one filled element: [color] glass lit from above, darker at its foot, with a soft glow round it. */
-private fun Modifier.primFilledGlass(color: Color): Modifier = drawWithCache {
-    val h = size.height
-    val sw = 1.dp.toPx()
-    val paint = Paint().apply {
-        this.color = color.copy(alpha = 0.4f)
-        blurredOutside(5.dp.toPx())
-    }
-    val body = Brush.verticalGradient(listOf(lerp(color, Color.White, 0.16f), color, lerp(color, Color.Black, 0.10f)))
-    val edge = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.45f),
-        0.5f to Color.White.copy(alpha = 0f),
-        1f to Color.Black.copy(alpha = 0.12f),
-    )
-    onDrawBehind {
-        drawIntoCanvas { it.drawRoundRect(0f, 0f, size.width, h, h / 2f, h / 2f, paint) }
-        drawRoundRect(body, cornerRadius = CornerRadius(h / 2f))
-        drawRoundRect(
-            edge,
-            topLeft = Offset(sw / 2f, sw / 2f),
-            size = Size(size.width - sw, h - sw),
-            cornerRadius = CornerRadius(h / 2f - sw / 2f),
-            style = Stroke(sw),
-        )
+    val look = kitLook()
+    val panel = this.background(look.panel)
+    return if (on) {
+        panel.background(color.copy(alpha = color.alpha * 0.1f)).border(1.dp, color.copy(alpha = color.alpha * 0.6f))
+    } else {
+        panel.border(1.dp, look.line)
     }
 }
 
-// ─── ConnectionChip ─────────────────────────────────────────────────────────
+// ---------------------------------------------------------------------------------------------------------------------
+// 7. The link to the computer
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The widest the chip's words are drawn before they wrap. */
+private val CHIP_WORDS = 160.dp
+
+private fun linkTone(state: LinkState): Color = when (state) {
+    LinkState.Connected -> HN.accent
+    LinkState.Connecting -> HN.inkMuted
+    LinkState.Reconnecting -> HN.amber
+    LinkState.Offline, LinkState.Unpaired -> HN.danger
+}
+
+private fun stateWordKey(state: LinkState): Str = when (state) {
+    LinkState.Connected -> Str.link_connected
+    LinkState.Connecting -> Str.link_connecting
+    LinkState.Reconnecting -> Str.link_reconnecting
+    LinkState.Offline -> Str.link_offline
+    LinkState.Unpaired -> Str.link_unpaired
+}
+
+/** The figure in the others-need-you badge: the count, `9+` above 9. */
+private fun elsewhereFigure(count: Int): String = if (count > 9) "9+" else count.toString()
 
 /**
- * The link to the server as a quiet capsule with its moving mark ([MacMoon]): linked, the computer's name (and a
- * laptop's battery); otherwise the state in a word. The route shows as a glyph at the end, and a count of sessions on
- * other computers that need the owner sits last. A screen reader hears it as one sentence.
- *
- * @param state the link's state.
- * @param name the paired computer's name, shown while connected (or always, when [named]).
- * @param battery the computer's battery, shown only while connected.
- * @param via the route ([Mac.VIA_LOCAL], [Mac.VIA_REMOTE] or another), shown only while connected.
- * @param named several computers are paired: the name shows in every state.
- * @param elsewhere how many sessions on other computers need the owner.
- * @param said what a screen reader hears for the link itself, in place of the chip's own sentence.
- * @param glass whether it draws its own capsule (false: its mark and words alone, the words wrapping).
- * @param routeMark whether the route's glyph shows.
+ * The state of the link to one paired computer (or the worst of several): the moving mark [MacMoon] in the state's
+ * colour; the computer's [name] when it isn't blank and the link is connected (or in any state when [named]), else the
+ * state's word, wrapping rather than cut; while connected, the [battery] and the route's glyph (for [via], unless
+ * [routeMark] is false); and a small amber badge counting the others that need the owner ([elsewhere]). It draws no
+ * frame of its own. A screen reader hears one sentence for the whole chip ([said] replacing all but the others' count)
+ * and nothing inside it. [glass] has no effect on the drawing.
  */
 @Composable
 fun ConnectionChip(
-    state: LinkState,
-    modifier: Modifier = Modifier,
-    name: String? = null,
-    battery: MacBattery? = null,
-    via: String? = null,
-    named: Boolean = false,
-    elsewhere: Int = 0,
-    said: String? = null,
-    glass: Boolean = true,
-    routeMark: Boolean = true,
+    state: LinkState, modifier: Modifier = Modifier, name: String? = null,
+    battery: MacBattery? = null, via: String? = null, named: Boolean = false, elsewhere: Int = 0, said: String? = null,
+    glass: Boolean = true, routeMark: Boolean = true,
 ) {
+    val look = kitLook()
     val connected = state == LinkState.Connected
-    val mac = if (name != null && name.isNotBlank() && (connected || named)) name else null
-    val route = if (connected && via != null) routeWord(via) else null
-    val word = stringResource(
-        when (state) {
-            LinkState.Connected -> Str.link_connected
-            LinkState.Connecting -> Str.link_connecting
-            LinkState.Reconnecting -> Str.link_reconnecting
-            LinkState.Offline -> Str.link_offline
-            LinkState.Unpaired -> Str.link_unpaired
-        },
-    )
-    val power = if (connected) battery else null
-    val base = when {
-        mac == null -> word
-        connected -> stringResource(Str.link_connected_to, mac)
-        else -> stringResource(Str.link_said_named, mac, word)
-    }
-    val withPower = when {
-        power == null -> base
-        power.charging -> stringResource(Str.link_said_charging, base, power.percent)
-        else -> stringResource(Str.link_said_battery, base, power.percent)
-    }
-    val withRoute = if (route != null) stringResource(Str.link_said_via, withPower, route) else withPower
-    val linkSaid = said ?: withRoute
-    val allSaid = if (elsewhere > 0) linkSaid + ". " + pluralStringResource(Plural.servers_elsewhere, elsewhere, elsewhere) else linkSaid
-    val target = when (state) {
-        LinkState.Connected -> HN.accent
-        LinkState.Connecting -> HN.inkMuted
-        LinkState.Reconnecting -> HN.amber
-        LinkState.Offline, LinkState.Unpaired -> HN.danger
-    }
-    val tone = animateColorAsState(target, tween(800))
-    val glow = animateColorAsState(if (target == HN.inkMuted || target == HN.inkDim) target.copy(alpha = 0f) else target, tween(800))
-    val wordsColour = when {
-        mac != null && connected -> HN.inkMuted
-        mac != null -> if (state == LinkState.Connecting) HN.inkMuted else target
-        connected -> HN.accent
+    val stateTone = linkTone(state)
+    val tone = animateColorAsState(stateTone, tween(800), label = "linkTone")
+    val stateWord = stringResource(stateWordKey(state))
+    val shownName = name?.takeIf { it.isNotBlank() && (connected || named) }
+    val quietWhileLinking = connected || state == LinkState.Connecting
+    val wordsTone = when {
+        shownName != null -> if (quietWhileLinking) HN.inkMuted else stateTone
         state == LinkState.Connecting -> HN.inkMuted
-        else -> target
+        else -> stateTone
     }
-    val framed = glass && LocalConsole.current == null
-    Row(
-        modifier
-            .clearAndSetSemantics { contentDescription = allSaid }
-            .then(
-                if (framed) {
-                    Modifier
-                        .primFrostedGlass({ glow.value }, 15.dp, dense = true, tint = null, radius = null)
-                        .heightIn(min = 30.dp)
-                        .padding(start = 5.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
-                } else Modifier,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MacMoon(state, tone)
-        Spacer(Modifier.width(6.dp))
-        HText(
-            mac ?: word,
-            style = Type.small,
-            color = wordsColour,
-            maxLines = if (glass) 1 else Int.MAX_VALUE,
-            modifier = Modifier.weight(1f, fill = false).widthIn(max = 160.dp),
-        )
-        if (power != null) {
+    val shownBattery = if (connected) battery else null
+    val route = if (connected && via != null) routeWord(via) else null
+
+    val base = when {
+        shownName == null -> stateWord
+        connected -> stringResource(Str.link_connected_to, shownName)
+        else -> stringResource(Str.link_said_named, shownName, stateWord)
+    }
+    val withBattery = when {
+        shownBattery == null -> base
+        shownBattery.charging -> stringResource(Str.link_said_charging, base, shownBattery.percent)
+        else -> stringResource(Str.link_said_battery, base, shownBattery.percent)
+    }
+    val withRoute = if (route != null) stringResource(Str.link_said_via, withBattery, route) else withBattery
+    val core = said ?: withRoute
+    val sentence = if (elsewhere > 0) {
+        core + ". " + pluralStringResource(Plural.servers_elsewhere, elsewhere, elsewhere)
+    } else core
+
+    val wordsPart: @Composable () -> Unit = {
+        BasicText(AnnotatedString(if (shownName != null) shownName else stateWord), style = look.body.copy(color = wordsTone), softWrap = true)
+    }
+    val factsPart: @Composable () -> Unit = {
+        if (shownBattery != null) {
             val ink = when {
-                power.critical -> HN.danger
-                power.low -> HN.amber
+                shownBattery.critical -> HN.danger
+                shownBattery.low -> HN.amber
                 else -> HN.inkDim
             }
-            Spacer(Modifier.width(7.dp))
-            BatteryMark(power.percent, ink)
-            Spacer(Modifier.width(4.dp))
-            HText(stringResource(Str.link_battery, power.percent), style = Type.small, color = ink, maxLines = 1)
-            if (power.charging) {
-                Spacer(Modifier.width(3.dp))
-                Bolt(HN.accent.copy(alpha = 0.85f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BatteryMark(shownBattery.percent, ink)
+                Spacer(Modifier.width(4.dp))
+                BasicText(AnnotatedString(stringResource(Str.link_battery, shownBattery.percent)), style = look.body.copy(color = ink))
+                if (shownBattery.charging) {
+                    Spacer(Modifier.width(3.dp))
+                    Bolt(HN.accent.copy(alpha = 0.85f))
+                }
             }
         }
-        if (routeMark && route != null && via != null) {
-            Spacer(Modifier.width(7.dp))
-            Icon(routeGlyph(via), size = 12.dp, color = HN.inkDim, stroke = 1.2.dp)
-        }
+        if (route != null && routeMark && via != null) Icon(routeGlyph(via), size = 12.dp, color = HN.inkDim)
         if (elsewhere > 0) {
-            Spacer(Modifier.width(7.dp))
-            Box(
-                Modifier
-                    .heightIn(min = 16.dp)
-                    .widthIn(min = 16.dp)
-                    .clip(CircleShape)
-                    .background(HN.amber)
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                HText(if (elsewhere > 9) "9+" else elsewhere.toString(), style = Type.label, color = HN.bg, maxLines = 1)
+            Box(Modifier.background(HN.amber).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                BasicText(AnnotatedString(elsewhereFigure(elsewhere)), style = look.tag.copy(color = HN.bg950))
+            }
+        }
+    }
+    val moonPart: @Composable () -> Unit = { MacMoon(state, tone) }
+    Layout(
+        contents = listOf(moonPart, wordsPart, factsPart),
+        modifier = modifier.clearAndSetSemantics { contentDescription = sentence },
+    ) { (moonMs, wordsMs, factMs), c ->
+        val moonGap = 6.dp.roundToPx()
+        val gap = 8.dp.roundToPx()
+        val moonP = moonMs.first().measure(Constraints())
+        val factPs = factMs.map { it.measure(Constraints()) }
+        val fixed = moonP.width + moonGap + factPs.sumOf { it.width + gap }
+        // The words take the room left, at most a modest width, and no more; they wrap inside it.
+        val wordsMax = min(CHIP_WORDS.roundToPx(), if (c.hasBoundedWidth) (c.maxWidth - fixed).coerceAtLeast(0) else Int.MAX_VALUE)
+        val wordsP = wordsMs.first().measure(Constraints(maxWidth = wordsMax))
+        val width = (fixed + wordsP.width).coerceIn(c.minWidth, if (c.hasBoundedWidth) max(c.maxWidth, c.minWidth) else Int.MAX_VALUE)
+        val height = maxOf(moonP.height, wordsP.height, factPs.maxOfOrNull { it.height } ?: 0, c.minHeight)
+        layout(width, height) {
+            moonP.placeRelative(0, (height - moonP.height) / 2)
+            var x = moonP.width + moonGap
+            wordsP.placeRelative(x, (height - wordsP.height) / 2)
+            x += wordsP.width
+            factPs.forEach { p ->
+                x += gap
+                p.placeRelative(x, (height - p.height) / 2)
+                x += p.width
             }
         }
     }
 }
 
-/** The route's word ("Local", "Remote") for [via], or null for a route without one. */
+/** The word for a route to the computer: `Str.route_local` for [Mac.VIA_LOCAL], `Str.route_remote` for [Mac.VIA_REMOTE], else null. */
 @Composable
 fun routeWord(via: String): String? = when (via) {
     Mac.VIA_LOCAL -> stringResource(Str.route_local)
@@ -843,300 +519,297 @@ fun routeWord(via: String): String? = when (via) {
     else -> null
 }
 
-/** The route's glyph for [via]: the local network's for [Mac.VIA_LOCAL], the globe for anything else. */
+/** The glyph for a route to the computer: [Glyph.Lan] for [Mac.VIA_LOCAL], [Glyph.Globe] for anything else. */
 fun routeGlyph(via: String): Glyph = if (via == Mac.VIA_LOCAL) Glyph.Lan else Glyph.Globe
 
-/** A small battery, 15 × 8 dp, in [color], its charge [percent] full (kept within 0 and 100; never quite empty). */
+/**
+ * A small battery in [color], about 15 by 8dp: an outlined body with a nub at its end, and an inner bar filled in
+ * proportion to [percent] (kept within 0 to 100), never quite empty. No semantics.
+ */
 @Composable
 fun BatteryMark(percent: Int, color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(width = 15.dp, height = 8.dp)) {
-        val u = 1.dp.toPx()
-        val body = size.width - 2f * u
-        val h = size.height
-        drawRoundRect(color, topLeft = Offset(0.5f * u, 0.5f * u), size = Size(body - u, h - u), cornerRadius = CornerRadius(1.6f * u), style = Stroke(u))
-        drawRoundRect(color, topLeft = Offset(body, h * 0.32f), size = Size(1.4f * u, h * 0.36f), cornerRadius = CornerRadius(0.6f * u))
-        val inner = body - 4f * u
-        val w = max(inner * percent.coerceIn(0, 100) / 100f, u)
-        drawRoundRect(color, topLeft = Offset(2f * u, 2f * u), size = Size(w, h - 4f * u), cornerRadius = CornerRadius(0.6f * u))
+    Canvas(modifier.size(15.dp, 8.dp)) {
+        val line = 1.dp.toPx()
+        val nub = 1.5.dp.toPx()
+        val bodyW = size.width - nub
+        drawRect(color, Offset(line / 2f, line / 2f), Size(bodyW - line, size.height - line), style = Stroke(line))
+        val nubH = size.height * 0.45f
+        drawRect(color, Offset(bodyW, (size.height - nubH) / 2f), Size(nub, nubH))
+        val inset = line + 1.dp.toPx()
+        val innerW = bodyW - 2f * inset
+        val share = max(percent.coerceIn(0, 100) / 100f, 0.1f)
+        drawRect(color, Offset(inset, inset), Size(innerW * share, size.height - 2f * inset))
     }
 }
 
-/** A small filled lightning bolt in [color] (a battery charging), 6 × 9 dp. */
+/** A small filled lightning bolt in [color], about 6 by 9dp: charging. No semantics. */
 @Composable
 fun Bolt(color: Color) {
-    Canvas(Modifier.size(width = 6.dp, height = 9.dp)) {
+    Canvas(Modifier.size(6.dp, 9.dp)) {
         val w = size.width
         val h = size.height
-        val path = Path().apply {
-            moveTo(0.66f * w, 0f)
-            lineTo(0.04f * w, 0.58f * h)
-            lineTo(0.46f * w, 0.58f * h)
-            lineTo(0.32f * w, h)
-            lineTo(0.96f * w, 0.40f * h)
-            lineTo(0.54f * w, 0.40f * h)
+        val bolt = Path().apply {
+            moveTo(w * 0.62f, 0f)
+            lineTo(0f, h * 0.56f)
+            lineTo(w * 0.45f, h * 0.56f)
+            lineTo(w * 0.36f, h)
+            lineTo(w, h * 0.42f)
+            lineTo(w * 0.55f, h * 0.42f)
             close()
         }
-        drawPath(path, color)
+        drawPath(bolt, color)
+    }
+}
+
+// MacMoon's motion. Angles are radians round the circle, measured the way the arcs are drawn; speeds radians a second.
+
+private const val TWO_PI = (2.0 * PI).toFloat()
+
+/** Circling: one turn every 1.8 s. */
+private const val MOON_CIRCLE = TWO_PI / 1.8f
+
+/** Spinning up: from rest to circling, evenly, in 0.6 s. */
+private const val MOON_SPIN_UP = MOON_CIRCLE / 0.6f
+
+/** Where the arcs rest before they ever turned. */
+private const val MOON_START = 0.55f
+
+/** The near side of the diamond, where the arcs may rest: kept a hair inside 0.2 to 2.95 rad. */
+private const val NEAR_FROM = 0.22f
+private const val NEAR_TO = 2.93f
+
+/** The front, where a swing round ends. */
+private const val MOON_FRONT = 0.45f
+
+private fun wrapAngle(a: Float): Float {
+    val r = a % TWO_PI
+    return if (r < 0f) r + TWO_PI else r
+}
+
+/** The smooth step 0 → 1 with no slope at either end. */
+private fun ease(s: Float): Float = s * s * (3f - 2f * s)
+
+/** The integral of [ease] from 0 to [s]. */
+private fun easeArea(s: Float): Float = s * s * s - s * s * s * s / 2f
+
+/** One stretch of a glide: over [time] s the speed goes from [from] to [to] along [ease]. */
+private class GlideLeg(val time: Float, val from: Float, val to: Float) {
+    val distance: Float get() = time * (from + to) / 2f
+    fun speedAt(t: Float): Float = from + (to - from) * ease((t / time).coerceIn(0f, 1f))
+    fun distanceAt(t: Float): Float {
+        val s = (t / time).coerceIn(0f, 1f)
+        return time * (from * s + (to - from) * easeArea(s))
     }
 }
 
 /**
- * The link's 20 dp moving mark in [tone] (read while drawing): linked, a solid diamond; looking for the server, the
- * working mark's arcs turn round it (once the search has lasted 400 ms); offline, a hollow diamond struck through;
- * unpaired, a hollow one. A steady link reads no clock.
+ * MacMoon's turning, as a pure stepper: [step] it with the time since the last frame (capped at [MAX_FRAME]) and whether
+ * the link is looking for its server. Seeking, it speeds up evenly to [MOON_CIRCLE] in 0.6 s. When the search ends it
+ * plans how to come to rest on the near side of the diamond ([NEAR_FROM] to [NEAR_TO]) along smooth legs, never faster
+ * than it was turning (or circling), never backwards, never past its rest:
+ * - "gentle": slowing from its speed to nothing in 0.5 to 1.2 s, landing on the near side;
+ * - "firm": else slowing in 0.3 to 0.5 s to the near side's far end;
+ * - "swing": else round to the front ([MOON_FRONT]) in about 1.7 s at most;
+ * - "rest": nothing to do (it's already resting on the near side).
+ */
+private class MoonMotion(var angle: Float = MOON_START, var speed: Float = 0f) {
+    var settled: Boolean = speed == 0f && wrapAngle(angle) in 0.2f..2.95f
+    var kind: String = "rest"
+    private var legs: List<GlideLeg>? = null
+    private var gliding = 0f
+    private var glideFrom = 0f
+    private var glided = 0f
+
+    fun step(dt: Float, seeking: Boolean) {
+        val h = dt.coerceIn(0f, MAX_FRAME)
+        if (seeking) {
+            legs = null
+            settled = false
+            kind = "rest"
+            val reach = if (speed < MOON_CIRCLE) min(h, (MOON_CIRCLE - speed) / MOON_SPIN_UP) else 0f
+            val v1 = min(speed + MOON_SPIN_UP * reach, MOON_CIRCLE)
+            angle = wrapAngle(angle + (speed + v1) / 2f * reach + v1 * (h - reach))
+            speed = v1
+            return
+        }
+        if (settled) return
+        val plan = legs ?: plan().also { legs = it; gliding = 0f; glided = 0f; glideFrom = angle }
+        if (plan.isEmpty()) {
+            finish(angle)
+            return
+        }
+        val total = plan.sumOf { it.time.toDouble() }.toFloat()
+        gliding = min(gliding + h, total)
+        var t = gliding
+        var travelled = 0f
+        var v = 0f
+        for (leg in plan) {
+            if (t >= leg.time) {
+                travelled += leg.distance
+                t -= leg.time
+                v = leg.to
+            } else {
+                travelled += leg.distanceAt(t)
+                v = leg.speedAt(t)
+                t = -1f
+                break
+            }
+        }
+        // Rounding must never take it back, not even a hair: the way travelled only grows.
+        glided = max(glided, travelled)
+        if (gliding >= total) {
+            finish(glideFrom + glided)
+        } else {
+            angle = wrapAngle(glideFrom + glided)
+            speed = max(0f, v)
+        }
+    }
+
+    private fun finish(at: Float) {
+        angle = wrapAngle(at)
+        speed = 0f
+        settled = true
+        legs = null
+    }
+
+    /** How to come to rest from here, as smooth legs; empty when it's already resting on the near side. */
+    private fun plan(): List<GlideLeg> {
+        val a = wrapAngle(angle)
+        val w = speed
+        if (w < 1e-4f) {
+            if (a in 0.2f..2.95f) { kind = "rest"; return emptyList() }
+            kind = "swing"
+            return swing(wrapAngle(MOON_FRONT - a), 0f)
+        }
+        // Gentle: slowing smoothly from w to nothing over T covers w * T / 2; T in 0.5..1.2 s.
+        val dMin = w * 0.25f
+        val dMax = w * 0.6f
+        val prefer = w * 0.4f
+        var best = Float.NaN
+        for (lap in 0..3) {
+            val lo = max(NEAR_FROM + lap * TWO_PI - a, dMin)
+            val hi = min(NEAR_TO + lap * TWO_PI - a, dMax)
+            if (lo <= hi) {
+                val d = prefer.coerceIn(lo, hi)
+                if (best.isNaN() || kotlin.math.abs(d - prefer) < kotlin.math.abs(best - prefer)) best = d
+            }
+        }
+        if (!best.isNaN()) {
+            kind = "gentle"
+            return listOf(GlideLeg(2f * best / w, w, 0f))
+        }
+        // Firm: to the near side's far end, in as little as 0.3 s.
+        if (a <= NEAR_TO) {
+            val d = NEAR_TO - a
+            val t = 2f * d / w
+            if (t in 0.3f..0.5f) {
+                kind = "firm"
+                return listOf(GlideLeg(t, w, 0f))
+            }
+        }
+        kind = "swing"
+        var d = wrapAngle(MOON_FRONT - a)
+        if (d < 1e-3f) d += TWO_PI
+        return swing(d, w)
+    }
+
+    /** Round [d] to the front from speed [w]: in at most about 1.7 s, never faster than [w] or circling. */
+    private fun swing(d: Float, w: Float): List<GlideLeg> {
+        if (w > 1e-4f && d <= 1.35f * w) {
+            val stop = 2f * d / w
+            if (stop <= 1.2f) return listOf(GlideLeg(stop, w, 0f))
+            // Keep turning at w, then slow over `slow` s, all within 1.65 s.
+            val slow = min(1f, 2f * (1.65f - d / w)).coerceAtLeast(0.6f)
+            val cruise = (d / w - slow / 2f).coerceAtLeast(0f)
+            return listOf(GlideLeg(cruise, w, w), GlideLeg(slow, w, 0f))
+        }
+        // Too slow to get round in time: ease up (never past circling), keep turning, then slow to rest.
+        val rise = 0.4f
+        val slow = 0.6f
+        val top = ((d - rise * w / 2f) / (rise / 2f + 0.65f + slow / 2f)).coerceIn(max(w, 1e-3f), max(w, MOON_CIRCLE))
+        val cruise = ((d - rise * (w + top) / 2f - top * slow / 2f) / top).coerceAtLeast(0f)
+        return listOf(GlideLeg(rise, w, top), GlideLeg(cruise, top, top), GlideLeg(slow, top, 0f))
+    }
+}
+
+/** The last clock read of a moving mark, so each frame steps by the time since the one before. */
+private class FrameStep {
+    private var last = Float.NaN
+
+    fun next(now: Float): Float {
+        val dt = if (last.isNaN()) 0f else now - last
+        last = now
+        return dt
+    }
+
+    fun pause() {
+        last = Float.NaN
+    }
+}
+
+/**
+ * The link's mark, about 20dp square, in [tone]'s colour (read while drawing): a solid diamond while linked, a hollow
+ * one when unpaired, a hollow one struck through when offline (the strike drawing in). Looking for the server for more
+ * than 400 ms, the working mark's arcs fade in round it and turn; when the search ends they fade out and come to rest on
+ * the diamond's near side. Reads the ambient clock only while drawing and only while the arcs move; under Reduce Motion
+ * they don't turn. No semantics.
  */
 @Composable
 internal fun MacMoon(state: LinkState, tone: State<Color>) {
     val reduced = LocalMotion.current.reduced
     val clock = LocalAmbient.current
-    val searching = state == LinkState.Connecting || state == LinkState.Reconnecting
-    val waited by produceState(false, searching) {
-        if (searching) {
+    val looking = state == LinkState.Connecting || state == LinkState.Reconnecting
+    val linked = looking || state == LinkState.Connected
+    val seeking = remember { mutableStateOf(false) }
+    LaunchedEffect(looking) {
+        if (looking) {
             delay(400)
-            value = true
+            seeking.value = true
         } else {
-            value = false
+            seeking.value = false
         }
     }
-    val seeking = searching && waited
-    val arcs = animateFloatAsState(if (seeking) 1f else 0f, tween(700))
+    val solid = animateFloatAsState(if (linked) 1f else 0f, tween(700), label = "moonSolid")
     val struck = animateFloatAsState(
         if (state == LinkState.Offline) 1f else 0f,
-        if (reduced) tween(0) else tween(900, easing = Motion.Expo),
+        if (reduced) snap() else tween(900), label = "moonStrike",
     )
-    val hollow = animateFloatAsState(if (state == LinkState.Unpaired || state == LinkState.Offline) 1f else 0f, tween(700))
-    val spin = remember { PrimMoonSpin() }
-    val seekingNow = rememberUpdatedState(seeking)
-    Spacer(
-        Modifier
-            .graphicsLayer()
-            .size(20.dp)
-            .drawWithCache {
-                onDrawBehind {
-                    val seekNow = seekingNow.value
-                    if (reduced) {
-                        spin.reset()
-                    } else if (seekNow || spin.moving) {
-                        val now = clock.seconds(Pace.Calm)
-                        val last = spin.last
-                        val dt = if (last == null) 0f else (now - last).coerceIn(0f, 0.1f)
-                        spin.last = now
-                        spin.step(seekNow, dt)
-                        if (!seekNow && !spin.moving) spin.last = null
-                    } else {
-                        spin.last = null
-                    }
-                    val u = 1.dp.toPx()
-                    val c = tone.value
-                    val h = hollow.value
-                    val s = struck.value
-                    val a = arcs.value
-                    if (h < 1f) diamond(center, 3.8f * u, c, alpha = 1f - h)
-                    if (h > 0f) hollowDiamond(center, 3.8f * u, c, 1f * u, alpha = h)
-                    if (s > 0f) strike(center, 3.8f * u, c, 1f * u, alpha = s)
-                    if (a > 0f) workingArcs(center, 7.2f * u, c, 1.15f * u, spin.angle * 180f / PI.toFloat(), alpha = a)
-                }
-            },
-    )
-}
-
-// ─── The moon's arcs' motion (pure) ─────────────────────────────────────────
-
-private const val PRIM_TAU = (2.0 * PI).toFloat()
-
-/** Where the arcs rest, in radians. */
-private const val PRIM_REST = 0.55f
-
-/** The near side: where a glide may come to rest (round the circle), clear of the diamond's tips. */
-private const val PRIM_NEAR_FROM = 0.2f
-private const val PRIM_NEAR_TO = 2.95f
-private const val PRIM_INSET = 0.02f
-
-/** Where a swing round to the front comes to rest. */
-private const val PRIM_FRONT = 0.45f
-
-/** One turn every 1.8 s, reached within 0.6 s. */
-private const val PRIM_TOP_SPEED = PRIM_TAU / 1.8f
-private const val PRIM_SPIN_UP = PRIM_TOP_SPEED / 0.6f
-
-/**
- * The moon's arcs' angle and speed, stepped by time: spinning up evenly while seeking, then gliding to rest on the near
- * side along a planned curve whose speed carries on from where it was and falls smoothly to 0.
- */
-private class PrimMoonSpin {
-    /** The angle in radians. */
-    var angle: Float = PRIM_REST
-        private set
-
-    /** The speed in radians a second (never negative). */
-    var speed: Float = 0f
-        private set
-
-    /** The clock's seconds at the last step that read it; null while at rest. */
-    var last: Float? = null
-
-    private var glide: PrimGlide? = null
-
-    /** Whether it is still moving (spinning or gliding). */
-    val moving: Boolean get() = speed > 0f || glide != null
-
-    /** How long the current glide lasts, in seconds (null: none). */
-    val glideTime: Float? get() = glide?.time
-
-    /** Back to rest at once (Reduce Motion). */
-    fun reset() {
-        angle = PRIM_REST
-        speed = 0f
-        glide = null
-        last = null
-    }
-
-    /** Moves on by [dt] seconds, [seeking] or not. */
-    fun step(seeking: Boolean, dt: Float) {
-        if (seeking) {
-            glide = null
-            val v0 = speed
-            val v1 = min(PRIM_TOP_SPEED, v0 + PRIM_SPIN_UP * dt)
-            // The distance under the ramp, exact for an even spin-up that may reach the top speed partway.
-            val tUp = if (v1 > v0) (v1 - v0) / PRIM_SPIN_UP else 0f
-            val dist = (v0 + v1) / 2f * tUp + v1 * (dt - tUp)
-            angle = primWrap(angle + dist)
-            speed = v1
-            return
-        }
-        if (glide == null) {
-            if (speed <= 0f && primNear(angle)) return
-            glide = primPlan(angle, max(speed, 0f))
-        }
-        val g = glide!!
-        g.elapsed += dt
-        if (g.elapsed >= g.time) {
-            angle = primWrap(g.from + g.distance)
-            speed = 0f
-            glide = null
+    val arcs = animateFloatAsState(if (seeking.value) 1f else 0f, tween(700), label = "moonArcs")
+    val motion = remember { MoonMotion() }
+    val frames = remember { FrameStep() }
+    Canvas(Modifier.size(20.dp).graphicsLayer()) {
+        val seek = seeking.value
+        if (!reduced && (seek || !motion.settled)) {
+            motion.step(frames.next(clock.seconds(Pace.Calm)), seek)
         } else {
-            val x = g.elapsed / g.time
-            angle = primWrap(g.from + g.distance * primShapeAt(g.shape, x))
-            speed = g.distance / g.time * primShapeSpeed(g.shape, x)
+            frames.pause()
         }
+        val c = tone.value
+        val unit = size.minDimension / 14f
+        val r = 3.3f * unit
+        val fill = solid.value
+        if (fill > 0f) diamond(center, r + unit / 2f, c, fill)
+        if (fill < 1f) hollowDiamond(center, r, c, unit, 1f - fill)
+        val strike = struck.value
+        if (strike > 0f) {
+            val reach = r * 0.9f
+            val from = center.x - reach - unit
+            clipRect(left = 0f, top = 0f, right = from + (2f * reach + 2f * unit) * strike, bottom = size.height) {
+                strike(center, r, c, unit)
+            }
+        }
+        val shown = arcs.value
+        if (shown > 0f) workingArcs(center, 5.5f * unit, c, 1.15f * unit, motion.angle * 180f / PI.toFloat(), shown)
     }
 }
 
-/** A planned glide: from [from], [distance] further over [time] seconds, along [shape]. */
-private class PrimGlide(val from: Float, val distance: Float, val time: Float, val shape: PrimShape) {
-    var elapsed: Float = 0f
-}
+// ---------------------------------------------------------------------------------------------------------------------
+// 8. The logo and the way home
+// ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * A glide's shape over x in 0..1, normalised to cover 1: its speed starts at [start] (× distance / time) and ends at 0.
- * [power] above 0 is the falling family (1 − x)^n; else the cubic through the start speed.
- */
-private class PrimShape(val start: Float, val power: Float)
-
-private fun primShapeAt(s: PrimShape, x: Float): Float = if (s.power > 0f) {
-    1f - (1f - x).pow(s.power + 1f)
-} else {
-    // Cubic Hermite from speed `start` to 0, covering 1.
-    val a = 3f - 2f * s.start
-    val b = s.start - 2f
-    s.start * x + a * x * x + b * x * x * x
-}
-
-private fun primShapeSpeed(s: PrimShape, x: Float): Float = if (s.power > 0f) {
-    (s.power + 1f) * (1f - x).pow(s.power)
-} else {
-    val a = 3f - 2f * s.start
-    val b = s.start - 2f
-    s.start + 2f * a * x + 3f * b * x * x
-}
-
-/** Whether [a] (taken round the circle) is on the near side, where the arcs may rest. */
-private fun primNear(a: Float): Boolean = primWrap(a) in PRIM_NEAR_FROM..PRIM_NEAR_TO
-
-private fun primWrap(a: Float): Float {
-    var r = a % PRIM_TAU
-    if (r < 0f) r += PRIM_TAU
-    return r
-}
-
-/** The distances ahead of angle [at] that land on the near side, within [lo]..[hi]: the one nearest [want], or null. */
-private fun primLanding(at: Float, lo: Float, hi: Float, want: Float): Float? {
-    var best: Float? = null
-    var k = 0
-    while (true) {
-        // A little inside the near side's bounds, so rounding can't land it on a bound's far side.
-        val from = PRIM_NEAR_FROM + PRIM_INSET + k * PRIM_TAU - at
-        val to = PRIM_NEAR_TO - PRIM_INSET + k * PRIM_TAU - at
-        if (from > hi) break
-        val a = max(from, lo)
-        val b = min(to, hi)
-        if (a <= b) {
-            val d = want.coerceIn(a, b)
-            if (best == null || kotlin.math.abs(d - want) < kotlin.math.abs(best - want)) best = d
-        }
-        k++
-    }
-    return best
-}
-
-/** Plans a glide to rest on the near side from [at] radians at [speed] radians a second (0 or more). */
-private fun primPlan(at: Float, speed: Float): PrimGlide {
-    val a = primWrap(at)
-    // Gently: a falling speed (shape between linear-and-a-bit and quadratic), in 0.5 to 1.2 s.
-    val gentle = primLanding(a, speed * 0.5f / 3f, speed * 1.2f * 2f / 3f, speed * 0.4f)
-    if (gentle != null) {
-        val time = (2f * gentle / speed).coerceIn(0.5f, 1.2f)
-        return PrimGlide(a, gentle, time, primFalling(gentle, speed, time))
-    }
-    // A little harder, at the near side's far end, in as little as 0.3 s.
-    val hard = primLanding(a, speed * 0.3f / 4f, speed * 0.5f / 2f, speed * 0.5f / 2f)
-    if (hard != null && hard > 0f) {
-        val time = (2f * hard / speed).coerceIn(0.3f, 0.5f)
-        return PrimGlide(a, hard, time, primFalling(hard, speed, time))
-    }
-    // Past it: swing round to the front, never faster than it circled.
-    var d = PRIM_FRONT - a
-    while (d <= 0f) d += PRIM_TAU
-    val time = primSwingTime(d, speed)
-    val ratio = d / (speed * time)
-    return PrimGlide(a, d, time, if (ratio >= 0.5f) PrimShape(speed * time / d, 0f) else primFalling(d, speed, time))
-}
-
-/** The shape for a glide of [d] in [time] from [speed], its speed falling all the way. */
-private fun primFalling(d: Float, speed: Float, time: Float): PrimShape {
-    val ratio = d / (speed * time)
-    return if (ratio >= 0.5f) PrimShape(speed * time / d, 0f) else PrimShape(speed * time / d, 1f / ratio - 1f)
-}
-
-/** The shortest time at least 0.5 s for a swing of [d] from [speed] whose speed never passes the circling speed. */
-private fun primSwingTime(d: Float, speed: Float): Float {
-    // A hair over, so the start speed itself (equal to the cap, give or take rounding) passes.
-    val cap = max(speed, PRIM_TOP_SPEED) * 1.0001f
-    var lo = 0.5f
-    if (primPeak(d, speed, lo) <= cap) return lo
-    var hi = lo
-    while (primPeak(d, speed, hi) > cap) hi *= 2f
-    repeat(40) {
-        val mid = (lo + hi) / 2f
-        if (primPeak(d, speed, mid) > cap) lo = mid else hi = mid
-    }
-    // The cubic's speed must not turn negative: at most 3d / speed.
-    return if (speed > 0f) min(hi, 3f * d / speed) else hi
-}
-
-/** The highest speed of the cubic glide of [d] in [time] from [speed]. */
-private fun primPeak(d: Float, speed: Float, time: Float): Float {
-    val s = PrimShape(speed * time / d, 0f)
-    var top = speed
-    for (i in 0..64) top = max(top, d / time * primShapeSpeed(s, i / 64f))
-    return top
-}
-
-// ─── The logo, the wordmark, small parts ────────────────────────────────────
-
-/**
- * The logo, as large as fits in [size] square, in [color]; in ink its arms' tips turn to the accent, in any other
- * colour (a state's) it is all one colour.
+ * The logo, as large as fits in [size] square, in [color]: in `HN.ink` its arms' tips turn to `HN.accent`; in any other
+ * colour it is all that colour. No semantics.
  */
 @Composable
 fun NovaMark(modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = HN.ink) {
@@ -1144,39 +817,36 @@ fun NovaMark(modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = HN.
     Canvas(modifier.size(size)) { logo(this.size.minDimension, color, tip) }
 }
 
-/** The app's name drawn as its mark, "hypernova/", read to a screen reader as the app's name. */
+/**
+ * The app's name drawn as its mark: `hypernova` in the look's `muted` colour then `/` in its `live` colour, in the look's
+ * heading style. A screen reader hears the app's name and nothing else.
+ */
 @Composable
 fun Wordmark(modifier: Modifier = Modifier) {
-    val name = stringResource(Str.app_name)
-    val text = buildAnnotatedString {
-        withStyle(SpanStyle(color = HN.inkMuted)) { append("hypernova") }
-        withStyle(SpanStyle(color = HN.accent)) { append("/") }
+    val look = kitLook()
+    val appName = stringResource(Str.app_name)
+    val words = buildAnnotatedString {
+        withStyle(SpanStyle(color = look.muted)) { append("hypernova") }
+        withStyle(SpanStyle(color = look.live)) { append("/") }
     }
-    HText(text, modifier.semantics { contentDescription = name }, style = Type.wordmark)
-}
-
-/** A 1 dp rule in [color] (in the Console look, the look's line when [color] is the default [HN.line]). */
-@Composable
-fun Hairline(modifier: Modifier = Modifier, color: Color = HN.line) {
-    val look = LocalConsole.current
-    val fill = if (look != null && color == HN.line) look.line else color
-    Box(modifier.height(1.dp).background(fill))
+    BasicText(words, modifier.clearAndSetSemantics { contentDescription = appName }, style = look.heading, softWrap = true)
 }
 
 /**
- * The logo in a top bar as the way home (the sessions list, at its top): [target] square to the touch, the 22 dp logo
- * at its start. Tab skips it; a pointer and a screen reader reach it. No haptic.
+ * The logo in a top bar as the way back to the sessions list: a [target]-square touch area with the 22dp logo at its
+ * start. A tap calls [onClick]; a screen reader hears a button described (and its click labelled) by
+ * `Str.home_mark_label`. It can't take the keyboard's focus; a desktop pointer shows a hand over it. No haptic, no ripple.
  */
 @Composable
 fun HomeMark(onClick: () -> Unit, modifier: Modifier = Modifier, target: Dp = 48.dp) {
     val label = stringResource(Str.home_mark_label)
     val source = remember { MutableInteractionSource() }
     Box(
-        modifier
+        modifier = modifier
             .size(target)
-            .pillPointer(source, enabled = true)
+            .pillPointer(source, true)
             .focusProperties { canFocus = false }
-            .clickable(source, indication = null, onClickLabel = label, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = source, indication = null, onClickLabel = label, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -1184,35 +854,27 @@ fun HomeMark(onClick: () -> Unit, modifier: Modifier = Modifier, target: Dp = 48
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// 9. A rule and a round key
+// ---------------------------------------------------------------------------------------------------------------------
+
 /**
- * A round icon button showing [glyph] in [color], read to a screen reader as [label]: a 40 dp glass circle in a 48 dp
- * touch target (in the Console look, the host's square key). No haptic.
+ * A 1dp rule, as wide as [modifier] makes it (the full width when it says nothing), in [color]; the default `HN.line`
+ * draws as the look's `line`, a stronger line that reads over the chart. No semantics.
+ */
+@Composable
+fun Hairline(modifier: Modifier = Modifier, color: Color = HN.line) {
+    val drawn = if (color == HN.line) kitLook().line else color
+    Spacer(modifier.fillMaxWidth().height(1.dp).drawBehind { drawRect(drawn) })
+}
+
+/**
+ * A key with a glyph alone: the Console look's key (48dp to the touch), [label] being what a screen reader hears and its
+ * click's label, [glyph] drawn in the tint the key hands its mark, or in [color] when that is neither `HN.ink` nor
+ * `HN.inkMuted` (a key in a state's colour). Calls [onClick]; no haptic.
  */
 @Composable
 fun GlyphButton(glyph: Glyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = HN.ink) {
-    val look = LocalConsole.current
-    if (look != null) {
-        ConsoleKey(label, onClick, look, modifier) { tint ->
-            Icon(glyph, size = 16.dp, color = if (color == HN.ink || color == HN.inkMuted) tint else color)
-        }
-        return
-    }
-    val source = remember { MutableInteractionSource() }
-    Box(
-        modifier
-            .size(48.dp)
-            .clickable(source, indication = null, onClickLabel = label, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .frostedGlass(null, glowX = 20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(glyph, size = 16.dp, color = color)
-        }
-    }
+    val own = color != HN.ink && color != HN.inkMuted
+    ConsoleKey(label, onClick, kitLook(), modifier) { tint -> Icon(glyph, size = 16.dp, color = if (own) color else tint) }
 }

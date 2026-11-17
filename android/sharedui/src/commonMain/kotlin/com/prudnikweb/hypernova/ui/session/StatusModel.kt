@@ -3,378 +3,531 @@ package com.prudnikweb.hypernova.ui.session
 
 import com.prudnikweb.hypernova.data.AgentBoard
 import com.prudnikweb.hypernova.data.AgentState
+import com.prudnikweb.hypernova.data.AgentView
 import com.prudnikweb.hypernova.data.ApprovalKind
 import com.prudnikweb.hypernova.data.Item
 import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Secrets
+import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.Todo
 import com.prudnikweb.hypernova.data.TodoStatus
 import com.prudnikweb.hypernova.data.TurnNow
 import com.prudnikweb.hypernova.data.WorkflowView
+import com.prudnikweb.hypernova.data.spokenHours
 
-internal enum class BarTone { Working, NeedsYou, Error }
+// What the chat's working panel says: pure rules and data, no drawing. StatusBar.kt draws it.
 
-internal enum class SayKind {
-    Starting, Sending, Thinking, Writing, Retrying, Working,
-    Reading, ReadingMany, Searching, Editing, Creating, Running, Fetching, SearchingWeb, Agents, Planning, Tool,
-    Workflow, MainAndAgents, MainWaiting, WaitingMonitors, Raw,
-    WaitApprove, WaitAnswer, WaitPlan, WaitYou, WaitReply,
-    Failed,
-}
+/** The panel's tone: at work, needing the owner, stopped on an error. */
+internal enum class WpTone { Working, NeedsYou, Error }
 
-/** What the agent is doing, without the wording: [arg] the file, command, tool or workflow it's about; [n] a count. */
-internal data class Say(val kind: SayKind, val arg: String = "", val n: Int = 0)
+/** What a tap on the head line opens (the first that applies), or nothing. */
+internal enum class WpOpen { Agents, Main, Question, Details, Todos, None }
 
-internal data class BarInput(
+/**
+ * One agent at work, as the panel shows it: [title] its label (or its type when the label is blank), [kind] its type when
+ * that says more than the title, [doing] its activity in the panel's words, [asks] whether it is waiting for the owner.
+ */
+internal data class WpAgent(
+    val id: String,
+    val title: String,
+    val kind: String?,
+    val doing: String?,
+    val startedAt: Long,
+    val tokens: Long?,
+    val asks: Boolean,
+)
+
+/** Everything the rules read, gathered from the session, the chat's items, the to-do list and the hub's board. */
+internal data class WpInput(
     val phase: Phase,
     val state: SessionState,
     val activity: String,
-    val sending: Boolean = false,
-    val agentsRunning: Int = 0,
-    val pending: Item.Approval? = null,
-    val todos: List<Todo> = emptyList(),
-    val trailingReads: Int = 0,
-    val workflow: WorkflowView? = null,
-    val stoppable: Boolean = true,
-    val agents: List<BarAgent> = emptyList(),
-    val monitorsRunning: Int = 0,
-    val reply: String? = null,
+    val sending: Boolean,
+    val agentsRunning: Int,
+    val ask: Item.Approval?,
+    val todos: List<Todo>,
+    val trailingReads: Int,
+    val workflow: WorkflowView?,
+    val canStop: Boolean,
+    val agents: List<WpAgent>,
+    val askingIds: Set<String>,
+    val monitorsRunning: Int,
+    val monitorSince: Long?,
+    val reply: String?,
+    val turnStartedAt: Long,
+    val turn: TurnNow?,
+    val codex: Boolean,
 )
 
-internal data class BarModel(
-    val tone: BarTone,
-    val say: Say,
+/**
+ * What the panel says. [says] the head line's words; [said] the same as a screen reader hears them; [mainDoing] what the main
+ * agent is doing (its row when opened); [mainBusy] whether that is work of its own; [stop] whether Stop shows; [question]
+ * the question the turn ended on; [workflowOnly] whether the head line says only the workflow's name.
+ */
+internal data class WpStatus(
+    val shown: Boolean,
+    val tone: WpTone,
+    val says: String,
+    val said: String,
+    val mainDoing: String,
+    val mainBusy: Boolean,
+    val stop: Boolean,
     val done: Int,
     val total: Int,
-    val canStop: Boolean,
-    val workflow: String? = null,
-    val agents: Int = 0,
-    val main: Say = say,
-) {
-    val hasTodos: Boolean get() = total > 0 && workflow == null
-    val hasWorkflow: Boolean get() = workflow != null
-    val hasAgents: Boolean get() = agents > 0 && workflow == null
-    val counted: Boolean get() = total > 0
-    val progress: Float? get() = progress(done, total)
-}
+    val agentCount: Int,
+    val question: String?,
+    val workflowOnly: Boolean,
+)
 
-internal const val STATUS_PANEL_PERCENT = 65
+/** The time shown on the head line, and as it is heard. */
+internal data class WpTime(val shown: String, val heard: String)
 
-internal fun statusPanelMaxPx(remaining: Int, headerPx: Int, columnTopPx: Int, foldedPx: Int, oneRowPx: Int): Int {
-    val room = (remaining.toLong() + columnTopPx - headerPx).coerceAtLeast(0L)
-    val clear = (remaining.toLong() - headerPx).coerceAtLeast(0L)
-    val share = room * STATUS_PANEL_PERCENT / 100
-    val cap = maxOf(share, minOf(foldedPx.toLong() + oneRowPx, clear))
-    return when {
-        cap >= foldedPx -> minOf(cap, remaining.toLong()).coerceAtLeast(0L).toInt()
-        remaining >= foldedPx -> foldedPx
-        else -> 0
+/** The turn's details: what it's doing ([command] when that's a shell command), the turn's time, tokens, the step's time, commands at once. */
+internal data class WpDetails(
+    val doing: String?,
+    val command: Boolean,
+    val turnMs: Long?,
+    val tokens: Long?,
+    val stepMs: Long?,
+    val atOnce: Int?,
+)
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Gathering
+
+/** The pending ask: the last approval in [items] still waiting. */
+internal fun wpPendingAsk(items: List<Item>): Item.Approval? =
+    items.lastOrNull { it is Item.Approval && it.resolved == null } as Item.Approval?
+
+/** How many Read tool rows end [items], not counting the agent's thinking between them. */
+internal fun wpTrailingReads(items: List<Item>): Int {
+    var n = 0
+    for (i in items.indices.reversed()) {
+        val item = items[i]
+        if (item is Item.Thinking) continue
+        if (item is Item.Tool && item.verb == "Read") n++ else break
     }
+    return n
 }
 
-internal const val ERROR_SHOW_MS = 30_000L
+/** The last workflow in [items] that is still running. */
+internal fun wpRunningWorkflow(items: List<Item>): WorkflowView? =
+    items.lastOrNull { it is Item.WorkflowCard && it.workflow.state == AgentState.Running }?.let { (it as Item.WorkflowCard).workflow }
 
-internal fun errorFolded(expired: Boolean, kept: Boolean): Boolean = expired && !kept
+/** The ids of agents asking the owner: a card's agent when it or one of its nested agents asks, and each nested one that asks. */
+internal fun wpAskingIds(items: List<Item>): Set<String> {
+    val ids = LinkedHashSet<String>()
+    for (item in items) {
+        if (item !is Item.AgentCard) continue
+        val nestedAsking = item.nested.filter { it.asking }
+        if (item.agent.asking || nestedAsking.isNotEmpty()) ids += item.agent.id
+        nestedAsking.forEach { ids += it.id }
+    }
+    return ids
+}
 
-internal fun progress(done: Int, total: Int): Float? =
-    if (total <= 0) null else (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+/** Whether the session's turn can be stopped from here. */
+internal fun wpCanStop(session: Session): Boolean = session.term != null || session.origin == "hypernova"
 
-internal fun statusBar(i: BarInput): BarModel? {
-    val run = i.workflow?.takeIf { it.state == AgentState.Running }
-    val done = run?.finished ?: i.todos.count { it.status == TodoStatus.Done }
-    val total = run?.agentCount ?: i.todos.size
-    val n = if (run != null) 0 else maxOf(i.agentsRunning, i.agents.size)
-
-    fun model(tone: BarTone, say: Say, canStop: Boolean, main: Say = say) =
-        BarModel(tone, say, done, total, canStop, run?.name, n, main)
-
-    fun working(m: Say, canStop: Boolean): BarModel = when {
-        run != null -> model(BarTone.Working, Say(SayKind.Workflow, run.name), canStop, m)
-        n > 0 -> model(
-            BarTone.Working, Say(SayKind.MainAndAgents, n = n), canStop,
-            if (m.kind == SayKind.Agents) Say(SayKind.MainWaiting) else m,
-        )
-        else -> model(BarTone.Working, m, canStop)
+/** The agents at work on [board] (those in no running workflow), oldest first, in the panel's words. */
+internal fun wpAgentsAtWork(res: Strings, board: AgentBoard, askingIds: Set<String>): List<WpAgent> =
+    sheetAgents(board).loose.map { a ->
+        val title = a.label.ifBlank { a.type }
+        val kind = a.type.takeIf { it.isNotBlank() && it != "agent" && it != title }
+        val doing = a.activity?.trim()?.takeIf { it.isNotEmpty() }?.let { wpAgentDoing(res, it) }
+        WpAgent(a.id, title, kind, doing, a.startedAt, a.tokens, a.id in askingIds)
     }
 
-    val needsYou = i.state == SessionState.NeedsYou || i.phase == Phase.NeedsYou
-    return when {
-        i.phase == Phase.Ended -> null
-        i.phase == Phase.Error -> model(BarTone.Error, Say(SayKind.Failed), false)
-        i.pending == null && !i.reply.isNullOrBlank() && needsYou ->
-            model(BarTone.NeedsYou, Say(SayKind.WaitReply, i.reply.trim()), false)
-        i.pending != null || needsYou ->
-            if (run == null && n == 0 && done == total) null
-            else model(BarTone.NeedsYou, waitWords(i.pending, i.activity), false)
-        i.state == SessionState.Working || i.phase == Phase.Starting || i.sending ->
-            working(workWords(i), i.stoppable)
-        n > 0 || run != null -> working(Say(SayKind.MainWaiting), false)
-        i.monitorsRunning > 0 -> model(BarTone.Working, Say(SayKind.WaitingMonitors, n = i.monitorsRunning), false)
-        else -> null
-    }
+/** Gathers what the rules read. */
+internal fun wpGather(res: Strings, session: Session, items: List<Item>, sending: Boolean, todos: List<Todo>, board: AgentBoard): WpInput {
+    val ask = wpPendingAsk(items)
+    val asking = wpAskingIds(items)
+    return WpInput(
+        phase = session.phase,
+        state = session.state,
+        activity = session.activity,
+        sending = sending,
+        agentsRunning = session.agentsRunning,
+        ask = ask,
+        todos = todos,
+        trailingReads = wpTrailingReads(items),
+        workflow = wpRunningWorkflow(items),
+        canStop = wpCanStop(session),
+        agents = wpAgentsAtWork(res, board, asking),
+        askingIds = asking,
+        monitorsRunning = session.monitorsRunning,
+        monitorSince = board.shells.values.filter { it.monitor && it.running }.minOfOrNull { it.startedAt },
+        reply = if (ask == null && session.menu == null) session.questionText?.takeIf { it.isNotBlank() } else null,
+        turnStartedAt = session.turnStartedAt,
+        turn = session.turn,
+        codex = session.codex,
+    )
 }
 
-private const val WANTS_TO = "wants to "
+/** The agent count shown: none with a running workflow, else the larger of the session's count and the agents at work. */
+internal fun wpAgentCount(input: WpInput): Int =
+    if (input.workflow != null) 0 else maxOf(input.agentsRunning, input.agents.size)
 
-private fun waitWords(pending: Item.Approval?, activity: String): Say {
-    if (pending != null) return when (pending.kind) {
-        ApprovalKind.Question -> Say(SayKind.WaitAnswer)
-        ApprovalKind.Plan -> Say(SayKind.WaitPlan)
-        ApprovalKind.Tool -> Say(SayKind.WaitApprove, approvalTarget(pending.tool, pending.detail))
-    }
-    if (activity.startsWith(WANTS_TO)) {
-        val rest = activity.substring(WANTS_TO.length).trim()
-        if (rest.isNotBlank()) return Say(SayKind.WaitApprove, rest)
-    }
-    return Say(SayKind.WaitYou)
-}
+// ---------------------------------------------------------------------------------------------------------------------
+// Words
 
-private fun workWords(i: BarInput): Say {
-    val line = i.activity.trim()
-    return when {
-        i.sending && i.phase != Phase.Working -> Say(SayKind.Sending)
-        i.phase == Phase.Starting -> Say(SayKind.Starting)
-        line.startsWith("$ ") -> Say(SayKind.Running, line.substring(2).trim())
-        line.equals("Thinking", ignoreCase = true) -> Say(SayKind.Thinking)
-        line.equals("Writing", ignoreCase = true) -> Say(SayKind.Writing)
-        line.startsWith("Retrying", ignoreCase = true) -> Say(SayKind.Retrying, line)
-        else -> toolWords(line, i.trailingReads, i.agentsRunning)
-    }
-}
-
-/** The tool's name of a line: the text before its first colon when that is at index 1 to 40. */
-private fun lineTool(line: String): String? {
-    val c = line.indexOf(':')
-    return if (c in 1..40) line.substring(0, c) else null
-}
-
-private fun toolWords(line: String, reads: Int, agents: Int): Say {
-    val name = lineTool(line)
-    if (name == null || name.contains(' ')) return Say(SayKind.Working)
-    val rest = line.substring(name.length + 1).trim()
-    return when (name) {
-        "Read" -> if (reads >= 2) Say(SayKind.ReadingMany, n = reads) else Say(SayKind.Reading, baseName(rest))
-        "Grep", "Glob", "LS", "ToolSearch" -> Say(SayKind.Searching, rest)
-        "Edit", "MultiEdit", "NotebookEdit" -> Say(SayKind.Editing, baseName(rest))
-        "Write" -> Say(SayKind.Creating, baseName(rest))
-        "Bash", "BashOutput", "PowerShell" -> Say(SayKind.Running, rest)
-        "WebFetch" -> Say(SayKind.Fetching, rest)
-        "WebSearch" -> Say(SayKind.SearchingWeb, rest)
-        "Task", "Agent", "Workflow" -> Say(SayKind.Agents, n = maxOf(agents, 1))
-        "TodoWrite", "TaskCreate", "TaskUpdate" -> Say(SayKind.Planning)
-        else -> Say(SayKind.Tool, toolName(name))
-    }
-}
-
-private val SHELL_TOOLS = setOf("Bash", "BashOutput", "PowerShell")
-
-internal fun approvalTarget(tool: String, detail: String): String {
-    val line = detail.trim().lineSequence().firstOrNull().orEmpty()
-    if (line.isBlank()) return line.ifBlank { tool }
-    if (tool == "Bash") return line
-    return "$tool ${baseName(line)}"
-}
-
-internal fun runningWorkflow(items: List<Item>): WorkflowView? =
-    items.lastOrNull { it is Item.WorkflowCard && it.workflow.state == AgentState.Running }
-        ?.let { (it as Item.WorkflowCard).workflow }
-
-internal fun toolName(raw: String): String {
-    val part = raw.substringAfterLast("__").replace('_', ' ')
-    return if (part.isBlank()) raw else part
-}
-
-internal fun baseName(path: String): String {
+/** A path's base name: trimmed, cut before " (", its last part (trailing slashes ignored), or the cut path when that's blank. */
+internal fun wpBaseName(path: String): String {
     val cut = path.trim().substringBefore(" (")
     val last = cut.trimEnd('/').substringAfterLast('/')
     return if (last.isBlank()) cut else last
 }
 
-internal fun trailingReads(items: List<Item>): Int {
-    var count = 0
-    for (k in items.indices.reversed()) {
-        when (val it = items[k]) {
-            is Item.Thinking -> continue
-            is Item.Tool -> if (it.verb == "Read") count++ else return count
-            else -> return count
+/** A line's tool: the text before its first colon, when that's 1 to 40 characters with no space. */
+private fun wpToolOf(line: String): String? {
+    val colon = line.indexOf(':')
+    if (colon < 1 || colon > 40) return null
+    val tool = line.substring(0, colon)
+    return if (tool.any { it.isWhitespace() }) null else tool
+}
+
+private val wpSearchTools = setOf("Grep", "Glob", "LS", "ToolSearch")
+private val wpEditTools = setOf("Edit", "MultiEdit", "NotebookEdit")
+private val wpShellTools = setOf("Bash", "BashOutput", "PowerShell")
+private val wpAgentTools = setOf("Task", "Agent", "Workflow")
+private val wpPlanTools = setOf("TodoWrite", "TaskCreate", "TaskUpdate")
+
+/** What kind of words a line came to: plain, the agents-working words, or the no-tool working word. */
+private enum class WpWordsKind { Plain, Agents, NoTool }
+
+private class WpWords(val text: String, val kind: WpWordsKind)
+
+/** The words for an activity [a] (trimmed), from "$ " on (not the sending and starting rules). */
+private fun wpActivityWords(res: Strings, a: String, reads: Int, agents: Int): WpWords {
+    if (a.startsWith("$ ")) return WpWords(res.getString(Str.status_running, a.substring(2).trim()), WpWordsKind.Plain)
+    if (a.equals("Thinking", ignoreCase = true)) return WpWords(res.getString(Str.status_thinking), WpWordsKind.Plain)
+    if (a == "Writing") return WpWords(res.getString(Str.status_writing), WpWordsKind.Plain)
+    if (a.startsWith("Retrying", ignoreCase = true)) return WpWords(res.getString(Str.status_retrying, a), WpWordsKind.Plain)
+    val tool = wpToolOf(a) ?: return WpWords(res.getString(Str.status_working), WpWordsKind.NoTool)
+    val rest = a.substring(tool.length + 1).trim()
+    val text = when (tool) {
+        "Read" -> if (reads >= 2) res.getString(Str.status_reading_many, reads) else res.getString(Str.status_reading, wpBaseName(rest))
+        in wpSearchTools -> res.getString(Str.status_searching, rest)
+        in wpEditTools -> res.getString(Str.status_editing, wpBaseName(rest))
+        "Write" -> res.getString(Str.status_creating, wpBaseName(rest))
+        in wpShellTools -> res.getString(Str.status_running, rest)
+        "WebFetch" -> res.getString(Str.status_fetching, rest)
+        "WebSearch" -> res.getString(Str.status_searching_web, rest)
+        in wpAgentTools -> {
+            val n = agents.coerceAtLeast(1)
+            return WpWords(res.getQuantityString(Plural.status_agents, n, n), WpWordsKind.Agents)
+        }
+        in wpPlanTools -> res.getString(Str.status_planning)
+        else -> {
+            val name = tool.substringAfterLast("__").replace('_', ' ')
+            res.getString(Str.status_tool, if (name.isBlank()) tool else name)
         }
     }
-    return count
+    return WpWords(text, WpWordsKind.Plain)
 }
 
-internal fun clockText(ms: Long): String {
-    val s = ms.coerceAtLeast(0L) / 1000
-    val h = s / 3600
-    val m = (s % 3600) / 60
-    val sec = s % 60
-    return if (h > 0) String.format(java.util.Locale.ROOT, "%d:%02d:%02d", h, m, sec)
-    else String.format(java.util.Locale.ROOT, "%d:%02d", m, sec)
+private fun wpWorkingWordsOf(res: Strings, activity: String, phase: Phase, sending: Boolean, reads: Int, agents: Int): WpWords {
+    if (sending && phase != Phase.Working) return WpWords(res.getString(Str.status_sending), WpWordsKind.Plain)
+    if (phase == Phase.Starting) return WpWords(res.getString(Str.status_starting), WpWordsKind.Plain)
+    return wpActivityWords(res, activity.trim(), reads, agents)
 }
 
-internal fun turnClockMs(turnStartedAt: Long, turn: TurnNow?, now: Long): Long? {
-    if (turnStartedAt <= 0L) return null
-    var t = now - turnStartedAt
-    if (turn != null) {
-        t -= turn.waitedMs
-        turn.waitingSince?.let { t -= (now - it).coerceAtLeast(0L) }
+/** The working words: what the main agent is doing, from its [activity]. */
+internal fun wpWorkingWords(res: Strings, activity: String, phase: Phase, sending: Boolean, trailingReads: Int, agents: Int): String =
+    wpWorkingWordsOf(res, activity, phase, sending, trailingReads, agents).text
+
+/** An agent's activity in the panel's words: as the main agent's, but a line with no tool says itself and an agent tool its name. */
+internal fun wpAgentDoing(res: Strings, activity: String): String {
+    val a = activity.trim()
+    val words = wpActivityWords(res, a, 0, 1)
+    return when (words.kind) {
+        WpWordsKind.NoTool -> a
+        WpWordsKind.Agents -> a.substringBefore(':')
+        WpWordsKind.Plain -> words.text
     }
-    return t.coerceAtLeast(0L)
 }
 
-internal fun barClockMs(turnStartedAt: Long, turn: TurnNow?, agents: List<BarAgent>, shownSince: Long, now: Long): Long {
-    turnClockMs(turnStartedAt, turn, now)?.let { return it }
-    val oldest = agents.minOfOrNull { it.startedAt }
-    val since = oldest ?: shownSince
-    return (now - since).coerceAtLeast(0L)
-}
-
-internal data class BarDetails(
-    val doing: String?,
-    val isCommand: Boolean,
-    val turnMs: Long?,
-    val tokens: Long?,
-    val stepMs: Long?,
-    val atOnce: Int,
-) {
-    val any: Boolean get() = doing != null || turnMs != null || tokens != null || stepMs != null || atOnce > 0
-}
-
-private const val DOING_MAX = 4_000
-
-internal fun barDetails(activity: String, turnStartedAt: Long, turn: TurnNow?, now: Long): BarDetails {
-    val line = activity.trim()
-    val name = lineTool(line)
-    val command = turn?.step?.command
-        ?: (if (line.startsWith("$ ")) line.substring(2).trim() else null)
-        ?: (if (name != null && name in SHELL_TOOLS) line.substring(name.length + 1).trim().takeIf { it.isNotEmpty() } else null)
-    val doing = when {
-        command != null -> "$ " + Secrets.maskCommand(command.take(DOING_MAX))
-        name != null && !name.contains(' ') -> Secrets.mask(line.take(DOING_MAX))
-        else -> null
+/** The waiting words: what the owner is asked for. */
+internal fun wpWaitingWords(res: Strings, ask: Item.Approval?, activity: String): String {
+    if (ask != null) {
+        return when (ask.kind) {
+            ApprovalKind.Question -> res.getString(Str.status_wait_answer)
+            ApprovalKind.Plan -> res.getString(Str.status_wait_plan)
+            ApprovalKind.Tool -> {
+                val line = ask.detail.lineSequence().firstOrNull().orEmpty().trim()
+                val target = when {
+                    line.isEmpty() -> ask.tool
+                    ask.tool == "Bash" -> line
+                    else -> ask.tool + " " + wpBaseName(line)
+                }
+                res.getString(Str.status_wait_approve, target)
+            }
+        }
     }
-    val step = turn?.step
-    return BarDetails(
-        doing = doing,
-        isCommand = command != null,
-        turnMs = turnClockMs(turnStartedAt, turn, now),
-        tokens = turn?.tokens,
-        stepMs = step?.let { (now - it.startedAt).coerceAtLeast(0L) },
-        atOnce = step?.running?.takeIf { it >= 2 } ?: 0,
-    )
+    val a = activity.trim()
+    if (a.startsWith("wants to ")) {
+        val rest = a.removePrefix("wants to ").trim()
+        if (rest.isNotEmpty()) return res.getString(Str.status_wait_approve, rest)
+    }
+    return res.getString(Str.status_wait_you)
 }
 
-internal fun spinnerDuration(ms: Long): String {
-    val t = ms.coerceAtLeast(0L)
-    if (t < 60_000L) return "${t / 1000}s"
-    val total = (t + 500) / 1000
-    val s = total % 60
-    val m = (total / 60) % 60
-    val h = (total / 3600) % 24
-    val d = total / 86_400
+// ---------------------------------------------------------------------------------------------------------------------
+// The table
+
+/** What the panel says for [input]: shown or not, its tone, its words. */
+internal fun wpStatusOf(res: Strings, input: WpInput): WpStatus {
+    val wf = input.workflow
+    val count = wpAgentCount(input)
+    val done = wf?.finished ?: input.todos.count { it.status == TodoStatus.Done }
+    val total = wf?.agentCount ?: input.todos.size
+    val needsOwner = input.state == SessionState.NeedsYou || input.phase == Phase.NeedsYou
+    val working = input.state == SessionState.Working || input.phase == Phase.Starting || input.sending
+
+    fun make(shown: Boolean, tone: WpTone, says: String, said: String = says, mainDoing: String = says, mainBusy: Boolean = false,
+             stop: Boolean = false, question: String? = null, workflowOnly: Boolean = false) =
+        WpStatus(shown, tone, says, said, mainDoing, mainBusy, stop, done, total, count, question, workflowOnly)
+
+    /** The working rows: the workflow's name, or main + N agents, or the working words themselves. */
+    fun working(words: WpWords, stop: Boolean): WpStatus {
+        val agentsWords = words.kind == WpWordsKind.Agents
+        val main = if (agentsWords && (wf != null || count > 0)) res.getString(Str.status_main_waiting) else words.text
+        val busy = !(agentsWords && (wf != null || count > 0))
+        return when {
+            wf != null -> make(true, WpTone.Working, res.getString(Str.status_workflow, wf.name), mainDoing = main, mainBusy = busy,
+                stop = stop, workflowOnly = true)
+            count > 0 -> make(true, WpTone.Working, res.getQuantityString(Plural.status_main_agents, count, count),
+                said = res.getQuantityString(Plural.status_main_agents_said, count, count), mainDoing = main, mainBusy = busy, stop = stop)
+            else -> make(true, WpTone.Working, words.text, mainBusy = true, stop = stop)
+        }
+    }
+
     return when {
-        d > 0 -> "${d}d ${h}h ${m}m"
-        total >= 3600 -> "${total / 3600}h ${m}m ${s}s"
-        else -> "${total / 60}m ${s}s"
+        input.phase == Phase.Ended -> make(false, WpTone.Working, "")
+        input.phase == Phase.Error -> make(true, WpTone.Error, res.getString(Str.status_failed))
+        input.ask == null && input.reply != null && needsOwner -> {
+            val q = input.reply.trim()
+            make(true, WpTone.NeedsYou, res.getString(Str.status_wait_reply), said = res.getString(Str.status_wait_reply_said, q), question = q)
+        }
+        input.ask != null || needsOwner -> {
+            val shown = !(wf == null && count == 0 && done == total)
+            make(shown, WpTone.NeedsYou, wpWaitingWords(res, input.ask, input.activity))
+        }
+        working -> working(wpWorkingWordsOf(res, input.activity, input.phase, input.sending, input.trailingReads, count), input.canStop)
+        count > 0 || wf != null -> working(WpWords(res.getString(Str.status_main_waiting), WpWordsKind.Agents), false)
+        input.monitorsRunning > 0 -> make(true, WpTone.Working,
+            res.getQuantityString(Plural.status_waiting_monitors, input.monitorsRunning, input.monitorsRunning))
+        else -> make(false, WpTone.Working, "")
     }
 }
 
-internal data class BarAgent(
-    val id: String,
-    val title: String,
-    val kind: String?,
-    val doing: Say?,
-    val startedAt: Long,
-    val tokens: Long?,
-    val asking: Boolean = false,
-)
+// ---------------------------------------------------------------------------------------------------------------------
+// Figures
 
-internal fun barAgents(board: AgentBoard, asking: Set<String> = emptySet()): List<BarAgent> =
-    sheetAgents(board).loose.map { a ->
-        val kind = a.type.takeUnless { it.isBlank() || it == "agent" }
-        val title = if (a.label.isNotBlank()) a.label else kind ?: a.label
-        BarAgent(
-            id = a.id,
-            title = title,
-            kind = kind?.takeIf { it != title },
-            doing = a.activity?.trim()?.takeIf { it.isNotEmpty() }?.let(::agentSay),
-            startedAt = a.startedAt,
-            tokens = a.tokens,
-            asking = a.id in asking,
-        )
-    }
+private fun wpTwo(n: Long): String = if (n < 10) "0$n" else n.toString()
 
-internal fun agentSay(activity: String): Say {
-    val line = activity.trim()
-    if (line.startsWith("$ ")) return Say(SayKind.Running, line.substring(2).trim())
-    if (line.equals("Thinking", ignoreCase = true)) return Say(SayKind.Thinking)
-    val s = toolWords(line, 0, 1)
-    return when (s.kind) {
-        SayKind.Working -> Say(SayKind.Raw, line)
-        SayKind.Agents -> Say(SayKind.Raw, line.substringBefore(':'))
-        else -> s
-    }
-}
-
-internal fun askingAgents(items: List<Item>): Set<String> {
-    val out = LinkedHashSet<String>()
-    for (it in items) {
-        if (it !is Item.AgentCard) continue
-        if (it.agent.asking) out += it.agent.id
-        for (n in it.nested) if (n.asking) out += n.id
-    }
-    return out
-}
-
-internal fun workflowTokens(w: WorkflowView): Long? {
-    val all = w.phases.flatMap { it.agents } + w.loose
-    val known = all.mapNotNull { it.tokens }
-    val sum = if (known.isEmpty()) null else known.sum()
-    return when {
-        sum == null -> w.tokens
-        w.tokens == null -> sum
-        else -> maxOf(sum, w.tokens)
-    }
-}
-
-internal fun ccDuration(ms: Long): String {
+/** A terse duration: 12s, 4m05s, 2h05m, 3d04h. */
+internal fun wpTerseDuration(ms: Long): String {
     val s = ms.coerceAtLeast(0L) / 1000
     return when {
         s < 60 -> "${s}s"
-        s < 3600 -> String.format(java.util.Locale.ROOT, "%dm%02ds", s / 60, s % 60)
-        s < 86_400 -> String.format(java.util.Locale.ROOT, "%dh%02dm", s / 3600, (s % 3600) / 60)
-        else -> String.format(java.util.Locale.ROOT, "%dd%02dh", s / 86_400, (s % 86_400) / 3600)
+        s < 3_600 -> "${s / 60}m${wpTwo(s % 60)}s"
+        s < 86_400 -> "${s / 3_600}h${wpTwo(s % 3_600 / 60)}m"
+        else -> "${s / 86_400}d${wpTwo(s % 86_400 / 3_600)}h"
     }
 }
 
-private val TOKEN_UNITS = charArrayOf('k', 'm', 'b', 't')
+private val wpTokenUnits = listOf("k" to 1_000L, "m" to 1_000_000L, "b" to 1_000_000_000L, "t" to 1_000_000_000_000L)
 
-internal fun ccTokens(n: Long): String {
-    if (n < 1000) return n.coerceAtLeast(0L).toString()
-    var unit = 0
-    var tenthDivisor = 100L // a tenth of the unit: 1000 / 10
-    var tenths = (n + tenthDivisor / 2) / tenthDivisor
-    while (tenths >= 10_000 && unit < TOKEN_UNITS.size - 1) {
-        unit++
-        tenthDivisor *= 1000
-        tenths = (n + tenthDivisor / 2) / tenthDivisor
+/** Tokens terse: as they are under 1,000, else in tenths of k, m, b or t (half up), moving up while 10,000 tenths or more. */
+internal fun wpTerseTokens(n: Long): String {
+    if (n < 1_000) return n.toString()
+    var u = 0
+    var tenths = 0L
+    while (true) {
+        val step = wpTokenUnits[u].second / 10
+        tenths = (n + step / 2) / step
+        if (tenths < 10_000 || u == wpTokenUnits.lastIndex) break
+        u++
     }
-    return "${tenths / 10}.${tenths % 10}${TOKEN_UNITS[unit]}"
+    return "${tenths / 10}.${tenths % 10}${wpTokenUnits[u].first}"
 }
 
-internal enum class TokenScale { Units, Thousands, Millions }
-
-internal data class SpokenTokens(val scale: TokenScale, val figure: String, val count: Int)
-
-internal fun spokenTokens(n: Long): SpokenTokens {
-    if (n < 1000) {
-        val v = n.coerceAtLeast(0L).toInt()
-        return SpokenTokens(TokenScale.Units, v.toString(), v)
+/** A spinner's duration: 12s, 4m 5s, 2h 5m 3s, 3d 4h 5m (rounded to the second). */
+internal fun wpSpinner(ms: Long): String {
+    val s = (ms.coerceAtLeast(0L) + 500) / 1000
+    return when {
+        s < 60 -> "${s}s"
+        s < 3_600 -> "${s / 60}m ${s % 60}s"
+        s < 86_400 -> "${s / 3_600}h ${s % 3_600 / 60}m ${s % 60}s"
+        else -> "${s / 86_400}d ${s % 86_400 / 3_600}h ${s % 3_600 / 60}m"
     }
-    val k = (n + 500) / 1000
-    if (k < 1000) return SpokenTokens(TokenScale.Thousands, k.toString(), k.toInt())
-    val tenths = (n + 50_000) / 100_000
-    val whole = tenths / 10
-    val figure = if (tenths % 10 == 0L) whole.toString() else "$whole.${tenths % 10}"
-    return SpokenTokens(TokenScale.Millions, figure, whole.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+}
+
+/** The turn's clock: m:ss, or h:mm:ss from an hour. */
+internal fun wpClock(ms: Long): String {
+    val s = ms.coerceAtLeast(0L) / 1000
+    return if (s < 3_600) "${s / 60}:${wpTwo(s % 60)}" else "${s / 3_600}:${wpTwo(s % 3_600 / 60)}:${wpTwo(s % 60)}"
+}
+
+/** A duration spoken. */
+internal fun wpSpokenDuration(res: Strings, ms: Long): String {
+    val clamped = ms.coerceAtLeast(0L)
+    if (clamped < 60_000) {
+        val s = (clamped / 1000).toInt()
+        return res.getQuantityString(Plural.status_seconds_said, s, s)
+    }
+    return spokenHours(res, clamped)
+}
+
+/** Tokens spoken. */
+internal fun wpSpokenTokens(res: Strings, n: Long): String = when {
+    n < 1_000 -> n.toInt().let { res.getQuantityString(Plural.status_tokens_said_units, it, it) }
+    n < 1_000_000 -> res.getString(Str.status_tokens_said_thousands, ((n + 500) / 1_000).toString())
+    else -> {
+        val tenths = (n + 50_000) / 100_000
+        val words = if (tenths % 10 == 0L) (tenths / 10).toString() else "${tenths / 10}.${tenths % 10}"
+        res.getString(Str.status_tokens_said_millions, words)
+    }
+}
+
+/** A workflow's agents: those in its phases, then its loose ones. */
+internal fun wpWorkflowAgents(wf: WorkflowView): List<AgentView> = wf.phases.flatMap { it.agents } + wf.loose
+
+/** A workflow's tokens: its agents' known tokens summed, or its own count when larger, or whichever is known. */
+internal fun wpWorkflowTokens(wf: WorkflowView): Long? {
+    val known = wpWorkflowAgents(wf).mapNotNull { it.tokens }
+    val sum = if (known.isEmpty()) null else known.sum()
+    return when {
+        sum != null && wf.tokens != null -> maxOf(sum, wf.tokens)
+        else -> sum ?: wf.tokens
+    }
+}
+
+/** Progress, within 0 and 1, when there is a total. */
+internal fun wpProgress(done: Int, total: Int): Float? =
+    if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Time
+
+/**
+ * The turn's clock in ms: from the turn's start less its waits; else since the oldest agent at work started; else since the
+ * earliest running Monitor started; else since the panel appeared ([appearedAt], null until it's on screen). Never negative.
+ */
+internal fun wpTurnMs(input: WpInput, now: Long, appearedAt: Long?): Long {
+    val since = when {
+        input.turnStartedAt > 0 -> {
+            val turn = input.turn
+            val waiting = turn?.waitingSince?.let { (now - it).coerceAtLeast(0L) } ?: 0L
+            return (now - input.turnStartedAt - (turn?.waitedMs ?: 0L) - waiting).coerceAtLeast(0L)
+        }
+        input.agents.isNotEmpty() -> input.agents.minOf { it.startedAt }
+        input.monitorSince != null -> input.monitorSince
+        else -> appearedAt ?: now
+    }
+    return (now - since).coerceAtLeast(0L)
+}
+
+/** The time on the head line: a running workflow's run time (and tokens), else the turn's clock. */
+internal fun wpTimeShown(res: Strings, input: WpInput, now: Long, appearedAt: Long?): WpTime {
+    val wf = input.workflow
+    if (wf != null) {
+        val ms = (now - wf.startedAt).coerceAtLeast(0L)
+        val tokens = wpWorkflowTokens(wf)
+        val shown = wpTerseDuration(ms) + (tokens?.let { " · " + res.getString(Str.status_tokens_short, wpTerseTokens(it)) } ?: "")
+        val heard = res.getString(Str.status_run_said, wpSpokenDuration(res, ms)) + (tokens?.let { ", " + wpSpokenTokens(res, it) } ?: "")
+        return WpTime(shown, heard)
+    }
+    val clock = wpClock(wpTurnMs(input, now, appearedAt))
+    return WpTime(clock, clock)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Details
+
+private const val WP_DOING_MAX = 4_000
+
+/** The turn's details, each only when known; null when none is. */
+internal fun wpDetails(input: WpInput, now: Long): WpDetails? {
+    val a = input.activity.trim()
+    val step = input.turn?.step
+    val tool = wpToolOf(a)
+    var command = true
+    val doing = when {
+        step?.command != null -> "$ " + Secrets.maskCommand(step.command.take(WP_DOING_MAX))
+        a.startsWith("$ ") -> "$ " + Secrets.maskCommand(a.substring(2).trim().take(WP_DOING_MAX))
+        tool != null && tool in wpShellTools -> "$ " + Secrets.maskCommand(a.substring(tool.length + 1).trim().take(WP_DOING_MAX))
+        tool != null -> { command = false; Secrets.mask(a.take(WP_DOING_MAX)) }
+        else -> { command = false; null }
+    }
+    val turnMs = if (input.turnStartedAt > 0) wpTurnMs(input, now, null) else null
+    val tokens = input.turn?.tokens
+    val stepMs = step?.let { (now - it.startedAt).coerceAtLeast(0L) }
+    val atOnce = step?.running?.takeIf { it >= 2 }
+    if (doing == null && turnMs == null && tokens == null && stepMs == null && atOnce == null) return null
+    return WpDetails(doing, command, turnMs, tokens, stepMs, atOnce)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Opening, and the sentence
+
+/** What a tap opens: the workflow's agents, the main agent and its agents, the question, the details, or the to-do list. */
+internal fun wpOpenKind(input: WpInput, status: WpStatus, details: WpDetails?): WpOpen {
+    val wf = input.workflow
+    return when {
+        wf != null && wpWorkflowAgents(wf).isNotEmpty() -> WpOpen.Agents
+        wf == null && status.agentCount > 0 -> WpOpen.Main
+        status.question != null -> WpOpen.Question
+        status.tone == WpTone.Working && details != null && input.todos.isEmpty() -> WpOpen.Details
+        input.todos.isNotEmpty() -> WpOpen.Todos
+        else -> WpOpen.None
+    }
+}
+
+/** The head line's click label for [kind], open or folded. */
+internal fun wpClickLabel(res: Strings, kind: WpOpen, open: Boolean): String? = when (kind) {
+    WpOpen.Agents -> res.getString(if (open) Str.status_fold_agents else Str.status_expand_agents)
+    WpOpen.Main -> res.getString(if (open) Str.status_fold_main else Str.status_expand_main)
+    WpOpen.Question -> res.getString(if (open) Str.status_fold_question else Str.status_expand_question)
+    WpOpen.Details -> res.getString(if (open) Str.status_fold_details else Str.status_expand_details)
+    WpOpen.Todos -> res.getString(if (open) Str.status_fold else Str.status_expand)
+    WpOpen.None -> null
+}
+
+/** Whether the head line's tally is the to-do list's (with the word To-do): a to-do list and no workflow. */
+internal fun wpTodoTally(input: WpInput): Boolean = input.workflow == null && input.todos.isNotEmpty()
+
+/** The sentence a screen reader hears for the head line; [away] stands for what it says while the link is down. */
+internal fun wpSentence(res: Strings, input: WpInput, status: WpStatus, timeHeard: String, away: String?): String {
+    val said = away ?: status.said
+    val wf = input.workflow
+    return when {
+        wf != null && status.workflowOnly && away == null ->
+            res.getString(Str.status_desc_workflow_only, wf.name, status.done, status.total, timeHeard)
+        wf != null -> res.getString(Str.status_desc_workflow, said, wf.name, status.done, status.total, timeHeard)
+        wpTodoTally(input) -> res.getString(Str.status_desc_todos, said, status.done, status.total, timeHeard)
+        else -> res.getString(Str.status_desc_plain, said, timeHeard)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Room
+
+/**
+ * The most the panel may take, in px, of [room] (the offered height): 65% of room + [columnTop] − [header] (at least 0), or
+ * at least the folded panel and one row when there's room for it; [folded] when only that fits; 0 when not even that.
+ */
+internal fun wpRoomCap(room: Int, header: Int, columnTop: Int, folded: Int, row: Int): Int {
+    val share = (0.65f * (room + columnTop - header)).toInt().coerceAtLeast(0)
+    val cap = maxOf(share, minOf(folded + row, (room - header).coerceAtLeast(0)))
+    return when {
+        cap >= folded -> minOf(cap, room)
+        room >= folded -> folded
+        else -> 0
+    }
 }

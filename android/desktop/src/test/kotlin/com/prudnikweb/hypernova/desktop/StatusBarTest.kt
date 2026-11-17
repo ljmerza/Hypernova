@@ -78,7 +78,8 @@ class StatusBarTest {
         until("the bar") { runCatching { inPane(word(Str.status_stop)).assertIsDisplayed() }.isSuccess }
         // The last: the card over the chat says what it's doing too, and the bar is under it.
         onAllNodes(hasText("npm test", substring = true) and hasAnyAncestor(hasTestTag(PANE_TAG))).onLast().performClick()
-        until("its details") { runCatching { inPane(word(Str.status_detail_turn)).assertIsDisplayed() }.isSuccess }
+        // The pane's facts say "This turn" too: the panel's is the last.
+        until("its details") { runCatching { onAllNodes(hasText(word(Str.status_detail_turn)) and hasAnyAncestor(hasTestTag(PANE_TAG))).onLast().assertIsDisplayed() }.isSuccess }
         inPane("$ npm test && npm run build --workspace invoices").assertDoesNotExist()
     }
 

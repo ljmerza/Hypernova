@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,271 +19,301 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prudnikweb.hypernova.ui.console.ConsoleField
+import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.EnterKeys
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.console.ConsoleField
-import com.prudnikweb.hypernova.ui.console.ConsoleLook
+import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
 import com.prudnikweb.hypernova.ui.platform.enterKey
 import com.prudnikweb.hypernova.ui.platform.enterSetting
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
 
-/*
- * The kit's text boxes (docs/DESIGN.md, "The kit"; KitBoxes.kt has what the kit is): each a square box at least 48dp tall
- * (ConsoleField) with a label over it and a help line under it, which an error replaces, its outline red and 2dp wide. The
- * words are the Font setting's face, or JetBrains Mono with [code] (a path, a command, a key's name).
+/**
+ * A one-line text box in the kit's frame: a name, an address, a token. [label] over it, [help] under it ([error] in its
+ * place, with a red outline), [placeholder] while it is empty, [glyph] as its lead. [secret] hides the words behind dots
+ * with a password keyboard; [code] draws them in the code face. With [clearable], while there are words, a cross at the
+ * end clears them; a screen reader hears it as [clearLabel] (else the app's "Close"). [onDone] answers the keyboard's
+ * Done and its Go. [enabled] false makes it read-only and dimmed. [said] is what a screen reader calls the box.
+ * [onValueChange] is called only when the text changes.
  */
-
-/** One line of words: a name, an address, a token ([secret] hides it). [onDone] is the keyboard's Done. */
 @Composable
 fun TextInput(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    label: String? = null,
-    placeholder: String = "",
-    help: String? = null,
-    error: String? = null,
-    enabled: Boolean = true,
-    secret: Boolean = false,
-    code: Boolean = false,
-    keyboard: KeyboardOptions = KeyboardOptions.Default,
-    onDone: (() -> Unit)? = null,
-    /** What TalkBack calls the box where no label is drawn (a heading over it already says it). */
-    said: String? = label,
-    /** A glyph before the words (a folder for a path). */
-    glyph: Glyph? = null,
-    /** A cross at the end while there are words, that clears them ([clearLabel] for TalkBack, Close unless said). */
-    clearable: Boolean = false,
-    clearLabel: String? = null,
+    value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, label: String? = null,
+    placeholder: String = "", help: String? = null, error: String? = null, enabled: Boolean = true, secret: Boolean = false,
+    code: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions.Default, onDone: (() -> Unit)? = null,
+    said: String? = label, glyph: Glyph? = null, clearable: Boolean = false, clearLabel: String? = null,
 ) {
-    val clear = clearLabel ?: stringResource(Str.close)
+    val closeWord = stringResource(Str.close)
+    val done: (() -> Unit)? = onDone
     KitTextBox(
-        value, onValueChange, modifier, label, placeholder, help, error, enabled,
-        singleLine = true, minLines = 1, maxLines = 1, code = code, secret = secret, keyboard = keyboard, onDone = onDone, said = said,
-        lead = glyph?.let { g -> { tint -> Icon(g, size = 16.dp, color = tint, stroke = 1.4.dp) } },
-        end = if (clearable && value.isNotEmpty()) ({ ClearKey(clear) { onValueChange("") } }) else null,
-    )
-}
-
-/** The cross that clears a box (or closes a search): a 48dp target. */
-@Composable
-private fun ClearKey(label: String, onClick: () -> Unit) {
-    val look = kitLook()
-    Box(
-        Modifier
-            .size(48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) { Icon(Glyph.Cross, size = 12.dp, color = look.muted) }
-}
-
-/**
- * Several lines: a prompt, a description, JSON. It grows from [minLines] to [maxLines], then scrolls inside. [commands]: a
- * prompt for an agent, its leading `/command` or `!` marked. [onSend]: a box that sends as a whole; with Settings' Enter key on
- * Send, the keyboard's Enter is [onSend] while [canSend], and a hardware Shift+Enter is a new line.
- */
-@Composable
-fun MultiLineInput(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    label: String? = null,
-    placeholder: String = "",
-    help: String? = null,
-    error: String? = null,
-    enabled: Boolean = true,
-    minLines: Int = 3,
-    maxLines: Int = 8,
-    code: Boolean = false,
-    commands: Boolean = false,
-    onSend: (() -> Unit)? = null,
-    canSend: Boolean = true,
-    keyboard: KeyboardOptions = KeyboardOptions.Default,
-    /** What TalkBack calls the box where no label is drawn (a heading over it already says it). */
-    said: String? = label,
-    /** The keyboard's Done, where [keyboard] asks for it (a link pasted in, wrapping over lines). */
-    onDone: (() -> Unit)? = null,
-) {
-    KitTextBox(
-        value, onValueChange, modifier, label, placeholder, help, error, enabled,
-        singleLine = false, minLines = minLines, maxLines = maxLines, code = code, commands = commands, onSend = onSend, canSend = canSend,
-        keyboard = keyboard, said = said, onDone = onDone,
-    )
-}
-
-/**
- * A search: a lens, [placeholder] (what TalkBack calls it, too), and a cross that clears the words while there are any. With
- * [onClose] the cross always shows and closes the search instead ([closeLabel] for TalkBack). [onSearch] is the keyboard's Search.
- */
-@Composable
-fun SearchInput(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    modifier: Modifier = Modifier,
-    label: String? = null,
-    onClose: (() -> Unit)? = null,
-    closeLabel: String? = null,
-    onSearch: (() -> Unit)? = null,
-) {
-    val clear = closeLabel ?: stringResource(Str.close)
-    KitTextBox(
-        value, onValueChange, modifier, label, placeholder, help = null, error = null, enabled = true,
-        singleLine = true, minLines = 1, maxLines = 1,
-        keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
-        onSearch = onSearch ?: {},
-        said = label ?: placeholder,
-        lead = { tint -> Icon(Glyph.Search, size = 16.dp, color = tint, stroke = 1.4.dp) },
-        end = if (value.isNotEmpty() || onClose != null) {
-            { ClearKey(clear) { if (onClose != null) onClose() else onValueChange("") } }
+        value = value, onValueChange = onValueChange, modifier = modifier, label = label, placeholder = placeholder,
+        help = help, error = error, enabled = enabled, code = code, singleLine = true, minLines = 1, maxLines = 1,
+        keyboard = keyboard.copy(
+            keyboardType = if (secret) KeyboardType.Password else keyboard.keyboardType,
+            imeAction = if (done != null && keyboard.imeAction == ImeAction.Default) ImeAction.Done else keyboard.imeAction,
+        ),
+        actions = if (done != null) KeyboardActions(onDone = { done() }, onGo = { done() }) else KeyboardActions.Default,
+        said = said,
+        transform = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        glyph = glyph,
+        end = if (clearable && enabled && value.isNotEmpty()) {
+            { CrossKey(clearLabel ?: closeWord) { onValueChange("") } }
         } else null,
     )
 }
 
-/** A whole number (with [decimals], one with a point): only digits go in, the keyboard is the number pad. */
+/**
+ * A box of several lines in the kit's frame: a prompt, a description, JSON. It grows from [minLines] to [maxLines], then
+ * scrolls inside. [label], [placeholder], [help], [error], [enabled], [code] and [said] as for [TextInput]. [commands]
+ * marks a leading command ([CommandHighlight]). With [onSend] the box sends as a whole: with the Enter key setting on Send,
+ * Enter (a hardware one, the keyboard's Send, or a soft keyboard's typed new line) calls it while [canSend], and a
+ * hardware Shift+Enter puts a new line in. [onDone] answers Done where [keyboard] asks for it.
+ */
 @Composable
-fun NumberInput(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    label: String? = null,
-    placeholder: String = "",
-    help: String? = null,
-    error: String? = null,
-    enabled: Boolean = true,
-    decimals: Boolean = false,
-    onDone: (() -> Unit)? = null,
+fun MultiLineInput(
+    value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, label: String? = null,
+    placeholder: String = "", help: String? = null, error: String? = null, enabled: Boolean = true, minLines: Int = 3,
+    maxLines: Int = 8, code: Boolean = false, commands: Boolean = false, onSend: (() -> Unit)? = null, canSend: Boolean = true,
+    keyboard: KeyboardOptions = KeyboardOptions.Default, said: String? = label, onDone: (() -> Unit)? = null,
 ) {
+    val sends = onSend != null && enterSetting() == EnterKey.Send
+    val done: (() -> Unit)? = onDone
     KitTextBox(
-        value, { typed -> onValueChange(numberOnly(typed, decimals)) }, modifier, label, placeholder, help, error, enabled,
-        singleLine = true, minLines = 1, maxLines = 1, code = true,
-        keyboard = KeyboardOptions(keyboardType = if (decimals) KeyboardType.Decimal else KeyboardType.Number),
-        onDone = onDone,
+        value = value, onValueChange = onValueChange, modifier = modifier, label = label, placeholder = placeholder,
+        help = help, error = error, enabled = enabled, code = code, singleLine = false,
+        minLines = minLines.coerceAtLeast(1), maxLines = maxLines.coerceAtLeast(minLines.coerceAtLeast(1)),
+        keyboard = if (sends) keyboard.copy(imeAction = ImeAction.Send) else keyboard,
+        actions = if (done != null) KeyboardActions(onDone = { done() }) else KeyboardActions.Default,
+        said = said,
+        transform = if (commands) CommandHighlight else VisualTransformation.None,
+        onSend = onSend, canSend = canSend,
     )
 }
 
-/** What a number box keeps of what's typed: the digits, and with [decimals] the first point. */
-internal fun numberOnly(typed: String, decimals: Boolean): String {
-    var point = false
-    return buildString {
-        for (c in typed) {
-            if (c.isDigit()) append(c)
-            else if (decimals && c == '.' && !point) { point = true; append(c) }
-        }
-    }
+/**
+ * A search box in the kit's frame: a lens as its lead, [placeholder] while empty, a keyboard with no capitals and no
+ * autocorrect whose action is Search (calling [onSearch] when given). A cross at the end clears the words while there
+ * are any; with [onClose] it is always there and closes the search instead. The cross is heard as [closeLabel] (else the
+ * app's "Close"); the box as [label] (else [placeholder]). [label] is not drawn.
+ */
+@Composable
+fun SearchInput(
+    value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
+    label: String? = null, onClose: (() -> Unit)? = null, closeLabel: String? = null, onSearch: (() -> Unit)? = null,
+) {
+    val crossWord = closeLabel ?: stringResource(Str.close)
+    val search: (() -> Unit)? = onSearch
+    val close: (() -> Unit)? = onClose
+    KitTextBox(
+        value = value, onValueChange = onValueChange, modifier = modifier, label = null, placeholder = placeholder,
+        help = null, error = null, enabled = true, code = false, singleLine = true, minLines = 1, maxLines = 1,
+        keyboard = KeyboardOptions(
+            capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search,
+        ),
+        actions = if (search != null) KeyboardActions(onSearch = { search() }) else KeyboardActions.Default,
+        said = label ?: placeholder,
+        transform = VisualTransformation.None,
+        glyph = Glyph.Search,
+        end = when {
+            close != null -> { { CrossKey(crossWord) { close() } } }
+            value.isNotEmpty() -> { { CrossKey(crossWord) { onValueChange("") } } }
+            else -> null
+        },
+    )
 }
 
-/** The words in a text box: 13/19, as the message box's, in the look's face. */
-private fun inputStyle(look: ConsoleLook): TextStyle =
-    TextStyle(fontFamily = look.mono, fontSize = (13 * look.textScale).sp, lineHeight = (19 * look.textScale).sp, color = look.ink)
+/**
+ * A number in the kit's frame, in the code face, with a number pad: only digits go in (with [decimals] also the first
+ * point, and a decimal pad); anything else typed or pasted is dropped. [label], [placeholder], [help], [error] and
+ * [enabled] as for [TextInput]; [onDone] answers Done.
+ */
+@Composable
+fun NumberInput(
+    value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, label: String? = null,
+    placeholder: String = "", help: String? = null, error: String? = null, enabled: Boolean = true, decimals: Boolean = false,
+    onDone: (() -> Unit)? = null,
+) {
+    val done: (() -> Unit)? = onDone
+    KitTextBox(
+        value = value, onValueChange = onValueChange, modifier = modifier, label = label, placeholder = placeholder,
+        help = help, error = error, enabled = enabled, code = true, singleLine = true, minLines = 1, maxLines = 1,
+        keyboard = KeyboardOptions(
+            keyboardType = if (decimals) KeyboardType.Decimal else KeyboardType.Number,
+            imeAction = if (done != null) ImeAction.Done else ImeAction.Default,
+        ),
+        actions = if (done != null) KeyboardActions(onDone = { done() }) else KeyboardActions.Default,
+        said = label,
+        transform = VisualTransformation.None,
+        only = { numberOnly(it, decimals) },
+    )
+}
 
+/** [next] with every character but digits (and, with [decimals], the first point) taken out, its cursor kept in step. */
+private fun numberOnly(next: TextFieldValue, decimals: Boolean): TextFieldValue {
+    val text = next.text
+    val kept = StringBuilder(text.length)
+    val before = IntArray(text.length + 1)
+    var point = false
+    for (i in text.indices) {
+        before[i] = kept.length
+        val c = text[i]
+        if (c in '0'..'9') kept.append(c)
+        else if (decimals && c == '.' && !point) { kept.append(c); point = true }
+    }
+    before[text.length] = kept.length
+    if (kept.length == text.length) return next
+    val s = before[next.selection.start.coerceIn(0, text.length)]
+    val e = before[next.selection.end.coerceIn(0, text.length)]
+    return TextFieldValue(kept.toString(), TextRange(s, e))
+}
+
+/** The kit's text style: 13/19 (scaled with the look's text size) in the look's face, or the code face, in ink. */
+private fun kitWords(look: ConsoleLook, code: Boolean): TextStyle = TextStyle(
+    fontFamily = if (code) consoleCodeLook(look).mono else look.mono,
+    fontWeight = FontWeight(400),
+    fontSize = (13 * look.textScale).sp,
+    lineHeight = (19 * look.textScale).sp,
+    color = look.ink,
+)
+
+/**
+ * Every kit box: a [ConsoleField] holding a [BasicTextField] that keeps its own text and cursor. [only] trims what is
+ * typed before it is taken; [onSend] makes the box send by the Enter rules.
+ */
 @Composable
 private fun KitTextBox(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier,
-    label: String?,
-    placeholder: String,
-    help: String?,
-    error: String?,
-    enabled: Boolean,
-    singleLine: Boolean,
-    minLines: Int,
-    maxLines: Int,
-    code: Boolean = false,
-    secret: Boolean = false,
-    keyboard: KeyboardOptions = KeyboardOptions.Default,
-    onDone: (() -> Unit)? = null,
-    commands: Boolean = false,
-    onSend: (() -> Unit)? = null,
-    canSend: Boolean = true,
-    onSearch: (() -> Unit)? = null,
-    said: String? = label,
-    lead: (@Composable (tint: Color) -> Unit)? = null,
-    end: (@Composable () -> Unit)? = null,
+    value: String, onValueChange: (String) -> Unit, modifier: Modifier, label: String?, placeholder: String,
+    help: String?, error: String?, enabled: Boolean, code: Boolean, singleLine: Boolean, minLines: Int, maxLines: Int,
+    keyboard: KeyboardOptions, actions: KeyboardActions, said: String?, transform: VisualTransformation,
+    glyph: Glyph? = null, end: (@Composable () -> Unit)? = null,
+    onSend: (() -> Unit)? = null, canSend: Boolean = true, only: ((TextFieldValue) -> TextFieldValue)? = null,
 ) {
-    val base = kitLook()
-    val look = if (code) consoleCodeLook(base) else base
-    val style = inputStyle(look)
-    val field = rememberFieldValue(value)
+    val look = kitLook()
+    val setting = enterSetting()
+    val sendNow = rememberUpdatedState(onSend)
+    val canSendNow = rememberUpdatedState(canSend)
+    val sends = onSend != null && setting == EnterKey.Send
+    val kept = remember { KitHeld(value) }
+    val shown = kept.showing(value)
+    SideEffect { kept.settle(shown) }
     var focused by remember { mutableStateOf(false) }
-    val sends = onSend != null && enterSetting() == EnterKey.Send
-    // A Shift+Enter let through to the field: its one new line goes in.
-    val shiftEnter = remember { booleanArrayOf(false) }
-    val canSendNow by rememberUpdatedState(canSend)
-    val sendNow by rememberUpdatedState(onSend)
+    val style = kitWords(look, code)
+    val sendActions = if (sends) {
+        KeyboardActions(
+            onDone = actions.onDone, onGo = actions.onGo, onSearch = actions.onSearch, onNext = actions.onNext,
+            onPrevious = actions.onPrevious,
+            onSend = { if (canSendNow.value) sendNow.value?.invoke() },
+        )
+    } else actions
+
     ConsoleField(
-        base,
+        look = look,
+        modifier = modifier,
+        label = label,
+        help = help,
+        error = error,
+        enabled = enabled,
+        focused = focused && enabled,
+        multiLine = !singleLine,
+        lead = if (glyph != null) { { tint -> Icon(glyph, size = 16.dp, color = tint) } } else null,
+        end = end,
         field = {
             BasicTextField(
-                value = field.value,
-                onValueChange = change@{
-                    // A keyboard that types a new line for Enter instead of pressing Send: it's Enter.
-                    if (sends && !shiftEnter[0] && EnterKeys.typedNewline(field.value.text, it.text)) {
-                        if (canSend) onSend?.invoke()
-                        return@change
-                    }
-                    shiftEnter[0] = false
-                    field.value = it
-                    if (it.text != value) onValueChange(it.text)
+                value = shown,
+                onValueChange = { typed ->
+                    val next = only?.invoke(typed) ?: typed
+                    kept.take(shown, next, sends, canSendNow.value, { sendNow.value?.invoke() }, onValueChange)
                 },
-                enabled = enabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
+                    .then(
+                        if (onSend != null) {
+                            Modifier.enterKey(setting, { canSendNow.value }, { sendNow.value?.invoke() }, { kept.shiftEnter = it })
+                        } else Modifier,
+                    )
+                    .then(if (said != null) Modifier.semantics { contentDescription = said } else Modifier),
+                readOnly = !enabled,
                 textStyle = style,
-                cursorBrush = SolidColor(base.live),
+                cursorBrush = SolidColor(look.live),
                 singleLine = singleLine,
                 minLines = minLines,
                 maxLines = maxLines,
-                keyboardOptions = (if (secret) keyboard.copy(keyboardType = KeyboardType.Password) else keyboard)
-                    .let { if (sends) it.copy(imeAction = ImeAction.Send) else it },
-                visualTransformation = when {
-                    secret -> PasswordVisualTransformation()
-                    commands -> CommandHighlight
-                    else -> VisualTransformation.None
-                },
-                keyboardActions = when {
-                    sends -> KeyboardActions(onSend = { if (canSend) onSend?.invoke() })
-                    onSearch != null -> KeyboardActions(onSearch = { onSearch() })
-                    // Done, or Go where the keyboard asks for it (a path to go to).
-                    onDone != null -> KeyboardActions(onDone = { onDone() }, onGo = { onDone() })
-                    else -> KeyboardActions.Default
-                },
-                modifier = Modifier
-                    .then(if (sends) Modifier.enterKey(EnterKey.Send, { canSendNow }, { sendNow?.invoke() }, { shiftEnter[0] = it }) else Modifier)
-                    .fillMaxWidth()
-                    .onFocusChanged { focused = it.isFocused }
-                    .semantics { if (said != null) contentDescription = said },
+                keyboardOptions = keyboard,
+                keyboardActions = sendActions,
+                visualTransformation = transform,
                 decorationBox = { inner ->
-                    Box(Modifier.fillMaxWidth()) {
-                        if (value.isEmpty() && placeholder.isNotEmpty()) BasicText(placeholder, style = style.copy(color = base.dim))
+                    Box(contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
+                        if (shown.text.isEmpty() && placeholder.isNotEmpty()) {
+                            BasicText(AnnotatedString(placeholder), style = style.copy(color = look.dim), softWrap = true)
+                        }
                         inner()
                     }
                 },
             )
         },
-        modifier = modifier.fillMaxWidth(),
-        label = label,
-        help = help,
-        error = error,
-        enabled = enabled,
-        focused = focused,
-        multiLine = !singleLine,
-        lead = lead,
-        end = end,
     )
+}
+
+/**
+ * What a kit box holds, with its cursor and composing text, kept between keystrokes; a value that differs came from
+ * outside and is shown with the cursor at its end.
+ */
+private class KitHeld(initial: String) {
+    var held by mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+    /** Set when a hardware Shift+Enter was just reported, so the new line it types goes in. */
+    var shiftEnter = false
+
+    fun showing(value: String): TextFieldValue =
+        if (held.text == value) held else TextFieldValue(value, TextRange(value.length))
+
+    fun settle(shown: TextFieldValue) {
+        if (held !== shown) held = shown
+    }
+
+    /** As the older box's: a lone typed new line in a box that sends is Enter; other changes are kept and reported. */
+    fun take(
+        shown: TextFieldValue, next: TextFieldValue, sends: Boolean, canSend: Boolean,
+        send: () -> Unit, changed: (String) -> Unit,
+    ) {
+        if (sends && !shiftEnter && EnterKeys.typedNewline(shown.text, next.text)) {
+            if (canSend) send()
+            return
+        }
+        if (next.text != shown.text) shiftEnter = false
+        held = next
+        if (next.text != shown.text) changed(next.text)
+    }
+}
+
+/** The cross at a box's end: a 48dp target a screen reader hears as a button named [said]. */
+@Composable
+private fun CrossKey(said: String, onClick: () -> Unit) {
+    val look = kitLook()
+    Box(
+        Modifier
+            .size(48.dp)
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = said },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Glyph.Cross, size = 14.dp, color = look.dim)
+    }
 }
