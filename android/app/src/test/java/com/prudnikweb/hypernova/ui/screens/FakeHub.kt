@@ -58,6 +58,9 @@ class FakeHub(
     var models: List<ModelList> = emptyList()
     /** The answer a side question ([askAside]) comes back with, already read off the terminal. */
     var asideAnswer = "The answer."
+    /** The server's refusal of a side question (its words), when set; and what [aside] answers. */
+    var asideRefusal: String? = null
+    var asideNow: Aside? = null
     /** What [answerApproval] answers: true, the Mac had it. */
     var answerOk = true
 
@@ -113,10 +116,11 @@ class FakeHub(
 
     override suspend fun askAside(sessionId: String, question: String): Result<Aside> {
         record("askAside", sessionId, question)
+        asideRefusal?.let { return Result.failure(HubException(it)) }
         return Result.success(Aside("aside-${calls.size}", question, Aside.ANSWERED, asideAnswer, null, false, Samples.NOW))
     }
 
-    override suspend fun aside(sessionId: String): Result<Aside?> = Result.success(null)
+    override suspend fun aside(sessionId: String): Result<Aside?> = Result.success(asideNow)
 
     override suspend fun permissionRules(sessionId: String): Result<PermissionRules> =
         rules?.let { Result.success(it) } ?: Result.failure(HubException("no rules"))

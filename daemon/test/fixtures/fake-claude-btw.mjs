@@ -4,7 +4,8 @@
 // shows), draws a spinner over the input box (Claude at work), takes typed and pasted text into the
 // box, and on Enter with "/btw <question>" draws the panel in place of the box: "Answering…", then
 // after a moment a long answer the terminal has to wrap (btwfail*: an error instead). Space closes
-// the panel. Every key it got lands in $FAKE_AGENTS_DIR/btw-keys-<job>.
+// the panel. btwmenu*: a permission dialog shows in place of the box and stays, whatever is typed.
+// Every key it got lands in $FAKE_AGENTS_DIR/btw-keys-<job>.
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -24,14 +25,17 @@ const ANSWER = [
   '- src/lexer.ts: where tokens are made',
 ]
 
-let mode = 'box'
+let mode = job.startsWith('btwmenu') ? 'menu' : 'box'
 let typed = ''
-box('')
+if (mode === 'menu') {
+  draw([...top, rule, ' Bash command', '', '   npm run build', '   Build the release bundle', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. Yes, and don’t ask again for npm run build commands in /work/app', '   3. No', '', ' Esc to cancel · Tab to amend'])
+} else box('')
 process.stdout.write('\x1b[?2004h') // bracketed paste, as Claude Code asks for
 process.stdin.setRawMode?.(true)
 process.stdin.on('data', (d) => {
   const s = d.toString('utf8')
   appendFileSync(keys, s)
+  if (mode === 'menu') return
   if (mode === 'panel') {
     if (s === ' ') {
       mode = 'box'

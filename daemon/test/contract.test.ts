@@ -1889,6 +1889,13 @@ test('{t:"session"} in a turn: Session.turn, what its opened status bar says', (
   hub.setState(IN_TURN, 'idle')
 })
 
+// Next to last, so the session it adds counts in no other fixture (projects, folders).
+test('POST …/btw with a dialog in the terminal: refused, naming its question and choices', async () => {
+  job('sess-btw-menu', 'btwmenu1', 'waiting', { name: 'Mine' })
+  hub.pollRegistry()
+  contract('rest-btw-refused-menu', await refused(post('/v1/sessions/sess-btw-menu/btw', { question: 'Why does the build take so long?' }), 409))
+})
+
 test('every fixture is one this file checks (none left over from a message that went)', (t) => {
   if (mismatched) return t.skip('a fixture above did not match')
   if (UPDATE) {

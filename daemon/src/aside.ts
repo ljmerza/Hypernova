@@ -23,7 +23,8 @@
 // The footer wraps on a narrow terminal, and the status line's right side shares its rows.
 import { randomUUID } from 'node:crypto'
 import { agentJobOf, getSession, pendingApprovals } from './hub.ts'
-import { attachAgentsTerm, attachDrifted, pressKeys, termOf, termScreen, typeInto } from './terms.ts'
+import { attachAgentsTerm, attachDrifted, pressKeys, redrawAttach, termOf, termScreen, typeInto, type Typed } from './terms.ts'
+import { menuOf, type Menu } from './term-link.ts'
 import { isSdk, settings } from './store.ts'
 import { isCodex } from './codex-link.ts'
 import { log } from './util.ts'
@@ -102,10 +103,13 @@ export async function askAside(id: string, question: string, o: { answerMs?: num
   if (!tid) throw new AsideError(409, 'no_terminal', isSdk(id) ? 'Side questions need a session in a terminal.' : 'This session isn’t running in a shared terminal.')
   // Still another session's view (`claude attach` that opened on the agent list): typing there would ask another job.
   if (attachDrifted(tid, id)) throw new AsideError(409, 'terminal_busy', 'The terminal shows another session. Try again in a moment.')
-  const r = await typeInto(tid, `/btw ${q}`)
+  let r = await typeInto(tid, `/btw ${q}`)
+  // No input box: find out what's there instead (docs/DECISIONS.md, "The terminal view kept in step, and BTW naming the
+  // question"), put away a /btw panel that's done, and type once more; else say what it is.
+  if (!r.ok && r.reason === 'no_input') r = await clearTheWay(id, tid, q)
   if (!r.ok) {
     const why: Record<string, [string, string]> = {
-      no_input: ['waiting', 'Claude is showing something in the terminal (a question or a menu). Open the terminal to answer it.'],
+      no_input: ['waiting', 'Claude is showing something in the terminal that Hypernova couldn’t read. Open the terminal to see it.'],
       busy_input: ['typing', `There’s unsent text in this session’s terminal on the ${MACHINE}. Send or clear it there first.`],
       not_started: ['starting', 'The session is still starting. Try again in a moment.'],
       not_seen: ['not_sent', 'Your question is in the terminal’s input box but wasn’t sent. Open the terminal to check it.'],
@@ -122,33 +126,156 @@ export async function askAside(id: string, question: string, o: { answerMs?: num
   return a
 }
 
-/** Read [a]'s answer off holder [tid]'s screen until it's there, then close the panel. */
+const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
+/** How long the panel may stay out of sight before the terminal is drawn again for its own size, and how often. */
+const UNREAD_MS = 3000
+const REDRAW_EVERY_MS = 5000
+/** How long a panel put away is given to go. */
+const PUT_AWAY_MS = 3000
+
+/** What a side question's reading made of a screen: settled from [p] (an answer, or Claude Code's words). */
+function settledFrom(p: AsideScreen, cols: number): Partial<Aside> {
+  // The answer wraps a few columns short of its indent's room: 75 to 77 of 84 on the owner's phone.
+  return p.state === 'answered' ? { state: 'answered', answer: reflow(p.text, cols - 7), clipped: p.clipped } : { state: 'failed', error: p.text.replace(/\s+/g, ' ').trim() }
+}
+
+/**
+ * Put away the /btw panel showing [question] in holder [tid] with Space (never Esc: with the panel already gone, Esc would
+ * stop Claude's turn), only while it's still on the screen and the terminal is still session [id]'s, then wait for it to
+ * go. True once it's gone (or was never there).
+ */
+async function putAway(id: string, tid: string, question: string): Promise<boolean> {
+  const showing = async () => {
+    const s = await termScreen(tid)
+    return !!s && readAside(s.text, question) !== null
+  }
+  for (let round = 0; round < 2; round++) {
+    if (!(await showing())) return true
+    if (termOf(id) !== tid || attachDrifted(tid, id)) return false
+    pressKeys(tid, ' ')
+    for (const t0 = Date.now(); Date.now() - t0 < PUT_AWAY_MS; ) {
+      await wait(200)
+      if (!(await showing())) return true
+    }
+    // Still there: perhaps drawn for another client's size, so the key went to a panel this terminal can't see.
+    await redrawAttach(tid)
+  }
+  return !(await showing())
+}
+
+/**
+ * Read [a]'s answer off holder [tid]'s screen until it's there, then put the panel away. A panel out of sight for a while
+ * (a `claude attach` drawn for another client's size scrambles it) gets the terminal drawn again for its own size. Every
+ * way out puts the panel away when it's still there and the terminal still this session's, so it never stays open.
+ */
 async function watchAside(id: string, tid: string, a: Aside, answerMs: number, pollMs: number): Promise<void> {
   const mine = () => asides.get(id)?.id === a.id
   const settle = (p: Partial<Aside>) => {
     if (mine()) asides.set(id, { ...a, ...p, at: Date.now() })
   }
+  const ours = () => termOf(id) === tid && !attachDrifted(tid, id)
   const t0 = Date.now()
+  let seenAt = t0
+  let redrawnAt = 0
   try {
     while (mine() && Date.now() - t0 < answerMs) {
-      await new Promise((ok) => setTimeout(ok, pollMs))
+      await wait(pollMs)
       // The terminal went, or shows another session now: nothing more of it is this session's.
-      if (termOf(id) !== tid || attachDrifted(tid, id)) break
+      if (!ours()) {
+        log('side question: its terminal went or shows another session; not read')
+        break
+      }
       const s = await termScreen(tid)
       const p = s && readAside(s.text, a.question)
+      const now = Date.now()
+      if (p) seenAt = now
+      else if (now - seenAt >= UNREAD_MS && now - redrawnAt >= REDRAW_EVERY_MS) {
+        redrawnAt = now
+        if (await redrawAttach(tid)) log('side question: its panel was out of sight; drew the terminal for its own size')
+      }
       if (!p || p.state === 'asking') continue
-      // The answer wraps a few columns short of its indent's room: 75 to 77 of 84 on the owner's phone.
-      settle(p.state === 'answered' ? { state: 'answered', answer: reflow(p.text, s.cols - 7), clipped: p.clipped } : { state: 'failed', error: p.text.replace(/\s+/g, ' ').trim() })
-      // Space closes the panel (so does Esc, which with the panel gone would stop Claude's turn),
-      // only while it's still on the screen and still this session's.
-      const again = await termScreen(tid)
-      if (again && readAside(again.text, a.question) && termOf(id) === tid && !attachDrifted(tid, id)) pressKeys(tid, ' ')
+      settle(settledFrom(p, s.cols))
+      if (!(await putAway(id, tid, a.question))) log('side question: its panel didn’t go')
       return
     }
   } catch (e) {
     log('side question: reading the answer failed', e)
   }
+  if (!mine() || asides.get(id)?.state !== 'asking') return
+  // Out of time, or the terminal stopped being this session's: one last look, then the panel goes either way.
+  try {
+    if (ours()) {
+      await redrawAttach(tid)
+      const s = await termScreen(tid)
+      const p = s && readAside(s.text, a.question)
+      if (s && p && p.state !== 'asking') settle(settledFrom(p, s.cols))
+      if (p && !(await putAway(id, tid, a.question))) log('side question: its panel didn’t go')
+    }
+  } catch (e) {
+    log('side question: putting the panel away failed', e)
+  }
   if (mine() && asides.get(id)?.state === 'asking') settle({ state: 'unseen' })
+}
+
+/** Any /btw panel on [screen]: the question it shows (as drawn: it may be cut short) and how it stands. */
+export function panelOf(screen: string): { question: string; read: AsideScreen } | null {
+  const lines = screen.split('\n')
+  const footer = footerOf(lines)
+  if (!footer) return null
+  for (let i = footer.at - 1; i >= 0; i--) {
+    const m = QUESTION.exec(lines[i]!)
+    if (!m) continue
+    const question = m[1]!.trim().replace(/…$/, '')
+    const read = question ? readAside(screen, question) : null
+    return read ? { question, read } : null
+  }
+  return null
+}
+
+/**
+ * A menu's question and its choices, as read off the screen, in a few words each: its title, with the line that asks
+ * after it when there is one ("Bash command: Do you want to proceed?"); else its first line.
+ */
+export function menuWords(m: Pick<Menu, 'title' | 'body' | 'options'>): { title: string; options: string[] } {
+  const one = (s: string) => s.replace(/\s+/g, ' ').trim()
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+  const title = one(m.title ?? '')
+  const asks = [...m.body].reverse().map(one).find((l) => l.endsWith('?') && l !== title)
+  const first = title && asks ? `${title}: ${asks}` : title || asks || one(m.body.find((l) => l.trim()) ?? '')
+  return { title: cut(first, 160), options: m.options.slice(0, 6).map((o) => cut(one(o.label), 48)) }
+}
+
+/**
+ * Holder [tid] showed no input box for session [id]'s side question [q]: drawn again for its own size first (a `claude
+ * attach` another client drew last shows that client's screen), then what it shows decides. A /btw panel that's done
+ * (an answer, or Claude Code's words) is put away and the question typed once more; when it's this session's last side
+ * question, still unread, its answer is taken from it. A panel still answering, or a menu, is refused naming it. Anything
+ * else: typed once more, as the box may be back.
+ */
+async function clearTheWay(id: string, tid: string, q: string): Promise<Typed> {
+  await redrawAttach(tid)
+  const s = await termScreen(tid)
+  if (!s) return { ok: false, reason: 'unreachable' }
+  const panel = panelOf(s.text)
+  if (panel && panel.read.state === 'asking') {
+    throw new AsideError(409, 'waiting', `A side question is still being answered in the terminal: “${panel.question}”. Ask again once it’s answered.`, { showing: { kind: 'btw', question: panel.question } })
+  }
+  if (panel) {
+    const last = asides.get(id)
+    if (last && last.state !== 'answered' && last.state !== 'asking' && squash(last.question).startsWith(squash(panel.question))) {
+      asides.set(id, { ...last, ...settledFrom(panel.read, s.cols), at: Date.now() })
+    }
+    log('side question: a /btw panel was left open in the terminal; putting it away')
+    if (!(await putAway(id, tid, panel.question))) return { ok: false, reason: 'no_input' }
+    return typeInto(tid, `/btw ${q}`)
+  }
+  const menu = menuOf(s.text.split('\n'))
+  if (menu) {
+    const { title, options } = menuWords(menu)
+    const choices = options.length ? ` (${options.map((o, i) => `${i + 1}. ${o}`).join(' · ')})` : ''
+    throw new AsideError(409, 'waiting', `Claude is asking in the terminal: “${title}”${choices}. Answer it first, in the chat or in the terminal.`, { showing: { kind: 'menu', title, options } })
+  }
+  return typeInto(tid, `/btw ${q}`)
 }
 
 /** What the /btw panel on a screen says for [question], or null when it isn't showing it. */

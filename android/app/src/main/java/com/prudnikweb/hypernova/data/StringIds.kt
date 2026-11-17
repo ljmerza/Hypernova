@@ -148,6 +148,7 @@ val Str.id: Int
         Str.aside_failed -> R.string.aside_failed
         Str.aside_fold -> R.string.aside_fold
         Str.aside_intro -> R.string.aside_intro
+        Str.aside_not_asked -> R.string.aside_not_asked
         Str.aside_placeholder -> R.string.aside_placeholder
         Str.aside_question -> R.string.aside_question
         Str.aside_question_said -> R.string.aside_question_said

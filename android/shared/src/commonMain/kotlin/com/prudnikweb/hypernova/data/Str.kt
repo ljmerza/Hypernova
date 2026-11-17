@@ -97,6 +97,7 @@ enum class Str {
     aside_failed,
     aside_fold,
     aside_intro,
+    aside_not_asked,
     aside_placeholder,
     aside_question,
     aside_question_said,

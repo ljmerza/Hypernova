@@ -160,6 +160,8 @@ export const bypassAllowed = (args: string[] | undefined): boolean => holders.by
 export const useCodexHolders = (h: { follow: (id: string, cwd: string, origin: 'terminal' | 'hypernova') => Promise<boolean> }): void => holders.useCodexFollower(h)
 export const termScreen = (id: string) => holders.termScreen(id)
 export const pressKeys = (id: string, data: string): boolean => holders.pressKeys(id, data)
+/** A `claude attach` holder's agent made to draw for [size] (default its own): another client may have drawn it last. */
+export const redrawAttach = (id: string, size?: { cols: number; rows: number }): Promise<boolean> => holders.redrawFor(id, size)
 export const endTerm = (id: string): boolean => holders.endTerm(id)
 export const moveTerm = (from: string, to: string | null, text?: string): boolean => holders.moveTerm(from, to, text)
 export const stopTerm = (id: string, pid: number | null): void => holders.stopTerm(id, pid)

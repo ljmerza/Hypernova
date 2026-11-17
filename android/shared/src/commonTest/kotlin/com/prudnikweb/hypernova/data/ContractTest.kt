@@ -467,6 +467,12 @@ class ContractTest {
             assertFalse(a.clipped)
             assertNull(a.error)
         },
+        // A side question refused for a dialog in the terminal: the phone shows the server's words, which name it.
+        "rest-btw-refused-menu" to { o ->
+            val e = Api.errorOf(409, o.toString())
+            assertEquals("waiting", e.code)
+            assertTrue(e.serverMessage!!, e.serverMessage!!.startsWith("Claude is asking in the terminal: “Bash command: Do you want to proceed?” (1. Yes · "))
+        },
         "rest-session-stop" to { o -> assertEquals("sess-stop", Wire.session(o.obj("session")!!).id) },
         "rest-session-respawn" to { o ->
             val s = Wire.session(o.obj("session")!!)

@@ -174,4 +174,9 @@ export type Holders = {
   redeemTicket(ticket: string): { term: string; device: string | null } | null
   relayPhone(termId: string, ws: PhoneSocket, cols: number, rows: number): void
   isScroll(data: unknown): boolean
+  /**
+   * Makes the agent of a `claude attach` holder draw for [size] (default: the holder's size from its
+   * state; 100 by 34 when it has none). True once done; false when it couldn't be or didn't apply.
+   */
+  redrawFor(termId: string, size?: { cols: number; rows: number }): Promise<boolean>
 }
