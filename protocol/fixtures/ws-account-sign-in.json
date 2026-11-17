@@ -13,7 +13,7 @@
     "loginExpiresAt": null,
     "login": {
       "state": "waiting_code",
-      "url": "https://claude.ai/oauth/authorize?code=true&client_id=00000000-0000-4000-8000-000000000001&response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&scope=user%3Ainference+user%3Aprofile+user%3Asessions%3Aclaude_code&code_challenge=FakeChallenge1x0123456789abcdefghijklmnopqrs&code_challenge_method=S256&state=FakeState1x0123456789abcdefghijklmnopqrstuvw",
+      "url": "https://claude.ai/oauth/authorize?code=true&client_id=00000000-0000-4000-8000-000000000001&response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&scope=user%3Ainference+user%3Aprofile+user%3Asessions%3Aclaude_code&code_challenge=038ccd1359214b5027ffa14932721a4e64ed276f69d&code_challenge_method=S256&state=FakeState1x45531b801bc3e5b9287d5dfe2078995f",
       "where": "phone",
       "method": "subscription",
       "error": null
