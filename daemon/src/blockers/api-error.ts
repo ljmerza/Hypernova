@@ -1,8 +1,9 @@
-// What Claude Code's API error lines mean. Pure: everything comes in as arguments.
-// Every pattern is bounded (no nested or unbounded repeats next to each other), so a scan is
-// linear in the length of the text, whatever the text is.
+// What an API error means: one error report from Claude Code in, one reading out.
+// Pure: no files, no network, no clock. Every scan of the text is linear in its length: matching is
+// done with startsWith / indexOf loops, or with regular expressions whose every part is bounded so a
+// match attempt at any one position costs a constant amount of work.
 
-import type { AccountReasonName, ApiErrorFacts, ErrorReading, LimitFacts, LimitWindowName, ProviderCondition } from './types.ts'
+import type { ApiErrorFacts, ErrorReading, LimitWindowName, ProviderCondition, AccountReasonName } from './types.ts'
 import { tidyLine } from './words.ts'
 import { readClockText } from './times.ts'
 
@@ -10,148 +11,366 @@ const MINUTE = 60_000
 const DAY = 86_400_000
 const WEEK = 7 * DAY
 
-// ---- reading values
+// ---------------------------------------------------------------------------------------------
+// Reading the facts
 
-export function str(v: unknown): string | null {
-  return typeof v === 'string' && v !== '' ? v : null
+type Info = {
+  status: string | null
+  resetsAt: number | null
+  rateLimitType: string | null
+  overageStatus: string | null
+  overageResetsAt: number | null
+  overageDisabledReason: string | null
+  isUsingOverage: boolean
 }
 
-export function num(v: unknown): number | null {
+function readString(v: unknown): string | null {
+  return typeof v === 'string' && v.length > 0 ? v : null
+}
+
+/** A finite number, or a string of 1 to 20 decimal digits read as a number; else null. */
+function readNumber(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null
-  if (typeof v === 'string' && /^\d{1,20}$/.test(v)) return Number(v)
+  if (typeof v === 'string' && /^[0-9]{1,20}$/.test(v)) return Number(v)
   return null
 }
 
-export function obj(v: unknown): Record<string, unknown> | null {
-  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+/** A seconds value: a number as above, where 0 counts as none. */
+function readSeconds(v: unknown): number | null {
+  const n = readNumber(v)
+  return n === null || n === 0 ? null : n
 }
 
-function reasonable(t: number, floor: number): boolean {
-  return Number.isFinite(t) && t > floor && t < floor + WEEK
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const proto = Object.getPrototypeOf(v)
+  return proto === Object.prototype || proto === null
 }
 
-// ---- "· resets 2am" in a line
+function readInfo(v: unknown): Info | null {
+  if (!isPlainObject(v)) return null
+  return {
+    status: readString(v.status),
+    resetsAt: readSeconds(v.resetsAt),
+    rateLimitType: readString(v.rateLimitType),
+    overageStatus: readString(v.overageStatus),
+    overageResetsAt: readSeconds(v.overageResetsAt),
+    overageDisabledReason: readString(v.overageDisabledReason),
+    isUsingOverage: v.isUsingOverage === true,
+  }
+}
 
-const RESETS = /· (?:[Yy]our [^·]{0,60} )?resets /g
+// ---------------------------------------------------------------------------------------------
+// Matching words
 
-/** The line's own "· resets <time>", read from `at`; null without one. */
-export function readResetsPhrase(raw: string, at: number): number | null {
-  RESETS.lastIndex = 0
-  let m: RegExpExecArray | null
-  while ((m = RESETS.exec(raw)) !== null) {
-    const from = m.index + m[0].length
-    // The time runs to the next "·" or the end of the line. Every match starts with "·",
-    // so this walk never passes the next match: linear overall.
-    let end = from
-    while (end < raw.length && raw[end] !== '·' && raw[end] !== '\n' && raw[end] !== '\r') end++
-    const time = raw.slice(from, end).trimEnd()
-    if (time.length >= 1 && time.length <= 60) return readClockText(time, at)
-    RESETS.lastIndex = Math.max(RESETS.lastIndex, end)
+/**
+ * The text folded for case-insensitive matching: the curly apostrophe made straight and ASCII letters
+ * made lower case. Every phrase matched is ASCII, and the fold keeps the length, so an index into the
+ * folded text is an index into the original.
+ */
+function fold(s: string): string {
+  return s.replace(/’/g, "'").replace(/[A-Z]+/g, (m) => m.toLowerCase())
+}
+
+const WORD_CHAR = /^[\p{L}\p{Nd}_]$/u
+
+function isWordCodePoint(cp: number | undefined): boolean {
+  if (cp === undefined) return false
+  if (cp < 128) {
+    return (cp >= 48 && cp <= 57) || (cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122) || cp === 95
+  }
+  return WORD_CHAR.test(String.fromCodePoint(cp))
+}
+
+/** Whether the character starting at `i` is a letter, digit or `_`. */
+function wordAt(s: string, i: number): boolean {
+  if (i < 0 || i >= s.length) return false
+  return isWordCodePoint(s.codePointAt(i))
+}
+
+/** Whether the character ending just before `i` is a letter, digit or `_`. */
+function wordBefore(s: string, i: number): boolean {
+  if (i <= 0 || i > s.length) return false
+  const c = s.charCodeAt(i - 1)
+  if (c >= 0xdc00 && c <= 0xdfff && i >= 2) {
+    const h = s.charCodeAt(i - 2)
+    if (h >= 0xd800 && h <= 0xdbff) return isWordCodePoint(s.codePointAt(i - 2))
+  }
+  return isWordCodePoint(c)
+}
+
+/** `low` (folded) has `phrase` (lower case) anywhere as whole words. */
+function hasWords(low: string, phrase: string): boolean {
+  let i = low.indexOf(phrase)
+  while (i !== -1) {
+    if (!wordBefore(low, i) && !wordAt(low, i + phrase.length)) return true
+    i = low.indexOf(phrase, i + 1)
+  }
+  return false
+}
+
+function hasAnyWords(low: string, phrases: readonly string[]): boolean {
+  return phrases.some((p) => hasWords(low, p))
+}
+
+function hasAny(low: string, phrases: readonly string[]): boolean {
+  return phrases.some((p) => low.includes(p))
+}
+
+function startsAny(low: string, phrases: readonly string[]): boolean {
+  return phrases.some((p) => low.startsWith(p))
+}
+
+/** Starts with one of `phrases` as whole words (only the end is checked: it's the start of the line). */
+function startsAnyWords(low: string, phrases: readonly string[]): boolean {
+  return phrases.some((p) => low.startsWith(p) && !wordAt(low, p.length))
+}
+
+// ---------------------------------------------------------------------------------------------
+// The line's own resets phrase
+
+function isStop(c: string): boolean {
+  return c === '·' || c === '\n' || c === '\r'
+}
+
+/**
+ * The time starting at `t`: up to the next `·`, line break or the end, trailing spaces dropped.
+ * Its text when it is 1 to 60 characters long, else null. Stops early once it is known to be too long.
+ */
+function timeFrom(line: string, t: number): string | null {
+  let end = t
+  let lastSolid = -1 // index just past the last non-space character
+  while (end < line.length && !isStop(line[end]!)) {
+    const c = line[end]!
+    if (c !== ' ' && c !== '\t') {
+      lastSolid = end + 1
+      if (lastSolid - t > 60) return null
+    }
+    end++
+  }
+  if (lastSolid === -1) return null
+  return line.slice(t, lastSolid)
+}
+
+/**
+ * Where each candidate time begins after the `· ` at `p`: right after `resets `, either straight after
+ * the `· ` or after `Your`/`your`, up to 60 characters with no `·`, and a space. Earliest first.
+ */
+function phraseStarts(low: string, p: number): number[] {
+  const s = p + 2
+  const out: number[] = []
+  if (low.startsWith('resets ', s)) out.push(s + 7)
+  if (low.startsWith('your', s)) {
+    const g0 = s + 4
+    for (let g = 0; g <= 60; g++) {
+      const q = g0 + g // where the space before "resets" would be
+      if (q >= low.length) break
+      if (g > 0 && low[q - 1] === '·') break
+      if (low[q] === ' ' && low.startsWith('resets ', q + 1)) out.push(q + 8)
+    }
+  }
+  return out
+}
+
+/** The line's own resets phrase, read from `at`; null when there is none. */
+export function readResetsPhrase(line: string, at: number): number | null {
+  const low = fold(line)
+  let p = low.indexOf('· ')
+  while (p !== -1) {
+    for (const t of phraseStarts(low, p)) {
+      const time = timeFrom(line, t)
+      if (time !== null) return readClockText(time, at)
+    }
+    p = low.indexOf('· ', p + 1)
   }
   return null
 }
 
-// ---- when another provider's limit lifts
+// ---------------------------------------------------------------------------------------------
+// When another provider's limit lifts
 
-const HEADER_RESET = /x-ratelimit-reset\\?"?[ ]{0,3}[:=][ ]{0,3}(?:\\?")?(\d{9,13})(?!\d)/i
-const RETRY_AFTER = /retry[-_ ]after(?:\\?")?[ ]{0,3}[:=]?[ ]{0,3}(?:\\?")?(\d{1,6})\b/i
-const TRY_AGAIN = /try again in (\d{1,5}) ?(hours?|h|minutes?|mins?|m|seconds?|secs?|s)\b/i
-const PER_MINUTE = /\b(?:requests?|tokens?|models?)[- ]per[- ](?:minute|min)\b/i
-const PER_DAY = /\bfree-models-per-day\b/i
+const RATE_LIMIT_RESET = /x-ratelimit-reset(?:\\?")? {0,3}[:=] {0,3}(?:\\?")?([0-9]{9,13})(?![0-9])/gi
+const RETRY_AFTER = /retry[-_ ]after(?:\\?")? {0,3}[:=]? {0,3}(?:\\?")?([0-9]{1,6})(?![0-9])/i
+const TRY_AGAIN =
+  /try again in ([0-9]{1,5}) ?(hours|hour|h|minutes|minute|mins|min|m|seconds|second|secs|sec|s)(?![\p{L}\p{Nd}_])/iu
+const PER_MINUTE = /(?<![\p{L}\p{Nd}_])(?:requests?|tokens?|models?)[- ]per[- ](?:minute|min)(?![\p{L}\p{Nd}_])/iu
+
+function withinWeekOf(t: number, lower: number): boolean {
+  return t > lower && t < lower + WEEK
+}
+
+function unitMs(unit: string): number {
+  const u = unit.toLowerCase()
+  if (u.startsWith('h')) return 3_600_000
+  if (u.startsWith('m')) return MINUTE
+  return 1000
+}
 
 export function readProviderReset(raw: string, info: Record<string, unknown> | null, at: number): number | null {
   const text = typeof raw === 'string' ? raw : ''
-  const seconds = num(obj(info)?.resetsAt)
-  if (seconds) {
-    const t = seconds * 1000
-    return reasonable(t, at - MINUTE) ? t : null
+
+  // 1. The limit details' own time.
+  if (isPlainObject(info)) {
+    const secs = readSeconds(info.resetsAt)
+    if (secs !== null) {
+      const t = secs * 1000
+      return withinWeekOf(t, at - MINUTE) ? t : null
+    }
   }
-  const header = HEADER_RESET.exec(text)
-  if (header) {
-    const n = Number(header[1])
+
+  // 2. An X-RateLimit-Reset header: answers only with a sensible time.
+  RATE_LIMIT_RESET.lastIndex = 0
+  for (let m = RATE_LIMIT_RESET.exec(text); m !== null; m = RATE_LIMIT_RESET.exec(text)) {
+    const n = Number(m[1])
     const t = n >= 1e12 ? n : n * 1000
-    if (reasonable(t, at - MINUTE)) return t
-    // not reasonable: keep looking
+    if (withinWeekOf(t, at - MINUTE)) return t
   }
+
+  // 3. retry-after seconds.
   const retry = RETRY_AFTER.exec(text)
   if (retry) {
     const t = at + Number(retry[1]) * 1000
-    return reasonable(t, at) ? t : null
+    return withinWeekOf(t, at) ? t : null
   }
+
+  // 4. "try again in 5 minutes".
   const again = TRY_AGAIN.exec(text)
   if (again) {
-    const n = Number(again[1])
-    const unit = again[2]!.toLowerCase()
-    const ms = unit.startsWith('h') ? n * 3_600_000 : unit.startsWith('m') ? n * MINUTE : n * 1000
-    const t = at + ms
-    return reasonable(t, at) ? t : null
+    const t = at + Number(again[1]) * unitMs(again[2]!)
+    return withinWeekOf(t, at) ? t : null
   }
+
+  const low = fold(text)
+  // 5. A per-minute limit.
   if (PER_MINUTE.test(text)) return at + MINUTE
-  if (PER_DAY.test(text)) return Math.floor(at / DAY) * DAY + DAY
+  // 6. A per-day limit on free models: the next midnight UTC.
+  if (hasWords(low, 'free-models-per-day')) return Math.floor(at / DAY) * DAY + DAY
+
+  // 7. The line's own phrase.
   return readResetsPhrase(text, at)
 }
 
-// ---- another provider's failure
+// ---------------------------------------------------------------------------------------------
+// Building readings
 
-const LIMIT_SOURCE = /limit_source\\?"?[ ]{0,3}:[ ]{0,3}\\?"(openrouter_[a-z_]{1,40})(?![a-z_])/
-const IN_FLIGHT = /\bin-flight budget\b/i
-const BUDGET_WORDS = /\b(?:key limit exceeded|guardrail budget|workspace budget|key budget|budget (?:limit )?(?:exceeded|reached)|spend(?:ing)? limit (?:exceeded|reached))\b/i
-const CREDIT_WORDS_PROVIDER = /insufficient credits|credit balance|more credits|out of credits/i
-const API_429 = /API Error:? 429\b/
-const AUTH_WORDS = /\b(?:authentication_error|permission_error)\b|^(?:invalid api key|failed to authenticate|please run \/login)\b|API Error:? 40[13]\b/i
-const DOWN_WORDS = /\boverloaded\b|API Error:? 5\d\d\b|connection error|request timed out|econnrefused|econnreset|socket hang up|fetch failed/i
-const LEADING_STATUS = /^API Error:? ?(\d{3})(?!\d)/
+function notice(tone: 'warn' | 'error', text: string): ErrorReading {
+  return { kind: null, tone, text, account: null, provider: null, resetsAt: null, check: false }
+}
 
-function providerReading(
-  raw: string, err: string | null, status: number | null, info: Record<string, unknown> | null, at: number, text: string,
-): ErrorReading | null {
-  const reading = (provider: ProviderCondition, tone: 'warn' | 'error', resetsAt: number | null): ErrorReading =>
-    ({ kind: 'provider', tone, text, account: null, provider, resetsAt, check: false })
+function providerReading(condition: ProviderCondition, tone: 'warn' | 'error', text: string, resetsAt: number | null): ErrorReading {
+  return { kind: 'provider', tone, text, account: null, provider: condition, resetsAt, check: false }
+}
 
-  const source = LIMIT_SOURCE.exec(raw)?.[1] ?? null
-  if (source === 'openrouter_in_flight_budget' || (source === null && IN_FLIGHT.test(raw))) {
-    return reading('limited', 'warn', readProviderReset(raw, info, at) ?? at + MINUTE)
+// ---------------------------------------------------------------------------------------------
+// The shown text
+
+const OLD_FORM = /^Claude AI usage limit reached\|([0-9]{9,})/
+
+function shownText(line: string, error: string | null, status: number | null): string {
+  if (OLD_FORM.test(line)) return 'Claude AI usage limit reached'
+  const tidy = tidyLine(line)
+  if (tidy !== '') return tidy
+  if (error !== null && status !== null && status !== 0) return tidyLine(`API Error: ${error} (${status})`)
+  if (error !== null) return `API Error: ${error}`
+  return 'API Error'
+}
+
+// ---------------------------------------------------------------------------------------------
+// Another provider's trouble (row 1)
+
+const LIMIT_SOURCE = /limit_source\\?" {0,3}: {0,3}\\?"(openrouter_[a-z_]{1,40})(?![\p{L}\p{Nd}_])/iu
+const BUDGET_SOURCES = ['openrouter_key_limit', 'openrouter_guardrail_budget', 'openrouter_workspace_budget']
+const BUDGET_PHRASES = [
+  'key limit exceeded', 'guardrail budget', 'workspace budget', 'key budget', 'budget exceeded', 'budget reached',
+  'budget limit exceeded', 'budget limit reached', 'spend limit exceeded', 'spend limit reached',
+  'spending limit exceeded', 'spending limit reached',
+]
+const PROVIDER_CREDIT_PHRASES = ['insufficient credits', 'credit balance', 'more credits', 'out of credits']
+const PROVIDER_DOWN_PHRASES = ['connection error', 'request timed out', 'econnrefused', 'econnreset', 'socket hang up', 'fetch failed']
+const STATUS_AT_START = /^API Error:? ?([0-9]{3})(?![0-9])/
+const API_ERROR_AUTH = /api error:? 40[13](?![0-9])/i
+const API_ERROR_5XX = /api error:? 5[0-9]{2}(?![0-9])/i
+
+/** The value of a `limit_source` field: the whole word, checked to be `openrouter_` and lower case. */
+function limitSource(line: string): string | null {
+  const m = LIMIT_SOURCE.exec(line)
+  if (!m) return null
+  const word = m[1]!
+  const tail = word.slice('openrouter_'.length)
+  if (!/^[a-z_]+$/.test(tail)) return null
+  return 'openrouter_' + tail
+}
+
+type Facts = {
+  line: string
+  low: string
+  text: string
+  error: string | null
+  apiError: string | null
+  status: number | null
+  info: Info | null
+  rawInfo: Record<string, unknown> | null
+  transient: boolean
+  builtIn: boolean
+  at: number
+}
+
+function readProvider(f: Facts): ErrorReading | null {
+  const { line, low, text, error, at } = f
+  let status = f.status
+  if (status === null) {
+    const m = STATUS_AT_START.exec(line)
+    if (m) status = Number(m[1])
+  }
+  const source = limitSource(line)
+
+  if (source === 'openrouter_in_flight_budget' || (source === null && hasWords(low, 'in-flight budget'))) {
+    return providerReading('limited', 'warn', text, readProviderReset(line, f.rawInfo, at) ?? at + MINUTE)
+  }
+  if ((source !== null && BUDGET_SOURCES.includes(source)) || (source === null && hasAnyWords(low, BUDGET_PHRASES))) {
+    return { ...providerReading('no_credit', 'error', text, null), budget: true }
+  }
+  if (source === 'openrouter_credits') return providerReading('no_credit', 'error', text, null)
+  if (status === 402 || error === 'billing_error' || hasAny(low, PROVIDER_CREDIT_PHRASES)) {
+    return providerReading('no_credit', 'error', text, null)
+  }
+  if (status === 429 || error === 'rate_limit' || line.includes('API Error 429') || line.includes('API Error: 429')) {
+    return providerReading('limited', 'warn', text, readProviderReset(line, f.rawInfo, at))
   }
   if (
-    source === 'openrouter_key_limit' || source === 'openrouter_guardrail_budget' || source === 'openrouter_workspace_budget' ||
-    (source === null && BUDGET_WORDS.test(raw))
+    status === 401 || status === 403 ||
+    error === 'authentication_failed' || error === 'oauth_org_not_allowed' ||
+    hasWords(low, 'authentication_error') || hasWords(low, 'permission_error') ||
+    startsAnyWords(low, ['invalid api key', 'failed to authenticate', 'please run /login']) ||
+    API_ERROR_AUTH.test(line)
   ) {
-    return { ...reading('no_credit', 'error', null), budget: true }
+    return providerReading('bad_key', 'error', text, null)
   }
-  if (source === 'openrouter_credits') return reading('no_credit', 'error', null)
-  if (status === 402 || err === 'billing_error' || CREDIT_WORDS_PROVIDER.test(raw)) return reading('no_credit', 'error', null)
-  if (status === 429 || err === 'rate_limit' || API_429.test(raw)) return reading('limited', 'warn', readProviderReset(raw, info, at))
-  if (status === 401 || status === 403 || err === 'authentication_failed' || err === 'oauth_org_not_allowed' || AUTH_WORDS.test(raw)) {
-    return reading('bad_key', 'error', null)
-  }
-  if (err === 'overloaded' || err === 'server_error' || (status !== null && status >= 500) || DOWN_WORDS.test(raw)) {
-    return reading('down', 'warn', null)
+  if (
+    error === 'overloaded' || error === 'server_error' || (status !== null && status >= 500) ||
+    hasWords(low, 'overloaded') || API_ERROR_5XX.test(line) || hasAny(low, PROVIDER_DOWN_PHRASES)
+  ) {
+    return providerReading('down', 'warn', text, null)
   }
   return null
 }
 
-// ---- the built-in provider
+// ---------------------------------------------------------------------------------------------
+// A limit refusal (row 2) and the built-in limit
 
-const QUOTA_STARTS = [
+const OUT_OF_CREDIT_LINES = ["you're out of usage credits", "you're out of extra usage", 'your org is out of usage']
+const QUOTA_LINES = [
   "you've hit your ", "you've reached your ",
-  "you're out of usage credits", "you're out of extra usage",
-  'your org is out of usage',
+  ...OUT_OF_CREDIT_LINES,
   "your seat type doesn't include",
   'your usage allocation has been disabled',
   "your group's usage limit is set to $0",
   'claude ai usage limit reached',
 ]
-const OUT_OF_CREDIT_STARTS = ["you're out of usage credits", "you're out of extra usage", 'your org is out of usage']
-const CREDITS_ONLY = /^(?:fable|haiku|mythos|opus|sonnet)(?: [^·\n]{0,40})? requires usage credits\./i
-const LEGACY = /^Claude AI usage limit reached\|(\d{9,})/
-const SIGNED_OUT = /^(?:not logged in|login expired|oauth token revoked|oauth token has been revoked|invalid api key|please run \/login|failed to authenticate)\b/i
-const ON_HOLD = /^your account is on hold\b/i
-const OPUS_ON_PRO = /^claude opus is not available with the claude pro plan/i
-const CREDIT_WORDS = /credit balance|insufficient credits|more credits/i
-const EXPIRED_WORDS = /login expired|session expired|expired and could not be refreshed|token expired|token has expired/i
-const SPEND_CAP_WORDS = /spend limit|shared budget|usage limit is set to \$0|monthly usage limit/i
+const CREDITS_ONLY = /^(?:fable|haiku|mythos|opus|sonnet)(?: [^·\r\n]{0,40})? requires usage credits\./i
+const FAMILY_LIMIT = /^(?:fable|haiku|mythos|opus|sonnet) limit$/i
 
-const TYPE_LABELS: Record<string, string> = {
+const TYPE_WORDS: Record<string, string> = {
   five_hour: 'session limit',
   seven_day: 'weekly limit',
   seven_day_opus: 'Opus limit',
@@ -160,150 +379,205 @@ const TYPE_LABELS: Record<string, string> = {
   overage: 'usage credit limit',
 }
 
-function startsAny(lower: string, starts: string[]): boolean {
-  return starts.some((p) => lower.startsWith(p))
-}
-
-/** "You've hit your <label> · ...": the label, 1 to 60 characters up to " · " or the end of the line. */
-function labelOf(raw: string): string | null {
-  const m = /^You['’](?:ve hit your |ve reached your )/.exec(raw)
-  if (!m) return null
-  const rest = raw.slice(m[0].length, m[0].length + 64)
-  let end = rest.length
-  const dot = rest.indexOf(' · ')
-  if (dot >= 0) end = dot
-  const nl = rest.search(/[\r\n]/)
-  if (nl >= 0 && nl < end) end = nl
-  if (end === rest.length && raw.length - m[0].length > rest.length) return null // runs on past 60
-  if (end < 1 || end > 60) return null
-  const label = rest.slice(0, end).trim()
+/** The label the line names after "You've hit your " / "You've reached your " (upper-case Y). */
+function lineLabel(line: string, low: string): string | null {
+  if (line[0] !== 'Y') return null
+  let start: number
+  if (low.startsWith("you've hit your ")) start = "you've hit your ".length
+  else if (low.startsWith("you've reached your ")) start = "you've reached your ".length
+  else return null
+  let end = start
+  const limit = start + 61
+  while (end < line.length && end < limit) {
+    const c = line[end]!
+    if (c === '\n' || c === '\r' || line.startsWith(' · ', end)) break
+    end++
+  }
+  if (end - start > 60) return null
+  const label = line.slice(start, end).trim()
   return label === '' ? null : label
 }
 
-function windowOf(type: string | null, label: string | null, credits: boolean): LimitWindowName {
-  if (credits) return 'credits'
-  if (type === 'five_hour' || type === 'seven_day') return type
-  if (type === 'overage') return 'credits'
-  if (type !== null && type.startsWith('seven_day_')) return 'model'
-  const l = (label ?? '').toLowerCase()
-  if (l === 'weekly limit') return 'seven_day'
-  if (/^(?:fable|haiku|mythos|opus|sonnet) limit$/.test(l)) return 'model'
-  if (/credit|spend|budget|monthly/.test(l)) return 'credits'
-  return 'five_hour'
+function builtInLimit(f: Facts, oldSeconds: number | null): ErrorReading {
+  const { line, low, text, info, at } = f
+  const odr = info?.overageDisabledReason ?? null
+  const rlt = info?.rateLimitType ?? null
+  const outOfCreditLine = startsAny(low, OUT_OF_CREDIT_LINES)
+
+  let label = lineLabel(line, low)
+  if (label === null) {
+    if (outOfCreditLine || odr === 'out_of_credits') label = 'usage credits'
+    else if (rlt !== null && Object.hasOwn(TYPE_WORDS, rlt)) label = TYPE_WORDS[rlt]!
+  }
+
+  const outOfCredit = odr === 'out_of_credits' || outOfCreditLine
+  const capText = label !== null ? fold(label) : low
+  const spendCap =
+    !outOfCredit &&
+    (odr === 'org_level_disabled_until' || odr === 'org_spend_cap_reached' ||
+      hasAny(capText, ['spend limit', 'shared budget', 'usage limit is set to $0', 'monthly usage limit']))
+
+  let window: LimitWindowName
+  const lowLabel = label !== null ? fold(label) : null
+  if (outOfCredit || spendCap) window = 'credits'
+  else if (rlt === 'five_hour' || rlt === 'seven_day') window = rlt
+  else if (rlt === 'overage') window = 'credits'
+  else if (rlt !== null && rlt.startsWith('seven_day_')) window = 'model'
+  else if (lowLabel === 'weekly limit') window = 'seven_day'
+  else if (label !== null && FAMILY_LIMIT.test(label)) window = 'model'
+  else if (lowLabel !== null && hasAny(lowLabel, ['credit', 'spend', 'budget', 'monthly'])) window = 'credits'
+  else window = 'five_hour'
+
+  let resetsAt: number | null = null
+  if (oldSeconds !== null) resetsAt = oldSeconds * 1000
+  else {
+    const secs = window === 'credits' ? (info?.overageResetsAt ?? info?.resetsAt ?? null) : (info?.resetsAt ?? null)
+    resetsAt = secs !== null ? secs * 1000 : readResetsPhrase(line, at)
+  }
+
+  const os = info?.overageStatus ?? null
+  const usingCredits =
+    !outOfCredit && !spendCap && info?.isUsingOverage === true &&
+    (os === null || os === 'allowed' || os === 'allowed_warning')
+
+  const noCredit = outOfCredit || spendCap
+  const reason: AccountReasonName | null = outOfCredit ? 'out_of_credits' : spendCap ? 'spend_cap' : null
+  const shownLabel =
+    label ?? (window === 'five_hour' ? 'session limit' : window === 'seven_day' ? 'weekly limit' : 'usage limit')
+
+  return {
+    kind: noCredit ? 'no_credit' : usingCredits ? null : window === 'model' ? 'model' : 'limit',
+    tone: 'warn',
+    text,
+    account: {
+      state: noCredit ? 'no_credit' : 'limited',
+      reason,
+      limit: { window, label: shownLabel, resetsAt, autoResumeAt: null, usingCredits },
+    },
+    provider: null,
+    resetsAt,
+    check: false,
+  }
 }
 
-export function readApiError(e: ApiErrorFacts): ErrorReading {
-  const raw = typeof e.text === 'string' ? e.text.trim() : ''
-  // An apostrophe in a word may be ' or ’: compare on a copy with one kind (same length).
-  const norm = raw.replace(/’/g, "'")
-  const lower = norm.toLowerCase()
-  const err = str(e.error)
-  const api = str(e.apiError)
-  const info = obj(e.rateLimitInfo)
-  const builtIn = e.builtIn === true
-  const at = typeof e.at === 'number' && Number.isFinite(e.at) ? e.at : 0
-  const status = num(e.status)
-  const legacy = LEGACY.exec(raw)
+function readLimitRefusal(f: Facts): ErrorReading | null {
+  const { line, low, text, error, apiError, status, info, transient, builtIn } = f
+  const creditsOnly = CREDITS_ONLY.test(line)
+  const quota = apiError === 'usage_limit_reached' || info?.status === 'rejected' || startsAny(low, QUOTA_LINES)
+  if (!(error === 'rate_limit' || status === 429 || quota || creditsOnly)) return null
 
-  let text = tidyLine(legacy ? 'Claude AI usage limit reached' : raw)
-  if (text === '') text = tidyLine(err ? `API Error: ${err}` + (status ? ` (${status})` : '') : 'API Error')
-
-  const notice = (tone: 'warn' | 'error'): ErrorReading =>
-    ({ kind: null, tone, text, account: null, provider: null, resetsAt: null, check: false })
-
-  // 1. Another provider.
+  if (apiError === 'model_requires_usage_credits' || apiError === 'long_context_credits_required' || creditsOnly) {
+    return { kind: 'model', tone: 'warn', text, account: null, provider: null, resetsAt: null, check: false }
+  }
+  if (transient || hasAny(low, ['not your usage limit', 'request rejected (429)'])) return notice('warn', text)
   if (!builtIn) {
-    const leading = status === null ? LEADING_STATUS.exec(raw) : null
-    const s = status ?? (leading ? Number(leading[1]) : null)
-    const reading = providerReading(norm, err, s, info, at, text)
-    if (reading) return reading
+    const resetsAt = info?.resetsAt != null ? info.resetsAt * 1000 : readResetsPhrase(line, f.at)
+    return providerReading('limited', 'warn', text, resetsAt)
+  }
+  if (!quota) return notice('warn', text)
+  const old = OLD_FORM.exec(line)
+  let oldSeconds: number | null = null
+  if (old) {
+    const n = Number(old[1])
+    if (Number.isFinite(n)) oldSeconds = n
+  }
+  return builtInLimit(f, oldSeconds)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The reading
+
+const LOGIN_STARTS = [
+  'not logged in', 'login expired', 'oauth token revoked', 'oauth token has been revoked', 'invalid api key',
+  'please run /login', 'failed to authenticate',
+]
+const EXPIRED_PHRASES = ['login expired', 'session expired', 'expired and could not be refreshed', 'token expired', 'token has expired']
+const CREDIT_PHRASES = ['credit balance', 'insufficient credits', 'more credits']
+
+export function readApiError(e: ApiErrorFacts): ErrorReading {
+  const line = typeof e.text === 'string' ? e.text.trim() : ''
+  const low = fold(line)
+  const error = readString(e.error)
+  const apiError = readString(e.apiError)
+  const status = readNumber(e.status)
+  const rawInfo = isPlainObject(e.rateLimitInfo) ? e.rateLimitInfo : null
+  const f: Facts = {
+    line,
+    low,
+    text: shownText(line, error, status),
+    error,
+    apiError,
+    status,
+    info: readInfo(rawInfo),
+    rawInfo,
+    transient: e.transient === true,
+    builtIn: e.builtIn === true,
+    at: typeof e.at === 'number' && Number.isFinite(e.at) ? e.at : 0,
+  }
+  const { text, builtIn } = f
+
+  // 1. Another provider's own trouble.
+  if (!builtIn) {
+    const r = readProvider(f)
+    if (r) return r
   }
 
-  // 2. Quotas and credit.
-  const quota = api === 'usage_limit_reached' || info?.status === 'rejected' || startsAny(lower, QUOTA_STARTS)
-  const creditsOnly = CREDITS_ONLY.test(norm)
-  if (err === 'rate_limit' || status === 429 || quota || creditsOnly) {
-    if (api === 'model_requires_usage_credits' || api === 'long_context_credits_required' || creditsOnly) {
-      return { kind: 'model', tone: 'warn', text, account: null, provider: null, resetsAt: null, check: false }
-    }
-    if (e.transient === true || /not your usage limit|request rejected \(429\)/i.test(norm)) return notice('warn')
-    if (!builtIn) {
-      const s = num(info?.resetsAt)
-      return {
-        kind: 'provider', tone: 'warn', text, account: null, provider: 'limited',
-        resetsAt: s ? s * 1000 : readResetsPhrase(raw, at), check: false,
-      }
-    }
-    if (!quota) return notice('warn')
-
-    const type = str(info?.rateLimitType)
-    const reason = str(info?.overageDisabledReason)
-    const outOfCredits = reason === 'out_of_credits' || startsAny(lower, OUT_OF_CREDIT_STARTS)
-    const label = labelOf(raw) ?? (outOfCredits ? 'usage credits' : type !== null ? TYPE_LABELS[type] ?? null : null)
-    const spendCap = !outOfCredits && (
-      reason === 'org_level_disabled_until' || reason === 'org_spend_cap_reached' || SPEND_CAP_WORDS.test(label ?? raw)
-    )
-    const window = windowOf(type, label, outOfCredits || spendCap)
-    const seconds = window === 'credits' ? num(info?.overageResetsAt) ?? num(info?.resetsAt) : num(info?.resetsAt)
-    const legacyAt = legacy ? Number(legacy[1]) * 1000 : null
-    const resetsAt = legacyAt !== null ? (Number.isFinite(legacyAt) ? legacyAt : null) : seconds ? seconds * 1000 : readResetsPhrase(raw, at)
-    const noCredit = outOfCredits || spendCap
-    const overage = str(info?.overageStatus)
-    const usingCredits = !noCredit && info?.isUsingOverage === true &&
-      (overage === null || overage === 'allowed' || overage === 'allowed_warning')
-    const windowWord = window === 'five_hour' || window === 'seven_day' ? TYPE_LABELS[window]! : null
-    const limit: LimitFacts = { window, label: label ?? windowWord ?? 'usage limit', resetsAt, autoResumeAt: null, usingCredits }
-    const accountReason: AccountReasonName | null = outOfCredits ? 'out_of_credits' : spendCap ? 'spend_cap' : null
-    return {
-      kind: noCredit ? 'no_credit' : usingCredits ? null : window === 'model' ? 'model' : 'limit',
-      tone: 'warn',
-      text,
-      account: { state: noCredit ? 'no_credit' : 'limited', reason: accountReason, limit },
-      provider: null,
-      resetsAt,
-      check: false,
-    }
-  }
+  // 2. A limit refusal.
+  const limit = readLimitRefusal(f)
+  if (limit) return limit
 
   // 3. Signed out.
-  if (err === 'authentication_failed' || SIGNED_OUT.test(norm)) {
-    if (!builtIn) return { kind: 'provider', tone: 'error', text, account: null, provider: 'bad_key', resetsAt: null, check: false }
-    const reason: AccountReasonName = EXPIRED_WORDS.test(norm) ? 'expired'
-      : /revoked/i.test(norm) ? 'revoked'
-      : /not logged in|authentication required/i.test(norm) ? 'not_logged_in'
-      : 'rejected'
-    return { kind: 'logged_out', tone: 'error', text, account: { state: 'logged_out', reason, limit: null }, provider: null, resetsAt: null, check: true }
+  if (error === 'authentication_failed' || startsAnyWords(low, LOGIN_STARTS)) {
+    if (!builtIn) return providerReading('bad_key', 'error', text, null)
+    const reason: AccountReasonName = hasAny(low, EXPIRED_PHRASES)
+      ? 'expired'
+      : low.includes('revoked')
+        ? 'revoked'
+        : hasAny(low, ['not logged in', 'authentication required'])
+          ? 'not_logged_in'
+          : 'rejected'
+    return {
+      kind: 'logged_out', tone: 'error', text, account: { state: 'logged_out', reason, limit: null },
+      provider: null, resetsAt: null, check: true,
+    }
   }
 
-  // 4. The organisation isn't allowed.
-  if (err === 'oauth_org_not_allowed') {
-    if (!builtIn) return { kind: 'provider', tone: 'error', text, account: null, provider: 'bad_key', resetsAt: null, check: false }
+  // 4. The organisation doesn't allow this sign-in.
+  if (error === 'oauth_org_not_allowed') {
+    if (!builtIn) return providerReading('bad_key', 'error', text, null)
     return {
       kind: 'no_subscription', tone: 'error', text, account: { state: 'no_subscription', reason: 'org_disabled', limit: null },
       provider: null, resetsAt: null, check: true,
     }
   }
 
-  // 5. On hold, on any provider.
-  if (err === 'account_on_hold' || ON_HOLD.test(norm)) {
-    return { kind: 'on_hold', tone: 'error', text, account: { state: 'on_hold', reason: null, limit: null }, provider: null, resetsAt: null, check: false }
+  // 5. On hold.
+  if (error === 'account_on_hold' || startsAnyWords(low, ['your account is on hold'])) {
+    return {
+      kind: 'on_hold', tone: 'error', text, account: { state: 'on_hold', reason: null, limit: null },
+      provider: null, resetsAt: null, check: false,
+    }
   }
 
   // 6. A model the plan doesn't include.
-  if (OPUS_ON_PRO.test(norm)) {
+  if (low.startsWith('claude opus is not available with the claude pro plan')) {
     return { kind: 'model', tone: 'warn', text, account: null, provider: null, resetsAt: null, check: builtIn }
   }
 
-  // 7. Credit.
-  const credit = CREDIT_WORDS.test(norm)
-  if (err === 'billing_error' || (!builtIn && (status === 402 || credit)) || (builtIn && credit && err !== 'server_error')) {
-    if (!builtIn) return { kind: 'provider', tone: 'error', text, account: null, provider: 'no_credit', resetsAt: null, check: false }
+  // 7. No credit.
+  const creditPhrase = hasAny(low, CREDIT_PHRASES)
+  if (
+    error === 'billing_error' ||
+    (!builtIn && (status === 402 || creditPhrase)) ||
+    (builtIn && creditPhrase && error !== 'server_error')
+  ) {
+    if (!builtIn) return providerReading('no_credit', 'error', text, null)
     return {
       kind: 'no_credit', tone: 'error', text, account: { state: 'no_credit', reason: 'api_credit', limit: null },
       provider: null, resetsAt: null, check: false,
     }
   }
 
-  // 8. Anything else.
-  return notice(err === 'overloaded' ? 'warn' : 'error')
+  // 8. Only a notice.
+  return notice(error === 'overloaded' ? 'warn' : 'error', text)
 }
