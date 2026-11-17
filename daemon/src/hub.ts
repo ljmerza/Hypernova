@@ -260,7 +260,7 @@ const usage = openUsage({
 // A session's Blocked tab changed: clients hear the session again (the count is read as it's sent).
 onBlockedChange((id) => records.resend(id))
 
-// ── Clients ───────────────────────────────────────────────────────────────
+// Phones and other listeners (hub/records).
 export function addClient(c: Client): () => void {
   return records.addClient(c)
 }
@@ -277,7 +277,7 @@ export function phoneCount(): number {
   return records.phoneCount()
 }
 
-// ── Records and their view ───────────────────────────────────────────────
+// Each session's record and what phones get of it (hub/records).
 export function isCodexRec(r: { agent?: string }): boolean {
   return r.agent === 'codex'
 }
@@ -346,7 +346,7 @@ export function anythingWorking(): boolean {
   return records.anythingWorking()
 }
 
-// ── Transcripts and events ───────────────────────────────────────────────
+// Reading transcripts into the chat (hub/transcripts).
 export function ensureParsed(r: Rec): ParseState {
   return transcripts.ensureParsed(r as never) as ParseState
 }
@@ -411,7 +411,7 @@ export function carryClearedTitle(from: string, to: string): void {
   transcripts.carryClearedTitle(from, to)
 }
 
-// ── Approvals ─────────────────────────────────────────────────────────────
+// Asks waiting on the owner (hub/approvals).
 export function pendingApprovals() {
   return approvals.pendingApprovals()
 }
@@ -458,7 +458,7 @@ export function sessionRule(tool: string) {
   return approvals.sessionRule(tool)
 }
 
-// ── The registry, `claude agents`, removal and restarts ──────────────────
+// Claude Code's process list, its background jobs, removing and restarting (hub/registry).
 export function pollRegistry(): void {
   registry.pollRegistry()
 }
@@ -508,7 +508,7 @@ export function mainEnded(id: string): void {
   registry.mainEnded(id)
 }
 
-// ── Usage ─────────────────────────────────────────────────────────────────
+// The usage meter (hub/usage).
 export function getUsage(): Usage {
   return usage.getUsage() as Usage
 }
