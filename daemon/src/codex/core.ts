@@ -10,6 +10,7 @@ import { cardOf, replyTo } from './asks.ts'
 import { windowsOf, rolled } from './windows.ts'
 import { cutHeld, QUIET_MS } from './liveoutput.ts'
 import { CodexRefused, NO_CODEX_WORDS, messageOf, openConnection, type ConnectionTiming } from './connection.ts'
+import { openTokenBook } from './tokens.ts'
 import type {
   Account, ChatEvent, CodexHost, ModelRow, QueueItem, SessionState, StartOpts, State, ThreadRecord,
   TimelineHelpers, Usage,
@@ -45,8 +46,6 @@ type Live = {
   /** Live tool output not yet sent, per item (raw), with its quiet timer. */
   held: Map<string, { text: string; timer: ReturnType<typeof setTimeout> | null }>
 }
-
-type TokenMemory = { total: any; used: number | null; window: number | null; at: number }
 
 function modeOfPolicy(p: any): string | null {
   switch (p?.type) {
@@ -94,7 +93,6 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   const historyRead = new Set<string>()
   const waiting = new Map<string, { cwd: string; origin: 'hypernova' | 'terminal' }>()
   const lives = new Map<string, Live>()
-  const tokens = new Map<string, TokenMemory>()
   const asksWaiting = new Map<string | number, AbortController>()
   const inFlight = new Map<string, Promise<any>>()
 
@@ -151,6 +149,21 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   const known = (id: string) => threads.has(id) && !!host.session(id)
   const noSession = () => new CodexRefused(404, 'no_session', 'That session no longer exists.')
   const now = () => Date.now()
+  // Token counts and the usage strip (tokens.ts).
+  const tokenBook = openTokenBook({
+    now,
+    turnClock: (id) => {
+      const lv = live(id)
+      return { inTurn: !!lv.turn, turnStart: lv.turnStart, lastEnd: lv.lastEnd }
+    },
+    cwdOf: (id) => host.session(id)?.cwd,
+    noteUsage: (u) => host.activity.noteCodexUsage(u),
+    noteBaseline: (b) => host.activity.noteCodexBaseline(b),
+    setContextPct: (id, pct) => void host.updateSession(id, { contextPct: pct }),
+    noteOutputTokens: (id, total, last) => host.noteOutputTokens(id, total, last),
+    limits: () => describe()?.usage ?? null,
+    modelName: (model) => modelsCache?.rows.find((row) => row.value === model)?.name ?? null,
+  })
 
   function basics(t: ThreadRecord): Record<string, unknown> {
     return {
@@ -481,26 +494,6 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     refreshAccount().catch(() => {})
   }
 
-  function onTokenUsage(id: string, p: any): void {
-    const t = p?.tokenUsage
-    const window = Number(t?.modelContextWindow)
-    const used = Number(t?.last?.inputTokens)
-    tokens.set(id, { total: t?.total ?? null, used: used >= 0 ? used : null, window: window > 0 ? window : null, at: now() })
-    const total = t?.total
-    if (total) {
-      const threadTotal = { input: Number(total.inputTokens) || 0, cached: Number(total.cachedInputTokens) || 0, output: Number(total.outputTokens) || 0 }
-      const lv = live(id)
-      const s = host.session(id)
-      if (lv.turn || (lv.lastEnd > 0 && now() - lv.lastEnd < 10_000)) {
-        host.activity.noteCodexUsage({ thread: id, cwd: s?.cwd, at: lv.turn ? lv.turnStart : now(), threadTotal })
-      } else {
-        host.activity.noteCodexBaseline({ thread: id, threadTotal })
-      }
-    }
-    if (window > 0 && used >= 0) host.updateSession(id, { contextPct: Math.min(100, Math.round(used / window * 100)) })
-    host.noteOutputTokens(id, Number(total?.outputTokens), Number(t?.last?.outputTokens))
-  }
-
   function onStatus(id: string, status: any): void {
     // Following: this one reaches every connection, joined or not.
     const type = status?.type
@@ -517,7 +510,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     following.delete(id)
     historyRead.delete(id)
     waiting.delete(id)
-    tokens.delete(id)
+    tokenBook.forget(id)
     threads.drop(id)
     host.forgetSession(id)
   }
@@ -617,7 +610,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
         return
       }
       case 'thread/tokenUsage/updated':
-        onTokenUsage(id, p)
+        tokenBook.update(id, p)
         return
       case 'error':
         if (!p.willRetry && p.error?.message) host.addNotice(id, String(p.error.message), 'error')
@@ -1056,30 +1049,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   }
 
   function usageStrip(rec: { id: string; model: string | null }): object {
-    const mem = tokens.get(rec.id)
-    const total = mem?.total ?? {}
-    const cached = Number(total.cachedInputTokens ?? 0)
-    const used = mem?.used ?? null
-    const window = mem?.window ?? null
-    const u = describe()?.usage ?? null
-    return {
-      model: rec.model,
-      modelName: modelsCache?.rows.find((m) => m.value === rec.model)?.name ?? null,
-      context: used !== null && window !== null ? { used, window, pct: Math.min(100, Math.round(used / window * 100)), exact: true } : null,
-      tokens: {
-        input: Math.max(0, Number(total.inputTokens ?? 0) - cached),
-        output: Number(total.outputTokens ?? 0),
-        cacheRead: cached,
-        cacheWrite: Number(total.cacheWriteInputTokens ?? 0),
-      },
-      agentTokens: 0,
-      costUsd: null,
-      costExact: false,
-      fiveHour: u?.fiveHour ?? null,
-      sevenDay: u?.sevenDay ?? null,
-      usageSource: u ? 'official' : 'none',
-      updatedAt: mem?.at ?? 0,
-    }
+    return tokenBook.strip(rec)
   }
 
   // ---- wiring ----
