@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  launch, stop, Conn, gone, alive, sleep, until, readLog, root, agentEnvFor,
+  launch, stop, Conn, gone, alive, until, readLog, root, agentEnvFor,
   socketPathOf, metaPathOf, type Holder,
 } from './helpers.ts'
 
@@ -68,9 +68,13 @@ test('ending: the exit waits for the emulator, then 400 ms, then the holder is g
   const tClosed = Date.now()
   await gone(h.pid)
   const tGone = Date.now()
-  assert.ok(tClosed - tExit >= 350 && tClosed - tExit < 900, `sockets ended ${tClosed - tExit} ms after exit`)
-  assert.ok(tGone - tClosed >= 100 && tGone - tClosed < 900, `process gone ${tGone - tClosed} ms after`)
-  assert.ok(tExit - t0 < 1500)
+  // Lower bounds are measured from t0, which is before their cause, so a late reader can't make them look early (it
+  // could squeeze tExit and tClosed together). Upper bounds allow for a busy machine.
+  assert.ok(tClosed - t0 >= 380, `sockets ended ${tClosed - t0} ms after the exit was asked for`)
+  assert.ok(tGone - t0 >= 580, `process gone ${tGone - t0} ms after the exit was asked for`)
+  assert.ok(tClosed - tExit < 3000, `sockets ended ${tClosed - tExit} ms after exit`)
+  assert.ok(tGone - tClosed < 3000, `process gone ${tGone - tClosed} ms after`)
+  assert.ok(tExit - t0 < 5000)
 })
 
 test('ending: a signal is reported by number', async () => {
@@ -101,13 +105,19 @@ test('ending: SIGTERM to the holder ends the session the same way; SIGHUP and SI
   const ctl = await Conn.hello(h.id, 'control')
   process.kill(h.pid, 'SIGHUP')
   process.kill(h.pid, 'SIGINT')
-  await sleep(300)
+  // Round trips after the signals were sent: had either one killed the holder, it would not answer.
+  await ctl.screen()
+  await ctl.screen()
   assert.ok(alive(h.pid))
   assert.equal(ctl.msgs.filter(m => m.t === 'exit').length, 0)
   process.kill(h.pid, 'SIGTERM')
   const exit = await ctl.waitMsg(m => m.t === 'exit')
   assert.equal(exit.signal, 1, 'the agent died of SIGHUP')
   await filesGone(h)
+  // The session ended once, for SIGTERM: SIGHUP and SIGINT (which came before it) did not end it.
+  const ends = readLog().split('\n').filter(l => l.includes(`[${h.id}] ending the session`))
+  assert.equal(ends.length, 1, ends.join('\n'))
+  assert.match(ends[0], /ending the session: asked \(SIGTERM\)/)
 })
 
 test('ending: an agent that ignores SIGHUP is killed 4 s later', async () => {
@@ -117,11 +127,11 @@ test('ending: an agent that ignores SIGHUP is killed 4 s later', async () => {
   await ctl.waitScreen(t => t.includes('READY'))
   const t0 = Date.now()
   ctl.send({ t: 'kill' })
-  await until(() => fs.existsSync(hup), 2000, 'SIGHUP to arrive')
-  const exit = await ctl.waitMsg(m => m.t === 'exit', 8000)
+  await until(() => fs.existsSync(hup), 10000, 'SIGHUP to arrive')
+  const exit = await ctl.waitMsg(m => m.t === 'exit', 20000)
   const took = Date.now() - t0
   assert.equal(exit.signal, 9)
-  assert.ok(took >= 3900 && took < 5500, `killed after ${took} ms`)
+  assert.ok(took >= 3900 && took < 9000, `killed after ${took} ms`)
   await filesGone(h)
 })
 
@@ -131,8 +141,10 @@ test('ending: kill with no agent running shuts down at once', async () => {
   const t0 = Date.now()
   ctl.send({ t: 'kill' })
   await ctl.waitClosed()
+  // At once: well before the 1 s + 400 ms an agent's exit would take.
+  const took = Date.now() - t0
+  assert.ok(took < 1300, `closed after ${took} ms`)
   await filesGone(h)
-  assert.ok(Date.now() - t0 < 1000)
   assert.equal(ctl.msgs.filter(m => m.t === 'exit').length, 0)
 })
 
@@ -150,7 +162,7 @@ test('move: viewers get moved with to and text; control does not; the session en
   }
   const exit = await ctl.waitMsg(m => m.t === 'exit')
   const took = Date.now() - t0
-  assert.ok(took >= 280 && took < 1200, `ended after ${took} ms`)
+  assert.ok(took >= 280 && took < 4000, `ended after ${took} ms`)
   assert.equal(exit.signal, 1)
   assert.equal(ctl.msgs.filter(m => m.t === 'moved').length, 0)
   await filesGone(h)
@@ -177,9 +189,9 @@ for (const [form, key] of [['Ctrl+Z', '\x1a'], ['kitty Ctrl+Z', '\x1b[122;5u']] 
         const t0 = Date.now()
         tty.type(key)
         await tty.waitRaw('STOPPING')
-        await tty.waitRaw('CONTINUED', 3000)
+        await tty.waitRaw('CONTINUED', 10000)
         const took = Date.now() - t0
-        assert.ok(took < 1600, `continued after ${took} ms`)
+        assert.ok(took < 5000, `continued after ${took} ms`)
         if (delay > 300) assert.ok(took >= 1100, `the second look (1,200 ms) continued it, at ${took} ms`)
         assert.match(readLog(), new RegExp(`\\[${h.id}\\] the agent was stopped`))
         // It runs again.

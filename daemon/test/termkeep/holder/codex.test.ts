@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { WebSocketServer, WebSocket, type RawData } from 'ws'
-import { launch, stop, Conn, root, sleep, until, gone, readLog, metaPathOf, codexBridgePathOf, type Holder } from './helpers.ts'
+import { launch, stop, Conn, root, until, gone, readLog, metaPathOf, codexBridgePathOf, type Holder } from './helpers.ts'
 import { connectCodexSocket } from '../../../src/termkeep/host.ts'
 
 type Got = { text: string | null; bin: Buffer | null }
@@ -116,7 +116,7 @@ test('codex: messages pass both ways untouched and in order; early ones wait for
       { text: 'last', bin: null },
     ]
     for (const m of sent) t.ws.send(m.text ?? m.bin!, { binary: m.bin !== null })
-    await until(() => up.received.length === sent.length, 5000, 'upstream to get everything')
+    await until(() => up.received.length === sent.length, 10000, 'upstream to get everything')
     assert.deepEqual(up.received, sent)
     // And back.
     const back: Got[] = [
@@ -125,7 +125,7 @@ test('codex: messages pass both ways untouched and in order; early ones wait for
       { text: '{"id":"abc","result":{}}', bin: null },
     ]
     for (const m of back) up.conns[0].send(m.text ?? m.bin!, { binary: m.bin !== null })
-    await until(() => t.got.length === back.length, 5000, 'the terminal to get everything')
+    await until(() => t.got.length === back.length, 10000, 'the terminal to get everything')
     assert.deepEqual(t.got, back)
     t.ws.close()
   } finally {
@@ -149,13 +149,14 @@ test('codex: the thread is followed from thread/start, resume and fork, never fr
       nextThread = thread
       const n = t.got.length
       t.ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params: {} }))
-      await until(() => t.got.length > n, 3000, 'the answer')
+      await until(() => t.got.length > n, 10000, 'the answer')
     }
     for (const [i, method] of ['thread/start', 'thread/resume', 'thread/fork'].entries()) {
       await ask(i + 1, method, `th-${method}`)
-      const st = await ctl.waitMsg(m => m.t === 'state' && m.sessionId === `th-${method}`, 3000, method)
+      const st = await ctl.waitMsg(m => m.t === 'state' && m.sessionId === `th-${method}`, 10000, method)
       assert.equal(st.sessionId, `th-${method}`)
-      assert.equal(meta().sessionId, `th-${method}`, 'the meta file at once')
+      // The holder sends the state and then writes the meta file, in the same turn; a busy reader may look between.
+      await until(() => meta().sessionId === `th-${method}`, 10000, 'the meta file')
     }
     const states = (): number => ctl.msgs.filter(m => m.t === 'state').length
     const before = states()
@@ -163,32 +164,44 @@ test('codex: the thread is followed from thread/start, resume and fork, never fr
     await ask(10, 'thread/start', 'temporary-thread') // a temporary thread
     await ask(11, 'thread/list', 'th-other-method') // another method
     await ask(12, 'thread/fork', 'th-thread/fork') // the same thread: no change
-    await sleep(300)
+    // The holder reads an answer (and sends any state) before passing it on, so ctl's answer to a later screen
+    // request comes after any state those answers caused.
+    await ctl.screen()
     assert.equal(states(), before)
     assert.equal(meta().sessionId, 'th-thread/fork')
     // Ids are compared by their JSON form: 7 and "7" are different requests.
     up.answer = null
     t.ws.send(JSON.stringify({ id: 7, method: 'thread/resume' }))
     t.ws.send(JSON.stringify({ id: '7', method: 'other' }))
-    await until(() => up.received.length >= 2 + 7, 3000)
+    await until(() => up.received.length >= 2 + 7, 10000)
     up.conns[0].send(JSON.stringify({ id: '7', result: { thread: { id: 'th-wrong' } } }))
-    await sleep(200)
-    assert.equal(ctl.lastState()?.sessionId, 'th-thread/fork')
     up.conns[0].send(JSON.stringify({ id: 7, result: { thread: { id: 'th-seven' } } }))
+    // The answers come in order on one connection: once th-seven is here, the "7" answer was read before it.
     await ctl.waitMsg(m => m.t === 'state' && m.sessionId === 'th-seven')
+    assert.ok(!ctl.msgs.some(m => m.sessionId === 'th-wrong'), 'the "7" answer was not taken for 7')
     // An answer is matched once: a second answer to 7 is nobody's.
     up.conns[0].send(JSON.stringify({ id: 7, result: { thread: { id: 'th-again' } } }))
     // A notification from upstream with a method is not an answer.
+    const r8 = up.received.length
     t.ws.send(JSON.stringify({ id: 8, method: 'thread/start' }))
-    await sleep(100)
+    await until(() => up.received.length > r8, 10000, 'request 8 upstream')
     up.conns[0].send(JSON.stringify({ id: 8, method: 'thread/started', result: { thread: { id: 'th-notify' } } }))
     // A request with id null is not remembered.
+    const rNull = up.received.length
     t.ws.send(JSON.stringify({ id: null, method: 'thread/start' }))
-    await sleep(100)
+    await until(() => up.received.length > rNull, 10000, 'request null upstream')
     up.conns[0].send(JSON.stringify({ id: null, result: { thread: { id: 'th-null' } } }))
-    await sleep(300)
-    assert.equal(ctl.lastState()?.sessionId, 'th-seven')
-    assert.equal(meta().sessionId, 'th-seven')
+    // A later request and its answer, to know the ones before were read: no other thread came in between.
+    const r9 = up.received.length
+    t.ws.send(JSON.stringify({ id: 9, method: 'thread/start' }))
+    await until(() => up.received.length > r9, 10000, 'request 9 upstream')
+    const from = ctl.msgs.length
+    up.conns[0].send(JSON.stringify({ id: 9, result: { thread: { id: 'th-nine' } } }))
+    await ctl.waitMsg(m => m.t === 'state' && m.sessionId === 'th-nine')
+    const seen = ctl.msgs.filter(m => m.t === 'state').map(m => m.sessionId)
+    for (const bad of ['th-again', 'th-notify', 'th-null']) assert.ok(!seen.includes(bad), `${bad} was taken`)
+    assert.equal(ctl.msgs.slice(0, from).filter(m => m.t === 'state').map(m => m.sessionId).pop(), 'th-seven')
+    await until(() => meta().sessionId === 'th-nine', 10000, 'the meta file')
     assert.match(readLog(), new RegExp(`\\[${h.id}\\] Codex runs thread th-seven`))
   } finally {
     await stop(h)
@@ -200,7 +213,7 @@ test("codex: an upstream that isn't there closes the terminal's side", async () 
   const h = await codexHolder(null)
   try {
     const t = await terminalSide(h.id, false)
-    await until(() => t.closed(), 5000, 'the terminal side to close')
+    await until(() => t.closed(), 10000, 'the terminal side to close')
     assert.match(readLog(), new RegExp(`\\[${h.id}\\] could not reach Codex's server`))
   } finally {
     await stop(h)
@@ -214,19 +227,19 @@ test('codex: closing one side closes the other', async () => {
   try {
     // The terminal closes: upstream is closed.
     const t1 = await terminalSide(h.id)
-    await until(() => up.conns.length === 1, 3000, 'upstream connection')
+    await until(() => up.conns.length === 1, 10000, 'upstream connection')
     t1.ws.close()
-    await until(() => up.closes === 1, 3000, 'upstream to close')
+    await until(() => up.closes === 1, 10000, 'upstream to close')
     // Upstream closes: the terminal is closed.
     const t2 = await terminalSide(h.id)
-    await until(() => up.conns.length === 2, 3000, 'second upstream connection')
+    await until(() => up.conns.length === 2, 10000, 'second upstream connection')
     up.conns[1].close()
-    await until(() => t2.closed(), 3000, 'the terminal to close')
+    await until(() => t2.closed(), 10000, 'the terminal to close')
     // Upstream breaks (no close frame): the terminal is closed too.
     const t3 = await terminalSide(h.id)
-    await until(() => up.conns.length === 3, 3000, 'third upstream connection')
+    await until(() => up.conns.length === 3, 10000, 'third upstream connection')
     up.conns[2].terminate()
-    await until(() => t3.closed(), 3000, 'the terminal to close after an error')
+    await until(() => t3.closed(), 10000, 'the terminal to close after an error')
   } finally {
     await stop(h)
     up.close()
@@ -241,7 +254,7 @@ test('codex: the holder and its bridge go away together', async () => {
   const ctl = await Conn.hello(h.id, 'control')
   ctl.send({ t: 'kill' })
   await gone(h.pid)
-  await until(() => t.closed(), 3000, 'the bridge connection to close')
+  await until(() => t.closed(), 10000, 'the bridge connection to close')
   assert.equal(fs.existsSync(codexBridgePathOf(h.id)), false)
   up.close()
 })

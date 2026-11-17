@@ -1,14 +1,14 @@
 import './env.ts' // first: the test's own HOME and folders, before host.ts / wire.ts load
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { launch, stop, Conn, sleep, type Msg } from './helpers.ts'
+import { launch, stop, Conn, type Msg } from './helpers.ts'
 
 let n = 0
 /** The agent's PTY size as `stty size` sees it inside the stand-in: [cols, rows]. */
 async function ptySize(ctl: Conn): Promise<[number, number]> {
   const k = ++n
   ctl.send({ t: 'keys', data: `{{size:${k}}}` })
-  const text = await ctl.waitScreen(t => new RegExp(`SIZE \\d+ \\d+ #${k}\\b`).test(t), 5000, `size #${k}`)
+  const text = await ctl.waitScreen(t => new RegExp(`SIZE \\d+ \\d+ #${k}\\b`).test(t), 10000, `size #${k}`)
   const m = new RegExp(`SIZE (\\d+) (\\d+) #${k}\\b`).exec(text)!
   return [Number(m[2]), Number(m[1])]
 }
@@ -18,13 +18,17 @@ async function expectSize(ctl: Conn, cols: number, rows: number): Promise<void> 
   await ctl.wait(() => {
     const s = ctl.lastState()
     return s && s.cols === cols && s.rows === rows
-  }, 3000, `state ${cols}x${rows} (last ${JSON.stringify(ctl.lastState())})`)
+  }, 10000, `state ${cols}x${rows} (last ${JSON.stringify(ctl.lastState())})`)
   assert.deepEqual(await ptySize(ctl), [cols, rows])
 }
 
-/** Asserts the size does not change from what it is now. */
+/**
+ * Asserts the size did not change. Callers make sure the holder has already handled what could have changed it (a
+ * hello that was answered, or a message from `ctl` itself); the holder sends `state` while handling it, so the answer
+ * to a later `screen` request on `ctl` comes after any such state.
+ */
 async function expectStays(ctl: Conn, cols: number, rows: number): Promise<void> {
-  await sleep(150)
+  await ctl.screen()
   const s = ctl.lastState() as Msg
   assert.equal(s.cols, cols)
   assert.equal(s.rows, rows)
@@ -120,13 +124,16 @@ test('sizes: values at both ends, fractions, strings and junk', async () => {
       [45, 'x', 45, 40],
     ]
     for (const [c, r, wc, wr] of cases) {
+      const from = ctl.msgs.length
       w.send({ t: 'resize', cols: c, rows: r })
-      const st = await ctl.nextMsg(m => m.t === 'state', 600).catch(() => null)
-      if (st) {
+      // Messages on w's connection are handled in order: once its screen answer is here, the resize was handled (and
+      // any state it caused was sent to ctl before ctl's answer to the screen request in ptySize).
+      await w.screen()
+      assert.deepEqual(await ptySize(ctl), [wc, wr], `pty for ${JSON.stringify([c, r])}`)
+      for (const st of ctl.msgs.slice(from).filter(m => m.t === 'state')) {
         assert.equal(st.cols, wc, `cols for ${JSON.stringify([c, r])}`)
         assert.equal(st.rows, wr, `rows for ${JSON.stringify([c, r])}`)
       }
-      assert.deepEqual(await ptySize(ctl), [wc, wr], `pty for ${JSON.stringify([c, r])}`)
       assert.equal(ctl.lastState()?.cols, wc)
       assert.equal(ctl.lastState()?.rows, wr)
     }

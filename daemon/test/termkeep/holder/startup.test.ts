@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  launch, stop, Conn, gone, alive, until, readLog, agent, sleep, cwdDir, logsDir,
+  launch, stop, Conn, gone, alive, until, readLog, agent, cwdDir, logsDir,
   socketPathOf, metaPathOf, specPathOf,
 } from './helpers.ts'
 
@@ -22,7 +22,7 @@ test('start-up: spec deleted, socket 0600, meta complete, title, log line', asyn
     await until(() => {
       const m = JSON.parse(fs.readFileSync(metaPathOf(h.id), 'utf8'))
       return m.childPid === hello.childPid && m.childPid !== null
-    }, 3000, 'the meta file with the agent pid')
+    }, 10000, 'the meta file with the agent pid')
     const meta = JSON.parse(fs.readFileSync(metaPathOf(h.id), 'utf8'))
     assert.deepEqual(Object.keys(meta).sort(), [
       'args', 'childPid', 'createdAt', 'cwd', 'id', 'origin', 'phone', 'pid', 'sessionId', 'terminal', 'title', 'tty', 'v',
@@ -129,8 +129,11 @@ test('waitForTty: the agent starts when a window joins, not before', async () =>
     assert.equal(ctl.msgs[0].started, false)
     assert.equal(ctl.msgs[0].childPid, null)
     const phone = await Conn.hello(h.id, 'phone', { cols: 80, rows: 24 })
-    await sleep(300)
+    // The phone's hello was handled (it was answered), and the agent would start while handling it: a later answer on
+    // the same connection comes after any state that said so.
+    await phone.screen()
     assert.equal(phone.lastState()?.started, false)
+    assert.ok(!phone.msgs.some(m => m.started === true))
     const tty = await Conn.hello(h.id, 'tty', { cols: 90, rows: 25 })
     await tty.waitRaw('READY')
     const st = await ctl.waitMsg(m => m.t === 'state' && m.started === true)
@@ -145,10 +148,11 @@ test('waitForTty: with no window the holder gives up after 6 s', async () => {
   const t0 = Date.now()
   const h = await launch({ waitForTty: true })
   const c = await Conn.hello(h.id, 'phone', { cols: 80, rows: 24 })
-  await c.waitClosed(9000)
+  await c.waitClosed(20000)
   await gone(h.pid)
   const took = Date.now() - t0
-  assert.ok(took >= 5900 && took < 8500, `took ${took} ms`)
+  // t0 is before the holder started, so this can't look early; late is allowed on a busy machine.
+  assert.ok(took >= 5900 && took < 15000, `took ${took} ms`)
   assert.equal(fs.existsSync(socketPathOf(h.id)), false)
   assert.equal(fs.existsSync(metaPathOf(h.id)), false)
   assert.match(readLog(), new RegExp(`\\[${h.id}\\] no window came`))

@@ -4,7 +4,7 @@
 //   TRUST_OPTIONS=<json>  the options, in order (the cursor starts on the first)
 //   TRUST_CURSOR=<char>   the cursor mark
 //   TRUST_NUMBERS=0       options without numbers
-//   TRUST_LOG=<file>      every key, and the choice, as JSON lines
+//   TRUST_LOG=<file>      the first drawing, every key, and the choice, as JSON lines (each with its time, `at`)
 import fs from 'node:fs'
 
 const codex = process.env.TRUST_KIND === 'codex'
@@ -13,7 +13,7 @@ const options = process.env.TRUST_OPTIONS
   : codex ? ['Trust and continue', 'Quit'] : ['No, exit', 'Yes, I trust this folder']
 const mark = process.env.TRUST_CURSOR ?? (codex ? '›' : '❯')
 const logFile = process.env.TRUST_LOG
-const ev = o => { if (logFile) fs.appendFileSync(logFile, JSON.stringify(o) + '\n') }
+const ev = o => { if (logFile) fs.appendFileSync(logFile, JSON.stringify({ ...o, at: Date.now() }) + '\n') }
 let cursor = Number(process.env.TRUST_START ?? 0)
 
 function draw() {
@@ -29,6 +29,7 @@ function draw() {
 process.stdin.setRawMode(true)
 process.stdin.resume()
 draw()
+ev({ k: 'drawn' })
 process.stdin.on('data', d => {
   const s = d.toString('utf8')
   ev({ k: 'key', data: s })

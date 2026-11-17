@@ -62,7 +62,7 @@ export function alive(pid: number | null | undefined): boolean {
   }
 }
 
-export async function until<T>(f: () => T | Promise<T>, ms = 5000, what = 'condition', step = 20): Promise<NonNullable<T>> {
+export async function until<T>(f: () => T | Promise<T>, ms = 10000, what = 'condition', step = 20): Promise<NonNullable<T>> {
   const t0 = Date.now()
   for (;;) {
     const v = await f()
@@ -89,12 +89,12 @@ export async function launch(over: Partial<KeeperSpec> = {}, wait = true): Promi
   holders.add(pid)
   const h = { id: spec.id, pid, spec }
   if (wait) {
-    await until(() => fs.existsSync(metaPathOf(spec.id)), 8000, 'the meta file')
+    await until(() => fs.existsSync(metaPathOf(spec.id)), 15000, 'the meta file')
   }
   return h
 }
 
-export async function gone(pid: number, ms = 8000): Promise<void> {
+export async function gone(pid: number, ms = 15000): Promise<void> {
   await until(() => !alive(pid), ms, `pid ${pid} to end`)
 }
 
@@ -106,7 +106,7 @@ export async function stop(h: Holder): Promise<void> {
     c.send({ t: 'kill' })
   } catch {}
   try {
-    await gone(h.pid, 6000)
+    await gone(h.pid, 12000)
   } catch {
     try { process.kill(h.pid, 'SIGKILL') } catch {}
   }
@@ -201,7 +201,7 @@ export class Conn {
   }
 
   /** Waits until `f` gives something truthy, re-checking on every frame. */
-  async wait<T>(f: () => T, ms = 5000, what = 'a message'): Promise<NonNullable<T>> {
+  async wait<T>(f: () => T, ms = 10000, what = 'a message'): Promise<NonNullable<T>> {
     const t0 = Date.now()
     for (;;) {
       const v = f()
@@ -214,15 +214,15 @@ export class Conn {
       })
     }
   }
-  waitMsg(pred: (m: Msg) => boolean, ms = 5000, what = 'a message'): Promise<Msg> {
+  waitMsg(pred: (m: Msg) => boolean, ms = 10000, what = 'a message'): Promise<Msg> {
     return this.wait(() => this.msgs.find(pred), ms, what)
   }
   /** Waits for a message matching `pred` that arrives after the ones already here. */
-  async nextMsg(pred: (m: Msg) => boolean, ms = 5000, what = 'a message'): Promise<Msg> {
+  async nextMsg(pred: (m: Msg) => boolean, ms = 10000, what = 'a message'): Promise<Msg> {
     const start = this.msgs.length
     return this.wait(() => this.msgs.slice(start).find(pred), ms, what)
   }
-  waitRaw(s: string | RegExp, ms = 5000): Promise<string> {
+  waitRaw(s: string | RegExp, ms = 10000): Promise<string> {
     let from = 0
     return this.wait(() => {
       const r = this.rawText
@@ -234,7 +234,7 @@ export class Conn {
       return hit ? r : ''
     }, ms, `output ${String(s)}`)
   }
-  waitClosed(ms = 5000): Promise<boolean> {
+  waitClosed(ms = 10000): Promise<boolean> {
     return this.wait(() => this.closed, ms, 'the connection to close')
   }
   lastState(): Msg | undefined {
@@ -245,9 +245,9 @@ export class Conn {
   async screen(): Promise<Msg> {
     const n = this.msgs.length
     this.send({ t: 'screen' })
-    return this.wait(() => this.msgs.slice(n).find(m => m.t === 'screen'), 5000, 'screen')
+    return this.wait(() => this.msgs.slice(n).find(m => m.t === 'screen'), 10000, 'screen')
   }
-  async waitScreen(pred: (text: string) => boolean, ms = 5000, what = 'the screen'): Promise<string> {
+  async waitScreen(pred: (text: string) => boolean, ms = 10000, what = 'the screen'): Promise<string> {
     const t0 = Date.now()
     for (;;) {
       const s = await this.screen()

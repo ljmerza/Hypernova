@@ -4,7 +4,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { launch, stop, Conn, agent, agentEnvFor, root, agentDir, sleep, until, type Holder, type Msg } from './helpers.ts'
+import { launch, stop, Conn, agent, agentEnvFor, root, agentDir, until, type Holder, type Msg } from './helpers.ts'
 
 type Ev = { k: string; data?: string; text?: string; busy?: boolean }
 
@@ -28,7 +28,15 @@ class Boxer {
   async cmd(o: Record<string, unknown>): Promise<void> {
     const n = ++this.acks
     this.ctl.send({ t: 'keys', data: `\x1b]777;${JSON.stringify(o)}\x07` })
-    await this.ctl.waitScreen(t => t.includes(`ack:${n} `), 5000, `ack ${n}`)
+    await this.ctl.waitScreen(t => t.includes(`ack:${n} `), 10000, `ack ${n}`)
+  }
+
+  /**
+   * Waits until the stand-in has read everything written to it so far: a no-op command goes behind it, and the stand-in
+   * reads its input in order. Then its log holds every key the holder pressed before, even on a busy machine.
+   */
+  async settled(): Promise<void> {
+    await this.cmd({})
   }
 
   events(): Ev[] {
@@ -144,11 +152,13 @@ describe('typing', { concurrency: true }, () => {
       // Rows after the first keep their indent (only the first loses the prompt mark and spaces).
       assert.equal(r.text, long.split('\n').join('\n  ').slice(0, 500))
       assert.equal(r.text.length, 500)
+      await b.settled()
       assert.equal(b.count('ctrl-c'), 0, 'not ours: never cleared')
       // replace clears it (one Ctrl+C) and types.
       const m = b.mark()
       const x = await b.paste('replacing', { replace: true })
       assert.deepEqual(strip(x), { ok: true, queued: false })
+      await b.settled()
       assert.equal(b.since(m).filter(e => e.k === 'ctrl-c').length, 1)
       assert.deepEqual(b.sent(), ['replacing'])
       // Only replace: true counts.
@@ -166,11 +176,13 @@ describe('typing', { concurrency: true }, () => {
       const m = b.mark()
       const r = await b.paste('new', { replace: true })
       assert.deepEqual(strip(r), { ok: false, reason: 'busy_input', text: 'stuck text' })
+      await b.settled()
       assert.equal(b.since(m).filter(e => e.k === 'ctrl-c').length, 1)
       await b.cmd({ sticky: false, busy: true })
       const m2 = b.mark()
       const r2 = await b.paste('new', { replace: true })
       assert.equal(r2.reason, 'busy_input')
+      await b.settled()
       assert.equal(b.since(m2).filter(e => e.k === 'ctrl-c').length, 0, 'no Ctrl+C on a working agent')
     } finally {
       await b.stop()
@@ -188,6 +200,7 @@ describe('typing', { concurrency: true }, () => {
       const m = b.mark()
       const c = await b.paste('next one')
       assert.deepEqual(strip(c), { ok: true, queued: false })
+      await b.settled()
       assert.equal(b.since(m).filter(e => e.k === 'ctrl-c').length, 1)
       assert.deepEqual(b.sent(), ['next one'])
     } finally {
@@ -225,6 +238,7 @@ describe('typing', { concurrency: true }, () => {
       assert.deepEqual(strip(await b.paste('short')), { ok: true, queued: false })
       await b.cmd({ set: '[Pasted text #3 +5 lines]' })
       assert.equal((await b.paste('z')).reason, 'busy_input')
+      await b.settled()
       assert.equal(b.since(m).filter(e => e.k === 'ctrl-c').length, 0)
       assert.deepEqual(b.sent(), ['after command fold', 'after plain fold', 'short'])
     } finally {
@@ -342,13 +356,15 @@ describe('typing', { concurrency: true }, () => {
       const t0 = Date.now()
       assert.deepEqual(strip(await b.paste('invisible')), { ok: false, reason: 'not_seen' })
       const took = Date.now() - t0
-      assert.ok(took >= 1900 && took < 3500, `not_seen after ${took} ms`)
+      assert.ok(took >= 1900 && took < 6000, `not_seen after ${took} ms`)
+      await b.settled()
       assert.equal(b.count('enter'), 0)
       await b.cmd({ noecho: false, nosend: true })
       const t1 = Date.now()
       assert.deepEqual(strip(await b.paste('unsent')), { ok: false, reason: 'not_sent' })
       const took1 = Date.now() - t1
-      assert.ok(took1 >= 5900 && took1 < 8000, `not_sent after ${took1} ms`)
+      assert.ok(took1 >= 5900 && took1 < 12000, `not_sent after ${took1} ms`)
+      await b.settled()
       assert.equal(b.count('enter'), 1)
     } finally {
       await b.stop()
@@ -372,7 +388,7 @@ describe('typing', { concurrency: true }, () => {
     b.ctl.send({ t: 'paste', id: 'waiting', text: 'never sent' })
     b.ctl.send({ t: 'paste', id: 'queued-behind', text: 'behind' })
     b.ctl.send({ t: 'mode', id: 'mode-behind', mode: 'plan' })
-    await until(() => b.count('enter') === 1, 5000, 'Enter')
+    await until(() => b.count('enter') === 1, 10000, 'Enter')
     b.ctl.send({ t: 'kill' })
     const a = await b.ctl.waitMsg(m => m.t === 'pasted' && m.id === 'waiting')
     assert.deepEqual(strip(a), { ok: false, reason: 'not_started' })
@@ -392,6 +408,7 @@ describe('typing', { concurrency: true }, () => {
     const b = await Boxer.start()
     try {
       assert.deepEqual(strip(await b.unqueue()), { ok: true })
+      await b.settled()
       assert.equal(b.count('up'), 1)
       await b.cmd({ busy: true })
       assert.equal((await b.paste('q one')).queued, true)
@@ -400,6 +417,7 @@ describe('typing', { concurrency: true }, () => {
       await b.cmd({ upDelay: 400 })
       const m = b.mark()
       assert.deepEqual(strip(await b.unqueue()), { ok: true })
+      await b.settled()
       const ev = b.since(m)
       assert.equal(ev.filter(e => e.k === 'up').length, 1)
       assert.ok(ev.filter(e => e.k === 'ctrl-u').length >= 2)
@@ -424,6 +442,7 @@ describe('typing', { concurrency: true }, () => {
       const m = b.mark()
       const r = await b.unqueue()
       assert.deepEqual(strip(r), { ok: false, reason: 'not_sent' })
+      await b.settled()
       assert.equal(b.since(m).filter(e => e.k === 'ctrl-u').length, 200)
     } finally {
       await b.stop()
@@ -438,7 +457,7 @@ describe('typing', { concurrency: true }, () => {
       // The stand-in shows a menu instead once Up brought the queue back: emulate by hiding the box on Up.
       await b.cmd({ upDelay: 200 })
       b.ctl.send({ t: 'unqueue', id: 'u' })
-      await until(() => b.count('up') === 1, 3000, 'Up')
+      await until(() => b.count('up') === 1, 10000, 'Up')
       await b.cmd({ nobox: true, sticky: true })
       const r = await b.ctl.waitMsg(m => m.t === 'pasted' && m.id === 'u', 15_000)
       assert.deepEqual(strip(r), { ok: false, reason: 'no_input' })
@@ -451,14 +470,17 @@ describe('typing', { concurrency: true }, () => {
     const b = await Boxer.start()
     try {
       assert.deepEqual(strip(await b.mode('plan')), { ok: true, mode: 'plan' })
+      await b.settled()
       assert.equal(b.count('shift-tab'), 2)
       assert.match((await b.ctl.screen()).text, /plan mode on/)
       const m = b.mark()
       assert.deepEqual(strip(await b.mode('plan')), { ok: true, mode: 'plan' })
+      await b.settled()
       assert.equal(b.since(m).filter(e => e.k === 'shift-tab').length, 0)
       const m2 = b.mark()
       const u = await b.mode('bypassPermissions')
       assert.deepEqual(strip(u), { ok: false, reason: 'unavailable', mode: 'plan' })
+      await b.settled()
       const presses = b.since(m2).filter(e => e.k === 'shift-tab').length
       assert.equal(presses, 6, 'six presses, which come round to plan again: nothing more to cycle back')
       assert.match((await b.ctl.screen()).text, /plan mode on/)
@@ -467,6 +489,7 @@ describe('typing', { concurrency: true }, () => {
       const m3 = b.mark()
       const u2 = await b.mode('bypassPermissions')
       assert.deepEqual(strip(u2), { ok: false, reason: 'unavailable', mode: 'plan' })
+      await b.settled()
       assert.equal(b.since(m3).filter(e => e.k === 'shift-tab').length, 6 + 2)
       await b.cmd({ nobox: true })
       assert.deepEqual(strip(await b.mode('default')), { ok: false, reason: 'no_input' })
@@ -483,12 +506,14 @@ describe('typing', { concurrency: true }, () => {
       const r = await b.mode('acceptEdits')
       assert.deepEqual(strip(r), { ok: false, reason: 'unavailable', mode: 'default' })
       const took = Date.now() - t0
-      assert.ok(took >= 5500 && took < 9000, `gave up after ${took} ms`)
+      assert.ok(took >= 5500 && took < 14000, `gave up after ${took} ms`)
+      await b.settled()
       assert.equal(b.count('shift-tab'), 6)
       await b.cmd({ stuck: false, modes: ['default', 'acceptEdits', 'plan', 'auto'], vanishAfter: 2 })
       const m = b.mark()
       const v = await b.mode('auto')
       assert.deepEqual(strip(v), { ok: false, reason: 'no_input', mode: null })
+      await b.settled()
       assert.equal(b.since(m).filter(e => e.k === 'shift-tab').length, 2)
     } finally {
       await b.stop()

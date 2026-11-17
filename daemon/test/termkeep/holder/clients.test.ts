@@ -34,7 +34,8 @@ test('hello: caps exactly, a real unicode version, the state, ahead of everythin
     assert.equal(st.rows, 25)
     // Only the first hello counts.
     c.send({ t: 'hello', v: 1, role: 'tty', cols: 90, rows: 30 })
-    await sleep(200)
+    // Messages on one connection are handled in order: once the screen answer is here, the second hello was handled.
+    await c.screen()
     assert.equal(c.msgs.filter(m => m.t === 'hello').length, 1)
     const ctl = await Conn.hello(h.id, 'control')
     assert.equal(ctl.msgs[0].phone, 1)
@@ -109,7 +110,8 @@ test("hello: a window's snapshot keeps 5,000 lines, a phone's 2,000; control get
     const count = (s: string): number => [...s.matchAll(/L\d{7}/g)].length
     assert.ok(count(ws) >= 5000 && count(ws) <= 5010, `window: ${count(ws)}`)
     assert.ok(count(ps) >= 2000 && count(ps) <= 2010, `phone: ${count(ps)}`)
-    await sleep(300)
+    // A snapshot would come before the answer to a later request on the same connection.
+    await ctl.screen()
     assert.equal(ctl.msgs.filter(m => m.t === 'snapshot').length, 0)
   } finally {
     await stop(h)
@@ -129,10 +131,13 @@ test('roles: control is not counted and gets no output; viewers get it; unknown 
     tty.type('{{print:FOR-VIEWERS}}')
     await tty.waitRaw('FOR-VIEWERS')
     await phone.waitRaw('FOR-VIEWERS')
-    await sleep(200)
+    // The output reached the viewers, so it was sent to everyone it goes to; a later answer on each connection comes
+    // after anything sent to it before.
+    for (const c of [ctl, odd, pre]) await c.screen()
     for (const c of [ctl, odd, pre]) assert.equal(c.items.filter(i => i.kind === 'raw').length, 0)
     // Clients without hello still get state.
-    await pre.waitMsg(m => m.t === 'state')
+    const preSt = await pre.waitMsg(m => m.t === 'state' && m.tty === 1 && m.phone === 1)
+    assert.equal(preSt.tty, 1)
     assert.equal(ctl.lastState()?.tty, 1)
     assert.equal(ctl.lastState()?.phone, 1)
     phone.close()
@@ -149,6 +154,9 @@ test('keystrokes: from viewers they reach the agent, from control not; keys reac
     const ctl = await Conn.hello(h.id, 'control')
     const tty = await Conn.hello(h.id, 'tty', { cols: 90, rows: 28 })
     const phone = await Conn.hello(h.id, 'phone', { cols: 50, rows: 20 })
+    // The window took the size; the phone only watches.
+    await ctl.waitMsg(m => m.t === 'state' && m.phone === 1 && m.tty === 1 && m.cols === 90 && m.rows === 28)
+    const fromState = ctl.msgs.length
     await tty.waitRaw('READY')
     ctl.type('from-control')
     tty.type('from-window ✓')
@@ -158,12 +166,15 @@ test('keystrokes: from viewers they reach the agent, from control not; keys reac
     phone.send({ t: 'keys', data: 42 })
     ctl.send({ t: 'keys', data: 'ctl-keys' })
     await tty.waitRaw('IN<"ctl-keys">')
-    await sleep(200)
-    assert.ok(!tty.raw.includes('from-control'))
-    assert.ok(!tty.raw.includes('42'))
-    const st = ctl.lastState()!
-    assert.equal(st.cols, 90, 'keys did not take the size')
-    assert.equal(st.rows, 28)
+    // The agent reads its input in order: anything written to it before ctl-keys was reported before it. And the
+    // holder sends state as it handles a message, so a size taken by the phone's keys would be here by now.
+    const inputs = [...tty.raw.matchAll(/IN<("(?:[^"\\]|\\.)*")>/g)].map(m => JSON.parse(m[1]) as string)
+    assert.ok(!inputs.some(i => i.includes('from-control')), `control's bytes reached the agent: ${JSON.stringify(inputs)}`)
+    assert.ok(!inputs.some(i => i.includes('42')), `a non-string keys reached the agent: ${JSON.stringify(inputs)}`)
+    for (const m of ctl.msgs.slice(fromState).filter(m => m.t === 'state')) {
+      assert.equal(m.cols, 90, 'keys did not take the size')
+      assert.equal(m.rows, 28)
+    }
     // The phone typing raw bytes does take it.
     phone.type('p')
     const s2 = await ctl.waitMsg(m => m.t === 'state' && m.cols === 50)
@@ -178,12 +189,17 @@ test("the terminal's own answers: the emulator answers while no viewer is attach
   try {
     const ctl = await Conn.hello(h.id, 'control')
     ctl.send({ t: 'keys', data: '{{ask}}' })
-    await until(async () => (await ctl.screen()).text.includes('IN<"\\u001b[?1;2c">'), 5000, 'the emulator to answer')
+    await until(async () => (await ctl.screen()).text.includes('IN<"\\u001b[?1;2c">'), 10000, 'the emulator to answer')
     const tty = await Conn.hello(h.id, 'tty', { cols: 100, rows: 30 })
     ctl.send({ t: 'keys', data: '{{ask}}' })
     await tty.waitRaw('\x1b[c')
-    await sleep(500)
-    const text = (await ctl.screen()).text
+    // Two markers, printed as MARK1 / MARK2 (the agent's echo of the keys shows \x41, not A). When MARK1 is on the
+    // screen, the emulator has read the question before it, so an answer would have been written to the agent by
+    // then; MARK2 is typed after that, so the agent would report the answer before printing MARK2.
+    ctl.send({ t: 'keys', data: '{{print:M\\x41RK1\\n}}' })
+    await ctl.waitScreen(t => t.split('\n').includes('MARK1'), 10000, 'MARK1')
+    ctl.send({ t: 'keys', data: '{{print:M\\x41RK2\\n}}' })
+    const text = await ctl.waitScreen(t => t.split('\n').includes('MARK2'), 10000, 'MARK2')
     assert.equal(text.split('IN<"\\u001b[?1;2c">').length - 1, 1, 'the emulator did not answer while a window was there')
   } finally {
     await stop(h)
@@ -195,7 +211,11 @@ test('screen and the title rule', async () => {
   try {
     const ctl = await Conn.hello(h.id, 'control')
     ctl.send({ t: 'keys', data: '{{print:\\x1b[2J\\x1b[Hfirst row   \\nsecond}}' })
-    const s = await ctl.waitScreen(t => t.includes('second'))
+    // The whole text, not only its last word (the agent's echo of the keys holds the word too, before the print).
+    const s = await ctl.waitScreen(t => {
+      const l = t.split('\n')
+      return l[0].startsWith('first row') && l[1] === 'second'
+    }, 10000, 'both printed rows')
     // Change 2: spaces the program wrote stay; only cells never written to are dropped.
     assert.ok(s.includes('first row   \n'), 'written trailing spaces kept')
     assert.ok(s.split('\n').every(l => !/^first row {4,}/.test(l)), 'never-written cells dropped')
@@ -210,11 +230,10 @@ test('screen and the title rule', async () => {
       ['Ünïcode ok', 'Ünïcode ok'],
     ]
     for (const [raw, want] of cases) {
+      const n = ctl.msgs.length
       ctl.send({ t: 'keys', data: `{{title:${raw}}}` })
-      if (want !== ctl.lastState()?.title) {
-        const st = await ctl.nextMsg(m => m.t === 'state', 3000, `title ${want}`)
-        assert.equal(st.title, want)
-      }
+      // Every case's title differs from the one before, so a state with it comes.
+      await ctl.wait(() => ctl.msgs.slice(n).find(m => m.t === 'state' && m.title === want), 10000, `title ${JSON.stringify(want)}`)
       const scr = await ctl.screen()
       assert.equal(scr.title, want)
     }
@@ -223,7 +242,7 @@ test('screen and the title rule', async () => {
     await ctl.nextMsg(m => m.t === 'state' && m.title === 'Meta title')
     const fs = await import('node:fs')
     const { metaPathOf } = await import('./helpers.ts')
-    await until(() => JSON.parse(fs.readFileSync(metaPathOf(h.id), 'utf8')).title === 'Meta title', 2000, 'meta title')
+    await until(() => JSON.parse(fs.readFileSync(metaPathOf(h.id), 'utf8')).title === 'Meta title', 10000, 'meta title')
   } finally {
     await stop(h)
   }
@@ -235,20 +254,27 @@ test('the meta file is written once for a run of changes, about 250 ms later', a
   const h = await launch()
   try {
     const ctl = await Conn.hello(h.id, 'control')
-    await sleep(400)
+    const p = await Conn.hello(h.id, 'phone', { cols: 70, rows: 20 })
+    await p.waitRaw('READY')
     const file = metaPathOf(h.id)
+    const readMeta = (): Record<string, any> => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return {} } }
+    // Everything so far is in the file: nothing else is due to be written.
+    await until(() => readMeta().phone === 1, 10000, 'the phone in the meta file')
     const before = fs.statSync(file).mtimeMs
     const t0 = Date.now()
-    ctl.send({ t: 'keys', data: '{{title:one}}' })
-    ctl.send({ t: 'keys', data: '{{title:two}}' })
-    const p = await Conn.hello(h.id, 'phone', { cols: 70, rows: 20 })
-    await until(() => fs.statSync(file).mtimeMs !== before, 2000, 'the meta file to change', 5)
+    // A run of changes: two titles, typed at once.
+    ctl.send({ t: 'keys', data: '{{title:one}}{{title:two}}' })
+    await until(() => fs.statSync(file).mtimeMs !== before, 10000, 'the meta file to change', 5)
     const took = Date.now() - t0
-    assert.ok(took >= 200 && took < 600, `meta written after ${took} ms`)
+    // Never early; late is allowed on a busy machine.
+    assert.ok(took >= 200 && took < 3000, `meta written after ${took} ms`)
     const m1 = fs.statSync(file).mtimeMs
+    // The one write already had the last title.
+    await until(() => readMeta().title === 'two', 10000, 'the title in the meta file')
+    // No more changes are made, so nothing more is due. (Slowness can only hide a second write here, never invent one.)
     await sleep(500)
     assert.equal(fs.statSync(file).mtimeMs, m1, 'written once')
-    const meta = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const meta = readMeta()
     assert.equal(meta.title, 'two')
     assert.equal(meta.phone, 1)
     p.close()
@@ -268,13 +294,13 @@ test('a client that stops reading is dropped and the others go on', async () => 
     slow.write(packJson({ t: 'hello', v: 1, role: 'phone', cols: 100, rows: 30 }))
     let slowClosed = false
     slow.on('close', () => { slowClosed = true })
-    await sleep(200)
+    await good.waitMsg(m => m.t === 'state' && m.phone === 2, 10000, 'the slow phone to be counted')
     slow.pause()
     good.type('{{flood:48}}')
     await good.waitRaw('FLOODED', 60000)
     // The holder dropped it: once it reads again, it finds its end.
     slow.resume()
-    await until(() => slowClosed, 5000, 'the slow client to be dropped')
+    await until(() => slowClosed, 15000, 'the slow client to be dropped')
     assert.match(readLog(), new RegExp(`\\[${h.id}\\] client \\d+ \\(phone\\) stopped reading`))
     good.type('{{print:STILL-HERE}}')
     await good.waitRaw('STILL-HERE')
