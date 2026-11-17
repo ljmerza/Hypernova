@@ -1,817 +1,1007 @@
-// The keeper process: owns the agent's PTY, mirrors its screen, serves clients on a unix socket.
-// Started as `node keeper.ts <spec file>`.
+// The holder ("keeper"): owns one agent's PTY, mirrors its screen in a headless emulator and serves
+// clients (windows, phones, the daemon) over a unix socket. Started as `node keeper.ts <spec file>`.
 import fs from 'node:fs'
 import net from 'node:net'
-import http from 'node:http'
 import path from 'node:path'
+import http from 'node:http'
 import { execFile } from 'node:child_process'
-import { logDir, rotateLog, writeJsonFile, connectCodexSocket } from './host.ts'
+import { createRequire } from 'node:module'
+import type { WebSocket as WsSocket, WebSocketServer as WsServer, RawData } from 'ws'
 import {
-  FRAME_BYTES, FRAME_JSON, FrameReader, packFrame, packJson, socketPathOf, metaPathOf, codexBridgePathOf, agentBusy,
+  FRAME_BYTES, FRAME_JSON, packFrame, packJson, FrameReader,
+  socketPathOf, metaPathOf, codexBridgePathOf, agentBusy,
+  type KeeperSpec, type KeeperMeta, type KeeperState, type Role,
 } from './wire.ts'
-import type { KeeperSpec, KeeperMeta, KeeperState, Role } from './wire.ts'
-import { findBox, typedFromRow, splitForTyping, looksBusy, readMode } from './screen.ts'
+import { findBox, typedFromRow, splitForTyping, looksBusy, readMode, type Row } from './screen.ts'
+import { logDir, rotateLog, writeJsonFile, connectCodexSocket } from './host.ts'
 
 // ---------------------------------------------------------------------------
-// Start-up: the spec file first.
+// Timings and limits (all fixed by the contract)
 
-const specFile = process.argv[2]
-let spec: KeeperSpec
-try {
-  spec = JSON.parse(fs.readFileSync(specFile, 'utf8'))
-} finally {
-  try { fs.unlinkSync(specFile) } catch {}
+export const T = {
+  waitForTty: 6000,
+  metaDelay: 250,
+  windowClosed: 30_000,
+  moveDelay: 300,
+  exitFlushMax: 1000,
+  afterExit: 400,
+  shutdownExit: 200,
+  killAfter: 4000,
+  idleTick: 60_000,
+  idleWatched: 12 * 3600_000,
+  idleOutput: 2 * 3600_000,
+  suspendChecks: [300, 1200],
+  trustPoll: 300,
+  trustFor: 25_000,
+  trustClaudeWait: 900,
+  trustClaudeStep: 400,
+  trustCodexWait: 600,
+  maxUnread: 32 * 1024 * 1024,
 }
-const id = spec.id
-process.title = `hn-keeper ${id}`
-
-const logFile = path.join(logDir, 'terminals.log')
-let logReady = false
-function log(text: string): void {
-  try {
-    if (!logReady) {
-      logReady = true
-      rotateLog(logFile)
-    }
-    fs.appendFileSync(logFile, `${new Date().toISOString()} [${id}] ${text}\n`, { mode: 0o600 })
-  } catch {}
-}
-
-const isCodex = spec.agent === 'codex'
-
-let ptyMod: any, xtermMod: any, serializeMod: any
-try {
-  ptyMod = await import('node-pty')
-  xtermMod = await import('@xterm/headless')
-  serializeMod = await import('@xterm/addon-serialize')
-} catch (e: any) {
-  log(`loading native modules failed: ${e?.stack || e}`)
-  process.exit(1)
-}
-const ptySpawn: typeof import('node-pty').spawn = ptyMod.spawn ?? ptyMod.default.spawn
-const Terminal = xtermMod.Terminal ?? xtermMod.default.Terminal
-const SerializeAddon = serializeMod.SerializeAddon ?? serializeMod.default.SerializeAddon
-
-process.on('SIGHUP', () => {})
-process.on('SIGINT', () => {})
-process.on('SIGTERM', () => end('SIGTERM'))
-process.on('uncaughtException', e => log(`uncaught: ${(e as any)?.stack || e}`))
-process.on('unhandledRejection', e => log(`unhandled rejection: ${(e as any)?.stack || e}`))
+const SCROLLBACK = 10_000
+const SNAPSHOT_LINES = { phone: 2000, tty: 5000 } as const
+const CAPS = ['replace', 'mode', 'queued', 'unqueue']
 
 // ---------------------------------------------------------------------------
-// Size and the emulator.
+// Pure helpers (exported for unit tests)
 
-function clamp(v: unknown, lo: number, hi: number, d: number): number {
-  const n = Number(v)
-  if (Number.isFinite(n) && n > 0) return Math.max(lo, Math.min(hi, Math.floor(n)))
-  return d
+/** One dimension of an incoming size. */
+export function takeDim(v: unknown, min: number, max: number, fallback: number): number {
+  let n: number
+  if (typeof v === 'number') n = v
+  else if (typeof v === 'string' && v.trim() !== '') n = Number(v)
+  else return fallback
+  if (!Number.isFinite(n) || !(n > 0)) return fallback
+  return Math.min(max, Math.max(min, Math.floor(n)))
+}
+export const takeCols = (v: unknown, fallback: number): number => takeDim(v, 20, 500, fallback)
+export const takeRows = (v: unknown, fallback: number): number => takeDim(v, 6, 300, fallback)
+
+/** The holder's title from the terminal's title. */
+export function cleanTitle(t: string): string {
+  return String(t).replace(/^[^\p{L}\p{N}_/~.]+/u, '').trim()
 }
 
-let cols = clamp(spec.cols, 20, 500, 100)
-let rows = clamp(spec.rows, 6, 300, 30)
-let title = ''
-let sessionId: string | null = spec.sessionId ?? null
-const createdAt = Date.now()
-
-const term = new Terminal({ cols, rows, scrollback: 10000, allowProposedApi: true })
-const serializer = new SerializeAddon()
-term.loadAddon(serializer)
-try {
-  const g: any = await import('@xterm/addon-unicode-graphemes')
-  const Addon = g.UnicodeGraphemesAddon ?? g.default.UnicodeGraphemesAddon
-  term.loadAddon(new Addon())
-  term.unicode.activeVersion = '15-graphemes'
-} catch (e: any) {
-  log(`unicode graphemes unavailable: ${e?.message || e}`)
+/** The compared form of a text. */
+export function compared(s: string): string {
+  return String(s).replace(/\s/gu, '').replace(/^!/, '')
 }
 
-term.onTitleChange((t: string) => {
-  title = String(t).replace(/^[^\w/~.]*\s*/, '').trim()
-  broadcastState()
-})
-term.onData((d: string) => {
-  if (viewers() === 0 && running()) {
-    try { pty.write(d) } catch {}
-  }
-})
-
-// ---------------------------------------------------------------------------
-// Clients.
-
-type Client = {
-  sock: net.Socket
-  role: Role
-  cols: number
-  rows: number
-  at: number
-  hello: boolean
-  detached: boolean
-  queue: Buffer[] | null // non-null while a snapshot is being prepared
-  exitSent: boolean
-}
-const clients = new Set<Client>()
-
-function viewers(role?: Role): number {
-  let n = 0
-  for (const c of clients) {
-    if (role ? c.role === role : c.role !== 'control') n++
-  }
-  return n
+const PLAIN_MENTION = /(?:^|\s)@\S+$/u
+const QUOTED_MENTION = /(?:^|\s)@"[^"\r\n]+"$/u
+export function endsInMention(t: string): boolean {
+  return PLAIN_MENTION.test(t) || QUOTED_MENTION.test(t)
 }
 
-function writeDirect(c: Client, buf: Buffer): void {
-  if (c.sock.destroyed) return
-  if (c.sock.writableLength > 32 * 1024 * 1024) {
-    log(`a ${c.role} client stopped reading; dropping it`)
-    c.sock.destroy()
-    return
-  }
-  try { c.sock.write(buf) } catch {}
+/** What gets typed for a pasted text. */
+export function textToType(text: string): string {
+  let t = String(text).replace(/\x1b\[20[01]~/g, '').replace(/\r\n?/g, '\n')
+  if (endsInMention(t)) t += ' '
+  return t
 }
 
-function send(c: Client, buf: Buffer): void {
-  if (c.sock.destroyed) return
-  if (c.queue) c.queue.push(buf)
-  else writeDirect(c, buf)
+const FOLD = /^(?:(\/\S+)\s+)?\[Pasted text #\d+[^\n]*\]$/u
+/** Whether the box's text is our own leftover, given the last text this holder typed. */
+export function isOwnLeftover(boxText: string, lastTyped: string | null): boolean {
+  if (lastTyped === null) return false
+  const last = compared(lastTyped)
+  if (compared(boxText) === last) return true
+  const m = FOLD.exec(boxText.trim())
+  if (!m) return false
+  if (m[1] !== undefined) return last.startsWith(compared(m[1]))
+  return [...last].length > 200
 }
 
-// ---------------------------------------------------------------------------
-// State and the meta file.
-
-let shuttingDown = false
-
-function state(): KeeperState {
-  const s: KeeperState = {
-    cols, rows, title, childPid: running() ? pty.pid : null, tty: viewers('tty'), phone: viewers('phone'), started: running(),
-  }
-  if (isCodex) s.sessionId = sessionId
-  return s
+/** Whether the box shows a typed text (the "seeing" rule). */
+export function boxShows(boxText: string, typed: string): boolean {
+  const want = [...compared(typed)].slice(0, 20).join('')
+  return compared(boxText).startsWith(want) || boxText.includes('[Pasted text')
 }
 
-function broadcastState(): void {
-  const buf = packJson({ t: 'state', ...state() })
-  for (const c of clients) send(c, buf)
-  saveSoon()
+/** The idle rule, checked once a minute. */
+export function idleDue(now: number, lastWatched: number, lastOutput: number, viewers: number, running: boolean): boolean {
+  return viewers === 0 && running && now - lastWatched >= T.idleWatched && now - lastOutput >= T.idleOutput
 }
 
-let saveTimer: NodeJS.Timeout | null = null
-function saveSoon(): void {
-  if (saveTimer) return
-  saveTimer = setTimeout(() => {
-    saveTimer = null
-    saveMeta()
-  }, 250)
-}
-
-function saveMeta(): void {
-  if (shuttingDown) return
-  const s = state()
-  const meta: KeeperMeta = {
-    v: 1, id, pid: process.pid, childPid: s.childPid, cwd: spec.cwd, args: spec.args, origin: spec.origin,
-    sessionId, createdAt, terminal: spec.terminal ?? { app: null }, title, tty: s.tty, phone: s.phone,
-  }
-  if (isCodex) meta.agent = 'codex'
-  try { writeJsonFile(metaPathOf(id), meta) } catch (e: any) { log(`saving meta failed: ${e?.message || e}`) }
-}
-
-// ---------------------------------------------------------------------------
-// The agent.
-
-let pty: import('node-pty').IPty = null as any
-let agentStarted = false
-let exitInfo: { code: number; signal: number | null; note?: string; fallback?: true } | null = null
-let lastOutputAt = Date.now()
-let lastViewerAt = Date.now()
-let waitTimer: NodeJS.Timeout | null = null
-
-function running(): boolean {
-  return agentStarted && exitInfo === null
-}
-
-function resolveProgram(file: string, env: Record<string, string>): string {
-  const ok = (f: string) => {
+/** Finds the program to run: a path to it, or why it can't be. */
+export function findProgram(file: string, cwd: string, pathVar: string | undefined): { path: string } | { reason: string } {
+  const runnable = (p: string): boolean => {
     try {
-      const st = fs.statSync(f)
-      fs.accessSync(f, fs.constants.X_OK)
-      return st.isFile()
+      if (!fs.statSync(p).isFile()) return false
+      fs.accessSync(p, fs.constants.X_OK)
+      return true
     } catch {
       return false
     }
   }
   if (file.includes('/')) {
-    const f = path.resolve(spec.cwd || '.', file)
-    if (ok(f)) return file
-    throw new Error(`${file}: no such program`)
+    const p = path.resolve(cwd, file)
+    return runnable(p) ? { path: p } : { reason: `${file}: no such program` }
   }
-  for (const dir of (env.PATH ?? process.env.PATH ?? '').split(':')) {
-    if (dir && ok(path.join(dir, file))) return file
+  if (file !== '') {
+    for (const dir of (pathVar ?? '').split(':')) {
+      if (dir === '') continue
+      const p = path.resolve(cwd, dir, file)
+      if (runnable(p)) return { path: p }
+    }
   }
-  throw new Error(`${file}: not found`)
+  return { reason: `${file}: not found` }
 }
 
-function start(): void {
-  if (agentStarted || exitInfo) return
-  if (waitTimer) { clearTimeout(waitTimer); waitTimer = null }
-  agentStarted = true
-  try {
-    resolveProgram(spec.file, spec.env ?? {})
-    pty = ptySpawn(spec.file, spec.args ?? [], {
-      name: 'xterm-256color', cols, rows, cwd: spec.cwd, env: spec.env,
-    })
-  } catch (e: any) {
-    log(`starting the agent failed: ${e?.message || e}`)
-    finish(127, null, `Starting the agent failed: ${e?.message || e}`, true)
-    return
-  }
-  log(`agent started: pid ${pty.pid}, ${spec.file} ${JSON.stringify(spec.args)}`)
-  pty.onData((d: string) => {
-    lastOutputAt = Date.now()
-    term.write(d)
-    const buf = packFrame(FRAME_BYTES, Buffer.from(d, 'utf8'))
-    for (const c of clients) if (c.role !== 'control') send(c, buf)
-  })
-  pty.onExit(({ exitCode, signal }) => finish(exitCode, signal ? signal : null))
-  if (spec.autoTrust) void watchTrust()
-  broadcastState()
-}
-
-function finish(code: number, signal: number | null, note?: string, fallback = false): void {
-  if (exitInfo) return
-  exitInfo = { code, signal }
-  if (note !== undefined) exitInfo.note = note
-  if (fallback) exitInfo.fallback = true
-  log(`agent ended: code ${code}, signal ${signal}${note ? `, ${note}` : ''}`)
-  broadcastState()
-  let done = false
-  const deliver = () => {
-    if (done) return
-    done = true
-    for (const c of clients) sendExit(c)
-    setTimeout(shutdown, 400)
-  }
-  term.write('', deliver)
-  setTimeout(deliver, 1000)
-}
-
-function sendExit(c: Client): void {
-  if (!exitInfo || c.exitSent) return
-  c.exitSent = true
-  const m: any = { t: 'exit', ...exitInfo }
-  if (c.role === 'control') m.text = screenUnwrapped()
-  send(c, packJson(m))
-}
-
-function end(why: string): void {
-  if (!running()) {
-    shutdown()
-    return
-  }
-  log(`ending: ${why}`)
-  const pid = pty.pid
-  try { process.kill(pid, 'SIGHUP') } catch {}
-  setTimeout(() => {
-    try { process.kill(pid, 'SIGKILL') } catch {}
-  }, 4000).unref()
-}
-
-let server: net.Server | null = null
-let bridge: { close(): void } | null = null
-
-function shutdown(): void {
-  if (shuttingDown) return
-  shuttingDown = true
-  log('shutting down')
-  for (const c of clients) {
-    try { c.sock.end() } catch {}
-  }
-  try { server?.close() } catch {}
-  try { bridge?.close() } catch {}
-  try { fs.unlinkSync(socketPathOf(id)) } catch {}
-  try { fs.unlinkSync(metaPathOf(id)) } catch {}
-  if (isCodex) try { fs.unlinkSync(codexBridgePathOf(id)) } catch {}
-  setTimeout(() => process.exit(0), 200)
-}
+const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms))
 
 // ---------------------------------------------------------------------------
-// Size.
+// Types for the dynamically loaded packages (loaded at start-up so a failure can exit 1)
 
-function resizeToActive(): void {
-  let best: Client | null = null
-  for (const c of clients) {
-    if (c.role === 'control' || c.cols <= 0 || c.at <= 0) continue
-    if (!best || c.at > best.at) best = c
-  }
-  if (!best || (best.cols === cols && best.rows === rows)) return
-  cols = best.cols
-  rows = best.rows
-  try { term.resize(cols, rows) } catch {}
-  if (running()) try { pty.resize(cols, rows) } catch {}
-  broadcastState()
+type IPty = {
+  pid: number
+  onData(cb: (d: string) => void): unknown
+  onExit(cb: (e: { exitCode: number; signal?: number }) => void): unknown
+  write(d: string): void
+  resize(cols: number, rows: number): void
+  kill(signal?: string): void
 }
-
-// ---------------------------------------------------------------------------
-// Reading the screen.
-
-function screenRows(): any[] {
-  const buf = term.buffer.active
-  const out: any[] = []
-  for (let y = 0; y < rows; y++) out.push(buf.getLine(buf.baseY + y))
-  return out
+type PtyModule = { spawn(file: string, args: string[], opts: Record<string, unknown>): IPty }
+type BufLine = Row & { isWrapped: boolean; translateToString(trimRight?: boolean): string }
+type Emulator = {
+  cols: number; rows: number
+  buffer: { active: { viewportY: number; getLine(y: number): BufLine | undefined } }
+  modes: { bracketedPasteMode: boolean }
+  unicode: { activeVersion: string }
+  write(d: string, cb?: () => void): void
+  resize(cols: number, rows: number): void
+  onData(cb: (d: string) => void): unknown
+  onTitleChange(cb: (t: string) => void): unknown
+  loadAddon(a: unknown): void
 }
+type Serializer = { serialize(o?: { scrollback?: number }): string }
 
-function plainLines(): string[] {
-  return screenRows().map(l => (l ? l.translateToString(true) : ''))
+type Client = {
+  n: number
+  sock: net.Socket
+  role: Role
+  hello: boolean
+  cols: number
+  rows: number
+  use: number
+  detached: boolean
+  held: Buffer[] | null
+  exitSent: boolean
+  gone: boolean
 }
-
-function screenText(): string {
-  return plainLines().join('\n')
-}
-
-function screenUnwrapped(): string {
-  const r = screenRows()
-  const out: string[] = []
-  for (let i = 0; i < r.length; i++) {
-    const line = r[i]
-    if (!line) { out.push(''); continue }
-    const next = r[i + 1]
-    const s = line.translateToString(!(next && next.isWrapped))
-    if (line.isWrapped && out.length > 0) out[out.length - 1] += s
-    else out.push(s)
-  }
-  return out.join('\n')
-}
-
+type End = { code: number; signal: number | null; note?: string; fallback?: boolean }
 type Box = { text: string; above: string[]; below: string[] }
-function readBox(): Box | null {
-  const lines = plainLines()
-  const at = findBox(lines)
-  if (!at) return null
-  const r = screenRows()
-  const parts: string[] = []
-  for (let i = at.top + 1; i < at.bottom; i++) {
-    let s = r[i] ? typedFromRow(r[i]) : ''
-    if (i === at.top + 1) s = s.replace(/^\s*[❯>!] ?/, '')
-    parts.push(s.trimEnd())
-  }
-  return { text: parts.join('\n').trim(), above: at.above, below: at.below }
-}
-
-// ---------------------------------------------------------------------------
-// Typing.
-
-type Result = { ok: boolean; reason?: string; text?: string; queued?: boolean }
-class Gone extends Error {}
-const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
-async function wait(ms: number): Promise<void> {
-  await sleep(ms)
-  if (!running()) throw new Gone()
-}
-const cmp = (s: string) => s.replace(/\s+/g, '').replace(/^!/, '')
-
-let typing: Promise<unknown> = Promise.resolve()
-function enqueueTyping<T>(fn: () => Promise<T>, onGone: T): Promise<T> {
-  const p = typing.then(fn).catch(e => {
-    if (!(e instanceof Gone)) log(`typing failed: ${e?.stack || e}`)
-    return onGone
-  })
-  typing = p
-  return p
-}
-
-let lastTyped: string | null = null
-
-function ownLeftover(text: string): boolean {
-  if (lastTyped === null) return false
-  const t = cmp(text)
-  if (t === lastTyped) return true
-  const m = /^(?:(\/\S+) )?\[Pasted text #\d+.*\]$/s.exec(text.trim())
-  if (m) {
-    if (m[1] !== undefined) return lastTyped.startsWith(cmp(m[1]))
-    return lastTyped.length > 200
-  }
-  return false
-}
-
-async function clearBox(): Promise<boolean> {
-  for (let i = 0; i < 15 && Date.now() - lastOutputAt < 800; i++) await wait(100)
-  const b = readBox()
-  if (!running() || !b || !b.text || Date.now() - lastOutputAt < 800 || agentBusy(pty.pid) || looksBusy(b)) return false
-  pty.write('\x03')
-  for (let i = 0; i < 15; i++) {
-    await wait(100)
-    const n = readBox()
-    if (!n) return false
-    if (!n.text) return true
-  }
-  return false
-}
-
-async function paste(text: string, replace: boolean): Promise<Result> {
-  if (!running()) return { ok: false, reason: 'not_started' }
-  const b = readBox()
-  if (!b) return { ok: false, reason: 'no_input' }
-  const queued = agentBusy(pty.pid) || looksBusy(b)
-  if (b.text) {
-    if (!((replace || ownLeftover(b.text)) && (await clearBox()))) {
-      return { ok: false, reason: 'busy_input', text: b.text.slice(0, 500) }
-    }
-  }
-  let clean = String(text).replace(/\x1b\[20[01]~/g, '').replace(/\r\n?/g, '\n')
-  if (/(^|\s)@\S+$/.test(clean) || /(^|\s)@"[^"\r\n]+"$/.test(clean)) clean += ' '
-  lastTyped = cmp(clean)
-
-  if (term.modes.bracketedPasteMode) {
-    const pieces = splitForTyping(clean)
-    for (let i = 0; i < pieces.length; i++) {
-      if (i > 0) {
-        const prev = cmp(pieces[i - 1])
-        for (let k = 0; k < 20; k++) {
-          const n = readBox()
-          if (n && cmp(n.text).startsWith(prev)) break
-          await wait(100)
-        }
-      }
-      if (!running()) throw new Gone()
-      pty.write(`\x1b[200~${pieces[i]}\x1b[201~`)
-    }
-  } else {
-    pty.write(clean.replace(/\n/g, ' '))
-  }
-
-  const head = cmp(clean).slice(0, 20)
-  const shows = (n: Box | null) => !!n && (cmp(n.text).startsWith(head) || n.text.includes('[Pasted text'))
-  let seen = false
-  for (let k = 0; k <= 20; k++) {
-    if (shows(readBox())) { seen = true; break }
-    if (k < 20) await wait(100)
-  }
-  if (!seen) return { ok: false, reason: 'not_seen' }
-
-  pty.write('\r')
-  for (let k = 0; k < 60; k++) {
-    await wait(100)
-    const n = readBox()
-    if (!n || !n.text || !shows(n)) return { ok: true, queued }
-  }
-  return { ok: false, reason: 'not_sent' }
-}
-
-async function unqueue(): Promise<Result> {
-  if (!running()) return { ok: false, reason: 'not_started' }
-  const b = readBox()
-  if (!b) return { ok: false, reason: 'no_input' }
-  if (b.text) return { ok: false, reason: 'busy_input', text: b.text.slice(0, 500) }
-  pty.write('\x1b[A')
-  for (let k = 0; k < 15; k++) {
-    await wait(100)
-    const n = readBox()
-    if (!n || n.text) break
-  }
-  for (let k = 0; k < 200; k++) {
-    const n = readBox()
-    if (!n) return { ok: false, reason: 'no_input' }
-    if (!n.text) return { ok: true }
-    if (!running()) return { ok: false, reason: 'not_started' }
-    pty.write('\x15')
-    await wait(60)
-  }
-  return { ok: false, reason: 'not_sent' }
-}
-
+type PasteResult = { ok: boolean; reason?: string; text?: string; queued?: boolean }
 type ModeResult = { ok: boolean; mode?: string | null; reason?: string }
 
-async function cycleTo(target: string): Promise<boolean> {
-  for (let i = 0; i < 6; i++) {
-    const b = readBox()
-    if (!b || !running()) return false
-    const shown = readMode(b.below)
-    if (shown === target) return true
-    pty.write('\x1b[Z')
-    for (let k = 0; k < 12; k++) {
-      await wait(80)
-      const n = readBox()
-      if (!n || readMode(n.below) !== shown) break
-    }
-  }
-  return false
-}
-
-async function mode(want: string): Promise<ModeResult> {
-  if (!running()) return { ok: false, reason: 'not_started' }
-  const b = readBox()
-  if (!b) return { ok: false, reason: 'no_input' }
-  const startMode = readMode(b.below)
-  if (await cycleTo(want)) return { ok: true, mode: want }
-  if (startMode) await cycleTo(startMode)
-  const n = readBox()
-  return { ok: false, reason: n ? 'unavailable' : 'no_input', mode: n ? readMode(n.below) : null }
-}
+class NotStarted extends Error {}
 
 // ---------------------------------------------------------------------------
-// Trust prompts.
+// The holder
 
-async function watchTrust(): Promise<void> {
-  const claude = !isCodex && path.basename(spec.file) === 'claude'
-  if (!claude && !isCodex) return
-  const deadline = Date.now() + 25000
-  while (Date.now() < deadline && running()) {
-    const text = screenText()
-    if (claude && text.includes('Yes, I trust this folder')) {
-      await sleep(900)
-      for (let i = 0; i < 6 && running(); i++) {
-        if (plainLines().some(l => /❯\s+(?:\d+\.\s+)?Yes, I trust this folder/.test(l))) {
-          pty.write('\r')
-          log('accepted the folder trust prompt')
-          return
-        }
-        pty.write('\x1b[B')
-        await sleep(400)
-      }
-      log('could not find the folder trust option')
-      return
+let id = '?'
+let logStarted = false
+function log(words: string): void {
+  try {
+    const file = path.join(logDir, 'terminals.log')
+    if (!logStarted) {
+      logStarted = true
+      rotateLog(file)
     }
-    if (isCodex && text.includes('Trust this folder?')) {
-      await sleep(600)
-      if (running() && plainLines().some(l => /›\s+1\.\s+Trust and continue/.test(l))) {
-        pty.write('\r')
-        log('accepted the Codex folder trust prompt')
-      } else {
-        log('could not accept the Codex folder trust prompt')
-      }
-      return
+    fs.appendFileSync(file, `${new Date().toISOString()} [${id}] ${words}\n`, { mode: 0o600 })
+  } catch {}
+}
+const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+async function main(): Promise<void> {
+  // 1. The spec.
+  const specFile = process.argv[2] ?? ''
+  let spec: KeeperSpec
+  try {
+    spec = JSON.parse(fs.readFileSync(specFile, 'utf8')) as KeeperSpec
+    if (spec === null || typeof spec !== 'object' || typeof spec.id !== 'string') throw new Error('not a spec')
+  } catch (e) {
+    try { fs.rmSync(specFile, { force: true }) } catch {}
+    log(`could not read the spec file: ${errText(e)}`)
+    process.exit(1)
+  }
+  try { fs.rmSync(specFile, { force: true }) } catch {}
+  id = spec.id
+
+  // 2. The title.
+  try { process.title = `hn-keeper ${id}` } catch {}
+
+  // 3. The packages.
+  const require = createRequire(import.meta.url)
+  let ptyMod: PtyModule
+  let TerminalCtor: new (o: Record<string, unknown>) => Emulator
+  let SerializeCtor: new () => Serializer & object
+  try {
+    ptyMod = require('node-pty') as PtyModule
+    TerminalCtor = require('@xterm/headless').Terminal
+    SerializeCtor = require('@xterm/addon-serialize').SerializeAddon
+  } catch (e) {
+    log(`could not load a package: ${errText(e)}`)
+    process.exit(1)
+  }
+
+  // 4. Signals and stray errors.
+  process.on('SIGHUP', () => {})
+  process.on('SIGINT', () => {})
+  process.on('SIGTERM', () => {
+    log('got SIGTERM')
+    endSession('asked (SIGTERM)')
+  })
+  process.on('uncaughtException', e => log(`uncaught exception: ${errText(e)}`))
+  process.on('unhandledRejection', e => log(`unhandled rejection: ${errText(e)}`))
+
+  // 5. The emulator.
+  const codex = spec.agent === 'codex'
+  let cols = takeCols(spec.cols, 100)
+  let rows = takeRows(spec.rows, 30)
+  const term = new TerminalCtor({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true })
+  const serializer = new SerializeCtor()
+  term.loadAddon(serializer)
+  try {
+    const { UnicodeGraphemesAddon } = require('@xterm/addon-unicode-graphemes')
+    term.loadAddon(new UnicodeGraphemesAddon())
+    term.unicode.activeVersion = '15-graphemes'
+  } catch (e) {
+    log(`unicode graphemes unavailable, using ${safeUnicode()}: ${errText(e)}`)
+  }
+  function safeUnicode(): string {
+    try { return String(term.unicode.activeVersion) } catch { return '6' }
+  }
+
+  // ------------------------------------------------------------------ state
+  const createdAt = Date.now()
+  let title = ''
+  let sessionId: string | null = typeof spec.sessionId === 'string' ? spec.sessionId : null
+  let pty: IPty | null = null
+  let childPid: number | null = null
+  let agentStarted = false
+  let ended: End | null = null
+  let exitBroadcast = false
+  let shuttingDown = false
+  let ending = false
+  let lastOutput = Date.now()
+  let lastWatched = Date.now()
+  let useSeq = 0
+  let clientSeq = 0
+  let lastTyped: string | null = null
+  let closeTimer: NodeJS.Timeout | null = null
+  let metaTimer: NodeJS.Timeout | null = null
+  const clients = new Set<Client>()
+  let waitTimer: NodeJS.Timeout | null = null
+  let closeBridge: (() => void) | null = null
+  let server: net.Server
+
+  const running = (): boolean => pty !== null && ended === null
+  const isViewer = (c: Client): boolean => c.hello && (c.role === 'tty' || c.role === 'phone')
+  const viewers = (): Client[] => [...clients].filter(isViewer)
+  const count = (r: Role): number => [...clients].filter(c => c.hello && c.role === r).length
+
+  function state(): KeeperState {
+    const s: KeeperState = {
+      cols, rows, title, childPid, tty: count('tty'), phone: count('phone'), started: agentStarted && ended === null,
     }
-    await sleep(300)
+    if (codex) s.sessionId = sessionId
+    return s
   }
-}
 
-// ---------------------------------------------------------------------------
-// Suspend check.
-
-function suspendCheck(): void {
-  for (const ms of [300, 1200]) {
-    setTimeout(() => {
-      if (!running()) return
-      const pid = pty.pid
-      execFile('/bin/ps', ['-o', 'stat=', '-p', String(pid)], (err, out) => {
-        if (err) return
-        if (String(out).trim().startsWith('T')) {
-          try { process.kill(pid, 'SIGCONT') } catch {}
-          log('continued a stopped agent')
-        }
-      })
-    }, ms)
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Connections.
-
-let closeTimer: NodeJS.Timeout | null = null
-
-function onConnection(sock: net.Socket): void {
-  const c: Client = { sock, role: 'control', cols: 0, rows: 0, at: 0, hello: false, detached: false, queue: null, exitSent: false }
-  sock.on('error', () => {})
-  const reader = new FrameReader((type, payload) => onFrame(c, type, payload))
-  sock.on('data', (chunk: Buffer) => {
+  function writeMeta(): void {
+    if (shuttingDown) return
+    const m: KeeperMeta = {
+      v: 1, id, pid: process.pid, childPid, cwd: spec.cwd, args: spec.args, origin: spec.origin, sessionId,
+      createdAt, terminal: spec.terminal ?? { app: null }, title, tty: count('tty'), phone: count('phone'),
+    }
+    if (codex) m.agent = 'codex'
     try {
-      reader.push(chunk)
-    } catch (e: any) {
-      log(`dropping a client: ${e?.message || e}`)
-      sock.destroy()
+      writeJsonFile(metaPathOf(id), m)
+    } catch (e) {
+      log(`could not write the meta file: ${errText(e)}`)
+    }
+  }
+  function scheduleMeta(): void {
+    if (shuttingDown || metaTimer) return
+    metaTimer = setTimeout(() => {
+      metaTimer = null
+      writeMeta()
+    }, T.metaDelay)
+  }
+  function sendState(): void {
+    const frame = packJson({ t: 'state', ...state() })
+    for (const c of clients) send(c, frame)
+    scheduleMeta()
+  }
+
+  // ------------------------------------------------------------------ writing to clients
+  function writeNow(c: Client, frame: Buffer): void {
+    if (c.gone || c.sock.destroyed) return
+    c.sock.write(frame)
+    if (c.sock.writableLength > T.maxUnread) {
+      log(`client ${c.n} (${c.role}) stopped reading; dropping it`)
+      c.sock.destroy()
+    }
+  }
+  function send(c: Client, frame: Buffer): void {
+    if (c.gone || c.sock.destroyed) return
+    if (c.held) c.held.push(frame)
+    else writeNow(c, frame)
+  }
+
+  // ------------------------------------------------------------------ the screen
+  function visibleRows(): (BufLine | undefined)[] {
+    const b = term.buffer.active
+    const out: (BufLine | undefined)[] = []
+    for (let y = 0; y < term.rows; y++) out.push(b.getLine(b.viewportY + y))
+    return out
+  }
+  const plainLines = (): string[] => visibleRows().map(l => (l ? l.translateToString(true).replace(/ +$/, '') : ''))
+  const plainText = (): string => plainLines().join('\n')
+  function unwrapped(): string {
+    const r = visibleRows()
+    let out = ''
+    for (let y = 0; y < r.length; y++) {
+      const l = r[y]
+      const next = r[y + 1]
+      const goesOn = next !== undefined && next.isWrapped
+      const s = l ? (goesOn ? l.translateToString(false) : l.translateToString(true).replace(/ +$/, '')) : ''
+      if (y > 0 && !(l && l.isWrapped)) out += '\n'
+      out += s
+    }
+    return out
+  }
+  function readBox(): Box | null {
+    if (!running()) return null
+    const r = visibleRows()
+    const lines = r.map(l => (l ? l.translateToString(true).replace(/ +$/, '') : ''))
+    const at = findBox(lines)
+    if (!at) return null
+    const parts: string[] = []
+    for (let i = at.top + 1; i < at.bottom; i++) {
+      const row = r[i]
+      let s = row ? typedFromRow(row).trimEnd() : ''
+      if (i === at.top + 1) s = s.replace(/^\s*[❯>!]? ?/u, '')
+      parts.push(s)
+    }
+    return { text: parts.join('\n').trim(), above: at.above, below: at.below }
+  }
+
+  // ------------------------------------------------------------------ sizes
+  function workOutSize(): boolean {
+    let best: Client | null = null
+    for (const c of viewers()) {
+      if (!(c.cols > 0 && c.rows > 0)) continue
+      if (!best || c.use > best.use || (c.use === best.use && c.n > best.n)) best = c
+    }
+    if (!best || (best.cols === cols && best.rows === rows)) return false
+    cols = best.cols
+    rows = best.rows
+    term.resize(cols, rows)
+    if (running() && pty) {
+      try { pty.resize(cols, rows) } catch (e) { log(`resizing the agent's terminal failed: ${errText(e)}`) }
+    }
+    return true
+  }
+
+  // ------------------------------------------------------------------ the agent
+  function startAgent(): void {
+    if (agentStarted || ended) return
+    agentStarted = true
+    if (waitTimer) { clearTimeout(waitTimer); waitTimer = null }
+    const found = findProgram(String(spec.file ?? ''), spec.cwd, spec.env?.PATH ?? process.env.PATH)
+    if ('reason' in found) {
+      agentEnded({ code: 127, signal: null, note: `Starting the agent failed: ${found.reason}`, fallback: true })
+      return
+    }
+    try {
+      pty = ptyMod.spawn(found.path, Array.isArray(spec.args) ? spec.args.map(String) : [], {
+        name: 'xterm-256color', cols, rows, cwd: spec.cwd, env: spec.env ?? {},
+      })
+    } catch (e) {
+      pty = null
+      agentEnded({ code: 127, signal: null, note: `Starting the agent failed: ${errText(e)}`, fallback: true })
+      return
+    }
+    const p = pty
+    childPid = p.pid
+    lastOutput = Date.now()
+    log(`agent started, pid ${childPid}`)
+    p.onData(d => {
+      if (p !== pty) return
+      lastOutput = Date.now()
+      term.write(d)
+      const frame = packFrame(FRAME_BYTES, d)
+      for (const c of clients) if (isViewer(c)) send(c, frame)
+    })
+    p.onExit(e => {
+      const sig = typeof e.signal === 'number' && e.signal > 0 ? e.signal : null
+      agentEnded({ code: typeof e.exitCode === 'number' ? e.exitCode : 0, signal: sig })
+    })
+    if (spec.autoTrust) watchTrust()
+    sendState()
+  }
+
+  function agentEnded(end: End): void {
+    if (ended) return
+    ended = end
+    childPid = null
+    log(`agent ended: code ${end.code}, signal ${end.signal}${end.note ? `, ${end.note}` : ''}`)
+    sendState()
+    let done = false
+    const go = (): void => {
+      if (done) return
+      done = true
+      exitBroadcast = true
+      for (const c of clients) sendExit(c)
+      setTimeout(shutdown, T.afterExit)
+    }
+    term.write('', go)
+    setTimeout(go, T.exitFlushMax)
+  }
+
+  function sendExit(c: Client): void {
+    if (!ended || c.exitSent) return
+    c.exitSent = true
+    const m: Record<string, unknown> = { t: 'exit', code: ended.code, signal: ended.signal }
+    if (ended.note !== undefined) m.note = ended.note
+    if (ended.fallback !== undefined) m.fallback = ended.fallback
+    if (c.role === 'control') m.text = unwrapped()
+    send(c, packJson(m))
+  }
+
+  function endSession(reason: string): void {
+    if (!running() || !pty) {
+      log(`ending the session: ${reason}`)
+      shutdown()
+      return
+    }
+    if (ending) return
+    ending = true
+    log(`ending the session: ${reason}`)
+    const pid = pty.pid
+    try { process.kill(pid, 'SIGHUP') } catch {}
+    const t = setTimeout(() => {
+      if (ended) return
+      try {
+        process.kill(pid, 0)
+        log('the agent outlived SIGHUP; killing it')
+        process.kill(pid, 'SIGKILL')
+      } catch {}
+    }, T.killAfter)
+    t.unref()
+  }
+
+  function shutdown(): void {
+    if (shuttingDown) return
+    shuttingDown = true
+    if (metaTimer) { clearTimeout(metaTimer); metaTimer = null }
+    log('shutting down')
+    for (const c of clients) {
+      try { c.sock.end() } catch {}
+    }
+    try { server.close() } catch {}
+    try { closeBridge?.() } catch {}
+    for (const f of [socketPathOf(id), metaPathOf(id), ...(codex ? [codexBridgePathOf(id)] : [])]) {
+      try { fs.rmSync(f, { force: true }) } catch {}
+    }
+    setTimeout(() => process.exit(0), T.shutdownExit)
+  }
+
+  // The terminal's own answers when no viewer can give them.
+  term.onData(d => {
+    if (running() && pty && viewers().length === 0) {
+      try { pty.write(d) } catch {}
     }
   })
-  sock.on('close', () => onClose(c))
-}
+  term.onTitleChange(t => {
+    const next = cleanTitle(t)
+    if (next === title) return
+    title = next
+    sendState()
+  })
 
-function onClose(c: Client): void {
-  if (!clients.has(c)) return
-  clients.delete(c)
-  if (c.role !== 'control') lastViewerAt = Date.now()
-  if (spec.origin === 'terminal' && c.role === 'tty' && !c.detached && viewers() === 0 && !shuttingDown) {
-    if (closeTimer) clearTimeout(closeTimer)
-    closeTimer = setTimeout(() => {
-      closeTimer = null
-      if (viewers() === 0) end('its window closed')
-    }, 30000)
+  // ------------------------------------------------------------------ the suspend check
+  function suspendCheck(): void {
+    for (const ms of T.suspendChecks) {
+      setTimeout(() => {
+        if (!running() || childPid === null) return
+        const pid = childPid
+        execFile('/bin/ps', ['-o', 'stat=', '-p', String(pid)], (err, out) => {
+          if (err && !out) return
+          if (String(out).trim().startsWith('T') && running() && childPid === pid) {
+            try { process.kill(pid, 'SIGCONT') } catch {}
+            log('the agent was stopped (Ctrl+Z); continued it')
+          }
+        })
+      }, ms)
+    }
   }
-  resizeToActive()
-  broadcastState()
-}
+  const hasSuspend = (s: string): boolean => s.includes('\x1a') || s.includes('122;5u')
 
-function onFrame(c: Client, type: number, payload: Buffer): void {
-  if (type === FRAME_BYTES) {
-    if (c.role === 'control' || !running()) return
-    pty.write(payload.toString('utf8'))
-    c.at = Date.now()
-    resizeToActive()
-    if (payload.includes(0x1a) || payload.includes('122;5u')) suspendCheck()
-    return
+  // ------------------------------------------------------------------ the trust prompt
+  function watchTrust(): void {
+    const kind = codex ? 'codex' : path.basename(String(spec.file)) === 'claude' ? 'claude' : null
+    if (!kind) return
+    const since = Date.now()
+    const timer = setInterval(() => {
+      if (!running() || Date.now() - since > T.trustFor) {
+        clearInterval(timer)
+        return
+      }
+      const text = plainText()
+      if (kind === 'claude' && text.includes('Yes, I trust this folder')) {
+        clearInterval(timer)
+        void answerClaudeTrust()
+      } else if (kind === 'codex' && text.includes('Trust this folder?')) {
+        clearInterval(timer)
+        void answerCodexTrust()
+      }
+    }, T.trustPoll)
+    timer.unref()
   }
-  if (type !== FRAME_JSON) return
-  let m: any
-  try {
-    m = JSON.parse(payload.toString('utf8'))
-  } catch {
-    return
+  async function answerClaudeTrust(): Promise<void> {
+    await sleep(T.trustClaudeWait)
+    for (let i = 0; i < 6 && running(); i++) {
+      if (plainLines().some(l => /❯\s+(?:\d+\.\s+)?Yes, I trust this folder/u.test(l))) {
+        writeAgent('\r')
+        log('answered the trust prompt')
+        return
+      }
+      writeAgent('\x1b[B')
+      await sleep(T.trustClaudeStep)
+    }
+    log('could not find the trust answer under the cursor; left the prompt alone')
   }
-  if (!m || typeof m !== 'object') return
-  switch (m.t) {
-    case 'hello': return onHello(c, m)
-    case 'resize':
-      c.cols = clamp(m.cols, 20, 500, c.cols)
-      c.rows = clamp(m.rows, 6, 300, c.rows)
-      c.at = Date.now()
-      resizeToActive()
-      return
-    case 'detach':
-      c.detached = true
-      return
-    case 'paste': {
-      const mid = m.id ?? null
-      void enqueueTyping(() => paste(typeof m.text === 'string' ? m.text : String(m.text ?? ''), m.replace === true),
-        { ok: false, reason: 'not_started' } as Result)
-        .then(r => send(c, packJson({ t: 'pasted', id: mid, ...r })))
-      return
+  async function answerCodexTrust(): Promise<void> {
+    await sleep(T.trustCodexWait)
+    if (running() && plainLines().some(l => /›\s+1\.\s+Trust and continue/u.test(l))) {
+      writeAgent('\r')
+      log("answered Codex's trust prompt")
+    } else {
+      log("could not answer Codex's trust prompt")
     }
-    case 'unqueue': {
-      const mid = m.id ?? null
-      void enqueueTyping(unqueue, { ok: false, reason: 'not_started' } as Result)
-        .then(r => send(c, packJson({ t: 'pasted', id: mid, ...r })))
-      return
-    }
-    case 'mode': {
-      const mid = m.id ?? null
-      void enqueueTyping(() => mode(String(m.mode)), { ok: false, reason: 'not_started' } as ModeResult)
-        .then(r => send(c, packJson({ t: 'moded', id: mid, ...r })))
-      return
-    }
-    case 'keys':
-      if (running() && typeof m.data === 'string') pty.write(m.data)
-      return
-    case 'kill':
-      end('asked')
-      return
-    case 'move': {
-      const msg = packJson({ t: 'moved', to: typeof m.to === 'string' ? m.to : null, text: typeof m.text === 'string' ? m.text : null })
-      for (const o of clients) if (o.role !== 'control') send(o, msg)
-      setTimeout(() => end('moved'), 300)
-      return
-    }
-    case 'screen':
-      send(c, packJson({ t: 'screen', text: screenText(), title }))
-      return
   }
-}
 
-function onHello(c: Client, m: any): void {
-  if (c.hello) return
-  c.hello = true
-  c.role = m.role === 'tty' || m.role === 'phone' ? m.role : 'control'
-  c.cols = clamp(m.cols, 20, 500, 0)
-  c.rows = clamp(m.rows, 6, 300, 0)
-  c.at = c.role === 'tty' || (c.role === 'phone' && viewers('tty') === 0) ? Date.now() : 0
-  clients.add(c)
-  writeDirect(c, packJson({
-    t: 'hello', v: 1, id, caps: ['replace', 'mode', 'queued', 'unqueue'], unicode: String(term.unicode.activeVersion), ...state(),
-  }))
-  if (c.role !== 'control') {
-    lastViewerAt = Date.now()
-    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null }
-    resizeToActive()
-    if (m.snapshot === true) {
-      c.queue = []
+  function writeAgent(s: string): void {
+    if (!running() || !pty) throw new NotStarted()
+    pty.write(s)
+  }
+
+  // ------------------------------------------------------------------ typing
+  let opChain: Promise<void> = Promise.resolve()
+  function enqueueOp(c: Client, answerType: 'pasted' | 'moded', msgId: unknown, run: () => Promise<PasteResult | ModeResult>): void {
+    opChain = opChain.then(async () => {
+      let result: PasteResult | ModeResult
+      try {
+        result = await run()
+      } catch (e) {
+        if (!(e instanceof NotStarted)) log(`typing failed: ${errText(e)}`)
+        result = { ok: false, reason: 'not_started' }
+      }
+      send(c, packJson({ t: answerType, id: msgId === undefined ? null : msgId, ...result }))
+    })
+  }
+  /** Looks at once, then every `step` ms, until `ok` or `total` ms passed. Throws NotStarted when the agent is gone. */
+  async function waitFor(ok: () => boolean, total: number, step = 100): Promise<boolean> {
+    const t0 = Date.now()
+    for (;;) {
+      if (!running()) throw new NotStarted()
+      if (ok()) return true
+      if (Date.now() - t0 >= total) return false
+      await sleep(step)
+    }
+  }
+  const registryBusy = (): boolean => (childPid !== null ? agentBusy(childPid) : false)
+  const cut500 = (s: string): string => [...s].slice(0, 500).join('')
+
+  async function clearBox(): Promise<boolean> {
+    const t0 = Date.now()
+    while (Date.now() - lastOutput < 800 && Date.now() - t0 < 1500) await sleep(100)
+    if (!running()) throw new NotStarted()
+    const b = readBox()
+    if (!b || b.text === '' || Date.now() - lastOutput < 800 || registryBusy() || looksBusy(b)) return false
+    writeAgent('\x03')
+    const t1 = Date.now()
+    for (;;) {
+      await sleep(100)
+      if (!running()) throw new NotStarted()
+      const n = readBox()
+      if (!n) return false
+      if (n.text === '') return true
+      if (Date.now() - t1 >= 1500) return false
+    }
+  }
+
+  async function paste(text: string, replace: boolean): Promise<PasteResult> {
+    if (!running()) return { ok: false, reason: 'not_started' }
+    const box = readBox()
+    if (!box) return { ok: false, reason: 'no_input' }
+    const queued = registryBusy() || looksBusy(box)
+    if (box.text !== '') {
+      if (!replace && !isOwnLeftover(box.text, lastTyped)) return { ok: false, reason: 'busy_input', text: cut500(box.text) }
+      if (!(await clearBox())) return { ok: false, reason: 'busy_input', text: cut500(box.text) }
+    }
+    const typed = textToType(text)
+    lastTyped = typed
+    if (term.modes.bracketedPasteMode) {
+      const pieces = splitForTyping(typed)
+      for (let i = 0; i < pieces.length; i++) {
+        if (i > 0) {
+          const prev = compared(pieces[i - 1])
+          await waitFor(() => {
+            const b = readBox()
+            return b !== null && compared(b.text).startsWith(prev)
+          }, 2000)
+        }
+        writeAgent(`\x1b[200~${pieces[i]}\x1b[201~`)
+      }
+    } else {
+      writeAgent(typed.replace(/\n/g, ' '))
+    }
+    const seen = await waitFor(() => {
+      const b = readBox()
+      return b !== null && boxShows(b.text, typed)
+    }, 2000)
+    if (!seen) return { ok: false, reason: 'not_seen' }
+    writeAgent('\r')
+    const sent = await waitFor(() => {
+      const b = readBox()
+      return b === null || b.text === '' || !boxShows(b.text, typed)
+    }, 6000)
+    return sent ? { ok: true, queued } : { ok: false, reason: 'not_sent' }
+  }
+
+  async function unqueue(): Promise<PasteResult> {
+    if (!running()) return { ok: false, reason: 'not_started' }
+    const box = readBox()
+    if (!box) return { ok: false, reason: 'no_input' }
+    if (box.text !== '') return { ok: false, reason: 'busy_input', text: cut500(box.text) }
+    writeAgent('\x1b[A')
+    await waitFor(() => {
+      const b = readBox()
+      return b === null || b.text !== ''
+    }, 1500)
+    for (let i = 0; i < 200; i++) {
+      if (!running()) return { ok: false, reason: 'not_started' }
+      const b = readBox()
+      if (!b) return { ok: false, reason: 'no_input' }
+      if (b.text === '') return { ok: true }
+      writeAgent('\x15')
+      await sleep(60)
+    }
+    return { ok: false, reason: 'not_sent' }
+  }
+
+  async function cycleTo(want: unknown): Promise<boolean> {
+    for (let press = 0; ; press++) {
+      if (!running()) return false
+      const b = readBox()
+      if (!b) return false
+      const now = readMode(b.below)
+      if (now === want) return true
+      if (press >= 6) return false
+      writeAgent('\x1b[Z')
+      await waitFor(() => {
+        const n = readBox()
+        return n === null || readMode(n.below) !== now
+      }, 1000, 80)
+    }
+  }
+
+  async function setMode(want: unknown): Promise<ModeResult> {
+    if (!running()) return { ok: false, reason: 'not_started' }
+    const box = readBox()
+    if (!box) return { ok: false, reason: 'no_input' }
+    const start = readMode(box.below)
+    if (await cycleTo(want)) return { ok: true, mode: want as string }
+    if (start !== null) await cycleTo(start)
+    if (!running()) return { ok: false, reason: 'not_started' }
+    const b = readBox()
+    if (!b) return { ok: false, reason: 'no_input', mode: null }
+    return { ok: false, reason: 'unavailable', mode: readMode(b.below) }
+  }
+
+  // ------------------------------------------------------------------ clients
+  function onMessage(c: Client, m: Record<string, unknown>): void {
+    switch (m.t) {
+      case 'hello': return onHello(c, m)
+      case 'resize': {
+        c.cols = takeCols(m.cols, c.cols)
+        c.rows = takeRows(m.rows, c.rows)
+        used(c)
+        return
+      }
+      case 'detach': c.detached = true; return
+      case 'paste': {
+        const text = typeof m.text === 'string' ? m.text : m.text === undefined || m.text === null ? '' : String(m.text)
+        enqueueOp(c, 'pasted', m.id, () => paste(text, m.replace === true))
+        return
+      }
+      case 'unqueue': enqueueOp(c, 'pasted', m.id, unqueue); return
+      case 'mode': enqueueOp(c, 'moded', m.id, () => setMode(m.mode)); return
+      case 'keys': {
+        if (running() && pty && typeof m.data === 'string') {
+          pty.write(m.data)
+          if (hasSuspend(m.data)) suspendCheck()
+        }
+        return
+      }
+      case 'kill': endSession('asked'); return
+      case 'move': {
+        const to = typeof m.to === 'string' ? m.to : null
+        const text = typeof m.text === 'string' ? m.text : null
+        const frame = packJson({ t: 'moved', to, text })
+        for (const v of viewers()) send(v, frame)
+        log(`the conversation moves to ${to}`)
+        setTimeout(() => endSession('moved'), T.moveDelay)
+        return
+      }
+      case 'screen': send(c, packJson({ t: 'screen', text: plainText(), title })); return
+      default: return
+    }
+  }
+
+  function used(c: Client): void {
+    c.use = ++useSeq
+    if (!isViewer(c)) return
+    if (workOutSize()) sendState()
+  }
+
+  function onHello(c: Client, m: Record<string, unknown>): void {
+    if (c.hello) return
+    c.hello = true
+    c.role = m.role === 'tty' || m.role === 'phone' ? m.role : 'control'
+    c.cols = takeCols(m.cols, 0)
+    c.rows = takeRows(m.rows, 0)
+    writeNow(c, packJson({ t: 'hello', v: 1, id, caps: CAPS, unicode: safeUnicode(), ...state() }))
+    const viewer = isViewer(c)
+    const wantsSnapshot = viewer && m.snapshot === true
+    if (wantsSnapshot) c.held = []
+    if (viewer) {
+      if (closeTimer) { clearTimeout(closeTimer); closeTimer = null }
+      lastWatched = Date.now()
+      // A window always takes the screen; a phone only when no window is there (else it watches).
+      if (c.role === 'tty' || ![...clients].some(o => o !== c && o.hello && o.role === 'tty')) c.use = ++useSeq
+      workOutSize()
+    }
+    if (wantsSnapshot) {
+      const lines = c.role === 'phone' ? SNAPSHOT_LINES.phone : SNAPSHOT_LINES.tty
       term.write('', () => {
-        writeDirect(c, packJson({ t: 'snapshot', data: serializer.serialize({ scrollback: c.role === 'phone' ? 2000 : 5000 }) }))
-        const q = c.queue ?? []
-        c.queue = null
-        for (const b of q) writeDirect(c, b)
+        let data = ''
+        try { data = serializer.serialize({ scrollback: lines }) } catch (e) { log(`snapshot failed: ${errText(e)}`) }
+        const held = c.held ?? []
+        c.held = null
+        writeNow(c, packJson({ t: 'snapshot', data }))
+        for (const f of held) writeNow(c, f)
       })
     }
+    if (c.role === 'tty') startAgent()
+    if (ended && exitBroadcast) sendExit(c)
+    sendState()
   }
-  if (c.role === 'tty') start()
-  if (exitInfo) sendExit(c)
-  broadcastState()
-}
 
-// ---------------------------------------------------------------------------
-// Codex bridge.
-
-async function startBridge(): Promise<void> {
-  const { WebSocketServer, WebSocket } = await import('ws')
-  const p = codexBridgePathOf(id)
-  try { fs.unlinkSync(p) } catch {}
-  const httpServer = http.createServer((_req, res) => { res.writeHead(426); res.end() })
-  const wss = new WebSocketServer({ server: httpServer, maxPayload: 64 * 1024 * 1024 })
-  const THREAD_METHODS = new Set(['thread/start', 'thread/resume', 'thread/fork'])
-  wss.on('connection', (down: any) => {
-    const pending = new Map<string, string>()
-    const waiting: [any, boolean][] = []
-    let up: any
-    const closeBoth = () => {
-      try { down.terminate() } catch {}
-      try { up?.terminate() } catch {}
+  function onClose(c: Client): void {
+    if (c.gone) return
+    c.gone = true
+    clients.delete(c)
+    if (shuttingDown) return
+    const wasViewer = isViewer(c)
+    if (wasViewer) lastWatched = Date.now()
+    if (spec.origin === 'terminal' && wasViewer && c.role === 'tty' && !c.detached && viewers().length === 0) {
+      if (closeTimer) clearTimeout(closeTimer)
+      closeTimer = setTimeout(() => {
+        closeTimer = null
+        if (viewers().length === 0) endSession('its window closed')
+      }, T.windowClosed)
     }
+    if (c.hello) {
+      workOutSize()
+      sendState()
+    }
+  }
+
+  server = net.createServer(sock => {
+    const c: Client = {
+      n: ++clientSeq, sock, role: 'control', hello: false, cols: 0, rows: 0, use: 0,
+      detached: false, held: null, exitSent: false, gone: false,
+    }
+    if (shuttingDown) {
+      sock.destroy()
+      return
+    }
+    clients.add(c)
+    sock.on('error', () => {})
+    sock.on('close', () => onClose(c))
+    const reader = new FrameReader((type, payload) => {
+      if (c.gone) return
+      if (type === FRAME_BYTES) {
+        if (!isViewer(c) || !running() || !pty) return
+        const s = payload.toString('utf8')
+        pty.write(s)
+        used(c)
+        if (hasSuspend(s)) suspendCheck()
+      } else if (type === FRAME_JSON) {
+        let m: unknown
+        try { m = JSON.parse(payload.toString('utf8')) } catch { return }
+        if (m === null || typeof m !== 'object' || Array.isArray(m)) return
+        onMessage(c, m as Record<string, unknown>)
+      }
+    })
+    sock.on('data', chunk => {
+      if (c.gone) return
+      try {
+        reader.push(chunk as Buffer)
+      } catch (e) {
+        log(`client ${c.n} broke the frame format (${errText(e)}); closing it`)
+        sock.destroy()
+      }
+    })
+  })
+
+  // ------------------------------------------------------------------ Codex's bridge
+  if (codex) {
     try {
-      up = connectCodexSocket(spec.codexSocket ?? '')
-    } catch (e: any) {
-      log(`codex upstream failed: ${e?.message || e}`)
+      closeBridge = await startBridge()
+    } catch (e) {
+      log(`could not start the Codex bridge: ${errText(e)}`)
+      process.exit(1)
+    }
+  }
+
+  function startBridge(): Promise<() => void> {
+    const { WebSocketServer, WebSocket } = require('ws') as typeof import('ws')
+    const where = codexBridgePathOf(id)
+    try { fs.rmSync(where, { force: true }) } catch {}
+    const httpServer = http.createServer((_req, res) => {
+      res.writeHead(426)
+      res.end()
+    })
+    const wss: WsServer = new WebSocketServer({ server: httpServer, maxPayload: 64 * 1024 * 1024 })
+    wss.on('error', e => log(`codex bridge: ${errText(e)}`))
+    wss.on('connection', (ws: WsSocket) => bridgeConnection(ws, WebSocket.OPEN))
+    return new Promise((resolve, reject) => {
+      httpServer.once('error', reject)
+      httpServer.listen(where, () => {
+        httpServer.removeListener('error', reject)
+        httpServer.on('error', e => log(`codex bridge: ${errText(e)}`))
+        try { fs.chmodSync(where, 0o600) } catch (e) { log(`could not chmod the bridge socket: ${errText(e)}`) }
+        log('codex bridge listening')
+        resolve(() => {
+          for (const ws of wss.clients) { try { ws.terminate() } catch {} }
+          try { wss.close() } catch {}
+          try { httpServer.close() } catch {}
+        })
+      })
+    })
+  }
+
+  function bridgeConnection(down: WsSocket, OPEN: number): void {
+    const early: { data: RawData; binary: boolean }[] = []
+    const asked = new Map<string, string>()
+    let closed = false
+    let up: WsSocket
+    const closeBoth = (): void => {
+      if (closed) return
+      closed = true
+      for (const s of [down, up]) {
+        if (!s) continue
+        try {
+          if (s.readyState === OPEN) s.close()
+          else s.terminate()
+        } catch {}
+      }
+    }
+    down.on('error', () => closeBoth())
+    down.on('close', () => closeBoth())
+    try {
+      up = connectCodexSocket(String(spec.codexSocket ?? ''))
+    } catch (e) {
+      log(`could not reach Codex's server: ${errText(e)}`)
       closeBoth()
       return
     }
-    const parse = (data: any, isBinary: boolean): any => {
-      if (isBinary) return null
-      try { return JSON.parse(String(data)) } catch { return null }
-    }
-    down.on('message', (data: any, isBinary: boolean) => {
-      const m = parse(data, isBinary)
-      if (m && typeof m === 'object' && typeof m.method === 'string' && m.id != null) pending.set(JSON.stringify(m.id), m.method)
-      if (up.readyState === WebSocket.OPEN) up.send(data, { binary: isBinary })
-      else waiting.push([data, isBinary])
-    })
+    let opened = false
     up.on('open', () => {
-      for (const [d, b] of waiting.splice(0)) up.send(d, { binary: b })
+      opened = true
+      if (closed) { closeBoth(); return }
+      for (const m of early) up.send(m.data as Buffer, { binary: m.binary })
+      early.length = 0
     })
-    up.on('message', (data: any, isBinary: boolean) => {
-      const m = parse(data, isBinary)
-      if (m && typeof m === 'object' && m.id != null && m.method === undefined) {
-        const key = JSON.stringify(m.id)
-        const method = pending.get(key)
-        pending.delete(key)
-        const tid = m.result?.thread?.id
-        if (method && THREAD_METHODS.has(method) && !String(m.id).startsWith('temporary-') &&
-            typeof tid === 'string' && !tid.startsWith('temporary-')) {
-          if (tid !== sessionId) {
-            sessionId = tid
-            log(`codex thread ${tid}`)
-            broadcastState()
-            saveMeta()
-          }
-        }
-      }
-      try { down.send(data, { binary: isBinary }) } catch {}
+    up.on('error', e => {
+      if (!opened) log(`could not reach Codex's server: ${errText(e)}`)
+      closeBoth()
     })
-    down.on('close', closeBoth)
-    down.on('error', closeBoth)
-    up.on('close', closeBoth)
-    up.on('error', closeBoth)
-  })
-  await new Promise<void>((resolve, reject) => {
-    httpServer.once('error', reject)
-    httpServer.listen(p, () => {
-      httpServer.off('error', reject)
-      resolve()
+    up.on('close', () => closeBoth())
+    up.on('message', (data, isBinary) => {
+      if (!isBinary) watchAnswers(data, asked)
+      if (down.readyState === OPEN) down.send(data as Buffer, { binary: isBinary })
     })
-  })
-  fs.chmodSync(p, 0o600)
-  httpServer.on('error', e => log(`codex bridge error: ${e?.message || e}`))
-  bridge = {
-    close() {
-      for (const ws of wss.clients) try { ws.terminate() } catch {}
-      try { wss.close() } catch {}
-      try { httpServer.close() } catch {}
-    },
+    down.on('message', (data, isBinary) => {
+      if (!isBinary) watchRequests(data, asked)
+      if (closed) return
+      if (opened && up.readyState === OPEN) up.send(data as Buffer, { binary: isBinary })
+      else early.push({ data, binary: isBinary })
+    })
   }
-}
 
-// ---------------------------------------------------------------------------
-// Go.
+  const rawText = (d: RawData): string =>
+    Array.isArray(d) ? Buffer.concat(d).toString('utf8') : Buffer.from(d as Buffer).toString('utf8')
+  function parseAll(d: RawData): Record<string, unknown>[] {
+    try {
+      const v: unknown = JSON.parse(rawText(d))
+      const all = Array.isArray(v) ? v : [v]
+      return all.filter((x): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x))
+    } catch {
+      return []
+    }
+  }
+  function watchRequests(d: RawData, asked: Map<string, string>): void {
+    for (const o of parseAll(d)) {
+      if (typeof o.method !== 'string' || o.id === null || o.id === undefined) continue
+      if (asked.size > 10_000) asked.clear()
+      asked.set(JSON.stringify(o.id), o.method)
+    }
+  }
+  function watchAnswers(d: RawData, asked: Map<string, string>): void {
+    for (const o of parseAll(d)) {
+      if (o.id === null || o.id === undefined || 'method' in o) continue
+      const key = JSON.stringify(o.id)
+      const method = asked.get(key)
+      if (method === undefined) continue
+      asked.delete(key)
+      if (method !== 'thread/start' && method !== 'thread/resume' && method !== 'thread/fork') continue
+      if (typeof o.id === 'string' && o.id.startsWith('temporary-')) continue
+      const r = o.result as { thread?: { id?: unknown } } | undefined
+      const thread = r && typeof r === 'object' && r.thread && typeof r.thread === 'object' ? r.thread.id : undefined
+      if (typeof thread !== 'string' || thread.startsWith('temporary-')) continue
+      if (thread === sessionId) continue
+      sessionId = thread
+      log(`Codex runs thread ${thread}`)
+      sendState()
+      writeMeta()
+    }
+  }
 
-if (isCodex) {
-  try {
-    await startBridge()
-  } catch (e: any) {
-    log(`starting the codex bridge failed: ${e?.message || e}`)
+  // ------------------------------------------------------------------ listening
+  const sockPath = socketPathOf(id)
+  try { fs.rmSync(sockPath, { force: true }) } catch {}
+  server.on('error', e => {
+    log(`could not listen: ${errText(e)}`)
     process.exit(1)
-  }
+  })
+  server.listen(sockPath, () => {
+    server.removeAllListeners('error')
+    server.on('error', e => log(`socket server: ${errText(e)}`))
+    try { fs.chmodSync(sockPath, 0o600) } catch (e) { log(`could not chmod the socket: ${errText(e)}`) }
+    log(`listening (pid ${process.pid}, origin ${spec.origin}${codex ? ', codex' : ''})`)
+    writeMeta()
+    if (!spec.waitForTty) {
+      startAgent()
+    } else {
+      waitTimer = setTimeout(() => {
+        waitTimer = null
+        if (!agentStarted) {
+          log('no window came to start the agent; giving up')
+          shutdown()
+        }
+      }, T.waitForTty)
+    }
+  })
+
+  // ------------------------------------------------------------------ idle
+  const idle = setInterval(() => {
+    const v = viewers().length
+    if (v > 0) lastWatched = Date.now()
+    if (idleDue(Date.now(), lastWatched, lastOutput, v, running())) endSession('idle')
+  }, T.idleTick)
+  idle.unref()
 }
 
-const sockPath = socketPathOf(id)
-try { fs.unlinkSync(sockPath) } catch {}
-server = net.createServer(onConnection)
-server.on('error', e => {
-  log(`server error: ${e?.message || e}`)
-  process.exit(1)
-})
-server.listen(sockPath, () => {
-  try { fs.chmodSync(sockPath, 0o600) } catch {}
-  saveMeta()
-  log(`keeper listening, pid ${process.pid}`)
-  if (!spec.waitForTty) start()
-  else {
-    waitTimer = setTimeout(() => {
-      waitTimer = null
-      if (!agentStarted) {
-        log('no window attached in 6 seconds; giving up')
-        shutdown()
-      }
-    }, 6000)
-  }
-})
-
-setInterval(() => {
-  if (viewers() > 0) {
-    lastViewerAt = Date.now()
-    return
-  }
-  if (running() && Date.now() - lastViewerAt > 12 * 3600 * 1000 && Date.now() - lastOutputAt > 2 * 3600 * 1000) end('idle')
-}, 60000).unref()
+if (import.meta.main) {
+  main().catch(e => {
+    log(`start-up failed: ${errText(e)}`)
+    process.exit(1)
+  })
+}
