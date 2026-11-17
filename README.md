@@ -48,7 +48,8 @@ with diffs and settings on screens you tap and the live terminal there when you 
   own VPN, with mutual TLS. There's no Hypernova account or server and no push service in the way.
 
 That's only the highlights. Over 160 capabilities are already built, each listed with its tests in
-[`docs/FEATURES.md`](docs/FEATURES.md). Setup is a `curl` line, a sign-in and a QR code.
+[`docs/FEATURES.md`](docs/FEATURES.md). Setup is a `curl` line, a sign-in and a QR code. In the
+app, Settings → Hidden gestures shows the holds, swipes and pinches that nothing on the screen points out.
 
 ## Install
 
