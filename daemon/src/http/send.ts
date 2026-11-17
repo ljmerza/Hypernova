@@ -190,6 +190,8 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   const remembered = new Map<string, string | null>()
   /** Sends in flight or done recently, by session and clientId. */
   const dedup = new Map<string, { at: number; p: Promise<unknown> }>()
+  /** Resumes with no message under way, by session id. */
+  const resuming = new Map<string, Promise<{ id: string; forked: boolean }>>()
 
   const machine = () => host.machine
   const ended = (s: SessionRec) => s.state === 'ended'
@@ -234,13 +236,12 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   }
 
   /** Resumes it as a `claude agents` job; resolves the session it runs as. */
-  async function resumeAsJob(id: string, s: SessionRec): Promise<string> {
+  async function resumeAsJob(id: string, s: SessionRec, mode: string | undefined = givenBackMode(s)): Promise<string> {
     const o: Parameters<SendHost['createAgentsJob']>[0] = { cwd: s.cwd, resume: id }
     const title = typeof s.title === 'string' ? s.title.trim() : ''
     if (title !== '' && title !== 'New session') o.name = s.title as string
     const model = rememberedModel(id) ?? host.getManaged(id)?.model ?? null
     if (model) o.model = model
-    const mode = givenBackMode(s)
     if (mode) o.permissionMode = mode
     const effort = claudeEffortOf(s)
     if (effort) o.effort = effort
@@ -761,7 +762,21 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   // ------------------------------------------------------------ resume with no message
 
-  async function resume(id: string): Promise<{ id: string; forked: boolean }> {
+  /** The mode the resume route always passes: a given-back mode, else `default` (never Bypass). */
+  function resumeMode(s: SessionRec): string {
+    return givenBackMode(s) ?? 'default'
+  }
+
+  /** One resume at a time per session: a second call while one is under way waits for it and shares its outcome. */
+  function resume(id: string): Promise<{ id: string; forked: boolean }> {
+    const going = resuming.get(id)
+    if (going) return going
+    const p = resumeOnce(id).finally(() => { if (resuming.get(id) === p) resuming.delete(id) })
+    resuming.set(id, p)
+    return p
+  }
+
+  async function resumeOnce(id: string): Promise<{ id: string; forked: boolean }> {
     const s = mustSession(id)
     if (host.switchedTo(id)) return { id, forked: false }
     if (host.isCodex(id)) { await host.resumeCodex(id); return { id, forked: false } }
@@ -777,17 +792,16 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       idle()
       return { id, forked: false }
     }
-    if (jobAllowed(id, s)) {
+    if (jobAllowed(id, s) && await host.ranAsJob(s.transcriptPath)) {
       host.undelete(id)
-      const runsAs = await resumeAsJob(id, s)
+      const runsAs = await resumeAsJob(id, s, resumeMode(s))
       return { id: runsAs, forked: runsAs !== id }
     }
     host.undelete(id)
     const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.cwd, resume: id }
     const model = rememberedModel(id) ?? host.getManaged(id)?.model ?? null
     if (model) o.model = model
-    const mode = givenBackMode(s)
-    if (mode) o.permissionMode = mode
+    o.permissionMode = resumeMode(s)
     const runsAs = host.createSharedTerminal(o) || id
     remembered.delete(id)
     return { id: runsAs, forked: runsAs !== id }

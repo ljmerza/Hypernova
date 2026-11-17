@@ -124,7 +124,7 @@ describe('rule 3: no fork when told not to', () => {
 })
 
 describe('rule 4: Bypass is never given by this piece', () => {
-  test('a resumed terminal of a Bypass session gets no mode', async () => {
+  test('a terminal resumed by the resume route for a Bypass session gets default, never Bypass (change 1)', async () => {
     st.addSession({ id: 's1', state: 'ended', permissionMode: 'bypassPermissions' })
     await sx.routes  // the resume route goes through the same code; call it directly below
     const { openDoor } = await import('./send-http.ts')
@@ -134,7 +134,7 @@ describe('rule 4: Bypass is never given by this piece', () => {
       assert.equal(r.status, 200)
     } finally { await door.close() }
     const o = st.called('createSharedTerminal')[0]![0] as Record<string, unknown>
-    assert.equal('permissionMode' in o, false)
+    assert.equal(o.permissionMode, 'default')
   })
   test('a resumed terminal keeps an allowed mode', async () => {
     for (const mode of ['default', 'manual', 'acceptEdits', 'auto', 'plan', 'dontAsk']) {

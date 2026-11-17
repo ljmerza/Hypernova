@@ -244,7 +244,7 @@ describe('resume with no message', () => {
     assert.deepEqual((await door.send('POST', '/v1/sessions/j/resume')).body, { session: st.host.sessionView('j2'), forked: true })
     st.addSession({ id: 't', state: 'ended' }); rec('t', { model: 'saved' })
     assert.deepEqual((await door.send('POST', '/v1/sessions/t/resume')).body, { session: st.host.sessionView('t'), forked: false })
-    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('t')!.cwd, resume: 't', model: 'saved' }])
+    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('t')!.cwd, resume: 't', model: 'saved', permissionMode: 'default' }])
   })
 })
 
