@@ -40,7 +40,6 @@ import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
 import com.prudnikweb.hypernova.ui.LocalVoiceTyping
 import com.prudnikweb.hypernova.ui.VoiceTypingBox
 import com.prudnikweb.hypernova.ui.components.Button
@@ -81,12 +80,12 @@ internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit, box
     val entries = Asides.of(s.id)
     val last = entries.lastOrNull()?.aside
     if (reach) {
-        LaunchedEffect(s.id) { hub.aside(s.id).onSuccess { a -> if (a != null) Asides.note(s.id, a) } }
+        LaunchedEffect(s.id) { hub.aside(s.id).onSuccess { a -> Asides.heard(s.id, a) } }
         // Asked for again while the Mac is still reading the answer off the terminal.
         LaunchedEffect(s.id, last?.id, last?.asking) {
             while (Asides.last(s.id)?.asking == true) {
                 delay(ASIDE_POLL_MS)
-                hub.aside(s.id).onSuccess { a -> if (a != null) Asides.note(s.id, a) }
+                hub.aside(s.id).onSuccess { a -> Asides.heard(s.id, a) }
             }
         }
     }
@@ -124,6 +123,13 @@ internal fun ColumnScope.BtwTab(hub: Hub, s: Session, onDismiss: () -> Unit, box
         }
     }
 
+    // ─── Why the last one wasn't asked: the server's words, with the terminal a tap away ───
+    val refused = box.refused
+    if (reach && refused != null) {
+        Spacer(Modifier.height(10.dp))
+        Refusal(refused, terminal) { onDismiss(); opener.terminal(s.id) }
+    }
+
     // ─── The box ───
     Spacer(Modifier.height(10.dp))
     if (!reach) {
@@ -157,6 +163,9 @@ internal class BtwBox(private val sessionId: String, val voice: VoiceTypingBox?,
     /** A question is on its way to the Mac. */
     var sending by mutableStateOf(false)
 
+    /** Why the last question wasn't asked (the server's words, such as the question showing in the terminal); null once one goes. */
+    var refused by mutableStateOf<String?>(null)
+
     private val busy: Boolean get() = sending || Asides.last(sessionId)?.asking == true
 
     /** Something is typed and nothing is being asked. */
@@ -173,17 +182,19 @@ internal class BtwBox(private val sessionId: String, val voice: VoiceTypingBox?,
 /** The BTW tab's shared parts for session [s], kept while the tab is open. */
 @Composable
 internal fun rememberBtwBox(hub: Hub, s: Session): BtwBox {
-    val toast by rememberUpdatedState(LocalToast.current)
+    val fallback by rememberUpdatedState(stringResource(Str.aside_err_ask))
     val appScope = LocalAppScope.current
     val voice = LocalVoiceTyping.current?.rememberBox(hub, { Asides.draft(s.id) }, { Asides.draft(s.id, it) })
     return remember(s.id, voice) {
         BtwBox(s.id, voice) { box, q ->
             box.sending = true
+            box.refused = null
             appScope.launch {
                 try {
                     hub.askAside(s.id, q)
                         .onSuccess { Asides.note(s.id, it); Asides.asked(s.id, q) }
-                        .onFailure { toast(it.message.orEmpty()) }
+                        // Kept over the box rather than a toast: it says what's in the way and opens the terminal at it.
+                        .onFailure { box.refused = it.message?.takeIf { m -> m.isNotBlank() } ?: fallback }
                 } finally {
                     box.sending = false
                 }
@@ -236,6 +247,19 @@ private fun AsideEntry(a: Aside, whole: Boolean, open: Boolean, onOpen: (Boolean
         }
         val more = a.state == Aside.UNSEEN || (a.state == Aside.ANSWERED && a.clipped)
         if (more && terminal) Button(stringResource(Str.open_terminal), onTerminal, glyph = Glyph.Terminal)
+    }
+}
+
+/**
+ * A question that wasn't asked: [Str.aside_not_asked] over the server's [why] (it names a question or menu showing in the
+ * terminal, as read there), with Open the terminal where there is one ([terminal]).
+ */
+@Composable
+private fun Refusal(why: String, terminal: Boolean, onTerminal: () -> Unit) {
+    Panel(Modifier.fillMaxWidth()) {
+        HText(stringResource(Str.aside_not_asked), style = Type.monoSmall, color = HN.amber)
+        HText(why, style = Type.small, color = HN.ink)
+        if (terminal) Button(stringResource(Str.open_terminal), onTerminal, glyph = Glyph.Terminal)
     }
 }
 

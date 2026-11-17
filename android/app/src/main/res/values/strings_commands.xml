@@ -21,6 +21,8 @@
     <string name="aside_unseen">The answer couldn\'t be read here. Open the terminal to see it.</string>
     <string name="aside_failed">Claude Code couldn\'t answer: %1$s</string>
     <string name="aside_unreachable">Side questions go to an open Claude Code session in a terminal: a shared one, or a claude agents job.</string>
+    <!-- Over the server's words when a side question wasn't asked (a question in the terminal, for one). -->
+    <string name="aside_not_asked">Not asked</string>
     <string name="aside_err_ask">Couldn\'t ask that. Try again.</string>
     <string name="aside_err_read">Couldn\'t get the answer from your Mac.</string>
 

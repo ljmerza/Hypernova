@@ -22,6 +22,24 @@ class AsidesTest {
         assertNull(Asides.sideQuestion("why is it slow?"))
     }
 
+    @Test fun oneBeingAnsweredThatTheServerNoLongerHasIsUnseen() {
+        val id = "s-asides-heard"
+        Asides.note(id, aside("h1", 100))
+        // The server answers none (it restarted and forgot it).
+        Asides.heard(id, null)
+        assertEquals(Aside.UNSEEN, Asides.last(id)!!.state)
+        // Its word on the one being answered is noted as it is.
+        Asides.note(id, aside("h2", 200))
+        Asides.heard(id, aside("h2", 200, Aside.ASKING))
+        assertTrue(Asides.last(id)!!.asking)
+        Asides.heard(id, aside("h2", 200, Aside.ANSWERED))
+        assertEquals(Aside.ANSWERED, Asides.last(id)!!.state)
+        // One only this phone has, still on its way, is left alone.
+        Asides.note(id, aside("local:h3", 300))
+        Asides.heard(id, null)
+        assertTrue(Asides.last(id)!!.asking)
+    }
+
     @Test fun anUpdateReplacesItInPlaceAndKeepsWhereItWasAsked() {
         val a = aside("a", 100)
         val list = Asides.merged(emptyList(), a, chat = true)

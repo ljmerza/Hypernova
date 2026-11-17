@@ -58,6 +58,17 @@ object Asides {
         bySession[sessionId] = merged(of(sessionId), a, chat)
     }
 
+    /**
+     * The server's word on session [sessionId]'s last side question: [a], or null when it has none (a restart of the server
+     * forgets them). [a] is noted; one this phone still shows as being answered that the server no longer has is unseen
+     * from now on, so the phone never shows a question asked that the terminal doesn't have.
+     */
+    fun heard(sessionId: String, a: Aside?) {
+        if (a != null) note(sessionId, a)
+        val last = last(sessionId) ?: return
+        if (last.asking && !last.id.startsWith("local:") && last.id != a?.id) note(sessionId, last.copy(state = Aside.UNSEEN))
+    }
+
     /** A rewind replaced session [old] with [to]: its side questions and its typed one go on there. */
     fun moved(old: String, to: String) {
         drafts.remove(old)?.let { drafts[to] = it }
