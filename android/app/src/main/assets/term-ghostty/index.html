@@ -5,494 +5,779 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Terminal</title>
 <style>
-  /*
-   * The trial terminal: the same page as term/index.html (the same bridge, socket, keys, pinch and
-   * finger scrolling), drawn by Ghostty's terminal core (ghostty-web: Ghostty's VT code compiled to
-   * WebAssembly, with a canvas renderer) instead of xterm.js. Settings → Terminal engine (testing).
-   * The font is term/'s, not a second copy.
-   */
-  @font-face { font-family: "JetBrains Mono"; src: url("../term/JetBrainsMono.ttf") format("truetype"); font-weight: 100 800; }
-  html, body { margin: 0; height: 100%; background: #060A17; overflow: hidden; overscroll-behavior: none; }
-  #t { position: absolute; inset: 0 6px 0 8px; outline: none; caret-color: transparent; }
-  #t canvas { touch-action: none; }
-  #zoom { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); font: 500 12px/1 "JetBrains Mono", monospace; color: #B6B1A2; background: rgba(34,31,27,.9); border: 1px solid rgba(245,242,235,.1); border-radius: 999px; padding: 7px 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
-  #zoom.on { opacity: 1; }
+  @font-face {
+    font-family: "JetBrains Mono";
+    src: url("../term/JetBrainsMono.ttf") format("truetype");
+    font-weight: 100 800;
+    font-style: normal;
+  }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; overscroll-behavior: none; touch-action: none;
+    background: #060A17;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none; user-select: none;
+  }
+  #t { position: absolute; left: 8px; right: 6px; top: 0; bottom: 0; background: #060A17; outline: none; overflow: hidden; caret-color: transparent; }
+  #t canvas { display: block; }
+  #t .failed {
+    padding: 16px 10px; color: #EE4468; font: 13px/1.5 "JetBrains Mono", monospace; white-space: pre-wrap;
+  }
+  #zoom {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+    padding: 3px 10px; border-radius: 999px;
+    font: 12px/1.4 "JetBrains Mono", monospace; white-space: nowrap;
+    color: #B6B1A2; background: rgba(38, 35, 32, 0.82); box-shadow: 0 0 0 1px rgba(241, 233, 214, 0.14);
+    opacity: 0; transition: opacity 0.4s ease-out; pointer-events: none; z-index: 10;
+  }
+  #zoom.on { opacity: 1; transition: opacity 0.12s ease-in; }
 </style>
 </head>
 <body>
 <div id="t"></div>
-<div id="zoom"></div>
+<div id="zoom" aria-hidden="true"></div>
 <script src="ghostty-web.js"></script>
 <script src="../term/zoom.js"></script>
 <script>
-(() => {
-  const native = window.HN || { ready() {}, state() {}, closed() {}, exited() {}, tapped() {}, scrolled() {}, open() { return -1 }, send() {}, sendText() {}, shut() {}, took() {} }
-  const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } }
-  const G = window.GhosttyWeb
-  // xterm.js's lineHeight, which ghostty-web has no option for.
-  const LINE_HEIGHT = 1.12
+// The shared terminal, drawn by ghostty-web (Ghostty's terminal core in WebAssembly, on a canvas).
+// The app talks to it through window.HN (its side) and window.hn (ours); the terminal's bytes come
+// over a WebSocket or over the app's own socket.
+;(() => {
+  'use strict'
 
-  // ghostty-web measures a cell as Math.ceil of "M"'s advance and the height from "M"'s own box
-  // (no descenders). With JetBrains Mono that letter-spaces the text (coder/ghostty-web#207) and
-  // packs rows tighter than xterm.js. Measured the way xterm.js lays it out instead: the font's
-  // own ascent and descent times the line height, the advance rounded (not ceiled) to a whole pixel.
-  G.CanvasRenderer.prototype.measureFont = function () {
-    const ctx = document.createElement('canvas').getContext('2d')
-    ctx.font = `${this.fontSize}px ${this.fontFamily}`
-    const m = ctx.measureText('M')
-    const asc = m.fontBoundingBoxAscent || this.fontSize * 1.02
-    const desc = m.fontBoundingBoxDescent || this.fontSize * 0.3
+  const FAMILY = '"JetBrains Mono", monospace'
+  const LINE_HEIGHT = 1.12
+  const MIN_COLS = 20
+  const MIN_ROWS = 6
+  const FIT_RESERVE = 15 // what ghostty-web's fit add-on leaves free on the right
+  const BLINK_MS = 530
+  const THEME = {
+    background: '#060A17', foreground: '#F1E9D6', cursor: '#6FE0C2', cursorAccent: '#060A17',
+    selectionBackground: 'rgba(111, 224, 194, 0.28)', selectionForeground: '#F1E9D6',
+    black: '#11141F', brightBlack: '#8E8C80', red: '#EE4468', brightRed: '#FF9C9C',
+    green: '#6FE0C2', brightGreen: '#B3E8CF', yellow: '#FFA63C', brightYellow: '#F2CC6E',
+    blue: '#8AB4FF', brightBlue: '#AFCBFF', magenta: '#D69CFF', brightMagenta: '#E5BDFF',
+    cyan: '#7FE7FF', brightCyan: '#A9F0FF', white: '#B6B1A2', brightWhite: '#F1E9D6',
+  }
+  const KEYS = { esc: '\x1b', tab: '\t', stab: '\x1b[Z', enter: '\r', ctrlc: '\x03', slash: '/' }
+  const ARROWS = { up: 'A', down: 'B', right: 'C', left: 'D' }
+  const CTRL_END = '\x1b[1;5F'
+  const PG_UP = '\x1b[5~'
+  const PG_DN = '\x1b[6~'
+
+  const noop = () => {}
+  const HN = window.HN || {
+    ready: noop, state: noop, closed: noop, exited: noop, tapped: noop, link: noop, scrolled: noop,
+    open: () => -1, send: noop, sendText: noop, shut: noop, took: noop,
+  }
+  const encoder = new TextEncoder()
+  const el = document.getElementById('t')
+  const bubble = document.getElementById('zoom')
+
+  // ------------------------------------------------------------------ the socket
+  function toBase64(data) {
+    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    let s = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+    return btoa(s)
+  }
+  function fromBase64(s) {
+    const bin = atob(s)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    return bytes.buffer
+  }
+
+  /** The app's own socket, with a WebSocket's face. */
+  class AppSocket {
+    constructor(cols, rows) {
+      this.readyState = 0
+      this.onmessage = null
+      this.onclose = null
+      this.id = Number(HN.open(cols, rows))
+      // Nothing to open: it closes by itself just after, as a socket that never connected.
+      if (!(this.id >= 0)) setTimeout(() => this._closed(1006), 0)
+    }
+    send(data) {
+      if (this.readyState !== 1) return
+      if (typeof data === 'string') HN.sendText(this.id, data)
+      else HN.send(this.id, toBase64(data))
+    }
+    close() {
+      if (this.readyState === 3) return
+      this.readyState = 3
+      if (this.id >= 0) HN.shut(this.id)
+    }
+    _closed(code) {
+      if (this.readyState === 3) return
+      this.readyState = 3
+      if (this.onclose) this.onclose({ code })
+    }
+  }
+
+  let term = null // set once the terminal is open
+  let fit = null
+  let renderer = null
+  let zoom = null
+  let sock = null
+  let ended = false
+  let computerOpen = false // the computer's own windows have this terminal open (tty > 0)
+  let serverCols = 0
+  let serverRows = 0
+  let following = false
+  let quietResize = 0 // resizes made while this is > 0 aren't sent
+  let userPaste = false
+  let writing = false
+  let wasAlternate = false
+
+  const connected = () => !!sock && sock.readyState === 1
+  function sendBytes(s) { if (connected()) sock.send(encoder.encode(s)) }
+  function sendJson(o) { if (connected()) sock.send(JSON.stringify(o)) }
+  const sendScroll = (data) => sendJson({ t: 'scroll', data })
+
+  /**
+   * A chunk that is entirely the terminal's own answers to the program's queries (one, or several
+   * at once: ghostty-web hands over all of one write's answers together).
+   */
+  const ANSWER = [
+    '\\x1b\\[[?>]?[\\d;]*c', // device attributes
+    '\\x1b\\[\\??\\d+;\\d+R', // cursor position
+    '\\x1b\\[\\??[\\d;]*n', // device status
+    '\\x1b\\[\\??[\\d;]*\\$y', // mode report
+    '\\x1b\\][\\d;]*;rgb:[0-9a-fA-F/]*(?:\\x07|\\x1b\\\\)', // OSC colour
+    '\\x1bP[^\\x1b]*(?:\\x1b(?!\\\\)[^\\x1b]*)*\\x1b\\\\', // DCS
+  ]
+  const ANSWERS = new RegExp('^(?:' + ANSWER.join('|') + ')+$')
+  const isAnswer = (d) => ANSWERS.test(d)
+
+  /** What the engine produces for typing (and its answers). */
+  function fromEngine(d) {
+    if (!connected()) return
+    if (d === '\x1b[I' || d === '\x1b[O') return
+    if (computerOpen && !userPaste && isAnswer(d)) return
+    sock.send(encoder.encode(d))
+  }
+
+  /** Lets go of the socket without a word to the app. */
+  function letGo() {
+    const s = sock
+    sock = null
+    if (!s) return
+    s.onmessage = null
+    s.onclose = null
+    s.onerror = null
+    try { s.close() } catch {}
+  }
+
+  function connect(url) {
+    if (!term) return
+    letGo()
+    ended = false
+    computerOpen = false
+    serverCols = serverRows = 0
+    following = false
+    setFont(zoom.size)
+    fitTerm()
+    live()
+    let s
+    if (typeof url === 'string') {
+      s = new WebSocket(url + '&cols=' + term.cols + '&rows=' + term.rows)
+      s.binaryType = 'arraybuffer'
+    } else s = new AppSocket(term.cols, term.rows)
+    sock = s
+    s.onmessage = (e) => { if (sock === s) onMessage(e.data) }
+    s.onclose = (e) => {
+      if (sock !== s) return
+      sock = null
+      if (!ended) HN.closed(typeof e.code === 'number' && Number.isFinite(e.code) ? e.code : 0)
+    }
+  }
+
+  function rx(id, items) {
+    try {
+      const s = sock
+      if (!(s instanceof AppSocket) || s.id !== Number(id) || !items) return
+      for (const item of items) {
+        if (sock !== s || s.readyState === 3) break
+        try {
+          const str = String(item)
+          const kind = str[0]
+          const rest = str.slice(1)
+          if (kind === 'o') { if (s.readyState === 0) s.readyState = 1 }
+          else if (kind === 'b') { if (s.onmessage) s.onmessage({ data: fromBase64(rest) }) }
+          else if (kind === 't') { if (s.onmessage) s.onmessage({ data: rest }) }
+          else if (kind === 'c') {
+            const n = Number(rest)
+            s._closed(rest !== '' && Number.isFinite(n) ? n : 0)
+            break
+          }
+        } catch (e) {
+          console.error('hn.rx item', e)
+        }
+      }
+    } finally {
+      HN.took()
+    }
+  }
+
+  function onMessage(data) {
+    if (typeof data !== 'string') {
+      write(new Uint8Array(data))
+      return
+    }
+    let m
+    try { m = JSON.parse(data) } catch { return }
+    if (!m || typeof m !== 'object') return
+    switch (m.t) {
+      case 'snapshot':
+        // RIS: the screen, the history and the modes back to how they start.
+        write('\x1bc\x1b[3J')
+        write(typeof m.data === 'string' ? m.data : '')
+        fresh()
+        break
+      case 'hello':
+      case 'state':
+        onState(m)
+        break
+      case 'exit':
+        ended = true
+        HN.exited(typeof m.code === 'number' && Number.isFinite(m.code) ? m.code : 0)
+        break
+    }
+  }
+
+  function onState(m) {
+    if ('tty' in m) computerOpen = Number(m.tty) > 0
+    if (m.cols && m.rows) {
+      serverCols = Number(m.cols)
+      serverRows = Number(m.rows)
+      follow()
+    }
+    HN.state(JSON.stringify({ cols: m.cols, rows: m.rows, mac: m.tty, phone: m.phone, title: typeof m.title === 'string' ? m.title : '' }))
+  }
+
+  /**
+   * Output into the engine. ghostty-web jumps to the end on every write: while the view isn't
+   * pinned it's put back where it was, counting the lines the write added to the history. Its
+   * buffer-change event never fires, so the switch between screens is noticed here.
+   */
+  function write(data) {
+    if (!data.length) return // the engine's write fails on nothing
+    const vy = term.viewportY
+    const before = term.getScrollbackLength()
+    writing = true
+    try { term.write(data) } finally { writing = false }
+    const alt = term.wasmTerm.isAlternateScreen()
+    if (alt !== wasAlternate) { wasAlternate = alt; count = 0; dragPages.lines = 0 }
+    if (!pinned && vy > 0) {
+      const after = term.getScrollbackLength()
+      term.viewportY = Math.min(after, vy + Math.max(0, after - before))
+    } else if (pinned && term.viewportY !== 0) term.scrollToBottom()
+    draw(true)
+    updateAway()
+  }
+
+  // ------------------------------------------------------------------ drawing only when something changed
+  let frame = 0
+  let fullDraw = false
+  function draw(full) {
+    if (full) fullDraw = true
+    if (!frame) frame = requestAnimationFrame(drawNow)
+  }
+  function drawNow() {
+    frame = 0
+    if (!term || !term.isOpen || !term.renderer) return
+    const full = fullDraw
+    fullDraw = false
+    // The engine's own draw (the prototype's: the instance's render only asks for a frame).
+    Object.getPrototypeOf(renderer).render.call(renderer, term.wasmTerm, full, term.viewportY, term, 0)
+  }
+
+  /** A cell as the xterm.js page has it: the font's ascent and descent times the line height. */
+  const measureCtx = document.createElement('canvas').getContext('2d')
+  function cellMetrics(size) {
+    measureCtx.font = `${size}px ${FAMILY}`
+    const m = measureCtx.measureText('M')
+    const ascent = m.fontBoundingBoxAscent || size * 1.02
+    const descent = m.fontBoundingBoxDescent || size * 0.3
+    const height = Math.max(1, Math.round((ascent + descent) * LINE_HEIGHT))
     const width = Math.max(1, Math.round(m.width))
-    const height = Math.max(1, Math.round((asc + desc) * LINE_HEIGHT))
-    const baseline = Math.round((height - asc - desc) / 2 + asc)
+    const baseline = Math.round((height - ascent - descent) / 2 + ascent)
     return { width, height, baseline }
   }
 
-  // ghostty-web draws on every frame for as long as it's open, even when nothing changed
-  // (coder/ghostty-web#208), and every row of every frame while scrolled back: a busy core for a
-  // still screen. Drawn on the next frame when something changed instead (output, a scroll, a
-  // resize, the cursor's blink: put(), onScroll and the timer below call draw()).
-  const T = G.Terminal.prototype
-  T.startRenderLoop = function () { this.draw() }
-  T.draw = function () {
-    if (this.animationFrameId) return
-    this.animationFrameId = requestAnimationFrame(() => {
-      this.animationFrameId = undefined
-      if (!this.isDisposed && this.isOpen) this.renderer.render(this.wasmTerm, false, this.viewportY, this, this.scrollbarOpacity)
-    })
+  // ------------------------------------------------------------------ size
+  function setFont(size) {
+    if (term.options.fontSize !== size) term.options.fontSize = size
+    keepPinned()
   }
+  function clampDims(cols, rows) { return { cols: Math.max(MIN_COLS, cols), rows: Math.max(MIN_ROWS, rows) } }
 
-  // The text size, kept on this phone and shared with term/index.html (the same origin). A pinch
-  // draws each size at once; the new columns and rows go to the server once it settles.
-  const zoom = TermZoom({
-    store,
-    // measureFont above rounds a cell to whole CSS pixels.
-    quantum: () => 1,
-    advance: () => TermZoom.advanceOf('"JetBrains Mono", monospace'),
-    begin: () => takeOver(),
-    apply(size) {
-      userFont = size
-      term.options.fontSize = size
-      refit()
-      showZoom()
-    },
-    settle: () => settled(),
-  })
-  let userFont = zoom.size
-  let following = false
-  let quiet = false
-  let pty = null
-  let term = null
-  let fit = null
-
-  let ws = null
-  let macOpen = false
-  let ended = false
-  const enc = new TextEncoder()
-  const REPLY = /^(\x1b\[\??[\d;]*[cRn]|\x1b\[\?[\d;]*\$y|\x1b\][\d;]*;rgb:[^\x07\x1b]*(\x07|\x1b\\)|\x1bP[\s\S]*\x1b\\)$/
-
-  /** Claude asked for the mouse (1000, 1002, 1003: buttons and wheel, not X10's clicks only). */
-  const mouse = () => term.getMode(1000) || term.getMode(1002) || term.getMode(1003)
-  const altScreen = () => term.buffer.active.type === 'alternate'
-  const cellHeight = () => (term.renderer ? term.renderer.getMetrics().height : 0)
-  const canvasRect = () => term.renderer.getCanvas().getBoundingClientRect()
-
-  /** What fits this screen at the owner's text size. */
-  function mine() {
-    const p = fit.proposeDimensions()
-    if (!p || !p.cols) return null
-    const k = term.options.fontSize / userFont
-    return { cols: Math.max(20, Math.floor(p.cols * k)), rows: Math.max(6, Math.floor(p.rows * k)) }
-  }
-  function quietly(f) { quiet = true; try { f() } finally { quiet = false } }
-
-  function follow(cols, rows) {
-    pty = { cols, rows }
-    // Mid-zoom the size here is the finger's; settled() sends it.
-    if (zoom.holding) return
-    const m = mine()
-    if (!m) return
-    if (cols === m.cols && rows === m.rows) {
-      following = false
-      quietly(() => { term.options.fontSize = userFont; if (term.cols !== cols || term.rows !== rows) term.resize(cols, rows) })
-      return
+  /** The columns and rows that fit here at the owner's size (the fit add-on's sum, at that size's cell). */
+  function fitsHere() {
+    const own = zoom.size
+    if (term.options.fontSize === own) {
+      const d = fit.proposeDimensions()
+      if (d) return clampDims(d.cols, d.rows)
     }
-    following = true
-    const scale = Math.min(1, m.cols / cols, m.rows / rows)
-    quietly(() => {
-      term.options.fontSize = Math.max(4, Math.floor(userFont * scale * 2) / 2)
-      term.resize(cols, rows)
-    })
+    const c = cellMetrics(own)
+    const st = getComputedStyle(el)
+    const px = (k) => Number.parseInt(st.getPropertyValue(k)) || 0
+    const w = el.clientWidth - px('padding-left') - px('padding-right') - FIT_RESERVE
+    const h = el.clientHeight - px('padding-top') - px('padding-bottom')
+    return clampDims(Math.max(2, Math.floor(w / c.width)), Math.max(1, Math.floor(h / c.height)))
   }
-  function takeOver() {
-    if (!following) return
+
+  function resizeTo(cols, rows, quiet) {
+    if (term.cols === cols && term.rows === rows) return
+    if (quiet) quietResize++
+    try { term.resize(cols, rows) } finally { if (quiet) quietResize-- }
+    keepPinned()
+  }
+  function fitTerm() {
+    const d = fitsHere()
+    resizeTo(d.cols, d.rows, false)
+  }
+  function follow() {
+    if (!serverCols || !serverRows || zoom.holding) return
+    const own = zoom.size
+    const here = fitsHere()
+    if (serverCols === here.cols && serverRows === here.rows) {
+      following = false
+      setFont(own)
+      resizeTo(here.cols, here.rows, true)
+    } else {
+      following = true
+      const k = Math.min(1, here.cols / serverCols, here.rows / serverRows)
+      setFont(Math.max(4, Math.floor(own * k * 2) / 2))
+      resizeTo(serverCols, serverRows, true)
+    }
+  }
+  function takeBack() {
+    if (!term || !following) return
     following = false
-    quietly(() => { term.options.fontSize = userFont })
-    refit()
+    setFont(zoom.size)
+    fitTerm()
   }
   function refit() {
     if (!term) return
-    if (following && pty) return follow(pty.cols, pty.rows)
-    try { fit.fit() } catch {}
-  }
-  let fitTimer = 0
-  window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(refit, 40) })
-
-  // Pinch to change the text size; a two-finger double tap for the default (zoom.js, listening
-  // once the terminal is open, below).
-  const zoomEl = document.getElementById('zoom')
-  let zoomTimer = 0
-  function showZoom() {
-    zoomEl.textContent = `${term.cols} × ${term.rows}`
-    zoomEl.classList.add('on')
-    clearTimeout(zoomTimer)
-    zoomTimer = setTimeout(() => zoomEl.classList.remove('on'), 900)
+    if (following && !zoom.holding) follow()
+    else fitTerm()
   }
 
-  // A finger's drag scrolls the history, as on term/index.html: the history kept here in the
-  // normal screen; in Claude Code's fullscreen view, mouse-wheel turns (encoded here, since
-  // ghostty-web's own wheel sends arrow keys there) or PgUp/PgDn. Never arrow keys.
-  let drag = null, at = null, rest = 0, pages = 0, glideId = 0
-  let up = 0
-  let away = false
+  let bubbleTimer = 0
+  function showBubble() {
+    bubble.textContent = `${term.cols} × ${term.rows}`
+    bubble.classList.add('on')
+    clearTimeout(bubbleTimer)
+    bubbleTimer = setTimeout(() => bubble.classList.remove('on'), 1000)
+  }
+
+  // ------------------------------------------------------------------ the view: pinned, away
   let pinned = true
-  let lastType = 'normal'
+  let count = 0 // how far back in the program's own view (wheel turns or pages)
+  // Lines dragged towards the next page key (alternate screen, no mouse reporting), carried
+  // across drags; back to 0 whenever `count` is reset.
+  const dragPages = { lines: 0 }
+  let away = false
 
-  function how() {
-    if (mouse()) return 'wheel'
-    return altScreen() ? 'pages' : 'lines'
-  }
-  function where() {
+  const scrolledBack = () => term.viewportY > 0
+  const alternate = () => term.wasmTerm.isAlternateScreen()
+  const mouseOn = () => term.getMode(1000) || term.getMode(1002) || term.getMode(1003)
+  const sgr = () => term.getMode(1006)
+
+  function updateAway() {
     if (!term) return
-    // ghostty-web counts the viewport from the bottom: 0 is the latest.
-    const now = !pinned && (how() === 'lines' ? term.getViewportY() > 0 : up > 0)
-    if (now !== away) { away = now; native.scrolled(now) }
+    const now = !pinned && (scrolledBack() || count > 0)
+    if (now !== away) { away = now; HN.scrolled(now) }
   }
-  function scrollKeys(seq) {
-    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'scroll', data: seq }))
-  }
-  /** One wheel turn where the finger is ([dy] -1 up, 1 down), as claude asked (SGR or X10). */
-  function wheelSeq(dy) {
-    const r = canvasRect()
-    const m = term.renderer.getMetrics()
-    const x = at ? at.x : r.left + r.width / 2
-    const y = at ? at.y : r.top + r.height / 2
-    const col = Math.min(term.cols, Math.max(1, Math.floor((x - r.left) / m.width) + 1))
-    const row = Math.min(term.rows, Math.max(1, Math.floor((y - r.top) / m.height) + 1))
-    const b = dy < 0 ? 64 : 65
-    if (term.getMode(1006)) return `\x1b[<${b};${col};${row}M`
-    return '\x1b[M' + String.fromCharCode(32 + b, Math.min(255, 32 + col), Math.min(255, 32 + row))
-  }
-  function pull(px) {
-    if (!term) return false
-    const cell = cellHeight()
-    if (!cell) return false
-    rest += px
-    const n = Math.trunc(rest / cell)
-    if (!n) return true
-    rest -= n * cell
-    const way = how()
-    if (way === 'lines') {
-      const before = term.getViewportY()
-      term.scrollLines(-n)
-      where()
-      return term.getViewportY() !== before
-    }
-    if (!ws || ws.readyState !== 1) return false
-    if (way === 'wheel') {
-      for (let i = 0; i < Math.abs(n); i++) scrollKeys(wheelSeq(n > 0 ? -1 : 1))
-      up = Math.max(0, up + n)
-    } else {
-      pages += n
-      const page = Math.max(1, term.rows - 2)
-      while (Math.abs(pages) >= page) {
-        const k = pages > 0 ? 1 : -1
-        pages -= k * page
-        scrollKeys(k > 0 ? '\x1b[5~' : '\x1b[6~')
-        up = Math.max(0, up + k)
-      }
-    }
-    where()
-    return true
-  }
-  function glide(v) {
-    let last = performance.now()
-    const step = (now) => {
-      const dt = now - last
-      last = now
-      v *= Math.pow(0.995, dt)
-      if (Math.abs(v) < 0.05 || !pull(v * dt)) return
-      glideId = requestAnimationFrame(step)
-    }
-    glideId = requestAnimationFrame(step)
+  function keepPinned() {
+    if (!term) return
+    if (pinned && scrolledBack()) term.scrollToBottom()
+    updateAway()
   }
   function live() {
+    stopFling()
     pinned = true
-    up = 0
-    pages = 0
+    count = 0
+    dragPages.lines = 0
     term.scrollToBottom()
-    where()
+    updateAway()
   }
-  function opened() {
-    pinned = true
-    up = 0
-    pages = 0
+  function fresh() {
+    live()
+    if (mouseOn()) sendScroll(CTRL_END)
+  }
+  function latest() {
+    if (!term) return
+    stopFling()
     term.scrollToBottom()
-    if (how() === 'wheel') scrollKeys('\x1b[1;5F')
-    where()
-  }
-  /**
-   * Output, kept where the finger left the history: ghostty-web jumps to the latest on every write
-   * (coder/ghostty-web#127), which would make scrolling back impossible while claude works.
-   */
-  function put(data, done) {
-    const back = pinned || drag ? 0 : term.getViewportY()
-    const before = back ? term.getScrollbackLength() : 0
-    term.write(data, done)
-    if (back) term.scrollLines(-(back + Math.max(0, term.getScrollbackLength() - before)))
-    term.draw()
-    const type = term.buffer.active.type
-    // ghostty-web has the event but never fires it.
-    if (type !== lastType) { lastType = type; up = 0; pages = 0; where() }
-  }
-  document.addEventListener('touchstart', (e) => {
-    cancelAnimationFrame(glideId)
-    if (e.touches.length !== 1) { drag = null; return }
-    const t = e.touches[0]
-    drag = { x: t.clientX, y: t.clientY, last: t.clientY, time: e.timeStamp, v: 0, on: false }
-    at = { x: t.clientX, y: t.clientY }
-    rest = 0
-  }, { passive: true, capture: true })
-  document.addEventListener('touchmove', (e) => {
-    if (!drag || e.touches.length !== 1) return
-    const t = e.touches[0]
-    if (!drag.on) {
-      const dy = t.clientY - drag.y
-      if (Math.abs(dy) < 10 || Math.abs(dy) < Math.abs(t.clientX - drag.x)) return
-      drag.on = true
-      pinned = false
-      drag.last = t.clientY
-      drag.time = e.timeStamp
-      return
+    if (count > 0) {
+      if (mouseOn()) sendScroll(CTRL_END)
+      else for (let i = 0; i < count; i++) sendScroll(PG_DN)
     }
-    e.preventDefault()
-    const dy = t.clientY - drag.last
-    drag.v = 0.8 * (dy / Math.max(1, e.timeStamp - drag.time)) + 0.2 * drag.v
-    drag.last = t.clientY
-    drag.time = e.timeStamp
-    pull(dy)
-  }, { passive: false, capture: true })
-  document.addEventListener('touchend', (e) => {
-    const d = drag
-    drag = null
-    if (d && d.on && how() === 'lines' && Math.abs(d.v) > 0.3 && e.timeStamp - d.time < 80) glide(d.v)
-    else if (d && d.on && !away) pinned = true
-  }, { passive: true, capture: true })
-  document.addEventListener('touchcancel', () => { drag = null }, { passive: true, capture: true })
+    live()
+  }
+  function settleView() {
+    if (!scrolledBack() && count === 0) pinned = true
+    updateAway()
+  }
 
-  // The app's socket, exactly as on term/index.html.
-  const fromB64 = Uint8Array.fromBase64 ? (s) => Uint8Array.fromBase64(s) : (s) => {
-    const t = atob(s)
-    const b = new Uint8Array(t.length)
-    for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i)
-    return b
-  }
-  function toB64(b) {
-    if (b.toBase64) return b.toBase64()
-    let s = ''
-    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000))
-    return btoa(s)
-  }
-  function appSocket(cols, rows) {
-    const s = { app: true, readyState: 0, onmessage: null, onclose: null }
-    s.id = native.open(cols, rows)
-    s.send = (d) => {
-      if (s.readyState !== 1) return
-      if (typeof d === 'string') native.sendText(s.id, d)
-      else native.send(s.id, toB64(d instanceof Uint8Array ? d : new Uint8Array(d)))
+  // ------------------------------------------------------------------ scrolling
+  const cellHeight = () => renderer.getMetrics().height || 16
+
+  function wheelTurn(up, x, y) {
+    let col, row
+    if (x == null) {
+      col = Math.ceil(term.cols / 2)
+      row = Math.ceil(term.rows / 2)
+    } else {
+      const r = term.canvas.getBoundingClientRect()
+      const c = renderer.getMetrics()
+      col = Math.floor((x - r.left) / c.width) + 1
+      row = Math.floor((y - r.top) / c.height) + 1
     }
-    s.close = () => {
-      if (s.readyState > 1) return
-      s.readyState = 3
-      native.shut(s.id)
-    }
-    if (s.id < 0) setTimeout(() => take(s.id, ['c1006']), 0)
-    return s
+    col = Math.min(term.cols, Math.max(1, col))
+    row = Math.min(term.rows, Math.max(1, row))
+    const button = up ? 64 : 65
+    const data = sgr()
+      ? `\x1b[<${button};${col};${row}M`
+      : '\x1b[M' + String.fromCharCode(Math.min(255, 32 + button), Math.min(255, 32 + col), Math.min(255, 32 + row))
+    sendScroll(data)
   }
-  function take(id, items) {
-    const s = ws
-    if (!s || !s.app || s.id !== id) return
-    for (const it of items) {
-      const k = it[0]
-      if (k === 'o') {
-        if (s.readyState === 0) s.readyState = 1
-      } else if (k === 'b') {
-        if (s.onmessage) s.onmessage({ data: fromB64(it.slice(1)).buffer })
-      } else if (k === 't') {
-        if (s.onmessage) s.onmessage({ data: it.slice(1) })
-      } else if (k === 'c') {
-        s.readyState = 3
-        if (s.onclose) s.onclose({ code: Number(it.slice(1)) || 0 })
+
+  /** Scrolls by [n] lines (n > 0: back in time), as the program's screen asks, decided now. */
+  function scrollLines(n, x, y, acc) {
+    if (!n) return true
+    let moved = true
+    if (mouseOn()) {
+      for (let i = 0; i < Math.abs(n); i++) wheelTurn(n > 0, x, y)
+      count = Math.max(0, count + n)
+    } else if (alternate()) {
+      const per = Math.max(1, term.rows - 2)
+      const pg = acc.pages
+      pg.lines += n
+      while (pg.lines >= per) { sendScroll(PG_UP); count++; pg.lines -= per }
+      while (pg.lines <= -per) { sendScroll(PG_DN); count = Math.max(0, count - 1); pg.lines += per }
+    } else {
+      const before = term.viewportY
+      term.scrollLines(-n)
+      moved = term.viewportY !== before
+    }
+    updateAway()
+    return moved
+  }
+  function scrollPixels(d, x, y, acc) {
+    acc.px += d
+    const h = cellHeight()
+    const n = Math.trunc(acc.px / h)
+    if (!n) return true
+    acc.px -= n * h
+    return scrollLines(n, x, y, acc)
+  }
+
+  const FLING_MS = 1000
+  let flingFrame = 0
+  function stopFling() {
+    if (!flingFrame) return
+    cancelAnimationFrame(flingFrame)
+    flingFrame = 0
+    if (term) settleView()
+  }
+  function startFling(v) {
+    const t0 = performance.now()
+    const acc = { px: 0, pages: { lines: 0 } }
+    let done = 0
+    const step = (now) => {
+      const t = Math.min(FLING_MS, now - t0)
+      const pos = ((v * FLING_MS) / 3) * (1 - (1 - t / FLING_MS) ** 3)
+      const moved = scrollPixels(pos - done, null, null, acc)
+      done = pos
+      if (t >= FLING_MS || !moved || alternate() || mouseOn()) {
+        flingFrame = 0
+        settleView()
         return
       }
-      if (ws !== s) return
+      flingFrame = requestAnimationFrame(step)
+    }
+    flingFrame = requestAnimationFrame(step)
+  }
+
+  // ------------------------------------------------------------------ fingers
+  let touch = null
+  let tapEvent = null
+  function onTouchStart(e) {
+    stopFling()
+    if (e.touches.length !== 1) { if (touch) touch.multi = true; return }
+    const p = e.touches[0]
+    const now = performance.now()
+    touch = {
+      id: p.identifier, x0: p.clientX, y0: p.clientY, y: p.clientY, start: now, last: now,
+      drag: false, multi: false, acc: { px: 0, pages: dragPages }, samples: [{ t: now, y: p.clientY }],
     }
   }
-
-  const KEYS = {
-    esc: '\x1b', tab: '\t', stab: '\x1b[Z', enter: '\r', ctrlc: '\x03', slash: '/',
-    up: 'A', down: 'B', right: 'C', left: 'D',
+  function onTouchMove(e) {
+    if (!touch || !term) return
+    if (e.touches.length !== 1) { touch.multi = true; return }
+    if (touch.multi) return
+    const p = Array.from(e.touches).find((q) => q.identifier === touch.id)
+    if (!p) return
+    if (!touch.drag) {
+      const dx = p.clientX - touch.x0
+      const dy = p.clientY - touch.y0
+      if (Math.abs(dy) < 10 || Math.abs(dy) <= Math.abs(dx)) return
+      touch.drag = true
+      pinned = false
+      touch.y = touch.y0
+    }
+    if (e.cancelable) e.preventDefault()
+    const now = performance.now()
+    const d = p.clientY - touch.y
+    touch.y = p.clientY
+    touch.last = now
+    touch.samples.push({ t: now, y: p.clientY })
+    while (touch.samples.length > 2 && now - touch.samples[0].t > 100) touch.samples.shift()
+    scrollPixels(d, p.clientX, p.clientY, touch.acc)
   }
+  function onTouchEnd(e) {
+    if (!touch || !term) return
+    if (e.touches.length > 0) { touch.multi = true; return }
+    const tc = touch
+    touch = null
+    if (tc.multi) return
+    const now = performance.now()
+    if (tc.drag) {
+      if (e.cancelable) e.preventDefault()
+      const s = tc.samples
+      const a = s[0]
+      const b = s[s.length - 1]
+      const v = b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0
+      if (e.type === 'touchend' && !alternate() && !mouseOn() && now - tc.last <= 80 && Math.abs(v) > 0.3) startFling(v)
+      else settleView()
+      return
+    }
+    if (e.type === 'touchend') tapEvent = e
+  }
+  /**
+   * ghostty-web stops the click that would follow a tap on its canvas (its touchend handler
+   * prevents it): the tap is said here then, after that handler has run.
+   */
+  function onTouchEndAfter(e) {
+    if (e !== tapEvent) return
+    tapEvent = null
+    if (e.defaultPrevented) HN.tapped()
+  }
+
+  // ------------------------------------------------------------------ the bridge for the app
+  function prepare() {
+    zoom.flush()
+    takeBack()
+    live()
+  }
+
+  function lineText(cells, grapheme) {
+    let s = ''
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i]
+      if (c.width === 0) continue
+      if (!c.codepoint) s += ' '
+      else if (c.grapheme_len > 0) s += grapheme(i)
+      else s += String.fromCodePoint(c.codepoint)
+    }
+    return s.replace(/\s+$/, '')
+  }
+
   window.hn = {
     engine: 'ghostty',
-    connect(url) {
-      if (!term) return
-      ended = false
-      pinned = true
-      if (ws) { try { ws.onclose = null; ws.close() } catch {} }
-      refit()
-      const sock = url ? new WebSocket(`${url}&cols=${term.cols}&rows=${term.rows}`) : appSocket(term.cols, term.rows)
-      sock.binaryType = 'arraybuffer'
-      ws = sock
-      sock.onmessage = (ev) => {
-        if (typeof ev.data !== 'string') return void put(new Uint8Array(ev.data))
-        let m
-        try { m = JSON.parse(ev.data) } catch { return }
-        if (m.t === 'snapshot') {
-          term.reset()
-          pinned = true
-          up = 0
-          pages = 0
-          put(m.data, opened)
-        } else if (m.t === 'hello' || m.t === 'state') {
-          macOpen = m.tty > 0
-          if (m.cols && m.rows) follow(m.cols, m.rows)
-          native.state(JSON.stringify({ cols: m.cols, rows: m.rows, mac: m.tty, phone: m.phone, title: m.title || '' }))
-        } else if (m.t === 'exit') {
-          ended = true
-          native.exited(typeof m.code === 'number' ? m.code : 0)
-        }
-      }
-      sock.onclose = (ev) => {
-        if (ws !== sock) return
-        ws = null
-        if (!ended) native.closed(ev.code || 0)
-      }
-    },
-    close() {
-      if (ws) { const s = ws; ws = null; try { s.onclose = null; s.close() } catch {} }
-    },
-    rx(id, items) {
-      try { take(id, items) } finally { native.took() }
-    },
+    connect(url) { connect(url) },
+    close() { letGo() },
+    rx,
     key(name) {
-      if (!ws || ws.readyState !== 1) return
-      zoom.flush()
-      takeOver()
-      let seq = KEYS[name]
-      if (!seq) return
-      live()
-      if (seq.length === 1 && /[A-D]/.test(seq)) seq = (term.getMode(1) ? '\x1bO' : '\x1b[') + seq
-      ws.send(enc.encode(seq))
+      if (!term || !connected()) return
+      const own = (o) => Object.prototype.hasOwnProperty.call(o, name)
+      if (!own(KEYS) && !own(ARROWS)) return
+      prepare()
+      sendBytes(own(KEYS) ? KEYS[name] : (term.getMode(1) ? '\x1bO' : '\x1b[') + ARROWS[name])
     },
     text(s) {
-      if (!ws || ws.readyState !== 1 || !s) return
-      zoom.flush()
-      takeOver()
-      live()
-      ws.send(enc.encode(s))
+      if (!term || !s || !connected()) return
+      prepare()
+      sendBytes(String(s))
     },
     paste(s) {
-      if (!ws || ws.readyState !== 1 || !s) return
-      zoom.flush()
-      takeOver()
-      live()
-      term.paste(s)
+      if (!term || !s || !connected()) return
+      prepare()
+      userPaste = true
+      try { term.paste(String(s)) } finally { userPaste = false }
     },
-    focus() { if (term) term.focus() },
-    blur() { if (term) term.blur() },
-    bottom() { if (term) term.scrollToBottom() },
-    latest() {
+    // The engine reads typing from its hidden textarea (as its own tap focuses it), not from the
+    // element its focus() focuses, whose input it drops.
+    focus() { if (term) (term.textarea || term.element).focus({ preventScroll: true }) },
+    blur() { if (term) { if (term.textarea) term.textarea.blur(); term.blur() } },
+    bottom() {
       if (!term) return
-      cancelAnimationFrame(glideId)
-      const way = how()
-      if (way === 'lines') term.scrollToBottom()
-      else if (up > 0) {
-        if (way === 'wheel') scrollKeys('\x1b[1;5F')
-        else for (let i = 0; i < up; i++) scrollKeys('\x1b[6~')
-      }
+      stopFling()
+      term.scrollToBottom()
       pinned = true
-      up = 0
-      pages = 0
-      where()
+      updateAway()
     },
-    // For scripts/term-pages.mjs: what the screen holds, as text, and where the history is.
+    latest,
     peek() {
       if (!term) return null
-      const b = term.buffer.active
+      const w = term.wasmTerm
+      const sb = w.getScrollbackLength()
+      const vy = Math.max(0, Math.floor(term.viewportY))
       const lines = []
-      for (let i = 0; i < term.rows; i++) {
-        const l = b.getLine(b.length - term.rows - term.getViewportY() + i)
-        lines.push(l ? l.translateToString(true) : '')
+      for (let row = 0; row < term.rows; row++) {
+        if (row < vy) {
+          const abs = sb - vy + row
+          const cells = w.getScrollbackLine(abs)
+          lines.push(cells ? lineText(cells, (col) => w.getScrollbackGraphemeString(abs, col)) : '')
+        } else {
+          const r = row - vy
+          const cells = w.getLine(r)
+          lines.push(cells ? lineText(cells, (col) => w.getGraphemeString(r, col)) : '')
+        }
       }
-      const m = term.renderer.getMetrics()
-      return { cols: term.cols, rows: term.rows, cursorX: b.cursorX, viewportY: term.getViewportY(), scrollback: term.getScrollbackLength(), type: b.type, cell: m, lines, font: term.options.fontSize, cellPx: m.width * (window.devicePixelRatio || 1), zooming: zoom.holding }
+      const cell = renderer.getMetrics()
+      return {
+        cols: term.cols, rows: term.rows, cursorX: w.getCursor().x, viewportY: term.viewportY,
+        scrollback: sb, type: w.isAlternateScreen() ? 'alternate' : 'normal',
+        cell: { width: cell.width, height: cell.height, baseline: cell.baseline },
+        lines, font: term.options.fontSize, cellPx: cell.width * (window.devicePixelRatio || 1),
+        zooming: zoom.holding,
+      }
     },
   }
-  /** A zoom settled: its columns and rows go to the server once, if they aren't what it has. */
-  function settled() {
-    if (!ws || ws.readyState !== 1) return
-    if (pty && pty.cols === term.cols && pty.rows === term.rows) return
-    ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows }))
+
+  // ------------------------------------------------------------------ start
+  function failed(err) {
+    const msg = err && err.message ? err.message : String(err)
+    el.removeAttribute('contenteditable')
+    el.textContent = ''
+    const box = document.createElement('div')
+    box.className = 'failed'
+    box.textContent = `Ghostty didn't start here: ${msg}. Settings → Terminal engine → xterm.js.`
+    el.appendChild(box)
   }
 
-  const el = document.getElementById('t')
-  el.addEventListener('click', () => native.tapped())
-  const font = document.fonts ? document.fonts.load(`${userFont}px "JetBrains Mono"`).catch(() => {}) : Promise.resolve()
-  Promise.all([G.init(), font]).then(() => {
-    term = new G.Terminal({
-      fontFamily: '"JetBrains Mono", monospace',
-      fontSize: userFont,
-      cursorBlink: true,
-      cursorStyle: 'bar',
-      // Bytes in Ghostty (its scrollback limit), not lines as in xterm.js: about 5000 lines here.
-      scrollback: 4 * 1024 * 1024,
-      smoothScrollDuration: 0,
-      theme: {
-        background: '#060A17', foreground: '#F1E9D6', cursor: '#6FE0C2', cursorAccent: '#060A17',
-        selectionBackground: 'rgba(127,255,160,0.28)',
-        black: '#11141F', red: '#EE4468', green: '#6FE0C2', yellow: '#FFA63C', blue: '#8AB4FF', magenta: '#D69CFF', cyan: '#7FE7FF', white: '#B6B1A2',
-        brightBlack: '#8E8C80', brightRed: '#FF9C9C', brightGreen: '#B3E8CF', brightYellow: '#F2CC6E', brightBlue: '#AFCBFF', brightMagenta: '#E5BDFF', brightCyan: '#A9F0FF', brightWhite: '#F1E9D6',
+  async function start() {
+    const store = {
+      get(k) { try { return localStorage.getItem(k) } catch { return null } },
+      set(k, v) { try { localStorage.setItem(k, v) } catch {} },
+    }
+    zoom = TermZoom({
+      store,
+      quantum: () => 1,
+      advance: () => TermZoom.advanceOf(FAMILY),
+      begin: () => takeBack(),
+      apply(size) {
+        if (!term) return
+        following = false
+        setFont(size)
+        fitTerm()
+        showBubble()
+      },
+      settle() {
+        if (!term || !connected()) return
+        if (serverCols === term.cols && serverRows === term.rows) return
+        sendJson({ t: 'resize', cols: term.cols, rows: term.rows })
       },
     })
-    fit = new G.FitAddon()
-    term.loadAddon(fit)
-    // ghostty-web's wheel sends arrow keys in the fullscreen view; the drag above does the scrolling.
-    term.attachCustomWheelEventHandler(() => true)
-    term.onData((d) => {
-      if (!ws || ws.readyState !== 1) return
-      if (macOpen && REPLY.test(d)) return
-      if (d === '\x1b[I' || d === '\x1b[O') return
-      ws.send(enc.encode(d))
+
+    const font = document.fonts.load(`${zoom.size}px "JetBrains Mono"`).catch(() => {})
+    try {
+      if (typeof WebAssembly !== 'object' || !window.GhosttyWeb) throw new Error('WebAssembly is not available')
+      await Promise.all([GhosttyWeb.init(), font])
+    } catch (e) {
+      failed(e)
+      return
+    }
+
+    let t
+    try {
+      t = new GhosttyWeb.Terminal({
+        cols: 80, rows: 24, fontSize: zoom.size, fontFamily: FAMILY, cursorStyle: 'bar', cursorBlink: true,
+        theme: THEME, scrollback: 4 * 1024 * 1024, smoothScrollDuration: 0,
+      })
+      // Its frame-by-frame loop never starts: frames are asked for when something changed.
+      t.startRenderLoop = () => draw(true)
+      // No scroll bar fading in and out (it would draw over the last columns, every frame).
+      t.showScrollbar = noop
+      fit = new GhosttyWeb.FitAddon()
+      t.loadAddon(fit)
+      t.open(el)
+    } catch (e) {
+      failed(e)
+      return
+    }
+    term = t
+    renderer = t.renderer
+
+    // Cells like the xterm.js page's.
+    renderer.measureFont = function () { return cellMetrics(this.fontSize) }
+    renderer.remeasureFont()
+    // Every draw the engine asks for waits for the next frame (one at most).
+    renderer.render = (buffer, full) => draw(!!full)
+    // The cursor's blink: a draw each time it turns.
+    renderer.stopCursorBlink()
+    renderer.cursorBlinkInterval = setInterval(() => {
+      renderer.cursorVisible = !renderer.cursorVisible
+      draw(false)
+    }, BLINK_MS)
+    if (t.selectionManager) t.selectionManager.requestRender = () => draw(false)
+    t.onSelectionChange(() => draw(false))
+    // Its own wheel handling is off; no links on this page.
+    t.attachCustomWheelEventHandler(() => true)
+    if (t.linkDetector) { t.linkDetector.dispose(); t.linkDetector = undefined }
+    t.handleFontChange()
+
+    t.onData(fromEngine)
+    t.onResize(({ cols, rows }) => {
+      draw(true)
+      keepPinned()
+      if (quietResize || zoom.holding) return
+      sendJson({ t: 'resize', cols, rows })
     })
-    term.onResize(({ cols, rows }) => {
-      // While a zoom settles, the size waits for settled().
-      if (quiet || zoom.holding) return
-      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'resize', cols, rows }))
+    t.onScroll(() => {
+      draw(true)
+      if (!writing) updateAway()
     })
-    term.onScroll(() => { term.draw(); where() })
-    term.onSelectionChange(() => term.draw())
-    // The cursor's blink (the renderer flips it every 530 ms and leaves the drawing to the loop).
-    setInterval(() => term.draw(), 530)
-    term.open(el)
-    refit()
+
+    // A real mouse wheel unpins, and scrolls as a drag does (never arrow keys).
+    const wheelAcc = { px: 0, pages: { lines: 0 } }
+    document.addEventListener('wheel', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.isTrusted) { stopFling(); pinned = false }
+      const h = cellHeight()
+      const px = e.deltaMode === 1 ? e.deltaY * h : e.deltaMode === 2 ? e.deltaY * term.rows * h : e.deltaY
+      scrollPixels(-px, e.clientX, e.clientY, wheelAcc)
+      settleView()
+    }, { capture: true, passive: false })
+
     zoom.attach(document)
-    native.ready()
-  }).catch((e) => {
-    // No WebAssembly (or the module failed): said once, on the page, so the trial isn't a blank screen.
-    el.textContent = `Ghostty didn't start here: ${e && e.message ? e.message : e}. Settings → Terminal engine → xterm.js.`
-    el.style.cssText += ';color:#EE4468;font:13px/1.4 "JetBrains Mono",monospace;padding:16px'
-  })
+    document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
+    document.addEventListener('touchmove', onTouchMove, { capture: true, passive: false })
+    document.addEventListener('touchend', onTouchEnd, { capture: true, passive: false })
+    document.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: false })
+    window.addEventListener('touchend', onTouchEndAfter)
+    el.addEventListener('click', () => HN.tapped())
+
+    let resizeTimer = 0
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer)
+      resizeTimer = setTimeout(refit, 40)
+    })
+
+    fitTerm()
+    // ghostty-web takes the focus when it opens; the app gives it (hn.focus).
+    setTimeout(() => t.blur(), 0)
+    draw(true)
+    HN.ready()
+  }
+
+  start()
 })()
 </script>
 </body>
