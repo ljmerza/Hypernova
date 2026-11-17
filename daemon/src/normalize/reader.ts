@@ -1,153 +1,109 @@
-// Reading a Claude Code transcript a line at a time (Parts B and D to H).
-// This module starts no process, writes no file and logs nothing.
-
-import { basename, dirname } from 'node:path'
+// The transcript reader: one object for every transcript, each state's memory kept beside it.
 import type {
-  AccountNote, AgentLink, Command, Diff, Ev, LimitNotice, QueueEntry, QueuedPrompt, ReaderPorts, ShellStart,
-  TaskEnd, TranscriptReader, TranscriptState, ToolEv, Unsent, UserText, WorkflowPhase,
+  AccountNote, AgentLink, Claim, Command, Diff, Ev, LimitNotice, QueueEntry, QueuedPrompt, ReaderPorts,
+  ShellStart, TaskEnd, ToolEv, TranscriptReader, TranscriptState, Unsent, UserText,
 } from './contract.ts'
 import { maskForTitle } from './masking.ts'
-import { allText, stripColour, textBlocks, unescapeOutput, unwrapPasted } from './text.ts'
+import {
+  allText, compareKey, decodeEntities, firstLine, isNum, isObj, modelNamedIn, readTaskEnd, readWaitingWords,
+  shortPath, stripColour, textBlocks, trimOrNull, unwrapPasted,
+} from './text.ts'
+import { nameOfWorkflow, phasesOfWorkflow } from './workflow.ts'
 
 export type { TranscriptReader } from './contract.ts'
 
-const SECRET_KEY = /token|passw|secret|key|auth|cookie|credential|bearer|signature|private/i
-const PREFERRED = ['entity_id', 'query', 'url', 'path', 'file_path', 'name', 'id', 'title']
+// ---- Constants: words, ids and limits ----
+
 const FILE_TOOLS = new Set(['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
-const RECORD_TAGS = ['<command-message>', '<command-name>', '<command-args>', '<skill-format>', '<command-contents>']
-const RECORD_NAMES = new Set(['command-message', 'command-name', 'command-args', 'skill-format', 'command-contents'])
-const HIDDEN_PREFIXES = ['<system-reminder>', '<local-command-caveat>', '<task-notification>', 'Caveat:', '[Request interrupted']
-const TASK_STATUSES = new Set(['completed', 'failed', 'killed', 'stopped'])
-const CONTINUED: Record<string, string> = {
+const PREFERRED_KEYS = ['entity_id', 'query', 'url', 'path', 'file_path', 'name', 'id', 'title']
+const SECRET_KEY = /token|passw|secret|key|auth|cookie|credential|bearer|signature|private/i
+const BIG_STRING_KEYS = new Set(['content', 'new_string', 'old_string'])
+const LAUNCHED = new Set(['async_launched', 'remote_launched'])
+const TASK_OUTPUT = /\/tasks\/[A-Za-z0-9_-]+\.output$/
+const RECORD_TAGS = ['command-message', 'command-name', 'command-args', 'skill-format', 'command-contents']
+const HIDDEN_STARTS = ['<system-reminder>', '<local-command-caveat>', '<task-notification>', 'Caveat:', '[Request interrupted']
+const CARRY_ON_WORDS: Record<string, string> = {
   limit: 'Continued by itself after the limit',
   manual: 'Continued after the limit',
   login: 'Continued by itself after signing in again',
   login_manual: 'Continued after signing in again',
 }
+const LIMIT_BLOCKERS = new Set(['limit', 'model', 'no_credit'])
+const MAX_ACCOUNT = 200
+const MAX_ENDS = 2000
+const MAX_SCRIPTS = 50
+const SCRIPT_CHARS = 20000
+const EMPTY_FALLBACK_REASONS = new Set(['absorbed_mid_turn', 'cleared_on_cancel', 'dropped_by_hook'])
 
-function isObject(v: unknown): v is Record<string, any> {
-  return typeof v === 'object' && v !== null
+// ---- What the reader remembers for each state ----
+
+type Mem = {
+  agentFile: boolean
+  latest: number // the latest time seen
+  askedAt: number | null // when the person last asked
+  firstCommandTitle: string | null
+  queueCounter: number
+  dequeues: number
+  tok: { turnAt: number | null; total: number; replyId: string | null; replyCount: number }
+  ends: { taskId: string; status: string; waiting: boolean | null; durationMs: number | null }[]
+  scripts: Map<string, string>
+  inherited: boolean
+  latestUuid: string | null
+  parents: Map<string, string | null>
+  own: WeakSet<object>
 }
 
-function trimmedText(v: unknown): string | null {
-  return typeof v === 'string' && v.trim() ? v.trim() : null
-}
-
-function saysLaunched(r: any): boolean {
-  return r?.status === 'async_launched' || r?.status === 'remote_launched'
-}
-
-// A string literal starting at i in a workflow script: its text and the position after its closing quote.
-function literalAt(s: string, i: number): { text: string; end: number } | null {
-  const q = s[i]
-  if (q !== '"' && q !== "'" && q !== '`') return null
-  let text = ''
-  let j = i + 1
-  while (j < s.length) {
-    const c = s[j]
-    if (c === '\\') {
-      if (j + 1 >= s.length) return null
-      text += s[j + 1]
-      j += 2
-      continue
-    }
-    if (c === q) return { text, end: j + 1 }
-    text += c
-    j++
+function freshMem(agentFile: boolean): Mem {
+  return {
+    agentFile, latest: 0, askedAt: null, firstCommandTitle: null, queueCounter: 0, dequeues: 0,
+    tok: { turnAt: null, total: 0, replyId: null, replyCount: 0 },
+    ends: [], scripts: new Map(), inherited: false, latestUuid: null, parents: new Map(), own: new WeakSet(),
   }
-  return null
 }
 
-// The value of a key in a script, from `from` to `to`.
-function valueOfKey(s: string, key: string, from = 0, to = s.length): string | null {
-  const re = new RegExp(`\\b${key}\\s*:\\s*`, 'g')
-  re.lastIndex = from
-  const m = re.exec(s)
-  if (!m || m.index >= to) return null
-  return literalAt(s, m.index + m[0].length)?.text ?? null
+function str(v: unknown): string {
+  return v === undefined || v === null ? '' : String(v)
 }
 
-function between(s: string, open: string, close: string): string {
-  const i = s.indexOf(open)
-  const j = s.lastIndexOf(close)
-  if (i < 0 || j < 0 || j < i + open.length) return ''
-  return s.slice(i + open.length, j)
+function present(v: unknown): boolean {
+  return v !== undefined && v !== null
 }
 
-function tagText(s: string, name: string): string | null {
-  const open = `<${name}>`
-  const i = s.indexOf(open)
-  if (i < 0) return null
-  const j = s.indexOf(`</${name}>`, i + open.length)
-  if (j < 0) return null
-  return s.slice(i + open.length, j).trim()
+function maybeStr(v: unknown): string | null {
+  return typeof v === 'string' ? v : null
 }
 
 export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
-  // One reader serves every transcript, so everything the specification says "the reader keeps"
-  // is kept per state, in a WeakMap keyed by the state (the state's JSON stays exactly Part A).
-  type Book = {
-    agentFile: boolean
-    queueSeq: number
-    latest: number
-    askedAt: number
-    firstCommand: string | null
-    pendingDequeues: number
-    tokens: { turnAt: number; total: number; counting: boolean; reply: unknown; replyTokens: number }
-    seen: Set<string>
-    scripts: Map<string, string>
-    inheritedLine: boolean
-    // Change 3: what this state remembers for following Claude Code's own rewind.
-    own: WeakSet<Ev>
-    parents: Map<string, string | null>
-    latestLine: string | null
-  }
-  const books = new WeakMap<TranscriptState, Book>()
-  const freshBook = (agentFile: boolean): Book => ({
-    agentFile, queueSeq: 0, latest: 0, askedAt: 0, firstCommand: null, pendingDequeues: 0,
-    tokens: { turnAt: 0, total: 0, counting: false, reply: undefined, replyTokens: 0 },
-    seen: new Set(), scripts: new Map(), inheritedLine: false,
-    own: new WeakSet(), parents: new Map(), latestLine: null,
-  })
-  // A state not made by openState gets its own fresh book the first time it's seen.
-  function bookOf(st: TranscriptState): Book {
-    let b = books.get(st)
-    if (!b) {
-      b = freshBook(false)
-      books.set(st, b)
+  const memory = new WeakMap<object, Mem>()
+  const mem = (st: TranscriptState): Mem => {
+    let m = memory.get(st)
+    if (!m) {
+      m = freshMem(false)
+      memory.set(st, m)
     }
-    return b
+    return m
   }
 
-  const agentStarters = new Set(['Agent', 'Task'])
-  const startsAgents = (name: string): boolean => agentStarters.has(name) || name === 'Workflow'
-
-  // ---- Part D: tool calls ----
-
-  function short(p: unknown): string {
-    if (typeof p !== 'string') return ''
-    const parent = basename(dirname(p))
-    const file = basename(p)
-    return parent === '' || parent === '.' || parent === '/' ? file : `${parent}/${file}`
-  }
+  // ---- Part 2: summaries ----
 
   function callSummary(name: string, input: Record<string, unknown>): string {
-    const i: Record<string, any> = input ?? {}
-    switch (name) {
+    const n = typeof name === 'string' ? name : ''
+    const i: Record<string, unknown> = isObj(input) ? input : {}
+    switch (n) {
       case 'Bash':
-        return String(i.command ?? '').split('\n')[0]
+        return firstLine(str(i.command))
       case 'Read': case 'Write': case 'Edit': case 'MultiEdit': case 'NotebookEdit':
-        return short(i.file_path ?? i.notebook_path)
+        return shortPath(present(i.file_path) ? i.file_path : i.notebook_path)
       case 'Grep':
-        return `“${String(i.pattern ?? '')}”` + (i.path ? ` in ${short(i.path)}` : '')
+        return `“${str(i.pattern)}”` + (present(i.path) ? ` in ${shortPath(i.path)}` : '')
       case 'Glob':
-        return String(i.pattern ?? '')
+        return str(i.pattern)
       case 'WebFetch':
-        return String(i.url ?? '')
+        return str(i.url)
       case 'WebSearch':
-        return String(i.query ?? '')
+        return str(i.query)
       case 'Task': case 'Agent':
-        return String(i.description ?? i.subagent_type ?? 'subagent')
+        return str(present(i.description) ? i.description : present(i.subagent_type) ? i.subagent_type : 'subagent')
       case 'Workflow':
         return nameOfWorkflow(i)
       case 'TodoWrite':
@@ -157,138 +113,83 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
       case 'ExitPlanMode':
         return 'Plan ready for review'
     }
-    if (typeof name === 'string' && name.startsWith('mcp__')) return name.split('__').slice(1).join(' · ')
-    return name
+    if (n.startsWith('mcp__')) return n.split('__').slice(1).join(' · ')
+    return n
   }
 
-  function valueCheck(v: unknown, preferred: boolean): string | null {
-    if (preferred && typeof v === 'number' && Number.isFinite(v)) return String(v)
-    if (preferred && Array.isArray(v)) {
-      const r = valueCheck(v[0], true)
-      return r !== null && v.length > 1 ? `${r} +${v.length - 1}` : r
-    }
-    if (typeof v !== 'string') return null
-    if (!preferred && (v.length > 120 || v.includes('\n'))) return null
-    let line: string | undefined
-    for (const l of v.split('\n')) {
-      const t = l.replace(/\s+/g, ' ').trim()
-      if (t) {
-        line = t
-        break
-      }
-    }
-    if (line === undefined || line.startsWith('data:')) return null
-    if (line.length >= 40 && /^[A-Za-z0-9+/=_-]+$/.test(line) && /[0-9]/.test(line) && !line.startsWith('/')) return null
-    const m = maskForTitle(line)
-    if (/^(?:•••| )*$/.test(m)) return null
+  function hintOfString(s: string): string | null {
+    const line = s.split(/\r\n|\r|\n/).find(l => /\S/.test(l))
+    if (line === undefined) return null
+    const t = line.replace(/\s+/g, ' ').trim()
+    if (t === '' || t.startsWith('data:')) return null
+    if (t.length >= 40 && /^[A-Za-z0-9+/=_-]+$/.test(t) && /\d/.test(t) && !t.startsWith('/')) return null
+    const m = maskForTitle(t)
+    if (m.replace(/•••/g, '').trim() === '') return null
     return m.length > 80 ? m.slice(0, 79) + '…' : m
   }
 
-  function mcpHint(input: Record<string, unknown>): string | null {
-    const i: Record<string, unknown> = isObject(input) ? input : {}
-    for (const k of PREFERRED) {
-      if (k in i) {
-        const r = valueCheck(i[k], true)
-        if (r !== null) return r
-      }
+  function hintOf(v: unknown, preferred: boolean): string | null {
+    if (typeof v === 'string') {
+      if (!preferred && (v.length > 120 || /[\r\n]/.test(v))) return null
+      return hintOfString(v)
     }
-    for (const k of Object.keys(i)) {
-      if (SECRET_KEY.test(k) || PREFERRED.includes(k)) continue
-      const r = valueCheck(i[k], false)
-      if (r !== null) return r
+    if (!preferred) return null
+    if (isNum(v)) return String(v)
+    if (Array.isArray(v)) {
+      if (v.length === 0) return null
+      const h = hintOf(v[0], true)
+      if (h === null) return null
+      return v.length > 1 ? `${h} +${v.length - 1}` : h
+    }
+    return null
+  }
+
+  function mcpHint(input: Record<string, unknown>): string | null {
+    if (!isObj(input)) return null
+    for (const k of PREFERRED_KEYS) {
+      if (!Object.hasOwn(input, k)) continue
+      const h = hintOf(input[k], true)
+      if (h !== null) return h
+    }
+    for (const k of Object.keys(input)) {
+      if (PREFERRED_KEYS.includes(k) || SECRET_KEY.test(k)) continue
+      const h = hintOf(input[k], false)
+      if (h !== null) return h
     }
     return null
   }
 
   function rowSummary(name: string, input: Record<string, unknown>): string {
-    if (typeof name !== 'string' || !name.startsWith('mcp__')) return callSummary(name, input)
-    return mcpHint(input) ?? (name.split('__')[1] || name)
+    if (typeof name === 'string' && name.startsWith('mcp__')) {
+      const h = mcpHint(input)
+      if (h !== null) return h
+      const server = name.split('__')[1]
+      return server ? server : name
+    }
+    return callSummary(name, input)
   }
 
-  function nameOfWorkflow(input: Record<string, unknown>): string {
-    const i: Record<string, any> = input ?? {}
-    if (typeof i.script === 'string') {
-      const v = valueOfKey(i.script.slice(0, 8000), 'name')?.trim()
-      if (v) return v.slice(0, 80)
-    }
-    if (typeof i.name === 'string' && i.name.trim()) return i.name.trim()
-    if (typeof i.scriptPath === 'string' && i.scriptPath) {
-      // remove the last '.' and everything after it, when that part has no other '.' and isn't empty
-      const b = basename(i.scriptPath)
-      return /^([\s\S]*)\.[^.]+$/.exec(b)?.[1] ?? b
-    }
-    return 'workflow'
-  }
-
-  function phasesOfWorkflow(script: unknown): WorkflowPhase[] {
-    if (typeof script !== 'string') return []
-    const s = script.slice(0, 20000)
-    const m = /\bphases\s*:\s*\[/.exec(s)
-    if (!m) return []
-    const open = m.index + m[0].length - 1
-    let depth = 0
-    let close = -1
-    for (let i = open; i < s.length;) {
-      const lit = literalAt(s, i)
-      if (lit) {
-        i = lit.end
-        continue
-      }
-      if (s[i] === '[') depth++
-      else if (s[i] === ']') {
-        depth--
-        if (depth === 0) {
-          close = i
-          break
-        }
-      }
-      i++
-    }
-    if (close < 0) return []
-    const body = s.slice(open + 1, close)
-    const phases: WorkflowPhase[] = []
-    const re = /\btitle\s*:\s*/g
-    let t: RegExpExecArray | null
-    while (phases.length < 20 && (t = re.exec(body))) {
-      const lit = literalAt(body, t.index + t[0].length)
-      const title = lit?.text.trim()
-      if (!lit || !title) continue
-      const brace = body.lastIndexOf('{', t.index)
-      const objStart = brace < 0 ? 0 : brace
-      let objEnd = body.length
-      for (let i = lit.end; i < body.length;) {
-        const inner = literalAt(body, i)
-        if (inner) {
-          i = inner.end
-          continue
-        }
-        if (body[i] === '}') {
-          objEnd = i
-          break
-        }
-        i++
-      }
-      const detail = valueOfKey(body, 'detail', objStart, objEnd)?.trim().slice(0, 200)
-      phases.push({ title: title.slice(0, 60), detail: detail ? detail : null })
-    }
-    return phases
-  }
+  // ---- The tool event ----
 
   function pathOfCall(name: string, input: Record<string, unknown>): string | null {
-    if (!FILE_TOOLS.has(name)) return null
-    const p = input?.file_path ?? input?.notebook_path
-    return typeof p === 'string' ? p : null
+    if (!FILE_TOOLS.has(name) || !isObj(input)) return null
+    if (typeof input.file_path === 'string') return input.file_path
+    if (typeof input.notebook_path === 'string') return input.notebook_path
+    return null
   }
 
   function shrinkInput(input: Record<string, unknown>): Record<string, unknown> {
     const out: Record<string, unknown> = {}
-    const i = input ?? {}
-    for (const k of Object.keys(i)) {
-      const v = i[k]
+    if (!isObj(input)) return out
+    for (const k of Object.keys(input)) {
+      const v = input[k]
       if (typeof v === 'string') {
-        out[k] = ports.shorten(v, k === 'content' || k === 'new_string' || k === 'old_string' ? 4000 : 2000)
-      } else if (isObject(v)) {
-        out[k] = JSON.stringify(v).length <= 8000 ? v : Array.isArray(v) ? `[${v.length} items]` : '{…}'
+        out[k] = ports.shorten(v, BIG_STRING_KEYS.has(k) ? 4000 : 2000)
+      } else if (typeof v === 'object' && v !== null) {
+        let len = Infinity
+        const j = JSON.stringify(v)
+        if (typeof j === 'string') len = j.length
+        out[k] = len <= 8000 ? v : Array.isArray(v) ? `[${v.length} items]` : '{…}'
       } else {
         out[k] = v
       }
@@ -309,345 +210,325 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     }
   }
 
-  function diffOf(r: any, p: string | null): Diff | null {
-    const patch = r.structuredPatch
-    if (!Array.isArray(patch) || patch.length === 0) {
-      if (r.type === 'create' && typeof r.content === 'string') {
-        const lines = r.content.split('\n').slice(0, 400).map((l: string) => '+' + l)
-        const n = lines.length
-        return { path: r.filePath ?? p ?? '', added: n, removed: 0, hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: n, lines }] }
-      }
-      return null
-    }
-    let added = 0
-    let removed = 0
-    const hunks = patch.slice(0, 40).map((h: any) => {
-      const lines: string[] = Array.isArray(h?.lines) ? h.lines.slice(0, 400) : []
-      for (const l of lines) {
-        if (typeof l !== 'string') continue
-        if (l.startsWith('+')) added++
-        else if (l.startsWith('-')) removed++
-      }
-      return { oldStart: h?.oldStart, oldLines: h?.oldLines, newStart: h?.newStart, newLines: h?.newLines, lines }
-    })
-    return { path: r.filePath ?? p ?? '', added, removed, hunks }
+  const agentStarters = new Set(['Agent', 'Task'])
+  const startsAgents = (name: string): boolean => agentStarters.has(name) || name === 'Workflow'
+
+  // ---- A result ----
+
+  function linesOf(s: string): string[] {
+    if (s === '') return []
+    const l = s.split('\n')
+    if (s.endsWith('\n')) l.pop()
+    return l
   }
 
-  function recordResult(ev: ToolEv, block: any, structured: any, ts: number): void {
-    const isError = !!block?.is_error
-    if (startsAgents(ev.name) && !isError && saysLaunched(structured)) {
-      ev.status = 'running'
-      ev.output = null
-      if (ev.name === 'Workflow' && typeof structured.workflowName === 'string' && structured.workflowName) ev.summary = structured.workflowName
-      return
-    }
-    let output = allText(block?.content)
-    let at = ts
-    if (agentStarters.has(ev.name) && structured?.status === 'completed' && Array.isArray(structured.content)) {
-      output = allText(structured.content)
-      if (typeof structured.totalDurationMs === 'number') at = ev.ts + structured.totalDurationMs
-    }
-    if (isObject(structured) && !Array.isArray(structured)) {
-      if (typeof structured.stdout === 'string') {
-        const said = output
-        output = structured.stdout
-        if (structured.stderr) output += (structured.stdout ? '\n' : '') + structured.stderr
-        if (typeof structured.backgroundTaskId === 'string') {
-          const id = structured.backgroundTaskId
-          const note = said.split('\n').find((l) => l.includes(id)) ?? `Command running in background with ID: ${id}.`
-          if (!output.includes(note)) output = output ? `${output}\n${note}` : note
+  function diffOf(ev: ToolEv, s: Record<string, any>): Diff | null {
+    const path = typeof s.filePath === 'string' && s.filePath !== '' ? s.filePath : ev.path ?? ''
+    if (Array.isArray(s.structuredPatch) && s.structuredPatch.length > 0) {
+      let added = 0
+      let removed = 0
+      const hunks = s.structuredPatch.slice(0, 40).map((h: unknown) => {
+        const o: Record<string, any> = isObj(h) ? h : {}
+        const lines: string[] = Array.isArray(o.lines) ? o.lines.slice(0, 400) : []
+        for (const l of lines) {
+          if (typeof l !== 'string') continue
+          if (l.startsWith('+')) added++
+          else if (l.startsWith('-')) removed++
         }
-      }
-      const d = diffOf(structured, ev.path)
-      if (d) ev.diff = d
+        return { oldStart: o.oldStart, oldLines: o.oldLines, newStart: o.newStart, newLines: o.newLines, lines }
+      })
+      return { path, added, removed, hunks }
     }
-    if (ev.name === 'Read' && output) {
-      if (/\/tasks\/[A-Za-z0-9_-]+\.output$/.test(ev.path ?? '')) output = ports.keepEnd(output, 4096)
-      else output = `${output.split('\n').length} lines`
+    if (s.type === 'create' && typeof s.content === 'string') {
+      const lines = linesOf(s.content).slice(0, 400).map(l => '+' + l)
+      const n = lines.length
+      return { path, added: n, removed: 0, hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: n, lines }] }
     }
-    let exit: number | null = null
-    const m = isError ? /Exit code (\d+)/.exec(output) : null
-    if (m) exit = Number(m[1])
-    else if (ev.name === 'Bash') exit = isError ? 1 : 0
-    ev.status = isError ? 'error' : 'done'
-    ev.output = ports.keepEnd(output)
-    ev.exitCode = exit
-    ev.durationMs = Math.max(0, at - ev.ts)
-  }
-
-  function readWaitingWords(summary: string | null, note: string | null): boolean | null {
-    const both = `${summary ?? ''}\n${note ?? ''}`
-    if (both.includes('waiting on its own background work') || both.includes('background work of its own still running')) return true
-    if (both.includes('no live background children') || /\bfinished\s*$/.test(summary ?? '')) return false
     return null
   }
 
-  function readTaskEnd(text: unknown): TaskEnd | null {
-    if (typeof text !== 'string') return null
-    const t = text.trimStart()
-    if (!t.startsWith('<task-notification>')) return null
-    const taskId = tagText(t, 'task-id')
-    const status = tagText(t, 'status')
-    if (!taskId || !status || !TASK_STATUSES.has(status)) return null
-    const usage = tagText(t, 'usage') ?? ''
-    const num = (name: string): number | null => {
-      const v = tagText(usage, name)
-      return v && /^[0-9]+$/.test(v) ? Number(v) : null
+  function recordResult(ev: ToolEv, block: any, structured: any, ts: number): void {
+    if (!isObj(ev)) return
+    const name = typeof ev.name === 'string' ? ev.name : ''
+    const b: Record<string, any> = isObj(block) ? block : {}
+    const s = isObj(structured) ? structured : null
+    const isErr = !!b.is_error
+    if (startsAgents(name) && !isErr && s && LAUNCHED.has(s.status)) {
+      ev.status = 'running'
+      ev.output = null
+      if (name === 'Workflow' && typeof s.workflowName === 'string' && s.workflowName !== '') ev.summary = s.workflowName
+      return
     }
-    const summary = tagText(t, 'summary')
-    return {
-      taskId,
-      toolUseId: tagText(t, 'tool-use-id') || null,
-      status: status as TaskEnd['status'],
-      summary,
-      result: tagText(t, 'result'),
-      // a <subagent_tokens> tag, when its text is found at all, is the only one read
-      tokens: tagText(usage, 'subagent_tokens') !== null ? num('subagent_tokens') : num('total_tokens'),
-      toolUses: num('tool_uses'),
-      durationMs: num('duration_ms'),
-      agentCount: num('agent_count'),
-      agentsError: num('agents_error'),
-      waiting: readWaitingWords(summary, tagText(t, 'note')),
+    ev.status = isErr ? 'error' : 'done'
+    const blockText = allText(b.content)
+    let output = blockText
+    let end = ts
+    if (agentStarters.has(name) && s && s.status === 'completed' && Array.isArray(s.content)) {
+      output = allText(s.content)
+      if (isNum(s.totalDurationMs)) end = ev.ts + s.totalDurationMs
     }
+    if (s && typeof s.stdout === 'string') {
+      output = s.stdout
+      if (s.stderr) output += (output !== '' ? '\n' : '') + str(s.stderr)
+      const id = s.backgroundTaskId
+      if (typeof id === 'string' && id !== '') {
+        const note = blockText.split('\n').find(l => l.includes(id)) ?? `Command running in background with ID: ${id}.`
+        if (!output.includes(note)) output = output === '' ? note : output + '\n' + note
+      }
+    }
+    if (name === 'Read' && output !== '') {
+      const path = ev.path ?? ''
+      output = TASK_OUTPUT.test(path) ? ports.keepEnd(output, 4096) : `${linesOf(output).length} lines`
+    } else {
+      output = ports.keepEnd(output)
+    }
+    ev.output = output
+    if (s) {
+      const d = diffOf(ev, s)
+      if (d) ev.diff = d
+    }
+    const code = isErr && typeof output === 'string' ? /Exit code (-?\d+)/.exec(output) : null
+    ev.exitCode = code ? Number(code[1]) : name === 'Bash' ? (isErr ? 1 : 0) : null
+    ev.durationMs = Math.max(0, end - ev.ts)
   }
 
+  // ---- Helpers, workflows and background commands ----
+
   function finishLauncher(ev: ToolEv, end: Pick<TaskEnd, 'status' | 'summary' | 'durationMs'>, ts: number): boolean {
-    if (ev.status !== 'running') return false
-    ev.status = end.status === 'failed' ? 'error' : 'done'
-    ev.output = end.status === 'completed' ? null : end.summary ?? (end.status === 'failed' ? 'Failed' : 'Stopped')
-    ev.durationMs = end.durationMs ?? Math.max(0, ts - ev.ts)
+    if (!isObj(ev) || ev.status !== 'running') return false
+    const e: Record<string, any> = isObj(end) ? end : {}
+    const failed = e.status === 'failed'
+    ev.status = failed ? 'error' : 'done'
+    ev.output = e.status === 'completed' ? null : (typeof e.summary === 'string' && e.summary !== '' ? e.summary : failed ? 'Failed' : 'Stopped')
+    ev.durationMs = isNum(e.durationMs) ? e.durationMs : Math.max(0, ts - ev.ts)
     return true
   }
 
-  function backgroundStart(name: string, input: Record<string, unknown> | undefined, toolUseId: string | null, structured: any, content: unknown, ts: number): ShellStart | null {
-    if (!isObject(structured)) return null
+  function backgroundStart(
+    name: string, input: Record<string, unknown> | undefined, toolUseId: string | null, structured: any, content: unknown, ts: number,
+  ): ShellStart | null {
+    if (!isObj(structured)) return null
     const monitor = name === 'Monitor'
-    const taskId = monitor ? structured.taskId : name === 'Bash' ? structured.backgroundTaskId : undefined
-    if (typeof taskId !== 'string' || !taskId) return null
+    const taskId = monitor ? structured.taskId : name === 'Bash' ? structured.backgroundTaskId : null
+    if (typeof taskId !== 'string' || taskId === '') return null
+    const i: Record<string, unknown> = isObj(input) ? input : {}
     let until = 0
     if (monitor) {
       if (structured.persistent === true) until = Infinity
-      else if (typeof structured.timeoutMs === 'number' && structured.timeoutMs > 0) until = ts + structured.timeoutMs
+      else if (isNum(structured.timeoutMs) && structured.timeoutMs > 0) until = ts + structured.timeoutMs
     }
-    const m = /Output is being written to: (\S+\.output)/.exec(allText(content))
+    let output: string | null = null
+    const text = allText(content)
+    const phrase = 'Output is being written to: '
+    for (let at = text.indexOf(phrase); at >= 0 && output === null; at = text.indexOf(phrase, at + phrase.length)) {
+      const run = /^\S*/.exec(text.slice(at + phrase.length))![0]
+      const k = run.lastIndexOf('.output')
+      if (k > 0) output = run.slice(0, k + '.output'.length)
+    }
     return {
-      taskId,
-      toolUseId,
-      monitor,
-      command: typeof input?.command === 'string' ? callSummary('Bash', input) : null,
-      description: trimmedText(input?.description),
-      until,
-      output: m ? m[1] : null,
+      taskId, toolUseId: toolUseId ?? null, monitor,
+      command: typeof i.command === 'string' ? firstLine(i.command) : null,
+      description: trimOrNull(i.description),
+      until, output,
     }
   }
 
   function linksFromResult(ev: ToolEv | undefined, toolUseId: string, structured: any, ts: number, script?: unknown, content?: unknown): AgentLink[] {
-    if (ev && agentStarters.has(ev.name) && ev.status === 'error') return [{ kind: 'failed', ts, toolUseId }]
-    // Each of steps 3 to 7 that applies is the whole answer; the stop rule comes last.
-    const r = structured
-    if (r && typeof r === 'object' && !Array.isArray(r)) {
-      const name = ev?.name || ''
-      const input: Record<string, any> | undefined = ev?.input
-      const shell = backgroundStart(name, input, toolUseId, r, content, ts)
-      if (shell) return [{ kind: 'shell', ts, ...shell }]
-      if (typeof r.agentId === 'string' && (agentStarters.has(name) || (!ev && (saysLaunched(r) || r.status === 'completed') && typeof r.prompt === 'string'))) {
-        return [{
-          kind: 'agent', ts, toolUseId, agentId: r.agentId,
-          label: trimmedText(r.description) ?? trimmedText(input?.description),
-          type: trimmedText(r.agentType) ?? trimmedText(input?.subagent_type),
-          model: trimmedText(r.resolvedModel),
-          background: r.isAsync === true || saysLaunched(r) || input?.run_in_background === true,
-          report: r.status === 'completed'
-            ? {
-                result: allText(r.content) || null,
-                tokens: typeof r.totalTokens === 'number' ? r.totalTokens : null,
-                toolUses: typeof r.totalToolUseCount === 'number' ? r.totalToolUseCount : null,
-                durationMs: typeof r.totalDurationMs === 'number' ? r.totalDurationMs : null,
-              }
-            : null,
-        }]
-      }
-      if (name === 'Workflow' && (typeof r.runId === 'string' || typeof r.taskId === 'string')) {
-        return [{
-          kind: 'workflow', ts, toolUseId,
-          runId: typeof r.runId === 'string' ? r.runId : null,
-          taskId: typeof r.taskId === 'string' ? r.taskId : null,
-          name: trimmedText(r.workflowName) ?? (ev ? ev.summary : null),
-          summary: trimmedText(r.summary),
-          phases: phasesOfWorkflow(script),
-        }]
-      }
-      if (typeof r.resumedAgentId === 'string') return [{ kind: 'resume', ts, agentId: r.resumedAgentId }]
-      if (typeof r.task_id === 'string' && (r.task_type === 'local_workflow' || r.task_type === 'local_agent' || name === 'TaskStop')) {
-        return [{ kind: 'stop', ts, taskId: r.task_id }]
-      }
-    }
-    if (ev?.name === 'TaskStop' && ev.status !== 'error') {
-      const id = ev.input?.task_id ?? ev.input?.shell_id
-      if (typeof id === 'string' && id) return [{ kind: 'stop', ts, taskId: id }]
+    const e = isObj(ev) ? ev : undefined
+    const name = e && typeof e.name === 'string' ? e.name : ''
+    const input: Record<string, any> = e && isObj(e.input) ? e.input : {}
+    const s = isObj(structured) ? structured : null
+    const isAgentCall = !!e && agentStarters.has(name)
+    if (isAgentCall && e!.status === 'error') return [{ kind: 'failed', ts, toolUseId }]
+    const fromS = s ? fromStructured(s) : []
+    if (fromS.length > 0) return fromS
+    if (name === 'TaskStop' && e!.status !== 'error') {
+      const id = input.task_id !== null && input.task_id !== undefined ? input.task_id : input.shell_id
+      if (typeof id === 'string' && id !== '') return [{ kind: 'stop', ts, taskId: id }]
     }
     return []
+
+    function fromStructured(s: Record<string, any>): AgentLink[] {
+    const start = backgroundStart(name, e ? input : undefined, toolUseId, s, content, ts)
+    if (start) return [{ kind: 'shell', ts, ...start }]
+    const launched = LAUNCHED.has(s.status)
+    if (typeof s.agentId === 'string' && (isAgentCall || (!e && typeof s.prompt === 'string' && (launched || s.status === 'completed')))) {
+      const completed = s.status === 'completed'
+      const n = (v: unknown) => (isNum(v) ? v : null)
+      return [{
+        kind: 'agent', ts, toolUseId, agentId: s.agentId,
+        label: trimOrNull(s.description) ?? trimOrNull(input.description),
+        type: trimOrNull(s.agentType) ?? trimOrNull(input.subagent_type),
+        model: trimOrNull(s.resolvedModel),
+        background: s.isAsync === true || launched || input.run_in_background === true,
+        report: completed
+          ? { result: allText(s.content) || null, tokens: n(s.totalTokens), toolUses: n(s.totalToolUseCount), durationMs: n(s.totalDurationMs) }
+          : null,
+      }]
+    }
+    if (name === 'Workflow' && (typeof s.runId === 'string' || typeof s.taskId === 'string')) {
+      return [{
+        kind: 'workflow', ts, toolUseId, runId: maybeStr(s.runId), taskId: maybeStr(s.taskId),
+        name: trimOrNull(s.workflowName) ?? (e ? e.summary : null),
+        summary: trimOrNull(s.summary),
+        phases: phasesOfWorkflow(script),
+      }]
+    }
+    if (typeof s.resumedAgentId === 'string') return [{ kind: 'resume', ts, agentId: s.resumedAgentId }]
+    if (typeof s.task_id === 'string' && (s.task_type === 'local_workflow' || s.task_type === 'local_agent' || name === 'TaskStop')) {
+      return [{ kind: 'stop', ts, taskId: s.task_id }]
+    }
+    return []
+    }
   }
 
   function structuredAsText(v: unknown): string | null {
     if (v === null || v === undefined) return null
     if (typeof v === 'string') return v
-    if (isObject(v) && !Array.isArray(v) && typeof v.summary === 'string') return v.summary
+    if (isObj(v) && typeof v.summary === 'string') return v.summary
     try {
-      return JSON.stringify(v, null, 2) ?? null
+      const j = JSON.stringify(v, null, 2)
+      return typeof j === 'string' ? j : null
     } catch {
       return null
     }
   }
 
   function reportFromCall(name: string, input: any): string | null {
-    if (name === 'SubagentHandback') return typeof input?.message === 'string' ? input.message : null
+    if (name === 'SubagentHandback') return isObj(input) && typeof input.message === 'string' ? input.message : null
     if (name === 'StructuredOutput') return structuredAsText(input)
     return null
   }
 
-  // ---- Part F: what the person typed ----
+  // ---- Part 3: what the person typed ----
 
-  function readRecord(t: string): UserText | null | undefined {
-    const bodies = new Map<string, string>()
+  function readRecord(t: string): Record<string, string> | null {
+    const seen: Record<string, string> = {}
     let pos = 0
-    const skip = () => {
+    for (;;) {
       while (pos < t.length && /\s/.test(t[pos])) pos++
-    }
-    skip()
-    while (pos < t.length) {
-      const rest = t.slice(pos)
-      let name: string
-      let body: string
-      const whole = /^<command-args>([\s\S]*)<\/command-args>\s*$/.exec(rest)
-      if (whole) {
-        name = 'command-args'
-        body = whole[1]
-        pos = t.length
-      } else {
-        const m = /^<([a-z-]+)>([\s\S]*?)<\/\1>/.exec(rest)
-        if (!m) return undefined
-        name = m[1]
-        body = m[2]
-        pos += m[0].length
+      if (pos >= t.length) break
+      const tag = RECORD_TAGS.find(g => t.startsWith(`<${g}>`, pos))
+      if (tag === undefined || Object.hasOwn(seen, tag)) return null
+      const open = pos + tag.length + 2
+      const close = `</${tag}>`
+      if (tag === 'command-args' && t.endsWith(close) && t.length - close.length >= open) {
+        seen[tag] = t.slice(open, t.length - close.length)
+        break
       }
-      if (!RECORD_NAMES.has(name) || bodies.has(name)) return undefined
-      bodies.set(name, body)
-      skip()
+      const c = t.indexOf(close, open)
+      if (c < 0) return null
+      seen[tag] = t.slice(open, c)
+      pos = c + close.length
     }
-    const name = bodies.get('command-name')?.trim()
-    if (!name) return undefined
-    if (bodies.has('skill-format') && bodies.get('skill-format') !== 'true') return undefined
-    const args = bodies.get('command-args')?.trim() ?? ''
-    if (!name.startsWith('/')) return null
-    return { kind: 'command', command: { name, args, kind: t.startsWith('<command-name>') ? 'local' : 'prompt' } }
+    return seen
   }
 
-  function localOutput(last: string): UserText | null {
-    const out = stripColour(between(last, '<local-command-stdout>', '</local-command-stdout>')).trim()
-    const err = stripColour(between(last, '<local-command-stderr>', '</local-command-stderr>')).trim()
-    const text = [out, err].filter((x) => x).join('\n')
-    if (!text) return null
-    return { kind: 'output', text: ports.keepEnd(text, 8000), tone: err || out.startsWith('Command failed') ? 'error' : 'info' }
-  }
-
-  function bashOutput(last: string): UserText | null {
-    const part = (name: string): string => {
-      let b = between(last, `<${name}>`, `</${name}>`)
-      if (b.startsWith('<persisted-output>')) b = b.replaceAll('<persisted-output>', '').replaceAll('</persisted-output>', '')
-      else b = unescapeOutput(b)
-      return stripColour(b).trim()
-    }
-    const out = part('bash-stdout')
-    const err = part('bash-stderr')
-    const m = /<bash-exit-code>\s*(-?[0-9]+)\s*<\/bash-exit-code>/.exec(last)
-    const code = m ? Number(m[1]) : 0
-    const text = [out, err, code !== 0 ? `exit ${code}` : ''].filter((x) => x).join('\n')
-    if (!text) return null
-    return { kind: 'output', text: ports.keepEnd(text, 4000), tone: code !== 0 || err.startsWith('Command failed') ? 'error' : 'info' }
+  function between(src: string, open: string, close: string): string {
+    const i = src.indexOf(open)
+    const j = src.lastIndexOf(close)
+    if (i < 0 || j < 0 || j < i + open.length) return ''
+    return src.slice(i + open.length, j)
   }
 
   function readUserContent(content: unknown): UserText | null {
     const blocks = textBlocks(content)
-    const last = blocks.length ? blocks[blocks.length - 1].trim() : ''
     for (let i = blocks.length - 1; i >= 0; i--) {
       const t = blocks[i].trim()
-      if (RECORD_TAGS.some((p) => t.startsWith(p))) {
-        const r = readRecord(t)
-        if (r !== undefined) return r
+      if (!RECORD_TAGS.some(g => t.startsWith(`<${g}>`))) continue
+      const rec = readRecord(t)
+      if (!rec) continue
+      const name = (rec['command-name'] ?? '').trim()
+      if (name === '') continue
+      if (Object.hasOwn(rec, 'skill-format') && rec['skill-format'] !== 'true') continue
+      if (!name.startsWith('/')) return null
+      return {
+        kind: 'command',
+        command: { name, args: (rec['command-args'] ?? '').trim(), kind: t.startsWith('<command-name>') ? 'local' : 'prompt' },
       }
     }
-    if (last.startsWith('<local-command-stdout>') || last.startsWith('<local-command-stderr>')) return localOutput(last)
-    if (last.startsWith('<bash-input>') && last.endsWith('</bash-input>')) {
-      const args = unwrapPasted(last.slice('<bash-input>'.length, last.length - '</bash-input>'.length)).trim()
-      return args ? { kind: 'command', command: { name: '!', args, kind: 'bash' } } : null
+    const last = blocks.length > 0 ? blocks[blocks.length - 1].trim() : ''
+    if (last.startsWith('<local-command-stdout>') || last.startsWith('<local-command-stderr>')) {
+      const out = stripColour(between(last, '<local-command-stdout>', '</local-command-stdout>')).trim()
+      const err = stripColour(between(last, '<local-command-stderr>', '</local-command-stderr>')).trim()
+      const text = [out, err].filter(x => x !== '').join('\n')
+      if (text === '') return null
+      return { kind: 'output', text: ports.keepEnd(text, 8000), tone: err !== '' || out.startsWith('Command failed') ? 'error' : 'info' }
     }
-    if (last.startsWith('<bash-stdout>') || last.startsWith('<bash-stderr>')) return bashOutput(last)
-    const raw = allText(content).trim()
-    if (!raw || HIDDEN_PREFIXES.some((p) => raw.startsWith(p))) return null
-    const text = unwrapPasted(raw).trim()
-    return text ? { kind: 'prompt', text } : null
+    if (last.startsWith('<bash-input>') && last.endsWith('</bash-input>') && last.length >= '<bash-input></bash-input>'.length) {
+      const args = unwrapPasted(last.slice('<bash-input>'.length, last.length - '</bash-input>'.length)).trim()
+      if (args === '') return null
+      return { kind: 'command', command: { name: '!', args, kind: 'bash' } }
+    }
+    if (last.startsWith('<bash-stdout>') || last.startsWith('<bash-stderr>')) {
+      const part = (tag: string): string => {
+        let raw = between(last, `<${tag}>`, `</${tag}>`)
+        if (raw.trimStart().startsWith('<persisted-output>')) raw = raw.replace(/<\/?persisted-output>/g, '')
+        else raw = decodeEntities(raw)
+        return stripColour(raw).trim()
+      }
+      const out = part('bash-stdout')
+      const err = part('bash-stderr')
+      const m = /<bash-exit-code>\s*(-?\d+)\s*<\/bash-exit-code>/.exec(last)
+      const code = m ? Number(m[1]) : 0
+      const text = [out, err, code !== 0 ? `exit ${code}` : ''].filter(x => x !== '').join('\n')
+      if (text === '') return null
+      return { kind: 'output', text: ports.keepEnd(text, 4000), tone: code !== 0 || err.startsWith('Command failed') ? 'error' : 'info' }
+    }
+    const all = allText(content).trim()
+    if (all === '' || HIDDEN_STARTS.some(h => all.startsWith(h))) return null
+    const text = unwrapPasted(all).trim()
+    return text === '' ? null : { kind: 'prompt', text }
   }
 
   function commandAsTyped(c: Command): string {
-    return c.kind === 'bash' ? `!${c.args}` : `${c.name} ${c.args}`.trim()
+    if (!isObj(c)) return ''
+    if (c.kind === 'bash') return `!${str(c.args)}`
+    return `${str(c.name)} ${str(c.args)}`.trim()
   }
 
   function commandInPrompt(text: string, builtin: (name: string) => boolean | null): Command | null {
+    if (typeof text !== 'string') return null
     const t = text.trim()
     if (t.startsWith('!')) {
       const args = t.slice(1).trim()
-      return args ? { name: '!', args, kind: 'bash' } : null
+      return args === '' ? null : { name: '!', args, kind: 'bash' }
     }
     const m = /^\/([^\s/]+)(?:\s([\s\S]*))?$/.exec(t)
     if (!m) return null
-    return { name: `/${m[1]}`, args: (m[2] ?? '').trim(), kind: builtin(m[1]) ? 'local' : 'prompt' }
+    let local = false
+    try {
+      local = typeof builtin === 'function' && !!builtin(m[1])
+    } catch {
+      local = false
+    }
+    return { name: '/' + m[1], args: (m[2] ?? '').trim(), kind: local ? 'local' : 'prompt' }
+  }
+
+  function carryOn(text: string): string | null {
+    const k = ports.continuationKind(text)
+    return k && Object.hasOwn(CARRY_ON_WORDS, k) ? CARRY_ON_WORDS[k] : null
   }
 
   function promptEvent(id: string, ts: number, prompt: string): Ev {
-    const k = ports.continuationKind(prompt)
-    if (k !== null && k !== undefined) return { id, kind: 'notice', ts, text: CONTINUED[k], tone: 'info' }
-    const { text, files } = ports.splitFiles(unwrapPasted(prompt))
+    const p = typeof prompt === 'string' ? prompt : ''
+    const words = carryOn(p)
+    if (words !== null) return { id, kind: 'notice', ts, text: words, tone: 'info' }
+    const { text, files } = ports.splitFiles(unwrapPasted(p))
     const ev: Ev = { id, kind: 'user', ts, text }
-    if (files.length) ev.files = files
+    if (Array.isArray(files) && files.length > 0) ev.files = files
     return ev
   }
 
   function titleOfPrompt(prompt: string): string {
-    const plain = unwrapPasted(prompt)
-    const { text, files } = ports.splitFiles(plain)
-    return maskForTitle(text || files[0]?.name || plain)
+    const u = unwrapPasted(typeof prompt === 'string' ? prompt : '')
+    const { text, files } = ports.splitFiles(u)
+    const words = typeof text === 'string' ? text.trim() : ''
+    const t = words !== '' ? words : Array.isArray(files) && files.length > 0 && typeof files[0]?.name === 'string' ? files[0].name : u
+    return maskForTitle(t)
   }
 
-  function modelNamedIn(text: string): string | null {
-    const m = /^Set model to (.*)$/m.exec(text.trim())
-    if (!m) return null
-    let said = m[1].trim()
-    for (const mark of ['`', '**']) {
-      if (!said.startsWith(mark)) continue
-      const close = said.indexOf(mark, mark.length)
-      if (close < 0) continue
-      const name = said.slice(mark.length, close).trim()
-      const group = /\(([^\s()]*)\)$/.exec(name)
-      if (group && (group[1].includes('-') || group[1].includes('/'))) return group[1]
-      return name && name.length <= 80 ? name : null
-    }
-    const clause = said.toLowerCase().indexOf(' and saved as your default')
-    if (clause >= 0) said = said.slice(0, clause).trim()
-    let found: string | null = null
-    for (const g of said.matchAll(/\(([^\s()]*)\)/g)) {
-      if (g[1].includes('-') || g[1].includes('/')) found = g[1]
-    }
-    if (found !== null) return found
-    const rest = said.replace(/\([^()]*\)\s*$/, '').trim()
-    return rest && rest.length <= 80 ? rest : null
-  }
-
-  function compareKey(s: string): string {
-    return s.replace(/\s+/g, '').replace(/^!/, '')
-  }
-
-  // ---- State ----
+  // ---- Part 4: the state ----
 
   function openState(agentFile = false): TranscriptState {
     const st: TranscriptState = {
@@ -655,616 +536,686 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
       model: null, modelAt: 0, queue: [], queueChanged: false, absorbed: new Map(), claim: null, claimRewritten: null,
       links: [], turnAt: 0, builtIn: true, movedAt: 0, builtInBefore: true, blocker: null, account: [],
     }
-    books.set(st, freshBook(agentFile))
+    memory.set(st, freshMem(agentFile === true))
     return st
   }
 
-  function add(st: TranscriptState, ev: Ev): void {
-    if (!st.byId.has(ev.id)) {
-      st.events.push(ev)
-      bookOf(st).own.add(ev)
-    }
+  function addEvent(st: TranscriptState, ev: Ev): void {
+    if (!st.byId.has(ev.id)) st.events.push(ev)
     st.byId.set(ev.id, ev)
+    mem(st).own.add(ev)
   }
 
-  function tell(st: TranscriptState, note: AccountNote): void {
-    if (bookOf(st).inheritedLine) return
-    const a = st.account
-    const last = a[a.length - 1]
-    if (note.kind === 'healthy' && last?.kind === 'healthy') {
-      if (note.at >= last.at) a[a.length - 1] = note
+  function addNote(st: TranscriptState, note: AccountNote): void {
+    if (mem(st).inherited) return
+    if (!Array.isArray(st.account)) st.account = []
+    const last = st.account[st.account.length - 1]
+    if (note.kind === 'healthy' && last && last.kind === 'healthy') {
+      if (note.at >= last.at) st.account[st.account.length - 1] = note
       return
     }
-    a.push(note)
-    if (a.length > 200) a.splice(0, a.length - 200)
+    st.account.push(note)
+    if (st.account.length > MAX_ACCOUNT) st.account.splice(0, st.account.length - MAX_ACCOUNT)
   }
 
-  function applyLimitNotice(st: TranscriptState, n: LimitNotice, ts: number): void {
-    tell(st, { kind: 'notice', at: ts, notice: n })
-    const b = st.blocker
-    if (b && (b.blocked.kind === 'limit' || b.blocked.kind === 'model' || b.blocked.kind === 'no_credit')) {
-      if (n.kind === 'reset') st.blocker = null
-      else {
-        const autoResumeAt = n.kind === 'armed' ? n.autoResumeAt ?? b.blocked.resetsAt : null
-        st.blocker = { ...b, blocked: { ...b.blocked, autoResumeAt } }
-      }
-    }
+  function setQueue(st: TranscriptState, q: QueueEntry[], changed = true): void {
+    st.queue = q
+    if (changed) st.queueChanged = true
   }
 
-  function applyUserText(st: TranscriptState, id: string, parent: unknown, ts: number, u: UserText, clientId: string | null): void {
-    if (st.byId.has(id)) return
-    if (u.kind === 'prompt') {
-      const k = ports.continuationKind(u.text)
-      if (k !== null && k !== undefined) {
-        add(st, promptEvent(id, ts, u.text))
-        return
-      }
-      const ev = promptEvent(id, ts, u.text)
-      if (clientId && ev.kind === 'user') ev.clientId = clientId
-      add(st, ev)
-      if (st.firstPrompt === null) st.firstPrompt = titleOfPrompt(u.text)
-    } else if (u.kind === 'command') {
-      const c = u.command
-      const text = commandAsTyped(c)
-      const ev: Ev = { id, kind: 'user', ts, text, command: c }
-      if (clientId) ev.clientId = clientId
-      add(st, ev)
-      if (c.kind === 'bash') {
-        if (st.firstPrompt === null) st.firstPrompt = `! ${c.args}`
-      } else if (c.kind === 'prompt' && c.args) {
-        if (st.firstPrompt === null) st.firstPrompt = text
-      } else if (bookOf(st).firstCommand === null) {
-        bookOf(st).firstCommand = text
-      }
-    } else {
-      const ev: Ev = { id, kind: 'notice', ts, text: u.text, tone: u.tone }
-      if (typeof parent === 'string') ev.command = parent
-      add(st, ev)
-      const model = modelNamedIn(u.text)
-      if (model !== null && ts >= st.modelAt) {
-        st.model = model
-        st.modelAt = ts
-      }
-      if (/^Login successful\b/.test(u.text)) {
-        tell(st, { kind: 'login', at: ts })
-        if (st.blocker && (st.blocker.blocked.kind === 'logged_out' || st.blocker.blocked.kind === 'no_subscription')) st.blocker = null
-      }
-    }
-  }
-
-  // ---- Part G: the queue ----
-
-  function ownerText(c: unknown): string | null {
-    if (typeof c !== 'string') return null
-    const text = unwrapPasted(c)
-    if (!text.trim()) return null
-    if (!c.trimStart().startsWith('<')) return text
-    if (/^\s*<pasted_content id="[0-9a-f]{4,16}">\n/.test(c) && text !== c) return text
-    return null
-  }
-
-  function findByText(st: TranscriptState, text: string): number {
-    const k = compareKey(text)
-    return st.queue.findIndex((e) => !!e.content && compareKey(e.content) === k)
-  }
-
-  function takeAt(st: TranscriptState, i: number): QueueEntry {
-    const e = st.queue[i]
-    st.queue = st.queue.filter((_, j) => j !== i)
-    st.queueChanged = true
-    return e
-  }
-
-  function takeFromQueue(st: TranscriptState, text: string, source?: unknown, drained?: boolean): QueueEntry | null {
-    if (!st.queue.length) return null
-    let i = findByText(st, text)
-    if (i < 0 && text.includes('[image]')) i = findByText(st, text.replaceAll('[image]', ''))
-    if (i < 0 && (drained || source === 'queued' || source === 'sdk')) i = st.queue.findIndex((e) => !e.content)
-    if (i < 0) return null
-    return takeAt(st, i)
-  }
-
-  function useDequeue(st: TranscriptState): boolean {
-    const book = bookOf(st)
-    if (book.pendingDequeues > 0) {
-      book.pendingDequeues--
+  function useDequeue(m: Mem): boolean {
+    if (m.dequeues > 0) {
+      m.dequeues--
       return true
     }
     return false
   }
 
-  function reclaim(st: TranscriptState, t: string): { clientId: string; bash: boolean; text: string } | null {
-    const k = compareKey(t)
-    const e = st.queue.find((x) => x.lent && compareKey(x.content) === k)
-    if (!e || !e.clientId) return null
-    const claim = { clientId: e.clientId, bash: !!e.bash, text: e.content }
-    e.content = ''
-    e.clientId = null
-    delete e.bash
-    delete e.lent
-    return claim
+  function raiseTurn(st: TranscriptState, time: number): void {
+    if (!(st.turnAt >= time)) st.turnAt = time
   }
 
-  function showText(e: QueueEntry): { text: string; files: QueuedPrompt['files'] & {} } {
-    const { text, files } = ports.splitFiles(e.content)
-    return { text: e.bash && !text.startsWith('!') ? `!${text}` : text, files }
-  }
+  // ---- Queue ----
 
-  function queueForClients(entries: QueueEntry[]): QueuedPrompt[] {
-    const out: QueuedPrompt[] = []
-    for (const e of entries) {
-      if (!e.content) continue
-      const { text, files } = showText(e)
-      const q: QueuedPrompt = { id: e.id, text: ports.shorten(text, 300) ?? '' } as QueuedPrompt
-      if (files.length) q.files = files
-      q.at = e.at
-      q.clientId = e.clientId
-      out.push(q)
+  function personsText(content: unknown): string | null {
+    if (typeof content !== 'string') return null
+    const u = unwrapPasted(content)
+    if (!/\S/.test(u)) return null
+    const lead = content.trimStart()
+    if (lead.startsWith('<')) {
+      if (!/^<pasted_content id="[0-9a-f]{4,16}">\n/.test(lead) || u === content) return null
     }
-    return out
+    return u
   }
 
-  function unsentList(entries: QueueEntry[]): Unsent['prompts'] {
-    return entries.map((e) => ({ text: showText(e).text, clientId: e.clientId }))
+  const matches = (e: QueueEntry, text: string) =>
+    isObj(e) && typeof e.content === 'string' && e.content !== '' && compareKey(e.content) === compareKey(text)
+  const isEmpty = (e: QueueEntry) => !isObj(e) || !e.content
+
+  type TakeMode = 'full' | 'noEmpty' | 'plain'
+
+  function takeEntry(st: TranscriptState, text: string, mode: TakeMode, dequeued = false, promptSource?: unknown): QueueEntry | null {
+    const q = Array.isArray(st.queue) ? st.queue : []
+    if (q.length === 0) return null
+    let i = q.findIndex(e => matches(e, text))
+    if (i < 0 && mode !== 'plain' && text.includes('[image]')) {
+      const bare = text.split('[image]').join('')
+      i = q.findIndex(e => matches(e, bare))
+    }
+    if (i < 0 && mode === 'full' && (dequeued || promptSource === 'queued' || promptSource === 'sdk')) i = q.findIndex(isEmpty)
+    if (i < 0) return null
+    const e = q[i]
+    setQueue(st, q.filter((_x, k) => k !== i))
+    return e
   }
 
   function unsentWords(reason: Unsent['reason'], n: number): string {
-    if (reason === 'returned') return n === 1 ? 'A queued message went back to the terminal’s input box.' : `${n} queued messages went back to the terminal’s input box.`
-    return n === 1 ? 'A queued message wasn’t sent.' : `${n} queued messages weren’t sent.`
+    if (reason === 'dropped') return n === 1 ? 'A queued message wasn’t sent.' : `${n} queued messages weren’t sent.`
+    return n === 1 ? 'A queued message went back to the terminal’s input box.' : `${n} queued messages went back to the terminal’s input box.`
   }
 
-  function addUnsent(st: TranscriptState, reason: Unsent['reason'], entries: QueueEntry[], ts: number): void {
-    if (!entries.length) return
-    add(st, {
-      id: `qn:${ts}:${st.events.length}`, kind: 'notice', ts, text: unsentWords(reason, entries.length),
-      tone: reason === 'dropped' ? 'warn' : 'info',
-      unsent: { reason, prompts: unsentList(entries.filter((e) => e.content)) },
+  function entryText(e: QueueEntry): { text: string; files: any[] } {
+    const sp = ports.splitFiles(typeof e.content === 'string' ? e.content : '')
+    let text = typeof sp.text === 'string' ? sp.text : ''
+    if (e.bash && !text.startsWith('!')) text = '!' + text
+    return { text, files: Array.isArray(sp.files) ? sp.files : [] }
+  }
+
+  function unsentList(entries: QueueEntry[]): Unsent['prompts'] {
+    if (!Array.isArray(entries)) return []
+    return entries.filter(isObj).map(e => ({ text: entryText(e).text, clientId: e.clientId ?? null }))
+  }
+
+  function queueForClients(entries: QueueEntry[]): QueuedPrompt[] {
+    if (!Array.isArray(entries)) return []
+    return entries.filter(e => isObj(e) && e.content).map(e => {
+      const { text, files } = entryText(e)
+      const t = ports.shorten(text, 300) ?? ''
+      const out: QueuedPrompt = files.length > 0
+        ? { id: e.id, text: t, files, at: e.at, clientId: e.clientId ?? null }
+        : { id: e.id, text: t, at: e.at, clientId: e.clientId ?? null }
+      return out
     })
   }
 
   function visibleQueue(st: TranscriptState): QueueEntry[] {
     const held: QueueEntry[] = []
-    for (const a of st.absorbed.values()) if (a.entry) held.push(a.entry)
-    return held.length ? [...held, ...st.queue] : st.queue
+    for (const a of st.absorbed.values()) if (isObj(a) && a.entry) held.push(a.entry)
+    return held.length === 0 ? st.queue : [...held, ...st.queue]
   }
 
-  function readQueueLine(st: TranscriptState, line: any, ts: number): void {
-    switch (line.operation) {
-      case 'dequeue':
-        bookOf(st).pendingDequeues++
-        return
-      case 'enqueue': {
-        noteTaskEnd(st, readTaskEnd(line.content), ts)
-        const content = ownerText(line.content)
-        if (content !== null) {
-          const claim = st.claim?.(content, ts) || reclaim(st, content)
-          const e: QueueEntry = { id: `q:${++bookOf(st).queueSeq}`, content, at: ts, clientId: claim ? claim.clientId : null }
-          if (claim && claim.bash) e.bash = true
-          st.queue = [...st.queue, e]
-          st.queueChanged = true
-        } else if (line.content !== null && line.content !== undefined && line.content !== '') {
-          // someone else's tagged content
-        } else {
-          const claim = st.claim?.(null, ts) || null
-          const e: QueueEntry = { id: `q:${++bookOf(st).queueSeq}`, content: claim ? claim.text : '', at: ts, clientId: claim ? claim.clientId : null }
-          // Change 2: this entry's keys are id, content, at, clientId, lent, bash.
-          if (claim) e.lent = true
-          if (claim && claim.bash) e.bash = true
-          st.queue = [...st.queue, e]
-          if (claim) st.queueChanged = true
-        }
-        return
-      }
-      case 'remove': {
-        const content = ownerText(line.content)
-        if (content === null) return
-        const reason = line.reason
-        const leaves = reason === 'absorbed_mid_turn' || reason === 'cleared_on_cancel' || reason === 'dropped_by_hook'
-        let i = findByText(st, content)
-        if (i < 0 && leaves) i = st.queue.findIndex((e) => !e.content)
-        let entry: QueueEntry | null = null
-        if (i >= 0) {
-          entry = takeAt(st, i)
-          if (!entry.content) entry.content = content
-        }
-        if (reason === 'absorbed_mid_turn') {
-          const cu = line.commandUuid
-          if (typeof cu === 'string' && !st.byId.has(cu)) {
-            st.absorbed.set(cu, { clientId: entry ? entry.clientId : null, content, entry, ts, seenAt: ports.now() })
-          }
-        } else if (entry && (reason === 'cleared_on_cancel' || reason === 'dropped_by_hook')) {
-          addUnsent(st, 'dropped', [entry], ts)
-        }
+  function unsentNotice(st: TranscriptState, reason: Unsent['reason'], entries: QueueEntry[], time: number): void {
+    if (entries.length === 0) return
+    addEvent(st, {
+      id: `qn:${time}:${st.events.length}`, kind: 'notice', ts: time, text: unsentWords(reason, entries.length),
+      tone: reason === 'dropped' ? 'warn' : 'info',
+      unsent: { reason, prompts: unsentList(entries.filter(e => e.content)) },
+    })
+  }
+
+  function reclaim(st: TranscriptState, text: string): Claim | null {
+    const i = st.queue.findIndex(e => e.lent && e.clientId && matches(e, text))
+    if (i < 0) return null
+    const e = st.queue[i]
+    const c: Claim = { clientId: e.clientId!, bash: !!e.bash, text: e.content }
+    const q = st.queue.slice()
+    q[i] = { id: e.id, content: '', at: e.at, clientId: null }
+    setQueue(st, q)
+    return c
+  }
+
+  function askClaim(st: TranscriptState, content: string | null, time: number): Claim | null {
+    if (typeof st.claim !== 'function') return null
+    const c = st.claim(content, time)
+    return isObj(c) ? c : null
+  }
+
+  function readQueueOperation(st: TranscriptState, m: Mem, line: Record<string, any>, time: number): void {
+    const op = line.operation
+    const content = line.content
+    if (op === 'dequeue') {
+      m.dequeues++
+      return
+    }
+    if (op === 'enqueue') {
+      if (content === undefined || content === null || content === '') {
+        const c = askClaim(st, null, time)
+        const e: QueueEntry = { id: `q:${++m.queueCounter}`, content: c && typeof c.text === 'string' ? c.text : '', at: time, clientId: c?.clientId ?? null }
+        if (c) e.lent = true
+        if (c?.bash) e.bash = true
+        setQueue(st, [...st.queue, e], !!c)
         return
       }
-      case 'popAll': {
-        if (!st.queue.length) return
-        const content = ownerText(line.content)
-        const ck = content !== null ? compareKey(content) : null
-        const held = (e: QueueEntry): boolean => ck !== null && !!e.content && ck.includes(compareKey(e.content))
-        let back: QueueEntry[]
-        const i = content !== null ? findByText(st, content) : -1
-        if (i >= 0) {
-          back = [takeAt(st, i)]
-        } else {
-          back = content === null ? [...st.queue] : st.queue.filter((e) => !e.content || held(e))
-          if (!back.every(held)) {
-            const hs = back.filter(held)
-            if (hs.map((e) => compareKey(e.content)).join('') === ck) back = hs
-          }
-          if (back.length) {
-            const gone = new Set(back)
-            st.queue = st.queue.filter((e) => !gone.has(e))
-            st.queueChanged = true
-          }
-        }
-        if (content !== null && back.length === 1 && !back[0].content) back[0].content = content
-        if (Array.isArray(st.popCatch)) st.popCatch.push(...back)
-        else addUnsent(st, 'returned', back, ts)
-        return
+      if (typeof content === 'string') noteEnd(st, readTaskEnd(content), time)
+      const t = personsText(content)
+      if (t === null) return
+      const c = askClaim(st, t, time) ?? reclaim(st, t)
+      const e: QueueEntry = { id: `q:${++m.queueCounter}`, content: t, at: time, clientId: c?.clientId ?? null }
+      if (c?.bash) e.bash = true
+      setQueue(st, [...st.queue, e])
+      return
+    }
+    if (op === 'remove') {
+      const t = personsText(content)
+      if (t === null) return
+      const reason = line.reason
+      let i = st.queue.findIndex(e => matches(e, t))
+      if (i < 0 && EMPTY_FALLBACK_REASONS.has(reason)) i = st.queue.findIndex(isEmpty)
+      let entry: QueueEntry | null = null
+      if (i >= 0) {
+        entry = st.queue[i]
+        if (isEmpty(entry)) entry = { ...entry, content: t }
+        setQueue(st, st.queue.filter((_x, k) => k !== i))
       }
+      const cu = line.commandUuid
+      if (reason === 'absorbed_mid_turn' && typeof cu === 'string' && !st.byId.has(cu)) {
+        st.absorbed.set(cu, { clientId: entry?.clientId ?? null, content: t, entry, ts: time, seenAt: ports.now() })
+      }
+      if ((reason === 'cleared_on_cancel' || reason === 'dropped_by_hook') && entry) unsentNotice(st, 'dropped', [entry], time)
+      return
+    }
+    if (op === 'popAll') {
+      if (st.queue.length === 0) return
+      const c = personsText(content)
+      let back: QueueEntry[]
+      const one = c !== null ? st.queue.find(e => matches(e, c)) : undefined
+      if (one) back = [one]
+      else if (c === null) back = st.queue.slice()
+      else {
+        const ck = compareKey(c)
+        const contained = (e: QueueEntry) => !isEmpty(e) && ck.includes(compareKey(e.content))
+        back = st.queue.filter(e => isEmpty(e) || contained(e))
+        const inside = back.filter(contained)
+        if (inside.length > 0 && inside.length < back.length && inside.map(e => compareKey(e.content)).join('') === ck) back = inside
+      }
+      if (back.length > 0) setQueue(st, st.queue.filter(e => !back.includes(e)))
+      if (back.length === 1 && isEmpty(back[0]) && c !== null) back = [{ ...back[0], content: c }]
+      if (Array.isArray(st.popCatch)) st.popCatch.push(...back)
+      else unsentNotice(st, 'returned', back, time)
     }
   }
 
   function releaseHeld(st: TranscriptState, before: number): string[] {
-    const out: string[] = []
+    const ids: string[] = []
     for (const [id, a] of [...st.absorbed]) {
-      if (a.seenAt > before) continue
+      if (!isObj(a) || !(a.seenAt <= before)) continue
       st.absorbed.delete(id)
       if (a.entry) st.queueChanged = true
-      const u = readUserContent(a.content)
-      if (u?.kind === 'prompt' && !st.byId.has(id)) {
-        applyUserText(st, id, null, a.ts, u, a.clientId)
-        out.push(id)
+      const r = readUserContent(a.content)
+      if (r && r.kind === 'prompt' && !st.byId.has(id)) {
+        applyPerson(st, id, null, a.ts, r, a.clientId ?? null)
+        ids.push(id)
       }
     }
-    return out
+    return ids
   }
 
-  // ---- Part E: a line at a time ----
+  // ---- Notifications ----
 
-  function noteTaskEnd(st: TranscriptState, end: TaskEnd | null, ts: number): void {
+  function noteEnd(st: TranscriptState, end: TaskEnd | null, time: number): void {
     if (!end) return
-    const usage = end.tokens !== null || end.durationMs !== null
-    const any = `${end.taskId}:${end.status}` + (end.waiting ? ':waiting' : '')
-    const key = usage ? `${any}:${end.durationMs}` : any
-    const seen = bookOf(st).seen
-    if (seen.has(key) || (seen.has(any) && !usage)) return
-    seen.add(key)
-    seen.add(any)
-    while (seen.size > 2000) seen.delete(seen.values().next().value as string)
-    st.links.push({ kind: 'end', ts, ...end })
-    if (!end.taskId.startsWith('a') && !end.taskId.startsWith('w')) return
-    if (end.waiting) return
-    const ev = end.toolUseId ? st.byId.get(end.toolUseId) : undefined
-    if (ev?.kind === 'tool' && startsAgents(ev.name) && finishLauncher(ev, end, ts)) st.changed.add(ev.id)
-  }
-
-  function countTokens(st: TranscriptState, n: unknown, replyId: unknown): void {
-    // Only a positive number does anything at all (Change 1, item 3).
-    if (typeof n !== 'number' || !(n > 0)) return
-    const t = n
-    const book = bookOf(st)
-    if (book.tokens.turnAt !== st.turnAt) book.tokens = { turnAt: st.turnAt, total: 0, counting: false, reply: undefined, replyTokens: 0 }
-    const tokens = book.tokens
-    if (tokens.counting && tokens.reply === replyId) {
-      tokens.replyTokens = Math.max(tokens.replyTokens, t)
-    } else {
-      tokens.total += tokens.replyTokens
-      tokens.counting = true
-      tokens.reply = replyId
-      tokens.replyTokens = t
+    const m = mem(st)
+    const nums = end.tokens !== null || end.durationMs !== null
+    const same = m.ends.some(n =>
+      n.taskId === end.taskId && n.status === end.status && n.waiting === end.waiting && (!nums || n.durationMs === end.durationMs))
+    if (same) return
+    m.ends.push({ taskId: end.taskId, status: end.status, waiting: end.waiting, durationMs: end.durationMs })
+    if (m.ends.length > MAX_ENDS) m.ends.splice(0, m.ends.length - MAX_ENDS)
+    st.links.push({ kind: 'end', ts: time, ...end })
+    if (/^[aw]/.test(end.taskId) && end.waiting !== true && end.toolUseId) {
+      const ev = st.byId.get(end.toolUseId)
+      if (ev && ev.kind === 'tool' && startsAgents(ev.name) && finishLauncher(ev, end, time)) st.changed.add(ev.id)
     }
   }
 
-  function tokensThisTurn(st: TranscriptState): number {
-    const tokens = bookOf(st).tokens
-    return tokens.turnAt === st.turnAt ? tokens.total + tokens.replyTokens : 0
-  }
+  // ---- Applying what the person typed ----
 
-  function readReplyBlock(st: TranscriptState, msgId: string, b: any, ts: number, streaming: boolean): void {
-    if (!b) return
-    if (b.type === 'text' && typeof b.text === 'string') {
-      const id = `t:${msgId}`
-      const ev = st.byId.get(id)
-      if (ev && ev.kind === 'assistant') {
-        if (!ev.text.includes(b.text)) ev.text = ev.text ? `${ev.text}\n\n${b.text}` : b.text
-        ev.streaming = streaming
-      } else {
-        add(st, { id, kind: 'assistant', ts, text: b.text, streaming })
+  function applyPerson(st: TranscriptState, id: string, parent: unknown, time: number, r: UserText, sender: string | null): void {
+    if (st.byId.has(id)) return
+    const m = mem(st)
+    if (r.kind === 'prompt') {
+      if (carryOn(r.text) !== null) {
+        addEvent(st, promptEvent(id, time, r.text))
+        return
       }
-      if (b.text.trim()) st.lastText = b.text
-    } else if (b.type === 'thinking') {
-      const id = `th:${msgId}`
-      const chars = typeof b.thinking === 'string' ? b.thinking.length : 0
-      const ev = st.byId.get(id)
-      if (ev && ev.kind === 'thinking') ev.chars += chars
-      else add(st, { id, kind: 'thinking', ts, chars })
-    } else if (b.type === 'tool_use' && b.id) {
-      if (bookOf(st).agentFile) {
-        const report = reportFromCall(b.name, b.input)
-        if (report !== null) {
-          const id = `t:${b.id}`
-          if (!st.byId.has(id)) add(st, { id, kind: 'assistant', ts, text: report, streaming: false })
-          if (report.trim()) st.lastText = report
-          return
-        }
+      const ev = promptEvent(id, time, r.text)
+      if (sender !== null && ev.kind === 'user') ev.clientId = sender
+      addEvent(st, ev)
+      if (st.firstPrompt === null || st.firstPrompt === undefined) st.firstPrompt = titleOfPrompt(r.text)
+      return
+    }
+    if (r.kind === 'command') {
+      const c = r.command
+      const text = commandAsTyped(c)
+      const ev: Ev = { id, kind: 'user', ts: time, text, command: c }
+      if (sender !== null) ev.clientId = sender
+      addEvent(st, ev)
+      if (st.firstPrompt === null || st.firstPrompt === undefined) {
+        if (c.kind === 'bash') st.firstPrompt = `! ${c.args}`
+        else if (c.kind === 'prompt' && c.args !== '') st.firstPrompt = text
+        else if (m.firstCommandTitle === null) m.firstCommandTitle = text
       }
-      if (!st.byId.has(b.id)) add(st, makeToolEvent(b.id, b.name, b.input ?? {}, ts))
-      if (b.name === 'Workflow' && typeof b.input?.script === 'string') {
-        bookOf(st).scripts.set(b.id, b.input.script.slice(0, 20000))
-        while (bookOf(st).scripts.size > 50) bookOf(st).scripts.delete(bookOf(st).scripts.keys().next().value as string)
-      }
+      return
+    }
+    const ev: Ev = { id, kind: 'notice', ts: time, text: r.text, tone: r.tone }
+    if (typeof parent === 'string') ev.command = parent
+    addEvent(st, ev)
+    const model = modelNamedIn(r.text)
+    if (model !== null && time >= st.modelAt) {
+      st.model = model
+      st.modelAt = time
+    }
+    if (/^Login successful\b/.test(r.text)) {
+      addNote(st, { kind: 'login', at: time })
+      if (st.blocker && (st.blocker.blocked?.kind === 'logged_out' || st.blocker.blocked?.kind === 'no_subscription')) st.blocker = null
     }
   }
 
-  function readSystem(st: TranscriptState, line: any, ts: number, agentFile: boolean): void {
-    if (line.isSidechain && !agentFile) return
+  // ---- Part 5: lines ----
+
+  function applyLimit(st: TranscriptState, notice: LimitNotice, at: number): void {
+    addNote(st, { kind: 'notice', at, notice })
+    const b = st.blocker
+    if (!b || !isObj(b.blocked) || !LIMIT_BLOCKERS.has(b.blocked.kind)) return
+    if (notice.kind === 'reset') {
+      st.blocker = null
+      return
+    }
+    const autoResumeAt = notice.kind === 'armed' ? (notice.autoResumeAt ?? b.blocked.resetsAt) : null
+    st.blocker = { ...b, blocked: { ...b.blocked, autoResumeAt } }
+  }
+
+  function readSystem(st: TranscriptState, line: Record<string, any>, time: number): void {
+    const uuid = maybeStr(line.uuid)
     if (line.subtype === 'compact_boundary') {
-      add(st, { id: line.uuid ?? `c:${ts}`, kind: 'notice', ts, text: 'Conversation compacted', tone: 'info' })
+      addEvent(st, { id: uuid ?? `c:${time}`, kind: 'notice', ts: time, text: 'Conversation compacted', tone: 'info' })
       return
     }
     if (line.isMeta || typeof line.content !== 'string') return
     if (line.subtype === 'local_command') {
-      const u = readUserContent(line.content)
-      if (u && (u.kind === 'command' || u.kind === 'output')) applyUserText(st, line.uuid ?? `u:${ts}`, line.parentUuid, ts, u, null)
+      const r = readUserContent(line.content)
+      if (r && (r.kind === 'command' || r.kind === 'output')) applyPerson(st, uuid ?? `u:${time}`, line.parentUuid, time, r, null)
       return
     }
     if (line.subtype !== 'informational') return
-    const id = line.uuid ?? `i:${ts}`
     if (line.level === 'warning' || line.level === 'error') {
       const words = stripColour(line.content).trim()
+      if (words === '') return
       const tone = line.level === 'error' ? 'error' : 'warn'
-      if (!words) return
-      const n = ports.classifyLimitLine(words, ts)
-      if (n) {
-        add(st, { id, kind: 'notice', ts, text: n.text, tone })
-        applyLimitNotice(st, n, ts)
+      const id = uuid ?? `i:${time}`
+      const ln = ports.classifyLimitLine(words, time)
+      if (ln) {
+        addEvent(st, { id, kind: 'notice', ts: time, text: ln.text, tone })
+        applyLimit(st, ln, time)
       } else {
-        add(st, { id, kind: 'notice', ts, text: words, tone })
+        addEvent(st, { id, kind: 'notice', ts: time, text: words, tone })
       }
     } else if (line.level === 'notice') {
-      const n = ports.classifyLimitLine(stripColour(line.content), ts)
-      if (n) {
-        add(st, { id, kind: 'notice', ts, text: n.text, tone: 'info' })
-        applyLimitNotice(st, n, ts)
-      }
+      const words = stripColour(line.content).trim()
+      if (words === '') return
+      const ln = ports.classifyLimitLine(words, time)
+      if (!ln) return
+      addEvent(st, { id: uuid ?? `i:${time}`, kind: 'notice', ts: time, text: ln.text, tone: 'info' })
+      applyLimit(st, ln, time)
     }
   }
 
-  function readAssistant(st: TranscriptState, line: any, ts: number, agentFile: boolean, inherited: boolean): void {
-    const msg = line.message
+  function countTokens(st: TranscriptState, m: Mem, replyId: string, n: unknown): void {
+    if (!isNum(n) || n <= 0) return
+    const t = m.tok
+    if (t.turnAt !== st.turnAt) {
+      t.turnAt = st.turnAt
+      t.total = 0
+      t.replyId = null
+      t.replyCount = 0
+    }
+    if (t.replyId === replyId) {
+      if (n > t.replyCount) {
+        t.total += n - t.replyCount
+        t.replyCount = n
+      }
+    } else {
+      t.replyId = replyId
+      t.replyCount = n
+      t.total += n
+    }
+  }
+
+  function tokensThisTurn(st: TranscriptState): number {
+    if (!isObj(st)) return 0
+    const t = mem(st).tok
+    return t.turnAt === st.turnAt ? t.total : 0
+  }
+
+  function readAssistant(st: TranscriptState, m: Mem, line: Record<string, any>, time: number, helper: boolean): void {
+    const msg: Record<string, any> = isObj(line.message) ? line.message : {}
+    const uuid = maybeStr(line.uuid)
     if (line.isApiErrorMessage) {
-      const text = allText(msg?.content)
+      const words = allText(msg.content)
+      const builtIn = time < st.movedAt ? st.builtInBefore : st.builtIn
       const c = ports.classifyError({
-        error: line.error, apiError: line.apiError, status: line.apiErrorStatus, text,
-        rateLimitInfo: line.apiErrorParams?.rate_limit_info, transient: line.apiErrorIsTransient,
-        builtIn: ts < st.movedAt ? st.builtInBefore : st.builtIn, at: ts,
+        error: line.error, apiError: line.apiError, status: line.apiErrorStatus, text: words,
+        rateLimitInfo: isObj(line.apiErrorParams) ? line.apiErrorParams.rate_limit_info : undefined,
+        transient: line.apiErrorIsTransient, builtIn, at: time,
       })
-      tell(st, { kind: 'blocker', at: ts, blocker: c })
-      if (line.isSidechain && !agentFile) return
-      const id: string = line.uuid ?? `t:${msg?.id ?? ts}`
-      const ev: Ev = { id, kind: 'notice', ts, text: ports.cleanWords(text, 1000) || c.text, tone: c.tone }
+      addNote(st, { kind: 'blocker', at: time, blocker: c })
+      if (helper && !m.agentFile) return
+      const id = uuid ?? (typeof msg.id === 'string' && msg.id !== '' ? `t:${msg.id}` : `t:${time}`)
+      const ev: Ev = { id, kind: 'notice', ts: time, text: ports.cleanWords(words, 1000) || c.text, tone: c.tone }
       if (c.kind) ev.blocker = c.kind
-      add(st, ev)
-      if (c.kind && !inherited) st.blocker = { id, at: ts, blocked: { kind: c.kind, text: c.text, resetsAt: c.resetsAt, autoResumeAt: null } }
+      addEvent(st, ev)
+      if (c.kind && !m.inherited) st.blocker = { id, at: time, blocked: { kind: c.kind, text: c.text, resetsAt: c.resetsAt, autoResumeAt: null } }
       return
     }
-    if (line.isSidechain && !agentFile) return
-    const blocks: any[] = Array.isArray(msg?.content) ? msg.content : []
-    const model = msg?.model
-    if (model && model !== '<synthetic>') {
+    if (helper && !m.agentFile) return
+    const model = msg.model
+    if (typeof model === 'string' && model !== '' && model !== '<synthetic>') {
       st.model = model
-      st.modelAt = Math.max(st.modelAt, ts)
-      if (blocks.length) {
+      st.modelAt = Math.max(st.modelAt, time)
+      if (Array.isArray(msg.content) && msg.content.length > 0) {
         st.blocker = null
-        tell(st, { kind: 'healthy', at: bookOf(st).askedAt === 0 ? ts : bookOf(st).askedAt, model })
+        addNote(st, { kind: 'healthy', at: m.askedAt ?? time, model })
       }
     }
-    const replyId = msg?.id ?? line.uuid
-    countTokens(st, msg?.usage?.output_tokens, replyId)
-    for (const b of blocks) readReplyBlock(st, replyId, b, ts, false)
+    const replyId = typeof msg.id === 'string' && msg.id !== '' ? msg.id : uuid ?? String(time)
+    countTokens(st, m, replyId, isObj(msg.usage) ? msg.usage.output_tokens : undefined)
+    if (Array.isArray(msg.content)) for (const b of msg.content) readReplyBlock(st, replyId, b, time, false)
   }
 
-  function readUser(st: TranscriptState, line: any, ts: number, agentFile: boolean): void {
-    if (line.isSidechain && !agentFile) return
-    if (ts) bookOf(st).askedAt = Math.max(bookOf(st).askedAt, ts)
-    const c = line.message?.content
-    if (Array.isArray(c)) {
-      const results = c.filter((b: any) => b?.type === 'tool_result')
-      for (const block of results) {
-        const found = st.byId.get(block.tool_use_id)
-        const ev = found?.kind === 'tool' ? found : undefined
-        if (ev) recordResult(ev, block, line.toolUseResult, ts)
-        if (results.length === 1 || (ev && (startsAgents(ev.name) || ev.name === 'TaskStop'))) {
-          const links = linksFromResult(ev, block.tool_use_id, line.toolUseResult, ts, bookOf(st).scripts.get(block.tool_use_id), block.content)
-          for (const l of links) {
-            st.links.push(l)
-            if (l.kind === 'resume') {
-              const prefix = `${l.agentId}:`
-              { const seen = bookOf(st).seen; for (const k of [...seen]) if (k.startsWith(prefix)) seen.delete(k) }
-            }
+  function readReplyBlock(st: TranscriptState, msgId: string, block: any, ts: number, streaming: boolean): void {
+    if (!isObj(st) || !isObj(block)) return
+    const m = mem(st)
+    if (block.type === 'text' && typeof block.text === 'string') {
+      const id = `t:${msgId}`
+      const ex = st.byId.get(id)
+      if (ex && ex.kind === 'assistant') {
+        const before = ex.text
+        if (!ex.text.includes(block.text)) ex.text = ex.text === '' ? block.text : ex.text + '\n\n' + block.text
+        const was = ex.streaming
+        ex.streaming = streaming
+        if (ex.text !== before || was !== streaming) st.changed.add(id)
+      } else {
+        addEvent(st, { id, kind: 'assistant', ts, text: block.text, streaming })
+      }
+      if (/\S/.test(block.text)) st.lastText = block.text
+      return
+    }
+    if (block.type === 'thinking') {
+      const id = `th:${msgId}`
+      const chars = typeof block.thinking === 'string' ? block.thinking.length : 0
+      const ex = st.byId.get(id)
+      if (ex && ex.kind === 'thinking') {
+        if (chars > 0) {
+          ex.chars += chars
+          st.changed.add(id)
+        }
+      } else {
+        addEvent(st, { id, kind: 'thinking', ts, chars })
+      }
+      return
+    }
+    if (block.type === 'tool_use' && typeof block.id === 'string' && block.id !== '') {
+      const name = typeof block.name === 'string' ? block.name : ''
+      const input: Record<string, any> = isObj(block.input) ? block.input : {}
+      if (m.agentFile) {
+        const report = reportFromCall(name, input)
+        if (report !== null) {
+          const id = `t:${block.id}`
+          if (!st.byId.has(id)) {
+            addEvent(st, { id, kind: 'assistant', ts, text: report, streaming: false })
+            if (/\S/.test(report)) st.lastText = report
           }
-          bookOf(st).scripts.delete(block.tool_use_id)
+          return
         }
       }
-      if (results.length) return
+      if (!st.byId.has(block.id)) addEvent(st, makeToolEvent(block.id, name, input, ts))
+      if (name === 'Workflow' && typeof input.script === 'string') {
+        m.scripts.delete(block.id)
+        m.scripts.set(block.id, input.script.slice(0, SCRIPT_CHARS))
+        while (m.scripts.size > MAX_SCRIPTS) m.scripts.delete(m.scripts.keys().next().value!)
+      }
+    }
+  }
+
+  function readUser(st: TranscriptState, m: Mem, line: Record<string, any>, time: number): void {
+    const msg: Record<string, any> = isObj(line.message) ? line.message : {}
+    const content = msg.content
+    if (Array.isArray(content) && content.some(b => isObj(b) && b.type === 'tool_result')) {
+      const results = content.filter(b => isObj(b) && b.type === 'tool_result')
+      for (const b of results) {
+        const tuid = typeof b.tool_use_id === 'string' ? b.tool_use_id : ''
+        const found = st.byId.get(tuid)
+        const ev = found && found.kind === 'tool' ? found : undefined
+        if (ev) {
+          recordResult(ev, b, line.toolUseResult, time)
+          st.changed.add(ev.id)
+        }
+        if (results.length === 1 || (ev && (startsAgents(ev.name) || ev.name === 'TaskStop'))) {
+          const links = linksFromResult(ev, tuid, line.toolUseResult, time, m.scripts.get(tuid), b.content)
+          m.scripts.delete(tuid)
+          for (const l of links) {
+            st.links.push(l)
+            if (l.kind === 'resume') m.ends = m.ends.filter(n => n.taskId !== l.agentId)
+          }
+        }
+      }
+      return
     }
     if (line.isMeta) {
-      const texts = textBlocks(c)
-      if (!line.sourceToolUseID && typeof line.parentUuid === 'string' && texts.length && texts[0].startsWith('Base directory for this skill:')) {
-        const e = st.byId.get(line.parentUuid)
-        if (e?.kind === 'user' && e.command && e.command.kind !== 'bash' && e.command.kind !== 'skill') {
-          e.command.kind = 'skill'
-          st.changed.add(e.id)
-          if (e.command.args && st.firstPrompt === null) st.firstPrompt = e.text
+      const first = textBlocks(content)[0]
+      if (!line.sourceToolUseID && typeof line.parentUuid === 'string' && typeof first === 'string' && first.startsWith('Base directory for this skill:')) {
+        const p = st.byId.get(line.parentUuid)
+        if (p && p.kind === 'user' && isObj(p.command) && p.command.kind !== 'bash' && p.command.kind !== 'skill') {
+          p.command = { name: p.command.name, args: p.command.args, kind: 'skill' }
+          st.changed.add(p.id)
+          if (p.command.args && (st.firstPrompt === null || st.firstPrompt === undefined)) st.firstPrompt = p.text
         }
         return
       }
       if (line.promptSource) {
-        useDequeue(st)
-        st.turnAt = Math.max(st.turnAt, ts)
+        useDequeue(m)
+        raiseTurn(st, time)
       }
-      takeFromQueue(st, unwrapPasted(texts.join('\n')))
+      takeEntry(st, unwrapPasted(textBlocks(content).join('\n')), 'noEmpty')
       return
     }
     if (line.isCompactSummary || line.isVisibleInTranscriptOnly || line.repeatsCompactSummary) return
-    const head = typeof c === 'string' ? c : Array.isArray(c) && c[0]?.type === 'text' ? String(c[0].text ?? '') : ''
-    if (head.trimStart().startsWith('<task-notification>')) noteTaskEnd(st, readTaskEnd(head), ts)
-    const u = readUserContent(c)
-    if (!u) {
+    const head = typeof content === 'string' ? content
+      : Array.isArray(content) && isObj(content[0]) && content[0].type === 'text' && typeof content[0].text === 'string' ? content[0].text : null
+    if (head !== null && head.trimStart().startsWith('<task-notification>')) noteEnd(st, readTaskEnd(head), time)
+    const r = readUserContent(content)
+    if (!r) {
       if (line.promptSource) {
-        useDequeue(st)
-        st.turnAt = Math.max(st.turnAt, ts)
+        useDequeue(m)
+        raiseTurn(st, time)
       }
       return
     }
-    if (u.kind !== 'output') st.turnAt = Math.max(st.turnAt, ts)
-    const id: string = line.uuid ?? `u:${ts}`
-    const taken = st.absorbed.get(id)
-    if (taken) {
+    if (r.kind !== 'output') raiseTurn(st, time)
+    const id = maybeStr(line.uuid) ?? `u:${time}`
+    let sender: string | null = null
+    const held = st.absorbed.get(id)
+    if (held !== undefined) {
       st.absorbed.delete(id)
-      if (taken.entry) st.queueChanged = true
+      if (isObj(held) && held.entry) st.queueChanged = true
+      sender = isObj(held) ? held.clientId ?? null : null
+    } else if (r.kind !== 'output' && !st.byId.has(id)) {
+      const used = useDequeue(m)
+      const text = r.kind === 'prompt' ? r.text : commandAsTyped(r.command)
+      const e = takeEntry(st, text, 'full', used, line.promptSource)
+      if (e) sender = e.clientId ?? null
+      else if (r.kind === 'prompt' && line.promptRewritten === true && typeof st.claimRewritten === 'function') {
+        const c = st.claimRewritten(time)
+        sender = isObj(c) && typeof c.clientId === 'string' ? c.clientId : null
+      }
     }
-    const fresh = !taken && u.kind !== 'output' && !st.byId.has(id)
-    let q: QueueEntry | null = null
-    let rewritten: { clientId: string } | null = null
-    if (fresh) {
-      const drained = useDequeue(st)
-      q = takeFromQueue(st, u.kind === 'prompt' ? u.text : commandAsTyped(u.command), line.promptSource, drained)
-      if (!q && u.kind === 'prompt' && line.promptRewritten === true) rewritten = st.claimRewritten?.(ts) ?? null
-    }
-    const clientId = taken?.clientId ?? q?.clientId ?? rewritten?.clientId ?? null
-    applyUserText(st, id, line.parentUuid, ts, u, clientId)
+    applyPerson(st, id, line.parentUuid, time, r, sender)
   }
 
-  function readAttachment(st: TranscriptState, line: any, ts: number, agentFile: boolean): void {
+  function readAttachment(st: TranscriptState, line: Record<string, any>, time: number): void {
     const a = line.attachment
-    if ((line.isSidechain && !agentFile) || a?.type !== 'queued_command') return
+    if (!isObj(a) || a.type !== 'queued_command') return
     if (a.commandMode === 'task-notification') {
       const end = readTaskEnd(typeof a.prompt === 'string' ? a.prompt : allText(a.prompt))
-      if (end && isObject(a.usage)) {
-        if (typeof a.usage.totalTokens === 'number') end.tokens = a.usage.totalTokens
-        if (typeof a.usage.toolUses === 'number') end.toolUses = a.usage.toolUses
-        if (typeof a.usage.durationMs === 'number') end.durationMs = a.usage.durationMs
+      if (end && isObj(a.usage)) {
+        if (isNum(a.usage.totalTokens)) end.tokens = a.usage.totalTokens
+        if (isNum(a.usage.toolUses)) end.toolUses = a.usage.toolUses
+        if (isNum(a.usage.durationMs)) end.durationMs = a.usage.durationMs
       }
-      noteTaskEnd(st, end, ts)
+      noteEnd(st, end, time)
     }
-    const id: string = typeof a.source_uuid === 'string' ? a.source_uuid : line.uuid ?? `q:${ts}`
-    const taken = st.absorbed.get(id)
-    if (taken) {
+    const id = typeof a.source_uuid === 'string' ? a.source_uuid : maybeStr(line.uuid) ?? `q:${time}`
+    let absorbed = false
+    let sender: string | null = null
+    const held = st.absorbed.get(id)
+    if (held !== undefined) {
+      absorbed = true
       st.absorbed.delete(id)
-      if (taken.entry) st.queueChanged = true
+      if (isObj(held) && held.entry) st.queueChanged = true
+      sender = isObj(held) ? held.clientId ?? null : null
     }
-    if (a.isMeta || (a.origin?.kind ?? 'human') !== 'human' || (a.commandMode ?? 'prompt') !== 'prompt') return
-    const u = readUserContent(a.prompt)
-    if (u?.kind !== 'prompt' || st.byId.has(id)) return
-    const clientId = taken ? taken.clientId : takeFromQueue(st, u.text)?.clientId ?? null
-    applyUserText(st, id, line.parentUuid, ts, u, clientId)
+    if (a.isMeta || line.isMeta) return
+    const origin = isObj(a.origin) && a.origin.kind !== undefined ? a.origin.kind : 'human'
+    const mode = a.commandMode === undefined ? 'prompt' : a.commandMode
+    if (origin !== 'human' || mode !== 'prompt') return
+    const r = readUserContent(a.prompt)
+    if (!r || r.kind !== 'prompt' || st.byId.has(id)) return
+    if (!absorbed) sender = takeEntry(st, r.text, 'plain')?.clientId ?? null
+    applyPerson(st, id, line.parentUuid, time, r, sender)
   }
 
-  // ---- Change 3: following the conversation after Claude Code's own rewind ----
+  // ---- Part 7: rewinds ----
 
-  // The id of the last event in events that this state's own reading added, or null.
-  function markOf(st: TranscriptState, book: Book): string | null {
-    for (let i = st.events.length - 1; i >= 0; i--) if (book.own.has(st.events[i])) return st.events[i].id
+  function lastOwnMark(st: TranscriptState, m: Mem): string | null {
+    for (let i = st.events.length - 1; i >= 0; i--) {
+      const e = st.events[i]
+      if (isObj(e) && m.own.has(e)) return e.id
+    }
     return null
   }
 
-  function rewindTo(st: TranscriptState, book: Book, parent: string, mark: string | null): void {
-    let from = 0
+  function followRewind(st: TranscriptState, m: Mem, line: Record<string, any>): void {
+    const parent = line.parentUuid
+    const msg = isObj(line.message) ? line.message : {}
+    const hasResult = Array.isArray(msg.content) && msg.content.some((b: unknown) => isObj(b) && b.type === 'tool_result')
+    if (hasResult || typeof parent !== 'string') return
+    if (parent !== m.latestUuid && m.parents.has(parent)) rewind(st, m, parent)
+    if (!m.parents.has(parent)) m.parents.set(parent, lastOwnMark(st, m))
+  }
+
+  function rewind(st: TranscriptState, m: Mem, parent: string): void {
+    const mark = m.parents.get(parent) ?? null
+    let start = 0
     if (mark !== null) {
-      const i = st.events.findLastIndex((e) => e.id === mark)
+      const i = st.events.findIndex(e => isObj(e) && e.id === mark)
       if (i < 0) return
-      from = i + 1
+      start = i + 1
     }
-    if (!st.events.slice(from).some((e) => e.kind === 'user')) return
-    const gone = st.events.splice(from)
+    if (!st.events.slice(start).some(e => isObj(e) && e.kind === 'user')) return
+    const gone = st.events.splice(start)
     for (const e of gone) {
-      st.byId.delete(e.id)
-      st.changed.delete(e.id)
-      st.dropped.push(e.id)
+      const id = isObj(e) ? e.id : undefined
+      if (typeof id !== 'string') continue
+      st.byId.delete(id)
+      st.changed.delete(id)
+      st.dropped.push(id)
     }
     let after = false
-    for (const k of [...book.parents.keys()]) {
-      if (after) book.parents.delete(k)
-      else if (k === parent) after = true
+    for (const k of [...m.parents.keys()]) {
+      if (after) m.parents.delete(k)
+      if (k === parent) after = true
     }
-    let text: string | null = null
+    st.lastText = null
     for (let i = st.events.length - 1; i >= 0; i--) {
       const e = st.events[i]
-      if (e.kind === 'assistant' && /\S/.test(e.text)) {
-        text = e.text
+      if (isObj(e) && e.kind === 'assistant' && typeof e.text === 'string' && /\S/.test(e.text)) {
+        st.lastText = e.text
         break
       }
     }
-    st.lastText = text
   }
 
-  // Before a conversation line is read: a rewind, and the message parent it brings.
-  function followConversation(st: TranscriptState, book: Book, line: any): void {
-    if (line.type !== 'user') return
-    const parent = line.parentUuid
-    if (typeof parent !== 'string') return
-    if (parent !== book.latestLine && book.parents.has(parent)) rewindTo(st, book, parent, book.parents.get(parent) ?? null)
-    const c = line.message?.content
-    const hasResult = Array.isArray(c) && c.some((b: any) => b?.type === 'tool_result')
-    if (!hasResult && !book.parents.has(parent)) book.parents.set(parent, markOf(st, book))
+  // ---- readLine ----
+
+  function timeOf(v: unknown): number | null {
+    if (!v) return null
+    if (isNum(v)) return v
+    if (typeof v === 'string') {
+      const t = Date.parse(v)
+      return Number.isFinite(t) ? t : NaN
+    }
+    return NaN
   }
 
   function readLine(st: TranscriptState, line: any): void {
-    if (!line || typeof line !== 'object') return
-    const book = bookOf(st)
-    const conversation = !book.agentFile && typeof line.uuid === 'string' && !line.isSidechain
-    if (conversation) {
-      followConversation(st, book, line)
-      book.latestLine = line.uuid
-    }
-    const ts: number = line.timestamp ? Date.parse(line.timestamp) : book.latest
-    if (ts) book.latest = Math.max(book.latest, ts)
-    const inherited = !!line.forkedFrom || (ts > 0 && ts < st.movedAt)
-    const agentFile = book.agentFile
-    const wasInherited = book.inheritedLine
-    book.inheritedLine = inherited
+    if (!isObj(st) || !isObj(line)) return
+    const m = mem(st)
+    const own = timeOf(line.timestamp)
+    if (own !== null && own > m.latest) m.latest = own
+    const time = own ?? m.latest
+    const helper = !!line.isSidechain
+    m.inherited = !!line.forkedFrom || (time > 0 && time < st.movedAt)
     try {
+      const conversation = typeof line.uuid === 'string' && !helper
+      if (conversation && !m.agentFile && line.type === 'user') followRewind(st, m, line)
+      if (conversation) m.latestUuid = line.uuid
       switch (line.type) {
         case 'custom-title':
-          if (line.customTitle) st.title = line.customTitle
-          return
+          if (line.customTitle && typeof line.customTitle === 'string') st.title = line.customTitle
+          break
         case 'ai-title':
-          if (line.aiTitle && !st.title) st.title = line.aiTitle
-          return
+          if (line.aiTitle && typeof line.aiTitle === 'string' && !st.title) st.title = line.aiTitle
+          break
         case 'system':
-          return readSystem(st, line, ts, agentFile)
+          if (!helper || m.agentFile) readSystem(st, line, time)
+          break
         case 'assistant':
-          return readAssistant(st, line, ts, agentFile, inherited)
+          readAssistant(st, m, line, time, helper)
+          break
         case 'user':
-          return readUser(st, line, ts, agentFile)
+          if (helper && !m.agentFile) break
+          if (own !== null && (m.askedAt === null || own > m.askedAt)) m.askedAt = own
+          readUser(st, m, line, time)
+          break
         case 'attachment':
-          return readAttachment(st, line, ts, agentFile)
+          if (!helper || m.agentFile) readAttachment(st, line, time)
+          break
         case 'queue-operation':
-          return readQueueLine(st, line, ts)
+          readQueueOperation(st, m, line, time)
+          break
       }
+    } catch {
+      // odd input answers as if absent; nothing escapes
     } finally {
-      book.inheritedLine = wasInherited
+      m.inherited = false
     }
   }
 
+  // ---- Part 8 ----
+
   function readWhole(text: string, agentFile = false): TranscriptState {
     const st = openState(agentFile)
+    if (typeof text !== 'string') return st
     for (const raw of text.split('\n')) {
-      if (!raw) continue
+      if (raw.trim() === '') continue
+      let line: unknown
       try {
-        readLine(st, JSON.parse(raw))
+        line = JSON.parse(raw)
       } catch {
-        // a line that doesn't parse, or throws while being read, is skipped
+        continue
+      }
+      try {
+        readLine(st, line)
+      } catch {
+        // skipped
       }
     }
     return st
   }
 
   function derivedTitle(st: TranscriptState): string | null {
-    const t = st.firstPrompt || bookOf(st).firstCommand
+    if (!isObj(st)) return null
+    const t = st.firstPrompt || mem(st).firstCommandTitle
     return t ? maskForTitle(t) : null
   }
 
@@ -1276,3 +1227,4 @@ export function openTranscriptReader(ports: ReaderPorts): TranscriptReader {
     queueForClients, unsentList, unsentWords, releaseHeld, readLine, tokensThisTurn, readReplyBlock, readWhole,
   }
 }
+
