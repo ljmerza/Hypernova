@@ -41,9 +41,9 @@ class SettingsPlanTest {
 
     @Test fun thePhonesSubPages() {
         fun pages(servers: List<String>) = SettingsPlan.parts(servers, false).filterIsInstance<SettingsPlan.Phone>().single().pages
-        assertEquals(listOf(PhonePage.Notifications, PhonePage.TopBar, PhonePage.CardSwipes, PhonePage.TypingAndVoice, PhonePage.Logs), pages(listOf("z2")))
+        assertEquals(listOf(PhonePage.Notifications, PhonePage.TopBar, PhonePage.CardSwipes, PhonePage.TypingAndVoice, PhonePage.Tips, PhonePage.Logs), pages(listOf("z2")))
         // No server paired: no Notifications to have, as before.
-        assertEquals(listOf(PhonePage.TopBar, PhonePage.CardSwipes, PhonePage.TypingAndVoice, PhonePage.Logs), pages(emptyList()))
+        assertEquals(listOf(PhonePage.TopBar, PhonePage.CardSwipes, PhonePage.TypingAndVoice, PhonePage.Tips, PhonePage.Logs), pages(emptyList()))
         assertEquals(emptyList<String>(), SettingsPlan.parts(emptyList(), false).filterIsInstance<SettingsPlan.Servers>().single().ids)
     }
 

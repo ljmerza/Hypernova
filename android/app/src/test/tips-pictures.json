@@ -1,0 +1,181 @@
+{
+  "about": "The pictures of Settings > Hidden gestures (ui/tips/Tips.kt): each cut from a screenshot test's baseline in snapshots/. scripts/tips-pictures.py cuts them and writes sha256; TipPicturesTest fails when a baseline under a picture changed since.",
+  "pictures": [
+    {
+      "name": "tip_home_bar",
+      "from": "console_home_owner_width.png",
+      "crop": [
+        0,
+        0,
+        378,
+        72
+      ],
+      "sha256": "88102735501de4a0a49545ce555052819deec89a24b4eee55b31bdc5dfcddabb"
+    },
+    {
+      "name": "tip_home_cards",
+      "from": "console_home_owner_width.png",
+      "crop": [
+        0,
+        488,
+        378,
+        1030
+      ],
+      "sha256": "0d9ec93fd752dc2ad5cf2fa110b339fc43551160ce027b05eff96b87f9004173"
+    },
+    {
+      "name": "tip_home_notice",
+      "from": "home_provider_card.png",
+      "crop": [
+        0,
+        100,
+        588,
+        320
+      ],
+      "sha256": "691b8a9d4b324cb9b53e200c9b06a721b3102c70231f60e005ceb57c55d71105"
+    },
+    {
+      "name": "tip_chat_top",
+      "from": "chat_top_bar_owner_width.png",
+      "crop": [
+        0,
+        0,
+        378,
+        205
+      ],
+      "sha256": "abb2de6fcd7b203e656f9b2fced0934bfa3901949dc62c26ab5ced3f7a644c41"
+    },
+    {
+      "name": "tip_chat_code",
+      "from": "chat_console.png",
+      "crop": [
+        0,
+        555,
+        588,
+        670
+      ],
+      "sha256": "fb38466aad421f523f9726088f79cf13ff8a1dc30bbe9e95cb54a399f3356854"
+    },
+    {
+      "name": "tip_chat_waiting",
+      "from": "chat_queued_prompt.png",
+      "crop": [
+        0,
+        380,
+        588,
+        560
+      ],
+      "sha256": "1d0616e70ff78ffe65c21db46cb693eeefc188231266e03ae8a1a70a4fccb62e"
+    },
+    {
+      "name": "tip_box_typed",
+      "from": "tips_chat_typed.png",
+      "crop": [
+        0,
+        770,
+        378,
+        840
+      ],
+      "sha256": "64d796c369d3eae0b865518126baefa77c2e55d13465defca476d53105d08c9d"
+    },
+    {
+      "name": "tip_box_empty",
+      "from": "chat_top_bar_owner_width.png",
+      "crop": [
+        0,
+        770,
+        378,
+        840
+      ],
+      "sha256": "5036631e59262c5a42b0e4fa9bdf04aaaa3a37b53e77e6b29943af24198b4af7"
+    },
+    {
+      "name": "tip_attach",
+      "from": "chat_attach_files_where.png",
+      "crop": [
+        0,
+        640,
+        378,
+        840
+      ],
+      "sha256": "12cc00b861dca76ed92e16d462fd11e0426663c94b63011c8d4f76e65c102331"
+    },
+    {
+      "name": "tip_sheet_tabs",
+      "from": "btw_three.png",
+      "crop": [
+        0,
+        200,
+        378,
+        350
+      ],
+      "sha256": "bc802fb22bdfbc0bd4b3a12215f069a3db20ba77dbdf4c3617d6949ce6179466"
+    },
+    {
+      "name": "tip_sheet_top",
+      "from": "sheet_overview.png",
+      "crop": [
+        0,
+        1050,
+        588,
+        1250
+      ],
+      "sha256": "b9add04d542ec01709369a83f967af718cb53ae03a1976eb2dfcd58767805e6f"
+    },
+    {
+      "name": "tip_new_session",
+      "from": "new_session_sheet.png",
+      "crop": [
+        0,
+        1020,
+        588,
+        1224
+      ],
+      "sha256": "35dd2d1a6c7f007a35f72b99fd8ec2ed2a3b3d018befb8986d9a2fdeac4c8b6a"
+    },
+    {
+      "name": "tip_viewer",
+      "from": "viewer_code_wrapped.png",
+      "crop": [
+        0,
+        0,
+        378,
+        260
+      ],
+      "sha256": "9ce60b191d8631aad3bf2aed773bb75e2236f0db6220ee4d80bf6756bb61387a"
+    },
+    {
+      "name": "tip_terminal_key",
+      "from": "tips_chat_typed.png",
+      "crop": [
+        0,
+        0,
+        378,
+        60
+      ],
+      "sha256": "3391588f40f4ee8b7c1955d284a8a83d52384d24275ff985af48348d2346a6c8"
+    },
+    {
+      "name": "tip_banner",
+      "from": "update_banner_failed.png",
+      "crop": [
+        0,
+        0,
+        588,
+        150
+      ],
+      "sha256": "67c7f72b598a64f0fb81873304a941feeb544c90da329a218045cb50e0ed9479"
+    },
+    {
+      "name": "tip_about",
+      "from": "kit_settings_over_chart.png",
+      "crop": [
+        0,
+        1115,
+        378,
+        1295
+      ],
+      "sha256": "5e25367e90662f4521dd392284ac35810792377ea4d024d8ec893227f90cd64d"
+    }
+  ]
+}

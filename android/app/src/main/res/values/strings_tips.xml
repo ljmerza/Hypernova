@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Hidden gestures, the tips page, and Home's note about it (ui/tips; docs/DECISIONS.md, "Hidden gestures, a tips page"). -->
+<resources>
+    <string name="tips_title">Hidden gestures</string>
+    <string name="tips_row_desc">Long presses, holds and swipes that aren\'t on show</string>
+    <string name="tips_intro">What the app does when you hold, swipe or pinch, which nothing on the screen says. Each picture is the real screen, with the place outlined.</string>
+
+    <string name="tips_group_home">Home</string>
+    <string name="tips_group_session">A session</string>
+    <string name="tips_group_box">The message box</string>
+    <string name="tips_group_sheet">The session sheet</string>
+    <string name="tips_group_new">New session</string>
+    <string name="tips_group_files">Files</string>
+    <string name="tips_group_terminal">The terminal</string>
+    <string name="tips_group_anywhere">Anywhere</string>
+    <string name="tips_group_settings">Settings</string>
+
+    <string name="tip_home_menu">Hold a session\'s card for its menu: rename, stop, remove or restart it, or change its mode, model and effort.</string>
+    <string name="tip_home_swipe">Swipe a card to the left: it opens one that needs you, stops a finished job that\'s still running, or removes one at rest after asking. Settings › Card swipes picks what each way does.</string>
+    <string name="tip_home_fold">Tap a group\'s name to fold its cards away, and tap it again to bring them back.</string>
+    <string name="tip_home_server">With more than one server, hold the server key to step to the next one. A tap still opens the list.</string>
+    <string name="tip_home_logo">Tap the mark at the top left to go back to the top of Sessions, from any tab.</string>
+    <string name="tip_home_notice">Swipe a notice above the sessions to the right to put it away. Undo brings it back for a few seconds.</string>
+
+    <string name="tip_chat_band">Tap the band under the title to open the session\'s sheet: its mode, model, effort, agents, commands and more. When it\'s too long to fit, drag it sideways.</string>
+    <string name="tip_chat_message">Hold a message, yours or Claude\'s, for its menu: copy, quote or select its words. The menu\'s first line says when it was sent.</string>
+    <string name="tip_chat_rewind">Hold one of your messages and choose Rewind to go back to just before it. The sheet\'s Overview has Rewind too, with your messages to pick from.</string>
+    <string name="tip_chat_code">Hold a code box, or a path on a line of its own, to copy it whole.</string>
+    <string name="tip_chat_waiting">Hold a message that\'s waiting to go to edit it or take it back.</string>
+
+    <string name="tip_box_later">Hold Send to send it later: when the turn ends, when a limit resets, at a time you pick, or on repeat.</string>
+    <string name="tip_box_voice">Hold the mic to talk, and slide away to throw the words out. A tap listens without a finger on it, with Discard, Edit and Send it on its panel.</string>
+    <string name="tip_box_server_files">Tap the paperclip, then Files, then On the server to add files that are already on the server.</string>
+
+    <string name="tip_sheet_btw">The BTW tab asks a quick side question about the session; the answer stays out of the conversation.</string>
+
+    <string name="tip_new_later">Hold Start to choose when it starts: when a limit resets, at a time, or on repeat.</string>
+
+    <string name="tip_files_zoom">In the file viewer, pinch to make text bigger or smaller, and tap twice with two fingers to put it back. A picture zooms the same way, and a double tap fits it again.</string>
+
+    <string name="tip_term_zoom">The terminal key at the top of a session opens its terminal. Pinch there to change the text size, and tap twice with two fingers to put it back.</string>
+    <string name="tip_term_scroll">In the terminal, drag one finger to scroll back through what it showed, and tap an address to open it.</string>
+
+    <string name="tip_any_banner">Swipe a banner at the top upward to put it away.</string>
+    <string name="tip_any_pull">Pull a pop-up down from its top to put it away.</string>
+
+    <string name="tip_settings_build">Hold the build under About to copy it, for a bug report.</string>
+
+    <string name="tip_pic_home_bar">Home\'s top bar, the place outlined.</string>
+    <string name="tip_pic_home_cards">Home\'s list of sessions, the place outlined.</string>
+    <string name="tip_pic_home_notice">A notice above Home\'s sessions, outlined.</string>
+    <string name="tip_pic_chat_top">The top of a session\'s chat, the place outlined.</string>
+    <string name="tip_pic_chat_code">A reply with a code box, the box outlined.</string>
+    <string name="tip_pic_chat_waiting">A message waiting to go, outlined.</string>
+    <string name="tip_pic_box">The message box, the key outlined.</string>
+    <string name="tip_pic_attach">The paperclip\'s choices, On the server outlined.</string>
+    <string name="tip_pic_sheet">The session sheet, the place outlined.</string>
+    <string name="tip_pic_new">The New session sheet, Start outlined.</string>
+    <string name="tip_pic_viewer">The file viewer\'s text, outlined.</string>
+    <string name="tip_pic_terminal_key">A session\'s top bar, the terminal key outlined.</string>
+    <string name="tip_pic_banner">A banner at the top of the screen, outlined.</string>
+    <string name="tip_pic_about">Settings\' About, the build outlined.</string>
+
+    <string name="tips_note_title">Hidden gestures</string>
+    <plurals name="tips_note_line">
+        <item quantity="one">%d new tip about a hold, swipe or pinch you might not find.</item>
+        <item quantity="other">%d new tips about holds, swipes and pinches you might not find.</item>
+    </plurals>
+    <string name="tips_note_open">Show the tips</string>
+</resources>

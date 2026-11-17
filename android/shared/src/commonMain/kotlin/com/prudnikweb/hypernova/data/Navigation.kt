@@ -64,6 +64,8 @@ sealed interface Route {
     data object CardSwipeSettings : Route { override val key = "settings-card-swipes" }
     data object TypingVoiceSettings : Route { override val key = "settings-typing-voice" }
     data object LogSettings : Route { override val key = "settings-logs" }
+    /** Settings › Hidden gestures, the phone's tips page (docs/DECISIONS.md, "Hidden gestures, a tips page"); Home's note opens it too. */
+    data object Tips : Route { override val key = "tips" }
     data class ProviderEdit(val id: String?, val kind: String) : Route { override val key = "provider:${id ?: "new-$kind"}" }
 }
 
@@ -137,7 +139,7 @@ val Route.isSettingsPage: Boolean get() = when (this) {
     Route.Statistics, Route.Scheduled, Route.Providers, is Route.ProviderEdit, is Route.AgentSettings, is Route.McpServers, is Route.McpServerPage, is Route.McpEdit,
     is Route.Plugins, is Route.PluginPage, is Route.PluginBrowse, is Route.Skills, is Route.AgentEnv, is Route.AgentRaw, is Route.AgentRules, is Route.AgentForm,
     Route.ConnectionLog, is Route.ServerSettings, Route.NotificationSettings, Route.TopBarSettings, Route.CardSwipeSettings,
-    Route.TypingVoiceSettings, Route.LogSettings -> true
+    Route.TypingVoiceSettings, Route.LogSettings, Route.Tips -> true
     Route.Home, is Route.Session, is Route.Files, is Route.FileView, is Route.Web, is Route.Terminal, is Route.Agent -> false
 }
 

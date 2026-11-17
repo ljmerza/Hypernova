@@ -122,6 +122,7 @@ import com.prudnikweb.hypernova.ui.settings.SkillsScreen
 import com.prudnikweb.hypernova.ui.settings.StatisticsScreen
 import com.prudnikweb.hypernova.ui.home.Tab
 import com.prudnikweb.hypernova.ui.term.TerminalScreen
+import com.prudnikweb.hypernova.ui.tips.TipsScreen
 import com.prudnikweb.hypernova.ui.components.ToastHost
 import com.prudnikweb.hypernova.ui.components.ToastNow
 import com.prudnikweb.hypernova.ui.onboarding.UnpairedScreen
@@ -399,6 +400,8 @@ private fun rootOpener(vm: HubViewModel, hub: Hub?, nav: Nav, ui: RootUi, scope:
     mcpServers = { nav.push(Route.McpServers(it)) },
     // Change 1: the server's folder browser in pick mode, for the message box keyed [key].
     pickFiles = { root, title, key -> nav.push(Route.Files(root, title, pickFor = key)) },
+    // Change 2: the "Hidden gestures" tips page, one of Settings' pages.
+    tips = { nav.push(Route.Tips) },
 )
 
 // ---- layer 1: the chart ----
@@ -845,5 +848,6 @@ private fun RootRoute(vm: HubViewModel, s: RootStage, shown: Hub, ui: RootUi, op
         Route.TypingVoiceSettings, Route.LogSettings,
         -> SettingsSubPage(r, vm, pop)
         is Route.ProviderEdit -> ProviderEditScreen(shown, r.id, r.kind, pop)
+        Route.Tips -> TipsScreen(pop)
     }
 }

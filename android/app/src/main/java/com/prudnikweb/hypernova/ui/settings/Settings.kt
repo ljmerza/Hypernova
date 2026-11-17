@@ -220,6 +220,7 @@ private fun pageRow(p: SettingsPlan.PhonePage): PageRow = when (p) {
     SettingsPlan.PhonePage.TopBar -> PageRow(R.string.st_top_bar, R.string.st_page_top_bar_desc, Route.TopBarSettings)
     SettingsPlan.PhonePage.CardSwipes -> PageRow(R.string.st_card_swipes, R.string.st_page_card_swipes_desc, Route.CardSwipeSettings)
     SettingsPlan.PhonePage.TypingAndVoice -> PageRow(R.string.st_typing_voice, R.string.st_page_typing_voice_desc, Route.TypingVoiceSettings)
+    SettingsPlan.PhonePage.Tips -> PageRow(R.string.tips_title, R.string.tips_row_desc, Route.Tips)
     SettingsPlan.PhonePage.Logs -> PageRow(R.string.st_logs, R.string.st_page_logs_desc, Route.LogSettings)
 }
 

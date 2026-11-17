@@ -443,5 +443,6 @@ val Route.debugWords: String
         Route.CardSwipeSettings -> "card swipe settings"
         Route.TypingVoiceSettings -> "typing and voice settings"
         Route.LogSettings -> "log settings"
+        Route.Tips -> "hidden gestures"
         is Route.ProviderEdit -> "editing a provider"
     }

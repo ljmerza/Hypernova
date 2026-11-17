@@ -62,6 +62,7 @@ class AppSpy {
         signIn = { opened += "signIn" },
         mcpServers = { opened += "mcpServers:$it" },
         pickFiles = { root, _, key -> opened += "pick:$key:$root" },
+        tips = { opened += "tips" },
     )
 }
 
@@ -100,6 +101,8 @@ fun Harness(spy: AppSpy, content: @Composable () -> Unit) {
 fun SettingsHost(vm: com.prudnikweb.hypernova.data.HubViewModel) {
     when (val r = vm.nav.top) {
         com.prudnikweb.hypernova.data.Route.Home -> com.prudnikweb.hypernova.ui.settings.SettingsTab(vm, top = androidx.compose.ui.unit.Dp(0f))
+        // The root shows the tips page itself (App.kt), as here.
+        com.prudnikweb.hypernova.data.Route.Tips -> com.prudnikweb.hypernova.ui.tips.TipsScreen(onBack = { vm.nav.pop() })
         else -> com.prudnikweb.hypernova.ui.settings.SettingsSubPage(r, vm, onBack = { vm.nav.pop() })
     }
 }
@@ -132,6 +135,8 @@ fun resetPrefs() {
     com.prudnikweb.hypernova.data.NotificationPrefsStore.set(context.storage, com.prudnikweb.hypernova.data.NotificationPrefs())
     com.prudnikweb.hypernova.ui.theme.FontPref.set(context, com.prudnikweb.hypernova.ui.theme.FontChoice.Console)
     com.prudnikweb.hypernova.data.ViewerTextStore.set(context.storage, com.prudnikweb.hypernova.data.ViewerText())
+    // Every tip seen, so Home's note about them stays out of every other picture (TipsScreensTest sets its own).
+    com.prudnikweb.hypernova.ui.tips.TipsSeen.set(context, com.prudnikweb.hypernova.ui.tips.Tips.ids)
 }
 
 /** A node whose click TalkBack names [label] (onClickLabel): buttons drawn without text of their own. */

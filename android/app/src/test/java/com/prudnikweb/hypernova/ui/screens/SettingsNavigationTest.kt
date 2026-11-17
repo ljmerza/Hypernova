@@ -266,7 +266,7 @@ class SettingsNavigationTest {
     /** Down the main page, its first row gone off the top (on a short screen), and in through Logs and the row inside. */
     private fun intoTheConnectionLogByTheRows(vm: HubViewModel) {
         settingsTab()
-        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, with(rule.density) { 350.dp.toPx() }) }
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, with(rule.density) { 420.dp.toPx() }) }
         rule.waitForIdle()
         rule.onNodeWithText("z2").assertIsNotDisplayed()
         rule.onNodeWithText(str(R.string.st_logs)).assertIsDisplayed().performClick()
@@ -287,7 +287,7 @@ class SettingsNavigationTest {
             Route.McpServers(claude), Route.McpServerPage(claude, "m", "user", null), Route.McpEdit(claude, null, null, null),
             Route.Plugins(claude), Route.PluginPage(claude, "p@m", "user", null, true), Route.PluginBrowse(claude, null),
             Route.Skills(claude), Route.AgentEnv(claude), Route.AgentRaw(claude),
-            Route.NotificationSettings, Route.TopBarSettings, Route.CardSwipeSettings, Route.TypingVoiceSettings, Route.LogSettings, Route.ConnectionLog,
+            Route.NotificationSettings, Route.TopBarSettings, Route.CardSwipeSettings, Route.TypingVoiceSettings, Route.LogSettings, Route.ConnectionLog, Route.Tips,
             Route.Web("about:blank", "Checklist"),
         )) {
             push(vm, r)

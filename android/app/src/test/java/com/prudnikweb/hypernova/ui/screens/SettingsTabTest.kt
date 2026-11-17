@@ -209,6 +209,7 @@ class SettingsTabTest {
             str(R.string.st_top_bar) to (Route.TopBarSettings to listOf(R.string.st_top_bar_context, R.string.st_top_bar_desc, R.string.st_top_bar_model_week)),
             str(R.string.st_card_swipes) to (Route.CardSwipeSettings to listOf(R.string.st_swipe_left, R.string.st_swipe_right)),
             str(R.string.st_typing_voice) to (Route.TypingVoiceSettings to listOf(R.string.st_enter_key, R.string.voice_engine)),
+            str(R.string.tips_title) to (Route.Tips to listOf(R.string.tips_intro)),
             str(R.string.st_logs) to (Route.LogSettings to listOf(R.string.connlog_title, R.string.debuglog_switch)),
         )
         for ((row, target) in pages) {

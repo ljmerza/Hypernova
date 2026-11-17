@@ -40,8 +40,8 @@ object SettingsPlan {
     data object TerminalEngine : TabPart { override val key = "termEngine" }
     data object About : TabPart { override val key = "about" }
 
-    /** The phone's sub pages, in their order on the tab. */
-    enum class PhonePage { Notifications, TopBar, CardSwipes, TypingAndVoice, Logs }
+    /** The phone's sub pages, in their order on the tab. [Tips]: Hidden gestures, the tips page, listed always. */
+    enum class PhonePage { Notifications, TopBar, CardSwipes, TypingAndVoice, Tips, Logs }
 
     // ─── A server's page ───
 

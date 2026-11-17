@@ -63,9 +63,9 @@ import com.prudnikweb.hypernova.ui.console.ConsoleLook
 import com.prudnikweb.hypernova.data.Answer
 import com.prudnikweb.hypernova.data.Attention
 import com.prudnikweb.hypernova.ui.components.AttentionStore
+import androidx.activity.compose.BackHandler
 import com.prudnikweb.hypernova.ui.components.BlurredBottom
 import com.prudnikweb.hypernova.ui.components.BlurredTop
-import androidx.activity.compose.BackHandler
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ConnectionChip
 import com.prudnikweb.hypernova.ui.components.Glyph
@@ -296,6 +296,8 @@ fun HomeScreen(
         it.claudeAvailable && LoginExpiry.notice(it.account, expiryNow) != null
     }
     val outdated = remember(all) { OutdatedJobs.of(all) }
+    // State: read on every composition.
+    val tipsShown = tipsNoteShown()
     val orphaned = hub.orphanedPrompts()
     val browsePath = if (project == null) null else
         hub.projects.firstOrNull { it.name == project }?.path ?: ofProjectOne.firstOrNull { it.cwd != null }?.cwd
@@ -422,6 +424,9 @@ fun HomeScreen(
                     }
                     if (outdated.isNotEmpty() && !typed) item(key = OUTDATED_CARD) {
                         OutdatedJobsCard(hub, outdated, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
+                    }
+                    if (tipsShown && !typed) item(key = TIPS_CARD) {
+                        TipsNoteCard(Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
                     if (project != null && !typed && browsePath != null) item(key = "browse") {
                         Row(Modifier.animateItem().screenSides().padding(bottom = 4.dp)) {

@@ -46,6 +46,8 @@ class Opener(
     val opensFiles: Boolean = true,
     /** The server's folder browser at [root], to tick files there for the message box [key] (a session's id); nothing where there's no browser. */
     val pickFiles: (root: String, title: String, key: String) -> Unit = { _, _, _ -> },
+    /** Settings › Hidden gestures, the phone's tips page (Home's note opens it); nothing where there's no such page. */
+    val tips: () -> Unit = {},
 )
 
 val LocalOpener = staticCompositionLocalOf<Opener> { error("No Opener") }
