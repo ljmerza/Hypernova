@@ -17,6 +17,7 @@ type Priv = {
   lastScreenAt: number | null      // when the last screen reading was accepted
   threadStart: number | null       // Codex: the thread's output count when this turn began
   toolStarts: Map<string, number>  // toolUseId → when its PreToolUse hook said it started
+  lastOutAt: number | null         // when the record last went out of a turn (null: never since it was made)
   // Model and effort
   transcriptModel: string | null   // the last model the transcript said
   statusModel: string | null       // the last model the status line said
@@ -28,7 +29,7 @@ type Priv = {
 
 function freshPriv(): Priv {
   return {
-    waitedMs: 0, waitingSince: null, live: 0, lastScreenAt: null, threadStart: null, toolStarts: new Map(),
+    waitedMs: 0, waitingSince: null, live: 0, lastScreenAt: null, threadStart: null, toolStarts: new Map(), lastOutAt: null,
     transcriptModel: null, statusModel: null, effortSetAt: null, blockedAt: null, txBlocker: 'null',
   }
 }
@@ -291,13 +292,18 @@ export function openRecords(host: RecordsHost): Records {
     const now = Date.now()
     const wasIn = inTurn(was)
     if (!inTurn(r.state)) {
+      if (wasIn) p.lastOutAt = now
       r.turnStartedAt = null
       resetTurnCounts(p)
       delete r.turn
       p.toolStarts.clear()
       return
     }
-    if (patch.turnStartedAt != null) r.turnStartedAt = patch.turnStartedAt
+    if (patch.turnStartedAt != null) {
+      // Change 1: coming into a turn, a stamp no later than when the last turn ended is that turn's start, not this one's.
+      const stale = !wasIn && p.lastOutAt != null && patch.turnStartedAt <= p.lastOutAt
+      r.turnStartedAt = stale ? now : patch.turnStartedAt
+    }
     else if (!(wasIn && r.turnStartedAt != null)) r.turnStartedAt = now
     if (!wasIn) resetTurnCounts(p)
     if (r.state === 'needs_you') {
