@@ -4,7 +4,14 @@
 import type { StatusResult } from './contract.ts'
 
 const PROMPT = 'Paste code here'
-const NOT_ACCEPTED = /invalid code|not from this sign-in/i
+// Sentences meaning the line wasn't accepted and the prompt waits for another. The last four are 2.1.326's,
+// recognised by their beginnings; either apostrophe is accepted.
+const NOT_ACCEPTED_SRC =
+  "invalid code|not from this sign-in|that doesn['\u2019]t look like the full code|that['\u2019]s a web address, not the code" +
+  '|that address only works in a browser on this machine|that looks like a verification code'
+const NOT_ACCEPTED = new RegExp(NOT_ACCEPTED_SRC, 'i')
+// 2.1.326's progress line while it tries a code: not an answer.
+const PROGRESS = /^Signing in(?:\u2026|\.\.\.)$/
 const LINK = /https:\/\/\S+/
 const OUR_DOMAINS = /^https:\/\/(?:[a-z0-9-]+\.)*(?:claude\.ai|claude\.com|anthropic\.com)(?:[/?#]|$)/i
 
@@ -90,7 +97,7 @@ export function betterAddress(cur: string | null, read: string | null, atLineEnd
 }
 
 export function countNotAccepted(screen: string): number {
-  const m = screen.match(/invalid code|not from this sign-in/gi)
+  const m = screen.match(new RegExp(NOT_ACCEPTED_SRC, 'gi'))
   return m ? m.length : 0
 }
 
@@ -109,6 +116,11 @@ export function answerBelowPrompt(screen: string, live: boolean = false): string
     if (/\s/.test(own)) lines.push(own) // a code has no whitespace; an answer is a sentence
   }
   if (nl >= 0) lines.push(...screenLines(screen.slice(nl + 1)).map((l) => l.trim()))
-  const kept = lines.filter((l) => l !== '' && !NOT_ACCEPTED.test(l) && (!live || /\s/.test(l)))
+  const kept = lines.filter((l) => l !== '' && !NOT_ACCEPTED.test(l) && !PROGRESS.test(l) && (!live || /\s/.test(l)))
   return kept.length ? kept.join('\n') : null
+}
+
+// A code the server refused: `Login failed` (up to 2.1.325) or `Couldn't log in` (2.1.326 on).
+export function isRefusedAnswer(answer: string): boolean {
+  return answer.includes('Login failed') || /Couldn['\u2019]t log in/.test(answer)
 }

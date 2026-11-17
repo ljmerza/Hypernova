@@ -155,6 +155,36 @@ test('the owner’s report (2026-11-11): a login turned down, signed in again fr
   for (const secret of ['OwnerCase0123456789', state, 'oauth/authorize']) assert.ok(!logs.includes(secret), `a log has ${secret}`)
 })
 
+test('Claude Code 2.1.326’s prompt through a real holder: a line it turns away brings the waiting view back, a refused code starts over, a right one signs in', async () => {
+  account.cancelLogin()
+  process.env.FAKE_CLAUDE_STYLE = '2.1.326'
+  try {
+    rmSync(join(fakeState, 'signed-in'), { force: true })
+    await account.requestCheck(true)
+    assert.equal(account.getAccount().state, 'logged_out')
+    account.startLogin('phone')
+    await waitFor(() => account.getAccount().login?.state === 'waiting_code', 'the address')
+    const first = account.getAccount().login!.url!
+    const state = account.signInState(first)!
+    // Whole and of this sign-in, so it passes the route's own checks, but a web address: Claude Code turns it away
+    // before trying it, and writes its prompt again.
+    await account.sendLoginCode(`https://claude.ai/some/page#${state}`)
+    assert.equal(account.getAccount().login?.state, 'finishing')
+    await waitFor(() => account.getAccount().login?.state === 'waiting_code', 'the prompt waiting again')
+    assert.deepEqual([account.getAccount().login?.error, account.getAccount().login?.url], ['That code didn’t work. Copy it again from the sign-in page.', first])
+    // A code the server refuses: "Signing in…", then "Couldn't log in: …", exit 1. The sign-in starts over.
+    await account.sendLoginCode(`WrongCode0123456789#${state}`)
+    await waitFor(() => account.getAccount().login?.state === 'waiting_code' && account.getAccount().login?.url !== first, 'a new sign-in')
+    assert.equal(account.getAccount().login?.error, 'That code didn’t work, so the sign-in started over. Open the sign-in page again and copy the new code.')
+    const second = account.signInState(account.getAccount().login!.url)!
+    await account.sendLoginCode(`RightCode0123456789#${second}`)
+    await waitFor(() => account.getAccount().login === null || account.getAccount().login?.state === 'failed', 'the sign-in to end')
+    assert.deepEqual([account.getAccount().state, account.getAccount().login], ['ok', null])
+  } finally {
+    delete process.env.FAKE_CLAUDE_STYLE
+  }
+})
+
 test('when the sign-in ends: the loginExpiresAt of claude auth status --json, read through the fake claude, on the account, in {t:"account"} and in the file', async () => {
   // The fake prints it as Claude Code 2.1.318 and later do: an ISO date in UTC (test/fixtures/fake-claude.sh).
   process.env.FAKE_CLAUDE_LOGIN_EXPIRES = '2027-03-01T12:00:00.000Z'

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterCode, readSignIn, signInState } from '../src/account.ts'
+import { countNotAccepted, isRefusedAnswer } from '../src/account/signin-reading.ts'
 
 const screen = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', 'login-screens', name), 'utf8')
 const PROMPT = 'Paste code here if prompted > '
@@ -48,6 +49,45 @@ test('"Invalid code" on the prompt line is no answer: the prompt waits for anoth
   assert.equal(afterCode(screen('auth-login-invalid.txt')), null)
   assert.equal(afterCode(screen('auth-login-invalid.txt'), true), null)
   assert.equal(afterCode(screen('auth-login-subscription.txt')), null)
+})
+
+// Claude Code 2.1.326's screens (docs/DECISIONS.md, "Claude Code 2.1.326: sign-in's wrong code and the
+// terminal's rewind"): its prompt echoes, a line it turns away gets a sentence and the prompt again, a code it
+// takes gets "Signing in…", and a refused one "Couldn't log in: …" where 2.1.325 wrote "Login failed: …".
+// auth-login-326-incomplete.txt was recorded by signin-e2e.test.ts (HN_SIGNIN_DUMP); auth-login-326-refused.txt
+// through the phone's route with a made-up code, in a sandbox with no network where a local stand-in for the
+// token server refused it. State and challenge made up, as above.
+const incomplete326 = screen('auth-login-326-incomplete.txt')
+const refused326 = screen('auth-login-326-refused.txt')
+const REFUSED_326 = "Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt. Sign in again to get a new code."
+
+test('2.1.326: a line turned away is no answer and counts as not accepted; the prompt is written again, empty', () => {
+  const prompts = incomplete326.split('\n').filter((l) => l.startsWith(PROMPT))
+  assert.deepEqual(prompts, [`${PROMPT}NoHashHereSoNotACode`, PROMPT])
+  assert.equal(afterCode(incomplete326), null)
+  assert.equal(afterCode(incomplete326, true), null)
+  assert.equal(countNotAccepted(incomplete326), 1)
+  assert.equal(countNotAccepted(screen('auth-login-invalid.txt')), 1, 'the older sentence still counts')
+})
+
+test('2.1.326: a refused code’s answer is the "Couldn\'t log in" line alone, never "Signing in…" or the code, and it is a refusal', () => {
+  assert.ok(refused326.includes('Signing in…'))
+  assert.equal(afterCode(refused326), REFUSED_326)
+  assert.equal(afterCode(refused326, true), REFUSED_326)
+  assert.ok(isRefusedAnswer(afterCode(refused326)!))
+  assert.ok(isRefusedAnswer(afterCode(refused)!), 'the older "Login failed" still is')
+  assert.equal(countNotAccepted(refused326), 0)
+})
+
+test('2.1.326: "Signing in…" alone is no answer yet; then "Login successful." is the answer', () => {
+  // While it tries the code (the refused screen up to its progress line), and what a right code ends with: the
+  // line Claude Code 2.1.326 writes, `process.stdout.write("Login successful.\n")`, read from its binary.
+  const trying = refused326.replace(/^Couldn't log in: .*$/m, '')
+  assert.equal(afterCode(trying, true), null)
+  assert.equal(afterCode(trying), null)
+  const success326 = refused326.replace(/^Couldn't log in: .*$/m, 'Login successful.')
+  assert.equal(afterCode(success326), 'Login successful.')
+  assert.equal(afterCode(success326, true), 'Login successful.')
 })
 
 test('where a terminal echoes, the code on the prompt line is never an answer', () => {

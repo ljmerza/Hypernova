@@ -49,6 +49,7 @@ process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
 process.env.HYPERNOVA_LAN_PORT = '0'
 
 const account = await import('../src/account.ts')
+const { countNotAccepted } = await import('../src/account/signin-reading.ts')
 const { addDevice } = await import('../src/store.ts')
 const { pressKeys, scanTerms, termScreen } = await import('../src/terms.ts')
 const { TERMS } = await import('../src/term-link.ts')
@@ -105,6 +106,8 @@ after(async () => {
 
 for (const method of ['subscription', 'console'] as const) {
   test(`${method}: the phone's sign-in reaches the address and the code prompt`, { skip, timeout: 90_000 }, async () => {
+    // A case that failed before its own cancel leaves its sign-in running; the next one starts its own.
+    account.cancelLogin()
     const r0 = await call('POST', '/v1/account/check')
     assert.equal(r0.json.account.state, 'logged_out', 'the throwaway home is signed out')
     const earlier = new Set(signInTerms().map((t) => t.id))
@@ -136,18 +139,28 @@ for (const method of ['subscription', 'console'] as const) {
     assert.match(screen.text, /Paste code here if prompted > *$/m)
 
     // A line with no "#" is turned away by Claude Code itself (no request leaves the machine). Typed straight
-    // into the holder, not through the route, which would refuse it first. Claude Code doesn't echo at its
-    // prompt (it puts the terminal in raw mode): what it answers lands on the prompt's own line.
+    // into the holder, not through the route, which would refuse it first. Up to 2.1.325 Claude Code doesn't
+    // echo at its prompt (it puts the terminal in raw mode) and what it answers lands on the prompt's own line;
+    // 2.1.326 echoes, answers on the next line and writes its prompt again, empty.
     const typed = 'NoHashHereSoNotACode'
     assert.ok(pressKeys(id, typed + '\r'))
-    for (const t1 = Date.now(); !/Invalid code/.test(screen.text) && Date.now() - t1 < 10_000; ) {
+    const turnedAway = /Invalid code|That doesn't look like the full code/
+    for (const t1 = Date.now(); !turnedAway.test(screen.text) && Date.now() - t1 < 10_000; ) {
       await sleep(250)
       screen = (await termScreen(id)) ?? screen
     }
     if (dump) writeFileSync(join(dump, `auth-login-${method}-invalid.txt`), screen.text)
-    const promptLine = screen.text.split('\n').find((l) => l.includes('Paste code here'))!
-    assert.match(promptLine, /^Paste code here if prompted > Invalid code\. Please make sure the full code was copied\.$/)
-    assert.ok(!screen.text.includes(typed), 'nothing typed at the prompt shows on the screen')
+    const prompts = screen.text.split('\n').filter((l) => l.includes('Paste code here'))
+    if (screen.text.includes(typed)) {
+      assert.deepEqual(prompts, [`Paste code here if prompted > ${typed}`, 'Paste code here if prompted > '])
+      const below = screen.text.split('\n')[screen.text.split('\n').indexOf(prompts[0]) + 1]
+      assert.equal(below, "That doesn't look like the full code. Copy all of it, including the # in the middle.")
+    } else {
+      assert.deepEqual(prompts, ['Paste code here if prompted > Invalid code. Please make sure the full code was copied.'])
+    }
+    // The daemon reads either as the prompt turning a line away and waiting for another, with no answer.
+    assert.equal(countNotAccepted(screen.text), 1)
+    assert.equal(account.afterCode(screen.text), null)
     assert.deepEqual([account.getAccount().login?.state, account.getAccount().login?.url], ['waiting_code', a.login!.url])
     account.cancelLogin()
     await sleep(500)
