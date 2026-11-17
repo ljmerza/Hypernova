@@ -1,17 +1,21 @@
-> now the parser tests
+ ▐▛███▜▌   Claude Code v2.1.326
+▝▜█████▛▘  Opus 5.5 · Claude Max
+  ▘▘ ▝▝    ~/code/weather-cli
 
-● I'll start with the tokenizer's edge cases.
+❯ add retries to the download step
 
-● Read(src/parser/tokenize.ts)
-  ⎿  Read 212 lines
+● I'll look at how downloads are fetched first.
 
-  ⎿  You've hit your session limit · resets 2am (Europe/Moscow)
+● Read(src/fetch/download.go)
+  ⎿  Read 143 lines
 
-  ⎿  Usage limit reached · continuing automatically at 2am (Europe/Moscow) · esc to cancel
+  ⎿  You've hit your session limit · resets 4:30pm (America/Toronto)
 
-  ⎿  Usage limit has reset · press enter to continue
+  ⎿  Usage limit reached · continuing automatically at 4:30pm (America/Toronto) · esc to cancel
 
-────────────────────────────────────────────────────────────────────────────────
+  ⎿  Usage limit has reset · Press enter to continue
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ continue
-────────────────────────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────────────────────────
   ? for shortcuts

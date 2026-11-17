@@ -1,26 +1,19 @@
-╭─── Claude Code v2.1.302 ─────────────────────────────────────────────────────────────────────────╮
-│                                                  │ Tips for getting started                      │
-│                  Welcome back!                   │ Run /init to create a CLAUDE.md file with ins… │
-│                                                  │ ───────────────────────────────────────────── │
-│                      ▐▛███▜▌                     │ Recent activity                               │
-│                     ▝▜█████▛▘                    │ No recent activity                            │
-│                       ▘▘ ▝▝                      │                                               │
-│       Fable 5.1 · Claude Max · Organization      │                                               │
-│      ~/Library/Application Support/Hypernova/usage-probe                                         │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▐▛███▜▌   Claude Code v2.1.326
+▝▜█████▛▘  Opus 5.5 · Claude Max
+  ▘▘ ▝▝    ~/.local/share/hypernova/usage-probe
 
-> /usage
+❯ /usage
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-  Settings:  Status   Config   Usage   Stats  (←/→ or tab to cycle)
+  Settings:  Status   Config   Usage   Stats
 
   Current session
-  ███████████▌                                       23% used
-  Resets 7pm (Europe/Moscow)
+  ███████████████████                                38% used
+  Resets 11:30am (Asia/Kolkata)
 
   Current week (all models)
-  ███████████████████████████████                    62% used
-  Resets Oct 21, 10am (Europe/Moscow)
+  ███████████████████████████                        54% used
+  Resets Oct 23, 9am (Asia/Kolkata)
 
   Per-model breakdown unavailable (rate limited)
 

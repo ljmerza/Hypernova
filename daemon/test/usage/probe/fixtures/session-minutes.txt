@@ -1,32 +1,30 @@
-╭─── Claude Code v2.1.302 ─────────────────────────────────────────────────────────────────────────╮
-│                                                  │ Tips for getting started                      │
-│                  Welcome back!                   │ Run /init to create a CLAUDE.md file with ins… │
-│                                                  │ ───────────────────────────────────────────── │
-│                      ▐▛███▜▌                     │ Recent activity                               │
-│                     ▝▜█████▛▘                    │ No recent activity                            │
-│                       ▘▘ ▝▝                      │                                               │
-│       Fable 5.1 · Claude Max · Organization      │                                               │
-│      ~/Library/Application Support/Hypernova/usage-probe                                         │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ▐▛███▜▌   Claude Code v2.1.326
+▝▜█████▛▘  Opus 5.5 · Claude Max
+  ▘▘ ▝▝    ~/.local/share/hypernova/usage-probe
 
-> /usage
+❯ /usage
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-  Settings:  Status   Config   Usage   Stats  (←/→ or tab to cycle)
+  Settings:  Status   Config   Usage   Stats
 
   Current session
-  ██████████████████████████████████████             76% used
-  Resets 6:20am (Europe/Moscow)
+  ████████████████████████████████████████▌          81% used
+  Resets 6:15am (Asia/Kolkata)
 
   Current week (all models)
-  ███████████████████████▌                           47% used
-  Resets Oct 21, 10am (Europe/Moscow)
+  ██████████████████████                             44% used
+  Resets Oct 23, 9am (Asia/Kolkata)
 
   Current week (Fable)
-  █████████████████████▌                             43% used
-  Resets Oct 20, 8pm (Europe/Moscow)
+  █████████████████▌                                 35% used
+  Resets Oct 22, 6pm (Asia/Kolkata)
 
   Esc to cancel
+
+
+
+
+
 
 
 

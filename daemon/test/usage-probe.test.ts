@@ -19,15 +19,16 @@ process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude-config')
 process.env.HOME = join(scratch, 'home')
 process.env.FAKE_USAGE_STATE = join(scratch, 'state')
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), 'fixtures')
+const screens = join(dirname(fileURLToPath(import.meta.url)), 'usage', 'probe', 'fixtures')
 // The recorded screen with its weeks' resets moved to days from now: a week past its reset reads 0%
-// (hub.ts), and the recording's own dates (Oct 20 and 21, 2026) have passed.
+// (hub.ts), and the screen's own dates (Oct 22 and 23, 2026) will have passed.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const daysAhead = (n: number) => {
   const d = new Date(Date.now() + n * 24 * 3600_000)
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()},`
 }
 const SCREEN = join(scratch, 'max-fable.txt')
-writeFileSync(SCREEN, readFileSync(join(fixtures, 'usage-screens', 'max-fable.txt'), 'utf8').replace(/Resets Oct 21,/g, `Resets ${daysAhead(3)}`).replace(/Resets Oct 20,/g, `Resets ${daysAhead(2)}`))
+writeFileSync(SCREEN, readFileSync(join(screens, 'max-fable.txt'), 'utf8').replace(/Resets Oct 23,/g, `Resets ${daysAhead(3)}`).replace(/Resets Oct 22,/g, `Resets ${daysAhead(2)}`))
 process.env.FAKE_USAGE_SCREEN = SCREEN
 for (const d of [process.env.HOME, process.env.FAKE_USAGE_STATE, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
 // Claude Code, as the probe finds it (util.ts findClaude reads CLAUDE_BIN first).
@@ -50,7 +51,7 @@ const inProbe = () => hub.listSessions().filter((s) => s.cwd === probe.PROBE_DIR
 // First in this file: no look has been made yet, so the first ask starts one.
 test('POST /v1/usage/refresh (refreshUsage): two asks at once share one look and answer with what it read; asked again within 30 s, none', async () => {
   const [a, b] = await Promise.all([probe.refreshUsage(), probe.refreshUsage()])
-  assert.deepEqual(a.models?.map((m) => [m.label, m.pct]), [['Sonnet', 3], ['Fable', 41]])
+  assert.deepEqual(a.models?.map((m) => [m.label, m.pct]), [['Sonnet', 6], ['Fable', 29]])
   assert.deepEqual(b, a)
   const first = run().pid
   // The stand-in's terminal ends a moment after the look returns.
@@ -96,7 +97,7 @@ test('the probe opens /usage in a hidden terminal, reads the model weeks and clo
   assert.equal(r.keys.replace(/\x1b\[20[01]~/g, ''), '\r/usage\r\x1b')
   // The model weeks, in Usage and to the clients.
   const models = hub.getUsage().models
-  assert.deepEqual(models?.map((m) => [m.label, m.pct]), [['Sonnet', 3], ['Fable', 41]])
+  assert.deepEqual(models?.map((m) => [m.label, m.pct]), [['Sonnet', 6], ['Fable', 29]])
   assert.ok(models!.every((m) => typeof m.resetsAt === 'number' && m.resetsAt > 0))
   assert.deepEqual(sent.filter((m) => m.t === 'usage').at(-1)?.usage.models, models)
   // The terminal ended and left nothing behind.
@@ -148,7 +149,7 @@ for (const name of ['breakdown-unavailable.txt', 'partial.txt']) {
     const before = Date.now()
     hub.offerModelUsage(good)
     assert.equal(hub.getUsage().modelsStale, false)
-    process.env.FAKE_USAGE_SCREEN = join(fixtures, 'usage-screens', name)
+    process.env.FAKE_USAGE_SCREEN = join(screens, name)
     try {
       assert.equal(await probe.probeUsage('test'), true)
     } finally {

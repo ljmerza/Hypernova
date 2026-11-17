@@ -1,34 +1,33 @@
 {
-  "claudeVersion": "2.1.301",
-  "recorded": "2026-10-16, interactive claude --permission-mode dontAsk --settings <a PermissionDenied http + command hook> against a scratch fake API on loopback that answered with one Bash tool_use (npm test), then \"Nothing new.\"; scratch CLAUDE_CONFIG_DIR, no Claude login.",
-  "permissionDeniedHook": "Never fired for this refusal, interactive or -p, http or command hook (PreToolUse did). So the daemon reads refusals from the transcript too: the tool_result below (is_error, \"Permission to use … has been denied\", toolDenialKind, permissionDecision).",
+  "claudeVersion": "2.1.326",
+  "recorded": "2026-11-17: claude -p --permission-mode dontAsk with hooks off, in a throwaway HOME and CLAUDE_CONFIG_DIR, against the stand-in provider (daemon/test/fake-provider) scripted to ask for one Bash call (make lint) and then answer in words. The two entries are the call and Claude Code's refusal, as its transcript holds them.",
   "transcript": [
     {
-      "parentUuid": "ef3f5a2f-9225-4235-8f1b-f1cd721961b7",
+      "parentUuid": "0af5e314-30be-4c21-998b-23d5f9dae6d4",
       "isSidechain": false,
       "message": {
-        "id": "msg_1792142100218",
+        "id": "msg_8odjafBmmHmRKD90",
         "type": "message",
         "role": "assistant",
         "model": "fake-model",
         "content": [
           {
             "type": "tool_use",
-            "id": "toolu_01Fake1792142100218",
+            "id": "toolu_GQas5xKUnx3QWVea",
             "name": "Bash",
             "input": {
-              "command": "npm test",
-              "description": "Run the tests"
+              "command": "make lint",
+              "description": "Lint the sources"
             }
           }
         ],
         "stop_reason": "tool_use",
         "stop_sequence": null,
         "usage": {
-          "input_tokens": 10,
+          "input_tokens": 12,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
-          "output_tokens": 20,
+          "output_tokens": 18,
           "output_tokens_details": {
             "thinking_tokens": 0
           },
@@ -48,26 +47,28 @@
         },
         "stop_details": null
       },
+      "toolInputStreamMs": 11,
       "apiBlockIndex": 0,
-      "requestRef": "d4e2c215-5cb0-4e27-9070-1335a94975ad",
+      "requestRef": "c6e640e1-1c13-4001-bccf-0e2238a0dbe3",
       "requestedModel": "fake-model",
+      "promptCacheRequested": "5m",
       "type": "assistant",
-      "uuid": "2b816959-2c6f-4313-aac9-97ab98065c43",
-      "timestamp": "2026-10-16T09:15:00.221Z",
+      "uuid": "04b7ccdb-6074-4042-a6da-8c31e165a451",
+      "timestamp": "2026-11-17T11:54:45.257Z",
       "effort": "high",
       "perTurnEffort": null,
-      "session_id": "a820b9c2-1815-40ff-b931-9fe09be56eb0",
+      "madeBy": "model",
       "userType": "external",
-      "entrypoint": "cli",
-      "cwd": "/Users/someone/Programming/demo",
-      "sessionId": "a820b9c2-1815-40ff-b931-9fe09be56eb0",
-      "version": "2.1.301",
+      "entrypoint": "sdk-cli",
+      "cwd": "/tmp/hn-deny-U83eKM/proj",
+      "sessionId": "7f8b6a0f-0cb2-45f5-92ef-c93e98a92aaf",
+      "version": "2.1.326",
       "gitBranch": "HEAD"
     },
     {
-      "parentUuid": "2b816959-2c6f-4313-aac9-97ab98065c43",
+      "parentUuid": "04b7ccdb-6074-4042-a6da-8c31e165a451",
       "isSidechain": false,
-      "promptId": "a9b907f5-9114-4a66-881a-e6c60c1af0a1",
+      "promptId": "9044a335-d0ff-4068-8ad2-80f55b23ce87",
       "type": "user",
       "message": {
         "role": "user",
@@ -76,26 +77,26 @@
             "type": "tool_result",
             "content": "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed.",
             "is_error": true,
-            "tool_use_id": "toolu_01Fake1792142100218"
+            "tool_use_id": "toolu_GQas5xKUnx3QWVea"
           }
         ]
       },
-      "uuid": "6e43bc67-4456-4801-828c-be1b013d21af",
-      "timestamp": "2026-10-16T09:15:00.257Z",
+      "uuid": "c7f6ff07-eb28-499c-bfd5-c24afd3f7c87",
+      "timestamp": "2026-11-17T11:54:45.275Z",
       "toolUseResult": "Error: Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed.",
       "toolDenialKind": "permission-rule",
-      "sourceToolAssistantUUID": "2b816959-2c6f-4313-aac9-97ab98065c43",
+      "sourceToolAssistantUUID": "04b7ccdb-6074-4042-a6da-8c31e165a451",
       "permissionDecision": {
         "decision": "reject",
         "source": "config",
-        "reasonType": "mode"
+        "reasonType": "mode",
+        "reasonCode": "mode:dontAsk"
       },
-      "session_id": "a820b9c2-1815-40ff-b931-9fe09be56eb0",
       "userType": "external",
-      "entrypoint": "cli",
-      "cwd": "/Users/someone/Programming/demo",
-      "sessionId": "a820b9c2-1815-40ff-b931-9fe09be56eb0",
-      "version": "2.1.301",
+      "entrypoint": "sdk-cli",
+      "cwd": "/tmp/hn-deny-U83eKM/proj",
+      "sessionId": "7f8b6a0f-0cb2-45f5-92ef-c93e98a92aaf",
+      "version": "2.1.326",
       "gitBranch": "HEAD"
     }
   ]

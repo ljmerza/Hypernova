@@ -7,8 +7,13 @@ import type { AccountNow, MenuSeen, ModelWeek, PlanWindow, ProbeClock, ProbeHost
 export const FIXTURES = join(import.meta.dirname, 'fixtures')
 export const fixture = (name: string): string => readFileSync(join(FIXTURES, name), 'utf8')
 
+/** Claude Code's welcome header: the lines of a fixture above its `❯ /usage`. */
+const welcome = (text: string): string => {
+  const lines = text.split('\n')
+  return lines.slice(0, lines.findIndex(l => l.startsWith('❯ /usage'))).join('\n')
+}
 /** Claude Code's start, with its input box (the stand-in's `inputBox` looks for `❯`). */
-export const BOX_SCREEN = `${fixture('max-fable.txt').split('\n').slice(0, 13).join('\n')}\n${'─'.repeat(100)}\n❯ \n${'─'.repeat(100)}\n`
+export const BOX_SCREEN = `${welcome(fixture('max-fable.txt'))}\n${'─'.repeat(100)}\n❯ \n${'─'.repeat(100)}\n`
 /** Drawn as a dialog too (`menuOn` sees it), so a probe that didn't know it would give up on it. */
 export const TRUST_SCREEN = '\n  DIALOG Accessing workspace|Yes, I Trust This Folder|No, exit\n'
 /** A dialog for the stand-in's `menuOn`: `DIALOG <title>|<option>|<option>`. */
@@ -21,7 +26,7 @@ export class FakeClock implements ProbeClock {
   t: number
   timers: { at: number; every: number | null; f: () => void; gone: boolean }[] = []
   sleeps: number[] = []
-  constructor(t = Date.UTC(2026, 9, 17, 12, 0)) {
+  constructor(t = Date.UTC(2026, 9, 19, 4, 30)) {
     this.t = t
   }
   now = (): number => this.t

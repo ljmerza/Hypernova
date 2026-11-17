@@ -143,9 +143,9 @@ function standIn(names: string[]) {
 }
 
 test('the screen readers find the box and the menu on real screens: armed means the newest line', () => {
-  assert.deepEqual(resume.armedOnScreen(screenLines('armed')), { armed: true, time: '2am (Europe/Moscow)', count: 1 })
+  assert.deepEqual(resume.armedOnScreen(screenLines('armed')), { armed: true, time: '4:30pm (America/Toronto)', count: 1 })
   assert.equal(resume.armedOnScreen(screenLines('cancelled')).armed, false)
-  assert.deepEqual(resume.armedOnScreen(screenLines('rearmed')), { armed: true, time: '2am (Europe/Moscow)', count: 2 })
+  assert.deepEqual(resume.armedOnScreen(screenLines('rearmed')), { armed: true, time: '4:30pm (America/Toronto)', count: 2 })
   assert.equal(resume.armedOnScreen(screenLines('fired-working')).armed, false)
   assert.equal(resume.armedOnScreen(screenLines('stale-prefill')).armed, false)
 })
@@ -158,7 +158,7 @@ test('Don’t on the real screens: Esc once, confirmed by the cancelled line', a
 
 test('Continue automatically on the real screens: the menu is found and its option picked', async () => {
   const t = standIn(['cancelled', 'menu-arm', 'rearmed'])
-  assert.deepEqual(await resume.drive(t.term, true, () => false), { ok: true, time: '2am (Europe/Moscow)' })
+  assert.deepEqual(await resume.drive(t.term, true, () => false), { ok: true, time: '4:30pm (America/Toronto)' })
   assert.deepEqual([t.pressed, t.lines, t.chosen], [[], ['/rate-limit-options'], [1]])
 })
 

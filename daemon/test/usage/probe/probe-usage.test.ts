@@ -7,8 +7,10 @@ const hosts: FakeHost[] = []
 afterEach(() => { for (const h of hosts.splice(0)) h.cleanup() })
 
 const MIN = 60_000
-const NOW = Date.UTC(2026, 9, 17, 12, 0)
-const msk = (mo: number, d: number, h = 0, mi = 0): number => Date.UTC(2026, mo, d, h - 3, mi)
+/** Monday 19 October 2026, 10:00 in India (CHANGE-1.md). */
+const NOW = Date.UTC(2026, 9, 19, 4, 30)
+/** That wall time in India (Asia/Kolkata, UTC+5:30). */
+const ist = (mo: number, d: number, h = 0, mi = 0): number => Date.UTC(2026, mo, d, h - 5, mi - 30)
 
 function setup() {
   const clock = new FakeClock(NOW)
@@ -19,10 +21,10 @@ function setup() {
 
 const SDK_OK = {
   ok: true as const,
-  fiveHour: { pct: 23, resetsAt: msk(9, 17, 19) },
-  sevenDay: { pct: 62, resetsAt: msk(9, 21, 10) },
+  fiveHour: { pct: 38, resetsAt: ist(9, 19, 11, 30) },
+  sevenDay: { pct: 54, resetsAt: ist(9, 23, 9) },
   noFive: false,
-  models: [{ label: 'Fable', pct: 41, resetsAt: msk(9, 20, 20) }],
+  models: [{ label: 'Fable', pct: 29, resetsAt: ist(9, 22, 18) }],
   at: NOW - 1000,
 }
 
@@ -56,7 +58,7 @@ describe('probeUsage', () => {
     assert.deepEqual(host.called('offerModelWeeks').map(c => c.args), [[SDK_OK.models, SDK_OK.at]])
     assert.deepEqual(host.called('setProbeHealth').map(c => c.args), [[true, null]])
     assert.deepEqual(host.called('debugEnd').map(c => c.args), [[{ reason: 'hourly', ok: true, read: 'sdk', ms: 250 }]])
-    assert.deepEqual(host.logs, ['usage probe (hourly), by the SDK: 5-hour 23%, week 62%, Fable 41%'])
+    assert.deepEqual(host.logs, ['usage probe (hourly), by the SDK: 5-hour 38%, week 54%, Fable 29%'])
     for (const name of ['newTerminalId', 'startTerminal', 'typeInto', 'pressKeys', 'endTerminal', 'findClaude']) {
       assert.equal(host.called(name).length, 0, name)
     }
@@ -64,9 +66,9 @@ describe('probeUsage', () => {
 
   test('the SDK path: noFive only when the look says so, has no 5-hour window and has a week', async () => {
     const cases: [typeof SDK_OK['fiveHour'] | null, typeof SDK_OK['sevenDay'] | null, boolean, boolean, string][] = [
-      [null, SDK_OK.sevenDay, true, true, 'no 5-hour window, week 62%'],
-      [null, SDK_OK.sevenDay, false, false, 'week 62%'],
-      [SDK_OK.fiveHour, SDK_OK.sevenDay, true, false, '5-hour 23%, week 62%'],
+      [null, SDK_OK.sevenDay, true, true, 'no 5-hour window, week 54%'],
+      [null, SDK_OK.sevenDay, false, false, 'week 54%'],
+      [SDK_OK.fiveHour, SDK_OK.sevenDay, true, false, '5-hour 38%, week 54%'],
       [null, null, true, false, ''],
     ]
     for (const [fiveHour, sevenDay, saysNoFive, noFive, said] of cases) {
@@ -84,13 +86,13 @@ describe('probeUsage', () => {
     assert.equal(await probe.probeUsage('every 15 minutes'), true)
     assert.equal(host.called('startTerminal').length, 1)
     const [offer] = host.called('offerPlanWindows')
-    assert.deepEqual(offer.args.slice(0, 2), [{ pct: 23, resetsAt: msk(9, 17, 19) }, { pct: 62, resetsAt: msk(9, 21, 10) }])
+    assert.deepEqual(offer.args.slice(0, 2), [{ pct: 38, resetsAt: ist(9, 19, 11, 30) }, { pct: 54, resetsAt: ist(9, 23, 9) }])
     assert.equal(typeof offer.args[2], 'number')
     assert.equal(offer.args[3], false)
     // The weeks are offered with no time.
     assert.deepEqual(host.called('offerModelWeeks').map(c => c.args), [[[
-      { label: 'Sonnet', pct: 3, resetsAt: msk(9, 21, 10) },
-      { label: 'Fable', pct: 41, resetsAt: msk(9, 20, 20) },
+      { label: 'Sonnet', pct: 6, resetsAt: ist(9, 23, 9) },
+      { label: 'Fable', pct: 29, resetsAt: ist(9, 22, 18) },
     ]]])
     assert.deepEqual(host.called('setProbeHealth').map(c => c.args), [[true, null]])
     const [end] = host.called('debugEnd')
@@ -99,7 +101,7 @@ describe('probeUsage', () => {
     assert.ok(fields.ms > 0)
     assert.deepEqual(host.logs, [
       "usage probe (every 15 minutes): the SDK's usage call gave nothing (not signed in to the SDK), so reading the screen",
-      'usage probe (every 15 minutes): 5-hour 23%, week 62%; Sonnet 3%, Fable 41%',
+      'usage probe (every 15 minutes): 5-hour 38%, week 54%; Sonnet 6%, Fable 29%',
     ])
   })
 
@@ -120,7 +122,7 @@ describe('probeUsage', () => {
     assert.equal(await probe.probeUsage('x'), true)
     assert.equal(host.called('offerPlanWindows').length, 0)
     assert.equal(host.called('offerModelWeeks').length, 1)
-    assert.equal(host.logs[1], 'usage probe (x): Sonnet 3%, Fable 41%')
+    assert.equal(host.logs[1], 'usage probe (x): Sonnet 6%, Fable 29%')
   })
 
   for (const name of ['partial.txt', 'breakdown-unavailable.txt']) {
@@ -133,8 +135,8 @@ describe('probeUsage', () => {
       assert.equal(host.called('offerModelWeeks').length, 0)
       assert.equal(host.called('offerPlanWindows').length, 1)
       assert.deepEqual(host.called('setProbeHealth').map(c => c.args), [[true, null]])
-      const partial = name === 'partial.txt' ? 'Partial usage data' : 'Per-model breakdown unavailable (rate limited)'
-      assert.equal(host.logs[1], `usage probe (hourly): 5-hour 23%, week 62%; per-model weeks unavailable (${partial}); keeping the last ones, again in 2 minutes`)
+      const partial = name === 'partial.txt' ? 'Partial usage data (rate limited)' : 'Per-model breakdown unavailable (rate limited)'
+      assert.equal(host.logs[1], `usage probe (hourly): 5-hour 38%, week 54%; per-model weeks unavailable (${partial}); keeping the last ones, again in 2 minutes`)
       assert.equal(probe.waitMs(), 2 * MIN)
       assert.equal(probe.waitMs(false, false), 2 * MIN)
       assert.equal(probe.waitMs(true), 2 * MIN)
@@ -150,7 +152,7 @@ describe('probeUsage', () => {
     const { host, probe } = setup()
     host.rowScreens = [`${fixture('partial.txt')}\n  Refreshing…\n`]
     await probe.probeUsage('x')
-    assert.equal(host.logs[1], 'usage probe (x): per-model weeks unavailable (Partial usage data); keeping the last ones, again in 2 minutes')
+    assert.equal(host.logs[1], 'usage probe (x): per-model weeks unavailable (Partial usage data (rate limited)); keeping the last ones, again in 2 minutes')
   })
 
   test('three failures in a row set the health with the first failure\'s start; the wait doubles', async () => {
@@ -199,7 +201,7 @@ describe('probeUsage', () => {
     host.rowScreens = [fixture('loading.txt')]
     await probe.probeUsage('hourly')
     const rule = '─'.repeat(100)
-    assert.equal(host.logs[1], `usage probe (hourly) couldn't read /usage: no_screen [${rule} / Settings:  Status   Config   Usage   Stats  (←/→ or tab to cycle) / Loading usage data… / Esc to cancel]`)
+    assert.equal(host.logs[1], `usage probe (hourly) couldn't read /usage: no_screen [${rule} / Settings:  Status   Config   Usage   Stats / Loading usage data… / Esc to cancel]`)
 
     const { host: h2, probe: p2 } = setup()
     h2.rowScreens = [`  a\n\n  ${'x'.repeat(400)}   \n\n`]

@@ -22,7 +22,7 @@ const daysAhead = (n: number) => {
 }
 const screenFile = (name: string) => {
   const f = join(scratch, name)
-  writeFileSync(f, readFileSync(join(fixtures, 'usage-screens', name), 'utf8').replace(/Resets (Oct|Nov) \d+,/g, `Resets ${daysAhead(3)}`))
+  writeFileSync(f, readFileSync(join(fixtures, '..', 'usage', 'probe', 'fixtures', name), 'utf8').replace(/Resets (Oct|Nov) \d+,/g, `Resets ${daysAhead(3)}`))
   return f
 }
 process.env.FAKE_USAGE_SCREEN = screenFile('max-fable.txt')
