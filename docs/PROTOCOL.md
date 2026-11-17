@@ -6135,9 +6135,9 @@ brings no readings and the spend pace (`Usage.rate`) would go flat. The probe's 
   ("Fable limit", `Account.limit.window` `"model"`) fills that model's week on the client at once,
   until the limit's reset, without waiting for the next look; the limit and the week are matched by
   their first word. A daemon without `models` means none.
-- **A real screen for the tests:** `daemon/test/fixtures/usage-screens/` holds screens drawn the way
-  2.1.302 lays out the tab; a photograph of the real one belongs in `max-fable.txt`, taken with
-  hooks off in a scratch folder, where nothing calls the model.
+- **Screens for the tests:** `daemon/test/usage/probe/fixtures/` holds screens drawn by hand the way
+  2.1.326 lays out the tab (a real one needs a subscription); a photograph of the real one belongs in
+  `max-fable.txt`, taken with hooks off in a scratch folder, where nothing calls the model.
 
 ### Dictation
 

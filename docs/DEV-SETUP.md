@@ -108,7 +108,7 @@ Chromium. It needs `daemon/node_modules`, and takes Playwright's Chromium or `--
 
 ## Fake provider (other providers' limits, without spending anything)
 `daemon/test/fake-provider/` (tests only, never bundled) is a tiny Anthropic-compatible server on
-loopback that streams canned replies ("Fake provider here. Nothing went to a model.") and, told to,
+loopback that streams canned replies (its `CANNED` sentence says it is a stand-in) and, told to,
 answers with another provider's errors, so switching providers, their limits and auto-continue can
 be tried end to end. It forwards nothing anywhere and logs no header values or bodies.
 - `node test/fake-provider/cli.ts start --port 48279` runs it; `/or/…` is the same server dressed as
@@ -123,9 +123,11 @@ be tried end to end. It forwards nothing anywhere and logs no header values or b
   reset; `--window day` names the daily free-model limit), `rate_short`, `rate_bare`, `key` (401),
   `forbidden` (403), `overloaded` (529), `slow`, `cut`, `error_event`, `limit_sub` (the
   subscription's own 429). `clear`, `log`, `balance <usd|none|401>`.
-- Claude Code (2.1.300) keeps only an error's message in its transcript ("API Error: 403 Key limit
+- Claude Code (2.1.326) keeps only an error's message in its transcript ("API Error: 403 Key limit
   exceeded"), not the body's metadata or headers, so the daemon reads limits from those words; the
-  recordings are in `daemon/test/fixtures/provider-errors/`.
+  recordings (2.1.326, against this stand-in in a throwaway home) are in `daemon/test/fixtures/provider-errors/`.
+- Its own tests are in `daemon/test/fake-provider-tests/`; the Codex stand-in's in `fake-codex-tests/`, the
+  two Claude Code stand-ins' (`fixtures/fake-claude.sh`, `fixtures/fake-claude-usage.mjs`) in `fake-claude-tests/`.
 - **Auto mode's check.** In auto mode Claude Code 2.1.322 asks the API to judge each tool call and reads
   the verdict from the reply's `message_delta` (`safeguard_results`); with none it refuses the call
   ("Classifier unavailable"). A scripted reply's `verdict` (`not_flagged` lets the calls run, `flagged`
