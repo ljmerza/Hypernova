@@ -1,107 +1,128 @@
 package com.prudnikweb.hypernova.ui.chat
 
-import com.prudnikweb.hypernova.ui.components.Button
-import com.prudnikweb.hypernova.ui.components.ButtonKind
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.platform.stringResource
-import kotlinx.coroutines.delay
 import kotlin.coroutines.coroutineContext
 
-/** What changes on an item as it grows: while it does, the chat following its tail scrolls on. */
-internal fun chatTail(it: Item) = when (it) {
-    is Item.Terminal -> "${it.key}:${it.lines.size}:${it.running}"
-    is Item.Assistant -> "${it.key}:${it.text.length}"
-    is Item.Approval -> "${it.key}:${it.resolved}:${it.partial}"
-    // A command's output arrives under it, after it.
-    is Item.User -> "${it.key}:${it.output.size}:${it.status}"
-    // A running agent's card grows when it ends (its report) or starts one of its own.
-    is Item.AgentCard -> "${it.key}:${it.agent.state}:${it.nested.size}"
-    is Item.WorkflowCard -> "${it.key}:${it.workflow.state}:${it.workflow.phases.sumOf { p -> p.agents.size }}"
-    else -> it.key
-}
+// ─── chatTail ───────────────────────────────────────────────────────────────
 
 /**
- * Scroll so the end of the last item sits at the bottom of the visible area, gliding at [fps]
- * steps a second. Why not animateScrollBy: while output streams, every new line glided the list
- * for a third of a second on every vsync (120 frames a second on the owner's phone), and each of
- * those frames blurred both edge bars again; a chat with a working session was the hottest screen
- * in the app. Between steps the list doesn't move, so no frame is drawn.
+ * What the chat watches on its last items: equal for two versions of one item exactly when nothing that makes it
+ * grow has changed. The key comes first with its length, so no two keys can ever give the same value.
  */
-internal suspend fun followTail(list: LazyListState, fps: Int, reduced: Boolean) {
-    withFrameNanos { } // let the new item be laid out first
-    val info = list.layoutInfo
-    if (info.totalItemsCount == 0) return
-    val last = info.visibleItemsInfo.lastOrNull()
-    if (last != null && last.index == info.totalItemsCount - 1) {
-        val dist = (last.offset + last.size) - (info.viewportEndOffset - info.afterContentPadding)
-        if (dist > 0) list.glideBy(dist.toFloat(), fps, reduced)
-    } else {
-        list.scrollToItem(info.totalItemsCount - 1, Int.MAX_VALUE)
+internal fun chatTail(item: Item): String {
+    val growth = when (item) {
+        is Item.Terminal -> "T${item.lines.size},${item.running}"
+        is Item.Assistant -> "A${item.text.length}"
+        is Item.Approval -> "P${item.partial}," + (item.resolved?.let { "+$it" } ?: "-")
+        is Item.User -> "U${item.output.size}," + (item.status?.name ?: "-")
+        is Item.AgentCard -> "G${item.agent.state.name},${item.nested.size}"
+        is Item.WorkflowCard -> "W${item.workflow.state.name},${item.workflow.phases.sumOf { it.agents.size }}"
+        else -> ""
     }
+    return "${item.key.length}:${item.key}$growth"
 }
 
-/** A transcript item's arrival: a short fade, and nothing that moves (see the list above). */
-internal val ItemFadeIn = androidx.compose.animation.core.tween<Float>(Motion.DIALOG)
+// ─── glide ──────────────────────────────────────────────────────────────────
 
-/** How long the tail's glide takes (ms), as the dialog tween it used to be. */
-private const val GLIDE_MS = Motion.DIALOG * 2f
+private const val GLIDE_NANOS = 360_000_000L
 
-/**
- * Scrolls by [dist] over [GLIDE_MS] with [Motion.Expo], moving the list only every 1/[fps] s. It
- * honours the coroutine's [MotionDurationScale] as animateScrollBy did (system animations off:
- * one jump) and the app's Reduce Motion ([reduced]: the same).
- */
-private suspend fun LazyListState.glideBy(dist: Float, fps: Int, reduced: Boolean) {
-    val scale = if (reduced) 0f else coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-    scroll { glide(dist, fps, scale, { scrollBy(it) }, { withFrameNanos { it } }) }
-}
+/** A frame this close before a move is due counts as due. */
+private const val EARLY_NANOS = 2_000_000L
+
+/** After a move, frames are asked for again this long before the next one is due. */
+private const val WAKE_LEAD_NANOS = 12_000_000L
 
 /**
- * The glide itself, apart from the list so it can be tested: [scrollBy] moves it and answers how
- * far it did, [frame] waits for the next vsync and answers its time. A [scale] of 0 jumps at once,
- * otherwise [GLIDE_MS] is stretched by it. Between steps it sleeps rather than waking on every vsync.
+ * Moves [scrollBy] by [dist], easing out with [Motion.Expo] over 360 ms × [scale], but at most [fps] times a second;
+ * between moves it sleeps instead of waiting on every frame.
  */
 internal suspend fun glide(dist: Float, fps: Int, scale: Float, scrollBy: (Float) -> Float, frame: suspend () -> Long) {
-    if (scale <= 0f) { scrollBy(dist); return }
-    val stepNs = 1_000_000_000L / fps.coerceAtLeast(1)
-    val totalMs = GLIDE_MS * scale
+    if (scale <= 0f) {
+        scrollBy(dist)
+        return
+    }
+    val duration = (GLIDE_NANOS * scale.toDouble()).toLong().coerceAtLeast(1L)
+    val step = 1_000_000_000L / fps.coerceAtLeast(1)
     val start = frame()
+    val end = start + duration
     var moved = 0f
-    var lastStep = start
+    var nextDue = start + step
+    var now = start
     while (true) {
-        val now = frame()
-        val k = ((now - start) / 1e6f / totalMs).coerceIn(0f, 1f)
-        // A step is due; a vsync that comes early passes without moving anything (2 ms of slack,
-        // so a step never slips a whole vsync late).
-        if (k < 1f && now - lastStep < stepNs - 2_000_000L) continue
-        lastStep = now
-        moved += scrollBy(dist * Motion.Expo.transform(k) - moved)
-        if (k >= 1f) break
-        // Sleep to just before the next step instead of asking for every frame in between.
-        val leftMs = (totalMs - (now - start) / 1e6f).toLong()
-        delay(minOf(stepNs / 1_000_000L - 3L, leftMs).coerceAtLeast(0L))
+        val wakeAt = minOf(nextDue, end) - WAKE_LEAD_NANOS
+        if (wakeAt > now) delay((wakeAt - now) / 1_000_000L)
+        now = frame()
+        if (now < nextDue - EARLY_NANOS) continue
+        if (now >= end) {
+            scrollBy(dist - moved)
+            return
+        }
+        val fraction = (now - start).toFloat() / duration
+        val target = dist * Motion.Expo.transform(fraction.coerceIn(0f, 1f))
+        moved += scrollBy(target - moved)
+        nextDue = maxOf(nextDue + step, now + step - EARLY_NANOS)
     }
 }
 
-/** The top of a long session's transcript: "Show earlier", or a loading line while it comes. */
+// ─── followTail ─────────────────────────────────────────────────────────────
+
+/** Brings the end of [list]'s last item into view: a glide when it is near, a jump when it is far. */
+internal suspend fun followTail(list: LazyListState, fps: Int, reduced: Boolean) {
+    withFrameNanos { }
+    val info = list.layoutInfo
+    val count = info.totalItemsCount
+    if (count == 0) return
+    val last = info.visibleItemsInfo.lastOrNull { it.index == count - 1 }
+    if (last == null) {
+        // Far from the end: the list stops at its end, so an offset past any item's size lands there.
+        list.scrollToItem(count - 1, JUMP_PAST_END)
+        return
+    }
+    val below = last.offset + last.size - (info.viewportEndOffset - info.afterContentPadding)
+    if (below <= 0) return
+    val scale = if (reduced) 0f else coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    list.scroll {
+        glide(below.toFloat(), fps, scale, { scrollBy(it) }, { withFrameNanos { it } })
+    }
+}
+
+/** Large enough to pass the end of any item, small enough to stay clear of overflow in the list's arithmetic. */
+private const val JUMP_PAST_END = Int.MAX_VALUE / 4
+
+// ─── The fade a new row comes in with ───────────────────────────────────────
+
+internal val ItemFadeIn: FiniteAnimationSpec<Float> = tween(durationMillis = Motion.DIALOG, delayMillis = 0, easing = LinearEasing)
+
+// ─── Show earlier ───────────────────────────────────────────────────────────
+
+/** The first line of a long chat whose start isn't loaded: a quiet button, or a loading line while it loads. */
 @Composable
 internal fun ShowEarlier(loading: Boolean, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-        if (loading) LoadingLine(stringResource(Str.earlier_loading))
-        else Button(stringResource(Str.earlier_show), onClick, kind = ButtonKind.Quiet)
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+        if (loading) {
+            LoadingLine(stringResource(Str.earlier_loading))
+        } else {
+            Button(stringResource(Str.earlier_show), onClick, kind = ButtonKind.Quiet)
+        }
     }
 }

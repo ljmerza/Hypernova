@@ -100,7 +100,7 @@ BREACHES = [
     ("kit: a clickable box with its own border and background", "kit-only", {f"{APP}/home/KB9.kt": "package x\n\nfun kb9() = Box(Modifier.clickable { }.border(1.dp, C).background(C))\n"}),
     ("kit: a clickable box of glass, over lines", "kit-only", {f"{SHAREDUI}/session/KB10.kt": in_ui("session", "fun kb10() = Row(\n    Modifier\n        .glassChoice(on)\n        .selectable(on) { },\n) {}")}),
     ("allowlist: a kit count that's come down", "allowlist", {f"{SHAREDUI}/settings/JsonFoldRows.kt": None}),
-    ("allowlist: a margin exception no longer needed", "allowlist", {f"{SHAREDUI}/session/TodoPanel.kt": None}),
+    ("allowlist: a margin exception no longer needed", "allowlist", {f"{SHAREDUI}/session/StatusBar.kt": None}),
     ("allowlist: the breach is gone, and the entry isn't", "allowlist", {f"{DESK}/HistoryList.kt": None}),
     ("allowlist: its row in LATER is gone", "allowlist", {"docs/LATER.md": None}),
 ]

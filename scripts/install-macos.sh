@@ -18,27 +18,69 @@
 # node-pty, the terminal module, comes prebuilt for both of a Mac's processors, so nothing is
 # compiled. Apple's Command Line Tools are only needed for git, or if that prebuilt module won't load.
 # Nothing listens on a public port: phones use the local route (47323, mutual TLS) on your network.
+# ── Options: read the command line, and the two helpers the rest uses (say, die).
 set -euo pipefail
 
+# say <words...>: two spaces, the words joined by single spaces, a newline, on stdout.
+say() {
+  local IFS=' '
+  printf '  %s\n' "$*"
+}
+
+# die <words...>: the script's name and the words on stderr, then stop with status 1.
+die() {
+  local IFS=' '
+  printf 'install-macos.sh: %s\n' "$*" >&2
+  exit 1
+}
+
+# opts_help: prints this script's opening block of comments (line 2 to the last line of the first
+# run of # lines), each without its "#" and one space after it.
+opts_help() {
+  local opts_n=0 opts_line
+  while IFS= read -r opts_line || [ -n "$opts_line" ]; do
+    opts_n=$((opts_n + 1))
+    if [ "$opts_n" -eq 1 ]; then continue; fi
+    case $opts_line in
+      # This part's own first line ends the opening block, which comes right before it.
+      '# ── Options: '*) break ;;
+      '#'*) ;;
+      *) break ;;
+    esac
+    opts_line=${opts_line#\#}
+    printf '%s\n' "${opts_line# }"
+  done <"$0"
+}
+
 FROM=""
-SETUP_ARGS=()
 YES=0
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --from) FROM="${2:?--from needs a path}"; shift 2 ;;
-    --from=*) FROM="${1#--from=}"; shift ;;
-    --no-claude) SETUP_ARGS+=(--no-claude); shift ;;
-    --no-integration) SETUP_ARGS+=(--no-integration); shift ;;
-    --yes|-y) YES=1; shift ;;
-    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "install-macos.sh: unknown option $1 (try --help)" >&2; exit 2 ;;
+SETUP_ARGS=()
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    --from)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then die "--from needs a path (a folder, or a .tar.gz or .tgz package)"; fi
+      FROM=$2
+      shift
+      ;;
+    --from=*)
+      FROM=${1#--from=}
+      if [ -z "$FROM" ]; then die "--from needs a path (a folder, or a .tar.gz or .tgz package)"; fi
+      ;;
+    --no-claude | --no-integration) SETUP_ARGS[${#SETUP_ARGS[@]}]=$1 ;;
+    --yes | -y) YES=1 ;;
+    -h | --help)
+      opts_help
+      exit 0
+      ;;
+    *)
+      printf 'install-macos.sh: unknown option %s (try --help)\n' "$1" >&2
+      exit 2
+      ;;
   esac
+  shift
 done
 
-say() { printf '  %s\n' "$*"; }
-die() { printf 'install-macos.sh: %s\n' "$*" >&2; exit 1; }
-
-# ── The machine ────────────────────────────────────────────────────────────
+# ── The computer: a Mac, its processor, not root, and Apple's developer tools.
 [ "$(uname -s)" = "Darwin" ] || die "this script is for a Mac. On Linux, use scripts/install-linux.sh."
 # A Terminal under Rosetta says x86_64 on Apple silicon: ask the hardware, so Node.js is the native one.
 if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ]; then
@@ -63,11 +105,13 @@ if ! xcode-select -p >/dev/null 2>&1 && [ ! -x /opt/homebrew/bin/git ] && [ ! -x
   echo
 fi
 
-SUPPORT="${HYPERNOVA_SUPPORT:-$HOME/Library/Application Support/Hypernova}"
-NODE_ROOT="${HYPERNOVA_NODE_ROOT:-$SUPPORT/node}"
-NODE_PATH_FILE="${HYPERNOVA_NODE_PATH:-$SUPPORT/node-path}"
-mkdir -p "$SUPPORT"
-chmod 700 "$SUPPORT"
+# ── Hypernova's folders: its support folder (made here, private), and where Node.js goes.
+SUPPORT=${HYPERNOVA_SUPPORT:-"$HOME/Library/Application Support/Hypernova"}
+NODE_ROOT=${HYPERNOVA_NODE_ROOT:-"$SUPPORT/node"}
+NODE_PATH_FILE=${HYPERNOVA_NODE_PATH:-"$SUPPORT/node-path"}
+
+mkdir -p -- "$SUPPORT" || die "couldn't make $SUPPORT"
+chmod 700 -- "$SUPPORT" || die "couldn't make $SUPPORT private (mode 700)"
 
 # ── Node.js: use a recent enough one, or download one from nodejs.org.
 # Sets NODE. Written for bash 3.2.
@@ -136,32 +180,54 @@ if [ -z "$NODE" ]; then
 fi
 say "Node.js $("$NODE" --version) at $NODE"
 
-# ── 2. The daemon's files, then setup ──────────────────────────────────────
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# ── Hypernova's files: find them (unpacking a package), then hand over to `hypernova setup`.
+
+# 1. No --from: the checkout or unpacked package this script's scripts/ folder is in.
 if [ -z "$FROM" ]; then
-  if [ -f "$HERE/../daemon/package.json" ]; then
-    FROM="$(cd "$HERE/.." && pwd)"
+  dmn_here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P) || dmn_here=""
+  dmn_up=""
+  if [ -n "$dmn_here" ]; then
+    dmn_up=$(CDPATH='' cd -- "$dmn_here/.." && pwd -P) || dmn_up=""
+  fi
+  if [ -n "$dmn_up" ] && [ -f "$dmn_up/daemon/package.json" ]; then
+    FROM=$dmn_up
   else
     die "say where the daemon is: --from <repository folder or package> (a release's hypernova-server-<tag>-macos-$ARCH.tar.gz: https://github.com/ljmerza/Hypernova/releases/latest)."
   fi
 fi
-case "$FROM" in
-  *.tar.gz|*.tgz)
+
+# 2. A package: unpack it into a folder of its own, which stays (setup reads from it later).
+case $FROM in
+  *.tar.gz | *.tgz)
     [ -f "$FROM" ] || die "no file $FROM"
-    unpack="$(mktemp -d)"
-    tar -xzf "$FROM" -C "$unpack" --no-same-owner
-    # The package holds one folder (hypernova-<version>/).
-    FROM="$(find "$unpack" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+    dmn_tmp=$(mktemp -d) || die "couldn't make a temporary folder to unpack $FROM into"
+    tar -xzf "$FROM" -C "$dmn_tmp" --no-same-owner || die "couldn't unpack $FROM (is it a Hypernova package?)"
+    dmn_top=""
+    for dmn_entry in "$dmn_tmp"/*; do
+      if [ -d "$dmn_entry" ]; then
+        dmn_top=$dmn_entry
+        break
+      fi
+    done
+    [ -n "$dmn_top" ] || die "$FROM holds no folder: it isn't a Hypernova package."
+    FROM=$dmn_top
     ;;
 esac
-[ -f "$FROM/daemon/package.json" ] || [ -f "$FROM/package.json" ] || die "$FROM doesn't hold Hypernova's server."
-DAEMON="$FROM/daemon"
-[ -f "$DAEMON/package.json" ] || DAEMON="$FROM"
-# A package saved by a browser carries macOS's quarantine flag, and its copy would keep it. Never
-# fatal: a folder only root can write to (the .pkg's) has no flag to take off.
+
+# 3. The daemon's folder: daemon/ in a checkout or package, or the folder itself.
+if [ -f "$FROM/daemon/package.json" ]; then
+  DAEMON=$FROM/daemon
+elif [ -f "$FROM/package.json" ]; then
+  DAEMON=$FROM
+else
+  die "$FROM doesn't hold Hypernova's server."
+fi
+
+# 4. A browser's download flag would make macOS stop node and its modules; it's fine when it's absent.
 xattr -dr com.apple.quarantine "$FROM" 2>/dev/null || true
 
-[ "$YES" -eq 1 ] && SETUP_ARGS+=(--yes)
+# 5. --yes goes last.
+if [ "$YES" -eq 1 ]; then SETUP_ARGS[${#SETUP_ARGS[@]}]=--yes; fi
+
 echo
-# Bash 3.2 calls an empty array unbound under `set -u`, hence the guard.
 exec "$NODE" --disable-warning=ExperimentalWarning "$DAEMON/src/cli/hypernova.ts" setup --from "$DAEMON" ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"}

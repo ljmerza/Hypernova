@@ -1,97 +1,121 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.ui.platform.SharedUi
-import com.prudnikweb.hypernova.ui.platform.wordsNow
-
-import com.prudnikweb.hypernova.data.Str
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.data.Asides
 import com.prudnikweb.hypernova.data.DraftFile
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.Rewound
+import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.SessionState
+import com.prudnikweb.hypernova.ui.platform.SharedUi
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.WaitingEdit
+import com.prudnikweb.hypernova.ui.platform.wordsNow
 
-/**
- * The menu of the message [menuKey] names (null: none open). Quote puts the words into the box
- * through [onQuote]; a rewind opens the session that replaces this one, with the message back in its box.
- */
+/** How long a rewind's answer waits for the new session to reach the app, and how often it looks. */
+private const val ARRIVAL_WAIT_MS = 4_000L
+private const val ARRIVAL_LOOK_MS = 100L
+
+private fun Item.onServer(): Boolean = this is Item.User && status == null
+
 @Composable
 internal fun ChatMenuHost(hub: Hub, session: Session, items: List<Item>, menuKey: String?, onQuote: (String) -> Unit, onDismiss: () -> Unit) {
-    var waitingEdit by remember(session.id) { mutableStateOf<com.prudnikweb.hypernova.data.WaitingEdit?>(null) }
-    waitingEdit?.let { WaitingEditSheet(hub, it, onClose = { waitingEdit = null }) }
-    val item = menuKey?.let { k -> items.firstOrNull { it.key == k } } ?: return
-    // Codex has no rewind (docs/PROTOCOL.md, "Codex"): its messages' menus don't offer it.
-    val ask = remember(items, item, session) { if (session.codex) null else rewindAsk(session, items, item) }
-    MessageMenu(
-        hub, item, ask,
-        sessionId = session.id,
-        onWaitingEdit = { waitingEdit = it },
-        onQuote = onQuote,
-        onRewound = rememberTakeRewound(hub),
-        onDismiss = onDismiss,
-    )
+    // One waiting message being changed at a time, for this session only.
+    var edit by remember(session.id) { mutableStateOf<WaitingEdit?>(null) }
+    val takeRewound = rememberTakeRewound(hub)
+
+    val item = menuKey?.let { key -> items.firstOrNull { it.key == key } }
+    if (item != null) {
+        val rewind = remember(items, item, session) { if (session.codex) null else rewindAsk(session, items, item) }
+        MessageMenu(
+            hub = hub,
+            item = item,
+            rewind = rewind,
+            onQuote = onQuote,
+            onRewound = takeRewound,
+            onDismiss = onDismiss,
+            sessionId = session.id,
+            onWaitingEdit = { edit = it },
+        )
+    }
+
+    edit?.let { open ->
+        WaitingEditSheet(hub, open, onClose = { if (edit === open) edit = null })
+    }
 }
 
-/**
- * What a rewind's answer does, from the message menu or the session pop-up's Rewind…: the message and its files back
- * in the box of the session that carries on, the screen on it, and a toast saying so (or why the earlier one stays).
- */
 @Composable
-internal fun rememberTakeRewound(hub: Hub): (com.prudnikweb.hypernova.data.Rewound) -> Unit {
-    val res = wordsNow()
-    val toast = LocalToast.current
-    val opener = LocalOpener.current
-    val appScope = LocalAppScope.current
-    return { r ->
-        AttachDrafts.giveBack(r.sessionId, r.text)
-        for (a in r.files) {
-            val f = DraftFile(AttachDrafts.nextId(), a.name, a.isImage)
-            f.attachment = a
-            f.thumb = SharedUi.platform.images.cached(a.path)
-            AttachDrafts.add(r.sessionId, f)
-        }
-        appScope.launch {
-            // The new session reaches this phone over the live link, usually first; a screen
-            // opened before it would take it for gone and close.
-            repeat(40) { if (hub.session(r.sessionId) == null) delay(100) }
-            opener.switchSession(r.sessionId)
-            toast(r.originalStays ?: res.getString(Str.chat_rewound))
+internal fun rememberTakeRewound(hub: Hub): (Rewound) -> Unit {
+    val scope by rememberUpdatedState(LocalAppScope.current)
+    val opener by rememberUpdatedState(LocalOpener.current)
+    val toast by rememberUpdatedState(LocalToast.current)
+    val strings by rememberUpdatedState(wordsNow())
+    val currentHub by rememberUpdatedState(hub)
+    return remember<(Rewound) -> Unit> {
+        { r ->
+            AttachDrafts.giveBack(r.sessionId, r.text)
+            for (file in r.files) {
+                val draft = DraftFile(AttachDrafts.nextId(), file.name, file.isImage)
+                draft.attachment = file
+                draft.thumb = SharedUi.platform.images.cached(file.path)
+                AttachDrafts.add(r.sessionId, draft)
+            }
+            val hubNow = currentHub
+            val openerNow = opener
+            val toastNow = toast
+            val rewound = strings.getString(Str.chat_rewound)
+            scope.launch {
+                // The new session usually comes over the live link first; a screen opened before it would close.
+                withTimeoutOrNull(ARRIVAL_WAIT_MS) {
+                    while (hubNow.session(r.sessionId) == null) delay(ARRIVAL_LOOK_MS)
+                }
+                openerNow.switchSession(r.sessionId)
+                toastNow(r.originalStays ?: rewound)
+            }
         }
     }
 }
 
-/**
- * Whether the session can go back to before [item], and what would go: the owner's messages from
- * it on and Claude's replies. Not for the first message (there's nothing before it), one not on
- * the Mac yet, or Claude Code's own commands and shell lines (they aren't turns of the conversation).
- */
 internal fun rewindAsk(session: Session, items: List<Item>, item: Item): RewindAsk? {
     if (item !is Item.User || item.status != null) return null
-    if (item.command?.kind == "local" || item.command?.kind == "bash") return null
-    val at = items.indexOf(item)
-    if (at < 0 || items.subList(0, at).none { it is Item.User && it.status == null }) return null
-    val after = items.subList(at, items.size)
-    // A side question's line isn't in the conversation (data/Asides.kt): nothing of it goes.
-    val gone = session.phase == com.prudnikweb.hypernova.data.Phase.Ended
+    val kind = item.command?.kind
+    if (kind == "local" || kind == "bash") return null
+    val at = items.indexOfFirst { it.key == item.key }
+    if (at < 0) return null
+    if ((0 until at).none { items[it].onServer() }) return null
+
+    val from = items.subList(at, items.size)
+    val yours = from.count { it.onServer() && !it.key.startsWith(Asides.KEY) }
+    val replies = from.count { it is Item.Assistant }
+
+    val ended = session.phase == Phase.Ended
+    val running = when {
+        ended -> RewindRunning.No
+        session.state == SessionState.NeedsYou -> RewindRunning.Waiting
+        session.state == SessionState.Working || session.agentsRunning > 0 || session.queued > 0 -> RewindRunning.Working
+        else -> RewindRunning.No
+    }
+    val closable = session.term != null || session.agentJob != null
     return RewindAsk(
-        session.id, after.count { it is Item.User && it.status == null && !it.key.startsWith(com.prudnikweb.hypernova.data.Asides.KEY) }, after.count { it is Item.Assistant },
-        running = when {
-            gone -> RewindRunning.No
-            session.state == com.prudnikweb.hypernova.data.SessionState.NeedsYou -> RewindRunning.Waiting
-            session.state == com.prudnikweb.hypernova.data.SessionState.Working || session.agentsRunning > 0 || session.queued > 0 -> RewindRunning.Working
-            else -> RewindRunning.No
-        },
-        terminalCloses = !gone && (session.term != null || session.agentJob != null),
-        // Open in a terminal no holder has: nothing here can close it, and the server leaves it.
-        stays = !gone && session.origin == "terminal" && session.term == null && session.agentJob == null,
+        sessionId = session.id,
+        yours = yours,
+        replies = replies,
+        running = running,
+        terminalCloses = !ended && closable,
+        stays = !ended && session.origin == "terminal" && !closable,
     )
 }

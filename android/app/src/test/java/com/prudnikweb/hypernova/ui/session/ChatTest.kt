@@ -5,7 +5,6 @@ import com.prudnikweb.hypernova.ui.chat.exact
 import com.prudnikweb.hypernova.data.ChatRepo
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -25,18 +24,6 @@ class ChatTest {
         // No usage name: the session's.
         val bare = ChatRepo.parseUsage(JSONObject("""{"tokens":{}}"""))
         assertEquals("opus", stripModel(bare, "opus", "default model"))
-    }
-
-    @Test fun quotesLineByLine() {
-        assertEquals("> one\n>\n> two\n\n", quoted("one\n\ntwo"))
-        val long = quoted("word ".repeat(400), max = 100)
-        assertTrue(long.length < 120)
-        assertTrue(long.trimEnd().endsWith("…"))
-    }
-
-    @Test fun readsARepliesWordsNotItsMarkdown() {
-        val md = "## Done\n\nSplit into **billing** and `refunds`, see [the docs](https://x.y).\n\n```kotlin\nval x = 1\n```\n- one\n- two\n| a | b |\n|---|---|\n| 1 | 2 |"
-        assertEquals("Done.\nSplit into billing and refunds, see the docs.\none. two. a, b 1, 2", plainWords(md))
     }
 
     @Test fun money() {

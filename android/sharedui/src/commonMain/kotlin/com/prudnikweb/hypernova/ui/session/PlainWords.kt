@@ -1,43 +1,71 @@
 package com.prudnikweb.hypernova.ui.session
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+// A reply's words without their Markdown, for the message menu's preview.
 
-/**
- * A reply's words without its markdown, for its preview in the message menu. Code blocks are left
- * out, links read as their text, a table's cells as a list.
- */
+private val headingMark = Regex("""^#{1,6}(?:\s+|$)""")
+private val quoteMark = Regex("""^> ?""")
+private val listMark = Regex("""^(?:[-*+]|\d+[.)])(?:\s+|$)""")
+private val taskBox = Regex("""^\[[ xX]](?:\s+|$)""")
+private val linkOrPicture = Regex("""!?\[([^\]]*)]\(([^)]*)\)""")
+private val strongStars = Regex("""\*\*(.+?)\*\*""")
+private val strongUnders = Regex("""__(.+?)__""")
+/** `*emphasis*` / `_emphasis_` whose marks aren't inside a word: not touching a letter or digit outside. */
+private val emStars = Regex("""(?<![\p{L}\p{N}*])\*(?![\s*])(.+?)(?<![\s*])\*(?![\p{L}\p{N}*])""")
+private val emUnders = Regex("""(?<![\p{L}\p{N}_])_(?![\s_])(.+?)(?<![\s_])_(?![\p{L}\p{N}_])""")
+private const val sentenceEnds = ".!?:,"
+
+private fun isFence(line: String) = line.startsWith("```") || line.startsWith("~~~")
+
+private fun isTableRule(line: String) = line.startsWith("|") && line.all { it == '|' || it == '-' || it == ':' || it == ' ' }
+
+private fun withoutLeadingMarks(line: String): String {
+    var s = line
+    s = headingMark.replaceFirst(s, "")
+    s = quoteMark.replaceFirst(s, "")
+    s = listMark.replaceFirst(s, "")
+    s = taskBox.replaceFirst(s, "")
+    return s
+}
+
+private fun tableCells(row: String): String {
+    var s = row.removePrefix("|")
+    if (s.endsWith("|")) s = s.dropLast(1)
+    return s.split('|').joinToString(", ") { it.trim() }
+}
+
+private fun withoutInlineMarks(line: String): String {
+    var s = linkOrPicture.replace(line) { it.groupValues[1] }
+    s = strongStars.replace(s) { it.groupValues[1] }
+    s = strongUnders.replace(s) { it.groupValues[1] }
+    s = emStars.replace(s) { it.groupValues[1] }
+    s = emUnders.replace(s) { it.groupValues[1] }
+    return s.replace("`", "")
+}
+
+private fun isHeadingOrItem(original: String): Boolean {
+    val c = original.firstOrNull() ?: return false
+    return c == '#' || c == '-' || c == '*' || c.isDigit()
+}
+
 internal fun plainWords(markdown: String): String {
     val out = StringBuilder()
-    var fence = false
+    var inFence = false
     for (raw in markdown.lines()) {
-        val t = raw.trim()
-        if (t.startsWith("```") || t.startsWith("~~~")) {
-            fence = !fence
+        val original = raw.trim()
+        if (isFence(original)) { inFence = !inFence; continue }
+        if (inFence || isTableRule(original)) continue
+
+        var line = withoutLeadingMarks(original)
+        if (line.startsWith("|")) line = tableCells(line)
+        line = withoutInlineMarks(line).trim()
+
+        if (line.isEmpty()) {
+            if (out.isNotEmpty() && out.last() != '\n') out.append('\n')
             continue
         }
-        if (fence) continue
-        // A table's rule line ("|---|:--|") says nothing.
-        if (t.startsWith("|") && t.all { it == '|' || it == '-' || it == ':' || it == ' ' }) continue
-        var line = t
-            .replace(Regex("^#{1,6}\\s+"), "")
-            .replace(Regex("^>\\s?"), "")
-            .replace(Regex("^([-*+]|\\d+[.)])\\s+"), "")
-            .replace(Regex("^\\[[ xX]]\\s+"), "")
-        if (line.startsWith("|")) line = line.trim('|').split('|').joinToString(", ") { it.trim() }
-        line = line
-            .replace(Regex("!?\\[([^]]*)]\\([^)]*\\)"), "$1")
-            .replace(Regex("(\\*\\*|__)(.+?)\\1"), "$2")
-            .replace(Regex("(?<![\\w*])[*_](\\S.*?)[*_](?![\\w*])"), "$1")
-            .replace("`", "")
-        if (line.isBlank()) {
-            if (out.isNotEmpty() && !out.endsWith("\n")) out.append('\n')
-        } else {
-            if (out.isNotEmpty() && !out.endsWith("\n")) out.append(' ')
-            out.append(line)
-            // A heading or list item reads as its own sentence.
-            if (!line.last().let { it == '.' || it == '!' || it == '?' || it == ':' || it == ',' } && (t.startsWith("#") || t.startsWith("-") || t.startsWith("*") || t.firstOrNull()?.isDigit() == true)) out.append('.')
-        }
+        if (isHeadingOrItem(original) && line.last() !in sentenceEnds) line += "."
+        if (out.isNotEmpty() && out.last() != '\n') out.append(' ')
+        out.append(line)
     }
     return out.toString().trim()
 }

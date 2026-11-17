@@ -7,19 +7,34 @@
 <title>Terminal</title>
 <link rel="stylesheet" href="xterm.css">
 <style>
-  /* Hypernova's shared terminal on the phone: the session's real Claude Code screen. */
-  @font-face { font-family: "JetBrains Mono"; src: url("JetBrainsMono.ttf") format("truetype"); font-weight: 100 800; }
-  html, body { margin: 0; height: 100%; background: #060A17; overflow: hidden; overscroll-behavior: none; }
-  #t { position: absolute; inset: 0 6px 0 8px; }
-  .xterm .xterm-viewport { background: #060A17 !important; }
-  .xterm .xterm-viewport::-webkit-scrollbar { width: 0; }
-  #zoom { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); font: 500 12px/1 "JetBrains Mono", monospace; color: #B6B1A2; background: rgba(34,31,27,.9); border: 1px solid rgba(245,242,235,.1); border-radius: 999px; padding: 7px 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
-  #zoom.on { opacity: 1; }
+  @font-face {
+    font-family: "JetBrains Mono";
+    src: url("JetBrainsMono.ttf") format("truetype");
+    font-weight: 100 800;
+    font-style: normal;
+  }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; overscroll-behavior: none; touch-action: none;
+    background: #060A17;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none; user-select: none;
+  }
+  #t { position: absolute; left: 8px; right: 6px; top: 0; bottom: 0; background: #060A17; }
+  #t .xterm, #t .xterm-viewport, #t .xterm-screen { background-color: #060A17; }
+  #zoom {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+    padding: 3px 10px; border-radius: 999px;
+    font: 12px/1.4 "JetBrains Mono", monospace; white-space: nowrap;
+    color: #B6B1A2; background: rgba(38, 35, 32, 0.82); box-shadow: 0 0 0 1px rgba(241, 233, 214, 0.14);
+    opacity: 0; transition: opacity 0.4s ease-out; pointer-events: none; z-index: 10;
+  }
+  #zoom.on { opacity: 1; transition: opacity 0.12s ease-in; }
 </style>
 </head>
 <body>
 <div id="t"></div>
-<div id="zoom"></div>
+<div id="zoom" aria-hidden="true"></div>
 <script src="xterm.js"></script>
 <script src="addon-fit.js"></script>
 <script src="addon-unicode-graphemes.js"></script>
@@ -27,529 +42,741 @@
 <script src="addon-search.js"></script>
 <script src="zoom.js"></script>
 <script>
-(() => {
-  const native = window.HN || { ready() {}, state() {}, closed() {}, exited() {}, tapped() {}, link() {}, scrolled() {}, open() { return -1 }, send() {}, sendText() {}, shut() {}, took() {} }
-  const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } }
-  // The owner's text size. While a Mac window sets the terminal's size, the screen is shown
-  // whole at a smaller size ("following"); typing here takes the size back. A pinch changes it
-  // (zoom.js): the text is drawn at each size at once, and the new columns and rows go to the
-  // server once the fingers are off the glass (settled below).
-  const zoom = TermZoom({
-    store,
-    // xterm.js lays cells out on the phone's own pixels.
-    quantum: () => 1 / (window.devicePixelRatio || 1),
-    advance: () => TermZoom.advanceOf('"JetBrains Mono", monospace'),
-    begin: () => takeOver(),
-    apply(size) {
-      userFont = size
-      term.options.fontSize = size
-      refit()
-      showZoom()
-    },
-    settle: () => settled(),
-  })
-  let userFont = zoom.size
-  let following = false
-  let quiet = false
-  let pty = null
-  const term = new Terminal({
-    fontFamily: '"JetBrains Mono", monospace',
-    fontSize: userFont,
-    lineHeight: 1.12,
-    cursorBlink: true,
-    cursorStyle: 'bar',
-    scrollback: 5000,
-    allowProposedApi: true,
-    macOptionIsMeta: true,
-    // An address the program marked itself (OSC 8): the same way as one found in the text.
-    linkHandler: { activate: (_, uri) => openLink(uri) },
-    theme: {
-      background: '#060A17', foreground: '#F1E9D6', cursor: '#6FE0C2', cursorAccent: '#060A17',
-      selectionBackground: 'rgba(127,255,160,0.28)',
-      black: '#11141F', red: '#EE4468', green: '#6FE0C2', yellow: '#FFA63C', blue: '#8AB4FF', magenta: '#D69CFF', cyan: '#7FE7FF', white: '#B6B1A2',
-      brightBlack: '#8E8C80', brightRed: '#FF9C9C', brightGreen: '#B3E8CF', brightYellow: '#F2CC6E', brightBlue: '#AFCBFF', brightMagenta: '#E5BDFF', brightCyan: '#A9F0FF', brightWhite: '#F1E9D6',
-    },
-  })
-  const fit = new FitAddon.FitAddon()
-  term.loadAddon(fit)
-  // Widths as Claude Code counts them (an emoji sequence is one wide character). The holder's own
-  // copy of the screen counts the same way: its hello says so, and an older holder's doesn't (see
-  // hello below). docs/PROTOCOL.md, "Shared terminals", "Widths".
-  const GRAPHEMES = '15-graphemes'
-  term.loadAddon(new UnicodeGraphemesAddon.UnicodeGraphemesAddon())
-  // A tapped address goes to the app, which asks and opens it outside this page. Never in here.
-  // Once for a tap, should a phone's WebView also send it the mouse events tapLink stands in for.
-  let linked = { uri: '', at: 0 }
-  function openLink(uri) {
-    if (!/^https?:\/\//i.test(uri)) return
-    const at = performance.now()
-    if (uri === linked.uri && at - linked.at < 600) return
-    linked = { uri, at }
-    native.link(uri)
+// The shared terminal, drawn by xterm.js. The app talks to it through window.HN (its side) and
+// window.hn (ours); the terminal's bytes come over a WebSocket or over the app's own socket.
+;(() => {
+  'use strict'
+
+  const FAMILY = '"JetBrains Mono", monospace'
+  const LINE_HEIGHT = 1.12
+  const MIN_COLS = 20
+  const MIN_ROWS = 6
+  const RULER = 14 // the overview ruler's width, which the fit add-on leaves free
+  const THEME = {
+    background: '#060A17', foreground: '#F1E9D6', cursor: '#6FE0C2', cursorAccent: '#060A17',
+    selectionBackground: 'rgba(111, 224, 194, 0.28)', selectionInactiveBackground: 'rgba(111, 224, 194, 0.2)',
+    black: '#11141F', brightBlack: '#8E8C80', red: '#EE4468', brightRed: '#FF9C9C',
+    green: '#6FE0C2', brightGreen: '#B3E8CF', yellow: '#FFA63C', brightYellow: '#F2CC6E',
+    blue: '#8AB4FF', brightBlue: '#AFCBFF', magenta: '#D69CFF', brightMagenta: '#E5BDFF',
+    cyan: '#7FE7FF', brightCyan: '#A9F0FF', white: '#B6B1A2', brightWhite: '#F1E9D6',
+    overviewRulerBorder: '#060A17',
   }
-  term.loadAddon(new WebLinksAddon.WebLinksAddon((_, uri) => openLink(uri)))
-  // Finding words in the history kept here (hn.find below).
-  const search = new SearchAddon.SearchAddon()
-  term.loadAddon(search)
-  let results = { index: -1, count: 0 }
-  search.onDidChangeResults((r) => { results = { index: r.resultIndex, count: r.resultCount } })
-  const FOUND = { matchBackground: '#4A4326', matchOverviewRuler: '#FFA63C', activeMatchBackground: '#2F7A4A', activeMatchColorOverviewRuler: '#6FE0C2' }
+  const SEARCH = {
+    decorations: {
+      matchBackground: '#4A4326', activeMatchBackground: '#2F7A4A',
+      matchOverviewRuler: '#FFA63C', activeMatchColorOverviewRuler: '#6FE0C2',
+    },
+  }
+  const KEYS = { esc: '\x1b', tab: '\t', stab: '\x1b[Z', enter: '\r', ctrlc: '\x03', slash: '/' }
+  const ARROWS = { up: 'A', down: 'B', right: 'C', left: 'D' }
+  const CTRL_END = '\x1b[1;5F'
+  const PG_UP = '\x1b[5~'
+  const PG_DN = '\x1b[6~'
 
-  let ws = null
-  let macOpen = false
+  const noop = () => {}
+  const HN = window.HN || {
+    ready: noop, state: noop, closed: noop, exited: noop, tapped: noop, link: noop, scrolled: noop,
+    open: () => -1, send: noop, sendText: noop, shut: noop, took: noop,
+  }
+  const encoder = new TextEncoder()
+  const el = document.getElementById('t')
+  const bubble = document.getElementById('zoom')
+
+  // ------------------------------------------------------------------ the socket
+  function toBase64(data) {
+    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    let s = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+    return btoa(s)
+  }
+  function fromBase64(s) {
+    const bin = atob(s)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    return bytes.buffer
+  }
+
+  /** The app's own socket, with a WebSocket's face. */
+  class AppSocket {
+    constructor(cols, rows) {
+      this.readyState = 0
+      this.onmessage = null
+      this.onclose = null
+      this.id = Number(HN.open(cols, rows))
+      // Nothing to open: it closes by itself just after, as a socket that never connected.
+      if (!(this.id >= 0)) setTimeout(() => this._closed(1006), 0)
+    }
+    send(data) {
+      if (this.readyState !== 1) return
+      if (typeof data === 'string') HN.sendText(this.id, data)
+      else HN.send(this.id, toBase64(data))
+    }
+    close() {
+      if (this.readyState === 3) return
+      this.readyState = 3
+      if (this.id >= 0) HN.shut(this.id)
+    }
+    _closed(code) {
+      if (this.readyState === 3) return
+      this.readyState = 3
+      if (this.onclose) this.onclose({ code })
+    }
+  }
+
+  let term = null
+  let fit = null
+  let search = null
+  let zoom = null
+  let sock = null
   let ended = false
-  const enc = new TextEncoder()
+  let computerOpen = false // the computer's own windows have this terminal open (tty > 0)
+  let serverCols = 0
+  let serverRows = 0
+  let following = false
+  let quietResize = 0 // resizes made while this is > 0 aren't sent
+  let userPaste = false
+  let lastFit = null
 
-  // Replies a terminal sends by itself (device attributes, cursor position, colours). When the
-  // Mac's terminal is attached, it answers those; a second answer would reach claude as typing.
-  const REPLY = /^(\x1b\[\??[\d;]*[cRn]|\x1b\[\?[\d;]*\$y|\x1b\][\d;]*;rgb:[^\x07\x1b]*(\x07|\x1b\\)|\x1bP[\s\S]*\x1b\\)$/
-  term.onData((d) => {
-    // A wheel turn of the finger's scroll (wheel below): it goes as scrolling, not as typing.
-    if (caught !== null) { caught += d; return }
-    if (!ws || ws.readyState !== 1) return
-    if (macOpen && REPLY.test(d)) return
-    // Focus reports would make this phone "the one in use" just by being open.
+  const connected = () => !!sock && sock.readyState === 1
+  function sendBytes(s) { if (connected()) sock.send(encoder.encode(s)) }
+  function sendJson(o) { if (connected()) sock.send(JSON.stringify(o)) }
+  const sendScroll = (data) => sendJson({ t: 'scroll', data })
+
+  /**
+   * A chunk that is entirely the terminal's own answers to the program's queries (one, or several
+   * at once: ghostty-web hands over all of one write's answers together).
+   */
+  const ANSWER = [
+    '\\x1b\\[[?>]?[\\d;]*c', // device attributes
+    '\\x1b\\[\\??\\d+;\\d+R', // cursor position
+    '\\x1b\\[\\??[\\d;]*n', // device status
+    '\\x1b\\[\\??[\\d;]*\\$y', // mode report
+    '\\x1b\\][\\d;]*;rgb:[0-9a-fA-F/]*(?:\\x07|\\x1b\\\\)', // OSC colour
+    '\\x1bP[^\\x1b]*(?:\\x1b(?!\\\\)[^\\x1b]*)*\\x1b\\\\', // DCS
+  ]
+  const ANSWERS = new RegExp('^(?:' + ANSWER.join('|') + ')+$')
+  const isAnswer = (d) => ANSWERS.test(d)
+
+  /** What the engine produces for typing. */
+  function fromEngine(d) {
+    if (!connected()) return
     if (d === '\x1b[I' || d === '\x1b[O') return
-    ws.send(enc.encode(d))
-  })
-  term.onBinary((d) => {
-    if (!ws || ws.readyState !== 1) return
+    if (computerOpen && !userPaste && isAnswer(d)) return
+    sock.send(encoder.encode(d))
+  }
+  function fromEngineBinary(d) {
+    if (!connected()) return
     const b = new Uint8Array(d.length)
     for (let i = 0; i < d.length; i++) b[i] = d.charCodeAt(i) & 255
-    ws.send(b)
-  })
-  term.onResize(({ cols, rows }) => {
-    // While a zoom settles, the size waits for settled().
-    if (quiet || zoom.holding) return
-    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'resize', cols, rows }))
-  })
-  /** A zoom settled: its columns and rows go to the server once, if they aren't what it has. */
-  function settled() {
-    if (!ws || ws.readyState !== 1) return
-    if (pty && pty.cols === term.cols && pty.rows === term.rows) return
-    ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows }))
+    sock.send(b)
   }
 
-  /** What fits this screen at the owner's text size. */
-  function mine() {
-    const p = fit.proposeDimensions()
-    if (!p || !p.cols) return null
-    const k = term.options.fontSize / userFont
-    return { cols: Math.max(20, Math.floor(p.cols * k)), rows: Math.max(6, Math.floor(p.rows * k)) }
+  /** Lets go of the socket without a word to the app. */
+  function letGo() {
+    const s = sock
+    sock = null
+    if (!s) return
+    s.onmessage = null
+    s.onclose = null
+    s.onerror = null
+    try { s.close() } catch {}
   }
-  function quietly(f) { quiet = true; try { f() } finally { quiet = false } }
 
-  /** The terminal's size changed (or someone else set it): show it whole. */
-  function follow(cols, rows) {
-    pty = { cols, rows }
-    // Mid-zoom the size here is the finger's; settled() sends it.
-    if (zoom.holding) return
-    const m = mine()
-    if (!m) return
-    if (cols === m.cols && rows === m.rows) {
-      // Our own size: this phone is the one in use.
-      following = false
-      quietly(() => { term.options.fontSize = userFont; if (term.cols !== cols || term.rows !== rows) term.resize(cols, rows) })
+  function connect(url) {
+    if (!term) return
+    letGo()
+    ended = false
+    computerOpen = false
+    serverCols = serverRows = 0
+    following = false
+    setFont(zoom.size)
+    fitTerm()
+    live()
+    let s
+    if (typeof url === 'string') {
+      s = new WebSocket(url + '&cols=' + term.cols + '&rows=' + term.rows)
+      s.binaryType = 'arraybuffer'
+    } else s = new AppSocket(term.cols, term.rows)
+    sock = s
+    s.onmessage = (e) => { if (sock === s) onMessage(e.data) }
+    s.onclose = (e) => {
+      if (sock !== s) return
+      sock = null
+      if (!ended) HN.closed(typeof e.code === 'number' && Number.isFinite(e.code) ? e.code : 0)
+    }
+  }
+
+  function rx(id, items) {
+    try {
+      const s = sock
+      if (!(s instanceof AppSocket) || s.id !== Number(id) || !items) return
+      for (const item of items) {
+        if (sock !== s || s.readyState === 3) break
+        try {
+          const str = String(item)
+          const kind = str[0]
+          const rest = str.slice(1)
+          if (kind === 'o') { if (s.readyState === 0) s.readyState = 1 }
+          else if (kind === 'b') { if (s.onmessage) s.onmessage({ data: fromBase64(rest) }) }
+          else if (kind === 't') { if (s.onmessage) s.onmessage({ data: rest }) }
+          else if (kind === 'c') {
+            const n = Number(rest)
+            s._closed(rest !== '' && Number.isFinite(n) ? n : 0)
+            break
+          }
+        } catch (e) {
+          console.error('hn.rx item', e)
+        }
+      }
+    } finally {
+      HN.took()
+    }
+  }
+
+  function onMessage(data) {
+    if (typeof data !== 'string') {
+      term.write(new Uint8Array(data))
       return
     }
-    following = true
-    const scale = Math.min(1, m.cols / cols, m.rows / rows)
-    quietly(() => {
-      term.options.fontSize = Math.max(4, Math.floor(userFont * scale * 2) / 2)
-      term.resize(cols, rows)
-    })
+    let m
+    try { m = JSON.parse(data) } catch { return }
+    if (!m || typeof m !== 'object') return
+    switch (m.t) {
+      case 'snapshot':
+        term.reset()
+        term.write(typeof m.data === 'string' ? m.data : '', () => fresh())
+        break
+      case 'hello':
+        term.unicode.activeVersion = m.unicode === '15-graphemes' ? '15-graphemes' : '6'
+        onState(m)
+        break
+      case 'state':
+        onState(m)
+        break
+      case 'exit':
+        ended = true
+        HN.exited(typeof m.code === 'number' && Number.isFinite(m.code) ? m.code : 0)
+        break
+    }
   }
-  /** About to type, press a key or zoom here: take the terminal's size back for this phone. */
-  function takeOver() {
-    if (!following) return
+
+  function onState(m) {
+    if ('tty' in m) computerOpen = Number(m.tty) > 0
+    if (m.cols && m.rows) {
+      serverCols = Number(m.cols)
+      serverRows = Number(m.rows)
+      follow()
+    }
+    HN.state(JSON.stringify({ cols: m.cols, rows: m.rows, mac: m.tty, phone: m.phone, title: typeof m.title === 'string' ? m.title : '' }))
+  }
+
+  // ------------------------------------------------------------------ size
+  function setFont(size) {
+    if (term.options.fontSize !== size) term.options.fontSize = size
+    keepPinned()
+  }
+  function clampDims(cols, rows) { return { cols: Math.max(MIN_COLS, cols), rows: Math.max(MIN_ROWS, rows) } }
+  function elementBox() {
+    const st = getComputedStyle(el)
+    return { w: Math.max(0, parseInt(st.width)), h: parseInt(st.height) }
+  }
+
+  /** The columns and rows that fit here at the owner's size. */
+  function fitsHere() {
+    const own = zoom.size
+    const box = elementBox()
+    if (term.options.fontSize !== own) {
+      if (lastFit && lastFit.own === own && lastFit.w === box.w && lastFit.h === box.h) return clampDims(lastFit.cols, lastFit.rows)
+      // Measured at the owner's size: drawn there for a moment, in this task, before any frame.
+      const was = term.options.fontSize
+      term.options.fontSize = own
+      const d = fitsHere()
+      term.options.fontSize = was
+      return d
+    }
+    const d = fit.proposeDimensions()
+    if (!d || !Number.isFinite(d.cols) || !Number.isFinite(d.rows)) {
+      const c = term._core._renderService.dimensions.css.cell
+      return clampDims(Math.floor((box.w - RULER) / c.width) || term.cols, Math.floor(box.h / c.height) || term.rows)
+    }
+    lastFit = { own, w: box.w, h: box.h, cols: d.cols, rows: d.rows }
+    return clampDims(d.cols, d.rows)
+  }
+
+  function resizeTo(cols, rows, quiet) {
+    if (term.cols === cols && term.rows === rows) return
+    if (quiet) quietResize++
+    try { term.resize(cols, rows) } finally { if (quiet) quietResize-- }
+    keepPinned()
+  }
+
+  /** Fits the terminal to its element at the size it's drawn at; the resize is sent. */
+  function fitTerm() {
+    const d = fitsHere()
+    resizeTo(d.cols, d.rows, false)
+  }
+
+  /** Follows the server's size (from state), unless a zoom holds it. */
+  function follow() {
+    if (!serverCols || !serverRows || zoom.holding) return
+    const own = zoom.size
+    const here = fitsHere()
+    if (serverCols === here.cols && serverRows === here.rows) {
+      following = false
+      setFont(own)
+      resizeTo(here.cols, here.rows, true)
+    } else {
+      following = true
+      const k = Math.min(1, here.cols / serverCols, here.rows / serverRows)
+      setFont(Math.max(4, Math.floor(own * k * 2) / 2))
+      resizeTo(serverCols, serverRows, true)
+    }
+  }
+
+  /** The size back for this phone (before a key, typed words, a paste, a pinch). */
+  function takeBack() {
+    if (!term || !following) return
     following = false
-    quietly(() => { term.options.fontSize = userFont })
-    refit()
+    setFont(zoom.size)
+    fitTerm()
   }
 
   function refit() {
-    if (following && pty) return follow(pty.cols, pty.rows)
-    try { fit.fit() } catch {}
+    if (!term) return
+    if (following && !zoom.holding) follow()
+    else fitTerm()
   }
-  let fitTimer = 0
-  window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(refit, 40) })
 
-  // Pinch to change the text size (and with it, how many columns claude gets); a two-finger double
-  // tap for the default. Before the finger scrolling below, which leaves two fingers alone.
-  const zoomEl = document.getElementById('zoom')
-  let zoomTimer = 0
-  function showZoom() {
-    zoomEl.textContent = `${term.cols} × ${term.rows}`
-    zoomEl.classList.add('on')
-    clearTimeout(zoomTimer)
-    zoomTimer = setTimeout(() => zoomEl.classList.remove('on'), 900)
+  let bubbleTimer = 0
+  function showBubble() {
+    bubble.textContent = `${term.cols} × ${term.rows}`
+    bubble.classList.add('on')
+    clearTimeout(bubbleTimer)
+    bubbleTimer = setTimeout(() => bubble.classList.remove('on'), 1000)
   }
-  zoom.attach(document)
 
-  // A finger's drag scrolls the history (xterm.js 6 has no touch scrolling of its own). In the
-  // normal screen that's the history kept here, and nothing reaches claude. Claude Code's
-  // fullscreen view (the alternate screen) has no history here: it keeps its own, so the drag goes
-  // to it as mouse-wheel turns, as a desktop terminal's wheel does, or as PgUp/PgDn when it doesn't
-  // take the mouse. Never as arrow keys, which would move through the input box's history.
-  let drag = null, at = null, rest = 0, pages = 0, glideId = 0
-  // Wheel turns (or pages) sent up to claude, net, since it was last at its latest.
-  let up = 0
-  let away = false
-  // At the latest until the finger scrolls: opening (or reconnecting) lands at the end, and it stays
-  // there while the screen settles (the WebView's size, the bar above, the keyboard, the Mac's size
-  // and the font each resize the terminal, and a resize can leave xterm.js's viewport off its end).
+  // ------------------------------------------------------------------ the view: pinned, away
   let pinned = true
-  // While a wheel turn is made: what xterm.js answers for it.
-  let caught = null
+  let count = 0 // how far back in the program's own view (wheel turns or pages)
+  // Lines dragged towards the next page key (alternate screen, no mouse reporting), carried
+  // across drags; back to 0 whenever `count` is reset.
+  const dragPages = { lines: 0 }
+  let away = false
 
-  /** How a drag scrolls now: "lines" of the history here, "wheel" turns or "pages" to claude. */
-  function how() {
-    const m = term.modes.mouseTrackingMode
-    if (m !== 'none' && m !== 'x10') return 'wheel'
-    return term.buffer.active.type === 'normal' ? 'lines' : 'pages'
+  const scrolledBack = () => term.buffer.active.viewportY < term.buffer.active.baseY
+  const alternate = () => term.buffer.active.type === 'alternate'
+  const mouseOn = () => { const m = term.modes.mouseTrackingMode; return m === 'vt200' || m === 'drag' || m === 'any' }
+  const sgr = () => term._core.coreMouseService.activeEncoding === 'SGR'
+
+  function updateAway() {
+    if (!term) return
+    const now = !pinned && (scrolledBack() || count > 0)
+    if (now !== away) { away = now; HN.scrolled(now) }
   }
-  /** Tell the app whether "Jump to latest" shows. */
-  function where() {
-    const b = term.buffer.active
-    // Pinned, it's at the latest (or about to be, on the next frame).
-    const now = !pinned && (how() === 'lines' ? b.viewportY < b.baseY : up > 0)
-    if (now !== away) { away = now; native.scrolled(now) }
+  let pinFrame = 0
+  function keepPinned() {
+    if (!term) return
+    if (pinned && scrolledBack()) term.scrollToBottom()
+    if (!pinFrame) pinFrame = requestAnimationFrame(() => {
+      pinFrame = 0
+      if (pinned && scrolledBack()) term.scrollToBottom()
+      updateAway()
+    })
   }
-  function scrollKeys(seq) {
-    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'scroll', data: seq }))
+  function live() {
+    stopFling()
+    pinned = true
+    count = 0
+    dragPages.lines = 0
+    term.scrollToBottom()
+    updateAway()
   }
-  /** One wheel turn where the finger is ([dy] -1 up, 1 down), encoded by xterm.js as claude asked. */
-  function wheel(dy) {
-    const r = term.element.querySelector('.xterm-screen').getBoundingClientRect()
-    const x = Math.min(r.right - 1, Math.max(r.left + 1, at ? at.x : r.left + r.width / 2))
-    const y = Math.min(r.bottom - 1, Math.max(r.top + 1, at ? at.y : r.top + r.height / 2))
-    caught = ''
-    try {
-      term.element.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, deltaMode: WheelEvent.DOM_DELTA_LINE, clientX: x, clientY: y, bubbles: true, cancelable: true }))
-    } finally {
-      const d = caught
-      caught = null
-      if (d) scrollKeys(d)
+  function fresh() {
+    live()
+    if (mouseOn()) sendScroll(CTRL_END)
+  }
+  function latest() {
+    if (!term) return
+    stopFling()
+    term.scrollToBottom()
+    if (count > 0) {
+      if (mouseOn()) sendScroll(CTRL_END)
+      else for (let i = 0; i < count; i++) sendScroll(PG_DN)
     }
+    live()
   }
-  /** The finger moved [px] (down is toward older lines). False when there's nothing more that way. */
-  function pull(px) {
-    if (!term.element) return false
-    const cell = term.element.querySelector('.xterm-screen').getBoundingClientRect().height / term.rows
-    if (!cell) return false
-    rest += px
-    const n = Math.trunc(rest / cell)
+  /** When the view is back at the latest, it's pinned again. */
+  function settleView() {
+    if (!scrolledBack() && count === 0) pinned = true
+    updateAway()
+  }
+
+  // ------------------------------------------------------------------ scrolling
+  function cellHeight() { return term._core._renderService.dimensions.css.cell.height || 16 }
+  function screenEl() { return term._core.screenElement || el.querySelector('.xterm-screen') }
+
+  function wheelTurn(up, x, y) {
+    let col, row
+    if (x == null) {
+      col = Math.ceil(term.cols / 2)
+      row = Math.ceil(term.rows / 2)
+    } else {
+      const r = screenEl().getBoundingClientRect()
+      const c = term._core._renderService.dimensions.css.cell
+      col = Math.floor((x - r.left) / c.width) + 1
+      row = Math.floor((y - r.top) / c.height) + 1
+    }
+    col = Math.min(term.cols, Math.max(1, col))
+    row = Math.min(term.rows, Math.max(1, row))
+    const button = up ? 64 : 65
+    const data = sgr()
+      ? `\x1b[<${button};${col};${row}M`
+      : '\x1b[M' + String.fromCharCode(Math.min(255, 32 + button), Math.min(255, 32 + col), Math.min(255, 32 + row))
+    sendScroll(data)
+  }
+
+  /** Scrolls by [n] lines (n > 0: back in time), as the program's screen asks, decided now. */
+  function scrollLines(n, x, y, acc) {
     if (!n) return true
-    rest -= n * cell
-    const way = how()
-    if (way === 'lines') {
+    let moved = true
+    if (mouseOn()) {
+      for (let i = 0; i < Math.abs(n); i++) wheelTurn(n > 0, x, y)
+      count = Math.max(0, count + n)
+    } else if (alternate()) {
+      const per = Math.max(1, term.rows - 2)
+      const pg = acc.pages
+      pg.lines += n
+      while (pg.lines >= per) { sendScroll(PG_UP); count++; pg.lines -= per }
+      while (pg.lines <= -per) { sendScroll(PG_DN); count = Math.max(0, count - 1); pg.lines += per }
+    } else {
       const before = term.buffer.active.viewportY
       term.scrollLines(-n)
-      where()
-      return term.buffer.active.viewportY !== before
+      moved = term.buffer.active.viewportY !== before
     }
-    if (!ws || ws.readyState !== 1) return false
-    if (way === 'wheel') {
-      for (let i = 0; i < Math.abs(n); i++) wheel(n > 0 ? -1 : 1)
-      up = Math.max(0, up + n)
-    } else {
-      pages += n
-      const page = Math.max(1, term.rows - 2)
-      while (Math.abs(pages) >= page) {
-        const k = pages > 0 ? 1 : -1
-        pages -= k * page
-        scrollKeys(k > 0 ? '\x1b[5~' : '\x1b[6~')
-        up = Math.max(0, up + k)
-      }
-    }
-    where()
-    return true
+    updateAway()
+    return moved
   }
-  /** A fling goes on for a moment after the finger lifts (only through the history here). */
-  function glide(v) {
-    let last = performance.now()
-    const step = (now) => {
-      const dt = now - last
-      last = now
-      v *= Math.pow(0.995, dt)
-      if (Math.abs(v) < 0.05 || !pull(v * dt)) return
-      glideId = requestAnimationFrame(step)
-    }
-    glideId = requestAnimationFrame(step)
+  /** Scrolls by a distance in CSS pixels, whole lines at a time, carrying what's left over. */
+  function scrollPixels(d, x, y, acc) {
+    acc.px += d
+    const h = cellHeight()
+    const n = Math.trunc(acc.px / h)
+    if (!n) return true
+    acc.px -= n * h
+    return scrollLines(n, x, y, acc)
   }
-  /**
-   * A tap on an address. xterm.js finds links under a mouse, and on a touch screen no mouse events
-   * come (the gesture code inside xterm.js 6 takes the tap). So its link finder alone gets them: they
-   * don't bubble, so they stop at the screen and never reach selection or mouse reports on the
-   * terminal around it, and claude sees no click. Another line first, so the finder looks afresh.
-   */
-  function tapLink(x, y) {
-    const s = term.element && term.element.querySelector('.xterm-screen')
-    if (!s) return
-    const r = s.getBoundingClientRect()
-    if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) return
-    const line = r.height / term.rows
-    const mouse = (type, at) => s.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: at, button: 0 }))
-    mouse('mousemove', y - line >= r.top ? y - line : y + line)
-    mouse('mousemove', y)
-    mouse('mousedown', y)
-    mouse('mouseup', y)
-    mouse('mouseleave', y)
-  }
-  /** Typing goes to the latest, as in a desktop terminal. */
-  function live() {
-    pinned = true
-    up = 0
-    pages = 0
-    term.scrollToBottom()
-    where()
-  }
-  /**
-   * A fresh screen (the snapshot) starts at the latest: the history here at its end and, in Claude
-   * Code's fullscreen view, its own view at its bottom (Ctrl+End, as "Jump to latest" does), since
-   * it may have been left scrolled back, by this phone or on the Mac. The terminal is shared, so
-   * that brings it down on the Mac too, which is fine. Never arrow keys.
-   */
-  function opened() {
-    pinned = true
-    up = 0
-    pages = 0
-    term.scrollToBottom()
-    if (how() === 'wheel') scrollKeys('\x1b[1;5F')
-    where()
-  }
-  // Pinned and left off the end by a resize (xterm.js 6 scrolls by its viewport's own position,
-  // which a resize or a new font size can leave behind): back to the end after the frame is drawn.
-  term.onRender(() => {
-    if (!pinned || drag) return
-    const b = term.buffer.active
-    if (b.viewportY < b.baseY) term.scrollToBottom()
-  })
-  document.addEventListener('touchstart', (e) => {
-    cancelAnimationFrame(glideId)
-    if (e.touches.length !== 1) { drag = null; return }
-    const t = e.touches[0]
-    drag = { x: t.clientX, y: t.clientY, last: t.clientY, time: e.timeStamp, v: 0, on: false }
-    at = { x: t.clientX, y: t.clientY }
-    rest = 0
-  }, { passive: true, capture: true })
-  document.addEventListener('touchmove', (e) => {
-    if (!drag || e.touches.length !== 1) return
-    const t = e.touches[0]
-    if (!drag.on) {
-      // A tap that wobbles is still a tap; a sideways drag isn't a scroll.
-      const dy = t.clientY - drag.y
-      if (Math.abs(dy) < 10 || Math.abs(dy) < Math.abs(t.clientX - drag.x)) return
-      drag.on = true
-      pinned = false
-      drag.last = t.clientY
-      drag.time = e.timeStamp
-      return
-    }
-    e.preventDefault()
-    const dy = t.clientY - drag.last
-    drag.v = 0.8 * (dy / Math.max(1, e.timeStamp - drag.time)) + 0.2 * drag.v
-    drag.last = t.clientY
-    drag.time = e.timeStamp
-    pull(dy)
-  }, { passive: false, capture: true })
-  document.addEventListener('touchend', (e) => {
-    const d = drag
-    drag = null
-    if (d && !d.on && !e.touches.length && e.timeStamp - d.time < 500) tapLink(d.x, d.y)
-    if (d && d.on && how() === 'lines' && Math.abs(d.v) > 0.3 && e.timeStamp - d.time < 80) glide(d.v)
-    // Dragged back to the latest: pinned there again.
-    else if (d && d.on && !away) pinned = true
-  }, { passive: true, capture: true })
-  document.addEventListener('touchcancel', () => { drag = null }, { passive: true, capture: true })
-  // A real mouse wheel (not the turns made above for a drag) scrolls too.
-  document.addEventListener('wheel', (e) => { if (e.isTrusted) pinned = false }, { passive: true, capture: true })
-  term.onScroll(() => where())
-  term.buffer.onBufferChange(() => { up = 0; pages = 0; where() })
 
-  // On the local route the app opens the socket (this page's own WebSocket can't trust the Mac's
-  // pinned certificate or show the phone's device certificate) and this stands in for it, with the
-  // face hn.connect expects of a WebSocket: readyState, send, close, onmessage, onclose. What
-  // arrives comes through hn.rx, in order; bytes cross as base64.
-  const fromB64 = Uint8Array.fromBase64 ? (s) => Uint8Array.fromBase64(s) : (s) => {
-    const t = atob(s)
-    const b = new Uint8Array(t.length)
-    for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i)
-    return b
+  // A fling: on the normal screen, slowing to a stop over about a second.
+  const FLING_MS = 1000
+  let flingFrame = 0
+  function stopFling() {
+    if (!flingFrame) return
+    cancelAnimationFrame(flingFrame)
+    flingFrame = 0
+    if (term) settleView()
   }
-  function toB64(b) {
-    if (b.toBase64) return b.toBase64()
-    let s = ''
-    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000))
-    return btoa(s)
-  }
-  function appSocket(cols, rows) {
-    const s = { app: true, readyState: 0, onmessage: null, onclose: null }
-    s.id = native.open(cols, rows)
-    s.send = (d) => {
-      if (s.readyState !== 1) return
-      if (typeof d === 'string') native.sendText(s.id, d)
-      else native.send(s.id, toB64(d instanceof Uint8Array ? d : new Uint8Array(d)))
-    }
-    s.close = () => {
-      if (s.readyState > 1) return
-      s.readyState = 3
-      native.shut(s.id)
-    }
-    // Nothing to open (the link was used): closed, as a socket that never connected says.
-    if (s.id < 0) setTimeout(() => take(s.id, ['c1006']), 0)
-    return s
-  }
-  /** What the app's socket [id] had, handed to the stand-in's handlers in order (hn.rx). */
-  function take(id, items) {
-    const s = ws
-    if (!s || !s.app || s.id !== id) return
-    for (const it of items) {
-      const k = it[0]
-      if (k === 'o') {
-        if (s.readyState === 0) s.readyState = 1
-      } else if (k === 'b') {
-        if (s.onmessage) s.onmessage({ data: fromB64(it.slice(1)).buffer })
-      } else if (k === 't') {
-        if (s.onmessage) s.onmessage({ data: it.slice(1) })
-      } else if (k === 'c') {
-        s.readyState = 3
-        if (s.onclose) s.onclose({ code: Number(it.slice(1)) || 0 })
+  function startFling(v) {
+    const t0 = performance.now()
+    const acc = { px: 0, pages: { lines: 0 } }
+    let done = 0
+    const step = (now) => {
+      const t = Math.min(FLING_MS, now - t0)
+      const pos = ((v * FLING_MS) / 3) * (1 - (1 - t / FLING_MS) ** 3)
+      const moved = scrollPixels(pos - done, null, null, acc)
+      done = pos
+      if (t >= FLING_MS || !moved || alternate() || mouseOn()) {
+        flingFrame = 0
+        settleView()
         return
       }
-      // The page may have let go of this socket while handling a message.
-      if (ws !== s) return
+      flingFrame = requestAnimationFrame(step)
+    }
+    flingFrame = requestAnimationFrame(step)
+  }
+
+  // ------------------------------------------------------------------ fingers
+  let touch = null
+  function onTouchStart(e) {
+    stopFling()
+    if (e.touches.length !== 1) { if (touch) touch.multi = true; return }
+    const p = e.touches[0]
+    const now = performance.now()
+    touch = {
+      id: p.identifier, x0: p.clientX, y0: p.clientY, y: p.clientY, start: now, last: now,
+      drag: false, multi: false, acc: { px: 0, pages: dragPages }, samples: [{ t: now, y: p.clientY }],
     }
   }
-
-  const KEYS = {
-    esc: '\x1b', tab: '\t', stab: '\x1b[Z', enter: '\r', ctrlc: '\x03', slash: '/',
-    up: 'A', down: 'B', right: 'C', left: 'D',
+  function onTouchMove(e) {
+    if (!touch || !term) return
+    if (e.touches.length !== 1) { touch.multi = true; return }
+    if (touch.multi) return
+    const p = Array.from(e.touches).find((q) => q.identifier === touch.id)
+    if (!p) return
+    if (!touch.drag) {
+      const dx = p.clientX - touch.x0
+      const dy = p.clientY - touch.y0
+      if (Math.abs(dy) < 10 || Math.abs(dy) <= Math.abs(dx)) return
+      touch.drag = true
+      pinned = false
+      touch.y = touch.y0
+    }
+    if (e.cancelable) e.preventDefault()
+    const now = performance.now()
+    const d = p.clientY - touch.y
+    touch.y = p.clientY
+    touch.last = now
+    touch.samples.push({ t: now, y: p.clientY })
+    while (touch.samples.length > 2 && now - touch.samples[0].t > 100) touch.samples.shift()
+    scrollPixels(d, p.clientX, p.clientY, touch.acc)
   }
+  function onTouchEnd(e) {
+    if (!touch || !term) return
+    if (e.touches.length > 0) { touch.multi = true; return }
+    const tc = touch
+    touch = null
+    if (tc.multi) return
+    const now = performance.now()
+    if (tc.drag) {
+      if (e.cancelable) e.preventDefault()
+      const s = tc.samples
+      const a = s[0]
+      const b = s[s.length - 1]
+      const v = b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0
+      if (e.type === 'touchend' && !alternate() && !mouseOn() && now - tc.last <= 80 && Math.abs(v) > 0.3) startFling(v)
+      else settleView()
+      return
+    }
+    if (e.type !== 'touchend' || now - tc.start > 500) return
+    const p = e.changedTouches[0]
+    if (p && tapLink(p.clientX, p.clientY) && e.cancelable) e.preventDefault()
+  }
+
+  // ------------------------------------------------------------------ addresses
+  let linkHit = false
+  let lastLink = { url: '', at: -Infinity }
+  function onLink(url) {
+    url = String(url)
+    if (!/^https?:\/\//i.test(url)) return
+    linkHit = true
+    const now = performance.now()
+    if (url === lastLink.url && now - lastLink.at < 600) return
+    lastLink = { url, at: now }
+    HN.link(url)
+  }
+  /**
+   * xterm.js finds links on mouse events only: for a tap, the mouse events it needs, on the screen
+   * element alone (they don't bubble, so selection and the program's mouse reports never see them).
+   * A move over another row first, so the finder looks afresh at the tapped one.
+   */
+  function tapLink(x, y) {
+    const screen = screenEl()
+    if (!screen) return false
+    const r = screen.getBoundingClientRect()
+    if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) return false
+    const h = cellHeight()
+    const other = y - r.top >= h ? y - h : y + h
+    const fire = (type, cy, buttons) => screen.dispatchEvent(new MouseEvent(type, {
+      bubbles: false, cancelable: true, view: window, clientX: x, clientY: cy, screenX: x, screenY: cy, button: 0, buttons,
+    }))
+    linkHit = false
+    try {
+      fire('mousemove', other, 0)
+      fire('mousemove', y, 0)
+      fire('mousedown', y, 1)
+      fire('mouseup', y, 0)
+    } finally {
+      fire('mouseleave', y, 0)
+    }
+    return linkHit
+  }
+
+  // ------------------------------------------------------------------ the bridge for the app
+  function prepare() {
+    zoom.flush()
+    takeBack()
+    live()
+  }
+  /**
+   * The current match's mark drawn over the other marks and the selection: xterm.js lets only a
+   * decoration on the top layer win, and the add-on leaves all of its marks on the bottom one.
+   */
+  function liftCurrentMatch() {
+    const current = search._resultTracker && search._resultTracker.selectedDecoration
+    if (!current || !current.decorations) return
+    for (const d of current.decorations) { try { d.options.layer = 'top' } catch {} }
+    term.refresh(0, term.rows - 1)
+  }
+  function find(text, back, fresh) {
+    if (!term || !text) return { found: false, index: -1, count: 0 }
+    if (fresh) term.clearSelection()
+    let res = { index: -1, count: 0 }
+    const sub = search.onDidChangeResults((r) => { res = { index: r.resultIndex, count: r.resultCount } })
+    let found = false
+    try {
+      found = !!(back ? search.findPrevious(String(text), SEARCH) : search.findNext(String(text), SEARCH))
+    } finally {
+      sub.dispose()
+    }
+    if (found) {
+      stopFling()
+      pinned = false
+      updateAway()
+    }
+    return { found, index: found ? res.index : -1, count: res.count }
+  }
+
   window.hn = {
-    // [url]: the ticket's WebSocket URL (on the base URL); null when the app holds the socket.
-    connect(url) {
-      ended = false
-      pinned = true
-      if (ws) { try { ws.onclose = null; ws.close() } catch {} }
-      refit()
-      const sock = url ? new WebSocket(`${url}&cols=${term.cols}&rows=${term.rows}`) : appSocket(term.cols, term.rows)
-      sock.binaryType = 'arraybuffer'
-      ws = sock
-      sock.onmessage = (ev) => {
-        if (typeof ev.data !== 'string') return void term.write(new Uint8Array(ev.data))
-        let m
-        try { m = JSON.parse(ev.data) } catch { return }
-        if (m.t === 'snapshot') {
-          term.reset()
-          pinned = true
-          up = 0
-          pages = 0
-          term.write(m.data, opened)
-        } else if (m.t === 'hello' || m.t === 'state') {
-          // Before the snapshot that follows it: drawn by the rules it was kept by.
-          if (m.t === 'hello') term.unicode.activeVersion = m.unicode === GRAPHEMES ? GRAPHEMES : '6'
-          macOpen = m.tty > 0
-          if (m.cols && m.rows) follow(m.cols, m.rows)
-          native.state(JSON.stringify({ cols: m.cols, rows: m.rows, mac: m.tty, phone: m.phone, title: m.title || '' }))
-        } else if (m.t === 'exit') {
-          ended = true
-          native.exited(typeof m.code === 'number' ? m.code : 0)
-        }
-      }
-      sock.onclose = (ev) => {
-        if (ws !== sock) return
-        ws = null
-        if (!ended) native.closed(ev.code || 0)
-      }
-    },
-    close() {
-      if (ws) { const s = ws; ws = null; try { s.onclose = null; s.close() } catch {} }
-    },
-    // From the app: what its socket [id] had ("o" opened, "b" bytes, "t" a message, "c" closed).
-    // Saying it was taken lets the app send what came meanwhile.
-    rx(id, items) {
-      try { take(id, items) } finally { native.took() }
-    },
+    connect(url) { connect(url) },
+    close() { letGo() },
+    rx,
     key(name) {
-      if (!ws || ws.readyState !== 1) return
-      zoom.flush()
-      takeOver()
-      let seq = KEYS[name]
-      if (!seq) return
-      live()
-      if (seq.length === 1 && /[A-D]/.test(seq)) seq = (term.modes.applicationCursorKeysMode ? '\x1bO' : '\x1b[') + seq
-      ws.send(enc.encode(seq))
+      if (!term || !connected()) return
+      const own = (o) => Object.prototype.hasOwnProperty.call(o, name)
+      if (!own(KEYS) && !own(ARROWS)) return
+      prepare()
+      sendBytes(own(KEYS) ? KEYS[name] : (term.modes.applicationCursorKeysMode ? '\x1bO' : '\x1b[') + ARROWS[name])
     },
     text(s) {
-      if (!ws || ws.readyState !== 1 || !s) return
-      zoom.flush()
-      takeOver()
-      live()
-      ws.send(enc.encode(s))
+      if (!term || !s || !connected()) return
+      prepare()
+      sendBytes(String(s))
     },
-    // Pasted the way a terminal pastes (bracketed when claude asks for it), so newlines don't submit.
     paste(s) {
-      if (!ws || ws.readyState !== 1 || !s) return
-      zoom.flush()
-      takeOver()
-      live()
-      term.paste(s)
+      if (!term || !s || !connected()) return
+      prepare()
+      userPaste = true
+      try { term.paste(String(s)) } finally { userPaste = false }
     },
-    focus() { term.focus() },
-    blur() { term.blur() },
-    bottom() { term.scrollToBottom() },
-    // "Jump to latest": the history here goes to its end; claude's own view is scrolled back
-    // (Ctrl+End is Claude Code's "scroll to the bottom" in its fullscreen view).
-    latest() {
-      cancelAnimationFrame(glideId)
-      const way = how()
-      if (way === 'lines') term.scrollToBottom()
-      else if (up > 0) {
-        if (way === 'wheel') scrollKeys('\x1b[1;5F')
-        else for (let i = 0; i < up; i++) scrollKeys('\x1b[6~')
-      }
+    focus() { if (term) term.focus() },
+    blur() { if (term) term.blur() },
+    bottom() {
+      if (!term) return
+      stopFling()
+      term.scrollToBottom()
       pinned = true
-      up = 0
-      pages = 0
-      where()
+      updateAway()
     },
-    // Words in the history kept here (in Claude Code's fullscreen view, only what's on the screen:
-    // it keeps its own history). find() starts from the latest and goes back; findNext() goes on
-    // back, findPrevious() the other way. Each answers {found, index, count} and leaves the match
-    // in view, so the screen stops following until "Jump to latest".
-    find(text) { return seek(text, false) },
-    findNext(text) { return seek(text, false) },
-    findPrevious(text) { return seek(text, true) },
+    latest,
+    find(text) { return find(text, true, true) },
+    findNext(text) { return find(text, true, false) },
+    findPrevious(text) { return find(text, false, false) },
     findClear() {
+      if (!term) return
       search.clearDecorations()
-      results = { index: -1, count: 0 }
+      term.clearSelection()
     },
-    // What's on the screen, for scripts/term-page-check.mjs and term-zoom-check.mjs (the text size,
-    // and a cell's width in the phone's pixels, from xterm.js's insides: a check, not a feature).
     peek() {
+      if (!term) return null
       const b = term.buffer.active
       const lines = []
-      for (let i = 0; i < term.rows; i++) lines.push(b.getLine(b.viewportY + i)?.translateToString(true) ?? '')
-      const dims = term._core && term._core._renderService ? term._core._renderService.dimensions : null
-      return { cols: term.cols, rows: term.rows, cursorX: b.cursorX, cursorY: b.cursorY, viewportY: b.viewportY, baseY: b.baseY, unicode: term.unicode.activeVersion, lines, selection: term.getSelection(), font: term.options.fontSize, cellPx: dims ? dims.device.cell.width : null, zooming: zoom.holding }
+      for (let i = 0; i < term.rows; i++) {
+        const line = b.getLine(b.viewportY + i)
+        lines.push(line ? line.translateToString(true) : '')
+      }
+      const dims = term._core._renderService && term._core._renderService.dimensions
+      return {
+        cols: term.cols, rows: term.rows, cursorX: b.cursorX, cursorY: b.cursorY,
+        viewportY: b.viewportY, baseY: b.baseY, unicode: term.unicode.activeVersion,
+        lines, selection: term.getSelection(), font: term.options.fontSize,
+        cellPx: dims && dims.device.cell.width ? dims.device.cell.width : null,
+        zooming: zoom.holding,
+      }
     },
   }
-  function seek(text, forward) {
-    if (!text) return { found: false, index: -1, count: 0 }
-    cancelAnimationFrame(glideId)
-    const found = forward ? search.findNext(text, { decorations: FOUND }) : search.findPrevious(text, { decorations: FOUND })
-    if (found) { pinned = false; where() }
-    return { found, ...results }
+
+  // ------------------------------------------------------------------ start
+  async function start() {
+    const store = {
+      get(k) { try { return localStorage.getItem(k) } catch { return null } },
+      set(k, v) { try { localStorage.setItem(k, v) } catch {} },
+    }
+    zoom = TermZoom({
+      store,
+      quantum: () => 1 / (window.devicePixelRatio || 1),
+      advance: () => TermZoom.advanceOf(FAMILY),
+      begin: () => takeBack(),
+      apply(size) {
+        if (!term) return
+        following = false
+        setFont(size)
+        fitTerm()
+        showBubble()
+      },
+      settle() {
+        if (!term || !connected()) return
+        if (serverCols === term.cols && serverRows === term.rows) return
+        sendJson({ t: 'resize', cols: term.cols, rows: term.rows })
+      },
+    })
+    zoom.attach(document)
+    // The page's own finger handling, after the pinch's.
+    document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
+    document.addEventListener('touchmove', onTouchMove, { capture: true, passive: false })
+    document.addEventListener('touchend', onTouchEnd, { capture: true, passive: false })
+    document.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: false })
+
+    try { await document.fonts.load(`${zoom.size}px "JetBrains Mono"`) } catch {}
+
+    term = new Terminal({
+      fontFamily: FAMILY,
+      fontSize: zoom.size,
+      lineHeight: LINE_HEIGHT,
+      cursorStyle: 'bar',
+      cursorBlink: true,
+      theme: THEME,
+      scrollback: 5000,
+      allowProposedApi: true,
+      macOptionIsMeta: true,
+      overviewRuler: { width: RULER },
+      linkHandler: { activate: (e, uri) => onLink(uri), allowNonHttpProtocols: false },
+    })
+    fit = new FitAddon.FitAddon()
+    term.loadAddon(fit)
+    term.loadAddon(new UnicodeGraphemesAddon.UnicodeGraphemesAddon())
+    term.loadAddon(new WebLinksAddon.WebLinksAddon((e, uri) => onLink(uri), {
+      urlRegex: /https?:[/]{2}[^\s"'!*(){}|\\^<>`]*[^\s"':,.!?{}|\\^~[\]`()<>]/i,
+    }))
+    search = new SearchAddon.SearchAddon()
+    term.loadAddon(search)
+    search.onDidChangeResults(() => liftCurrentMatch())
+    term.open(el)
+
+    term.onData(fromEngine)
+    term.onBinary(fromEngineBinary)
+    term.onResize(({ cols, rows }) => {
+      keepPinned()
+      if (quietResize || zoom.holding) return
+      sendJson({ t: 'resize', cols, rows })
+    })
+    term.onWriteParsed(() => keepPinned())
+    term.onScroll(() => updateAway())
+    term.buffer.onBufferChange(() => { count = 0; dragPages.lines = 0; updateAway() })
+
+    // A real mouse wheel unpins; in the program's own view it goes as scroll messages, never arrows.
+    const wheelAcc = { px: 0, pages: { lines: 0 } }
+    document.addEventListener('wheel', (e) => {
+      if (e.isTrusted) { stopFling(); pinned = false }
+      if (!mouseOn() && !alternate()) { setTimeout(updateAway, 0); return }
+      e.preventDefault()
+      e.stopPropagation()
+      const h = cellHeight()
+      const px = e.deltaMode === 1 ? e.deltaY * h : e.deltaMode === 2 ? e.deltaY * term.rows * h : e.deltaY
+      scrollPixels(-px, e.clientX, e.clientY, wheelAcc)
+    }, { capture: true, passive: false })
+
+    el.addEventListener('click', () => HN.tapped())
+
+    let resizeTimer = 0
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer)
+      resizeTimer = setTimeout(refit, 40)
+    })
+
+    fitTerm()
+    HN.ready()
   }
 
-  const el = document.getElementById('t')
-  el.addEventListener('click', () => native.tapped())
-  ;(document.fonts ? document.fonts.load(`${userFont}px "JetBrains Mono"`) : Promise.resolve()).catch(() => {}).then(() => {
-    term.open(el)
-    refit()
-    native.ready()
-  })
+  start()
 })()
 </script>
 </body>
