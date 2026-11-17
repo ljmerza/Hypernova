@@ -1,6 +1,12 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
+import com.android.apksig.ApkVerifier
+import java.io.StringReader
+import java.nio.file.Files
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.cert.Certificate
+import java.security.cert.X509Certificate
+import java.time.Instant
 import java.util.Properties
 
 plugins {
@@ -9,44 +15,99 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
-/**
- * Minutes since 2026-01-01: every build gets a higher versionCode, so Android installs a newer
- * one as an update and the Mac can tell the phone it has a newer app. (A value source is read
- * again on every build, even with the configuration cache.)
- */
-abstract class BuildMinute : ValueSource<Int, ValueSourceParameters.None> {
-    override fun obtain(): Int = ((System.currentTimeMillis() / 60_000L) - 29_453_760L).toInt()
+// ─── Version and release key ───────────────────────────────────────────────────────────────────────────────────────
+// The version code is the build's minute since 2026-01-01 00:00 UTC, so every build gets a higher one. It is read
+// through a ValueSource: with the configuration cache on, Gradle asks it again on every build and configures anew
+// when its answer has changed.
+abstract class HypernovaBuildMinuteSource : ValueSource<Int, ValueSourceParameters.None> {
+    override fun obtain(): Int {
+        val since = Instant.parse("2026-01-01T00:00:00Z").epochSecond / 60
+        return (Math.floorDiv(System.currentTimeMillis(), 60_000L) - since).toInt()
+    }
 }
-val buildMinute: Int = providers.of(BuildMinute::class) {}.get()
-/**
- * The versionName. A release passes its own, `-PappVersion=0.3.1` (scripts/next-version.sh, from
- * the commits since the last release; docs/RELEASING.md, "Versions"). A local build (an admin's APK, a
- * dev build) says where it stands from git: the last release's tag, and after it the commits since,
- * the commit and whether it had changes (`git describe`: "0.5.0", "0.5.0-3-g1a2b3c4-dirty"), so
- * Settings → About names the version it really is. Without git or a tag: "0.0.0-dev".
- */
-fun gitVersion(): String? = runCatching {
-    providers.exec {
-        commandLine("git", "describe", "--tags", "--match", "v[0-9]*.[0-9]*.[0-9]*", "--dirty")
-        isIgnoreExitValue = true
-    }.standardOutput.asText.get().trim().removePrefix("v").takeIf { Regex("""\d+\.\d+\.\d+[\w.+-]*""").matches(it) }
-}.getOrNull()
-val appVersion: String = providers.gradleProperty("appVersion").orNull?.trim()?.takeIf { it.isNotEmpty() } ?: gitVersion() ?: "0.0.0-dev"
 
-/**
- * The release key (docs/RELEASING.md): a properties file outside the repo (storeFile, relative to
- * the file's folder or absolute, storePassword, keyAlias, keyPassword), at HYPERNOVA_KEYSTORE_PROPS
- * or ~/.hypernova-signing/keystore.properties. Without it a release build still works (a
- * contributor's, signed with their debug key, with a warning), but `distRelease`, which makes the
- * APK people install, refuses to run: the first public key is the only one that can update it.
- */
-val keystoreProps: File = providers.environmentVariable("HYPERNOVA_KEYSTORE_PROPS").orNull?.takeIf { it.isNotBlank() }?.let(::File)
-    ?: File(System.getProperty("user.home"), ".hypernova-signing/keystore.properties")
-val releaseKey: Properties? = keystoreProps.takeIf { it.isFile }?.let { f ->
-    Properties().apply { f.inputStream().use { load(it) } }
+val buildMinute: Int = providers.of(HypernovaBuildMinuteSource::class.java) {}.get()
+
+// The version name: -PappVersion (what a release build passes), else what git says of the checkout (a tag v1.2.3,
+// maybe with commits after it and -dirty), else 0.0.0-dev.
+val appVersion: String = run {
+    val given = providers.gradleProperty("appVersion").orNull?.trim().orEmpty()
+    if (given.isNotEmpty()) return@run given
+    // A process that can't start fails its value source, which the configuration cache counts as a problem even when
+    // caught: so git is run only when PATH has one.
+    val gitOnPath = providers.environmentVariable("PATH").orNull.orEmpty().split(File.pathSeparator)
+        .filter { it.isNotEmpty() }
+        .any { dir -> listOf("git", "git.exe").any { File(dir, it).let { f -> f.isFile && f.canExecute() } } }
+    val described = if (!gitOnPath) null else try {
+        providers.exec {
+            commandLine("git", "describe", "--tags", "--match", "v[0-9]*.[0-9]*.[0-9]*", "--dirty")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get()
+    } catch (e: Exception) {
+        null // no git, or it couldn't run: no answer
+    }
+    described?.trim()?.removePrefix("v")
+        ?.takeIf { Regex("[0-9]+\\.[0-9]+\\.[0-9]+[A-Za-z0-9_.+-]*").matches(it) }
+        ?: "0.0.0-dev"
 }
-/** The keystore file the properties name (relative to their folder, or absolute). */
-val releaseStore: File? = releaseKey?.getProperty("storeFile")?.trim()?.takeIf { it.isNotEmpty() }?.let { keystoreProps.absoluteFile.parentFile.resolve(it) }
+
+// The release key is described by a properties file: $HYPERNOVA_KEYSTORE_PROPS, else
+// ~/.hypernova-signing/keystore.properties. No such file, no release key (see docs/RELEASING.md).
+// The file is read through a ValueSource so that the configuration cache notices when it appears, goes or changes.
+abstract class HypernovaKeyPropertiesSource : ValueSource<String, HypernovaKeyPropertiesSource.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val path: Property<String>
+    }
+
+    override fun obtain(): String? {
+        val file = File(parameters.path.get())
+        // Read as bytes in ISO 8859-1, which is what Properties.load(InputStream) does.
+        return if (file.isFile) String(file.readBytes(), Charsets.ISO_8859_1) else null
+    }
+}
+
+class HypernovaReleaseKey(
+    val propertiesFile: File,
+    val storeFile: File?,
+    val storePassword: String?,
+    val keyAlias: String?,
+    val keyPassword: String?,
+) {
+    /** The required properties that are missing or blank. */
+    val missing: List<String>
+        get() = listOfNotNull(
+            "storeFile".takeIf { storeFile == null },
+            "storePassword".takeIf { storePassword == null },
+            "keyAlias".takeIf { keyAlias == null },
+            "keyPassword".takeIf { keyPassword == null },
+        )
+}
+
+val releaseKeyPropertiesFile: File = run {
+    val named = providers.environmentVariable("HYPERNOVA_KEYSTORE_PROPS").orNull?.takeIf { it.isNotBlank() }
+    when {
+        named == null -> File(providers.systemProperty("user.home").get(), ".hypernova-signing/keystore.properties")
+        File(named).isAbsolute -> File(named)
+        else -> rootProject.layout.projectDirectory.asFile.resolve(named) // a relative one: from the root project
+    }.absoluteFile
+}
+
+/** The release key, or null when there's no properties file. Its values are trimmed; blank ones are null. */
+val releaseKey: HypernovaReleaseKey? = providers.of(HypernovaKeyPropertiesSource::class.java) {
+    parameters.path.set(releaseKeyPropertiesFile.path)
+}.orNull?.let { text ->
+    val properties = Properties().apply { load(StringReader(text)) }
+    fun value(name: String) = properties.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
+    HypernovaReleaseKey(
+        propertiesFile = releaseKeyPropertiesFile,
+        storeFile = value("storeFile")?.let { path ->
+            File(path).takeIf { it.isAbsolute } ?: releaseKeyPropertiesFile.parentFile.resolve(path)
+        },
+        storePassword = value("storePassword"),
+        keyAlias = value("keyAlias"),
+        keyPassword = value("keyPassword"),
+    )
+}
 
 android {
     namespace = "com.prudnikweb.hypernova"
@@ -61,20 +122,28 @@ android {
         versionName = appVersion
     }
 
-    signingConfigs {
-        if (releaseKey != null) create("release") {
-            fun prop(name: String): String = releaseKey.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
-                ?: throw GradleException("$keystoreProps has no $name (see docs/RELEASING.md)")
-            storeFile = releaseStore ?: File(prop("storeFile"))
-            storePassword = prop("storePassword")
-            keyAlias = prop("keyAlias")
-            keyPassword = prop("keyPassword")
-            // minSdk 29: no v1 (JAR) signature; v2, and v3 (the scheme that can rotate the key later).
-            enableV1Signing = false
+signingConfigs {
+    // The release key, when there is one (see top of file). Each of its properties is required: a release signed
+    // with anything but the one key could never update the app.
+    releaseKey?.let { key ->
+        if (key.missing.isNotEmpty()) {
+            throw GradleException(
+                "The release key's properties file ${key.propertiesFile} lacks " +
+                    key.missing.joinToString(", ") { "'$it'" } + " (missing or blank). " +
+                    "It needs storeFile, storePassword, keyAlias and keyPassword: see docs/RELEASING.md."
+            )
+        }
+        create("release") {
+            storeFile = key.storeFile
+            storePassword = key.storePassword
+            keyAlias = key.keyAlias
+            keyPassword = key.keyPassword
+            enableV1Signing = false // the app's minimum Android version doesn't need the JAR signature
             enableV2Signing = true
-            enableV3Signing = true
+            enableV3Signing = true // the scheme that can rotate the key later
         }
     }
+}
 
     buildTypes {
         release {
@@ -84,9 +153,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // The release key when this machine has it; else the debug key, so a contributor's
-            // release build still installs (packageRelease warns, distRelease refuses).
-            signingConfig = if (releaseKey != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+// The release key when there is one; otherwise the debug key, so a contributor's release build still installs
+// (packageRelease warns, and distRelease refuses such an APK).
+signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
         }
         // A build to try before a release: an app of its own beside the released one, so neither replaces the other.
         create("preview") {
@@ -163,90 +232,155 @@ roborazzi {
     outputDir.set(file("src/test/snapshots"))
 }
 
-// `./gradlew :app:dist`: the debug APK in ../dist, with its version in a note next to it. The Mac
-// app bundles both and serves them; the phone compares that version with its own.
-// Plain values, copied into each task's own val: the configuration cache can't keep a reference to
-// the build script itself (a script-level function in doFirst broke :app:dist).
-val hasReleaseKey = releaseKey != null
-val releaseKeyPath: String = keystoreProps.path
-tasks.matching { it.name.startsWith("package") && it.name.contains("Release") }.configureEach {
-    // Said once, by the task that signs the APK (packageReleaseResources matches too).
-    val signed = hasReleaseKey || name != "packageRelease"
-    val props = releaseKeyPath
-    doFirst {
-        if (!signed) logger.warn(
-            "\nWARNING: no release key at $props (or HYPERNOVA_KEYSTORE_PROPS): this release APK is signed with " +
-                "the DEBUG key. Fine for testing; never hand it out (distRelease refuses). See docs/RELEASING.md.\n",
-        )
-    }
-}
+// ─── Handing the APKs out: dist, checkReleaseKey, distRelease ──────────────────────────────────────────────────────
+// Every task action below uses only values captured while configuring (strings, files, providers), as the
+// configuration cache needs.
+run {
+    val hasReleaseKey = releaseKey != null
+    val keyPropertiesPath = releaseKeyPropertiesFile.path
+    // The version note the server and the release workflow read.
+    val versionNote = "{\"versionCode\": $buildMinute, \"versionName\": \"$appVersion\"}\n"
+    // The folder beside the root project's.
+    val distDir = rootProject.layout.projectDirectory.asFile.absoluteFile.normalize().resolveSibling("dist")
+    val buildDir = layout.buildDirectory
 
-tasks.register("dist") {
-    dependsOn("assembleDebug")
-    val apk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
-    val out = rootProject.layout.projectDirectory.dir("../dist").asFile
-    val note = """{"versionCode": $buildMinute, "versionName": "$appVersion"}""" + "\n"
-    inputs.file(apk)
-    outputs.files(File(out, "hypernova-debug.apk"), File(out, "hypernova-debug.json"))
-    doLast {
-        out.mkdirs()
-        apk.get().asFile.copyTo(File(out, "hypernova-debug.apk"), overwrite = true)
-        File(out, "hypernova-debug.json").writeText(note)
-    }
-}
-
-/**
- * `./gradlew :app:distRelease`: the APK people install (docs/RELEASING.md). The release build
- * signed with the release key, in ../dist as hypernova.apk with its version note (hypernova.json:
- * the daemon serves both) and R8's mapping (hypernova-mapping.txt: keep it with the release, it turns crash
- * traces back into names). Refuses to start without the release key, and checks the signed APK:
- * v2 and v3 signatures, and the release key's certificate (never Android's debug one).
- */
-val checkReleaseKey = tasks.register("checkReleaseKey") {
-    val signed = hasReleaseKey
-    val props = releaseKeyPath
-    doFirst {
-        if (!signed) throw GradleException("distRelease needs the release key, and there is no $props (HYPERNOVA_KEYSTORE_PROPS names another keystore.properties). It never publishes a debug-signed APK: the first public key is the only one that can update the app. See docs/RELEASING.md.")
-    }
-}
-// Fail before the long build, not after it.
-tasks.matching { it.name == "preReleaseBuild" }.configureEach { mustRunAfter(checkReleaseKey) }
-
-tasks.register("distRelease") {
-    dependsOn(checkReleaseKey, "assembleRelease")
-    val apk = layout.buildDirectory.file("outputs/apk/release/app-release.apk")
-    val mapping = layout.buildDirectory.file("outputs/mapping/release/mapping.txt")
-    val out = rootProject.layout.projectDirectory.dir("../dist").asFile
-    val note = """{"versionCode": $buildMinute, "versionName": "$appVersion"}""" + "\n"
-    // The certificate the APK must carry: the release keystore's own, read when the task runs.
-    val store = releaseStore
-    val storePass = releaseKey?.getProperty("storePassword")?.trim()
-    val alias = releaseKey?.getProperty("keyAlias")?.trim()
-    inputs.file(apk)
-    inputs.file(mapping)
-    outputs.files(File(out, "hypernova.apk"), File(out, "hypernova.json"), File(out, "hypernova-mapping.txt"))
-    doLast {
-        val file = apk.get().asFile
-        // Checked as for Android 7 and up: with minSdk 29 alone a verifier looks at v3 only, and the
-        // v2 block (for any tool or store that reads just v2) would go unchecked.
-        val result = com.android.apksig.ApkVerifier.Builder(file).setMinCheckedPlatformVersion(24).build().verify()
-        if (!result.isVerified) throw GradleException("$file does not verify: ${result.errors}")
-        if (!result.isVerifiedUsingV2Scheme || !result.isVerifiedUsingV3Scheme) {
-            throw GradleException("$file must carry v2 and v3 signatures (v2 ${result.isVerifiedUsingV2Scheme}, v3 ${result.isVerifiedUsingV3Scheme})")
+    // Without the release key a release build is signed with the debug key: packageRelease says so first thing.
+    tasks.named { it.startsWith("package") && it.contains("Release") }.configureEach {
+        if (name == "packageRelease" && !hasReleaseKey) {
+            val warning = "\nNo release key at $keyPropertiesPath (the environment variable HYPERNOVA_KEYSTORE_PROPS " +
+                "names another properties file), so this release APK is signed with the DEBUG key.\nThat's fine for " +
+                "testing, but never hand it out: distRelease refuses it. See docs/RELEASING.md.\n"
+            doFirst { logger.warn(warning) }
         }
-        val cert = result.signerCertificates.singleOrNull() ?: throw GradleException("$file has ${result.signerCertificates.size} signers, expected one")
-        if (cert.subjectX500Principal.name.contains("CN=Android Debug")) throw GradleException("$file is signed with an Android debug key")
-        val ks = KeyStore.getInstance("PKCS12")
-        store!!.inputStream().use { ks.load(it, storePass!!.toCharArray()) }
-        val sha = MessageDigest.getInstance("SHA-256")
-        val expected = sha.digest(ks.getCertificate(alias!!)?.encoded ?: throw GradleException("$store has no certificate for $alias")).joinToString(":") { "%02X".format(it) }
-        val actual = sha.digest(cert.encoded).joinToString(":") { "%02X".format(it) }
-        if (actual != expected) throw GradleException("$file is signed with $actual, not the release key ($expected)")
-        out.mkdirs()
-        file.copyTo(File(out, "hypernova.apk"), overwrite = true)
-        File(out, "hypernova.json").writeText(note)
-        mapping.get().asFile.copyTo(File(out, "hypernova-mapping.txt"), overwrite = true)
-        logger.lifecycle("distRelease: ${File(out, "hypernova.apk")} (${file.length() / 1024} KB), ${note.trim()}, certificate SHA-256 $actual")
+    }
+
+    tasks.register("dist") {
+        group = "distribution"
+        description = "Copies the debug APK and its version note to the dist folder beside the project, for a local server."
+        dependsOn("assembleDebug")
+        val apk = buildDir.file("outputs/apk/debug/app-debug.apk")
+        val outApk = distDir.resolve("hypernova-debug.apk")
+        val outNote = distDir.resolve("hypernova-debug.json")
+        val note = versionNote
+        inputs.file(apk)
+        inputs.property("versionNote", note)
+        outputs.files(outApk, outNote)
+        outputs.upToDateWhen { false } // cheap, and what's in dist must be this build's
+        doLast {
+            outApk.parentFile.mkdirs()
+            apk.get().asFile.copyTo(outApk, overwrite = true)
+            outNote.writeText(note, Charsets.UTF_8)
+        }
+    }
+
+    val checkReleaseKey = tasks.register("checkReleaseKey") {
+        group = "distribution"
+        description = "Fails when there's no release key, before a release build starts."
+        val has = hasReleaseKey
+        val path = keyPropertiesPath
+        doLast {
+            if (!has) {
+                throw GradleException(
+                    "No release key at $path (HYPERNOVA_KEYSTORE_PROPS can name another properties file). " +
+                        "distRelease needs the release key and never publishes a debug-signed APK: the first " +
+                        "public key is the only one that can ever update the app. See docs/RELEASING.md."
+                )
+            }
+        }
+    }
+    // A missing key fails at once, not after the long release build.
+    tasks.named { it == "preReleaseBuild" }.configureEach { mustRunAfter(checkReleaseKey) }
+
+    tasks.register("distRelease") {
+        group = "distribution"
+        description = "Checks the release APK's signature, then copies it, its version note and its mapping to dist."
+        dependsOn(checkReleaseKey, "assembleRelease")
+        val apkFile = buildDir.file("outputs/apk/release/app-release.apk")
+        val mappingFile = buildDir.file("outputs/mapping/release/mapping.txt")
+        val outApk = distDir.resolve("hypernova.apk")
+        val outNote = distDir.resolve("hypernova.json")
+        val outMapping = distDir.resolve("hypernova-mapping.txt")
+        val note = versionNote
+        val path = keyPropertiesPath
+        val storeFile = releaseKey?.storeFile
+        val storePassword = releaseKey?.storePassword
+        val keyAlias = releaseKey?.keyAlias
+        inputs.files(apkFile, mappingFile)
+        inputs.property("versionNote", note)
+        outputs.files(outApk, outNote, outMapping)
+        outputs.upToDateWhen { false } // the checks below run on every release
+        doLast {
+            val apk = apkFile.get().asFile
+            fun refuse(why: String): Nothing {
+                // Gradle makes the folder of the declared outputs before the task runs: leave no empty one behind.
+                if (distDir.isDirectory && !Files.isSymbolicLink(distDir.toPath()) &&
+                    distDir.list()?.isEmpty() == true
+                ) {
+                    distDir.delete()
+                }
+                throw GradleException("distRelease refuses $apk: $why")
+            }
+            fun fingerprint(certificate: Certificate) =
+                MessageDigest.getInstance("SHA-256").digest(certificate.encoded).joinToString(":") { "%02X".format(it) }
+
+            // 1. It verifies, checked as for Android 7.0 (platform 24) and up, so the v2 block is checked as well.
+            val result = try {
+                ApkVerifier.Builder(apk).setMinCheckedPlatformVersion(24).build().verify()
+            } catch (e: Exception) {
+                refuse("it can't be checked as an APK: $e")
+            }
+            if (!result.isVerified) {
+                refuse("it doesn't verify as a signed APK (checked for Android 7.0, platform 24, and up): " +
+                    result.allErrors.joinToString("; ").ifEmpty { "no errors given" })
+            }
+            // 2. Both the v2 and the v3 scheme.
+            val v2 = result.isVerifiedUsingV2Scheme
+            val v3 = result.isVerifiedUsingV3Scheme
+            if (!v2 || !v3) {
+                fun yesNo(b: Boolean) = if (b) "yes" else "no"
+                refuse("it must be signed with both APK Signature Scheme v2 and v3, but it has v2: ${yesNo(v2)}, v3: ${yesNo(v3)}")
+            }
+            // 3. Exactly one signer.
+            val certificates: List<X509Certificate> = result.signerCertificates
+            if (certificates.size != 1) {
+                refuse("it must have exactly one signer certificate, but it has ${certificates.size}")
+            }
+            val certificate = certificates.single()
+            // 4. Not Android's debug key.
+            val subject = certificate.subjectX500Principal.name
+            if (subject.contains("CN=Android Debug")) {
+                refuse("it is signed with Android's debug key (certificate subject $subject)")
+            }
+            // 5. The release key's certificate.
+            if (storeFile == null || storePassword == null || keyAlias == null) {
+                refuse("there's no release key at $path to compare its certificate with (see docs/RELEASING.md)")
+            }
+            val keyStore = try {
+                KeyStore.getInstance("PKCS12").apply {
+                    storeFile.inputStream().use { load(it, storePassword.toCharArray()) }
+                }
+            } catch (e: Exception) {
+                refuse("the release keystore $storeFile can't be opened: $e")
+            }
+            val releaseCertificate = keyStore.getCertificate(keyAlias)
+                ?: refuse("the release keystore $storeFile has no certificate under the alias '$keyAlias'")
+            val apkFingerprint = fingerprint(certificate)
+            val releaseFingerprint = fingerprint(releaseCertificate)
+            if (apkFingerprint != releaseFingerprint) {
+                refuse("it is not signed with the release key: its certificate's SHA-256 is $apkFingerprint, " +
+                    "the release key's ('$keyAlias' in $storeFile) is $releaseFingerprint")
+            }
+
+            // All good: hand it out.
+            outApk.parentFile.mkdirs()
+            apk.copyTo(outApk, overwrite = true)
+            outNote.writeText(note, Charsets.UTF_8)
+            mappingFile.get().asFile.copyTo(outMapping, overwrite = true)
+            logger.lifecycle(
+                "distRelease: ${outApk.path} (${outApk.length() / 1024} KB) ${note.removeSuffix("\n")} " +
+                    "certificate SHA-256 $apkFingerprint"
+            )
+        }
     }
 }
 
