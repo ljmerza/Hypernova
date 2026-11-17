@@ -1,5 +1,6 @@
-// The resume tracker (Part E): decides whether a stopped session carries on, when and how.
+// The resume tracker: one record per stopped session, deciding whether, when and by whom it carries on.
 import { readFileSync } from 'node:fs'
+import { ResumeRefusal } from './contract.ts'
 import type {
   Block,
   BlockKind,
@@ -9,9 +10,10 @@ import type {
   ResumeView,
   SessionFacts,
   TerminalPort,
+  WhyWord,
 } from './contract.ts'
-import { ResumeRefusal } from './contract.ts'
 import { operateClaudeSwitch } from './switch-terminal.ts'
+import type { SwitchResult } from './switch-terminal.ts'
 
 export type ResumeTracker = {
   start(): void
@@ -27,840 +29,927 @@ export type ResumeTracker = {
   forgetAll(): void
 }
 
-const SEC = 1000
-const MIN = 60 * SEC
-const HOUR = 60 * MIN
-
-export const DAY_WINDOW = 24 * HOUR
-export const MAX_REARMS = 2
-export const LATE = 30 * MIN
-export const READY_LIFE = 12 * HOUR
-export const NOTICE_WAIT = 5 * SEC
-export const AGAIN_WINDOW = 15 * MIN
-export const LOGIN_FIRST = 5 * SEC
-export const LOGIN_SPACING = 4 * SEC
-export const BEFORE_SIGNOUT = 60 * SEC
-export const SWEEP_MS = 15 * SEC
-export const RETRY_MS = 20 * SEC
-export const MAX_TIMER = 2147483647
-export const DUE_AFTER_PASS = 1000
-
-const SUB_JITTER = { base: 30000, span: 60000 }
-const PROVIDER_JITTER = { base: 5000, span: 15000 }
-
-const MSG = {
+// ---- Words (exact) ----
+export const WORDS = {
   noSession: 'That session no longer exists.',
   notLimited: 'This session isn’t waiting on a limit.',
-  notAvailableOn: 'This session can’t carry on by itself from here.',
+  cantArm: 'This session can’t carry on by itself from here.',
+  cantCancel: (machine: string) => `This can only be stopped in the terminal on the ${machine}.`,
   noTerminal: 'This session isn’t running in a shared terminal.',
   workingAgain: 'Claude is working again: the limit is over.',
   needsAnswer: 'Claude is waiting for your answer above. Answer it first.',
   beingChanged: 'The terminal is still being changed. Try again in a moment.',
-  menuOpen: 'Claude is showing something in the terminal. Open it to answer.',
-  typing: 'There’s unsent text in the terminal. Open it to finish.',
+  somethingShowing: 'Claude is showing something in the terminal. Open it to answer.',
+  unsentText: 'There’s unsent text in the terminal. Open it to finish.',
   notOffered: 'Claude Code doesn’t offer that for this limit.',
-  notConfirmed: 'Didn’t go through. Open the terminal to check.',
-  terminalBusy: 'The terminal didn’t answer. Try again in a moment.',
+  didntGoThrough: 'Didn’t go through. Open the terminal to check.',
+  terminalSilent: 'The terminal didn’t answer. Try again in a moment.',
+} as const
+
+// ---- Times (exact) ----
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+const HOUR = 60 * MINUTE
+export const TIMES = {
+  farAhead: 24 * HOUR,
+  subSpreadMin: 30 * SECOND,
+  subSpreadRange: 60 * SECOND,
+  providerSpreadMin: 5 * SECOND,
+  providerSpreadRange: 15 * SECOND,
+  tooLate: 30 * MINUTE,
+  keep: 12 * HOUR,
+  noticeWindow: 5 * SECOND,
+  noticeTimerExtra: 50,
+  againWithin: 15 * MINUTE,
+  againSlack: 1 * SECOND,
+  loginFirst: 5 * SECOND,
+  loginEach: 4 * SECOND,
+  olderBy: 60 * SECOND,
+  regularLook: 15 * SECOND,
+  retry: 20 * SECOND,
+  busyAge: 5 * SECOND,
+  announceUntil: 25 * SECOND,
+  subStillLimited: 5 * SECOND,
+  providerStillLimited: 1 * SECOND,
+  dueDelay: 1000,
+  maxDelay: 2_147_483_647,
+  maxRearms: 2,
+} as const
+
+const LIMIT_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>(['limit', 'model', 'provider'])
+
+function isLimitKind(kind: BlockKind): boolean {
+  return LIMIT_KINDS.has(kind)
 }
 
-function limitLike(kind: BlockKind): boolean {
-  return kind === 'limit' || kind === 'model' || kind === 'provider'
+function short(sid: string): string {
+  return String(sid).slice(0, 8)
 }
-function busy(s: SessionFacts): boolean {
+
+function isBusy(s: SessionFacts): boolean {
   return s.state === 'working' || s.state === 'starting'
 }
-function short(sid: string): string {
-  return sid.slice(0, 8)
+
+/** The session's own shared terminal id, or null (the session's `term` is read once). */
+function ownTermId(s: SessionFacts): string | null {
+  const term = s.term
+  return term && typeof term.id === 'string' && term.id !== '' ? term.id : null
+}
+
+function hasSharedTerm(s: SessionFacts): boolean {
+  return ownTermId(s) !== null
+}
+
+function num(x: unknown): number {
+  return typeof x === 'number' && Number.isFinite(x) ? x : 0
 }
 
 export function openResumeTracker(host: ResumeHost): ResumeTracker {
-  const entries = new Map<string, Entry>()
-  let started = false
-  let timer: { cancel(): void } | null = null
-  let sweep: { cancel(): void } | null = null
-  let running = false
+  const records = new Map<string, Entry>()
   const switching = new Set<string>()
+  let started = false
+  let looking = false
+  let timer: { cancel(): void } | null = null
+  let regular: { cancel(): void } | null = null
 
-  // ---- loading -------------------------------------------------------------------------------
-  let raw: unknown = []
+  // ---- Loading ----
   try {
-    raw = host.loadStored()
-  } catch {
-    raw = []
-  }
-  if (Array.isArray(raw)) {
-    for (const el of raw) {
-      if (el && typeof el === 'object' && !Array.isArray(el) && typeof (el as { sid?: unknown }).sid === 'string') {
-        const e = { ...(el as Entry) }
-        entries.set(e.sid, e)
+    const stored = host.loadStored()
+    if (Array.isArray(stored)) {
+      for (const el of stored) {
+        if (el && typeof el === 'object' && !Array.isArray(el) && typeof (el as { sid?: unknown }).sid === 'string') {
+          const rec = { ...(el as Entry) }
+          records.delete(rec.sid)
+          records.set(rec.sid, rec)
+        }
       }
     }
+  } catch {
+    // opening never throws
   }
 
-  // ---- bookkeeping ---------------------------------------------------------------------------
-  function save(): void {
-    host.saveStored([...entries.values()])
-  }
-  function changed(e: Entry): void {
-    entries.set(e.sid, e)
-    save()
-    host.publish(e.sid)
-    if (!running) replan()
-  }
-  function remove(sid: string): void {
-    if (!entries.has(sid)) return
-    entries.delete(sid)
-    save()
-    host.publish(sid)
-    if (!running) replan()
-  }
-
-  function replan(afterPass = false): void {
-    if (!started) return
-    const now = host.now()
-    if (timer) {
-      timer.cancel()
-      timer = null
-    }
-    let next: number | null = null
-    for (const e of entries.values()) {
-      let t: number | null = null
-      if (e.state === 'armed' && e.by === 'hypernova' && e.at !== null && e.at !== undefined) t = e.at
-      else if (e.by === 'claude' && !e.noticed && now - e.createdAt < NOTICE_WAIT) t = e.createdAt + NOTICE_WAIT + 50
-      if (t !== null && (next === null || t < next)) next = t
-    }
-    if (next !== null) {
-      // A moment already due when a pass finishes (a session not known yet, or an entry that came due while
-      // another was being delivered) gets a 1 s timer: no spinning, and no waiting for the 15 s sweep.
-      const ms = afterPass && next <= now ? DUE_AFTER_PASS : Math.max(0, Math.min(next - now, MAX_TIMER))
-      timer = host.setTimer(() => void check(), ms)
-    }
-    if (entries.size > 0 && !sweep) sweep = host.every(() => void check(), SWEEP_MS)
-    else if (entries.size === 0 && sweep) {
-      sweep.cancel()
-      sweep = null
-    }
-  }
-
-  // ---- facts ---------------------------------------------------------------------------------
-  function claudeSettingOff(): boolean {
+  // ---- Small helpers ----
+  const log = (...parts: (string | number)[]): void => {
     try {
-      const parsed: unknown = JSON.parse(readFileSync(host.claudeSettingsPath, 'utf8'))
-      return (
-        !!parsed &&
-        typeof parsed === 'object' &&
-        (parsed as Record<string, unknown>).autoContinueAtUsageLimit === false
-      )
+      host.log('resume', ...parts)
+    } catch {
+      // logging must not break the tracker
+    }
+  }
+
+  const save = (): void => {
+    try {
+      host.saveStored([...records.values()])
+    } catch {
+      log('save_failed')
+    }
+  }
+
+  const publish = (sid: string): void => {
+    try {
+      host.publish(sid)
+    } catch {
+      log('publish_failed', short(sid))
+    }
+  }
+
+  /** A record changed, was made or removed: save the whole list, announce, plan timers outside a look. */
+  const changed = (sid: string, announce = true): void => {
+    save()
+    if (announce) publish(sid)
+    if (!looking) planTimers(false)
+  }
+
+  const put = (rec: Entry): void => {
+    records.delete(rec.sid)
+    records.set(rec.sid, rec)
+    changed(rec.sid)
+  }
+
+  const remove = (sid: string): void => {
+    if (!records.has(sid)) return
+    records.delete(sid)
+    log('gone', short(sid))
+    changed(sid)
+  }
+
+  const isCurrent = (rec: Entry): boolean => records.get(rec.sid) === rec
+
+  const isSub = (providerId: string): boolean => {
+    try {
+      return host.isSubscription(providerId)
     } catch {
       return false
     }
   }
-  /** "Has a shared terminal": the session's own `term` field alone (Change 1). */
-  function hasSharedTerminal(s: SessionFacts): boolean {
-    return !!s.term?.id
+
+  const spread = (subscription: boolean): number => {
+    const r = Math.min(1, Math.max(0, num(host.random())))
+    return subscription
+      ? TIMES.subSpreadMin + Math.round(r * TIMES.subSpreadRange)
+      : TIMES.providerSpreadMin + Math.round(r * TIMES.providerSpreadRange)
   }
-  /** Which terminal to operate for Claude Code's switch, once the switch is allowed. */
-  function terminalIdOf(s: SessionFacts): string | null {
-    return s.term?.id || host.terminalOf(s.id) || null
-  }
-  function deliverable(s: SessionFacts): boolean {
-    return hasSharedTerminal(s) || host.isSdkSession(s.id) || s.state === 'ended'
-  }
-  function currentReset(e: Entry): number | null {
-    if (!host.isSubscription(e.providerId)) {
-      const t = host.providerTrouble(e.providerId)
-      if (t && t.state === 'limited') return t.resetsAt ?? e.resetsAt
+
+  const settingOff = (): boolean => {
+    try {
+      const raw = readFileSync(host.claudeSettingsPath, 'utf8')
+      const v: unknown = JSON.parse(raw)
+      return !!v && typeof v === 'object' && !Array.isArray(v) && (v as Record<string, unknown>).autoContinueAtUsageLimit === false
+    } catch {
+      return false
     }
-    return e.resetsAt
   }
-  function jitterAfter(reset: number, subscription: boolean): number {
-    const j = subscription ? SUB_JITTER : PROVIDER_JITTER
-    return reset + Math.round(j.base + host.random() * j.span)
-  }
-  function wroteSince(sid: string, since: number): boolean {
-    for (const item of host.timeline(sid)) {
-      if (item.ts <= since) break
-      if (item.isUser && item.commandName !== '/login') return true
+
+  const deliverable = (s: SessionFacts): boolean => hasSharedTerm(s) || host.isSdkSession(s.id) || s.state === 'ended'
+
+  const currentReset = (rec: Entry): number | null => {
+    if (!isSub(rec.providerId)) {
+      const t = host.providerTrouble(rec.providerId)
+      if (t && t.state === 'limited') return t.resetsAt ?? rec.resetsAt ?? null
     }
-    return false
+    return rec.resetsAt ?? null
   }
-  function lastUserAfter(sid: string, at: number): boolean {
+
+  const isLoginCommand = (name: string | null): boolean => {
+    if (name === null || name === undefined) return false
+    return name.replace(/^\//, '') === 'login'
+  }
+
+  const personWroteSince = (sid: string, t: number): boolean => {
     for (const item of host.timeline(sid)) {
-      if (item.isUser) return item.ts > at
+      if (item.isUser && item.ts > t && !isLoginCommand(item.commandName)) return true
     }
     return false
   }
 
-  /** Arming on this daemon's behalf. */
-  function armByDaemon(e: Entry, now: number): void {
-    e.by = 'hypernova'
-    const reset = currentReset(e)
-    if (reset === null || reset === undefined) {
-      e.state = 'off'
-      e.at = null
-      e.why = 'no_reset'
-    } else if (reset - now > DAY_WINDOW) {
-      e.state = 'off'
-      e.at = reset
-      e.why = 'far'
+  const latestMessageAfter = (sid: string, t: number): boolean => {
+    for (const item of host.timeline(sid)) {
+      if (item.isUser) return item.ts > t
+    }
+    return false
+  }
+
+  const isAgain = (earlier: Entry | undefined, blockAt: number, now: number): boolean => {
+    if (!earlier || earlier.state !== 'fired' || earlier.firedAt == null) return false
+    return blockAt >= earlier.firedAt - TIMES.againSlack && now - earlier.firedAt < TIMES.againWithin
+  }
+
+  /** The daemon's schedule (mutates). */
+  const daemonSchedule = (rec: Entry, now: number): void => {
+    rec.by = 'hypernova'
+    const reset = currentReset(rec)
+    if (reset == null) {
+      rec.state = 'off'
+      rec.at = null
+      rec.why = 'no_reset'
+    } else if (reset - now > TIMES.farAhead) {
+      rec.state = 'off'
+      rec.at = reset
+      rec.why = 'far'
     } else {
-      e.state = 'armed'
-      e.at = jitterAfter(Math.max(reset, now), host.isSubscription(e.providerId))
-      e.why = null
+      rec.state = 'armed'
+      rec.at = Math.max(reset, now) + spread(isSub(rec.providerId))
+      rec.why = null
     }
   }
 
-  function makeReady(e: Entry, now: number, why: Entry['why']): void {
-    e.state = 'ready'
-    e.at = now
-    e.why = why
-    if (e.liftedAt === null || e.liftedAt === undefined) e.liftedAt = now
+  const madeReady = (rec: Entry, why: WhyWord | null, now: number): void => {
+    rec.state = 'ready'
+    rec.at = now
+    rec.why = why
+    if (rec.liftedAt == null) rec.liftedAt = now
   }
 
-  // ---- new entries ---------------------------------------------------------------------------
-  function newEntry(s: SessionFacts, block: Block, at: number, rearms: number, now: number): Entry | null {
-    const e: Entry = {
-      sid: s.id,
-      providerId: s.providerId,
-      since: at,
-      kind: block.kind,
-      text: block.text,
-      resetsAt: block.resetsAt,
-      state: 'off',
-      at: block.resetsAt,
-      by: 'hypernova',
-      why: null,
-      rearms,
-      createdAt: now,
-      noticed: false,
-      noticeAt: 0,
-      firedAt: null,
-      liftedAt: null,
+  const lift = (rec: Entry, now: number): void => {
+    rec.liftedAt = now
+    if (rec.state !== 'armed') {
+      rec.state = 'ready'
+      rec.at = now
+      if (rec.kind === 'provider') rec.why = 'back'
+      else if (rec.why !== 'cancelled' && rec.why !== 'repeated' && rec.why !== 'exited') rec.why = null
     }
-    if (host.isSubscription(s.providerId)) {
+    log('lifted', short(rec.sid), rec.state)
+  }
+
+  // ---- The view ----
+  const viewOf = (rec: Entry, s: SessionFacts, now: number): ResumeView | null => {
+    if (rec.state !== 'armed' && rec.state !== 'off' && rec.state !== 'ready') return null
+    if (rec.by === 'claude' && !rec.noticed && now - num(rec.createdAt) < TIMES.noticeWindow) return null
+    const canCancel = rec.state === 'armed' && (rec.by === 'hypernova' || hasSharedTerm(s))
+    let canArm = false
+    if (rec.state === 'off') {
+      if (rec.by === 'claude') canArm = hasSharedTerm(s) && rec.why !== 'far'
+      else if (rec.why === 'exited') canArm = true
+      else {
+        const reset = currentReset(rec)
+        canArm = deliverable(s) && reset != null && reset - now <= TIMES.farAhead && rec.why !== 'no_reset'
+      }
+    }
+    return { state: rec.state, at: rec.at ?? null, by: rec.by, canCancel, canArm, why: rec.why ?? null }
+  }
+
+  // ---- Timers ----
+  function planTimers(endOfLook: boolean): void {
+    if (!started) return
+    const now = host.now()
+    let nearest: number | null = null
+    for (const rec of records.values()) {
+      let m: number | null = null
+      if (rec.state === 'armed' && rec.by === 'hypernova' && typeof rec.at === 'number') m = rec.at
+      else if (rec.by === 'claude' && !rec.noticed && now - num(rec.createdAt) < TIMES.noticeWindow) {
+        m = num(rec.createdAt) + TIMES.noticeWindow + TIMES.noticeTimerExtra
+      }
+      if (m !== null && (nearest === null || m < nearest)) nearest = m
+    }
+    if (timer) {
+      timer.cancel()
+      timer = null
+    }
+    if (nearest !== null) {
+      let delay = nearest - now
+      if (endOfLook && delay <= 0) delay = TIMES.dueDelay
+      delay = Math.min(TIMES.maxDelay, Math.max(0, delay))
+      // Change 1: the handle is kept even after it fires, so the next plan cancels it.
+      timer = host.setTimer(() => {
+        void tracker.check()
+      }, delay)
+    }
+    if (records.size > 0) {
+      if (!regular) regular = host.every(() => void tracker.check(), TIMES.regularLook)
+    } else if (regular) {
+      regular.cancel()
+      regular = null
+    }
+  }
+
+  // ---- New records ----
+  const baseRecord = (s: SessionFacts, block: Block, at: number, now: number): Entry => ({
+    sid: s.id,
+    providerId: s.providerId,
+    since: at,
+    kind: block.kind,
+    text: block.text,
+    resetsAt: block.resetsAt ?? null,
+    state: 'off',
+    at: block.resetsAt ?? null,
+    by: 'hypernova',
+    why: null,
+    rearms: 0,
+    createdAt: now,
+    noticed: false,
+    noticeAt: 0,
+    firedAt: null,
+    liftedAt: null,
+  })
+
+  const newRecord = (s: SessionFacts, block: Block, at: number, rearms: number, now: number): Entry | null => {
+    const rec = baseRecord(s, block, at, now)
+    rec.rearms = rearms
+    if (isSub(s.providerId)) {
       if (block.kind !== 'limit' && block.kind !== 'model') return null
       if (!host.isSdkSession(s.id)) {
-        e.by = 'claude'
-        if (block.autoResumeAt !== null && block.autoResumeAt !== undefined) {
-          e.state = 'armed'
-          e.at = block.autoResumeAt
-          e.noticed = true
-          e.noticeAt = at
-          return e
+        if (block.autoResumeAt != null) {
+          rec.state = 'armed'
+          rec.by = 'claude'
+          rec.at = block.autoResumeAt
+          rec.noticed = true
+          rec.noticeAt = at
+        } else {
+          rec.state = 'off'
+          rec.by = 'claude'
+          if (rec.resetsAt != null && rec.resetsAt - now > TIMES.farAhead) rec.why = 'far'
+          else if (settingOff()) rec.why = 'setting'
         }
-        if (block.resetsAt !== null && block.resetsAt - now > DAY_WINDOW) e.why = 'far'
-        else if (claudeSettingOff()) e.why = 'setting'
-        return e
+        return rec
       }
       if (block.kind === 'model') {
-        e.why = 'no_reset'
-        return e
+        rec.why = 'no_reset'
+      } else if (settingOff()) {
+        rec.why = 'setting'
+      } else if (rearms > TIMES.maxRearms) {
+        rec.why = 'repeated'
+      } else {
+        daemonSchedule(rec, now)
       }
-      if (claudeSettingOff()) {
-        e.why = 'setting'
-        return e
-      }
-      if (rearms > MAX_REARMS) {
-        e.why = 'repeated'
-        return e
-      }
-      armByDaemon(e, now)
-      return e
+      return rec
     }
     if (block.kind !== 'provider') return null
     const trouble = host.providerTrouble(s.providerId)
     if (trouble && trouble.state === 'limited') {
-      const reset = trouble.resetsAt ?? block.resetsAt
-      e.resetsAt = reset
+      rec.resetsAt = trouble.resetsAt ?? block.resetsAt ?? null
       if (!deliverable(s)) {
-        e.at = reset
-        return e
+        rec.state = 'off'
+        rec.at = rec.resetsAt
+      } else if (rearms > TIMES.maxRearms) {
+        rec.state = 'off'
+        rec.at = rec.resetsAt
+        rec.why = 'repeated'
+      } else {
+        daemonSchedule(rec, now)
       }
-      if (rearms > MAX_REARMS) {
-        e.at = reset
-        e.why = 'repeated'
-        return e
-      }
-      armByDaemon(e, now)
-      return e
+    } else if (trouble && trouble.state === 'down') {
+      rec.state = 'off'
+      rec.at = null
+      rec.why = 'no_reset'
+    } else {
+      rec.state = 'hidden'
+      rec.at = null
     }
-    if (trouble && trouble.state === 'down') {
-      e.at = null
-      e.why = 'no_reset'
-      return e
-    }
-    e.state = 'hidden'
-    e.at = null
-    return e
+    return rec
   }
 
-  function loginEntry(s: SessionFacts, block: Block, at: number, prev: Entry | undefined, now: number): Entry | null {
-    if (!host.isSubscription(s.providerId)) return null
-    const acct = host.account()
-    if (acct.state !== 'logged_out') return null
-    if (acct.since !== null && acct.since !== undefined && at < acct.since - BEFORE_SIGNOUT) return null
-    const flipping =
-      !!prev &&
-      prev.login === true &&
-      prev.firedAt !== null &&
-      prev.firedAt !== undefined &&
-      at >= prev.firedAt - 1000 &&
-      now - prev.firedAt < AGAIN_WINDOW
-    return {
-      sid: s.id,
-      providerId: s.providerId,
-      since: at,
-      kind: 'logged_out',
-      text: block.text,
-      resetsAt: null,
-      state: 'hidden',
-      at: null,
-      by: 'hypernova',
-      why: flipping ? 'repeated' : null,
-      rearms: 0,
-      createdAt: now,
-      noticed: false,
-      noticeAt: 0,
-      firedAt: flipping && prev ? prev.firedAt : null,
-      liftedAt: null,
-      login: true,
+  const loginRecord = (s: SessionFacts, block: Block, at: number, earlier: Entry | undefined, now: number): Entry => {
+    const rec = baseRecord(s, block, at, now)
+    rec.kind = 'logged_out'
+    rec.resetsAt = null
+    rec.state = 'hidden'
+    rec.at = null
+    rec.by = 'hypernova'
+    rec.rearms = 0
+    rec.login = true
+    // Change 1: a login record carries "again" through its firedAt, whatever its state.
+    if (
+      earlier &&
+      earlier.login === true &&
+      earlier.firedAt != null &&
+      at >= earlier.firedAt - TIMES.againSlack &&
+      now - earlier.firedAt < TIMES.againWithin
+    ) {
+      rec.why = 'repeated'
+      rec.firedAt = earlier.firedAt
     }
+    return rec
   }
 
-  // ---- lifting and the sign-in pass ----------------------------------------------------------
-  function lift(e: Entry, now: number): void {
-    e.liftedAt = now
-    if (e.state !== 'armed') {
-      e.state = 'ready'
-      e.at = now
-      if (e.kind === 'provider') e.why = 'back'
-      else if (e.why !== 'cancelled' && e.why !== 'repeated' && e.why !== 'exited') e.why = null
-    }
-    host.log('resume', short(e.sid), 'lifted', e.state)
-    changed(e)
-  }
-
-  function signInPass(now: number): void {
+  // ---- The sign-in pass ----
+  const signInPass = (now: number): void => {
     const acct = host.account()
     if (acct.state !== 'ok' && acct.state !== 'limited') return
-    const underLimit = acct.state === 'limited' && acct.limit !== null && acct.limit !== undefined && !acct.limit.usingCredits
-    const waiting = [...entries.values()].filter((e) => e.login === true && e.state === 'hidden').sort((a, b) => a.since - b.since)
+    const underLimit = acct.state === 'limited' && !(acct.limit && acct.limit.usingCredits)
+    const list = [...records.values()]
+      .filter((r) => r.login === true && r.state === 'hidden')
+      .sort((a, b) => num(a.since) - num(b.since))
     let armedBefore = 0
-    for (const e of waiting) {
-      if (entries.get(e.sid) !== e) continue
-      const s = host.session(e.sid)
+    for (const rec of list) {
+      if (!isCurrent(rec)) continue
+      const s = host.session(rec.sid)
       if (!s) continue
-      if (busy(s) || s.state === 'ended' || host.jobStopped(e.sid) || wroteSince(e.sid, e.since)) {
-        remove(e.sid)
-        continue
-      }
-      if (underLimit) {
+      if (isBusy(s) || s.state === 'ended' || host.jobStopped(rec.sid) || personWroteSince(rec.sid, num(rec.since))) {
+        remove(rec.sid)
+      } else if (underLimit) {
         const reset = acct.limit?.resetsAt ?? null
-        if (reset !== null && reset - now > DAY_WINDOW && e.why === null) {
-          e.why = 'far'
-          save()
+        if (reset != null && reset - now > TIMES.farAhead && rec.why == null) {
+          rec.why = 'far'
+          changed(rec.sid, false)
         }
-        continue
-      }
-      if (!host.loginContinue() || e.why !== null) {
-        e.state = 'ready'
-        e.at = now
-        e.liftedAt = now
-        host.log('resume', short(e.sid), 'signed in', 'ready')
-        changed(e)
+      } else if (!host.loginContinue() || rec.why != null) {
+        rec.state = 'ready'
+        rec.at = now
+        rec.liftedAt = now
+        log('signed_in', short(rec.sid), 'ready')
+        changed(rec.sid)
       } else {
-        e.state = 'armed'
-        e.at = now + LOGIN_FIRST + armedBefore * LOGIN_SPACING
-        e.liftedAt = now
+        const wait = TIMES.loginFirst + TIMES.loginEach * armedBefore
         armedBefore += 1
-        host.log('resume', short(e.sid), 'signed in', 'armed', Math.round((e.at - now) / SEC))
-        changed(e)
+        rec.state = 'armed'
+        rec.at = now + wait
+        rec.liftedAt = now
+        log('signed_in', short(rec.sid), 'armed', 'in', Math.round(wait / 1000))
+        changed(rec.sid)
       }
     }
   }
 
-  // ---- views ---------------------------------------------------------------------------------
-  function viewOf(e: Entry, s: SessionFacts, now: number): ResumeView | null {
-    if (e.state === 'hidden' || e.state === 'fired') return null
-    if (e.by === 'claude' && !e.noticed && now - e.createdAt < NOTICE_WAIT) return null
-    const hasTerm = hasSharedTerminal(s)
-    const canCancel = e.state === 'armed' && (e.by === 'hypernova' || hasTerm)
-    let canArm = false
-    if (e.state === 'off') {
-      if (e.by === 'claude') canArm = hasTerm && e.why !== 'far'
-      else if (e.why === 'exited') canArm = true
-      else {
-        const reset = currentReset(e)
-        canArm = deliverable(s) && reset !== null && reset !== undefined && reset - now <= DAY_WINDOW && e.why !== 'no_reset'
-      }
-    }
-    return { state: e.state, at: e.at ?? null, by: e.by, canCancel, canArm, why: e.why ?? null }
-  }
-
-  // ---- fire ----------------------------------------------------------------------------------
-  async function fire(e: Entry, s: SessionFacts, now: number): Promise<void> {
-    if (e.login === true) {
+  // ---- Carrying on ----
+  const carryOn = async (rec: Entry, s: SessionFacts, now: number): Promise<void> => {
+    const sid = rec.sid
+    if (rec.login === true) {
       const acct = host.account()
-      const fine = acct.state === 'ok' || (acct.state === 'limited' && acct.limit?.usingCredits === true)
-      if (!fine) {
-        e.state = 'hidden'
-        e.at = null
-        e.liftedAt = null
-        changed(e)
+      const ok = acct.state === 'ok' || (acct.state === 'limited' && !!acct.limit && acct.limit.usingCredits)
+      if (!ok) {
+        rec.state = 'hidden'
+        rec.at = null
+        rec.liftedAt = null
+        changed(sid)
         return
       }
-      if (wroteSince(e.sid, e.since)) {
-        remove(e.sid)
+      if (personWroteSince(sid, num(rec.since))) {
+        remove(sid)
         return
       }
       if (!host.loginContinue()) {
-        e.state = 'ready'
-        e.at = now
-        e.liftedAt = now
-        changed(e)
+        rec.state = 'ready'
+        rec.at = now
+        rec.liftedAt = now
+        changed(sid)
         return
       }
     }
-    if (e.at !== null && e.at !== undefined && now - e.at > LATE) {
-      makeReady(e, now, 'slept')
-      changed(e)
+    if (rec.at != null && now - rec.at > TIMES.tooLate) {
+      madeReady(rec, 'slept', now)
+      log('slept', short(sid))
+      changed(sid)
       return
     }
-    const subscription = host.isSubscription(e.providerId)
-    if (subscription) {
+    const sub = isSub(rec.providerId)
+    if (sub) {
       const acct = host.account()
-      const lim = acct.limit
-      if (acct.state === 'limited' && lim && lim.resetsAt !== null && lim.resetsAt > now + 5000 && !lim.usingCredits) {
-        e.at = jitterAfter(lim.resetsAt, true)
-        changed(e)
+      const reset = acct.limit?.resetsAt ?? null
+      if (acct.state === 'limited' && acct.limit && !acct.limit.usingCredits && reset != null && reset - now > TIMES.subStillLimited) {
+        rec.at = reset + spread(true)
+        changed(sid)
         return
       }
     } else {
-      const t = host.providerTrouble(e.providerId)
-      if (t && t.state === 'limited') {
-        if (t.resetsAt !== null && t.resetsAt > now + 1000) {
-          e.at = jitterAfter(t.resetsAt, false)
-          changed(e)
-          return
-        }
-      } else if (t) {
-        if (t.state === 'down') {
-          e.state = 'off'
-          e.why = 'no_reset'
-        } else {
-          e.state = 'hidden'
-          e.why = null
-        }
-        e.at = null
-        changed(e)
+      const t = host.providerTrouble(rec.providerId)
+      if (t && t.state === 'limited' && t.resetsAt != null && t.resetsAt - now > TIMES.providerStillLimited) {
+        rec.at = t.resetsAt + spread(false)
+        changed(sid)
+        return
+      }
+      if (t && t.state === 'down') {
+        rec.state = 'off'
+        rec.why = 'no_reset'
+        rec.at = null
+        changed(sid)
+        return
+      }
+      if (t && (t.state === 'no_credit' || t.state === 'bad_key')) {
+        rec.state = 'hidden'
+        rec.why = null
+        rec.at = null
+        changed(sid)
         return
       }
     }
-    if (host.hasOpenApproval(e.sid) || (s.menu !== null && s.menu !== undefined) || s.state === 'needs_you') {
-      e.at = now + RETRY_MS
-      changed(e)
+    if (host.hasOpenApproval(sid) || s.menu != null || s.state === 'needs_you') {
+      rec.at = now + TIMES.retry
+      changed(sid)
       return
     }
-    const words = e.login === true ? host.words.afterLogin : subscription ? host.words.afterSubscription : host.words.afterProvider
-    const outcome = await host.deliver(s, words)
-    if (entries.get(e.sid) !== e) return // replaced or gone while it was being delivered
-    switch (outcome) {
-      case 'later':
-        e.at = now + RETRY_MS
-        break
-      case 'owner_text':
-        makeReady(e, now, 'dropped')
-        break
-      case 'nowhere':
-        makeReady(e, now, e.why ?? null)
-        break
-      case 'sent':
-        host.log('resume', short(e.sid), 'carried on', e.by)
-        e.state = 'fired'
-        e.firedAt = now
-        break
-      default:
-        e.at = now + RETRY_MS
-    }
-    changed(e)
-  }
-
-  // ---- the pass ------------------------------------------------------------------------------
-  async function checkEntry(e: Entry, now: number): Promise<void> {
-    const s = host.session(e.sid)
-    if (!s) {
-      if (now - Math.max(e.createdAt, e.liftedAt ?? 0) > READY_LIFE) remove(e.sid)
-      return
-    }
-    if (s.providerId !== e.providerId) {
-      remove(e.sid)
-      return
-    }
-    if (e.state === 'fired') {
-      if (e.firedAt !== null && e.firedAt !== undefined && now - e.firedAt > AGAIN_WINDOW) remove(e.sid)
-      return
-    }
-    if (e.state === 'ready') {
-      if ((e.at !== null && e.at !== undefined && now - e.at > READY_LIFE) || busy(s)) remove(e.sid)
-      return
-    }
-    if (e.login === true) {
-      if (s.state === 'ended' || host.jobStopped(e.sid)) {
-        remove(e.sid)
-        return
-      }
-      if (e.state === 'hidden') return
-    }
-    if (busy(s) && now - e.createdAt > NOTICE_WAIT) {
-      remove(e.sid)
-      return
-    }
-    if (s.state === 'ended') {
-      if (e.by === 'claude' && e.state === 'armed') {
-        e.state = 'off'
-        e.by = 'hypernova'
-        e.why = 'exited'
-        changed(e)
-      } else if (e.by === 'hypernova' && (e.state === 'armed' || e.why === 'exited')) {
-        // it can carry on in a new terminal
-      } else {
-        remove(e.sid)
-        return
-      }
-    }
-    if (e.kind === 'provider' && e.by === 'hypernova') {
-      const t = host.providerTrouble(e.providerId)
-      if (t && (t.state === 'no_credit' || t.state === 'bad_key') && e.state !== 'hidden') {
-        e.state = 'hidden'
-        e.at = null
-        e.why = null
-        changed(e)
-      } else if (e.state === 'armed' && t && t.state === 'limited' && t.resetsAt !== null && (e.at === null || t.resetsAt > e.at)) {
-        armByDaemon(e, now)
-        changed(e)
-      }
-    }
-    if (s.blocked === null && (e.state === 'off' || e.state === 'hidden') && now - e.createdAt > NOTICE_WAIT) {
-      lift(e, now)
-    }
-    if (e.state === 'armed' && e.at !== null && e.at !== undefined && now >= e.at) {
-      if (e.by === 'hypernova') await fire(e, s, now)
-      else if (now - e.at > LATE && s.state !== 'working') {
-        makeReady(e, now, 'slept')
-        changed(e)
-      }
-    }
-  }
-
-  async function check(): Promise<void> {
-    if (running) return
-    running = true
+    const words = rec.login === true ? host.words.afterLogin : sub ? host.words.afterSubscription : host.words.afterProvider
+    let outcome: string
     try {
-      const now = host.now()
-      signInPass(now)
-      for (const e of [...entries.values()]) {
-        if (entries.get(e.sid) !== e) continue
-        await checkEntry(e, now)
-      }
-      for (const e of entries.values()) {
-        const age = now - e.createdAt
-        if (e.by === 'claude' && !e.noticed && age >= NOTICE_WAIT && age <= 25 * SEC) host.publish(e.sid)
-      }
-    } finally {
-      running = false
-      replan(true)
+      outcome = await host.deliver(s, words)
+    } catch {
+      outcome = 'error'
     }
+    if (!isCurrent(rec)) return
+    if (outcome === 'sent') {
+      rec.state = 'fired'
+      rec.firedAt = now
+      log('carried_on', short(sid), 'by', rec.by)
+    } else if (outcome === 'owner_text') {
+      madeReady(rec, 'dropped', now)
+      log('dropped', short(sid))
+    } else if (outcome === 'nowhere') {
+      madeReady(rec, rec.why ?? null, now)
+      log('nowhere', short(sid))
+    } else {
+      rec.at = now + TIMES.retry
+      log('deliver_later', short(sid))
+    }
+    changed(sid)
   }
 
-  // ---- events --------------------------------------------------------------------------------
-  function onBlockChange(sid: string, block: Block | null, at: number): void {
+  // ---- One record in a look ----
+  const lookAt = async (rec: Entry, now: number): Promise<void> => {
+    const sid = rec.sid
     const s = host.session(sid)
-    if (!s) return
-    const e = entries.get(sid)
-    const now = host.now()
-    if (block) {
-      if (block.kind === 'logged_out') {
-        if (e && e.login === true && e.since === at && e.state !== 'fired') return
-        const le = loginEntry(s, block, at, e, now)
-        if (le) {
-          host.log('resume', short(sid), 'following signed-out session')
-          changed(le)
-        } else if (e) remove(sid)
-        return
-      }
-      if (!limitLike(block.kind)) {
-        if (e) remove(sid)
-        return
-      }
-      if (e && e.since === at && e.state !== 'fired') {
-        if (block.resetsAt !== e.resetsAt) {
-          e.resetsAt = block.resetsAt
-          if (e.by === 'hypernova' && (e.state === 'armed' || e.why === 'no_reset')) armByDaemon(e, now)
-          changed(e)
-        }
-        return
-      }
-      const again =
-        !!e &&
-        e.state === 'fired' &&
-        e.firedAt !== null &&
-        e.firedAt !== undefined &&
-        at >= e.firedAt - 1000 &&
-        now - e.firedAt < AGAIN_WINDOW
-      const rearms = again && e && e.login !== true ? e.rearms + 1 : 0
-      const ne = newEntry(s, block, at, rearms, now)
-      if (!ne) {
-        if (e) remove(sid)
-        return
-      }
-      if (ne.state === 'armed' && ne.at !== null) {
-        host.log('resume', short(sid), 'armed', ne.by, Math.round((ne.at - now) / SEC))
-      }
-      changed(ne)
+    if (!s) {
+      const from = Math.max(num(rec.createdAt), num(rec.liftedAt))
+      if (now - from > TIMES.keep) remove(sid)
       return
     }
-    if (!e || e.state === 'fired' || e.state === 'ready') return
-    if (e.login === true && e.state === 'hidden') {
-      signInPass(now)
-      return
-    }
-    if (busy(s)) {
+    if (s.providerId !== rec.providerId) {
       remove(sid)
       return
     }
-    lift(e, now)
-  }
-
-  function onReply(sid: string, at: number): void {
-    const e = entries.get(sid)
-    if (e && at > e.since) remove(sid)
-  }
-
-  function onNotice(sid: string, n: LimitNotice, at: number): void {
-    const e = entries.get(sid)
-    const now = host.now()
-    if (e && (e.login === true || at < e.since - BEFORE_SIGNOUT)) return
-    if (!e) {
-      if (n.kind !== 'ready') return
-      if (now - at > READY_LIFE) return
-      const s = host.session(sid)
-      if (!s || s.state === 'working') return
-      if (lastUserAfter(sid, at)) return
-      changed({
-        sid,
-        providerId: s.providerId,
-        since: at,
-        kind: 'limit',
-        text: n.text,
-        resetsAt: null,
-        state: 'ready',
-        at,
-        by: 'claude',
-        why: n.why,
-        rearms: 0,
-        createdAt: now,
-        noticed: true,
-        noticeAt: at,
-        firedAt: null,
-        liftedAt: at,
-      })
+    if (rec.state === 'fired') {
+      if (now - num(rec.firedAt ?? rec.createdAt) > TIMES.againWithin) remove(sid)
       return
     }
-    if (at < e.noticeAt) return
-    e.noticed = true
-    e.noticeAt = at
-    switch (n.kind) {
-      case 'reset':
+    if (rec.state === 'ready') {
+      if (now - num(rec.at ?? rec.createdAt) > TIMES.keep || isBusy(s)) remove(sid)
+      return
+    }
+    if (rec.login === true && (s.state === 'ended' || host.jobStopped(sid))) {
+      remove(sid)
+      return
+    }
+    if (rec.login === true && rec.state === 'hidden') return
+    if (isBusy(s) && now - num(rec.createdAt) > TIMES.busyAge) {
+      remove(sid)
+      return
+    }
+
+    if (s.state === 'ended') {
+      if (rec.state === 'armed' && rec.by === 'claude') {
+        rec.state = 'off'
+        rec.by = 'hypernova'
+        rec.why = 'exited'
+        // Change 1: `at` is kept, and the look goes on with the rows below.
+        log('exited', short(sid))
+        changed(sid)
+      } else if (!(rec.by === 'hypernova' && (rec.state === 'armed' || rec.why === 'exited'))) {
         remove(sid)
         return
-      case 'armed':
-        e.state = 'armed'
-        e.by = 'claude'
-        e.at = n.autoResumeAt ?? e.resetsAt
-        e.why = null
-        break
-      case 'cancelled':
-        e.state = e.liftedAt !== null && e.liftedAt !== undefined ? 'ready' : 'off'
-        e.by = 'claude'
-        e.at = e.liftedAt ?? e.resetsAt
-        e.why = 'cancelled'
-        break
-      case 'off':
-        e.state = 'off'
-        e.at = e.resetsAt
-        e.why = n.why
-        e.by = n.why === 'exited' ? 'hypernova' : 'claude'
-        break
-      case 'ready':
-        e.state = 'ready'
-        e.by = 'claude'
-        e.at = at
-        e.why = n.why
-        if (e.liftedAt === null || e.liftedAt === undefined) e.liftedAt = at
-        break
-    }
-    changed(e)
-  }
-
-  // ---- clients -------------------------------------------------------------------------------
-  function resumeFor(sid: string): ResumeView | null {
-    const e = entries.get(sid)
-    const s = host.session(sid)
-    if (!e || !s) return null
-    return viewOf(e, s, host.now())
-  }
-
-  function blockForClients(session: SessionFacts): Block | null {
-    const b = session.blocked
-    const e = entries.get(session.id)
-    if (!e) {
-      if (!b) return null
-      return limitLike(b.kind) ? { ...b, resume: null } : b
-    }
-    const view = viewOf(e, session, host.now())
-    if (b) {
-      if (!limitLike(b.kind)) return b
-      const autoResumeAt =
-        view && view.state === 'armed' ? view.at : e.by === 'claude' && !e.noticed ? (b.autoResumeAt ?? null) : null
-      return { ...b, resume: view, autoResumeAt }
-    }
-    if (!view || (view.state !== 'armed' && view.state !== 'ready')) return null
-    if (e.login === true) {
-      if (view.state !== 'ready') return null
-      return { kind: 'signed_in', text: e.text, resetsAt: null, autoResumeAt: null, resume: view }
-    }
-    return {
-      kind: e.kind,
-      text: e.text,
-      resetsAt: e.resetsAt,
-      autoResumeAt: view.state === 'armed' ? view.at : null,
-      resume: view,
-    }
-  }
-
-  // ---- the switch ----------------------------------------------------------------------------
-  function refusalFor(code: string, pending?: string): ResumeRefusal {
-    switch (code) {
-      case 'working':
-        return new ResumeRefusal(409, 'not_limited', MSG.workingAgain)
-      case 'waiting':
-        return new ResumeRefusal(409, 'waiting', MSG.menuOpen)
-      case 'typing':
-        return pending !== undefined && pending !== ''
-          ? new ResumeRefusal(409, 'typing', MSG.typing, { pending })
-          : new ResumeRefusal(409, 'typing', MSG.typing)
-      case 'not_available':
-        return new ResumeRefusal(409, 'not_available', MSG.notOffered)
-      case 'terminal_busy':
-        return new ResumeRefusal(409, 'terminal_busy', MSG.terminalBusy)
-      default:
-        return new ResumeRefusal(409, 'not_confirmed', MSG.notConfirmed)
-    }
-  }
-
-  async function setAutoContinue(sid: string, on: boolean, term?: TerminalPort): Promise<void> {
-    const s = host.session(sid)
-    if (!s) throw new ResumeRefusal(404, 'no_session', MSG.noSession)
-    const e = entries.get(sid)
-    const now = host.now()
-    const view = e ? viewOf(e, s, now) : null
-    if (!e || !view || view.state === 'ready') throw new ResumeRefusal(409, 'not_limited', MSG.notLimited)
-    const armed = view.state === 'armed'
-    if (on === armed) return
-    if (on && !view.canArm) throw new ResumeRefusal(409, 'not_available', MSG.notAvailableOn)
-    if (!on && !view.canCancel) {
-      throw new ResumeRefusal(409, 'not_available', `This can only be stopped in the terminal on the ${host.machineWord}.`)
-    }
-
-    if (e.by === 'hypernova') {
-      if (on) {
-        e.rearms = 0
-        if (e.why === 'exited' && (e.resetsAt === null || e.resetsAt === undefined)) e.resetsAt = now
-        armByDaemon(e, now)
-      } else {
-        e.state = 'off'
-        e.at = currentReset(e)
-        e.why = 'cancelled'
       }
-      host.log('resume', short(sid), on ? 'on' : 'off', 'by', 'hypernova', e.state)
-      changed(e)
+    }
+    if (rec.by === 'hypernova' && rec.kind === 'provider') {
+      const t = host.providerTrouble(rec.providerId)
+      if (t && (t.state === 'no_credit' || t.state === 'bad_key') && rec.state !== 'hidden') {
+        rec.state = 'hidden'
+        rec.at = null
+        rec.why = null
+        changed(sid)
+        return
+      }
+      if (rec.state === 'armed' && t && t.state === 'limited' && t.resetsAt != null && (rec.at == null || t.resetsAt > rec.at)) {
+        daemonSchedule(rec, now)
+        changed(sid)
+        return
+      }
+    }
+    if (s.blocked == null && (rec.state === 'off' || rec.state === 'hidden') && now - num(rec.createdAt) > TIMES.busyAge) {
+      lift(rec, now)
+      changed(sid)
       return
     }
-
-    const termId = terminalIdOf(s)
-    if (!termId) throw new ResumeRefusal(409, 'no_terminal', MSG.noTerminal)
-    if (busy(s)) throw new ResumeRefusal(409, 'not_limited', MSG.workingAgain)
-    if (host.hasOpenApproval(sid)) throw new ResumeRefusal(409, 'needs_answer', MSG.needsAnswer)
-    if (switching.has(sid)) throw new ResumeRefusal(409, 'waiting', MSG.beingChanged)
-    switching.add(sid)
-    try {
-      const startNoticeAt = e.noticeAt
-      const confirmed = (): boolean => {
-        const cur = entries.get(sid)
-        if (!cur || cur.noticeAt <= startNoticeAt) return false
-        return on ? cur.state === 'armed' : cur.state !== 'armed'
+    if (rec.state === 'armed' && rec.at != null && now >= rec.at) {
+      if (rec.by === 'hypernova') {
+        await carryOn(rec, s, now)
+      } else if (now - rec.at > TIMES.tooLate && s.state !== 'working') {
+        madeReady(rec, 'slept', now)
+        log('slept', short(sid))
+        changed(sid)
       }
-      const port = term ?? host.terminal(termId)
-      const result = await operateClaudeSwitch(port, host.readers, on, confirmed)
-      host.log('resume', short(sid), 'switch', on ? 'on' : 'off', result.ok ? 'ok' : result.code)
-      if (!result.ok) throw refusalFor(result.code, result.pending)
-      const cur = entries.get(sid)
-      if (!cur) return
-      if (on && cur.state !== 'armed') {
-        const when = result.time ? host.parseClockPhrase(result.time, host.now()) : null
-        cur.state = 'armed'
-        cur.at = when ?? cur.resetsAt
-        cur.why = null
-        cur.noticed = true
-        changed(cur)
-      } else if (!on && cur.state === 'armed') {
-        cur.state = 'off'
-        cur.why = 'cancelled'
-        cur.at = cur.resetsAt
-        cur.noticed = true
-        changed(cur)
-      }
-    } finally {
-      switching.delete(sid)
     }
   }
 
-  // ---- the rest ------------------------------------------------------------------------------
-  function setLoginContinue(on: boolean): void {
-    if (host.loginContinue() === on) return
-    host.storeLoginContinue(on)
-    host.log('resume', 'login continue', on ? 'on' : 'off')
+  // ---- The tracker ----
+  const tracker: ResumeTracker = {
+    start(): void {
+      started = true
+      planTimers(false)
+    },
+
+    onBlockChange(sessionId: string, block: Block | null, at: number): void {
+      const s = host.session(sessionId)
+      if (!s) return
+      const now = host.now()
+      const rec = records.get(sessionId)
+
+      if (block === null) {
+        if (!rec || rec.state === 'fired' || rec.state === 'ready') return
+        if (rec.login === true && rec.state === 'hidden') {
+          signInPass(now)
+          planTimers(false)
+          return
+        }
+        if (isBusy(s)) {
+          remove(sessionId)
+          return
+        }
+        lift(rec, now)
+        changed(sessionId)
+        return
+      }
+
+      if (block.kind === 'logged_out') {
+        if (rec && rec.login === true && rec.since === at && rec.state !== 'fired') return
+        const acct = host.account()
+        const make =
+          isSub(s.providerId) && acct.state === 'logged_out' && (acct.since == null || at >= acct.since - TIMES.olderBy)
+        if (make) {
+          const lr = loginRecord(s, block, at, rec, now)
+          log('followed', short(sessionId), 'login', lr.why ?? '-')
+          put(lr)
+        } else if (rec) {
+          remove(sessionId)
+        }
+        return
+      }
+
+      if (!isLimitKind(block.kind)) {
+        if (rec) remove(sessionId)
+        return
+      }
+
+      if (rec && rec.since === at && rec.state !== 'fired') {
+        const newReset = block.resetsAt ?? null
+        if (newReset !== (rec.resetsAt ?? null)) {
+          rec.resetsAt = newReset
+          if (rec.by === 'hypernova' && (rec.state === 'armed' || rec.why === 'no_reset')) daemonSchedule(rec, now)
+          log('reset_changed', short(sessionId), rec.state)
+          changed(sessionId)
+        }
+        return
+      }
+
+      const again = rec !== undefined && rec.login !== true && isAgain(rec, at, now)
+      const rearms = again && rec ? num(rec.rearms) + 1 : 0
+      const made = newRecord(s, block, at, rearms, now)
+      if (!made) {
+        if (rec) remove(sessionId)
+        return
+      }
+      if (made.state === 'armed' && made.at != null) {
+        log('armed', short(sessionId), 'by', made.by, 'in', Math.round((made.at - now) / 1000))
+      } else {
+        log('followed', short(sessionId), made.state, made.why ?? '-')
+      }
+      put(made)
+    },
+
+    onReply(sessionId: string, at: number): void {
+      const rec = records.get(sessionId)
+      if (rec && at > num(rec.since)) remove(sessionId)
+    },
+
+    onNotice(sessionId: string, notice: LimitNotice, at: number): void {
+      const now = host.now()
+      const rec = records.get(sessionId)
+      if (!rec) {
+        if (notice.kind !== 'ready') return
+        if (now - at > TIMES.keep) return
+        const s = host.session(sessionId)
+        if (!s || s.state === 'working') return
+        if (latestMessageAfter(sessionId, at)) return
+        const made: Entry = {
+          sid: sessionId,
+          providerId: s.providerId,
+          since: at,
+          kind: 'limit',
+          text: notice.text,
+          resetsAt: null,
+          state: 'ready',
+          at,
+          by: 'claude',
+          why: notice.why,
+          rearms: 0,
+          createdAt: now,
+          noticed: true,
+          noticeAt: at,
+          firedAt: null,
+          liftedAt: at,
+        }
+        log('noticed', short(sessionId), 'ready', notice.why)
+        put(made)
+        return
+      }
+      if (rec.login === true) return
+      if (at < num(rec.since) - TIMES.olderBy) return
+      if (at < num(rec.noticeAt)) return
+      rec.noticed = true
+      rec.noticeAt = at
+      switch (notice.kind) {
+        case 'reset':
+          log('noticed', short(sessionId), 'reset')
+          remove(sessionId)
+          return
+        case 'armed':
+          rec.state = 'armed'
+          rec.by = 'claude'
+          rec.at = notice.autoResumeAt ?? rec.resetsAt ?? null
+          rec.why = null
+          break
+        case 'cancelled':
+          rec.state = rec.liftedAt != null ? 'ready' : 'off'
+          rec.by = 'claude'
+          rec.at = rec.liftedAt ?? rec.resetsAt ?? null
+          rec.why = 'cancelled'
+          break
+        case 'off':
+          rec.state = 'off'
+          rec.at = rec.resetsAt ?? null
+          rec.why = notice.why
+          rec.by = notice.why === 'exited' ? 'hypernova' : 'claude'
+          break
+        case 'ready':
+          rec.state = 'ready'
+          rec.by = 'claude'
+          rec.at = at
+          rec.why = notice.why
+          if (rec.liftedAt == null) rec.liftedAt = at
+          break
+      }
+      log('noticed', short(sessionId), notice.kind, rec.state)
+      changed(sessionId)
+    },
+
+    blockForClients(session: SessionFacts): Block | null {
+      const now = host.now()
+      const rec = records.get(session.id)
+      const b = session.blocked ?? null
+      if (!rec) {
+        if (!b) return null
+        if (isLimitKind(b.kind)) return { ...b, resume: null }
+        return b
+      }
+      if (b && !isLimitKind(b.kind)) return b
+      const view = viewOf(rec, session, now)
+      if (b) {
+        let autoResumeAt: number | null
+        if (view && view.state === 'armed') autoResumeAt = view.at
+        else if (rec.by === 'claude' && !rec.noticed) autoResumeAt = b.autoResumeAt ?? null
+        else autoResumeAt = null
+        return { ...b, resume: view, autoResumeAt }
+      }
+      if (!view || (view.state !== 'armed' && view.state !== 'ready')) return null
+      if (rec.login === true) {
+        if (view.state !== 'ready') return null
+        return { kind: 'signed_in', text: rec.text, resetsAt: null, autoResumeAt: null, resume: view }
+      }
+      return {
+        kind: rec.kind,
+        text: rec.text,
+        resetsAt: rec.resetsAt ?? null,
+        autoResumeAt: view.state === 'armed' ? view.at : null,
+        resume: view,
+      }
+    },
+
+    async check(): Promise<void> {
+      if (looking) return
+      looking = true
+      try {
+        const now = host.now()
+        signInPass(now)
+        for (const rec of [...records.values()]) {
+          if (!isCurrent(rec)) continue
+          await lookAt(rec, now)
+        }
+        for (const rec of records.values()) {
+          const age = now - num(rec.createdAt)
+          if (rec.by === 'claude' && !rec.noticed && age >= TIMES.noticeWindow && age <= TIMES.announceUntil) publish(rec.sid)
+        }
+      } finally {
+        looking = false
+        planTimers(true)
+      }
+    },
+
+    async setAutoContinue(sessionId: string, on: boolean, term?: TerminalPort): Promise<void> {
+      const s = host.session(sessionId)
+      if (!s) throw new ResumeRefusal(404, 'no_session', WORDS.noSession)
+      const now = host.now()
+      const rec = records.get(sessionId)
+      const view = rec ? viewOf(rec, s, now) : null
+      if (!rec || !view || view.state === 'ready') throw new ResumeRefusal(409, 'not_limited', WORDS.notLimited)
+      if ((view.state === 'armed') === on) return
+      if (on && !view.canArm) throw new ResumeRefusal(409, 'not_available', WORDS.cantArm)
+      if (!on && !view.canCancel) throw new ResumeRefusal(409, 'not_available', WORDS.cantCancel(host.machineWord))
+
+      if (rec.by === 'hypernova') {
+        if (on) {
+          rec.rearms = 0
+          if (rec.why === 'exited' && rec.resetsAt == null) rec.resetsAt = now
+          daemonSchedule(rec, now)
+        } else {
+          rec.state = 'off'
+          rec.at = currentReset(rec)
+          rec.why = 'cancelled'
+        }
+        log('switch', short(sessionId), on ? 'on' : 'off', 'by', 'hypernova', rec.state)
+        changed(sessionId)
+        return
+      }
+
+      const termId = ownTermId(s) ?? host.terminalOf(sessionId)
+      if (!termId) throw new ResumeRefusal(409, 'no_terminal', WORDS.noTerminal)
+      if (isBusy(s)) throw new ResumeRefusal(409, 'not_limited', WORDS.workingAgain)
+      if (host.hasOpenApproval(sessionId)) throw new ResumeRefusal(409, 'needs_answer', WORDS.needsAnswer)
+      if (switching.has(sessionId)) throw new ResumeRefusal(409, 'waiting', WORDS.beingChanged)
+
+      switching.add(sessionId)
+      try {
+        const startNoticeAt = num(rec.noticeAt)
+        const confirmed = (): boolean => {
+          if (!isCurrent(rec)) return false
+          if (!(num(rec.noticeAt) > startNoticeAt)) return false
+          return on ? rec.state === 'armed' : rec.state !== 'armed'
+        }
+        let result: SwitchResult
+        try {
+          const port = term ?? host.terminal(termId)
+          result = await operateClaudeSwitch(port, host.readers, on, confirmed)
+        } catch {
+          result = { ok: false, code: 'not_confirmed' }
+        }
+        log('switch', short(sessionId), on ? 'on' : 'off', result.ok ? 'ok' : result.code)
+        if (!result.ok) {
+          switch (result.code) {
+            case 'working':
+              throw new ResumeRefusal(409, 'not_limited', WORDS.workingAgain)
+            case 'waiting':
+              throw new ResumeRefusal(409, 'waiting', WORDS.somethingShowing)
+            case 'typing':
+              throw new ResumeRefusal(
+                409,
+                'typing',
+                WORDS.unsentText,
+                typeof result.pending === 'string' && result.pending !== '' ? { pending: result.pending } : undefined,
+              )
+            case 'not_available':
+              throw new ResumeRefusal(409, 'not_available', WORDS.notOffered)
+            case 'terminal_busy':
+              throw new ResumeRefusal(409, 'terminal_busy', WORDS.terminalSilent)
+            default:
+              throw new ResumeRefusal(409, 'not_confirmed', WORDS.didntGoThrough)
+          }
+        }
+        if (!isCurrent(rec)) return
+        const after = host.now()
+        if (on && rec.state !== 'armed') {
+          const parsed = result.time ? host.parseClockPhrase(result.time, after) : null
+          rec.state = 'armed'
+          rec.by = 'claude'
+          rec.at = parsed ?? rec.resetsAt ?? null
+          rec.why = null
+          rec.noticed = true
+          changed(sessionId)
+        } else if (!on && rec.state === 'armed') {
+          rec.state = 'off'
+          rec.why = 'cancelled'
+          rec.at = rec.resetsAt ?? null
+          rec.noticed = true
+          changed(sessionId)
+        }
+      } finally {
+        switching.delete(sessionId)
+      }
+    },
+
+    setLoginContinue(on: boolean): void {
+      if (host.loginContinue() === on) return
+      host.storeLoginContinue(on)
+      log('login_continue', on ? 'on' : 'off')
+    },
+
+    continueWords(sessionId: string): string {
+      const rec = records.get(sessionId)
+      return rec && rec.login === true ? host.words.manualAfterLogin : host.words.manual
+    },
+
+    resumeFor(sessionId: string): ResumeView | null {
+      const rec = records.get(sessionId)
+      if (!rec) return null
+      const s = host.session(sessionId)
+      if (!s) return null
+      return viewOf(rec, s, host.now())
+    },
+
+    forgetAll(): void {
+      if (records.size === 0) return
+      const ids = [...records.keys()]
+      records.clear()
+      save()
+      for (const id of ids) publish(id)
+      log('forgot', ids.length)
+      if (!looking) planTimers(false)
+    },
   }
 
-  function continueWords(sid: string): string {
-    return entries.get(sid)?.login === true ? host.words.manualAfterLogin : host.words.manual
-  }
-
-  function forgetAll(): void {
-    const sids = [...entries.keys()]
-    if (sids.length === 0) return
-    entries.clear()
-    save()
-    for (const sid of sids) host.publish(sid)
-    replan()
-  }
-
-  function start(): void {
-    started = true
-    replan()
-  }
-
-  return {
-    start,
-    onBlockChange,
-    onReply,
-    onNotice,
-    blockForClients,
-    check,
-    setAutoContinue,
-    setLoginContinue,
-    continueWords,
-    resumeFor,
-    forgetAll,
-  }
+  return tracker
 }
