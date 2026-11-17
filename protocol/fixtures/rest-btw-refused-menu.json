@@ -1,0 +1,16 @@
+{
+  "status": 409,
+  "error": {
+    "code": "waiting",
+    "message": "Claude is asking in the terminal: “Bash command: Do you want to proceed?” (1. Yes · 2. Yes, and don’t ask again for npm run build comm… · 3. No). Answer it first, in the chat or in the terminal.",
+    "showing": {
+      "kind": "menu",
+      "title": "Bash command: Do you want to proceed?",
+      "options": [
+        "Yes",
+        "Yes, and don’t ask again for npm run build comm…",
+        "No"
+      ]
+    }
+  }
+}

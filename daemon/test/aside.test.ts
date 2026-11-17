@@ -13,7 +13,8 @@ const scratch = mkdtempSync(join(tmpdir(), 'hn-aside-'))
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
-const { readAside, reflow } = await import('../src/aside.ts')
+const { menuWords, panelOf, readAside, reflow } = await import('../src/aside.ts')
+const { menuOf } = await import('../src/term-link.ts')
 after(() => rmSync(scratch, { recursive: true, force: true }))
 
 /** A 34-row screen: the conversation above, then [panel] at the bottom. */
@@ -117,4 +118,40 @@ test('reflow: lines the terminal broke are joined; lists, blank lines and short 
     reflow(text, w),
     ['A sentence long enough that the terminal had to break it here.', 'Short line.', 'Another short one.', '', '- a list item that runs on far enough to wrap onto a second line', '- the next item', '1. numbered'].join('\n'),
   )
+})
+
+// A /btw panel left open in the terminal (docs/DECISIONS.md, "The terminal view kept in step, and BTW naming the
+// question"): any panel's question and how it stands, whatever was asked.
+test('panelOf: any panel, its question as drawn and how it stands', () => {
+  const live = readFileSync(join(import.meta.dirname, 'fixtures', 'btw-screens', 'answered-indented-84.txt'), 'utf8')
+  const p = panelOf(live)
+  assert.equal(p?.question, 'reply with just the word pong')
+  assert.deepEqual(p?.read, { state: 'answered', text: 'pong', clipped: false })
+  assert.equal(panelOf(screen(['', '  /btw why is it slow?', '', '    ⠙ Answering…', '', '  Esc to close']))?.read.state, 'asking')
+  // Cut short on the screen: the words shown, without the ellipsis.
+  assert.equal(panelOf(screen(['', '  /btw how many tokens does the ring buffer hol…', '', '    64.', '', '  c to copy · Esc to close']))?.question, 'how many tokens does the ring buffer hol')
+  assert.equal(panelOf(screen(['────────', '❯ ', '────────'])), null)
+})
+
+// Claude Code 2.1.326 drawing a job for a  client 150 columns wide, seen in Hypernova's 100-column
+// holder (term-sync-e2e.test.ts): the panel's rows wrapped into each other, so neither its question nor its footer reads.
+// That's why the daemon draws the terminal again for its own size before it gives up on a panel.
+test("readAside: a panel drawn for another client’s size doesn’t read", () => {
+  const hidden = readFileSync(join(import.meta.dirname, 'fixtures', 'attach-screens', 'btw-panel-drawn-for-150.txt'), 'utf8')
+  assert.equal(readAside(hidden, '[Hypernova test] side while hidden'), null)
+  assert.equal(panelOf(hidden), null)
+})
+
+test("menuWords: a dialog’s title with the line that asks, and its choices", () => {
+  const words = (f: string) => menuWords(menuOf(readFileSync(join(import.meta.dirname, 'fixtures', f), 'utf8').split('\n'))!)
+  assert.deepEqual(words('permission-screens/attach-ask-rule.txt'), { title: 'Bash command: Do you want to proceed?', options: ['Yes', 'No'] })
+  const sub = words('permission-screens/subagent-ask.txt')
+  assert.equal(sub.title, 'Bash command · from the general-purpose agent: Do you want to proceed?')
+  assert.equal(sub.options.length, 3)
+  assert.ok(sub.options[1]!.endsWith('…') && sub.options[1]!.length === 48, sub.options[1])
+  // Claude Code 2.1.326's /model menu: no line that asks, so its title alone.
+  const model = words('attach-screens/model-menu.txt')
+  assert.equal(model.title, 'Select model')
+  assert.equal(model.options[0], 'Default (recommended)')
+  assert.equal(model.options.length, 5)
 })
