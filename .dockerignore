@@ -1,5 +1,5 @@
 # Modified by Leonardo Merza, 2026. See NOTICE.
-# Only the daemon, its font and the install script go into the image (Dockerfile).
+# Only what the Dockerfile's image needs: daemon package files and src/, font, Linux install, entrypoint.
 **
 !daemon/package.json
 !daemon/package-lock.json
