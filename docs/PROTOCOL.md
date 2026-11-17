@@ -2079,7 +2079,10 @@ daemon doesn't know.
 - **Body:** `{question}`: on one line, 2000 characters at most
 - **Answer:** `200 {aside: Aside}`, state `asking`
 - **Refusals:** 400 `empty`, `too_long`; 404 `no_session`; 409 `unsupported_for_agent` (Codex),
-  `asking` (the last one is still being answered), `needs_answer`, `no_terminal` (a session the
+  `asking` (the last one is still being answered), `needs_answer`, `waiting` (no input box: its message names what
+  shows, and `showing` says it too: `{kind: "menu", title, options: string[]}` with the question's first line and its
+  choices as read, `{kind: "btw", question}` for another side question still being answered, absent when nothing
+  reads), `no_terminal` (a session the
   daemon runs itself, one open in a terminal Hypernova doesn't hold, an ended one), `terminal_busy`
   (`claude attach` didn't open, or its holder shows another session: nothing is typed there), and
   the prompt route's `waiting`, `typing` (with `pending`), `starting`, `not_sent`
@@ -3750,6 +3753,14 @@ socket.
   when the fullscreen view takes the mouse, one Ctrl+End, which brings Claude Code's own view down
   in the terminal too (it's shared). It stays there through the resizes that follow until the finger
   scrolls.
+- **A `claude agents` job's view** (a `claude attach` holder): before the phone's view connects, the daemon makes Claude Code
+  draw the job for the size the holder will have (the phone's, or a terminal window's when one is on it): a viewer of its
+  own takes one row fewer and back, and the view connects once Claude Code has gone quiet, at most about a second. Claude
+  Code draws a job for the last of its `claude attach` clients to attach or resize, so without it a window elsewhere at
+  another size scrambles the phone's screen (docs/DECISIONS.md, "The terminal view kept in step"). A window there that
+  resizes while the phone watches takes the drawing back until the phone's size next changes or it reopens the view.
+- **In order:** the page takes output, the server's size (`hello`, `state`) and a snapshot in the order they came: a size
+  or a snapshot's reset waits for the output before it, and output after it waits behind it.
 - **A tap on a web address** stays on the phone: it opens as one in the chat does (http and https
   only; docs/DECISIONS.md, "xterm.js add-ons"), and claude sees no click.
 - **Tickets belong to the device that asked.** Forgetting it closes its sockets at once with 4001,
@@ -4341,8 +4352,16 @@ The panel as the daemon expects it (read from Claude Code 2.1.314's code, seen l
   A job with no name of its own (its name is its first prompt) has its `claude attach` titled
   "Claude Code" once the panel opens, which the daemon takes for another job's view (`attachDrifted`),
   so its answer comes back `unseen`; a named job's is read.
+- **Never left open** (docs/DECISIONS.md, "The terminal view kept in step, and BTW naming the question"): while
+  reading, a panel out of sight for 3 s gets the terminal drawn for its own size (a `claude attach` another client
+  drew last can't show it); every way out puts it away with Space while it shows and checks it went. A question that
+  finds no input box draws the terminal for its own size, then: a panel that's done (left by an older server or typed
+  elsewhere) is put away and the question typed, its answer taken when it was this session's own unread one; a panel
+  still answering is refused as `waiting` naming its question; a menu as `waiting` naming its question and choices.
+- Measured on 2.1.326 (`term-sync-e2e.test.ts`): Space closes the panel; a panel asked while another
+  `claude attach` client draws the job is unreadable in Hypernova's holder until it's drawn for its own size.
 - Not confirmed: that the panel replaces the input box rather than sitting over it (the daemon takes
-  the box's going as "sent"); that Space closes it; and that a terminal Claude Code thinks isn't in
+  the box's going as "sent"); and that a terminal Claude Code thinks isn't in
   front doesn't hold the panel back (Claude Code then asks unwatched and reopens the panel later,
   which the daemon waits for).
 
