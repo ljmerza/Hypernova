@@ -1,35 +1,28 @@
 package com.prudnikweb.hypernova.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,183 +38,125 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.console.ConsoleCheck
+import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.data.CommandRun
 import com.prudnikweb.hypernova.data.EnterKey
 import com.prudnikweb.hypernova.data.EnterKeys
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.JetBrainsMono
-import com.prudnikweb.hypernova.ui.theme.LocalConsole
-import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.platform.enterKey
 import com.prudnikweb.hypernova.ui.platform.enterSetting
 import com.prudnikweb.hypernova.ui.theme.restyle
 
-/** A quiet "something is loading" line: a live planet and [text]. */
+/**
+ * "Something is loading": a working activity mark, a gap, then [text] in the quiet body style, wrapping. A screen reader
+ * reads the words.
+ */
 @Composable
 fun LoadingLine(text: String, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    val look = kitLook()
+    Row(modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Planet(Activity.Live)
         Spacer(Modifier.width(10.dp))
-        HText(text, style = Type.small, color = HN.inkMuted)
+        BasicText(AnnotatedString(text), Modifier.weight(1f), style = look.body.copy(color = look.muted), softWrap = true)
     }
 }
 
 /**
- * A text field's whole value (text, cursor, composing text) kept for a `String` someone else owns: the cursor and
- * composing text stay put while typing, and the cursor goes to the end when the text is changed from outside.
- */
-@Stable
-class FieldValue(initial: TextFieldValue) {
-    private var held: TextFieldValue = initial
-    private val readers = mutableStateOf(Unit, neverEqualPolicy())
-
-    /** The value now; reading it is a state read, and setting it tells its readers. */
-    var value: TextFieldValue
-        get() {
-            readers.value
-            return held
-        }
-        set(to) {
-            held = to
-            readers.value = Unit
-        }
-
-    /** Makes the held text [text] with the cursor at its end when it differs, without telling readers; else nothing. */
-    fun sync(text: String) {
-        if (held.text != text) held = TextFieldValue(text, TextRange(text.length))
-    }
-}
-
-/** A [FieldValue] remembered for the composition, starting as [text] with the cursor at its end, synced to [text] each time. */
-@Composable
-fun rememberFieldValue(text: String): FieldValue {
-    val field = remember { FieldValue(TextFieldValue(text, TextRange(text.length))) }
-    field.sync(text)
-    return field
-}
-
-/**
- * A prompt being typed, with the command it starts with marked as Claude Code reads it ([Lead]); the text and its
- * offsets stay as typed.
+ * How a prompt being typed is drawn: the command it starts with (as [CommandRun.lead] finds it) in the monospaced face and
+ * the accent colour on a faint accent wash; the text and its offsets stay exactly as typed (the identity mapping). A
+ * prompt with no leading command comes back as it is.
  */
 object CommandHighlight : VisualTransformation {
-    /** How a prompt's command is marked: mono, in the accent, on a faint accent wash. */
-    internal val Lead: SpanStyle = SpanStyle(fontFamily = JetBrainsMono, color = HN.accent, background = HN.accent.copy(alpha = 0.1f))
+    /** The style of the leading command: [JetBrainsMono] in [HN.accent] on a tenth of [HN.accent]. */
+    internal val Lead: SpanStyle = SpanStyle(color = HN.accent, fontFamily = JetBrainsMono, background = HN.accent.copy(alpha = 0.1f))
 
-    /** [text] with its leading command marked by [Lead], with the identity offset mapping. */
+    /** Marks the leading command of [text], if it has one. */
     override fun filter(text: AnnotatedString): TransformedText {
-        val run = CommandRun.lead(text.text) ?: return TransformedText(text, OffsetMapping.Identity)
-        val marked = AnnotatedString.Builder(text).apply { addStyle(Lead, run.first, run.last + 1) }.toAnnotatedString()
+        val lead = CommandRun.lead(text.text) ?: return TransformedText(text, OffsetMapping.Identity)
+        val marked = AnnotatedString.Builder(text).apply { addStyle(Lead, lead.first, lead.last + 1) }.toAnnotatedString()
         return TransformedText(marked, OffsetMapping.Identity)
     }
 }
 
 /**
- * A single- or multi-line text input in the house style. With [onSend] and Settings' Enter key on Send, Enter sends
- * (when [canSend]); otherwise [onDone], when given, answers the keyboard's Done.
+ * The text box the older screens use: a square box at least 48dp tall, one line ([singleLine]) or several ([minLines]
+ * to [maxLines]), keeping its own cursor while typing and showing a value set from outside with the cursor at its end.
+ * [placeholder] shows while it is empty; [error] turns the outline red; [label] is what a screen reader calls it; [secret]
+ * hides the words behind dots with a password keyboard; [commands] marks a leading command ([CommandHighlight]).
+ * [onSend] (with the Enter key setting on Send) makes Enter send while [canSend]; otherwise [onDone] answers the
+ * keyboard's Done. [keyboard] gives the rest of the keyboard's options. [mono] has no effect (the look has one face).
+ * [onValueChange] is called only when the text changes.
  */
 @Composable
 fun Field(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = "",
-    singleLine: Boolean = true,
-    minLines: Int = 1,
-    maxLines: Int = if (singleLine) 1 else 8,
-    mono: Boolean = false,
-    secret: Boolean = false,
-    error: Boolean = false,
-    keyboard: KeyboardOptions = KeyboardOptions.Default,
-    label: String? = null,
-    onDone: (() -> Unit)? = null,
-    commands: Boolean = false,
-    onSend: (() -> Unit)? = null,
-    canSend: Boolean = true,
+    value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "",
+    singleLine: Boolean = true, minLines: Int = 1, maxLines: Int = if (singleLine) 1 else 8, mono: Boolean = false,
+    secret: Boolean = false, error: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions.Default, label: String? = null,
+    onDone: (() -> Unit)? = null, commands: Boolean = false, onSend: (() -> Unit)? = null, canSend: Boolean = true,
 ) {
-    val look = LocalConsole.current
-    val style = (
-        when {
-            look != null -> look.restyle(Type.body)
-            mono -> Type.mono.copy(fontSize = Type.body.fontSize, lineHeight = Type.body.lineHeight)
-            else -> Type.body
-        }
-        ).copy(color = HN.ink)
-    val shape = if (look != null) RectangleShape else RoundedCornerShape(14.dp)
-    val field = rememberFieldValue(value)
-    val sends = onSend != null && enterSetting() == EnterKey.Send
-    val latestSend by rememberUpdatedState(onSend)
-    val latestCan by rememberUpdatedState(canSend)
-    val shift = remember { BooleanArray(1) }
+    val look = kitLook()
+    val setting = enterSetting()
+    val sendNow = rememberUpdatedState(onSend)
+    val canSendNow = rememberUpdatedState(canSend)
+    val sends = onSend != null && setting == EnterKey.Send
+    val held = remember { TypedText(value) }
+    val shown = held.showing(value)
+    SideEffect { held.settle(shown) }
 
-    val options = keyboard
-        .let { if (secret) it.copy(keyboardType = KeyboardType.Password) else it }
-        .let { if (sends) it.copy(imeAction = ImeAction.Send) else it }
-    val actions = when {
-        sends -> KeyboardActions(onSend = { if (latestCan) latestSend?.invoke() })
-        onDone != null -> KeyboardActions(onDone = { onDone() })
-        else -> KeyboardActions.Default
-    }
-    val shown = when {
+    val style = look.restyle(Type.body).copy(color = HN.ink)
+    val transform = when {
         secret -> PasswordVisualTransformation()
         commands -> CommandHighlight
         else -> VisualTransformation.None
     }
-    val enter = if (sends) {
-        Modifier.enterKey(
-            EnterKey.Send,
-            canSend = { latestCan },
-            onSend = { latestSend?.invoke() },
-            shiftEnter = { shift[0] = it },
-        )
-    } else Modifier
-
+    val options = keyboard.copy(
+        keyboardType = if (secret) KeyboardType.Password else keyboard.keyboardType,
+        imeAction = when {
+            sends -> ImeAction.Send
+            onDone != null && keyboard.imeAction == ImeAction.Default -> ImeAction.Done
+            else -> keyboard.imeAction
+        },
+    )
+    val actions = KeyboardActions(
+        onSend = if (sends) { { if (canSendNow.value) sendNow.value?.invoke() } } else null,
+        onDone = if (onDone != null) { { onDone() } } else null,
+    )
+    val outline = if (error) HN.danger.copy(alpha = 0.6f) else look.line
     BasicTextField(
-        value = field.value,
+        value = shown,
         onValueChange = { next ->
-            if (sends && !shift[0] && EnterKeys.typedNewline(field.value.text, next.text)) {
-                if (latestCan) latestSend?.invoke()
-                return@BasicTextField
-            }
-            shift[0] = false
-            field.value = next
-            if (next.text != value) onValueChange(next.text)
+            held.take(shown, next, sends, canSendNow.value, { sendNow.value?.invoke() }, onValueChange)
         },
         modifier = modifier
-            .then(enter)
             .fillMaxWidth()
-            .semantics { if (label != null) contentDescription = label },
+            .then(
+                if (onSend != null) {
+                    Modifier.enterKey(setting, { canSendNow.value }, { sendNow.value?.invoke() }, { held.shiftEnter = it })
+                } else Modifier,
+            )
+            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
         textStyle = style,
         cursorBrush = SolidColor(HN.accent),
         singleLine = singleLine,
-        minLines = minLines,
-        maxLines = maxLines,
+        minLines = if (singleLine) 1 else minLines,
+        maxLines = if (singleLine) 1 else maxLines,
         keyboardOptions = options,
         keyboardActions = actions,
-        visualTransformation = shown,
+        visualTransformation = transform,
         decorationBox = { inner ->
             Box(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .clip(shape)
-                    .background(look?.panel ?: HN.bg800.copy(alpha = 0.6f))
-                    .border(
-                        1.dp,
-                        when {
-                            error -> HN.danger.copy(alpha = 0.6f)
-                            look != null -> look.line
-                            else -> HN.ink.copy(alpha = 0.1f)
-                        },
-                        shape,
-                    )
-                    .padding(horizontal = if (look != null) 12.dp else 14.dp, vertical = 13.dp),
+                    .background(look.panel)
+                    .border(1.dp, outline)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
                 contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
             ) {
-                if (value.isEmpty() && placeholder.isNotEmpty()) {
-                    HText(placeholder, style = style, color = HN.inkGhost, maxLines = maxLines)
+                if (shown.text.isEmpty() && placeholder.isNotEmpty()) {
+                    BasicText(AnnotatedString(placeholder), style = style.copy(color = HN.inkGhost), softWrap = true)
                 }
                 inner()
             }
@@ -229,48 +164,54 @@ fun Field(
     )
 }
 
-/** The same switch as [Toggle]: a glass track that washes in the accent when [checked], and a knob. */
-@Composable
-fun SwitchMark(checked: Boolean, modifier: Modifier = Modifier) = Toggle(checked, modifier)
+/**
+ * What a text box holds, with its cursor and any composing text, kept between keystrokes. A value that differs from
+ * what it holds came from outside and is shown with the cursor at its end.
+ */
+private class TypedText(initial: String) {
+    var held by mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+    /** Set when a hardware Shift+Enter was just reported, so the new line it types goes in. */
+    var shiftEnter = false
 
-/** A radio circle, filled with [color] when [selected]. */
-@Composable
-fun Radio(selected: Boolean, color: Color = HN.accent) {
-    val look = LocalConsole.current
-    if (look != null) {
-        ConsoleCheck(selected, look, one = true)
-        return
+    fun showing(value: String): TextFieldValue =
+        if (held.text == value) held else TextFieldValue(value, TextRange(value.length))
+
+    fun settle(shown: TextFieldValue) {
+        if (held !== shown) held = shown
     }
-    val fill by animateColorAsState(if (selected) color else HN.bg.copy(alpha = 0f), tween(Motion.FAST))
-    Box(
-        Modifier
-            .size(18.dp)
-            .clip(CircleShape)
-            .border(1.dp, if (selected) color else HN.lineStrong, CircleShape)
-            .padding(4.dp),
+
+    /**
+     * Takes [next] from the text field over [shown]: a soft keyboard's lone typed new line, in a box that [sends], sends
+     * (while [canSend]) and is dropped; anything else is kept, and [changed] hears of it when the text itself changed.
+     */
+    fun take(
+        shown: TextFieldValue, next: TextFieldValue, sends: Boolean, canSend: Boolean,
+        send: () -> Unit, changed: (String) -> Unit,
     ) {
-        Box(Modifier.fillMaxSize().clip(CircleShape).background(fill))
+        if (sends && !shiftEnter && EnterKeys.typedNewline(shown.text, next.text)) {
+            if (canSend) send()
+            return
+        }
+        if (next.text != shown.text) shiftEnter = false
+        held = next
+        if (next.text != shown.text) changed(next.text)
     }
 }
 
-/** A checkbox: a rounded square that fills with [color] when [checked], with a drawn check. */
+/** A switch's mark alone: exactly [Toggle]. */
+@Composable
+fun SwitchMark(checked: Boolean, modifier: Modifier = Modifier) {
+    Toggle(checked, modifier)
+}
+
+/** The mark of one of several, filled while [selected]. It takes no taps (its row does). [color] has no effect. */
+@Composable
+fun Radio(selected: Boolean, color: Color = HN.accent) {
+    ConsoleCheck(selected, kitLook(), one = true)
+}
+
+/** A tick box's mark, ticked while [checked]. It takes no taps (its row does). [color] has no effect. */
 @Composable
 fun CheckBox(checked: Boolean, color: Color = HN.accent) {
-    val look = LocalConsole.current
-    if (look != null) {
-        ConsoleCheck(checked, look)
-        return
-    }
-    val fill by animateColorAsState(if (checked) color else HN.bg.copy(alpha = 0f), tween(Motion.FAST))
-    val corner = RoundedCornerShape(5.dp)
-    Box(
-        Modifier
-            .size(18.dp)
-            .clip(corner)
-            .background(fill)
-            .border(1.dp, if (checked) color else HN.lineStrong, corner),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (checked) Icon(Glyph.Check, size = 14.dp, color = HN.bg, stroke = 1.8.dp)
-    }
+    ConsoleCheck(checked, kitLook())
 }

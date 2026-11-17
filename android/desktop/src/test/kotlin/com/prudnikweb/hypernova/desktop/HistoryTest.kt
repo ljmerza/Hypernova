@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -207,11 +208,12 @@ class HistoryTest {
     @Test fun aProjectChipNarrowsItAndATapOnItAgainShowsAll() = runDesktopComposeUiTest(1200, 800) {
         up()
         toHistory()
-        onNode(hasText("site") and hasAnyAncestor(hasTestTag(LIST_TAG))).performClick()
+        // The project chip: the first "site" in the list (a card names its project too).
+        onAllNodes(hasText("site") and hasAnyAncestor(hasTestTag(LIST_TAG))).onFirst().performClick()
         waitForIdle()
         row(copy).assertIsDisplayed()
         row(fixed).assertDoesNotExist()
-        onNode(hasText("site") and hasAnyAncestor(hasTestTag(LIST_TAG))).assertIsSelected().performClick()
+        onAllNodes(hasText("site") and hasAnyAncestor(hasTestTag(LIST_TAG))).onFirst().assertIsSelected().performClick()
         waitForIdle()
         row(fixed).assertIsDisplayed()
     }
@@ -252,7 +254,7 @@ class HistoryTest {
         onNode(hasTestTag(PANE_TAG)).assertDoesNotExist()
         choose(copy)
         inPane(copy).assertIsDisplayed()
-        // Under Resume ("Resume from History, idle"), so in a window this low it's a scroll away.
+        // Under Resume ("Resume from History, idle"), and with the bar's buttons wrapping at 600 by 640, the pane's note may be below the fold: scroll to it.
         inPane(Ui.desk_pane_in_history.text()).performScrollTo().assertIsDisplayed()
         row(fixed).assertDoesNotExist()
         render("43-history-narrow")

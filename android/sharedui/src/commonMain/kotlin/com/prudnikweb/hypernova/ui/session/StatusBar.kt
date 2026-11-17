@@ -10,15 +10,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,36 +24,39 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -65,10 +65,15 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import com.prudnikweb.hypernova.ui.console.ConsoleLook
+import com.prudnikweb.hypernova.ui.console.body
 import com.prudnikweb.hypernova.ui.components.Activity
 import com.prudnikweb.hypernova.data.AgentState
 import com.prudnikweb.hypernova.data.AgentView
@@ -78,7 +83,6 @@ import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.data.ChatRepo
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.data.Item
@@ -95,797 +99,801 @@ import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.Todo
 import com.prudnikweb.hypernova.data.TodoStatus
-import com.prudnikweb.hypernova.ui.theme.Type
-import com.prudnikweb.hypernova.data.WorkflowView
 import com.prudnikweb.hypernova.ui.components.agentName
-import com.prudnikweb.hypernova.data.spokenHours
+import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
+import com.prudnikweb.hypernova.ui.components.kitLook
 import com.prudnikweb.hypernova.ui.platform.windowHeightDp
 import com.prudnikweb.hypernova.ui.platform.wordsNow
 
-// ─── State ──────────────────────────────────────────────────────────────────
+/** The test tag of the question's text, folded or whole, under the head line or in the opened panel. */
+const val REPLY_TAG = "status-reply"
 
+/** The test tag of the head line's one target. */
+internal const val wpHeadTag = "status-head"
+
+/** Open or folded, per session id, for the whole process (not saved). */
+private val wpOpenSessions = mutableStateMapOf<String, Boolean>()
+
+private val wpFoldedHeight = 71.dp
+private val wpRowHeight = 52.dp
+private const val WP_ERROR_FOLD_MS = 30_000L
+private const val WP_STOPPING_MS = 3_000L
+
+/** What the panel keeps for one session across recompositions: whether the owner kept an error, whether it folded by itself. */
+@Stable
+internal class WpBarMemory {
+    var wpKept by mutableStateOf(false)
+    var wpAutoFolded by mutableStateOf(false)
+}
+
+/**
+ * The panel's state for one session: what it says now ([wpStatus], from [wpInput]), whether it's open, and whether it shows
+ * at all ([visible]). Made by [rememberStatusBar] only.
+ */
 @Stable
 internal class StatusBarState(
-    val model: BarModel?,
-    val todos: List<Todo>,
-    val open: Boolean,
-    val onToggle: () -> Unit,
-    val away: String? = null,
-    val workflow: WorkflowView? = null,
-    val agents: List<BarAgent> = emptyList(),
+    private val sessionId: String,
+    internal val wpInput: WpInput,
+    internal val wpStatus: WpStatus,
+    internal val wpAway: String?,
+    private val memory: WpBarMemory,
 ) {
-    val visible: Boolean get() = model != null
+    /** Whether the panel shows: shown by the rules, and not an error that has folded by itself. */
+    val visible: Boolean
+        get() = wpStatus.shown && !(wpStatus.tone == WpTone.Error && memory.wpAutoFolded)
+
+    /** Whether the panel is open (per session, for the whole process). */
+    internal val wpOpen: Boolean
+        get() = wpOpenSessions[sessionId] == true
+
+    /** A tap on the head line: opens or folds, and in error keeps the error or lets it fold. */
+    internal fun wpToggle() {
+        wpOpenSessions[sessionId] = !wpOpen
+        if (wpStatus.tone == WpTone.Error) memory.wpKept = !memory.wpKept
+    }
 }
 
-/** The sessions whose panel is open, for the whole process (not saved: a restart starts folded). */
-private val openPanels = mutableStateMapOf<String, Boolean>()
-
+/**
+ * Gathers what the chat's working panel needs for [session] (its [items], whether a message is [sending], the link being
+ * down as [away]'s words, the to-do list loaded with [todosOf] and the hub's helper agents), works out what it says, and keeps
+ * whether it's open and whether an error has folded by itself.
+ */
 @Composable
 internal fun rememberStatusBar(
-    hub: Hub,
-    session: Session,
-    items: List<Item>,
-    sending: Boolean,
-    away: String? = null,
+    hub: Hub, session: Session, items: List<Item>, sending: Boolean, away: String? = null,
     todosOf: suspend (String) -> Result<List<Todo>> = ChatRepo::todos,
 ): StatusBarState {
+    val res = wordsNow()
     val todos = rememberTodos(session.id, items, todosOf)
-    val pending = items.lastOrNull { it is Item.Approval && it.resolved == null } as Item.Approval?
-    val input = BarInput(
-        phase = session.phase,
-        state = session.state,
-        activity = session.activity,
-        sending = sending,
-        agentsRunning = session.agentsRunning,
-        pending = pending,
-        todos = todos,
-        trailingReads = trailingReads(items),
-        workflow = runningWorkflow(items),
-        stoppable = session.term != null || session.origin == "hypernova",
-        agents = barAgents(hub.agents(session.id), askingAgents(items)),
-        monitorsRunning = session.monitorsRunning,
-        reply = if (pending == null && session.menu == null) session.questionText else null,
-    )
-    val raw = statusBar(input)
-    val isError = raw?.tone == BarTone.Error
+    val input = wpGather(res, session, items, sending, todos, hub.agents(session.id))
+    val status = wpStatusOf(res, input)
+    val memory = remember(session.id) { WpBarMemory() }
 
-    // The red panel folds by itself after ERROR_SHOW_MS unless a tap keeps it.
-    var kept by remember(session.id) { mutableStateOf(false) }
-    var expired by remember(session.id) { mutableStateOf(false) }
-    LaunchedEffect(session.id, isError, kept) {
-        if (!isError) {
-            kept = false
-            expired = false
-        } else if (!kept) {
-            expired = false
-            delay(ERROR_SHOW_MS)
-            expired = true
+    // An error folds by itself after 30 seconds unless kept; out of error, both reset.
+    val inError = status.shown && status.tone == WpTone.Error
+    LaunchedEffect(memory, inError, memory.wpKept) {
+        if (!inError) {
+            memory.wpKept = false
+            memory.wpAutoFolded = false
+        } else if (!memory.wpKept) {
+            delay(WP_ERROR_FOLD_MS)
+            memory.wpAutoFolded = true
         }
     }
-    val model = if (isError && errorFolded(expired, kept)) null else raw
 
-    // Open or folded, per session; leaving the chat folds it unless the screen is only being rebuilt.
-    val id = session.id
+    // Leaving the chat folds it, unless the screen is only being rebuilt.
     val recreating = SharedUi.platform.device.recreating()
-    val recreatingNow by rememberUpdatedState(recreating)
-    DisposableEffect(id) {
-        onDispose { if (!recreatingNow()) openPanels.remove(id) }
+    val stillRecreating by rememberUpdatedState(recreating)
+    DisposableEffect(session.id) {
+        val id = session.id
+        onDispose { if (!stillRecreating()) wpOpenSessions.remove(id) }
     }
-    val open = openPanels[id] == true
-    val errorNow by rememberUpdatedState(isError)
-    val onToggle: () -> Unit = remember(id) {
-        {
-            if (openPanels[id] == true) openPanels.remove(id) else openPanels[id] = true
-            if (errorNow) kept = !kept
-        }
-    }
-    return StatusBarState(model, todos, open, onToggle, away, input.workflow, input.agents)
+    return StatusBarState(session.id, input, status, away, memory)
 }
 
-// ─── The panel ──────────────────────────────────────────────────────────────
+/** The last state the panel showed, so it keeps saying it while it leaves. */
+private class WpShown(var bar: StatusBarState? = null)
 
+/**
+ * The chat's working panel for [session], just above the message box, as [bar] says: what the agent is doing, how long, how
+ * far, Stop, and a tap to open more. It appears and leaves animated, keeping what it last said while it leaves.
+ */
 @Composable
 internal fun ChatStatusBar(hub: Hub, session: Session, bar: StatusBarState, modifier: Modifier = Modifier) {
-    val held = remember { arrayOfNulls<BarModel>(1) }
-    if (bar.model != null) held[0] = bar.model
-    val shownModel = bar.model ?: held[0]
-    val visible = bar.model != null
-    // The moment the panel appeared is the moment it is on screen: taken in an effect once the composition that shows it has been applied,
-    // not while composing (a slow first composition must not count). Each appearance gets a fresh holder; while leaving, the last one stays.
-    val appearance = remember(visible) { if (visible) mutableStateOf<Long?>(null) else null }
-    val heldAppearance = remember { arrayOfNulls<MutableState<Long?>>(1) }
-    if (appearance != null) heldAppearance[0] = appearance
-    LaunchedEffect(appearance) { appearance?.value = System.currentTimeMillis() }
-    val appearedAt = heldAppearance[0]?.value
-
-    // Stop: one interrupt, then "Stopping…" until the turn stops working or 3 seconds pass.
-    var stopping by remember(session.id) { mutableStateOf(false) }
-    val working = bar.model?.tone == BarTone.Working
-    LaunchedEffect(stopping, working) {
-        if (stopping) {
-            if (!working) stopping = false
-            else {
-                delay(STOPPING_MS)
-                stopping = false
-            }
-        }
-    }
-    val onStop: () -> Unit = {
-        if (!stopping) {
-            stopping = true
-            hub.interrupt(session.id)
-        }
-    }
-
+    val last = remember { WpShown() }
+    if (bar.visible) last.bar = bar
+    val drawn = last.bar ?: bar
     AnimatedVisibility(
-        visible = visible,
+        visible = bar.visible,
         modifier = modifier,
         enter = fadeIn(tween(Motion.DIALOG)) + expandVertically(tween(Motion.REVEAL, easing = Motion.Expo)),
-        exit = fadeOut(tween(Motion.DIALOG)) + shrinkVertically(tween(Motion.DIALOG, easing = Motion.Expo)),
+        exit = fadeOut(tween(Motion.DIALOG)) + shrinkVertically(tween(Motion.DIALOG)),
     ) {
-        val m = shownModel ?: return@AnimatedVisibility
-        val board = hub.agents(session.id)
-        val monitorsSince = board.shells.values.filter { it.running && it.monitor }.minOfOrNull { it.startedAt }
-        Column {
-            PanelCard(
-                session = session,
-                bar = bar,
-                m = m,
-                fallbackStart = monitorsSince ?: appearedAt,
-                stopping = stopping,
-                onStop = onStop,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            WpPanel(hub, session, drawn)
         }
     }
 }
 
-private const val STOPPING_MS = 3_000L
-private val SLIVER = 52.dp
-
-@Composable
-private fun PanelCard(
-    session: Session,
-    bar: StatusBarState,
-    m: BarModel,
-    fallbackStart: Long?,
-    stopping: Boolean,
-    onStop: () -> Unit,
-    modifier: Modifier,
-) {
-    val res = wordsNow()
-    val away = bar.away
-    // "Now" is taken when the ticking starts (in the effect, once the card is on screen), not while composing. Until then the card uses the
-    // moment it was composed, and an unknown appearance counts as now, so the first frame reads 0:00.
-    val composedAt = remember { System.currentTimeMillis() }
-    var tickedAt by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(away) {
-        tickedAt = System.currentTimeMillis()
-        if (away == null) {
-            while (true) {
-                delay(1_000)
-                tickedAt = System.currentTimeMillis()
-            }
-        }
+/**
+ * How much of the chat's height the panel may take: with a bounded height, 65% of the room below the chat's header (plus
+ * [columnTop], less the header's [headerPx]), at least the folded panel and one row when there's room, never more than the
+ * room; only the folded panel when that's all that fits; nothing at all when not even that does.
+ */
+internal fun Modifier.statusPanelRoom(columnTop: Dp, headerPx: () -> Int): Modifier = layout { measurable, constraints ->
+    if (!constraints.hasBoundedHeight) {
+        val p = measurable.measure(constraints)
+        return@layout layout(p.width, p.height) { p.place(0, 0) }
     }
-    val now = tickedAt ?: composedAt
-    val since = fallbackStart?.coerceAtMost(now) ?: now
-
-    val target = when {
-        away != null -> HN.inkDim
-        m.tone == BarTone.Working -> HN.accent
-        m.tone == BarTone.NeedsYou -> HN.amber
-        else -> HN.danger
-    }
-    val tone by animateColorAsState(target, tween(300), label = "tone")
-
-    val said = away ?: res.say(m.say)
-    val turnMs = barClockMs(session.turnStartedAt, session.turn, bar.agents, since, now)
-    val details = barDetails(session.activity, session.turnStartedAt, session.turn, now)
-    val run = if (m.hasWorkflow) bar.workflow else null
-    val timeShown: String
-    val timeSaid: String
-    if (run != null) {
-        val runMs = (now - run.startedAt).coerceAtLeast(0L)
-        val tokens = workflowTokens(run)
-        timeShown = ccDuration(runMs) + (tokens?.let { " · " + res.getString(Str.status_tokens_short, ccTokens(it)) } ?: "")
-        timeSaid = res.getString(Str.status_run_said, durationSaid(res, runMs)) + (tokens?.let { ", " + tokensSaid(res, it) } ?: "")
-    } else {
-        timeShown = clockText(turnMs)
-        timeSaid = timeShown
-    }
-    val wfAgents = bar.workflow?.let { w -> w.phases.flatMap { it.agents } + w.loose } ?: emptyList()
-    val listsAgents = m.hasWorkflow && wfAgents.isNotEmpty()
-    val listsMain = m.hasAgents
-    val hinted = m.hasTodos || listsAgents || listsMain
-    val question = if (m.say.kind == SayKind.WaitReply && away == null && m.say.arg.isNotBlank()) m.say.arg else null
-    val expandable = hinted || (m.tone == BarTone.Working && details.any) || question != null
-    val open = bar.open
-
-    // The spoken sentence.
-    val saidAloud = when {
-        away == null && m.say.kind == SayKind.MainAndAgents ->
-            res.getQuantityString(Plural.status_main_agents_said, m.say.n, m.say.n)
-        question != null -> res.getString(Str.status_wait_reply_said, question)
-        else -> said
-    }
-    val spoken = when {
-        m.hasWorkflow && away == null && m.say.kind == SayKind.Workflow ->
-            res.getString(Str.status_desc_workflow_only, m.workflow, m.done, m.total, timeSaid)
-        m.hasWorkflow -> res.getString(Str.status_desc_workflow, said, m.workflow, m.done, m.total, timeSaid)
-        m.hasTodos -> res.getString(Str.status_desc_todos, saidAloud, m.done, m.total, timeSaid)
-        else -> res.getString(Str.status_desc_plain, saidAloud, timeSaid)
-    }
-    val clickLabel = res.getString(
-        when {
-            listsAgents -> if (open) Str.status_fold_agents else Str.status_expand_agents
-            listsMain -> if (open) Str.status_fold_main else Str.status_expand_main
-            question != null -> if (open) Str.status_fold_question else Str.status_expand_question
-            bar.todos.isEmpty() && m.tone == BarTone.Working -> if (open) Str.status_fold_details else Str.status_expand_details
-            else -> if (open) Str.status_fold else Str.status_expand
-        },
+    val cap = wpRoomCap(
+        room = constraints.maxHeight, header = headerPx(), columnTop = columnTop.roundToPx(),
+        folded = wpFoldedHeight.roundToPx(), row = wpRowHeight.roundToPx(),
     )
+    if (cap <= 0) return@layout layout(constraints.minWidth, constraints.minHeight) {}
+    val p = measurable.measure(constraints.copy(minHeight = 0, maxHeight = cap))
+    layout(p.width, p.height) { p.place(0, 0) }
+}
 
-    Card(
-        modifier
-            .fillMaxWidth()
-            .animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
-    ) {
-        HeadRow(
-            m = m,
-            tone = tone,
-            said = said,
-            timeShown = timeShown,
-            spoken = spoken,
-            stateWords = if (expandable) res.getString(if (open) Str.status_open else Str.status_folded) else null,
-            clickLabel = clickLabel,
-            tappable = expandable || m.tone == BarTone.Error,
-            chevron = hinted || (open && expandable),
-            open = open,
-            onToggle = bar.onToggle,
-            showStop = m.canStop && away == null,
-            stopping = stopping,
-            stopDesc = if (stopping) res.getString(Str.status_stopping) else res.getString(Str.status_stop_desc, agentName(session.codex)),
-            onStop = onStop,
-        )
-        if (question != null && !open) QuestionRow(question, maxLines = 2)
-        if (open) {
-            val body = Modifier.weight(1f, fill = false)
-            when {
-                question != null -> NoSliver(body) { QuestionBody(question, bar.todos) }
-                listsAgents -> NoSliver(body) {
-                    val a = wfAgents.indexOfFirst { it.running }
-                    val follow = if (a > 1) a - 1 + (if (details.any) 1 else 0) else 0
-                    PanelList(bar.todos, follow, atTop = details.any) {
-                        if (details.any) item(key = "details") { DetailsRow(details, res) }
-                        items(wfAgents, key = { it.id }) { WorkflowAgentRow(it, res) }
-                    }
-                }
-                listsMain -> NoSliver(body) {
-                    val n = bar.agents.size
-                    val follow = if (n > 3) n - 1 + (if (details.any) 1 else 0) else 0
-                    PanelList(bar.todos, follow, atTop = details.any) {
-                        if (details.any) item(key = "details") { DetailsRow(details, res) }
-                        item(key = "main") { MainRow(m, turnMs, res) }
-                        items(bar.agents, key = { it.id }) { AgentRow(session.id, it, now, res) }
-                    }
-                }
-                expandable && !details.any -> NoSliver(body) { TodoChecklist(bar.todos) }
-                expandable -> NoSliver(body) {
-                    val t = bar.todos.indexOfFirst { it.status == TodoStatus.Active }
-                    PanelList(bar.todos, if (t > 1) t + 1 else 0, atTop = true) {
-                        item(key = "details") { DetailsRow(details, res) }
-                    }
-                }
-            }
+// ---------------------------------------------------------------------------------------------------------------------
+// The panel
+
+@Composable
+private fun WpPanel(hub: Hub, session: Session, bar: StatusBarState) {
+    val look = kitLook()
+    val res = wordsNow()
+    val input = bar.wpInput
+    val status = bar.wpStatus
+    val away = bar.wpAway
+    val open = bar.wpOpen
+
+    // Now: the moment it was composed, then once a second while the link is up. The moment it appeared: once on screen.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var appearedAt by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) { appearedAt = System.currentTimeMillis() }
+    LaunchedEffect(away == null) {
+        if (away == null) while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000)
         }
-        ProgressLine(m, tone, frozen = away != null)
+    }
+
+    val working = status.tone == WpTone.Working && away == null
+    val details = if (status.tone == WpTone.Working && away == null) wpDetails(input, now) else null
+    val kind = wpOpenKind(input, status, details)
+    val time = wpTimeShown(res, input, now, appearedAt)
+    val sentence = wpSentence(res, input, status, time.heard, away)
+    val toneColour = when {
+        away != null -> look.dim
+        status.tone == WpTone.Working -> look.live
+        status.tone == WpTone.NeedsYou -> look.ask
+        else -> look.stop
+    }
+    val tone by animateColorAsState(toneColour, tween(300), label = "tone")
+
+    // Stop: one tap interrupts; Stopping… until the turn stops working or 3 seconds pass.
+    var stopping by remember(session.id) { mutableStateOf(false) }
+    val canStop = status.stop && away == null
+    LaunchedEffect(stopping, canStop) {
+        if (!canStop) stopping = false
+        else if (stopping) {
+            delay(WP_STOPPING_MS)
+            stopping = false
+        }
+    }
+
+    val edge = when {
+        away != null -> null
+        status.tone == WpTone.NeedsYou -> look.ask
+        status.tone == WpTone.Error -> look.stop
+        else -> null
+    }
+    val roomCapPx = windowHeightDp().dp
+    Card(
+        modifier = Modifier.fillMaxWidth().animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
+        edge = edge,
+    ) {
+        WpBody(
+            fallbackRoom = roomCapPx * 0.6f,
+            head = {
+                WpHeadLine(
+                    look = look, res = res, session = session, bar = bar, kind = kind, open = open, tone = tone,
+                    says = away ?: status.says, time = time.shown, sentence = sentence, working = working,
+                    canStop = canStop, stopping = stopping,
+                    onStop = {
+                        if (!stopping) {
+                            stopping = true
+                            hub.interrupt(session.id)
+                        }
+                    },
+                )
+            },
+            question = {
+                val q = status.question
+                if (q != null && !(open && kind == WpOpen.Question)) {
+                    WpText(q, look.body, look.ink, Modifier.padding(bottom = 4.dp).testTag(REPLY_TAG), maxLines = 2, silent = true)
+                }
+            },
+            opened = {
+                if (open && kind != WpOpen.None) {
+                    WpOpened(look, res, session, input, status, kind, details, now, appearedAt)
+                }
+            },
+            line = {
+                WpProgressLine(
+                    tone = tone, track = look.line, working = working, done = status.done, total = status.total,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            },
+        )
     }
 }
 
-// ─── The head row ───────────────────────────────────────────────────────────
+/**
+ * The panel's inside: the head line, the folded question, the opened part (given the room left, and nothing at all when
+ * that's under a row's height), and the progress line drawn across the card's whole width at its foot.
+ */
+@Composable
+private fun WpBody(
+    fallbackRoom: Dp,
+    head: @Composable () -> Unit,
+    question: @Composable () -> Unit,
+    opened: @Composable () -> Unit,
+    line: @Composable () -> Unit,
+) {
+    Layout(contents = listOf(head, question, opened, line)) { (headMs, questionMs, openedMs, lineMs), constraints ->
+        val width = constraints.maxWidth
+        val loose = Constraints(maxWidth = width)
+        val headPs = headMs.map { it.measure(loose) }
+        val questionPs = questionMs.map { it.measure(loose) }
+        val used = headPs.sumOf { it.height } + questionPs.sumOf { it.height }
+        val maxH = if (constraints.hasBoundedHeight) constraints.maxHeight else fallbackRoom.roundToPx()
+        val left = (maxH - used).coerceAtLeast(0)
+        val openedPs = if (openedMs.isEmpty() || left < wpRowHeight.roundToPx()) emptyList()
+        else openedMs.map { it.measure(Constraints(maxWidth = width, maxHeight = left)) }
+        // The card's inside padding (12 by 10dp) and its 1dp outline: the line spans the inside of the outline.
+        val side = 11.dp.roundToPx()
+        val lineH = 2.dp.roundToPx().coerceAtLeast(1)
+        val linePs = lineMs.map { it.measure(Constraints.fixed(width + 2 * side, lineH)) }
+        val height = (used + openedPs.sumOf { it.height }).coerceIn(constraints.minHeight, maxOf(constraints.minHeight, maxH))
+        layout(width, height) {
+            var y = 0
+            for (p in headPs + questionPs + openedPs) {
+                p.place(0, y)
+                y += p.height
+            }
+            linePs.forEach { it.place(-side, height + 9.dp.roundToPx() - lineH) }
+        }
+    }
+}
 
-private val HEAD_RISE = 12.dp
+/**
+ * Words drawn, kept in the semantics tree as text (found by their words); the row they sit in merges them and is heard as its
+ * sentence. [silent] words (the question's lines) are their own node with nothing a screen reader reads.
+ */
+@Composable
+private fun WpText(
+    text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE,
+    silent: Boolean = false,
+) {
+    BasicText(
+        text = text,
+        modifier = if (silent) modifier.clearAndSetSemantics {} else modifier,
+        style = style.copy(color = color),
+        softWrap = true,
+        maxLines = maxLines,
+        overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
+    )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The head line
 
 @Composable
-private fun HeadRow(
-    m: BarModel,
-    tone: Color,
-    said: String,
-    timeShown: String,
-    spoken: String,
-    stateWords: String?,
-    clickLabel: String,
-    tappable: Boolean,
-    chevron: Boolean,
-    open: Boolean,
-    onToggle: () -> Unit,
-    showStop: Boolean,
-    stopping: Boolean,
-    stopDesc: String,
-    onStop: () -> Unit,
+private fun WpHeadLine(
+    look: ConsoleLook, res: Strings, session: Session, bar: StatusBarState, kind: WpOpen, open: Boolean, tone: Color,
+    says: String, time: String, sentence: String, working: Boolean, canStop: Boolean, stopping: Boolean, onStop: () -> Unit,
 ) {
-    val res = wordsNow()
-    Row(
+    val input = bar.wpInput
+    val status = bar.wpStatus
+    val target = kind != WpOpen.None || status.tone == WpTone.Error
+    val label = wpClickLabel(res, kind, open)
+    val code = consoleCodeLook(look)
+    val opens = kind != WpOpen.None
+    val stateWords = if (open) res.getString(Str.status_open) else res.getString(Str.status_folded)
+    val tap = if (target) {
         Modifier
-            .fillMaxWidth()
-            .layout { measurable, constraints ->
-                val p = measurable.measure(constraints)
-                val rise = HEAD_RISE.roundToPx()
-                layout(p.width, (p.height - rise).coerceAtLeast(0)) { p.place(0, -rise) }
-            },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val tap = if (tappable) {
-            Modifier.clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Button,
-                onClickLabel = clickLabel,
-                onClick = onToggle,
+            .heightIn(min = 48.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null,
+                onClickLabel = label, role = Role.Button, onClick = bar::wpToggle,
             )
-        } else Modifier
+    } else Modifier
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier
+            modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 48.dp)
+                .testTag(wpHeadTag)
                 .then(tap)
                 .semantics(mergeDescendants = true) {
-                    contentDescription = spoken
-                    if (stateWords != null) stateDescription = stateWords
-                    if (m.tone != BarTone.Working) liveRegion = LiveRegionMode.Polite
+                    contentDescription = sentence
+                    if (opens) stateDescription = stateWords
+                    if (!working) liveRegion = LiveRegionMode.Polite
                 }
-                .padding(start = 2.dp),
+                .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(7.dp).background(tone))
+            Box(Modifier.size(8.dp).background(tone).clearAndSetSemantics {})
             Spacer(Modifier.width(10.dp))
-            HText(said, Modifier.weight(1f, fill = false), style = Type.small, color = HN.ink, maxLines = 1)
-            if (m.hasTodos) {
-                Spacer(Modifier.width(10.dp))
-                TodoTally(m.done, m.total)
-            } else if (m.counted) {
-                Spacer(Modifier.width(10.dp))
-                HText("${m.done}/${m.total}", style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
-            }
-            Spacer(Modifier.width(10.dp))
-            HText(timeShown, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-            if (chevron) {
-                Spacer(Modifier.width(8.dp))
-                Icon(Glyph.Chevron, Modifier.rotate(if (open) 90f else -90f), size = 12.dp, color = HN.inkDim)
-            }
-        }
-        if (showStop) {
-            Button(
-                text = res.getString(if (stopping) Str.status_stopping else Str.status_stop),
-                onClick = onStop,
-                modifier = Modifier
-                    .padding(start = 6.dp)
-                    .height(30.dp)
-                    .semantics { contentDescription = stopDesc },
-                kind = ButtonKind.Quiet,
-                enabled = !stopping,
+            // The words wrap (never cut with "…"); the figures stay together at the end of the first line, or go under
+            // the words when even they don't fit beside them.
+            WpHeadWords(
+                modifier = Modifier.weight(1f),
+                words = { WpText(says, look.body, look.ink) },
+                figures = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (wpTodoTally(input)) {
+                            WpText(res.getString(Str.status_todo_label), look.body, look.dim)
+                            Spacer(Modifier.width(6.dp))
+                            WpText("${status.done}/${status.total}", code.body, look.dim)
+                            Spacer(Modifier.width(10.dp))
+                        } else if (status.total > 0) {
+                            WpText("${status.done}/${status.total}", code.body, look.dim)
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        WpText(time, code.body, look.dim)
+                        if (opens || open) {
+                            Spacer(Modifier.width(8.dp))
+                            // The kit's chevron points to the end (">"): turned down while open, up while folded.
+                            Icon(Glyph.Chevron, Modifier.rotate(if (open) 90f else -90f).clearAndSetSemantics {}, size = 12.dp, color = look.dim)
+                        }
+                    }
+                },
             )
-        } else {
+        }
+        if (canStop) {
             Spacer(Modifier.width(8.dp))
-        }
-    }
-}
-
-@Composable
-private fun TodoTally(done: Int, total: Int) {
-    val res = wordsNow()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        HText(res.getString(Str.status_todo_label).uppercase(res.locale), style = Type.label, color = HN.accentDim, maxLines = 1)
-        Spacer(Modifier.width(5.dp))
-        HText("$done/$total", style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
-    }
-}
-
-// ─── The question ───────────────────────────────────────────────────────────
-
-@Composable
-private fun QuestionRow(question: String, maxLines: Int, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth()) {
-        Spacer(Modifier.width(19.dp))
-        Column(Modifier.weight(1f)) {
-            HText(
-                question,
-                Modifier.fillMaxWidth().clearAndSetSemantics { testTag = REPLY_TAG },
-                style = Type.small,
-                color = HN.ink,
-                maxLines = maxLines,
+            val words = if (stopping) res.getString(Str.status_stopping) else res.getString(Str.status_stop)
+            val heard = if (stopping) res.getString(Str.status_stopping)
+            else res.getString(Str.status_stop_desc, agentName(res, session.codex))
+            Button(
+                text = words, onClick = onStop, kind = ButtonKind.Quiet, enabled = !stopping,
+                modifier = Modifier.semantics { contentDescription = heard },
             )
-            Spacer(Modifier.height(8.dp))
-        }
-        Spacer(Modifier.width(8.dp))
-    }
-}
-
-@Composable
-private fun QuestionBody(question: String, todos: List<Todo>) {
-    // The question first, taking its room without filling it; the checklist takes what's left.
-    Layout(
-        content = {
-            QuestionRow(question, Int.MAX_VALUE, Modifier.verticalScroll(rememberScrollState()))
-            if (todos.isNotEmpty()) TodoChecklist(todos) else Box(Modifier)
-        },
-    ) { measurables, constraints ->
-        val loose = constraints.copy(minHeight = 0)
-        val first = measurables[0].measure(loose)
-        val left = if (loose.hasBoundedHeight) (loose.maxHeight - first.height).coerceAtLeast(0) else loose.maxHeight
-        val second = measurables[1].measure(loose.copy(maxHeight = left))
-        val w = maxOf(first.width, second.width).coerceIn(constraints.minWidth, constraints.maxWidth)
-        val h = (first.height + second.height).coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(w, h) {
-            first.place(0, 0)
-            second.place(0, first.height)
         }
     }
 }
 
-// ─── The opened body ────────────────────────────────────────────────────────
-
-/** A body that never shows as a sliver: with less than 52 dp of room it takes no space and draws nothing. */
+/**
+ * The head line's words and its figures (tally, time, chevron). The words wrap onto as many lines as they need. The figures
+ * sit at the end of the words' first line, on its baseline, when the words' longest word still fits beside them; otherwise
+ * they go on their own line under the words, at the end.
+ */
 @Composable
-private fun NoSliver(modifier: Modifier, content: @Composable () -> Unit) {
-    val window = windowHeightDp().dp
-    BoxWithConstraints(modifier) {
-        val room = if (constraints.hasBoundedHeight) maxHeight else window
-        if (room >= SLIVER) {
-            Box(Modifier.heightIn(max = room)) { content() }
-        }
-    }
-}
-
-@Composable
-private fun PanelList(
-    todos: List<Todo>,
-    follow: Int,
-    atTop: Boolean,
-    rows: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
-) {
-    val state = rememberLazyListState()
-    val openedWith = remember { follow }
-    LaunchedEffect(follow) {
-        if (follow > 0 && !(atTop && follow == openedWith)) state.animateScrollToItem(follow)
-    }
-    LazyColumn(
-        Modifier.fillMaxWidth().panelViewport(state),
-        state = state,
-        contentPadding = PaddingValues(start = 2.dp, end = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        rows()
-        if (todos.isNotEmpty()) {
-            item(key = "todo-heading") { TodoHeading(todos) }
-            todoRows(todos)
-        }
-    }
-}
-
-@Composable
-private fun TodoHeading(todos: List<Todo>) {
-    val res = wordsNow()
-    val done = todos.count { it.status == TodoStatus.Done }
-    val said = res.getString(Str.status_todo_heading_said, done, todos.size)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clearAndSetSemantics {
-                heading()
-                contentDescription = said
+private fun WpHeadWords(modifier: Modifier, words: @Composable () -> Unit, figures: @Composable () -> Unit) {
+    Layout(contents = listOf(words, figures), modifier = modifier) { (wordsMs, figuresMs), c ->
+        val width = c.maxWidth
+        val gap = 10.dp.roundToPx()
+        val w = wordsMs.single()
+        val fig = figuresMs.single().measure(Constraints(maxWidth = width))
+        val longestWord = w.minIntrinsicWidth(Constraints.Infinity)
+        val beside = width - fig.width - gap >= longestWord
+        if (beside) {
+            val wp = w.measure(Constraints(maxWidth = (width - fig.width - gap).coerceAtLeast(0)))
+            // Line the figures up with the words' first line by their baselines (centred when there's no baseline).
+            val wb = wp[FirstBaseline]
+            val fb = fig[FirstBaseline]
+            val (wy, fy) = if (wb != AlignmentLine.Unspecified && fb != AlignmentLine.Unspecified) {
+                if (wb >= fb) 0 to wb - fb else fb - wb to 0
+            } else if (wp.height >= fig.height) 0 to 0 else (fig.height - wp.height) / 2 to 0
+            val height = maxOf(wy + wp.height, fy + fig.height).coerceIn(c.minHeight, c.maxHeight)
+            layout(width, height) {
+                wp.place(0, wy)
+                fig.place(width - fig.width, fy)
             }
-            .padding(start = 6.dp, top = 12.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) { TodoTally(done, todos.size) }
+        } else {
+            val wp = w.measure(Constraints(maxWidth = width))
+            val height = (wp.height + fig.height).coerceIn(c.minHeight, c.maxHeight)
+            layout(width, height) {
+                wp.place(0, 0)
+                fig.place(width - fig.width, wp.height)
+            }
+        }
+    }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The opened part
+
 @Composable
-private fun DetailsRow(d: BarDetails, res: Strings) {
-    if (!d.any) return
-    Column(
-        Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        if (d.doing != null && !d.isCommand) {
-            HText(d.doing, Modifier.fillMaxWidth().padding(bottom = 4.dp), style = Type.small, color = HN.ink)
+private fun WpOpened(
+    look: ConsoleLook, res: Strings, session: Session, input: WpInput, status: WpStatus, kind: WpOpen,
+    details: WpDetails?, now: Long, appearedAt: Long?,
+) {
+    val todos = input.todos
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) {
+        when (kind) {
+            WpOpen.Question -> WpQuestionOpened(look, status.question.orEmpty(), todos)
+            WpOpen.Todos -> if (details == null) WpChecklist(todos, Modifier.fillMaxWidth()) else {
+                val list = rememberLazyListState()
+                val base = 1
+                WpFollow(list, wpActiveTodo(todos)?.let { (id, i) -> id to base + 1 + i })
+                LazyColumn(Modifier.fillMaxWidth().panelViewport(list), state = list) {
+                    item(key = "details") { WpDetailsRow(look, res, details) }
+                    wpTodoSection(look, res, todos)
+                }
+            }
+            WpOpen.Details -> LazyColumn(Modifier.fillMaxWidth()) {
+                if (details != null) item(key = "details") { WpDetailsRow(look, res, details) }
+            }
+            WpOpen.Agents -> {
+                val wf = input.workflow ?: return@Box
+                val agents = wpWorkflowAgents(wf)
+                val base = if (details != null) 1 else 0
+                val list = rememberLazyListState()
+                val newest = agents.withIndex().filter { it.value.running }.maxByOrNull { it.value.startedAt }
+                WpFollow(list, newest?.let { it.value.id to base + it.index } ?: wpActiveTodo(todos)?.let { (id, i) -> id to base + agents.size + 1 + i })
+                LazyColumn(Modifier.fillMaxWidth().panelViewport(list), state = list) {
+                    if (details != null) item(key = "details") { WpDetailsRow(look, res, details) }
+                    agents.forEachIndexed { i, a ->
+                        item(key = "wf-agent-$i-" + a.id) { WpWorkflowAgentRow(look, res, a, a.id in input.askingIds) }
+                    }
+                    wpTodoSection(look, res, todos)
+                }
+            }
+            WpOpen.Main -> {
+                val agents = input.agents
+                val base = if (details != null) 1 else 0
+                val list = rememberLazyListState()
+                val follow = if (agents.size > 3) agents.last().id to base + agents.size
+                else wpActiveTodo(todos)?.let { (id, i) -> id to base + 1 + agents.size + 1 + i }
+                WpFollow(list, follow)
+                val turnMs = wpTurnMs(input, now, appearedAt)
+                LazyColumn(Modifier.fillMaxWidth().panelViewport(list), state = list) {
+                    if (details != null) item(key = "details") { WpDetailsRow(look, res, details) }
+                    item(key = "main") { WpMainRow(look, res, status, turnMs) }
+                    agents.forEach { a -> item(key = "agent-" + a.id) { WpAgentRow(look, res, session, a, now) } }
+                    wpTodoSection(look, res, todos)
+                }
+            }
+            WpOpen.None -> Unit
         }
-        d.turnMs?.let { FactLine(res.getString(Str.status_detail_turn), spinnerDuration(it), durationSaid(res, it)) }
+    }
+}
+
+/** The to-do being done and its place in the list. */
+private fun wpActiveTodo(todos: List<Todo>): Pair<String, Int>? {
+    val i = todos.indexOfFirst { it.status == TodoStatus.Active }
+    return if (i < 0) null else todos[i].id to i
+}
+
+/**
+ * Keeps what's happening now ([target]: its key and index) in view, animating, moving only when it moves, and scrolling the
+ * least it can: nothing when it's already wholly in view, else just far enough to bring it wholly in at the bottom of the
+ * visible part (see [wpBringIntoView]).
+ */
+@Composable
+private fun WpFollow(list: LazyListState, target: Pair<String, Int>?) {
+    LaunchedEffect(target?.first) {
+        if (target == null) return@LaunchedEffect
+        // Wait for the list's first layout, so what's in view is known.
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.isNotEmpty() && list.layoutInfo.totalItemsCount > target.second }
+            .first { it }
+        wpBringIntoView(list, target.second)
+    }
+}
+
+/**
+ * The least scroll that shows item [index] wholly. Below the visible part, its bottom comes to the visible part's bottom;
+ * above it, its top comes to the top (the least move). One taller than the visible part shows its start. When the item isn't
+ * laid out yet, the distance is estimated from the rows in view, then corrected once it is.
+ */
+private suspend fun wpBringIntoView(list: LazyListState, index: Int) {
+    repeat(6) {
+        val info = list.layoutInfo
+        val start = info.viewportStartOffset
+        val end = info.viewportEndOffset - info.afterContentPadding
+        val visible = info.visibleItemsInfo
+        if (visible.isEmpty() || end <= start) return
+        val item = visible.firstOrNull { it.index == index }
+        val delta: Int = if (item != null) {
+            val top = item.offset
+            val bottom = item.offset + item.size
+            when {
+                top >= start && bottom <= end -> return
+                item.size > end - start -> top - start
+                bottom > end -> bottom - end
+                else -> top - start
+            }
+        } else {
+            val avg = visible.sumOf { it.size } / visible.size
+            val last = visible.last()
+            val first = visible.first()
+            if (index > last.index) (last.offset + last.size - end) + avg * (index - last.index)
+            else (first.offset - start) - avg * (first.index - index)
+        }
+        if (delta == 0) return
+        val moved = list.animateScrollBy(delta.toFloat())
+        if (moved == 0f) return
+    }
+}
+
+/** The to-do list as a column that scrolls, following the to-do being done. */
+@Composable
+private fun WpChecklist(todos: List<Todo>, modifier: Modifier) {
+    val scroll = rememberScrollState()
+    WpFollowScroll(scroll, todos)
+    Column(modifier.verticalScroll(scroll)) { TodoChecklist(todos) }
+}
+
+/**
+ * Follows the to-do being done in a plain scrolling column, the least it can. The given checklist doesn't tell where its rows
+ * are, so the row's place is taken as its share of the column's height; nothing moves when that share is already in view,
+ * else the column scrolls just far enough to bring it in at the bottom (or at the top when it is above).
+ */
+@Composable
+private fun WpFollowScroll(scroll: ScrollState, todos: List<Todo>) {
+    val active = wpActiveTodo(todos)
+    LaunchedEffect(active?.first) {
+        if (active == null || todos.size < 2) return@LaunchedEffect
+        withFrameNanos { }
+        val view = scroll.viewportSize
+        if (view <= 0 || scroll.maxValue <= 0) return@LaunchedEffect
+        val content = scroll.maxValue.toLong() + view
+        val top = (content * active.second / todos.size).toInt()
+        val bottom = (content * (active.second + 1) / todos.size).toInt()
+        val from = scroll.value
+        val to = when {
+            top >= from && bottom <= from + view -> return@LaunchedEffect
+            bottom - top > view || top < from -> top
+            else -> bottom - view
+        }
+        scroll.animateScrollTo(to.coerceIn(0, scroll.maxValue))
+    }
+}
+
+/** The whole question (scrolling when long), then the to-do list in the room left. */
+@Composable
+private fun WpQuestionOpened(look: ConsoleLook, question: String, todos: List<Todo>) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            WpText(question, look.body, look.ink, Modifier.fillMaxWidth().testTag(REPLY_TAG), silent = true)
+        }
+        if (todos.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            WpChecklist(todos, Modifier.weight(1f, fill = false).fillMaxWidth())
+        }
+    }
+}
+
+/** The to-do list's heading (a heading to a screen reader) and its rows, when there are to-dos. */
+private fun LazyListScope.wpTodoSection(look: ConsoleLook, res: Strings, todos: List<Todo>) {
+    if (todos.isEmpty()) return
+    val done = todos.count { it.status == TodoStatus.Done }
+    item(key = "todo-heading") {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).semantics(mergeDescendants = true) {
+                heading()
+                contentDescription = res.getString(Str.status_todo_heading_said, done, todos.size)
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WpText(res.getString(Str.status_todo_label), look.body, look.dim)
+            Spacer(Modifier.width(6.dp))
+            WpText("$done/${todos.size}", consoleCodeLook(look).body, look.dim)
+        }
+    }
+    todoRows(todos)
+}
+
+/**
+ * The details row: what it's doing (only when that isn't a command: the chat's terminal card already shows a command whole),
+ * then its facts.
+ */
+@Composable
+private fun WpDetailsRow(look: ConsoleLook, res: Strings, d: WpDetails) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        val doing = d.doing?.takeUnless { d.command }
+        if (doing != null) {
+            Box(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = doing }) {
+                WpText(doing, look.body, look.ink, Modifier.fillMaxWidth())
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+        d.turnMs?.let { WpFact(look, res.getString(Str.status_detail_turn), wpSpinner(it), wpSpokenDuration(res, it)) }
         d.tokens?.let {
-            FactLine(res.getString(Str.status_detail_tokens), res.getString(Str.status_tokens_figure, ccTokens(it)), tokensSaid(res, it))
+            WpFact(look, res.getString(Str.status_detail_tokens), res.getString(Str.status_tokens_figure, wpTerseTokens(it)), wpSpokenTokens(res, it))
         }
-        d.stepMs?.let { FactLine(res.getString(Str.status_detail_step), spinnerDuration(it), durationSaid(res, it)) }
-        if (d.atOnce > 0) {
-            val c = res.getQuantityString(Plural.status_detail_commands, d.atOnce, d.atOnce)
-            FactLine(res.getString(Str.status_detail_at_once), c, c)
+        d.stepMs?.let { WpFact(look, res.getString(Str.status_detail_step), wpSpinner(it), wpSpokenDuration(res, it)) }
+        d.atOnce?.let {
+            val words = res.getQuantityString(Plural.status_detail_commands, it, it)
+            WpFact(look, res.getString(Str.status_detail_at_once), words, words)
         }
     }
 }
 
+/** One fact: its name quiet at the start, its value at the end in the code face; heard as "name, value". */
 @Composable
-private fun FactLine(name: String, value: String, said: String) {
+private fun WpFact(look: ConsoleLook, name: String, value: String, spoken: String) {
     Row(
-        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$name, $said" },
+        Modifier.fillMaxWidth().heightIn(min = 24.dp).semantics(mergeDescendants = true) { contentDescription = "$name, $spoken" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(name, Modifier.weight(1f), style = Type.small, color = HN.inkMuted, maxLines = 1)
-        Spacer(Modifier.width(10.dp))
-        HText(value, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+        WpText(name, look.body, look.dim, Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        WpText(value, consoleCodeLook(look).body, look.ink)
     }
 }
 
-private val ROW_SHAPE = RoundedCornerShape(8.dp)
-
+/** One agent of the workflow: its mark, its label, its state. */
 @Composable
-private fun WorkflowAgentRow(a: AgentView, res: Strings) {
-    val stateWord = when (a.state) {
-        AgentState.Running -> a.activity?.takeIf { it.isNotBlank() } ?: res.getString(Str.status_agent_running)
+private fun WpWorkflowAgentRow(look: ConsoleLook, res: Strings, a: AgentView, asks: Boolean) {
+    val doing = a.activity?.trim()?.takeIf { it.isNotEmpty() }?.let { wpAgentDoing(res, it) }
+    val stateWords = when (a.state) {
+        AgentState.Running -> doing ?: res.getString(Str.status_agent_running)
         AgentState.Done -> res.getString(Str.status_agent_done)
         AgentState.Failed -> res.getString(Str.agent_failed_short)
         AgentState.Stopped -> res.getString(Str.tool_stopped)
     }
-    val sentence = if (a.running && !a.activity.isNullOrBlank()) res.getString(Str.status_agent_said_doing, a.label, a.activity)
-    else res.getString(Str.status_agent_said, a.label, stateWord)
-    val stateColor = when {
-        a.asking -> HN.amber
+    val stateColour = when {
+        asks -> look.ask
         a.state == AgentState.Done -> HN.accentDim
-        a.state == AgentState.Failed -> HN.danger.copy(alpha = 0.85f)
-        else -> HN.inkDim
+        a.state == AgentState.Failed -> look.stop
+        else -> look.dim
     }
+    val heard = if (a.running && doing != null) res.getString(Str.status_agent_said_doing, a.label, doing)
+    else res.getString(Str.status_agent_said, a.label, stateWords)
     Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 30.dp)
-            .clip(ROW_SHAPE)
-            .background(if (a.running) HN.accent.copy(alpha = 0.07f) else Color.Transparent)
-            .clearAndSetSemantics { contentDescription = sentence }
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+        Modifier.fillMaxWidth()
+            .background(if (a.running) look.live.copy(alpha = 0.06f) else Color.Transparent)
+            .heightIn(min = 36.dp)
+            .semantics(mergeDescendants = true) { contentDescription = heard }
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(14.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
             when (a.state) {
-                AgentState.Running -> Planet(if (a.asking) Activity.Alert else Activity.Live)
-                AgentState.Done -> Icon(Glyph.Check, size = 13.dp, color = HN.accentDim, stroke = 1.6.dp)
-                AgentState.Failed -> Icon(Glyph.Cross, size = 9.dp, color = HN.danger)
-                AgentState.Stopped -> Canvas(Modifier.size(9.dp)) {
-                    val w = 1.dp.toPx()
-                    drawCircle(HN.inkGhost, radius = size.minDimension / 2f - w / 2f, style = Stroke(w))
+                AgentState.Running -> Planet(if (asks) Activity.Alert else Activity.Live)
+                AgentState.Done -> Icon(Glyph.Check, size = 12.dp, color = HN.accentDim)
+                AgentState.Failed -> Icon(Glyph.Cross, size = 10.dp, color = look.stop)
+                AgentState.Stopped -> Canvas(Modifier.size(8.dp)) {
+                    drawCircle(look.dim, radius = size.minDimension / 2f - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
                 }
             }
         }
         Spacer(Modifier.width(10.dp))
-        HText(a.label, Modifier.weight(1f), style = Type.monoSmall, color = if (a.running) HN.ink else HN.inkMuted, maxLines = 1)
+        WpText(a.label, consoleCodeLook(look).body, if (a.running) look.ink else look.muted, Modifier.weight(1f), maxLines = 2)
         Spacer(Modifier.width(10.dp))
-        HText(stateWord, style = Type.monoSmall, color = stateColor, maxLines = 1)
+        WpText(stateWords, look.body, stateColour, Modifier.weight(1f, fill = false), maxLines = 2)
     }
 }
 
+/** The main agent: its mark, "main" and its turn time, and what it's doing. */
 @Composable
-private fun MainRow(m: BarModel, turnMs: Long, res: Strings) {
-    val words = res.say(m.main)
-    val sentence = listOf(res.getString(Str.status_main), words, durationSaid(res, turnMs)).joinToString(", ")
-    val activity = when {
-        m.tone == BarTone.NeedsYou -> Activity.Alert
-        m.tone == BarTone.Working && m.main.kind != SayKind.MainWaiting -> Activity.Live
+private fun WpMainRow(look: ConsoleLook, res: Strings, status: WpStatus, turnMs: Long) {
+    val needs = status.tone == WpTone.NeedsYou
+    val mark = when {
+        needs -> Activity.Alert
+        status.tone == WpTone.Working && status.mainBusy -> Activity.Live
         else -> Activity.Rest
     }
+    val main = res.getString(Str.status_main)
+    val heard = listOf(main, status.mainDoing, wpSpokenDuration(res, turnMs)).joinToString(", ")
     Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clearAndSetSemantics { contentDescription = sentence }
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+        Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) { contentDescription = heard }
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) { Planet(activity) }
+        Box(Modifier.size(14.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { Planet(mark) }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                HText(res.getString(Str.status_main), Modifier.weight(1f), style = Type.monoSmall, color = HN.ink, maxLines = 1)
-                Spacer(Modifier.width(8.dp))
-                HText(ccDuration(turnMs), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+                WpText(main, consoleCodeLook(look).body, look.ink, Modifier.weight(1f))
+                WpText(wpTerseDuration(turnMs), consoleCodeLook(look).body, look.dim)
             }
-            HText(words, style = Type.small, color = if (m.tone == BarTone.NeedsYou) HN.amber else HN.inkMuted, maxLines = 1)
+            WpText(status.mainDoing, look.body, if (needs) look.ask else look.muted, maxLines = 2)
         }
-        Spacer(Modifier.width(16.dp))
     }
 }
 
+/** One agent at work: one target that opens the agent. */
 @Composable
-private fun AgentRow(sessionId: String, a: BarAgent, now: Long, res: Strings) {
+private fun WpAgentRow(look: ConsoleLook, res: Strings, session: Session, a: WpAgent, now: Long) {
     val opener = LocalOpener.current
-    val ranMs = (now - a.startedAt).coerceAtLeast(0L)
-    val doingWords = a.doing?.let { res.say(it) }
-    val waiting = res.getString(Str.status_wait_you)
-    val sentence = listOfNotNull(
-        a.title, a.kind, doingWords, if (a.asking) waiting else null, durationSaid(res, ranMs), a.tokens?.let { tokensSaid(res, it) },
+    val ms = (now - a.startedAt).coerceAtLeast(0L)
+    val waitYou = res.getString(Str.status_wait_you)
+    val under = a.doing ?: (if (a.asks) waitYou else a.kind)
+    val figures = wpTerseDuration(ms) + (a.tokens?.let { " · " + res.getString(Str.status_tokens_figure, wpTerseTokens(it)) } ?: "")
+    val heard = listOfNotNull(
+        a.title, a.kind, a.doing, if (a.asks) waitYou else null, wpSpokenDuration(res, ms), a.tokens?.let { wpSpokenTokens(res, it) },
     ).joinToString(", ")
-    val what = if (a.asking) waiting else doingWords ?: a.kind
-    val figures = ccDuration(ranMs) + (a.tokens?.let { " · " + res.getString(Str.status_tokens_figure, ccTokens(it)) } ?: "")
-    val openLabel = res.getString(Str.session_sheet_open_agent)
+    val wash = if (a.asks) look.ask.copy(alpha = 0.08f) else look.live.copy(alpha = 0.05f)
     Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clip(ROW_SHAPE)
-            .background(if (a.asking) HN.amber.copy(alpha = 0.07f) else HN.accent.copy(alpha = 0.05f))
+        Modifier.fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .background(wash)
+            .heightIn(min = 48.dp)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Button,
-                onClickLabel = openLabel,
-            ) { opener.agent(sessionId, a.id) }
-            .semantics(mergeDescendants = true) { contentDescription = sentence }
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+                interactionSource = remember { MutableInteractionSource() }, indication = null,
+                onClickLabel = res.getString(Str.session_sheet_open_agent), role = Role.Button,
+                onClick = { opener.agent(session.id, a.id) },
+            )
+            .semantics(mergeDescendants = true) { contentDescription = heard }
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-            Planet(if (a.asking) Activity.Alert else Activity.Live)
+        Box(Modifier.size(14.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+            Planet(if (a.asks) Activity.Alert else Activity.Live)
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            HText(a.title, style = Type.monoSmall, color = HN.ink, maxLines = 1)
+            WpText(a.title, consoleCodeLook(look).body, look.ink, maxLines = 2)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (what != null) {
-                    HText(what, Modifier.weight(1f), style = Type.small, color = if (a.asking) HN.amber else HN.inkMuted, maxLines = 1)
-                } else {
-                    Spacer(Modifier.weight(1f))
+                if (under != null) {
+                    WpText(under, look.body, if (a.asks && a.doing == null) look.ask else look.muted, Modifier.weight(1f, fill = false), maxLines = 2)
+                    Spacer(Modifier.width(8.dp))
                 }
-                Spacer(Modifier.width(8.dp))
-                HText(figures, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+                WpText(figures, consoleCodeLook(look).body, look.dim)
             }
         }
-        Spacer(Modifier.width(6.dp))
-        Icon(Glyph.Chevron, size = 10.dp, color = HN.inkDim)
+        Spacer(Modifier.width(8.dp))
+        Icon(Glyph.Chevron, Modifier.clearAndSetSemantics {}, size = 10.dp, color = look.dim)
     }
 }
 
-// ─── The progress line ──────────────────────────────────────────────────────
+// ---------------------------------------------------------------------------------------------------------------------
+// The progress line
 
-private val STEP_GAP = 1.5.dp
-private const val HIGHLIGHT_PERIOD_S = 1.7f
-private const val BREATH_PERIOD_S = 1.6f
-
-/** Whether [total] steps can each show as their own piece of a line [width] wide. */
-internal fun stepsFit(total: Int, width: Float, gap: Float): Boolean =
-    total >= 2 && width / total >= 3f * gap
-
+/**
+ * The thin line under everything. Not working: the whole line in the tone, steady. Working with no total: a light sweeping
+ * across about every 1.7 s (or, with motion held back, a steady short piece in the middle). Working with a total: the done
+ * share in the tone and the next step breathing, as separate pieces when each can be one. The clock is read only in drawing,
+ * and only while something moves.
+ */
 @Composable
-private fun ProgressLine(m: BarModel, tone: Color, frozen: Boolean) {
-    val prefs = LocalMotion.current
+private fun WpProgressLine(tone: Color, track: Color, working: Boolean, done: Int, total: Int, modifier: Modifier) {
     val clock = LocalAmbient.current
-    val moves = m.tone == BarTone.Working && !frozen && !prefs.reduced && !prefs.powerSave
-    val still = frozen || m.tone != BarTone.Working
-    val p = m.progress
-    val total = m.total
-    Canvas(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 2.dp, end = 2.dp, top = 2.dp)
-            .height(3.dp)
-            .clearAndSetSemantics {},
-    ) {
+    val motion = LocalMotion.current
+    val moves = !motion.reduced && !motion.powerSave
+    Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val gap = STEP_GAP.toPx()
-        val r = CornerRadius(h / 2f, h / 2f)
-        val track = HN.ink.copy(alpha = 0.09f)
-        val steps = p != null && !still && stepsFit(total, w, gap)
-        fun breath(): Float = if (moves) 0.25f + 0.6f * clock.pulse(BREATH_PERIOD_S, pace = Pace.Calm) else 0.5f
-        fun piece(x: Float, len: Float, c: Color) = drawRoundRect(c, Offset(x, 0f), Size(len, h), r)
-
-        if (!steps) piece(0f, w, track)
-        when {
-            still -> piece(0f, w, tone.copy(alpha = 0.75f))
-            p == null -> if (moves) highlight(clock.seconds(Pace.Live), w, h, tone) else piece(0.2f * w, 0.6f * w, tone.copy(alpha = 0.55f))
-            steps -> {
-                val share = w / total
-                val done = Math.round(p * total)
-                for (k in 0 until total) {
-                    val len = if (k == total - 1) share else share - gap
-                    val c = when {
-                        k < done -> tone
-                        k == done -> tone.copy(alpha = breath())
-                        else -> track
-                    }
-                    piece(k * share, len, c)
-                }
+        if (!working) {
+            drawRect(tone)
+            return@Canvas
+        }
+        if (total <= 0) {
+            drawRect(track)
+            if (moves) {
+                val t = clock.seconds(Pace.Live) / 1.7f
+                val f = t - kotlin.math.floor(t)
+                val piece = w * 0.24f
+                drawRect(tone, topLeft = Offset(-piece + (w + piece) * f, 0f), size = Size(piece, h))
+            } else {
+                val piece = w * 0.2f
+                drawRect(tone, topLeft = Offset((w - piece) / 2f, 0f), size = Size(piece, h))
             }
-            else -> {
-                val doneW = p * w
-                if (doneW > 0f) piece(0f, doneW, tone)
-                if (p < 1f && total > 0) {
-                    val start = doneW + gap
-                    val len = (w / total - gap).coerceAtLeast(h)
-                    piece(start, len, tone.copy(alpha = breath()))
+            return@Canvas
+        }
+        val doneN = done.coerceIn(0, total)
+        fun breath(): Float = if (moves) 0.2f + 0.5f * clock.pulse(2.4f, pace = Pace.Calm) else 0.45f
+        val gap = 2.dp.toPx()
+        val each = (w - gap * (total - 1)) / total
+        if (total >= 2 && each >= 3 * gap) {
+            for (i in 0 until total) {
+                val c = when {
+                    i < doneN -> tone
+                    i == doneN -> tone.copy(alpha = breath())
+                    else -> track
                 }
+                drawRect(c, topLeft = Offset(i * (each + gap), 0f), size = Size(each, h))
+            }
+        } else {
+            drawRect(track)
+            val doneW = w * doneN / total
+            drawRect(tone, size = Size(doneW, h))
+            if (doneN < total) {
+                drawRect(tone.copy(alpha = breath()), topLeft = Offset(doneW, 0f), size = Size(minOf(w / total, w - doneW), h))
             }
         }
-    }
-}
-
-private fun DrawScope.highlight(seconds: Float, w: Float, h: Float, tone: Color) {
-    val len = 0.3f * w
-    val t = (seconds % HIGHLIGHT_PERIOD_S) / HIGHLIGHT_PERIOD_S
-    val x = -len + t * (w + len)
-    drawRect(
-        Brush.horizontalGradient(listOf(Color.Transparent, tone, Color.Transparent), startX = x, endX = x + len),
-        topLeft = Offset(x, 0f),
-        size = Size(len, h),
-    )
-}
-
-// ─── Room ───────────────────────────────────────────────────────────────────
-
-private val FOLDED_PANEL = 71.dp
-private val ONE_ROW = 52.dp
-
-internal fun Modifier.statusPanelRoom(columnTop: Dp, headerPx: () -> Int): Modifier = this.layout { measurable, constraints ->
-    if (!constraints.hasBoundedHeight) {
-        val p = measurable.measure(constraints.copy(minHeight = 0))
-        return@layout layout(p.width, p.height) { p.place(0, 0) }
-    }
-    val cap = statusPanelMaxPx(constraints.maxHeight, headerPx(), columnTop.roundToPx(), FOLDED_PANEL.roundToPx(), ONE_ROW.roundToPx())
-    if (cap <= 0) {
-        layout(0, 0) {}
-    } else {
-        val p = measurable.measure(constraints.copy(minHeight = 0, maxHeight = cap))
-        layout(p.width, p.height) { p.place(0, 0) }
-    }
-}
-
-/** The test tag on the question's lines in the panel (they are silent to screen readers, so tests find them by this). */
-const val REPLY_TAG = "status-reply"
-
-// ─── Words ──────────────────────────────────────────────────────────────────
-
-private fun Strings.say(s: Say): String = when (s.kind) {
-    SayKind.Starting -> getString(Str.status_starting)
-    SayKind.Sending -> getString(Str.status_sending)
-    SayKind.Thinking -> getString(Str.status_thinking)
-    SayKind.Writing -> getString(Str.status_writing)
-    SayKind.Working -> getString(Str.status_working)
-    SayKind.Planning -> getString(Str.status_planning)
-    SayKind.MainWaiting -> getString(Str.status_main_waiting)
-    SayKind.WaitAnswer -> getString(Str.status_wait_answer)
-    SayKind.WaitPlan -> getString(Str.status_wait_plan)
-    SayKind.WaitYou -> getString(Str.status_wait_you)
-    SayKind.WaitReply -> getString(Str.status_wait_reply)
-    SayKind.Failed -> getString(Str.status_failed)
-    SayKind.Retrying -> getString(Str.status_retrying, s.arg)
-    SayKind.Reading -> getString(Str.status_reading, s.arg)
-    SayKind.Searching -> getString(Str.status_searching, s.arg)
-    SayKind.Editing -> getString(Str.status_editing, s.arg)
-    SayKind.Creating -> getString(Str.status_creating, s.arg)
-    SayKind.Running -> getString(Str.status_running, s.arg)
-    SayKind.Fetching -> getString(Str.status_fetching, s.arg)
-    SayKind.SearchingWeb -> getString(Str.status_searching_web, s.arg)
-    SayKind.Tool -> getString(Str.status_tool, s.arg)
-    SayKind.Workflow -> getString(Str.status_workflow, s.arg)
-    SayKind.WaitApprove -> getString(Str.status_wait_approve, s.arg)
-    SayKind.ReadingMany -> getString(Str.status_reading_many, s.n)
-    SayKind.Agents -> getQuantityString(Plural.status_agents, s.n, s.n)
-    SayKind.MainAndAgents -> getQuantityString(Plural.status_main_agents, s.n, s.n)
-    SayKind.WaitingMonitors -> getQuantityString(Plural.status_waiting_monitors, s.n, s.n)
-    SayKind.Raw -> s.arg
-}
-
-internal fun durationSaid(res: Strings, ms: Long): String {
-    val t = ms.coerceAtLeast(0L)
-    if (t < 60_000L) {
-        val s = (t / 1000).toInt()
-        return res.getQuantityString(Plural.status_seconds_said, s, s)
-    }
-    return spokenHours(res, t)
-}
-
-internal fun tokensSaid(res: Strings, n: Long): String {
-    val s = spokenTokens(n)
-    return when (s.scale) {
-        TokenScale.Units -> res.getQuantityString(Plural.status_tokens_said_units, s.count, s.count)
-        TokenScale.Thousands -> res.getString(Str.status_tokens_said_thousands, s.figure)
-        TokenScale.Millions -> res.getString(Str.status_tokens_said_millions, s.figure)
     }
 }

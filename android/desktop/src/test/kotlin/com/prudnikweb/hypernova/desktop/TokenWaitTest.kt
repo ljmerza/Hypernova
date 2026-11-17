@@ -53,7 +53,7 @@ class TokenWaitTest {
             assertEquals(listOf("bbb222"), Core.servers.map { it.id })
             until("the plain one linked") { Core.live?.link?.state == LinkState.Connected }
             waitForIdle()
-            onNodeWithText(Ui.desk_wait_title.text().uppercase()).assertExists()
+            onNodeWithText(Ui.desk_wait_title.text()).assertExists()
             onNodeWithText(Ui.desk_wait_locked.format("locked-one")).assertExists()
             render("token_wait_bar")
 
@@ -64,7 +64,7 @@ class TokenWaitTest {
             // Settings says it too, in the key's section.
             main { shell.settings = true }
             waitForIdle()
-            onNodeWithText(Ui.desk_key_title.text().uppercase()).assertExists()
+            onNodeWithText(Ui.desk_key_title.text()).assertExists()
             render("settings_token_waiting")
             main { shell.settings = false }
             waitForIdle()
@@ -89,7 +89,7 @@ class TokenWaitTest {
             assertEquals("Bearer hn_lockedOneToken", inKeychain.calls("POST", "/v1/device/cert").first().auth)
             assertEquals("each its own", "Bearer hn_plainOneToken", inFile.calls("POST", "/v1/device/cert").first().auth)
             waitForIdle()
-            onNodeWithText(Ui.desk_wait_title.text().uppercase()).assertDoesNotExist()
+            onNodeWithText(Ui.desk_wait_title.text()).assertDoesNotExist()
 
             // And what was in the file moved across, so no file holds either.
             DesktopRig.platform.folder.flush()

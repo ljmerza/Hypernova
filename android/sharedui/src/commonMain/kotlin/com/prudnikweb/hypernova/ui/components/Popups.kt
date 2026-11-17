@@ -1,416 +1,477 @@
 package com.prudnikweb.hypernova.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.console.strong
+import com.prudnikweb.hypernova.ui.console.title
 import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.ui.theme.LocalConsole
 import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.theme.PopupGround
 import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.theme.popupConsoleLook
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
-/**
- * One of a [GlassDialog]'s buttons: its words [text], what a press does ([onClick]), how it's drawn ([kind]) and whether
- * it can be pressed now ([enabled]).
- */
+/** One of a dialog's buttons: its [text], what a tap does ([onClick]), its [kind] of [Pill], and whether it's [enabled]. */
 class DialogButton(val text: String, val onClick: () -> Unit, val kind: PillKind = PillKind.Outline, val enabled: Boolean = true)
 
 /**
- * A choice put to the user, as the floating card near the bottom of the screen, in reach of the thumb: an optional
- * [eyebrow] over the [title], an optional [line] of explanation, an optional [body], details kept behind a More toggle
- * ([more], named [moreLabel]), then the [secondary] and [primary] buttons side by side. [tint] colours the eyebrow and
- * the card's outline; [warm] also warms the window's scrim with it. Tapping outside, Back, or pulling the card down calls
- * [onDismiss].
- */
-@Composable
-fun GlassDialog(
-    onDismiss: () -> Unit,
-    title: String,
-    primary: DialogButton,
-    modifier: Modifier = Modifier,
-    eyebrow: String? = null,
-    line: String? = null,
-    secondary: DialogButton? = null,
-    tint: Color? = null,
-    warm: Boolean = false,
-    moreLabel: String? = null,
-    more: (@Composable ColumnScope.() -> Unit)? = null,
-    body: (@Composable ColumnScope.() -> Unit)? = null,
-) {
-    PopFloating(onDismiss, eyebrow ?: title, if (warm) tint else null) { pull ->
-        Column(
-            modifier
-                .screenSides()
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .heightIn(max = 720.dp)
-                .then(pull)
-                .background(PopupGround)
-                .border(1.dp, popOutline(tint))
-                .pointerInput(Unit) { detectTapGestures { } }
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 16.dp),
-        ) {
-            if (eyebrow != null) {
-                HText(eyebrow, style = Type.label, color = tint ?: HN.inkMuted)
-                Spacer(Modifier.height(10.dp))
-            }
-            HText(title, style = Type.title, color = HN.ink, modifier = Modifier.semantics { heading() })
-            if (line != null) {
-                Spacer(Modifier.height(8.dp))
-                HText(line, style = Type.body, color = HN.inkMuted)
-            }
-            if (body != null) {
-                Spacer(Modifier.height(16.dp))
-                body()
-            }
-            if (more != null) {
-                var open by rememberSaveable { mutableStateOf(false) }
-                MoreToggle(moreLabel ?: stringResource(Str.more), open) { open = !open }
-                AnimatedVisibility(
-                    open,
-                    enter = fadeIn(tween(Motion.DIALOG)) + expandVertically(tween(Motion.DIALOG)),
-                    exit = fadeOut(tween(Motion.FAST)) + shrinkVertically(tween(Motion.DIALOG)),
-                ) {
-                    Column(Modifier.padding(top = 2.dp, bottom = 4.dp)) { more() }
-                }
-            }
-            Spacer(Modifier.height(if (more != null) 14.dp else 22.dp))
-            Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                for (button in listOfNotNull(secondary, primary)) {
-                    Pill(
-                        button.text, button.onClick, Modifier.weight(1f).fillMaxHeight(),
-                        kind = button.kind, height = 48.dp, enabled = button.enabled,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * "More" (or [label]) with a chevron that turns down while [open]: the switch for details a card keeps out of the way.
- * [onClick] toggles it.
- */
-@Composable
-fun MoreToggle(label: String, open: Boolean, onClick: () -> Unit) {
-    val turn by animateFloatAsState(if (open) 90f else 0f, tween(Motion.DIALOG))
-    Row(
-        Modifier
-            .padding(top = 6.dp)
-            .heightIn(min = 44.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HText(label, style = Type.small.copy(fontWeight = FontWeight(600)), color = HN.accentDim)
-        Spacer(Modifier.width(6.dp))
-        Icon(Glyph.Chevron, Modifier.rotate(turn), size = 11.dp, color = HN.accentDim)
-    }
-}
-
-/**
- * A sheet (a picker, a menu, a small form) as the same floating card as a dialog, with a handle on top. [content] brings
- * its own title; [title] only names the window to a screen reader. [height] fixes the card's height (else it fits its
- * content, up to a limit); with [scroll] false the content scrolls by itself (a lazy list). Tapping outside, Back, or
- * pulling the card down calls [onDismiss].
- */
-@Composable
-fun GlassSheet(
-    title: String,
-    onDismiss: () -> Unit,
-    height: Dp? = null,
-    scroll: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    PopFloating(onDismiss, title, null) { pull ->
-        Column(
-            Modifier
-                .screenSides()
-                .widthIn(max = 600.dp)
-                .fillMaxWidth()
-                .then(if (height != null) Modifier.height(height) else Modifier.heightIn(max = 640.dp))
-                .then(pull)
-                .background(PopupGround)
-                .border(1.dp, popOutline(null))
-                .pointerInput(Unit) { detectTapGestures { } }
-                .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = if (scroll) 16.dp else 0.dp),
-        ) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(36.dp, 4.dp).background(HN.ink.copy(alpha = 0.22f)))
-            }
-            Spacer(Modifier.height(14.dp))
-            content()
-        }
-    }
-}
-
-/**
- * The app's own message of the moment, for a pop-up to draw again on its card (the window covers the app's own):
- * [text] gives the message now, or null when there is none; [dismiss] puts it away.
+ * The app's message of the moment, for a pop-up to draw on its own card (its window covers the app's): [text] gives the
+ * words now, or null when there are none; [dismiss] puts the message away.
  */
 class ToastNow(val text: () -> String?, val dismiss: () -> Unit)
 
-/** The app's message for pop-ups to show on their cards; null (no toast) where nothing provides it. */
+/** The [ToastNow] the app provides to its pop-ups; null where nothing provides one, and then no toast is drawn. */
 val LocalToastNow: ProvidableCompositionLocal<ToastNow?> = staticCompositionLocalOf { null }
 
 /**
- * The older look's glass behind a pop-up (still used by a few phone parts): rounded by [radius], a dark body, a wash of
- * [tint] from the top where there is one, and a lit edge.
+ * A choice put to the owner, on the system's pop-up window: [eyebrow] (in [tint], else quiet), [title] (a heading),
+ * [line], [body], then, with [more], a [MoreToggle] named [moreLabel] (else the app's "More") that shows and hides more's
+ * content, and last the buttons in one row, [secondary] then [primary], sharing the width. The window is named [eyebrow]
+ * (else [title]); its scrim is warmed with [tint] only when [warm]; [tint] also colours the card's outline. [modifier]
+ * applies to the card. Dismissing the window, or pulling the card down, calls [onDismiss].
  */
-internal fun Modifier.popupGlass(tint: Color?, radius: Dp = 28.dp): Modifier =
-    clip(RoundedCornerShape(radius)).drawWithCache {
-        val r = radius.toPx()
-        val sw = 1.dp.toPx()
-        val body = Brush.verticalGradient(
-            listOf(lerp(HN.bg800, HN.ink, 0.06f).copy(alpha = 0.93f), HN.bg900.copy(alpha = 0.95f)),
-        )
-        val wash = tint?.let { Brush.verticalGradient(0f to it.copy(alpha = 0.07f), 0.45f to it.copy(alpha = 0f)) }
-        val e = tint ?: HN.ink
-        val edge = Brush.verticalGradient(
-            0f to e.copy(alpha = if (tint != null) 0.5f else 0.24f),
-            0.35f to e.copy(alpha = 0f),
-            1f to HN.ink.copy(alpha = 0.06f),
-        )
-        val inset = Offset(sw / 2f, sw / 2f)
-        val inner = Size(size.width - sw, size.height - sw)
-        val innerRadius = CornerRadius(r - sw / 2f)
-        onDrawBehind {
-            drawRoundRect(body, cornerRadius = CornerRadius(r))
-            if (wash != null) drawRoundRect(wash, cornerRadius = CornerRadius(r))
-            drawRoundRect(HN.ink.copy(alpha = 0.07f), topLeft = inset, size = inner, cornerRadius = innerRadius, style = Stroke(sw))
-            drawRoundRect(edge, topLeft = inset, size = inner, cornerRadius = innerRadius, style = Stroke(sw))
-        }
-    }
-
-// ---- What every card shares: the window, the Console look, the arrival, the toast, and the pull down to put away.
-
-/** The card's outline: the tint at 55%, else the Console look's line, else the strong line. */
 @Composable
-private fun popOutline(tint: Color?): Color = tint?.copy(alpha = 0.55f) ?: LocalConsole.current?.line ?: HN.lineStrong
-
-/** The card in its system's window, with the Console look, its arrival and the toast over it. [card] gets the pull's modifiers. */
-@Composable
-private fun PopFloating(onDismiss: () -> Unit, pane: String, tint: Color?, card: @Composable (pull: Modifier) -> Unit) {
-    SharedUi.platform.overlays.Window(onDismiss, pane, tint) { shown ->
+fun GlassDialog(
+    onDismiss: () -> Unit, title: String, primary: DialogButton, modifier: Modifier = Modifier,
+    eyebrow: String? = null, line: String? = null, secondary: DialogButton? = null, tint: Color? = null, warm: Boolean = false,
+    moreLabel: String? = null, more: (@Composable ColumnScope.() -> Unit)? = null, body: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    SharedUi.platform.overlays.Window(onDismiss, eyebrow ?: title, if (warm) tint else null) { shown ->
         CompositionLocalProvider(LocalConsole provides popupConsoleLook()) {
-            val reduced = LocalMotion.current.reduced
-            val pull = popPullModifier(onDismiss)
-            Box(contentAlignment = Alignment.TopCenter) {
-                AnimatedVisibility(
-                    shown,
-                    enter = if (reduced) EnterTransition.None else
-                        fadeIn(tween(Motion.DIALOG)) +
-                            slideInVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { it / 4 } +
-                            scaleIn(tween(Motion.REVEAL, easing = Motion.Expo), initialScale = 0.96f),
-                ) {
-                    card(pull)
+            PopupCard(
+                shown = shown, onDismiss = onDismiss, edge = tint, modifier = modifier, height = null, scroll = true,
+                most = DialogMost,
+                room = PaddingValues(start = CardSides, end = CardSides, top = 24.dp, bottom = 20.dp),
+            ) {
+                DialogWords(title, eyebrow, line, tint)
+                if (body != null) {
+                    Spacer(Modifier.height(14.dp))
+                    body()
                 }
-                PopToast()
+                if (more != null) {
+                    MoreSection(moreLabel ?: stringResource(Str.more), more)
+                }
+                Spacer(Modifier.height(if (more != null) 12.dp else 20.dp))
+                DialogButtons(primary, secondary)
             }
         }
     }
 }
 
-/** The toast on a card's top edge, while [LocalToastNow] has a message; it keeps its last words to fade out with. */
+/** The dialog's eyebrow, title and line. */
 @Composable
-private fun PopToast() {
-    val toast = LocalToastNow.current ?: return
+private fun DialogWords(title: String, eyebrow: String?, line: String?, tint: Color?) {
+    val look = kitLook()
+    if (eyebrow != null) {
+        BasicText(AnnotatedString(eyebrow), style = look.strong.copy(color = tint ?: look.muted), softWrap = true)
+        Spacer(Modifier.height(6.dp))
+    }
+    BasicText(
+        AnnotatedString(title),
+        Modifier.fillMaxWidth().semantics { heading() },
+        style = look.title.copy(color = look.ink),
+        softWrap = true,
+    )
+    if (line != null) {
+        Spacer(Modifier.height(6.dp))
+        BasicText(AnnotatedString(line), Modifier.fillMaxWidth(), style = look.body.copy(color = look.muted), softWrap = true)
+    }
+}
+
+/** The toggle and, while open, more's content, expanding and fading in. Closed at first; kept across a configuration change. */
+@Composable
+private fun ColumnScope.MoreSection(label: String, more: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
     val reduced = LocalMotion.current.reduced
-    val now = toast.text()
-    val kept = remember { arrayOf("") }
-    if (now != null) kept[0] = now
-    val words = kept[0]
-    val line = LocalConsole.current?.line ?: HN.lineStrong
+    MoreToggle(label, open) { open = !open }
     AnimatedVisibility(
-        now != null,
-        enter = if (reduced) EnterTransition.None else fadeIn(tween(Motion.DIALOG)),
-        exit = if (reduced) ExitTransition.None else fadeOut(tween(Motion.DIALOG)),
+        visible = open,
+        enter = expandVertically(sizeSpec(reduced)) + fadeIn(fadeSpec(reduced)),
+        exit = shrinkVertically(sizeSpec(reduced)) + fadeOut(fadeSpec(reduced)),
     ) {
+        Column(Modifier.fillMaxWidth()) { more() }
+    }
+}
+
+private fun fadeSpec(reduced: Boolean): FiniteAnimationSpec<Float> = if (reduced) snap() else tween(Motion.DIALOG, easing = Motion.Expo)
+
+private fun sizeSpec(reduced: Boolean): FiniteAnimationSpec<IntSize> =
+    if (reduced) snap() else tween(Motion.DIALOG, easing = Motion.Expo)
+
+/** The buttons in one row: [secondary] then [primary], equal shares, as tall as the tallest, 12dp apart. */
+@Composable
+private fun DialogButtons(primary: DialogButton, secondary: DialogButton?) {
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        for (b in listOfNotNull(secondary, primary)) {
+            Pill(b.text, b.onClick, Modifier.weight(1f).fillMaxHeight(), kind = b.kind, enabled = b.enabled)
+        }
+    }
+}
+
+/**
+ * The switch for details kept out of the way: [label] small and bold in the accent's dim shade, then a small chevron
+ * pointing down while [open] and to the end while closed, turning between them. One 48dp-tall button; a tap calls
+ * [onClick]. No ripple.
+ */
+@Composable
+fun MoreToggle(label: String, open: Boolean, onClick: () -> Unit) {
+    val look = kitLook()
+    val reduced = LocalMotion.current.reduced
+    val turn by animateFloatAsState(if (open) 90f else 0f, if (reduced) snap() else tween(Motion.DIALOG, easing = Motion.Expo))
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Row(
+        Modifier
+            .padding(top = 4.dp)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(AnnotatedString(label), Modifier.weight(1f, fill = false), style = look.strong.copy(color = HN.accentDim), softWrap = true)
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            Glyph.Chevron,
+            Modifier.graphicsLayer { rotationZ = if (rtl) 180f - turn else turn },
+            size = 10.dp,
+            color = HN.accentDim,
+        )
+    }
+}
+
+/**
+ * A picker, a menu or a small form on the same card as a dialog, untinted: a small handle centred at the top, then
+ * [content] in a column. The window is named [title] (the content brings its own heading). With [height] the card is
+ * exactly that tall (the window's room permitting), else it fits its content up to the full height the window offers,
+ * held to a comfortable most on a tall window. With [scroll] the card's column scrolls; without
+ * it the content scrolls itself (a lazy list) and the card's foot has no extra room. Pulling it down calls [onDismiss].
+ */
+@Composable
+fun GlassSheet(
+    title: String, onDismiss: () -> Unit, height: Dp? = null, scroll: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    SharedUi.platform.overlays.Window(onDismiss, title, null) { shown ->
+        CompositionLocalProvider(LocalConsole provides popupConsoleLook()) {
+            PopupCard(
+                shown = shown, onDismiss = onDismiss, edge = null, modifier = Modifier, height = height, scroll = scroll,
+                most = SheetMost,
+                room = PaddingValues(start = CardSides, end = CardSides, top = 0.dp, bottom = if (scroll) 20.dp else 0.dp),
+                top = { SheetHandle() },
+                content = content,
+            )
+        }
+    }
+}
+
+/** The card's room inside at its sides. */
+private val CardSides = 16.dp
+
+/** The most a sheet's card is ever as tall as, on a tall window; past it the content scrolls. */
+private val SheetMost = 640.dp
+
+/** The most a dialog's card is ever as tall as, on a tall window; past it the content scrolls. */
+private val DialogMost = 720.dp
+
+/** The sheet's handle: a short square bar in ink at a fifth, centred. */
+@Composable
+private fun ColumnScope.SheetHandle() {
+    val look = kitLook()
+    Box(
+        Modifier
+            .align(Alignment.CenterHorizontally)
+            .padding(top = 10.dp, bottom = 12.dp)
+            .size(width = 36.dp, height = 4.dp)
+            .background(look.ink.copy(alpha = look.ink.alpha * 0.2f)),
+    )
+}
+
+/**
+ * The card every pop-up stands on, inside the window: on the side margin, at most a reading width and centred, as tall
+ * as its content up to the full height the window offers it and never past [most] (or exactly [height]), solid, with a 1dp outline ([edge] at 55% when given). It arrives when [shown], follows
+ * a pull down and goes ([onDismiss]) or springs back on release, and carries the toast above its top edge.
+ */
+@Composable
+private fun PopupCard(
+    shown: Boolean, onDismiss: () -> Unit, edge: Color?, modifier: Modifier, height: Dp?, scroll: Boolean,
+    most: Dp, room: PaddingValues, top: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val look = kitLook()
+    val reduced = LocalMotion.current.reduced
+    val density = LocalDensity.current
+    val dismissNow = rememberUpdatedState(onDismiss)
+    val pull = remember { CardPull() }
+    pull.reduced = reduced
+    pull.distance = with(density) { 96.dp.toPx() }
+    pull.flick = with(density) { 1000.dp.toPx() }
+    pull.dismiss = { dismissNow.value() }
+    val arrival by animateFloatAsState(if (shown) 1f else 0f, if (reduced) snap() else tween(Motion.REVEAL, easing = Motion.Expo))
+    val fade by animateFloatAsState(if (shown) 1f else 0f, if (reduced) snap() else tween(Motion.DIALOG, easing = Motion.Expo))
+    val rise = with(density) { 24.dp.toPx() }
+    val outline = if (edge != null) edge.copy(alpha = edge.alpha * 0.55f) else look.line
+    val dragState = rememberDraggableState { delta -> pull.drag(delta) }
+
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        val tallest = if (constraints.hasBoundedHeight) minOf(maxHeight, most) else most
+        CardWithToast(
+            modifier = Modifier
+                .screenSides()
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = fade
+                    translationY = (1f - arrival) * rise + pull.offset
+                    val s = 0.97f + 0.03f * arrival
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                },
+            card = {
+                Column(
+                    Modifier
+                        .keepTaps()
+                        .then(modifier)
+                        .fillMaxWidth()
+                        .then(
+                            when {
+                                height != null -> Modifier.height(height)
+                                else -> Modifier.heightIn(max = tallest)
+                            },
+                        )
+                        .background(PopupGround)
+                        .border(1.dp, outline)
+                        .onSizeChanged { pull.cardHeight = it.height }
+                        .nestedScroll(pull.connection)
+                        .draggable(
+                            state = dragState,
+                            orientation = Orientation.Vertical,
+                            onDragStopped = { velocity -> pull.release(velocity) },
+                        ),
+                ) {
+                    top?.invoke(this)
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (height != null) Modifier.weight(1f) else Modifier)
+                            .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                            .padding(room),
+                        content = content,
+                    )
+                }
+            },
+            toast = { CardToast(reduced) },
+        )
+    }
+}
+
+/** The card at its place and the toast just above its top edge, overlapping it by 6dp; the toast takes no room. */
+@Composable
+private fun CardWithToast(modifier: Modifier, card: @Composable () -> Unit, toast: @Composable () -> Unit) {
+    Layout(modifier = modifier, content = { card(); Box { toast() } }) { ms, constraints ->
+        val cardP = ms[0].measure(constraints.copy(minHeight = 0))
+        val toastP = ms[1].measure(Constraints(maxWidth = cardP.width))
+        val overlap = 6.dp.roundToPx()
+        layout(cardP.width, cardP.height) {
+            cardP.placeRelative(0, 0)
+            if (toastP.height > 0) toastP.placeRelative(0, overlap - toastP.height)
+        }
+    }
+}
+
+/** The app's message of the moment on a small dark box; a tap dismisses it. It fades, keeping its words as it goes. */
+@Composable
+private fun CardToast(reduced: Boolean) {
+    val toast = LocalToastNow.current ?: return
+    val look = kitLook()
+    val words = toast.text()
+    val last = remember { arrayOfNulls<String>(1) }
+    if (words != null) last[0] = words
+    AnimatedVisibility(visible = words != null, enter = fadeIn(fadeSpec(reduced)), exit = fadeOut(fadeSpec(reduced))) {
         Box(
             Modifier
-                .screenSides()
-                .offset(y = (-24).dp)
+                .heightIn(min = 48.dp)
                 .background(HN.bg900)
-                .border(1.dp, line)
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = toast.dismiss)
+                .border(1.dp, look.line)
+                .clickable(remember { MutableInteractionSource() }, indication = null) { toast.dismiss() }
                 .semantics { liveRegion = LiveRegionMode.Polite }
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            HText(words, style = Type.small, color = HN.ink)
+            BasicText(AnnotatedString(words ?: last[0] ?: ""), style = look.body.copy(color = look.ink), softWrap = true)
         }
     }
 }
 
-/** How far a card is pulled down (px, never below 0), how fast, and letting go. */
-private class PopPull(
-    private val scope: CoroutineScope,
-    private val away: Float,
-    private val flick: Float,
-    private val reduced: () -> Boolean,
-    private val dismiss: () -> Unit,
-) {
-    val pull = Animatable(0f)
-    var speed = 0f
+/**
+ * A tap on the card itself stops there: lifts the card's own parts haven't used are used up here, so they never reach
+ * the scrim behind and close the window.
+ */
+private fun Modifier.keepTaps(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        do {
+            val event = awaitPointerEvent()
+            event.changes.forEach { if (it.changedToUp()) it.consume() }
+        } while (event.changes.any { it.pressed })
+    }
+}
 
-    /** Sets the pull at once (never below 0). */
-    fun set(to: Float) {
-        val v = max(0f, to)
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { pull.snapTo(v) }
+/** How far the card is pulled down, and what a release does: past [distance] or faster than [flick] it goes. */
+private class CardPull {
+    var offset by mutableFloatStateOf(0f)
+    var cardHeight = 0
+    var reduced = false
+    var distance = 0f
+    var flick = 0f
+    var dismiss: () -> Unit = {}
+    private var settling = false
+
+    /** Moves the card by [delta] (never above its place); returns how much of it was used. */
+    fun drag(delta: Float): Float {
+        if (settling) return 0f
+        val before = offset
+        offset = (offset + delta).coerceAtLeast(0f)
+        return offset - before
     }
 
-    /** Lets go at [velocity] px a second: goes past away or on a flick, else springs back. */
-    fun letGo(velocity: Float) {
-        if (pull.value == 0f) return
-        scope.launch {
-            if (pull.value > away || velocity > flick) {
-                if (!reduced()) pull.animateTo(pull.value + 2 * away, tween(Motion.FAST))
+    /** The finger let go at [velocity] (downward positive). */
+    suspend fun release(velocity: Float) {
+        if (settling || offset <= 0f) return
+        settling = true
+        try {
+            if (offset >= distance || velocity >= flick) {
+                if (!reduced) {
+                    animate(offset, offset + maxOf(cardHeight.toFloat(), distance) * 1.2f, animationSpec = tween(Motion.FAST)) { v, _ ->
+                        offset = v
+                    }
+                }
                 dismiss()
-                pull.snapTo(0f)
-            } else if (reduced()) {
-                pull.snapTo(0f)
+                offset = 0f
+            } else if (reduced) {
+                offset = 0f
             } else {
-                pull.animateTo(0f, tween(Motion.DIALOG))
+                animate(offset, 0f, animationSpec = tween(Motion.DIALOG, easing = Motion.Expo)) { v, _ -> offset = v }
             }
+        } finally {
+            settling = false
         }
     }
 
-    val connection = object : NestedScrollConnection {
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (source != NestedScrollSource.UserInput || available.y >= 0f) return Offset.Zero
-            val now = pull.value
-            if (now <= 0f) return Offset.Zero
-            val take = min(-available.y, now)
-            set(now - take)
-            return Offset(0f, -take)
-        }
+    /** Takes a list's overscroll downward as the pull, and gives the pull back first when dragged up again. */
+    val connection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+            if (available.y < 0f && offset > 0f && source == NestedScrollSource.UserInput) Offset(0f, drag(available.y)) else Offset.Zero
 
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
-            set(pull.value + available.y)
-            return Offset(0f, available.y)
-        }
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+            if (available.y > 0f && source == NestedScrollSource.UserInput) Offset(0f, drag(available.y)) else Offset.Zero
 
         override suspend fun onPreFling(available: Velocity): Velocity {
-            if (pull.value <= 0f) return Velocity.Zero
-            letGo(available.y)
+            if (offset <= 0f) return Velocity.Zero
+            release(available.y)
             return available
         }
     }
 }
 
-/** The pull's modifiers, in order: the offset, the nested scroll, the drag on the card itself. */
-@Composable
-private fun popPullModifier(onDismiss: () -> Unit): Modifier {
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val reduced = rememberUpdatedState(LocalMotion.current.reduced)
-    val latest = rememberUpdatedState(onDismiss)
-    val state = remember(scope, density) {
-        with(density) {
-            PopPull(scope, 96.dp.toPx(), 900.dp.toPx(), { reduced.value }, { latest.value() })
-        }
-    }
-    return Modifier
-        .offset { IntOffset(0, state.pull.value.roundToInt()) }
-        .nestedScroll(state.connection)
-        .pointerInput(state) {
-            detectVerticalDragGestures(
-                onDragStart = { state.speed = 0f },
-                onDragEnd = { state.letGo(state.speed) },
-                onDragCancel = { state.letGo(0f) },
-            ) { change, amount ->
-                change.consume()
-                val ms = max(1L, change.uptimeMillis - change.previousUptimeMillis)
-                state.speed = amount / ms * 1000f
-                state.set(state.pull.value + amount)
-            }
-        }
+/**
+ * A desktop pane's floating card outside the pop-up windows: drawn behind what it's on, a square solid fill of the page's
+ * colour and a 1dp outline halfway between the hairline and the strong line, or in [tint] at half strength when given.
+ * It doesn't change the size of what it's on. [radius] has no effect (the card is square).
+ */
+internal fun Modifier.popupGlass(tint: Color?, radius: Dp = 28.dp): Modifier = drawBehind {
+    drawRect(HN.bg)
+    val stroke = 1.dp.toPx()
+    val edge = if (tint != null) tint.copy(alpha = tint.alpha * 0.5f) else lerp(HN.line, HN.lineStrong, 0.5f)
+    drawRect(
+        edge,
+        topLeft = Offset(stroke / 2f, stroke / 2f),
+        size = Size((size.width - stroke).coerceAtLeast(0f), (size.height - stroke).coerceAtLeast(0f)),
+        style = Stroke(stroke),
+    )
 }

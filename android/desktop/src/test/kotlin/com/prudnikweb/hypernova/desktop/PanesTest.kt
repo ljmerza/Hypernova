@@ -145,7 +145,7 @@ class PanesTest {
         choose(stream)
         row(stream).assertIsSelected()
         inPane(stream).assertIsDisplayed()
-        inPane("INVOICES").assertIsDisplayed()
+        inPane("invoices").assertIsDisplayed()
         inPane("Running the soak test 3/7").assertIsDisplayed()
         inPane("/home/dev/invoices").assertIsDisplayed()
         inPane("Opus 5.5").assertIsDisplayed()
@@ -167,9 +167,9 @@ class PanesTest {
         up()
         choose(stream)
         val top = { t: String -> onNode(hasText(t) and hasAnyAncestor(hasTestTag(LIST_TAG))).getBoundsInRoot().top }
-        val needs = top(Ui.group_needs.text().uppercase())
-        val working = top(Ui.group_working.text().uppercase())
-        val done = top(Ui.group_done.text().uppercase())
+        val needs = top(Ui.group_needs.text())
+        val working = top(Ui.group_working.text())
+        val done = top(Ui.group_done.text())
         assertTrue(needs < working && working < done)
     }
 

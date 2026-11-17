@@ -380,8 +380,6 @@ class MarginException(NamedTuple):
 
 # Where a number at the sides is right, though it looks like a screen's edge to screen-side-margin. Each with why.
 MARGIN_ALLOWED = [
-    MarginException(SHAREDUI_UI + "session/StatusBar.kt", "LazyColumn:PaddingValues(start = 2.dp, end = 2.dp)",
-                    "The working panel's own list of agents and to-dos, inside the kit's card above the message box: the card's padding."),
     MarginException(SHAREDUI_UI + "console/ConsoleRows.kt", "Box:padding(horizontal = 12.dp, vertical = 4.dp)",
                     "A tab's word inside its drawn box (console-kit Change 16): the box fills its touch target and its fill and "
                     "outline come in through then(box), so the check can't see the surface; the padding is the box's own."),
