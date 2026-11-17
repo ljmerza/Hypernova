@@ -337,7 +337,8 @@ async function main(): Promise<void> {
     for (let y = 0; y < term.rows; y++) out.push(b.getLine(b.viewportY + y))
     return out
   }
-  const plainLines = (): string[] => visibleRows().map(l => (l ? l.translateToString(true).replace(/ +$/, '') : ''))
+  // Change 2: only the emulator's own right trim (cells never written to); spaces the program wrote stay.
+  const plainLines = (): string[] => visibleRows().map(l => (l ? l.translateToString(true) : ''))
   const plainText = (): string => plainLines().join('\n')
   function unwrapped(): string {
     const r = visibleRows()
@@ -346,7 +347,7 @@ async function main(): Promise<void> {
       const l = r[y]
       const next = r[y + 1]
       const goesOn = next !== undefined && next.isWrapped
-      const s = l ? (goesOn ? l.translateToString(false) : l.translateToString(true).replace(/ +$/, '')) : ''
+      const s = l ? (goesOn ? l.translateToString(false) : l.translateToString(true)) : ''
       if (y > 0 && !(l && l.isWrapped)) out += '\n'
       out += s
     }
@@ -355,7 +356,7 @@ async function main(): Promise<void> {
   function readBox(): Box | null {
     if (!running()) return null
     const r = visibleRows()
-    const lines = r.map(l => (l ? l.translateToString(true).replace(/ +$/, '') : ''))
+    const lines = r.map(l => (l ? l.translateToString(true) : ''))
     const at = findBox(lines)
     if (!at) return null
     const parts: string[] = []

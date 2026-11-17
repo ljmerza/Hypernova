@@ -196,7 +196,9 @@ test('screen and the title rule', async () => {
     const ctl = await Conn.hello(h.id, 'control')
     ctl.send({ t: 'keys', data: '{{print:\\x1b[2J\\x1b[Hfirst row   \\nsecond}}' })
     const s = await ctl.waitScreen(t => t.includes('second'))
-    assert.ok(s.includes('first row\n'), 'trailing spaces dropped')
+    // Change 2: spaces the program wrote stay; only cells never written to are dropped.
+    assert.ok(s.includes('first row   \n'), 'written trailing spaces kept')
+    assert.ok(s.split('\n').every(l => !/^first row {4,}/.test(l)), 'never-written cells dropped')
     assert.equal(s.split('\n').length, 10, 'one line per visible row')
     const cases: [string, string][] = [
       ['✳ Fix the login form', 'Fix the login form'],
