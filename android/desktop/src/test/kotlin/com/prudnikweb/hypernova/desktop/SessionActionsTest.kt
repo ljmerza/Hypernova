@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.toAwtImage
 import com.prudnikweb.hypernova.data.Core
 import com.prudnikweb.hypernova.data.DeleteKind
 import com.prudnikweb.hypernova.data.Phase
+import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.live.FakeDaemon
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.approval
 import com.prudnikweb.hypernova.data.live.FakeDaemon.Companion.session
@@ -129,6 +130,41 @@ class SessionActionsTest {
         inPane(Ui.session_rename.text()).assertDoesNotExist()
         inPane(Ui.session_remove.text()).assertDoesNotExist()
         inActions(Ui.session_stop.text()).assertDoesNotExist()
+    }
+
+    // ─── Resume with nothing sent (docs/DECISIONS.md, "Resume from History, idle") ───
+
+    private val resume get() = DesktopStrings.text(Str.reopen)
+
+    @Test fun inHistoryResumeStartsItIdleWithNothingSent() = runDesktopComposeUiTest(1200, 900) {
+        d.ok("POST", "/v1/sessions/s6/resume", JSONObject().put("session", session("s6", state = "idle", title = ended)).put("forked", false))
+        up()
+        press(Ui.history.text())
+        choose(ended)
+        inActions(resume).assertIsDisplayed()
+        inActions(DesktopStrings.text(Str.reopen_line)).assertIsDisplayed()
+        render("52-resume")
+        assertEquals("choosing it starts nothing", 0, d.count("POST", "/v1/sessions/s6/resume"))
+        inActions(resume).performClick()
+        until("the resume") { d.count("POST", "/v1/sessions/s6/resume") == 1 }
+        until("idle") { Core.live?.session("s6")?.phase == Phase.Idle }
+        until("the toast") { shell.toast != null }
+        assertEquals(DesktopStrings.getString(Str.reopen_done, ended), shell.toast)
+        assertEquals("nothing sent", 0, d.count("POST", "/v1/sessions/s6/prompt") + d.count("POST", "/v1/sessions/s6/continue"))
+        waitForIdle()
+        inActions(resume).assertDoesNotExist()
+    }
+
+    @Test fun aRefusedResumeSaysTheServersWordsInThePane() = runDesktopComposeUiTest(1200, 900) {
+        d.on("POST", "/v1/sessions/s6/resume") { FakeDaemon.refusal(409, "folder_gone", "The folder it ran in is gone from the server.") }
+        up()
+        press(Ui.history.text())
+        choose(ended)
+        inActions(resume).performClick()
+        until("the resume") { d.count("POST", "/v1/sessions/s6/resume") == 1 }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("The folder it ran in is gone from the server.") and hasAnyAncestor(hasTestTag(ACTIONS_TAG))).fetchSemanticsNodes().isNotEmpty() }
+        inActions(resume).assertIsDisplayed()
+        assertEquals(Phase.Ended, Core.live?.session("s6")?.phase)
     }
 
     // ─── Stop ───

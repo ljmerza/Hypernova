@@ -199,6 +199,11 @@ class HubCalls(
         applied?.id ?: sessionId
     }
 
+    /** Resume with nothing sent (Change 3): the server starts the ended session again; the answer's session is the truth. */
+    suspend fun reopen(sessionId: String): Result<String> = act(Str.err_reopen) {
+        state.sessionFrom(api.postSlow(sessionPath(sessionId, "/resume"), JSONObject()))?.id ?: sessionId
+    }
+
     suspend fun askAside(sessionId: String, question: String): Result<Aside> {
         val r = act(Str.aside_err_ask) { AsideWire.of(api.post(sessionPath(sessionId, "/btw"), JSONObject().put("question", question.trim()))) }
         return r.fold({ it?.let { a -> Result.success(a) } ?: Result.failure(HubException(words(Str.aside_err_ask))) }, { Result.failure(it) })

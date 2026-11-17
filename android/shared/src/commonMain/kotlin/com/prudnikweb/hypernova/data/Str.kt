@@ -311,6 +311,7 @@ enum class Str {
     err_provider_delete,
     err_provider_save,
     err_rename,
+    err_reopen,
     err_restart_jobs,
     err_restart_older,
     err_restart_session,
@@ -990,6 +991,8 @@ enum class Str {
     conv_seam, conv_rewind, conv_clear, conv_clear_no_terminal, conv_clear_watched, conv_rewind_list_title, conv_rewind_list_hint,
     conv_rewind_none, conv_rewind_first, conv_no_replies, conv_rewind_line, conv_clear_title, conv_clear_line, conv_clear_working,
     conv_clear_go, conv_clearing,
+    // Resume with nothing sent (owner, 2026-11-16): History's menu, an ended session's key, the desktop's pane.
+    reopen, reopen_busy, reopen_line, reopen_done,
 }
 
 enum class Plural {

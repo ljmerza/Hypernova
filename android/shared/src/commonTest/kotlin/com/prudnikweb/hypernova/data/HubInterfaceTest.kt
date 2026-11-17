@@ -154,6 +154,17 @@ class HubInterfaceTest {
     }
 
     @Test
+    fun reopen_isUnsupportedByDefault() = runBlocking {
+        val h: Hub = hub
+        val r = h.reopen("s1")
+        assertTrue(r.isFailure)
+        assertTrue("$r", r.exceptionOrNull() is UnsupportedOperationException)
+        // A new exception each time, and resume is still the test hub's own.
+        assertTrue(r.exceptionOrNull() !== h.reopen("s1").exceptionOrNull())
+        assertEquals("r", h.resume("s1").getOrThrow())
+    }
+
+    @Test
     fun agentTranscript_isItemsBuildOfTheEvents() {
         val events = listOf<WEvent>(
             WEvent.User("e1", 1_000L, "look at this"),

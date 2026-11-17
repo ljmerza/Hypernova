@@ -361,6 +361,7 @@ val Str.id: Int
         Str.err_provider_delete -> R.string.err_provider_delete
         Str.err_provider_save -> R.string.err_provider_save
         Str.err_rename -> R.string.err_rename
+        Str.err_reopen -> R.string.err_reopen
         Str.err_restart_jobs -> R.string.err_restart_jobs
         Str.err_restart_older -> R.string.err_restart_older
         Str.err_restart_session -> R.string.err_restart_session
@@ -1128,6 +1129,10 @@ val Str.id: Int
         Str.conv_clear_working -> R.string.conv_clear_working
         Str.conv_clear_go -> R.string.conv_clear_go
         Str.conv_clearing -> R.string.conv_clearing
+        Str.reopen -> R.string.reopen
+        Str.reopen_busy -> R.string.reopen_busy
+        Str.reopen_line -> R.string.reopen_line
+        Str.reopen_done -> R.string.reopen_done
     }
 
 /** The plurals resource behind a [Plural]. */

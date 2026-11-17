@@ -207,6 +207,7 @@ class LiveHub(
         calls.setEffort(sessionId, effort, confirmSwitch)
     override fun interrupt(sessionId: String) = calls.interrupt(sessionId)
     override suspend fun resume(sessionId: String): Result<String> = calls.resume(sessionId)
+    override suspend fun reopen(sessionId: String): Result<String> = calls.reopen(sessionId)
     override fun answer(sessionId: String, item: Item.Approval, answer: Answer) = calls.answer(sessionId, item, answer)
     override suspend fun answerApproval(id: String, answer: Answer): Boolean = calls.answerApproval(id, answer)
     override suspend fun allowSeveral(sessionId: String, ids: List<String>): Result<Int> = calls.allowSeveral(sessionId, ids)

@@ -35,6 +35,17 @@
       "sha256": "691b8a9d4b324cb9b53e200c9b06a721b3102c70231f60e005ceb57c55d71105"
     },
     {
+      "name": "tip_history",
+      "from": "kit_history_over_chart.png",
+      "crop": [
+        0,
+        272,
+        378,
+        520
+      ],
+      "sha256": "fc7e243c7b8f3a755ce9eedae3c4108c52e69fd8c2051efb2604344aab31fc61"
+    },
+    {
       "name": "tip_chat_top",
       "from": "chat_top_bar_owner_width.png",
       "crop": [

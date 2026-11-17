@@ -41,6 +41,18 @@ class LiveHubDelegationTest {
     }
 
     @Test
+    fun reopenPostsResumeAndResolvesTheSessionInTheAnswer() {
+        // Change 2: reopen is the actions' (HubCalls.reopen), not the interface's unsupported failure.
+        val hub = connected()
+        rig.server.reply("POST", "/v1/sessions/s1/resume", 200,
+            JSONObject().put("session", LiveJson.session("s1r", "Fix the parser, reopened", at = LiveJson.NOW)).toString())
+        assertEquals(Result.success("s1r"), rig.call { hub.reopen("s1") })
+        assertEquals(1, rig.server.count("POST", "/v1/sessions/s1/resume"))
+        assertEquals(0, rig.server.count("POST", "/v1/sessions/s1/continue"))
+        assertNotNull("the answer's session is the state's", hub.session("s1r"))
+    }
+
+    @Test
     fun answerApprovalAnswerSentAndAnswerAsyncPostTheDecision() {
         withSession {}
         val hub = connected()

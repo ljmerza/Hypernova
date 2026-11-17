@@ -78,6 +78,30 @@ class CallsSessionsTest {
         assertEquals("Applied", rig.state.wire("s5")!!.title)
     }
 
+    // ── reopen (Change 3) ──
+
+    @Test
+    fun reopenGivesTheAppliedIdAndPatchesNothingElse() = callsTest { rig ->
+        assertTrue(rig.state.wire("s1")!!.stoppedForAway)
+        rig.answer("{}")
+        assertEquals("s1", rig.calls.reopen("s1").getOrThrow())
+        callsAssertRequest(rig.take(), "POST", "/v1/sessions/s1/resume", "{}")
+        assertTrue("reopen patches nothing", rig.state.wire("s1")!!.stoppedForAway)
+        rig.answer(withSession("s5"))
+        assertEquals("s5", rig.calls.reopen("s1").getOrThrow())
+        assertEquals("Applied", rig.state.wire("s5")!!.title)
+        assertTrue(rig.state.wire("s1")!!.stoppedForAway)
+    }
+
+    @Test
+    fun reopenRefusedWithFolderGoneFailsWithTheServersOwnWords() = callsTest { rig ->
+        rig.refuse(409, "folder_gone", "The folder /p/app is gone")
+        val e = callsFailure(rig.calls.reopen("s1"))
+        assertTrue(e is HubException)
+        assertEquals("The folder /p/app is gone", e.message)
+        assertEquals(0, rig.unpaired)
+    }
+
     @Test
     fun continueAfterLimitSaysWhyAndGivesTheAppliedId() = callsTest { rig ->
         rig.answer("{}")
