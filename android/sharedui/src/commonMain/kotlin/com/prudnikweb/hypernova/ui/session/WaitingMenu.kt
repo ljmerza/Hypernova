@@ -1,105 +1,144 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.ui.components.consoleCase
-import com.prudnikweb.hypernova.ui.platform.rememberCopier
-import com.prudnikweb.hypernova.ui.platform.wordsNow
-
-import com.prudnikweb.hypernova.data.Str
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.data.SendStatus
-import com.prudnikweb.hypernova.data.WaitingEdit
-import com.prudnikweb.hypernova.data.WaitingTooLate
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.chat.WaitingEditBody
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.data.SendStatus
+import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.theme.Type
-import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.data.WaitingEdit
+import com.prudnikweb.hypernova.data.WaitingTooLate
+import com.prudnikweb.hypernova.ui.components.consoleCase
+import com.prudnikweb.hypernova.ui.platform.rememberCopier
+import com.prudnikweb.hypernova.ui.platform.stringResource
+import com.prudnikweb.hypernova.ui.chat.WaitingEditBody
+import com.prudnikweb.hypernova.ui.platform.wordsNow
 
-/**
- * A message still waiting ([Item.User.changeable]): on this phone for the Mac (data/OfflineQueue.kt), held by
- * the Mac (data/Held.kt), or in the session's queue: Edit its words, Remove it, Copy it, and, once its session is
- * gone, Start a new session with it. Reached by a long-press on its bubble. Edit stops it being sent first
- * ([Hub.openWaitingEdit]) and then opens [WaitingEditSheet] through [onEdit].
- */
+/** A hub call's answer, with a thrown failure taken as a failed answer (a cancellation still cancels). */
+private suspend fun <T> answerOf(call: suspend () -> Result<T>): Result<T> = try {
+    call()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
+}
+
+/** Toasts a failure's message, except a [WaitingTooLate]: the chat already says the message went. */
+private fun toastUnlessTooLate(toast: (String) -> Unit, failure: Throwable) {
+    if (failure !is WaitingTooLate) toast(failure.message ?: "")
+}
+
 @Composable
 internal fun WaitingMenu(hub: Hub, item: Item.User, onDismiss: () -> Unit, sessionId: String? = null, onEdit: (WaitingEdit) -> Unit = {}) {
-    val session = sessionId.orEmpty()
-    val res = wordsNow()
-    val copier = rememberCopier()
+    val scope = LocalAppScope.current
     val toast = LocalToast.current
-    val appScope = LocalAppScope.current
     val opener = LocalOpener.current
-    // Too late: the chat says so already.
-    fun said(e: Throwable) { if (e !is WaitingTooLate) toast(e.message.orEmpty()) }
-    ChatSheet(stringResource(Str.chat_menu_title), onDismiss) {
+    val strings = wordsNow()
+    val copier = rememberCopier()
+    val edited by rememberUpdatedState(onEdit)
+    val session = sessionId ?: ""
+
+    ChatSheet(title = stringResource(Str.chat_menu_title), onDismiss = onDismiss) {
         HText(consoleCase(stringResource(Str.you)), style = Type.label, color = HN.inkDim)
-        Spacer(Modifier.height(6.dp))
         HText(item.text, style = Type.small, color = HN.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))
-        if (item.status == SendStatus.SessionGone) {
-            val id = item.waitingId
-            if (id != null) SheetAction(ChatGlyph.NewSession, stringResource(Str.waiting_start_new), {
+
+        val waitingId = item.waitingId
+        if (item.status == SendStatus.SessionGone && waitingId != null) {
+            SheetAction(ChatGlyph.NewSession, stringResource(Str.waiting_start_new), onClick = {
                 onDismiss()
-                appScope.launch { hub.startFromWaiting(id).onSuccess { opener.switchSession(it) }.onFailure { toast(it.message.orEmpty()) } }
+                scope.launch {
+                    answerOf { hub.startFromWaiting(waitingId) }.fold(
+                        onSuccess = { opener.switchSession(it) },
+                        onFailure = { toast(it.message ?: "") },
+                    )
+                }
             })
         }
-        SheetAction(ChatGlyph.Edit, stringResource(Str.waiting_edit), {
+        SheetAction(ChatGlyph.Edit, stringResource(Str.waiting_edit), onClick = {
             onDismiss()
-            appScope.launch { hub.openWaitingEdit(session, item).onSuccess(onEdit).onFailure(::said) }
+            scope.launch {
+                answerOf { hub.openWaitingEdit(session, item) }.fold(
+                    onSuccess = { edited(it) },
+                    onFailure = { toastUnlessTooLate(toast, it) },
+                )
+            }
         })
-        SheetAction(ChatGlyph.Copy, stringResource(Str.chat_copy), {
-            copier.copy(res.getString(Str.chat_copy), item.text)
-            if (!copier.saysCopied) toast(res.getString(Str.chat_copied))
+        SheetAction(ChatGlyph.Copy, stringResource(Str.chat_copy), onClick = {
+            copier.copy(strings.getString(Str.chat_copy), item.text)
+            if (!copier.saysCopied) toast(strings.getString(Str.chat_copied))
             onDismiss()
         })
-        SheetAction(ChatGlyph.Remove, stringResource(Str.waiting_remove), {
+        SheetAction(ChatGlyph.Remove, stringResource(Str.waiting_remove), color = HN.danger, onClick = {
             onDismiss()
-            appScope.launch { hub.removeWaitingMessage(session, item).onFailure(::said) }
-        }, color = HN.danger)
+            scope.launch {
+                answerOf { hub.removeWaitingMessage(session, item) }.onFailure { toastUnlessTooLate(toast, it) }
+            }
+        })
     }
 }
 
-/**
- * The sheet that changes a waiting message's words. Closed any way but Save, the message goes as it was.
- * It lives above the chat's items: a message taken out of the queue to edit is no longer the item it was.
- */
+/** Whether an edit's sheet has settled it (saved or put back): then nothing more goes to the hub for it. */
+private class EditSettled { var done = false }
+
 @Composable
 internal fun WaitingEditSheet(hub: Hub, edit: WaitingEdit, onClose: () -> Unit) {
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
-    var finished by remember(edit) { mutableStateOf(false) }
-    DisposableEffect(edit) { onDispose { if (!finished) hub.cancelWaitingEdit(edit) } }
-    val cancel = {
-        finished = true
-        hub.cancelWaitingEdit(edit)
-        onClose()
-    }
-    ChatSheet(stringResource(Str.waiting_edit), cancel) {
-        WaitingEditBody(
-            edit,
-            onSave = { words ->
-                finished = true
-                onClose()
-                appScope.launch { hub.saveWaitingEdit(edit, words).onFailure { if (it !is WaitingTooLate) toast(it.message.orEmpty()) } }
-            },
-            onCancel = cancel,
-        )
+    // A new edit is a new sheet: nothing of the last one's carries over.
+    key(edit) {
+        val scope = LocalAppScope.current
+        val toast = LocalToast.current
+        val currentHub by rememberUpdatedState(hub)
+        val close by rememberUpdatedState(onClose)
+        val settled = remember { EditSettled() }
+
+        // Taken off the screen without a Save or a Cancel: the message goes back as it was.
+        DisposableEffect(Unit) {
+            onDispose {
+                if (!settled.done) {
+                    settled.done = true
+                    currentHub.cancelWaitingEdit(edit)
+                }
+            }
+        }
+
+        val cancel = {
+            if (!settled.done) {
+                settled.done = true
+                currentHub.cancelWaitingEdit(edit)
+                close()
+            }
+        }
+        val save = { words: String ->
+            if (!settled.done) {
+                settled.done = true
+                close()
+                val hubNow = currentHub
+                scope.launch {
+                    answerOf { hubNow.saveWaitingEdit(edit, words) }.onFailure { toastUnlessTooLate(toast, it) }
+                }
+            }
+        }
+
+        ChatSheet(title = stringResource(Str.waiting_edit), onDismiss = cancel) {
+            WaitingEditBody(edit, onSave = save, onCancel = cancel)
+        }
     }
 }

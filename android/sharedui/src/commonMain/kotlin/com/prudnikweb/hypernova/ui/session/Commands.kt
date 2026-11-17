@@ -1,130 +1,182 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.data.Str
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.prudnikweb.hypernova.ui.platform.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.SlashCommand
-import com.prudnikweb.hypernova.data.find
-import com.prudnikweb.hypernova.data.noteCommands
+import kotlin.coroutines.cancellation.CancellationException
 import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.ui.components.KitScreen
 import com.prudnikweb.hypernova.ui.components.ListRow
 import com.prudnikweb.hypernova.ui.components.Panel
 import com.prudnikweb.hypernova.ui.components.Planet
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.data.SlashCommand
+import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.data.find
+import com.prudnikweb.hypernova.data.noteCommands
+import com.prudnikweb.hypernova.ui.platform.stringResource
 
-/** The command being typed: "/mo" → "mo"; null once a space follows its name (its arguments), or without a slash. */
-fun commandQuery(text: String): String? = if (text.startsWith("/") && text.none { it.isWhitespace() }) text.drop(1) else null
+// ─── Reading the box ────────────────────────────────────────────────────────
 
-/** The command a prompt starts with, once its name is complete ("/compact keep it short" → "compact"). */
-fun commandOf(text: String): String? = Regex("^/(\\S+)\\s").find(text)?.groupValues?.get(1)
+/** While a command's name is being typed ("/mo"): what follows the "/". Null once whitespace is typed or without "/". */
+fun commandQuery(text: String): String? {
+    if (!text.startsWith("/")) return null
+    if (text.any { it.isWhitespace() }) return null
+    return text.substring(1)
+}
 
-/** The "/" list for a project: fetched when it first opens, then cached by the hub. */
+/** The command a message starts with once its name is complete ("/compact keep it short" → "compact"), or null. */
+fun commandOf(text: String): String? {
+    if (!text.startsWith("/")) return null
+    val end = text.indexOfFirst { it.isWhitespace() }
+    if (end <= 1) return null
+    return text.substring(1, end)
+}
+
+/** A folder's "/" list ([list] null until it has come) and why asking failed ([error], null unless it did). */
 class CommandsState(val list: List<SlashCommand>?, val error: String?)
 
-/** The project's "/" list once "/" is typed; a list fetched is kept for `knownCommands` too. */
-@Composable
-fun rememberCommands(hub: Hub, cwd: String?, wanted: Boolean): CommandsState {
-    var state by remember(cwd) { mutableStateOf(CommandsState(null, null)) }
-    LaunchedEffect(cwd, wanted) {
-        if (!wanted || state.list != null) return@LaunchedEffect
-        state = hub.commands(cwd).fold({ noteCommands(cwd, it); CommandsState(it, null) }, { CommandsState(null, it.message) })
-    }
-    return state
+/** The command whose argument hint to show: its name is complete and nothing is typed after it yet. */
+fun CommandsState.picked(text: String): SlashCommand? {
+    val all = list ?: return null
+    val name = commandOf(text) ?: return null
+    if (text.trimEnd() != "/$name") return null
+    return all.find(name)
 }
 
-/** The command [text] names in full ("/compact " → its entry, an alias too), for its argument hint. */
-fun CommandsState.picked(text: String): SlashCommand? =
-    commandOf(text)?.takeIf { text.trimEnd() == "/$it" }?.let { list?.find(it) }
+/** Whether picking [command] sends it at once rather than putting it in the box: those that take no words. */
+fun sendsAtOnce(command: SlashCommand): Boolean = command.name in sentAtOnce
+
+private val sentAtOnce = setOf("clear", "reset", "new")
+
+// ─── Asking the server ──────────────────────────────────────────────────────
 
 /**
- * The commands matching what's typed after "/". Nothing typed yet: all of them, the owner's own
- * (skills, commands, plugins') first, then Claude Code's. Otherwise the best matches first: a
- * name that starts with it, then an alias or a part of a name ("/cost" finds usage), then a
- * name that contains it, then (past two letters) a description; the owner's first within each.
+ * The "/" list of [cwd], asked of the server once while [wanted]. A new folder starts from nothing; a list, once come,
+ * is never asked for again; after a failure it's asked again only when [wanted] goes false and then true.
  */
-fun matching(all: List<SlashCommand>, q: String): List<SlashCommand> {
-    val query = q.lowercase()
-    fun rank(c: SlashCommand): Int? {
-        val n = c.name.lowercase()
-        return when {
-            query.isEmpty() || n.startsWith(query) -> 0
-            c.aliases.any { it.lowercase().startsWith(query) } || n.split(':', '-').any { it.startsWith(query) } -> 1
-            n.contains(query) -> 2
-            query.length > 2 && c.description.lowercase().contains(query) -> 3
-            else -> null
+@Composable
+fun rememberCommands(hub: Hub, cwd: String?, wanted: Boolean): CommandsState {
+    var list by remember(cwd) { mutableStateOf<List<SlashCommand>?>(null) }
+    var error by remember(cwd) { mutableStateOf<String?>(null) }
+    val currentHub by rememberUpdatedState(hub)
+    // Keyed by wanted too: going false cancels nothing that has come and going true again starts a fresh ask.
+    LaunchedEffect(cwd, wanted) {
+        if (!wanted || list != null) return@LaunchedEffect
+        val answer = try {
+            currentHub.commands(cwd)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
+        answer.fold(
+            onSuccess = {
+                list = it
+                error = null
+                noteCommands(cwd, it)
+            },
+            onFailure = { error = whyFailed(it) },
+        )
     }
-    return all.mapNotNull { c -> rank(c)?.let { c to it } }
-        .sortedWith(if (query.isEmpty()) compareBy({ it.first.builtin }, { it.first.name }) else compareBy({ it.second }, { it.first.builtin }, { it.first.name }))
-        .map { it.first }
+    return CommandsState(list, error)
 }
 
-/** Picking one of these in the "/" list sends it at once: it takes no words, and words after it would be a message anyway (the owner, 2026-11-04). */
-fun sendsAtOnce(command: SlashCommand): Boolean = command.name in setOf("clear", "reset", "new")
+/** A failure's words: its message, or (when it has none) what it is, so a failure never reads as "still asking". */
+private fun whyFailed(t: Throwable): String = t.message?.takeIf { it.isNotBlank() } ?: t.toString()
 
-/** Over the prompt box while a command is being typed: tap one to put it in the box. */
+// ─── What the list shows ────────────────────────────────────────────────────
+
+/** The commands for [q] (what follows "/"), best first; everything, the owner's first, when [q] is empty. */
+fun matching(all: List<SlashCommand>, q: String): List<SlashCommand> {
+    if (q.isEmpty()) return all.sortedWith(ownersFirstByName)
+    return all.mapNotNull { c -> rankOf(c, q)?.let { it to c } }
+        .sortedWith(compareBy<Pair<Int, SlashCommand>> { it.first }.thenBy(ownersFirstByName) { it.second })
+        .map { it.second }
+}
+
+private val ownersFirstByName: Comparator<SlashCommand> = compareBy<SlashCommand> { it.builtin }.thenBy { it.name }
+
+/** How well [c] matches [q] (0 best), or null when it doesn't. */
+private fun rankOf(c: SlashCommand, q: String): Int? = when {
+    c.name.startsWith(q, ignoreCase = true) -> 0
+    c.aliases.any { it.startsWith(q, ignoreCase = true) } ||
+        c.name.split(':', '-').any { it.startsWith(q, ignoreCase = true) } -> 1
+    c.name.contains(q, ignoreCase = true) -> 2
+    q.length > 2 && c.description.contains(q, ignoreCase = true) -> 3
+    else -> null
+}
+
+// ─── The list over the box ──────────────────────────────────────────────────
+
+/** One line of the list: a group's heading, or a command. */
+private sealed class SuggestionLine {
+    class Heading(val words: Str) : SuggestionLine()
+    class Command(val command: SlashCommand) : SuggestionLine()
+}
+
+private fun suggestionLines(list: List<SlashCommand>, query: String): List<SuggestionLine> {
+    val shown = matching(list, query)
+    if (query.isNotEmpty()) return shown.map { SuggestionLine.Command(it) }
+    val lines = ArrayList<SuggestionLine>(shown.size + 2)
+    var group: Boolean? = null
+    for (c in shown) {
+        if (c.builtin != group) {
+            group = c.builtin
+            lines += SuggestionLine.Heading(if (c.builtin) Str.commands_builtin else Str.commands_yours)
+        }
+        lines += SuggestionLine.Command(c)
+    }
+    return lines
+}
+
+private val listMaxHeight = 300.dp
+private val rowGap = 2.dp
+
+/** The "/" list over the message box: the commands matching [query], a tap calls [onPick]. */
 @Composable
-fun CommandSuggestions(state: CommandsState, query: String, onPick: (SlashCommand) -> Unit, modifier: Modifier = Modifier) {
-    // The kit's panel of rows (docs/DESIGN.md, "The kit"), each command its own row, its words whole and wrapping.
+fun CommandSuggestions(
+    state: CommandsState,
+    query: String,
+    onPick: (SlashCommand) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     KitScreen {
         Panel(modifier.fillMaxWidth()) {
-            Column(
-                Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val list = state.list
-                when {
-                    list == null && state.error != null -> CommandNote(state.error)
-                    list == null -> Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Planet(Activity.Live)
-                        Spacer(Modifier.width(10.dp))
-                        HText(stringResource(Str.commands_loading), style = Type.small, color = HN.inkDim)
-                    }
-                    else -> {
-                        val shown = matching(list, query)
-                        if (shown.isEmpty()) CommandNote(stringResource(Str.commands_none))
-                        var group: Boolean? = null
-                        for (c in shown) {
-                            // Headings only over the whole list; filtered, it's one list, best first.
-                            if (query.isEmpty() && c.builtin != group) {
-                                group = c.builtin
-                                HText(
-                                    stringResource(if (c.builtin) Str.commands_builtin else Str.commands_yours),
-                                    style = Type.label, color = HN.inkDim,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                            }
-                            CommandRow(c) { onPick(c) }
-                        }
+            val list = state.list
+            when {
+                list == null && state.error != null -> QuietWords(state.error)
+                list == null -> FetchingCommands()
+                else -> {
+                    val lines = remember(list, query) { suggestionLines(list, query) }
+                    if (lines.isEmpty()) {
+                        QuietWords(stringResource(Str.commands_none))
+                    } else {
+                        Suggestions(lines, onPick)
                     }
                 }
             }
@@ -133,28 +185,60 @@ fun CommandSuggestions(state: CommandsState, query: String, onPick: (SlashComman
 }
 
 @Composable
-private fun CommandNote(text: String) {
-    HText(text, style = Type.small, color = HN.inkDim, modifier = Modifier.padding(vertical = 12.dp))
+private fun Suggestions(lines: List<SuggestionLine>, onPick: (SlashCommand) -> Unit) {
+    val pick by rememberUpdatedState(onPick)
+    LazyColumn(
+        Modifier.fillMaxWidth().heightIn(max = listMaxHeight),
+        verticalArrangement = Arrangement.spacedBy(rowGap),
+    ) {
+        items(lines, contentType = { if (it is SuggestionLine.Heading) 0 else 1 }) { line ->
+            when (line) {
+                is SuggestionLine.Heading -> HText(
+                    stringResource(line.words),
+                    Modifier.padding(top = 8.dp),
+                    style = Type.label,
+                    color = HN.inkDim,
+                )
+                is SuggestionLine.Command -> {
+                    val c = line.command
+                    ListRow(
+                        title = "/" + c.name,
+                        detail = c.description.takeIf { it.isNotBlank() },
+                        value = c.argumentHint.takeIf { it.isNotBlank() },
+                        chevron = false,
+                        onClick = { pick(c) },
+                    )
+                }
+            }
+        }
+    }
 }
 
-/** A command as a list row: `/name` and what it takes, what it does under it. */
 @Composable
-private fun CommandRow(c: SlashCommand, onClick: () -> Unit) {
-    ListRow(
-        "/" + c.name, detail = c.description.takeIf { it.isNotBlank() }, value = c.argumentHint.takeIf { it.isNotBlank() },
-        onClick = onClick, chevron = false,
-    )
+private fun QuietWords(words: String) {
+    HText(words, Modifier.padding(vertical = 12.dp), style = Type.small, color = HN.inkDim)
 }
 
-/** After a command is picked: what it takes, until something's typed after it. */
+@Composable
+private fun FetchingCommands() {
+    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Planet(Activity.Live)
+        Spacer(Modifier.width(8.dp))
+        HText(stringResource(Str.commands_loading), style = Type.small, color = HN.inkDim)
+    }
+}
+
+// ─── What the command takes ─────────────────────────────────────────────────
+
+/** Under the box once a command's name is complete: "/name  [what it takes]". */
 @Composable
 fun CommandHint(c: SlashCommand, modifier: Modifier = Modifier) {
-    HText(
+    val words = remember(c.name, c.argumentHint) {
         buildAnnotatedString {
             withStyle(SpanStyle(color = HN.accent)) { append("/") }
             withStyle(SpanStyle(color = HN.inkMuted)) { append(c.name) }
             withStyle(SpanStyle(color = HN.inkDim)) { append("  " + c.argumentHint) }
-        },
-        style = Type.monoSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = modifier,
-    )
+        }
+    }
+    HText(words, modifier, style = Type.monoSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
