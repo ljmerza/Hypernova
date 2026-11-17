@@ -513,7 +513,8 @@ Session = {
                               // "error", "ended", and a session whose agents alone work). Kept through a stop
                               // for the owner's answer. A session the daemon first sees busy (as after a daemon
                               // restart) counts from Claude Code's registry stamp, statusUpdatedAt, else from
-                              // then. The session sheet's "This turn" and Home's Working card's "for 12 min";
+                              // then; a stamp no later than the end of the session's last turn is the old
+                              // turn's, and the clock counts from then instead. The session sheet's "This turn" and Home's Working card's "for 12 min";
                               // absent: an older daemon
   turn?: {                    // what the status bar's opened panel says of the turn under way (the Android app,
                               // StatusModel.kt, barDetails); only in a turn, absent otherwise and from an older daemon
@@ -1996,7 +1997,10 @@ daemon doesn't know.
   - A `claude agents` job is typed into through `claude attach`, a stopped or finished job too
     (attach wakes it), never forked.
   - A session with no shared terminal: open somewhere else, it continues in a fork (`forked: true`,
-    a new shared session); ended, it resumes in place, as a job if it was one (see History).
+    a new shared session); ended, it resumes in place, as a job if it was one (see History). Either way
+    its mode is named, as Resume's is: the mode it had (`default`, `manual`, `acceptEdits`, `auto`,
+    `plan`, `dontAsk`), else `default`, never Bypass and never left to Claude Code's own default
+    (since 2026-11-17). An ended session the server runs itself (the SDK) comes back in that mode too.
   - `hold: true` (without `replace`): held rather than refused while Claude waits on the owner, and
     rather than queued while Claude works if it's a command or follows one: `held: true`, `heldId`,
     `queued: true`. See Held prompts.
@@ -2139,7 +2143,9 @@ daemon doesn't know.
   terminal didn't close; nothing changes), `not_agents` (Codex), `agents_refused` (a job, with Claude
   Code's own words). An older daemon answers 404.
 - **Rules:** the same conversation in a new claude, so its MCP servers and settings load afresh. It
-  doesn't refuse a session at work: a client asks first. See Session menu.
+  doesn't refuse a session at work: a client asks first. See Session menu. A shared terminal's mode is
+  named as Resume's is (the one it had, else `default`, never Bypass). A job's `respawn` takes no mode
+  (`claude respawn <id>|--all`); which mode Claude Code brings it back in isn't measured.
 
 #### DELETE /v1/sessions/{id}
 
