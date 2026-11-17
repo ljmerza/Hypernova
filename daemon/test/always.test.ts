@@ -5,13 +5,11 @@
 // written by hand in the shapes Claude Code 2.1.314 sends; no settings file is read or written.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { request } from 'node:http'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { addPhone, phoneCalls, scratchDir, usePorts } from './helpers/e2e.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-always-'))
+const scratch = scratchDir('hn-always-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -19,18 +17,7 @@ process.env.HOME = join(scratch, 'home')
 process.env.ZDOTDIR = join(scratch, 'zdot')
 for (const d of [process.env.HOME, process.env.ZDOTDIR, process.env.CLAUDE_CONFIG_DIR]) mkdirSync(d, { recursive: true })
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const { api: API } = await usePorts()
 
 const hub = await import('../src/hub.ts')
 const { handleHook } = await import('../src/hooks.ts')
@@ -38,7 +25,7 @@ const { addDevice } = await import('../src/store.ts')
 const { startServers } = await import('../src/http.ts')
 const always = await import('../src/always.ts')
 const TOKEN = 'always-test-device-token-0123456789abcdef'
-addDevice({ id: 'phone', name: 'Phone', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
 
 let close: () => Promise<void>
 before(async () => {
@@ -55,31 +42,7 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-function call(method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const data = body === undefined ? undefined : JSON.stringify(body)
-    const req = request(
-      {
-        host: '127.0.0.1', port: API, method, path,
-        headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, ...(data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {}) },
-      },
-      (res) => {
-        let s = ''
-        res.setEncoding('utf8')
-        res.on('data', (c) => (s += c))
-        res.on('end', () => {
-          let json: any = null
-          try {
-            json = JSON.parse(s)
-          } catch {}
-          resolve({ status: res.statusCode ?? 0, json })
-        })
-      },
-    )
-    req.on('error', reject)
-    req.end(data)
-  })
-}
+const call = phoneCalls(API, TOKEN)
 
 // Claude Code's own suggestion for `npm test --prefix daemon`: a prefix rule for the project's local
 // file, written as 2.1.314 writes one (a space, then *).

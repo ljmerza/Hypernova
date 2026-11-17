@@ -2,12 +2,11 @@
 // install is picked when there are several. HN_E2E_OLD_CODEX runs the same against a real old Codex (0.39.0, by hand).
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-codex-old-')))
+const scratch = scratchDir('hn-codex-old-')
 const HOME = join(scratch, 'home')
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
@@ -30,18 +29,7 @@ function fake(path: string, version: string): string {
 const OLD = process.env.HN_E2E_OLD_CODEX ?? fake(join(scratch, 'old/codex'), '0.39.0')
 process.env.HYPERNOVA_CODEX = OLD
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const { api: API } = await usePorts()
 
 const { startServers } = await import('../src/http.ts')
 const { addDevice, settings } = await import('../src/store.ts')
@@ -49,7 +37,7 @@ const { CODEX_MIN, findCodex } = await import('../src/codex-link.ts')
 const { codexBinary } = await import('../src/codex-link.ts')
 settings.lanAccess = false
 const TOKEN = 'codex-too-old-test-device-token-0123456789'
-addDevice({ id: 'phone', name: 'Pixel', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
 
 let close: () => Promise<void>
 before(async () => {

@@ -6,15 +6,15 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir } from './helpers/e2e.ts'
 
-const realClaude = [process.env.HN_E2E_CLAUDE, join(homedir(), '.local/bin/claude')].find((p) => p && existsSync(p))
-const skip = realClaude ? false : 'Claude Code isn’t installed here'
+const realClaude = findClaude()
+const skip = realClaude ? false : CLAUDE_MISSING
 const bin = realClaude ? realpathSync(realClaude) : ''
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-subfiles-')))
-for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
+const scratch = scratchDir('hn-subfiles-')
+clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
 const proj = join(scratch, 'proj')
 const other = join(scratch, 'proj-other')

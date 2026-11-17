@@ -5,12 +5,12 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createServer as httpServer } from 'node:http'
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import { homedir, tmpdir } from 'node:os'
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { addPhone, CLAUDE_MISSING, findClaude, scratchDir, usePorts } from './helpers/e2e.ts'
 
-const realClaude = [process.env.HN_E2E_CLAUDE, join(homedir(), '.local/bin/claude')].find((p) => p && existsSync(p))
+const realClaude = findClaude()
 const nvm = join(homedir(), '.nvm/versions/node')
 const realCodex = [process.env.HN_E2E_CODEX, ...(existsSync(nvm) ? readdirSync(nvm).map((v) => join(nvm, v, 'bin/codex')) : [])]
   .filter((p): p is string => !!p && existsSync(p))
@@ -22,10 +22,10 @@ const realCodex = [process.env.HN_E2E_CODEX, ...(existsSync(nvm) ? readdirSync(n
       return false
     }
   })
-const skipClaude = realClaude ? false : 'Claude Code isn’t installed here'
+const skipClaude = realClaude ? false : CLAUDE_MISSING
 const skipCodex = realCodex ? false : 'a current Codex isn’t installed here'
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-extras-e2e-')))
+const scratch = scratchDir('hn-extras-e2e-')
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -39,25 +39,14 @@ const CLAUDE = process.env.CLAUDE_CONFIG_DIR
 const CODEX = process.env.CODEX_HOME
 for (const d of [process.env.HOME, CLAUDE, CODEX]) mkdirSync(d, { recursive: true })
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const { api: API } = await usePorts()
 
 const { startServers } = await import('../src/http.ts')
 const { addDevice, settings } = await import('../src/store.ts')
 const { folderId } = await import('../src/mcp-view.ts')
 settings.lanAccess = false
 const TOKEN = 'extras-e2e-test-device-token-0123456789abc'
-addDevice({ id: 'phone', name: 'Pixel', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
 
 let close: () => Promise<void>
 before(async () => {

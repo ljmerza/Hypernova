@@ -4,13 +4,12 @@
 // (fixtures/fake-claude-model.mjs); the dialog's words are read off the real one's screen (fixtures/model-screens).
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { scratchDir, usePorts, waiter } from './helpers/e2e.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hypernova-model-confirm-'))
+const scratch = scratchDir('hypernova-model-confirm-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -24,18 +23,7 @@ writeFileSync(fakeClaude, `#!/bin/sh\ncase "$1" in --version) echo "9.9.9 (Claud
 chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const { api: API } = await usePorts()
 
 const { startServers } = await import('../src/http.ts')
 const store = await import('../src/store.ts')
@@ -81,14 +69,7 @@ function post(path: string, body: object): Promise<{ status: number; json: any }
     req.end(JSON.stringify(body))
   })
 }
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-async function until(what: string, check: () => boolean | Promise<boolean>, ms = 8000): Promise<void> {
-  const t0 = Date.now()
-  while (!(await check())) {
-    if (Date.now() - t0 > ms) throw new Error(`waited ${ms} ms for ${what}`)
-    await sleep(50)
-  }
-}
+const until = waiter({ ms: 8000, every: 50 })
 const answers = () => (existsSync(join(FAKE, 'answers')) ? readFileSync(join(FAKE, 'answers'), 'utf8').trim().split('\n') : [])
 const screenLines = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', 'model-screens', `${name}.txt`), 'utf8').replace(/\n$/, '').split('\n')
 

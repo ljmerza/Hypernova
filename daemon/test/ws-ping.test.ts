@@ -4,13 +4,12 @@
 // pings are what keep a quiet feed alive. The interval is lowered here (http.ts, wsTiming).
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
+import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-ping-'))
+const scratch = scratchDir('hn-ping-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -22,24 +21,13 @@ writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
 chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const { api: API } = await usePorts()
 
 const { startServers, wsTiming } = await import('../src/http.ts')
 const { addDevice, settings } = await import('../src/store.ts')
 settings.lanAccess = false
 const TOKEN = 'ping-test-device-token-0123456789abcdef'
-addDevice({ id: 'phone', name: 'Pixel', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
 
 // The real interval, before this file lowers it.
 const DEFAULT_PING_MS = wsTiming.pingMs

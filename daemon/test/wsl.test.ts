@@ -10,29 +10,18 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { NetworkInterfaceInfo } from 'node:os'
+import { scratchDir, usePorts } from './helpers/e2e.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hypernova-wsl-'))
+const scratch = scratchDir('hypernova-wsl-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
 process.env.HOME = join(scratch, 'home')
 process.env.ZDOTDIR = join(scratch, 'zdot')
 mkdirSync(process.env.HOME, { recursive: true })
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-process.env.HYPERNOVA_API_PORT = String(await freePort())
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+await usePorts()
 // This process's daemon is under WSL 2, NAT networking (what the service would read from /proc/version and wslinfo).
 process.env.HYPERNOVA_WSL = '1'
 process.env.HYPERNOVA_WSL_NETWORKING = 'nat'

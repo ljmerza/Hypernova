@@ -5,15 +5,15 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { CLAUDE_MISSING, clearAgentEnv, findClaude, scratchDir, sleep } from './helpers/e2e.ts'
 
-const realClaude = [process.env.HN_E2E_CLAUDE, join(homedir(), '.local/bin/claude')].find((p) => p && existsSync(p))
-const skip = realClaude ? false : 'Claude Code isn’t installed here'
-for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
+const realClaude = findClaude()
+const skip = realClaude ? false : CLAUDE_MISSING
+clearAgentEnv()
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-rules-e2e-')))
+const scratch = scratchDir('hn-rules-e2e-')
 const HOME = join(scratch, 'home')
 const CWD = join(HOME, 'proj')
 const CLAUDE = join(scratch, 'claude')
@@ -48,7 +48,6 @@ const fake = await startFake({
 writeFileSync(join(CLAUDE, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, projects: { [CWD]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }))
 const env = { PATH: process.env.PATH!, HOME, CLAUDE_CONFIG_DIR: CLAUDE, TERM: 'xterm-256color', ANTHROPIC_AUTH_TOKEN: 'sk-fake', ANTHROPIC_BASE_URL: fake.url, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
 const QUIET = ['--settings', '{"disableAllHooks":true}', '--model', 'claude-sonnet-4-5']
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const bash = (command: string): Plan => ({ blocks: [{ tool: 'Bash', input: { command, description: 'x' } }] })
 const CMD = 'node -e 1'
 

@@ -8,45 +8,26 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
-import { connect, createServer } from 'node:net'
-import { homedir, tmpdir } from 'node:os'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
 import { join } from 'node:path'
+import { addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = [process.env.HN_E2E_CLAUDE, join(homedir(), '.local/bin/claude')].find((p) => p && existsSync(p))
+const realClaude = findClaude()
 const capture = process.env.HN_SUGGEST_CAPTURE ?? null
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-ps-')))
-for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
+const scratch = scratchDir('hn-ps-')
+clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
 const proj = join(scratch, 'proj')
 for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-Object.assign(process.env, {
-  HYPERNOVA_SUPPORT: join(scratch, 'support'),
-  HYPERNOVA_LOGS: join(scratch, 'logs'),
+throwawayEnv(scratch, {
   CLAUDE_CONFIG_DIR: claudeDir,
   CODEX_HOME: join(scratch, 'codex'),
-  HOME: join(scratch, 'home'),
-  ZDOTDIR: join(scratch, 'zdot'),
-  TMPDIR: join(scratch, 'tmp'),
-  DISABLE_AUTOUPDATER: '1',
-  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
   // Suggestions are behind a server-side flag the fake provider can't serve; this turns them on (measured on 2.1.322).
   CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: '1',
   ...(realClaude ? { CLAUDE_BIN: realClaude } : {}),
 })
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const { api: API } = await usePorts()
 
 const SUGGESTION = 'check if the tests pass now'
 const { startFake } = await import('./fake-provider/server.ts')
@@ -79,28 +60,10 @@ const { socketPathOf, packJson, FrameReader, FRAME_JSON } = await import('../src
 const { startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-prompt-suggestion-0123456789'
-addDevice({ id: 'phone', name: 'Phone', model: 'P', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
-const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
-async function until(what: string, check: () => boolean | Promise<boolean>, ms = 45_000): Promise<void> {
-  const t0 = Date.now()
-  while (!(await check())) {
-    if (Date.now() - t0 > ms) throw new Error(`waited ${ms} ms for ${what}`)
-    await sleep(150)
-  }
-}
-function call(method: string, path: string, body?: object): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' } }, (res) => {
-      let data = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (data += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: data ? JSON.parse(data) : null }))
-    })
-    req.on('error', reject)
-    req.end(body ? JSON.stringify(body) : undefined)
-  })
-}
+const until = waiter({ ms: 45_000, every: 150 })
+const call = phoneCalls(API, TOKEN)
 
 /** The holder's screen as its own serialised snapshot: every cell's colours and attributes, dim included. */
 function snapshotOf(tid: string): Promise<string> {

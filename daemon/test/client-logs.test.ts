@@ -4,13 +4,12 @@
 // device, and 30 days. One way: nothing reads them back. `hypernova client-logs` finds them.
 import { test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-client-logs-'))
+const scratch = scratchDir('hn-client-logs-', false)
 const SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_SUPPORT = SUPPORT
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
@@ -23,18 +22,7 @@ writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
 chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const { api: API } = await usePorts()
 
 const { startServers } = await import('../src/http.ts')
 const { addDevice } = await import('../src/store.ts')
@@ -45,8 +33,8 @@ const { cliHost } = await import('../src/cli/host.ts')
 const clientLogs = (m: any, flags: Record<string, string | boolean>) => cmdClientLogs(m, cliHost, flags, [])
 const TOKEN = 'client-logs-test-device-token-0123456789'
 const OTHER = 'client-logs-test-other-token-9876543210'
-addDevice({ id: 'phone1', name: 'Pixel‮', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
-addDevice({ id: 'phone2', name: 'Other', model: 'Other', createdAt: Date.now(), lastSeenAt: Date.now() }, OTHER)
+addPhone(addDevice, TOKEN, { id: 'phone1', name: 'Pixel‮', model: 'Pixel 9' })
+addPhone(addDevice, OTHER, { id: 'phone2', name: 'Other', model: 'Other' })
 
 let close: () => Promise<void>
 before(() => {

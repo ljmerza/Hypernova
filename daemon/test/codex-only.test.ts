@@ -4,13 +4,12 @@
 // Codex on and off, and Statistics count Codex's turns, split per agent.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { FakeCodex, fakeCodexBin } from './fake-codex/server.ts'
+import { freePort, scratchDir, sleep } from './helpers/e2e.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-cxo-'))
+const scratch = scratchDir('hn-cxo-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -24,14 +23,6 @@ const project = realpathSync(join(scratch, 'home', 'Programming', 'solo'))
 process.env.HYPERNOVA_CODEX = fakeCodexBin(join(scratch, 'codex'))
 process.env.HYPERNOVA_CODEX_SOCKET = join(scratch, 'cx.sock')
 process.env.HYPERNOVA_LAN_PORT = '0'
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
 const LOCAL = await freePort()
 process.env.HYPERNOVA_API_PORT = String(await freePort())
 process.env.HYPERNOVA_LOCAL_PORT = String(LOCAL)
@@ -57,7 +48,6 @@ after(async () => {
   await codex.close()
   rmSync(scratch, { recursive: true, force: true })
 })
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function call(method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
   const r = await fetch(`http://127.0.0.1:${LOCAL}${path}`, { method, headers: { authorization: `Bearer ${adminToken}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
   return { status: r.status, body: await r.json() }

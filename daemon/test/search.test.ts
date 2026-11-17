@@ -4,13 +4,12 @@
 // shapes Claude Code 2.1 records; none is copied from a real one.
 import { test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { addPhone, scratchDir, usePorts } from './helpers/e2e.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hn-search-'))
+const scratch = scratchDir('hn-search-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -19,25 +18,14 @@ process.env.ZDOTDIR = join(scratch, 'zdot')
 mkdirSync(process.env.HOME, { recursive: true })
 process.env.CLAUDE_BIN = join(scratch, 'no-claude')
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const { api: API } = await usePorts()
 
 const { searchTranscripts, snippetOf, matchDoc, queryWords, clearSearchCache } = await import('../src/search.ts')
 const hub = await import('../src/hub.ts')
 const { addDevice } = await import('../src/store.ts')
 const { startServers } = await import('../src/http.ts')
 const TOKEN = 'search-test-device-token-0123456789'
-addDevice({ id: 'phone', name: 'Phone', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
 
 const projects = join(process.env.CLAUDE_CONFIG_DIR, 'projects', '-tmp-demo')
 mkdirSync(projects, { recursive: true })

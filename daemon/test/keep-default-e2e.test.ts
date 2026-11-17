@@ -7,42 +7,19 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { createServer } from 'node:net'
-import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { addPhone, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts } from './helpers/e2e.ts'
 
-const realClaude = [process.env.HN_E2E_CLAUDE, join(homedir(), '.local/bin/claude')].find((p) => p && existsSync(p))
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-kd-')))
-for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
+const realClaude = findClaude()
+const scratch = scratchDir('hn-kd-')
+clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
 const proj = join(scratch, 'proj')
 for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-Object.assign(process.env, {
-  HYPERNOVA_SUPPORT: join(scratch, 'support'),
-  HYPERNOVA_LOGS: join(scratch, 'logs'),
-  CLAUDE_CONFIG_DIR: claudeDir,
-  CODEX_HOME: join(scratch, 'codex'),
-  HOME: join(scratch, 'home'),
-  ZDOTDIR: join(scratch, 'zdot'),
-  TMPDIR: join(scratch, 'tmp'),
-  DISABLE_AUTOUPDATER: '1',
-  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-  ...(realClaude ? { CLAUDE_BIN: realClaude } : {}),
-})
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, CODEX_HOME: join(scratch, 'codex'), ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
+const { api: API } = await usePorts()
 
 /** The model of each main-loop request (the one with tools), by the marker in its last user message. */
 const asked: { model: string; text: string }[] = []
@@ -83,10 +60,9 @@ useClaudeProbe(async () =>
   ]),
 )
 const TOKEN = 'test-device-token-keep-default-0123456789'
-addDevice({ id: 'phone', name: 'Phone', model: 'P', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 const QUIET = ['--settings', '{"disableAllHooks":true}']
 
-const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
 async function until(what: string, check: () => boolean | Promise<boolean>, ms = 45_000): Promise<void> {
   const t0 = Date.now()
   while (!(await check())) {
@@ -94,18 +70,7 @@ async function until(what: string, check: () => boolean | Promise<boolean>, ms =
     await sleep(100)
   }
 }
-function call(method: string, path: string, body?: object): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' } }, (res) => {
-      let data = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (data += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: data ? JSON.parse(data) : null }))
-    })
-    req.on('error', reject)
-    req.end(body ? JSON.stringify(body) : undefined)
-  })
-}
+const call = phoneCalls(API, TOKEN)
 
 const timers: NodeJS.Timeout[] = []
 let closeServers: (() => Promise<void>) | null = null

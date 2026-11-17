@@ -9,12 +9,11 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer as httpServer, request } from 'node:http'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fakeCodexBin } from './fake-codex/server.ts'
+import { addPhone, callDaemon, scratchDir, usePorts } from './helpers/e2e.ts'
 
 // A zone where it's mid-day, for the whole file: the phone's counts below and the transcripts must all
 // land on one day, whatever the hour this runs (the daemon reads the zone as it counts).
@@ -25,7 +24,7 @@ const UPDATE = process.env.UPDATE_FIXTURES === '1'
 
 // Its real path: a Mac's temp folder is under a link (/var is /private/var), and the daemon, like Claude
 // Code, works in a project's real path, so it wouldn't say the folder these tests named.
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-contract-')))
+const scratch = scratchDir('hn-contract-')
 /**
  * The fixtures are a Linux server's, which is what the phone's parsers are checked against. On a Mac this
  * file still compares everything; the few things a Mac says differently on purpose are checked and then
@@ -114,18 +113,7 @@ chmodSync(fake, 0o755)
 symlinkSync(fake, join(scratch, 'bin', 'claude'))
 process.env.CLAUDE_BIN = join(scratch, 'bin', 'claude')
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const { api: API } = await usePorts()
 
 // The app the computer hands out (http.ts, findApk): the snapshot's `mac.app`, then `{t:"app"}`.
 const apkDir = join(process.env.HYPERNOVA_SUPPORT, 'android')
@@ -163,7 +151,7 @@ const rules = await import('../src/permission-rules.ts')
 rules.useManagedDir(join(scratch, 'managed'))
 
 const TOKEN = 'contract-test-device-token-0123456789abcdef'
-addDevice({ id: 'phone', name: 'Pixel', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
 const closeServers = startServers()
 
 /** Every message the phones hear from now on. */
@@ -190,22 +178,7 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-function call(method: string, path: string, body?: unknown, token: string | null = TOKEN): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const data = body === undefined ? undefined : JSON.stringify(body)
-    const headers: Record<string, string | number> = { host: `127.0.0.1:${API}` }
-    if (token) headers.authorization = `Bearer ${token}`
-    if (data) Object.assign(headers, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) })
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers }, (res) => {
-      let s = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (s += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: s ? JSON.parse(s) : null }))
-    })
-    req.on('error', reject)
-    req.end(data)
-  })
-}
+const call = (method: string, path: string, body?: unknown, token: string | null = TOKEN) => callDaemon(API, token, method, path, body)
 const get = (path: string) => call('GET', path)
 const post = (path: string, body: unknown = {}) => call('POST', path, body)
 /** A route's 200 answer (any other fails the test with the daemon's own error). */

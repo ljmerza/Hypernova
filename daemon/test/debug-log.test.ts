@@ -5,14 +5,13 @@
 import { after, before, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer, request, type Server } from 'node:http'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket from 'ws'
+import { addPhone, freePort, scratchDir } from './helpers/e2e.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hypernova-debug-'))
+const scratch = scratchDir('hypernova-debug-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -20,14 +19,6 @@ process.env.HOME = join(scratch, 'home')
 process.env.ZDOTDIR = join(scratch, 'zdot')
 process.env.HYPERNOVA_NO_DEV_APK = '1'
 mkdirSync(process.env.HOME, { recursive: true })
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
 const API = await freePort()
 const LOCAL = await freePort()
 process.env.HYPERNOVA_API_PORT = String(API)
@@ -44,7 +35,7 @@ const { debug, bundle } = await import('../src/cli/debug.ts')
 const logs = (m: Parameters<typeof cmdLogs>[0], flags: Record<string, string | boolean>) => cmdLogs(m, cliHost, flags, [])
 
 const DEVICE_TOKEN = 'dGVzdC1kZXZpY2UtdG9rZW4tMDEyMzQ1Njc4OWFiY2RlZg'
-addDevice({ id: 'devicedev1', name: 'Ada’s Pixel', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, DEVICE_TOKEN)
+addPhone(addDevice, DEVICE_TOKEN, { id: 'devicedev1', name: 'Ada’s Pixel', model: 'Pixel 9' })
 
 /** Every kind of secret, each with what must never be in a file. */
 const PEM_CERT = '-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUSECRETCERTSECRETCERT\n-----END CERTIFICATE-----'

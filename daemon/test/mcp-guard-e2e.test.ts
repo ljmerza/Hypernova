@@ -3,15 +3,14 @@
 // no Claude Code checks the flags; the rest are skipped where it isn't installed (CI).
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import { homedir, tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { addPhone, CLAUDE_MISSING, findClaude, scratchDir, usePorts } from './helpers/e2e.ts'
 
-const realClaude = [process.env.HN_E2E_CLAUDE, join(homedir(), '.local/bin/claude')].find((p) => p && existsSync(p))
-const skip = realClaude ? false : 'Claude Code isn’t installed here'
+const realClaude = findClaude()
+const skip = realClaude ? false : CLAUDE_MISSING
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-mcp-guard-')))
+const scratch = scratchDir('hn-mcp-guard-')
 const HOME = join(scratch, 'home')
 const CLAUDE = join(scratch, 'claude')
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
@@ -24,18 +23,7 @@ process.env.HYPERNOVA_WSL = '0'
 process.env.CLAUDE_BIN = realClaude ? realpathSync(realClaude) : join(scratch, 'none')
 for (const d of [HOME, CLAUDE]) mkdirSync(d, { recursive: true })
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+const { api: API } = await usePorts()
 
 const { startServers } = await import('../src/http.ts')
 const { addDevice, settings } = await import('../src/store.ts')
@@ -44,7 +32,7 @@ const { folderId } = await import('../src/mcp-view.ts')
 const { forgetModelLists } = await import('../src/models.ts')
 settings.lanAccess = false
 const TOKEN = 'mcp-guard-e2e-test-device-token-0123456789'
-addDevice({ id: 'phone', name: 'Pixel', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
 
 let close: () => Promise<void>
 before(async () => {

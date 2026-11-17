@@ -3,14 +3,13 @@
 // never the container's own; the listener itself stays on its own port. A bad value is ignored.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { addPhone, freePort, scratchDir } from './helpers/e2e.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hypernova-advertise-'))
+const scratch = scratchDir('hypernova-advertise-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -23,14 +22,6 @@ writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
 chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
 const API = await freePort()
 const LAN = await freePort()
 process.env.HYPERNOVA_API_PORT = String(API)
@@ -43,7 +34,7 @@ const { startServers, startPairing } = await import('../src/http.ts')
 const { addDevice, settings } = await import('../src/store.ts')
 settings.lanAccess = true
 const TOKEN = 'advertise-test-token-0123456789abcdef'
-addDevice({ id: 'phone', name: 'Phone', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Phone', model: 'Pixel' })
 
 function get(port: number, path: string, tls: boolean, headers: Record<string, string> = {}): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {

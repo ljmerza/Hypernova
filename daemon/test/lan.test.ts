@@ -10,15 +10,15 @@ import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { connect as tcpConnect, createServer, type Socket } from 'node:net'
+import { connect as tcpConnect, type Socket } from 'node:net'
 import { connect as tlsConnect, type TLSSocket } from 'node:tls'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { X509Certificate } from 'node:crypto'
 import { WebSocket } from 'ws'
+import { addPhone, freePort, scratchDir, sleep } from './helpers/e2e.ts'
 
-const scratch = mkdtempSync(join(tmpdir(), 'hypernova-lan-'))
+const scratch = scratchDir('hypernova-lan-', false)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -30,14 +30,6 @@ writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
 chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
 const API = await freePort()
 const LOCAL = await freePort()
 process.env.HYPERNOVA_API_PORT = String(API)
@@ -55,8 +47,8 @@ settings.lanAccess = true
 
 const TOKEN_A = 'lan-test-token-a-0123456789abcdef'
 const TOKEN_B = 'lan-test-token-b-0123456789abcdef'
-addDevice({ id: 'phoneA', name: 'Phone A', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN_A)
-addDevice({ id: 'phoneB', name: 'Phone B', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN_B)
+addPhone(addDevice, TOKEN_A, { id: 'phoneA', name: 'Phone A', model: 'Pixel' })
+addPhone(addDevice, TOKEN_B, { id: 'phoneB', name: 'Phone B', model: 'Pixel' })
 
 type Reply = { status: number; body: string; json: any; fingerprint: string | null }
 function loop(port: number, method: string, path: string, headers: Record<string, string> = {}, body?: string): Promise<Reply> {
@@ -345,7 +337,7 @@ test('the WebSocket over the listener needs the device certificate; the snapshot
 
 test('forgetting a device revokes its certificate at once, on the connection it holds too', async () => {
   const TOKEN_C = 'lan-test-token-c-0123456789abcdef'
-  addDevice({ id: 'phoneC', name: 'Phone C', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN_C)
+  addPhone(addDevice, TOKEN_C, { id: 'phoneC', name: 'Phone C', model: 'Pixel' })
   const idC = await enroll('phoneC', TOKEN_C)
   // One keep-alive connection for both requests, so the second rides the handshake of the first.
   const { Agent } = await import('node:https')
@@ -372,7 +364,7 @@ test('forgetting a device revokes its certificate at once, on the connection it 
   agent.destroy()
   // And DELETE /v1/devices/me by the phone itself, over the listener with its certificate.
   const TOKEN_D = 'lan-test-token-d-0123456789abcdef'
-  addDevice({ id: 'phoneD', name: 'Phone D', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN_D)
+  addPhone(addDevice, TOKEN_D, { id: 'phoneD', name: 'Phone D', model: 'Pixel' })
   const idD = await enroll('phoneD', TOKEN_D)
   const me = await lan(LAN, 'DELETE', '/v1/devices/me', { token: TOKEN_D, identity: idD })
   assert.equal(me.status, 200)
@@ -574,7 +566,7 @@ test('lanAccess off closes the listener and tells the feed {t:"lan", lan: null};
 
 test('a new device certificate closes the WebSockets opened with the old one (4002); the phone’s other sockets stay', async () => {
   const TOKEN_F = 'lan-test-token-f-0123456789abcdef'
-  addDevice({ id: 'phoneF', name: 'Phone F', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN_F)
+  addPhone(addDevice, TOKEN_F, { id: 'phoneF', name: 'Phone F', model: 'Pixel' })
   const idF = await enroll('phoneF', TOKEN_F)
   /** A feed that has its snapshot, and how it closes. */
   const feed = (url: string, opts: object) =>
@@ -597,7 +589,7 @@ test('a new device certificate closes the WebSockets opened with the old one (40
 
 test('the daemon keeps a device certificate’s expiry: deviceCert is false once it has run out, or when it was never recorded', async () => {
   const TOKEN_G = 'lan-test-token-g-0123456789abcdef'
-  addDevice({ id: 'phoneG', name: 'Phone G', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN_G)
+  addPhone(addDevice, TOKEN_G, { id: 'phoneG', name: 'Phone G', model: 'Pixel' })
   const idG = await enroll('phoneG', TOKEN_G)
   const validTo = Date.parse(new X509Certificate(idG.cert).validTo)
   const devs = await loop(LOCAL, 'GET', '/local/devices', { authorization: `Bearer ${adminToken}` })
@@ -614,7 +606,7 @@ test('the daemon keeps a device certificate’s expiry: deviceCert is false once
 
 test('a preview and the checklist asked for over the listener open there with the device certificate (the app’s WebView), and on the loopback phone API by the same path (a browser behind a proxy)', async () => {
   const TOKEN_H = 'lan-test-token-h-0123456789abcdef'
-  addDevice({ id: 'phoneH', name: 'Phone H', model: 'Pixel', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN_H)
+  addPhone(addDevice, TOKEN_H, { id: 'phoneH', name: 'Phone H', model: 'Pixel' })
   const idH = await enroll('phoneH', TOKEN_H)
   const dir = join(settings.projectsRoot, 'lan-preview')
   mkdirSync(dir, { recursive: true })
@@ -658,7 +650,6 @@ test('a preview and the checklist asked for over the listener open there with th
 
 // ── What the listener holds ──────────────────────────────────────────────
 const defaults = { ...lanLimits }
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /** The listener again with these limits (read when it starts); its port once it answers. */
 async function restartLan(limits: Partial<typeof lanLimits>): Promise<number> {
   Object.assign(lanLimits, defaults, limits)

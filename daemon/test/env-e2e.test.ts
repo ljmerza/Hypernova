@@ -3,12 +3,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as httpServer } from 'node:http'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { findClaude, scratchDir } from './helpers/e2e.ts'
 
-const realClaude = [process.env.HN_E2E_CLAUDE, join(homedir(), '.local/bin/claude')].find((p) => p && existsSync(p))
+const realClaude = findClaude()
 const nvm = join(homedir(), '.nvm/versions/node')
 const realCodex = [process.env.HN_E2E_CODEX, ...(existsSync(nvm) ? readdirSync(nvm).map((v) => join(nvm, v, 'bin/codex')) : [])]
   .filter((p): p is string => !!p && existsSync(p))
@@ -21,7 +22,7 @@ const realCodex = [process.env.HN_E2E_CODEX, ...(existsSync(nvm) ? readdirSync(n
     }
   })
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-env-e2e-')))
+const scratch = scratchDir('hn-env-e2e-')
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 const home = join(scratch, 'home')

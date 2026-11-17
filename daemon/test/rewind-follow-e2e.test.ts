@@ -5,43 +5,20 @@
 // Code. Skipped where Claude Code isn't installed (CI).
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
-import { createServer } from 'node:net'
-import { homedir, tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { addPhone, CLAUDE_MISSING, clearAgentEnv, findClaude, phoneCalls, scratchDir, sleep, throwawayEnv, usePorts, waiter } from './helpers/e2e.ts'
 
-const realClaude = [process.env.HN_E2E_CLAUDE, join(homedir(), '.local/bin/claude')].find((p) => p && existsSync(p))
+const realClaude = findClaude()
 /** HN_REWIND_DUMP=<folder> records the rewind's screens, as they are, to compare Claude Code versions. */
 const dump = process.env.HN_REWIND_DUMP
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-rwfollow-')))
-for (const k of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|HYPERNOVA|HN_)/.test(k)) delete process.env[k]
+const scratch = scratchDir('hn-rwfollow-')
+clearAgentEnv()
 const claudeDir = join(scratch, 'claude')
 const proj = join(scratch, 'proj')
 for (const d of ['home', 'zdot', 'tmp', 'claude', 'proj']) mkdirSync(join(scratch, d), { recursive: true })
-Object.assign(process.env, {
-  HYPERNOVA_SUPPORT: join(scratch, 'support'),
-  HYPERNOVA_LOGS: join(scratch, 'logs'),
-  CLAUDE_CONFIG_DIR: claudeDir,
-  HOME: join(scratch, 'home'),
-  ZDOTDIR: join(scratch, 'zdot'),
-  TMPDIR: join(scratch, 'tmp'),
-  DISABLE_AUTOUPDATER: '1',
-  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-  ...(realClaude ? { CLAUDE_BIN: realClaude } : {}),
-})
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
-const API = await freePort()
-process.env.HYPERNOVA_API_PORT = String(API)
-process.env.HYPERNOVA_LOCAL_PORT = String(await freePort())
-process.env.HYPERNOVA_LAN_PORT = '0'
+throwawayEnv(scratch, { CLAUDE_CONFIG_DIR: claudeDir, ...(realClaude ? { CLAUDE_BIN: realClaude } : {}) })
+const { api: API } = await usePorts()
 
 const T = '[Hypernova test]'
 const { startFake } = await import('./fake-provider/server.ts')
@@ -67,28 +44,10 @@ const { parseTranscript } = await import('../src/normalize.ts')
 const { startServers } = await import('../src/http.ts')
 const hooks = await import('../src/hooks.ts')
 const TOKEN = 'test-device-token-rwfollow-01234567'
-addDevice({ id: 'phone', name: 'Phone', model: 'P', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
-const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
-async function until(what: string, check: () => boolean | Promise<boolean>, ms = 60_000): Promise<void> {
-  const t0 = Date.now()
-  while (!(await check())) {
-    if (Date.now() - t0 > ms) throw new Error(`waited ${ms} ms for ${what}`)
-    await sleep(150)
-  }
-}
-function call(method: string, path: string, body?: object): Promise<{ status: number; json: any }> {
-  return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port: API, method, path, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' } }, (res) => {
-      let data = ''
-      res.setEncoding('utf8')
-      res.on('data', (c) => (data += c))
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, json: data ? JSON.parse(data) : null }))
-    })
-    req.on('error', reject)
-    req.end(body ? JSON.stringify(body) : undefined)
-  })
-}
+const until = waiter({ ms: 60_000, every: 150 })
+const call = phoneCalls(API, TOKEN)
 
 const timers: NodeJS.Timeout[] = []
 let closeServers: (() => Promise<void>) | null = null
@@ -172,7 +131,7 @@ function record(name: string, text: string): void {
   writeFileSync(join(dump, `${name}.txt`), text)
 }
 
-const skip = realClaude ? false : 'Claude Code isn’t installed here'
+const skip = realClaude ? false : CLAUDE_MISSING
 let a = { id: '', term: '' }
 let b = { id: '', term: '' }
 

@@ -4,14 +4,13 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { addPhone, freePort, scratchDir } from './helpers/e2e.ts'
 
 // Its real path: a Mac's temp folder is under a link (/var is /private/var), and Claude Code files local
 // servers under a repository's real path, as the daemon looks them up.
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'hn-agent-settings-')))
+const scratch = scratchDir('hn-agent-settings-')
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
 process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
@@ -29,14 +28,6 @@ writeFileSync(fakeClaude, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
 chmodSync(fakeClaude, 0o755)
 process.env.CLAUDE_BIN = fakeClaude
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer()
-    s.listen(0, '127.0.0.1', () => {
-      const port = (s.address() as { port: number }).port
-      s.close(() => resolve(port))
-    })
-  })
 const API = await freePort()
 const LOCAL = await freePort()
 process.env.HYPERNOVA_API_PORT = String(API)
@@ -51,7 +42,7 @@ const { upsertSession } = await import('../src/hub.ts')
 const { saveThread, removeThread } = await import('../src/codex-link.ts')
 settings.lanAccess = false
 const TOKEN = 'agent-settings-test-device-token-0123456789'
-addDevice({ id: 'phone', name: 'Pixel', model: 'Pixel 9', createdAt: Date.now(), lastSeenAt: Date.now() }, TOKEN)
+addPhone(addDevice, TOKEN, { name: 'Pixel', model: 'Pixel 9' })
 
 let close: () => Promise<void>
 before(async () => {
