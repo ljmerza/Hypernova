@@ -41,6 +41,11 @@
     <string name="history_none_in">Nothing in %1$s has ended lately.</string>
     <!-- Full-text search: the Mac looks inside the conversations from 3 characters. -->
     <string name="history_searching">Searching inside conversations…</string>
+    <!-- Resume with nothing sent (owner, 2026-11-16): History's long-press menu, an ended session's key, the desktop's pane. -->
+    <string name="reopen">Resume</string>
+    <string name="reopen_busy">Resuming…</string>
+    <string name="reopen_line">Nothing is sent: it waits, idle, for your next message.</string>
+    <string name="reopen_done">%1$s is back on Home.</string>
     <string name="history_partial">Partial results: your Mac ran out of time before it read every conversation.</string>
     <!-- Home's search (ui/home/HomeScreen.kt, idea HM8): the lens in the top bar, its field and an empty result. -->
     <string name="home_search">Search sessions</string>

@@ -604,6 +604,14 @@ private fun SessionChat(
                 }
                 // 11.
                 Spacer(Modifier.height(10.dp))
+                // 11a. Resume an ended session with nothing sent (Change 3), just above the box.
+                if (reopenOffered(session)) {
+                    ResumeKey(hub, session, onResumed = { id: String ->
+                        follow = true
+                        if (id != sessionId) opener.switchSession(id)
+                    })
+                    Spacer(Modifier.height(10.dp))
+                }
                 // 12. The `/` commands (Claude Code's only).
                 val query = if (session.codex) null else commandQuery(draft)
                 val commands = rememberCommands(hub, session.cwd, wanted = query != null)

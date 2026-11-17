@@ -21,6 +21,7 @@
     <string name="tip_home_server">With more than one server, hold the server key to step to the next one. A tap still opens the list.</string>
     <string name="tip_home_logo">Tap the mark at the top left to go back to the top of Sessions, from any tab.</string>
     <string name="tip_home_notice">Swipe a notice above the sessions to the right to put it away. Undo brings it back for a few seconds.</string>
+    <string name="tip_history_resume">Hold a session in History to resume it with nothing sent: it\'s back on Home, idle, ready for your next message.</string>
 
     <string name="tip_chat_band">Tap the band under the title to open the session\'s sheet: its mode, model, effort, agents, commands and more. When it\'s too long to fit, drag it sideways.</string>
     <string name="tip_chat_message">Hold a message, yours or Claude\'s, for its menu: copy, quote or select its words. The menu\'s first line says when it was sent.</string>
@@ -48,6 +49,7 @@
 
     <string name="tip_pic_home_bar">Home\'s top bar, the place outlined.</string>
     <string name="tip_pic_home_cards">Home\'s list of sessions, the place outlined.</string>
+    <string name="tip_pic_history">History\'s list of ended sessions, a card outlined.</string>
     <string name="tip_pic_home_notice">A notice above Home\'s sessions, outlined.</string>
     <string name="tip_pic_chat_top">The top of a session\'s chat, the place outlined.</string>
     <string name="tip_pic_chat_code">A reply with a code box, the box outlined.</string>

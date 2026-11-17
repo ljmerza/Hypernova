@@ -1586,11 +1586,12 @@ test('Home mirrors `claude agents`: a job resumed with no prompt waits on nothin
   assert.equal(hub.getSession('mirror-job-2')?.state, 'ended')
 })
 
-test('Resume from History: a removed session goes on as a job under its own id with no prompt, its line gone from the file', async () => {
+test('Resume from History: a removed session that ran as a job goes on as a job under its own id with no prompt, its line gone from the file', async () => {
   settings.claudeAgents = true
   hooks.installIntegration()
   const sid = 'feedbeef-0000-4000-8000-000000000001'
-  transcript(sid)
+  // Since 2026-11-16 ("Resume from History, idle") only one Claude Code stamped as a job's comes back as a job.
+  transcriptOf(sid, jobLine(sid))
   hub.discover()
   hub.upsertSession(sid, { state: 'idle', title: 'A conversation' })
   assert.equal((await del(`/v1/sessions/${sid}`)).status, 200)
@@ -1611,6 +1612,29 @@ test('Resume from History: a removed session goes on as a job under its own id w
   hub.applyAgentList([])
   assert.notEqual(hub.getSession(sid)?.state, 'ended')
   hooks.uninstallIntegration()
+})
+
+test('Resume from History: a removed session that never ran as a job comes back in a shared terminal, in its mode, with the setting on', async () => {
+  settings.claudeAgents = true
+  hooks.installIntegration()
+  const sid = randomUUID()
+  transcriptOf(sid, plainLine(sid))
+  hub.discover()
+  hub.upsertSession(sid, { state: 'idle', title: 'A plain one', permissionMode: 'plan' })
+  assert.equal((await del(`/v1/sessions/${sid}`)).status, 200)
+  rmSync(join(fakeDir(), 'bg-args'), { force: true })
+  const r = await post(`/v1/sessions/${sid}/resume`, {})
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  assert.equal(r.json.session.id, sid)
+  assert.equal(r.json.session.agentJob ?? null, null, 'not a job')
+  assert.ok(!existsSync(join(fakeDir(), 'bg-args')), 'no claude --bg')
+  const { args } = await restartHolderArgs(sid)
+  assert.ok(args.includes('--resume') && args.includes(sid), args.join(' '))
+  assert.equal(args[args.indexOf('--permission-mode') + 1], 'plan', args.join(' '))
+  assert.ok(!args.includes('--'), 'no prompt')
+  hooks.uninstallIntegration()
+  const tid = await new Promise<string | null>((ok) => { scanTerms(); ok(termOf(sid)) })
+  if (tid) await endTermAndWait(tid)
 })
 
 test('Resume from History: refused while its folder is gone, and it stays in History; a session that went on elsewhere or runs just answers', async () => {

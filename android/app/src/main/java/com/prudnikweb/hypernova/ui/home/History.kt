@@ -34,6 +34,7 @@ import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.HistorySearch
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.LinkState
+import com.prudnikweb.hypernova.data.Reopen
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.rememberFullText
@@ -56,7 +57,7 @@ import java.time.ZoneId
  * Ended sessions, most recent first, but for the ones a restart of the Mac ended lately (Home keeps
  * those), under the days they ended on (Today, Yesterday, Mon 13 Oct): every conversation /resume would
  * offer, the ones taken off Home too. A tap opens one to read, with nothing started; writing in it
- * resumes it, and it's back on Home. A search finds one by its
+ * resumes it, and it's back on Home, as does Resume in a card's long-press menu ([HistoryMenu]), with nothing sent. A search finds one by its
  * title, project or last line, and from 3 characters by the words inside it, which the current
  * Mac looks for ([Hub.searchHistory]; a hit shows its snippet in its card, [HitSnippet]); with several projects,
  * choices narrow it to one (audit P9).
@@ -188,9 +189,13 @@ private fun HistoryList(
                 val hub = row.hub
                 val dim = if (row.offline) Modifier.graphicsLayer { alpha = OFFLINE_ALPHA } else Modifier
                 // A hit shows the snippet the server found inside it in the card's two lines, as on Home while searching.
+                // A long press offers Resume with nothing sent (owner, 2026-11-16), on the row's own computer while it's linked.
+                val menu: (@Composable (() -> Unit) -> Unit)? =
+                    if (!row.offline && Reopen.offered(s)) { dismiss -> HistoryMenu(hub, s, dismiss) } else null
                 SessionCard(
                     s, now = now, scramble = false, onClick = { onOpen(row) }, modifier = Modifier.screenSides().animateItem().then(dim),
                     codex = s.codex && com.prudnikweb.hypernova.data.AgentLead.both(hub.claude, hub.codex), hit = row.hit, server = row.name, offline = row.offline,
+                    menu = menu,
                 )
             }
         }

@@ -49,12 +49,18 @@ import com.prudnikweb.hypernova.data.Core
 import com.prudnikweb.hypernova.data.DeleteKind
 import com.prudnikweb.hypernova.data.Hub
 import com.prudnikweb.hypernova.data.MenuOffer
+import com.prudnikweb.hypernova.data.Reopen
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.platform.wordsNow
 import com.prudnikweb.hypernova.data.SESSION_NAME_MAX
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.desktop.Shell
 import com.prudnikweb.hypernova.desktop.Ui
 import com.prudnikweb.hypernova.desktop.offersRename
 import com.prudnikweb.hypernova.desktop.removeBody
+import com.prudnikweb.hypernova.ui.session.ReopenButton
+import com.prudnikweb.hypernova.ui.session.ReopenWords
+import com.prudnikweb.hypernova.ui.session.rememberReopen
 import kotlinx.coroutines.launch
 
 /** The tag of the pane's Rename, Stop and Remove, for the tests: the status bar has a Stop of its own. */
@@ -64,17 +70,26 @@ const val ACTIONS_TAG = "session-actions"
  * The phone's session menu (ui/home/SessionMenu.kt) as buttons in the pane: Rename, Stop and Remove from list, as
  * [MenuOffer] has them, in its words. Remove asks first and says what it closes; Stop goes at once, as on the phone.
  * The server's words come back when it can't. docs/DECISIONS.md, "The desktop client's Remove from list and Rename".
+ * An ended session has Resume first: it starts again with nothing sent ("Resume from History, idle").
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SessionActions(hub: Hub, s: Session, shell: Shell, modifier: Modifier = Modifier) {
     val offer = MenuOffer.of(s)
     val rename = offersRename(s, offer)
-    if (!rename && !offer.stop && !offer.delete) return
+    // Resume with nothing sent (owner, 2026-11-16): an ended session, in History or not, starts again idle.
+    val reopen = Reopen.offered(s)
+    if (!rename && !offer.stop && !offer.delete && !reopen) return
     var renaming by remember(s.id) { mutableStateOf(false) }
     var removing by remember(s.id) { mutableStateOf(false) }
     GlassCard(modifier.testTag(ACTIONS_TAG)) {
         Column(Modifier.padding(16.dp)) {
+            if (reopen) {
+                val run = rememberReopen(hub, s.id)
+                val words = wordsNow()
+                ReopenButton(run, onResumed = { shell.say(words.getString(Str.reopen_done, s.name)) })
+                ReopenWords(run, Modifier.padding(top = 6.dp, bottom = 8.dp))
+            }
             if (renaming) RenameForm(hub, s) { renaming = false }
             else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (rename) Pill(Ui.session_rename.text(), { renaming = true }, kind = PillKind.Outline, height = 36.dp)

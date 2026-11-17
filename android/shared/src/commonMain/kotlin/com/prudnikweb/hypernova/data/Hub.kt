@@ -147,6 +147,7 @@ interface Hub {
     val appUpdate: AppUpdate? get() = null
     fun interrupt(sessionId: String)
     suspend fun resume(sessionId: String): Result<String>
+    suspend fun reopen(sessionId: String): Result<String> = unsupported()
     fun answer(sessionId: String, item: Item.Approval, answer: Answer)
     fun approval(sessionId: String): WApproval? = null
     suspend fun answerApproval(id: String, answer: Answer): Boolean = false

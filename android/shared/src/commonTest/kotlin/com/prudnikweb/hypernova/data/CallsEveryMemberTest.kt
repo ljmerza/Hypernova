@@ -40,6 +40,7 @@ class CallsEveryMemberTest {
             it.calls.sendClientLog(Upload("log.txt", "text/plain", 3) { o -> o.write("abc".toByteArray()) })
         },
         CallsCase("resume", "POST", "/v1/sessions/s1/continue", "{}", words(Str.err_continue), applied = "s1") { it.calls.resume("s1") },
+        CallsCase("reopen", "POST", "/v1/sessions/s1/resume", "{}", words(Str.err_reopen), applied = "s1") { it.calls.reopen("s1") },
         CallsCase("models", "GET", "/v1/models", null, words(Str.err_models)) { it.calls.models() },
         CallsCase("searchHistory", "GET", "/v1/history/search?q=hello+world", null, null, unpairs = false) { it.calls.searchHistory("  hello world ") },
         CallsCase("commands", "GET", "/v1/commands?project=%2Fp%2Fapp", null, words(Str.err_commands)) { it.calls.commands("/p/app") },

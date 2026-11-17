@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -251,7 +252,8 @@ class HistoryTest {
         onNode(hasTestTag(PANE_TAG)).assertDoesNotExist()
         choose(copy)
         inPane(copy).assertIsDisplayed()
-        inPane(Ui.desk_pane_in_history.text()).assertIsDisplayed()
+        // Under Resume ("Resume from History, idle"), so in a window this low it's a scroll away.
+        inPane(Ui.desk_pane_in_history.text()).performScrollTo().assertIsDisplayed()
         row(fixed).assertDoesNotExist()
         render("43-history-narrow")
         inPane(Ui.back.text()).performClick()

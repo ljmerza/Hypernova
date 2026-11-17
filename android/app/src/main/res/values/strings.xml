@@ -169,6 +169,7 @@
     <string name="err_send">Couldn\'t send. Your message is back in the box.</string>
     <string name="err_interrupt">Couldn\'t interrupt the session.</string>
     <string name="err_continue">Couldn\'t continue the session.</string>
+    <string name="err_reopen">Couldn\'t resume the session.</string>
     <string name="err_answer">Couldn\'t send your answer. Try again.</string>
     <string name="err_already_answered">Already answered somewhere else.</string>
     <string name="err_start">Couldn\'t start the session.</string>

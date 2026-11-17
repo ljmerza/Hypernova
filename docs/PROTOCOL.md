@@ -2162,10 +2162,25 @@ daemon doesn't know.
   Claude Code says it runs somewhere already. For one running, or one that went on with another agent,
   it just answers as it is.
 - **Refusals:** 404 `no_session`; 409 `folder_gone` (the folder it ran in has gone, a removed job's
-  worktree say; it stays in History; `…/prompt` on an ended session says the same), and what starting a
-  session can say (`no_provider`). An older daemon answers 404 `not_found`.
-- **Rules:** as /resume: no prompt, so no turn. The Android app doesn't call it: its History opens a
-  session to read, and writing in it resumes it. See History.
+  worktree say; it stays in History; `…/prompt` on an ended session says the same), `sdk_missing` (no
+  shared terminals here, through Claude Code or its hooks, and no SDK to run it with), and what starting a
+  session can say (`no_provider`); Codex's own errors when it isn't reachable (`codex_off`, …). An older
+  daemon answers 404 `not_found`.
+- **Rules:** as /resume: no prompt, so no turn, and nothing is typed or sent, so it costs nothing until
+  the next message. Resume in the apps (owner, 2026-11-16; DECISIONS, "Resume from History, idle"): History's
+  long-press menu, an ended session's screen and the desktop's session pane call it; a tap in History still
+  only opens a session to read.
+  - **Where it runs:** one that ran as a `claude agents` job (with settings.claudeAgents on, on the
+    subscription, its transcript there and stamped as a job's, as writing in it requires) comes back as a job;
+    anything else in a new shared terminal, `claude --resume <id>`; with no shared terminals here, the server
+    takes it over through the SDK and it's `idle` at once. Codex's comes back through its own app-server
+    (`thread/resume`, no turn).
+  - **Its mode, always named** (since 2026-11-16): the mode it had (`default`, `manual`, `acceptEdits`,
+    `auto`, `plan`, `dontAsk`), else `default`: never Bypass, and never left to Claude Code's own default.
+    Its model and effort as it had them.
+  - **One at a time:** a second call for the same session while one is under way (a double tap, two devices)
+    starts nothing: it waits and gets the same answer or refusal. A later one answers the session as it is.
+  - See History.
 
 #### POST /v1/jobs/respawn
 
