@@ -23,9 +23,10 @@ import { join, extname, normalize, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const ASSETS = join(ROOT, 'android', 'app', 'src', 'main', 'assets')
 const args = process.argv.slice(2)
 const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : dflt }
+// --assets <folder>: another copy of the pages (an older one, to compare).
+const ASSETS = opt('assets', join(ROOT, 'android', 'app', 'src', 'main', 'assets'))
 const MEASURE = args.includes('--measure')
 const WEBGL = opt('webgl', null)
 const GL = opt('gl', 'swiftshader')
@@ -156,14 +157,14 @@ const rx = (items) => `hn.rx(1, ${JSON.stringify(items)})`
 const message = (m) => 't' + JSON.stringify(m)
 
 /** The page, ready and connected. [unicode]: what the holder's hello says (undefined: an older holder). */
-async function open(browserUrl, base, { unicode = '15-graphemes', webgl = false } = {}) {
+async function open(browserUrl, base, { unicode = '15-graphemes', webgl = false, dir = 'term' } = {}) {
   const p = await page(browserUrl)
   await p.cdp('Page.enable')
   await p.cdp('Runtime.enable')
   await p.cdp('Emulation.setDeviceMetricsOverride', VIEW)
   await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
   await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: STUB })
-  await p.cdp('Page.navigate', { url: `${base}/term/index.html${webgl ? '?webgl=1' : ''}` })
+  await p.cdp('Page.navigate', { url: `${base}/${dir}/index.html${webgl ? '?webgl=1' : ''}` })
   const ready = await until(p, '__hn.ready')
   await p.evaluate('hn.connect(null)')
   const [cols, rows] = await until(p, '__hn.opens[0]')
@@ -490,6 +491,61 @@ async function measure(browserUrl, base) {
   console.table(out)
 }
 
+/**
+ * Bytes, size changes and snapshots kept in the order they came (docs/DECISIONS.md, "The terminal view kept in step"): the
+ * page's copy matches the holder's own, which takes each in turn. A batch from the app can hold output drawn for one size,
+ * then a state with another: the output is laid out at the size it was drawn for, then the size changes. A snapshot clears
+ * only what came before it, never what follows.
+ */
+async function inStep(browserUrl, base, dir) {
+  let need
+  try { need = createRequire(join(ROOT, 'daemon', 'package.json')) } catch {}
+  let Terminal
+  try { ({ Terminal } = need('@xterm/headless')) } catch (e) {
+    if (e?.code !== 'MODULE_NOT_FOUND') throw e
+    console.log('-- skipped the order checks: no daemon/node_modules')
+    return
+  }
+  const { p, cols, rows } = await open(browserUrl, base, { dir })
+  const holder = new Terminal({ cols, rows, scrollback: 1000, allowProposedApi: true })
+  const put = (d) => new Promise((ok) => holder.write(d, ok))
+  const screenOf = () => Array.from({ length: holder.rows }, (_, i) => holder.buffer.active.getLine(holder.buffer.active.viewportY + i)?.translateToString(true) ?? '')
+  const settle = async () => { const f = await p.evaluate('__hn.frames'); await until(p, `__hn.frames >= ${f + 3}`) }
+  const same = async (what) => {
+    await settle()
+    const s = await p.evaluate('hn.peek()')
+    const theirs = screenOf()
+    const diff = s.lines.findIndex((l, i) => l !== theirs[i])
+    check(`${dir}: ${what}`, s.cols === holder.cols && s.rows === holder.rows && diff < 0, diff < 0 ? `${s.cols}×${s.rows}` : `row ${diff}: ${JSON.stringify(s.lines[diff])} here, ${JSON.stringify(theirs[diff])} at the holder`)
+  }
+
+  // Drawn for this width, with the cursor placed by column, then a window takes a narrower size: all in one batch.
+  const drawn = `\x1b[H\x1b[2J${'─'.repeat(cols)}\r\n\x1b[${cols - 6}Gend\x1b[3;1H❯ box`
+  await p.evaluate(rx([message({ t: 'snapshot', data: '' }), 'b' + b64(drawn), message({ t: 'state', cols: cols - 20, rows, tty: 1, phone: 1 })]))
+  await put(drawn)
+  holder.resize(cols - 20, rows)
+  await same('output drawn before a size change is laid out at its own size')
+
+  // Output at the new size, then back: the same in the other direction.
+  const narrow = `\x1b[H\x1b[2J${'═'.repeat(cols - 20)}\r\n\x1b[${cols - 26}Gtwo`
+  await p.evaluate(rx(['b' + b64(narrow), message({ t: 'state', cols, rows, tty: 0, phone: 1 })]))
+  await put(narrow)
+  holder.resize(cols, rows)
+  await same('and output drawn before a size change back')
+
+  // Output still on its way, then a snapshot (a reconnect): the snapshot starts clean, and what follows it is drawn on it.
+  const before = '\x1b[H\x1b[2J' + Array.from({ length: rows }, (_, i) => `old line ${i}`).join('\r\n')
+  holder.reset()
+  await put('fresh line 0\r\nfresh line 1')
+  const snap = new (need('@xterm/addon-serialize').SerializeAddon)()
+  holder.loadAddon(snap)
+  const data = snap.serialize({ scrollback: 2000 })
+  await p.evaluate(rx(['b' + b64(before), message({ t: 'snapshot', data }), 'b' + b64('\r\nafter it')]))
+  await put('\r\nafter it')
+  await same('a snapshot clears what came before it, not what follows')
+  await p.close()
+}
+
 const chrome = await findChrome()
 const server = await serve()
 const base = `http://127.0.0.1:${server.address().port}`
@@ -502,6 +558,8 @@ try {
     await links(browser.url, base)
     await search(browser.url, base)
     await stillWorks(browser.url, base)
+    await inStep(browser.url, base, 'term')
+    await inStep(browser.url, base, 'term-ghostty')
   }
 } finally {
   browser.done()

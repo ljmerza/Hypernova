@@ -185,6 +185,10 @@
   function connect(url) {
     if (!term) return
     letGo()
+    // A new session: nothing waiting from the old socket is written. Writes xterm.js already has
+    // still count in `parsing`, so the new snapshot's reset comes after them.
+    waiting.length = 0
+    session++
     ended = false
     computerOpen = false
     serverCols = serverRows = 0
@@ -233,19 +237,63 @@
     }
   }
 
+  // ------------------------------------------------------------------ output, in the order it came
+  // xterm.js parses what term.write is given in later tasks, but term.resize and term.reset act at
+  // once. So the server's size and a snapshot's reset wait here until every write handed to
+  // xterm.js before them has been parsed (its write callbacks count them), and output that comes
+  // after them waits behind them. Output with nothing waiting goes straight to term.write, which
+  // keeps its own order.
+  const waiting = [] // { fn } or { data, then }, in arrival order
+  let parsing = 0 // writes handed to xterm.js and not parsed yet
+  let session = 0 // a new connect drops what's waiting from the old one
+  function run(fn) { try { fn() } catch (e) { console.error('in order', e) } }
+  function writeNow(data, then) {
+    parsing++
+    term.write(data, () => {
+      // Inside xterm.js's write loop: nothing may throw out of here.
+      if (then) run(then)
+      parsing--
+      if (!parsing) pump()
+    })
+  }
+  function pump() {
+    while (waiting.length) {
+      const w = waiting[0]
+      if (w.fn && parsing) return
+      waiting.shift()
+      if (w.fn) run(w.fn)
+      else writeNow(w.data, w.then)
+    }
+  }
+  /** Output for the engine, after whatever came before it. */
+  function output(data, then) {
+    if (waiting.length) waiting.push({ data, then })
+    else writeNow(data, then)
+  }
+  /** Something that acts on the engine at once, once everything that came before it is parsed. */
+  function inOrder(fn) {
+    if (!waiting.length && !parsing) run(fn)
+    else waiting.push({ fn })
+  }
+
   function onMessage(data) {
     if (typeof data !== 'string') {
-      term.write(new Uint8Array(data))
+      output(new Uint8Array(data))
       return
     }
     let m
     try { m = JSON.parse(data) } catch { return }
     if (!m || typeof m !== 'object') return
     switch (m.t) {
-      case 'snapshot':
-        term.reset()
-        term.write(typeof m.data === 'string' ? m.data : '', () => fresh())
+      case 'snapshot': {
+        const snap = typeof m.data === 'string' ? m.data : ''
+        const s = session
+        inOrder(() => {
+          term.reset()
+          writeNow(snap, () => { if (s === session) fresh() })
+        })
         break
+      }
       case 'hello':
         term.unicode.activeVersion = m.unicode === '15-graphemes' ? '15-graphemes' : '6'
         onState(m)
@@ -263,9 +311,14 @@
   function onState(m) {
     if ('tty' in m) computerOpen = Number(m.tty) > 0
     if (m.cols && m.rows) {
-      serverCols = Number(m.cols)
-      serverRows = Number(m.rows)
-      follow()
+      // The size takes effect after the output that came before it (Change 2).
+      const cols = Number(m.cols)
+      const rows = Number(m.rows)
+      inOrder(() => {
+        serverCols = cols
+        serverRows = rows
+        follow()
+      })
     }
     HN.state(JSON.stringify({ cols: m.cols, rows: m.rows, mac: m.tty, phone: m.phone, title: typeof m.title === 'string' ? m.title : '' }))
   }

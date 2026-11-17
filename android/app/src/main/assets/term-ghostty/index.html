@@ -220,6 +220,10 @@
     }
   }
 
+  // Output, the server's size and a snapshot take effect in the order they came (Change 2): the
+  // engine's write parses at once (into its WebAssembly terminal, synchronously), so by the time a
+  // `state` follows or a snapshot resets, everything received before it is already in the engine.
+  // Nothing here may defer a write.
   function onMessage(data) {
     if (typeof data !== 'string') {
       write(new Uint8Array(data))
