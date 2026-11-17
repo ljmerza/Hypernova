@@ -211,6 +211,20 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     const m = s.permissionMode
     return typeof m === 'string' && GIVEN_BACK_MODES.includes(m) ? m : undefined
   }
+  /** The mode a session comes back in (Change 2): its given-back mode, else `default`. Always named, never Bypass. */
+  function comeBackMode(s: SessionRec): string {
+    return givenBackMode(s) ?? 'default'
+  }
+  /**
+   * The server's own session, ended, coming back: before anything else, its saved record and the
+   * session take the mode it comes back in, so a Bypass run that ended doesn't come back in Bypass.
+   */
+  function settleSdkMode(id: string, s: SessionRec): void {
+    const mode = comeBackMode(s)
+    const m = host.getManaged(id)
+    if (m && m.permissionMode !== mode) host.saveManaged({ ...m, permissionMode: mode })
+    if (s.permissionMode !== mode) host.upsertSession(id, { permissionMode: mode })
+  }
   function claudeEffortOf(s: SessionRec): string | undefined {
     return host.isClaudeEffort(s.effort) ? s.effort : undefined
   }
@@ -218,7 +232,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   /** Takes over an ended terminal session so the server can continue it itself. */
   function takeOver(id: string, s: SessionRec, model: string | null): void {
     if (host.getManaged(id)) return
-    const m: Managed = { id, cwd: s.cwd, providerId: 'anthropic', model, permissionMode: 'default', createdAt: host.now() }
+    const m: Managed = { id, cwd: s.cwd, providerId: 'anthropic', model, permissionMode: comeBackMode(s), createdAt: host.now() }
     const effort = claudeEffortOf(s)
     if (effort !== undefined) m.effort = effort
     host.saveManaged(m)
@@ -236,13 +250,13 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   }
 
   /** Resumes it as a `claude agents` job; resolves the session it runs as. */
-  async function resumeAsJob(id: string, s: SessionRec, mode: string | undefined = givenBackMode(s)): Promise<string> {
+  async function resumeAsJob(id: string, s: SessionRec): Promise<string> {
     const o: Parameters<SendHost['createAgentsJob']>[0] = { cwd: s.cwd, resume: id }
     const title = typeof s.title === 'string' ? s.title.trim() : ''
     if (title !== '' && title !== 'New session') o.name = s.title as string
     const model = rememberedModel(id) ?? host.getManaged(id)?.model ?? null
     if (model) o.model = model
-    if (mode) o.permissionMode = mode
+    o.permissionMode = comeBackMode(s)
     const effort = claudeEffortOf(s)
     if (effort) o.effort = effort
     const runsAs = await host.createAgentsJob(o)
@@ -331,6 +345,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
     // 6. The server's own run.
     if (host.isSdk(id)) {
+      if (ended(s)) settleSdkMode(id, s)
       await host.needSdk()
       host.upsertSession(id, { stoppedForAway: false })
       return { id, queued: host.runPrompt(id, text, o.clientId) === true }
@@ -350,8 +365,8 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     s = host.getSession(id) ?? s
     if (openElsewhere) {
       const newId = shared
-        ? host.createSharedTerminal({ cwd: s.cwd, prompt: text, forkFrom: id })
-        : host.createRun({ cwd: s.cwd, prompt: text, forkFrom: id })
+        ? host.createSharedTerminal({ cwd: s.cwd, prompt: text, forkFrom: id, permissionMode: comeBackMode(s) })
+        : host.createRun({ cwd: s.cwd, prompt: text, forkFrom: id, permissionMode: comeBackMode(s) })
       return { id: newId, queued: false, forked: true }
     }
     const model = rememberedModel(id)
@@ -359,6 +374,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     if (shared) {
       const opts: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.cwd, prompt: text, resume: id }
       if (model) opts.model = model
+      opts.permissionMode = comeBackMode(s)
       runsAs = host.createSharedTerminal(opts) || id
     } else {
       takeOver(id, s, model ?? null)
@@ -716,14 +732,14 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     }
     const term = heldTerm(id)
     if (term && s.origin === 'hypernova' && m?.engine === 'term') {
-      const started = await restartTerminal(id, s, term, () => host.createSharedTerminal({ cwd: s.cwd, resume: id, providerId }))
+      const started = await restartTerminal(id, s, term, () => host.createSharedTerminal({ cwd: s.cwd, resume: id, providerId, permissionMode: comeBackMode(s) }))
       return { id: started, forked: false }
     }
     const shared = await sharedTerminals()
     if (term || (!ended(s) && host.isLiveTerminal(id))) {
       let newId: string
       if (shared) {
-        const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.cwd, forkFrom: id, providerId }
+        const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.cwd, forkFrom: id, providerId, permissionMode: comeBackMode(s) }
         if (typeof s.title === 'string') o.title = s.title
         newId = host.createSharedTerminal(o)
       } else {
@@ -732,7 +748,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       return { id: newId, forked: true }
     }
     if (shared) {
-      const it = host.createSharedTerminal({ cwd: s.cwd, resume: id, providerId })
+      const it = host.createSharedTerminal({ cwd: s.cwd, resume: id, providerId, permissionMode: comeBackMode(s) })
       return { id: it || id, forked: false }
     }
     takeOver(id, s, null)
@@ -752,8 +768,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     }
     host.resolveSession(id)
     const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.cwd, resume: id }
-    const mode = givenBackMode(s)
-    if (mode) o.permissionMode = mode
+    o.permissionMode = comeBackMode(s)
     const model = rememberedModel(id) ?? host.getManaged(id)?.model ?? null
     if (model) o.model = model
     await restartTerminal(id, s, term, () => host.createSharedTerminal(o))
@@ -761,11 +776,6 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   }
 
   // ------------------------------------------------------------ resume with no message
-
-  /** The mode the resume route always passes: a given-back mode, else `default` (never Bypass). */
-  function resumeMode(s: SessionRec): string {
-    return givenBackMode(s) ?? 'default'
-  }
 
   /** One resume at a time per session: a second call while one is under way waits for it and shares its outcome. */
   function resume(id: string): Promise<{ id: string; forked: boolean }> {
@@ -782,7 +792,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     if (host.isCodex(id)) { await host.resumeCodex(id); return { id, forked: false } }
     if (!ended(s)) { host.undelete(id); return { id, forked: false } }
     const idle = () => host.upsertSession(id, { state: 'idle', activity: null, lastActivityAt: host.now() })
-    if (host.isSdk(id)) { host.undelete(id); idle(); return { id, forked: false } }
+    if (host.isSdk(id)) { settleSdkMode(id, s); host.undelete(id); idle(); return { id, forked: false } }
     if (folderIsGone(s)) throw refuse(409, 'folder_gone', folderGone(machine(), s.cwd))
     if (!(await sharedTerminals())) {
       host.undelete(id)
@@ -794,14 +804,14 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     }
     if (jobAllowed(id, s) && await host.ranAsJob(s.transcriptPath)) {
       host.undelete(id)
-      const runsAs = await resumeAsJob(id, s, resumeMode(s))
+      const runsAs = await resumeAsJob(id, s)
       return { id: runsAs, forked: runsAs !== id }
     }
     host.undelete(id)
     const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.cwd, resume: id }
     const model = rememberedModel(id) ?? host.getManaged(id)?.model ?? null
     if (model) o.model = model
-    o.permissionMode = resumeMode(s)
+    o.permissionMode = comeBackMode(s)
     const runsAs = host.createSharedTerminal(o) || id
     remembered.delete(id)
     return { id: runsAs, forked: runsAs !== id }

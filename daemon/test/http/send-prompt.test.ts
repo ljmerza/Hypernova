@@ -119,7 +119,7 @@ describe('promptSession: terminals', () => {
     st.flags.agentsOn = true
     st.addSession({ id: 's1', state: 'ended', title: 'New session' }); st.transcript('s1')
     await sx.promptSession('s1', 'hi')
-    assert.deepEqual(st.called('createAgentsJob')[0], [{ cwd: st.sessions.get('s1')!.cwd, resume: 's1' }])
+    assert.deepEqual(st.called('createAgentsJob')[0], [{ cwd: st.sessions.get('s1')!.cwd, resume: 's1', permissionMode: 'default' }])
   })
 })
 
@@ -138,7 +138,7 @@ describe('promptSession: the server’s own run, forks and resumes', () => {
     st.addSession({ id: 's1' }); st.live.add('s1')
     const r = await sx.promptSession('s1', 'hi')
     assert.equal(r.forked, true); assert.equal(r.queued, false); assert.notEqual(r.id, 's1')
-    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('s1')!.cwd, prompt: 'hi', forkFrom: 's1' }])
+    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('s1')!.cwd, prompt: 'hi', forkFrom: 's1', permissionMode: 'default' }])
   })
   test('open elsewhere without shared terminals: a fork through the SDK', async () => {
     st.flags.shared = false
@@ -146,7 +146,7 @@ describe('promptSession: the server’s own run, forks and resumes', () => {
     const r = await sx.promptSession('s1', 'hi')
     assert.equal(r.forked, true)
     assert.equal(st.called('needSdk').length, 1)
-    assert.deepEqual(st.called('createRun')[0], [{ cwd: st.sessions.get('s1')!.cwd, prompt: 'hi', forkFrom: 's1' }])
+    assert.deepEqual(st.called('createRun')[0], [{ cwd: st.sessions.get('s1')!.cwd, prompt: 'hi', forkFrom: 's1', permissionMode: 'default' }])
   })
   test('hooks missing means no shared terminals', async () => {
     st.flags.hooks = false
@@ -158,7 +158,7 @@ describe('promptSession: the server’s own run, forks and resumes', () => {
     st.addSession({ id: 's1', state: 'ended' })
     await sx.setSessionModel('s1', { model: 'opus' })
     assert.deepEqual(await sx.promptSession('s1', 'hi'), { id: 's1', queued: false, forked: false })
-    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('s1')!.cwd, prompt: 'hi', resume: 's1', model: 'opus' }])
+    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('s1')!.cwd, prompt: 'hi', resume: 's1', model: 'opus', permissionMode: 'default' }])
     await sx.promptSession('s1', 'again')
     assert.equal('model' in (st.called('createSharedTerminal')[1]![0] as object), false)
   })

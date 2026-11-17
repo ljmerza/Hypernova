@@ -147,16 +147,16 @@ describe('rule 4: Bypass is never given by this piece', () => {
       assert.equal(last.permissionMode, mode)
     }
   })
-  test('a restarted terminal and a job resumed for a Bypass session get no mode', async () => {
+  test('a restarted terminal and a job resumed for a Bypass session get default, never Bypass (change 2)', async () => {
     st.addSession({ id: 's1', permissionMode: 'bypassPermissions' }); st.terms.set('s1', 't1')
     await sx.restartShared('s1')
-    assert.equal('permissionMode' in (st.called('createSharedTerminal')[0]![0] as object), false)
+    assert.equal((st.called('createSharedTerminal')[0]![0] as Record<string, unknown>).permissionMode, 'default')
     st.flags.agentsOn = true
     st.addSession({ id: 's2', state: 'ended', permissionMode: 'bypassPermissions' }); st.transcript('s2')
     await sx.promptSession('s2', 'hi')
     const job = st.called('createAgentsJob')[0]![0] as Record<string, unknown>
     assert.equal(job.resume, 's2')
-    assert.equal('permissionMode' in job, false)
+    assert.equal(job.permissionMode, 'default')
   })
   test('a new Claude Code session in Bypass as root is refused', async () => {
     st.flags.root = true
@@ -430,7 +430,7 @@ describe('rule 11: a refused move or restart leaves the session as it was', () =
     const r = await sx.moveSession('s1', 'or')
     assert.deepEqual(r, { id: 's1', forked: false })
     assert.deepEqual(st.called('markRestarting'), [['s1', 77, 60000], ['s1', 77, 15000]])
-    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('s1')!.cwd, resume: 's1', providerId: 'or' }])
+    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('s1')!.cwd, resume: 's1', providerId: 'or', permissionMode: 'default' }])
     assert.equal(st.sessions.get('s1')!.pid, null)
     assert.deepEqual(st.called('endSessionAgents'), [['s1']])
   })

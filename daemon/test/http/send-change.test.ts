@@ -160,7 +160,7 @@ describe('moveSession', () => {
   test('a terminal it did not start, or open elsewhere: a fork', async () => {
     st.addSession({ id: 's1', title: 'T' }); st.terms.set('s1', 't1')
     assert.equal((await sx.moveSession('s1', 'or')).forked, true)
-    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('s1')!.cwd, forkFrom: 's1', providerId: 'or', title: 'T' }])
+    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('s1')!.cwd, forkFrom: 's1', providerId: 'or', permissionMode: 'default', title: 'T' }])
     st.addSession({ id: 's2', title: null }); st.live.add('s2')
     st.flags.shared = false
     const r = await sx.moveSession('s2', 'or')
@@ -171,7 +171,7 @@ describe('moveSession', () => {
   test('ended with and without shared terminals', async () => {
     st.addSession({ id: 's1', state: 'ended' })
     assert.deepEqual(await sx.moveSession('s1', 'or'), { id: 's1', forked: false })
-    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('s1')!.cwd, resume: 's1', providerId: 'or' }])
+    assert.deepEqual(st.called('createSharedTerminal')[0], [{ cwd: st.sessions.get('s1')!.cwd, resume: 's1', providerId: 'or', permissionMode: 'default' }])
     st.flags.shared = false
     st.addSession({ id: 's2', state: 'ended', model: 'x' })
     assert.deepEqual(await sx.moveSession('s2', 'or'), { id: 's2', forked: false })

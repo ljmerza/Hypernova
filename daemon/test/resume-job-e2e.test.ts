@@ -147,10 +147,15 @@ test('real Claude Code: a job taken off the list and written in comes back on cl
   })
   assert.ok(await endTermAndWait(termOf(plain)!))
   await until('it to end', () => hub.getSession(plain)?.state === 'ended')
+  // It had been in Bypass: writing in it brings it back in Ask, named (DECISIONS, "The turn clock and modes when a session comes back").
+  hub.upsertSession(plain, { permissionMode: 'bypassPermissions' })
   const p = await call('POST', `/v1/sessions/${plain}/prompt`, { text: '[Hypernova test] plain again' })
   assert.equal(p.status, 200, JSON.stringify(p.json))
   assert.equal(p.json.session.agentJob, undefined)
   await until('its shared terminal', () => holderArgs(plain).some((a) => a.includes('--resume')))
+  const resumed = holderArgs(plain).find((a) => a.includes('--resume'))!
+  const at = resumed.indexOf('--permission-mode')
+  assert.deepEqual(at >= 0 ? resumed.slice(at, at + 2) : resumed, ['--permission-mode', 'default'], 'the mode is named, never left to Claude Code')
   await until('the plain session’s words', () => said(plainFile(), 'user').some((t) => t.includes('[Hypernova test] plain again')))
   assert.equal(await listed(plain), undefined)
 

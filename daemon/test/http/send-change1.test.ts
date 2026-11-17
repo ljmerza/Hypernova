@@ -76,20 +76,20 @@ describe('change 1: a mode is always given', () => {
       assert.deepEqual(st.called('createAgentsJob'), [[{ cwd: st.sessions.get('s1')!.cwd, resume: 's1', permissionMode: 'default' }]])
     })
   }
-  test('change 1: restartShared and a message resuming an ended session still pass no mode for Bypass', async () => {
+  test('change 1: restartShared and a message resuming an ended session pass default for Bypass and no mode (superseded by change 2)', async () => {
     st.addSession({ id: 'r', permissionMode: 'bypassPermissions' }); st.terms.set('r', 't-r')
     await sx.restartShared('r')
-    assert.equal('permissionMode' in opts('createSharedTerminal', 0), false, 'restartShared')
+    assert.equal(opts('createSharedTerminal', 0).permissionMode, 'default', 'restartShared')
     st.addSession({ id: 'm', state: 'ended', permissionMode: 'bypassPermissions' })
     await sx.promptSession('m', 'hi')
-    assert.equal('permissionMode' in opts('createSharedTerminal', 1), false, 'message, resumed in place')
+    assert.equal(opts('createSharedTerminal', 1).permissionMode, 'default', 'message, resumed in place')
     st.flags.agentsOn = true
     st.addSession({ id: 'j', state: 'ended', permissionMode: 'bypassPermissions' }); st.transcript('j')
     await sx.promptSession('j', 'hi')
-    assert.equal('permissionMode' in opts('createAgentsJob', 0), false, 'message, resumed as a job')
+    assert.equal(opts('createAgentsJob', 0).permissionMode, 'default', 'message, resumed as a job')
     st.addSession({ id: 'n', state: 'ended' })
     await sx.promptSession('n', 'hi')
-    assert.equal('permissionMode' in opts('createSharedTerminal', 2), false, 'message, no mode at all')
+    assert.equal(opts('createSharedTerminal', 2).permissionMode, 'default', 'message, no mode at all')
   })
 })
 

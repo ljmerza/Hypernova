@@ -298,7 +298,8 @@ test('createAgentsSession: resumed — --resume and --name; the same id keeps wh
   assert.equal(s.state, 'starting')
   assert.equal(s.origin, 'terminal')
   const patch = (r.calls.upsert as any[]).filter(u => u[0] === R).at(-1)[1]
-  assert.deepEqual(Object.keys(patch).sort(), ['activity', 'cwd', 'lastActivityAt', 'origin', 'pid', 'state', 'stoppedForAway'])
+  assert.deepEqual(Object.keys(patch).sort(), ['activity', 'cwd', 'lastActivityAt', 'origin', 'permissionMode', 'pid', 'state', 'stoppedForAway'])
+  assert.equal(patch.permissionMode, 'default')
 
   // Running elsewhere already: Claude Code made a copy under a new id.
   job = freshJob()
@@ -306,7 +307,7 @@ test('createAgentsSession: resumed — --resume and --name; the same id keeps wh
   bg({ stdout: `backgrounded · ${job} ·\n`, registry: { pid: ++pidN, sessionId: C, kind: 'bg', jobId: job } })
   n = bgCalls().length
   assert.equal(await r.sessionsApi.createAgentsSession({ cwd: dirs.work, resume: R, prompt: 'go on' }), C)
-  assert.deepEqual(bgCalls().slice(n).map(c => c.argv), [['--bg', '--resume', R, '--', 'go on']])
+  assert.deepEqual(bgCalls().slice(n).map(c => c.argv), [['--bg', '--resume', R, '--permission-mode', 'default', '--', 'go on']])
   assert.equal(r.host.getSession(C)!.title, 'go on')
   assert.equal(r.host.getSession(C)!.permissionMode, 'default')
 })
@@ -381,4 +382,70 @@ test('learned rule 4: the attach for a blocked job that doesn\'t open is logged'
   assert.equal(await r.sessionsApi.createAgentsSession({ cwd: dirs.work, prompt: 'x' }), B)
   assert.ok(await until(() => logs(r, 'claude attach for job').length === 1, 10000))
   assert.deepEqual(logs(r, 'claude attach for job'), [['claude attach for job', job, 'before its first prompt didn’t open']])
+})
+
+// ---------------------------------------------------------------------------
+// Change 4: a session that comes back always gets a mode.
+
+const CHANGE4_TABLE: [string | undefined, string][] = [
+  ['default', 'default'], ['manual', 'manual'], ['acceptEdits', 'acceptEdits'], ['auto', 'auto'], ['plan', 'plan'], ['dontAsk', 'dontAsk'],
+  ['bypassPermissions', 'default'], [undefined, 'default'], ['', 'default'], ['sometimesAsk', 'default'],
+]
+
+test('change 4: createAgentsSession resuming with no mode passed comes back in the session\'s own mode when it is one of the six, else default', async () => {
+  const r = rig()
+  const resumeOnce = async (R: string, as: string, given?: string | null) => {
+    const job = freshJob()
+    bg({ stdout: `backgrounded · ${job} ·\n`, registry: { pid: ++pidN, sessionId: as, kind: 'bg', jobId: job } })
+    const n = bgCalls().length
+    assert.equal(await r.sessionsApi.createAgentsSession({ cwd: dirs.work, resume: R, permissionMode: given as any }), as)
+    return bgCalls().slice(n).map(c => c.argv)
+  }
+  for (const [mode, want] of CHANGE4_TABLE) {
+    // The same id: its patch says the mode.
+    const R = sid()
+    addSession(r, dirs, R, { permissionMode: mode, state: 'ended' })
+    if (mode === undefined) delete (r.host.getSession(R) as any).permissionMode
+    assert.deepEqual(await resumeOnce(R, R), [['--bg', '--resume', R, '--permission-mode', want]], String(mode))
+    const patch = (r.calls.upsert as any[]).filter(u => u[0] === R).at(-1)[1]
+    assert.equal(patch.permissionMode, want)
+    assert.equal(r.host.getSession(R)!.permissionMode, want)
+  }
+  // The managed record's mode when the session record has none; null and '' passed are no mode.
+  for (const [mode, want] of CHANGE4_TABLE) {
+    const R = sid()
+    addSession(r, dirs, R, { state: 'ended' })
+    delete (r.host.getSession(R) as any).permissionMode
+    r.cfg.managed.set(R, { id: R, cwd: dirs.work, providerId: 'anthropic', model: null, permissionMode: mode, createdAt: 1 })
+    assert.deepEqual(await resumeOnce(R, R, mode === 'plan' ? null : ''), [['--bg', '--resume', R, '--permission-mode', want]], `managed ${mode}`)
+    assert.equal(r.host.getSession(R)!.permissionMode, want)
+  }
+  // The job runs as another session: the new session gets the mode it comes back in.
+  for (const [mode, want] of [['plan', 'plan'], ['bypassPermissions', 'default']]) {
+    const R = sid()
+    addSession(r, dirs, R, { permissionMode: mode, state: 'idle' })
+    const C = sid()
+    assert.deepEqual(await resumeOnce(R, C), [['--bg', '--resume', R, '--permission-mode', want]])
+    assert.equal(r.host.getSession(C)!.permissionMode, want)
+    assert.equal(r.host.getSession(R)!.permissionMode, mode, 'the source is untouched')
+  }
+  // A mode the caller passes is used as it is.
+  const G = sid()
+  addSession(r, dirs, G, { permissionMode: 'plan', state: 'ended' })
+  assert.deepEqual(await resumeOnce(G, G, 'bypassPermissions'), [['--bg', '--resume', G, '--permission-mode', 'bypassPermissions']])
+  assert.equal(r.host.getSession(G)!.permissionMode, 'bypassPermissions')
+  const C2 = sid()
+  assert.deepEqual(await resumeOnce(G, C2, 'acceptEdits'), [['--bg', '--resume', G, '--permission-mode', 'acceptEdits']])
+  assert.equal(r.host.getSession(C2)!.permissionMode, 'acceptEdits')
+})
+
+test('change 4: createAgentsSession for a brand-new job with no mode passed has no --permission-mode (unchanged)', async () => {
+  const r = rig()
+  const job = freshJob()
+  const S = sid()
+  bg({ stdout: `backgrounded · ${job} ·\n`, registry: { pid: ++pidN, sessionId: S, kind: 'bg', jobId: job } })
+  const n = bgCalls().length
+  assert.equal(await r.sessionsApi.createAgentsSession({ cwd: dirs.work, prompt: 'go', permissionMode: '' }), S)
+  assert.deepEqual(bgCalls().slice(n).map(c => c.argv), [['--bg', '--', 'go']])
+  assert.equal(r.host.getSession(S)!.permissionMode, 'default')
 })

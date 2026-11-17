@@ -37,6 +37,8 @@ const ATTACH_STEP_MS = 250
 const AGENTS_MS = 15_000
 const AGENTS_STEP_MS = 250
 const TITLE_MAX = 80
+/** The modes a session that comes back may take from its source session (change 4). */
+const COMEBACK_MODES = new Set(['default', 'manual', 'acceptEdits', 'auto', 'plan', 'dontAsk'])
 const BG_OUTPUT_MAX = 300
 const DEFAULT_COLS = 100
 const DEFAULT_ROWS = 34
@@ -677,16 +679,30 @@ export function openSessions(host: SessionsHost): Sessions {
     }
   }
 
+  /**
+   * The mode a session comes back in (change 4): the caller's when non-empty; else the source
+   * session's (its session record's when a string, else its managed record's) when it's one of
+   * COMEBACK_MODES; else `default`. Bypass is never carried over: it must be chosen afresh.
+   */
+  function comebackMode(given: string | null | undefined, source: string): string {
+    if (nonEmpty(given)) return given
+    const s = host.getSession(source)?.permissionMode
+    const mode = typeof s === 'string' ? s : host.getManaged(source)?.permissionMode
+    return typeof mode === 'string' && COMEBACK_MODES.has(mode) ? mode : 'default'
+  }
+
   async function createAgentsSession(o: CreateAgentsOptions): Promise<string> {
     // 1.
     const claude = host.findClaude()
     if (!claude) throw statusError(NOT_INSTALLED, 409)
     // 2.
+    const resumeMode = nonEmpty(o.resume) ? comebackMode(o.permissionMode, o.resume) : null
     const args: string[] = ['--bg']
     if (nonEmpty(o.resume)) args.push('--resume', o.resume)
     if (nonEmpty(o.resume) && nonEmpty(o.name)) args.push('--name', o.name)
     if (nonEmpty(o.model)) args.push('--model', o.model)
-    if (nonEmpty(o.permissionMode)) args.push('--permission-mode', o.permissionMode)
+    if (resumeMode) args.push('--permission-mode', resumeMode)
+    else if (nonEmpty(o.permissionMode)) args.push('--permission-mode', o.permissionMode)
     if (nonEmpty(o.effort)) args.push('--effort', o.effort)
     if (Array.isArray(o.extraArgs)) args.push(...o.extraArgs)
     if (hasWords(o.prompt)) args.push('--', o.prompt)
@@ -722,14 +738,14 @@ export function openSessions(host: SessionsHost): Sessions {
     const base = { cwd: o.cwd, origin: 'terminal', state: 'starting', activity: null, stoppedForAway: false, lastActivityAt: now }
     let rec: LiveSession
     if (nonEmpty(o.resume) && sid === o.resume) {
-      rec = host.upsertSession(sid, { ...base, pid: null })
+      rec = host.upsertSession(sid, { ...base, pid: null, permissionMode: resumeMode })
     } else {
       const fromPrompt = hasWords(o.prompt) ? host.promptTitle(o.prompt) : null
       const patch: Record<string, unknown> = {
         ...base,
         title: nonEmpty(fromPrompt) ? cut(fromPrompt, TITLE_MAX) : 'New session',
         model: nonEmpty(o.model) ? o.model : null,
-        permissionMode: nonEmpty(o.permissionMode) ? o.permissionMode : 'default',
+        permissionMode: resumeMode ?? (nonEmpty(o.permissionMode) ? o.permissionMode : 'default'),
         createdAt: now,
       }
       if (nonEmpty(o.effort)) patch.effort = o.effort
@@ -776,7 +792,10 @@ export function openSessions(host: SessionsHost): Sessions {
     const oldProvider = managed?.providerId ?? existing?.providerId ?? 'anthropic'
     // A provider given when resuming is a move, even to the same one (change 1).
     const moving = !!resume && o.providerId !== undefined
-    const permissionMode = nonEmpty(o.permissionMode) ? o.permissionMode : null
+    // A session that comes back always gets a mode (change 4); a new one only the one given.
+    const permissionMode = resume ? comebackMode(o.permissionMode, resume)
+      : fork ? comebackMode(o.permissionMode, fork)
+      : nonEmpty(o.permissionMode) ? o.permissionMode : null
 
     // 3. Claude Code's arguments.
     const args: string[] = []
@@ -841,6 +860,7 @@ export function openSessions(host: SessionsHost): Sessions {
     }
     if (resume) {
       patch.pid = null
+      patch.permissionMode = permissionMode
       if (moving) {
         patch.providerId = provider.id
         patch.model = null
