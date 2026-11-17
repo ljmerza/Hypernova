@@ -36,6 +36,11 @@ const LOGIN_COLS = 500
 const LOGIN_ROWS = 40
 /** After the control connection closes with the holder's process still there, look again this much later. */
 const CLOSE_RECHECK_MS = 500
+/** redrawFor: the other size held this long; then quiet this long, waited for at most so long; the whole at most. */
+const REDRAW_STEP_MS = 200
+const REDRAW_QUIET_MS = 150
+const REDRAW_SETTLE_MS = 1000
+const REDRAW_MAX_MS = 2500
 
 /** What a holder id may look like: anything else is never turned into a path. */
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/
@@ -89,6 +94,13 @@ function toBuffer(data: Buffer | ArrayBuffer | Buffer[]): Buffer {
 }
 
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+
+/** A size as the holder will take it (its own clamp): [d] when not a positive number. */
+function holderClamp(v: unknown, lo: number, hi: number, d: number): number {
+  const n = Number(v)
+  if (Number.isFinite(n) && n > 0) return Math.max(lo, Math.min(hi, Math.floor(n)))
+  return d
+}
 
 function stateFrom(m: any): KeeperState {
   return {
@@ -149,6 +161,8 @@ export function openHolders(host: HoldersHost): Holders {
   const debugs = new Map<string, (exit: number | null) => void>()
   const lastFollow = new Map<string, number>()
   const tickets = new Map<string, Ticket>()
+  /** Per holder, its redraws: the running one first, then those waiting their turn. */
+  const redraws = new Map<string, { key: string; promise: Promise<boolean> }[]>()
   let follower: CodexFollower | null = null
   let ptyLoad: Promise<boolean> | null = null
   let reqSeq = 0
@@ -834,10 +848,99 @@ export function openHolders(host: HoldersHost): Holders {
     return { term: t.term, device: t.device }
   }
 
+  /** A known `claude attach` holder (not a Codex one): the only kind `redrawFor` acts on. */
+  function redrawApplies(id: string): boolean {
+    const h = known.get(id)
+    return !!h && validId(id) && Array.isArray(h.meta.args) && h.meta.args[0] === 'attach' && h.meta.agent !== 'codex'
+  }
+
+  function redrawFor(termId: string, size?: { cols: number; rows: number }): Promise<boolean> {
+    if (!redrawApplies(termId)) return Promise.resolve(false)
+    const st = known.get(termId)?.state
+    const base = st && st.cols > 0 && st.rows > 0 ? { cols: st.cols, rows: st.rows } : { cols: SESSION_COLS, rows: SESSION_ROWS }
+    const cols = holderClamp(size?.cols, 20, 500, base.cols)
+    const rows = holderClamp(size?.rows, 6, 300, base.rows)
+    const key = `${cols}x${rows}`
+    const chain = redraws.get(termId) ?? []
+    const last = chain[chain.length - 1]
+    if (last && last.key === key) return last.promise
+    const entry = { key, promise: Promise.resolve(false) }
+    entry.promise = (last ? last.promise : Promise.resolve(true))
+      .then(() => (redrawApplies(termId) ? redrawOnce(termId, cols, rows) : false))
+      .then(ok => {
+        const c = redraws.get(termId)
+        const i = c ? c.indexOf(entry) : -1
+        if (c && i >= 0) c.splice(i, 1)
+        if (c && c.length === 0) redraws.delete(termId)
+        return ok
+      })
+    chain.push(entry)
+    redraws.set(termId, chain)
+    return entry.promise
+  }
+
+  /** One redraw: a viewer of our own takes another size, then [cols] by [rows], then leaves once quiet. */
+  function redrawOnce(id: string, cols: number, rows: number): Promise<boolean> {
+    return new Promise(resolve => {
+      const other = rows <= 6 ? rows + 1 : rows - 1
+      let done = false
+      let step: NodeJS.Timeout | undefined
+      let quiet: NodeJS.Timeout | undefined
+      let settle: NodeJS.Timeout | undefined
+      let resized = false
+      const sock = net.createConnection(socketPathOf(id))
+      const finish = (ok: boolean) => {
+        if (done) return
+        done = true
+        clearTimeout(overall)
+        clearTimeout(step)
+        clearTimeout(quiet)
+        clearTimeout(settle)
+        try { sock.destroy() } catch {}
+        resolve(ok)
+      }
+      const overall = setTimeout(() => finish(false), REDRAW_MAX_MS)
+      const armQuiet = () => {
+        clearTimeout(quiet)
+        quiet = setTimeout(() => finish(true), REDRAW_QUIET_MS)
+      }
+      sock.on('connect', () => {
+        if (done) return
+        try {
+          sock.write(Buffer.concat([
+            packJson({ t: 'hello', v: 1, role: 'phone', cols, rows: other, snapshot: false }),
+            packJson({ t: 'resize', cols, rows: other }),
+          ]))
+        } catch {
+          finish(false)
+          return
+        }
+        step = setTimeout(() => {
+          try {
+            sock.write(packJson({ t: 'resize', cols, rows }))
+          } catch {
+            finish(false)
+            return
+          }
+          resized = true
+          armQuiet()
+          settle = setTimeout(() => finish(true), REDRAW_SETTLE_MS)
+        }, REDRAW_STEP_MS)
+      })
+      sock.on('data', () => {
+        if (resized && !done) armQuiet()
+      })
+      sock.on('error', () => finish(false))
+      sock.on('close', () => finish(false))
+    })
+  }
+
   function relayPhone(termId: string, ws: PhoneSocket, cols: number, rows: number): void {
     let size = { cols, rows }
     let current: net.Socket | null = null
     let phoneGone = false
+    /** While a redraw runs before connecting: what the phone sends, kept in order. */
+    let pending: [Buffer | ArrayBuffer | Buffer[], boolean][] | null = null
 
     const phoneOpen = () => !phoneGone && ws.readyState === ws.OPEN
     const closePhone = (code: number, reason: string) => {
@@ -915,7 +1018,9 @@ export function openHolders(host: HoldersHost): Holders {
       for (;;) {
         if (!phoneOpen()) return
         if (validId(to) && fs.existsSync(socketPathOf(to))) {
-          attach(to)
+          // Known or not yet: a holder this server hasn't found is looked for, so its kind is known.
+          try { ensure(to) } catch {}
+          connectTo(to)
           return
         }
         if (Date.now() >= deadline) break
@@ -924,7 +1029,30 @@ export function openHolders(host: HoldersHost): Holders {
       if (phoneOpen()) closePhone(1000, 'ended')
     }
 
-    ws.on('message', (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
+    /** Connects the phone's view; for a `claude attach` holder, after it is redrawn for the size it will have. */
+    const connectTo = (id: string) => {
+      if (!redrawApplies(id)) {
+        attach(id)
+        return
+      }
+      const st = known.get(id)?.state
+      const target = st && st.tty > 0 && st.cols > 0 && st.rows > 0 ? { cols: st.cols, rows: st.rows } : { ...size }
+      pending = []
+      void redrawFor(id, target).then(() => {
+        const kept = pending ?? []
+        pending = null
+        if (!phoneOpen()) return
+        attach(id)
+        for (const [data, isBinary] of kept) fromPhone(data, isBinary)
+      })
+    }
+
+    const fromPhone = (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
+      if (phoneGone) return
+      if (pending) {
+        pending.push([data, isBinary])
+        return
+      }
       const sock = current
       if (!sock || sock.destroyed || phoneGone) return
       let buf: Buffer
@@ -955,9 +1083,11 @@ export function openHolders(host: HoldersHost): Holders {
       if (m.t === 'scroll' && isScroll(m.data)) {
         try { sock.write(packJson({ t: 'keys', data: m.data })) } catch {}
       }
-    })
+    }
+    ws.on('message', fromPhone)
     const phoneClosed = () => {
       phoneGone = true
+      pending = null
       leave()
     }
     ws.on('close', phoneClosed)
@@ -967,7 +1097,7 @@ export function openHolders(host: HoldersHost): Holders {
       phoneGone = true
       return
     }
-    attach(termId)
+    connectTo(termId)
   }
 
   // -------------------------------------------------------------------------
@@ -1015,6 +1145,7 @@ export function openHolders(host: HoldersHost): Holders {
     redeemTicket,
     relayPhone,
     isScroll,
+    redrawFor,
   }
 }
 
