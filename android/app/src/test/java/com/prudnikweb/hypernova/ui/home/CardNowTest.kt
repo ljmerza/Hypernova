@@ -17,8 +17,18 @@ import org.junit.Test
 class CardNowTest {
     private fun session(
         state: SessionState = SessionState.Working, phase: Phase = Phase.of(state), activity: String = "Bash: npm test",
-        todo: TodoNow? = null, job: String? = null, running: Boolean? = null,
-    ) = Session("s1", "s1", "t", "alpha", state, "opus", "default", activity, 0L, phase = phase, todo = todo, agentJob = job, agentRunning = running)
+        todo: TodoNow? = null, job: String? = null, running: Boolean? = null, verb: String? = null,
+    ) = Session("s1", "s1", "t", "alpha", state, "opus", "default", activity, 0L, phase = phase, todo = todo, agentJob = job, agentRunning = running, verb = verb)
+
+    @Test fun claudeCodesOwnWordInPlaceOfThinking() {
+        // The server's word for the turn, with Claude Code's "…", where the card said "Thinking".
+        assertEquals(WorkingLine.Doing("Pondering…"), WorkingLine.of(session(activity = "Thinking", verb = "Pondering")))
+        assertEquals(WorkingLine.Doing("Two words here…"), WorkingLine.of(session(activity = "Thinking", verb = "Two words here")))
+        // No word: as before. A tool's line keeps its own words; a to-do under way still wins.
+        assertEquals(WorkingLine.Doing("Thinking"), WorkingLine.of(session(activity = "Thinking")))
+        assertEquals(WorkingLine.Doing("Bash: npm test"), WorkingLine.of(session(verb = "Pondering")))
+        assertEquals(WorkingLine.Todo("Fix it", 1, 3), WorkingLine.of(session(activity = "Thinking", verb = "Pondering", todo = TodoNow("Fix it", 1, 3))))
+    }
 
     @Test fun theToDoUnderWayWithItsTally() {
         val line = WorkingLine.of(session(todo = TodoNow("Running the tests", 3, 7)))

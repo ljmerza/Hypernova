@@ -199,6 +199,15 @@ class ContractTest {
             val s = Wire.session(ws(o, "session").obj("session")!!)
             assertEquals(T, s.turnStartedAt)
             assertEquals(TurnNow(0L, null, 2900L, TurnStep("Bash", "npm test", T, 2)), s.turn)
+            // No working word read: none sent, as from an older daemon.
+            assertNull(s.verb)
+        },
+        "ws-session-verb" to { o ->
+            // Claude Code's own working word, as its spinner drew it ("✻ Ruminating… (5s · ↓ 1.5k tokens)"): the word alone.
+            val s = Wire.session(ws(o, "session").obj("session")!!)
+            assertEquals("Ruminating", s.verb)
+            assertEquals("Thinking", s.activity)
+            assertEquals("Ruminating…", WorkingWord.line(s.activity ?: "", s.verb, generic = ""))
         },
         "ws-session-turn-waiting" to { o ->
             val s = Wire.session(ws(o, "session").obj("session")!!)

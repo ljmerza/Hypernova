@@ -61,12 +61,14 @@ internal data class WpInput(
     val turnStartedAt: Long,
     val turn: TurnNow?,
     val codex: Boolean,
+    val verb: String? = null,
 )
 
 /**
  * What the panel says. [says] the head line's words; [said] the same as a screen reader hears them; [mainDoing] what the main
  * agent is doing (its row when opened); [mainBusy] whether that is work of its own; [stop] whether Stop shows; [question]
- * the question the turn ended on; [workflowOnly] whether the head line says only the workflow's name.
+ * the question the turn ended on; [workflowOnly] whether the head line says only the workflow's name; [mainVerb] whether
+ * [mainDoing] is the agent's own word (drawn whole, never held to a number of lines).
  */
 internal data class WpStatus(
     val shown: Boolean,
@@ -81,6 +83,7 @@ internal data class WpStatus(
     val agentCount: Int,
     val question: String?,
     val workflowOnly: Boolean,
+    val mainVerb: Boolean = false,
 )
 
 /** The time shown on the head line, and as it is heard. */
@@ -165,8 +168,12 @@ internal fun wpGather(res: Strings, session: Session, items: List<Item>, sending
         turnStartedAt = session.turnStartedAt,
         turn = session.turn,
         codex = session.codex,
+        verb = wpVerbOf(session),
     )
 }
+
+/** The session's own working word ([Session.verb]), trimmed, when something is left. */
+internal fun wpVerbOf(session: Session): String? = session.verb?.trim()?.takeIf { it.isNotEmpty() }
 
 /** The agent count shown: none with a running workflow, else the larger of the session's count and the agents at work. */
 internal fun wpAgentCount(input: WpInput): Int =
@@ -197,7 +204,7 @@ private val wpAgentTools = setOf("Task", "Agent", "Workflow")
 private val wpPlanTools = setOf("TodoWrite", "TaskCreate", "TaskUpdate")
 
 /** What kind of words a line came to: plain, the agents-working words, or the no-tool working word. */
-private enum class WpWordsKind { Plain, Agents, NoTool }
+private enum class WpWordsKind { Plain, Agents, NoTool, Verb }
 
 private class WpWords(val text: String, val kind: WpWordsKind)
 
@@ -230,15 +237,26 @@ private fun wpActivityWords(res: Strings, a: String, reads: Int, agents: Int): W
     return WpWords(text, WpWordsKind.Plain)
 }
 
-private fun wpWorkingWordsOf(res: Strings, activity: String, phase: Phase, sending: Boolean, reads: Int, agents: Int): WpWords {
+private fun wpWorkingWordsOf(res: Strings, activity: String, phase: Phase, sending: Boolean, reads: Int, agents: Int,
+                             verb: String? = null): WpWords {
     if (sending && phase != Phase.Working) return WpWords(res.getString(Str.status_sending), WpWordsKind.Plain)
     if (phase == Phase.Starting) return WpWords(res.getString(Str.status_starting), WpWordsKind.Plain)
-    return wpActivityWords(res, activity.trim(), reads, agents)
+    val a = activity.trim()
+    val words = wpActivityWords(res, a, reads, agents)
+    // CHANGE-4: the agent's own word stands in for "Thinking" and for the no-tool "Working", and only there.
+    if (verb != null && (words.kind == WpWordsKind.NoTool || a.equals("Thinking", ignoreCase = true))) {
+        return WpWords(verb + WP_ELLIPSIS, WpWordsKind.Verb)
+    }
+    return words
 }
 
-/** The working words: what the main agent is doing, from its [activity]. */
-internal fun wpWorkingWords(res: Strings, activity: String, phase: Phase, sending: Boolean, trailingReads: Int, agents: Int): String =
-    wpWorkingWordsOf(res, activity, phase, sending, trailingReads, agents).text
+/** The one ellipsis after the agent's own word (U+2026). */
+private const val WP_ELLIPSIS = "\u2026"
+
+/** The working words: what the main agent is doing, from its [activity] (with the session's own word [verb], when it has one). */
+internal fun wpWorkingWords(res: Strings, activity: String, phase: Phase, sending: Boolean, trailingReads: Int, agents: Int,
+                            verb: String? = null): String =
+    wpWorkingWordsOf(res, activity, phase, sending, trailingReads, agents, verb).text
 
 /** An agent's activity in the panel's words: as the main agent's, but a line with no tool says itself and an agent tool its name. */
 internal fun wpAgentDoing(res: Strings, activity: String): String {
@@ -247,7 +265,7 @@ internal fun wpAgentDoing(res: Strings, activity: String): String {
     return when (words.kind) {
         WpWordsKind.NoTool -> a
         WpWordsKind.Agents -> a.substringBefore(':')
-        WpWordsKind.Plain -> words.text
+        WpWordsKind.Plain, WpWordsKind.Verb -> words.text
     }
 }
 
@@ -289,20 +307,22 @@ internal fun wpStatusOf(res: Strings, input: WpInput): WpStatus {
     val working = input.state == SessionState.Working || input.phase == Phase.Starting || input.sending
 
     fun make(shown: Boolean, tone: WpTone, says: String, said: String = says, mainDoing: String = says, mainBusy: Boolean = false,
-             stop: Boolean = false, question: String? = null, workflowOnly: Boolean = false) =
-        WpStatus(shown, tone, says, said, mainDoing, mainBusy, stop, done, total, count, question, workflowOnly)
+             stop: Boolean = false, question: String? = null, workflowOnly: Boolean = false, mainVerb: Boolean = false) =
+        WpStatus(shown, tone, says, said, mainDoing, mainBusy, stop, done, total, count, question, workflowOnly, mainVerb)
 
     /** The working rows: the workflow's name, or main + N agents, or the working words themselves. */
     fun working(words: WpWords, stop: Boolean): WpStatus {
         val agentsWords = words.kind == WpWordsKind.Agents
         val main = if (agentsWords && (wf != null || count > 0)) res.getString(Str.status_main_waiting) else words.text
         val busy = !(agentsWords && (wf != null || count > 0))
+        val verb = words.kind == WpWordsKind.Verb
         return when {
             wf != null -> make(true, WpTone.Working, res.getString(Str.status_workflow, wf.name), mainDoing = main, mainBusy = busy,
-                stop = stop, workflowOnly = true)
+                stop = stop, workflowOnly = true, mainVerb = verb)
             count > 0 -> make(true, WpTone.Working, res.getQuantityString(Plural.status_main_agents, count, count),
-                said = res.getQuantityString(Plural.status_main_agents_said, count, count), mainDoing = main, mainBusy = busy, stop = stop)
-            else -> make(true, WpTone.Working, words.text, mainBusy = true, stop = stop)
+                said = res.getQuantityString(Plural.status_main_agents_said, count, count), mainDoing = main, mainBusy = busy, stop = stop,
+                mainVerb = verb)
+            else -> make(true, WpTone.Working, words.text, mainBusy = true, stop = stop, mainVerb = verb)
         }
     }
 
@@ -317,7 +337,7 @@ internal fun wpStatusOf(res: Strings, input: WpInput): WpStatus {
             val shown = !(wf == null && count == 0 && done == total)
             make(shown, WpTone.NeedsYou, wpWaitingWords(res, input.ask, input.activity))
         }
-        working -> working(wpWorkingWordsOf(res, input.activity, input.phase, input.sending, input.trailingReads, count), input.canStop)
+        working -> working(wpWorkingWordsOf(res, input.activity, input.phase, input.sending, input.trailingReads, count, input.verb), input.canStop)
         count > 0 || wf != null -> working(WpWords(res.getString(Str.status_main_waiting), WpWordsKind.Agents), false)
         input.monitorsRunning > 0 -> make(true, WpTone.Working,
             res.getQuantityString(Plural.status_waiting_monitors, input.monitorsRunning, input.monitorsRunning))

@@ -530,6 +530,7 @@ class HubState(
             turnStartedAt = w.turnStartedAt ?: 0L,
             todo = w.todo,
             turn = w.turn,
+            verb = w.verb,
         )
     }
 

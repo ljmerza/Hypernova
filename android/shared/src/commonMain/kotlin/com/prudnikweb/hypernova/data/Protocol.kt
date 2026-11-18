@@ -52,7 +52,8 @@ data class MacInfo(
  * approvals, the prompts waiting ([queue], [held]), what runs in the background (agents, shells,
  * monitors), why it's [blocked], the terminal it's linked to ([term]) and the terminal's own [menu],
  * which agent drives it ([agent], [switchedFrom], [switchedTo], [agentJob], [agentRunning],
- * [agentOutdated], [died]), the open [question], and the live progress of the current turn ([todo], [turn]).
+ * [agentOutdated], [died]), the open [question], the live progress of the current turn ([todo], [turn]),
+ * and the word the agent's terminal shows for that turn ([verb], e.g. `Pondering`; `null` from older servers).
  */
 @Immutable
 data class WSession(
@@ -89,6 +90,7 @@ data class WSession(
     val turnStartedAt: Long? = null,
     val todo: TodoNow? = null,
     val turn: TurnNow? = null,
+    val verb: String? = null,
 )
 
 /** A sub-agent a session started (possibly inside a workflow [phase]); [status] is kept as sent. */
@@ -602,7 +604,17 @@ object Wire {
             turnStartedAt = o.positive("turnStartedAt"),
             todo = o.obj("todo")?.let(::todo),
             turn = o.obj("turn")?.let(::turn),
+            verb = verb(o.opt("verb")),
         )
+    }
+
+    /** The session's working word: JSON text, trimmed, non-blank, no control characters, at most 60 characters. */
+    private fun verb(v: Any?): String? {
+        val raw = v as? String ?: return null
+        if (raw.any { it < ' ' || it == '\u007F' }) return null
+        val t = raw.trim()
+        if (t.isEmpty() || t.codePointCount(0, t.length) > 60) return null
+        return t
     }
 
     private fun todo(t: JSONObject): TodoNow? {

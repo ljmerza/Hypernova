@@ -790,7 +790,8 @@ private fun WpMainRow(look: ConsoleLook, res: Strings, status: WpStatus, turnMs:
                 WpText(main, consoleCodeLook(look).body, look.ink, Modifier.weight(1f))
                 WpText(wpTerseDuration(turnMs), consoleCodeLook(look).body, look.dim)
             }
-            WpText(status.mainDoing, look.body, if (needs) look.ask else look.muted, maxLines = 2)
+            // CHANGE-4: the agent's own word is drawn whole (wrapping), its "…" the only ellipsis it gets.
+            WpText(status.mainDoing, look.body, if (needs) look.ask else look.muted, maxLines = if (status.mainVerb) Int.MAX_VALUE else 2)
         }
     }
 }

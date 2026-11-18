@@ -22,6 +22,7 @@ import com.prudnikweb.hypernova.data.TerminalAsk
 import com.prudnikweb.hypernova.data.TextHit
 import com.prudnikweb.hypernova.data.TextHits
 import com.prudnikweb.hypernova.data.WApproval
+import com.prudnikweb.hypernova.data.WorkingWord
 import com.prudnikweb.hypernova.data.inHistory
 import com.prudnikweb.hypernova.ui.fx.formatDuration
 import java.time.Instant
@@ -53,11 +54,14 @@ fun groupsOf(sessions: List<Session>): List<Pair<Group, List<Session>>> {
     }
 }
 
-/** What a Working card says it's doing: the to-do under way with its tally, else its activity (the phone's CardNow.kt). */
+/**
+ * What a Working card says it's doing: the to-do under way with its tally, else its activity, with the session's own
+ * working word in place of "Thinking" (WorkingWord; the phone's CardNow.kt).
+ */
 fun doingLine(s: Session): String {
     val t = s.todo
     val active = t?.active?.trim()
-    return if (t != null && t.total > 0 && !active.isNullOrEmpty()) "$active ${t.done}/${t.total}" else s.activity
+    return if (t != null && t.total > 0 && !active.isNullOrEmpty()) "$active ${t.done}/${t.total}" else WorkingWord.line(s.activity, s.verb, generic = "")
 }
 
 /** The sessions' ids in the list's order, which the arrow keys walk. */

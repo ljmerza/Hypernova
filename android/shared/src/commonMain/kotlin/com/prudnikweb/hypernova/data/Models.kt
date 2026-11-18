@@ -76,6 +76,8 @@ data class Session(
     val turnStartedAt: Long = 0L,
     val todo: TodoNow? = null,
     val turn: TurnNow? = null,
+    /** The word the agent's own terminal shows for the turn under way (e.g. "Pondering", no ellipsis); plain data. */
+    val verb: String? = null,
 ) {
     /** Runs on Codex rather than Claude. */
     val codex: Boolean get() = agent == AgentKind.CODEX

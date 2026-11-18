@@ -149,6 +149,14 @@ class CardsTest {
         assertEquals("x", doingLine(session(SessionState.Working, activity = "x", todo = TodoNow(" ", 3, 7))))
     }
 
+    @Test fun aWorkingRowSaysClaudeCodesOwnWordInPlaceOfThinking() {
+        val thinking = session(SessionState.Working, activity = "Thinking")
+        assertEquals("Pondering…", doingLine(thinking.copy(verb = "Pondering")))
+        assertEquals("no word: as before", "Thinking", doingLine(thinking))
+        assertEquals("Bash: npm test", doingLine(session(SessionState.Working, activity = "Bash: npm test").copy(verb = "Pondering")))
+        assertEquals(RowLine("Pondering…", RowLine.Tone.Quiet), rowLine(null, thinking.copy(verb = "Pondering")))
+    }
+
     // ─── The list and the pane ───
 
     private val zone = java.time.ZoneOffset.UTC

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Session
+import com.prudnikweb.hypernova.data.WorkingWord
 
 /*
  * What a Working card says it's doing now, and for how long (docs/IDEAS.md, HM1 and HM7;
@@ -20,15 +21,19 @@ internal sealed interface WorkingLine {
         val said: String get() = "$text $tally"
     }
 
-    /** The session's activity line ("Bash: npm test", "Thinking"). */
+    /** The session's activity line ("Bash: npm test"), or Claude Code's own word for the turn ("Pondering…") in place of "Thinking". */
     data class Doing(val text: String) : WorkingLine
 
     companion object {
-        /** The to-do under way when its list has one, else the activity. */
+        /**
+         * The to-do under way when its list has one, else the activity, with the session's own working word in place of
+         * "Thinking" or an empty line (WorkingWord).
+         */
         fun of(s: Session): WorkingLine {
             val t = s.todo
             val active = t?.active?.trim()
-            return if (t != null && t.total > 0 && !active.isNullOrEmpty()) Todo(active, t.done, t.total) else Doing(s.activity)
+            return if (t != null && t.total > 0 && !active.isNullOrEmpty()) Todo(active, t.done, t.total)
+            else Doing(WorkingWord.line(s.activity, s.verb, generic = ""))
         }
     }
 }
