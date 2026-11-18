@@ -216,6 +216,8 @@ data class LiveSeen(val method: String, val path: String, val body: String, val 
  */
 class LiveServer(tls: HeldCertificate? = null) : Closeable {
     val requests = CopyOnWriteArrayList<LiveSeen>()
+    /** Requests from anything but OkHttp (another program on this machine), in arrival order; never in [requests]. */
+    val strangers = CopyOnWriteArrayList<LiveSeen>()
     @Volatile var snapshot: JSONObject = LiveJson.snapshot()
     @Volatile var snapshotStatus = 200
     @Volatile var socketAllowed = true
@@ -242,6 +244,12 @@ class LiveServer(tls: HeldCertificate? = null) : Closeable {
 
     private fun answer(r: RecordedRequest): MockResponse {
         val seen = LiveSeen(r.method.orEmpty(), r.path.orEmpty(), r.body.readUtf8(), r.getHeader("Authorization"))
+        // Change 3: only OkHttp's requests (the hub's, Net.client's, a test's) are counted; any other
+        // program on this machine that knocks on the port is set aside, answered 404, and changes nothing.
+        if (!r.getHeader("User-Agent").orEmpty().startsWith("okhttp/")) {
+            strangers += seen
+            return json(404, "{}")
+        }
         requests += seen
         replies["${seen.method} ${seen.path}"]?.let { return it(seen) }
         replies["${seen.method} ${seen.route}"]?.let { return it(seen) }

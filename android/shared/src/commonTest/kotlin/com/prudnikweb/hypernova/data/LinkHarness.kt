@@ -275,6 +275,14 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
     @Volatile var deviceId: () -> String? = { null }
     /** Certificate requests that came without a `csr` (or with a blank one). */
     val csrMissing = AtomicInteger()
+    /**
+     * Requests from another program (any whose `User-Agent` doesn't start with `okhttp/`), as `"<METHOD> <path>"`
+     * without the query, in arrival order. Each was answered 404 and touched nothing else: not [paths], [total],
+     * [clientCerts], [issued] or any hook.
+     */
+    val strangers = CopyOnWriteArrayList<String>()
+
+    private fun isOkHttp(request: RecordedRequest): Boolean = request.getHeader("User-Agent")?.startsWith("okhttp/") == true
 
     private val listener = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) { sockets += webSocket }
@@ -288,6 +296,12 @@ class LinkFakeServer(val tls: HandshakeCertificates? = null) {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty().substringBefore('?')
+                // Another program on this computer may knock on any port listening on 127.0.0.1: only OkHttp's
+                // requests (the link's, Net.client's, a test's own) are counted or served.
+                if (!isOkHttp(request)) {
+                    strangers += "${request.method} $path"
+                    return MockResponse().setResponseCode(404)
+                }
                 paths += "${request.method} $path"
                 clientCerts += path to (request.handshake?.peerCertificates?.firstOrNull() as? X509Certificate)
                 return when (path) {

@@ -79,6 +79,13 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
     @Volatile var socketStatus: Int? = null
 
     val requests = CopyOnWriteArrayList<Req>()
+    /**
+     * Requests from other programs on this computer, answered 404 and kept apart from [requests]: anything may
+     * try a port that starts listening on 127.0.0.1 (one on the test machine sends two `GET /` from Go's HTTP
+     * client; docs/DECISIONS.md, "No request after unpairing: the stray GET / (2026-11-17)"). A request is the
+     * app's when its `User-Agent` is OkHttp's, the only HTTP client the app has.
+     */
+    val strangers = CopyOnWriteArrayList<Req>()
     val received = CopyOnWriteArrayList<String>()
     private val routes = ConcurrentHashMap<String, (Req) -> MockResponse>()
     @Volatile var socket: WebSocket? = null
@@ -104,6 +111,10 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
                     overLan = hs != null, clientCert = hs?.peerCertificates?.firstOrNull() as? X509Certificate,
                     headers = request.headers.associate { (k, v) -> k.lowercase() to v },
                 )
+                if (!fromTheApp(request)) {
+                    strangers += r
+                    return refusal(404, "not_found", "No such route")
+                }
                 requests += r
                 if (down) return drop()
                 if (r.bare == "/v1/health") return json(200, JSONObject().put("ok", true))
@@ -264,6 +275,9 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
 
     companion object {
         private val LOOPBACK: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+
+        /** Whether [request] came from the app's own HTTP client (OkHttp), not another program on this computer. */
+        private fun fromTheApp(request: RecordedRequest): Boolean = request.getHeader("User-Agent").orEmpty().startsWith("okhttp/")
 
         /** No answer at all: the connection closes once the request is read (nothing answered, for the phone). */
         fun drop() = MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
