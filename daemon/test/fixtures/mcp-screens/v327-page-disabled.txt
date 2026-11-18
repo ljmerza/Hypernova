@@ -1,0 +1,34 @@
+
+✻ Cooked for 0s · done 9:27 PM
+
+❯ /mcp                                                                                              
+  ⎿  Reconnected to tiny.
+
+❯ /mcp disable tiny                                                                                 
+  ⎿  Turned off MCP server "tiny"
+
+❯ /mcp disable tiny                                                                                 
+  ⎿  MCP server "tiny" is already off
+
+❯ /mcp reconnect tiny                                                                               
+  ⎿  "tiny" is disabled — enable it in /mcp first
+
+❯ /mcp reconnect nosuch                                                                             
+  ⎿  MCP server "nosuch" not found
+
+❯ /mcp enable nosuch                                                                                
+  ⎿  MCP server "nosuch" not found
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  tiny
+  MCP server
+
+  Status:           ◯ disabled
+  Command:          /home/someone/.local/share/testrig/node/v24.22.2/bin/node
+                    /tmp/hn-mcp-327-qa/server/tiny.mjs tiny --token
+                    Xq7RmZp2LwT9cVb4NkHs8DjF1gYa6oUe3iEt5Qn0rWx
+  Config location:  /tmp/hn-mcp-327-qa/claude/.claude.json [project: /tmp/hn-mcp-327-qa/proj]
+  
+  ❯ Enable
+    Back
+
+  ↑/↓ to navigate · Enter to select · Esc to go back

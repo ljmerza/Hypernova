@@ -1,8 +1,8 @@
-// /mcp's screens as they are, each a real one from Claude Code 2.1.317 (fixtures/mcp-screens).
+// /mcp's screens as they are, each a real one from Claude Code 2.1.317 (fixtures/mcp-screens), 2.1.326 (v326-*) or 2.1.327 (v327-*).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { screenFile as screen } from './played-mcp-term.ts'
-const { mcpHits, noMcpServers, readMcpList, readMcpPage, readMcpTools, showsMcpDialog, wholeName } = await import('../src/mcp-screen.ts')
+const { mcpHits, noMcpServers, noMcpServersCount, readMcpList, readMcpPage, readMcpTools, showsMcpDialog, wholeName } = await import('../src/mcp-screen.ts')
 
 const SECRET = 'PLANTEDsecret0123456789abcdef'
 
@@ -105,4 +105,103 @@ test('what /mcp answers, under the command or beside a turn', () => {
   const secret = mcpHits(`  ⎿  Failed to reconnect to x: bad --token ${SECRET}`, 'reconnect', 'x')[0]!
   assert.equal(secret.said, 'failed')
   assert.ok(!secret.words.includes(SECRET))
+})
+
+// ── Claude Code 2.1.327 (fixtures v327-*, recorded in a throwaway home against the stand-in provider) ──
+
+// The stand-in server's token as the fixtures have it (made-up characters, the recorded one's length).
+const V327_TOKEN = 'Xq7RmZp2LwT9cVb4NkHs8DjF1gYa6oUe3iEt5Qn0rWx'
+
+test('2.1.327’s list: titled “MCP servers”, the same rows', () => {
+  const l = readMcpList(screen('v327-list'))!
+  assert.ok(l, 'read as the list')
+  assert.equal(l.total, 2)
+  assert.deepEqual(
+    l.rows.map((r) => [r.name, r.status, r.source, r.toolCount, r.cursor]),
+    [
+      ['broken', 'failed', 'local', null, true],
+      ['tiny', 'connected', 'local', 2, false],
+    ],
+  )
+  assert.equal(readMcpList(screen('v327-list-off'))!.rows.find((r) => r.name === 'tiny')!.status, 'disabled')
+  assert.equal(readMcpList(screen('v327-list-busy'))!.rows.find((r) => r.name === 'tiny')!.status, 'disabled')
+  const paged = readMcpList(screen('v327-list-paged'))!
+  assert.equal(paged.total, 32)
+  assert.equal(paged.moreBelow, 9)
+  assert.equal(paged.rows.length, 23)
+})
+
+test('2.1.327’s server page: unnumbered options with Back, “Esc to go back”, and still nothing of its command', () => {
+  const c = readMcpPage(screen('v327-page-connected'))!
+  assert.ok(c, 'read as a page')
+  assert.equal(c.status, 'connected')
+  assert.deepEqual(c.options, ['View tools', 'Reconnect', 'Disable in this project', 'Back'])
+  assert.equal(c.cursor, 0)
+  const f = readMcpPage(screen('v327-page-failed'))!
+  assert.equal(f.status, 'failed')
+  assert.deepEqual(f.options, ['Reconnect', 'Disable in this project', 'Back'])
+  assert.equal(readMcpPage(screen('v327-page-failed-back'))!.cursor, 2)
+  const off = readMcpPage(screen('v327-page-disabled'))!
+  assert.equal(off.status, 'disabled')
+  assert.deepEqual(off.options, ['Enable', 'Back'])
+  for (const s of ['v327-page-connected', 'v327-page-failed', 'v327-page-disabled']) {
+    assert.ok(screen(s).includes(V327_TOKEN), `${s} prints the command`)
+    const read = JSON.stringify(readMcpPage(screen(s)))
+    assert.ok(!read.includes(V327_TOKEN) && !read.includes('tiny.mjs') && !read.includes('.claude.json'), read)
+    assert.equal(readMcpList(screen(s)), null)
+    assert.equal(readMcpTools(screen(s)), null)
+  }
+})
+
+test('2.1.327’s tools, and its tool detail counts as its dialog', () => {
+  const t = readMcpTools(screen('v327-tools'))!
+  assert.ok(t, 'read as the tools')
+  assert.equal(t.total, 2)
+  assert.deepEqual(t.tools, [
+    { name: 'echo', cut: false, cursor: true, readOnly: true },
+    { name: 'wipe', cut: false, cursor: false, destructive: true },
+  ])
+  assert.equal(showsMcpDialog(screen('v327-tool-detail')), true)
+})
+
+test('2.1.327: which screen it is, and its “No MCP servers loaded”', () => {
+  for (const s of ['v327-list', 'v327-list-off', 'v327-list-busy', 'v327-list-paged', 'v327-page-connected', 'v327-page-failed', 'v327-page-disabled', 'v327-tools']) assert.equal(showsMcpDialog(screen(s)), true, s)
+  for (const s of ['v327-idle', 'v327-result-typed', 'v327-result-more', 'v327-busy-reconnected', 'v327-busy-dismissed', 'v327-no-servers']) assert.equal(showsMcpDialog(screen(s)), false, s)
+  assert.equal(noMcpServers(screen('v327-no-servers')), true)
+  assert.equal(noMcpServers(screen('v327-idle')), false)
+  assert.equal(noMcpServersCount(screen('v327-no-servers')), 1)
+  assert.equal(noMcpServersCount(screen('result-no-servers')), 1)
+})
+
+test('2.1.327’s typed answers: “Reconnected to”, “Couldn’t reconnect to”, “Turned on/off”, “is already on/off”', () => {
+  const one = (file: string, action: 'reconnect' | 'enable' | 'disable', name: string) => mcpHits(screen(file), action, name).at(-1)
+  assert.deepEqual(one('v327-result-typed', 'reconnect', 'tiny'), { said: 'ok', words: 'Reconnected to tiny' })
+  assert.deepEqual(one('v327-result-typed', 'reconnect', 'broken'), { said: 'failed', words: 'Couldn\'t reconnect to broken' })
+  assert.equal(one('v327-result-typed', 'disable', 'tiny')!.said, 'ok')
+  assert.equal(one('v327-result-typed', 'enable', 'tiny')!.said, 'ok')
+  assert.equal(mcpHits(screen('v327-result-more'), 'disable', 'tiny').at(-1)!.said, 'already')
+  assert.deepEqual(mcpHits(screen('v327-result-more'), 'enable', 'tiny').map((h) => h.said), ['ok', 'already'])
+  assert.equal(one('v327-result-more', 'reconnect', 'tiny')!.said, 'turned_off')
+  assert.equal(one('v327-result-more', 'reconnect', 'nosuch')!.said, 'not_found')
+  // Beside a turn, right-aligned over the rule.
+  assert.equal(one('v327-busy-reconnected', 'reconnect', 'tiny')!.said, 'ok')
+  assert.equal(one('v327-busy-disabled', 'disable', 'tiny')!.said, 'ok')
+  assert.equal(one('v327-busy-enabled', 'enable', 'tiny')!.said, 'ok')
+  // The words of an on aren't an off's, and another server's aren't this one's.
+  assert.equal(mcpHits(screen('v327-busy-enabled'), 'disable', 'tiny').length, 0)
+  assert.equal(mcpHits(screen('v327-result-typed'), 'reconnect', 'tin').length, 0)
+  // A sign-in, the menu's reconnect that loaded no tools, and a quoted name of another session's off.
+  assert.equal(mcpHits('  ⎿  two words needs sign-in. Use /mcp to sign in.', 'reconnect', 'two words')[0]!.said, 'needs_auth')
+  assert.equal(mcpHits('  ⎿  Reconnected to x, but couldn\'t load its tools: nope', 'reconnect', 'x').length, 0)
+  assert.equal(mcpHits('  ⎿  "x" was disabled in another session — disable and re-enable it in /mcp, or restart, to reconnect', 'reconnect', 'x')[0]!.said, 'other_session')
+  assert.equal(mcpHits('  ⎿  "ax" was disabled in another session — disable and re-enable it in /mcp, or restart, to reconnect', 'reconnect', 'x').length, 0)
+})
+
+test('2.1.326’s typed answers, its failed reconnect too', () => {
+  const one = (file: string, action: 'reconnect' | 'enable' | 'disable', name: string) => mcpHits(screen(file), action, name).at(-1)
+  assert.equal(one('v326-result-typed', 'reconnect', 'tiny')!.said, 'ok')
+  assert.deepEqual(one('v326-result-typed', 'reconnect', 'broken'), { said: 'failed', words: 'Couldn\'t reconnect to broken' })
+  assert.equal(one('v326-result-typed', 'disable', 'tiny')!.said, 'ok')
+  assert.equal(one('v326-result-typed', 'enable', 'tiny')!.said, 'ok')
+  assert.deepEqual(mcpHits(screen('v326-result-more'), 'enable', 'tiny').map((h) => h.said), ['ok', 'already'])
 })

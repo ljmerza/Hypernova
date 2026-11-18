@@ -22,7 +22,7 @@ import { McpRefused } from './mcp-edit.ts'
 import { codexStatus, codexThreadStatus, codexToggle, reloadShared } from './mcp-codex.ts'
 import { isDisabled, forgetTools } from './mcp-routes.ts'
 import { forgetLive, LIVE_NAME, liveOf, liveServers, settled, toggleServer, type LiveServer, type LiveStatus, type LiveTool } from './mcp-probe.ts'
-import { mcpHits, noMcpServers, readMcpList, readMcpPage, readMcpTools, showsMcpDialog, wholeName, type McpHit, type McpScreenRow } from './mcp-screen.ts'
+import { mcpHits, noMcpServersCount, readMcpList, readMcpPage, readMcpTools, showsMcpDialog, wholeName, type McpHit, type McpScreenRow } from './mcp-screen.ts'
 import { claudeList, folderId, heldBack, maskText, readClaudeConfig } from './mcp-view.ts'
 import { runningQuery } from './runner.ts'
 
@@ -96,6 +96,7 @@ export const useMcpTimes = (t: { poll?: number; open?: number; act?: number; set
 }
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 const DOWN = '\x1b[B'
+const UP = '\x1b[A'
 const ESC = '\x1b'
 
 /** One look at a terminal at a time, and while it lasts no menu of it goes to the phones as a question (terms.ts, watchMenus). */
@@ -129,7 +130,7 @@ function typedRefusal(r: Typed): McpRefused {
   return new McpRefused(409, code, words)
 }
 const UNSEEN = () => new McpRefused(409, 'unseen', 'The terminal didn’t show its MCP screen. Open the terminal to look.')
-const noneOn = (text: string | null) => (text?.match(/No MCP servers configured\./g) ?? []).length
+const noneOn = (text: string | null) => (text ? noMcpServersCount(text) : 0)
 
 /** Closes whatever of /mcp is open, a level at a time. Esc only while its dialog shows: with none, Esc would stop Claude's turn. */
 async function closeDialog(tid: string): Promise<void> {
@@ -225,7 +226,15 @@ async function toolsOnScreen(tid: string, name: string, cut: string | null): Pro
     if (!page) return null
     const at = page.options.indexOf('View tools')
     if (at < 0) return []
-    await press(tid, DOWN, Math.max(0, at - page.cursor))
+    // Straight to it, up or down (2.1.327's pages stop at their ends; older ones wrapped), and Enter only once the
+    // cursor is seen on it: any other option there reconnects or turns the server off.
+    for (let tries = 0; page && page.cursor !== at && tries < 3; tries++) {
+      await press(tid, page.cursor > at ? UP : DOWN, Math.abs(at - page.cursor))
+      await sleep(POLL_MS)
+      const text = await ops.screen(tid)
+      page = text ? readMcpPage(text) : null
+    }
+    if (!page || page.options[page.cursor] !== 'View tools') return null
     ops.keys(tid, '\r')
     const tools = new Map<string, LiveTool>()
     let screen = null
