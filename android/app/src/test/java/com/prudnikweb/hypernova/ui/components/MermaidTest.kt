@@ -41,7 +41,7 @@ class MermaidTest {
     @Test fun theDrawingPageGetsItsOwnFilesOnly() {
         assertEquals("index.html", mermaidFile("https", host, "/mermaid/index.html", viewer = false))
         assertEquals("mermaid.min.js", mermaidFile("https", host, "/mermaid/mermaid.min.js", viewer = false))
-        assertEquals("Manrope.ttf", mermaidFile("https", host, "/mermaid/Manrope.ttf", viewer = false))
+        assertEquals("PlusJakartaSans.ttf", mermaidFile("https", host, "/mermaid/PlusJakartaSans.ttf", viewer = false))
         assertNull(mermaidFile("https", host, "/mermaid/view.html", viewer = false))
         assertNull(mermaidFile("https", host, "/mermaid/", viewer = false))
         assertNull(mermaidFile("https", host, "/index.html", viewer = false))
@@ -51,7 +51,7 @@ class MermaidTest {
 
     @Test fun theFullScreenViewGetsItsPageAndTheFontOnly() {
         assertEquals("view.html", mermaidFile("https", host, "/mermaid/view.html", viewer = true))
-        assertEquals("Manrope.ttf", mermaidFile("https", host, "/mermaid/Manrope.ttf", viewer = true))
+        assertEquals("PlusJakartaSans.ttf", mermaidFile("https", host, "/mermaid/PlusJakartaSans.ttf", viewer = true))
         // Not mermaid's scripts: the view has no JavaScript and needs none.
         assertNull(mermaidFile("https", host, "/mermaid/index.html", viewer = true))
         assertNull(mermaidFile("https", host, "/mermaid/mermaid.min.js", viewer = true))

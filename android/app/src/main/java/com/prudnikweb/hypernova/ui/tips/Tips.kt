@@ -76,7 +76,7 @@ internal object Tips {
         Tip("files-zoom", TipGroup.Files, R.string.tip_files_zoom, TipPicture.Viewer, TipMark(2, 100, 376, 250)),
         Tip("term-zoom", TipGroup.Terminal, R.string.tip_term_zoom, TipPicture.TerminalKey, TipMark(326, 6, 370, 50)),
         Tip("term-scroll", TipGroup.Terminal, R.string.tip_term_scroll, TipPicture.TerminalKey, TipMark(326, 6, 370, 50)),
-        Tip("any-banner", TipGroup.Anywhere, R.string.tip_any_banner, TipPicture.Banner, TipMark(10, 10, 578, 110)),
+        Tip("any-banner", TipGroup.Anywhere, R.string.tip_any_banner, TipPicture.Banner, TipMark(10, 10, 578, 150)),
         Tip("any-pull", TipGroup.Anywhere, R.string.tip_any_pull, TipPicture.SheetTop, TipMark(250, 78, 340, 108)),
         Tip("settings-build", TipGroup.Settings, R.string.tip_settings_build, TipPicture.About, TipMark(10, 32, 368, 88)),
     )

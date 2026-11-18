@@ -688,7 +688,7 @@ class SessionScreenTest {
         val b = box().getUnclippedBoundsInRoot()
         assertTrue("the box's top ${b.top} is on screen", b.top >= 0.dp)
         assertTrue("the box's bottom ${b.bottom} is above the keyboard at ${window.bottom - keyboard}", b.bottom <= window.bottom - keyboard)
-        // A line of the Console box's 13sp monospaced words is about 17dp (2026-11-10; 15sp Manrope's was over 20).
+        // A line of the Console box's 13sp monospaced words is about 17dp (2026-11-10; the old 15sp sans words' was over 20).
         assertTrue("the box is at least a line tall (${b.height})", b.height >= 16.dp)
         rule.onAllNodes(hasClickLabel(str(R.string.status_fold_main))).fetchSemanticsNodes().forEach {
             val barBottom = with(rule.density) { it.boundsInRoot.bottom.toDp() }

@@ -32,7 +32,7 @@ import com.prudnikweb.hypernova.ui.theme.Faces
 import com.prudnikweb.hypernova.ui.theme.FontChoice
 import com.prudnikweb.hypernova.ui.theme.FontPref
 import com.prudnikweb.hypernova.ui.theme.JetBrainsMono
-import com.prudnikweb.hypernova.ui.theme.Manrope
+import com.prudnikweb.hypernova.ui.theme.PlusJakartaSans
 import com.prudnikweb.hypernova.ui.theme.NotoSans
 import com.prudnikweb.hypernova.ui.theme.Type
 import org.junit.After
@@ -45,7 +45,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Settings → Display → Font (owner, 2026-11-10; docs/DESIGN.md, "Type"): Console (the default), Original and Noto Sans. The
+ * Settings → Display → Font (owner, 2026-11-10; docs/DESIGN.md, "Type"): Console (the default), Plus Jakarta Sans (the
+ * "original" choice; owner, 2026-11-17) and Noto Sans. The
  * choice is kept, every screen's words follow it at once through Type and the Console and chat looks, and code stays
  * JetBrains Mono in each. The pictures are Home, a chat and the setting in each font at the owner's small text size (0.85).
  */
@@ -78,11 +79,11 @@ class FontSettingTest {
 
     @Test fun eachChoicesFacesAndCodeStaysMono() {
         // The three faces are real, different families: the app installed its fonts before this ran.
-        assertNotEquals(Manrope, JetBrainsMono)
-        assertNotEquals(NotoSans, Manrope)
+        assertNotEquals(PlusJakartaSans, JetBrainsMono)
+        assertNotEquals(NotoSans, PlusJakartaSans)
         for ((choice, words, sans) in listOf(
-            Triple(FontChoice.Console, JetBrainsMono, Manrope),
-            Triple(FontChoice.Original, Manrope, Manrope),
+            Triple(FontChoice.Console, JetBrainsMono, PlusJakartaSans),
+            Triple(FontChoice.Original, PlusJakartaSans, PlusJakartaSans),
             Triple(FontChoice.Noto, NotoSans, NotoSans),
         )) {
             Faces.choice = choice
@@ -113,7 +114,7 @@ class FontSettingTest {
         assertEquals(
             listOf(
                 Triple(JetBrainsMono, JetBrainsMono, JetBrainsMono),
-                Triple(Manrope, JetBrainsMono, Manrope),
+                Triple(PlusJakartaSans, JetBrainsMono, PlusJakartaSans),
                 Triple(NotoSans, JetBrainsMono, NotoSans),
                 Triple(JetBrainsMono, JetBrainsMono, JetBrainsMono),
             ),
@@ -137,7 +138,10 @@ class FontSettingTest {
         rule.onNodeWithText(str(R.string.st_font_original)).performClick()
         rule.waitForIdle()
         assertEquals(FontChoice.Original, Faces.choice)
-        assertEquals(Manrope, rule.onNodeWithText(str(R.string.st_font)).family())
+        assertEquals(PlusJakartaSans, rule.onNodeWithText(str(R.string.st_font)).family())
+        // Named for its font now (owner, 2026-11-17), and still kept as "original", so a phone that had picked it keeps it.
+        assertEquals("Plus Jakarta Sans", str(R.string.st_font_original))
+        assertEquals("original", context.getSharedPreferences("hypernova_display", android.content.Context.MODE_PRIVATE).getString("font", null))
     }
 
     @Config(qualifiers = "+h1100dp")

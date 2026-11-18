@@ -119,7 +119,7 @@ private object PhoneFonts : UiFonts {
     @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
     private fun font(id: Int, weight: Int) = Font(id, weight = FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
 
-    override fun sans(weight: Int): Font = font(R.font.manrope, weight)
+    override fun sans(weight: Int): Font = font(R.font.plus_jakarta_sans, weight)
     override fun mono(weight: Int): Font = font(R.font.jetbrains_mono, weight)
     // Static files: Regular for up to 500, Bold from 600.
     override fun noto(weight: Int): Font = if (weight >= 600) Font(R.font.noto_sans_bold, FontWeight(700)) else Font(R.font.noto_sans_regular, FontWeight(400))

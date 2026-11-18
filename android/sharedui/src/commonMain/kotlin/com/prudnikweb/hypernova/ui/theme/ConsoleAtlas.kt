@@ -76,7 +76,7 @@ val PopupGround get() = HN.bg
 val LocalConsole = staticCompositionLocalOf<ConsoleLook?> { null }
 
 /**
- * Atlas's type in the Console look: the one monospaced face, no tracking or Manrope features, and the sizes the pieces use
+ * Atlas's type in the Console look: the one monospaced face, no tracking or font features, and the sizes the pieces use
  * (docs/DESIGN.md, "The Console look"): display and title 17/22 bold, heading 14/19 bold, body 13/19, small and mono 12/17,
  * a label 11/14 bold. A weight of 600 or more stays bold; the rest is 400. A style already in the one face is left as it is.
  */

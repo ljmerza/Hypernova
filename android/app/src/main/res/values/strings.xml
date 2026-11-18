@@ -102,7 +102,7 @@
     <string name="st_font">Font</string>
     <string name="st_font_desc">The words\' font. Code, commands and paths stay monospaced in each.</string>
     <string name="st_font_console">Console</string>
-    <string name="st_font_original">Original</string>
+    <string name="st_font_original">Plus Jakarta Sans</string>
     <string name="st_font_noto">Noto Sans</string>
     <!-- Settings → Typing (what Enter does in the boxes that send; data/EnterKey.kt). -->
     <string name="st_typing">Typing</string>

@@ -161,7 +161,7 @@ export function qaShotPath(name: string): string | null {
 const escapeHtml = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
-const FONTS = 'https://fonts.googleapis.com/css2?family=Manrope:wght@200;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap'
+const FONTS = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap'
 
 const LEAD =
   'Go through these in order. Mark each one, write what you saw, and paste screenshots (copy an image, click into a card, then paste) ' +
