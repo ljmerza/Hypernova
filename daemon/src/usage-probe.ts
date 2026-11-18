@@ -9,21 +9,23 @@ import { anythingWorking, clientCount, getUsage, markModelUsageStale, offerModel
 import { getAccount, usageStale } from './account.ts'
 import { endTermAndWait, ensureTerm, pressKeys, termAlive, termScreen, typeInto } from './terms.ts'
 import { boxLines, menuOf, newTermId, sessionEnv, spawnHolder } from './term-link.ts'
-import { deleteHiddenTranscript, hiddenDir, transcriptDirs } from './term/hidden.ts'
+import { deleteHiddenTranscript, transcriptDirs } from './term/hidden.ts'
+import { PROBES_ROOT, readyProbeFolder } from './probe-place.ts'
 import { readUsageApi } from './usage-api.ts'
 import { openUsageProbe, type ProbeHost } from './usage/probe/probe.ts'
 
 export { PROBE_ARGS, PROBE_ENV } from './usage/probe/probe.ts'
 export type { ProbeResult } from './usage/probe/contract.ts'
 
-export const PROBE_DIR = join(SUPPORT, 'usage-probe')
+/** The probe's own folder, outside the home (probe-place.ts). */
+export const PROBE_DIR = join(PROBES_ROOT, 'usage-probe')
 
 const host: ProbeHost = {
   folder: PROBE_DIR,
   statusLineFolder: join(SUPPORT, 'statusline'),
   claudeConfigDir: CLAUDE_DIR,
   findClaude: () => findClaude(),
-  hideFolder: (dir) => hiddenDir(dir),
+  hideFolder: (dir) => readyProbeFolder(dir),
   transcriptFolders: (configDir, cwd) => transcriptDirs(configDir, cwd),
   deleteTranscript: (configDir, cwd, sessionId, existed) => deleteHiddenTranscript(configDir, cwd, sessionId, existed),
   newTerminalId: () => newTermId(),

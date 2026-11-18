@@ -2,10 +2,11 @@
 // claude-status/, and this file gives it the daemon's terminals and folders, and answers the two routes.
 import { join } from 'node:path'
 import { dbg } from './debug-log.ts'
-import { CLAUDE_DIR, SUPPORT, findClaude, log } from './util.ts'
+import { CLAUDE_DIR, findClaude, log } from './util.ts'
 import { endTermAndWait, ensureTerm, pressKeys, termAlive, termScreen, typeInto } from './terms.ts'
 import { boxLines, menuOf, newTermId, sessionEnv, spawnHolder } from './term-link.ts'
-import { deleteHiddenTranscript, hiddenDir, transcriptDirs } from './term/hidden.ts'
+import { deleteHiddenTranscript, transcriptDirs } from './term/hidden.ts'
+import { PROBES_ROOT, readyProbeFolder } from './probe-place.ts'
 import { guardArgs } from './mcp-probe.ts'
 import { PROBE_ENV } from './usage/probe/probe.ts'
 import { Refusal, answer, type Call } from './http/kit.ts'
@@ -13,7 +14,8 @@ import { openStatusProbe, type StatusHost, type StatusProbe } from './claude-sta
 
 export type { ClaudeStatus } from './claude-status/probe.ts'
 
-export const STATUS_DIR = join(SUPPORT, 'status-probe')
+/** The probe's own folder, outside the home (probe-place.ts). */
+export const STATUS_DIR = join(PROBES_ROOT, 'status-probe')
 
 /** guardArgs' flags as a command line: `--settings <json>`, and `--strict-mcp-config` where it says so. */
 export function flagsOf(args: Record<string, string | null>): string[] {
@@ -29,7 +31,7 @@ const host: StatusHost = {
   folder: STATUS_DIR,
   claudeConfigDir: CLAUDE_DIR,
   findClaude: () => findClaude(),
-  hideFolder: (dir) => hiddenDir(dir),
+  hideFolder: (dir) => readyProbeFolder(dir),
   transcriptFolders: (configDir, cwd) => transcriptDirs(configDir, cwd),
   deleteTranscript: (configDir, cwd, sessionId, existed) => deleteHiddenTranscript(configDir, cwd, sessionId, existed),
   guardFlags: async (folder) => flagsOf(await guardArgs(folder)),
@@ -73,6 +75,9 @@ const host: StatusHost = {
   // The debug log's fixed words (debug-scrub.ts, EVENTS): a status read is a probe's end, with `reason: status`.
   debug: (_event, fields) => dbg('proc', 'probe-end', { reason: 'status', ...fields }),
 }
+
+/** Tests: the daemon's own parts, to read with another folder or other flags. */
+export const statusHost: StatusHost = host
 
 let probe: StatusProbe = openStatusProbe(host)
 
