@@ -1,11 +1,13 @@
 package com.prudnikweb.hypernova.data.notify
 
 import com.prudnikweb.hypernova.data.AllowRule
+import com.prudnikweb.hypernova.data.NeedsYouSummary
 import com.prudnikweb.hypernova.data.Notice
 import com.prudnikweb.hypernova.data.NotifyButtons
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Secrets
 import com.prudnikweb.hypernova.data.TermMenu
+import com.prudnikweb.hypernova.data.TerminalAsk
 
 /** A session's notice (finished, waiting, failed, or anything else to tell), one per session. */
 object NoticeCards {
@@ -37,19 +39,26 @@ object NoticeCards {
     fun card(n: Notice, server: String?, failed: Boolean, label: String?, codex: Boolean): Card {
         val session = n.sessionId
         val subject = Ids.noticeSubject(server, session ?: n.id)
-        val title = title(n)
-        val text = if (failed) Say.Res(R.string.notif_answer_failed) else Say.Text(n.text)
+        val menu = menuOf(n)
+        val summary = if (session != null) menu?.let { NeedsYouSummary.of(it, n.title) } else null
+        val title = summary?.let { ApprovalCards.title(it) } ?: title(n)
+        val short = summary?.let { Say.Text(it.shortLine) }
+        val failure = Say.Res(R.string.notif_answer_failed)
+        val text = if (failed) failure else short ?: Say.Text(n.text)
         val open = ButtonActs.opening(session, server)
         val tap = when {
             n.kind == Notice.Kind.Update && n.text.isNotEmpty() -> Opening(Door.AppUpdate, null, server)
             n.kind == Notice.Kind.ServerUpdateFailed -> Opening(Door.ServerUpdate, null, server)
             else -> open
         }
-        val menu = menuOf(n)
         var big: Say = text
         var locked: Locked? = null
         val acts: List<Act>
-        if (menu != null && session != null) {
+        if (summary != null && menu != null && session != null) {
+            acts = dialogActs(menu, summary, session, server, subject, open)
+            big = Say.Lines(listOfNotNull(failure.takeIf { failed }, short))
+            locked = Locked(Lane.Sessions, Hue.Ask, title, Say.Res(R.string.notif_unlock_to_see))
+        } else if (menu != null && session != null) {
             val buttons = NotifyButtons.forMenu(menu, Wire.MAX_CHARS, Wire.MAX_LINES)
             acts = ButtonActs.of(buttons, session, null, server, subject, open)
             big = Say.Lines(
@@ -86,6 +95,31 @@ object NoticeCards {
             alertOnce = failed,
             kind = n.kind,
         )
+    }
+
+    /**
+     * Claude Code's permission dialog [menu] answered from its notification: Deny (its No), then Allow (its Yes) only
+     * beside the [summary]'s whole command, else Open in Allow's place. Without the Yes and No that [TerminalAsk]
+     * finds, Open alone, as before.
+     */
+    private fun dialogActs(
+        menu: TermMenu,
+        summary: NeedsYouSummary,
+        session: String,
+        server: String?,
+        subject: String,
+        open: Opening,
+    ): List<Act> {
+        val ask = TerminalAsk.of(menu)
+            ?: return listOf(Act(Say.Res(R.string.notif_open), Ids.code(Purpose.Button, subject, 0), Fire.Open(open)))
+        fun press(choice: Int) = ButtonActs.fire(NotifyButtons.Press.Menu(menu.id, choice, menu.shownAt), session, null, server, open)
+        val deny = Act(Say.Res(R.string.deny), Ids.code(Purpose.Button, subject, 0), press(ask.deny))
+        val second = if (summary.exact != null) {
+            Act(Say.Res(R.string.allow), Ids.code(Purpose.Button, subject, 1), press(ask.allow))
+        } else {
+            Act(Say.Res(R.string.notif_open), Ids.code(Purpose.Button, subject, 1), Fire.Open(open))
+        }
+        return listOf(deny, second)
     }
 
     /**

@@ -5553,7 +5553,8 @@ it's this way, and what was measured: docs/DECISIONS.md, "Claude Code's status o
 `daemon/src/claude-status.ts` and `daemon/src/claude-status/`.
 
 **How it's read.** As the usage probe reads `/usage`: Claude Code in a hidden shared terminal in its own folder,
-`<support>/status-probe`, never listed as a session, with the flags of any process that isn't a person's session
+`<tmp>/hypernova-probes-<uid>-<hash>/status-probe` (outside the home and any git work tree, so no project's settings
+count there; `daemon/src/probe-place.ts`), never listed as a session, with the flags of any process that isn't a person's session
 (`guardArgs` in `mcp-probe.ts`: hooks off, no project server that isn't approved, the user's own `apiKeyHelper` only), the
 probe's environment (no auto-update, telemetry or error reports, English) and its own session id. It's 400 columns by 120
 rows, so nothing wraps and the whole tab fits. The only text typed is `/status`; the only key pressed is one Esc at the end.
@@ -6235,7 +6236,7 @@ talks to Claude, so with agents at work in the background, or the main session w
 brings no readings and the spend pace (`Usage.rate`) would go flat. The probe's looks keep it fed.
 
 - **The probe** starts Claude Code in a hidden shared terminal (100 × 50) in a folder of its own,
-  `<support>/usage-probe`, with `--settings '{"disableAllHooks":true}' --strict-mcp-config` and a
+  `<tmp>/hypernova-probes-<uid>-<hash>/usage-probe` (beside the status probe's, `daemon/src/probe-place.ts`), with `--settings '{"disableAllHooks":true}' --strict-mcp-config` and a
   new `--session-id`: no hooks or status line (nothing reaches any client), no MCP servers (a
   plugin's server, such as a Telegram bot, isn't started a second time). Its environment adds
   `DISABLE_AUTOUPDATER=1`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1` and

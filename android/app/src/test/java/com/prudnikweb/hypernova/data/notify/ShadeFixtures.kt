@@ -57,10 +57,16 @@ fun aMenu(
     cursor = 0, more = false, cancel = true, alt = null, permission = permission, shownAt = shownAt,
 )
 
-fun aPermissionMenu(command: String?, tool: String? = "Bash command", question: String = "Do you want to proceed?", id: String = "pm"): TermMenu =
+fun aPermissionMenu(
+    command: String?,
+    tool: String? = "Bash command",
+    question: String = "Do you want to proceed?",
+    id: String = "pm",
+    labels: List<String> = listOf("Yes", "Yes, and don't ask again for git commands in /src", "No"),
+): TermMenu =
     aMenu(
         id = id, title = null, body = listOf(question),
-        labels = listOf("Yes", "Yes, and don't ask again", "No"),
+        labels = labels,
         permission = TermMenu.Permission(tool = tool, command = command, question = question),
     )
 

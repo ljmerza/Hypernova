@@ -26,8 +26,19 @@ class HomeCardTest {
         Session("s1", "s1", "t", "alpha", state, "opus", "default", "", 0L, phase = phase, agentJob = job, agent = agent, agentRunning = running)
 
     @Test fun aWholeCommandCanBeAllowedOnTheCard() {
-        assertEquals(CardAsk.Exact("ap1", "Bash", "git push origin main"), CardAsk.of(ask("tool", "Bash", """{"command":"git push origin main"}""")))
-        assertEquals(CardAsk.Exact("ap1", "Read", "/p/a.kt"), CardAsk.of(ask("tool", "Read", """{"file_path":"/p/a.kt"}""")))
+        assertEquals(CardAsk.Exact("ap1", "Bash", "git push origin main", allow = true), CardAsk.of(ask("tool", "Bash", """{"command":"git push origin main"}""")))
+        assertEquals(CardAsk.Exact("ap1", "Read", "/p/a.kt", allow = true), CardAsk.of(ask("tool", "Read", """{"file_path":"/p/a.kt"}""")))
+    }
+
+    @Test fun aCommandTooLongForTheSummaryShowsButHasNoAllow() {
+        // The card still shows it (cut to its two lines), with Deny and Open: Allow only where the alerts would offer it
+        // (owner, 2026-11-18, NeedsYouSummary's two lines of at most 80 characters).
+        val cmd = "cd /srv/app && ./gradlew --no-daemon clean assembleRelease && ./scripts/upload.sh --all --verbose"
+        assertEquals(CardAsk.Exact("ap1", "Bash", cmd, allow = false), CardAsk.of(ask("tool", "Bash", """{"command":"$cmd"}""")))
+        val three = CardAsk.of(ask("tool", "Bash", """{"command":"cd app\nmake\nmake install"}"""))
+        assertEquals(false, three!!.allow)
+        assertEquals(false, CardAsk.Partial("ap1").allow)
+        assertEquals(false, CardAsk.Open("ap1").allow)
     }
 
     @Test fun noBlindAllow() {

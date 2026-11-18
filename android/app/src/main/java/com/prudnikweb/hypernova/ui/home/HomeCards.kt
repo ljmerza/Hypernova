@@ -45,6 +45,16 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import com.prudnikweb.hypernova.ui.console.ConsoleButton
+import com.prudnikweb.hypernova.ui.console.button
 import com.prudnikweb.hypernova.ui.console.ConsoleAnswers
 import com.prudnikweb.hypernova.ui.console.ConsoleCard
 import com.prudnikweb.hypernova.ui.console.ConsoleHeading
@@ -245,7 +255,7 @@ fun SessionCard(
         TwoLines(L, s, block, ask, answers, hit)
         if (answers && ask != null) {
             Spacer(Modifier.height(12.dp))
-            Answers(L, ask, onAnswer)
+            Answers(L, ask, onAnswer, onClick)
         }
         Spacer(Modifier.height(8.dp))
         LastLine(L, res, s, now, waiting, codex, ask, held, completed, defaultModel)
@@ -407,9 +417,11 @@ private fun TwoLines(L: ConsoleLook, s: Session, block: Blocked?, ask: CardAsk?,
     }
 }
 
-/** Deny and Allow, or the answer on its way. */
+/** Deny and Allow (or Deny and Open when the whole command doesn't show), or the answer on its way. */
 @Composable
-private fun Answers(L: ConsoleLook, ask: CardAsk, onAnswer: suspend (id: String, answer: Answer) -> Boolean) {
+private fun Answers(
+    L: ConsoleLook, ask: CardAsk, onAnswer: suspend (id: String, answer: Answer) -> Boolean, onOpen: () -> Unit,
+) {
     val res = LocalContext.current.resources
     val scope = LocalAppScope.current
     val view = LocalView.current
@@ -433,6 +445,15 @@ private fun Answers(L: ConsoleLook, ask: CardAsk, onAnswer: suspend (id: String,
                 color = if (allow) L.live else L.muted,
             )
         }
+    } else if (!ask.allow) {
+        DenyAndOpen(
+            L,
+            deny = res.getString(R.string.deny),
+            open = res.getString(R.string.notif_open),
+            allow = res.getString(R.string.allow),
+            onDeny = { send(Answer.Deny) },
+            onOpen = onOpen,
+        )
     } else {
         ConsoleAnswers(
             deny = res.getString(R.string.deny),
@@ -449,6 +470,69 @@ private fun Answers(L: ConsoleLook, ask: CardAsk, onAnswer: suspend (id: String,
             allowMark = { tint -> Icon(Glyph.Check, size = 13.dp, color = tint, stroke = 1.8.dp) },
         )
     }
+}
+
+/**
+ * Deny and Open: `ConsoleAnswers`' row with Open (outlined, `ink`, no mark) in Allow's place. Deny is exactly
+ * `ConsoleAnswers`' Deny. Open's slot reports Allow's height (see [allowHeight]), so the row is as tall as it would be
+ * with Allow, without composing an Allow (no node, no pixels, nothing heard).
+ */
+@Composable
+private fun DenyAndOpen(L: ConsoleLook, deny: String, open: String, allow: String, onDeny: () -> Unit, onOpen: () -> Unit) {
+    val measurer = rememberTextMeasurer()
+    val allowStyle = L.button.copy(color = L.ground, textAlign = TextAlign.Center)
+    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        ConsoleButton(
+            word = deny, onClick = onDeny, tone = L.stop, look = L,
+            modifier = Modifier.weight(2f).fillMaxHeight(),
+            filled = false, mark = { tint -> Icon(Glyph.Cross, size = 13.dp, color = tint, stroke = 1.8.dp) },
+        )
+        Spacer(Modifier.width(28.dp))
+        Layout(
+            modifier = Modifier.weight(3f).fillMaxHeight(),
+            content = {
+                ConsoleButton(word = open, onClick = onOpen, tone = L.ink, look = L, modifier = Modifier.fillMaxSize(), filled = false)
+            },
+            measurePolicy = object : MeasurePolicy {
+                override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+                    val p = measurables[0].measure(constraints)
+                    return layout(p.width, p.height) { p.place(0, 0) }
+                }
+
+                override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+                    maxOf(measurables[0].minIntrinsicHeight(width), allowHeight(measurer, allow, allowStyle, width))
+
+                override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+                    maxOf(measurables[0].maxIntrinsicHeight(width), allowHeight(measurer, allow, allowStyle, width))
+
+                override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+                    measurables[0].minIntrinsicWidth(height)
+
+                override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+                    measurables[0].maxIntrinsicWidth(height)
+            },
+        )
+    }
+}
+
+/**
+ * The height `ConsoleButton` gives Allow (word [allow] with its 13 dp mark) at [width]: at least 48 dp, else 4 dp above
+ * and below the taller of the mark and the word, the word wrapping in what's left after 12 dp each side, the mark and
+ * 8 dp. Copies `ConsoleButton`'s metrics; a test compares it with a real Deny and Allow row.
+ */
+private fun IntrinsicMeasureScope.allowHeight(measurer: TextMeasurer, allow: String, style: TextStyle, width: Int): Int {
+    val inner = if (width == Constraints.Infinity) Constraints.Infinity
+    else (width - 2 * 12.dp.roundToPx()).coerceAtLeast(0)
+    val mark = 13.dp.roundToPx()
+    val textMax = if (inner == Constraints.Infinity) Constraints.Infinity
+    else (inner - mark - 8.dp.roundToPx()).coerceAtLeast(0)
+    val t = measurer.measure(
+        AnnotatedString(allow), style, softWrap = true,
+        constraints = Constraints(maxWidth = textMax),
+        layoutDirection = layoutDirection, density = this,
+    )
+    val content = maxOf(mark, t.size.height) + 2 * 4.dp.roundToPx()
+    return maxOf(48.dp.roundToPx(), content)
 }
 
 /** The facts on one line, the age and the mode's glyph at its end, heard as one sentence. */

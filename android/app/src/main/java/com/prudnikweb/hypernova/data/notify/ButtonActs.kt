@@ -31,7 +31,8 @@ object ButtonActs {
         Act(words(b), Ids.code(Purpose.Button, subject, i), fire(b.press, session, approval, server, open))
     }
 
-    private fun fire(p: NotifyButtons.Press, session: String, approval: String?, server: String?, open: Opening): Fire {
+    /** What pressing [p] does: a broadcast with its action and extras, or the session opened as a tap opens it. */
+    fun fire(p: NotifyButtons.Press, session: String, approval: String?, server: String?, open: Opening): Fire {
         val extras = LinkedHashMap<String, Any>()
         val action = when (p) {
             NotifyButtons.Press.Open -> return Fire.Open(open)

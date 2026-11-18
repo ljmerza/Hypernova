@@ -287,9 +287,9 @@ fun agoWords(ms: Long): String {
 
 /**
  * What a card offers for what its session waits on. **Allow only beside the whole command as it will run**
- * ([AllowRule], the rule of a phone's notification and widget). The phone's own Home card has Allow either way
- * (the owner, 2026-10-30, CardAsk.kt), since a tap on that card opens the chat for the details; the pills here are in the
- * pane, beside the command itself, and this keeps the stricter rule. Deny always, for a tool. A question or a plan is answered in the chat.
+ * ([AllowRule], the rule of a phone's notification and widget). The phone's own Home card now offers Allow only where
+ * its two-line summary holds the whole command (the owner, 2026-11-18, CardAsk.kt); the pills here are in the pane,
+ * beside the command itself, and keep their own rule. Deny always, for a tool. A question or a plan is answered in the chat.
  */
 sealed interface CardOffer {
     val id: String

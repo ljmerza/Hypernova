@@ -307,18 +307,23 @@ class NotifyActionsTest {
         return id
     }
 
-    @Test fun aPermissionDialogHasNoAndYes_besideItsWholeCommand_andYesPressesItsYes() {
+    @Test fun aPermissionDialogHasDenyAndAllow_besideItsWholeCommand_andAllowPressesItsYes() {
         val id = notifyMenu(dialog("m1", "npm test --prefix daemon"))
-        assertEquals(listOf(app.getString(R.string.notif_no), app.getString(R.string.notif_yes)), titles(id))
+        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
         val n = nm.getNotification(id)!!
-        assertTrue(n.extras.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT).toString().contains("npm test --prefix daemon"))
+        // Short, as an approval's (owner, 2026-11-18): the head, and the whole command as its one line.
+        val head = app.getString(R.string.needs_you_head, "Fix the parser", "Bash command")
+        assertEquals(head, n.extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString())
+        assertEquals("npm test --prefix daemon", n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+        assertEquals("npm test --prefix daemon", n.extras.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT).toString())
         // The lock screen: who waits, never the command, and no buttons.
         val locked = n.publicVersion!!
         assertEquals(android.app.Notification.VISIBILITY_PRIVATE, n.visibility)
-        assertEquals(app.getString(R.string.notif_unlock_to_answer), locked.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+        assertEquals(head, locked.extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString())
+        assertEquals(app.getString(R.string.notif_unlock_to_see), locked.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
         assertEquals(0, locked.actions?.size ?: 0)
         z2.ok("POST", "/v1/sessions/s1/menu")
-        press(id, app.getString(R.string.notif_yes))
+        press(id, app.getString(R.string.allow))
         until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
         val body = z2.calls("POST", "/v1/sessions/s1/menu").single().json
         assertEquals("m1", body.getString("menuId"))
@@ -327,23 +332,31 @@ class NotifyActionsTest {
         until("the notice gone") { nm.getNotification(id) == null }
     }
 
-    @Test fun noOnAPermissionDialogPressesItsLastNo() {
+    @Test fun denyOnAPermissionDialogPressesItsLastNo() {
         val id = notifyMenu(dialog("m2", "npm test"))
         z2.ok("POST", "/v1/sessions/s1/menu")
-        press(id, app.getString(R.string.notif_no))
+        press(id, app.getString(R.string.deny))
         until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
         assertEquals(2, z2.calls("POST", "/v1/sessions/s1/menu").single().json.getInt("choice"))
     }
 
-    @Test fun aPermissionDialogWhoseCommandDoesntShowWholeHasNoYes() {
+    @Test fun aPermissionDialogWhoseCommandDoesntShowWholeHasDenyAndOpen() {
         val id = notifyMenu(dialog("m3", "echo " + "x".repeat(300)))
-        assertEquals(listOf(app.getString(R.string.notif_no)), titles(id))
+        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.notif_open)), titles(id))
+        val text = nm.getNotification(id)!!.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
+        assertTrue("one short line, cut: $text", text.endsWith("…") && text.length <= com.prudnikweb.hypernova.data.NeedsYouSummary.LINE_MAX)
+        // Open opens the session on its server, as a tap does.
+        val open = nm.getNotification(id)!!.actions.single { it.title.toString() == app.getString(R.string.notif_open) }
+        val sent = shadowOf(open.actionIntent).savedIntent
+        assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_OPEN_SESSION, sent.action)
+        assertEquals("s1", sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SESSION))
+        assertEquals(server, sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SERVER))
     }
 
     @Test fun aMenuThatMovedOnIsRefused_nothingPressed_andTheNoticeSaysSo() {
         val id = notifyMenu(dialog("m4", "npm test"))
         z2.on("POST", "/v1/sessions/s1/menu") { refusal(409, "menu_gone", "That menu isn’t in the terminal any more.") }
-        press(id, app.getString(R.string.notif_yes))
+        press(id, app.getString(R.string.allow))
         until("said") { text(id) == app.getString(R.string.notif_moved_on) }
         assertEquals(1, z2.count("POST", "/v1/sessions/s1/menu"))
         assertEquals(0, nm.getNotification(id)!!.actions?.size ?: 0)
@@ -352,9 +365,9 @@ class NotifyActionsTest {
     @Test fun aMenuAnswerThatDidntGetThroughSaysSo_andItsButtonsAreThereAgain() {
         val id = notifyMenu(dialog("m5", "npm test"))
         z2.on("POST", "/v1/sessions/s1/menu") { refusal(500, "boom", "Something went wrong.") }
-        press(id, app.getString(R.string.notif_yes))
+        press(id, app.getString(R.string.allow))
         until("said") { text(id) == app.getString(R.string.notif_answer_failed) }
-        assertEquals(listOf(app.getString(R.string.notif_no), app.getString(R.string.notif_yes)), titles(id))
+        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
     }
 
     @Test fun aTerminalQuestionHasItsChoices_notTypeSomethingNorChatAboutThis() {
@@ -379,7 +392,7 @@ class NotifyActionsTest {
     @Test fun aMenuFromAnOlderServerHasNoShowingToSend() {
         val id = notifyMenu(dialog("m9", "npm test").apply { remove("shownAt") })
         z2.ok("POST", "/v1/sessions/s1/menu")
-        press(id, app.getString(R.string.notif_yes))
+        press(id, app.getString(R.string.allow))
         until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
         assertTrue(!z2.calls("POST", "/v1/sessions/s1/menu").single().json.has("shownAt"))
     }
@@ -394,7 +407,7 @@ class NotifyActionsTest {
         // The hub checks again a moment later that it still waits.
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_600))
         until("the notice") { nm.getNotification(id) != null }
-        assertEquals(listOf(app.getString(R.string.notif_no), app.getString(R.string.notif_yes)), titles(id))
+        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
     }
 
     @Test fun anAnswerGoesToTheServerItsNotificationNames() {
@@ -407,7 +420,7 @@ class NotifyActionsTest {
             val id = notifyMenu(dialog("m11", "npm test"))
             z2.ok("POST", "/v1/sessions/s1/menu")
             mini.ok("POST", "/v1/sessions/s1/menu")
-            press(id, app.getString(R.string.notif_yes))
+            press(id, app.getString(R.string.allow))
             until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
             assertEquals("never the one on screen", 0, mini.count("POST", "/v1/sessions/s1/menu"))
         } finally {

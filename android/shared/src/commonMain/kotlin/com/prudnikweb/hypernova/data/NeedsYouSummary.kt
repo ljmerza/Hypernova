@@ -37,11 +37,35 @@ data class NeedsYouSummary(
         /** The summary of [a], asked in [s] (null: not known here); [untitled] is the untitled session's words. */
         fun of(a: WApproval, s: Session?, untitled: String): NeedsYouSummary {
             val kind = kindOf(a.kind)
-            val exact = if (kind == Kind.Tool) AllowRule.answerable(a, LINE_MAX)?.takeIf { it.lines().size <= LINES } else null
+            val exact = if (kind == Kind.Tool) AllowRule.answerable(a, LINE_MAX)?.let { wholeCommand(it) } else null
             val line = exact ?: AllowRule.oneLine(Secrets.shown(AllowRule.detail(a).first, command = kind == Kind.Tool))
             val tool = if (kind == Kind.Tool) shortTool(a.toolName).takeIf { it.isNotBlank() } else null
             return NeedsYouSummary(sessionName(s, untitled), kind, tool, line, exact)
         }
+
+        /**
+         * The summary of Claude Code's own permission dialog in a session's terminal, [menu] (null for any other menu),
+         * in the session called [session] (null or blank: not known). Its tool is the dialog's title as the terminal
+         * shows it ("Bash command"); [exact] its command under the same rule as an approval's ([wholeCommand]), and only
+         * when the dialog has the Yes and No that [TerminalAsk] answers; else [line] is the command, or with none the
+         * dialog's question, masked on one line.
+         */
+        fun of(menu: TermMenu, session: String?): NeedsYouSummary? {
+            val p = menu.permission ?: return null
+            val command = p.command?.trim()?.takeIf { it.isNotEmpty() }
+            val exact = if (TerminalAsk.of(menu) != null) wholeCommand(command) else null
+            val line = exact ?: AllowRule.oneLine(Secrets.shown(command ?: p.question, command = command != null))
+            val tool = p.tool?.trim()?.takeIf { it.isNotEmpty() }
+            return NeedsYouSummary(session?.trim()?.takeIf { it.isNotEmpty() }, Kind.Tool, tool, line, exact)
+        }
+
+        /**
+         * [command], trimmed, when it shows whole in the summary: at most [LINE_MAX] characters on at most [LINES]
+         * lines and passing [AllowRule.exactText] (nothing masked, nothing that hides or reorders); else null. The one
+         * test for Allow beside a command away from its chat: the banner, the notifications and Home's cards.
+         */
+        fun wholeCommand(command: String?): String? =
+            command?.trim()?.let { AllowRule.exactText(it, LINE_MAX) }?.takeIf { it.lines().size <= LINES }
 
         /**
          * The summary of a banner's [n] when its ask isn't at hand (answered or gone meanwhile): its words masked on one

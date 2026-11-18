@@ -1,12 +1,13 @@
 package com.prudnikweb.hypernova.data.notify
 
 import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.AllowRule
+import com.prudnikweb.hypernova.data.NeedsYouSummary
 import com.prudnikweb.hypernova.data.Notice
 import com.prudnikweb.hypernova.data.Notice.Kind
+import com.prudnikweb.hypernova.data.NotifyButtons
 import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.Secrets
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -136,32 +137,145 @@ class ShadeNoticeTest {
         assertEquals("Pick a colour", c.big.read())
     }
 
-    @Test fun permissionWholeBesideYes() {
-        val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu("  ls -la  ")))
-        assertEquals(listOf("notif_no", "notif_yes"), c.acts.map { it.words.read() })
-        assertEquals("Bash command\nls -la\nDo you want to proceed?", c.big.read())
-        assertEquals(listOf(2, 0), c.acts.map { (it.fire as Fire.Broadcast).extras[Wire.CHOICE] })
+    // ---- Claude Code's own permission dialog: short, as an approval's (Change 2) ----
+
+    private val deploy = "cd /srv/shop && git pull --rebase origin main\nnpm ci --omit=dev\nnpm run build -- --prod\nsudo systemctl restart shop-web"
+    private val rsync = "rsync -avz --delete --exclude node_modules ./dist/ deploy@web-01.example.net:/srv/shop/releases/current/"
+
+    private fun menuPress(choice: Int, server: String? = "b7"): Fire.Broadcast {
+        val extras = linkedMapOf<String, Any>(Wire.MENU_ID to "pm", Wire.CHOICE to choice, Wire.SHOWN to 77L, Wire.SESSION to "s1")
+        server?.let { extras[Wire.SERVER] = it }
+        return Fire.Broadcast(Wire.MENU, extras)
     }
 
-    @Test fun permissionMaskedAndCutWithoutYes() {
-        val secret = post(aNotice(Kind.Waiting, menu = aPermissionMenu("curl -u admin:hunter2pass\n  https://x.io")))
-        assertEquals(listOf("notif_no"), secret.acts.map { it.words.read() })
-        assertEquals("Bash command\ncurl -u ••• https://x.io\nDo you want to proceed?", secret.big.read())
-        val long = "echo " + "word ".repeat(80)
-        val cut = post(aNotice(Kind.Waiting, menu = aPermissionMenu(long)))
-        assertEquals(listOf("notif_no"), cut.acts.map { it.words.read() })
-        val line = cut.big.read().lines()[1]
-        assertEquals(240, line.length)
-        assertEquals(AllowRule.oneLine(Secrets.shown(long.trim(), command = true)).take(240), line)
-        val lines = post(aNotice(Kind.Waiting, menu = aPermissionMenu("a\nb\nc\nd\ne"))).big.read()
-        assertEquals("Bash command\na b c d e\nDo you want to proceed?", lines)
+    private fun assertCodesApart(c: Card) {
+        val codes = c.acts.map { it.code } + c.tapCode
+        assertEquals(codes.toString(), codes.size, codes.toSet().size)
     }
 
-    @Test fun permissionWithoutCommand() {
-        val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu(null)))
-        assertEquals(listOf("notif_no"), c.acts.map { it.words.read() })
-        assertEquals("Bash command\nDo you want to proceed?", c.big.read())
-        assertEquals("Do you want to proceed?", post(aNotice(Kind.Waiting, menu = aPermissionMenu("   ", tool = null))).big.read())
+    @Test fun dialogShortCommandHasDenyThenAllow() {
+        val c = post(aNotice(Kind.Waiting, title = "Fixer", menu = aPermissionMenu("  git status --short  ")), "b7")
+        assertEquals("needs_you_head(Fixer,Bash command)", c.title.read())
+        assertEquals("git status --short", c.text.read())
+        assertEquals("git status --short", c.big.read())
+        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals(menuPress(2), c.acts[0].fire)
+        assertEquals(menuPress(0), c.acts[1].fire)
+        assertTrue(c.acts.all { it.unlock })
+        assertCodesApart(c)
+    }
+
+    @Test fun dialogPressesWithoutAServer() {
+        val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu("git status")))
+        assertEquals(listOf(menuPress(2, null), menuPress(0, null)), c.acts.map { it.fire })
+    }
+
+    @Test fun dialogLongCommandHasDenyThenOpen() {
+        for (command in listOf(deploy, rsync)) {
+            val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu(command)), "b7")
+            val line = c.text.read()
+            assertTrue(line, line.endsWith("…"))
+            assertTrue(line, line.length <= NeedsYouSummary.LINE_MAX)
+            assertFalse(line, '\n' in line)
+            assertEquals(NeedsYouSummary.of(aPermissionMenu(command), "Fixer")!!.shortLine, line)
+            assertEquals(line, c.big.read())
+            assertEquals(listOf("deny", "notif_open"), c.acts.map { it.words.read() })
+            assertEquals(menuPress(2), c.acts[0].fire)
+            assertEquals(Fire.Open(Opening(Door.Session, "s1", "b7")), c.acts[1].fire)
+            assertTrue(c.acts.all { it.unlock })
+            assertCodesApart(c)
+        }
+    }
+
+    @Test fun dialogMaskedSecretHasNoAllow() {
+        val n = aNotice(Kind.Waiting, menu = aPermissionMenu("PGPASSWORD=hunter2pass psql -U admin shop"))
+        for (c in listOf(post(n, "b7"), failed(n, "b7"))) {
+            assertEquals(listOf("deny", "notif_open"), c.acts.map { it.words.read() })
+            val shown = listOf(c.title.read(), c.text.read(), c.big.read(), c.locked!!.title.read(), c.locked!!.text.read())
+            for (s in shown) assertFalse(s, s.contains("hunter2pass"))
+        }
+        assertTrue(post(n).text.read().contains("psql"))
+    }
+
+    @Test fun dialogWithoutCommandShowsItsQuestion() {
+        val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu(null, question = "Do you want\n  to let it run?")), "b7")
+        assertEquals("Do you want to let it run?", c.text.read())
+        assertEquals("Do you want to let it run?", c.big.read())
+        assertEquals(listOf("deny", "notif_open"), c.acts.map { it.words.read() })
+        assertEquals("Do you want to proceed?", post(aNotice(Kind.Waiting, menu = aPermissionMenu("   "))).text.read())
+    }
+
+    @Test fun dialogTitles() {
+        assertEquals("needs_you_head_plain(Bash command)", post(aNotice(Kind.Waiting, title = "  ", menu = aPermissionMenu("ls"))).title.read())
+        assertEquals("needs_you_head_plain(Fixer)", post(aNotice(Kind.Waiting, menu = aPermissionMenu("ls", tool = " "))).title.read())
+        assertEquals("notif_tool_plain", post(aNotice(Kind.Waiting, title = "", menu = aPermissionMenu("ls", tool = null))).title.read())
+    }
+
+    @Test fun dialogWithoutYesFirstAndNoHasOpenAlone() {
+        for (labels in listOf(listOf("No", "Yes"), listOf("Yes", "Maybe"), listOf("Proceed", "No"))) {
+            val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu("git status", labels = labels)), "b7")
+            assertEquals(labels.toString(), listOf("notif_open"), c.acts.map { it.words.read() })
+            assertEquals(Fire.Open(Opening(Door.Session, "s1", "b7")), c.acts.single().fire)
+            assertEquals("needs_you_head(Fixer,Bash command)", c.title.read())
+            assertEquals("git status", c.text.read())
+            assertEquals("git status", c.big.read())
+            assertCodesApart(c)
+        }
+    }
+
+    @Test fun dialogFailed() {
+        val c = failed(aNotice(Kind.Waiting, menu = aPermissionMenu("git status")), "b7", FakeEnv(allowed = emptySet()))
+        assertEquals("notif_answer_failed", c.text.read())
+        assertEquals("notif_answer_failed\ngit status", c.big.read())
+        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals(listOf(menuPress(2), menuPress(0)), c.acts.map { it.fire })
+        assertTrue(c.alertOnce)
+        val long = failed(aNotice(Kind.Waiting, menu = aPermissionMenu(deploy)), "b7")
+        val big = long.big.read().lines()
+        assertEquals(listOf("notif_answer_failed", NeedsYouSummary.of(aPermissionMenu(deploy), "Fixer")!!.shortLine), big)
+        assertEquals(listOf("deny", "notif_open"), long.acts.map { it.words.read() })
+    }
+
+    @Test fun dialogOnTheLockScreen() {
+        for (command in listOf("git status", deploy, null)) {
+            val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu(command)), "b7")
+            assertEquals(Locked(Lane.Sessions, Hue.Ask, c.title, Say.Res(R.string.notif_unlock_to_see)), c.locked)
+            assertEquals("notif_unlock_to_see", c.locked!!.text.read())
+        }
+    }
+
+    @Test fun dialogKeepsTheNoticesForm() {
+        val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu("git status")), "b7", FakeEnv(labels = mapOf<String?, String>("b7" to "Desk")))
+        assertEquals(Lane.Sessions, c.lane)
+        assertEquals(Ids.notice("b7", "s1"), c.id)
+        assertEquals(Hue.Live, c.hue)
+        assertEquals("Desk", c.sub.read())
+        assertEquals(Opening(Door.Session, "s1", "b7"), c.tap)
+        assertEquals(Sort.Status, c.sort)
+        assertTrue(c.autoCancel)
+        assertEquals(false, c.alertOnce)
+        assertEquals(Kind.Waiting, c.kind)
+        val t = Desking(FakeEnv(allowed = setOf(Kind.Finished)))
+        t.desk.notice(aNotice(Kind.Waiting, menu = aPermissionMenu("git status")), "b7")
+        assertTrue(t.tray.posted.isEmpty())
+        assertEquals(listOf(Ids.notice("b7", "s1")), t.tray.cancelled)
+    }
+
+    @Test fun dialogOnlyOnAWaitingSessionsNotice() {
+        val finished = post(aNotice(Kind.Finished, menu = aPermissionMenu("git status")))
+        assertEquals("notice_title_finished(Fixer)", finished.title.read())
+        assertEquals("Done with the tests", finished.text.read())
+        assertEquals(listOf("notif_reply"), finished.acts.map { it.words.read() })
+        val sessionless = post(aNotice(Kind.Waiting, sessionId = null, menu = aPermissionMenu("git status")))
+        assertEquals("notice_title_waiting(Fixer)", sessionless.title.read())
+        assertEquals("Done with the tests", sessionless.text.read())
+        assertTrue(sessionless.acts.isEmpty())
+        assertNull(sessionless.locked)
+    }
+
+    @Test fun askedOfADialogForOtherCallers() {
+        val menu = aPermissionMenu("  ls -la  ")
+        assertEquals("Bash command\nls -la\nDo you want to proceed?", NoticeCards.asks(menu, NotifyButtons.forMenu(menu, Wire.MAX_CHARS, Wire.MAX_LINES)))
     }
 
     @Test fun otherMenuAsks() {
