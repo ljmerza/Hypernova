@@ -18,7 +18,8 @@ import { linkCleared } from './cleared.ts'
 import { moveHeld } from './held.ts'
 import { rulesInEffect } from './permission-rules.ts'
 import { whyFromRules } from './why.ts'
-import { promptTitle, typedCommand } from './normalize.ts'
+import { maskSecrets, promptTitle, typedCommand } from './normalize.ts'
+import { mcpOwnMenu } from './mcp-screen.ts'
 import { trialEnded } from './blockers.ts'
 import { noteTrialEnded } from './account.ts'
 import { fromBeforeBoot } from './reboot.ts'
@@ -115,7 +116,13 @@ const sessions = openSessions({
   keepTyped: (term, client, ms) => hub.keepTyped(term, client, ms),
   typedCommand: (text) => typedCommand(text, () => null),
   promptTitle: (prompt) => promptTitle(prompt),
-  readMenu: (lines) => menuOf(lines) as any,
+  // A person's own /mcp (its list, a server's page, its tools) isn't a menu for the phones: it's not a question Claude asks, and a
+  // page prints a server's whole command line (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone").
+  readMenu: (lines) => {
+    const m = menuOf(lines)
+    return mcpOwnMenu(m, lines) ? null : (m as any)
+  },
+  maskText: (text) => maskSecrets(text),
   noteScreenTokens: (id, tokens, seconds) => hub.noteScreenTokens(id, tokens, seconds),
   noteDialogOnScreen: (id, dialog) => hub.noteDialogOnScreen(id, dialog),
   noteTermDialog: (id, dialog, card) => hub.noteTermDialog(id, dialog, card),

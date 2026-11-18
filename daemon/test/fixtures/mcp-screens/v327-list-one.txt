@@ -1,0 +1,33 @@
+ ▐▛███▛█   Claude Code v2.1.327
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/hn-mcp-327-one-server/proj
+
+
+❯ [Hypernova test] menu secrets                                                                     
+
+● This reply comes from a test stand-in, and no model was used to write it
+
+✻ Cogitated for 0s · done 6:30 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ ◐ medium · /effort ▔
+  MCP servers
+  1 server
+
+    Local MCPs (/tmp/hn-mcp-327-one-server/claude/.claude.json [project: /tmp/hn-mcp-327-one-serv…
+  ❯ ✔ tiny   1 tool
+
+  Learn more: https://code.claude.com/docs/en/mcp
+
+  Enter to view · Esc to close

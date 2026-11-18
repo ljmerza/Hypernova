@@ -620,7 +620,11 @@ Session = {
                               // (see After a restart of the Mac); null otherwise, and whenever it isn't "ended"
   loginScreen?: boolean,      // its terminal shows Claude Code's own sign-in (see Signing in again); true only while it does.
                               // Says nothing else: the address and the code are never on a session
-  menu: null | {              // a menu or dialog its terminal shows instead of the input box (none while an approval is open)
+  menu: null | {              // a menu or dialog its terminal shows instead of the input box (none while an approval is open).
+                              // Never `/mcp`'s own list, server page or tools, which the person opened there: no menu
+                              // then. Every string in it has been through the secret masking (`maskSecrets`, `•••`) but
+                              // `permission.command`, which is whole, as an approval's input is (docs/DECISIONS.md,
+                              // "Terminal menus never carry a secret to the phone"); its `id` is the screen's, unmasked
     id,                       // title and option labels, hashed; answers name it
     title: string | null,
     body: string[],
@@ -640,7 +644,9 @@ Session = {
     alt: null | {enter, key, label},  // the footer's second way to pick ("s to use this session only")
     permission: null | {      // Claude Code's own permission dialog (see Approvals, "In the terminal")
       tool: string | null,    // its title: "Bash command", "Edit file"
-      command: string | null, // what it would run or change, between its dashed rules, whole
+      command: string | null, // what it would run or change, between its dashed rules, whole and never masked: a
+                              // client masks it wherever it can't show it whole, and offers Allow only beside it whole.
+                              // The session's `activity` for the dialog is masked
       question: string,       // "Do you want to proceed?"; options start with Yes and have a No
       why: Why | null         // why it asked: the reason the dialog prints, else (a Bash dialog) the
                               // daemon's reading of the rules; null when neither says (see Approvals,
@@ -2118,7 +2124,7 @@ daemon doesn't know.
 - **Refusals:** 400 `empty`, `too_long`; 404 `no_session`; 409 `unsupported_for_agent` (Codex),
   `asking` (the last one is still being answered), `needs_answer`, `waiting` (no input box: its message names what
   shows, and `showing` says it too: `{kind: "menu", title, options: string[]}` with the question's first line and its
-  choices as read, `{kind: "btw", question}` for another side question still being answered, absent when nothing
+  choices as read, masked for secrets as a session's menu is, `{kind: "btw", question}` for another side question still being answered, absent when nothing
   reads), `no_terminal` (a session the
   daemon runs itself, one open in a terminal Hypernova doesn't hold, an ended one), `terminal_busy`
   (`claude attach` didn't open, or its holder shows another session: nothing is typed there), and
@@ -5157,7 +5163,7 @@ it says the server needs updating. A Codex session has no such item: its binary 
 
 **A look.** One at a time per terminal, and `watchMenus` leaves it alone meanwhile. Nothing's typed over words in the box or a dialog: `unread`, or that refusal. A list too long for the screen is paged through. A project's servers it never started (`/mcp` doesn't list them) come from `heldBack` as `waiting` or `rejected`, with no actions. A name the screen cut is made whole from the files, else `cut`.
 
-**What may leave.** Only what `mcp-screen.ts` picks out: a row's name, status and count, a page's options, a tool's name and hints. A page's command, URL and file lines are never read. Words of Claude Code's and errors go through `maskText`. Screens aren't logged.
+**What may leave.** Only what `mcp-screen.ts` picks out: a row's name, status and count, a page's options, a tool's name and hints. A page's command, URL and file lines are never read. Words of Claude Code's and errors go through `maskText`. Screens aren't logged. A `/mcp` the person opened in the terminal themselves isn't a session's `menu` either (`mcpOwnMenu`): the phones aren't offered it as a question.
 
 **What it leaves.** A typed action is a local command in the transcript, as in a terminal, so it shows in the chat and the model sees it under Claude Code's caveat. A look writes nothing to the transcript. Each goes in that terminal's ↑ history, and anyone at the terminal sees `/mcp` flick.
 

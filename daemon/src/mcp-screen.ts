@@ -39,13 +39,14 @@ const moreOf = (line: string, arrow: '↓' | '↑') => {
 /**
  * Where the list's title is: "Manage MCP servers" up to 2.1.326, "MCP servers" from 2.1.327, which only counts with its
  * server count under it and its keys' line below (a reconnect's progress has the same title and count, and no keys).
+ * The keys' line has "↑/↓ to navigate" only with more than one server; "Enter to view" is there either way.
  * The last one on the screen, since the dialog is drawn under the conversation.
  */
 function listTitle(lines: string[]): number {
   for (let i = lines.length - 1; i >= 0; i--) {
     const l = lines[i]!
     if (/^\s*Manage MCP servers\s*$/.test(l)) return i
-    if (/^\s*MCP servers\s*$/.test(l) && /^\s*\d+ servers?\s*$/.test(lines[i + 1] ?? '') && lines.slice(i + 2).some((n) => /\bto navigate\b/.test(n))) return i
+    if (/^\s*MCP servers\s*$/.test(l) && /^\s*\d+ servers?\s*$/.test(lines[i + 1] ?? '') && lines.slice(i + 2).some((n) => /\bto navigate\b|\bEnter to view\b/.test(n))) return i
   }
   return -1
 }
@@ -175,6 +176,15 @@ const toolDetail = (text: string) => {
 
 /** Whether [text] shows one of /mcp's dialogs, which Esc closes without touching a turn. */
 export const showsMcpDialog = (text: string) => !!readMcpList(text) || !!readMcpPage(text) || !!readMcpTools(text) || toolDetail(text)
+
+/**
+ * Whether [menu], read off [lines] (term-link.ts, menuOf), is `/mcp`'s own list, page or tools, which a person opened at that
+ * terminal. It isn't a question Claude asks, and a page prints a server's whole command line, so it never goes to the phones
+ * (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone"). A permission dialog or a checklist is never one,
+ * whatever `/mcp` left on the screen above it.
+ */
+export const mcpOwnMenu = (menu: { permission: unknown; submit: number | null } | null, lines: string[]): boolean =>
+  !!menu && !menu.permission && menu.submit === null && showsMcpDialog(lines.join('\n'))
 
 export type McpSaid = 'ok' | 'failed' | 'needs_auth' | 'not_found' | 'already' | 'turned_off' | 'other_session'
 export type McpHit = { said: McpSaid; words: string }
