@@ -43,7 +43,7 @@ the Android app's own.
 5. [Behaviours](#behaviours)
    - Terminals and prompts: [Shared terminals](#shared-terminals), [Held prompts](#held-prompts)
    - Asks: [Approvals](#approvals), [Blocked calls](#blocked-calls), [Rules in
-     effect](#rules-in-effect), [Side questions](#side-questions)
+     effect](#rules-in-effect), [Side questions](#side-questions), [Working words](#working-words)
    - Doing work: [Agents and workflows](#agents-and-workflows), [Background
      commands](#background-commands)
    - Agents and models: [Codex](#codex-a-second-agent), [Switching agents](#switching-agents),
@@ -542,6 +542,11 @@ Session = {
   },                          // Changes at most as often as tool calls and replies do, so no broadcast per spinner frame
   lastText: string | null,    // last assistant text, trimmed to 200 chars
   activity: string | null,    // what it's doing now, e.g. "Bash: ./gradlew build"
+  verb?: string,              // Claude Code's own working word for this turn, without its "…" ("Pondering", or one of the
+                              // owner's spinnerVerbs, words and all): what its terminal's spinner shows, else one picked
+                              // for the turn from the server's list (see Working words). Only in a turn; absent otherwise,
+                              // when there's none, for Codex, and from an older daemon. Clients show it with "…" where
+                              // they'd say "Thinking"; an older client ignores it
   todo: null | {active: string | null, done: number, total: number},
                               // Claude's to-do list in short (the list GET …/todos returns, see Session usage,
                               // the to-do list and Rewind): the item in progress as it reads while under way
@@ -3831,7 +3836,8 @@ For the daemon and `hn`, not for a client.
 - **The spinner's tokens:** `spinnerOf` (`term-link.ts`, `termkeep/screen.ts`) reads the turn's time and tokens from the lines above the
   box, "✢ Moonwalking… (8m 16s · ↓ 2.9k tokens)", "✢ Brewing… (running PostToolUse hook · 27s · ↓ 3.8k tokens)" (2.1.317;
   `daemon/test/fixtures/spinner-screens`). A part that doesn't read is left out, whatever the wording does next. Only
-  the tokens are used (`Session.turn.tokens`), the time only to tell a reading from before the turn changed.
+  the tokens are used (`Session.turn.tokens`), the time only to tell a reading from before the turn changed. The word
+  before the `…` is `Session.verb` (see Working words).
 - **While Claude works:** the input box is still there, under the spinner. Enter queues the prompt
   in Claude Code (the box empties all the same) and `pasted` says `queued: true`; Claude gets it
   when the step it's on finishes (see Reading transcripts). The daemon also checks Claude Code's
@@ -4320,6 +4326,36 @@ The last three are always listed. `<cwd>` is the session's own folder, as the da
 - **Nothing else of a settings file leaves the daemon**: not the file, not `env`, `apiKeyHelper`,
   hooks, MCP servers or any other key, and not a parse error's words (Node's quote the text).
 - A file is opened without blocking and checked to be a regular file on the open file itself.
+
+### Working words
+
+Claude Code's spinner says a word of its own for each turn ("✻ Pondering… (5s · ↓ 1.5k tokens)"), from its own
+list or the owner's `spinnerVerbs`. `Session.verb` carries it, so the clients say it where they said "Thinking"
+(`spinner-words.ts`, `spinner-link.ts`; docs/DECISIONS.md, "Claude Code's own working words").
+
+- **Read off the screen.** Every screen the menu watcher reads (`watchMenus`, every 800 ms) of a session that's
+  `working` gives its word: the line just above the input box that starts with one of the spinner's six glyphs
+  (`·`, `✢`, `*`, `✶`, `✻`, `✽`), a space, the word, `…`, then nothing or ` (` and the hook, time and tokens.
+  Measured on 2.1.326 and 2.1.327 in a throwaway home (`test/fixtures/spinner-screens/verb-*.txt`): one word for the
+  whole turn, through tool calls, a new one each turn; the owner's words are drawn as written ("Odd's verb 9…").
+  A tool row ("  Running 1 shell command…", "● …") is never read as one. Only the word leaves the screen: never the
+  time, the tokens, the hook's name or anything else. A `claude attach` terminal that shows another job is skipped.
+- **The fallback, for a session with nothing to read** (an SDK run at once; any other after 3 s without a readable
+  spinner): one word picked for the turn, the same all turn (a hash of the session and its turn's start), from:
+  - **the learned words**: words seen on this server's spinners that look like Claude Code's own (one word, a capital
+    first, then letters, hyphens or apostrophes, 3 to 32 characters), each once, at most 200, the oldest dropped first,
+    in `<support>/spinner-words.json` (`{"words": [...]}`). A word that is one of the owner's `spinnerVerbs`, or seen
+    while they `replace`, isn't learned. No list of Claude Code's own is shipped;
+  - **the owner's `spinnerVerbs`**, from the user's `settings.json` in the Claude folder, then the session folder's
+    `.claude/settings.json` and `.claude/settings.local.json`, merged as Claude Code 2.1.327 does (measured): the
+    mode of the highest file that has one, and every file's words together. `replace`: their words alone; `append`:
+    the learned words and theirs. A file whose `spinnerVerbs` Claude Code would refuse (no `mode`, an empty list,
+    another key: 2.1.327 then skips the whole file) gives nothing.
+  With neither, there's no word, and clients say "Thinking" as before.
+- **Its pace:** it changes only when the screen's word does, or at a new turn. The record drops it when the turn ends,
+  in the same message. Codex sessions never get one (its own terminal says "Working").
+- **Nothing else of a settings file is read out**: each is parsed in memory, `spinnerVerbs` is kept and the rest
+  dropped; nothing is logged, not even a parse error. The managed policy and `--settings` aren't read for this.
 
 ### Side questions
 
