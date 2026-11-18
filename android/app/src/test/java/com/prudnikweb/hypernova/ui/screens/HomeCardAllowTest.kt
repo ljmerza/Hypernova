@@ -29,11 +29,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Home's cards follow the alerts' rule (owner, 2026-11-18: "just do all the follow-ups you recommend"; docs/DECISIONS.md,
- * "Allow beside the whole command, everywhere away from the chat"): Deny and Allow only when the whole command shows in
- * the Needs-you summary's two lines, unmasked; a cut or masked one gets Deny and Open, and Open opens the chat. The card's
- * look and height are the same either way. At the owner's width (about 378dp) and small text size (0.85), through the
- * real card and the real [CardAsk.of].
+ * Home's cards follow the alerts' rule (owner, 2026-11-18: "no for the all the alerts always show the allow don't do the
+ * open thing"; docs/DECISIONS.md, "Alerts always offer Allow"): Deny and Allow for every tool's ask, whether its command
+ * shows whole, cut to two lines or masked; Allow answers the ask itself. The card's look and height are the same either
+ * way. At the owner's width (about 378dp) and small text size (0.85), through the real card and the real [CardAsk.of].
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w378dp-h480dp")
@@ -91,31 +90,32 @@ class HomeCardAllowTest {
         assertEquals(listOf("ap-short" to Answer.Allow), answered)
     }
 
-    @Test fun aLongCommandHasDenyAndOpenAndOpenOpensTheChat() {
+    @Test fun aLongCutCommandHasDenyAndAllowAndAllowAnswersIt() {
         card(Samples.bashAsk("ap-long", SID, LONG), "Bash: ${LONG.lineSequence().first()}")
         button(R.string.deny).assertExists()
-        button(R.string.notif_open).assertExists()
-        noButton(R.string.allow)
+        button(R.string.allow).assertExists()
+        noButton(R.string.notif_open)
         rule.snap("home_card_allow_long")
-        button(R.string.notif_open).performClick()
+        button(R.string.allow).performClick()
         rule.waitForIdle()
-        assertEquals(listOf(SID), opened)
-        assertTrue("Open answers nothing", answered.isEmpty())
-        button(R.string.deny).performClick()
-        rule.waitForIdle()
-        assertEquals(listOf("ap-long" to Answer.Deny), answered)
+        assertEquals(listOf("ap-long" to Answer.Allow), answered)
+        assertTrue("Allow opens nothing", opened.isEmpty())
     }
 
-    @Test fun aMaskedCommandHasDenyAndOpenAndNoSecret() {
+    @Test fun aMaskedCommandHasDenyAndAllowAndNoSecretAndAllowSendsTheRealAllow() {
         card(Samples.bashAsk("ap-secret", SID, MASKED), "Bash: DB_PASSWORD=••• ./migrate.sh --up")
         button(R.string.deny).assertExists()
-        button(R.string.notif_open).assertExists()
-        noButton(R.string.allow)
+        button(R.string.allow).assertExists()
+        noButton(R.string.notif_open)
         rule.onAllNodes(hasText("Zq9xLm2Pw8Kd", substring = true), useUnmergedTree = true).assertCountEquals(0)
         rule.snap("home_card_allow_masked")
+        // Allow answers the ask by its id: the real Allow, not the masked words.
+        button(R.string.allow).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("ap-secret" to Answer.Allow), answered)
     }
 
-    @Test fun denyAndOpenKeepTheCardsHeight() {
+    @Test fun cutAndWholeCommandsKeepTheCardsHeight() {
         val short = Samples.session("s-a", "Short one", SessionState.NeedsYou, 1, activity = "Bash: $SHORT")
         val long = Samples.session("s-b", "Long one", SessionState.NeedsYou, 1, activity = "Bash: ${LONG.lineSequence().first()}")
         rule.setContent {

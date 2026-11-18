@@ -161,7 +161,7 @@ class WidgetModelTest {
         assertEquals("proj-t", rows.getValue("t").project)
     }
 
-    @Test fun denyAndAllowOnlyWhereTheNotificationsRuleSaysSo() {
+    @Test fun denyAndAllowOnEveryToolAndDialogRow() {
         val s = source(
             "z2",
             listOf(
@@ -184,15 +184,16 @@ class WidgetModelTest {
         fun both(id: String) = rows.getValue(id).let { it.deny to it.allow }
         // The whole command: Deny and Allow.
         assertEquals(true to true, both("exact"))
-        // Masked, or only a summary (an edit's path): Deny, and Open instead of Allow.
-        assertEquals(true to false, both("masked"))
+        // Masked, or only a summary (an edit's path): Deny and Allow too (owner, 2026-11-18, "Alerts always offer Allow").
+        assertEquals(true to true, both("masked"))
         assertEquals("curl -u ••• https://x.com", rows.getValue("masked").detail)
-        assertEquals(true to false, both("edit"))
+        assertEquals(false, rows.getValue("masked").whole)
+        assertEquals(true to true, both("edit"))
         // A question opens.
         assertEquals(false to false, both("q"))
-        // The terminal's dialog: Deny, and Allow beside a command it shows.
+        // The terminal's dialog: Deny and Allow, with its command or without one.
         assertEquals(true to true, both("dlg"))
-        assertEquals(true to false, both("dlg2"))
+        assertEquals(true to true, both("dlg2"))
         assertEquals(false to false, both("w"))
     }
 
@@ -265,11 +266,12 @@ class WidgetModelTest {
         val r = WidgetModel.of(listOf(s), live = true).groups.single().rows.single()
         assertTrue(r.whole)
         assertEquals(cmd, r.detail)
-        // Too long to show whole: on one line, cut, and no Allow.
+        // Too long to show whole: on one line, cut, and still Allow.
         val long = "echo " + "x".repeat(500)
         val t = source("z2", listOf(session("a", state = SessionState.NeedsYou)), listOf(tool("q1", "a", 1, long)))
         val r2 = WidgetModel.of(listOf(t), live = true).groups.single().rows.single()
-        assertFalse(r2.allow)
+        assertFalse(r2.whole)
+        assertTrue(r2.allow)
         assertTrue(r2.deny)
         assertTrue(r2.detail.length <= WidgetModel.DETAIL_MAX)
     }

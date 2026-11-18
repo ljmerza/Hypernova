@@ -95,6 +95,8 @@ data class RowFacts(
     val kind: AskKind,
     val tool: String,
     val detail: String,
+    /** The command is shown whole (not cut, nothing masked). */
+    val whole: Boolean,
     val more: Int,
     val deny: Boolean,
     val allow: Boolean,
@@ -165,7 +167,7 @@ object RowRule {
                 prompt = if (f.tool.startsWith("Bash", ignoreCase = true)) "$ " else "› ",
                 promptTone = askTone,
                 text = f.detail,
-                maxLines = if (f.allow) WHOLE_LINES else COMMAND_LINES,
+                maxLines = if (f.whole && f.allow) WHOLE_LINES else COMMAND_LINES,
             )
         } else {
             null

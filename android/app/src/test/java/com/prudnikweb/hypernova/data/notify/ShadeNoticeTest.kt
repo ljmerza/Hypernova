@@ -170,7 +170,7 @@ class ShadeNoticeTest {
         assertEquals(listOf(menuPress(2, null), menuPress(0, null)), c.acts.map { it.fire })
     }
 
-    @Test fun dialogLongCommandHasDenyThenOpen() {
+    @Test fun dialogLongCommandHasDenyThenAllow() {
         for (command in listOf(deploy, rsync)) {
             val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu(command)), "b7")
             val line = c.text.read()
@@ -179,19 +179,29 @@ class ShadeNoticeTest {
             assertFalse(line, '\n' in line)
             assertEquals(NeedsYouSummary.of(aPermissionMenu(command), "Fixer")!!.shortLine, line)
             assertEquals(line, c.big.read())
-            assertEquals(listOf("deny", "notif_open"), c.acts.map { it.words.read() })
+            assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
             assertEquals(menuPress(2), c.acts[0].fire)
-            assertEquals(Fire.Open(Opening(Door.Session, "s1", "b7")), c.acts[1].fire)
+            assertEquals(menuPress(0), c.acts[1].fire)
+            assertTrue(c.acts.none { it.fire is Fire.Open })
             assertTrue(c.acts.all { it.unlock })
             assertCodesApart(c)
         }
     }
 
-    @Test fun dialogMaskedSecretHasNoAllow() {
+    @Test fun dialogAllowIsTheSameWhateverTheShortLine() {
+        val short = post(aNotice(Kind.Waiting, menu = aPermissionMenu("git status")), "b7")
+        for (command in listOf(deploy, rsync, "PGPASSWORD=hunter2pass psql -U admin shop")) {
+            val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu(command)), "b7")
+            assertEquals(short.acts, c.acts)
+        }
+    }
+
+    @Test fun dialogMaskedSecretStillHasAllow() {
         val n = aNotice(Kind.Waiting, menu = aPermissionMenu("PGPASSWORD=hunter2pass psql -U admin shop"))
         for (c in listOf(post(n, "b7"), failed(n, "b7"))) {
-            assertEquals(listOf("deny", "notif_open"), c.acts.map { it.words.read() })
-            val shown = listOf(c.title.read(), c.text.read(), c.big.read(), c.locked!!.title.read(), c.locked!!.text.read())
+            assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+            assertEquals(listOf(menuPress(2), menuPress(0)), c.acts.map { it.fire })
+            val shown = listOf(c.title.read(), c.text.read(), c.big.read(), c.locked!!.title.read(), c.locked.text.read())
             for (s in shown) assertFalse(s, s.contains("hunter2pass"))
         }
         assertTrue(post(n).text.read().contains("psql"))
@@ -201,7 +211,8 @@ class ShadeNoticeTest {
         val c = post(aNotice(Kind.Waiting, menu = aPermissionMenu(null, question = "Do you want\n  to let it run?")), "b7")
         assertEquals("Do you want to let it run?", c.text.read())
         assertEquals("Do you want to let it run?", c.big.read())
-        assertEquals(listOf("deny", "notif_open"), c.acts.map { it.words.read() })
+        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        assertEquals(listOf(menuPress(2), menuPress(0)), c.acts.map { it.fire })
         assertEquals("Do you want to proceed?", post(aNotice(Kind.Waiting, menu = aPermissionMenu("   "))).text.read())
     }
 
@@ -233,7 +244,8 @@ class ShadeNoticeTest {
         val long = failed(aNotice(Kind.Waiting, menu = aPermissionMenu(deploy)), "b7")
         val big = long.big.read().lines()
         assertEquals(listOf("notif_answer_failed", NeedsYouSummary.of(aPermissionMenu(deploy), "Fixer")!!.shortLine), big)
-        assertEquals(listOf("deny", "notif_open"), long.acts.map { it.words.read() })
+        assertEquals(listOf("deny", "allow"), long.acts.map { it.words.read() })
+        assertEquals(listOf(menuPress(2), menuPress(0)), long.acts.map { it.fire })
     }
 
     @Test fun dialogOnTheLockScreen() {
