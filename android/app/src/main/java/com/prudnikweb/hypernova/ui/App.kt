@@ -628,6 +628,8 @@ private fun RootBanners(vm: HubViewModel, hub: Hub?, ui: RootUi, opener: Opener)
             }
         },
         onDismiss = vm::putAwayNotice,
+        // The ask's summary for the notice shown, on the hub on screen; an answer from the banner just clears it.
+        ask = needsYouAsk(vm.notice, hub, onAnswered = { vm.dismissNotice() }),
     )
 }
 
