@@ -153,7 +153,7 @@
         378,
         260
       ],
-      "sha256": "d9d6f96b7e27b41f432fb1f4e9c58ca3a7d3a14761d43e9e8f067c3ef9b1e568"
+      "sha256": "37b736e97fed36e635ba8bf36ed490a09e1206defe9652a2a51f9d750e57cd2e"
     },
     {
       "name": "tip_terminal_key",
@@ -173,9 +173,9 @@
         0,
         0,
         588,
-        150
+        174
       ],
-      "sha256": "67c7f72b598a64f0fb81873304a941feeb544c90da329a218045cb50e0ed9479"
+      "sha256": "57194e50488817ff28fc3a74040feeb1832c073e57c15d9a5409f63df0a2ea68"
     },
     {
       "name": "tip_about",

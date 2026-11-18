@@ -8,9 +8,12 @@ import androidx.compose.ui.text.font.FontFamily
  * drawn in. Code, commands, paths and the terminal are JetBrains Mono in every choice ([Faces.code]).
  */
 enum class FontChoice(val key: String) {
-    /** The Console look's own: JetBrains Mono for the Console pieces' and the chat's words; Manrope where the screens are still Atlas's. The default. */
+    /** The Console look's own: JetBrains Mono for the Console pieces' and the chat's words; Plus Jakarta Sans where the screens are still Atlas's. The default. */
     Console("console"),
-    /** The fonts from before the Console look: Manrope for words everywhere, JetBrains Mono for code. */
+    /**
+     * Plus Jakarta Sans for words everywhere, JetBrains Mono for code: the fonts from before the Console look, with the sans
+     * the fork came with replaced (owner, 2026-11-17). Its key stays "original", so a phone that chose it keeps it.
+     */
     Original("original"),
     /** Noto Sans for words everywhere, JetBrains Mono for code. */
     Noto("noto"),
@@ -37,15 +40,15 @@ object Faces {
             chosen.value = value
         }
 
-    /** Words on the screens still in Atlas's look ([Type]): Manrope, or Noto Sans with that choice. */
+    /** Words on the screens still in Atlas's look ([Type]): Plus Jakarta Sans, or Noto Sans with that choice. */
     val sans: FontFamily
-        get() = if (choice == FontChoice.Noto) NotoSans else Manrope
+        get() = if (choice == FontChoice.Noto) NotoSans else PlusJakartaSans
 
-    /** Words in the Console pieces and the chat: JetBrains Mono with Console, Manrope with Original, Noto Sans with Noto. */
+    /** Words in the Console pieces and the chat: JetBrains Mono with Console, Plus Jakarta Sans with Original, Noto Sans with Noto. */
     val words: FontFamily
         get() = when (choice) {
             FontChoice.Console -> JetBrainsMono
-            FontChoice.Original -> Manrope
+            FontChoice.Original -> PlusJakartaSans
             FontChoice.Noto -> NotoSans
         }
 

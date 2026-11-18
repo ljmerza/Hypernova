@@ -14,7 +14,8 @@
   const series = {}
   BRIGHT.forEach((c, i) => { series['pie' + (i + 1)] = c; if (i < 8) { series['git' + i] = c; series['gitBranchLabel' + i] = C.bg } })
   for (let i = 0; i < 12; i++) { series['cScale' + i] = DEEP[i % DEEP.length]; series['cScaleInv' + i] = DEEP[i % DEEP.length]; series['cScaleLabel' + i] = C.ink }
-  const FONT = 'Manrope, sans-serif'
+  // Single quotes inside, so it stays whole should mermaid put it in a double-quoted style attribute.
+  const FONT = "'Plus Jakarta Sans', sans-serif"
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
@@ -57,7 +58,7 @@
     themeCSS: 'text.journey-section { fill: #F1E9D6; } [filter], .actor, .note, .labelBox { filter: none !important; }',
   })
 
-  // Manrope as a data: URL: an SVG drawn as a picture can't load a font by its URL.
+  // Plus Jakarta Sans as a data: URL: an SVG drawn as a picture can't load a font by its URL.
   let font = ''
   // The longest side and the most pixels a picture gets (the full-screen view draws the SVG itself).
   const MAX_SIDE = 2048
@@ -93,7 +94,7 @@
     el.setAttribute('height', String(ch))
     if (font) {
       const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
-      style.textContent = `@font-face { font-family: "Manrope"; src: url(${font}) format("truetype"); font-weight: 200 800; }`
+      style.textContent = `@font-face { font-family: "Plus Jakarta Sans"; src: url(${font}) format("truetype"); font-weight: 200 800; }`
       el.insertBefore(style, el.firstChild)
     }
     const pictured = new XMLSerializer().serializeToString(el)
@@ -147,9 +148,9 @@
     },
   }
 
-  const fontRead = fetch('Manrope.ttf')
+  const fontRead = fetch('PlusJakartaSans.ttf')
     .then((r) => r.ok ? r.blob() : Promise.reject(new Error('no font')))
     .then((b) => new Promise((resolve) => { const f = new FileReader(); f.onload = () => resolve(f.result); f.onerror = () => resolve(''); f.readAsDataURL(b) }))
     .then((u) => { font = u })
-  Promise.all([document.fonts.load('500 14px Manrope'), fontRead]).catch(() => {}).finally(() => native.ready())
+  Promise.all([document.fonts.load('500 14px "Plus Jakarta Sans"'), fontRead]).catch(() => {}).finally(() => native.ready())
 })()

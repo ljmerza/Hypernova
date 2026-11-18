@@ -144,7 +144,7 @@ private object DeskFonts : UiFonts {
         variationSettings = if (variable) FontVariation.Settings(FontVariation.weight(weight)) else FontVariation.Settings(),
     )
 
-    override fun sans(weight: Int): Font = font("manrope.ttf", weight)
+    override fun sans(weight: Int): Font = font("plus_jakarta_sans.ttf", weight)
     override fun mono(weight: Int): Font = font("jetbrains_mono.ttf", weight)
     // Static files: Regular for up to 500, Bold from 600.
     override fun noto(weight: Int): Font = if (weight >= 600) font("noto_sans_bold.ttf", 700, variable = false) else font("noto_sans_regular.ttf", 400, variable = false)

@@ -64,7 +64,7 @@ interface UiWords {
 
 /** The app's fonts: the same files, each app's own way to them. */
 interface UiFonts {
-    /** Manrope, variable. */
+    /** Plus Jakarta Sans, variable (200 to 800). */
     fun sans(weight: Int): Font
     /** JetBrains Mono, variable. */
     fun mono(weight: Int): Font

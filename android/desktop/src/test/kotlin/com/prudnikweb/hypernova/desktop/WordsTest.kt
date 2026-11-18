@@ -79,7 +79,7 @@ class WordsTest {
 
     @Test fun theFontsAndTheMarksComeFromTheApp() {
         val cl = WordsTest::class.java.classLoader
-        assertTrue(cl.getResource("fonts/manrope.ttf") != null)
+        assertTrue(cl.getResource("fonts/plus_jakarta_sans.ttf") != null)
         assertTrue(cl.getResource("fonts/jetbrains_mono.ttf") != null)
         // The Font setting's third choice: Noto Sans, Regular and Bold.
         assertTrue(cl.getResource("fonts/noto_sans_regular.ttf") != null)

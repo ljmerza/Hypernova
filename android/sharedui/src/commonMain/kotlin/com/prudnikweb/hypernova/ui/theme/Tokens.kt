@@ -125,19 +125,20 @@ object Motion {
 }
 
 /** The app's fonts ([UiFonts]). With no app behind it (a plain JVM test that names a style) there's nothing to load them from, and nothing that draws. */
-val Manrope: FontFamily = SharedUi.installed?.fonts?.let { f -> FontFamily(f.sans(200), f.sans(400), f.sans(500), f.sans(600), f.sans(700)) } ?: FontFamily.Default
+val PlusJakartaSans: FontFamily = SharedUi.installed?.fonts?.let { f -> FontFamily(f.sans(200), f.sans(400), f.sans(500), f.sans(600), f.sans(700)) } ?: FontFamily.Default
 val JetBrainsMono: FontFamily = SharedUi.installed?.fonts?.let { f -> FontFamily(f.mono(400), f.mono(500), f.mono(700)) } ?: FontFamily.Default
 /** The Font setting's third choice ([FontChoice.Noto]): Regular and Bold, so a 500 draws as 400 and a 600 as 700. */
 val NotoSans: FontFamily = SharedUi.installed?.fonts?.let { f -> FontFamily(f.noto(400), f.noto(700)) } ?: FontFamily.Default
 private val MONO_FEATURES: String? = SharedUi.installed?.fonts?.monoFeatures
 
 /**
- * Type scale. Weight 500 almost everywhere, as in 0stems. ss01 + tabular figures. The words' styles are in the face the
- * Font setting gives Atlas's screens ([Faces.sans]: Manrope, or Noto Sans), read as the screen draws, so a change shows at
+ * Type scale. Weight 500 almost everywhere, as in 0stems. Tabular figures; no stylistic set, so the letters are as the
+ * face draws them (Plus Jakarta Sans's ss01 would swap a dozen of them). The words' styles are in the face the
+ * Font setting gives Atlas's screens ([Faces.sans]: Plus Jakarta Sans, or Noto Sans), read as the screen draws, so a change shows at
  * once; [mono] and [monoSmall] are JetBrains Mono whatever is chosen.
  */
 object Type {
-    private const val FEATURES = "ss01, tnum"
+    private const val FEATURES = "tnum"
 
     /** The words' styles in one face. */
     private class Words(face: FontFamily) {
@@ -171,9 +172,9 @@ object Type {
         )
     }
 
-    private val manrope by lazy { Words(Manrope) }
+    private val jakarta by lazy { Words(PlusJakartaSans) }
     private val noto by lazy { Words(NotoSans) }
-    private val words: Words get() = if (Faces.choice == FontChoice.Noto) noto else manrope
+    private val words: Words get() = if (Faces.choice == FontChoice.Noto) noto else jakarta
 
     val display: TextStyle get() = words.display
     val title: TextStyle get() = words.title

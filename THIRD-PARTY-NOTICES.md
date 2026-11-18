@@ -18,7 +18,7 @@ libraries bundled inside Mermaid's and the unicode-graphemes add-on's single fil
 | xterm.js 6.0.0 and its add-ons: fit 0.11.0, unicode-graphemes 0.4.0, web-links 0.12.0, search 0.16.0 (the terminal view, `third_party/xterm`). The unicode-graphemes add-on bundles adapted copies of tiny-inflate and unicode-trie (Devon Govett) and tables made with unicode-properties (Per Bothner) | MIT |
 | ghostty-web 0.4.0-next.21 (Coder; the trial terminal view, `assets/term-ghostty/`, `third_party/ghostty-web`), with the WebAssembly build of Ghostty's terminal core it bundles | MIT; Ghostty MIT |
 | Mermaid 12.2.0 (the chat's diagrams, `third_party/mermaid`), with the libraries its `mermaid.min.js` bundles: D3, dagre-d3-es, ELK (elkjs), cytoscape, KaTeX, marked, lodash-es, Langium, Chevrotain, DOMPurify and others (the notices the bundle kept are at its end) | MIT; D3 ISC, d3-sankey BSD-3-Clause, Chevrotain Apache-2.0, DOMPurify MPL-2.0 or Apache-2.0, elkjs 0.9.3 EPL-2.0, unmodified (its source code is available under that license: tag `0.9.3` of https://github.com/kieler/elkjs) |
-| Manrope, JetBrains Mono and Noto Sans (Regular and Bold, unmodified; `third_party/fonts`) | SIL Open Font License 1.1 |
+| Plus Jakarta Sans 2.071 (variable, "Copyright 2020 The Plus Jakarta Sans Project Authors", https://github.com/tokotype/PlusJakartaSans), JetBrains Mono and Noto Sans (Regular and Bold), all unmodified (`third_party/fonts`) | SIL Open Font License 1.1 |
 
 ## In the desktop client's packages (`hypernova-client-*`: `.deb`, `.tar.gz`, `.dmg`, `.msi`)
 
@@ -30,7 +30,7 @@ Read from the Maven POMs of its runtime classpath, 2026-11-02. Each package hold
 | Skiko (JetBrains: `org.jetbrains.skiko`, its native library included), with the Skia graphics library inside it, and what's built into that: HarfBuzz, FreeType, ICU, libpng, libjpeg-turbo, libwebp, Expat, zlib, Wuffs, PIEX | Apache-2.0; the others' own licences, in `LICENSES-skia-bundled.txt` |
 | OkHttp and Okio (Square), Kotlin standard library and kotlinx.coroutines with `kotlinx-coroutines-swing`, jetbrains-annotations, JSpecify | Apache-2.0 |
 | JSON-java (`org.json`) | Public domain |
-| Manrope, JetBrains Mono and Noto Sans (Regular and Bold, unmodified; `third_party/fonts`) | SIL Open Font License 1.1 (`OFL-*.txt`) |
+| Plus Jakarta Sans 2.071 (variable), JetBrains Mono and Noto Sans (Regular and Bold), all unmodified (`third_party/fonts`) | SIL Open Font License 1.1 (`OFL-*.txt`) |
 | The Java runtime each package carries, all of its modules: OpenJDK, as Eclipse Temurin 21's build (source: https://github.com/adoptium/jdk21u) | GPL-2.0 with the Classpath Exception, and the licences of what it holds: its own `legal` folder |
 
 ## Shipped in the Mac app (`Hypernova.dmg`) and the Linux package (`Hypernova-linux.tar.gz`)
@@ -44,6 +44,6 @@ Read from the Maven POMs of its runtime classpath, 2026-11-02. Each package hold
 | zod and the other packages of the daemon's `node_modules` | MIT, ISC or Apache-2.0: see each package's own LICENSE file, which stays in the bundle |
 | The agents' settings schemas, copied unchanged into `daemon/src/schemas/`: SchemaStore's `claude-code-settings.json` (https://github.com/SchemaStore/schemastore) and OpenAI Codex's `codex-rs/core/config.schema.json` at tag `rust-v0.164.0` (https://github.com/openai/codex; "OpenAI Codex, Copyright 2025 OpenAI") | Apache-2.0, each repository's own licence |
 | Node.js (downloaded at first use from nodejs.org, not bundled) | MIT and others: https://github.com/nodejs/node/blob/main/LICENSE |
-| Manrope and JetBrains Mono | SIL Open Font License 1.1 (`Fonts/OFL-*.txt`) |
+| JetBrains Mono | SIL Open Font License 1.1 (`Fonts/OFL-*.txt`) |
 
 Hypernova does **not** include Claude Code, Codex or any other agent: it runs the copy you installed.
