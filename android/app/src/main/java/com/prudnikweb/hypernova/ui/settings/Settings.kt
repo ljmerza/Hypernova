@@ -459,7 +459,12 @@ private fun ServerPage(r: Route.ServerSettings, vm: HubViewModel, onBack: () -> 
     val (s, h) = entry
     val all = vm.everyHub.size > 1
     val parts = SettingsPlan.serverParts(
-        SettingsPlan.ServerFacts(id = h.serverId, link = s.state, files = h.mac.browseOutsideProjects != null),
+        SettingsPlan.ServerFacts(
+            id = h.serverId,
+            link = s.state,
+            files = h.mac.browseOutsideProjects != null,
+            claude = AgentLead.claudeAvailable(h.claude),
+        ),
         all,
         testing,
     )
@@ -496,6 +501,7 @@ private fun ServerPage(r: Route.ServerSettings, vm: HubViewModel, onBack: () -> 
                     item(key = part.key) {
                         when (part) {
                             is SettingsPlan.Server -> ServerBox(vm, s, h, part.waiting)
+                            is SettingsPlan.ClaudeCode -> ClaudeCodeSection(h, Modifier.padding(top = 12.dp))
                             is SettingsPlan.Providers -> ProvidersRow(vm, h, part.server, all)
                             is SettingsPlan.Files -> FilesSection(h)
                             is SettingsPlan.Checklist -> ChecklistRow(h)

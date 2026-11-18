@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A server's page › Claude Code: what Claude Code's own /status says on that server (docs/DECISIONS.md, "Claude Code's status on each server's page"). -->
+<resources>
+    <string name="ccs_title">Claude Code</string>
+    <string name="ccs_too_old">Update this server to see Claude Code\'s status here.</string>
+    <string name="ccs_failed_title">Couldn\'t read Claude Code\'s status</string>
+    <string name="ccs_failed_unknown">Something went wrong on the way.</string>
+    <string name="ccs_failed_again">Couldn\'t read it again: this is the last read</string>
+    <string name="ccs_read_again">Read again</string>
+    <string name="ccs_reading">Reading Claude Code\'s status…</string>
+    <string name="ccs_tag_none">None</string>
+    <string name="ccs_not_installed">Claude Code isn\'t installed on this server.</string>
+    <string name="ccs_problems">Problems</string>
+    <string name="ccs_copy_path">Copy the path</string>
+    <string name="ccs_more_tag">More</string>
+    <!-- Its tag: the problems aren't listed by this version. %1$s: its version, "2.1.326". -->
+    <string name="ccs_tag_older">Not shown</string>
+    <string name="ccs_not_shown">Problems aren\'t shown by Claude Code %1$s. It lists broken files and settings from 2.1.327.</string>
+    <string name="ccs_tag_ok">OK</string>
+    <string name="ccs_no_problems">No problems</string>
+    <string name="ccs_none">None</string>
+    <string name="ccs_version">Version</string>
+    <string name="ccs_sign_in">Signed in with</string>
+    <string name="ccs_model">Model</string>
+    <string name="ccs_settings">Settings in effect</string>
+    <string name="ccs_mcp">MCP servers</string>
+    <string name="ccs_memory">Memory</string>
+    <string name="ccs_read_now">Read a moment ago</string>
+    <string name="ccs_signed_out">Not signed in</string>
+    <plurals name="ccs_read_minutes">
+        <item quantity="one">Read %1$d minute ago</item>
+        <item quantity="other">Read %1$d minutes ago</item>
+    </plurals>
+    <plurals name="ccs_read_hours">
+        <item quantity="one">Read %1$d hour ago</item>
+        <item quantity="other">Read %1$d hours ago</item>
+    </plurals>
+    <plurals name="ccs_problem_count">
+        <item quantity="one">Claude Code reports %1$d</item>
+        <item quantity="other">Claude Code reports %1$d</item>
+    </plurals>
+    <plurals name="ccs_more">
+        <item quantity="one">%1$d more that /status leaves out</item>
+        <item quantity="other">%1$d more that /status leaves out</item>
+    </plurals>
+
+    <!-- Home's notice: a server's Claude Code reports problems. %1$d: how many, %2$s: the server's name. -->
+    <plurals name="ccs_notice_title">
+        <item quantity="one">Claude Code on %2$s reports %1$d problem</item>
+        <item quantity="other">Claude Code on %2$s reports %1$d problems</item>
+    </plurals>
+    <string name="ccs_notice_line">From its own /status. Each is listed on the server\'s page.</string>
+    <string name="ccs_notice_open">Show</string>
+</resources>

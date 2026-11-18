@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 object SettingsJump {
     const val FILES = "files"
     const val SERVER = "mac"
+    /** A server's page › Claude Code, its /status (Home's notice opens it). */
+    const val CLAUDE_CODE = "claude-code"
 
     private const val FRESH_MS = 10_000L
 

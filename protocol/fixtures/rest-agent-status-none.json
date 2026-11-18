@@ -1,0 +1,45 @@
+{
+  "agent": "claude",
+  "installed": true,
+  "reading": false,
+  "error": null,
+  "version": "2.1.327",
+  "signIn": {
+    "kind": "auth_token",
+    "label": "Auth token",
+    "value": "ANTHROPIC_AUTH_TOKEN"
+  },
+  "model": "sonnet (claude-sonnet-5-5)",
+  "settingSources": [
+    "User settings",
+    "Command line arguments"
+  ],
+  "mcp": null,
+  "memory": null,
+  "problemsShown": true,
+  "problems": [],
+  "moreProblems": 0,
+  "rows": [
+    {
+      "label": "Anthropic base URL",
+      "value": "http://127.0.0.1:48279"
+    },
+    {
+      "label": "Managed settings (remote)",
+      "value": "not fetched — not available with a custom ANTHROPIC_BASE_URL"
+    },
+    {
+      "label": "Organization policy",
+      "value": "not fetched with a custom ANTHROPIC_BASE_URL"
+    },
+    {
+      "label": "Auto mode server",
+      "value": "Enabled"
+    },
+    {
+      "label": "Features",
+      "value": "some aren't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, such as /advisor, /artifact-diagramming, /design, /design-login, /design-sync, /import, /skill-doctor: https://code.claude.com/docs/en/env-vars"
+    }
+  ],
+  "at": 1800000000000
+}

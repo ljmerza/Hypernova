@@ -1,0 +1,7 @@
+{
+  "status": 400,
+  "error": {
+    "code": "bad_agent",
+    "message": "Only Claude Code has a status page."
+  }
+}

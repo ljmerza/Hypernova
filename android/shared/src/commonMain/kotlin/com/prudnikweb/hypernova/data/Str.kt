@@ -994,6 +994,10 @@ enum class Str {
     conv_clear_go, conv_clearing,
     // Resume with nothing sent (owner, 2026-11-16): History's menu, an ended session's key, the desktop's pane.
     reopen, reopen_busy, reopen_line, reopen_done,
+    // Claude Code's /status on a server's page (2026-11-17).
+    ccs_title, ccs_too_old, ccs_failed_title, ccs_failed_unknown, ccs_failed_again, ccs_read_again, ccs_reading, ccs_tag_none, ccs_not_installed,
+    ccs_problems, ccs_copy_path, ccs_more_tag, ccs_tag_older, ccs_not_shown, ccs_tag_ok, ccs_no_problems, ccs_none, ccs_version,
+    ccs_sign_in, ccs_model, ccs_settings, ccs_mcp, ccs_memory, ccs_read_now, ccs_signed_out,
 }
 
 enum class Plural {
@@ -1045,4 +1049,5 @@ enum class Plural {
     turns,
     pr_others,
     pr_codex_files,
+    ccs_read_minutes, ccs_read_hours, ccs_problem_count, ccs_more,
 }
