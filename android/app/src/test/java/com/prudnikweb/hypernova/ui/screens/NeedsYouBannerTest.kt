@@ -37,8 +37,8 @@ import org.robolectric.annotation.Config
 
 /**
  * The short "Needs you" banner for another session's ask (owner, 2026-11-17; docs/DECISIONS.md, "Short Needs-you
- * alerts"): "Needs you · <session> · <tool>" and one line of what it asks, held to two lines; Deny and Allow only beside
- * the whole command, else Deny and Open; Open alone for a question or a plan. At the owner's width (about 378dp) and
+ * alerts"): "Needs you · <session> · <tool>" and one line of what it asks, held to two lines; Deny and Allow for every
+ * tool's ask, whole, cut or masked (owner, 2026-11-18, "Alerts always offer Allow"); Open alone for a question or a plan. At the owner's width (about 378dp) and
  * small text size (0.85), through the real banner and the real summary, wired as App.kt wires them. The banner's words
  * are one sentence to TalkBack (its `said`), so what it says is read there; the pictures show what it draws.
  */
@@ -116,7 +116,7 @@ class NeedsYouBannerTest {
 
     private fun bannerHeight(prefix: String): Float = said(prefix).fetchSemanticsNode().boundsInRoot.height
 
-    @Test fun aLongBashCommandShowsOnlyTheShortLineWithDenyAndOpen() {
+    @Test fun aLongBashCommandShowsOnlyTheShortLineWithDenyAndAllow() {
         val a = Samples.bashAsk("ap-long", SID, LONG)
         val h = hub(a)
         show(h, approvalNotice(a))
@@ -126,16 +126,10 @@ class NeedsYouBannerTest {
         assertFalse("nothing past the first line's words", sentence.contains("porcelain"))
         assertFalse(sentence.contains("mcp-session"))
         button(str(R.string.deny)).assertExists()
-        button(str(R.string.notif_open)).assertExists()
-        noButton(str(R.string.allow))
+        button(str(R.string.allow)).assertExists()
+        noButton(str(R.string.notif_open))
         rule.snap("needs_you_banner_long")
         val long = bannerHeight(BASH)
-
-        // Open opens its session, as a tap on the banner does; nothing is answered.
-        button(str(R.string.notif_open)).performClick()
-        rule.waitForIdle()
-        assertEquals(listOf("a:ap-long"), opened.map { it.id })
-        assertTrue(h.calls.none { it.startsWith("answerApproval") })
 
         // The same banner for a one-line command is at most one line shorter: the long one keeps to two lines.
         val short = Samples.bashAsk("ap-short", SID, "npm test")
@@ -146,6 +140,18 @@ class NeedsYouBannerTest {
         val line = with(Density(rule.density.density, SMALL)) { 17.sp.toPx() }
         assertTrue("two lines at most: $long vs $one (a line is $line px)", long - one <= line * 1.6f)
         assertTrue("and taller than one line: $long vs $one", long > one)
+    }
+
+    @Test fun allowBesideACutCommandAnswersThatAsk() {
+        val a = Samples.bashAsk("ap-long", SID, LONG)
+        val h = hub(a)
+        show(h, approvalNotice(a))
+        assertTrue(saidText(BASH).endsWith("…"))
+        button(str(R.string.allow)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("answerApproval(ap-long, Allow)"), h.calls.filter { it.startsWith("answerApproval") })
+        assertNull("the root put it away once the computer had it", notice)
+        assertTrue("not opened", opened.isEmpty())
     }
 
     @Test fun aShortCommandHasDenyAndAllowAndAllowAnswersIt() {
@@ -177,7 +183,7 @@ class NeedsYouBannerTest {
         button(str(R.string.allow)).assertExists()
     }
 
-    @Test fun aSecretInTheCommandIsMaskedAndHasNoAllow() {
+    @Test fun aSecretInTheCommandIsMaskedAndAllowSendsTheRealAllow() {
         val a = Samples.bashAsk("ap-secret", SID, "DB_PASSWORD=letmein ./migrate")
         val h = hub(a)
         show(h, approvalNotice(a))
@@ -185,12 +191,14 @@ class NeedsYouBannerTest {
         assertFalse(sentence.contains("letmein"))
         assertTrue(sentence.contains("•••"))
         button(str(R.string.deny)).assertExists()
-        button(str(R.string.notif_open)).assertExists()
-        noButton(str(R.string.allow))
+        button(str(R.string.allow)).assertExists()
+        noButton(str(R.string.notif_open))
         rule.snap("needs_you_banner_secret")
-        button(str(R.string.deny)).performClick()
+        // Allow answers the ask itself by its id, not the masked words shown.
+        button(str(R.string.allow)).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("answerApproval(ap-secret, Deny)"), h.calls.filter { it.startsWith("answerApproval") })
+        assertEquals(listOf("answerApproval(ap-secret, Allow)"), h.calls.filter { it.startsWith("answerApproval") })
+        assertNull(notice)
     }
 
     @Test fun aQuestionSaysQuestionAndOnlyOpens() {

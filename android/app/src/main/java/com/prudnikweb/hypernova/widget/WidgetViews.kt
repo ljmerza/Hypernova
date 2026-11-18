@@ -177,17 +177,7 @@ internal object Taps {
     fun open(server: String, session: String?): Intent = fill(TapRoute.openFill(server, session))
 
     /** A fill-in: Deny or Allow on [r]. */
-    fun answer(r: WidgetModel.Row, allow: Boolean): Intent = fill(
-        TapRoute.answerFill(
-            server = r.server,
-            session = r.sessionId,
-            askId = r.askId,
-            terminal = r.kind == WidgetModel.Kind.Terminal,
-            allowChoice = r.allowChoice,
-            denyChoice = r.denyChoice,
-            allow = allow,
-        ),
-    )
+    fun answer(r: WidgetModel.Row, allow: Boolean): Intent = fill(r.answerFill(allow))
 
     /** The list's rows for widget [id] (WidgetListService), with its own data so each widget gets its own. */
     fun list(ctx: Context, id: Int): Intent = Intent(ctx, WidgetListService::class.java)

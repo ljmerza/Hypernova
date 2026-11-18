@@ -34,14 +34,14 @@ object ApprovalCards {
     fun card(a: WApproval, s: Session?, failed: Boolean, server: String?, label: String?, untitled: String): Card {
         val summary = summary(a, s, untitled)
         val title = title(summary)
-        val exact = summary.exact
         val subject = Ids.askSubject(server, a.id)
         val open = ButtonActs.opening(a.sessionId, server)
         val buttons = if (a.kind == "tool") emptyList() else NotifyButtons.forApproval(a).orEmpty()
+        // A tool's ask always offers Deny and Allow (Change 3): the short line, whole, cut or masked, changes neither.
         val acts = if (a.kind == "tool") {
             listOf(
                 denyOrAllow(a.id, server, subject, allow = false),
-                if (exact != null) denyOrAllow(a.id, server, subject, allow = true) else openAct(subject, open),
+                denyOrAllow(a.id, server, subject, allow = true),
             )
         } else {
             ButtonActs.of(buttons, a.sessionId, a.id, server, subject, open)
@@ -73,10 +73,6 @@ object ApprovalCards {
             kind = Notice.Kind.Approval,
         )
     }
-
-    /** Open, in Allow's place when the short line can't hold the whole command: the session, as a tap opens it. */
-    private fun openAct(subject: String, open: Opening): Act =
-        Act(Say.Res(R.string.notif_open), Ids.code(Purpose.Button, subject, 0), Fire.Open(open))
 
     private fun denyOrAllow(id: String, server: String?, subject: String, allow: Boolean): Act {
         val extras = LinkedHashMap<String, Any>()

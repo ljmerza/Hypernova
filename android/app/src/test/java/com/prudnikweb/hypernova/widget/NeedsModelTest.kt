@@ -85,6 +85,23 @@ class NeedsModelTest : NeedsModelBaseTest() {
         assertTrue(r.whole)
     }
 
+    @Test fun anOfflineComputersCutMaskedAndTerminalRowsStillOnlyOpen() {
+        val m = one(
+            source(
+                link = LinkState.Offline,
+                sessions = listOf(session("s3", term = term, menu = dialog(command = "curl -u admin:hunter22 https://x"))),
+                approvals = listOf(
+                    approval("a1", "s1", input = mapOf("command" to "echo " + "word ".repeat(100))),
+                    approval("a2", "s2", input = mapOf("command" to "export API_TOKEN=abc123def456 && deploy")),
+                ),
+            ),
+        )
+        val rows = m.groups.single().rows
+        assertEquals(3, rows.size)
+        assertTrue(rows.none { it.whole })
+        assertTrue(rows.all { !it.deny && !it.allow })
+    }
+
     @Test fun anOfflineKeptGroupIsBoth() {
         val kept = WidgetModel(paired = true, live = false, known = true, groups = listOf(WidgetModel.Group("srv", "studio", listOf(row()))))
         val g = one(source(link = LinkState.Offline, synced = false), kept = kept).groups.single()
@@ -146,14 +163,14 @@ class NeedsModelTest : NeedsModelBaseTest() {
         assertEquals(WidgetModel.answerable(approval("a1", "s1", input = mapOf("command" to "  git push  "))), r.detail)
     }
 
-    @Test fun aToolThatIsntWholeOffersDenyOnly() {
+    @Test fun aToolThatIsntWholeStillOffersDenyAndAllow() {
         val r = only(source(approvals = listOf(approval("a1", "s1", toolName = "Edit", input = mapOf("file_path" to "/a/b"), summary = "Edit: /a/b\nmore"))))
         assertEquals(Kind.Tool, r.kind)
         assertEquals("Edit", r.tool)
         assertFalse(r.whole)
         assertEquals("/a/b more", r.detail)
         assertTrue(r.deny)
-        assertFalse(r.allow)
+        assertTrue(r.allow)
         assertEquals(0L, r.expiresAt)
     }
 
@@ -176,13 +193,14 @@ class NeedsModelTest : NeedsModelBaseTest() {
         assertFalse(r.allow)
     }
 
-    @Test fun aCommandWithAPasswordIsShownMaskedWithoutAllow() {
+    @Test fun aCommandWithAPasswordIsShownMaskedWithAllow() {
         val r = only(source(approvals = listOf(approval("a1", "s1", input = mapOf("command" to "export API_TOKEN=abc123def456 && deploy")))))
         assertFalse(r.whole)
         assertTrue(r.detail.contains("•••"))
         assertFalse(r.detail.contains("abc123def456"))
         assertTrue(r.deny)
-        assertFalse(r.allow)
+        assertTrue(r.allow)
+        assertEquals("a1", r.askId)
     }
 
     @Test fun aMaskedTitle() {
@@ -202,7 +220,7 @@ class NeedsModelTest : NeedsModelBaseTest() {
         val long = "echo " + "word ".repeat(100)
         val r = only(source(approvals = listOf(approval("a1", "s1", input = mapOf("command" to long)))))
         assertFalse(r.whole)
-        assertFalse(r.allow)
+        assertTrue(r.allow)
         assertTrue(r.deny)
         assertTrue(r.detail.length <= WidgetModel.DETAIL_MAX)
         assertFalse(r.detail.contains("\n"))
@@ -233,7 +251,9 @@ class NeedsModelTest : NeedsModelBaseTest() {
         assertFalse(r.detail.contains("hunter22"))
         assertFalse(r.detail.contains("\n"))
         assertTrue(r.deny)
-        assertFalse(r.allow)
+        assertTrue(r.allow)
+        assertEquals("m1", r.askId)
+        assertEquals(0, r.allowChoice)
     }
 
     @Test fun aTerminalRowWithNoCommand() {
@@ -242,7 +262,7 @@ class NeedsModelTest : NeedsModelBaseTest() {
         assertEquals("Allow the edit?", r.detail)
         assertEquals("", r.tool)
         assertTrue(r.deny)
-        assertFalse(r.allow)
+        assertTrue(r.allow)
         // No question: the last of its lines.
         val r2 = only(source(sessions = listOf(session("s1", term = term, menu = dialog(command = null, question = " ", body = listOf("one", "the last"))))))
         assertEquals("the last", r2.detail)

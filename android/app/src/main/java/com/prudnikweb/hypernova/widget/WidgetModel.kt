@@ -21,6 +21,7 @@ import com.prudnikweb.hypernova.widget.rules.RowRule
 import com.prudnikweb.hypernova.widget.rules.ServerLook
 import com.prudnikweb.hypernova.widget.rules.ServerRule
 import com.prudnikweb.hypernova.widget.rules.StableIds
+import com.prudnikweb.hypernova.widget.rules.TapRoute
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -234,7 +235,7 @@ internal data class WidgetModel(
                 since = a.createdAt,
                 expiresAt = a.expiresAt ?: 0L,
                 deny = kind == Kind.Tool && mayAnswer,
-                allow = whole && mayAnswer,
+                allow = kind == Kind.Tool && mayAnswer,
                 answering = answering[a.id],
             )
         }
@@ -264,7 +265,7 @@ internal data class WidgetModel(
                 denyChoice = t.deny,
                 since = x.createdAt,
                 deny = mayAnswer,
-                allow = whole && mayAnswer,
+                allow = mayAnswer,
                 answering = answering[t.menuId],
             )
         }
@@ -413,12 +414,24 @@ internal fun WidgetModel.Row.look(dimmed: Boolean): RowLook = RowRule.look(
         kind = AskKind.valueOf(kind.name),
         tool = tool,
         detail = detail,
+        whole = whole,
         more = more,
         deny = deny,
         allow = allow,
         note = answering?.let { AnswerNote.valueOf(it.name) },
         dimmed = dimmed,
     ),
+)
+
+/** Deny's or Allow's fill-in on this row: its id (and a terminal's choice), never its detail. */
+internal fun WidgetModel.Row.answerFill(allow: Boolean): Map<String, Any?> = TapRoute.answerFill(
+    server = server,
+    session = sessionId,
+    askId = askId,
+    terminal = kind == WidgetModel.Kind.Terminal,
+    allowChoice = allowChoice,
+    denyChoice = denyChoice,
+    allow = allow,
 )
 
 internal fun WidgetModel.header(now: Long, zone: TimeZone): HeaderLook =

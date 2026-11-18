@@ -26,23 +26,26 @@ class HomeCardTest {
         Session("s1", "s1", "t", "alpha", state, "opus", "default", "", 0L, phase = phase, agentJob = job, agent = agent, agentRunning = running)
 
     @Test fun aWholeCommandCanBeAllowedOnTheCard() {
-        assertEquals(CardAsk.Exact("ap1", "Bash", "git push origin main", allow = true), CardAsk.of(ask("tool", "Bash", """{"command":"git push origin main"}""")))
-        assertEquals(CardAsk.Exact("ap1", "Read", "/p/a.kt", allow = true), CardAsk.of(ask("tool", "Read", """{"file_path":"/p/a.kt"}""")))
+        assertEquals(CardAsk.Exact("ap1", "Bash", "git push origin main"), CardAsk.of(ask("tool", "Bash", """{"command":"git push origin main"}""")))
+        assertEquals(CardAsk.Exact("ap1", "Read", "/p/a.kt"), CardAsk.of(ask("tool", "Read", """{"file_path":"/p/a.kt"}""")))
+        assertEquals(true, CardAsk.of(ask("tool", "Bash", """{"command":"git push origin main"}"""))!!.allow)
     }
 
-    @Test fun aCommandTooLongForTheSummaryShowsButHasNoAllow() {
-        // The card still shows it (cut to its two lines), with Deny and Open: Allow only where the alerts would offer it
-        // (owner, 2026-11-18, NeedsYouSummary's two lines of at most 80 characters).
+    @Test fun aCommandTooLongForTheSummaryStillHasAllow() {
+        // The card shows it cut to its two lines, with Deny and Allow: every alert offers Allow (owner, 2026-11-18,
+        // "Alerts always offer Allow"), however the command shows.
         val cmd = "cd /srv/app && ./gradlew --no-daemon clean assembleRelease && ./scripts/upload.sh --all --verbose"
-        assertEquals(CardAsk.Exact("ap1", "Bash", cmd, allow = false), CardAsk.of(ask("tool", "Bash", """{"command":"$cmd"}""")))
+        assertEquals(CardAsk.Exact("ap1", "Bash", cmd), CardAsk.of(ask("tool", "Bash", """{"command":"$cmd"}""")))
+        assertEquals(true, CardAsk.of(ask("tool", "Bash", """{"command":"$cmd"}"""))!!.allow)
         val three = CardAsk.of(ask("tool", "Bash", """{"command":"cd app\nmake\nmake install"}"""))
-        assertEquals(false, three!!.allow)
-        assertEquals(false, CardAsk.Partial("ap1").allow)
+        assertEquals(true, three!!.allow)
+        assertEquals(true, CardAsk.Partial("ap1").allow)
         assertEquals(false, CardAsk.Open("ap1").allow)
     }
 
-    @Test fun noBlindAllow() {
-        // Too long to show whole, a secret that would be masked, an edit (only its path shows).
+    @Test fun whatCantShowWholeIsItsSummary() {
+        // Too long to show whole, a secret that would be masked, an edit (only its path shows): the card shows the
+        // session's summary in place of the command, and still offers Allow (CardAsk.Partial).
         val long = "echo " + "x".repeat(500)
         assertEquals(CardAsk.Partial("ap1"), CardAsk.of(ask("tool", "Bash", """{"command":"$long"}""")))
         assertEquals(CardAsk.Partial("ap1"), CardAsk.of(ask("tool", "Bash", """{"command":"curl -H 'Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789'"}""")))

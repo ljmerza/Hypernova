@@ -90,12 +90,13 @@ class NeedsLooksTest {
         kind: AskKind = AskKind.Tool,
         tool: String = "Bash",
         detail: String = "git status",
+        whole: Boolean = true,
         more: Int = 0,
         deny: Boolean = true,
         allow: Boolean = true,
         note: AnswerNote? = null,
         dimmed: Boolean = false,
-    ) = RowFacts(title = title, project = project, kind = kind, tool = tool, detail = detail, more = more, deny = deny, allow = allow, note = note, dimmed = dimmed)
+    ) = RowFacts(title = title, project = project, kind = kind, tool = tool, detail = detail, whole = whole, more = more, deny = deny, allow = allow, note = note, dimmed = dimmed)
 
     @Test fun theTitleFallsBackToTheProjectThenUntitled() {
         assertEquals(Say.Plain("Fix the build"), RowRule.look(facts()).title)
@@ -155,6 +156,23 @@ class NeedsLooksTest {
         assertEquals(Int.MAX_VALUE, whole.maxLines)
         assertEquals(2, RowRule.look(facts(allow = false)).command!!.maxLines)
         assertNull(RowRule.look(facts()).prose)
+    }
+
+    @Test fun aCutOrMaskedCommandBesideAllowStaysAtTwoLines() {
+        for (k in listOf(AskKind.Tool, AskKind.Terminal)) {
+            val l = RowRule.look(facts(kind = k, detail = "export TOKEN=••• && " + "x".repeat(150), whole = false))
+            assertEquals(2, l.command!!.maxLines)
+            assertTrue(l.deny)
+            assertTrue(l.allow)
+            assertFalse(l.open)
+            // Not whole and no Allow: two lines with Open, as before.
+            assertEquals(2, RowRule.look(facts(kind = k, whole = false, deny = false, allow = false, dimmed = true)).command!!.maxLines)
+            // Whole but kept (no Allow): two lines with Open.
+            val kept = RowRule.look(facts(kind = k, detail = "a\nb\nc", deny = false, allow = false, dimmed = true))
+            assertEquals(2, kept.command!!.maxLines)
+            assertTrue(kept.open)
+            assertFalse(kept.allow)
+        }
     }
 
     @Test fun otherKindsAreProseOfThreeLines() {

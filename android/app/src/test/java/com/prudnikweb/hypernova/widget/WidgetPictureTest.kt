@@ -16,6 +16,9 @@ import com.prudnikweb.hypernova.data.TermMenu
 import com.prudnikweb.hypernova.data.WApproval
 import com.prudnikweb.hypernova.widget.rules.StableIds
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -122,6 +125,56 @@ class WidgetPictureTest {
                     is ListItem.SessionRow -> WidgetViews.sessionRow(ctx, item)
                 }.apply(ctx, parent)
             }
+        }
+    }
+
+    /**
+     * Every tool's row offers Deny and Allow, its command cut to two lines or masked (owner, 2026-11-18, "Alerts always
+     * offer Allow"): a long command, one with a secret, and the terminal's dialog with a long one. None has Open.
+     */
+    @Test fun aCutOrMaskedCommandHasDenyAndAllow() {
+        val long = "cd /srv/tiles && ./gradlew --no-daemon clean assembleRelease && ./scripts/upload.sh --all --verbose " +
+            "--retries 3 && ./scripts/notify.sh --channel releases --message 'tiles " + "x".repeat(300) + "'"
+        val longDialog = dialog.copy(
+            id = "m2",
+            permission = TermMenu.Permission("Bash command", "./gradlew " + ":app:assembleRelease ".repeat(25), "Do you want to proceed?"),
+        )
+        val lab = WidgetModel.Source(
+            "lab", "lab-box", LinkState.Connected, true,
+            listOf(
+                session("s1", "Ship the tiles", "tiles", 1),
+                session("s2", "Migrate the database", "infra", 2),
+                session("s3", "Package the desktop app", "desktop", 3, menu = longDialog),
+            ),
+            listOf(
+                tool("a1", "s1", 1, "Bash", mapOf("command" to long), "Bash: cd /srv/tiles"),
+                tool("a2", "s2", 2, "Bash", mapOf("command" to "DB_PASSWORD=Zq9xLm2Pw8Kd ./migrate.sh --up"), "Bash: ./migrate.sh"),
+            ),
+        )
+        val m = WidgetModel.of(listOf(lab), live = true)
+        val rows = m.groups.single().rows.associateBy { it.sessionId }
+        for (id in listOf("s1", "s2", "s3")) {
+            val r = rows.getValue(id)
+            assertFalse("$id isn't whole", r.whole)
+            assertTrue("$id has Deny", r.deny)
+            assertTrue("$id has Allow", r.allow)
+        }
+        assertFalse(rows.getValue("s2").detail.contains("Zq9xLm2Pw8Kd"))
+        val drawn = ArrayList<View>()
+        card("widget_rows_allow") { parent ->
+            m.items(StableIds()).map { item ->
+                when (item) {
+                    is ListItem.ServerLine -> WidgetViews.serverLine(ctx, item)
+                    is ListItem.SessionRow -> WidgetViews.sessionRow(ctx, item)
+                }.apply(ctx, parent).also { if (item is ListItem.SessionRow) drawn += it }
+            }
+        }
+        assertEquals(3, drawn.size)
+        for (v in drawn) {
+            assertEquals(View.VISIBLE, v.findViewById<View>(R.id.n_deny).visibility)
+            assertEquals(View.VISIBLE, v.findViewById<View>(R.id.n_allow).visibility)
+            assertEquals(View.GONE, v.findViewById<View>(R.id.n_open).visibility)
+            assertEquals(2, v.findViewById<android.widget.TextView>(R.id.n_command).maxLines)
         }
     }
 
