@@ -602,8 +602,8 @@ private fun SessionChat(
                         style = Type.small, color = HN.inkDim,
                     )
                 }
-                // 11.
-                Spacer(Modifier.height(10.dp))
+                // 11. 2 dp (CHANGE-5; it was 10).
+                Spacer(Modifier.height(2.dp))
                 // 11a. Resume an ended session with nothing sent (Change 3), just above the box.
                 if (reopenOffered(session)) {
                     ResumeKey(hub, session, onResumed = { id: String ->
