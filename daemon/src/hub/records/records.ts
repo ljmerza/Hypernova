@@ -219,6 +219,7 @@ export function openRecords(host: RecordsHost): Records {
       held: held.held,
       queueEdit: r.term?.unqueue === true || job != null || host.isSdk(id) || r.agent === 'codex' ? true : undefined,
       removeLeavesOpen: inForeignTerminal(r) ? true : undefined,
+      verb: isStr(r.verb) && r.verb.trim() !== '' ? r.verb : undefined,
     }
     // Optional fields the record doesn't have are absent, not undefined keys.
     const o = s as Record<string, unknown>
@@ -292,7 +293,11 @@ export function openRecords(host: RecordsHost): Records {
     const now = Date.now()
     const wasIn = inTurn(was)
     if (!inTurn(r.state)) {
-      if (wasIn) p.lastOutAt = now
+      if (wasIn) {
+        p.lastOutAt = now
+        // Change 2: the working word belongs to the turn, unless this very patch names it.
+        if (!('verb' in patch)) delete r.verb
+      }
       r.turnStartedAt = null
       resetTurnCounts(p)
       delete r.turn

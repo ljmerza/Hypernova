@@ -83,6 +83,8 @@ export type Session = {
   held?: unknown[]
   queueEdit?: true
   removeLeavesOpen?: true
+  /** The agent's own working word for the turn under way, without a trailing ellipsis (Change 2). */
+  verb?: string
 }
 
 /**
@@ -92,8 +94,9 @@ export type Session = {
  * record object directly; the record object for a session stays the same object for as long as it
  * is held. You may keep more private state inside the record or beside it.
  */
-export type Rec = Omit<Session, 'endedBy' | 'browsable' | 'outsideProjects' | 'switchedFrom' | 'switchedTo' | 'agentJob' | 'agentRunning' | 'died' | 'blockedCalls' | 'turnStartedAt'> & {
+export type Rec = Omit<Session, 'endedBy' | 'browsable' | 'outsideProjects' | 'switchedFrom' | 'switchedTo' | 'agentJob' | 'agentRunning' | 'died' | 'blockedCalls' | 'turnStartedAt' | 'verb'> & {
   turnStartedAt?: number | null
+  verb?: string | null        // the working word; a patch's null takes it off (Change 2)
   transcriptPath: string      // private: where its transcript is
   parse: Parse | null         // private: its transcript as read so far (null until it is read)
   pid: number | null          // private: its Claude Code process

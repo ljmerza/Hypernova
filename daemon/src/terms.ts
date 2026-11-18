@@ -29,6 +29,7 @@ import { MACHINE, has, unavailable } from './platform.ts'
 import { openHolders, type PhoneSocket, type SessionTerm } from './terms/holders/holders.ts'
 import { openWindows } from './terms/window/window.ts'
 import { openSessions, type LiveSession, type Managed } from './terms/sessions/sessions.ts'
+import { noteScreen } from './spinner-link.ts'
 
 export type { Typed, LoginMethod } from './terms/holders/holders.ts'
 /** What a session's record says of its shared terminal (hub.ts sends it as `term`). */
@@ -98,7 +99,15 @@ const windows = openWindows({
 })
 
 const sessions = openSessions({
-  holders,
+  // Every screen the sessions piece reads also gives the session its spinner's word (spinner-link.ts).
+  holders: {
+    ...holders,
+    screen: async (id: string) => {
+      const text = await holders.screen(id)
+      if (text != null) noteScreen(id, text, (sessionId) => sessions.attachDrifted(id, sessionId))
+      return text
+    },
+  },
   getSession: (id) => hub.getSession(id) as LiveSession | undefined,
   listSessions: () => hub.listSessionRecs() as LiveSession[],
   upsertSession: (id, patch) => hub.upsertSession(id, patch as any) as LiveSession,

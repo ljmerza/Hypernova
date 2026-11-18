@@ -1,0 +1,34 @@
+
+           Claude Code v2.1.326
+           Opus 5.5 · API Usage Billing
+           /tmp/hn-spin-iB5FBn/proj
+
+
+❯ [Hypernova test] spinner 1                                                                        
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+· Waddling… (running UserPromptSubmit hook · 0s)
+                                                                                ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏸ manual mode on · esc to interrupt · ← for agents

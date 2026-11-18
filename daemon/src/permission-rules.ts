@@ -66,9 +66,10 @@ type Read = { state: 'ok'; value: unknown } | { state: Exclude<RuleFile['state']
 
 /**
  * A settings file's JSON, opened without blocking (a FIFO put there never holds the daemon) and
- * checked to be a regular file under [FILE_MAX] on the open file itself, then parsed.
+ * checked to be a regular file under [FILE_MAX] on the open file itself, then parsed. Also used for the
+ * owner's `spinnerVerbs` (spinner-words.ts), which keeps that one key and nothing else.
  */
-function readSettings(path: string): Read {
+export function readSettings(path: string): Read {
   let fd: number
   try {
     fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK)

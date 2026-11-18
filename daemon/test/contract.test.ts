@@ -147,6 +147,10 @@ useClaudeProbe(async () =>
   ]),
 )
 const rules = await import('../src/permission-rules.ts')
+// No working word is learned from the fake terminals' screens, so no other fixture gets a picked one
+// (Session.verb has its own fixture, ws-session-verb).
+const spinner = await import('../src/spinner-link.ts')
+spinner.useLearnedFile(join(scratch, 'learned-none.json'), 0)
 // No managed policy from this machine's /etc: the rules in effect are the scratch ones only.
 rules.useManagedDir(join(scratch, 'managed'))
 
@@ -1887,6 +1891,18 @@ test('{t:"session"} in a turn: Session.turn, what its opened status bar says', (
   hub.setState(IN_TURN, 'needs_you', 'wants to run git push')
   contract('ws-session-turn-waiting', heard('session', (m) => m.session.id === IN_TURN))
   hub.setState(IN_TURN, 'idle')
+})
+
+test('{t:"session"} with Claude Code’s own working word: Session.verb, read off its terminal’s spinner', async () => {
+  const link = spinner
+  link.useLearnedFile(join(scratch, 'contract-learned.json'))
+  hub.upsertSession(IN_TURN, { cwd: limitCwd, origin: 'terminal', state: 'working', activity: 'Thinking', term: { id: 'term-verb', mac: 0, phone: 0 } as never })
+  link.noteScreen('term-verb', screen('spinner-screens/verb-2.1.327-time-tool.txt').join('\n'), () => false)
+  contract('ws-session-verb', heard('session', (m) => m.session.id === IN_TURN && m.session.verb === 'Ruminating'))
+  hub.upsertSession(IN_TURN, { term: null })
+  hub.setState(IN_TURN, 'idle')
+  // Nothing learned here reaches the contract's other sessions.
+  link.useLearnedFile(join(scratch, 'learned-none.json'), 0)
 })
 
 // Next to last, so the session it adds counts in no other fixture (projects, folders).

@@ -1,0 +1,34 @@
+
+ ▐▛███▛█   Claude Code v2.1.327
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/hn-spin-8TPiqx/proj
+
+
+❯ [Hypernova test] spinner 1                                                                        
+
+  Ran 1 shell command 
+
+● Done.
+
+✻ Worked for 13s · done 10:36 PM
+
+❯ [Hypernova test] spinner 2                                                                        
+
+
+
+
+
+
+
+
+
+
+
+✢ Spinning… 
+  ⎿  Tip: Start small, ask Claude for a plan, and check its edits
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏸ manual mode on · esc to interrupt

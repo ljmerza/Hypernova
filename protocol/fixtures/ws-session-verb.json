@@ -1,0 +1,47 @@
+{
+  "t": "session",
+  "session": {
+    "id": "c0ffee00-0000-4000-8000-00000000f00d",
+    "title": "New session",
+    "cwd": "/home/me/Projects/app",
+    "projectName": "app",
+    "origin": "terminal",
+    "state": "working",
+    "providerId": "anthropic",
+    "model": null,
+    "effort": null,
+    "permissionMode": "default",
+    "bypassAvailable": false,
+    "createdAt": 1800000000000,
+    "lastActivityAt": 1800000000000,
+    "turnStartedAt": 1800000000000,
+    "turn": {
+      "waitedMs": 0,
+      "waitingSince": null,
+      "tokens": null,
+      "step": null
+    },
+    "lastText": null,
+    "activity": "Thinking",
+    "todo": null,
+    "pendingApprovalIds": [],
+    "stoppedForAway": false,
+    "contextPct": null,
+    "costUsd": null,
+    "queue": [],
+    "queued": 0,
+    "term": {
+      "id": "term-id",
+      "mac": 0,
+      "phone": 0
+    },
+    "menu": null,
+    "agentsRunning": 0,
+    "blocked": null,
+    "endedBy": null,
+    "browsable": true,
+    "outsideProjects": false,
+    "blockedCalls": 0,
+    "verb": "Ruminating"
+  }
+}
