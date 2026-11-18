@@ -1,0 +1,67 @@
+▎ ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ ◐ medium · /effort ▔
+  Settings  Status   Config   Usage   Stats
+
+  Version:                    2.1.327
+  Session name:               /rename to add a name
+  Session ID:                 0a1b2c3d-4e5f-4a6b-8c7d-9e0f
+                              1a2b3c4d
+  Session kind:               interactive
+  Peer address:               uds:/tmp/hn-status-rec-xxxxx
+                              x/tmp/cc-socks/4444444.sock
+  cwd:                        /tmp/hn-status-rec-xxxxxx/pr
+                              oj
+  Auth token:                 ANTHROPIC_AUTH_TOKEN
+  Anthropic base URL:         http://127.0.0.1:48279
+   
+  Model:                      sonnet (claude-sonnet-5-5)
+  Setting sources:            User settings,
+                              Command line arguments
+  Managed settings (remote):  not fetched — not available
+                              with a custom
+                              ANTHROPIC_BASE_URL
+  Organization policy:        not fetched with a custom
+                              ANTHROPIC_BASE_URL
+  Auto mode server:           Enabled
+  Features:                   some aren't available while
+                              CLAUDE_CODE_DISABLE_NONESSEN
+                              TIAL_TRAFFIC is set, such as
+                              /advisor,
+                              /artifact-diagramming,
+                              /design, /design-login,
+                              /design-sync, /import,
+                              /skill-doctor: https://code.
+                              claude.com/docs/en/env-vars
+
+  System diagnostics
+  ⚠ User settings: permissions.bogusKey isn't a 
+    permissions setting, so it's ignored
+  ⚠ /tmp/hn-status-rec-xxxxxx/claude/agents/no-description
+    .md not loaded: Missing required "description" field 
+    in frontmatter
+  ⚠ /tmp/hn-status-rec-xxxxxx/claude/agents/a-list.md 
+    frontmatter: is a list or a single value, not a table
+  ⚠ /tmp/hn-status-rec-xxxxxx/claude/output-styles/list-st
+    yle.md frontmatter: is a list or a single value, not a
+    table
+  ⚠ /list-skill frontmatter: is a list or a single value, 
+    not a table
+  ⚠ /broken-command frontmatter: did not parse as YAML 
+    (YAML Parse error: Unexpected character)
+  ⚠ /proj-command frontmatter: is a list or a single 
+    value, not a table
+  ⚠ Keybindings: Unknown action "nonexistent:action" for 
+    "ctrl+shift+q" in Chat — this binding is ignored · 
+    Valid action namespaces: app:, strip:, history:, 
+    chat:, autocomplete:, confirm:, tabs:, transcript:, 
+    historySearch:, task:, theme:, help:, 
+    proactivityMenu:, attachments:, footer:, 
+    abovePrompt:,…
+  ⚠ Keybindings: "notakey" is not a modifier, so the 
+    binding "notakey+x" in Chat is ignored · Use ctrl, 
+    alt, shift, meta, or cmd before "+"; for keys pressed 
+    one after another, put a space between them, as in 
+    "ctrl+x ctrl+s"
+                            
+  ←/→ to switch · Esc to close

@@ -1615,6 +1615,28 @@ esac
         // What these checks found is the stand-in's: later fixtures don't hear of it.
         rmSync(join(process.env.HYPERNOVA_SUPPORT!, 'agent-updates.json'), { force: true })
       }
+      // Claude Code's /status: the probe over a stand-in terminal showing the screens recorded from 2.1.327 and 2.1.326.
+      {
+        const { useStatusProbe } = await import('../src/claude-status.ts')
+        const { openStatusProbe } = await import('../src/claude-status/probe.ts')
+        const { fakeClock, fakeHost, screen } = await import('./claude-status/fake-host.ts')
+        const clock = fakeClock()
+        const stand = fakeHost(join(scratch, 'status-probe'), {})
+        useStatusProbe(openStatusProbe(stand.host, clock))
+        contract('rest-agent-status', await ok(get('/v1/agents/status?agent=claude')))
+        stand.set({ status: screen('327-clean.txt') })
+        clock.t += 10_000
+        contract('rest-agent-status-none', await ok(post('/v1/agents/status/read', { agent: 'claude' })))
+        stand.set({ status: screen('326-clean.txt') })
+        clock.t += 10_000
+        contract('rest-agent-status-older', await ok(post('/v1/agents/status/read', { agent: 'claude' })))
+        stand.set({ start: 'nothing yet' })
+        clock.t += 10_000
+        contract('rest-agent-status-failed', await ok(post('/v1/agents/status/read', { agent: 'claude' })))
+        contract('rest-agent-status-refused', await refused(get('/v1/agents/status?agent=codex'), 400))
+        assert.ok(stand.seen.typed.every((t) => t === '/status'))
+        useStatusProbe(null)
+      }
       // Environment variables: a planted secret, a flag, a guarded one, what's refused.
       {
         const sent = (j: unknown) => assert.ok(!JSON.stringify(j).includes('never-sent'))
