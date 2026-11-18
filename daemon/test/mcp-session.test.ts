@@ -525,3 +525,85 @@ test('Codex: no connection to the shared app-server, so a reconnect says nothing
   assert.equal((await sessionMcpLive('th-3', { fresh: true })).live, false)
   await refusal(sessionMcpAct('th-3', 'reconnect', 'fetch'), 409, 'not_here')
 })
+
+// ── Claude Code 2.1.327's screens (fixtures v327-*) ──
+
+const v327 = (o: Parameters<typeof playedTerm>[0] = {}) => playedTerm({ list: 'v327-list', page: 'v327-page-connected', tools: 'v327-tools', box: 'v327-idle', ...o })
+
+test('2.1.327: a terminal read from its “MCP servers” list, closed again', async () => {
+  const p = v327()
+  useTermOps(p)
+  terminal('s-327-read')
+  const r = await sessionMcpLive('s-327-read')
+  assert.equal(r.unread, undefined, JSON.stringify(r.unread))
+  assert.equal(row(r, 'tiny').status, 'connected')
+  assert.equal(row(r, 'tiny').toolCount, 2)
+  assert.deepEqual(row(r, 'tiny').actions, ['reconnect', 'disable'])
+  assert.equal(row(r, 'broken').status, 'failed')
+  assert.equal(p.shown(), 'box', 'left open')
+  assert.deepEqual(p.pressed, ['\x1b'])
+})
+
+test('2.1.327: reconnect, a failed one, off and on, each by its new words and read back', async () => {
+  const p = v327({ answers: { '/mcp reconnect tiny': '  ⎿  Reconnected to tiny', '/mcp reconnect broken': '  ⎿  Couldn\'t reconnect to broken' } })
+  useTermOps(p)
+  terminal('s-327-act')
+  const a = await sessionMcpAct('s-327-act', 'reconnect', 'tiny')
+  assert.equal(a.outcome, 'done')
+  assert.equal(a.said, 'Reconnected to tiny')
+  const f = await sessionMcpAct('s-327-act', 'reconnect', 'broken')
+  assert.equal(f.outcome, 'failed')
+  assert.equal(f.said, 'Couldn\'t reconnect to broken')
+  assert.equal(p.shown(), 'box')
+  const q = v327({ list: 'v327-list-off', answers: { '/mcp disable tiny': '  ⎿  Turned off MCP server "tiny"' } })
+  useTermOps(q)
+  terminal('s-327-off')
+  const off = await sessionMcpAct('s-327-off', 'disable', 'tiny')
+  assert.equal(off.outcome, 'done')
+  assert.equal(off.said, 'Turned off MCP server "tiny"')
+  assert.deepEqual(off.server!.actions, ['enable'])
+})
+
+test('2.1.327: a server’s tools through its unnumbered page, and back out to the box', async () => {
+  const p = v327()
+  useTermOps(p)
+  terminal('s-327-tools')
+  const t = await sessionMcpTools('s-327-tools', 'tiny')
+  assert.deepEqual(t.tools, [{ name: 'echo', readOnly: true }, { name: 'wipe', destructive: true }])
+  assert.equal(p.shown(), 'box')
+  const q = v327({ page: 'v327-page-failed' })
+  useTermOps(q)
+  terminal('s-327-no-tools')
+  assert.deepEqual((await sessionMcpTools('s-327-no-tools', 'broken')).tools, [])
+  assert.equal(q.shown(), 'box')
+})
+
+test('a page that opens below View tools: the cursor goes up to it, and Enter only on it', async () => {
+  for (const [p, name, count] of [[playedTerm(), 'many', 25], [v327(), 'tiny', 2]] as const) {
+    p.pageStart = 2
+    useTermOps(p)
+    terminal(`s-up-${name}`)
+    const t = await sessionMcpTools(`s-up-${name}`, name)
+    assert.ok(t.tools.length >= count, name)
+    assert.ok(p.pressed.includes('\x1b[A'), name)
+    assert.equal(p.shown(), 'box')
+  }
+})
+
+test('2.1.327: “No MCP servers loaded” is no servers, with nothing left to close', async () => {
+  const p = v327({ list: 'v327-no-servers' })
+  const type = p.type
+  let added = false
+  p.type = async (t, x) => {
+    added = true
+    return x === '/mcp' ? { ok: true } : type(t, x)
+  }
+  const screen = p.screen
+  p.screen = async (t) => (added ? (await import('./played-mcp-term.ts')).screenFile('v327-no-servers') : screen(t))
+  useTermOps(p)
+  terminal('s-327-none')
+  const r = await sessionMcpLive('s-327-none')
+  assert.deepEqual(r.servers, [])
+  assert.equal(r.unread, undefined, JSON.stringify(r.unread))
+  assert.deepEqual(p.pressed, [], 'Esc with nothing open stops a turn')
+})

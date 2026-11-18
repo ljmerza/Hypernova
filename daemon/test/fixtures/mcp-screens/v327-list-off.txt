@@ -1,0 +1,34 @@
+
+
+● This reply comes from a test stand-in, and no model was used to write it
+
+✻ Cooked for 0s · done 9:27 PM
+
+❯ /mcp                                                                                              
+  ⎿  Reconnected to tiny.
+
+❯ /mcp disable tiny                                                                                 
+  ⎿  Turned off MCP server "tiny"
+
+❯ /mcp disable tiny                                                                                 
+  ⎿  MCP server "tiny" is already off
+
+❯ /mcp reconnect tiny                                                                               
+  ⎿  "tiny" is disabled — enable it in /mcp first
+
+❯ /mcp reconnect nosuch                                                                             
+  ⎿  MCP server "nosuch" not found
+
+❯ /mcp enable nosuch                                                                                
+  ⎿  MCP server "nosuch" not found
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  MCP servers
+  2 servers
+
+    Local MCPs (/tmp/hn-mcp-327-qa/claude/.claude.json [project: /tmp/hn-mcp-327-qa/proj])
+  ❯ ✘ broken
+    ◯ tiny
+
+  Learn more: https://code.claude.com/docs/en/mcp
+
+  ↑/↓ to navigate · Enter to view · Esc to close

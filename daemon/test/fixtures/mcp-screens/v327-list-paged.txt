@@ -1,0 +1,34 @@
+
+✻ Brewed for 0s · done 9:35 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ ◐ medium · /effort ▔
+  MCP servers
+  32 servers
+
+    Local MCPs (/tmp/hn-mcp-327-qa/claude/.claude.json [project: /tmp/hn-mcp-327-qa/proj])
+  ❯ ✘ broken
+    ✔ srv-00-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-01-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-02-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-03-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-04-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-05-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-06-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-07-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-08-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-09-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-10-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-11-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-12-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-13-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-14-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-15-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-16-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-17-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-18-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-19-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-20-with-a-rather-long-name-indeed   2 tools
+    ✔ srv-21-with-a-rather-long-name-indeed   2 tools
+    ↓ 9 more
+  Learn more: https://code.claude.com/docs/en/mcp
+
+  ↑/↓ to navigate · Enter to view · Esc to close

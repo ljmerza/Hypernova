@@ -157,7 +157,8 @@ test('a shared terminal: each action reaches its own process, Settingsâ€™ doesnâ
   assert.equal(row(reply, 'tiny').transport, 'stdio')
   assert.deepEqual(row(reply, 'tiny').actions, ['reconnect', 'disable'])
   assert.equal(row(reply, 'broken').status, 'failed')
-  await until('the box', async () => !(await (await import('../src/terms.ts')).termScreen(termOf(id)!))?.text.includes('Manage MCP servers'))
+  const { showsMcpDialog } = await import('../src/mcp-screen.ts')
+  await until('the box', async () => !showsMcpDialog((await (await import('../src/terms.ts')).termScreen(termOf(id)!))?.text ?? ''))
 
   // Its tools, read off its own screen.
   const tools = (await call('GET', `/v1/sessions/${id}/mcp/live/tools?name=tiny`)).json
@@ -173,7 +174,8 @@ test('a shared terminal: each action reaches its own process, Settingsâ€™ doesnâ
   // The tab's reaches it.
   const again = await act(id, 'reconnect', 'tiny')
   assert.equal(again.outcome, 'done', JSON.stringify(again))
-  assert.match(again.said, /Successfully reconnected to tiny/)
+  // 2.1.326 and older: "Successfully reconnected to tiny"; 2.1.327: "Reconnected to tiny".
+  assert.match(again.said, /^(?:Successfully reconnected|Reconnected) to tiny$/)
   await until('a new process', () => under('tiny', pid).length === 1 && under('tiny', pid)[0] !== first)
   assert.equal(again.server.status, 'connected')
 
