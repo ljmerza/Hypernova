@@ -364,24 +364,62 @@ export function openSessions(host: SessionsHost): Sessions {
   // -------------------------------------------------------------------------
   // Putting a menu on a session
 
-  /** The menu as it goes on the session: its why worked out once per showing, its shownAt kept while it stays. */
+  /** One string through the host's masking rule (Change 5); anything that isn't a string as it is. */
+  function mask<T>(v: T): T {
+    return (typeof v === 'string' ? host.maskText(v) : v) as T
+  }
+
+  /** A permission dialog's `why` as it goes on the session: a string masked; an object's `text` and `rule` masked. */
+  function maskWhy(why: unknown): unknown {
+    if (why === null || why === undefined) return null
+    if (typeof why === 'string') return host.maskText(why)
+    if (typeof why === 'object' && !Array.isArray(why)) {
+      const o: Record<string, unknown> = { ...(why as Record<string, unknown>) }
+      if (typeof o.text === 'string') o.text = host.maskText(o.text)
+      if (typeof o.rule === 'string') o.rule = host.maskText(o.rule)
+      return o
+    }
+    return why
+  }
+
+  /** A menu's words through the host's masking rule, all but a permission dialog's command and its why (Change 5). */
+  function maskMenu(menu: Menu): Menu {
+    const out: Menu = {
+      ...menu,
+      title: mask(menu.title),
+      body: Array.isArray(menu.body) ? menu.body.map(l => mask(l)) : menu.body,
+      options: Array.isArray(menu.options) ? menu.options.map(o => ({ ...o, label: mask(o.label), detail: mask(o.detail) })) : menu.options,
+      alt: menu.alt ? { ...menu.alt, label: mask(menu.alt.label), enter: mask(menu.alt.enter) } : menu.alt,
+      steps: menu.steps ? { ...menu.steps, labels: Array.isArray(menu.steps.labels) ? menu.steps.labels.map(l => mask(l)) : menu.steps.labels } : menu.steps,
+    }
+    if (menu.permission) {
+      out.permission = { ...menu.permission, tool: mask(menu.permission.tool), question: mask(menu.permission.question) }
+    }
+    return out
+  }
+
+  /**
+   * The menu as it goes on the session: its why worked out once per showing (on the menu as read), its shownAt kept
+   * while it stays, and its words masked (Change 5), a permission dialog's command excepted.
+   */
   function showing(s: LiveSession, menu: Menu, now: number): Menu {
     const had = s.menu && s.menu.id === menu.id ? s.menu : null
-    const out: Menu = { ...menu }
-    if (menu.permission) {
-      let why = menu.permission.why ?? null
-      if (why === null) {
-        if (had) {
-          why = had.permission?.why ?? null
-        } else if (/^bash/i.test(menu.permission.tool ?? '') && nonEmpty(menu.permission.command)) {
-          try {
-            why = host.whyOfCommand(s, menu.permission.command) ?? null
-          } catch {
-            why = null
-          }
+    const out: Menu = maskMenu(menu)
+    if (menu.permission && out.permission) {
+      let why: unknown = null
+      if ((menu.permission.why ?? null) !== null) {
+        why = maskWhy(menu.permission.why)
+      } else if (had) {
+        // Kept from the same showing: already masked.
+        why = had.permission?.why ?? null
+      } else if (/^bash/i.test(menu.permission.tool ?? '') && nonEmpty(menu.permission.command)) {
+        try {
+          why = maskWhy(host.whyOfCommand(s, menu.permission.command) ?? null)
+        } catch {
+          why = null
         }
       }
-      out.permission = { ...menu.permission, why }
+      out.permission = { ...out.permission, why }
     }
     out.shownAt = had && typeof had.shownAt === 'number' ? had.shownAt : now
     return out
@@ -467,7 +505,7 @@ export function openSessions(host: SessionsHost): Sessions {
       if (!sameJson(s.menu, shown)) patch.menu = shown
       if (menu.permission && s.state !== 'needs_you') {
         patch.state = 'needs_you'
-        patch.activity = activityOf(shown)
+        patch.activity = host.maskText(activityOf(shown))
         patch.lastActivityAt = now
       }
       if (Object.keys(patch).length > 0) host.upsertSession(id, patch)

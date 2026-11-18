@@ -28,6 +28,7 @@ import { menuOf, type Menu } from './term-link.ts'
 import { isSdk, settings } from './store.ts'
 import { isCodex } from './codex-link.ts'
 import { log } from './util.ts'
+import { maskSecrets } from './normalize.ts'
 import { MACHINE } from './platform.ts'
 
 /**
@@ -234,10 +235,11 @@ export function panelOf(screen: string): { question: string; read: AsideScreen }
 
 /**
  * A menu's question and its choices, as read off the screen, in a few words each: its title, with the line that asks
- * after it when there is one ("Bash command: Do you want to proceed?"); else its first line.
+ * after it when there is one ("Bash command: Do you want to proceed?"); else its first line. Each masked for secrets before
+ * it's cut, as it goes to the phone (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone").
  */
 export function menuWords(m: Pick<Menu, 'title' | 'body' | 'options'>): { title: string; options: string[] } {
-  const one = (s: string) => s.replace(/\s+/g, ' ').trim()
+  const one = (s: string) => maskSecrets(s.replace(/\s+/g, ' ').trim())
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
   const title = one(m.title ?? '')
   const asks = [...m.body].reverse().map(one).find((l) => l.endsWith('?') && l !== title)

@@ -87,6 +87,8 @@ export type SessionsHost = {
   noteTermDialog(sessionId: string, dialog: boolean, card: boolean): void
   /** The server's reading of why a Bash dialog asked, from the rules in effect for that session (null when it can't say). */
   whyOfCommand(s: LiveSession, command: string): unknown | null
+  /** The server's one masking rule: [text] with anything that looks like a key, token or password replaced. Text with none comes back unchanged. */
+  maskText(text: string): string
   /** Claude Code's "trial has ended" dialog title; the session's provider is the subscription; the plan is over. */
   trialEnded(title: string | null): boolean
   isSubscription(providerId: string): boolean

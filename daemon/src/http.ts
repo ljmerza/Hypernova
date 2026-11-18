@@ -73,6 +73,7 @@ import { DEBUG_HOURS, dbg as debugLine, dbgError as debugError, debugOn, debugVi
 import type { Fields } from './debug-scrub.ts'
 import { knownSecret } from './debug-scrub.ts'
 import { openServers, wsTiming } from './http/server.ts'
+import { statusRoute } from './claude-status.ts'
 import { groupedHex, openPairing } from './http/pairing.ts'
 import { DEDUP_WINDOW_MS, openSending } from './http/send.ts'
 import { openSessionRoutes } from './http/sessions.ts'
@@ -446,7 +447,7 @@ const servers = openServers({
   wasReplaced: (id) => !!replacedOf(id),
   replacement: (id) => wentOn(id),
   openRoutes: [pairing.open],
-  pairedRoutes: [pairing.paired, settingsPiece.routes, sending.routes, sessionRoutes],
+  pairedRoutes: [pairing.paired, settingsPiece.routes, statusRoute, sending.routes, sessionRoutes],
   localRoutes: [pairing.local, settingsPiece.local],
   servePreview: (req, res, token, rest, setCookie) => servePreview(req, res, token, rest, setCookie),
   hookPathOk: (path) => hookPathOk(path),

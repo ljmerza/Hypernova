@@ -1,10 +1,13 @@
 package com.prudnikweb.hypernova.data.notify
 
+import com.prudnikweb.hypernova.data.NeedsYouSummary
 import com.prudnikweb.hypernova.data.Notice
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.WApproval
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,37 +21,64 @@ class ShadeApprovalTest {
         env: FakeEnv = FakeEnv(),
     ): Card = Desking(env).also { it.desk.approval(a, s, failed, server) }.tray.posted.single()
 
+    private val untitled = "Untitled session"
+    private fun summary(a: WApproval, s: Session? = aSession()) = NeedsYouSummary.of(a, s, untitled)
+
+    private val longLines = anAsk(
+        input = mapOf(
+            "command" to "cd /srv/shop && git pull --rebase origin main\nnpm ci --no-audit\n" +
+                "npm run build -- --production\nsudo systemctl restart shop-web.service",
+        ),
+        summary = "Run the deploy",
+        reason = "Deploying the fix",
+    )
+    private val longOne = anAsk(input = mapOf("command" to "rsync -avz --delete ./dist/ deploy@web01.example.com:/var/www/shop/ --exclude node_modules --exclude .git"))
+
     // ---- titles ----
 
     @Test fun titlesWithAName() {
-        assertEquals("notif_tool(Fixer)", post().title.read())
-        assertEquals("notif_question(Fixer)", post(anAsk(kind = "question", questions = listOf(aQuestion()))).title.read())
-        assertEquals("notif_plan(Fixer)", post(anAsk(kind = "plan", plan = "# Do it")).title.read())
+        assertEquals("needs_you_head(Fixer,Bash)", post().title.read())
+        assertEquals("needs_you_head(Fixer,needs_you_question)", post(anAsk(kind = "question", questions = listOf(aQuestion()))).title.read())
+        assertEquals("needs_you_head(Fixer,needs_you_plan)", post(anAsk(kind = "plan", plan = "# Do it")).title.read())
+    }
+
+    @Test fun mcpToolByItsShortName() {
+        val a = anAsk(toolName = "mcp__github__create_issue", input = mapOf("title" to "Bug"))
+        assertEquals("needs_you_head(Fixer,create_issue)", post(a).title.read())
     }
 
     @Test fun titlesWithOnlyAProject() {
-        assertEquals("notif_tool(shop)", post(s = aSession(name = "  ")).title.read())
-        assertEquals("notif_question(shop)", post(anAsk(kind = "question"), aSession(name = "")).title.read())
-        assertEquals("notif_plan(shop)", post(anAsk(kind = "plan"), aSession(name = "Untitled session")).title.read())
+        assertEquals("needs_you_head(shop,Bash)", post(s = aSession(name = "  ")).title.read())
+        assertEquals("needs_you_head(shop,needs_you_question)", post(anAsk(kind = "question"), aSession(name = "")).title.read())
+        assertEquals("needs_you_head(shop,needs_you_plan)", post(anAsk(kind = "plan"), aSession(name = "Untitled session")).title.read())
     }
 
-    @Test fun titlesWithNeither() {
-        assertEquals("notif_tool_plain", post(s = aSession(name = "Untitled session", project = " ")).title.read())
-        assertEquals("notif_tool_plain", post(s = null).title.read())
-        assertEquals("notif_question_plain", post(anAsk(kind = "question"), null).title.read())
-        assertEquals("notif_plan_plain", post(anAsk(kind = "plan"), aSession(name = "", project = "")).title.read())
+    @Test fun titlesWithNoSession() {
+        assertEquals("needs_you_head_plain(Bash)", post(s = aSession(name = "Untitled session", project = " ")).title.read())
+        assertEquals("needs_you_head_plain(Bash)", post(s = null).title.read())
+        assertEquals("needs_you_head_plain(needs_you_question)", post(anAsk(kind = "question"), null).title.read())
+        assertEquals("needs_you_head_plain(needs_you_plan)", post(anAsk(kind = "plan"), aSession(name = "", project = "")).title.read())
+    }
+
+    @Test fun titleWithASessionButNoTool() {
+        assertEquals("needs_you_head_plain(Fixer)", post(anAsk(toolName = " ")).title.read())
+    }
+
+    @Test fun titleWithNeither() {
+        assertEquals("notif_tool_plain", post(anAsk(toolName = ""), null).title.read())
     }
 
     @Test fun anyOtherKindTitlesAsATool() {
-        assertEquals("notif_tool(Fixer)", post(anAsk(kind = "elicit")).title.read())
+        assertEquals("needs_you_head(Fixer,Bash)", post(anAsk(kind = "elicit")).title.read())
     }
 
-    // ---- the exact command and Deny / Allow ----
+    // ---- a short command: whole, Deny then Allow ----
 
-    @Test fun wholeCommandHasDenyAndAllow() {
+    @Test fun shortCommandIsWholeWithDenyAndAllow() {
         val c = post(server = "b7")
+        assertEquals("ls -la", c.text.read())
+        assertEquals("ls -la", c.big.read())
         assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
-        assertEquals("ls -la", ApprovalCards.exact(anAsk()))
         val deny = c.acts[0].fire as Fire.Broadcast
         val allow = c.acts[1].fire as Fire.Broadcast
         assertEquals(Wire.DENY, deny.action)
@@ -56,37 +86,66 @@ class ShadeApprovalTest {
         assertEquals(mapOf(Wire.APPROVAL to "a1", Wire.SERVER to "b7"), allow.extras)
         assertEquals(mapOf<String, Any>(Wire.APPROVAL to "a1"), (post().acts[0].fire as Fire.Broadcast).extras)
         assertTrue(c.acts.all { it.unlock && it.typed == null })
-        assertEquals("ls -la", c.big.read())
     }
 
-    @Test fun tooLongCommandHasDenyAlone() {
-        val a = anAsk(input = mapOf("command" to "x".repeat(241)), summary = "Run a long one")
-        assertNull(ApprovalCards.exact(a))
-        assertEquals(listOf("deny"), post(a).acts.map { it.words.read() })
-        assertEquals("Run a long one", post(a).big.read())
-        assertEquals("y".repeat(240), ApprovalCards.exact(anAsk(input = mapOf("command" to "y".repeat(240)))))
+    @Test fun twoLineCommandIsStillWhole() {
+        val a = anAsk(input = mapOf("command" to "cd /tmp\nls -la"), reason = "Look around")
+        val c = post(a)
+        assertEquals("cd /tmp\nls -la", c.text.read())
+        assertEquals("cd /tmp\nls -la", c.big.read())
+        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
     }
 
-    @Test fun tooManyLinesHasDenyAlone() {
-        val four = anAsk(input = mapOf("command" to "a\nb\nc\nd"))
-        val five = anAsk(input = mapOf("command" to "a\nb\nc\nd\ne"))
-        assertEquals("a\nb\nc\nd", ApprovalCards.exact(four))
-        assertNull(ApprovalCards.exact(five))
-        assertEquals(listOf("deny"), post(five).acts.map { it.words.read() })
+    // ---- a long command: short line, Deny then Open ----
+
+    @Test fun longCommandIsCutWithDenyAndOpen() {
+        for (a in listOf(longLines, longOne)) {
+            val c = post(a, server = "b7")
+            val short = summary(a).shortLine
+            assertNull(summary(a).exact)
+            assertEquals(short, c.text.read())
+            assertTrue(short.endsWith("…"))
+            assertTrue(short.length <= NeedsYouSummary.LINE_MAX)
+            assertEquals(short, c.big.read())
+            assertEquals(listOf("deny", "notif_open"), c.acts.map { it.words.read() })
+            assertTrue(c.acts.none { (it.fire as? Fire.Broadcast)?.action == Wire.ALLOW })
+        }
     }
 
-    @Test fun maskedCommandHasDenyAlone() {
-        val a = anAsk(input = mapOf("command" to "curl -u admin:hunter2pass https://x.io"))
-        assertNull(ApprovalCards.exact(a))
-        assertEquals(listOf("deny"), post(a).acts.map { it.words.read() })
+    @Test fun longCommandShowsNothingPastTheShortLine() {
+        val c = post(longLines)
+        val shown = listOf(c.title.read(), c.text.read(), c.big.read()).joinToString("\n")
+        assertFalse(shown.contains("systemctl"))
+        assertFalse(shown.contains("shop-web.service"))
+        assertFalse(shown.contains("Deploying the fix"))
+        assertFalse(shown.contains("Run the deploy"))
+        assertEquals(1, c.big.read().lines().size)
     }
 
-    @Test fun notAToolHasNoExactCommand() {
-        assertNull(ApprovalCards.exact(anAsk(kind = "question", questions = listOf(aQuestion()))))
-        assertNull(ApprovalCards.exact(anAsk(kind = "plan", plan = "ls")))
+    @Test fun openOpensTheSessionWithItsOwnCode() {
+        val c = post(longLines, server = "b7")
+        val open = c.acts[1]
+        assertEquals(Fire.Open(Opening(Door.Session, "s1", "b7")), open.fire)
+        assertEquals(c.tap, (open.fire as Fire.Open).to)
+        assertNotEquals(c.acts[0].code, open.code)
+        assertNotEquals(c.tapCode, open.code)
+        val allowed = post(server = "b7")
+        assertNotEquals(allowed.acts[1].code, open.code)
     }
 
-    // ---- a plan's and a question's buttons ----
+    // ---- a masked secret ----
+
+    @Test fun maskedSecretHasDenyAndOpenAndShowsNoSecret() {
+        val a = anAsk(input = mapOf("command" to "PGPASSWORD=hunter2pass psql -U admin shop"), summary = "Run PGPASSWORD=hunter2pass psql")
+        assertNull(summary(a).exact)
+        val c = post(a)
+        assertEquals(listOf("deny", "notif_open"), c.acts.map { it.words.read() })
+        val l = c.locked!!
+        val shown = listOf(c.title.read(), c.text.read(), c.big.read(), l.title.read(), l.text.read()).joinToString("\n")
+        assertFalse(shown, shown.contains("hunter2pass"))
+    }
+
+    // ---- a question's and a plan's buttons ----
 
     @Test fun planButtons() {
         val c = post(anAsk(kind = "plan", plan = "# Fix"), server = "b7")
@@ -114,23 +173,46 @@ class ShadeApprovalTest {
         assertEquals(c.tap, (c.acts[0].fire as Fire.Open).to)
     }
 
-    // ---- text and expanded text ----
-
-    @Test fun textIsTheSummaryOrTheFailure() {
-        assertEquals("Run ls -la", post().text.read())
-        assertEquals("notif_answer_failed", post(failed = true).text.read())
+    @Test fun questionAndPlanHaveNoAllowAndNoReason() {
+        val q = post(anAsk(kind = "question", summary = "Colour?", reason = "Needed", questions = listOf(aQuestion("Which?", "Red", "Blue"))))
+        assertEquals("Which?", q.text.read())
+        assertEquals("Which?\n• Red\n• Blue", q.big.read())
+        val p = post(anAsk(kind = "plan", summary = "Plan", reason = "Needed", plan = "# Fix the cart\nThen test"))
+        assertEquals("Fix the cart", p.text.read())
+        assertEquals("Fix the cart", p.big.read())
+        for (c in listOf(q, p)) {
+            assertTrue(c.acts.none { it.words.read() == "allow" })
+            assertFalse(c.big.read().contains("Needed"))
+        }
     }
 
-    @Test fun expandedLinesInOrder() {
-        val c = post(anAsk(reason = "It lists files"), failed = true)
-        assertEquals("notif_answer_failed\nls -la\nIt lists files", c.big.read())
+    @Test fun otherKindKeepsItsButtons() {
+        assertTrue(post(anAsk(kind = "elicit")).acts.isEmpty())
     }
 
-    @Test fun expandedListsTheChoices() {
-        val c = post(anAsk(kind = "question", summary = "Colour?", reason = "Needed", questions = listOf(aQuestion("Which?", "Red", "Blue"))))
-        assertEquals("Colour?\nNeeded\n• Red\n• Blue", c.big.read())
-        val plan = post(anAsk(kind = "plan", summary = "Plan"))
-        assertEquals("Plan", plan.big.read())
+    // ---- failed ----
+
+    @Test fun failedSaysSoFirst() {
+        for (a in listOf(anAsk(reason = "It lists files"), longLines)) {
+            val ok = post(a)
+            val c = post(a, failed = true)
+            assertEquals("notif_answer_failed", c.text.read())
+            assertEquals("notif_answer_failed", c.big.read().lines().first())
+            assertEquals(listOf("notif_answer_failed", summary(a).shortLine), c.big.read().split("\n", limit = 2))
+            assertEquals(ok.acts.map { it.words.read() to it.fire }, c.acts.map { it.words.read() to it.fire })
+        }
+    }
+
+    // ---- the lock screen ----
+
+    @Test fun lockScreenHasTheNewTitleOnly() {
+        for (a in listOf(anAsk(), longLines)) {
+            val c = post(a)
+            val l = c.locked!!
+            assertEquals(c.title, l.title)
+            assertEquals("needs_you_head(Fixer,Bash)", l.title.read())
+            assertEquals("notif_unlock_to_see", l.text.read())
+        }
     }
 
     // ---- sub text ----

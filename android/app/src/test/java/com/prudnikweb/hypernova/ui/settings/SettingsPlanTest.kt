@@ -56,6 +56,17 @@ class SettingsPlanTest {
         assertEquals(page(z2, all = false, testing = true), page(z2, all = true, testing = true))
     }
 
+    @Test fun claudeCodesStatusFollowsTheCardWhereItsInstalled() {
+        val withClaude = z2.copy(claude = true)
+        assertEquals(listOf("mac", SettingsJump.CLAUDE_CODE, "providers", "files", "qa"), page(withClaude, testing = true))
+        assertEquals(SettingsPlan.ClaudeCode("z2"), SettingsPlan.serverParts(withClaude, all = false, testing = false)[1])
+        // Not installed: no part. Waiting with All servers: the card alone, as for every other part.
+        assertEquals(listOf("mac", "providers", "files"), page(z2))
+        assertEquals(listOf("mac"), page(withClaude.copy(link = LinkState.Offline), all = true))
+        // Home's notice opens it: a jump's part.
+        assertTrue(SettingsJump.CLAUDE_CODE in page(withClaude))
+    }
+
     @Test fun everyPartOfAPageIsBoundToItsServer() {
         val parts = SettingsPlan.serverParts(z2, all = true, testing = true)
         for (p in parts) assertEquals(p.key, "z2", p.server)

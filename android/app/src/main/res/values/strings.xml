@@ -474,6 +474,14 @@
     <string name="notice_title_waiting">%1$s is waiting for you</string>
     <string name="notice_title_error">%1$s stopped on an error</string>
     <string name="notice_title_needs_you">%1$s needs you</string>
+    <!-- A short Needs-you alert's first line, on a notification (owner, 2026-11-17): "Needs you · Nebrio · Bash". The
+         session, then the tool's short name or needs_you_question / needs_you_plan. -->
+    <string name="needs_you_head">Needs you · %1$s · %2$s</string>
+    <!-- The same with no session known: "Needs you · Bash". -->
+    <string name="needs_you_head_plain">Needs you · %1$s</string>
+    <!-- In place of a tool's name on a short Needs-you alert, for a question and for a plan. -->
+    <string name="needs_you_question">Question</string>
+    <string name="needs_you_plan">Plan</string>
     <!-- Between the last two of a list said as a phrase ("2 working and 1 needs you"). -->
     <string name="list_and">" and "</string>
 

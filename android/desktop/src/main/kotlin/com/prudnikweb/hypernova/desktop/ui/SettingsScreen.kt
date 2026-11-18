@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.prudnikweb.hypernova.data.AgentSettingsReply
+import com.prudnikweb.hypernova.ui.settings.ClaudeCodeSection
 import com.prudnikweb.hypernova.data.Core
 import com.prudnikweb.hypernova.data.DebugLog
 import com.prudnikweb.hypernova.data.DebugLogger
@@ -113,6 +114,8 @@ fun SettingsScreen(shell: Shell) {
             if (hub != null) {
                 SettingsGap(16.dp)
                 RulesSection(shell, hub)
+                SettingsGap(16.dp)
+                ClaudeCodeSection(hub, Modifier.fillMaxWidth())
                 SettingsGap(16.dp)
                 AgentFormLinks(onOpen = { form = it })
             }

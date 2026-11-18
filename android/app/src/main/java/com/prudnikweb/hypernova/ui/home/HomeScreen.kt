@@ -292,9 +292,12 @@ fun HomeScreen(
     }
     // Read afresh on every composition, whatever caused it; never kept from an earlier one.
     val expiryNow = LoginExpiryClock.now()
-    val expiryHubs = (everywhere?.servers?.map { it.second } ?: listOf(hub)).filter {
+    val noticeHubs = everywhere?.servers?.map { it.second } ?: listOf(hub)
+    val expiryHubs = noticeHubs.filter {
         it.claudeAvailable && LoginExpiry.notice(it.account, expiryNow) != null
     }
+    // State that also does the asking: called on every composition with the full list, never remembered.
+    val statusHubs = claudeStatusHubs(noticeHubs)
     val outdated = remember(all) { OutdatedJobs.of(all) }
     // State: read on every composition.
     val tipsShown = tipsNoteShown()
@@ -412,6 +415,9 @@ fun HomeScreen(
                             h, expiryNow, onSignIn = { signInFor = h },
                             modifier = Modifier.animateItem().screenSides().padding(bottom = 6.dp),
                         )
+                    }
+                    if (!typed) for (h in statusHubs) item(key = claudeStatusCard(h)) {
+                        ClaudeStatusNotice(h, Modifier.animateItem().screenSides().padding(bottom = 6.dp))
                     }
                     if (removedShown && !typed) item(key = REMOVED_CARD) {
                         RemovedProviderCard(removed, onOpen, Modifier.animateItem().screenSides().padding(bottom = 6.dp))

@@ -1058,6 +1058,40 @@ class ContractTest {
             assertEquals(null, v.version)
             assertFalse(v.canUpdate)
         },
+        "rest-agent-status" to { o ->
+            val s = ClaudeStatus.wire(o)
+            assertTrue(s.installed && s.read)
+            assertEquals(null, s.error)
+            assertEquals("2.1.327", s.version)
+            assertEquals(StatusSignIn("auth_token", "Auth token", "ANTHROPIC_AUTH_TOKEN"), s.signIn)
+            assertEquals(listOf("User settings", "Command line arguments"), s.settingSources)
+            assertTrue(s.problemsShown && s.hasProblems)
+            assertEquals(9, s.problems.size)
+            val agent = s.problems.single { it.file?.endsWith("/agents/no-description.md") == true }
+            assertTrue(agent.message, agent.message.startsWith("not loaded: "))
+            assertEquals("/broken-command", s.problems.single { it.message.contains("did not parse as YAML") }.subject)
+            assertTrue(s.problems.any { it.file?.endsWith("/keybindings.json") == true })
+            assertTrue(s.rows.any { it.first == "Auto mode server" })
+            assertFalse(s.rows.any { it.first == "Session ID" || it.first == "cwd" })
+        },
+        "rest-agent-status-none" to { o ->
+            val s = ClaudeStatus.wire(o)
+            assertTrue(s.problemsShown)
+            assertFalse(s.hasProblems)
+        },
+        "rest-agent-status-older" to { o ->
+            val s = ClaudeStatus.wire(o)
+            assertEquals("2.1.326", s.version)
+            assertFalse(s.problemsShown)
+            assertEquals(emptyList<StatusProblem>(), s.problems)
+        },
+        "rest-agent-status-failed" to { o ->
+            val s = ClaudeStatus.wire(o)
+            assertEquals("Claude Code didn’t open its prompt in time.", s.error)
+            assertEquals("2.1.326", s.version)
+            assertTrue(s.read)
+        },
+        "rest-agent-status-refused" to { o -> assertEquals("bad_agent", Api.errorOf(400, o.toString()).code) },
         "rest-agent-version-refused" to { o -> assertEquals("confirm_run", Api.errorOf(403, o.toString()).code) },
         "rest-agent-version-check-first" to { o -> assertEquals("check_first", Api.errorOf(409, o.toString()).code) },
         "rest-plugin-install-refused" to { o -> assertEquals("confirm_run", Api.errorOf(403, o.toString()).code) },

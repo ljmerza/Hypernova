@@ -16,6 +16,8 @@ object SettingsPlan {
         val link: LinkState,
         /** It has the Browse outside projects setting (`hub.mac.browseOutsideProjects`). */
         val files: Boolean,
+        /** Claude Code is installed there (`hub.claudeAvailable`): its page has a Claude Code part. */
+        val claude: Boolean = false,
     )
 
     sealed interface Part {
@@ -55,6 +57,8 @@ object SettingsPlan {
      * says it isn't connected: its other settings are left out until it is.
      */
     data class Server(override val server: String, val waiting: Boolean = false) : ServerPart { override val key = SettingsJump.SERVER }
+    /** What Claude Code's own /status says there: its problems first, then its facts (ClaudeCodeSection). */
+    data class ClaudeCode(override val server: String) : ServerPart { override val key = SettingsJump.CLAUDE_CODE }
     data class Providers(override val server: String) : ServerPart { override val key = "providers" }
     data class Files(override val server: String) : ServerPart { override val key = SettingsJump.FILES }
     data class Checklist(override val server: String) : ServerPart { override val key = "qa" }
@@ -78,12 +82,14 @@ object SettingsPlan {
     /**
      * Server [s]'s page in order. With All servers ([all]), a server that isn't connected shows its
      * card alone, so no controls from its last snapshot; the one server on screen keeps its parts
-     * while it can't be reached, as it always has. [testing]: its testing checklist too.
+     * while it can't be reached, as it always has. Claude Code's status follows the card where it's
+     * installed. [testing]: its testing checklist too.
      */
     fun serverParts(s: ServerFacts, all: Boolean, testing: Boolean): List<ServerPart> = buildList {
         val waiting = all && s.link != LinkState.Connected
         add(Server(s.id, waiting))
         if (waiting) return@buildList
+        if (s.claude) add(ClaudeCode(s.id))
         add(Providers(s.id))
         if (s.files) add(Files(s.id))
         if (testing) add(Checklist(s.id))

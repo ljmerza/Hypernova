@@ -118,6 +118,8 @@ export function makeHost(env: Env, over: Record<string, any> = {}) {
     ]),
     deleted: new Set<string>(),
     why: (_s: any, command: string) => `why of ${command}`,
+    /** The host's masking rule; changes nothing unless a test sets it (Change 5). */
+    mask: (text: string) => text,
     ...over,
   }
   const holdersHost = {
@@ -203,6 +205,7 @@ export function makeHost(env: Env, over: Record<string, any> = {}) {
     noteDialogOnScreen: (sid: string, d: any) => note('noteDialogOnScreen', sid, d),
     noteTermDialog: (sid: string, dialog: boolean, card: boolean) => note('noteTermDialog', sid, dialog, card),
     whyOfCommand: (s: any, command: string) => { note('whyOfCommand', s.id, command); return cfg.why(s, command) },
+    maskText: (text: string) => cfg.mask(text),
     trialEnded: (title: string | null) => title === 'Your trial has ended',
     isSubscription: (p: string) => p === 'subscription',
     noteTrialEnded: (at: number, sid: string) => note('noteTrialEnded', at, sid),

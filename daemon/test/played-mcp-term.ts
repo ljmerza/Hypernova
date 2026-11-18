@@ -1,4 +1,4 @@
-// A shared terminal played from real /mcp screens (fixtures/mcp-screens, Claude Code 2.1.317): what's on the screen follows the keys a person would press,
+// A shared terminal played from real /mcp screens (fixtures/mcp-screens, Claude Code 2.1.317, and 2.1.327's as v327-*): what's on the screen follows the keys a person would press,
 // so mcp-session.ts is checked for where it presses them. Not a test itself.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,6 +23,9 @@ export type Played = TermOps & {
   answers: Record<string, string | (() => string)>
   /** What the next `type` says, once. */
   refuse: Typed['reason'] | null
+  /** The option a page opens on, and the one that's View tools: Enter on any other is a mistake. */
+  pageStart: number
+  toolsAt: number
 }
 
 const cursorAt = (text: string, row: number) => {
@@ -32,7 +35,8 @@ const cursorAt = (text: string, row: number) => {
     .split('\n')
     .map((l) => {
       const plain = l.replace(/^(\s*)❯ /, '$1  ')
-      if (!/^\s*(?:[✔✘⚠…◯]|\d+\.)\s+\S/u.test(plain) && !/^ {5}\S+( {2,}\S.*)?$/.test(plain)) return plain
+      // 2.1.317: rows by their mark or number, tools at five spaces. 2.1.327 (v327-*): options and tools at four, unnumbered.
+      if (!/^\s*(?:[✔✘⚠…◯]|\d+\.)\s+\S/u.test(plain) && !/^ {5}\S+( {2,}\S.*)?$/.test(plain) && !/^ {4}[A-Za-z][^:/]*$/.test(plain)) return plain
       at++
       return at === row ? plain.replace(/^(\s*) {2}/, '$1❯ ') : plain
     })
@@ -52,6 +56,8 @@ export function playedTerm(o: Partial<Pick<Played, 'list' | 'page' | 'tools' | '
     box: o.box ?? 'dismissed-idle',
     answers: o.answers ?? {},
     refuse: null,
+    pageStart: 0,
+    toolsAt: 0,
     shown: () => shown,
     type: async (_tid, text) => {
       if (p.refuse) {
@@ -77,10 +83,12 @@ export function playedTerm(o: Partial<Pick<Played, 'list' | 'page' | 'tools' | '
         shown = shown === 'tools' ? 'page' : shown === 'page' ? 'list' : 'box'
         row = 0
       } else if (data === '\r') {
+        if (shown === 'page' && row !== p.toolsAt) throw new Error(`Enter on the page’s option ${row}, not View tools`)
         if (shown === 'list') shown = 'page'
         else if (shown === 'page') shown = 'tools'
-        row = 0
+        row = shown === 'page' ? p.pageStart : 0
       } else if (data === '\x1b[B') row++
+      else if (data === '\x1b[A') row = Math.max(0, row - 1)
       return true
     },
     screen: async () => {

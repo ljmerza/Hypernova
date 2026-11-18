@@ -38,6 +38,31 @@ val Str.id: Int
         Str.pr_save_anyway -> R.string.pr_save_anyway
         Str.pr_save_anyway_body -> R.string.pr_save_anyway_body
         Str.pr_kind_command -> R.string.pr_kind_command
+        Str.ccs_title -> R.string.ccs_title
+        Str.ccs_too_old -> R.string.ccs_too_old
+        Str.ccs_failed_title -> R.string.ccs_failed_title
+        Str.ccs_failed_unknown -> R.string.ccs_failed_unknown
+        Str.ccs_failed_again -> R.string.ccs_failed_again
+        Str.ccs_read_again -> R.string.ccs_read_again
+        Str.ccs_reading -> R.string.ccs_reading
+        Str.ccs_tag_none -> R.string.ccs_tag_none
+        Str.ccs_not_installed -> R.string.ccs_not_installed
+        Str.ccs_problems -> R.string.ccs_problems
+        Str.ccs_copy_path -> R.string.ccs_copy_path
+        Str.ccs_more_tag -> R.string.ccs_more_tag
+        Str.ccs_tag_older -> R.string.ccs_tag_older
+        Str.ccs_not_shown -> R.string.ccs_not_shown
+        Str.ccs_tag_ok -> R.string.ccs_tag_ok
+        Str.ccs_no_problems -> R.string.ccs_no_problems
+        Str.ccs_none -> R.string.ccs_none
+        Str.ccs_version -> R.string.ccs_version
+        Str.ccs_sign_in -> R.string.ccs_sign_in
+        Str.ccs_model -> R.string.ccs_model
+        Str.ccs_settings -> R.string.ccs_settings
+        Str.ccs_mcp -> R.string.ccs_mcp
+        Str.ccs_memory -> R.string.ccs_memory
+        Str.ccs_read_now -> R.string.ccs_read_now
+        Str.ccs_signed_out -> R.string.ccs_signed_out
         Str.pr_kind_read -> R.string.pr_kind_read
         Str.pr_kind_edit -> R.string.pr_kind_edit
         Str.pr_kind_site -> R.string.pr_kind_site
@@ -1141,6 +1166,10 @@ val Plural.id: Int
     get() = when (this) {
         Plural.pr_others -> R.plurals.pr_others
         Plural.pr_codex_files -> R.plurals.pr_codex_files
+        Plural.ccs_read_minutes -> R.plurals.ccs_read_minutes
+        Plural.ccs_read_hours -> R.plurals.ccs_read_hours
+        Plural.ccs_problem_count -> R.plurals.ccs_problem_count
+        Plural.ccs_more -> R.plurals.ccs_more
         Plural.stats_said_hours -> R.plurals.stats_said_hours
         Plural.stats_said_minutes -> R.plurals.stats_said_minutes
         Plural.raw_keys -> R.plurals.raw_keys

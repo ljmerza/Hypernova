@@ -1,0 +1,60 @@
+package com.prudnikweb.hypernova.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.Answer
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.NeedsYouSummary
+import com.prudnikweb.hypernova.data.Notice
+import com.prudnikweb.hypernova.ui.components.NoticeAsk
+
+/** The id a banner of an approval has: this, then the approval's id (the hub's notices). */
+private const val ASK_NOTICE = "a:"
+
+/**
+ * The short banner for [notice] when it's an ask (a tool's, a question, a plan) on [hub]: "Needs you · <session> ·
+ * <tool>" and one line of what it asks, with Deny and Allow when the whole command shows, Deny and Open when it
+ * doesn't, Open alone for a question or a plan (owner, 2026-11-17; docs/DECISIONS.md, "Short Needs-you alerts").
+ * Null for every other notice, which the banner draws as before. [onAnswered] is called once the computer took an
+ * answer given here, to put the banner away.
+ *
+ * The ask is looked up among the session's waiting asks each time, so once it's answered elsewhere the banner loses its
+ * Deny and Allow and keeps only Open, with the notice's own words masked on one line.
+ */
+@Composable
+fun needsYouAsk(notice: Notice?, hub: Hub?, onAnswered: () -> Unit): NoticeAsk? {
+    if (notice == null || hub == null || !notice.id.startsWith(ASK_NOTICE)) return null
+    if (notice.kind != Notice.Kind.Approval && notice.kind != Notice.Kind.Question && notice.kind != Notice.Kind.Plan) return null
+    val untitled = stringResource(R.string.untitled_session)
+    val sessionId = notice.sessionId
+    val session = sessionId?.let { hub.session(it) }
+    val ask = sessionId?.let { id -> hub.waitingAsks(id).firstOrNull { ASK_NOTICE + it.id == notice.id } }
+    val summary = if (ask != null) NeedsYouSummary.of(ask, session, untitled) else NeedsYouSummary.of(notice, session, untitled)
+    val what = when (summary.kind) {
+        NeedsYouSummary.Kind.Question -> stringResource(R.string.needs_you_question)
+        NeedsYouSummary.Kind.Plan -> stringResource(R.string.needs_you_plan)
+        NeedsYouSummary.Kind.Tool -> summary.tool
+    }
+    val head = listOfNotNull(summary.session, what).joinToString(" · ")
+    val tag = stringResource(R.string.notice_kind_needs_you)
+    val whole = summary.exact != null
+    val shown = summary.exact ?: NeedsYouSummary.cut(summary.line)
+    val said = listOf(tag, head).filter { it.isNotEmpty() }.joinToString(" · ") + ". " + shown
+    // Only a tool's ask is answered from the banner; a question or a plan opens its session.
+    val askId = ask?.takeIf { summary.kind == NeedsYouSummary.Kind.Tool }?.id
+    fun answer(id: String, a: Answer): suspend () -> Boolean = {
+        val ok = hub.answerApproval(id, a)
+        if (ok) onAnswered()
+        ok
+    }
+    return NoticeAsk(
+        noticeId = notice.id,
+        head = head,
+        line = summary.exact ?: summary.line,
+        whole = whole,
+        said = said,
+        deny = askId?.let { answer(it, Answer.Deny) },
+        allow = askId?.takeIf { whole }?.let { answer(it, Answer.Allow) },
+    )
+}

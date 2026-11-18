@@ -1,0 +1,198 @@
+package com.prudnikweb.hypernova.ui.screens
+
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.AgentSettingsTooOld
+import com.prudnikweb.hypernova.data.ClaudeStatusBook
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.data.HubException
+import com.prudnikweb.hypernova.ui.components.KitScreen
+import com.prudnikweb.hypernova.ui.settings.ClaudeCodeSection
+import com.prudnikweb.hypernova.ui.settings.ClaudeStatusClock
+import com.prudnikweb.hypernova.ui.settings.readAgo
+import com.prudnikweb.hypernova.ui.settings.signInWords
+import com.prudnikweb.hypernova.data.StatusSignIn
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** A hub whose server answers Claude Code's /status from the contract fixtures; every ask is written down. */
+internal class StatusHub(val server: String = "z2", private val base: FakeHub = FakeHub()) : Hub by base {
+    val calls = mutableListOf<String>()
+    var look: Result<JSONObject> = Result.success(ScreenFixtures.json("rest-agent-status"))
+    var again: Result<JSONObject> = Result.success(ScreenFixtures.json("rest-agent-status-none"))
+    override val mac get() = base.mac.copy(name = server)
+    override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
+        calls += "$method $path"
+        return when (path.substringBefore('?')) {
+            "/v1/agents/status" -> look
+            "/v1/agents/status/read" -> again
+            else -> Result.failure(UnsupportedOperationException())
+        }
+    }
+}
+
+/** The contract fixtures' time ([ScreenFixtures]), so "Read 3 minutes ago" is the same in every run. */
+private const val T = 1_800_000_000_000L
+
+/**
+ * A server's page › Claude Code (sharedui ui/settings/ClaudeCodeStatus.kt), at the owner's width (about 378dp) and small text
+ * size (0.85): the problems first in amber with their files, none, an older Claude Code that doesn't list them, and errors.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w378dp-h1400dp")
+class ClaudeCodeSectionTest {
+    @get:org.junit.Rule val rule = androidx.compose.ui.test.junit4.v2.createComposeRule()
+    private val spy = AppSpy()
+
+    @Before fun setUp() {
+        ClaudeStatusBook.forget()
+        ClaudeStatusBook.keyOf = { (it as? StatusHub)?.server ?: it.mac.name }
+        ClaudeStatusClock.now = { T + 3 * 60_000L }
+    }
+
+    @After fun tearDown() {
+        ClaudeStatusBook.forget()
+        ClaudeStatusClock.now = { System.currentTimeMillis() }
+    }
+
+    private fun open(hub: Hub) {
+        rule.setContent {
+            Harness(spy) {
+                val d = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(d.density, 0.85f)) {
+                    KitScreen {
+                        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 16.dp)) {
+                            ClaudeCodeSection(hub)
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun seen(text: String) = rule.onNodeWithText(text, substring = true).assertExists()
+    private fun gone(text: String) = rule.onNodeWithText(text, substring = true).assertDoesNotExist()
+    private fun top(text: String) = rule.onNodeWithText(text, substring = true).fetchSemanticsNode().boundsInRoot.top
+
+    @Config(qualifiers = "w378dp-h1800dp")
+    @Test fun problemsComeFirstInAmberWithTheirFilesAndWrap() {
+        val hub = StatusHub()
+        open(hub)
+        assertEquals(listOf("GET /v1/agents/status?agent=claude"), hub.calls)
+        seen(str(R.string.ccs_problems))
+        seen("/agents/no-description.md")
+        seen("not loaded: Missing required \"description\" field in frontmatter")
+        seen("/broken-command")
+        seen("User settings: permissions.bogusKey isn't a permissions setting")
+        seen("Keybindings: \"notakey\" is not a modifier")
+        seen("Unknown action \"nonexistent:action\"")
+        // Problems, then the facts.
+        assertTrue(top("/agents/no-description.md") < top(str(R.string.ccs_version)))
+        seen("2.1.327")
+        seen("Auth token · ANTHROPIC_AUTH_TOKEN")
+        seen("User settings, Command line arguments")
+        seen(context.resources.getQuantityString(R.plurals.ccs_read_minutes, 3, 3))
+        gone(str(R.string.ccs_no_problems))
+        rule.snap("claude_status_problems")
+    }
+
+    @Test fun aLongPressCopiesAProblemsFile() {
+        open(StatusHub())
+        rule.onNodeWithText("/agents/a-list.md", substring = true).performScrollTo().performTouchInput { longClick() }
+        rule.waitForIdle()
+        val clip = context.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+        assertTrue(clip, clip.startsWith("/tmp/hn-status-rec-") && clip.endsWith("/claude/agents/a-list.md"))
+    }
+
+    @Test fun noProblemsSaysSo() {
+        val hub = StatusHub().apply { look = Result.success(ScreenFixtures.json("rest-agent-status-none")) }
+        open(hub)
+        seen(str(R.string.ccs_no_problems))
+        gone(str(R.string.ccs_problems))
+        rule.snap("claude_status_none")
+    }
+
+    @Test fun anOlderClaudeCodeSaysTheyArentShownNotThatThereAreNone() {
+        val hub = StatusHub().apply { look = Result.success(ScreenFixtures.json("rest-agent-status-older")) }
+        open(hub)
+        seen(str(R.string.ccs_not_shown, "2.1.326"))
+        gone(str(R.string.ccs_no_problems))
+        rule.snap("claude_status_older")
+    }
+
+    @Test fun aFailedFirstReadSaysWhyAndOffersReadAgain() {
+        val hub = StatusHub().apply { look = Result.failure(HubException("Couldn’t reach z2.")) }
+        open(hub)
+        seen(str(R.string.ccs_failed_title))
+        seen("Couldn’t reach z2.")
+        rule.snap("claude_status_error")
+        rule.onNodeWithText(str(R.string.ccs_read_again)).performClick()
+        rule.waitForIdle()
+        assertEquals("POST /v1/agents/status/read", hub.calls.last())
+        seen(str(R.string.ccs_no_problems))
+        gone(str(R.string.ccs_failed_title))
+    }
+
+    @Test fun aFailedReadAgainKeepsTheLastFactsAndSaysSo() {
+        val hub = StatusHub().apply { look = Result.success(ScreenFixtures.json("rest-agent-status-failed")) }
+        open(hub)
+        seen(str(R.string.ccs_failed_again))
+        seen("Claude Code didn’t open its prompt in time.")
+        seen(str(R.string.ccs_not_shown, "2.1.326"))
+    }
+
+    @Test fun readAgainAsksAfreshAndShowsTheNewRead() {
+        val hub = StatusHub()
+        open(hub)
+        rule.onNodeWithText(str(R.string.ccs_read_again)).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("GET /v1/agents/status?agent=claude", "POST /v1/agents/status/read"), hub.calls)
+        seen(str(R.string.ccs_no_problems))
+    }
+
+    @Test fun anOlderServerSaysToUpdateIt() {
+        val hub = StatusHub().apply { look = Result.failure(AgentSettingsTooOld("old")) }
+        open(hub)
+        seen(str(R.string.ccs_too_old))
+    }
+
+    @Test fun claudeCodeNotInstalledSaysSo() {
+        val hub = StatusHub().apply { look = Result.success(JSONObject().put("agent", "claude").put("installed", false)) }
+        open(hub)
+        seen(str(R.string.ccs_not_installed))
+    }
+
+    @Test fun howOldAndHowSignedInInWords() {
+        val words = com.prudnikweb.hypernova.data.AndroidStrings(context, context.resources)
+        assertEquals("Read a moment ago", readAgo(words, T, T + 59_000))
+        assertEquals("Read 1 minute ago", readAgo(words, T, T + 60_000))
+        assertEquals("Read 2 hours ago", readAgo(words, T, T + 125 * 60_000L))
+        assertEquals("Claude Max account", signInWords(words, StatusSignIn("subscription", "Login method", "Claude Max account")))
+        assertEquals("API key · ANTHROPIC_API_KEY", signInWords(words, StatusSignIn("api_key", "API key", "ANTHROPIC_API_KEY")))
+        assertEquals("Not signed in", signInWords(words, StatusSignIn("none", null, null)))
+    }
+}

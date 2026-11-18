@@ -35,7 +35,7 @@ the Android app's own.
    providers and models](#routes-projects-providers-and-models), [agents'
    settings](#routes-agents-settings), [agents' MCP servers](#routes-agents-mcp-servers), [agents'
    plugins](#routes-agents-plugins), [agents' skills](#routes-agents-skills), [updating an
-   agent](#routes-updating-an-agent), [files, attachments and
+   agent](#routes-updating-an-agent), [Claude Code's status](#routes-claude-codes-status), [files, attachments and
    previews](#routes-files-attachments-and-previews), [activity and history search](#routes-activity-and-history-search), [deferred messages](#routes-deferred-messages), [the server's own
    update](#routes-the-servers-own-update), [Mac-only](#routes-mac-only), [Local API](#local-api)
 4. [WebSocket messages](#websocket-messages): the [live feed](#live-feed) and the [terminal
@@ -49,7 +49,7 @@ the Android app's own.
    - Agents and models: [Codex](#codex-a-second-agent), [Switching agents](#switching-agents),
      [Providers](#providers), [Models](#models), [Agent settings](#agent-settings), [A session's MCP
      servers](#a-sessions-mcp-servers), [A session's MCP connections](#a-sessions-mcp-connections), [An agent's MCP servers](#an-agents-mcp-servers), [An agent's
-     plugins](#an-agents-plugins), [An agent's skills](#an-agents-skills), [An agent's environment variables](#an-agents-environment-variables), [JSON mode](#json-mode), [Updating an agent](#updating-an-agent), [Session menu](#session-menu), [A session's
+     plugins](#an-agents-plugins), [An agent's skills](#an-agents-skills), [An agent's environment variables](#an-agents-environment-variables), [JSON mode](#json-mode), [Updating an agent](#updating-an-agent), [Claude Code's status](#claude-codes-status), [Session menu](#session-menu), [A session's
      model](#a-sessions-model), [A session's effort](#a-sessions-effort)
    - Account and limits: [Account](#account), [Auto-continue](#auto-continue), [Session usage and
      Rewind](#session-usage-the-to-do-list-and-rewind), [Per-model
@@ -625,7 +625,11 @@ Session = {
                               // (see After a restart of the Mac); null otherwise, and whenever it isn't "ended"
   loginScreen?: boolean,      // its terminal shows Claude Code's own sign-in (see Signing in again); true only while it does.
                               // Says nothing else: the address and the code are never on a session
-  menu: null | {              // a menu or dialog its terminal shows instead of the input box (none while an approval is open)
+  menu: null | {              // a menu or dialog its terminal shows instead of the input box (none while an approval is open).
+                              // Never `/mcp`'s own list, server page or tools, which the person opened there: no menu
+                              // then. Every string in it has been through the secret masking (`maskSecrets`, `•••`) but
+                              // `permission.command`, which is whole, as an approval's input is (docs/DECISIONS.md,
+                              // "Terminal menus never carry a secret to the phone"); its `id` is the screen's, unmasked
     id,                       // title and option labels, hashed; answers name it
     title: string | null,
     body: string[],
@@ -645,7 +649,9 @@ Session = {
     alt: null | {enter, key, label},  // the footer's second way to pick ("s to use this session only")
     permission: null | {      // Claude Code's own permission dialog (see Approvals, "In the terminal")
       tool: string | null,    // its title: "Bash command", "Edit file"
-      command: string | null, // what it would run or change, between its dashed rules, whole
+      command: string | null, // what it would run or change, between its dashed rules, whole and never masked: a
+                              // client masks it wherever it can't show it whole, and offers Allow only beside it whole.
+                              // The session's `activity` for the dialog is masked
       question: string,       // "Do you want to proceed?"; options start with Yes and have a No
       why: Why | null         // why it asked: the reason the dialog prints, else (a Bash dialog) the
                               // daemon's reading of the rules; null when neither says (see Approvals,
@@ -1834,6 +1840,39 @@ AgentVersion = {
 }
 ```
 
+### ClaudeStatus
+
+The answer to both of Routes: Claude Code's status. Rules: see Claude Code's status. The words are Claude Code's own,
+read off its `/status` screen and masked as tool rows are.
+
+```ts
+ClaudeStatus = {
+  agent: "claude",
+  installed: boolean,       // false: everything below is empty
+  at: number | null,        // when the facts below were read (epoch ms); null: never read here, and they're empty
+  error: string | null,     // the last read failed, in words; the facts are then the last good read's, if any
+  reading: boolean,         // a read is running now
+  version: string | null,   // "2.1.327"
+  signIn: null | {          // how it's signed in: the kind and where it comes from, never a key or a token
+    kind: "subscription" | "api_key" | "auth_token" | "api_key_helper" | "profile" | "provider" | "none",
+    label: string | null,   // /status's row: "Login method", "API key", "Auth token", "API provider"…
+    value: string | null,   // its value: "Claude Max account", "ANTHROPIC_API_KEY"
+  },
+  model: string | null,     // "opus (claude-opus-5-5)"
+  settingSources: string[], // the settings files in effect: "User settings", "Command line arguments"…
+  mcp: string | null,       // "2 connected, 1 failed"; null when /status has no MCP row
+  memory: string | null,    // the Memory row, shown only while auto memory is paused
+  problemsShown: boolean,   // this version lists problems (2.1.327 and later). False: an empty list says nothing
+  problems: {               // each "⚠" under System diagnostics, in its order
+    file: string | null,    // the file it's about, when named or told from the name; null: about no file
+    subject: string | null, // what came before the words: a path, "/name", "Keybindings", "User settings"
+    message: string,        // Claude Code's words after it
+  }[],
+  moreProblems: number,     // "… +7 problems": how many more /status didn't show
+  rows: { label: string, value: string }[],   // every other row, in the screen's order
+}
+```
+
 ## REST
 
 Each route gets one entry: method and path, then its query, body, answer, refusals and rules. Auth
@@ -2090,7 +2129,7 @@ daemon doesn't know.
 - **Refusals:** 400 `empty`, `too_long`; 404 `no_session`; 409 `unsupported_for_agent` (Codex),
   `asking` (the last one is still being answered), `needs_answer`, `waiting` (no input box: its message names what
   shows, and `showing` says it too: `{kind: "menu", title, options: string[]}` with the question's first line and its
-  choices as read, `{kind: "btw", question}` for another side question still being answered, absent when nothing
+  choices as read, masked for secrets as a session's menu is, `{kind: "btw", question}` for another side question still being answered, absent when nothing
   reads), `no_terminal` (a session the
   daemon runs itself, one open in a terminal Hypernova doesn't hold, an ended one), `terminal_busy`
   (`claude attach` didn't open, or its holder shows another session: nothing is typed there), and
@@ -3102,6 +3141,24 @@ A paired phone only, each of them: anything else is 401 `unauthorized`. An older
 - **Body:** `{agent, confirmRun}`. Nothing else is read: the command is the daemon's.
 - **Answer:** `200 AgentVersion`, at once, with `job.state: "running"`
 - **Refusals:** 403 `confirm_run`; 409 `no_claude` or `no_codex`, `update_running`, `check_first`, `cant_update` (with `command`)
+
+### Routes: Claude Code's status
+
+A paired phone only, each of them: anything else is 401 `unauthorized`. An older server answers 404 `not_found`, and the app
+says to update the server. 400 `bad_agent` on any `agent` but `claude`: Codex has no `/status`. Rules: see Claude Code's status.
+
+#### GET /v1/agents/status
+
+- **Query:** `agent` (`claude`; may be left out)
+- **Answer:** `200 ClaudeStatus`
+- **Rules:** answers from a read younger than 5 minutes (a failed one: 1 minute), else reads now and answers when it's done
+  (about 6 s; at most about a minute). No Claude Code: `installed: false`, and nothing runs.
+
+#### POST /v1/agents/status/read
+
+- **Body:** `{agent}`
+- **Answer:** `200 ClaudeStatus`
+- **Rules:** reads now, unless a read is running (it answers with that one) or the last began under 5 seconds ago.
 
 ### Routes: files, attachments and previews
 
@@ -5142,7 +5199,7 @@ it says the server needs updating. A Codex session has no such item: its binary 
 
 **A look.** One at a time per terminal, and `watchMenus` leaves it alone meanwhile. Nothing's typed over words in the box or a dialog: `unread`, or that refusal. A list too long for the screen is paged through. A project's servers it never started (`/mcp` doesn't list them) come from `heldBack` as `waiting` or `rejected`, with no actions. A name the screen cut is made whole from the files, else `cut`.
 
-**What may leave.** Only what `mcp-screen.ts` picks out: a row's name, status and count, a page's options, a tool's name and hints. A page's command, URL and file lines are never read. Words of Claude Code's and errors go through `maskText`. Screens aren't logged.
+**What may leave.** Only what `mcp-screen.ts` picks out: a row's name, status and count, a page's options, a tool's name and hints. A page's command, URL and file lines are never read. Words of Claude Code's and errors go through `maskText`. Screens aren't logged. A `/mcp` the person opened in the terminal themselves isn't a session's `menu` either (`mcpOwnMenu`): the phones aren't offered it as a question.
 
 **What it leaves.** A typed action is a local command in the transcript, as in a terminal, so it shows in the chat and the model sees it under Claude Code's caveat. A look writes nothing to the transcript. Each goes in that terminal's ↑ history, and anyone at the terminal sees `/mcp` flick.
 
@@ -5488,6 +5545,48 @@ It runs apart from any connection and from the daemon: its own process group, it
 Output goes through `scrubText` (`daemon/src/debug-scrub.ts`), as the debug log does: colours, keys, tokens, URLs past their host and paths go. So does the daemon's log line.
 
 **Older sides.** An older server answers 404 and the app says to update it first; an older app never asks. An older server sends no notice, so there's no dot and no Update on Agents & providers; an older app ignores `update`.
+
+### Claude Code's status
+
+A server's page in Settings, on the phone and the desktop, shows what Claude Code's own `/status` says on that server. Why
+it's this way, and what was measured: docs/DECISIONS.md, "Claude Code's status on each server's page". The code:
+`daemon/src/claude-status.ts` and `daemon/src/claude-status/`.
+
+**How it's read.** As the usage probe reads `/usage`: Claude Code in a hidden shared terminal in its own folder,
+`<support>/status-probe`, never listed as a session, with the flags of any process that isn't a person's session
+(`guardArgs` in `mcp-probe.ts`: hooks off, no project server that isn't approved, the user's own `apiKeyHelper` only), the
+probe's environment (no auto-update, telemetry or error reports, English) and its own session id. It's 400 columns by 120
+rows, so nothing wraps and the whole tab fits. The only text typed is `/status`; the only key pressed is one Esc at the end.
+No dialog is answered but the folder-trust question, which the terminal answers itself. The Status tab is taken once it has
+been there 2.5 s and not changed for 1.2 s (the diagnostics come a moment after the rows), waiting up to 12 s more while the
+MCP row says `pending`. Then Esc, the terminal ended (SIGTERM if it won't go) and the session's transcript deleted, on every
+path. **No turn is made, so no usage, and nothing reaches a provider** (proven against the stand-in provider: no
+`/v1/messages`). One read at a time: an ask while one runs gets that one.
+
+**When.** Only when asked: a client opening the page (`GET`, kept 5 minutes), Read again (`POST`), and the phone's Home,
+which asks each connected server with Claude Code at most once every 30 minutes, so its notice can show (the same `GET`, so
+a server reads at most every 5 minutes for it). Nothing reads on a timer.
+
+**What's read.** The Status tab's rows as label and value, a long value carried on under it joined to it, and each `⚠`
+item under "System diagnostics". 2.1.327 lists there what's broken in agent, skill, command and style files, keybinding
+errors and settings it ignores (at most 10, then `… +N problems`), after the installer's own warnings (which 2.1.326 shows
+too). Each problem's `file`: a path when it starts with one; `/name` (a command or skill) told from Claude Code's folder,
+`skills/<name>/SKILL.md` then `commands/<a>/<b>.md` for `/a:b`, else null; `Keybindings` is `keybindings.json` and
+`User settings` is `settings.json` there. On 2.1.326 and older `problemsShown` is false: the app says problems aren't shown
+by that version, never that there are none.
+
+**What's never sent.** The rows about the hidden terminal itself (`Session name`, `Session ID`, `Cloud session ID`,
+`Session kind`, `Peer address`, `cwd`, `tmux session`, `Channels`) and who the account is (`Email`, `Organization`,
+`Gateway account`): the server sends the account's email to no client anywhere else either. Everything else goes through
+`maskText` (`mcp-view.ts`), as tool rows and MCP servers' words do: a key's shape, a URL's password, a secret-named flag.
+
+**What the app shows.** Under the server's card, "Claude Code": **Problems** first, amber, each its file (a long press copies
+it) and Claude Code's words, wrapping; or "No problems"; or, on an older Claude Code, that they aren't shown by it. Then the
+facts: version, how it's signed in, model, settings in effect, MCP servers, Memory when there is one, and the other rows.
+Then "Read a moment ago" and Read again. On the phone, Home shows a notice for a server whose last read has problems; swiped
+away, it stays away until the problems change.
+
+**Older sides.** An older server answers 404, and the page says to update it; Home shows nothing. An older app never asks.
 
 ### Session menu
 

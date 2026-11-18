@@ -14,6 +14,9 @@
 //     ⚠ webauth     needs authentication
 //     ◯ off
 //     ↓ 17 more
+//
+// 2.1.327 (test/fixtures/mcp-screens/v327-*) titles the list "MCP servers", draws a page's options unnumbered with a Back
+// entry last, says "Esc to go back", and words its typed answers anew (mcpHits). Both shapes are read.
 import { maskText } from './mcp-view.ts'
 
 export type McpRowStatus = 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled'
@@ -33,10 +36,25 @@ const moreOf = (line: string, arrow: '↓' | '↑') => {
   return m ? Number(m[1]) : 0
 }
 
+/**
+ * Where the list's title is: "Manage MCP servers" up to 2.1.326, "MCP servers" from 2.1.327, which only counts with its
+ * server count under it and its keys' line below (a reconnect's progress has the same title and count, and no keys).
+ * The keys' line has "↑/↓ to navigate" only with more than one server; "Enter to view" is there either way.
+ * The last one on the screen, since the dialog is drawn under the conversation.
+ */
+function listTitle(lines: string[]): number {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i]!
+    if (/^\s*Manage MCP servers\s*$/.test(l)) return i
+    if (/^\s*MCP servers\s*$/.test(l) && /^\s*\d+ servers?\s*$/.test(lines[i + 1] ?? '') && lines.slice(i + 2).some((n) => /\bto navigate\b|\bEnter to view\b/.test(n))) return i
+  }
+  return -1
+}
+
 /** The list of servers on [text], or null when it isn't showing it. */
 export function readMcpList(text: string): McpListScreen | null {
   const lines = text.split('\n')
-  const at = lines.findIndex((l) => /^\s*Manage MCP servers\s*$/.test(l))
+  const at = listTitle(lines)
   if (at < 0) return null
   const rows: McpScreenRow[] = []
   let source = 'unknown'
@@ -65,14 +83,43 @@ export function readMcpList(text: string): McpListScreen | null {
   return { rows, total, moreBelow, moreAbove }
 }
 
-/** `/mcp` with nothing to manage: it says so and opens nothing. */
-export const noMcpServers = (text: string) => /No MCP servers configured\./.test(text)
+/** `/mcp` with nothing to manage says so and opens nothing: "No MCP servers configured." up to 2.1.326, "No MCP servers loaded." from 2.1.327. */
+const NONE = /No MCP servers (?:configured|loaded)\./g
+export const noMcpServers = (text: string) => noMcpServersCount(text) > 0
+/** How many times [text] says so: an older one can still be on the screen. */
+export const noMcpServersCount = (text: string) => (text.match(NONE) ?? []).length
+
+/** Each sub-screen's way back: "Esc to back" up to 2.1.326, "Esc to go back" from 2.1.327. */
+const BACK = /\bEsc to (?:go )?back\b/
+/** An option's words: never a path, an address, a setting or a token's punctuation. */
+const OPTION = /^[A-Za-z][A-Za-z0-9 '’()-]{0,59}$/
+
+/**
+ * 2.1.327's options: no numbers, so they're the run of lines at the cursor's own indent, above and below it. The
+ * page's labelled lines sit further left and what wraps from them further right, so neither joins the run.
+ */
+function unnumbered(lines: string[]): { options: string[]; cursor: number } {
+  const c = lines.findIndex((l) => /^\s*❯\s+\S/u.test(l))
+  if (c < 0) return { options: [], cursor: -1 }
+  const m = /^(\s*❯\s+)(\S.*?)\s*$/u.exec(lines[c]!)!
+  const indent = [...m[1]!].length
+  const at = (l: string | undefined) => {
+    const o = l === undefined ? null : new RegExp(`^ {${indent}}(\\S.*?)\\s*$`).exec(l)
+    return o && OPTION.test(o[1]!) ? o[1]! : null
+  }
+  if (!OPTION.test(m[2]!)) return { options: [], cursor: -1 }
+  const above: string[] = []
+  for (let i = c - 1, o = at(lines[i]); o !== null; o = at(lines[--i])) above.unshift(o)
+  const below: string[] = []
+  for (let i = c + 1, o = at(lines[i]); o !== null; o = at(lines[++i])) below.push(o)
+  return { options: [...above, m[2]!, ...below], cursor: above.length }
+}
 
 /** A server's page, or null. Only its status and its options; its command, URL and file aren't read. */
 export function readMcpPage(text: string): McpPageScreen | null {
   const lines = text.split('\n')
-  const at = lines.findIndex((l) => /^\s*Status:\s+\S/.test(l))
-  if (at < 0 || !/\bEsc to back\b/.test(text)) return null
+  const at = lines.findLastIndex((l) => /^\s*Status:\s+\S/.test(l))
+  if (at < 0 || !BACK.test(text)) return null
   const glyph = /^\s*Status:\s+(\S)/u.exec(lines[at]!)?.[1] ?? ''
   const options: string[] = []
   let cursor = -1
@@ -82,14 +129,15 @@ export function readMcpPage(text: string): McpPageScreen | null {
     if (m[1]) cursor = options.length
     options.push(m[2]!)
   }
+  if (!options.length) return { status: GLYPHS[glyph] ?? null, ...unnumbered(lines.slice(at + 1)) }
   return { status: GLYPHS[glyph] ?? null, options, cursor }
 }
 
 /** A server's tools, or null. Each with the hints the screen gives. */
 export function readMcpTools(text: string): McpToolsScreen | null {
   const lines = text.split('\n')
-  const at = lines.findIndex((l) => /^\s*Tools for \S/.test(l))
-  if (at < 0 || !/\bEsc to back\b/.test(text)) return null
+  const at = lines.findLastIndex((l) => /^\s*Tools for \S/.test(l))
+  if (at < 0 || !BACK.test(text)) return null
   const tools: McpToolLine[] = []
   let total: number | null = null
   let moreBelow = 0
@@ -119,8 +167,24 @@ export function readMcpTools(text: string): McpToolsScreen | null {
   return { tools, total, moreBelow, moreAbove }
 }
 
+/** 2.1.327's page for one tool (its full name, its behaviour), reached by Enter on a tool. */
+const toolDetail = (text: string) => {
+  const lines = text.split('\n').filter((l) => l.trim() !== '')
+  const at = lines.findLastIndex((l) => /^\s*Full name:\s+mcp__\S/.test(l))
+  return at >= 0 && lines.slice(at + 1).some((l) => /^\s*Esc to go back\s*$/.test(l))
+}
+
 /** Whether [text] shows one of /mcp's dialogs, which Esc closes without touching a turn. */
-export const showsMcpDialog = (text: string) => !!readMcpList(text) || !!readMcpPage(text) || !!readMcpTools(text)
+export const showsMcpDialog = (text: string) => !!readMcpList(text) || !!readMcpPage(text) || !!readMcpTools(text) || toolDetail(text)
+
+/**
+ * Whether [menu], read off [lines] (term-link.ts, menuOf), is `/mcp`'s own list, page or tools, which a person opened at that
+ * terminal. It isn't a question Claude asks, and a page prints a server's whole command line, so it never goes to the phones
+ * (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone"). A permission dialog or a checklist is never one,
+ * whatever `/mcp` left on the screen above it.
+ */
+export const mcpOwnMenu = (menu: { permission: unknown; submit: number | null } | null, lines: string[]): boolean =>
+  !!menu && !menu.permission && menu.submit === null && showsMcpDialog(lines.join('\n'))
 
 export type McpSaid = 'ok' | 'failed' | 'needs_auth' | 'not_found' | 'already' | 'turned_off' | 'other_session'
 export type McpHit = { said: McpSaid; words: string }
@@ -140,19 +204,23 @@ export function mcpHits(text: string, action: 'reconnect' | 'enable' | 'disable'
     .map((l) => l.replace(/^\s*⎿\s*/, '').trim())
     .join(' ')
     .replace(/\s+/g, ' ')
+  // Up to 2.1.326 "Successfully reconnected to x", "MCP server "x" enabled", "… is already enabled", "x requires
+  // authentication."; from 2.1.327 "Reconnected to x", "Turned on MCP server "x"", "… is already on", "x needs sign-in.".
+  // A failed reconnect was "Failed to reconnect to x" on 2.1.317 and is "Couldn't reconnect to x" since (2.1.326 too).
+  const on = action === 'enable' ? 'on' : 'off'
   const kinds: [RegExp, McpSaid][] =
     action === 'reconnect'
       ? [
-          [new RegExp(`Successfully reconnected to ${n}(?![\\w-])`, 'g'), 'ok'],
-          [new RegExp(`Failed to reconnect to ${n}(?![\\w-])(?:: [A-Za-z0-9_ .:'-]{0,200})?`, 'g'), 'failed'],
-          [new RegExp(`${n} requires authentication\\.`, 'g'), 'needs_auth'],
+          [new RegExp(`(?:Successfully reconnected|(?<![\\w-])Reconnected) to ${n}(?![\\w-])(?!, but)`, 'g'), 'ok'],
+          [new RegExp(`(?:Failed to|Couldn['’]t) reconnect to ${n}(?![\\w-])(?: \\(detail withheld on this connection\\))?(?:: [A-Za-z0-9_ .:'-]{0,200})?`, 'g'), 'failed'],
+          [new RegExp(`(?<![\\w-])${n} (?:requires authentication|needs sign-in)\\.`, 'g'), 'needs_auth'],
           [new RegExp(`MCP server ${q} not found`, 'g'), 'not_found'],
           [new RegExp(`${q} is disabled — enable it in /mcp first`, 'g'), 'turned_off'],
-          [new RegExp(`${n} was disabled in another session — disable and re-enable it in /mcp, or restart, to reconnect`, 'g'), 'other_session'],
+          [new RegExp(`(?:${q}|(?<![\\w"-])${n}) was disabled in another session — disable and re-enable it in /mcp, or restart, to reconnect`, 'g'), 'other_session'],
         ]
       : [
-          [new RegExp(`MCP server ${q} ${action}d`, 'g'), 'ok'],
-          [new RegExp(`MCP server ${q} is already ${action}d`, 'g'), 'already'],
+          [new RegExp(`MCP server ${q} ${action}d|Turned ${on} MCP server ${q}`, 'g'), 'ok'],
+          [new RegExp(`MCP server ${q} is already (?:${action}d|${on})(?![\\w-])`, 'g'), 'already'],
           [new RegExp(`MCP server ${q} not found`, 'g'), 'not_found'],
           [new RegExp(`${q} is still available in this session, but another session disabled it — it keeps working here and won't reconnect after the next launch\\.`, 'g'), 'other_session'],
         ]
