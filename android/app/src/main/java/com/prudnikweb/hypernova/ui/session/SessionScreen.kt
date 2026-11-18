@@ -116,7 +116,7 @@ import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 
 /** The bottom bar's top padding, where the chat fades under the blur. */
-private val BAR_TOP: Dp = 40.dp
+private val BAR_TOP: Dp = 16.dp
 
 /** Remembers the last non-null value it was given (so a card keeps drawing while it folds away). */
 private class Last<T : Any> { var value: T? = null }
@@ -593,7 +593,7 @@ private fun SessionChat(
                     }
                 }
                 // 9. The working panel.
-                ChatStatusBar(hub, session, panel, Modifier.weight(1f, fill = false).statusPanelRoom(40.dp) { headerPx })
+                ChatStatusBar(hub, session, panel, Modifier.weight(1f, fill = false).statusPanelRoom(BAR_TOP) { headerPx })
                 // 10. The terminal-session note.
                 if (session.term == null && draft.isNotBlank() && session.origin == "terminal" && session.phase != Phase.Ended) {
                     Spacer(Modifier.height(8.dp))

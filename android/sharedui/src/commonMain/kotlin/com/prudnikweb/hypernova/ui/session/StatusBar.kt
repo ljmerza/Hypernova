@@ -12,19 +12,22 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -47,13 +50,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.AlignmentLine
-import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
@@ -61,6 +63,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -70,40 +73,38 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import com.prudnikweb.hypernova.ui.console.ConsoleLook
-import com.prudnikweb.hypernova.ui.console.body
-import com.prudnikweb.hypernova.ui.components.Activity
 import com.prudnikweb.hypernova.data.AgentState
 import com.prudnikweb.hypernova.data.AgentView
-import com.prudnikweb.hypernova.ui.components.Button
-import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.data.ChatRepo
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.ui.components.Icon
 import com.prudnikweb.hypernova.data.Item
-import com.prudnikweb.hypernova.ui.fx.LocalAmbient
-import com.prudnikweb.hypernova.ui.theme.LocalMotion
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.theme.Motion
-import com.prudnikweb.hypernova.ui.fx.Pace
-import com.prudnikweb.hypernova.ui.components.Planet
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.data.Todo
 import com.prudnikweb.hypernova.data.TodoStatus
+import com.prudnikweb.hypernova.ui.LocalOpener
+import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.components.Card
+import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.components.Icon
+import com.prudnikweb.hypernova.ui.components.Planet
 import com.prudnikweb.hypernova.ui.components.agentName
-import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
 import com.prudnikweb.hypernova.ui.components.kitLook
+import com.prudnikweb.hypernova.ui.console.ConsoleLook
+import com.prudnikweb.hypernova.ui.console.body
+import com.prudnikweb.hypernova.ui.fx.LocalAmbient
+import com.prudnikweb.hypernova.ui.fx.Pace
+import com.prudnikweb.hypernova.ui.platform.SharedUi
 import com.prudnikweb.hypernova.ui.platform.windowHeightDp
 import com.prudnikweb.hypernova.ui.platform.wordsNow
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.LocalMotion
+import com.prudnikweb.hypernova.ui.theme.Motion
+import com.prudnikweb.hypernova.ui.theme.consoleCodeLook
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** The test tag of the question's text, folded or whole, under the head line or in the opened panel. */
 const val REPLY_TAG = "status-reply"
@@ -111,11 +112,22 @@ const val REPLY_TAG = "status-reply"
 /** The test tag of the head line's one target. */
 internal const val wpHeadTag = "status-head"
 
+/** The test tag of the panel's card. */
+internal const val wpCardTag = "status-card"
+
 /** Open or folded, per session id, for the whole process (not saved). */
 private val wpOpenSessions = mutableStateMapOf<String, Boolean>()
 
 private val wpFoldedHeight = 71.dp
 private val wpRowHeight = 52.dp
+
+// CHANGE-6: the thin bar. The card's own inside padding is 10dp above and below; the body reaches this far into it, leaving
+// 2dp above the head line and 3dp below the content (the 2dp progress line sits in that room, above the outline).
+private val wpEatTop = 8.dp
+private val wpEatBottom = 7.dp
+
+/** CHANGE-6: Stop's drawn height; its touch target reaches past it to the platform's minimum (48dp). */
+private val wpStopHeight = 28.dp
 private const val WP_ERROR_FOLD_MS = 30_000L
 private const val WP_STOPPING_MS = 3_000L
 
@@ -289,7 +301,7 @@ private fun WpPanel(hub: Hub, session: Session, bar: StatusBarState) {
     }
     val roomCapPx = windowHeightDp().dp
     Card(
-        modifier = Modifier.fillMaxWidth().animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
+        modifier = Modifier.fillMaxWidth().testTag(wpCardTag).animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
         edge = edge,
     ) {
         WpBody(
@@ -347,16 +359,21 @@ private fun WpBody(
         val questionPs = questionMs.map { it.measure(loose) }
         val used = headPs.sumOf { it.height } + questionPs.sumOf { it.height }
         val maxH = if (constraints.hasBoundedHeight) constraints.maxHeight else fallbackRoom.roundToPx()
-        val left = (maxH - used).coerceAtLeast(0)
+        // CHANGE-6: the content reaches into the card's padding above and below, so the card is that much thinner.
+        val eatTop = wpEatTop.roundToPx()
+        val eat = eatTop + wpEatBottom.roundToPx()
+        val left = (maxH + eat - used).coerceAtLeast(0)
         val openedPs = if (openedMs.isEmpty() || left < wpRowHeight.roundToPx()) emptyList()
         else openedMs.map { it.measure(Constraints(maxWidth = width, maxHeight = left)) }
-        // The card's inside padding (12 by 10dp) and its 1dp outline: the line spans the inside of the outline.
+        // The card's inside padding (12 by 10dp) and its 1dp outline: the line spans the inside of the outline, at the card's
+        // bottom edge, in the room the content leaves there (it takes no height of its own).
         val side = 11.dp.roundToPx()
         val lineH = 2.dp.roundToPx().coerceAtLeast(1)
         val linePs = lineMs.map { it.measure(Constraints.fixed(width + 2 * side, lineH)) }
-        val height = (used + openedPs.sumOf { it.height }).coerceIn(constraints.minHeight, maxOf(constraints.minHeight, maxH))
+        val height = (used + openedPs.sumOf { it.height } - eat).coerceAtLeast(0)
+            .coerceIn(constraints.minHeight, maxOf(constraints.minHeight, maxH))
         layout(width, height) {
-            var y = 0
+            var y = -eatTop
             for (p in headPs + questionPs + openedPs) {
                 p.place(0, y)
                 y += p.height
@@ -400,104 +417,84 @@ private fun WpHeadLine(
     val code = consoleCodeLook(look)
     val opens = kind != WpOpen.None
     val stateWords = if (open) res.getString(Str.status_open) else res.getString(Str.status_folded)
+    // CHANGE-6: the head line is drawn thin; its touch target still reaches the platform's minimum (48dp), past the drawn edges.
     val tap = if (target) {
         Modifier
-            .heightIn(min = 48.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
                 onClickLabel = label, role = Role.Button, onClick = bar::wpToggle,
             )
     } else Modifier
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
         Row(
             modifier = Modifier
                 .weight(1f)
+                .fillMaxHeight()
                 .testTag(wpHeadTag)
                 .then(tap)
                 .semantics(mergeDescendants = true) {
                     contentDescription = sentence
                     if (opens) stateDescription = stateWords
                     if (!working) liveRegion = LiveRegionMode.Polite
-                }
-                .padding(vertical = 4.dp),
+                },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(8.dp).background(tone).clearAndSetSemantics {})
             Spacer(Modifier.width(10.dp))
-            // The words wrap (never cut with "…"); the figures stay together at the end of the first line, or go under
-            // the words when even they don't fit beside them.
-            WpHeadWords(
-                modifier = Modifier.weight(1f),
-                words = { WpText(says, look.body, look.ink) },
-                figures = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (wpTodoTally(input)) {
-                            WpText(res.getString(Str.status_todo_label), look.body, look.dim)
-                            Spacer(Modifier.width(6.dp))
-                            WpText("${status.done}/${status.total}", code.body, look.dim)
-                            Spacer(Modifier.width(10.dp))
-                        } else if (status.total > 0) {
-                            WpText("${status.done}/${status.total}", code.body, look.dim)
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        WpText(time, code.body, look.dim)
-                        if (opens || open) {
-                            Spacer(Modifier.width(8.dp))
-                            // The kit's chevron points to the end (">"): turned down while open, up while folded.
-                            Icon(Glyph.Chevron, Modifier.rotate(if (open) 90f else -90f).clearAndSetSemantics {}, size = 12.dp, color = look.dim)
-                        }
-                    }
-                },
-            )
+            // CHANGE-5: the words are held to one line and cut at the end with "…", taking the room the figures leave; the
+            // figures (tally, time, chevron) stay whole at the line's end.
+            WpText(says, look.body, look.ink, Modifier.weight(1f), maxLines = 1)
+            Spacer(Modifier.width(10.dp))
+            if (wpTodoTally(input)) {
+                WpText(res.getString(Str.status_todo_label), look.body, look.dim, maxLines = 1)
+                Spacer(Modifier.width(6.dp))
+                WpText("${status.done}/${status.total}", code.body, look.dim, maxLines = 1)
+                Spacer(Modifier.width(10.dp))
+            } else if (status.total > 0) {
+                WpText("${status.done}/${status.total}", code.body, look.dim, maxLines = 1)
+                Spacer(Modifier.width(10.dp))
+            }
+            WpText(time, code.body, look.dim, maxLines = 1)
+            if (opens || open) {
+                Spacer(Modifier.width(8.dp))
+                // The kit's chevron points to the end (">"): turned down while open, up while folded.
+                Icon(Glyph.Chevron, Modifier.rotate(if (open) 90f else -90f).clearAndSetSemantics {}, size = 12.dp, color = look.dim)
+            }
         }
         if (canStop) {
             Spacer(Modifier.width(8.dp))
             val words = if (stopping) res.getString(Str.status_stopping) else res.getString(Str.status_stop)
             val heard = if (stopping) res.getString(Str.status_stopping)
             else res.getString(Str.status_stop_desc, agentName(res, session.codex))
-            Button(
-                text = words, onClick = onStop, kind = ButtonKind.Quiet, enabled = !stopping,
-                modifier = Modifier.semantics { contentDescription = heard },
-            )
+            WpStop(look, words, heard, enabled = !stopping, onClick = onStop)
         }
     }
 }
 
 /**
- * The head line's words and its figures (tally, time, chevron). The words wrap onto as many lines as they need. The figures
- * sit at the end of the words' first line, on its baseline, when the words' longest word still fits beside them; otherwise
- * they go on their own line under the words, at the end.
+ * CHANGE-6: Stop, drawn small and quiet (about 28dp tall, its words on one line, a 1dp outline in the look's line); its touch
+ * target reaches past the drawing to the platform's minimum touch size (48 by 48dp), so a thumb near it still stops the turn.
+ * Not [enabled]: at 40%, disabled to a screen reader.
  */
 @Composable
-private fun WpHeadWords(modifier: Modifier, words: @Composable () -> Unit, figures: @Composable () -> Unit) {
-    Layout(contents = listOf(words, figures), modifier = modifier) { (wordsMs, figuresMs), c ->
-        val width = c.maxWidth
-        val gap = 10.dp.roundToPx()
-        val w = wordsMs.single()
-        val fig = figuresMs.single().measure(Constraints(maxWidth = width))
-        val longestWord = w.minIntrinsicWidth(Constraints.Infinity)
-        val beside = width - fig.width - gap >= longestWord
-        if (beside) {
-            val wp = w.measure(Constraints(maxWidth = (width - fig.width - gap).coerceAtLeast(0)))
-            // Line the figures up with the words' first line by their baselines (centred when there's no baseline).
-            val wb = wp[FirstBaseline]
-            val fb = fig[FirstBaseline]
-            val (wy, fy) = if (wb != AlignmentLine.Unspecified && fb != AlignmentLine.Unspecified) {
-                if (wb >= fb) 0 to wb - fb else fb - wb to 0
-            } else if (wp.height >= fig.height) 0 to 0 else (fig.height - wp.height) / 2 to 0
-            val height = maxOf(wy + wp.height, fy + fig.height).coerceIn(c.minHeight, c.maxHeight)
-            layout(width, height) {
-                wp.place(0, wy)
-                fig.place(width - fig.width, fy)
+private fun WpStop(look: ConsoleLook, words: String, heard: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = wpStopHeight)
+            .alpha(if (enabled) 1f else 0.4f)
+            .border(1.dp, look.line)
+            .semantics {
+                contentDescription = heard
+                if (!enabled) disabled()
             }
-        } else {
-            val wp = w.measure(Constraints(maxWidth = width))
-            val height = (wp.height + fig.height).coerceIn(c.minHeight, c.maxHeight)
-            layout(width, height) {
-                wp.place(0, 0)
-                fig.place(width - fig.width, wp.height)
-            }
-        }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null,
+                enabled = enabled, role = Role.Button, onClick = onClick,
+            )
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(words, style = look.body.copy(color = look.muted), maxLines = 1, softWrap = false)
     }
 }
 
