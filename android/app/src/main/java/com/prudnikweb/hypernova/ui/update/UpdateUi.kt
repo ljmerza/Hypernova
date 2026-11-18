@@ -262,8 +262,9 @@ private fun UpdateBanner(state: UpdateState, target: AppUpdate, onPutAway: () ->
                     stepLine(state).orEmpty(),
                     style = Type.small,
                     color = HN.ink,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    // CHANGE-1: words wrap whole, never cut: no line limit, no ellipsis.
+                    maxLines = Int.MAX_VALUE,
+                    overflow = TextOverflow.Visible,
                 )
             }
             Spacer(Modifier.width(10.dp))
