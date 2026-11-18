@@ -75,7 +75,7 @@ Step 2 is below, "The desktop app". `HubViewModel` is still Android's. The drawi
 | Seam | What it asks | Phone | Desktop |
 |---|---|---|---|
 | `UiWords` | The app's words by `Str`, `Plural`, and as a `Strings` | Compose's `stringResource`, through `StringIds` | `DesktopStrings`, reworded for the computer on screen |
-| `UiFonts` | Manrope and JetBrains Mono at a weight; what mono asks of its font | `res/font`; nothing | The copies in its resources; ligatures off |
+| `UiFonts` | Plus Jakarta Sans and JetBrains Mono at a weight; what mono asks of its font | `res/font`; nothing | The copies in its resources; ligatures off |
 | `UiDevice` | Haptics, the clipboard, how tall the window is, a blurred glow | The view's, the context's, `LocalConfiguration`, `BlurMaskFilter` | None, AWT's, the window's, Skia's |
 | `UiInput` | How tall a pill is to the touch, a hand and a ring on a pill, a long press on code, selecting output, the Enter key, what opens a message's menu | 48 dp, none, copies it, a long press on the row, `EnterKeyPref`, a long press | 0, both, nothing (a mouse selects), `SelectionContainer`, its own `EnterKeyPref`, the other mouse button |
 | `UiClock` | The locale and 12 or 24 hours; a skeleton's pattern | `DateFormat` | The locale's short time; English's order for the chat's skeletons, as `getBestDateTimePattern` is JDK 19's and this builds for 17 |
