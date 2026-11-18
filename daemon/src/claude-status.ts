@@ -70,7 +70,8 @@ const host: StatusHost = {
     return m ? { title: m.title ?? null, options: m.options.map((o) => ({ label: o.label })) } : null
   },
   log,
-  debug: (event, fields) => dbg('proc', `status-${event}`, fields),
+  // The debug log's fixed words (debug-scrub.ts, EVENTS): a status read is a probe's end, with `reason: status`.
+  debug: (_event, fields) => dbg('proc', 'probe-end', { reason: 'status', ...fields }),
 }
 
 let probe: StatusProbe = openStatusProbe(host)
