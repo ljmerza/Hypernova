@@ -155,3 +155,18 @@ test("menuWords: a dialog’s title with the line that asks, and its choices", (
   assert.equal(model.options[0], 'Default (recommended)')
   assert.equal(model.options.length, 5)
 })
+
+// A refusal names the menu to the phone, so its words pass the secret masking rule (docs/DECISIONS.md, "Terminal menus never carry a
+// secret to the phone"). The token is made up.
+test('menuWords: a secret in a menu’s title, the line that asks or a choice never reaches the phone', () => {
+  const TOKEN = 'Qe7Lz2Wx9RtY4uIo1PaS6dFg3HjK8lMn'
+  const words = menuWords({
+    title: `Deploy with --token ${TOKEN}`,
+    body: [`Send Authorization: Bearer ${TOKEN} to the server?`],
+    options: [{ label: `Yes, use api_key=${TOKEN}`, detail: null, current: true }, { label: 'No', detail: null, current: false }],
+  })
+  assert.ok(!JSON.stringify(words).includes(TOKEN), JSON.stringify(words))
+  assert.ok(!JSON.stringify(words).includes(TOKEN.slice(0, 12)), 'not even the part before a cut')
+  assert.match(words.title, /^Deploy with --token •••/)
+  assert.equal(words.options[1], 'No')
+})

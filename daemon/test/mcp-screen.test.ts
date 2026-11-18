@@ -205,3 +205,38 @@ test('2.1.326’s typed answers, its failed reconnect too', () => {
   assert.equal(one('v326-result-typed', 'enable', 'tiny')!.said, 'ok')
   assert.deepEqual(mcpHits(screen('v326-result-more'), 'enable', 'tiny').map((h) => h.said), ['ok', 'already'])
 })
+
+test('2.1.327’s list of one server: no “to navigate” in its keys, still the list', () => {
+  const l = readMcpList(screen('v327-list-one'))!
+  assert.ok(l, 'read as the list')
+  assert.equal(l.total, 1)
+  assert.deepEqual(l.rows.map((r) => [r.name, r.status, r.source, r.toolCount, r.cursor]), [['tiny', 'connected', 'local', 1, true]])
+  assert.ok(showsMcpDialog(screen('v327-list-one')))
+})
+
+// A person's own /mcp is never offered to the phones as a question (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone").
+test('mcpOwnMenu: /mcp’s own list, page and tools, never a permission dialog, a checklist or another menu', async () => {
+  const { mcpOwnMenu } = await import('../src/mcp-screen.ts')
+  const { menuOf } = await import('../src/term-link.ts')
+  const { readFileSync, readdirSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const own = (text: string) => mcpOwnMenu(menuOf(text.split('\n')), text.split('\n'))
+  for (const f of ['v327-list', 'v327-list-one', 'v327-list-paged', 'v327-page-connected', 'v327-page-disabled', 'v327-page-failed', 'v327-tools', 'list-needs-auth', 'page-connected', 'page-authed', 'tools-paged']) {
+    assert.ok(own(screen(f)), `${f} is /mcp’s own`)
+  }
+  // No menu at all: nothing to leave out.
+  assert.equal(own(screen('v327-idle')), false)
+  // Every other menu the fixtures hold is still offered.
+  const dir = join(import.meta.dirname, 'fixtures')
+  for (const sub of ['permission-screens', 'question-screens', 'limit-screens', 'checklist-screens', 'login-screens', 'model-screens']) {
+    for (const f of readdirSync(join(dir, sub))) {
+      const text = readFileSync(join(dir, sub, f), 'utf8')
+      assert.equal(own(text), false, `${sub}/${f}`)
+    }
+  }
+  // A permission dialog or a checklist counts as itself, whatever /mcp left above it.
+  const above = screen('v327-page-connected') + '\n' + readFileSync(join(dir, 'permission-screens', 'subagent-ask.txt'), 'utf8')
+  const read = menuOf(above.split('\n'))
+  assert.ok(read?.permission, 'read as the permission dialog')
+  assert.equal(mcpOwnMenu(read, above.split('\n')), false)
+})
