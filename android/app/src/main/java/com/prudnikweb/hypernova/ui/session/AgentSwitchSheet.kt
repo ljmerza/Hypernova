@@ -4,10 +4,10 @@ package com.prudnikweb.hypernova.ui.session
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,19 +24,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.util.Locale
-import kotlin.math.floor
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.select
 import com.prudnikweb.hypernova.data.AgentKind
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
@@ -78,135 +75,174 @@ import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.data.storage
 import androidx.compose.ui.res.stringResource
 
+// ─── Rules ──────────────────────────────────────────────────────────────────
+
+private const val CARRY_RECENT = "recent"
+private const val CARRY_ALL = "all"
+private const val CARRY_NONE = "none"
+
+private const val PICKER_NONE = 0
+private const val PICKER_MODEL = 1
+private const val PICKER_MODE = 2
+
+/** How long a switch waits for an interrupted session to rest. */
+private const val STOP_WAIT_MS = 20_000L
+
+private const val KIB = 1024.0
+
+/** A session the switch must stop first. Ended is never at work. */
+private fun Session.atWorkForSwitch(): Boolean =
+    phase != Phase.Ended && (state != SessionState.Idle || phase == Phase.Starting || queued > 0)
+
+/** A size as the sheet writes it: "0 KB", "2.4 KB" under 10 KiB, else whole KiB rounded half up ("18 KB"). */
+private fun kb(bytes: Int): String {
+    if (bytes <= 0) return "0 KB"
+    val k = bytes / KIB
+    return if (bytes < 10 * 1024) String.format(Locale.ROOT, "%.1f KB", k)
+    else String.format(Locale.ROOT, "%d KB", kotlin.math.floor(k + 0.5).toLong())
+}
+
+/**
+ * [block]'s answer, or null when [ms] pass first. A race with [delay] rather than withTimeout, so the wait follows the
+ * composition's own clock (withTimeout's timer can run on a separate real-time clock).
+ */
+private suspend fun <T : Any> answerWithin(ms: Long, block: suspend () -> T): T? = coroutineScope {
+    val work = async { block() }
+    val timer = async { delay(ms) }
+    val answer: T? = select {
+        work.onAwait { it }
+        timer.onAwait { null }
+    }
+    work.cancel()
+    timer.cancel()
+    answer
+}
+
+private fun utf8Bytes(text: String): Int = text.toByteArray(Charsets.UTF_8).size
+
+// ─── The line under a switched session's title ──────────────────────────────
+
 @Composable
 internal fun SwitchLine(hub: Hub, s: Session, modifier: Modifier = Modifier) {
-    val to = s.switchedTo
-    val id = to ?: s.switchedFrom ?: return
-    val otherCodex = hub.session(id)?.codex ?: !s.codex
-    val words = stringResource(if (to != null) R.string.cx_continued_in else R.string.cx_continued_from, agentName(otherCodex))
+    val forward = s.switchedTo
+    val otherId = forward ?: s.switchedFrom ?: return
+    val otherCodex = hub.session(otherId)?.codex ?: !s.codex
+    val words = stringResource(
+        if (forward != null) R.string.cx_continued_in else R.string.cx_continued_from,
+        agentName(otherCodex),
+    )
     val opener = LocalOpener.current
-    val source = remember { MutableInteractionSource() }
+    val openLabel = stringResource(R.string.open_session)
+    val interactions = remember { MutableInteractionSource() }
     Row(
         modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 48.dp)
             .clickable(
-                interactionSource = source,
+                interactionSource = interactions,
                 indication = null,
-                onClickLabel = stringResource(R.string.open_session),
                 role = Role.Button,
-            ) { if (to != null) opener.switchSession(to) else opener.session(id) }
+                onClickLabel = openLabel,
+            ) { if (forward != null) opener.switchSession(forward) else opener.session(otherId) }
             .semantics(mergeDescendants = true) { contentDescription = words },
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        HText(consoleCase(words), Modifier.clearAndSetSemantics {}, style = Type.label, color = HN.accentDim, maxLines = 1)
-        Spacer(Modifier.width(6.dp))
-        Icon(Glyph.Chevron, size = 10.dp, color = HN.accentDim)
+        HText(consoleCase(words), Modifier.weight(1f, fill = false), style = Type.label, color = HN.accentDim)
+        Icon(Glyph.Chevron, color = HN.accentDim)
     }
 }
 
-/** At work: a switch must stop it first. */
-private fun Session.atWork(): Boolean =
-    phase != Phase.Ended && (state != SessionState.Idle || phase == Phase.Starting || queued > 0)
-
-/** A size as the sheet writes it: "0 KB", "2.4 KB", "18 KB". */
-private fun kb(bytes: Int): String {
-    if (bytes <= 0) return "0 KB"
-    val kib = bytes / 1024.0
-    return if (kib < 10) String.format(Locale.ROOT, "%.1f KB", kib)
-    else "${floor(kib + 0.5).toLong()} KB"
-}
-
-private const val NO_PICKER = 0
-private const val MODEL_PICKER = 1
-private const val MODE_PICKER = 2
-private const val STOP_WAIT_MS = 20_000L
+// ─── The sheet ─────────────────────────────────────────────────────────────
 
 @Composable
 internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (String) -> Unit, onDismiss: () -> Unit) {
     val toCodex = to == AgentKind.CODEX
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val memory = remember { NewSessionMemory.load(context.storage) }
 
-    var carry by rememberSaveable { mutableStateOf("recent") }
+    var carry by rememberSaveable { mutableStateOf(CARRY_RECENT) }
     var text by remember { mutableStateOf("") }
-    var count by remember { mutableIntStateOf(0) }
+    var messages by remember { mutableIntStateOf(0) }
     var maxBytes by remember { mutableIntStateOf(CodexWire.SWITCH_MAX_BYTES) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var switching by remember { mutableStateOf(false) }
     var mustStop by remember { mutableStateOf(false) }
-    val memory = remember { NewSessionMemory.load(context.storage) }
     var model by rememberSaveable { mutableStateOf(if (toCodex) memory.codexModel else null) }
     var effort by rememberSaveable { mutableStateOf(if (toCodex) memory.codexEffort else null) }
     var mode by rememberSaveable { mutableStateOf(NewSessionMemory.startsIn(to, hub, memory)) }
-    var picker by rememberSaveable { mutableIntStateOf(NO_PICKER) }
-    var models by remember { mutableStateOf<List<CodexModel>?>(null) }
-    var note by remember { mutableStateOf<String?>(null) }
+    var picker by rememberSaveable { mutableIntStateOf(PICKER_NONE) }
+    var models by remember(hub) { mutableStateOf<List<CodexModel>?>(null) }
+    var modelsNote by remember(hub) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(carry) {
+    LaunchedEffect(hub, s.id, to, carry) {
         loading = true
         error = null
         hub.switchPreview(s.id, to, carry)
-            .onSuccess { text = it.text; count = it.messages; maxBytes = it.maxBytes }
-            .onFailure { error = it.message }
+            .onSuccess { p -> text = p.text; messages = p.messages; maxBytes = p.maxBytes }
+            .onFailure { e -> error = e.message ?: e.toString() }
         loading = false
     }
 
-    if (toCodex) {
-        LaunchedEffect(hub) {
-            val result = hub.codexModels()
-            val list = result.getOrElse { note = it.message; emptyList() }
-            models = list
-            // Only an answer from the server says what Codex no longer offers; a failure keeps the remembered choice.
-            if (result.isSuccess) {
-                if (model != null && list.none { it.value == model }) model = null
-                val chosen = list.pick(model)
-                if (effort != null && (chosen == null || effort !in chosen.efforts)) effort = null
-            }
+    if (toCodex) LaunchedEffect(hub) {
+        val answer = hub.codexModels()
+        val list = answer.getOrElse { emptyList() }
+        modelsNote = answer.exceptionOrNull()?.let { it.message ?: it.toString() }
+        models = list
+        // With no list to judge by (a failure), what was remembered stays.
+        if (list.isNotEmpty()) {
+            if (model != null && list.none { it.value == model }) model = null
+            val chosen = list.pick(model)
+            if (effort != null && chosen != null && effort !in chosen.efforts) effort = null
         }
     }
 
-    val bytes = text.toByteArray(Charsets.UTF_8).size
-    val over = bytes > maxBytes
     val live = hub.session(s.id) ?: s
-    val stopFirst = live.atWork() || mustStop
-    val hereName = agentName(s.codex)
+    val bytes = utf8Bytes(text)
+    val over = bytes > maxBytes
+    val stopFirst = live.atWorkForSwitch() || mustStop
+    val thisName = agentName(s.codex)
     val targetName = agentName(toCodex)
-    val stopTimeout = stringResource(R.string.cx_stop_timeout, hereName)
+    val stopTimeoutWords = stringResource(R.string.cx_stop_timeout, thisName)
 
     fun go() {
         if (switching || loading || over) return
         switching = true
         error = null
-        val stop = stopFirst
+        val sending = text
+        val stopping = stopFirst
+        val fallbackMax = maxBytes
         scope.launch {
             try {
-                if (stop) {
+                if (stopping) {
                     hub.interrupt(s.id)
-                    // A race with a plain delay rather than withTimeout, so it keeps the composition's clock.
-                    val rested = merge(
-                        snapshotFlow { hub.session(s.id) }.filter { it == null || !it.atWork() }.map { true },
-                        flow { delay(STOP_WAIT_MS); emit(false) },
-                    ).first()
-                    if (!rested) {
-                        error = stopTimeout
+                    val rested = answerWithin(STOP_WAIT_MS) {
+                        snapshotFlow { hub.session(s.id) }.first { it == null || !it.atWorkForSwitch() }
+                        true
+                    }
+                    if (rested == null) {
+                        error = stopTimeoutWords
                         return@launch
                     }
-                    mustStop = false
                 }
                 hub.switchAgent(
-                    s.id, to, text,
+                    s.id, to, sending,
                     model = if (toCodex) model else null,
                     effort = if (toCodex) effort else null,
                     mode = mode,
-                ).onSuccess { onSwitched(it) }
+                ).onSuccess { id -> onSwitched(id) }
                     .onFailure { e ->
-                        if (e is SwitchRefused) when (e.code) {
-                            "switched" -> e.to?.let(onSwitched) ?: run { error = e.message }
-                            "busy" -> { mustStop = true; error = e.message }
-                            "context_too_large" -> error = context.getString(R.string.cx_too_long, kb(e.maxBytes ?: maxBytes))
-                            else -> error = e.message
-                        } else error = e.message
+                        val refused = e as? SwitchRefused
+                        when (refused?.code) {
+                            "switched" -> {
+                                val there = refused.to
+                                if (there != null) onSwitched(there) else error = refused.message
+                            }
+                            "busy" -> { mustStop = true; error = refused.message }
+                            "context_too_large" -> error = context.getString(R.string.cx_too_long, kb(refused.maxBytes ?: fallbackMax))
+                            else -> error = e.message ?: e.toString()
+                        }
                     }
             } finally {
                 switching = false
@@ -216,115 +252,142 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
 
     val title = stringResource(if (toCodex) R.string.cx_switch_to_codex else R.string.cx_switch_to_claude)
     ChatSheet(title, onDismiss) {
-        HText(title, style = Type.title, color = HN.ink)
-        Spacer(Modifier.height(4.dp))
-        HText(stringResource(R.string.cx_switch_line, targetName), style = Type.small, color = HN.inkMuted)
-        Spacer(Modifier.height(16.dp))
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HText(title, style = Type.title, color = HN.ink)
+                HText(stringResource(R.string.cx_switch_line, targetName), style = Type.small, color = HN.inkMuted)
+            }
 
-        FieldLabel(stringResource(R.string.cx_carry))
-        Segments(
-            listOf(
-                "recent" to stringResource(R.string.cx_carry_recent),
-                "all" to stringResource(R.string.cx_carry_all),
-                "none" to stringResource(R.string.cx_carry_none),
-            ),
-            carry,
-            { carry = it },
-        )
-        Spacer(Modifier.height(10.dp))
-
-        if (loading) {
-            LoadingLine(stringResource(R.string.cx_reading), Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
-        } else {
-            MultiLineInput(
-                text,
-                onValueChange = { text = it; error = null },
-                placeholder = stringResource(R.string.cx_carry_empty, targetName),
-                minLines = 4,
-                maxLines = 10,
-                said = stringResource(R.string.cx_carry),
-                error = if (over) stringResource(R.string.cx_too_long, kb(maxBytes)) else null,
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (count > 0 && carry != "none") {
-                    HText(pluralStringResource(R.plurals.cx_messages, count, count), style = Type.small, color = HN.inkDim, maxLines = 1)
-                }
-                Spacer(Modifier.weight(1f))
-                HText(
-                    stringResource(R.string.cx_size, kb(bytes), kb(maxBytes)),
-                    style = Type.monoSmall,
-                    color = if (over) HN.amber else HN.inkDim,
-                    maxLines = 1,
+            Column {
+                FieldLabel(stringResource(R.string.cx_carry))
+                Segments(
+                    options = listOf(
+                        CARRY_RECENT to stringResource(R.string.cx_carry_recent),
+                        CARRY_ALL to stringResource(R.string.cx_carry_all),
+                        CARRY_NONE to stringResource(R.string.cx_carry_none),
+                    ),
+                    value = carry,
+                    onChange = { carry = it },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-        }
 
-        Spacer(Modifier.height(16.dp))
-        FieldLabel(stringResource(R.string.cx_starts_with, targetName))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (toCodex) {
-                val name = codexModelName(models, model, stringResource(R.string.model_label_default))
-                val shownEffort = effort ?: models?.pick(model)?.defaultEffort
-                val effortWord = shownEffort?.let { effortTitle(it) }
-                val said = if (effortWord != null) stringResource(R.string.cx_model_effort_said, name, effortWord)
-                else stringResource(R.string.ns_model_said, name)
-                PickChip(said, onClick = { picker = MODEL_PICKER }) {
-                    ChipText(name, modifier = Modifier.weight(1f, fill = false))
-                    if (effortWord != null) {
+            if (loading) {
+                LoadingLine(stringResource(R.string.cx_reading))
+            } else {
+                CarryDraftField(
+                    text = text,
+                    onText = { text = it; error = null },
+                    targetName = targetName,
+                    overWords = if (over) stringResource(R.string.cx_too_long, kb(maxBytes)) else null,
+                    messages = if (messages > 0 && carry != CARRY_NONE) messages else 0,
+                    sizeWords = stringResource(R.string.cx_size, kb(bytes), kb(maxBytes)),
+                    over = over,
+                )
+            }
+
+            Column {
+                FieldLabel(stringResource(R.string.cx_starts_with, targetName))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (toCodex) {
+                        val chosen = models?.pick(model)
+                        val name = codexModelName(models, model, stringResource(R.string.model_label_default))
+                        val effortWord = (effort ?: chosen?.defaultEffort)?.let { effortTitle(it) }
+                        val said = if (effortWord != null) stringResource(R.string.cx_model_effort_said, name, effortWord)
+                        else stringResource(R.string.ns_model_said, name)
+                        PickChip(said, onClick = { picker = PICKER_MODEL }, modifier = Modifier.weight(1f, fill = false)) {
+                            ChipText(name, modifier = Modifier.weight(1f, fill = false))
+                            if (effortWord != null) {
+                                Spacer(Modifier.width(6.dp))
+                                HText(consoleCase(effortWord), style = Type.label, color = HN.inkDim, maxLines = 1)
+                            }
+                        }
+                    }
+                    val tone = modeTone(mode)
+                    PickChip(stringResource(R.string.ns_mode_said, modeLabel(mode)), onClick = { picker = PICKER_MODE }, tint = tone) {
+                        Icon(modeGlyph(mode), color = tone ?: HN.inkMuted)
                         Spacer(Modifier.width(6.dp))
-                        HText(consoleCase(effortWord), style = Type.label, color = HN.inkDim, maxLines = 1)
+                        ChipText(modeTitle(mode), color = tone ?: HN.ink)
                     }
                 }
-                Spacer(Modifier.width(8.dp))
             }
-            val tone = modeTone(mode)
-            PickChip(stringResource(R.string.ns_mode_said, modeLabel(mode)), onClick = { picker = MODE_PICKER }, tint = tone) {
-                Icon(modeGlyph(mode), size = 14.dp, color = tone ?: HN.inkMuted, stroke = 1.3.dp)
-                Spacer(Modifier.width(6.dp))
-                ChipText(modeTitle(mode), color = tone ?: HN.ink)
+
+            if (stopFirst) HText(stringResource(R.string.cx_stop_first, thisName), style = Type.small, color = HN.amber)
+            error?.let { HText(it, style = Type.small, color = HN.danger) }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(stringResource(R.string.cancel), onDismiss, Modifier.weight(1f), kind = ButtonKind.Quiet)
+                Button(
+                    text = stringResource(
+                        when {
+                            switching -> R.string.cx_switching
+                            stopFirst -> R.string.cx_stop_and_switch
+                            else -> R.string.cx_switch
+                        },
+                    ),
+                    onClick = ::go,
+                    modifier = Modifier.weight(1f),
+                    kind = ButtonKind.Main,
+                    enabled = switching || (!loading && !over),
+                )
             }
-        }
-
-        if (stopFirst) {
-            Spacer(Modifier.height(10.dp))
-            HText(stringResource(R.string.cx_stop_first, hereName), Modifier.padding(horizontal = 4.dp), style = Type.small, color = HN.amber)
-        }
-        error?.let {
-            Spacer(Modifier.height(10.dp))
-            HText(it, Modifier.padding(horizontal = 4.dp), style = Type.small, color = HN.danger)
-        }
-
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(stringResource(R.string.cancel), onDismiss, Modifier.weight(1f), kind = ButtonKind.Quiet)
-            Button(
-                stringResource(
-                    when {
-                        switching -> R.string.cx_switching
-                        stopFirst -> R.string.cx_stop_and_switch
-                        else -> R.string.cx_switch
-                    },
-                ),
-                { go() },
-                Modifier.weight(1f),
-                kind = ButtonKind.Main,
-                enabled = switching || (!loading && !over),
-            )
         }
     }
 
     when (picker) {
-        MODEL_PICKER -> CodexModelSheet(
-            models, note, model, effort, withEffort = true,
-            onDone = { m, e -> model = m; effort = e; picker = NO_PICKER },
-            onDismiss = { picker = NO_PICKER },
+        PICKER_MODEL -> CodexModelSheet(
+            models = models,
+            note = modelsNote,
+            model = model,
+            effort = effort,
+            withEffort = true,
+            onDone = { m, e -> model = m; effort = e; picker = PICKER_NONE },
+            onDismiss = { picker = PICKER_NONE },
         )
-        MODE_PICKER -> ModeSheet(
-            mode,
-            onPick = { picker = NO_PICKER; mode = it },
-            onDismiss = { picker = NO_PICKER },
+        PICKER_MODE -> ModeSheet(
+            mode = mode,
+            onPick = { picker = PICKER_NONE; mode = it },
+            onDismiss = { picker = PICKER_NONE },
             modes = if (toCodex) AgentKind.CODEX_MODES else MODES,
         )
+    }
+}
+
+/** The text that goes over, with its message count and size under it. */
+@Composable
+private fun CarryDraftField(
+    text: String,
+    onText: (String) -> Unit,
+    targetName: String,
+    overWords: String?,
+    messages: Int,
+    sizeWords: String,
+    over: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val carryWords = stringResource(R.string.cx_carry)
+        MultiLineInput(
+            value = text,
+            onValueChange = onText,
+            placeholder = stringResource(R.string.cx_carry_empty, targetName),
+            minLines = 4,
+            maxLines = 10,
+            said = carryWords,
+            error = overWords,
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (messages > 0) {
+                HText(pluralStringResource(R.plurals.cx_messages, messages, messages), Modifier.weight(1f, fill = false), style = Type.small, color = HN.inkDim)
+            }
+            Spacer(Modifier.weight(1f))
+            HText(sizeWords, Modifier.padding(start = 8.dp), style = Type.monoSmall, color = if (over) HN.amber else HN.inkDim)
+        }
     }
 }
