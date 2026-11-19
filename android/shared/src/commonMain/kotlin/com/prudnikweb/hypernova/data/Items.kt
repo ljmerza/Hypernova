@@ -2,45 +2,39 @@
 package com.prudnikweb.hypernova.data
 
 
-/** How an approval ended, as the server reported it. */
 data class Resolved(val decision: String, val by: String?)
 
 object Items {
 
-    // ---------------------------------------------------------------- ports
+    // ---------------------------------------------------------------- small functions
 
-    private val LOCAL_WORDS = listOf("localhost", "127.0.0.1", "0.0.0.0", "[::1]")
-    private val OWN_PORTS = setOf(47321, 47322, 47323)
-    private const val MAX_PORTS = 3
+    private val localAddresses = listOf("localhost", "127.0.0.1", "0.0.0.0", "[::1]")
+    private val ownPorts = setOf(47321, 47322, 47323)
 
     fun ports(text: String?): List<Int> {
         if (text.isNullOrEmpty()) return emptyList()
-        if (LOCAL_WORDS.none { text.contains(it) }) return emptyList()
-        val found = ArrayList<Int>(MAX_PORTS)
+        val found = ArrayList<Int>(3)
         var i = 0
         val n = text.length
-        while (i < n && found.size < MAX_PORTS) {
-            for (word in LOCAL_WORDS) {
-                if (!text.startsWith(word, i)) continue
-                val colon = i + word.length
-                if (colon < n && text[colon] == ':') {
-                    var end = colon + 1
-                    while (end < n && text[end] in '0'..'9') end++
-                    val count = end - (colon + 1)
-                    if (count >= 2) {
-                        val digits = text.substring(colon + 1, colon + 1 + minOf(count, 5))
-                        val port = digits.toInt()
-                        if (port in 1..65535 && port !in OWN_PORTS && port !in found) found.add(port)
-                    }
-                }
-                break
+        while (i < n && found.size < 3) {
+            var after = -1
+            for (address in localAddresses) {
+                if (text.startsWith(address, i)) { after = i + address.length; break }
             }
-            i += 1
+            if (after < 0) { i++; continue }
+            if (after < n && text[after] == ':') {
+                var end = after + 1
+                while (end < n && text[end] in '0'..'9') end++
+                val digits = end - after - 1
+                if (digits >= 2) {
+                    val port = text.substring(after + 1, after + 1 + minOf(digits, 5)).toInt()
+                    if (port in 1..65535 && port !in ownPorts && port !in found) found.add(port)
+                }
+            }
+            i++
         }
         return found
     }
-
-    // ---------------------------------------------------------------- paths and names
 
     fun shortPath(path: String, cwd: String?): String {
         if (cwd != null && cwd.length > 1) {
@@ -49,32 +43,26 @@ object Items {
                 return path.substring(base.length + 1)
             }
         }
-        val home = "/Users/"
-        if (path.startsWith(home)) {
-            val slash = path.indexOf('/', home.length)
-            if (slash > home.length) return "~/" + path.substring(slash + 1)
+        if (path.startsWith("/Users/")) {
+            val slash = path.indexOf('/', 7)
+            if (slash > 7) return "~/" + path.substring(slash + 1)
         }
         return path
     }
 
     fun mcpServer(name: String): String? {
-        val prefix = "mcp__"
-        if (!name.startsWith(prefix)) return null
-        val rest = name.substring(prefix.length)
-        val end = rest.indexOf("__")
-        if (end < 0) return null
-        val server = rest.substring(0, end)
-        return if (server.isBlank()) null else server
+        if (!name.startsWith("mcp__")) return null
+        val rest = name.substring(5)
+        val cut = rest.indexOf("__")
+        if (cut < 0) return null
+        val server = rest.substring(0, cut)
+        return server.ifBlank { null }
     }
 
-    private fun verbOf(name: String): String = name.substringAfterLast("__")
-
-    // ---------------------------------------------------------------- diffs for approvals
-
-    private const val CONTEXT = 2
+    private fun verb(name: String): String = name.substringAfterLast("__")
 
     fun change(tool: String, input: Map<String, String>, edits: List<Pair<String, String>>): List<DiffLine>? {
-        val result: List<DiffLine> = when (tool) {
+        val lines: List<DiffLine> = when (tool) {
             "Edit" -> {
                 val new = input["new_string"] ?: return null
                 replaced(input["old_string"] ?: "", new)
@@ -82,58 +70,283 @@ object Items {
             "MultiEdit" -> {
                 if (edits.isEmpty()) return null
                 val out = ArrayList<DiffLine>()
-                edits.forEachIndexed { i, (old, new) ->
-                    if (i > 0) out.add(DiffLine('~', ""))
+                edits.forEachIndexed { index, (old, new) ->
+                    if (index > 0) out.add(DiffLine('~', ""))
                     out.addAll(replaced(old, new))
                 }
                 out
             }
-            "Write" -> allNew(input["content"] ?: return null)
-            "NotebookEdit" -> allNew(input["new_source"] ?: return null)
+            "Write" -> added(input["content"] ?: return null)
+            "NotebookEdit" -> added(input["new_source"] ?: return null)
             else -> return null
         }
-        return result.ifEmpty { null }
+        return lines.ifEmpty { null }
     }
 
-    private fun allNew(text: String): List<DiffLine> = text.trimEnd('\n').lines().map { DiffLine('+', it) }
+    private fun added(text: String): List<DiffLine> = text.trimEnd('\n').lines().map { DiffLine('+', it) }
 
     fun replaced(old: String, new: String): List<DiffLine> {
         val a = if (old.isEmpty()) emptyList() else old.lines()
         val b = if (new.isEmpty()) emptyList() else new.lines()
-        val most = minOf(a.size, b.size)
-        var head = 0
-        while (head < most && a[head] == b[head]) head++
-        var tail = 0
-        while (tail < most - head && a[a.size - 1 - tail] == b[b.size - 1 - tail]) tail++
+        val shorter = minOf(a.size, b.size)
+        var start = 0
+        while (start < shorter && a[start] == b[start]) start++
+        var end = 0
+        while (end < shorter - start && a[a.size - 1 - end] == b[b.size - 1 - end]) end++
         val out = ArrayList<DiffLine>()
-        for (i in maxOf(0, head - CONTEXT) until head) out.add(DiffLine(' ', a[i]))
-        for (i in head until a.size - tail) out.add(DiffLine('-', a[i]))
-        for (i in head until b.size - tail) out.add(DiffLine('+', b[i]))
-        val tailStart = a.size - tail
-        for (i in tailStart until minOf(a.size, tailStart + CONTEXT)) out.add(DiffLine(' ', a[i]))
+        for (k in maxOf(0, start - 2) until start) out.add(DiffLine(' ', a[k]))
+        for (k in start until a.size - end) out.add(DiffLine('-', a[k]))
+        for (k in start until b.size - end) out.add(DiffLine('+', b[k]))
+        for (k in a.size - end until minOf(a.size, a.size - end + 2)) out.add(DiffLine(' ', a[k]))
         return out
     }
 
     // ---------------------------------------------------------------- cache
 
-    /** Reuses rows between calls for one session. */
     class Cache() {
-        internal class Entry(val event: WEvent, val row: Item?)
+        internal class Entry(val event: WEvent, var row: Item?, var seen: Long)
 
         internal val entries = HashMap<String, Entry>()
         internal var cwd: String? = null
         internal var active: Boolean = true
+        internal var generation = 0L
+    }
+
+    // ---------------------------------------------------------------- rows of single events
+
+    private const val MAX_TERMINAL_LINES = 400
+    private const val MAX_DIFF_LINES = 120
+    private const val UNSEEN_CLOSE_MS = 4_000L
+    private const val NEW_AGENT_MS = 10_000L
+    private const val THINK_MIN_MS = 1_000L
+    private const val THINK_MAX_MS = 30 * 60 * 1_000L
+
+    private fun tone(word: String): Tone = when (word) {
+        "warn" -> Tone.Warn
+        "error" -> Tone.Error
+        else -> Tone.Info
+    }
+
+    /** Whether a row built from this event may be kept for a later call. */
+    private fun reusable(e: WEvent, active: Boolean): Boolean =
+        !(e is WEvent.Tool && e.name == "Bash" && e.status == "running" && active && e.durationMs == null)
+
+    /** The row an event gives by itself, before anything that depends on its neighbours. */
+    private fun ownRow(e: WEvent, cwd: String?, now: Long, active: Boolean): Item? = when (e) {
+        is WEvent.User -> Item.User(key = e.id, text = e.text, files = e.files, command = e.command)
+        is WEvent.Assistant ->
+            if (e.text.isBlank() && !e.streaming) null
+            else Item.Assistant(e.id, e.text, e.streaming, ports(e.text))
+        is WEvent.Thinking -> Item.Thinking(e.id, e.chars)
+        is WEvent.Result -> Item.Result(e.id, e.ok, e.durationMs, e.costUsd, e.turns, e.error)
+        is WEvent.Notice -> Item.Notice(e.id, e.text, tone(e.tone), e.command, e.blocker)
+        is WEvent.Unknown -> if (e.text.isNullOrBlank()) null else Item.Notice(e.id, e.text, Tone.Info)
+        is WEvent.Tool -> when {
+            e.name == "Bash" -> terminalRow(e, now, active)
+            e.diff != null && e.status != "error" -> diffRow(e, e.diff, cwd)
+            else -> toolRow(e, cwd, active)
+        }
+        is WEvent.Approval -> null
+    }
+
+    private fun toolRow(e: WEvent.Tool, cwd: String?, active: Boolean): Item.Tool {
+        val verb = verb(e.name)
+        val server = mcpServer(e.name)
+        val failed = e.status == "error"
+        return Item.Tool(
+            key = e.id,
+            verb = verb,
+            target = target(e, verb, server, cwd),
+            path = e.path,
+            running = e.status == "running" && active,
+            failed = failed,
+            error = if (failed) errorLines(e.output) else null,
+            ports = ports(e.output),
+            server = server,
+        )
+    }
+
+    private fun target(e: WEvent.Tool, verb: String, server: String?, cwd: String?): String {
+        if (e.path != null) return shortPath(e.path, cwd)
+        if (server != null) {
+            val s = e.summary?.trim() ?: ""
+            val spelled = e.name.removePrefix("mcp__").replace("__", " · ")
+            return if (s == server || s == spelled) "" else s
+        }
+        val summary = e.summary
+        if (summary != null && summary.isNotBlank()) {
+            return summary.removePrefix("${e.name}: ").removePrefix("$verb: ")
+        }
+        for (key in listOf("file_path", "pattern", "url", "query", "description")) {
+            e.input[key]?.let { return it }
+        }
+        return ""
+    }
+
+    private fun errorLines(output: String?): String? {
+        if (output == null) return null
+        val lines = output.removePrefix("…\n").trim().lines().filter { it.isNotBlank() }.take(3)
+        return lines.joinToString("\n")
+    }
+
+    private fun terminalRow(e: WEvent.Tool, now: Long, active: Boolean): Item.Terminal {
+        val running = e.status == "running" && active
+        val stopped = e.status == "running" && !active
+        val output = e.output?.trimEnd()
+        return Item.Terminal(
+            key = e.id,
+            command = e.input["command"] ?: e.summary?.removePrefix("Bash: ") ?: "",
+            lines = if (output == null) emptyList() else output.lines().takeLast(MAX_TERMINAL_LINES),
+            running = running,
+            exitCode = when {
+                running || stopped -> null
+                e.exitCode != null -> e.exitCode
+                e.status == "error" -> 1
+                else -> 0
+            },
+            elapsedMs = e.durationMs ?: if (running) maxOf(0L, now - e.ts) else 0L,
+            startedAt = if (running) e.ts else null,
+            ports = ports(e.output),
+            stopped = stopped,
+        )
+    }
+
+    private fun diffRow(e: WEvent.Tool, diff: WDiff, cwd: String?): Item.Diff {
+        val lines = ArrayList<DiffLine>()
+        diff.hunks.forEachIndexed { index, hunk ->
+            if (index > 0) lines.add(DiffLine('~', ""))
+            for (line in hunk.lines) {
+                lines.add(
+                    when {
+                        line.isEmpty() -> DiffLine(' ', "")
+                        line[0] == '+' || line[0] == '-' || line[0] == ' ' -> DiffLine(line[0], line.substring(1))
+                        else -> DiffLine(' ', line)
+                    }
+                )
+            }
+        }
+        val shown: List<DiffLine> = if (lines.size > MAX_DIFF_LINES) {
+            lines.subList(0, MAX_DIFF_LINES).toMutableList().also {
+                it.add(DiffLine('…', (lines.size - MAX_DIFF_LINES).toString()))
+            }
+        } else lines
+        val path = diff.path.ifBlank { e.path?.takeIf { it.isNotBlank() } ?: "" }
+        return Item.Diff(
+            key = e.id,
+            file = shortPath(path, cwd),
+            added = diff.added,
+            removed = diff.removed,
+            lines = shown,
+            path = path.ifBlank { null },
+            verb = verb(e.name),
+        )
+    }
+
+    // ---------------------------------------------------------------- approvals
+
+    private fun kindOf(waiting: WApproval?): ApprovalKind = when (waiting?.kind) {
+        "question" -> ApprovalKind.Question
+        "plan" -> ApprovalKind.Plan
+        else -> ApprovalKind.Tool
+    }
+
+    private fun resolution(
+        kind: ApprovalKind,
+        word: Resolved?,
+        answer: Resolution?,
+        eventDecision: String?,
+    ): Resolution? {
+        if (answer != null) return answer
+        val decision = word?.decision ?: eventDecision ?: return null
+        val by = word?.by
+        return when {
+            decision == "closed" -> Resolution.Closed
+            decision == "elsewhere" -> Resolution.AnsweredElsewhere
+            decision == "terminal" || decision == "unknown" || by == "terminal" -> Resolution.AnsweredOnMac
+            decision == "timeout" || by == "timeout" -> Resolution.TimedOut
+            decision == "allow" || decision == "always" -> when (kind) {
+                ApprovalKind.Question -> Resolution.Answered
+                ApprovalKind.Plan -> Resolution.PlanApproved
+                ApprovalKind.Tool -> if (decision == "always") Resolution.AllowedAlways else Resolution.Allowed
+            }
+            else -> if (kind == ApprovalKind.Plan) Resolution.KeptPlanning else Resolution.Denied
+        }
+    }
+
+    private fun approvalRow(
+        key: String,
+        id: String,
+        waiting: WApproval?,
+        word: Resolved?,
+        answer: Resolution?,
+        eventDecision: String?,
+        eventSummary: String?,
+    ): Item.Approval {
+        val kind = kindOf(waiting)
+        val summary = waiting?.summary?.takeIf { it.isNotBlank() } ?: eventSummary ?: ""
+        val tool = waiting?.toolName
+            ?: (if (summary.contains(':')) summary.substringBefore(':') else "").ifBlank { "Tool" }
+        val detail = waiting?.input?.get("command")
+            ?: if (summary.startsWith("$tool: ")) summary.substring(tool.length + 2) else summary
+        val agent = when {
+            waiting == null -> null
+            !waiting.agentLabel.isNullOrEmpty() -> waiting.agentLabel
+            waiting.agentId != null -> ""
+            else -> null
+        }
+        return Item.Approval(
+            key = key,
+            tool = tool,
+            detail = detail,
+            reason = waiting?.reason ?: "",
+            resolved = resolution(kind, word, answer, eventDecision),
+            approvalId = id,
+            kind = kind,
+            canAlways = waiting?.canAlways ?: false,
+            canSession = waiting?.canSession ?: false,
+            questions = waiting?.questions ?: emptyList(),
+            plan = waiting?.plan,
+            expiresAt = waiting?.expiresAt,
+            by = word?.by,
+            partial = waiting == null,
+            agent = agent,
+            change = waiting?.let { change(it.toolName, it.input, it.edits) },
+            autoDeny = waiting?.autoDeny ?: false,
+            alwaysRules = waiting?.alwaysRules ?: emptyList(),
+            alwaysScope = waiting?.alwaysScope,
+            why = waiting?.why,
+        )
+    }
+
+    // ---------------------------------------------------------------- hiding
+
+    /** Indices of running tool events that a waiting main-agent approval stands in for. */
+    private fun hiddenTools(events: List<WEvent>, waiting: List<WApproval>): Set<Int> {
+        val mainAgent = waiting.filter { it.agentId == null }
+        if (mainAgent.isEmpty()) return emptySet()
+        val names = mainAgent.mapTo(HashSet()) { it.toolName }
+
+        class Last { var any = -1; var bare = -1; val byCommand = HashMap<String, Int>() }
+        val last = HashMap<String, Last>()
+        events.forEachIndexed { index, e ->
+            if (e is WEvent.Tool && e.status == "running" && e.name in names) {
+                val l = last.getOrPut(e.name) { Last() }
+                l.any = index
+                val command = e.input["command"]
+                if (command == null) l.bare = index else l.byCommand[command] = index
+            }
+        }
+        val hidden = HashSet<Int>()
+        for (a in mainAgent) {
+            val l = last[a.toolName] ?: continue
+            val command = a.input["command"]
+            val index = if (command == null) l.any else maxOf(l.bare, l.byCommand[command] ?: -1)
+            if (index >= 0) hidden.add(index)
+        }
+        return hidden
     }
 
     // ---------------------------------------------------------------- build
-
-    private const val TERMINAL_MAX_LINES = 400
-    private const val DIFF_MAX_LINES = 120
-    private const val THINK_MIN_MS = 1_000L
-    private const val THINK_MAX_MS = 1_800_000L
-    private const val CLOSE_AFTER_MS = 4_000L
-    private const val ORPHAN_WAIT_MS = 10_000L
-    private const val CACHE_SLACK = 64
 
     fun build(
         events: List<WEvent>,
@@ -149,21 +362,23 @@ object Items {
         board: AgentBoard = AgentBoard.Empty,
         orphans: Boolean = true,
     ): List<Item> {
-        if (cache != null && (cache.cwd != cwd || cache.active != active)) {
-            cache.entries.clear()
-            cache.cwd = cwd
-            cache.active = active
+        if (cache != null) {
+            if (cache.cwd != cwd || cache.active != active) {
+                cache.entries.clear()
+                cache.cwd = cwd
+                cache.active = active
+            }
+            cache.generation++
         }
 
-        // Approvals of this session still waiting for an answer.
-        val waiting = approvals.values.filter {
-            it.sessionId == sessionId && it.id !in resolved && it.id !in answered
+        val waiting = ArrayList<WApproval>()
+        for ((id, a) in approvals) {
+            if (a.sessionId == sessionId && id !in resolved && id !in answered) waiting.add(a)
         }
-        val boardEmpty = board.isEmpty()
-        val asking: Set<String> =
-            if (boardEmpty) emptySet() else waiting.mapNotNullTo(HashSet()) { it.agentId }
+        val hidden = hiddenTools(events, waiting)
+        val asking: Set<String> = waiting.mapNotNullTo(HashSet()) { it.agentId }
 
-        // 5.8: command output folded under its user row.
+        // Command output belongs to the user row it names.
         val userIds = HashSet<String>()
         for (e in events) if (e is WEvent.User) userIds.add(e.id)
         val outputs = HashMap<String, MutableList<CommandOutput>>()
@@ -173,64 +388,44 @@ object Items {
             }
         }
 
-        // 5.7: the last running tool event matching each waiting main-agent approval is hidden.
-        val hidden = hiddenTools(events, waiting)
-
-        val namedApprovals = HashSet<String>()
-        for (e in events) if (e is WEvent.Approval) namedApprovals.add(e.approvalId)
-
-        val rows = ArrayList<Item>(events.size + 4)
-        val stillWaiting = ArrayList<Item>()
+        val useBoard = !board.isEmpty()
         val placedAgents = HashSet<String>()
         val placedWorkflows = HashSet<String>()
+        val approvalEvents = HashSet<String>()
 
-        for ((index, e) in events.withIndex()) {
-            when (e) {
-                is WEvent.Approval -> {
-                    val a = approvals[e.approvalId]
-                    val r = resolved[e.approvalId]
-                    val mine = answered[e.approvalId]
-                    val unknown = e.resolution == null && a == null && r == null && mine == null
-                    val closed = unknown && settled && now - e.ts > CLOSE_AFTER_MS
-                    val row = approvalRow(e.id, e.approvalId, if (closed) "closed" else e.resolution, e.summary, a, r, mine)
-                    if (row.resolved == null) stillWaiting.add(row) else rows.add(row)
+        val rows = ArrayList<Item>(events.size + 8)
+        val waitingRows = ArrayList<Item>()
+
+        events.forEachIndexed { index, e ->
+            when {
+                e is WEvent.Approval -> {
+                    approvalEvents.add(e.approvalId)
+                    val id = e.approvalId
+                    val waitingOne = approvals[id]
+                    val word = resolved[id]
+                    val answer = answered[id]
+                    var decision = e.resolution
+                    if (decision == null && waitingOne == null && word == null && answer == null &&
+                        settled && now - e.ts > UNSEEN_CLOSE_MS
+                    ) decision = "closed"
+                    val row = approvalRow(e.id, id, waitingOne, word, answer, decision, e.summary)
+                    if (row.resolved == null) waitingRows.add(row) else rows.add(row)
                 }
-                is WEvent.Notice -> {
-                    if (e.command != null && e.command in userIds) continue
-                    cachedRow(cache, e, cwd, active, now)?.let { rows.add(it) }
+                e is WEvent.Notice && e.command != null && e.command in userIds -> Unit
+                e is WEvent.Tool && index in hidden -> Unit
+                else -> {
+                    val card = if (useBoard && e is WEvent.Tool) helperCard(e, board, asking, placedAgents, placedWorkflows) else null
+                    val row = card ?: withNeighbours(cachedRow(e, cache, cwd, now, active), events, index, outputs, active, cache)
+                    if (row != null) rows.add(row)
                 }
-                is WEvent.Tool -> {
-                    if (index in hidden) continue
-                    if (!boardEmpty) {
-                        val card = card(e, board, asking, placedAgents, placedWorkflows)
-                        if (card != null) {
-                            rows.add(card); continue
-                        }
-                    }
-                    cachedRow(cache, e, cwd, active, now)?.let { rows.add(it) }
-                }
-                is WEvent.Thinking -> {
-                    val base = cachedRow(cache, e, cwd, active, now) as Item.Thinking
-                    val ongoing = active && index == events.lastIndex
-                    val prev = if (index > 0) events[index - 1] else null
-                    val took = if (prev is WEvent.User) (e.ts - prev.ts).takeIf { it in THINK_MIN_MS..THINK_MAX_MS } else null
-                    rows.add(if (base.ongoing == ongoing && base.tookMs == took) base else base.copy(ongoing = ongoing, tookMs = took))
-                }
-                is WEvent.User -> {
-                    val base = cachedRow(cache, e, cwd, active, now) as Item.User
-                    val out = outputs[e.id]
-                    rows.add(if (out == null) base else base.copy(output = out))
-                }
-                else -> cachedRow(cache, e, cwd, active, now)?.let { rows.add(it) }
             }
         }
 
-        // Group 2: running agents and workflows whose call isn't among the events.
-        if (orphans && !boardEmpty) {
+        if (useBoard && orphans) {
             board.agents.values
                 .filter {
                     it.running && it.id !in placedAgents && it.parentAgentId == null && it.workflowId == null &&
-                        !(it.toolUseId == null && now - it.startedAt < ORPHAN_WAIT_MS)
+                        !(it.toolUseId == null && now - it.startedAt < NEW_AGENT_MS)
                 }
                 .sortedBy { it.startedAt }
                 .forEach { rows.add(Item.AgentCard("agent:${it.id}", it.view(it.id in asking), board.nested(it.id, asking))) }
@@ -240,47 +435,18 @@ object Items {
                 .forEach { rows.add(Item.WorkflowCard("workflow:${it.id}", board.workflowView(it, asking))) }
         }
 
-        // Group 3: approvals with an event, still waiting.
-        rows.addAll(stillWaiting)
+        rows.addAll(waitingRows)
 
-        // Group 4: waiting approvals of this session with no event yet.
-        for (a in approvals.values) {
-            if (a.sessionId != sessionId || a.id in namedApprovals) continue
-            rows.add(approvalRow("approval-${a.id}", a.id, null, a.summary, a, resolved[a.id], answered[a.id]))
+        for ((id, a) in approvals) {
+            if (a.sessionId != sessionId || id in approvalEvents) continue
+            rows.add(approvalRow("approval-$id", id, a, resolved[id], answered[id], null, null))
         }
 
-        if (cache != null && cache.entries.size > events.size + CACHE_SLACK) {
-            val ids = HashSet<String>(events.size * 2)
-            for (e in events) ids.add(e.id)
-            cache.entries.keys.retainAll(ids)
-        }
+        if (cache != null) trim(cache, events.size)
         return rows
     }
 
-    private fun hiddenTools(events: List<WEvent>, waiting: List<WApproval>): Set<Int> {
-        val mainAgent = waiting.filter { it.agentId == null }
-        if (mainAgent.isEmpty()) return emptySet()
-        val names = mainAgent.mapTo(HashSet()) { it.toolName }
-        val running = HashMap<String, MutableList<Int>>()
-        for ((i, e) in events.withIndex()) {
-            if (e is WEvent.Tool && e.status == "running" && e.name in names) running.getOrPut(e.name) { ArrayList() }.add(i)
-        }
-        val hidden = HashSet<Int>()
-        for (a in mainAgent) {
-            val candidates = running[a.toolName] ?: continue
-            val wanted = a.input["command"]
-            for (k in candidates.indices.reversed()) {
-                val i = candidates[k]
-                val have = (events[i] as WEvent.Tool).input["command"]
-                if (wanted == null || have == null || wanted == have) {
-                    hidden.add(i); break
-                }
-            }
-        }
-        return hidden
-    }
-
-    private fun card(
+    private fun helperCard(
         e: WEvent.Tool,
         board: AgentBoard,
         asking: Set<String>,
@@ -288,179 +454,65 @@ object Items {
         placedWorkflows: MutableSet<String>,
     ): Item? {
         val call = e.toolUseId ?: e.id
-        when (e.name) {
-            "Agent", "Task" -> {
-                val agent = board.byCall[call] ?: return null
-                placedAgents.add(agent.id)
-                return Item.AgentCard(e.id, agent.view(agent.id in asking), board.nested(agent.id, asking))
-            }
-            "Workflow" -> {
-                val wf = board.workflowByCall[call] ?: return null
-                placedWorkflows.add(wf.id)
-                return Item.WorkflowCard(e.id, board.workflowView(wf, asking))
-            }
+        if (e.name == "Agent" || e.name == "Task") {
+            val agent = board.byCall[call] ?: return null
+            placedAgents.add(agent.id)
+            return Item.AgentCard(e.id, agent.view(agent.id in asking), board.nested(agent.id, asking))
+        }
+        if (e.name == "Workflow") {
+            val workflow = board.workflowByCall[call] ?: return null
+            placedWorkflows.add(workflow.id)
+            return Item.WorkflowCard(e.id, board.workflowView(workflow, asking))
         }
         return null
     }
 
-    /** The row of 5.1 to 5.4 for an event, reused from the cache when it's the same event object. */
-    private fun cachedRow(cache: Cache?, e: WEvent, cwd: String?, active: Boolean, now: Long): Item? {
-        if (cache == null) return row(e, cwd, active, now)
-        val hit = cache.entries[e.id]
-        if (hit != null && hit.event === e) return hit.row
-        val row = row(e, cwd, active, now)
-        // A running command without a duration shows a clock that moves with `now`: never kept.
-        val clock = e is WEvent.Tool && e.name == "Bash" && e.status == "running" && active && e.durationMs == null
-        if (clock) cache.entries.remove(e.id) else cache.entries[e.id] = Cache.Entry(e, row)
+    private fun cachedRow(e: WEvent, cache: Cache?, cwd: String?, now: Long, active: Boolean): Item? {
+        if (cache == null) return ownRow(e, cwd, now, active)
+        val entry = cache.entries[e.id]
+        if (entry != null && entry.event === e) {
+            entry.seen = cache.generation
+            return entry.row
+        }
+        val row = ownRow(e, cwd, now, active)
+        if (reusable(e, active)) cache.entries[e.id] = Cache.Entry(e, row, cache.generation)
+        else if (entry != null) cache.entries.remove(e.id)
         return row
     }
 
-    private fun row(e: WEvent, cwd: String?, active: Boolean, now: Long): Item? = when (e) {
-        is WEvent.User -> Item.User(e.id, e.text, files = e.files, command = e.command)
-        is WEvent.Assistant ->
-            if (e.text.isBlank() && !e.streaming) null else Item.Assistant(e.id, e.text, e.streaming, ports(e.text))
-        is WEvent.Thinking -> Item.Thinking(e.id, e.chars)
-        is WEvent.Result -> Item.Result(e.id, e.ok, e.durationMs, e.costUsd, e.turns, e.error)
-        is WEvent.Notice -> Item.Notice(e.id, e.text, tone(e.tone), e.command, e.blocker)
-        is WEvent.Unknown -> if (e.text.isNullOrBlank()) null else Item.Notice(e.id, e.text, Tone.Info)
-        is WEvent.Tool -> toolRow(e, cwd, active, now)
-        is WEvent.Approval -> null
-    }
-
-    private fun tone(tone: String): Tone = when (tone) {
-        "warn" -> Tone.Warn
-        "error" -> Tone.Error
-        else -> Tone.Info
-    }
-
-    private fun toolRow(e: WEvent.Tool, cwd: String?, active: Boolean, now: Long): Item {
-        val isRunning = e.status == "running"
-        if (e.name == "Bash") return terminal(e, isRunning && active, isRunning && !active, now)
-        val verb = verbOf(e.name)
-        if (e.diff != null && e.status != "error") return diffRow(e, cwd, verb)
-
-        val server = mcpServer(e.name)
-        val summary = e.summary
-        val target = when {
-            e.path != null -> shortPath(e.path, cwd)
-            server != null -> {
-                val s = summary?.trim() ?: ""
-                if (s == server || s == e.name.removePrefix("mcp__").replace("__", " · ")) "" else s
+    /** Applies what a row takes from the events around it, copying only when that changes something. */
+    private fun withNeighbours(
+        row: Item?,
+        events: List<WEvent>,
+        index: Int,
+        outputs: Map<String, List<CommandOutput>>,
+        active: Boolean,
+        cache: Cache?,
+    ): Item? {
+        val updated = when (row) {
+            is Item.Thinking -> {
+                val e = events[index]
+                val ongoing = active && index == events.lastIndex
+                val before = if (index > 0) events[index - 1] else null
+                val took = if (before is WEvent.User) (e.ts - before.ts).takeIf { it in THINK_MIN_MS..THINK_MAX_MS } else null
+                if (row.ongoing == ongoing && row.tookMs == took) row else row.copy(ongoing = ongoing, tookMs = took)
             }
-            !summary.isNullOrBlank() -> summary.removePrefix("${e.name}: ").removePrefix("$verb: ")
-            else -> listOf("file_path", "pattern", "url", "query", "description").firstNotNullOfOrNull { e.input[it] } ?: ""
-        }
-        val failed = e.status == "error"
-        val error = if (failed && e.output != null) {
-            e.output.removePrefix("…\n").trim().lines().filter { it.isNotBlank() }.take(3).joinToString("\n")
-        } else null
-        return Item.Tool(
-            e.id, verb, target, path = e.path, running = isRunning && active, failed = failed, error = error,
-            ports = ports(e.output), server = server,
-        )
-    }
-
-    private fun terminal(e: WEvent.Tool, running: Boolean, stopped: Boolean, now: Long): Item.Terminal {
-        val command = e.input["command"] ?: e.summary?.removePrefix("Bash: ") ?: ""
-        val lines = e.output?.trimEnd()?.lines()?.takeLast(TERMINAL_MAX_LINES) ?: emptyList()
-        val exitCode = when {
-            running || stopped -> null
-            e.exitCode != null -> e.exitCode
-            e.status == "error" -> 1
-            else -> 0
-        }
-        val elapsed = e.durationMs ?: if (running) maxOf(0L, now - e.ts) else 0L
-        return Item.Terminal(
-            e.id, command, lines, running, exitCode, elapsed,
-            startedAt = if (running) e.ts else null, ports = ports(e.output), stopped = stopped,
-        )
-    }
-
-    private fun diffRow(e: WEvent.Tool, cwd: String?, verb: String): Item.Diff {
-        val diff = e.diff!!
-        val lines = ArrayList<DiffLine>()
-        diff.hunks.forEachIndexed { i, hunk ->
-            if (i > 0) lines.add(DiffLine('~', ""))
-            for (l in hunk.lines) {
-                lines.add(
-                    when {
-                        l.isEmpty() -> DiffLine(' ', "")
-                        l[0] == '+' || l[0] == '-' || l[0] == ' ' -> DiffLine(l[0], l.substring(1))
-                        else -> DiffLine(' ', l)
-                    }
-                )
+            is Item.User -> {
+                val output = outputs[row.key] ?: emptyList()
+                if (row.output == output) row else row.copy(output = output)
             }
+            else -> return row
         }
-        val shown = if (lines.size > DIFF_MAX_LINES) {
-            lines.subList(0, DIFF_MAX_LINES).toMutableList().also { it.add(DiffLine('…', (lines.size - DIFF_MAX_LINES).toString())) }
-        } else lines
-        val path = diff.path.ifBlank { e.path ?: "" }
-        return Item.Diff(
-            e.id, shortPath(path, cwd), diff.added, diff.removed, shown,
-            path = path.ifBlank { null }, verb = verb,
-        )
+        if (updated !== row && cache != null) {
+            val entry = cache.entries[events[index].id]
+            if (entry != null && entry.event === events[index]) entry.row = updated
+        }
+        return updated
     }
 
-    // ---------------------------------------------------------------- approvals
-
-    private fun approvalRow(
-        key: String,
-        approvalId: String,
-        eventResolution: String?,
-        givenSummary: String?,
-        a: WApproval?,
-        r: Resolved?,
-        mine: Resolution?,
-    ): Item.Approval {
-        val kind = when (a?.kind) {
-            "question" -> ApprovalKind.Question
-            "plan" -> ApprovalKind.Plan
-            else -> ApprovalKind.Tool
-        }
-        val decision = r?.decision ?: eventResolution
-        val resolution: Resolution? = when {
-            mine != null -> mine
-            decision == null -> null
-            decision == "closed" -> Resolution.Closed
-            decision == "elsewhere" -> Resolution.AnsweredElsewhere
-            decision == "terminal" || decision == "unknown" || r?.by == "terminal" -> Resolution.AnsweredOnMac
-            decision == "timeout" || r?.by == "timeout" -> Resolution.TimedOut
-            decision == "allow" || decision == "always" -> when (kind) {
-                ApprovalKind.Question -> Resolution.Answered
-                ApprovalKind.Plan -> Resolution.PlanApproved
-                ApprovalKind.Tool -> if (decision == "always") Resolution.AllowedAlways else Resolution.Allowed
-            }
-            else -> if (kind == ApprovalKind.Plan) Resolution.KeptPlanning else Resolution.Denied
-        }
-        val summary = if (a != null && a.summary.isNotBlank()) a.summary else givenSummary ?: ""
-        val tool = a?.toolName ?: summary.substringBefore(':', "").ifBlank { "Tool" }
-        val detail = a?.input?.get("command") ?: if (summary.startsWith("$tool: ")) summary.substring(tool.length + 2) else summary
-        val agent = when {
-            a?.agentLabel != null -> a.agentLabel
-            a?.agentId != null -> ""
-            else -> null
-        }
-        return Item.Approval(
-            key = key,
-            tool = tool,
-            detail = detail,
-            reason = a?.reason ?: "",
-            resolved = resolution,
-            approvalId = approvalId,
-            kind = kind,
-            canAlways = a?.canAlways ?: false,
-            canSession = a?.canSession ?: false,
-            questions = a?.questions ?: emptyList(),
-            plan = a?.plan,
-            expiresAt = a?.expiresAt,
-            by = r?.by,
-            partial = a == null,
-            agent = agent,
-            change = if (a != null) change(a.toolName, a.input, a.edits) else null,
-            autoDeny = a?.autoDeny ?: false,
-            alwaysRules = a?.alwaysRules ?: emptyList(),
-            alwaysScope = a?.alwaysScope,
-            why = a?.why,
-        )
+    private fun trim(cache: Cache, eventCount: Int) {
+        if (cache.entries.size <= 2 * eventCount + 64) return
+        val now = cache.generation
+        cache.entries.values.removeAll { it.seen != now }
     }
 }

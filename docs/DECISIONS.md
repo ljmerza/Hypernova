@@ -5290,3 +5290,43 @@ The owner: "do the rest of the rewrites" (wave E). Nine files were measured agai
 7. **Words for the words wave** (kept as they were): the marker's sentence ("Hypernova runs Claude Code here for itself (the usage probe). Nothing here is yours."), the daemon log's start-up, projects-folder, history, `uncaught`, `unhandled rejection` and `stopping (…)` lines, `lan listener error`, and the demo's refusals and printed lines. `demo/README.md` still says the demo needs `openssl`.
 8. **Checks,** from the branch: `scripts/arch-check.py`, `license-notices.sh --check`, `tsc` for the daemon and for `demo/`, and the whole daemon suite with the real-Claude-Code e2e files (Claude Code 2.1.328, in throwaway homes): 5,361 tests, 5,360 passed and 1 skipped (the `systemZone` case that only applies where `/etc/localtime` names no zone). Wave D's tests (`test/lan/`, `account-path/`, `probe-link/`, `hub-link/`, `routes-link/`, `agents/flow/`) ran unchanged and pass.
 9. **Not proven:** a real phone pairing with the new QR code from a real terminal (the vectors and the decoder test `QrFramesTest` cover the drawing); a real phone or the emulator against the new demo server (`DemoServerTest` and `scripts/demo-shots.sh` weren't run; `demo-data.test.ts` plays the phone with Node's TLS client); the Android and desktop suites, as nothing under `android/` or `protocol/` changed.
+
+## The shared data files still carrying the original, written anew or accounted for (2026-11-19)
+
+The owner: "do the rest of the rewrites". Wave E's measure of the wave-d branch against the fork point found 15 files under `android/shared/.../data/` still matching the original by 12 to 57% of their lines over 25 characters. Each was classified first: (a) contract only, left as it is; (b) a rewrite whose description carried the original, done again from a behaviour-only description; (c) never rewritten, written anew. `Protocol.kt` and `Models.kt` stay out: their names and order are the data contract, which waits on a legal question.
+
+1. **Written anew in the sealed sandbox**, each copied in with only `package` and `import` lines changed (plus the licence line `license-notices.sh` keeps), each copy checked line for line against its source with those lines taken out, the mapping first proven by reproducing the earlier `slash-commands` copy byte for byte:
+
+   | File | Kind | nebrio-clean job | Lines alike before → after |
+   |---|---|---|---|
+   | `Navigation.kt` | (c) never rewritten | `nav-drafts` (+ CHANGE-1) | 32 of 106 → 9 of 112 |
+   | `Attachments.kt` | (c) never rewritten | `nav-drafts` | 34 of 60 → 8 of 56 |
+   | `Core.kt` | (c) never rewritten | `app-core` | 32 of 184 → 10 of 130 |
+   | `SlashCommands.kt` | (b) the description walked through the old reading step by step and listed Claude Code's commands in the original's order | `slash-commands-v2` (+ CHANGE-1) | 19 of 63 → 13 of 95 |
+   | `UpdatePolicy.kt` | (b) the description's meaning tables were the original's comments | `update-policy-v2` | 61 of 194 → 54 of 121 |
+   | `Items.kt` | (b) the description named the original's locals and its cache's insides | `chat-rows-v2` (+ CHANGE-1) | 40 of 241 → 37 of 265 |
+
+   What still matches is the public declarations callers use (the `Hub`-facing names, the update's states and events, Android's installer status numbers, the route and command signatures), wire words (`closed`, `elsewhere`, `allow`, `always`, `Bash: `), and one-line commonplaces the behaviour leaves little room for (`if (start < 0) return null`, `val failed = e.status == "error"`, the empty-text-has-no-lines rule as `if (old.isEmpty()) emptyList() else old.lines()`). The two (b) files whose counts barely moved, `UpdatePolicy.kt` and `Items.kt`, are mostly declarations and decision tables whose every branch the behaviour fixes; their comments, internal names, constants' names and layout are now the writers' own.
+
+2. **Small changes through earlier jobs:** `data-api` CHANGE-2 and `data-pairing` CHANGE-2 each reworded one comment that repeated its description's sentence, which was the original's comment (`ModelCatalog.kt` 34 → 33, `ConnLog.kt` 21 → 20). `nav-drafts` CHANGE-1 did the same for one comment and dropped an import of `SnapshotStateList`, which `arch-check.py` refuses in `:shared`.
+
+3. **Accounted for, left as they are (a):** every matching line is contract or a commonplace.
+   - `Hub.kt` (58 of 168): all are the `Hub` interface's members, `Link`, `Answer`, `NewSessionRequest` and the hub's exceptions, which every screen, `LiveHub` and the test hubs implement or call.
+   - `RouteChoice.kt` (55 of 310): already redone from behaviour-only descriptions ("The route and its pinned TLS", 10 to 12); the rest is signatures, the timing constants, the log's words, OkHttp's builder calls and commonplaces.
+   - `Codex.kt` (28 of 64), `Api.kt` (29 of 186), `Providers.kt` (19 of 124), `ModelCatalog.kt` (33 of 126): the `data-api` description was behaviour-only (tables of inputs and outputs). What matches is wire names and values (`read-only`, `workspace-write`, `apiKey`, `bad_key`, `no_credit`, the error codes), the JSON fields read with the host's helpers, the public declarations, the fixed timeouts as OkHttp calls, Claude Code's model list in its own words, and commonplaces.
+   - `DeviceCert.kt` (18 of 105): the DER encoders' one-liners the standard dictates (`tlv(0x0c, …)`, the common-name OID), the public names, the store's `prefs.edit().clear().apply()`.
+   - `ConnLog.kt` (20 of 144): the public types and fields, the route words, the log line's fixed format.
+   - `NewSessionMemory.kt` (25 of 87): the preference keys, which keep the owner's settings, `Remembered`'s fields, and the agent choice's rule table.
+   Together the 15 files went from 505 of 2,162 lines alike to 416 of 2,093.
+
+4. **Tests.** The new sealed tests came in under `android/shared/src/commonTest` (`TypedCommand*`, `InAppUpdate*`, `ScreenStack*`, `ComposerFiles*`, `ChatRows*`), so they run on the desktop JVM and on Android's host test. The earlier jobs' tests stay and pass unchanged against the new code (`Slash*Test` and the `Items*Test` files in `:desktop`, `UpdateFlow*Test`, `AboutUpdateTest`, `NavTest`): they are the proof that nothing a person sees moved. `app-core`'s 88 tests run only in its sealed folder, against stand-ins with test hooks the real types don't have; here `CoreServersTest`, `AllServersTest`, `AllServersSettingsTest`, `ConnectionServiceTest`, `NotificationControlsTest`, `NotifyActionsTest` and every screen test that starts `Core` are its proof.
+
+5. **Misfits, fixed through the sealed folders.** The earlier jobs' tests, kept unchanged, caught three: the first `slash-commands-v2` stored a copy of each noted "/" list where `SlashStoreTest` expects the very list back (CHANGE-1 keeps the list itself); the first `chat-rows-v2` gave a command with an empty output no lines and a failed tool with only whitespace output a null error, where `ItemsTerminalTest` and `ItemsToolRowTest` expect one empty line and an empty text (CHANGE-1 restores both, and keeps a blank tool name as given, as before).
+
+6. **Behaviour differences, at the edges only:** `progressWorthShowing` reads a negative byte count as 0. `noteCommands` keeps each list boxed in the store, so `knownCommands` returns the very list last noted even after an equal one.
+
+7. **The runs.** Every run's log (`audit/run-*.jsonl` in each job) shows each file it read or wrote under `/job` and no command running `claude`, `/opt`, `curl` or `wget`, reading `/home/sealed/.claude` or naming a real `/home`. One flag, checked: `app-core`'s writer read its own background task's output under the sandbox's private `/tmp` (`/tmp/claude-1000/-job/…`), a tmpfs that exists only inside the sandbox.
+
+8. **Checks from clean:** `:shared:desktopTest` and `:shared:testAndroidHostTest` 2,981 each and `:desktop:test` 2,088, all passing; `:app:testDebugUnitTest` with `verifyRoborazziDebug` 2,157, of which 36 failed. Nine were `WidgetSyncTest` under load (a known flake; all 9 pass alone). The other 27 are pictures and `StatusBarClockTest`'s two heights, and they fail the same way with this wave's eight changed files put back to the wave-d base: their references predate the 0.28.137 fixes on that base (always Allow, the one-line working panel), so they are the base's to re-record, not this change's. No picture moved here.
+
+9. **Not proven:** a real phone and a real desktop.

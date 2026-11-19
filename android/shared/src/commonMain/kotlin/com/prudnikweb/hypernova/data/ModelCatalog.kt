@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-/** Dollars per million tokens, in and out. */
+/** What a model costs: [input] is the US-dollar rate for prompt tokens, [output] for generated ones, each per 1M. */
 @Immutable data class ModelPrice(val input: Double, val output: Double)
 
 /**
