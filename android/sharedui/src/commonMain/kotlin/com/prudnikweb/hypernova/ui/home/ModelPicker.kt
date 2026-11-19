@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,12 +18,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import com.prudnikweb.hypernova.ui.session.ChatSheet
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.components.GlyphFigure
@@ -40,6 +37,7 @@ import com.prudnikweb.hypernova.ui.components.PickRow
 import com.prudnikweb.hypernova.data.Plural
 import com.prudnikweb.hypernova.data.Provider
 import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.Strings
 import com.prudnikweb.hypernova.ui.components.TagChip
 import com.prudnikweb.hypernova.ui.theme.Type
 import com.prudnikweb.hypernova.ui.components.UsageMeterCompact
@@ -48,63 +46,96 @@ import com.prudnikweb.hypernova.ui.components.consoleCase
 import com.prudnikweb.hypernova.ui.platform.pluralStringResource
 import com.prudnikweb.hypernova.ui.platform.stringResource
 import com.prudnikweb.hypernova.ui.platform.wordsNow
+import kotlin.math.roundToInt
 
-/** One entry of the model picker's list. */
-private sealed interface ModelEntry {
+/** More options than this in all, and the sheet gets a search box and a tall height of its own. */
+private const val PICKER_MANY = 12
+
+/** The sheet's own height when its list is long, so narrowing it by a search doesn't make it jump. */
+private val PICKER_TALL = 640.dp
+
+/** One entry of the picker's flat list: what it draws and the key that keeps it apart from every other. */
+private sealed interface PickerEntry {
     val key: String
 
-    data class Head(val provider: Provider) : ModelEntry {
-        override val key get() = "head:${provider.id}"
+    class ProviderHead(val provider: Provider) : PickerEntry {
+        override val key = "p:${provider.id}"
     }
 
-    data class PartHead(val provider: Provider, val part: ModelCatalog.Part, val count: Int) : ModelEntry {
-        override val key get() = "part:${provider.id}:$part"
+    class GroupHead(val provider: Provider, val part: ModelCatalog.Part, val count: Int) : PickerEntry {
+        override val key = "g:${provider.id}:${part.name}"
     }
 
-    data class Model(val provider: Provider, val option: ModelOption, val all: List<ModelOption>, override val key: String) : ModelEntry
+    class OptionEntry(
+        val provider: Provider,
+        val option: ModelOption,
+        val all: List<ModelOption>,
+        val chosen: Boolean,
+        override val key: String,
+    ) : PickerEntry
 
-    data class Loading(val provider: Provider) : ModelEntry {
-        override val key get() = "loading:${provider.id}"
+    class LoadingEntry(val provider: Provider) : PickerEntry {
+        override val key = "l:${provider.id}"
     }
 
-    data class Partial(val provider: Provider) : ModelEntry {
-        override val key get() = "partial:${provider.id}"
+    class PartialEntry(val provider: Provider) : PickerEntry {
+        override val key = "e:${provider.id}"
     }
 }
 
-private fun modelEntries(
+/** The picker's list, provider by provider, as section 1 lays it out. */
+private fun pickerEntries(
     providers: List<Provider>,
-    options: List<List<ModelOption>>,
+    offers: List<List<ModelOption>>,
     lists: List<ModelList>?,
     loading: Boolean,
-    words: String,
-): List<ModelEntry> {
-    val seeking = words.isNotBlank()
-    val out = ArrayList<ModelEntry>()
-    val keys = HashSet<String>()
+    query: String,
+    providerId: String?,
+    model: String?,
+): List<PickerEntry> {
+    val searching = query.isNotBlank()
+    val out = ArrayList<PickerEntry>()
+    val used = HashMap<String, Int>()
     providers.forEachIndexed { i, p ->
-        val all = options[i]
-        val found = ModelCatalog.search(all, words)
-        if (seeking && found.isEmpty()) return@forEachIndexed
-        out += ModelEntry.Head(p)
-        val parts = ModelCatalog.parts(found, p.builtIn)
-        for ((part, opts) in parts) {
-            val headed = !(part == ModelCatalog.Part.Current || (part == ModelCatalog.Part.Own && parts.size == 1))
-            if (headed) out += ModelEntry.PartHead(p, part, opts.size)
-            for (o in opts) {
-                var key = "model:${p.id}:$part:${o.value ?: "\u0000"}"
-                var n = 1
-                while (!keys.add(key)) key = "model:${p.id}:$part:${o.value ?: "\u0000"}#${n++}"
-                out += ModelEntry.Model(p, o, all, key)
+        val all = offers[i]
+        val shown = if (searching) ModelCatalog.search(all, query) else all
+        if (searching && shown.isEmpty()) return@forEachIndexed
+        out += PickerEntry.ProviderHead(p)
+        val parts = ModelCatalog.parts(shown, p.builtIn)
+        for ((part, options) in parts) {
+            val headed = part != ModelCatalog.Part.Current && !(part == ModelCatalog.Part.Own && parts.size == 1)
+            if (headed) out += PickerEntry.GroupHead(p, part, options.size)
+            for (o in options) {
+                val base = "o:${p.id}:${part.name}:${o.value ?: "\u0000default"}"
+                val n = used[base] ?: 0
+                used[base] = n + 1
+                val chosen = p.id == providerId && o.value == model
+                out += PickerEntry.OptionEntry(p, o, all, chosen, "$base:$n")
             }
         }
-        if (!seeking) {
-            val own = lists?.firstOrNull { it.providerId == p.id }
-            if (!p.builtIn && loading && own == null) out += ModelEntry.Loading(p)
-            else if (own?.error != null) out += ModelEntry.Partial(p)
+        if (!searching) {
+            val list = lists?.firstOrNull { it.providerId == p.id }
+            if (!p.builtIn && loading && list == null) out += PickerEntry.LoadingEntry(p)
+            else if (list?.error != null) out += PickerEntry.PartialEntry(p)
         }
     }
     return out
+}
+
+private fun entryKind(e: PickerEntry): Int = when (e) {
+    is PickerEntry.ProviderHead -> 0
+    is PickerEntry.GroupHead -> 1
+    is PickerEntry.OptionEntry -> 2
+    is PickerEntry.LoadingEntry -> 3
+    is PickerEntry.PartialEntry -> 4
+}
+
+/** Where the list starts on opening: one row above the chosen one, the list's start when it's the first row. */
+private fun openingIndex(entries: List<PickerEntry>): Int {
+    val chosen = entries.indexOfFirst { it is PickerEntry.OptionEntry && it.chosen }
+    if (chosen < 0) return -1
+    val above = (chosen - 1 downTo 0).firstOrNull { entries[it] is PickerEntry.OptionEntry } ?: return 0
+    return above
 }
 
 @Composable
@@ -122,58 +153,66 @@ internal fun ModelPicker(
     top: (@Composable () -> Unit)? = null,
     forNewSession: Boolean = false,
 ) {
-    var words by rememberSaveable { mutableStateOf("") }
-    val options = providers.map { if (forNewSession) ModelCatalog.forNewSession(it, lists) else ModelCatalog.of(it, lists) }
-    val total = options.sumOf { it.size }
-    val boxShown = total > 14
-    val entries = modelEntries(providers, options, lists, loading, words)
-
-    val start = remember {
-        val at = entries.indexOfFirst { it is ModelEntry.Model && it.provider.id == providerId && it.option.value == model }
-        if (at > 0) at - 1 else 0
+    val title = stringResource(Str.model)
+    val offers = remember(providers, lists, forNewSession) {
+        providers.map { if (forNewSession) ModelCatalog.forNewSession(it, lists) else ModelCatalog.of(it, lists) }
     }
-    val listState = rememberLazyListState(start)
-    val firstWords = remember { booleanArrayOf(true) }
-    LaunchedEffect(words) {
-        if (firstWords[0]) firstWords[0] = false else listState.requestScrollToItem(0)
+    val total = offers.sumOf { it.size }
+    val long = total > PICKER_MANY
+    var query by rememberSaveable { mutableStateOf("") }
+    val entries = remember(providers, offers, lists, loading, query, providerId, model) {
+        pickerEntries(providers, offers, lists, loading, query, providerId, model)
     }
 
-    ChatSheet(
-        title = stringResource(Str.model),
-        onDismiss = onDismiss,
-        height = if (total > 8) 640.dp else null,
-        scroll = false,
-    ) {
-        HText(stringResource(Str.model), style = Type.title, color = HN.ink)
+    // Opening shows the chosen row with one above it; a list that only comes later is scrolled once it does,
+    // unless the owner has moved it already.
+    val start = remember { openingIndex(entries) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = maxOf(start, 0))
+    var placed by rememberSaveable { mutableStateOf(start >= 0) }
+    val laterStart = if (placed || query.isNotBlank()) -1 else openingIndex(entries)
+    LaunchedEffect(laterStart) {
+        if (laterStart >= 0 && !placed) {
+            placed = true
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.scrollToItem(laterStart)
+        }
+    }
+
+    // Each change of the words takes the list back to its top; opening (or coming back with saved words) doesn't.
+    var lastQuery by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (query != lastQuery) {
+            lastQuery = query
+            listState.scrollToItem(0)
+        }
+    }
+
+    ChatSheet(title = title, onDismiss = onDismiss, height = if (long) PICKER_TALL else null, scroll = false) {
+        HText(title, Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 8.dp).semantics { heading() }, style = Type.title)
         if (top != null) {
-            Spacer(Modifier.height(10.dp))
-            top()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp)) { top() }
         }
-        if (boxShown) {
-            Spacer(Modifier.height(12.dp))
-            SearchField(words, { words = it }, stringResource(Str.ns_search_models))
-        } else {
-            Spacer(Modifier.height(4.dp))
+        if (long) {
+            SearchField(
+                value = query,
+                onChange = { query = it },
+                placeholder = stringResource(Str.ns_search_models),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+            )
         }
-        LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), state = listState, contentPadding = listBottom()) {
-            entries.forEach { e ->
-                item(e.key) {
-                    when (e) {
-                        is ModelEntry.Head -> ProviderHeading(e.provider, providerTrail)
-                        is ModelEntry.PartHead -> ModelPartHeading(e.part, e.count)
-                        is ModelEntry.Model -> ModelRow(
-                            e.provider, e.option, e.all, weeks, now,
-                            chosen = e.provider.id == providerId && e.option.value == model,
-                            onPick = onPick,
-                        )
-                        is ModelEntry.Loading -> LoadingLine(stringResource(Str.ns_loading_models), Modifier.padding(10.dp))
-                        is ModelEntry.Partial -> HText(
-                            stringResource(Str.ns_models_partial),
-                            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            style = Type.small,
-                            color = HN.inkDim,
-                        )
-                    }
+        val words = wordsNow()
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = listState, contentPadding = listBottom()) {
+            items(entries.size, key = { entries[it].key }, contentType = { entryKind(entries[it]) }) { i ->
+                when (val e = entries[i]) {
+                    is PickerEntry.ProviderHead -> ProviderHeading(e.provider, providerTrail)
+                    is PickerEntry.GroupHead -> GroupLabel(e.part, e.count)
+                    is PickerEntry.OptionEntry -> OptionRow(e, weeks, now, words, onPick)
+                    is PickerEntry.LoadingEntry -> LoadingLine(stringResource(Str.ns_loading_models), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                    is PickerEntry.PartialEntry -> HText(
+                        stringResource(Str.ns_models_partial),
+                        Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                        style = Type.small,
+                        color = HN.inkDim,
+                    )
                 }
             }
         }
@@ -183,121 +222,123 @@ internal fun ModelPicker(
 @Composable
 private fun ProviderHeading(p: Provider, providerTrail: @Composable (Provider) -> Pair<String, Boolean>?) {
     val trail = providerTrail(p)
-    PartHeader(p.name, trail = trail?.first, trailColor = if (trail?.second == true) HN.amber else HN.inkDim)
+    PartHeader(
+        label = p.name,
+        trail = trail?.first,
+        trailColor = if (trail?.second == true) HN.amber else HN.inkDim,
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+    )
 }
 
 @Composable
-private fun ModelPartHeading(part: ModelCatalog.Part, count: Int) {
-    val words = stringResource(
-        when (part) {
-            ModelCatalog.Part.Older -> Str.ns_earlier
-            ModelCatalog.Part.Own -> Str.ns_own_models
-            else -> Str.ns_all_models
-        },
-    )
+private fun GroupLabel(part: ModelCatalog.Part, count: Int) {
+    val label = when (part) {
+        ModelCatalog.Part.Older -> stringResource(Str.ns_earlier)
+        ModelCatalog.Part.Own -> stringResource(Str.ns_own_models)
+        else -> stringResource(Str.ns_all_models)
+    }
     Row(
-        Modifier.padding(start = 10.dp, top = 10.dp, bottom = 2.dp).semantics { heading() },
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp).semantics(mergeDescendants = true) { heading() },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HText(consoleCase(words), style = Type.label, color = HN.inkDim)
+        HText(consoleCase(label), Modifier.weight(1f, fill = false), style = Type.label, color = HN.inkDim)
         if (part == ModelCatalog.Part.Catalogue) {
-            Spacer(Modifier.width(8.dp))
-            HText(
-                pluralStringResource(Plural.ns_models_count, count, count),
-                style = Type.label.copy(letterSpacing = Type.label.letterSpacing * 0.5f),
-                color = HN.inkGhost,
-            )
+            HText(pluralStringResource(Plural.ns_models_count, count, count), style = Type.label, color = HN.inkGhost)
         }
     }
 }
 
-/** What sits under a model's name: its description, or failing that its id in the code's face. */
-private sealed interface Under {
-    val words: String
-
-    class Description(override val words: String) : Under
-    class ModelId(override val words: String) : Under
-}
-
-/**
- * How a model's row names it. [defaultAs]: for the default option, the name of the model it stands for when that's not
- * its own; [tag]: the chip beside the name; [under]: what's under the name.
- */
-private class RowFace(val defaultAs: String?, val tag: String?, val under: Under?)
-
-private fun faceOf(o: ModelOption, all: List<ModelOption>): RowFace {
-    val defaultAs = if (o.value != null) null else ModelCatalog.shown(o, all).takeUnless { it == o.name }
-    val under = when {
-        o.description != null -> Under.Description(o.description)
-        o.model != null && o.model != o.name -> Under.ModelId(o.model)
-        else -> null
-    }
-    return RowFace(defaultAs, defaultAs ?: o.slot?.uppercase(), under)
-}
+/** What an option's row shows and says, worked out once. */
+private class OfferFacts(
+    val tag: String?,
+    val under: String?,
+    val underIsId: Boolean,
+    val week: ModelWeek?,
+    val context: String?,
+    val price: String?,
+)
 
 @Composable
-private fun ModelRow(
-    p: Provider,
-    o: ModelOption,
-    all: List<ModelOption>,
-    weeks: List<ModelWeek>,
-    now: Long,
-    chosen: Boolean,
-    onPick: (String, String?) -> Unit,
-) {
-    val face = faceOf(o, all)
+private fun rowFacts(e: PickerEntry.OptionEntry, weeks: List<ModelWeek>): OfferFacts {
+    val o = e.option
+    val runs = if (o.value == null) ModelCatalog.shown(o, e.all).takeIf { it != o.name } else null
+    val tag = if (o.value == null) runs else o.slot?.uppercase()
+    val under = o.description ?: o.model?.takeIf { it != o.name }
     val price = o.price?.let {
         if (ModelCatalog.free(it)) stringResource(Str.ns_free) else "${ModelCatalog.dollars(it.input)} / ${ModelCatalog.dollars(it.output)}"
     }
-    val week = if (p.builtIn) ModelCatalog.week(o, weeks) else null
-    val meter = week?.let {
-        val reset = if (ModelWeeks.trail(it, now) == ModelWeeks.Trail.None) 0L else it.resetsAt ?: 0L
-        UsageWindow.of(it.pct, reset, now, limited = it.full)
-    }
-    val w = wordsNow()
-    val said = buildList {
-        add(w.getString(Str.ns_row_said, o.name))
-        face.defaultAs?.let { add(w.getString(Str.ns_runs_said, it)) }
-        o.description?.let { add("$it.") }
-        o.context?.let { add(w.getString(Str.ns_context_said, ModelCatalog.contextText(it))) }
-        o.price?.let {
-            add(
-                if (ModelCatalog.free(it)) w.getString(Str.ns_free_said)
-                else w.getString(Str.ns_price_said, ModelCatalog.dollars(it.input), ModelCatalog.dollars(it.output)),
-            )
-        }
-        week?.let { add(w.getString(Str.ns_week_said, (it.pct * 100).roundToInt().coerceIn(0, 100))) }
-    }.joinToString(" ")
+    return OfferFacts(
+        tag = tag,
+        under = under,
+        underIsId = o.description == null && under != null,
+        week = if (e.provider.builtIn) ModelCatalog.week(o, weeks) else null,
+        context = o.context?.let { ModelCatalog.contextText(it) },
+        price = price,
+    )
+}
 
-    PickRow(onClick = { onPick(p.id, o.value) }, chosen = chosen, radio = true, said = said, min = 56.dp) {
-        Column(Modifier.weight(1f).clearAndSetSemantics { }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HText(o.name, Modifier.weight(1f, fill = false), style = Type.body, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                face.tag?.let {
-                    Spacer(Modifier.width(8.dp))
-                    TagChip(it, compact = true)
-                }
+/** The row as one sentence for a screen reader. */
+private fun rowSaid(e: PickerEntry.OptionEntry, f: OfferFacts, words: Strings): String {
+    val o = e.option
+    val parts = ArrayList<String>()
+    parts += words.getString(Str.ns_row_said, o.name)
+    if (o.value == null && f.tag != null) parts += words.getString(Str.ns_runs_said, f.tag)
+    o.description?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += if (it.endsWith(".")) it else "$it." }
+    f.context?.let { parts += words.getString(Str.ns_context_said, it) }
+    o.price?.let {
+        parts += if (ModelCatalog.free(it)) words.getString(Str.ns_free_said)
+        else words.getString(Str.ns_price_said, ModelCatalog.dollars(it.input), ModelCatalog.dollars(it.output))
+    }
+    f.week?.let { parts += words.getString(Str.ns_week_said, (it.pct * 100).roundToInt().coerceIn(0, 100)) }
+    return parts.joinToString(" ")
+}
+
+@Composable
+private fun OptionRow(e: PickerEntry.OptionEntry, weeks: List<ModelWeek>, now: Long, words: Strings, onPick: (String, String?) -> Unit) {
+    val f = rowFacts(e, weeks)
+    val o = e.option
+    PickRow(
+        onClick = { onPick(e.provider.id, o.value) },
+        modifier = Modifier.padding(horizontal = 8.dp),
+        chosen = e.chosen,
+        radio = true,
+        said = rowSaid(e, f, words),
+        min = 64.dp,
+    ) {
+        Spacer(Modifier.width(12.dp))
+        Column(
+            Modifier.weight(1f).align(Alignment.CenterVertically).padding(vertical = 10.dp).semantics { hideFromAccessibility() },
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                HText(o.name, Modifier.weight(1f, fill = false), style = Type.body)
+                if (f.tag != null) TagChip(f.tag, compact = true)
             }
-            when (val u = face.under) {
-                is Under.Description -> HText(u.words, style = Type.small, color = HN.inkDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                is Under.ModelId -> HText(u.words, style = Type.monoSmall, color = HN.inkDim, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                null -> {}
+            if (f.under != null) {
+                HText(f.under, style = if (f.underIsId) Type.monoSmall else Type.small, color = HN.inkDim)
             }
-            if (meter != null) {
-                Spacer(Modifier.height(6.dp))
-                UsageMeterCompact(stringResource(Str.seven_days), meter, barWidth = 48.dp)
+            val week = f.week
+            if (week != null) {
+                val reset = if (ModelWeeks.trail(week, now) == ModelWeeks.Trail.None) 0L else week.resetsAt ?: 0L
+                UsageMeterCompact(
+                    label = stringResource(Str.seven_days),
+                    p = UsageWindow.of(week.pct, reset, now, limited = week.full),
+                    modifier = Modifier.padding(top = 4.dp),
+                    barWidth = 28.dp,
+                )
             }
         }
-        if (o.context != null || price != null) {
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Top) {
-                o.context?.let { GlyphFigure(Glyph.Token, ModelCatalog.contextText(it)) }
-                if (price != null) {
-                    Spacer(Modifier.height(4.dp))
-                    GlyphFigure(Glyph.Note, price)
-                }
+        if (f.context != null || f.price != null) {
+            Column(
+                Modifier.align(Alignment.CenterVertically).padding(start = 8.dp).semantics { hideFromAccessibility() },
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (f.context != null) GlyphFigure(Glyph.Token, f.context)
+                if (f.price != null) GlyphFigure(Glyph.Note, f.price)
             }
         }
-        ChosenMark(chosen)
+        Row(Modifier.align(Alignment.CenterVertically).padding(start = 8.dp, end = 4.dp)) { ChosenMark(e.chosen) }
     }
 }
