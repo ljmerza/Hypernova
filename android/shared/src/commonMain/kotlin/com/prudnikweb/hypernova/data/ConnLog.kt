@@ -201,7 +201,7 @@ object ConnText {
     private fun clock(at: Long): String = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(Date(at))
 }
 
-/** The app's one connection log. Entries may come from any thread. */
+/** Single process-wide instance of the connection log; any thread may add to it. */
 object ConnLog {
     const val TAG = "HypernovaConn"
     const val CAPACITY = 600

@@ -2,7 +2,6 @@ package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.snapshots.SnapshotStateList
 
 /** One screen of the app. [key] identifies the screen for its saved state. */
 sealed interface Route {
@@ -151,7 +150,7 @@ sealed interface Route {
 
 /** The screens the person has open, bottom first. All changes are made to [stack] in place. */
 class Nav {
-    val stack: SnapshotStateList<Route> = mutableStateListOf(Route.Home)
+    val stack = mutableStateListOf<Route>(Route.Home)
 
     val top: Route get() = stack.last()
 
@@ -222,7 +221,7 @@ fun inSettings(stack: List<Route>): Boolean {
     return stack.drop(1).all { it.isSettingsPage || it is Route.Web }
 }
 
-/** The pairing screen's states. */
+/** Where a pairing attempt stands: in progress, finished, or failed. */
 sealed interface PairFlow {
     @Immutable
     data class Working(val link: PairLink) : PairFlow
