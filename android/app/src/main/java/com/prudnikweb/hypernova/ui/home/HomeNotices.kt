@@ -2,13 +2,14 @@ package com.prudnikweb.hypernova.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -70,33 +72,43 @@ import com.prudnikweb.hypernova.ui.fx.rememberCountdownNow
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 
-// ─── Doing something from a notice ──────────────────────────────────────────
+// ─── Shared pieces ──────────────────────────────────────────────────────────
+
+/** Room between a line and what follows it. */
+private val LineGap = 6.dp
+
+/** Extra room before a group of buttons. */
+private val ButtonsGap = 6.dp
+
+/** Room between buttons side by side, and between their rows when they wrap. */
+private val ButtonGap = 8.dp
+
+/** Which way Sign in was tapped for: none, here on the phone, or in a window on the server. */
+private const val WAY_NONE = 0
+private const val WAY_HERE = 1
+private const val WAY_WINDOW = 2
 
 /**
- * One piece of work at a time for one notice: a call while one is still going does nothing; the work runs in the app's
- * scope; a failure's message is toasted; either way the notice is free again afterwards.
+ * Doing something from a notice: one at a time. A tap while one is going does nothing; the work runs in the app's
+ * scope, a failure's message (empty when it has none) is said through the toast, and the notice is free again after.
  */
-private class Doer {
-    var busy by mutableStateOf(false)
-        private set
+private class OneAtATime {
+    private var busy by mutableStateOf(false)
     var scope: CoroutineScope? = null
     var toast: (String) -> Unit = {}
 
-    fun <T> run(work: suspend () -> Result<T>, onDone: (T) -> Unit = {}) {
-        val scope = scope ?: return
+    fun <T> go(work: suspend () -> Result<T>, then: (T) -> Unit = {}) {
+        val s = scope ?: return
         if (busy) return
         busy = true
-        val toast = toast
-        scope.launch {
+        val say = toast
+        s.launch {
             try {
-                val result = try {
-                    work()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    Result.failure(e)
-                }
-                result.fold(onSuccess = onDone, onFailure = { toast(it.message ?: "") })
+                work().fold(onSuccess = then, onFailure = { say(it.message ?: "") })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                say(e.message ?: "")
             } finally {
                 busy = false
             }
@@ -105,11 +117,41 @@ private class Doer {
 }
 
 @Composable
-private fun rememberDoer(): Doer {
-    val doer = remember { Doer() }
+private fun rememberOneAtATime(): OneAtATime {
+    val doer = remember { OneAtATime() }
     doer.scope = LocalAppScope.current
     doer.toast = LocalToast.current
     return doer
+}
+
+/** Explanations: small and muted. */
+@Composable
+private fun QuietLine(text: String, modifier: Modifier = Modifier) {
+    HText(text, modifier.fillMaxWidth(), style = Type.small, color = HN.inkMuted)
+}
+
+/** An error's words: small, in danger. */
+@Composable
+private fun ErrorLine(text: String, modifier: Modifier = Modifier) {
+    HText(text, modifier.fillMaxWidth(), style = Type.small, color = HN.danger)
+}
+
+/** A heading's words, in ink. */
+@Composable
+private fun HeadingLine(text: String, modifier: Modifier = Modifier) {
+    HText(text, modifier.fillMaxWidth(), style = Type.heading, color = HN.ink)
+}
+
+/** Buttons side by side that wrap onto another line when they don't fit, with room above them. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WrappingButtons(content: @Composable () -> Unit) {
+    Spacer(Modifier.height(ButtonsGap))
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGap),
+        verticalArrangement = Arrangement.spacedBy(ButtonGap),
+    ) { content() }
 }
 
 // ─── Can't reach the server ─────────────────────────────────────────────────
@@ -118,20 +160,18 @@ private fun rememberDoer(): Doer {
 internal fun OfflineCard(hub: Hub, modifier: Modifier = Modifier) {
     val link = hub.link
     val context = LocalContext.current
-    val res = context.resources
     val opener = LocalOpener.current
     var now by remember(link) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(link) {
         while (true) {
+            now = System.currentTimeMillis()
             delay(1000)
-            // A tick is at least a second on: the wall clock, or a second past the last tick when the clock lags.
-            now = maxOf(System.currentTimeMillis(), now + 1000)
         }
     }
     val retryAt = link.retryAt
     val stamp = when {
         link.retrying -> stringResource(R.string.retrying_now)
-        retryAt != null && retryAt - now >= 1000 -> stringResource(R.string.retrying_in, formatDuration(res, retryAt - now))
+        retryAt != null && retryAt - now >= 1000 -> stringResource(R.string.retrying_in, formatDuration(context.resources, retryAt - now))
         retryAt != null -> stringResource(R.string.retrying_now)
         else -> null
     }
@@ -146,32 +186,32 @@ internal fun OfflineCard(hub: Hub, modifier: Modifier = Modifier) {
         glyph = Glyph.Unlink,
         stamp = stamp,
         action = AttentionAction(stringResource(R.string.retry_now), { hub.retry() }),
-        links = listOf(AttentionAction(stringResource(R.string.connlog_open), { opener.connectionLog() })),
-        content = tried?.let { report -> { RouteTriedRow(report, showBase = hub.mac.via == Mac.VIA_REMOTE) } },
+        links = listOf(AttentionAction(stringResource(R.string.connlog_open), opener.connectionLog)),
+        content = if (tried == null) null else {
+            { RouteTriedRow(tried, showBase = hub.mac.via == Mac.VIA_REMOTE) }
+        },
     )
 }
 
 // ─── The account ────────────────────────────────────────────────────────────
 
+/** The account notice stays (can't be swiped away) while a sign-in is under way or one is being chosen. */
+private fun accountCardKept(signingIn: Boolean, choosing: Boolean): Boolean = signingIn || choosing
+
 @Composable
 fun continueLabel(p: Provider): String =
-    if (p.builtIn) stringResource(R.string.account_continue_subscription) else stringResource(R.string.account_continue_on, p.name)
-
-/** Which way Sign in was tapped. */
-private const val WAY_NONE = 0
-private const val WAY_HERE = 1
-private const val WAY_WINDOW = 2
+    if (p.builtIn) stringResource(R.string.account_continue_subscription)
+    else stringResource(R.string.account_continue_on, p.name)
 
 @Composable
 internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () -> Unit, modifier: Modifier = Modifier) {
     val a = hub.account
     val now = rememberCountdownNow(a.limit?.resetsAt)
-    val context = LocalContext.current
-    val res = context.resources
-    val strings = context.strings
-    val opener = LocalOpener.current
-    val doer = rememberDoer()
     var way by rememberSaveable { mutableIntStateOf(WAY_NONE) }
+    val doer = rememberOneAtATime()
+    val context = LocalContext.current
+    val opener = LocalOpener.current
+    val strings = context.strings
 
     val limit = a.resting(now)
     if (a.state == Account.LIMITED && limit == null) return
@@ -179,77 +219,83 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
     val hit: Session? = a.sessionId?.let { hub.session(it) }?.takeIf { it.activeBlock(a, hub.providers, now) != null }
     val other: Provider? = hub.providers.healthyOther(a, hit?.providerId, now)
     val until: Long? = limit?.resetsAt
-    val timeLeft: String? = until?.let { formatDuration(res, maxOf(0L, it - now)) }
-    val label = AccountWords.label(strings, limit)
-    fun clock(t: Long) = AccountWords.clock(strings, t, now)
-    fun at(t: Long) = AccountWords.atClock(strings, t, now)
+    val left: String? = until?.let { formatDuration(context.resources, max(0L, it - now)) }
+    val resetsIn: String? = left?.let { stringResource(R.string.resets_in, it) }
 
-    // What it says.
-    val resetsIn = timeLeft?.let { stringResource(R.string.resets_in, it) }
-    val restTitle = if (until != null) stringResource(R.string.account_rest_title, clock(until)) else label
+    var title: String
+    var line: String? = null
     var stamp: String? = null
-    val title: String
-    val line: String?
     when (a.state) {
         Account.LIMITED -> {
-            limit!!
+            val l = limit!!
+            val label = AccountWords.label(strings, l)
+            val restTitle = until?.let { stringResource(R.string.account_rest_title, AccountWords.clock(strings, it, now)) } ?: label
+            stamp = resetsIn
             when {
-                limit.usingCredits -> {
-                    stamp = resetsIn
+                l.usingCredits -> {
                     title = stringResource(R.string.account_on_credits_title)
-                    line = until?.let { stringResource(R.string.account_on_credits_body, clock(it)) }
+                    line = until?.let { stringResource(R.string.account_on_credits_body, AccountWords.clock(strings, it, now)) }
                 }
-                limit.window == "seven_day" -> {
-                    stamp = timeLeft?.let { stringResource(R.string.account_returns_in, it) }
+                l.window == "seven_day" -> {
+                    stamp = left?.let { stringResource(R.string.account_returns_in, it) }
                     title = stringResource(R.string.account_week_title)
-                    line = until?.let { stringResource(R.string.account_week_body, at(it)) }
+                    line = until?.let { stringResource(R.string.account_week_body, AccountWords.atClock(strings, it, now)) }
                 }
-                limit.window == "model" -> {
-                    stamp = resetsIn
-                    val model = AccountWords.model(limit)
-                    title = if (model != null && until != null) stringResource(R.string.account_model_title, model, clock(until))
-                    else stringResource(R.string.account_model_title_plain, label)
+                l.window == "model" -> {
+                    val model = AccountWords.model(l)
+                    title = if (model != null && until != null) {
+                        stringResource(R.string.account_model_title, model, AccountWords.clock(strings, until, now))
+                    } else {
+                        stringResource(R.string.account_model_title_plain, label)
+                    }
                     line = stringResource(R.string.account_model_body)
                 }
-                limit.window == "credits" -> {
-                    stamp = resetsIn
+                l.window == "credits" -> {
                     title = restTitle
                     line = stringResource(R.string.account_credits_limit_body)
                 }
                 else -> {
-                    stamp = resetsIn
                     title = restTitle
-                    val auto = limit.autoResumeAt
-                    line = if (auto != null && auto > now) stringResource(R.string.account_rest_body_auto, at(auto))
-                    else stringResource(R.string.account_rest_body)
+                    val auto = l.autoResumeAt
+                    line = if (auto != null && auto > now) {
+                        stringResource(R.string.account_rest_body_auto, AccountWords.atClock(strings, auto, now))
+                    } else {
+                        stringResource(R.string.account_rest_body)
+                    }
                 }
             }
         }
         Account.NO_CREDIT -> {
             stamp = resetsIn
             title = stringResource(R.string.account_credits_title)
-            line = when (a.reason) {
-                "spend_cap" -> stringResource(R.string.account_credits_body_cap)
-                "api_credit" -> stringResource(R.string.account_credits_body_api)
-                else -> stringResource(R.string.account_credits_body)
-            }
+            line = stringResource(
+                when (a.reason) {
+                    "spend_cap" -> R.string.account_credits_body_cap
+                    "api_credit" -> R.string.account_credits_body_api
+                    else -> R.string.account_credits_body
+                }
+            )
         }
         Account.LOGGED_OUT -> {
             title = stringResource(R.string.account_signed_out_title, hub.mac.name)
-            line = when (a.reason) {
-                "expired" -> stringResource(R.string.account_signed_out_expired)
-                "revoked" -> stringResource(R.string.account_signed_out_revoked)
-                "rejected" -> stringResource(R.string.account_signed_out_rejected)
-                else -> stringResource(R.string.account_signed_out_body)
-            }
+            line = stringResource(
+                when (a.reason) {
+                    "expired" -> R.string.account_signed_out_expired
+                    "revoked" -> R.string.account_signed_out_revoked
+                    "rejected" -> R.string.account_signed_out_rejected
+                    else -> R.string.account_signed_out_body
+                }
+            )
         }
         Account.NO_SUBSCRIPTION -> {
-            title = when (a.reason) {
-                "ended", "trial_ended" -> stringResource(R.string.account_no_plan_ended)
-                "downgraded", "org_disabled" -> stringResource(R.string.account_no_plan_cover)
-                else -> stringResource(R.string.account_no_plan_maybe)
-            }
-            line = if (a.reason == "org_disabled") stringResource(R.string.account_no_plan_org) else stringResource(R.string.account_no_plan_body)
+            title = stringResource(
+                when (a.reason) {
+                    "ended", "trial_ended" -> R.string.account_no_plan_ended
+                    "downgraded", "org_disabled" -> R.string.account_no_plan_cover
+                    else -> R.string.account_no_plan_maybe
+                }
+            )
+            line = stringResource(if (a.reason == "org_disabled") R.string.account_no_plan_org else R.string.account_no_plan_body)
         }
         Account.ON_HOLD -> {
             title = stringResource(R.string.account_on_hold_title)
@@ -264,49 +310,48 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
     // Going on elsewhere.
     val goOn: AttentionAction = when {
         other != null && hit != null -> AttentionAction(continueLabel(other), {
-            doer.run({ hub.switchProvider(hit.id, other.id) }) { onOpen(it) }
+            doer.go({ hub.switchProvider(hit.id, other.id) }) { onOpen(it) }
         })
-        other != null -> AttentionAction(stringResource(R.string.account_new_on, other.name), { onNewSession() })
-        else -> AttentionAction(stringResource(R.string.account_add_provider), { opener.providers() }, glyph = Glyph.Plus)
+        other != null -> AttentionAction(stringResource(R.string.account_new_on, other.name), onNewSession)
+        else -> AttentionAction(stringResource(R.string.account_add_provider), opener.providers, glyph = Glyph.Plus)
     }
     val usage = AttentionAction(
-        stringResource(R.string.account_usage_link), { openLink(context, AccountWords.USAGE_URL) },
-        glyph = Glyph.Globe, description = stringResource(R.string.a11y_account_usage_link),
+        stringResource(R.string.account_usage_link),
+        { openLink(context, AccountWords.USAGE_URL) },
+        glyph = Glyph.Globe,
+        description = stringResource(R.string.a11y_account_usage_link),
     )
-    val check = AttentionAction(stringResource(R.string.account_check), { doer.run({ hub.checkAccount() }) })
-    val signInHere = { way = WAY_HERE }
+    val check = AttentionAction(stringResource(R.string.account_check), { doer.go({ hub.checkAccount() }) })
 
     val signingIn = a.login != null
     val choosing = way != WAY_NONE
-    val action: AttentionAction?
-    val links: List<AttentionAction>
+    val kept = accountCardKept(signingIn, choosing)
+
+    var action: AttentionAction? = null
+    var links: List<AttentionAction> = emptyList()
     when {
-        signingIn || choosing -> {
-            action = null; links = emptyList()
-        }
+        kept -> Unit
         a.state == Account.LOGGED_OUT -> {
-            action = AttentionAction(stringResource(R.string.account_sign_in), signInHere)
-            links = buildList {
-                if (hub.mac.has(Mac.FEATURE_OPEN_WINDOW)) {
-                    add(AttentionAction(stringResource(R.string.account_sign_in_mac), { way = WAY_WINDOW }, glyph = Glyph.Laptop))
-                }
-                add(goOn)
-            }
+            action = AttentionAction(stringResource(R.string.account_sign_in), { way = WAY_HERE })
+            val mac = if (hub.mac.has(Mac.FEATURE_OPEN_WINDOW)) {
+                AttentionAction(stringResource(R.string.account_sign_in_mac), { way = WAY_WINDOW }, glyph = Glyph.Laptop)
+            } else null
+            links = listOfNotNull(mac, goOn)
         }
-        a.state == Account.LIMITED && limit!!.usingCredits -> {
-            action = null; links = listOf(usage)
-        }
+        a.state == Account.LIMITED && limit!!.usingCredits -> links = listOf(usage)
         a.state == Account.LIMITED && limit!!.window == "model" -> {
-            action = hit?.let { s ->
-                val otherModel = if (AccountWords.model(limit).equals("sonnet", ignoreCase = true)) "opus" else "sonnet"
-                AttentionAction(stringResource(R.string.account_switch_model, otherModel.replaceFirstChar { it.uppercaseChar() }), {
-                    doer.run({ hub.send(s.id, "/model $otherModel") }) { onOpen(it) }
-                })
+            if (hit != null) {
+                val swapTo = if (AccountWords.model(limit).equals("sonnet", ignoreCase = true)) "opus" else "sonnet"
+                action = AttentionAction(
+                    stringResource(R.string.account_switch_model, swapTo.replaceFirstChar { it.titlecase() }),
+                    { doer.go({ hub.send(hit.id, "/model " + swapTo) }) { onOpen(it) } },
+                )
             }
             links = listOf(usage)
         }
         a.state == Account.LIMITED -> {
-            action = goOn; links = listOf(usage)
+            action = goOn
+            links = listOf(usage)
         }
         a.state == Account.NO_CREDIT -> {
             val url = if (a.reason == "api_credit") AccountWords.API_BILLING_URL else AccountWords.USAGE_URL
@@ -315,19 +360,21 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
         }
         a.state == Account.NO_SUBSCRIPTION -> {
             action = AttentionAction(
-                stringResource(R.string.account_renew_short), { openLink(context, AccountWords.RENEW_URL) },
-                glyph = Glyph.Globe, description = stringResource(R.string.account_renew),
+                stringResource(R.string.account_renew_short),
+                { openLink(context, AccountWords.RENEW_URL) },
+                glyph = Glyph.Globe,
+                description = stringResource(R.string.account_renew),
             )
-            links = listOf(goOn, AttentionAction(stringResource(R.string.account_sign_in_again), signInHere))
+            links = listOf(goOn, AttentionAction(stringResource(R.string.account_sign_in_again), { way = WAY_HERE }))
         }
         a.state == Account.ON_HOLD -> {
-            val url = AccountWords.link(a.text, AccountWords.HOLD_URL)
-            action = AttentionAction(stringResource(R.string.account_view_details), { openLink(context, url) })
+            action = AttentionAction(
+                stringResource(R.string.account_view_details),
+                { openLink(context, AccountWords.link(a.text, AccountWords.HOLD_URL)) },
+            )
             links = listOf(goOn, check)
         }
-        else -> {
-            action = check; links = emptyList()
-        }
+        else -> action = check
     }
 
     val glyph = when (a.state) {
@@ -335,7 +382,18 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
         Account.LOGGED_OUT, Account.NO_SUBSCRIPTION, Account.ON_HOLD -> Glyph.Person
         else -> null
     }
-    val panelWay = way
+    val name = hub.mac.name
+    val content: (@Composable ColumnScope.() -> Unit)? = if (!kept) null else {
+        {
+            SignInPanel(
+                hub, name,
+                Modifier.padding(top = LineGap),
+                choosing = choosing,
+                onMac = way == WAY_WINDOW,
+                onCancel = { way = WAY_NONE },
+            )
+        }
+    }
     AttentionCard(
         id = ACCOUNT_CARD,
         state = accountAttention(a, now),
@@ -347,17 +405,8 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
         stamp = stamp,
         action = action,
         links = links,
-        dismissible = !(signingIn || choosing),
-        content = if (signingIn || choosing) {
-            {
-                SignInPanel(
-                    hub, hub.mac.name,
-                    choosing = panelWay != WAY_NONE,
-                    onMac = panelWay == WAY_WINDOW,
-                    onCancel = { way = WAY_NONE },
-                )
-            }
-        } else null,
+        dismissible = !kept,
+        content = content,
     )
 }
 
@@ -373,65 +422,60 @@ fun SignInPanel(
     onCancel: () -> Unit = {},
     more: (@Composable () -> Unit)? = null,
 ) {
-    val login = hub.account.login
-    val context = LocalContext.current
-    val toast = LocalToast.current
-    val doer = rememberDoer()
-    // The question: WAY_NONE when it isn't up, else the way it's up for.
-    var question by rememberSaveable { mutableIntStateOf(if (!choosing) WAY_NONE else if (onMac) WAY_WINDOW else WAY_HERE) }
+    val account = hub.account
+    val login = account.login
+    var asked by rememberSaveable { mutableIntStateOf(if (!choosing) WAY_NONE else if (onMac) WAY_WINDOW else WAY_HERE) }
     // The code is a live, single-use credential: kept in memory only, never in saved state.
     var code by remember { mutableStateOf("") }
+    val doer = rememberOneAtATime()
+    val context = LocalContext.current
+    val toast = LocalToast.current
+    val nothingToPaste = stringResource(R.string.signin_nothing_to_paste)
 
     fun start(window: Boolean, console: Boolean) {
-        doer.run({ hub.signIn(onMac = window, console = console, again = hub.account.state == Account.OK) })
+        doer.go({ hub.signIn(onMac = window, console = console, again = hub.account.ok) })
     }
 
     fun sendCode() {
         val c = code.trim()
         if (c.isEmpty()) return
-        doer.run({ hub.sendSignInCode(c) }) { code = "" }
+        doer.go({ hub.sendSignInCode(c) }) { code = "" }
     }
 
-    val cancelText = stringResource(R.string.cancel)
-
-    @Composable
-    fun CancelButton() {
-        Button(cancelText, {
-            question = WAY_NONE
-            onCancel()
-            doer.run({ hub.cancelSignIn() })
-        }, kind = ButtonKind.Quiet)
+    val cancelLater: () -> Unit = {
+        onCancel()
+        doer.go({ hub.cancelSignIn() })
     }
 
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LineGap)) {
         when {
-            login == null && question != WAY_NONE -> {
-                val window = question == WAY_WINDOW
-                HText(stringResource(R.string.signin_choice_title), style = Type.small, color = HN.inkMuted)
-                Spacer(Modifier.height(10.dp))
+            login == null && asked != WAY_NONE -> {
+                QuietLine(stringResource(R.string.signin_choice_title))
+                val window = asked == WAY_WINDOW
                 ListRow(
-                    stringResource(R.string.signin_subscription), detail = stringResource(R.string.signin_subscription_detail),
-                    onClick = { start(window, console = false) }, chevron = false,
+                    stringResource(R.string.signin_subscription),
+                    detail = stringResource(R.string.signin_subscription_detail),
+                    onClick = { start(window, console = false) },
+                    chevron = false,
                 )
-                Spacer(Modifier.height(6.dp))
                 ListRow(
-                    stringResource(R.string.signin_console), detail = stringResource(R.string.signin_console_detail),
-                    onClick = { start(window, console = true) }, chevron = false,
+                    stringResource(R.string.signin_console),
+                    detail = stringResource(R.string.signin_console_detail),
+                    onClick = { start(window, console = true) },
+                    chevron = false,
                 )
-                Spacer(Modifier.height(6.dp))
-                Button(cancelText, {
-                    question = WAY_NONE
-                    onCancel()
-                }, kind = ButtonKind.Quiet)
+                WrappingButtons {
+                    Button(stringResource(R.string.cancel), {
+                        asked = WAY_NONE
+                        onCancel()
+                    }, kind = ButtonKind.Quiet)
+                }
             }
             login == null -> {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(stringResource(R.string.account_sign_in), { question = WAY_HERE }, kind = ButtonKind.Main)
+                WrappingButtons {
+                    Button(stringResource(R.string.account_sign_in), { asked = WAY_HERE }, kind = ButtonKind.Main)
                     if (hub.mac.has(Mac.FEATURE_OPEN_WINDOW)) {
-                        Button(stringResource(R.string.account_sign_in_mac), { question = WAY_WINDOW }, kind = ButtonKind.Quiet, glyph = Glyph.Laptop)
+                        Button(stringResource(R.string.account_sign_in_mac), { asked = WAY_WINDOW }, kind = ButtonKind.Quiet, glyph = Glyph.Laptop)
                     }
                     more?.invoke()
                 }
@@ -439,36 +483,42 @@ fun SignInPanel(
             login.state == "starting" -> LoadingLine(stringResource(R.string.signin_starting, mac))
             login.state == "finishing" -> LoadingLine(stringResource(R.string.signin_finishing))
             login.state == "failed" -> {
-                HText(login.error?.takeIf { it.isNotBlank() } ?: stringResource(R.string.signin_failed), style = Type.small, color = HN.danger)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ErrorLine(login.error?.takeIf { it.isNotBlank() } ?: stringResource(R.string.signin_failed))
+                WrappingButtons {
                     Button(stringResource(R.string.try_again), { start(login.onMac, login.console) })
-                    CancelButton()
+                    Button(stringResource(R.string.cancel), cancelLater, kind = ButtonKind.Quiet)
                 }
             }
             login.onMac -> {
                 LoadingLine(stringResource(R.string.signin_on_mac))
-                Spacer(Modifier.height(8.dp))
-                CancelButton()
+                WrappingButtons {
+                    Button(stringResource(R.string.cancel), cancelLater, kind = ButtonKind.Quiet)
+                }
             }
             else -> {
                 val error = login.error?.takeIf { it.isNotBlank() }
-                if (error != null) HText(error, style = Type.small, color = HN.danger)
-                else HText(stringResource(R.string.signin_steps), style = Type.small, color = HN.inkMuted)
-                Spacer(Modifier.height(12.dp))
+                if (error != null) ErrorLine(error) else QuietLine(stringResource(R.string.signin_steps))
                 val url = login.url
                 if (url != null) {
+                    Spacer(Modifier.height(ButtonsGap))
                     Button(
-                        stringResource(R.string.signin_open_page), { openLink(context, url) }, Modifier.fillMaxWidth(),
-                        kind = ButtonKind.Main, glyph = Glyph.Globe,
+                        stringResource(R.string.signin_open_page),
+                        { openLink(context, url) },
+                        Modifier.fillMaxWidth(),
+                        kind = ButtonKind.Main,
+                        glyph = Glyph.Globe,
                     )
-                    Spacer(Modifier.height(10.dp))
                 }
-                val nothingToPaste = stringResource(R.string.signin_nothing_to_paste)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val hint = stringResource(R.string.signin_code_hint)
+                val hint = stringResource(R.string.signin_code_hint)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     TextInput(
-                        code, { code = it }, Modifier.weight(1f),
+                        code,
+                        { code = it },
+                        Modifier.weight(1f),
                         placeholder = hint,
                         code = true,
                         keyboard = KeyboardOptions(
@@ -479,18 +529,18 @@ fun SignInPanel(
                         onDone = { sendCode() },
                         said = hint,
                     )
-                    Spacer(Modifier.width(8.dp))
                     if (code.isBlank()) {
                         Button(stringResource(R.string.signin_paste), {
                             val clip = clipboardText(context)?.trim()
-                            if (!clip.isNullOrEmpty() && clip.lines().size == 1) code = clip else toast(nothingToPaste)
+                            if (clip.isNullOrEmpty() || clip.any { it == '\n' || it == '\r' }) toast(nothingToPaste) else code = clip
                         })
                     } else {
                         Button(stringResource(R.string.send), { sendCode() }, kind = ButtonKind.Main)
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                CancelButton()
+                WrappingButtons {
+                    Button(stringResource(R.string.cancel), cancelLater, kind = ButtonKind.Quiet)
+                }
             }
         }
     }
@@ -501,11 +551,9 @@ fun SignInPanel(
 @Composable
 internal fun ProviderCard(t: Troubled, modifier: Modifier = Modifier) {
     val p = t.provider
-    val st = p.status
-    val now = rememberCountdownNow(st?.resetsAt)
-    if (st == null) return
+    val st = p.status ?: return
+    val now = rememberCountdownNow(st.resetsAt)
     val context = LocalContext.current
-    val strings = context.strings
     val opener = LocalOpener.current
     val openSettings = { opener.provider(p.id, p.kind) }
 
@@ -519,15 +567,15 @@ internal fun ProviderCard(t: Troubled, modifier: Modifier = Modifier) {
             glyph = Glyph.Key
         }
         ProviderStatus.NO_CREDIT -> {
-            title = if (st.budget) stringResource(R.string.provider_card_budget, p.name) else stringResource(R.string.provider_card_no_credit, p.name)
+            title = stringResource(if (st.budget) R.string.provider_card_budget else R.string.provider_card_no_credit, p.name)
             line = stringResource(R.string.provider_card_no_credit_body)
             glyph = Glyph.Note
         }
         ProviderStatus.LIMITED -> {
             title = stringResource(R.string.provider_card_limited, p.name)
-            val resetsAt = st.resetsAt
-            line = if (resetsAt != null && resetsAt > now) stringResource(R.string.provider_card_limited_body, AccountWords.atClock(strings, resetsAt, now))
-            else stringResource(R.string.provider_no_reset)
+            line = st.resetsAt?.takeIf { it > now }
+                ?.let { stringResource(R.string.provider_card_limited_body, AccountWords.atClock(context.strings, it, now)) }
+                ?: stringResource(R.string.provider_no_reset)
             glyph = Glyph.Timer
         }
         ProviderStatus.DOWN -> {
@@ -541,19 +589,20 @@ internal fun ProviderCard(t: Troubled, modifier: Modifier = Modifier) {
             glyph = null
         }
     }
-    val needsYou = ProviderWords.needsYou(st)
     val action = when {
         st.state == ProviderStatus.BAD_KEY -> AttentionAction(stringResource(R.string.provider_fix_key), openSettings)
         st.state == ProviderStatus.NO_CREDIT && !st.budget && p.kind == "openrouter" -> AttentionAction(
-            stringResource(R.string.provider_add_credits), { openLink(context, "https://openrouter.ai/settings/credits") }, glyph = Glyph.Globe,
+            stringResource(R.string.provider_add_credits),
+            { openLink(context, "https://openrouter.ai/settings/credits") },
+            glyph = Glyph.Globe,
         )
-        needsYou -> AttentionAction(stringResource(R.string.provider_fix), openSettings)
+        ProviderWords.needsYou(st) -> AttentionAction(stringResource(R.string.provider_fix), openSettings)
         else -> null
     }
     AttentionCard(
         id = "provider:" + p.id,
         state = providerAttention(st),
-        tone = if (needsYou) HN.amber else HN.accentDim,
+        tone = if (ProviderWords.needsYou(st)) HN.amber else HN.accentDim,
         title = title,
         line = line,
         modifier = modifier,
@@ -587,10 +636,10 @@ internal fun RemovedProviderCard(sessions: List<Session>, onOpen: (String) -> Un
 
 @Composable
 internal fun GonePromptCard(hub: Hub, w: Item.User, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
-    val doer = rememberDoer()
-    val waitingId = w.waitingId ?: return
+    val id = w.waitingId ?: return
+    val doer = rememberOneAtATime()
     AttentionCard(
-        id = "gone:$waitingId",
+        id = "gone:" + id,
         state = "gone",
         tone = HN.amber,
         title = stringResource(R.string.waiting_orphan_title),
@@ -598,9 +647,9 @@ internal fun GonePromptCard(hub: Hub, w: Item.User, onOpen: (String) -> Unit, mo
         modifier = modifier,
         glyph = Glyph.Laptop,
         action = AttentionAction(stringResource(R.string.waiting_start_new), {
-            doer.run({ hub.startFromWaiting(waitingId) }) { onOpen(it) }
+            doer.go({ hub.startFromWaiting(id) }) { onOpen(it) }
         }),
-        links = listOf(AttentionAction(stringResource(R.string.waiting_remove), { hub.removeWaiting(waitingId) })),
+        links = listOf(AttentionAction(stringResource(R.string.waiting_remove), { hub.removeWaiting(id) })),
         dismissible = false,
     )
 }
@@ -613,21 +662,16 @@ internal fun EmptyCard(hub: Hub, onHistory: () -> Unit, modifier: Modifier = Mod
     val anyEnded = remember(sessions) { sessions.any { it.phase == Phase.Ended } }
     KitScreen {
         Card(modifier.fillMaxWidth()) {
-            Column {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LineGap)) {
                 when {
                     hub.link.state == LinkState.Connecting -> LoadingLine(stringResource(R.string.connecting_to, hub.mac.name))
                     anyEnded -> {
-                        HText(stringResource(R.string.empty_quiet_title), style = Type.heading, color = HN.ink)
-                        Spacer(Modifier.height(4.dp))
-                        HText(stringResource(R.string.empty_quiet_body), style = Type.small, color = HN.inkMuted)
-                        AttentionLinks(
-                            listOf(AttentionAction(stringResource(R.string.empty_open_history), { onHistory() })),
-                            Modifier.padding(top = 4.dp),
-                        )
+                        HeadingLine(stringResource(R.string.empty_quiet_title))
+                        QuietLine(stringResource(R.string.empty_quiet_body))
+                        AttentionLinks(listOf(AttentionAction(stringResource(R.string.empty_open_history), onHistory)))
                     }
                     else -> {
-                        HText(stringResource(R.string.empty_title), style = Type.heading, color = HN.ink)
-                        Spacer(Modifier.height(4.dp))
+                        HeadingLine(stringResource(R.string.empty_title))
                         val claude = AgentLead.claudeAvailable(hub.claude)
                         val codex = AgentLead.codexInUse(hub.codex)
                         val body = when {
@@ -637,7 +681,7 @@ internal fun EmptyCard(hub: Hub, onHistory: () -> Unit, modifier: Modifier = Mod
                             hub.codex?.available == true -> R.string.empty_body_codex_off
                             else -> R.string.empty_body
                         }
-                        HText(stringResource(body), style = Type.small, color = HN.inkMuted)
+                        QuietLine(stringResource(body))
                     }
                 }
             }
