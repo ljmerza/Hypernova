@@ -240,3 +240,70 @@ test('mcpOwnMenu: /mcp’s own list, page and tools, never a permission dialog, 
   assert.ok(read?.permission, 'read as the permission dialog')
   assert.equal(mcpOwnMenu(read, above.split('\n')), false)
 })
+
+// 2.1.329 (v329-*): a remote server on 127.0.0.1 that answered `initialize` with a JSON-RPC error. With HTTP 403 its page
+// needs sign-in and says "Server message:"; with 200, 400, 404 or 500 it failed and says "Issue:" instead, which isn't read.
+const V329_SECRET = 'RECsecretValue7f3a9c2e1b8d4f6a0c5e9b2d7f1a3c8e'
+const LONG =
+  'This server only accepts connections from approved clients. Your client was refused because its token expired on 2026-11-01; ' +
+  'sign in again at https://auth.example.test/login?api_key [redacted] and then reconnect. Token presented: --token •••'
+
+test('2.1.329’s page of a server that refused: its “Server message”, the status and options as before', () => {
+  const p = readMcpPage(screen('v329-page-message'))!
+  assert.equal(p.status, 'needs-auth')
+  assert.deepEqual(p.options, ['Authenticate', 'Disable in this project', 'Back'])
+  assert.equal(p.cursor, 0)
+  assert.equal(p.message, 'Access denied for this client')
+  // Its list says only "needs sign-in": the message is on the page alone.
+  const l = readMcpList(screen('v329-list-refused'))!
+  assert.deepEqual(
+    l.rows.map((r) => [r.name, r.status]),
+    [['gate', 'failed'], ['gate403', 'needs-auth'], ['gatelong', 'failed'], ['tiny', 'connected']],
+  )
+  assert.ok(!JSON.stringify(l).includes('Access denied'))
+  // A message sent on two lines is drawn on one.
+  assert.equal(readMcpPage(screen('v329-page-message-lines'))!.message, 'Refused. Second line of the refusal.')
+})
+
+test('2.1.329’s pages without the row read exactly as before, with no message', () => {
+  const failed = readMcpPage(screen('v329-page-issue'))!
+  assert.deepEqual(failed, { status: 'failed', options: ['Authenticate', 'Reconnect', 'Disable in this project', 'Back'], cursor: 0 })
+  assert.ok(screen('v329-page-issue').includes('Issue:'), 'a failed page has its own row, not read')
+  assert.deepEqual(readMcpPage(screen('v329-page-connected')), { status: 'connected', options: ['View tools', 'Reconnect', 'Disable in this project', 'Back'], cursor: 0 })
+  for (const s of ['v327-page-connected', 'v327-page-failed', 'v327-page-disabled', 'page-connected', 'page-failed', 'page-needs-auth', 'page-authed']) {
+    assert.ok(!('message' in readMcpPage(screen(s))!), s)
+  }
+})
+
+test('2.1.329’s long message, wrapped at 60, 100 and 160 columns, reads back the same and whole', () => {
+  for (const s of ['v329-page-message-narrow', 'v329-page-message-long', 'v329-page-message-wide']) {
+    const p = readMcpPage(screen(s))!
+    assert.equal(p.message, LONG, s)
+    assert.deepEqual(p.options, ['Authenticate', 'Disable in this project', 'Back'], s)
+  }
+  // At 60 columns the address and the token are each broken mid-word over two lines.
+  assert.ok(screen('v329-page-message-narrow').includes('sign in again at https://a\n'))
+  assert.ok(screen('v329-page-message-narrow').includes('RECsecretValue7f3a9\n'))
+  // Claude Code cuts a very long one with "…" itself: all it drew is read, to that mark.
+  const cut = readMcpPage(screen('v329-page-message-cut'))!.message!
+  assert.match(cut, /^Sentence 1 of a refusal that keeps going\. Sentence 2 .* Sentence 12 of a refusal that keeps …$/)
+  assert.equal(cut.match(/Sentence \d+/g)!.length, 12)
+})
+
+test('2.1.329’s message is masked: a token Claude Code left in it, at any width, and a key in an address', () => {
+  for (const s of ['v329-page-message-narrow', 'v329-page-message-long', 'v329-page-message-wide']) {
+    assert.ok(screen(s).replace(/\s+/g, '').includes(V329_SECRET), `${s} shows the token`)
+    const read = JSON.stringify(readMcpPage(screen(s)))
+    // No piece of it either: at 60 columns a reading that put a space at each line's end would leave the token's tail.
+    for (let i = 0; i + 8 <= V329_SECRET.length; i++) assert.ok(!read.includes(V329_SECRET.slice(i, i + 8)), `${s}: ${read}`)
+    assert.ok(!read.includes('127.0.0.1') && !read.includes('.claude.json'), 'the URL and file lines aren’t read')
+  }
+  // A key Claude Code doesn't redact: the same screen with the address's value in place of its "[redacted]", the width kept.
+  const key = 'Zq81Lm40Wx'
+  const planted = screen('v329-page-message-long').replace('api_key [redacted]', `api_key=${key}`)
+  assert.ok(planted.includes(`api_key=${key}`))
+  assert.match(readMcpPage(planted)!.message!, /login\?api_key=••• and then reconnect/)
+  assert.ok(!JSON.stringify(readMcpPage(planted)).includes(key))
+  // Claude Code's own "[redacted]" for a bearer stays as it drew it.
+  assert.equal(readMcpPage(screen('v329-page-message-bearer'))!.message, 'Bad header Authorization: Bearer [redacted]')
+})

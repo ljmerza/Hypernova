@@ -1,4 +1,4 @@
-// A shared terminal played from real /mcp screens (fixtures/mcp-screens, Claude Code 2.1.317, and 2.1.327's as v327-*): what's on the screen follows the keys a person would press,
+// A shared terminal played from real /mcp screens (fixtures/mcp-screens, Claude Code 2.1.317, and 2.1.327's as v327-*, 2.1.329's as v329-*): what's on the screen follows the keys a person would press,
 // so mcp-session.ts is checked for where it presses them. Not a test itself.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,6 +17,10 @@ export type Played = TermOps & {
   /** Screens to show, and what to do when a command's typed. */
   list: string
   page: string
+  /** A page of its own for the list's row at that index, where it differs from [page]. */
+  pages: Record<number, string>
+  /** Each list row Enter opened, by index. */
+  opened: number[]
   tools: string
   box: string
   /** A line /mcp's answer adds to the box's screen, by the command. Unset: nothing happens. */
@@ -31,10 +35,13 @@ export type Played = TermOps & {
 const cursorAt = (text: string, row: number) => {
   // Takes the cursor off where the capture had it, and puts it on the [row]th row of the list or the option.
   let at = -1
-  return text
-    .split('\n')
-    .map((l) => {
+  const lines = text.split('\n')
+  // Only the dialog's own lines, under its top rule where it has one: 2.1.329 can put a "⚠ 1 MCP server needs authentication" notice above it.
+  const top = lines.findLastIndex((l) => l.startsWith('▔'))
+  return lines
+    .map((l, i) => {
       const plain = l.replace(/^(\s*)❯ /, '$1  ')
+      if (i < top) return plain
       // 2.1.317: rows by their mark or number, tools at five spaces. 2.1.327 (v327-*): options and tools at four, unnumbered.
       if (!/^\s*(?:[✔✘⚠…◯]|\d+\.)\s+\S/u.test(plain) && !/^ {5}\S+( {2,}\S.*)?$/.test(plain) && !/^ {4}[A-Za-z][^:/]*$/.test(plain)) return plain
       at++
@@ -43,15 +50,18 @@ const cursorAt = (text: string, row: number) => {
     .join('\n')
 }
 
-export function playedTerm(o: Partial<Pick<Played, 'list' | 'page' | 'tools' | 'box' | 'answers'>> = {}): Played {
+export function playedTerm(o: Partial<Pick<Played, 'list' | 'page' | 'pages' | 'tools' | 'box' | 'answers'>> = {}): Played {
   let shown: 'box' | 'list' | 'page' | 'tools' = 'box'
   let row = 0
+  let opened = 0
   let extra = ''
   const p: Played = {
     typed: [],
     pressed: [],
     list: o.list ?? 'list-mixed',
     page: o.page ?? 'page-connected',
+    pages: o.pages ?? {},
+    opened: [],
     tools: o.tools ?? 'tools-paged',
     box: o.box ?? 'dismissed-idle',
     answers: o.answers ?? {},
@@ -84,7 +94,11 @@ export function playedTerm(o: Partial<Pick<Played, 'list' | 'page' | 'tools' | '
         row = 0
       } else if (data === '\r') {
         if (shown === 'page' && row !== p.toolsAt) throw new Error(`Enter on the page’s option ${row}, not View tools`)
-        if (shown === 'list') shown = 'page'
+        if (shown === 'list') {
+          shown = 'page'
+          opened = row
+          p.opened.push(row)
+        }
         else if (shown === 'page') shown = 'tools'
         row = shown === 'page' ? p.pageStart : 0
       } else if (data === '\x1b[B') row++
@@ -93,7 +107,7 @@ export function playedTerm(o: Partial<Pick<Played, 'list' | 'page' | 'tools' | '
     },
     screen: async () => {
       if (shown === 'box') return screenFile(p.box) + extra
-      return cursorAt(screenFile(shown === 'list' ? p.list : shown === 'page' ? p.page : p.tools), row)
+      return cursorAt(screenFile(shown === 'list' ? p.list : shown === 'page' ? (p.pages[opened] ?? p.page) : p.tools), row)
     },
   }
   return p

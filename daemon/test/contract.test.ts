@@ -1454,6 +1454,12 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         inTerminal()
         played.refuse = 'no_input'
         contract('rest-session-mcp-refused', await refused(post('/v1/sessions/sess-mcp-term/mcp/live', { action: 'reconnect', name: 'many' }), 409))
+        // 2.1.329: a remote server that refused the connection, with what it said on its page ("Server message"), masked.
+        useTermOps(playedTerm({ list: 'v329-list-refused', page: 'v329-page-issue', pages: { 1: 'v329-page-message-narrow' }, box: 'v327-idle' }))
+        inTerminal()
+        const said = await ok(get('/v1/sessions/sess-mcp-term/mcp/live'))
+        assert.ok(!JSON.stringify(said).includes('RECsecretValue'))
+        contract('rest-session-mcp-message', session(said))
         useTermOps(null)
         // A session Hypernova can't reach: what a new one in the folder would get, and nothing to do.
         contract('rest-session-mcp-watched', session(await ok(get('/v1/sessions/sess-plan/mcp/live?fresh=1'))))
