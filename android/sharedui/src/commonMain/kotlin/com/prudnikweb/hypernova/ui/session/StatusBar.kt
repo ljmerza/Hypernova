@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import com.prudnikweb.hypernova.data.AgentState
 import com.prudnikweb.hypernova.data.AgentView
 import com.prudnikweb.hypernova.data.ChatRepo
@@ -115,16 +116,21 @@ internal const val wpHeadTag = "status-head"
 /** The test tag of the panel's card. */
 internal const val wpCardTag = "status-card"
 
+/** The test tag of the progress line (silent to a screen reader; the tag is for tests only). */
+internal const val wpLineTag = "status-line"
+
 /** Open or folded, per session id, for the whole process (not saved). */
 private val wpOpenSessions = mutableStateMapOf<String, Boolean>()
 
 private val wpFoldedHeight = 71.dp
 private val wpRowHeight = 52.dp
 
-// CHANGE-6: the thin bar. The card's own inside padding is 10dp above and below; the body reaches this far into it, leaving
-// 2dp above the head line and 3dp below the content (the 2dp progress line sits in that room, above the outline).
-private val wpEatTop = 8.dp
-private val wpEatBottom = 7.dp
+// CHANGE-7: the thin bar with room round its words. The kit's card draws its 1dp outline inside its 10dp padding, so the
+// body adds 1dp above the head line (10dp from the outline's inside edge to the line) and 2dp under its last part: the 2dp
+// progress line is drawn over the card's bottom 2dp (the outline there and 1dp above it), its top 10dp under the last part.
+private val wpAboveHead = 1.dp
+private val wpBelowLast = 2.dp
+private val wpLineHeight = 2.dp
 
 /** CHANGE-6: Stop's drawn height; its touch target reaches past it to the platform's minimum (48dp). */
 private val wpStopHeight = 28.dp
@@ -300,6 +306,8 @@ private fun WpPanel(hub: Hub, session: Session, bar: StatusBarState) {
         else -> null
     }
     val roomCapPx = windowHeightDp().dp
+    // CHANGE-7: the progress line is drawn over the card (after it), at its bottom edge, inside the side outlines.
+    Box(Modifier.fillMaxWidth()) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag(wpCardTag).animateContentSize(tween(Motion.DIALOG, easing = Motion.Expo)),
         edge = edge,
@@ -322,7 +330,10 @@ private fun WpPanel(hub: Hub, session: Session, bar: StatusBarState) {
             question = {
                 val q = status.question
                 if (q != null && !(open && kind == WpOpen.Question)) {
-                    WpText(q, look.body, look.ink, Modifier.padding(bottom = 4.dp).testTag(REPLY_TAG), maxLines = 2, silent = true)
+                    // CHANGE-7: the 4dp under the question only when an opened part follows it; when it's the last folded
+                    // part, the room under it is the bar's own 10dp to the progress line.
+                    val under = if (open && kind != WpOpen.None) 4.dp else 0.dp
+                    WpText(q, look.body, look.ink, Modifier.padding(bottom = under).testTag(REPLY_TAG), maxLines = 2, silent = true)
                 }
             },
             opened = {
@@ -330,19 +341,19 @@ private fun WpPanel(hub: Hub, session: Session, bar: StatusBarState) {
                     WpOpened(look, res, session, input, status, kind, details, now, appearedAt)
                 }
             },
-            line = {
-                WpProgressLine(
-                    tone = tone, track = look.line, working = working, done = status.done, total = status.total,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
-            },
         )
+    }
+    WpProgressLine(
+        tone = tone, track = look.line, working = working, done = status.done, total = status.total,
+        modifier = Modifier.testTag(wpLineTag).clearAndSetSemantics {}
+            .align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 1.dp).height(wpLineHeight),
+    )
     }
 }
 
 /**
- * The panel's inside: the head line, the folded question, the opened part (given the room left, and nothing at all when
- * that's under a row's height), and the progress line drawn across the card's whole width at its foot.
+ * The panel's inside: the head line, the folded question and the opened part (given the room left, and nothing at all when
+ * that's under a row's height), with [wpAboveHead] above the head line and [wpBelowLast] under the last part (the progress line is drawn over the card's foot).
  */
 @Composable
 private fun WpBody(
@@ -350,35 +361,27 @@ private fun WpBody(
     head: @Composable () -> Unit,
     question: @Composable () -> Unit,
     opened: @Composable () -> Unit,
-    line: @Composable () -> Unit,
 ) {
-    Layout(contents = listOf(head, question, opened, line)) { (headMs, questionMs, openedMs, lineMs), constraints ->
+    Layout(contents = listOf(head, question, opened)) { (headMs, questionMs, openedMs), constraints ->
         val width = constraints.maxWidth
         val loose = Constraints(maxWidth = width)
         val headPs = headMs.map { it.measure(loose) }
         val questionPs = questionMs.map { it.measure(loose) }
         val used = headPs.sumOf { it.height } + questionPs.sumOf { it.height }
         val maxH = if (constraints.hasBoundedHeight) constraints.maxHeight else fallbackRoom.roundToPx()
-        // CHANGE-6: the content reaches into the card's padding above and below, so the card is that much thinner.
-        val eatTop = wpEatTop.roundToPx()
-        val eat = eatTop + wpEatBottom.roundToPx()
-        val left = (maxH + eat - used).coerceAtLeast(0)
+        val above = wpAboveHead.roundToPx()
+        val below = wpBelowLast.roundToPx()
+        val left = (maxH - above - below - used).coerceAtLeast(0)
         val openedPs = if (openedMs.isEmpty() || left < wpRowHeight.roundToPx()) emptyList()
         else openedMs.map { it.measure(Constraints(maxWidth = width, maxHeight = left)) }
-        // The card's inside padding (12 by 10dp) and its 1dp outline: the line spans the inside of the outline, at the card's
-        // bottom edge, in the room the content leaves there (it takes no height of its own).
-        val side = 11.dp.roundToPx()
-        val lineH = 2.dp.roundToPx().coerceAtLeast(1)
-        val linePs = lineMs.map { it.measure(Constraints.fixed(width + 2 * side, lineH)) }
-        val height = (used + openedPs.sumOf { it.height } - eat).coerceAtLeast(0)
+        val height = (above + used + openedPs.sumOf { it.height } + below)
             .coerceIn(constraints.minHeight, maxOf(constraints.minHeight, maxH))
         layout(width, height) {
-            var y = -eatTop
+            var y = above
             for (p in headPs + questionPs + openedPs) {
                 p.place(0, y)
                 y += p.height
             }
-            linePs.forEach { it.place(-side, height + 9.dp.roundToPx() - lineH) }
         }
     }
 }
@@ -425,7 +428,11 @@ private fun WpHeadLine(
                 onClickLabel = label, role = Role.Button, onClick = bar::wpToggle,
             )
     } else Modifier
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+    // CHANGE-7: the head line is at least one full line of the body style (its 17sp line height, which a one-line text
+    // trims off its drawing), so the words sit centred with the bar's 10dp above and below that line; in sp, it shrinks with
+    // small text and grows only with the text.
+    val oneLine = with(LocalDensity.current) { look.body.lineHeight.toDp() }
+    Row(Modifier.fillMaxWidth().heightIn(min = oneLine).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -507,7 +514,8 @@ private fun WpOpened(
     details: WpDetails?, now: Long, appearedAt: Long?,
 ) {
     val todos = input.todos
-    Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) {
+    // CHANGE-7: no padding of its own under it: the bar's 10dp to the progress line follows the last part.
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         when (kind) {
             WpOpen.Question -> WpQuestionOpened(look, status.question.orEmpty(), todos)
             WpOpen.Todos -> if (details == null) WpChecklist(todos, Modifier.fillMaxWidth()) else {
