@@ -1,0 +1,132 @@
+// SPEC §8: turning the listener off and on (setLanAccess, lanEnabled, stopLan) and what every client is told.
+import { after, before, describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { scratchDir, sleep, waiter } from '../helpers/e2e.ts'
+import { recordingHandlers } from './helpers/handlers.ts'
+import { connectError, tlsCall, tlsOpen } from './helpers/net.ts'
+
+const scratch = scratchDir('hn-lan-switch-')
+process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
+process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
+process.env.HOME = join(scratch, 'home')
+mkdirSync(process.env.HOME, { recursive: true })
+process.env.HYPERNOVA_LAN_PORT = '0'
+process.env.HYPERNOVA_WSL = '0'
+delete process.env.HYPERNOVA_WSL_NETWORKING
+delete process.env.HYPERNOVA_ADVERTISE // never set; an inherited one must not change lanInfo()
+
+const lan = await import('../../src/lan.ts')
+const { settings } = await import('../../src/store.ts')
+const { addClient } = await import('../../src/hub.ts')
+// This file is about the switch: the listener is first started with access off (see the first test).
+settings.lanAccess = false
+
+const until = waiter({ ms: 5000, every: 10 })
+const rec = recordingHandlers(lan.lanDevice)
+/** Two clients of the hub, each recording the text it is sent. */
+const heard: [string[], string[]] = [[], []]
+const removers = heard.map((list) => addClient({ send: (t: string) => list.push(t) }))
+const lanMessages = (list: string[]): any[] => list.map((t) => JSON.parse(t)).filter((m) => m.t === 'lan')
+
+let firstPort = 0
+let firstFp = ''
+
+after(async () => {
+  for (const r of removers) r()
+  rec.close()
+  await lan.stopLan()
+  rmSync(scratch, { recursive: true, force: true })
+})
+
+describe('§8 lanEnabled', () => {
+  test('with settings.lanAccess false, startLan() does not start the listener; setLanAccess(true) starts it and tells every client', async () => {
+    assert.equal(lan.lanEnabled(), false)
+    lan.startLan(rec.handler, rec.upgrade)
+    await sleep(300)
+    assert.equal(lan.lanInfo(), null, 'not running while access is off')
+    lan.setLanAccess(true)
+    assert.equal(settings.lanAccess, true)
+    await until('the listener to bind', () => lan.lanInfo() !== null)
+    firstPort = lan.lanInfo()!.port
+    firstFp = lan.lanInfo()!.fingerprint
+    assert.ok(firstPort > 0)
+    await until('every client to hear of it', () => heard.every((l) => lanMessages(l).some((m) => m.lan?.port === firstPort)))
+  })
+
+  test('lanEnabled() follows settings.lanAccess when it is true or false', () => {
+    settings.lanAccess = false
+    assert.equal(lan.lanEnabled(), false)
+    settings.lanAccess = true
+    assert.equal(lan.lanEnabled(), true)
+    settings.lanAccess = false
+    assert.equal(lan.lanEnabled(), false)
+    settings.lanAccess = true
+  })
+})
+
+describe('§8 setLanAccess', () => {
+  test('setLanAccess(false) while running: lanInfo null, port refuses, open connections closed, setting false, every client told lan:null', async () => {
+    assert.equal((await tlsCall({ port: firstPort, pin: firstFp })).status, 200, 'running first')
+    const kept = await tlsOpen(firstPort)
+    const before = heard.map((l) => l.length)
+
+    lan.setLanAccess(false)
+
+    assert.equal(lan.lanInfo(), null, 'lanInfo')
+    assert.equal(settings.lanAccess, false, 'settings.lanAccess')
+    assert.equal(lan.lanEnabled(), false, 'lanEnabled')
+    await Promise.race([kept.closed, sleep(3000).then(() => Promise.reject(new Error('the open connection was left open')))])
+    assert.equal(await connectError(firstPort), 'ECONNREFUSED', 'the port refuses new connections (IPv4)')
+    assert.equal(await connectError(firstPort, '::1'), 'ECONNREFUSED', 'the port refuses new connections (IPv6)')
+    for (const [i, list] of heard.entries()) {
+      const got = list.slice(before[i])
+      assert.deepEqual(got, ['{"t":"lan","lan":null}'], `client ${i + 1}`)
+    }
+  })
+
+  test('setLanAccess(true): runs on a new port, setting true, every client told the new port and the same fingerprint, nothing else', async () => {
+    const before = heard.map((l) => l.length)
+    lan.setLanAccess(true)
+    assert.equal(settings.lanAccess, true)
+    assert.equal(lan.lanEnabled(), true)
+    await until('the listener to bind again', () => lan.lanInfo() !== null)
+    const info = lan.lanInfo()!
+    assert.ok(info.port > 0)
+    assert.equal(info.fingerprint, firstFp, 'the certificate is kept')
+    await until('every client to hear of it', () => heard.every((l, i) => lanMessages(l.slice(before[i])).some((m) => m.lan !== null)))
+    for (const [i, list] of heard.entries()) {
+      const msgs = lanMessages(list.slice(before[i]))
+      assert.ok(msgs.length >= 1, `client ${i + 1}`)
+      for (const m of msgs) {
+        assert.deepEqual(Object.keys(m).sort(), ['lan', 't'])
+        assert.deepEqual(Object.keys(m.lan).sort(), ['addresses', 'fingerprint', 'port'], 'no other field (nothing per device)')
+        assert.equal(m.lan.port, info.port, 'the new port')
+        assert.equal(m.lan.fingerprint, firstFp, 'the same fingerprint')
+        assert.deepEqual(m.lan.addresses, info.addresses)
+        assert.deepEqual(m.lan.addresses, lan.advertisedAddresses())
+      }
+    }
+    const a = await tlsCall({ port: info.port, pin: firstFp })
+    assert.equal(a.status, 200, 'the new port answers with the same certificate')
+  })
+
+  test('setLanAccess(false) then (true) twice over keeps the same fingerprint and a working port', async () => {
+    lan.setLanAccess(false)
+    assert.equal(lan.lanInfo(), null)
+    lan.setLanAccess(true)
+    await until('bound', () => lan.lanInfo() !== null)
+    assert.equal(lan.lanInfo()!.fingerprint, firstFp)
+    assert.equal((await tlsCall({ port: lan.lanInfo()!.port, pin: firstFp })).status, 200)
+  })
+})
+
+describe('§8 stopLan', () => {
+  test('stopLan() stops it: lanInfo() is null and the port refuses', async () => {
+    const port = lan.lanInfo()!.port
+    await lan.stopLan()
+    assert.equal(lan.lanInfo(), null)
+    assert.equal(await connectError(port), 'ECONNREFUSED')
+  })
+})

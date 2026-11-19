@@ -1,0 +1,377 @@
+// SPEC §9 (rules 1–11): the whole server's local-network listener, driven as phones and as the owner.
+// Runs only against the real server (startServers() from the product); here it type-checks.
+import { after, before, describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { X509Certificate } from 'node:crypto'
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { Agent } from 'node:https'
+import { join } from 'node:path'
+import { addPhone, callDaemon, clearAgentEnv, scratchDir, sleep, throwawayEnv, usePorts, waiter } from '../helpers/e2e.ts'
+import type { Answer } from '../helpers/e2e.ts'
+import { connectError, csrBase64, lanCall, loopbackCall, newKey, openSocket, pemOfBase64Der, refusedStatus, selfSignedPem, sha256Hex } from './helpers/phone.ts'
+import type { Creds, LanCall, Reply, Socketed } from './helpers/phone.ts'
+
+// ---------------------------------------------------------------------------------------------------------------
+// The environment, before any import of the product: everything inside the scratch folder.
+clearAgentEnv() // nothing inherited may point the server at anything real (HYPERNOVA_ADVERTISE included)
+const scratch = scratchDir('hn-lan-daemon-')
+for (const d of ['home', 'zdot', 'tmp', 'claude-config', 'bin', 'phones', 'projects']) mkdirSync(join(scratch, d), { recursive: true })
+const agentBin = join(scratch, 'bin', 'agent-version.sh')
+writeFileSync(agentBin, '#!/bin/sh\necho "2.0.0 (Claude Code)"\nexit 0\n')
+chmodSync(agentBin, 0o755)
+const ports = await usePorts() // HYPERNOVA_API_PORT, HYPERNOVA_LOCAL_PORT, HYPERNOVA_LAN_PORT=0
+throwawayEnv(scratch, {
+  CLAUDE_CONFIG_DIR: join(scratch, 'claude-config'),
+  CLAUDE_BIN: agentBin,
+  HYPERNOVA_WSL: '0',
+})
+
+const { startServers, startPairing } = await import('../../src/http.ts')
+const store = await import('../../src/store.ts')
+const lan = await import('../../src/lan.ts')
+
+const phones = join(scratch, 'phones')
+const projectsRoot = join(scratch, 'projects')
+store.settings.lanAccess = true
+store.settings.projectsRoot = projectsRoot
+store.saveSettings()
+
+const until = waiter({ ms: 8000, every: 25 })
+const token = (name: string): string => `${name}-${sha256Hex(Buffer.from(`${name}${Math.random()}`)).slice(0, 32)}`
+
+let close: (() => Promise<void>) | null = null
+let lanPort = 0
+let fp = ''
+const sockets: Socketed[] = []
+
+// Paired phones, by role.
+const A = { id: 'phone-alpha', token: token('alpha') }
+const B = { id: 'phone-bravo', token: token('bravo') }
+
+const api = (t: string | null, method: string, path: string, body?: unknown): Promise<Answer> => callDaemon(ports.api, t, method, path, body)
+const owner = (method: string, path: string, body?: unknown): Promise<Answer> => callDaemon(ports.local, store.adminToken, method, path, body)
+/** Over the listener, pinned to the server's certificate. */
+const over = (o: Omit<LanCall, 'port' | 'pin'> & { port?: number }): Promise<Reply> => lanCall({ port: lanPort, pin: fp, ...o })
+
+function isError(a: { status: number; json: any; text: string }, status: number, code?: string): void {
+  assert.equal(a.status, status, `HTTP ${a.status} ${a.text.slice(0, 300)}`)
+  if (code !== undefined) assert.equal(a.json?.error?.code, code, a.text.slice(0, 300))
+}
+
+/** Asks the phone API for a certificate for [who] (with its token) and returns it with its key. */
+async function certify(who: { id: string; token: string }): Promise<Creds & { der: Buffer }> {
+  const key = newKey(phones)
+  const a = await api(who.token, 'POST', '/v1/device/cert', { csr: csrBase64(phones, key, who.id) })
+  assert.equal(a.status, 200, a.text)
+  const der = Buffer.from(a.json.cert, 'base64')
+  return { key: key.pem, cert: pemOfBase64Der(a.json.cert), der }
+}
+
+const wsLan = (t: string, creds: Creds | null, port = lanPort): Promise<Socketed> =>
+  openSocket(`wss://127.0.0.1:${port}/v1/ws?token=${encodeURIComponent(t)}`, creds).then((s) => (sockets.push(s), s))
+const wsApi = (t: string): Promise<Socketed> => openSocket(`ws://127.0.0.1:${ports.api}/v1/ws?token=${encodeURIComponent(t)}`).then((s) => (sockets.push(s), s))
+const snapshotOf = (s: Socketed): Promise<any> => s.next((m) => m?.t === 'snapshot')
+
+before(async () => {
+  addPhone(store.addDevice, A.token, { id: A.id, name: 'Alpha', model: 'Test Phone' })
+  addPhone(store.addDevice, B.token, { id: B.id, name: 'Bravo', model: 'Test Phone' })
+  close = startServers()
+  await until('the local-network listener to bind', () => lan.lanInfo() !== null)
+  lanPort = lan.lanInfo()!.port
+  fp = lan.lanInfo()!.fingerprint
+  await until('the phone API to answer', async () => {
+    try {
+      return (await api(null, 'GET', '/v1/health')).status === 200
+    } catch {
+      return false
+    }
+  })
+})
+
+after(async () => {
+  for (const s of sockets) s.ws.terminate()
+  if (close) await close()
+  await lan.stopLan()
+  rmSync(scratch, { recursive: true, force: true })
+})
+
+// State carried from one rule to the next (the tests run in order).
+let certA: Creds & { der: Buffer }
+let certA2: Creds & { der: Buffer }
+
+describe('§9 the whole server over the local-network listener', () => {
+  test('9.1 the listener presents the server certificate; without a certificate: health 200, pair while closed 403 pairing_closed, snapshot 401 device_cert_required', async () => {
+    const snap = await api(A.token, 'GET', '/v1/snapshot')
+    assert.equal(snap.status, 200, snap.text)
+    assert.deepEqual(Object.keys(snap.json.lan).sort(), ['addresses', 'deviceCert', 'fingerprint', 'port'], 'lan has exactly those four keys')
+    assert.equal(snap.json.lan.fingerprint, lan.lanInfo()!.fingerprint)
+    assert.equal(snap.json.lan.port, lanPort)
+
+    const health = await lanCall({ port: lanPort, path: '/v1/health' })
+    assert.equal(health.status, 200, health.text)
+    assert.equal(health.json.ok, true)
+    assert.equal(health.serverFp, snap.json.lan.fingerprint, 'the certificate is the snapshot’s lan.fingerprint')
+    assert.equal(health.serverFp, lan.lanInfo()!.fingerprint, 'and lanInfo()’s')
+
+    isError(await over({ method: 'POST', path: '/v1/pair', body: { code: '000000', deviceName: 'Mallory', model: 'Evil' } }), 403, 'pairing_closed')
+    isError(await over({ path: '/v1/snapshot', token: A.token }), 401, 'device_cert_required')
+  })
+
+  test('9.2 a device certificate from the phone API verifies with its ca; /local/devices shows its fingerprint and end; deviceCert true for it only', async () => {
+    const beforeA = await api(A.token, 'GET', '/v1/snapshot')
+    assert.equal(beforeA.json.lan.deviceCert, false, 'false before it asked')
+
+    isError(await api(A.token, 'POST', '/v1/device/cert', { csr: Buffer.from('not a request at all, just some words here').toString('base64') }), 400, 'bad_csr')
+    isError(await api(store.adminToken, 'POST', '/v1/device/cert', { csr: csrBase64(phones, newKey(phones), A.id) }), 401)
+
+    const key = newKey(phones)
+    const got = await api(A.token, 'POST', '/v1/device/cert', { csr: csrBase64(phones, key, A.id) })
+    assert.equal(got.status, 200, got.text)
+    const x = new X509Certificate(Buffer.from(got.json.cert, 'base64'))
+    const ca = new X509Certificate(Buffer.from(got.json.ca, 'base64'))
+    assert.ok(x.verify(ca.publicKey), 'the certificate verifies with the ca returned')
+    assert.equal(x.subject, `CN=${A.id}`)
+    assert.equal(got.json.fingerprint, fp, 'the server’s fingerprint')
+    certA = { key: key.pem, cert: x.toString(), der: Buffer.from(x.raw) }
+
+    const devices = await owner('GET', '/local/devices')
+    assert.equal(devices.status, 200, devices.text)
+    const rec = devices.json.devices.find((d: any) => d.id === A.id)
+    assert.ok(rec, 'the device is listed')
+    assert.equal(rec.certFingerprint, sha256Hex(certA.der), 'certFingerprint is the SHA-256 of the DER')
+    assert.equal(rec.certExpiresAt, x.validToDate.getTime(), 'certExpiresAt is the certificate’s end')
+
+    assert.equal((await api(A.token, 'GET', '/v1/snapshot')).json.lan.deviceCert, true, 'true once it has one')
+    assert.equal((await api(B.token, 'GET', '/v1/snapshot')).json.lan.deviceCert, false, 'false for another device without one')
+    const status = await owner('GET', '/local/status')
+    assert.equal(status.status, 200, status.text)
+    assert.equal(status.json.lan.deviceCert, false, 'false on /local/status')
+    const adminSnap = await api(store.adminToken, 'GET', '/v1/snapshot')
+    assert.equal(adminSnap.status, 200, adminSnap.text)
+    assert.equal(adminSnap.json.lan.deviceCert, false, 'false for the admin token')
+  })
+
+  test('9.3 certified with its own token 200; another device’s token wrong_device; no token unauthorized; admin token 401; self-signed device_cert_required', async () => {
+    const ok = await over({ path: '/v1/snapshot', token: A.token, creds: certA })
+    assert.equal(ok.status, 200, ok.text)
+    assert.equal(ok.json.lan.deviceCert, true)
+    isError(await over({ path: '/v1/snapshot', token: B.token, creds: certA }), 401, 'wrong_device')
+    isError(await over({ path: '/v1/snapshot', creds: certA }), 401, 'unauthorized')
+    isError(await over({ path: '/v1/snapshot', token: store.adminToken, creds: certA }), 401)
+    const key = newKey(phones)
+    isError(await over({ path: '/v1/snapshot', token: A.token, creds: { key: key.pem, cert: selfSignedPem(phones, key, A.id) } }), 401, 'device_cert_required')
+  })
+
+  test('9.4 a second certificate: the first is refused at once, the new one works; the listener WebSocket on the first closes 4002, the phone-API one stays', async () => {
+    const lanWs = await wsLan(A.token, certA)
+    await snapshotOf(lanWs)
+    const apiWs = await wsApi(A.token)
+    await snapshotOf(apiWs)
+
+    certA2 = await certify(A)
+
+    const closed = await Promise.race([lanWs.closed, sleep(5000).then(() => null)])
+    assert.ok(closed, 'the WebSocket over the listener with the first certificate was closed')
+    assert.equal(closed.code, 4002)
+    isError(await over({ path: '/v1/snapshot', token: A.token, creds: certA }), 401, 'device_cert_required')
+    const ok = await over({ path: '/v1/snapshot', token: A.token, creds: certA2 })
+    assert.equal(ok.status, 200, ok.text)
+
+    await sleep(500)
+    assert.equal(apiWs.ws.readyState, apiWs.ws.OPEN, 'the phone-API WebSocket stays open')
+    const fresh = await wsLan(A.token, certA2)
+    const first = await snapshotOf(fresh)
+    assert.equal(first.snapshot.lan.deviceCert, true)
+    apiWs.ws.close()
+    fresh.ws.close()
+  })
+
+  test('9.5 a certified WebSocket over the listener opens with its snapshot; no certificate 401; another device’s token 401', async () => {
+    const s = await wsLan(A.token, certA2)
+    assert.equal(s.serverFp, fp, 'the server certificate')
+    await until('the first message', () => s.messages.length > 0)
+    const first = s.messages[0]
+    assert.equal(first.t, 'snapshot', 'the first message is the snapshot')
+    assert.equal(first.snapshot.lan.deviceCert, true)
+    assert.equal(first.snapshot.lan.port, lanPort)
+    s.ws.close()
+    assert.equal(await refusedStatus(`wss://127.0.0.1:${lanPort}/v1/ws?token=${A.token}`, null), 401, 'no certificate')
+    assert.equal(await refusedStatus(`wss://127.0.0.1:${lanPort}/v1/ws?token=${B.token}`, certA2), 401, 'another device’s token')
+  })
+
+  test('9.6 the owner forgetting a device cuts its open kept-alive connection; DELETE /v1/devices/me then device_cert_required', async () => {
+    const C = { id: 'phone-charlie', token: token('charlie') }
+    addPhone(store.addDevice, C.token, { id: C.id, name: 'Charlie', model: 'Test Phone' })
+    const certC = await certify(C)
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 })
+    try {
+      const first = await over({ path: '/v1/snapshot', token: C.token, creds: certC, agent })
+      assert.equal(first.status, 200, first.text)
+      const del = await owner('DELETE', `/local/devices/${C.id}`)
+      assert.equal(del.status, 200, del.text)
+      assert.ok(del.json.ok)
+      const next = await over({ path: '/v1/snapshot', token: C.token, creds: certC, agent })
+      assert.equal(next.reused, true, 'the same TLS connection')
+      isError(next, 401)
+    } finally {
+      agent.destroy()
+    }
+
+    const D = { id: 'phone-delta', token: token('delta') }
+    addPhone(store.addDevice, D.token, { id: D.id, name: 'Delta', model: 'Test Phone' })
+    const certD = await certify(D)
+    const gone = await over({ method: 'DELETE', path: '/v1/devices/me', token: D.token, creds: certD })
+    assert.equal(gone.status, 200, gone.text)
+    assert.equal(gone.json.ok, true)
+    isError(await over({ path: '/v1/snapshot', token: D.token, creds: certD }), 401, 'device_cert_required')
+  })
+
+  test('9.7 pairing over the listener: 5 wrong from 127.0.0.1 then 429 too_many_tries; ::1 still pairs and gets certified; the phone API never limits', async () => {
+    lan.resetPairLimits()
+    const shown = await startPairing()
+    const wrong = (i: number): string => {
+      const last = shown.code.slice(-1)
+      const swap = /\d/.test(last) ? String((Number(last) + 1 + (i % 8)) % 10) : last === 'a' ? 'b' : 'a'
+      return shown.code.slice(0, -1) + swap
+    }
+    const pair = (code: string, host: string): Promise<Reply> =>
+      over({ host, method: 'POST', path: '/v1/pair', body: { code, deviceName: 'Echo', model: 'Test Phone' } })
+
+    for (let i = 0; i < 5; i++) isError(await pair(wrong(i), '127.0.0.1'), 403, 'code_expired')
+    const sixth = await pair(shown.code, '127.0.0.1')
+    isError(sixth, 429, 'too_many_tries')
+    const retry = sixth.json?.error?.retryAfterSeconds ?? sixth.json?.retryAfterSeconds
+    assert.equal(typeof retry, 'number', sixth.text)
+    assert.ok(retry > 0 && retry <= 600, `retryAfterSeconds ${retry}`)
+
+    const paired = await pair(shown.code, '::1')
+    assert.equal(paired.status, 200, paired.text)
+    assert.equal(typeof paired.json.token, 'string')
+    assert.equal(typeof paired.json.deviceId, 'string')
+    assert.ok(paired.json.token.length > 0 && paired.json.deviceId.length > 0)
+    assert.ok('mac' in paired.json, 'the answer carries mac')
+
+    const E = { id: paired.json.deviceId as string, token: paired.json.token as string }
+    const key = newKey(phones)
+    const issued = await over({ method: 'POST', path: '/v1/device/cert', token: E.token, body: { csr: csrBase64(phones, key, E.id) } })
+    assert.equal(issued.status, 200, issued.text)
+    const certE: Creds = { key: key.pem, cert: pemOfBase64Der(issued.json.cert) }
+    const snap = await over({ path: '/v1/snapshot', token: E.token, creds: certE })
+    assert.equal(snap.status, 200, snap.text)
+    assert.equal(snap.json.lan.deviceCert, true)
+
+    // the phone API (loopback, behind the owner's own proxy) is never limited, even with 127.0.0.1 blocked above
+    const again = await startPairing()
+    for (let i = 0; i < 12; i++) {
+      const a = await api(null, 'POST', '/v1/pair', { code: again.code === '000000' ? '111111' : '000000', deviceName: 'Foxtrot', model: 'Test Phone' })
+      isError(a, 403, 'code_expired')
+    }
+    lan.resetPairLimits()
+  })
+
+  test('9.8 the certificate’s end on record decides deviceCert: past false, real end true, missing false', async () => {
+    const x = new X509Certificate(certA2.der)
+    const certFp = sha256Hex(certA2.der)
+    const end = x.validToDate.getTime()
+    try {
+      assert.equal(store.setDeviceCert(A.id, certFp, Date.now() - 60_000), true)
+      assert.equal((await api(A.token, 'GET', '/v1/snapshot')).json.lan.deviceCert, false, 'an end in the past')
+      store.setDeviceCert(A.id, certFp, end)
+      assert.equal((await api(A.token, 'GET', '/v1/snapshot')).json.lan.deviceCert, true, 'its real end')
+      const record = store.getDevice(A.id)!
+      delete record.certExpiresAt
+      assert.equal((await api(A.token, 'GET', '/v1/snapshot')).json.lan.deviceCert, false, 'no certExpiresAt')
+    } finally {
+      store.setDeviceCert(A.id, certFp, end)
+    }
+  })
+
+  test('9.9 turning it off and on: lan:null to clients and the snapshot, port refuses, appLink without lan/lp; on again same fingerprint', async () => {
+    const watcher = await wsApi(A.token)
+    await snapshotOf(watcher)
+    const oldPort = lanPort
+
+    const from = watcher.messages.length
+    const off = await owner('POST', '/local/settings', { lanAccess: false })
+    assert.equal(off.status, 200, off.text)
+    assert.equal(off.json.lanAccess, false)
+    const toldOff = await watcher.next((m) => m?.t === 'lan', 5000, from)
+    assert.equal(toldOff.lan, null)
+    assert.equal((await api(A.token, 'GET', '/v1/snapshot')).json.lan, null, 'the snapshot says lan: null')
+    assert.equal(await connectError(oldPort), 'ECONNREFUSED', 'the listener’s port refuses connections')
+    const link = new URL((await startPairing()).appLink)
+    assert.equal(link.searchParams.get('fp'), fp, 'fp= still there')
+    assert.equal(link.searchParams.has('lan'), false, 'no lan=')
+    assert.equal(link.searchParams.has('lp'), false, 'no lp=')
+
+    const from2 = watcher.messages.length
+    const on = await owner('POST', '/local/settings', { lanAccess: true })
+    assert.equal(on.status, 200, on.text)
+    assert.equal(on.json.lanAccess, true)
+    const toldOn = await watcher.next((m) => m?.t === 'lan' && m.lan !== null, 5000, from2)
+    assert.equal(toldOn.lan.fingerprint, fp, 'the same fingerprint')
+    assert.ok(toldOn.lan.port > 0)
+    assert.equal('deviceCert' in toldOn.lan, false, 'nothing per device in a message to everyone')
+    await until('the listener to bind again', () => lan.lanInfo() !== null)
+    lanPort = lan.lanInfo()!.port
+    assert.equal(toldOn.lan.port, lanPort)
+    const health = await lanCall({ port: lanPort, path: '/v1/health' })
+    assert.equal(health.status, 200)
+    assert.equal(health.serverFp, fp, 'the new port shows the same certificate')
+    watcher.ws.close()
+  })
+
+  test('9.10 a preview over the listener: link on the phone’s Host; certified without token 200 (and the file beside it); no certificate 401; phone API via proxy 200', async () => {
+    const site = join(projectsRoot, 'lan-preview')
+    mkdirSync(site, { recursive: true })
+    writeFileSync(join(site, 'index.html'), '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body>preview-marker-7731</body></html>')
+    writeFileSync(join(site, 'style.css'), 'body { color: #123456 } /* css-marker-7731 */')
+    const hostHeader = `192.168.1.20:${lanPort}`
+
+    const made = await over({ method: 'POST', path: '/v1/preview', token: A.token, creds: certA2, hostHeader, body: { path: join(site, 'index.html') } })
+    assert.equal(made.status, 200, made.text)
+    const url = new URL(made.json.url)
+    assert.equal(url.origin, `https://${hostHeader}`, 'the link’s origin is the phone’s Host over https')
+    const page = url.pathname + url.search
+    const beside = url.pathname.replace(/[^/]*$/, 'style.css') + url.search
+
+    const got = await over({ path: page, creds: certA2, hostHeader })
+    assert.equal(got.status, 200, got.text.slice(0, 300))
+    assert.match(got.text, /preview-marker-7731/)
+    const css = await over({ path: beside, creds: certA2, hostHeader })
+    assert.equal(css.status, 200, css.text.slice(0, 300))
+    assert.match(css.text, /css-marker-7731/)
+
+    isError(await over({ path: page, hostHeader }), 401, 'device_cert_required')
+
+    const proxied = await loopbackCall({ port: ports.api, path: page, headers: { 'x-forwarded-for': '192.168.1.30' } })
+    assert.equal(proxied.status, 200, proxied.text.slice(0, 300))
+    assert.match(proxied.text, /preview-marker-7731/)
+  })
+
+  test('9.11 the checklist over the listener: link on the phone’s Host; page, state and save certified; foreign Origin 403; no certificate 401; phone API via proxy 200', async () => {
+    const hostHeader = `192.168.1.20:${lanPort}`
+    const made = await over({ path: '/v1/qa', token: A.token, creds: certA2, hostHeader })
+    assert.equal(made.status, 200, made.text)
+    const url = new URL(made.json.url)
+    assert.equal(url.origin, `https://${hostHeader}`)
+    const k = url.searchParams.get('k')
+    assert.ok(k, 'a key k')
+    const page = url.pathname + url.search
+    const q = `?k=${encodeURIComponent(k)}`
+
+    const html = await over({ path: page, creds: certA2, hostHeader })
+    assert.equal(html.status, 200, html.text.slice(0, 300))
+    assert.match(String(html.headers['content-type']), /text\/html/)
+    const state = await over({ path: `/qa/state${q}`, creds: certA2, hostHeader })
+    assert.equal(state.status, 200, state.text.slice(0, 300))
+    const saved = await over({ method: 'POST', path: `/qa/save${q}`, creds: certA2, hostHeader, headers: { origin: url.origin }, body: { checked: {} } })
+    assert.equal(saved.status, 200, saved.text.slice(0, 300))
+    const foreign = await over({ method: 'POST', path: `/qa/save${q}`, creds: certA2, hostHeader, headers: { origin: 'https://evil.example' }, body: { checked: {} } })
+    assert.equal(foreign.status, 403, foreign.text.slice(0, 300))
+    isError(await over({ path: page, hostHeader }), 401)
+
+    const proxied = await loopbackCall({ port: ports.api, path: page, headers: { 'x-forwarded-for': '192.168.1.30' } })
+    assert.equal(proxied.status, 200, proxied.text.slice(0, 300))
+  })
+})
