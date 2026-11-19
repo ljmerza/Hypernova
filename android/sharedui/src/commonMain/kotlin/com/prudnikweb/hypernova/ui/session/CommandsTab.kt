@@ -415,12 +415,11 @@ private fun CtCommandRow(
         withStyle(SpanStyle(color = HN.ink)) { append(command.name) }
         if (hint.isNotEmpty()) withStyle(SpanStyle(color = HN.inkDim)) { append("  $hint") }
     }
-    Column(
+    // The touch target: the long press and the tap, drawing nothing of its own.
+    Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .choiceShape(null)
-            .glassChoice(on = open)
             .combinedClickable(
                 interactionSource = interactions,
                 indication = null,
@@ -428,20 +427,29 @@ private fun CtCommandRow(
                 onLongClickLabel = stringResource(if (pinned) Str.commands_unpin else Str.commands_pin),
                 onLongClick = onLongPress,
                 onClick = onTap,
-            )
-            .alpha(if (faded) 0.4f else 1f)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.Center,
+            ),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HText(line, Modifier.weight(1f), style = Type.mono, maxLines = 1)
-            if (command.terminal) {
-                Spacer(Modifier.width(8.dp))
-                HText(stringResource(Str.commands_terminal_mark), style = Type.small, color = HN.inkDim, maxLines = 1)
+        // The row's look inside it, lit while its field is open; no touch handling here.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .choiceShape(null)
+                .glassChoice(on = open)
+                .alpha(if (faded) 0.4f else 1f)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                HText(line, Modifier.weight(1f), style = Type.mono, maxLines = 1)
+                if (command.terminal) {
+                    Spacer(Modifier.width(8.dp))
+                    HText(stringResource(Str.commands_terminal_mark), style = Type.small, color = HN.inkDim, maxLines = 1)
+                }
             }
-        }
-        if (command.description.isNotBlank()) {
-            HText(command.description, Modifier.padding(top = 2.dp), style = Type.small, color = HN.inkDim)
+            if (command.description.isNotBlank()) {
+                HText(command.description, Modifier.padding(top = 2.dp), style = Type.small, color = HN.inkDim)
+            }
         }
     }
 }
@@ -491,12 +499,11 @@ private fun CtEffortPart(env: CtSurroundings, actions: CtTabActions, command: Sl
         ) {
             for (level in ClaudeEffort.LEVELS) {
                 val lit = level == env.session.effort
+                // The 48dp target: what a tap does and what a screen reader hears, drawing nothing itself.
                 Box(
                     Modifier
                         .heightIn(min = 48.dp)
                         .widthIn(min = 48.dp)
-                        .choiceShape(null)
-                        .glassChoice(on = lit)
                         .selectable(
                             selected = lit,
                             interactionSource = remember { MutableInteractionSource() },
@@ -504,12 +511,22 @@ private fun CtEffortPart(env: CtSurroundings, actions: CtTabActions, command: Sl
                             enabled = !busy,
                             role = Role.RadioButton,
                             onClick = { actions.setEffort(env, command, level, confirmed = false) },
-                        )
-                        .alpha(if (busy) 0.4f else 1f)
-                        .padding(horizontal = 14.dp),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    HText(env.effortTitles[level] ?: level, style = Type.small, color = if (lit) HN.accent else HN.ink, maxLines = 1)
+                    // The level's chip inside it, lit for the session's level; no touch handling.
+                    Box(
+                        Modifier
+                            .heightIn(min = 48.dp)
+                            .widthIn(min = 48.dp)
+                            .choiceShape(null)
+                            .glassChoice(on = lit)
+                            .alpha(if (busy) 0.4f else 1f)
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        HText(env.effortTitles[level] ?: level, style = Type.small, color = if (lit) HN.accent else HN.ink, maxLines = 1)
+                    }
                 }
             }
         }

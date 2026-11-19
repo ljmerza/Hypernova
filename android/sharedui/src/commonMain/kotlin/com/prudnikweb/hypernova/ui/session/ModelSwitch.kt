@@ -21,8 +21,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.ui.home.ModelPicker
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.DialogButton
-import com.prudnikweb.hypernova.ui.components.GlassDialog
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import com.prudnikweb.hypernova.data.Hub
@@ -35,8 +36,8 @@ import com.prudnikweb.hypernova.data.ModelList
 import com.prudnikweb.hypernova.data.ModelNames
 import com.prudnikweb.hypernova.data.ModelSwitch
 import com.prudnikweb.hypernova.data.PaidModel
-import com.prudnikweb.hypernova.ui.components.Pill
 import com.prudnikweb.hypernova.ui.components.PillKind
+import com.prudnikweb.hypernova.ui.components.PopupDialog
 import com.prudnikweb.hypernova.data.Provider
 import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.data.Str
@@ -76,8 +77,8 @@ internal fun ChangeAskedPart(asked: Pair<String?, List<String>>?, going: String?
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Pill(stringResource(Str.model_switch_ok), onSwitch, kind = PillKind.Primary)
-                Pill(stringResource(Str.model_switch_keep), onKeep, kind = PillKind.Ghost)
+                Button(stringResource(Str.model_switch_ok), onSwitch, kind = ButtonKind.Main)
+                Button(stringResource(Str.model_switch_keep), onKeep, kind = ButtonKind.Outline)
             }
         }
         going != null -> HText(stringResource(Str.model_switching, going), Modifier.padding(vertical = 4.dp), style = Type.small, color = HN.inkDim)
@@ -251,7 +252,7 @@ internal fun ModelPickerHost(hub: Hub, s: Session, open: Boolean, onDismiss: () 
     val aim = state.aim
     if (state.payAsked && aim != null) {
         val providerName = hub.providers.firstOrNull { it.id == s.providerId }?.name ?: s.providerId ?: ""
-        GlassDialog(
+        PopupDialog(
             onDismiss = { SwitchLedger.cancelPay(s.id) },
             title = stringResource(Str.model_paid_q),
             primary = DialogButton(stringResource(Str.model_paid_ok), { SwitchLedger.agreeToPay(s.id) }, PillKind.Primary),
