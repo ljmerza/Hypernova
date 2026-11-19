@@ -15,7 +15,7 @@ process.env.HYPERNOVA_LOGS = join(scratch, 'logs')
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude')
 process.env.HOME = join(scratch, 'home')
 process.env.ZDOTDIR = join(scratch, 'zdot')
-// Plain Linux, not WSL (whose sentences differ: wsl.test.ts).
+// Plain Linux, not WSL (whose sentences differ: platform/platform.test.ts).
 process.env.HYPERNOVA_WSL = '0'
 mkdirSync(process.env.HOME, { recursive: true })
 const fakeClaude = join(scratch, 'claude-bin')
