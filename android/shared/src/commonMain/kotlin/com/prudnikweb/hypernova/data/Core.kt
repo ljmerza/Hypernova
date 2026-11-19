@@ -9,197 +9,192 @@ import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Process-wide state: the paired computers and the live connections to them. It outlives the
- * Activity, so the background service can keep the sockets (and approvals) alive while the app is
- * closed. Screens reach it through [HubViewModel].
- *
- * Several computers can be paired (data/Servers.kt). One is active: [pairing] and [live] are its, and
- * every screen, the widgets and the glasses show it, as they showed the one pairing before. Each of
- * the others has a [LiveHub] of its own too, watched in the background: its link, its approvals and
- * notices as notifications that name it (a tap switches to it), and its needs-you count for the chip
- * and the switcher. Switching makes a watched hub the active one as it is, already linked.
- *
- * "All servers" ([all]): Home lists every hub's sessions together; the active one stays the one
- * picked last, for the other tabs, except while a session of another is open from Home ([visit],
- * undone by [backToPicked]), so that session's screens are its own computer's.
+ * The app's process-wide state: paired servers, one hub per server, which server the screens show, and
+ * whether the background link should run. Called on the main thread only, except the write observer.
  */
 object Core {
-    /** The platform it was started on ([init]). */
+
+    // ---- public state ----------------------------------------------------------------------------------
+
     lateinit var platform: Platform
         private set
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     lateinit var store: PairingStore
         private set
     lateinit var notifier: Notifier
         private set
 
-    /** The paired computers, in the order they were paired. */
-    var servers by mutableStateOf<List<Server>>(emptyList())
+    var servers: List<Server> by mutableStateOf(emptyList())
         private set
-    /** The computer the screens show (null: none paired). */
-    var activeId by mutableStateOf<String?>(null)
+    var activeId: String? by mutableStateOf(null)
         private set
-    /**
-     * The one last picked in the switcher (or paired), the one kept between runs. It is [activeId]
-     * except while a session of another computer is open from Home's "All servers" ([visit]).
-     */
-    private var picked: String? = null
-    /** "All servers" chosen in the switcher, kept between runs; it shows only while [all]. */
-    private var allChosen by mutableStateOf(false)
-    /** Home shows every paired computer's sessions together (two or more paired, "All servers" chosen). */
-    val all: Boolean get() = Servers.allShown(allChosen, servers.size)
-    /** A hub per paired computer, by [Server.id]. */
+    var background: Boolean by mutableStateOf(true)
+        private set
+    var toastSink: ((String) -> Unit)? = null
+
+    // ---- private state ---------------------------------------------------------------------------------
+
     private val hubs = mutableStateMapOf<String, LiveHub>()
+    /** The server last chosen in the switcher (or paired last); what gets saved. */
+    private var picked: String? by mutableStateOf(null)
+    private var allChosen: Boolean by mutableStateOf(false)
+    private var onScreen: Boolean by mutableStateOf(false)
+    private var disconnected = false
 
-    /** The active computer's pairing. */
-    val pairing: Pairing? get() = activeId?.let { id -> servers.firstOrNull { it.id == id }?.pairing }
-    /** The active computer's hub. */
+    private val initCalled = AtomicBoolean(false)
+    private var ready = false
+    /** A block that sends apply notifications has been posted and hasn't run yet. */
+    private val announcePending = AtomicBoolean(false)
+
+    // ---- reading ---------------------------------------------------------------------------------------
+
+    val all: Boolean get() = Servers.allShown(allChosen, servers.size)
+
+    val pairing: Pairing?
+        get() = activeId?.let { id -> servers.firstOrNull { it.id == id }?.pairing }
+
     val live: LiveHub? get() = activeId?.let { hubs[it] }
-    /** Every paired computer's hub, the active one's first. */
-    val allHubs: List<LiveHub> get() = Servers.activeFirst(servers, activeId).mapNotNull { hubs[it.id] }
 
-    /** A computer's hub; the active one's for null (a notification from before there were several). */
-    fun hub(server: String?): LiveHub? = Servers.target(server, activeId, hubs.keys)?.let { hubs[it] }
+    val allHubs: List<LiveHub>
+        get() = Servers.activeFirst(servers, activeId).mapNotNull { hubs[it.id] }
 
-    /** Where an Allow or Deny goes ([Servers.approvalTarget]): the computer named, else the one the approval waits on. */
-    fun hubForApproval(server: String?, approvalId: String): LiveHub? =
-        Servers.approvalTarget(server, approvalId, activeId, hubs.mapValues { (_, h) -> h.pendingApprovals.map { it.id } })?.let { hubs[it] }
+    fun hub(server: String?): LiveHub? =
+        Servers.target(server, activeId, hubs.keys.toList())?.let { hubs[it] }
 
-    /** A computer's name: what it calls itself now, else what it was called when paired. */
+    fun hubForApproval(server: String?, approvalId: String): LiveHub? {
+        // Built in `servers` order so that "the hub it waits on" is deterministic when two claim the same id.
+        val waiting = LinkedHashMap<String, Collection<String>>()
+        for (s in servers) hubs[s.id]?.let { h -> waiting[s.id] = h.pendingApprovals.map { it.id } }
+        for ((id, h) in hubs) if (id !in waiting) waiting[id] = h.pendingApprovals.map { it.id }
+        return Servers.approvalTarget(server, approvalId, activeId, waiting)?.let { hubs[it] }
+    }
+
     fun nameOf(server: String): String? =
         hubs[server]?.mac?.name ?: servers.firstOrNull { it.id == server }?.pairing?.macName
 
-    /** What a notification from [server] says about where it's from: its name, while more than one computer is paired. */
-    fun notifyLabel(server: String?): String? = server?.takeIf { servers.size > 1 }?.let(::nameOf)
+    fun notifyLabel(server: String?): String? =
+        if (server != null && servers.size > 1) nameOf(server) else null
 
-    /** Each paired computer for the switcher and the chip: the active one first. */
     val statuses: List<ServerStatus>
-        get() = Servers.activeFirst(servers, activeId).map { s ->
-            val h = hubs[s.id]
-            ServerStatus(s.id, h?.mac?.name ?: s.pairing.macName, h?.link?.state ?: LinkState.Connecting, h?.sessions?.let(Servers::needsYou) ?: 0, s.id == activeId)
+        get() {
+            val active = activeId
+            return Servers.activeFirst(servers, active).map { s ->
+                val h = hubs[s.id]
+                ServerStatus(
+                    id = s.id,
+                    name = h?.mac?.name ?: s.pairing.macName,
+                    state = h?.link?.state ?: LinkState.Connecting,
+                    needsYou = h?.let { Servers.needsYou(it.sessions) } ?: 0,
+                    active = s.id == active,
+                )
+            }
         }
 
-    /** Each paired computer with its hub, in the order they were paired: Home's "All servers". */
     val everyHub: List<Pair<ServerStatus, LiveHub>>
-        get() = servers.mapNotNull { s ->
-            val h = hubs[s.id] ?: return@mapNotNull null
-            ServerStatus(s.id, h.mac.name.ifBlank { s.pairing.macName }, h.link.state, Servers.needsYou(h.sessions), s.id == activeId) to h
+        get() {
+            val active = activeId
+            return servers.mapNotNull { s ->
+                val h = hubs[s.id] ?: return@mapNotNull null
+                ServerStatus(
+                    id = s.id,
+                    name = h.mac.name.ifBlank { s.pairing.macName },
+                    state = h.link.state,
+                    needsYou = Servers.needsYou(h.sessions),
+                    active = s.id == active,
+                ) to h
+            }
         }
 
-    /** "Stay connected in the background" (default on). */
-    var background by mutableStateOf(true)
-        private set
-    /** True while an Activity is on screen. */
     val visible: Boolean get() = onScreen
-    /** State, so the home screen widgets know when they're live. */
-    private var onScreen by mutableStateOf(false)
-    /** Set by the ViewModel so hub errors can show as toasts. */
-    var toastSink: ((String) -> Unit)? = null
-    /** "Disconnect" was tapped on the notification: no background link until the app opens. */
-    private var disconnected = false
+
+    // ---- starting --------------------------------------------------------------------------------------
 
     fun init(p: Platform) {
-        if (::platform.isInitialized) return
+        if (!initCalled.compareAndSet(false, true)) return
         platform = p
-        // First: from here on a crash is kept, the debug log's switch or not.
         DebugLog.init(p)
         ConnLog.init(p.storage.filesDir, p.main, p.log)
-        announceWrites()
+        Snapshot.registerGlobalWriteObserver { announce() }
         store = PairingStore(p.storage)
         notifier = p.notifier()
         background = store.background
-        // The list of computers; the first run after the update makes it from the one pairing kept before.
-        val (list, active) = store.servers.load()
+        val (list, id) = store.servers.load()
         NewSessionMemory.forgetOldStartMode(p.storage)
         servers = list
-        activeId = active
-        picked = active
+        activeId = id
+        picked = id
         allChosen = store.servers.all
         for (s in list) startHub(s)
+        ready = true
         syncService()
         p.started()
     }
 
-    private val applyPosted = AtomicBoolean(false)
+    fun applicationStarted() {
+        announcePending.set(false)
+    }
 
-    /**
-     * A new Application: nothing is posted for it yet. Once per process on a phone. Robolectric makes one per
-     * test and drops what was left on the main thread at the last one's end, the note in [announceWrites]
-     * with it, which would otherwise keep every later write from being announced.
-     */
-    fun applicationStarted() = applyPosted.set(false)
-
-    /**
-     * Makes state written outside a snapshot (the hub's, from the socket) reach its readers'
-     * [androidx.compose.runtime.snapshotFlow]s. Compose UI does this itself (GlobalSnapshotManager),
-     * but only once an Activity shows something; a process the system starts for the background
-     * service or a widget never does, and the widgets would stop at their first picture. One
-     * notification per burst of writes, on the main thread. Harmless next to the UI's own.
-     */
-    private fun announceWrites() {
-        val main = platform.main
-        Snapshot.registerGlobalWriteObserver {
-            if (applyPosted.compareAndSet(false, true)) {
-                main.post {
-                    applyPosted.set(false)
-                    Snapshot.sendApplyNotifications()
-                }
-            }
+    private fun announce() {
+        if (!announcePending.compareAndSet(false, true)) return
+        platform.main.post {
+            announcePending.set(false)
+            Snapshot.sendApplyNotifications()
         }
     }
 
-    /** The one picked is what's kept (a visit from "All servers" isn't). */
-    private fun save() = store.servers.save(servers, picked)
-
-    /** [id] becomes the computer on screen and the one picked. */
-    private fun pick(id: String?) {
-        activeId = id
-        picked = id
-    }
-
-    private fun chooseAll(on: Boolean) {
-        if (allChosen == on) return
-        allChosen = on
-        store.servers.all = on
-    }
-
-    /** [s]'s hub, made anew (a new pairing, or the same computer paired again). */
-    private fun startHub(s: Server) {
+    private fun startHub(s: Server): LiveHub {
         hubs.remove(s.id)?.close()
         val id = s.id
-        val active = { activeId == id }
-        hubs[id] = LiveHub(
+        val isActive = { activeId == id }
+        val hub = LiveHub(
             platform, scope, s.pairing,
-            // A watched computer's errors aren't the screen's: only the active one's toast.
-            toast = { if (active()) toastSink?.invoke(it) },
+            toast = { text -> if (isActive()) toastSink?.invoke(text) },
             onApproval = { a, session -> notifier.approval(a, session, server = id) },
-            onApprovalGone = notifier::cancelApproval,
-            // A banner only for the computer on screen; a watched one's news are notifications.
-            isVisible = { visible && active() },
-            onNotice = { notifier.notice(it, server = id) },
-            onSessionReplaced = { notifier.replied(it, server = id) },
+            onApprovalGone = { approval -> notifier.cancelApproval(approval) },
+            isVisible = { onScreen && isActive() },
+            onNotice = { n -> notifier.notice(n, server = id) },
+            onSessionReplaced = { session -> notifier.replied(session, server = id) },
             onAccountFine = { notifier.cancelAccount(id) },
             onServerUpdateFine = { notifier.cancelServerUpdate(id) },
             heldOpen = { platform.background.running },
             serverId = id,
-            onScreen = { visible },
-            isActive = active,
-        ).also { it.start() }
+            onScreen = { onScreen },
+            isActive = isActive,
+        )
+        hubs[id] = hub
+        hub.start()
+        return hub
     }
 
-    /**
-     * A new pairing: remembered (in the place of the same computer paired before, else added) and
-     * connected, and it becomes the computer on screen. The others stay paired.
-     */
+    private fun activated(id: String) {
+        hubs[id]?.let { h ->
+            if (h.synced) ComputerWords.set(platform.storage, h.mac.platform)
+            h.foreground(onScreen)
+        }
+        if (onScreen) notifier.cancelAllApprovals(id)
+        syncService()
+    }
+
+    private fun save() = store.servers.save(servers, picked)
+
+    private fun chooseAll(value: Boolean) {
+        if (allChosen == value) return
+        allChosen = value
+        store.servers.all = value
+    }
+
+    private fun known(id: String?) = id != null && servers.any { it.id == id }
+
+    // ---- changing --------------------------------------------------------------------------------------
+
     fun paired(p: Pairing) {
         val (list, id) = Servers.withPairing(servers, p)
         servers = list
-        pick(id)
-        // The new one on screen alone, not among all of them.
+        activeId = id
+        picked = id
         chooseAll(false)
         save()
         disconnected = false
@@ -207,118 +202,82 @@ object Core {
         activated(id)
     }
 
-    /**
-     * Computers that were paired all along and left out of the list loaded at the start, as a desktop's keychain hadn't given
-     * their tokens yet ("The desktop client's tokens in the keychain"). They take their places by [order]; their hubs start;
-     * [active] is on screen if it's one of them, or the first of them if nothing was. No phone calls this.
-     */
     fun restored(back: List<Server>, order: List<String>, active: String?) {
-        val new = back.filter { s -> servers.none { it.id == s.id } }
-        if (new.isEmpty()) return
-        val places = order.withIndex().associate { (i, id) -> id to i }
-        servers = (servers + new).sortedBy { places[it.id] ?: Int.MAX_VALUE }
-        for (s in new) {
-            startHub(s)
-            hubs[s.id]?.foreground(visible)
+        val fresh = back.filter { b -> !known(b.id) }.distinctBy { it.id }
+        if (fresh.isEmpty()) return
+        val rank = { id: String -> order.indexOf(id).let { if (it < 0) Int.MAX_VALUE else it } }
+        servers = (servers + fresh).sortedBy { rank(it.id) }
+        val freshIds = fresh.map { it.id }.toSet()
+        for (s in servers) if (s.id in freshIds) startHub(s).foreground(onScreen)
+        val show = when {
+            active != null && active in freshIds -> active
+            known(picked) -> picked!!
+            else -> servers.first { it.id in freshIds }.id
         }
-        val next = active?.takeIf { id -> new.any { it.id == id } } ?: picked ?: new.first().id
-        val switched = next != activeId
-        pick(next)
+        val changed = activeId != show
+        activeId = show
+        picked = show
         save()
-        if (switched) activated(next) else syncService()
+        if (changed) activated(show) else syncService()
     }
 
-    /**
-     * The switcher: [id] becomes the computer the screens show, its hub as it is (linked already, or
-     * on its way). The one shown before goes on being watched in the background.
-     */
     fun switchTo(id: String) {
-        if (servers.none { it.id == id }) return
-        // One computer picked: Home is that one's alone again.
+        if (!known(id)) return
         chooseAll(false)
-        if (id == activeId && id == picked) return
-        val changed = id != activeId
-        pick(id)
+        if (activeId == id && picked == id) return
+        val changed = activeId != id
+        activeId = id
+        picked = id
         save()
         if (changed) activated(id)
     }
 
-    /**
-     * The switcher's "All servers": Home shows every paired computer's sessions together; History,
-     * Settings and Statistics stay on the one picked last.
-     */
     fun showAll() {
         if (servers.size < 2) return
         chooseAll(true)
         backToPicked()
     }
 
-    /**
-     * From Home's "All servers": a session of [id] opens, so [id] is the computer on screen for its
-     * screens (its chat, sheet, terminal), without becoming the one picked. [backToPicked] undoes it
-     * once Home is back.
-     */
     fun visit(id: String) {
-        if (servers.none { it.id == id }) return
+        if (!known(id)) return
         if (!all) return switchTo(id)
-        if (id == activeId) return
+        if (activeId == id) return
         activeId = id
         activated(id)
     }
 
-    /** Home is back in "All servers": the one picked last is the computer on screen again. */
     fun backToPicked() {
-        val p = picked?.takeIf { id -> servers.any { it.id == id } } ?: return
-        if (p == activeId) return
+        val p = picked
+        if (!known(p) || activeId == p) return
         activeId = p
-        activated(p)
+        activated(p!!)
     }
 
-    /** [id] is on screen now: its words, its approvals seen (their notifications go), a link at once if it's down. */
-    private fun activated(id: String) {
-        val h = hubs[id]
-        if (h != null) {
-            if (h.synced) ComputerWords.set(platform.storage, h.mac.platform)
-            h.foreground(visible)
-        }
-        if (visible) notifier.cancelAllApprovals(id)
-        syncService()
-    }
-
-    /** Forget the active computer on this phone (after "Forget" or "This phone was unpaired"). */
     fun clear() {
-        activeId?.let(::forget)
+        activeId?.let { forget(it) }
     }
 
-    /**
-     * Forget [id] on this phone (its device certificate with it: the computer has revoked it). The
-     * next computer left, if any, is shown in its place.
-     */
     fun forget(id: String) {
-        if (servers.none { it.id == id }) return
+        if (!known(id)) return
         hubs.remove(id)?.close()
-        val left = servers.filter { it.id != id }
-        // After the one picked (a visit from "All servers" ends with it).
+        val before = activeId
         val next = Servers.activeAfterRemoval(servers, id, picked ?: activeId)
-        val switched = next != activeId
-        servers = left
-        pick(next)
+        servers = servers.filter { it.id != id }
+        activeId = next
+        picked = next
         save()
-        // The key stays while another computer's certificate is for it.
-        DeviceCertStore(platform.storage, platform.deviceKeys, id).clear(dropKey = left.isEmpty())
+        DeviceCertStore(platform.storage, platform.deviceKeys, id).clear(dropKey = servers.isEmpty())
         notifier.cancelAllApprovals(id)
-        if (next == null) {
-            // Unpaired: the Mac's words again until the next computer says what it is.
-            ComputerWords.clear(platform.storage)
-            syncService()
-        } else if (switched) {
-            activated(next)
-        } else {
-            syncService()
+        when {
+            servers.isEmpty() -> {
+                ComputerWords.clear(platform.storage)
+                syncService()
+            }
+            before != next && next != null -> activated(next)
+            else -> syncService()
         }
     }
 
-    /** Settings' notification switches (data/NotificationPrefs.kt): kept, and what they now silence goes from the shade. */
     fun setNotifications(p: NotificationPrefs) {
         NotificationPrefsStore.set(platform.storage, p)
         notifier.cancelSilenced()
@@ -336,34 +295,26 @@ object Core {
         DebugLog.i("app") { if (v) "came to the foreground" else "went to the background" }
         if (v) {
             disconnected = false
-            // The active computer's approvals are on screen now; a watched one's stay notifications.
-            activeId?.let(notifier::cancelAllApprovals)
+            activeId?.let { notifier.cancelAllApprovals(it) }
         }
-        for (h in hubs.values) h.foreground(v)
+        for (h in allHubs) h.foreground(v)
         syncService()
     }
 
-    /** From the notification's Disconnect action: every computer's link, until the app opens. */
     fun disconnect() {
         disconnected = true
         platform.background.stop()
-        if (!visible) for (h in hubs.values) h.pause()
+        if (!onScreen) for (h in allHubs) h.pause()
     }
 
-    /** Whether the background service should be running right now: some computer is still paired with this phone. */
-    fun wantsService(): Boolean {
-        if (hubs.isEmpty()) return false
-        return background && !disconnected && hubs.values.any { it.link.state != LinkState.Unpaired }
-    }
+    fun wantsService(): Boolean =
+        hubs.isNotEmpty() && background && !disconnected &&
+            hubs.values.any { it.link.state != LinkState.Unpaired }
 
-    /**
-     * Start or stop the service to match [wantsService]. Starting a foreground service is
-     * only allowed while the app is visible (Android 12+), so a start waits for that.
-     */
     fun syncService() {
-        if (!::platform.isInitialized) return
+        if (!ready) return
         if (wantsService()) {
-            if (visible) platform.background.start()
+            if (onScreen) platform.background.start()
         } else {
             platform.background.stop()
         }
