@@ -5298,4 +5298,6 @@ The owner: "do the rest of the rewrites". Wave E's measure of the wave-d branch 
 
 7. **The runs.** Every run's log (`audit/run-*.jsonl` in each job) shows each file it read or wrote under `/job` and no command running `claude`, `/opt`, `curl` or `wget`, reading `/home/sealed/.claude` or naming a real `/home`. One flag, checked: `app-core`'s writer read its own background task's output under the sandbox's private `/tmp` (`/tmp/claude-1000/-job/…`), a tmpfs that exists only inside the sandbox.
 
-8. **Not proven:** a real phone and a real desktop. No picture changed: these files draw nothing, and the screenshot tests pass unchanged.
+8. **Checks from clean:** `:shared:desktopTest` and `:shared:testAndroidHostTest` 2,981 each and `:desktop:test` 2,088, all passing; `:app:testDebugUnitTest` with `verifyRoborazziDebug` 2,157, of which 36 failed. Nine were `WidgetSyncTest` under load (a known flake; all 9 pass alone). The other 27 are pictures and `StatusBarClockTest`'s two heights, and they fail the same way with this wave's eight changed files put back to the wave-d base: their references predate the 0.28.137 fixes on that base (always Allow, the one-line working panel), so they are the base's to re-record, not this change's. No picture moved here.
+
+9. **Not proven:** a real phone and a real desktop.
