@@ -1,299 +1,352 @@
-// A QR code encoder (ISO/IEC 18004, model 2), byte mode only.
+// QR code model 2 encoder (byte mode only) and a terminal renderer.
+// Written from the rules in SPEC.md (ISO/IEC 18004). Only the four exports are public.
 import type { QrCode, QrLevel } from './contract.ts'
 
-const LEVEL_INDEX: Record<QrLevel, number> = { L: 0, M: 1, Q: 2, H: 3 }
-const LEVEL_BITS: Record<QrLevel, number> = { L: 1, M: 0, Q: 3, H: 2 }
+// ---------------------------------------------------------------------------
+// Standard tables (index 0 = version 1). Level order in the records: L, M, Q, H.
 
-// Error correction codewords per block, by level (L, M, Q, H) and version (index 0 unused).
-const ECC_PER_BLOCK: number[][] = [
-  [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
-  [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
-  [-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
-  [-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+type PerLevel = Record<QrLevel, readonly number[]>
+
+/** Error-correction codewords in each block. */
+const EC_PER_BLOCK: PerLevel = {
+  L: [7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28,
+    28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+  M: [10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26,
+    26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
+  Q: [13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30,
+    28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+  H: [17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28,
+    30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+}
+
+/** Number of error-correction blocks. */
+const BLOCK_COUNT: PerLevel = {
+  L: [1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8,
+    8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
+  M: [1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16,
+    17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
+  Q: [1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20,
+    23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
+  H: [1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25,
+    25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81],
+}
+
+/** Alignment pattern centre coordinates (rows and columns alike). */
+const ALIGN_CENTRES: readonly (readonly number[])[] = [
+  [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+  [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50], [6, 30, 54], [6, 32, 58], [6, 34, 62],
+  [6, 26, 46, 66], [6, 26, 48, 70], [6, 26, 50, 74], [6, 30, 54, 78], [6, 30, 56, 82],
+  [6, 30, 58, 86], [6, 34, 62, 90],
+  [6, 28, 50, 72, 94], [6, 26, 50, 74, 98], [6, 30, 54, 78, 102], [6, 28, 54, 80, 106],
+  [6, 32, 58, 84, 110], [6, 30, 58, 86, 114], [6, 34, 62, 90, 118],
+  [6, 26, 50, 74, 98, 122], [6, 30, 54, 78, 102, 126], [6, 26, 52, 78, 104, 130],
+  [6, 30, 56, 82, 108, 134], [6, 34, 60, 86, 112, 138], [6, 30, 58, 86, 114, 142],
+  [6, 34, 62, 90, 118, 146],
+  [6, 30, 54, 78, 102, 126, 150], [6, 24, 50, 76, 102, 128, 154], [6, 28, 54, 80, 106, 132, 158],
+  [6, 32, 58, 84, 110, 136, 162], [6, 26, 54, 82, 110, 138, 166], [6, 30, 58, 86, 114, 142, 170],
 ]
 
-// Number of error correction blocks, by level and version.
-const BLOCKS: number[][] = [
-  [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
-  [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
-  [-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
-  [-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81],
-]
+const LEVEL_BITS: Record<QrLevel, number> = { L: 0b01, M: 0b00, Q: 0b11, H: 0b10 }
 
-/** Modules available for data and error correction in a version (everything but the function patterns). */
-function rawDataModules(version: number): number {
-  let result = (16 * version + 128) * version + 64
-  if (version >= 2) {
-    const numAlign = Math.floor(version / 7) + 2
-    result -= (25 * numAlign - 10) * numAlign - 55
-    if (version >= 7) result -= 36
+const MIN_VERSION = 1
+const MAX_VERSION = 40
+
+// ---------------------------------------------------------------------------
+// GF(2^8) arithmetic, field polynomial x^8+x^4+x^3+x^2+1 (0x11D), alpha = 2.
+
+const GF_EXP = new Uint8Array(512)
+const GF_LOG = new Uint8Array(256)
+{
+  let v = 1
+  for (let i = 0; i < 255; i++) {
+    GF_EXP[i] = v
+    GF_LOG[v] = i
+    v <<= 1
+    if (v & 0x100) v ^= 0x11d
   }
-  return result
+  for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255]
 }
 
-function totalCodewords(version: number): number {
-  return Math.floor(rawDataModules(version) / 8)
+function gfMul(a: number, b: number): number {
+  if (a === 0 || b === 0) return 0
+  return GF_EXP[GF_LOG[a] + GF_LOG[b]]
 }
 
-export function qrDataCodewords(version: number, level: QrLevel): number {
-  const l = LEVEL_INDEX[level]
-  return totalCodewords(version) - ECC_PER_BLOCK[l][version] * BLOCKS[l][version]
-}
-
-function lengthBits(version: number): number {
-  return version < 10 ? 8 : 16
-}
-
-export function qrVersionFor(byteCount: number, level: QrLevel): number | null {
-  for (let v = 1; v <= 40; v++) {
-    const capacityBits = qrDataCodewords(v, level) * 8
-    const needed = 4 + lengthBits(v) + byteCount * 8
-    if (byteCount < 2 ** lengthBits(v) && needed <= capacityBits) return v
+/** Coefficients, highest degree first, of prod_{i<n} (x - alpha^i); leading 1 included. */
+function rsGenerator(n: number): number[] {
+  let poly = [1]
+  for (let i = 0; i < n; i++) {
+    const root = GF_EXP[i]
+    const next = new Array<number>(poly.length + 1).fill(0)
+    for (let j = 0; j < poly.length; j++) {
+      next[j] ^= poly[j] // times x
+      next[j + 1] ^= gfMul(poly[j], root) // times alpha^i (minus = plus in GF(2^k))
+    }
+    poly = next
   }
-  return null
+  return poly
 }
 
-export function qrFormatBits(level: QrLevel, mask: number): number {
-  const data = (LEVEL_BITS[level] << 3) | mask
-  let rem = data
-  for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537)
-  return ((data << 10) | (rem & 0x3ff)) ^ 0x5412
+const generatorCache = new Map<number, number[]>()
+
+/** The n EC codewords for a block: remainder of data(x) * x^n divided by the generator. */
+function rsRemainder(data: readonly number[], n: number): number[] {
+  let gen = generatorCache.get(n)
+  if (!gen) {
+    gen = rsGenerator(n)
+    generatorCache.set(n, gen)
+  }
+  const rem = new Array<number>(n).fill(0)
+  for (const byte of data) {
+    const factor = byte ^ rem[0]
+    rem.shift()
+    rem.push(0)
+    for (let k = 0; k < n; k++) rem[k] ^= gfMul(gen[k + 1], factor)
+  }
+  return rem
+}
+
+// ---------------------------------------------------------------------------
+// Symbol skeleton: function patterns, laid out once per version.
+
+type Grid = { size: number; dark: boolean[][]; reserved: boolean[][] }
+
+function newGrid(size: number): Grid {
+  const make = () => Array.from({ length: size }, () => new Array<boolean>(size).fill(false))
+  return { size, dark: make(), reserved: make() }
+}
+
+function setFn(g: Grid, x: number, y: number, isDark: boolean): void {
+  g.dark[y][x] = isDark
+  g.reserved[y][x] = true
+}
+
+/** BCH remainder of `value` (already shifted) modulo `poly` of the given degree. */
+function bchRemainder(value: number, poly: number, degree: number): number {
+  let r = value
+  for (let bit = 31 - Math.clz32(r); bit >= degree; bit = 31 - Math.clz32(r)) {
+    r ^= poly << (bit - degree)
+  }
+  return r
 }
 
 function versionBits(version: number): number {
-  let rem = version
-  for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25)
-  return (version << 12) | (rem & 0xfff)
+  return (version << 12) | bchRemainder(version << 12, 0b1111100100101, 12)
 }
 
-// ---- GF(256) and Reed-Solomon ----
-
-function gfMul(x: number, y: number): number {
-  let z = 0
-  for (let i = 7; i >= 0; i--) {
-    z = (z << 1) ^ ((z >>> 7) * 0x11d)
-    z ^= ((y >>> i) & 1) * x
+/** Format information cells: for bit i (0 = LSB), its [x, y] in each of the two copies. */
+function formatCells(size: number): Array<[[number, number], [number, number]]> {
+  const cells: Array<[[number, number], [number, number]]> = []
+  for (let i = 0; i < 15; i++) {
+    let a: [number, number]
+    if (i < 6) a = [8, i]
+    else if (i === 6) a = [8, 7]
+    else if (i === 7) a = [8, 8]
+    else if (i === 8) a = [7, 8]
+    else a = [14 - i, 8]
+    const b: [number, number] = i < 8 ? [size - 1 - i, 8] : [8, size - 15 + i]
+    cells.push([a, b])
   }
-  return z & 0xff
+  return cells
 }
 
-function rsDivisor(degree: number): number[] {
-  const result = new Array<number>(degree).fill(0)
-  result[degree - 1] = 1
-  let root = 1
-  for (let i = 0; i < degree; i++) {
-    for (let j = 0; j < degree; j++) {
-      result[j] = gfMul(result[j], root)
-      if (j + 1 < degree) result[j] ^= result[j + 1]
+function drawFormat(g: Grid, bits: number): void {
+  for (const [i, [a, b]] of formatCells(g.size).entries()) {
+    const on = ((bits >>> i) & 1) === 1
+    setFn(g, a[0], a[1], on)
+    setFn(g, b[0], b[1], on)
+  }
+}
+
+function drawFinder(g: Grid, cx: number, cy: number): void {
+  // 9x9 area centred on the finder: the outer ring (distance 4) is the light separator.
+  for (let dy = -4; dy <= 4; dy++) {
+    for (let dx = -4; dx <= 4; dx++) {
+      const x = cx + dx
+      const y = cy + dy
+      if (x < 0 || y < 0 || x >= g.size || y >= g.size) continue
+      const d = Math.max(Math.abs(dx), Math.abs(dy))
+      setFn(g, x, y, d !== 2 && d !== 4)
     }
-    root = gfMul(root, 0x02)
   }
-  return result
 }
 
-function rsRemainder(data: number[], divisor: number[]): number[] {
-  const result = new Array<number>(divisor.length).fill(0)
-  for (const b of data) {
-    const factor = b ^ (result.shift() as number)
-    result.push(0)
-    for (let i = 0; i < divisor.length; i++) result[i] ^= gfMul(divisor[i], factor)
+function drawAlignment(g: Grid, cx: number, cy: number): void {
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      setFn(g, cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1)
+    }
   }
-  return result
 }
 
-// ---- Data ----
-
-function encodeData(bytes: Uint8Array, version: number, level: QrLevel): number[] {
-  const capacityBits = qrDataCodewords(version, level) * 8
-  const bits: number[] = []
-  const push = (value: number, len: number) => { for (let i = len - 1; i >= 0; i--) bits.push((value >>> i) & 1) }
-  push(0b0100, 4)
-  push(bytes.length, lengthBits(version))
-  for (const b of bytes) push(b, 8)
-  push(0, Math.min(4, capacityBits - bits.length))
-  push(0, (8 - (bits.length % 8)) % 8)
-  const codewords: number[] = []
-  for (let i = 0; i < bits.length; i += 8) {
-    let b = 0
-    for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j]
-    codewords.push(b)
-  }
-  for (let pad = 0xec; codewords.length < capacityBits / 8; pad ^= 0xec ^ 0x11) codewords.push(pad)
-  return codewords
-}
-
-function addEccAndInterleave(data: number[], version: number, level: QrLevel): number[] {
-  const l = LEVEL_INDEX[level]
-  const numBlocks = BLOCKS[l][version]
-  const eccLen = ECC_PER_BLOCK[l][version]
-  const raw = totalCodewords(version)
-  const numShort = numBlocks - (raw % numBlocks)
-  const shortLen = Math.floor(raw / numBlocks)
-  const divisor = rsDivisor(eccLen)
-  const dataBlocks: number[][] = []
-  const eccBlocks: number[][] = []
-  let k = 0
-  for (let i = 0; i < numBlocks; i++) {
-    const len = shortLen - eccLen + (i < numShort ? 0 : 1)
-    const block = data.slice(k, k + len)
-    k += len
-    dataBlocks.push(block)
-    eccBlocks.push(rsRemainder(block, divisor))
-  }
-  const out: number[] = []
-  const maxData = Math.max(...dataBlocks.map((b) => b.length))
-  for (let i = 0; i < maxData; i++) for (const b of dataBlocks) if (i < b.length) out.push(b[i])
-  for (let i = 0; i < eccLen; i++) for (const b of eccBlocks) out.push(b[i])
-  return out
-}
-
-// ---- The symbol ----
-
-function alignmentPositions(version: number): number[] {
-  if (version === 1) return []
-  const numAlign = Math.floor(version / 7) + 2
+function buildSkeleton(version: number): Grid {
   const size = version * 4 + 17
-  const step = version === 32 ? 26 : Math.ceil((version * 4 + 4) / (numAlign * 2 - 2)) * 2
-  const result = [6]
-  for (let pos = size - 7; result.length < numAlign; pos -= step) result.splice(1, 0, pos)
-  return result
-}
-
-type Grid = { size: number; dark: boolean[][]; fn: boolean[][] }
-
-function setFn(g: Grid, x: number, y: number, dark: boolean): void {
-  g.dark[y][x] = dark
-  g.fn[y][x] = true
-}
-
-function drawFunctionPatterns(g: Grid, version: number): void {
-  const size = g.size
+  const g = newGrid(size)
   for (let i = 0; i < size; i++) {
     setFn(g, 6, i, i % 2 === 0)
     setFn(g, i, 6, i % 2 === 0)
   }
-  const finder = (cx: number, cy: number) => {
-    for (let dy = -4; dy <= 4; dy++) {
-      for (let dx = -4; dx <= 4; dx++) {
-        const x = cx + dx
-        const y = cy + dy
-        if (x < 0 || y < 0 || x >= size || y >= size) continue
-        const d = Math.max(Math.abs(dx), Math.abs(dy))
-        setFn(g, x, y, d !== 2 && d !== 4)
-      }
+  drawFinder(g, 3, 3)
+  drawFinder(g, size - 4, 3)
+  drawFinder(g, 3, size - 4)
+  const centres = ALIGN_CENTRES[version - 1]
+  const last = centres.length - 1
+  for (let i = 0; i <= last; i++) {
+    for (let j = 0; j <= last; j++) {
+      // Skip the three corners occupied by finders.
+      if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) continue
+      drawAlignment(g, centres[i], centres[j])
     }
   }
-  finder(3, 3)
-  finder(size - 4, 3)
-  finder(3, size - 4)
-  const pos = alignmentPositions(version)
-  const n = pos.length
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
-      if ((i === 0 && j === 0) || (i === 0 && j === n - 1) || (i === n - 1 && j === 0)) continue
-      for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
-          setFn(g, pos[i] + dx, pos[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1)
-        }
-      }
-    }
-  }
-  // Reserve the format areas (drawn for real per mask) and the dark module.
-  drawFormat(g, 'M', 0)
+  drawFormat(g, 0) // reserve the cells; real bits are drawn per mask
+  setFn(g, 8, size - 8, true)
   if (version >= 7) {
     const bits = versionBits(version)
     for (let i = 0; i < 18; i++) {
-      const bit = ((bits >>> i) & 1) === 1
-      const a = size - 11 + (i % 3)
-      const b = Math.floor(i / 3)
-      setFn(g, a, b, bit)
-      setFn(g, b, a, bit)
+      const on = ((bits >>> i) & 1) === 1
+      const a = Math.floor(i / 3)
+      const b = size - 11 + (i % 3)
+      setFn(g, b, a, on)
+      setFn(g, a, b, on)
     }
   }
+  return g
 }
 
-function drawFormat(g: Grid, level: QrLevel, mask: number): void {
-  const size = g.size
-  const bits = qrFormatBits(level, mask)
-  const bit = (i: number) => ((bits >>> i) & 1) === 1
-  for (let i = 0; i <= 5; i++) setFn(g, 8, i, bit(i))
-  setFn(g, 8, 7, bit(6))
-  setFn(g, 8, 8, bit(7))
-  setFn(g, 7, 8, bit(8))
-  for (let i = 9; i < 15; i++) setFn(g, 14 - i, 8, bit(i))
-  for (let i = 0; i < 8; i++) setFn(g, size - 1 - i, 8, bit(i))
-  for (let i = 8; i < 15; i++) setFn(g, 8, size - 15 + i, bit(i))
-  setFn(g, 8, size - 8, true)
-}
-
-function placeCodewords(g: Grid, codewords: number[]): void {
-  const size = g.size
-  let i = 0
-  const totalBits = codewords.length * 8
-  for (let right = size - 1; right >= 1; right -= 2) {
+/** Data module positions in placement order (the two-column zigzag). */
+function zigzagOrder(g: Grid): Array<[number, number]> {
+  const order: Array<[number, number]> = []
+  let upward = true
+  for (let right = g.size - 1; right >= 1; right -= 2) {
     if (right === 6) right = 5
-    for (let vert = 0; vert < size; vert++) {
-      for (let j = 0; j < 2; j++) {
-        const x = right - j
-        const upward = ((right + 1) & 2) === 0
-        const y = upward ? size - 1 - vert : vert
-        if (!g.fn[y][x] && i < totalBits) {
-          g.dark[y][x] = ((codewords[i >>> 3] >>> (7 - (i & 7))) & 1) === 1
-          i++
-        }
+    for (let step = 0; step < g.size; step++) {
+      const y = upward ? g.size - 1 - step : step
+      for (const x of [right, right - 1]) {
+        if (!g.reserved[y][x]) order.push([x, y])
       }
     }
+    upward = !upward
   }
+  return order
 }
 
-function maskHit(mask: number, x: number, y: number): boolean {
-  switch (mask) {
-    case 0: return (x + y) % 2 === 0
-    case 1: return y % 2 === 0
-    case 2: return x % 3 === 0
-    case 3: return (x + y) % 3 === 0
-    case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0
-    case 5: return ((x * y) % 2) + ((x * y) % 3) === 0
-    case 6: return (((x * y) % 2) + ((x * y) % 3)) % 2 === 0
-    default: return (((x + y) % 2) + ((x * y) % 3)) % 2 === 0
+type VersionInfo = { totalCodewords: number; remainderBits: number }
+const versionInfoCache = new Map<number, VersionInfo>()
+
+function versionInfo(version: number): VersionInfo {
+  let info = versionInfoCache.get(version)
+  if (!info) {
+    const g = buildSkeleton(version)
+    let free = 0
+    for (const row of g.reserved) for (const r of row) if (!r) free++
+    info = { totalCodewords: Math.floor(free / 8), remainderBits: free % 8 }
+    versionInfoCache.set(version, info)
   }
+  return info
 }
 
-function applyMask(g: Grid, mask: number): void {
-  for (let y = 0; y < g.size; y++) {
-    for (let x = 0; x < g.size; x++) {
-      if (!g.fn[y][x] && maskHit(mask, x, y)) g.dark[y][x] = !g.dark[y][x]
+function dataCodewords(version: number, level: QrLevel): number {
+  const ec = EC_PER_BLOCK[level][version - 1] * BLOCK_COUNT[level][version - 1]
+  return versionInfo(version).totalCodewords - ec
+}
+
+function lengthBits(version: number): number {
+  return version <= 9 ? 8 : 16
+}
+
+// ---------------------------------------------------------------------------
+// Data stream and error correction.
+
+function utf8(text: string): Uint8Array {
+  return new TextEncoder().encode(text)
+}
+
+class BitWriter {
+  readonly bytes: number[] = []
+  length = 0
+  put(value: number, count: number): void {
+    for (let i = count - 1; i >= 0; i--) {
+      if (this.length % 8 === 0) this.bytes.push(0)
+      if ((value >>> i) & 1) this.bytes[this.bytes.length - 1] |= 0x80 >>> (this.length % 8)
+      this.length++
     }
   }
 }
 
-function linePenalty(line: boolean[]): number {
+function dataStream(bytes: Uint8Array, version: number, capacity: number): number[] {
+  const w = new BitWriter()
+  w.put(0b0100, 4)
+  w.put(bytes.length, lengthBits(version))
+  for (const b of bytes) w.put(b, 8)
+  const capBits = capacity * 8
+  w.put(0, Math.min(4, capBits - w.length))
+  w.put(0, (8 - (w.length % 8)) % 8)
+  for (let pad = 0xec; w.bytes.length < capacity; pad ^= 0xec ^ 0x11) w.put(pad, 8)
+  return w.bytes
+}
+
+function interleave(data: number[], version: number, level: QrLevel): number[] {
+  const blocks = BLOCK_COUNT[level][version - 1]
+  const ecLen = EC_PER_BLOCK[level][version - 1]
+  const shortLen = Math.floor(data.length / blocks)
+  const longCount = data.length % blocks
+  const dataBlocks: number[][] = []
+  let at = 0
+  for (let b = 0; b < blocks; b++) {
+    const len = shortLen + (b >= blocks - longCount ? 1 : 0)
+    dataBlocks.push(data.slice(at, at + len))
+    at += len
+  }
+  const ecBlocks = dataBlocks.map((d) => rsRemainder(d, ecLen))
+  const out: number[] = []
+  for (const group of [dataBlocks, ecBlocks]) {
+    const width = Math.max(...group.map((b) => b.length))
+    for (let col = 0; col < width; col++) {
+      for (const block of group) if (col < block.length) out.push(block[col])
+    }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------------------
+// Masks and penalty.
+
+const MASKS: ReadonlyArray<(y: number, x: number) => boolean> = [
+  (y, x) => (y + x) % 2 === 0,
+  (y) => y % 2 === 0,
+  (_y, x) => x % 3 === 0,
+  (y, x) => (y + x) % 3 === 0,
+  (y, x) => (Math.floor(y / 2) + Math.floor(x / 3)) % 2 === 0,
+  (y, x) => ((y * x) % 2) + ((y * x) % 3) === 0,
+  (y, x) => (((y * x) % 2) + ((y * x) % 3)) % 2 === 0,
+  (y, x) => (((y + x) % 2) + ((y * x) % 3)) % 2 === 0,
+]
+
+const FINDER_LIKE = [true, false, true, true, true, false, true]
+
+/** Penalty rules 1 and 3 for one line of modules (a row or a column). */
+function linePenalty(line: readonly boolean[]): number {
   let score = 0
-  // Runs of five or more.
-  let run = 1
-  for (let i = 1; i <= line.length; i++) {
-    if (i < line.length && line[i] === line[i - 1]) {
-      run++
-    } else {
-      if (run >= 5) score += 3 + (run - 5)
-      run = 1
+  const n = line.length
+  let runStart = 0
+  for (let i = 1; i <= n; i++) {
+    if (i === n || line[i] !== line[runStart]) {
+      const len = i - runStart
+      if (len >= 5) score += 3 + (len - 5)
+      runStart = i
     }
   }
-  // Finder-like patterns, with modules outside the symbol light.
-  const at = (i: number) => (i >= 0 && i < line.length ? line[i] : false)
-  const pattern = [true, false, true, true, true, false, true]
-  for (let s = 0; s + 7 <= line.length; s++) {
-    let match = true
-    for (let k = 0; k < 7; k++) if (line[s + k] !== pattern[k]) { match = false; break }
-    if (!match) continue
-    const before = !at(s - 1) && !at(s - 2) && !at(s - 3) && !at(s - 4)
-    const after = !at(s + 7) && !at(s + 8) && !at(s + 9) && !at(s + 10)
+  const lightAt = (i: number) => i < 0 || i >= n || !line[i]
+  for (let i = 0; i + 7 <= n; i++) {
+    if (!FINDER_LIKE.every((v, k) => line[i + k] === v)) continue
+    const before = [1, 2, 3, 4].every((k) => lightAt(i - k))
+    const after = [0, 1, 2, 3].every((k) => lightAt(i + 7 + k))
     if (before || after) score += 40
   }
   return score
 }
 
-export function qrPenalty(dark: boolean[][]): number {
+function penalty(dark: readonly boolean[][]): number {
   const size = dark.length
   let score = 0
   for (let y = 0; y < size; y++) score += linePenalty(dark[y])
@@ -301,57 +354,84 @@ export function qrPenalty(dark: boolean[][]): number {
   for (let y = 0; y + 1 < size; y++) {
     for (let x = 0; x + 1 < size; x++) {
       const c = dark[y][x]
-      if (c === dark[y][x + 1] && c === dark[y + 1][x] && c === dark[y + 1][x + 1]) score += 3
+      if (dark[y][x + 1] === c && dark[y + 1][x] === c && dark[y + 1][x + 1] === c) score += 3
     }
   }
   let darkCount = 0
-  for (const row of dark) for (const c of row) if (c) darkCount++
+  for (const row of dark) for (const d of row) if (d) darkCount++
   const total = size * size
-  score += 10 * (Math.ceil(Math.abs(darkCount * 20 - total * 10) / total) - 1)
-  return score
+  let k = 0
+  while (!((45 - 5 * k) * total <= 100 * darkCount && 100 * darkCount <= (55 + 5 * k) * total)) k++
+  return score + 10 * k
+}
+
+// ---------------------------------------------------------------------------
+// Public API.
+
+export function qrVersionFor(byteCount: number, level: QrLevel): number | null {
+  for (let v = MIN_VERSION; v <= MAX_VERSION; v++) {
+    const needed = 4 + lengthBits(v) + 8 * byteCount
+    if (needed <= dataCodewords(v, level) * 8) return v
+  }
+  return null
+}
+
+export function qrFormatBits(level: QrLevel, mask: number): number {
+  const data = (LEVEL_BITS[level] << 3) | (mask & 7)
+  return ((data << 10) | bchRemainder(data << 10, 0b10100110111, 10)) ^ 0b101010000010010
 }
 
 export function makeQrCode(text: string, level: QrLevel = 'M'): QrCode {
-  const bytes = new TextEncoder().encode(text)
+  const bytes = utf8(text)
   const version = qrVersionFor(bytes.length, level)
-  if (version === null) throw new Error(`The text is too long for a QR code (${bytes.length} bytes).`)
-  const size = version * 4 + 17
-  const codewords = addEccAndInterleave(encodeData(bytes, version, level), version, level)
-  const base: Grid = {
-    size,
-    dark: Array.from({ length: size }, () => new Array<boolean>(size).fill(false)),
-    fn: Array.from({ length: size }, () => new Array<boolean>(size).fill(false)),
+  if (version === null) {
+    throw new Error(`text too long for a QR code at level ${level}: ${bytes.length} bytes`)
   }
-  drawFunctionPatterns(base, version)
-  placeCodewords(base, codewords)
-  let best: { mask: number; dark: boolean[][]; penalty: number } | null = null
-  for (let mask = 0; mask < 8; mask++) {
-    const g: Grid = { size, dark: base.dark.map((r) => r.slice()), fn: base.fn.map((r) => r.slice()) }
-    applyMask(g, mask)
-    drawFormat(g, level, mask)
-    const penalty = qrPenalty(g.dark)
-    if (!best || penalty < best.penalty) best = { mask, dark: g.dark, penalty }
+  const capacity = dataCodewords(version, level)
+  const codewords = interleave(dataStream(bytes, version, capacity), version, level)
+
+  const base = buildSkeleton(version)
+  const cells = zigzagOrder(base)
+  // Remainder bits are zeros: positions past the codewords stay light before masking.
+  cells.forEach(([x, y], i) => {
+    const byte = codewords[i >>> 3]
+    base.dark[y][x] = byte !== undefined && ((byte >>> (7 - (i & 7))) & 1) === 1
+  })
+
+  let best: { mask: number; dark: boolean[][]; score: number } | null = null
+  for (let mask = 0; mask < MASKS.length; mask++) {
+    const g: Grid = { size: base.size, dark: base.dark.map((r) => r.slice()), reserved: base.reserved }
+    for (const [x, y] of cells) if (MASKS[mask](y, x)) g.dark[y][x] = !g.dark[y][x]
+    drawFormat(g, qrFormatBits(level, mask))
+    const score = penalty(g.dark)
+    if (best === null || score < best.score) best = { mask, dark: g.dark, score }
   }
-  return { version, size, level, mask: best!.mask, dark: best!.dark }
+  const chosen = best!
+  return { version, size: base.size, level, mask: chosen.mask, dark: chosen.dark }
 }
+
+const ANSI_START = '\x1b[38;5;16;48;5;231m'
+const ANSI_END = '\x1b[0m'
 
 export function qrTextLines(code: QrCode, o: { quiet?: number; ansi?: boolean } = {}): string[] {
   const quiet = o.quiet ?? 2
-  const full = code.size + quiet * 2
-  const at = (x: number, y: number) => {
-    const cx = x - quiet
-    const cy = y - quiet
-    return cx >= 0 && cy >= 0 && cx < code.size && cy < code.size && code.dark[cy][cx]
+  const ansi = o.ansi ?? false
+  const full = code.size + 2 * quiet
+  const at = (y: number, x: number): boolean => {
+    const yy = y - quiet
+    const xx = x - quiet
+    if (yy < 0 || xx < 0 || yy >= code.size || xx >= code.size) return false
+    return code.dark[yy]?.[xx] === true
   }
   const lines: string[] = []
   for (let y = 0; y < full; y += 2) {
     let line = ''
     for (let x = 0; x < full; x++) {
-      const top = at(x, y)
-      const bottom = y + 1 < full && at(x, y + 1)
-      line += top && bottom ? '█' : top ? '▀' : bottom ? '▄' : ' '
+      const top = at(y, x)
+      const bottom = y + 1 < full && at(y + 1, x)
+      line += top ? (bottom ? '█' : '▀') : bottom ? '▄' : ' '
     }
-    lines.push(o.ansi ? `\x1b[38;5;16;48;5;231m${line}\x1b[0m` : line)
+    lines.push(ansi ? ANSI_START + line + ANSI_END : line)
   }
   return lines
 }
