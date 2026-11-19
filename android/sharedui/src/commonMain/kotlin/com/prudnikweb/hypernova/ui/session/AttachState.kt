@@ -6,28 +6,35 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.DraftFile
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.data.Strings
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.platform.AttachSource
-import com.prudnikweb.hypernova.ui.platform.SharedUi
-import com.prudnikweb.hypernova.ui.platform.stringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.ui.platform.AttachSource
+import com.prudnikweb.hypernova.data.DraftFile
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.ui.platform.SharedUi
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.Strings
+import com.prudnikweb.hypernova.ui.platform.stringResource
 
 /**
- * One composer's attachments ([key]: a session id, or the new-session sheet). A picked file
- * shows at once and starts uploading to the server in the app's scope, so leaving the screen
- * doesn't stop it; Send waits until every file is there. [picked] is how this system reads its files.
+ * App-wide cap on concurrent transfers. Loading a photo takes a lot of memory, so only two run together;
+ * later callers queue up in arrival order.
  */
+private val sendingSlots = Semaphore(2)
+
+/** State and transfers for the attachments of a single compose box, stored in AttachDrafts under [key]. */
 @Stable
 class AttachState(
     val key: String,
@@ -37,24 +44,28 @@ class AttachState(
     internal val scope: CoroutineScope,
     internal val toast: (String) -> Unit,
 ) {
+    /** This box's drafts as they stand, oldest first. */
     val files: List<DraftFile> get() = AttachDrafts.of(key)
-    /** Every file is on the server (none still uploading, none failed). */
-    val ready: Boolean get() = files.all { it.attachment != null }
-    /** A file is still on its way. */
+
+    /** True when no draft is pending or broken, including when the box is empty. */
+    val ready: Boolean get() = files.all { !it.uploading && it.failed == null }
+
+    /** True while at least one draft is still being transferred. */
     val uploading: Boolean get() = files.any { it.uploading }
-    /** The first file whose upload failed, if any: Send waits until it's sent again or removed. */
+
+    /** Earliest draft whose transfer broke, or null. */
     val failed: DraftFile? get() = files.firstOrNull { it.failed != null }
-    /** Send later can be offered for [text] and these files: something to send, and [FilesFirst]'s rule met now, as nothing waits for an upload afterwards. */
+
+    /** Whether deferred sending can be offered: the message isn't empty (text or drafts) and all drafts have landed. */
     fun canWait(text: String): Boolean = (text.isNotBlank() || files.isNotEmpty()) && ready
 
-    /** [temporary]: our own copy, deleted once it's on the server. */
+    /** Accepts newly chosen or pasted items: caps them at the free slots, rejects oversized ones, and begins transferring the rest. */
     fun add(sources: List<Any>, temporary: Boolean = false) {
         val room = (AttachDrafts.MAX - files.size).coerceAtLeast(0)
         if (sources.size > room) toast(words.getString(Str.attach_limit, AttachDrafts.MAX))
         for (source in sources.take(room)) {
             val (name, size) = picked.nameAndSize(source)
             val image = picked.isImage(source, name)
-            // Too big: say so now, by its name, not after a wait.
             if (!picked.fits(image, size)) {
                 toast(words.getString(Str.attach_too_big_named, name))
                 continue
@@ -63,73 +74,88 @@ class AttachState(
             f.source = source
             f.temporary = temporary
             AttachDrafts.add(key, f)
-            upload(f, source)
+            send(f)
         }
     }
 
-    private fun upload(f: DraftFile, source: Any) {
-        f.failed = null
-        f.job = scope.launch {
-            val thumb = if (f.isImage && f.thumb == null) launch { f.thumb = picked.thumbnail(source) } else null
-            try {
-                val a = uploads.withPermit { hub.upload(picked.read(source)).getOrThrow() }
-                thumb?.join()
-                (f.thumb as? ImageBitmap)?.let { SharedUi.platform.images.keep(a.path, it) }
-                f.attachment = a
-                if (f.temporary) picked.discard(source)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // The chip stays, marked, to try again or remove; the message names the file.
-                val why = if (macAway(hub)) words.getString(Str.attach_mac_away) else e.message ?: words.getString(Str.err_upload)
-                f.failed = why
-                toast(words.getString(Str.attach_failed_named, f.name, why))
-            }
-        }
-    }
-
-    /** What was pasted is neither words nor an image. */
+    /** Tells the owner the clipboard content couldn't be used. */
     fun pasteRefused() = toast(words.getString(Str.paste_unusable))
 
-    /** Another try for a file whose upload failed. */
+    /** Restarts a broken draft's transfer; ignored for drafts that haven't broken or have no origin. */
     fun retry(f: DraftFile) {
-        val source = f.source ?: return
-        if (f.failed != null) upload(f, source)
+        if (f.failed == null || f.source == null) return
+        send(f)
     }
 
+    /** Cancels any transfer in progress and drops the draft from the box. */
     fun remove(f: DraftFile) {
         f.job?.cancel()
         AttachDrafts.remove(key, f)
     }
 
-    private companion object {
-        /** Two files at a time, however many were picked (each holds a photo's pixels while it's read). */
-        val uploads = Semaphore(2)
+    private fun send(f: DraftFile) {
+        val source = f.source ?: return
+        f.failed = null
+        f.job = scope.launch {
+            // The thumbnail is made concurrently with the transfer, so the tile can show it early.
+            val preview: Job? = if (f.isImage && f.thumb == null) launch {
+                val pic = quietly { picked.thumbnail(source) }
+                if (pic != null && f.thumb == null) f.thumb = pic
+            } else null
+            try {
+                val attachment = sendingSlots.withPermit { hub.upload(picked.read(source)).getOrThrow() }
+                preview?.join()
+                (f.thumb as? ImageBitmap)?.let { pic -> quietly { SharedUi.platform.images.keep(attachment.path, pic) } }
+                f.attachment = attachment
+                // Transfer done: delete the app's scratch copy even if a removal races with this point.
+                if (f.temporary) withContext(NonCancellable) { quietly { picked.discard(source) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val reason = when {
+                    macAway(hub) -> words.getString(Str.attach_mac_away)
+                    !e.message.isNullOrBlank() -> e.message!!
+                    else -> words.getString(Str.err_upload)
+                }
+                f.failed = reason
+                toast(words.getString(Str.attach_failed_named, f.name, reason))
+            }
+        }
     }
 }
 
-/**
- * A send never goes without a file that was attached: one that failed is sent again or removed first, and one still uploading is waited for
- * (the voice path can send meanwhile). [mayGo] says whether it can go now; [FilesFirstEffect] sends it once they're all there.
- */
+/** Evaluates [work]; any exception except cancellation yields null. */
+private inline fun <T> quietly(work: () -> T): T? = try {
+    work()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    null
+}
+
+/** Holds back a send until the drafts it carries have landed. */
 @Stable
 internal class FilesFirst(private val attach: AttachState, private val toast: (String) -> Unit, private val fixFirst: String) {
-    /** A send waiting for files on their way: its "replace", until they're all on the server. */
-    var waiting by mutableStateOf<Boolean?>(null)
+    /** The `replace` flag of a send parked until transfers finish; null when nothing is parked. */
+    var waiting: Boolean? by mutableStateOf(null)
 
+    /** Answers whether sending can proceed right now. When it can't, either a broken draft was reported or the send is parked. */
     fun mayGo(replace: Boolean): Boolean {
         attach.failed?.let { f ->
-            toast(String.format(fixFirst, f.name))
+            waiting = null
+            toast(fixFirst.format(f.name))
             return false
         }
         if (attach.uploading) {
             waiting = replace
             return false
         }
+        waiting = null
         return true
     }
 }
 
+/** One gate per box, rebuilt when the box key or the state object changes. */
 @Composable
 internal fun rememberFilesFirst(key: String, attach: AttachState): FilesFirst {
     val toast = LocalToast.current
@@ -137,15 +163,20 @@ internal fun rememberFilesFirst(key: String, attach: AttachState): FilesFirst {
     return remember(key, attach) { FilesFirst(attach, toast, fixFirst) }
 }
 
+/** Completes a parked send once transfers settle; abandons it if a draft breaks in the meantime. */
 @Composable
 internal fun FilesFirstEffect(first: FilesFirst, attach: AttachState, send: (Boolean) -> Unit) {
-    LaunchedEffect(first.waiting, attach.uploading, attach.failed) {
-        val replace = first.waiting ?: return@LaunchedEffect
-        // A file failed meanwhile: its own message said so, and the text stays in the box.
-        if (attach.failed != null) first.waiting = null
-        else if (!attach.uploading) {
-            first.waiting = null
-            send(replace)
+    val sendNow by rememberUpdatedState(send)
+    LaunchedEffect(first, attach) {
+        snapshotFlow { Triple(first.waiting, attach.failed != null, attach.uploading) }.collect { (replace, failed, uploading) ->
+            when {
+                replace == null -> Unit
+                failed -> first.waiting = null
+                !uploading -> {
+                    first.waiting = null
+                    sendNow(replace)
+                }
+            }
         }
     }
 }

@@ -2,8 +2,6 @@ package com.prudnikweb.hypernova.ui.session
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.runtime.State
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -16,38 +14,44 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -73,338 +77,273 @@ import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.files.sizeText
 import com.prudnikweb.hypernova.ui.platform.stringResource
 
-// ─── Shared pieces ──────────────────────────────────────────────────────────
+// ─── Measures ───────────────────────────────────────────────────────────────
 
-/** A tap with no ripple, read out as a button with [label]. */
-private fun Modifier.tapTarget(label: String, onClick: () -> Unit): Modifier =
-    this.clickable(
-        interactionSource = null,
-        indication = null,
-        onClickLabel = label,
-        role = Role.Button,
-        onClick = onClick,
-    )
-
-/** A tile's box: the kit's 12 dp shape and glass, and a danger outline when [failed]. */
-@Composable
-private fun Modifier.tileBox(failed: Boolean): Modifier {
-    val boxed = this.choiceShape(12.dp).glassChoice(false, 12.dp)
-    return if (failed) {
-        boxed.border(1.dp, HN.danger.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-    } else {
-        boxed
-    }
-}
-
-/** What follows a name's last `.`, upper-cased, at most 5 characters; null when there is none. */
-private fun kindOf(name: String): String? {
-    if (!name.contains('.')) return null
-    val kind = name.substringAfterLast('.').uppercase(Locale.ROOT).take(5)
-    return kind.ifEmpty { null }
-}
-
-@Composable
-private fun Thumbnail(
-    picture: ImageBitmap?,
-    modifier: Modifier,
-    dimmed: Boolean = false,
-    failed: Boolean = false,
-) {
-    Box(modifier.tileBox(failed), contentAlignment = Alignment.Center) {
-        if (picture != null) {
-            Image(
-                bitmap = picture,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                alpha = if (dimmed) 0.45f else 1f,
-            )
-        } else {
-            Icon(Glyph.Image, size = 20.dp, color = HN.inkDim)
-        }
-    }
-}
-
-@Composable
-private fun FileTile(
-    name: String,
-    detail: String?,
-    endPadding: Dp,
-    modifier: Modifier,
-    dimmed: Boolean = false,
-    failed: Boolean = false,
-) {
-    Row(
-        modifier
-            .widthIn(min = 120.dp, max = 210.dp)
-            .tileBox(failed)
-            .padding(start = 12.dp, end = endPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Glyph.File, size = 16.dp, color = if (dimmed) HN.inkDim else HN.accentDim)
-        Spacer(Modifier.width(8.dp))
-        Column {
-            HText(
-                name,
-                style = Type.monoSmall,
-                color = if (dimmed) HN.inkMuted else HN.ink,
-                maxLines = 1,
-                overflow = TextOverflow.MiddleEllipsis,
-            )
-            val kind = kindOf(name)
-            if (kind != null || detail != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (kind != null) {
-                        HText(kind, style = Type.label, color = HN.inkDim, maxLines = 1)
-                    }
-                    if (kind != null && detail != null) {
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    if (detail != null) {
-                        HText(detail, style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RemoveButton(label: String, onRemove: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .size(32.dp)
-            .tapTarget(label, onRemove)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(20.dp).choiceShape(null).glassChoice(false),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Glyph.Cross, size = 10.dp, color = HN.ink, stroke = 1.4.dp)
-        }
-    }
-}
+/** Height of a draft tile, and side of a draft picture tile: twice the remove key's touch area, so the key fits one corner. */
+private val DraftSide = 64.dp
+/** Side of a picture under a message that has gone out; bigger than a draft's. */
+private val SentImageSide = 88.dp
+/** Bounds for a document tile's width, which follows the length of its name. */
+private val FileMin = 104.dp
+private val FileMax = 184.dp
+/** Corner radius handed to the kit's tile helpers. */
+private val TileRadius = 6.dp
+/** Remove key: touch area (32dp, half a draft tile's height) and the visible square inside it. */
+private val KeyTarget = 32.dp
+private val KeyDrawn = 16.dp
+private val TileGap = 6.dp
+/** Opacity for tiles still in transit or broken. */
+private const val DIMMED = 0.4f
 
 // ─── DraftStrip ─────────────────────────────────────────────────────────────
 
+/** Horizontally scrolling list of the compose box's drafts, each showing its transfer status. */
 @Composable
-fun DraftStrip(
-    files: List<DraftFile>,
-    onRemove: (DraftFile) -> Unit,
-    modifier: Modifier = Modifier,
-    side: Dp = 10.dp,
-    onRetry: ((DraftFile) -> Unit)? = null,
-) {
+fun DraftStrip(files: List<DraftFile>, onRemove: (DraftFile) -> Unit, modifier: Modifier = Modifier, side: Dp = 10.dp, onRetry: ((DraftFile) -> Unit)? = null) {
     LazyRow(
-        modifier,
-        contentPadding = PaddingValues(start = side, end = side),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.height(DraftSide),
+        contentPadding = PaddingValues(horizontal = side),
+        horizontalArrangement = Arrangement.spacedBy(TileGap),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(files, key = { it.id }) { file ->
-            DraftItem(file, onRemove, onRetry, Modifier.animateItem())
+        items(files, key = { it.id }) { f ->
+            DraftTile(f, onRemove, onRetry, Modifier.animateItem())
         }
     }
 }
 
 @Composable
-private fun DraftItem(
-    file: DraftFile,
-    onRemove: (DraftFile) -> Unit,
-    onRetry: ((DraftFile) -> Unit)?,
-    modifier: Modifier,
-) {
-    val uploading = file.uploading
-    val failed = file.failed != null
-    val dimmed = uploading || failed
-    val retryLabel = stringResource(Str.attach_retry, file.name)
-    val target = if (failed && onRetry != null) {
-        Modifier.tapTarget(retryLabel) { onRetry(file) }
-    } else {
-        Modifier
+private fun DraftTile(f: DraftFile, onRemove: (DraftFile) -> Unit, onRetry: ((DraftFile) -> Unit)?, modifier: Modifier) {
+    val failed = f.failed != null
+    val uploading = f.uploading
+    val retryLabel = stringResource(Str.attach_retry, f.name)
+    val target = when {
+        failed && onRetry != null -> modifier.tapTarget(retryLabel) { onRetry(f) }
+        f.isImage -> modifier.semantics { contentDescription = f.name }
+        else -> modifier
     }
-    Box(modifier.then(target)) {
-        if (file.isImage) {
-            Thumbnail(
-                picture = file.thumb as? ImageBitmap,
-                modifier = Modifier.size(64.dp),
-                dimmed = dimmed,
-                failed = failed,
-            )
+    TileFrame(
+        modifier = target,
+        failed = failed,
+        removeLabel = stringResource(Str.attach_remove, f.name),
+        onRemove = { onRemove(f) },
+    ) {
+        val faded = if (uploading || failed) Modifier.alpha(DIMMED) else Modifier
+        if (f.isImage) {
+            ImageFace(f.thumb as? ImageBitmap, DraftSide, faded)
         } else {
-            FileTile(
-                name = file.name,
-                detail = null,
-                endPadding = 36.dp,
-                modifier = Modifier.height(64.dp),
-                dimmed = dimmed,
-                failed = failed,
-            )
+            FileFace(f.name, null, removable = true, modifier = faded)
         }
-        if (uploading) {
-            Spinner(Modifier.size(18.dp).align(Alignment.Center))
+        when {
+            uploading -> Spinner(Modifier.align(Alignment.Center).size(20.dp))
+            failed -> Icon(Glyph.Reload, Modifier.align(Alignment.Center), size = 18.dp, color = HN.danger)
         }
-        if (failed) {
-            Icon(Glyph.Reload, Modifier.align(Alignment.Center), size = 18.dp, color = HN.danger)
-        }
-        RemoveButton(
-            label = stringResource(Str.attach_remove, file.name),
-            onRemove = { onRemove(file) },
-            modifier = Modifier.align(Alignment.TopEnd),
-        )
     }
 }
 
 // ─── SentFiles ──────────────────────────────────────────────────────────────
 
+/** Attachments under a message that has gone out, laid out in a sideways-scrolling row. */
 @Composable
-fun SentFiles(
-    files: List<Attachment>,
-    hub: Hub,
-    onOpen: ((String) -> Unit)?,
-    modifier: Modifier = Modifier,
-    onRemove: ((Attachment) -> Unit)? = null,
-) {
+fun SentFiles(files: List<Attachment>, hub: Hub, onOpen: ((String) -> Unit)?, modifier: Modifier = Modifier, onRemove: ((Attachment) -> Unit)? = null) {
     KitScreen {
         Row(
             modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(TileGap),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            files.forEach { file ->
-                SentItem(file, hub, onOpen, onRemove)
+            files.forEachIndexed { i, a ->
+                key(i, a.path) { SentTile(a, hub, onOpen, onRemove) }
             }
         }
     }
 }
 
 @Composable
-private fun SentItem(
-    file: Attachment,
-    hub: Hub,
-    onOpen: ((String) -> Unit)?,
-    onRemove: ((Attachment) -> Unit)?,
-) {
-    val openLabel = stringResource(Str.attach_open, file.name)
-    val open = if (onOpen != null) {
-        Modifier.tapTarget(openLabel) { onOpen(file.path) }
-    } else {
-        Modifier
+private fun SentTile(a: Attachment, hub: Hub, onOpen: ((String) -> Unit)?, onRemove: ((Attachment) -> Unit)?) {
+    val openLabel = stringResource(Str.attach_open, a.name)
+    val target = when {
+        onOpen != null -> Modifier.tapTarget(openLabel) { onOpen(a.path) }
+        a.isImage -> Modifier.semantics { contentDescription = a.name }
+        else -> Modifier
     }
-    Box {
-        if (file.isImage) {
-            val picture = rememberSentPicture(file.path, hub)
-            Thumbnail(
-                picture = picture,
-                modifier = Modifier
-                    .size(88.dp)
-                    .then(open)
-                    .semantics { contentDescription = file.name },
-            )
-        } else {
-            val detail = if (file.size > 0) sizeText(file.size) else null
-            FileTile(
-                name = file.name,
-                detail = detail,
-                endPadding = if (onRemove != null) 36.dp else 16.dp,
-                modifier = Modifier.height(56.dp).then(open),
-            )
+    val removeLabel = stringResource(Str.attach_remove, a.name)
+    val remove = onRemove?.let { { it(a) } }
+    if (a.isImage) {
+        TileFrame(target, failed = false, removeLabel = removeLabel, onRemove = remove) {
+            ImageFace(serverPicture(a.path, hub).value, SentImageSide, Modifier)
         }
-        if (onRemove != null) {
-            RemoveButton(
-                label = stringResource(Str.attach_remove, file.name),
-                onRemove = { onRemove(file) },
-                modifier = Modifier.align(Alignment.TopEnd),
-            )
+    } else {
+        val detail = if (a.size > 0) sizeText(a.size) else null
+        TileFrame(target, failed = false, removeLabel = removeLabel, onRemove = remove) {
+            FileFace(a.name, detail, removable = remove != null, modifier = Modifier)
         }
     }
 }
 
-/** The picture for a sent image at [path]: from the cache at once, else read from the server and kept. */
+/** Bitmap for [path]: the cached one immediately, otherwise fetched from the hub and decoded on a background dispatcher. Null until then, or if fetching or decoding goes wrong. */
 @Composable
-private fun rememberSentPicture(path: String, hub: Hub): ImageBitmap? {
+private fun serverPicture(path: String, hub: Hub): State<ImageBitmap?> {
     val images = SharedUi.platform.images
-    var picture by remember(path) { mutableStateOf(images.cached(path)) }
-    LaunchedEffect(path, hub) {
-        if (picture != null) return@LaunchedEffect
-        val made = try {
-            val opened = hub.file(path).getOrNull() ?: return@LaunchedEffect
-            withContext(Dispatchers.Default) { images.thumbnail(opened.bytes) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        if (made != null) {
-            images.keep(path, made)
-            picture = made
+    val picture = remember(path) { mutableStateOf(images.cached(path)) }
+    if (picture.value == null) {
+        LaunchedEffect(path, hub) {
+            val bytes = try {
+                hub.file(path).getOrNull()?.bytes
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } ?: return@LaunchedEffect
+            val decoded = try {
+                withContext(Dispatchers.Default) { images.thumbnail(bytes) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } ?: return@LaunchedEffect
+            images.keep(path, decoded)
+            picture.value = decoded
         }
     }
     return picture
 }
 
+// ─── Tiles ──────────────────────────────────────────────────────────────────
+
+/** Kit-styled box for one tile, with a danger border when [failed] and the remove key pinned top-end. */
+@Composable
+private fun TileFrame(
+    modifier: Modifier,
+    failed: Boolean,
+    removeLabel: String,
+    onRemove: (() -> Unit)?,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(modifier) {
+        val outline = if (failed) Modifier.border(1.dp, HN.danger, RectangleShape) else Modifier
+        Box(Modifier.matchParentSize().choiceShape(TileRadius).glassChoice(on = false, radius = TileRadius).then(outline))
+        Box(Modifier.choiceShape(TileRadius), contentAlignment = Alignment.Center, content = content)
+        if (onRemove != null) RemoveKey(removeLabel, onRemove, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+/** Tiny cross key; the touch area around it is bigger than what's painted. */
+@Composable
+private fun RemoveKey(label: String, onRemove: () -> Unit, modifier: Modifier) {
+    Box(
+        modifier
+            .size(KeyTarget)
+            .semantics { contentDescription = label }
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onRemove),
+        contentAlignment = Alignment.TopEnd,
+    ) {
+        Box(
+            Modifier.padding(4.dp).size(KeyDrawn).choiceShape(TileRadius).background(HN.bg700).glassChoice(on = false, radius = TileRadius),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Glyph.Cross, size = 8.dp, color = HN.ink, stroke = 1.2.dp)
+        }
+    }
+}
+
+/** Picture tile content: the bitmap cropped to cover the square, or a dim placeholder mark. */
+@Composable
+private fun ImageFace(picture: ImageBitmap?, side: Dp, modifier: Modifier) {
+    Box(modifier.size(side), contentAlignment = Alignment.Center) {
+        if (picture != null) {
+            Image(picture, contentDescription = null, modifier = Modifier.size(side), contentScale = ContentScale.Crop)
+        } else {
+            Icon(Glyph.Image, size = 18.dp, color = HN.inkDim)
+        }
+    }
+}
+
+/** Document tile content: icon, middle-ellipsized name, and a dim line with the extension and optional [detail]. */
+@Composable
+private fun FileFace(name: String, detail: String?, removable: Boolean, modifier: Modifier) {
+    Row(
+        modifier
+            .height(DraftSide)
+            .widthIn(min = FileMin, max = FileMax)
+            // an end inset as wide as the key's touch area keeps the label clear of it
+            .padding(start = 10.dp, end = if (removable) KeyTarget else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Glyph.File, size = 16.dp, color = HN.accent)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            HText(name, style = Type.monoSmall, color = HN.ink, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            val kind = kindOf(name)
+            if (kind.isNotEmpty() || detail != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (kind.isNotEmpty()) HText(kind, style = Type.label, color = HN.inkDim, maxLines = 1)
+                    if (detail != null) HText(detail, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Upper-cased extension after the final dot, truncated to five letters; blank for a dot-less name. */
+private fun kindOf(name: String): String =
+    if ('.' !in name) "" else name.substringAfterLast('.').uppercase(Locale.ROOT).take(5)
+
+/** Makes the whole element a single button announced as [label]. */
+private fun Modifier.tapTarget(label: String, onClick: () -> Unit): Modifier =
+    semantics { contentDescription = label }.clickable(role = Role.Button, onClick = onClick)
+
 // ─── Spinner ────────────────────────────────────────────────────────────────
 
+/** Busy indicator: dim ring plus a rotating arc, one revolution per 1000ms; frozen when motion is reduced. Sized by [modifier]. */
 @Composable
 fun Spinner(modifier: Modifier = Modifier, color: Color = HN.accent) {
-    val reduced = LocalMotion.current.reduced
-    val turn: State<Float>? = if (reduced) {
-        null
-    } else {
-        rememberInfiniteTransition().animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
-        )
-    }
-    Canvas(modifier.graphicsLayer { rotationZ = turn?.value ?: 0f }) {
-        val stroke = 1.8.dp.toPx()
-        val side = size.minDimension - stroke
-        val topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f)
-        val arcSize = Size(side, side)
-        drawCircle(
-            color = color.copy(alpha = 0.18f),
-            radius = side / 2f,
-            center = center,
-            style = Stroke(width = stroke),
-        )
+    val turn = spinnerTurn(LocalMotion.current.reduced)
+    Canvas(modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }) {
+        val w = (size.minDimension * 0.12f).coerceAtLeast(1f)
+        val d = size.minDimension - w
+        if (d <= 0f) return@Canvas
+        val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
+        drawCircle(color.copy(alpha = color.alpha * 0.22f), radius = d / 2f, center = center, style = Stroke(w))
         drawArc(
-            color = color,
-            startAngle = -90f,
-            sweepAngle = 100f,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = stroke, cap = StrokeCap.Round),
+            color, startAngle = turn.value - 90f, sweepAngle = 90f, useCenter = false,
+            topLeft = topLeft, size = Size(d, d), style = Stroke(w, cap = StrokeCap.Round),
         )
     }
 }
 
+/** Arc rotation in degrees, animated or fixed at 0. Read in the draw phase, so rotating only redraws. */
+@Composable
+private fun spinnerTurn(reduced: Boolean): State<Float> {
+    if (reduced) return remember { mutableStateOf(0f) }
+    return rememberInfiniteTransition(label = "spinner").animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1000, easing = LinearEasing)),
+        label = "turn",
+    )
+}
+
 // ─── AttachButton ───────────────────────────────────────────────────────────
 
+/** Compose box toggle for the attachment menu: paper clip when collapsed, cross on a highlighted square when expanded. */
 @Composable
 fun AttachButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(if (open) Str.attach_close else Str.attach)
     Box(
         modifier
-            .size(48.dp)
-            .tapTarget(label, onClick)
-            .semantics { contentDescription = label },
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics { contentDescription = label }
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .choiceShape(null)
-                .background(if (open) HN.bg700 else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            Crossfade(open) { isOpen ->
-                if (isOpen) {
+        Crossfade(targetState = open, label = "attach") { isOpen ->
+            if (isOpen) {
+                Box(Modifier.size(30.dp).choiceShape(TileRadius).background(HN.bg700), contentAlignment = Alignment.Center) {
                     Icon(Glyph.Cross, size = 14.dp, color = HN.ink)
-                } else {
-                    Icon(Glyph.Clip, size = 20.dp, color = HN.inkMuted)
                 }
+            } else {
+                Icon(Glyph.Clip, size = 18.dp, color = HN.inkMuted)
             }
         }
     }
