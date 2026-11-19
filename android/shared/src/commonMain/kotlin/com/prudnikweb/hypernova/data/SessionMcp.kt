@@ -37,7 +37,8 @@ class SessionMcpTooOld(message: String) : HubException(message)
 /**
  * One server as this session has it (docs/PROTOCOL.md, "A session's MCP connections"). [actions] are the [SessionMcp] words the server offers
  * for it, which differ by the session's kind. [toolCount] null: it didn't say. [tools] empty with a count: ask [sessionMcpTools]. [cut]: its whole name
- * wasn't on the terminal, so only the terminal can act on it. [offForNew]: on in this session, turned off for new ones.
+ * wasn't on the terminal, so only the terminal can act on it. [offForNew]: on in this session, turned off for new ones. [serverMessage]: what a remote server
+ * said as it refused the connection, as Claude Code's /mcp page shows it (2.1.329, a terminal's only), masked by the server; null where there's none.
  */
 @Immutable
 data class SessionMcpRow(
@@ -47,6 +48,7 @@ data class SessionMcpRow(
     val toolCount: Int?,
     val tools: List<McpLiveTool>,
     val error: String?,
+    val serverMessage: String?,
     val cut: Boolean,
     val offForNew: Boolean,
     val transport: String?,
@@ -65,6 +67,7 @@ data class SessionMcpRow(
                 toolCount = o.int("toolCount"),
                 tools = o.arr("tools").mapObjects(SessionMcp::tool),
                 error = o.str("error"),
+                serverMessage = o.str("serverMessage"),
                 cut = o.bool("cut"),
                 offForNew = o.bool("offForNew"),
                 transport = o.str("transport"),

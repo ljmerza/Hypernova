@@ -810,6 +810,7 @@ val Str.id: Int
         Str.smt_off_for_new -> R.string.smt_off_for_new
         Str.smt_one_tool -> R.string.smt_one_tool
         Str.smt_seam -> R.string.smt_seam
+        Str.smt_server_message -> R.string.smt_server_message
         Str.smt_settings -> R.string.smt_settings
         Str.smt_settings_body -> R.string.smt_settings_body
         Str.smt_signed_in_rest -> R.string.smt_signed_in_rest

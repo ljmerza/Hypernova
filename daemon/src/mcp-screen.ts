@@ -2,7 +2,8 @@
 // session's shared terminal, the only way to ask a running terminal session about its own connections.
 //
 // A server's page also prints its whole command or URL and the path of its config file, so nothing here keeps a line it
-// doesn't recognise: a row gives a name, a status and a count; a page gives its status and its options' words.
+// doesn't recognise: a row gives a name, a status and a count; a page gives its status, its options' words and, from 2.1.329,
+// the "Server message" a remote server sent as it refused the connection (test/fixtures/mcp-screens/v329-*), masked.
 //
 //   Manage MCP servers
 //   7 servers
@@ -22,7 +23,8 @@ import { maskText } from './mcp-view.ts'
 export type McpRowStatus = 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled'
 export type McpScreenRow = { name: string; status: McpRowStatus; source: string; toolCount: number | null; /** The screen was too narrow for the whole name. */ cut: boolean; cursor: boolean }
 export type McpListScreen = { rows: McpScreenRow[]; total: number | null; moreBelow: number; moreAbove: number }
-export type McpPageScreen = { status: McpRowStatus | null; options: string[]; cursor: number }
+/** [message]: the page's "Server message" (2.1.329), whole and masked; absent on a page without that row. */
+export type McpPageScreen = { status: McpRowStatus | null; options: string[]; cursor: number; message?: string }
 export type McpToolLine = { name: string; cut: boolean; cursor: boolean; readOnly?: boolean; destructive?: boolean; openWorld?: boolean }
 export type McpToolsScreen = { tools: McpToolLine[]; total: number | null; moreBelow: number; moreAbove: number }
 
@@ -115,12 +117,48 @@ function unnumbered(lines: string[]): { options: string[]; cursor: number } {
   return { options: [...above, m[2]!, ...below], cursor: above.length }
 }
 
-/** A server's page, or null. Only its status and its options; its command, URL and file aren't read. */
+/** At most this much of a server's message leaves: Claude Code already cuts it at about 500 characters with "…". */
+const MESSAGE_MAX = 600
+
+/**
+ * The "Server message" row under a page's status (2.1.329: a remote server that refused the connection, on a page that needs
+ * sign-in), its wrapped lines put back together. Claude Code wraps the value at the screen's right edge, two columns in, by
+ * words, and breaks only a word longer than the whole column, filling the line first. So a line that reaches that edge and
+ * whose last word, with the next line's first, is longer than the column, was one word: it's joined with no space, which
+ * keeps a token or an address whole for the mask. Every other line break was a space. The screen's width is its widest line
+ * (the dialog's top rule spans it). Masked, as Claude Code redacts only some of it.
+ */
+function serverMessage(lines: string[], status: number): string | undefined {
+  const at = lines.findIndex((l, i) => i > status && /^\s*Server message:\s+\S/.test(l))
+  if (at < 0) return undefined
+  const head = /^(\s*Server message:\s+)(\S.*?)\s*$/.exec(lines[at]!)!
+  const start = [...head[1]!].length
+  const cols = Math.max(...lines.map((l) => [...l].length))
+  const column = cols - 2 - start
+  const reachesEdge = (l: string) => [...l.trimEnd()].length >= cols - 2
+  const more = new RegExp(`^ {${start}}(\\S.*?)\\s*$`)
+  let words = head[2]!
+  let last = lines[at]!
+  for (let i = at + 1; i < lines.length; i++) {
+    const m = more.exec(lines[i]!)
+    if (!m) break
+    const tail = /\S*$/.exec(words)![0]
+    const first = /^\S*/.exec(m[1]!)![0]
+    words += reachesEdge(last) && [...tail].length + [...first].length > column ? m[1]! : ` ${m[1]!}`
+    last = lines[i]!
+  }
+  const masked = maskText(words)
+  return masked.length > MESSAGE_MAX ? `${masked.slice(0, MESSAGE_MAX - 1)}…` : masked
+}
+
+/** A server's page, or null. Its status, its options, and the server's own message where there is one; its command, URL and file aren't read. */
 export function readMcpPage(text: string): McpPageScreen | null {
   const lines = text.split('\n')
   const at = lines.findLastIndex((l) => /^\s*Status:\s+\S/.test(l))
   if (at < 0 || !BACK.test(text)) return null
   const glyph = /^\s*Status:\s+(\S)/u.exec(lines[at]!)?.[1] ?? ''
+  const message = serverMessage(lines, at)
+  const said = message ? { message } : {}
   const options: string[] = []
   let cursor = -1
   for (const line of lines.slice(at + 1)) {
@@ -129,8 +167,8 @@ export function readMcpPage(text: string): McpPageScreen | null {
     if (m[1]) cursor = options.length
     options.push(m[2]!)
   }
-  if (!options.length) return { status: GLYPHS[glyph] ?? null, ...unnumbered(lines.slice(at + 1)) }
-  return { status: GLYPHS[glyph] ?? null, options, cursor }
+  if (!options.length) return { status: GLYPHS[glyph] ?? null, ...unnumbered(lines.slice(at + 1)), ...said }
+  return { status: GLYPHS[glyph] ?? null, options, cursor, ...said }
 }
 
 /** A server's tools, or null. Each with the hints the screen gives. */

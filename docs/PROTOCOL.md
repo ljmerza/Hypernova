@@ -1492,6 +1492,8 @@ SessionMcpLive = {
     toolCount: number | null,
     tools?: { name, readOnly?, destructive?, openWorld? }[],  // where the answer has them; else GET …/live/tools
     error?,                 // masked
+    serverMessage?,         // what a remote server said as it refused the connection: its page's "Server message" in a
+                            // terminal's /mcp (Claude Code 2.1.329, needs-auth only), whole, masked. Absent elsewhere
     cut?: true,             // the terminal cut its name and no file has it: no actions
     offForNew?: true,       // on in this session, off for new ones
     transport?, command?, host?,  // SessionMcpReply's allow-list
@@ -5199,7 +5201,9 @@ it says the server needs updating. A Codex session has no such item: its binary 
 
 **A look.** One at a time per terminal, and `watchMenus` leaves it alone meanwhile. Nothing's typed over words in the box or a dialog: `unread`, or that refusal. A list too long for the screen is paged through. A project's servers it never started (`/mcp` doesn't list them) come from `heldBack` as `waiting` or `rejected`, with no actions. A name the screen cut is made whole from the files, else `cut`.
 
-**What may leave.** Only what `mcp-screen.ts` picks out: a row's name, status and count, a page's options, a tool's name and hints. A page's command, URL and file lines are never read. Words of Claude Code's and errors go through `maskText`. Screens aren't logged. A `/mcp` the person opened in the terminal themselves isn't a session's `menu` either (`mcpOwnMenu`): the phones aren't offered it as a question.
+**A server's message.** Claude Code 2.1.329 shows a remote server's refusal, its JSON-RPC error's message, as "Server message" on that server's page, and only where it needs sign-in; the list doesn't have it. So a look, and the read-back after an action, open the page of each row that needs sign-in (at most 6) with Enter, read it and go back with Esc, nothing else pressed there; a tools look and a list with none open no page for it. Its wrapped lines are joined whole (a word longer than the column is broken mid-word, so a line that reaches the edge goes on with no space), masked, at most 600 characters (Claude Code itself cuts at about 500 with "…"). It's `serverMessage` on the row. A `turn`, `rest`, `codex`, `watched` or `ended` row has none: the SDK's `mcpServerStatus()` doesn't carry it (measured on 2.1.329: a needs-auth row with no error), nor does Codex.
+
+**What may leave.** Only what `mcp-screen.ts` picks out: a row's name, status and count, a page's options and its server message, a tool's name and hints. A page's command, URL, file and issue lines are never read. Words of Claude Code's and errors go through `maskText`. Screens aren't logged. A `/mcp` the person opened in the terminal themselves isn't a session's `menu` either (`mcpOwnMenu`): the phones aren't offered it as a question.
 
 **What it leaves.** A typed action is a local command in the transcript, as in a terminal, so it shows in the chat and the model sees it under Claude Code's caveat. A look writes nothing to the transcript. Each goes in that terminal's ↑ history, and anyone at the terminal sees `/mcp` flick.
 

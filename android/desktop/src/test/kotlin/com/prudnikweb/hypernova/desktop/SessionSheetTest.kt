@@ -173,4 +173,19 @@ class SessionSheetTest {
         tab(Str.session_sheet_tab_mcp)
         until("the ask") { d.count("GET", "/v1/sessions/s1/mcp/live") > 0 }
     }
+
+    // Claude Code 2.1.329's "Server message", as the server sends it, under the status of the server that refused; none for one without.
+    @Test fun theMcpTabShowsARefusedServersMessageUnderItsStatus() = runDesktopComposeUiTest(1700, 1100) {
+        val said = "Access denied for this client: ask your administrator to add it"
+        fun row(name: String, more: JSONObject.() -> Unit = {}) = JSONObject().put("name", name).put("status", "needs-auth").put("source", "local").put("toolCount", JSONObject.NULL)
+            .put("actions", JSONArray().put("reconnect").put("disable")).put("signIn", true).apply(more)
+        d.ok("GET", "/v1/sessions/s1/mcp/live", JSONObject().put("agent", "claude").put("kind", "terminal").put("live", true).put("folder", "f1")
+            .put("servers", JSONArray().put(row("gate403") { put("serverMessage", said) }).put(row("plain"))))
+        up()
+        openSheet()
+        tab(Str.session_sheet_tab_mcp)
+        until("the message") { runCatching { inSheet(said).assertIsDisplayed() }.isSuccess }
+        inSheet("plain").assertIsDisplayed()
+        assertEquals(1, onAllNodes(hasText(word(Str.smt_server_message)) and hasAnyAncestor(hasTestTag(SHEET_TAG)), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
 }

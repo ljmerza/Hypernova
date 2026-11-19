@@ -1,0 +1,40 @@
+▎ automatically. Claude checks each tool call for risky 
+▎ actions and prompt injection before executing, runs the 
+▎ ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ [Hypernova test] record mcp                               
+
+● This reply comes from a test stand-in, and no model was
+  used to write it
+
+✻ Churned for 0s · done 5:51 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  deny403huge
+  MCP server
+
+  Status:           ⚠ needs sign-in
+  Server message:   Sentence 1 of a refusal that keeps
+                    going. Sentence 2 of a refusal that
+                    keeps going. Sentence 3 of a refusal
+                    that keeps going. Sentence 4 of a
+                    refusal that keeps going. Sentence 5
+                    of a refusal that keeps going.
+                    Sentence 6 of a refusal that keeps
+                    going. Sentence 7 of a refusal that
+                    keeps going. Sentence 8 of a refusal
+                    that keeps going. Sentence 9 of a
+                    refusal that keeps going. Sentence 10
+                    of a refusal that keeps going.
+                    Sentence 11 of a refusal that keeps
+                    going. Sentence 12 of a refusal that
+                    keeps …
+  URL:              http://127.0.0.1:33447/deny403huge
+  Config location:  /tmp/hn-mcp-msg-q/claude/.claude.json
+                    [project: /tmp/hn-mcp-msg-q/proj]
+
+  ❯ Authenticate
+    Disable in this project
+    Back
+
+  ↑/↓ to navigate · Enter to select · Esc to go back

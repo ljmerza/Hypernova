@@ -1,0 +1,63 @@
+{
+  "agent": "claude",
+  "kind": "terminal",
+  "folder": "folder-app-parser-fix",
+  "live": true,
+  "servers": [
+    {
+      "name": "gate",
+      "status": "failed",
+      "source": "local",
+      "toolCount": null,
+      "actions": [
+        "reconnect",
+        "disable"
+      ],
+      "signIn": false
+    },
+    {
+      "name": "gate403",
+      "status": "needs-auth",
+      "source": "local",
+      "toolCount": null,
+      "serverMessage": "This server only accepts connections from approved clients. Your client was refused because its token expired on 2026-11-01; sign in again at https://auth.example.test/login?api_key [redacted] and then reconnect. Token presented: --token •••",
+      "actions": [
+        "reconnect",
+        "disable"
+      ],
+      "signIn": true
+    },
+    {
+      "name": "gatelong",
+      "status": "failed",
+      "source": "local",
+      "toolCount": null,
+      "actions": [
+        "reconnect",
+        "disable"
+      ],
+      "signIn": false
+    },
+    {
+      "name": "tiny",
+      "status": "connected",
+      "source": "local",
+      "toolCount": 1,
+      "actions": [
+        "reconnect",
+        "disable"
+      ],
+      "signIn": false
+    },
+    {
+      "name": "docs",
+      "status": "waiting",
+      "source": "project",
+      "toolCount": null,
+      "transport": "http",
+      "host": "docs.example.com",
+      "actions": [],
+      "signIn": false
+    }
+  ]
+}

@@ -607,3 +607,51 @@ test('2.1.327: “No MCP servers loaded” is no servers, with nothing left to c
   assert.equal(r.unread, undefined, JSON.stringify(r.unread))
   assert.deepEqual(p.pressed, [], 'Esc with nothing open stops a turn')
 })
+
+// 2.1.329: a remote server that refused the connection needs sign-in, and its page alone says what the server said.
+const v329 = (o: Parameters<typeof playedTerm>[0] = {}) => playedTerm({ list: 'v329-list-refused', page: 'v329-page-issue', pages: { 1: 'v329-page-message-narrow', 3: 'v329-page-connected' }, tools: 'v327-tools', box: 'v327-idle', ...o })
+const LONG_MESSAGE =
+  'This server only accepts connections from approved clients. Your client was refused because its token expired on 2026-11-01; ' +
+  'sign in again at https://auth.example.test/login?api_key [redacted] and then reconnect. Token presented: --token •••'
+
+test('2.1.329: a look opens the page of each server needing sign-in, carries its message whole and masked, and closes again', async () => {
+  const p = v329()
+  useTermOps(p)
+  terminal('s-329-read')
+  const r = await sessionMcpLive('s-329-read')
+  assert.equal(r.unread, undefined, JSON.stringify(r.unread))
+  assert.equal(row(r, 'gate403').status, 'needs-auth')
+  assert.equal(row(r, 'gate403').serverMessage, LONG_MESSAGE)
+  for (const name of ['gate', 'gatelong', 'tiny']) assert.ok(!('serverMessage' in row(r, name)), name)
+  assert.ok(!JSON.stringify(r).includes('RECsecretValue'), 'the token Claude Code left in it')
+  // Only that one page, opened with Enter on its row; nothing pressed on the page but Esc; the dialog closed.
+  assert.deepEqual(p.opened, [1])
+  assert.equal(p.pressed.filter((k) => k === '\r').length, 1)
+  assert.equal(p.shown(), 'box', 'left open')
+})
+
+test('2.1.329: what’s read back after an action carries the message too; a tools look and a list with no sign-in open no page for it', async () => {
+  const p = v329({ answers: { '/mcp reconnect gate403': '  ⎿  gate403 needs sign-in. Run /mcp to authenticate.' } })
+  useTermOps(p)
+  terminal('s-329-act')
+  const a = await sessionMcpAct('s-329-act', 'reconnect', 'gate403')
+  assert.equal(a.outcome, 'failed')
+  assert.equal(a.server!.serverMessage, LONG_MESSAGE)
+  assert.equal(row(a.reply, 'gate403').serverMessage, LONG_MESSAGE)
+  // Read twice (before the action, without pages; after it, with), and only the after opened the page.
+  assert.deepEqual(p.opened, [1])
+  assert.equal(p.shown(), 'box')
+  const q = v329()
+  useTermOps(q)
+  terminal('s-329-tools')
+  assert.deepEqual((await sessionMcpTools('s-329-tools', 'tiny')).tools, [{ name: 'echo', readOnly: true }, { name: 'wipe', destructive: true }])
+  assert.deepEqual(q.opened, [3], 'only the tools’ own page')
+  const none = v327()
+  useTermOps(none)
+  terminal('s-329-none')
+  const r = await sessionMcpLive('s-329-none')
+  assert.ok(r.servers.every((s) => !('serverMessage' in s)))
+  assert.deepEqual(none.opened, [])
+  assert.deepEqual(none.pressed, ['\x1b'])
+})
+

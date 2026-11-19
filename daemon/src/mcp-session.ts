@@ -38,6 +38,8 @@ export type SessionMcpRow = {
   toolCount: number | null
   tools?: LiveTool[]
   error?: string
+  /** What the server said as it refused the connection: the "Server message" of its page in a terminal's /mcp (2.1.329), masked. */
+  serverMessage?: string
   /** The terminal was too narrow for its whole name, and no file here has it. */
   cut?: true
   /** On in this session, turned off for new ones (by another session, or Settings). */
@@ -191,8 +193,49 @@ async function allRows(tid: string, first: string): Promise<McpScreenRow[]> {
   return [...rows.values()]
 }
 
-/** The session's rows, off its /mcp. */
-const readRows = (tid: string): Promise<McpScreenRow[]> => withDialog(tid, (first) => allRows(tid, first)).then((r) => r ?? [])
+/** A row as the screen gave it, with its page's "Server message" where one was read. */
+type ReadRow = McpScreenRow & { message?: string }
+
+/** Pages opened for their message in one look, at most: each is a moment more of /mcp on that screen. */
+const MESSAGE_PAGES = 6
+
+/**
+ * The "Server message" on the page of the row the screen calls [shown], or null. Enter on a list row only opens its page,
+ * and nothing is pressed there but Esc, back to the list, once the page is seen.
+ */
+async function messageOf(tid: string, shown: string): Promise<string | null> {
+  if (!(await cursorTo(tid, (row) => row.name === shown))) return null
+  ops.keys(tid, '\r')
+  let page = null
+  for (const t0 = Date.now(); Date.now() - t0 < OPEN_MS && !page; ) {
+    await sleep(POLL_MS)
+    const text = await ops.screen(tid)
+    page = text ? readMcpPage(text) : null
+  }
+  if (!page) return null
+  ops.keys(tid, ESC)
+  for (const t0 = Date.now(); Date.now() - t0 < OPEN_MS; ) {
+    await sleep(POLL_MS)
+    const text = await ops.screen(tid)
+    if (text && readMcpList(text)) break
+  }
+  return page.message ?? null
+}
+
+/**
+ * The session's rows, off its /mcp. With [messages], each server that needs sign-in has its page opened for the message
+ * the server sent with its refusal: Claude Code 2.1.329 shows that row on such a page only, and in no list.
+ */
+const readRows = (tid: string, o: { messages?: boolean } = {}): Promise<ReadRow[]> =>
+  withDialog(tid, async (first) => {
+    const rows: ReadRow[] = await allRows(tid, first)
+    if (!o.messages) return rows
+    for (const row of rows.filter((r) => r.status === 'needs-auth').slice(0, MESSAGE_PAGES)) {
+      const message = await messageOf(tid, row.name)
+      if (message) row.message = message
+    }
+    return rows
+  }).then((r) => r ?? [])
 
 /** Moves the cursor down to [fits], one row at a time, checking where it landed. */
 async function cursorTo(tid: string, fits: (r: McpScreenRow) => boolean): Promise<boolean> {
@@ -304,7 +347,7 @@ async function details(cwd: string): Promise<Map<string, SessionMcpServer>> {
   }
 }
 
-function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: LiveStatus; source: string; toolCount: number | null; tools?: LiveTool[]; error?: string; cut?: boolean; offForNew?: boolean }, more: SessionMcpServer | undefined): SessionMcpRow {
+function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: LiveStatus; source: string; toolCount: number | null; tools?: LiveTool[]; error?: string; serverMessage?: string; cut?: boolean; offForNew?: boolean }, more: SessionMcpServer | undefined): SessionMcpRow {
   return {
     name: s.name,
     status: s.status,
@@ -312,6 +355,7 @@ function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: Live
     toolCount: s.toolCount,
     ...(s.tools ? { tools: s.tools } : {}),
     ...(s.error ? { error: s.error } : {}),
+    ...(s.serverMessage ? { serverMessage: s.serverMessage } : {}),
     ...(s.cut ? { cut: true as const } : {}),
     ...(s.offForNew ? { offForNew: true as const } : {}),
     ...(more?.transport ? { transport: more.transport } : {}),
@@ -326,7 +370,7 @@ function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: Live
 const liveRow = (kind: SessionKind, live: boolean, s: LiveServer, more: SessionMcpServer | undefined) => rowOf(kind, live, { ...s, toolCount: s.tools.length }, more)
 
 /** A terminal's rows: whole names, what the folder's files add, and the project's servers it never started (it doesn't list those). */
-async function terminalRows(kind: SessionKind, rec: SessionRec, screen: McpScreenRow[]): Promise<SessionMcpRow[]> {
+async function terminalRows(kind: SessionKind, rec: SessionRec, screen: ReadRow[]): Promise<SessionMcpRow[]> {
   const more = await details(rec.cwd)
   const { root } = await readClaudeConfig(claudeConfigFile())
   const names = screen.some((r) => r.cut) ? (await claudeList([rec.cwd])).servers.map((s) => s.name) : []
@@ -335,7 +379,7 @@ async function terminalRows(kind: SessionKind, rec: SessionRec, screen: McpScree
     const name = r.cut ? (wholeName(r.name, names) ?? r.name) : r.name
     const cut = r.cut && name === r.name
     if (!cut && !LIVE_NAME.test(name)) continue
-    rows.push(rowOf(kind, true, { name, status: r.status, source: r.source, toolCount: r.toolCount, cut, offForNew: !cut && r.status !== 'disabled' && (await isDisabled(root, rec.cwd, name)) }, more.get(name)))
+    rows.push(rowOf(kind, true, { name, status: r.status, source: r.source, toolCount: r.toolCount, ...(r.message ? { serverMessage: r.message } : {}), cut, offForNew: !cut && r.status !== 'disabled' && (await isDisabled(root, rec.cwd, name)) }, more.get(name)))
   }
   const held = await heldBack(rec.cwd)
   for (const name of held.waiting) if (!rows.some((r) => r.name === name)) rows.push(rowOf(kind, true, { name, status: 'waiting', source: 'project', toolCount: null }, more.get(name)))
@@ -430,7 +474,7 @@ export async function sessionMcpLive(id: string, o: { fresh?: boolean } = {}): P
     case 'job':
       try {
         const tid = await terminalOf(rec)
-        const rows = await oneAtATime(tid, () => readRows(tid))
+        const rows = await oneAtATime(tid, () => readRows(tid, { messages: true }))
         return { ...base, live: true, servers: await terminalRows(kind, rec, rows) }
       } catch (e) {
         if (e instanceof McpRefused && e.status === 409) return { ...base, live: true, servers: [], unread: { code: e.code, words: e.message } }
@@ -510,9 +554,9 @@ async function actInTerminal(rec: SessionRec, kind: SessionKind, action: McpActi
     // The answer isn't what's told: the state read back is.
     const t0 = Date.now()
     for (;;) {
-      let after: McpScreenRow[]
+      let after: ReadRow[]
       try {
-        after = await readRows(tid)
+        after = await readRows(tid, { messages: true })
       } catch (e) {
         if (!(e instanceof McpRefused) || e.status !== 409) throw e
         return actedOn({ ...base, servers: [], unread: { code: e.code, words: e.message } }, action, name, 'unconfirmed', hit?.words)
