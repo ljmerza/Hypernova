@@ -38,10 +38,6 @@ ALLOWED = [
             "The chart, the one part of Atlas still copied: the phone's fx/Atlas.kt draws on android.graphics."),
     Allowed("phone-desktop-same-name", DESK_UI + "SessionsScreen.kt", ("OfflineCard",), "L129",
             "Written after HomeScreen's private ones, which still take the phone's HomeGroup and strings."),
-    Allowed("phone-desktop-same-name", DESK_UI + "NewSessionPane.kt", ("NewProjectForm", "FolderBrowser"), "L129",
-            "New session's pickers, after NewSessionPickers.kt, which is still the phone's."),
-    Allowed("phone-desktop-same-name", DESK_UI + "HistoryList.kt", ("HistoryList",), "L129",
-            "History's list, after the phone's History.kt: the rows came down to :shared, the drawing hasn't."),
 ]
 
 # :shared may hold state for the screens to read, but not draw them (docs/PLATFORMS.md, "The shared module": JetBrains'

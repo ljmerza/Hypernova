@@ -2,11 +2,12 @@
 package com.prudnikweb.hypernova.ui.session
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
@@ -36,34 +38,36 @@ import com.prudnikweb.hypernova.ui.theme.Type
 import androidx.compose.ui.res.stringResource
 import org.json.JSONArray
 
+private const val PREFS_FILE = "chat"
+private const val PREFS_KEY = "quick_prompts"
+
+/** The widest a chip grows before its words wrap. */
+private val CHIP_MAX_WIDTH: Dp = 240.dp
+
+/** The owner's quick prompts, kept on this phone. */
 object QuickPrompts {
-    /** Chips beyond this many would only scroll away. */
     const val MAX = 12
 
-    private const val FILE = "chat"
-    private const val KEY = "quick_prompts"
-
     /** Whether the saved list has been read in this process. */
-    private var read = false
+    private var readOnce = false
 
-    /** The owner's list, or null for the defaults. Compose state, so screens follow a change. */
+    /** The saved list, or null while the owner hasn't changed the defaults. Compose state, so screens follow it. */
     private val saved = mutableStateOf<List<String>?>(null)
 
     fun list(c: Context): List<String> {
-        if (!read) {
-            read = true
-            saved.value = load(c)
+        if (!readOnce) {
+            readOnce = true
+            saved.value = readSaved(c)
         }
         return saved.value ?: defaults(c)
     }
 
-    /** Adds [text] at the front (moved there if it's already in). False when the list is full. */
     fun add(c: Context, text: String): Boolean {
         val t = text.trim()
         if (t.isEmpty()) return false
         val rest = list(c).filter { it != t }
         if (rest.size >= MAX) return false
-        save(c, listOf(t) + rest)
+        store(c, listOf(t) + rest)
         return true
     }
 
@@ -73,7 +77,7 @@ object QuickPrompts {
         val t = text.trim()
         val next = now.toMutableList()
         if (t.isEmpty()) next.removeAt(index) else next[index] = t
-        save(c, next.distinct())
+        store(c, next.distinct())
     }
 
     fun remove(c: Context, index: Int) = replace(c, index, "")
@@ -85,20 +89,34 @@ object QuickPrompts {
         c.getString(R.string.chat_qp_commit),
     )
 
-    private fun load(c: Context): List<String>? {
-        val raw = c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null) ?: return null
+    private fun readSaved(c: Context): List<String>? {
+        val raw = c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).getString(PREFS_KEY, null) ?: return null
         return try {
-            val arr = JSONArray(raw)
-            List(arr.length()) { i -> arr.get(i) as? String ?: return null }
-        } catch (e: Exception) {
+            val a = JSONArray(raw)
+            List(a.length()) { i -> a.get(i) as? String ?: return null }
+        } catch (_: Exception) {
             null
         }
     }
 
-    private fun save(c: Context, list: List<String>) {
-        saved.value = list
-        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, JSONArray(list).toString()).apply()
+    private fun store(c: Context, prompts: List<String>) {
+        saved.value = prompts
+        c.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).edit()
+            .putString(PREFS_KEY, JSONArray(prompts).toString())
+            .apply()
     }
+}
+
+/** Lets [this] reach [bleed] past its given width on both sides, while taking only its given width in the layout. */
+private fun Modifier.bleedSides(bleed: Dp): Modifier = layout { measurable, constraints ->
+    if (!constraints.hasBoundedWidth) {
+        val p = measurable.measure(constraints)
+        return@layout layout(p.width, p.height) { p.place(0, 0) }
+    }
+    val extra = bleed.roundToPx()
+    val wide = constraints.maxWidth + 2 * extra
+    val p = measurable.measure(constraints.copy(minWidth = wide, maxWidth = wide))
+    layout(constraints.maxWidth, p.height) { p.place(-extra, 0) }
 }
 
 @Composable
@@ -107,46 +125,43 @@ internal fun QuickPromptChips(onSend: (String) -> Unit, modifier: Modifier = Mod
     val view = LocalView.current
     val prompts = QuickPrompts.list(context)
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+
     if (prompts.isNotEmpty()) {
-        val editLabel = stringResource(R.string.chat_qp_edit)
+        val editWords = stringResource(R.string.chat_qp_edit)
         LazyRow(
-            modifier.fillMaxWidth().bleed(),
+            modifier.fillMaxWidth().bleedSides(Spacing.side),
+            contentPadding = PaddingValues(horizontal = Spacing.side),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = Spacing.side + 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             itemsIndexed(prompts, key = { _, p -> p }) { i, prompt ->
                 Button(
-                    prompt, { onSend(prompt) }, Modifier.widthIn(max = 240.dp),
+                    prompt,
+                    { onSend(prompt) },
+                    Modifier.widthIn(max = CHIP_MAX_WIDTH),
                     onLongClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         editing = i
                     },
-                    longClickLabel = editLabel,
+                    longClickLabel = editWords,
                 )
             }
         }
     }
+
     val index = editing
     if (index != null && index in prompts.indices) {
-        QuickPromptEditor(index, prompts[index], onClose = { editing = null })
+        PromptChipEditor(
+            index = index,
+            prompt = prompts[index],
+            onClose = { editing = null },
+        )
     }
 }
 
-/** Measured [Spacing.side] wider at each side and placed that far left, reporting its width less that extra. */
-private fun Modifier.bleed(): Modifier = layout { measurable, constraints ->
-    val extra = Spacing.side.roundToPx()
-    val wide = constraints.copy(
-        minWidth = constraints.minWidth + 2 * extra,
-        maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + 2 * extra else constraints.maxWidth,
-    )
-    val placeable = measurable.measure(wide)
-    layout((placeable.width - 2 * extra).coerceAtLeast(0), placeable.height) {
-        placeable.place(-extra, 0)
-    }
-}
-
+/** The sheet that edits one quick prompt. */
 @Composable
-private fun QuickPromptEditor(index: Int, prompt: String, onClose: () -> Unit) {
+private fun PromptChipEditor(index: Int, prompt: String, onClose: () -> Unit) {
     val context = LocalContext.current
     var value by rememberSaveable(prompt) { mutableStateOf(prompt) }
     val save = {
@@ -155,30 +170,38 @@ private fun QuickPromptEditor(index: Int, prompt: String, onClose: () -> Unit) {
     }
     val title = stringResource(R.string.chat_qp_edit)
     ChatSheet(title, onDismiss = onClose) {
-        HText(title, style = Type.title, color = HN.ink)
-        Spacer(Modifier.height(6.dp))
-        HText(stringResource(R.string.chat_qp_edit_body), style = Type.small, color = HN.inkMuted)
-        Spacer(Modifier.height(14.dp))
-        MultiLineInput(
-            value,
-            { value = it },
-            minLines = 1,
-            maxLines = 5,
-            commands = true,
-            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            said = title,
-            onSend = save,
-            canSend = value.isNotBlank(),
-        )
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(stringResource(R.string.delete), {
-                QuickPrompts.remove(context, index)
-                onClose()
-            }, kind = ButtonKind.Danger)
-            Spacer(Modifier.weight(1f))
-            Button(stringResource(R.string.cancel), onClose, kind = ButtonKind.Quiet)
-            Button(stringResource(R.string.save), save, kind = ButtonKind.Main)
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HText(title, style = Type.title, color = HN.ink)
+                HText(stringResource(R.string.chat_qp_edit_body), style = Type.small, color = HN.inkMuted)
+            }
+            MultiLineInput(
+                value = value,
+                onValueChange = { value = it },
+                minLines = 1,
+                maxLines = 5,
+                commands = true,
+                keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                said = title,
+                onSend = save,
+                canSend = value.isNotBlank(),
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(stringResource(R.string.delete), {
+                    QuickPrompts.remove(context, index)
+                    onClose()
+                }, kind = ButtonKind.Danger)
+                Spacer(Modifier.weight(1f))
+                Button(stringResource(R.string.cancel), onClose, kind = ButtonKind.Quiet)
+                Button(stringResource(R.string.save), save, kind = ButtonKind.Main)
+            }
         }
     }
 }

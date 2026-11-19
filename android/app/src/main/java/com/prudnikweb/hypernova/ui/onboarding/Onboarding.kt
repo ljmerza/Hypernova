@@ -7,8 +7,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -23,10 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -39,10 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -59,6 +56,7 @@ import com.prudnikweb.hypernova.ui.components.BlurredTop
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.components.Card
+import android.content.Context
 import androidx.core.content.ContextCompat
 import com.prudnikweb.hypernova.data.Core
 import com.prudnikweb.hypernova.ui.components.Glyph
@@ -86,18 +84,48 @@ import android.net.Uri
 import com.prudnikweb.hypernova.ui.components.Wordmark
 import com.prudnikweb.hypernova.ui.components.Z
 import com.prudnikweb.hypernova.ui.components.clipboardText
-import com.prudnikweb.hypernova.ui.components.glassChoice
-import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.data.problemText
 import androidx.activity.compose.rememberLauncherForActivityResult
+import dev.chrisbanes.haze.hazeSource
 import com.prudnikweb.hypernova.ui.components.screenSides
 import com.prudnikweb.hypernova.data.strings
 import androidx.compose.ui.res.stringResource
 
-private const val RELEASES = "https://github.com/ljmerza/Hypernova/releases/latest"
-private const val ARM_MS = 600L
-private const val DONE_MS = 3200L
+// ─── Fixed values ───────────────────────────────────────────────────────────
+
+/** Where step 1's button goes. The one literal address the specification allows. */
+private const val OnbReleasesAddress = "https://github.com/ljmerza/Hypernova/releases/latest"
+
+/** The blur's key for the Onboarding page. */
+private const val OnbHazeKey = "onboarding"
+
+/** How long Add stays disabled after a link arrives (rule 3). */
+private const val OnbArmMillis = 600L
+
+/** How long Done shows before it hands on by itself. */
+private const val OnbDoneMillis = 3_200L
+
+/** The wait the server means when it doesn't say (too_many_tries). */
+private const val OnbDefaultWaitSeconds = 600
+
+private const val OnbCodeClosed = "pairing_closed"
+private const val OnbCodeTooMany = "too_many_tries"
+
+/** How strongly the page's colour lies over the star chart. */
+private const val OnbDimOnboarding = 0.5f
+private const val OnbDimState = 0.62f
+
+/** Gaps, in the Console look's rhythm (multiples of 4). */
+private val OnbGapTiny = 4.dp
+private val OnbGapSmall = 8.dp
+private val OnbGap = 12.dp
+private val OnbGapLarge = 24.dp
+private val OnbGapHuge = 40.dp
+
+/** The state screen's lead mark: a square box and what it holds. */
+private val OnbMarkBox = 64.dp
+private val OnbMarkInner = 30.dp
 
 // ─── Onboarding ─────────────────────────────────────────────────────────────
 
@@ -105,391 +133,392 @@ private const val DONE_MS = 3200L
 @Composable
 fun Onboarding(onPaste: (String) -> Unit, onClose: (() -> Unit)? = null, camera: ScanCamera = PhoneCamera) {
     val context = LocalContext.current
-    val density = LocalDensity.current
-    var pasteOpen by rememberSaveable { mutableStateOf(false) }
-    var words by rememberSaveable { mutableStateOf("") }
-    var scannerOpen by rememberSaveable { mutableStateOf(false) }
-    var refused by rememberSaveable { mutableStateOf(false) }
     val adding = onClose != null
-    val hasCamera = remember { camera.present(context) }
+    val hasCamera = remember(camera) { camera.present(context) }
 
-    BackHandler(enabled = onClose != null) { onClose?.invoke() }
+    var fieldOpen by rememberSaveable { mutableStateOf(false) }
+    var fieldWords by rememberSaveable { mutableStateOf("") }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    var refused by rememberSaveable { mutableStateOf(false) }
 
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+    val handOn by rememberUpdatedState(onPaste)
+
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         refused = !allowed
-        if (allowed) scannerOpen = true
+        if (allowed) scanning = true
     }
-    val scan = {
+
+    val scan: () -> Unit = {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             refused = false
-            scannerOpen = true
+            scanning = true
         } else {
-            launcher.launch(Manifest.permission.CAMERA)
+            ask.launch(Manifest.permission.CAMERA)
         }
     }
-    val paste = {
-        val text = clipboardText(context)
-        if (text != null && PairLinks.parse(text) != null) onPaste(text) else pasteOpen = true
+    val paste: () -> Unit = {
+        val clip = clipboardText(context)
+        if (clip != null && PairLinks.parse(clip) != null) handOn(clip) else fieldOpen = true
     }
-    val handOn = { if (words.isNotBlank()) onPaste(words) }
-    val openReleases = {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: ActivityNotFoundException) {
-        }
+    val submit: () -> Unit = {
+        val typed = fieldWords
+        if (typed.isNotBlank()) handOn(typed)
     }
 
-    val statusBar = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-    val keyboardShowing = WindowInsets.ime.getBottom(density) > 0
+    // The scanner, while open, takes Back itself.
+    BackHandler(enabled = adding && !scanning) { onClose?.invoke() }
 
     KitScreen {
-        Box(Modifier.fillMaxSize().background(HN.bg.copy(alpha = 0.5f))) {
+        Box(Modifier.fillMaxSize().background(HN.bg.copy(alpha = OnbDimOnboarding))) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = "onboarding")
-                    .then(if (scannerOpen) Modifier.clearAndSetSemantics {} else Modifier),
+                    .hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = OnbHazeKey)
+                    .then(if (scanning) Modifier.clearAndSetSemantics {} else Modifier),
             ) {
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(top = statusBar + 14.dp, bottom = 16.dp)
-                        .screenSides(),
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .screenSides()
+                        .padding(top = OnbGapLarge, bottom = OnbGapLarge),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        NovaMark(size = 22.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Wordmark()
-                    }
-                    Spacer(Modifier.height(44.dp))
+                    OnbBrandLine()
+                    Spacer(Modifier.height(OnbGapHuge))
                     HText(
                         stringResource(if (adding) R.string.onb_title_add else R.string.onb_title),
-                        style = Type.display, color = HN.ink,
+                        style = Type.display,
+                        color = HN.ink,
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(OnbGap))
                     HText(
                         stringResource(if (adding) R.string.onb_intro_add else R.string.onb_intro),
-                        style = Type.body, color = HN.inkMuted,
+                        style = Type.body,
+                        color = HN.inkMuted,
                     )
-                    Spacer(Modifier.height(28.dp))
-                    NumberedStep(1, stringResource(R.string.onb_step1_title), stringResource(R.string.onb_step1_body)) {
-                        Spacer(Modifier.height(14.dp))
-                        Button(stringResource(R.string.onb_step1_link), onClick = openReleases)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    NumberedStep(2, stringResource(R.string.onb_step2_title), stringResource(R.string.onb_step2_body))
-                    Spacer(Modifier.height(10.dp))
-                    if (hasCamera) {
-                        NumberedStep(3, stringResource(R.string.onb_step3_title), stringResource(R.string.onb_step3_body))
-                    } else {
-                        NumberedStep(3, stringResource(R.string.onb_step3_title_paste), stringResource(R.string.onb_step3_body_paste))
+                    Spacer(Modifier.height(OnbGapLarge))
+                    Column(verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
+                        OnbStepCard(1, stringResource(R.string.onb_step1_title), stringResource(R.string.onb_step1_body)) {
+                            Button(
+                                stringResource(R.string.onb_step1_link),
+                                onClick = { openReleasesOnb(context) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        OnbStepCard(2, stringResource(R.string.onb_step2_title), stringResource(R.string.onb_step2_body))
+                        if (hasCamera) {
+                            OnbStepCard(3, stringResource(R.string.onb_step3_title), stringResource(R.string.onb_step3_body))
+                        } else {
+                            OnbStepCard(3, stringResource(R.string.onb_step3_title_paste), stringResource(R.string.onb_step3_body_paste))
+                        }
                     }
                     if (!refused) {
-                        Spacer(Modifier.height(26.dp))
+                        Spacer(Modifier.height(OnbGap))
                         if (hasCamera) {
                             Seam(stringResource(R.string.onb_or))
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(OnbGapSmall))
                         }
                         Button(stringResource(R.string.onb_paste), onClick = paste, modifier = Modifier.fillMaxWidth())
                     }
-                    AnimatedVisibility(
-                        visible = pasteOpen,
-                        enter = fadeIn(tween(Motion.DIALOG)) + expandVertically(tween(Motion.REVEAL, easing = Motion.Expo)),
-                        exit = fadeOut(),
-                    ) {
-                        Column(Modifier.padding(top = 14.dp)) {
-                            HText(stringResource(R.string.onb_paste_help), style = Type.small, color = HN.inkMuted)
-                            Spacer(Modifier.height(10.dp))
-                            MultiLineInput(
-                                value = words,
-                                onValueChange = { words = it },
-                                placeholder = stringResource(R.string.onb_paste_hint),
-                                minLines = 1,
-                                maxLines = 4,
-                                code = true,
-                                keyboard = KeyboardOptions(
-                                    autoCorrectEnabled = false,
-                                    keyboardType = KeyboardType.Uri,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                said = stringResource(R.string.onb_paste),
-                                onDone = handOn,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Button(
-                                stringResource(R.string.onb_pair),
-                                onClick = handOn,
-                                modifier = Modifier.fillMaxWidth(),
-                                kind = ButtonKind.Main,
-                                enabled = words.isNotBlank(),
-                            )
-                        }
-                    }
+                    OnbPasteField(
+                        open = fieldOpen,
+                        words = fieldWords,
+                        onWords = { fieldWords = it },
+                        onSubmit = submit,
+                    )
                 }
-                Column(
+                OnbFoot(
+                    hasCamera = hasCamera,
+                    refused = refused,
+                    onScan = scan,
+                    onPaste = paste,
+                    onClose = onClose,
+                )
+            }
+            BlurredTop(LocalHaze.current, OnbHazeKey, Modifier.fillMaxWidth(), fade = 16.dp) {
+                Spacer(
                     Modifier
                         .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                        .padding(top = 6.dp, bottom = 12.dp)
-                        .screenSides(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (hasCamera && !keyboardShowing) {
-                        if (refused) {
-                            HText(stringResource(R.string.onb_scan_refused), style = Type.small, color = HN.inkMuted)
-                            Button(
-                                stringResource(R.string.onb_paste), onClick = paste,
-                                modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main,
-                            )
-                        }
-                        Button(
-                            stringResource(R.string.onb_scan), onClick = scan,
-                            modifier = Modifier.fillMaxWidth(),
-                            kind = if (refused) ButtonKind.Outline else ButtonKind.Main,
-                        )
-                    }
-                    if (onClose != null) {
-                        Button(
-                            stringResource(R.string.cancel), onClick = onClose,
-                            modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet,
-                        )
-                    }
-                }
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .height(OnbGapSmall),
+                )
             }
-            BlurredTop(LocalHaze.current, "onboarding", Modifier.fillMaxWidth(), fade = 14.dp) {
-                Spacer(Modifier.fillMaxWidth().height(statusBar + 18.dp))
-            }
-            if (scannerOpen) {
+            if (scanning) {
                 ScanScreen(
-                    camera,
-                    onCode = { code -> scannerOpen = false; onPaste(code) },
-                    onPaste = { scannerOpen = false; paste() },
-                    onClose = { scannerOpen = false },
+                    camera = camera,
+                    onCode = { code ->
+                        scanning = false
+                        handOn(code)
+                    },
+                    onPaste = {
+                        scanning = false
+                        paste()
+                    },
+                    onClose = { scanning = false },
                 )
             }
         }
     }
 }
 
+/** The mark and the wordmark, centred on one line. */
 @Composable
-private fun NumberedStep(
-    number: Int,
-    heading: String,
-    text: String,
-    more: (@Composable ColumnScope.() -> Unit)? = null,
-) {
-    Card(Modifier.fillMaxWidth()) {
-        Column {
-            Seam(stringResource(R.string.onb_step, number))
-            Spacer(Modifier.height(12.dp))
-            HText(heading, style = Type.heading, color = HN.ink)
-            Spacer(Modifier.height(4.dp))
-            HText(text, style = Type.small, color = HN.inkMuted)
-            more?.invoke(this)
-        }
+private fun OnbBrandLine() {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(OnbGapSmall, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NovaMark()
+        Wordmark()
     }
 }
 
-// ─── The state screens ──────────────────────────────────────────────────────
-
+/** A step: its number as a seam, its title, its body and its [extra] part. */
 @Composable
-private fun PairStateLayout(
-    tint: Color,
-    glyph: Glyph?,
-    caption: String,
-    pulsing: Boolean,
-    headline: String,
-    message: String,
-    buttons: @Composable ColumnScope.() -> Unit,
-) {
-    val density = LocalDensity.current
-    val statusBar: Dp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-    val navBar: Dp = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    KitScreen {
-        Box(Modifier.fillMaxSize().background(HN.bg.copy(alpha = 0.6f))) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = statusBar + 96.dp, bottom = navBar + 24.dp)
-                    .screenSides(),
-            ) {
-                Box(
-                    Modifier.size(64.dp).clip(CircleShape).glassChoice(true, color = tint),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (glyph != null) {
-                        Icon(glyph, size = 26.dp, color = tint, stroke = 2.dp)
-                    } else {
-                        NovaMark(size = 34.dp, color = tint)
-                    }
-                }
-                Spacer(Modifier.height(28.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Planet(if (pulsing) Activity.Live else Activity.Rest)
-                    Spacer(Modifier.width(10.dp))
-                    HText(caption.uppercase(), style = Type.label, color = HN.inkMuted)
-                }
-                Spacer(Modifier.height(12.dp))
-                HText(headline, style = Type.display, color = HN.ink)
-                Spacer(Modifier.height(12.dp))
-                HText(message, style = Type.body, color = HN.inkMuted)
-                Spacer(Modifier.height(32.dp))
-                buttons()
+private fun OnbStepCard(number: Int, title: String, body: String, extra: (@Composable () -> Unit)? = null) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
+            Seam(stringResource(R.string.onb_step, number))
+            HText(title, style = Type.heading, color = HN.ink)
+            HText(body, style = Type.small, color = HN.inkMuted)
+            if (extra != null) {
+                Spacer(Modifier.height(OnbGapTiny))
+                extra()
             }
         }
     }
 }
 
-/** The minutes to wait after too many tries: [seconds] (600 when not above 0) in whole minutes, rounded up. */
-private fun minutesToWait(seconds: Int): Int {
-    val s = if (seconds > 0) seconds else 600
-    return (s + 59) / 60
+/** The field to paste a link into, coming in while [open]. */
+@Composable
+private fun ColumnScope.OnbPasteField(open: Boolean, words: String, onWords: (String) -> Unit, onSubmit: () -> Unit) {
+    AnimatedVisibility(
+        visible = open,
+        enter = fadeIn(tween(Motion.DIALOG)) + expandVertically(tween(Motion.REVEAL, easing = Motion.Expo)),
+        exit = fadeOut(tween(Motion.DIALOG)),
+    ) {
+        val said = stringResource(R.string.onb_paste)
+        Column(
+            Modifier.fillMaxWidth().padding(top = OnbGap),
+            verticalArrangement = Arrangement.spacedBy(OnbGapSmall),
+        ) {
+            HText(stringResource(R.string.onb_paste_help), style = Type.small, color = HN.inkMuted)
+            MultiLineInput(
+                value = words,
+                onValueChange = onWords,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = stringResource(R.string.onb_paste_hint),
+                minLines = 1,
+                maxLines = 4,
+                code = true,
+                keyboard = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                said = said,
+                onDone = onSubmit,
+            )
+            Button(
+                stringResource(R.string.onb_pair),
+                onClick = onSubmit,
+                modifier = Modifier.fillMaxWidth(),
+                kind = ButtonKind.Main,
+                enabled = words.isNotBlank(),
+            )
+        }
+    }
 }
+
+/** The buttons at the foot: Scan (and, when refused, the refusal and Paste), then Cancel when adding. */
+@Composable
+private fun OnbFoot(hasCamera: Boolean, refused: Boolean, onScan: () -> Unit, onPaste: () -> Unit, onClose: (() -> Unit)?) {
+    val keyboardShowing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val showScan = hasCamera && !keyboardShowing
+    if (!showScan && onClose == null) return
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+            .screenSides()
+            .padding(top = OnbGapSmall, bottom = OnbGap),
+        verticalArrangement = Arrangement.spacedBy(OnbGapSmall),
+    ) {
+        if (showScan) {
+            if (refused) {
+                HText(stringResource(R.string.onb_scan_refused), style = Type.small, color = HN.inkMuted)
+                Button(stringResource(R.string.onb_paste), onClick = onPaste, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
+            }
+            Button(
+                stringResource(R.string.onb_scan),
+                onClick = onScan,
+                modifier = Modifier.fillMaxWidth(),
+                kind = if (refused) ButtonKind.Outline else ButtonKind.Main,
+            )
+        }
+        if (onClose != null) {
+            Button(stringResource(R.string.cancel), onClick = onClose, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
+        }
+    }
+}
+
+/** Opens the releases in the browser; nothing happens when the phone can't. */
+private fun openReleasesOnb(context: Context) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OnbReleasesAddress)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+        // Nothing on the phone opens a link: stay put.
+    }
+}
+
+// ─── The pairing's states ───────────────────────────────────────────────────
 
 /** The pairing's own screen for [flow]. */
 @Composable
 fun PairScreen(flow: PairFlow, onRetry: (PairLink) -> Unit, onClose: () -> Unit, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val currentDone by rememberUpdatedState(onDone)
+    val done by rememberUpdatedState(onDone)
     BackHandler { if (flow is PairFlow.Done) onDone() else onClose() }
-    LaunchedEffect(flow) {
-        if (flow is PairFlow.Done) {
-            delay(DONE_MS)
-            currentDone()
+
+    if (flow is PairFlow.Done) {
+        // Once per Done shown: a new Done (or the same one shown again after another state) starts its own wait.
+        LaunchedEffect(flow) {
+            delay(OnbDoneMillis)
+            done()
         }
     }
-    Box(Modifier.fillMaxSize().pointerBlock()) {
-        when (flow) {
-            is PairFlow.Working -> PairStateLayout(
-                tint = HN.accent, glyph = null,
-                caption = stringResource(R.string.pair_label), pulsing = true,
-                headline = stringResource(R.string.pair_working, flow.link.macName),
-                message = stringResource(R.string.pair_working_body),
+
+    when (flow) {
+        is PairFlow.Working -> OnbStatePage(
+            markColor = HN.accent,
+            glyph = null,
+            label = stringResource(R.string.pair_label),
+            live = true,
+            title = stringResource(R.string.pair_working, flow.link.macName),
+            body = stringResource(R.string.pair_working_body),
+        ) {
+            Button(stringResource(R.string.cancel), onClick = onClose, kind = ButtonKind.Quiet)
+        }
+
+        is PairFlow.Done -> {
+            val body = stringResource(R.string.pair_done_body)
+            val canPost = Core.notifier.canPost()
+            val notif = stringResource(R.string.pair_done_notif)
+            OnbStatePage(
+                markColor = HN.accent,
+                glyph = Glyph.Check,
+                label = stringResource(R.string.pair_label),
+                live = false,
+                title = stringResource(R.string.pair_done, flow.macName),
+                body = if (canPost) body else body + "\n\n" + notif,
             ) {
-                Button(stringResource(R.string.cancel), onClick = onClose, kind = ButtonKind.Quiet)
+                Button(stringResource(R.string.pair_open), onClick = onDone, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
             }
-            is PairFlow.Done -> {
-                val body = stringResource(R.string.pair_done_body)
-                val notif = stringResource(R.string.pair_done_notif)
-                val canPost = Core.notifier.canPost()
-                PairStateLayout(
-                    tint = HN.accent, glyph = Glyph.Check,
-                    caption = stringResource(R.string.pair_label), pulsing = false,
-                    headline = stringResource(R.string.pair_done, flow.macName),
-                    message = if (canPost) body else body + "\n\n" + notif,
-                ) {
-                    Button(
-                        stringResource(R.string.pair_open), onClick = onDone,
-                        modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main,
-                    )
-                }
-            }
-            is PairFlow.Failed -> {
-                val link = flow.link
-                val title: String
-                val body: String
-                when {
-                    link == null -> {
-                        title = stringResource(R.string.pair_bad_link)
-                        body = stringResource(R.string.pair_bad_link_body)
-                    }
-                    flow.code == "pairing_closed" -> {
-                        title = stringResource(R.string.pair_closed)
-                        body = stringResource(R.string.pair_closed_body)
-                    }
-                    flow.code == "too_many_tries" -> {
-                        val minutes = minutesToWait(flow.retryAfterSeconds)
-                        title = stringResource(R.string.pair_too_many)
-                        body = pluralStringResource(R.plurals.pair_too_many_body, minutes, minutes)
-                    }
-                    flow.problem == Problem.CodeExpired -> {
-                        title = stringResource(R.string.pair_expired)
-                        body = problemText(context.resources.strings, Problem.CodeExpired)
-                    }
-                    flow.problem == Problem.Server && !flow.message.isNullOrBlank() -> {
-                        title = stringResource(R.string.pair_failed, link.macName)
-                        body = flow.message
-                    }
-                    else -> {
-                        title = stringResource(R.string.pair_failed, link.macName)
-                        body = problemText(context.resources.strings, flow.problem)
-                    }
-                }
-                PairStateLayout(
-                    tint = HN.danger, glyph = Glyph.Cross,
-                    caption = stringResource(R.string.pair_label), pulsing = false,
-                    headline = title, message = body,
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (link != null && flow.problem != Problem.CodeExpired) {
-                            Button(
-                                stringResource(R.string.try_again), onClick = { onRetry(link) },
-                                modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main,
-                            )
-                        }
+        }
+
+        is PairFlow.Failed -> {
+            val (title, body) = failureWordsOnb(flow)
+            val link = flow.link
+            OnbStatePage(
+                markColor = HN.danger,
+                glyph = Glyph.Cross,
+                label = stringResource(R.string.pair_label),
+                live = false,
+                title = title,
+                body = body,
+            ) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
+                    if (link != null && flow.problem != Problem.CodeExpired) {
                         Button(
-                            stringResource(R.string.pair_back), onClick = onClose,
-                            modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet,
+                            stringResource(R.string.try_again),
+                            onClick = { onRetry(link) },
+                            modifier = Modifier.fillMaxWidth(),
+                            kind = ButtonKind.Main,
                         )
                     }
+                    Button(stringResource(R.string.pair_back), onClick = onClose, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
                 }
             }
         }
     }
+}
+
+/** A failure's title and body: the first row of the table that fits. */
+@Composable
+private fun failureWordsOnb(flow: PairFlow.Failed): Pair<String, String> {
+    val shared = LocalContext.current.resources.strings
+    val link = flow.link
+    return when {
+        link == null -> stringResource(R.string.pair_bad_link) to stringResource(R.string.pair_bad_link_body)
+        flow.code == OnbCodeClosed -> stringResource(R.string.pair_closed) to stringResource(R.string.pair_closed_body)
+        flow.code == OnbCodeTooMany -> {
+            val minutes = waitMinutesOnb(flow.retryAfterSeconds)
+            stringResource(R.string.pair_too_many) to pluralStringResource(R.plurals.pair_too_many_body, minutes, minutes)
+        }
+        flow.problem == Problem.CodeExpired -> stringResource(R.string.pair_expired) to problemText(shared, Problem.CodeExpired)
+        flow.problem == Problem.Server && !flow.message.isNullOrBlank() ->
+            stringResource(R.string.pair_failed, link.macName) to flow.message.orEmpty()
+        else -> stringResource(R.string.pair_failed, link.macName) to problemText(shared, flow.problem)
+    }
+}
+
+/** [seconds] (the default wait when it isn't above 0) in whole minutes, rounded up. */
+private fun waitMinutesOnb(seconds: Int): Int {
+    val s = if (seconds > 0) seconds else OnbDefaultWaitSeconds
+    return (s - 1) / 60 + 1
 }
 
 /** "Add this server?" for [link], a link that came from outside the app. */
 @Composable
 fun OfferScreen(link: PairLink, onAdd: () -> Unit, onCancel: () -> Unit) {
     BackHandler(onBack = onCancel)
+
+    // Rule 3: Add waits after each link arrives, so a tap meant for what was showing can't add it.
     var armed by remember(link) { mutableStateOf(false) }
     LaunchedEffect(link) {
         armed = false
-        delay(ARM_MS)
+        delay(OnbArmMillis)
         armed = true
     }
-    val armedNow by rememberUpdatedState(armed)
-    Box(Modifier.fillMaxSize().pointerBlock().background(HN.bg)) {
-        PairStateLayout(
-            tint = HN.accent, glyph = null,
-            caption = stringResource(R.string.pair_label), pulsing = false,
-            headline = stringResource(R.string.pair_offer_title),
-            message = stringResource(R.string.pair_offer_body),
-        ) {
-            Card(Modifier.fillMaxWidth()) {
-                Column {
-                    HText(stringResource(R.string.pair_offer_name), style = Type.small, color = HN.inkMuted)
-                    Spacer(Modifier.height(2.dp))
-                    HText(link.macName, style = Type.heading, color = HN.ink)
-                    Spacer(Modifier.height(12.dp))
-                    HText(stringResource(R.string.pair_offer_address), style = Type.small, color = HN.inkMuted)
-                    Spacer(Modifier.height(2.dp))
-                    val places = link.places
-                    for (place in places.take(4)) {
-                        HText(place, style = Type.mono, color = HN.ink, maxLines = 1)
-                    }
-                    if (places.size > 4) {
-                        HText(
-                            stringResource(R.string.pair_offer_more, places.size - 4),
-                            style = Type.small, color = HN.inkMuted,
-                        )
-                    }
+
+    OnbStatePage(
+        markColor = HN.accent,
+        glyph = null,
+        label = stringResource(R.string.pair_label),
+        live = false,
+        title = stringResource(R.string.pair_offer_title),
+        body = stringResource(R.string.pair_offer_body),
+        opaque = true,
+    ) {
+        val places = link.places
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
+                HText(stringResource(R.string.pair_offer_name), style = Type.small, color = HN.inkMuted)
+                Spacer(Modifier.height(OnbGapTiny))
+                HText(link.macName, style = Type.heading, color = HN.ink)
+                Spacer(Modifier.height(OnbGap))
+                HText(stringResource(R.string.pair_offer_address), style = Type.small, color = HN.inkMuted)
+                Spacer(Modifier.height(OnbGapTiny))
+                for (place in places.take(4)) {
+                    HText(place, Modifier.fillMaxWidth(), style = Type.mono, color = HN.ink)
+                }
+                if (places.size > 4) {
+                    HText(stringResource(R.string.pair_offer_more, places.size - 4), style = Type.small, color = HN.inkMuted)
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    stringResource(R.string.pair_offer_add), onClick = onAdd,
-                    modifier = Modifier.fillMaxWidth().ignorePressesBefore { armedNow }, kind = ButtonKind.Main, enabled = armed,
-                )
-                Button(
-                    stringResource(R.string.cancel), onClick = onCancel,
-                    modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet,
-                )
-            }
+        }
+        Spacer(Modifier.height(OnbGapLarge))
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
+            Button(
+                stringResource(R.string.pair_offer_add),
+                onClick = onAdd,
+                modifier = Modifier.fillMaxWidth(),
+                kind = ButtonKind.Main,
+                enabled = armed,
+            )
+            Button(stringResource(R.string.cancel), onClick = onCancel, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet)
         }
     }
 }
@@ -497,45 +526,91 @@ fun OfferScreen(link: PairLink, onAdd: () -> Unit, onCancel: () -> Unit) {
 /** The server called [macName] no longer accepts this phone. */
 @Composable
 fun UnpairedScreen(macName: String, onPairAgain: () -> Unit) {
-    Box(Modifier.fillMaxSize().pointerBlock()) {
-        PairStateLayout(
-            tint = HN.danger, glyph = Glyph.Cross,
-            caption = stringResource(R.string.link_unpaired), pulsing = false,
-            headline = stringResource(R.string.unpaired_title),
-            message = stringResource(R.string.unpaired_body, macName),
-        ) {
-            Column {
-                Button(
-                    stringResource(R.string.unpaired_pair), onClick = onPairAgain,
-                    modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main,
-                )
-            }
+    OnbStatePage(
+        markColor = HN.danger,
+        glyph = Glyph.Cross,
+        label = stringResource(R.string.link_unpaired),
+        live = false,
+        title = stringResource(R.string.unpaired_title),
+        body = stringResource(R.string.unpaired_body, macName),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Button(stringResource(R.string.unpaired_pair), onClick = onPairAgain, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Main)
         }
     }
 }
 
 /**
- * Swallows every press that began while [isArmed] was false, to its end: a tap whose finger went down before Add was armed
- * can't add even when it lifts after.
+ * A state screen: over the chart (or, [opaque], over the page's colour), taking every touch, a scrolling column of the mark,
+ * the label, the title, the body and the [actions].
  */
-private fun Modifier.ignorePressesBefore(isArmed: () -> Boolean): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        var swallowing = false
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (!isArmed() && event.changes.any { it.changedToDownIgnoreConsumed() }) swallowing = true
-            if (swallowing) event.changes.forEach { it.consume() }
-            if (event.changes.none { it.pressed }) swallowing = false
+@Composable
+private fun OnbStatePage(
+    markColor: Color,
+    glyph: Glyph?,
+    label: String,
+    live: Boolean,
+    title: String,
+    body: String,
+    opaque: Boolean = false,
+    actions: @Composable ColumnScope.() -> Unit,
+) {
+    KitScreen {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .pointerBlock()
+                .then(if (opaque) Modifier.background(HN.bg) else Modifier)
+                .background(HN.bg.copy(alpha = OnbDimState)),
+        ) {
+            val top: Dp = maxHeight * 0.28f
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .screenSides()
+                    .padding(top = top, bottom = OnbGapLarge),
+            ) {
+                OnbMark(markColor, glyph)
+                Spacer(Modifier.height(OnbGapLarge))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OnbGapSmall)) {
+                    Planet(if (live) Activity.Live else Activity.Rest)
+                    HText(label, style = Type.label, color = HN.inkMuted)
+                }
+                Spacer(Modifier.height(OnbGap))
+                HText(title, style = Type.display, color = HN.ink)
+                Spacer(Modifier.height(OnbGap))
+                HText(body, style = Type.body, color = HN.inkMuted)
+                Spacer(Modifier.height(OnbGapHuge))
+                actions()
+            }
         }
     }
 }
+
+/** A square box outlined in [color] holding [glyph] (or, with none, the app's mark). Silent to a screen reader. */
+@Composable
+private fun OnbMark(color: Color, glyph: Glyph?) {
+    Box(
+        Modifier
+            .size(OnbMarkBox)
+            .border(1.dp, color)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        if (glyph != null) Icon(glyph, size = OnbMarkInner, color = color) else NovaMark(size = OnbMarkInner, color = color)
+    }
+}
+
+// ─── pointerBlock ───────────────────────────────────────────────────────────
 
 /** Takes every touch, so nothing drawn underneath reacts to it. */
 internal fun Modifier.pointerBlock(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
-            val event = awaitPointerEvent()
-            event.changes.forEach { it.consume() }
+            // The main pass reaches this after whatever it holds, so its own buttons still work; then it takes the rest.
+            awaitPointerEvent().changes.forEach { it.consume() }
         }
     }
 }

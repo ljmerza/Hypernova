@@ -11,14 +11,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +32,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.AboutUpdate
@@ -108,84 +108,110 @@ import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
 import com.prudnikweb.hypernova.ui.console.strong
 
-// ─── The contract ───────────────────────────────────────────────────────────
+// ─── The contract's plain values ────────────────────────────────────────────
 
 internal const val GITHUB_REPO = "https://github.com/ljmerza/Hypernova"
 
-/** The build About shows; a screen test pins it. */
+/** The build About shows. */
 internal object AboutBuild {
     var name: String = BuildConfig.VERSION_NAME
     var code: Int = BuildConfig.VERSION_CODE
 }
 
-/** The testing tools' switch on this phone. */
+/** The testing tools' switch on this phone, kept in the app's preferences. */
 object TestingTools {
-    private const val FILE = "hypernova"
-    private const val KEY = "testingTools"
     fun unlocked(context: Context): Boolean =
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY, false)
+        context.getSharedPreferences(SX_PREFS, Context.MODE_PRIVATE).getBoolean(SX_TESTING_KEY, false)
+
     fun unlock(context: Context) {
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY, true).apply()
+        context.getSharedPreferences(SX_PREFS, Context.MODE_PRIVATE).edit().putBoolean(SX_TESTING_KEY, true).apply()
     }
 }
 
-private fun testingOn(context: Context): Boolean = BuildConfig.DEBUG || TestingTools.unlocked(context)
+private const val SX_PREFS = "hypernova"
+private const val SX_TESTING_KEY = "testingTools"
+private const val SX_PAGE_KEY = "page"
+private const val SX_SERVER_SOURCE = "server-settings"
+private const val SX_PERCENT = "%"
+
+/** The seventh tap on the build turns the testing tools on. */
+private const val SX_UNLOCK_TAPS = 7
+
+/** How often the notification and battery banners look again. */
+private const val SX_RECHECK_MS = 2_000L
+
+// ─── Sizes (the Console look's rhythm) ──────────────────────────────────────
+
+/** Room between one part of a list and the next. */
+private val SxPartGap = 10.dp
+
+/** Room between the rows inside a part. */
+private val SxRowGap = 6.dp
+
+/** Room under the screen's bar before the first part. */
+private val SxTopRoom = 8.dp
+
+/** Room past the last part, over the bottom inset. */
+private val SxBottomRoom = 24.dp
+
+/** Room between the battery row's pieces. */
+private val SxMarkGap = 6.dp
+
+/** The testing tools are on: a debug build, or unlocked on this phone. */
+private fun sxTestingOn(context: Context): Boolean = BuildConfig.DEBUG || TestingTools.unlocked(context)
 
 // ─── The tab ────────────────────────────────────────────────────────────────
 
 @Composable
 fun SettingsTab(vm: HubViewModel, top: Dp) {
     val context = LocalContext.current
-    var testing by remember { mutableStateOf(testingOn(context)) }
+    var testing by remember { mutableStateOf(sxTestingOn(context)) }
+
     val every = vm.everyHub
-    val all = every.size > 1
     val live = vm.live
-    val listed: List<Pair<ServerStatus, LiveHub>> =
-        if (all) every else every.filter { live != null && it.first.id == live.serverId }
-    val parts = SettingsPlan.parts(listed.map { it.first.id }, testing)
+    val all = every.size > 1
+    val listed: List<ServerStatus> =
+        if (all) every.map { it.first } else every.map { it.first }.filter { live != null && it.id == live.serverId }
+    val parts = SettingsPlan.parts(listed.map { it.id }, testing)
 
     val offer: AppUpdate? = if (all) {
         val connected = every.filter { it.first.state == LinkState.Connected }
-        val (mine, others) = connected.partition { live != null && it.first.id == live.serverId }
-        AboutUpdate.newest((mine + others).map { it.second.appUpdate })
-    } else live?.appUpdate
-
-    // A jump another screen asked for: open the server's page that holds it.
-    val hasHub = vm.hub != null
-    LaunchedEffect(SettingsJump.asked, hasHub) {
-        if (SettingsJump.wanted() == null || vm.hub == null) return@LaunchedEffect
-        val ids = vm.everyHub.map { it.first.id }
-        val target = SettingsJump.server?.takeIf { it in ids } ?: vm.live?.serverId
-        if (target != null) vm.nav.push(Route.ServerSettings(target)) else SettingsJump.shown()
+        val onScreen = connected.filter { live != null && it.first.id == live.serverId }
+        val others = connected.filterNot { live != null && it.first.id == live.serverId }
+        AboutUpdate.newest((onScreen + others).map { it.second.appUpdate })
+    } else {
+        live?.appUpdate
     }
 
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    SxTabJump(vm)
+
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     KitScreen {
         LazyColumn(
-            Modifier.fillMaxSize().hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = HOME_SOURCE),
-            contentPadding = screenPadding(top = top + 84.dp, bottom = bottomInset + 120.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().hazeSource(LocalHaze.current, zIndex = Z.CONTENT, key = HOME_SOURCE),
+            contentPadding = screenPadding(top = top + SxTopRoom, bottom = navBottom + SxBottomRoom),
+            verticalArrangement = Arrangement.spacedBy(SxPartGap),
         ) {
             for (part in parts) {
                 item(key = part.key) {
                     when (part) {
-                        is SettingsPlan.Servers -> ServersPart(vm, listed, all)
+                        is SettingsPlan.Servers -> SxServersPart(vm, listed, all)
                         SettingsPlan.Statistics -> ListRow(
-                            stringResource(R.string.stats_title),
+                            title = stringResource(R.string.stats_title),
                             detail = if (all) stringResource(R.string.st_stats_desc_all)
-                            else stringResource(R.string.st_stats_desc, listed.firstOrNull()?.first?.name ?: ""),
+                            else stringResource(R.string.st_stats_desc, listed.firstOrNull()?.name.orEmpty()),
                             onClick = { vm.nav.push(Route.Statistics) },
                         )
                         SettingsPlan.Scheduled -> ListRow(
-                            stringResource(R.string.scheduled_title),
+                            title = stringResource(R.string.scheduled_title),
                             detail = if (all) stringResource(R.string.st_scheduled_desc_all)
-                            else stringResource(R.string.st_scheduled_desc, listed.firstOrNull()?.first?.name ?: ""),
+                            else stringResource(R.string.st_scheduled_desc, listed.firstOrNull()?.name.orEmpty()),
                             onClick = { vm.nav.push(Route.Scheduled) },
                         )
-                        is SettingsPlan.Phone -> PhonePart(vm, part.pages)
-                        SettingsPlan.Display -> DisplaySection(Modifier.padding(top = 12.dp))
-                        SettingsPlan.TerminalEngine -> TerminalEngineSection(Modifier.padding(top = 12.dp))
-                        SettingsPlan.About -> AboutSection(offer, testing) { testing = true }
+                        is SettingsPlan.Phone -> SxPhonePart(vm, part.pages)
+                        SettingsPlan.Display -> DisplaySection()
+                        SettingsPlan.TerminalEngine -> TerminalEngineSection()
+                        SettingsPlan.About -> SxAbout(offer = offer, testing = testing, onUnlock = { testing = true })
                     }
                 }
             }
@@ -193,18 +219,32 @@ fun SettingsTab(vm: HubViewModel, top: Dp) {
     }
 }
 
+/** Another screen asked for a part of Settings: the parts it can ask for live on a server's page, so open that page. */
 @Composable
-private fun ServersPart(vm: HubViewModel, listed: List<Pair<ServerStatus, LiveHub>>, all: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun SxTabJump(vm: HubViewModel) {
+    val asked = SettingsJump.asked
+    val hasHub = vm.hub != null
+    LaunchedEffect(asked, hasHub) {
+        if (SettingsJump.wanted() == null || vm.hub == null) return@LaunchedEffect
+        val ids = vm.everyHub.map { it.first.id }
+        val target = SettingsJump.server?.takeIf { it in ids } ?: vm.live?.serverId
+        if (target != null) vm.nav.push(Route.ServerSettings(target)) else SettingsJump.shown()
+    }
+}
+
+@Composable
+private fun SxServersPart(vm: HubViewModel, listed: List<ServerStatus>, all: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(SxRowGap)) {
+        // The tab's first heading: the kit's heading with nothing added above it.
         Heading(stringResource(if (all) R.string.st_servers else R.string.mac))
         if (listed.isEmpty()) {
             EmptyState(stringResource(R.string.not_paired), glyph = Glyph.Laptop)
         } else {
-            val desc = stringResource(R.string.st_server_row_desc)
-            for ((s, _) in listed) {
+            val rowDetail = stringResource(R.string.st_server_row_desc)
+            for (s in listed) {
                 ListRow(
-                    s.name,
-                    detail = desc,
+                    title = s.name,
+                    detail = rowDetail,
                     trailing = { ConnectionChip(s.state) },
                     onClick = { vm.nav.push(Route.ServerSettings(s.id)) },
                 )
@@ -213,24 +253,28 @@ private fun ServersPart(vm: HubViewModel, listed: List<Pair<ServerStatus, LiveHu
     }
 }
 
-private class PageRow(val title: Int, val detail: Int, val route: Route)
+private class SxPhoneRow(val title: Int, val detail: Int, val route: Route)
 
-private fun pageRow(p: SettingsPlan.PhonePage): PageRow = when (p) {
-    SettingsPlan.PhonePage.Notifications -> PageRow(R.string.notifications, R.string.st_page_notifications_desc, Route.NotificationSettings)
-    SettingsPlan.PhonePage.TopBar -> PageRow(R.string.st_top_bar, R.string.st_page_top_bar_desc, Route.TopBarSettings)
-    SettingsPlan.PhonePage.CardSwipes -> PageRow(R.string.st_card_swipes, R.string.st_page_card_swipes_desc, Route.CardSwipeSettings)
-    SettingsPlan.PhonePage.TypingAndVoice -> PageRow(R.string.st_typing_voice, R.string.st_page_typing_voice_desc, Route.TypingVoiceSettings)
-    SettingsPlan.PhonePage.Tips -> PageRow(R.string.tips_title, R.string.tips_row_desc, Route.Tips)
-    SettingsPlan.PhonePage.Logs -> PageRow(R.string.st_logs, R.string.st_page_logs_desc, Route.LogSettings)
+private fun sxPhoneRow(page: SettingsPlan.PhonePage): SxPhoneRow = when (page) {
+    SettingsPlan.PhonePage.Notifications -> SxPhoneRow(R.string.notifications, R.string.st_page_notifications_desc, Route.NotificationSettings)
+    SettingsPlan.PhonePage.TopBar -> SxPhoneRow(R.string.st_top_bar, R.string.st_page_top_bar_desc, Route.TopBarSettings)
+    SettingsPlan.PhonePage.CardSwipes -> SxPhoneRow(R.string.st_card_swipes, R.string.st_page_card_swipes_desc, Route.CardSwipeSettings)
+    SettingsPlan.PhonePage.TypingAndVoice -> SxPhoneRow(R.string.st_typing_voice, R.string.st_page_typing_voice_desc, Route.TypingVoiceSettings)
+    SettingsPlan.PhonePage.Tips -> SxPhoneRow(R.string.tips_title, R.string.tips_row_desc, Route.Tips)
+    SettingsPlan.PhonePage.Logs -> SxPhoneRow(R.string.st_logs, R.string.st_page_logs_desc, Route.LogSettings)
 }
 
 @Composable
-private fun PhonePart(vm: HubViewModel, pages: List<SettingsPlan.PhonePage>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Heading(stringResource(R.string.st_all_phone), Modifier.padding(top = 8.dp))
-        for (p in pages) {
-            val row = pageRow(p)
-            ListRow(stringResource(row.title), detail = stringResource(row.detail), onClick = { vm.nav.push(row.route) })
+private fun SxPhonePart(vm: HubViewModel, pages: List<SettingsPlan.PhonePage>) {
+    Column(verticalArrangement = Arrangement.spacedBy(SxRowGap)) {
+        Heading(stringResource(R.string.st_all_phone))
+        for (page in pages) {
+            val row = sxPhoneRow(page)
+            ListRow(
+                title = stringResource(row.title),
+                detail = stringResource(row.detail),
+                onClick = { vm.nav.push(row.route) },
+            )
         }
     }
 }
@@ -238,30 +282,30 @@ private fun PhonePart(vm: HubViewModel, pages: List<SettingsPlan.PhonePage>) {
 // ─── About ──────────────────────────────────────────────────────────────────
 
 @Composable
-private fun AboutSection(offer: AppUpdate?, testing: Boolean, onUnlock: () -> Unit) {
+private fun SxAbout(offer: AppUpdate?, testing: Boolean, onUnlock: () -> Unit) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val copier = rememberCopier()
     val build = stringResource(R.string.about_app_build, AboutBuild.name, AboutBuild.code)
     val unlockedWords = stringResource(R.string.st_checklist_unlocked)
     val copiedWords = stringResource(R.string.chat_copied)
-    val noBrowser = stringResource(R.string.about_github_no_browser)
-    val testingNow by rememberUpdatedState(testing)
+    val noBrowserWords = stringResource(R.string.about_github_no_browser)
     var taps by remember { mutableIntStateOf(0) }
-    Section(stringResource(R.string.about), Modifier.padding(top = 12.dp)) {
+    val row = AboutUpdate.of(offer, AppUpdater.state, AppUpdater.target)
+
+    Section(stringResource(R.string.about)) {
         Panel {
             FactRow(
-                stringResource(R.string.about_app),
-                build,
+                key = stringResource(R.string.about_app),
+                value = build,
                 code = true,
-                onClick = {
-                    if (!testingNow) {
-                        taps++
-                        if (taps >= 7) {
-                            onUnlock()
-                            TestingTools.unlock(context)
-                            toast(unlockedWords)
-                        }
+                // Counts only while the testing tools are off; once they're on, a tap does nothing.
+                onClick = if (testing) null else fun() {
+                    taps += 1
+                    if (taps == SX_UNLOCK_TAPS) {
+                        onUnlock()
+                        TestingTools.unlock(context)
+                        toast(unlockedWords)
                     }
                 },
                 onLongClick = {
@@ -270,16 +314,16 @@ private fun AboutSection(offer: AppUpdate?, testing: Boolean, onUnlock: () -> Un
                 },
                 onLongClickLabel = stringResource(R.string.chat_copy),
             )
-            AboutUpdate.of(offer, AppUpdater.state, AppUpdater.target)?.let { AboutUpdateRow(it) }
+            if (row != null) AboutUpdateRow(row)
         }
         ListRow(
-            stringResource(R.string.about_github),
+            title = stringResource(R.string.about_github),
             detail = stringResource(R.string.about_github_repo),
             onClick = {
                 try {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO)))
-                } catch (_: Exception) {
-                    toast(noBrowser)
+                } catch (e: Exception) {
+                    toast(noBrowserWords)
                 }
             },
         )
@@ -293,7 +337,6 @@ internal fun ChoiceWords(title: String, body: String) {
     val look = kitLook()
     Column {
         HText(title, style = look.strong, color = look.ink)
-        Spacer(Modifier.height(2.dp))
         HText(body, style = look.body, color = look.muted)
     }
 }
@@ -301,12 +344,12 @@ internal fun ChoiceWords(title: String, body: String) {
 @Composable
 internal fun DisplaySection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val size by TextSize.state(context)
     Section(stringResource(R.string.st_display), modifier) {
         Panel {
             ChoiceWords(stringResource(R.string.st_text_size), stringResource(R.string.st_text_size_desc))
-            val size by TextSize.state(context)
             Segments(
-                listOf(
+                options = listOf(
                     TextSize.SMALL to stringResource(R.string.st_text_small),
                     TextSize.DEFAULT to stringResource(R.string.st_text_default),
                     TextSize.LARGE to stringResource(R.string.st_text_large),
@@ -318,7 +361,7 @@ internal fun DisplaySection(modifier: Modifier = Modifier) {
         Panel {
             ChoiceWords(stringResource(R.string.st_font), stringResource(R.string.st_font_desc))
             Segments(
-                listOf(
+                options = listOf(
                     FontChoice.Console to stringResource(R.string.st_font_console),
                     FontChoice.Original to stringResource(R.string.st_font_original),
                     FontChoice.Noto to stringResource(R.string.st_font_noto),
@@ -333,12 +376,12 @@ internal fun DisplaySection(modifier: Modifier = Modifier) {
 @Composable
 internal fun TypingSection() {
     val context = LocalContext.current
+    val enter by EnterKeyPref.state(context)
     Section(stringResource(R.string.st_typing)) {
         Panel {
             ChoiceWords(stringResource(R.string.st_enter_key), stringResource(R.string.st_enter_key_desc))
-            val enter by EnterKeyPref.state(context)
             Segments(
-                listOf(
+                options = listOf(
                     EnterKey.Send to stringResource(R.string.st_enter_send),
                     EnterKey.NewLine to stringResource(R.string.st_enter_newline),
                 ),
@@ -349,73 +392,81 @@ internal fun TypingSection() {
     }
 }
 
-// ─── Sub pages ──────────────────────────────────────────────────────────────
+// ─── The sub pages ──────────────────────────────────────────────────────────
 
 @Composable
 internal fun SettingsSubPage(r: Route, vm: HubViewModel, onBack: () -> Unit) {
     when (r) {
-        is Route.ServerSettings -> ServerPage(r, vm, onBack)
-        Route.NotificationSettings -> PhonePage(r, stringResource(R.string.notifications), onBack) { NotificationsSection(vm) }
-        Route.TopBarSettings -> PhonePage(r, stringResource(R.string.st_top_bar), onBack) { TopBarSection() }
-        Route.CardSwipeSettings -> PhonePage(r, stringResource(R.string.st_card_swipes), onBack) { CardSwipeSection() }
-        Route.TypingVoiceSettings -> PhonePage(r, stringResource(R.string.st_typing_voice), onBack) {
+        is Route.ServerSettings -> SxServerPage(r.server, vm, onBack)
+        Route.NotificationSettings -> SxPhonePage(r, stringResource(R.string.notifications), onBack) { SxNotifications(vm) }
+        Route.TopBarSettings -> SxPhonePage(r, stringResource(R.string.st_top_bar), onBack) { TopBarSection() }
+        Route.CardSwipeSettings -> SxPhonePage(r, stringResource(R.string.st_card_swipes), onBack) { CardSwipeSection() }
+        Route.TypingVoiceSettings -> SxPhonePage(r, stringResource(R.string.st_typing_voice), onBack) {
             TypingSection()
             VoiceRecognitionSection()
         }
-        Route.LogSettings -> PhonePage(r, stringResource(R.string.st_logs), onBack) {
+        Route.LogSettings -> SxPhonePage(r, stringResource(R.string.st_logs), onBack) {
             ListRow(
-                stringResource(R.string.connlog_title),
+                title = stringResource(R.string.connlog_title),
                 detail = stringResource(R.string.connlog_desc),
                 onClick = { vm.nav.push(Route.ConnectionLog) },
             )
-            DebugLogSection(modifier = Modifier.padding(top = 12.dp))
+            DebugLogSection()
         }
         else -> Unit
     }
 }
 
+/** A page of this phone's own settings: the app's bar, then [parts] in one scrolling column. */
 @Composable
-private fun PhonePage(r: Route, title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun SxPhonePage(r: Route, title: String, onBack: () -> Unit, parts: @Composable ColumnScope.() -> Unit) {
     KitScreen {
         ScreenScaffold(sourceKey = r.key, title = title, onBack = onBack) { top, source ->
             LazyColumn(
-                Modifier.fillMaxSize().then(source),
-                contentPadding = screenPadding(top = top + 10.dp, bottom = screenBottom() + 32.dp),
+                modifier = Modifier.fillMaxSize().then(source),
+                contentPadding = screenPadding(top = top + SxTopRoom, bottom = screenBottom() + SxBottomRoom),
             ) {
-                item(key = "page") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+                item(key = SX_PAGE_KEY) {
+                    Column(verticalArrangement = Arrangement.spacedBy(SxPartGap), content = parts)
                 }
             }
         }
     }
 }
 
+/** A value looked at now, and again every two seconds while it's on screen. */
 @Composable
-private fun ColumnScope.NotificationsSection(vm: HubViewModel) {
+private fun <T> sxPolled(read: () -> T): T {
+    val latest by rememberUpdatedState(read)
+    val state = remember { mutableStateOf(read()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(SX_RECHECK_MS)
+            state.value = latest()
+        }
+    }
+    return state.value
+}
+
+@Composable
+private fun SxNotifications(vm: HubViewModel) {
     val context = LocalContext.current
+    val ask = LocalAskNotifications.current
+    val canPost = sxPolled { Core.notifier.canPost() }
+    val exempt = sxPolled {
+        val power = context.getSystemService(PowerManager::class.java)
+        power == null || power.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
     NotificationDefaults()
     SwitchRow(
-        stringResource(R.string.bg_title),
-        vm.background,
+        title = stringResource(R.string.bg_title),
+        checked = vm.background,
         onChange = { vm.stayConnected(it) },
         detail = stringResource(R.string.bg_desc),
     )
-    var canPost by remember { mutableStateOf(Core.notifier.canPost()) }
-    var exempt by remember { mutableStateOf(batteryExempt(context)) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(2_000)
-            canPost = Core.notifier.canPost()
-            exempt = batteryExempt(context)
-        }
-    }
     if (!canPost) {
-        Banner(
-            BannerKind.Warning,
-            stringResource(R.string.notif_off),
-            action = stringResource(R.string.notif_allow),
-            onAction = LocalAskNotifications.current,
-        )
+        Banner(BannerKind.Warning, stringResource(R.string.notif_off), action = stringResource(R.string.notif_allow), onAction = ask)
     }
     if (vm.background && !exempt) {
         Banner(
@@ -424,87 +475,91 @@ private fun ColumnScope.NotificationsSection(vm: HubViewModel) {
             action = stringResource(R.string.st_battery_allow),
             onAction = {
                 try {
-                    context.startActivity(
-                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                } catch (_: Exception) {
+                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) {
+                    // Nothing on this phone opens it: the banner stays, there's nothing more to do.
                 }
             },
         )
     }
 }
 
-private fun batteryExempt(context: Context): Boolean {
-    val pm = context.getSystemService(PowerManager::class.java) ?: return true
-    return pm.isIgnoringBatteryOptimizations(context.packageName)
-}
-
 // ─── A server's page ────────────────────────────────────────────────────────
 
+/** What a server's page keeps across its parts: a request on its way, so a second tap does nothing. */
+private class SxPageWork(val scope: CoroutineScope) {
+    val checklistBusy: MutableState<Boolean> = mutableStateOf(false)
+    val browseBusy: MutableState<Boolean> = mutableStateOf(false)
+}
+
 @Composable
-private fun ServerPage(r: Route.ServerSettings, vm: HubViewModel, onBack: () -> Unit) {
+private fun SxServerPage(server: String, vm: HubViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    val testing = remember { testingOn(context) }
+    val testing = remember { sxTestingOn(context) }
+    val entry = vm.everyHub.firstOrNull { it.first.id == server }
     var wentBack by remember { mutableStateOf(false) }
-    val entry = vm.everyHub.firstOrNull { it.first.id == r.server }
+
     if (entry == null) {
+        // Forgotten: draw nothing, and leave once if this page is still the one showing.
+        val back by rememberUpdatedState(onBack)
         LaunchedEffect(Unit) {
-            if (!wentBack && vm.nav.top == r) {
+            if (!wentBack && vm.nav.top == Route.ServerSettings(server)) {
                 wentBack = true
-                onBack()
+                back()
             }
         }
         return
     }
+
     val (s, h) = entry
     val all = vm.everyHub.size > 1
-    val parts = SettingsPlan.serverParts(
-        SettingsPlan.ServerFacts(
-            id = h.serverId,
-            link = s.state,
-            files = h.mac.browseOutsideProjects != null,
-            claude = AgentLead.claudeAvailable(h.claude),
-        ),
-        all,
-        testing,
+    val facts = SettingsPlan.ServerFacts(
+        id = h.serverId,
+        link = s.state,
+        files = h.mac.browseOutsideProjects != null,
+        claude = AgentLead.claudeAvailable(h.claude),
     )
-    val list = rememberLazyListState()
+    val parts = SettingsPlan.serverParts(facts, all, testing)
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val work = remember(scope) { SxPageWork(scope) }
+
     val currentParts by rememberUpdatedState(parts)
-    LaunchedEffect(SettingsJump.asked) {
+    val asked = SettingsJump.asked
+    LaunchedEffect(asked) {
         val began = SettingsJump.asked
         val key = SettingsJump.wanted() ?: return@LaunchedEffect
         try {
             val index = currentParts.indexOfFirst { it.key == key }
-            if (index >= 0) list.animateScrollToItem(index)
+            if (index >= 0) listState.animateScrollToItem(index)
         } finally {
             if (SettingsJump.asked == began) SettingsJump.shown()
         }
     }
+
     KitScreen {
         ScreenScaffold(
-            sourceKey = "server-settings",
+            sourceKey = SX_SERVER_SOURCE,
             title = s.name,
             onBack = onBack,
-            actions = {
-                Spacer(Modifier.width(10.dp))
-                ConnectionChip(s.state)
-            },
+            actions = { ConnectionChip(s.state) },
+            // The chip is drawn to the bar's edge; it isn't a button with room of its own.
             endInset = 0.dp,
         ) { top, source ->
             LazyColumn(
-                Modifier.fillMaxSize().then(source),
-                state = list,
-                contentPadding = screenPadding(top = top, bottom = screenBottom() + 32.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize().then(source),
+                state = listState,
+                contentPadding = screenPadding(top = top, bottom = screenBottom() + SxBottomRoom),
+                verticalArrangement = Arrangement.spacedBy(SxPartGap),
             ) {
                 for (part in parts) {
                     item(key = part.key) {
                         when (part) {
-                            is SettingsPlan.Server -> ServerBox(vm, s, h, part.waiting)
-                            is SettingsPlan.ClaudeCode -> ClaudeCodeSection(h, Modifier.padding(top = 12.dp))
-                            is SettingsPlan.Providers -> ProvidersRow(vm, h, part.server, all)
-                            is SettingsPlan.Files -> FilesSection(h)
-                            is SettingsPlan.Checklist -> ChecklistRow(h)
+                            is SettingsPlan.Server -> SxServerBox(vm, s, h, part.waiting)
+                            is SettingsPlan.ClaudeCode -> ClaudeCodeSection(h)
+                            is SettingsPlan.Providers -> SxProvidersRow(vm, h, part.server, all)
+                            is SettingsPlan.Files -> SxFiles(h, work)
+                            is SettingsPlan.Checklist -> SxChecklistRow(h, work)
                         }
                     }
                 }
@@ -514,109 +569,123 @@ private fun ServerPage(r: Route.ServerSettings, vm: HubViewModel, onBack: () -> 
 }
 
 @Composable
-private fun ServerBox(vm: HubViewModel, s: ServerStatus, h: LiveHub, waiting: Boolean) {
+private fun SxServerBox(vm: HubViewModel, s: ServerStatus, h: LiveHub, waiting: Boolean) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
     val connected = h.link.state == LinkState.Connected
-    val mac = h.mac
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val unknown = stringResource(R.string.unknown)
+
+    Column(verticalArrangement = Arrangement.spacedBy(SxRowGap)) {
+        // The Connection box.
         Panel {
-            if (connected && routeWord(mac.via) != null) RouteRow(stringResource(R.string.mac_route), mac.via)
-            val unknown = stringResource(R.string.unknown)
+            if (connected && routeWord(h.mac.via) != null) RouteRow(stringResource(R.string.mac_route), h.mac.via)
+            val address = h.mac.url ?: h.pairing.baseUrl
+            val addressKey = stringResource(R.string.mac_address)
+            val daemonKey = stringResource(R.string.about_daemon)
+            val claudeKey = stringResource(R.string.about_claude)
+            val claudeValue = if (!AgentLead.claudeAvailable(h.claude)) stringResource(R.string.ag_about_not_installed)
+            else h.claude?.version ?: h.mac.claudeVersion ?: unknown
+            val codex = h.codex
+            val codexKey = stringResource(R.string.ag_about_codex)
+            val waitingWords = stringResource(R.string.st_all_waiting)
             FactRows(code = true) {
-                fact(stringResource(R.string.mac_address), mac.url ?: h.pairing.baseUrl)
+                fact(addressKey, address)
                 if (waiting) {
-                    HText(stringResource(R.string.st_all_waiting), style = Type.small, color = HN.inkMuted)
+                    HText(waitingWords, style = Type.small, color = HN.inkMuted)
                 } else {
-                    fact(stringResource(R.string.about_daemon), mac.daemonVersion ?: unknown)
-                    val claude = if (!AgentLead.claudeAvailable(h.claude)) stringResource(R.string.ag_about_not_installed)
-                    else h.claude?.version ?: mac.claudeVersion ?: unknown
-                    fact(stringResource(R.string.about_claude), claude)
-                    h.codex?.let { fact(stringResource(R.string.ag_about_codex), it.version ?: unknown) }
+                    fact(daemonKey, h.mac.daemonVersion ?: unknown)
+                    fact(claudeKey, claudeValue)
+                    if (codex != null) fact(codexKey, codex.version ?: unknown)
                 }
             }
-            val battery = mac.battery
-            if (battery != null && connected) BatteryRow(battery)
+            val battery = h.mac.battery
+            if (battery != null && connected) SxBatteryRow(battery)
         }
         if (!waiting) {
-            mac.update?.let { AutoUpdateRow(h, it) }
+            h.mac.update?.let { AutoUpdateRow(h, it) }
             if (connected) LoginContinueRow(h)
-            mac.debug?.let { ServerDebugRow(h, it) }
+            h.mac.debug?.let { ServerDebugRow(h, it) }
         }
         if (h.link.state == LinkState.Offline || h.link.state == LinkState.Reconnecting) {
             Panel {
                 HText(linkProblemText(context.resources.strings, h.link), style = Type.small, color = HN.inkMuted)
-                h.link.tried?.let { RouteTriedRow(it, showBase = mac.via == Mac.VIA_REMOTE) }
+                h.link.tried?.let { RouteTriedRow(it, showBase = h.mac.via == Mac.VIA_REMOTE) }
                 Button(stringResource(R.string.retry_now), onClick = { h.retry() })
             }
         }
-        val title = stringResource(R.string.forget_q, s.name)
-        val body = stringResource(R.string.forget_body)
-        val action = stringResource(R.string.forget)
-        val offline = stringResource(R.string.forgot_offline)
-        val id = s.id
+        val question = stringResource(R.string.forget_q, s.name)
+        val questionBody = stringResource(R.string.forget_body)
+        val forgetWord = stringResource(R.string.forget)
+        val offlineWords = stringResource(R.string.forgot_offline)
+        val id = h.serverId
         Button(
             stringResource(R.string.forget_mac),
+            kind = ButtonKind.Danger,
             onClick = {
                 confirm(
-                    Confirm(title = title, body = body, action = action, danger = true) {
-                        vm.forget(id) { reached -> if (!reached) toast(offline) }
+                    Confirm(title = question, body = questionBody, action = forgetWord, danger = true) {
+                        vm.forget(id) { reached -> if (!reached) toast(offlineWords) }
                     },
                 )
             },
-            kind = ButtonKind.Danger,
         )
     }
 }
 
+/** The battery's state in words. */
 @Composable
-private fun BatteryRow(b: MacBattery) {
-    val state = when {
+private fun sxBatteryWords(b: MacBattery): String {
+    val minutes = b.minutesLeft
+    return when {
         b.charging -> stringResource(R.string.mac_battery_charging)
         b.onAC -> stringResource(R.string.mac_battery_on_power)
-        b.minutesLeft != null -> {
-            val m = b.minutesLeft
-            val time = if (m < 60) stringResource(R.string.dur_m, m) else stringResource(R.string.dur_hm, m / 60, m % 60)
+        minutes != null -> {
+            val time = if (minutes < 60) stringResource(R.string.dur_m, minutes)
+            else stringResource(R.string.dur_hm, minutes / 60, minutes % 60)
             stringResource(R.string.mac_battery_left, time)
         }
         else -> stringResource(R.string.mac_battery_draining)
     }
+}
+
+@Composable
+private fun SxBatteryRow(b: MacBattery) {
+    val words = sxBatteryWords(b)
     val tone = when {
         b.critical -> HN.danger
         b.low -> HN.amber
         else -> HN.inkMuted
     }
-    val said = stringResource(R.string.mac_battery_said, b.percent, state)
+    val said = stringResource(R.string.mac_battery_said, b.percent, words)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 7.dp).clearAndSetSemantics { contentDescription = said },
+        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HText(stringResource(R.string.mac_battery), style = Type.small, color = HN.inkDim)
         Spacer(Modifier.weight(1f))
         when {
-            b.charging -> Bolt(HN.accent.copy(alpha = 0.85f))
-            b.onAC -> Icon(Glyph.Plug, size = 12.dp, color = HN.inkDim, stroke = 1.2.dp)
-            b.minutesLeft != null -> Icon(Glyph.Timer, size = 12.dp, color = HN.inkDim, stroke = 1.2.dp)
+            b.charging -> Bolt(HN.accent.copy(alpha = 0.7f))
+            b.onAC -> Icon(Glyph.Plug, color = HN.inkDim)
+            b.minutesLeft != null -> Icon(Glyph.Timer, color = HN.inkDim)
             else -> Unit
         }
-        Spacer(Modifier.width(5.dp))
-        HText(state, style = Type.small, color = HN.inkDim, maxLines = 1)
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(SxMarkGap))
+        // Whole and wrapping: it may take more than one line on a narrow phone, never cut.
+        HText(words, modifier = Modifier.weight(1f, fill = false), style = Type.small, color = HN.inkDim)
+        Spacer(Modifier.width(SxMarkGap))
         BatteryMark(b.percent, tone)
-        Spacer(Modifier.width(5.dp))
-        HText("${b.percent}%", style = Type.monoSmall, color = tone, maxLines = 1)
+        Spacer(Modifier.width(SxMarkGap))
+        HText(b.percent.toString() + SX_PERCENT, style = Type.monoSmall, color = tone, maxLines = 1)
     }
 }
 
 @Composable
-private fun ProvidersRow(vm: HubViewModel, h: LiveHub, server: String, all: Boolean) {
+private fun SxProvidersRow(vm: HubViewModel, h: LiveHub, server: String, all: Boolean) {
     val n = h.providers.size
     ListRow(
-        stringResource(R.string.providers),
-        Modifier.padding(top = 12.dp),
-        detail = if (h.codex != null) pluralStringResource(R.plurals.ag_settings_desc, n, n)
-        else stringResource(R.string.providers_desc, n),
+        title = stringResource(R.string.providers),
+        detail = if (h.codex != null) pluralStringResource(R.plurals.ag_settings_desc, n, n) else stringResource(R.string.providers_desc, n),
         onClick = {
             if (all) vm.visit(server)
             vm.nav.push(Route.Providers)
@@ -625,27 +694,24 @@ private fun ProvidersRow(vm: HubViewModel, h: LiveHub, server: String, all: Bool
 }
 
 @Composable
-private fun ChecklistRow(h: LiveHub) {
-    val scope = rememberCoroutineScope()
+private fun SxChecklistRow(h: LiveHub, work: SxPageWork) {
     val opener = LocalOpener.current
     val toast = LocalToast.current
     val title = stringResource(R.string.testing_checklist)
-    var asking by remember { mutableStateOf(false) }
     ListRow(
-        title,
-        Modifier.padding(top = 12.dp),
+        title = title,
         detail = stringResource(R.string.checklist_desc),
         onClick = {
-            if (!asking) {
-                asking = true
-                scope.launch {
+            if (!work.checklistBusy.value) {
+                work.checklistBusy.value = true
+                work.scope.launch {
                     try {
                         h.checklist().fold(
                             onSuccess = { opener.web(it, title) },
-                            onFailure = { toast(it.message ?: "") },
+                            onFailure = { toast(it.message.orEmpty()) },
                         )
                     } finally {
-                        asking = false
+                        work.checklistBusy.value = false
                     }
                 }
             }
@@ -654,46 +720,40 @@ private fun ChecklistRow(h: LiveHub) {
 }
 
 @Composable
-private fun FilesSection(h: LiveHub) {
-    val scope = rememberCoroutineScope()
+private fun SxFiles(h: LiveHub, work: SxPageWork) {
     val toast = LocalToast.current
     val confirm = LocalConfirm.current
     val on = h.mac.browseOutsideProjects == true
-    var busy by remember { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf(false) }
     val checkTitle = stringResource(R.string.st_browse_check_title)
     val checkSub = stringResource(R.string.st_browse_check_sub)
     val checkAction = stringResource(R.string.st_browse_check_action)
+
     fun set(value: Boolean) {
-        busy = true
-        scope.launch {
+        work.browseBusy.value = true
+        work.scope.launch {
             try {
-                h.setBrowseOutsideProjects(value).onFailure { toast(it.message ?: "") }
+                h.setBrowseOutsideProjects(value).onFailure { toast(it.message.orEmpty()) }
             } finally {
-                busy = false
+                work.browseBusy.value = false
             }
         }
     }
-    Section(stringResource(R.string.st_files), Modifier.padding(top = 12.dp)) {
+
+    Section(stringResource(R.string.st_files)) {
         SwitchRow(
-            stringResource(R.string.st_browse_title),
-            on,
-            onChange = { value ->
-                if (!busy) {
-                    if (value) confirm(Confirm(checkTitle, checkSub, checkAction, danger = true) { set(true) })
-                    else set(false)
+            title = stringResource(R.string.st_browse_title),
+            checked = on,
+            onChange = { want ->
+                if (!work.browseBusy.value) {
+                    if (want) confirm(Confirm(checkTitle, checkSub, checkAction, danger = true) { set(true) }) else set(false)
                 }
             },
             detail = stringResource(R.string.st_browse_desc),
         )
         MoreToggle(stringResource(R.string.why_it_matters), open) { open = !open }
         AnimatedVisibility(open) {
-            HText(
-                stringResource(R.string.st_browse_why),
-                Modifier.padding(bottom = 8.dp),
-                style = Type.small,
-                color = HN.inkMuted,
-            )
+            HText(stringResource(R.string.st_browse_why), style = Type.small, color = HN.inkMuted)
         }
     }
 }

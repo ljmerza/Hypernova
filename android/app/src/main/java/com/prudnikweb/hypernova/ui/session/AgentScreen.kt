@@ -2,24 +2,22 @@
 package com.prudnikweb.hypernova.ui.session
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -29,14 +27,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlin.time.Clock
 import com.prudnikweb.hypernova.ui.components.Activity
 import com.prudnikweb.hypernova.data.AgentStarting
 import com.prudnikweb.hypernova.data.AgentState
@@ -56,6 +55,7 @@ import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.prudnikweb.hypernova.ui.theme.LocalMotion
 import com.prudnikweb.hypernova.ui.theme.Motion
 import com.prudnikweb.hypernova.ui.components.NoPart
 import com.prudnikweb.hypernova.R
@@ -74,10 +74,10 @@ import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.ui.chat.tokensFigure
 
-/** What an agent's screen shows while it has no transcript rows. */
+// ─── The contract ───────────────────────────────────────────────────────────
+
 internal enum class AgentEmpty { Loading, Starting, Error, Nothing }
 
-/** [loaded]: an answer came. */
 internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): AgentEmpty = when {
     starting && !loaded -> AgentEmpty.Starting
     error != null -> AgentEmpty.Error
@@ -85,8 +85,84 @@ internal fun agentEmpty(loaded: Boolean, error: String?, starting: Boolean): Age
     else -> AgentEmpty.Nothing
 }
 
-/** What the screen keeps per (session id, agent id). */
-private class AgentLoad {
+@Composable fun AgentScreen(hub: Hub, sessionId: String, agentId: String, onBack: () -> Unit) {
+    LaunchedEffect(hub, sessionId) { hub.opened(sessionId) }
+
+    val back by rememberUpdatedState(onBack)
+    val went = remember(sessionId) { WentBack() }
+    val session = hub.session(sessionId)
+    if (session == null) {
+        if (macAway(hub)) {
+            WaitingForMac(hub, onBack)
+        } else {
+            LaunchedEffect(sessionId) {
+                if (!went.done) { went.done = true; back() }
+            }
+        }
+        return
+    }
+
+    val feed = remember(hub, sessionId, agentId) { TranscriptFeed() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    TranscriptLoop(hub, sessionId, agentId, feed, lifecycle)
+
+    val agent: WAgent? = hub.agents(sessionId).agents[agentId]
+    val events = feed.events
+    val rows: List<Item> = if (events == null) emptyList() else hub.agentTranscript(sessionId, agentId, events)
+    val (chat, asks) = remember(rows) { Asks.split(rows) }
+    val asking = rows.any { it is Item.Approval && it.resolved == null }
+    val running = agent?.running == true
+    val shownMs = rememberShownTime(agent)
+
+    val listState = rememberSaveable(sessionId, agentId, saver = LazyListState.Saver) { LazyListState() }
+    FollowTheEnd(listState, agentId, rows, chat.size, asks.isNotEmpty())
+
+    ScreenScaffold(
+        sourceKey = "agent:$sessionId:$agentId",
+        title = agent?.label ?: stringResource(R.string.agent_label),
+        onBack = onBack,
+        subtitleContent = { WorkerSubtitle(agent?.type ?: "agent", session.name) },
+        below = { WorkerSeam(agent, asking, running, shownMs) },
+    ) { top, source ->
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().then(source),
+            state = listState,
+            contentPadding = screenPadding(top = top + 8.dp, bottom = navBottom + 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (rows.isEmpty()) {
+                item(key = "empty") {
+                    WorkerEmpty(
+                        state = agentEmpty(events != null, feed.error, feed.starting),
+                        error = feed.error,
+                        onTryAgain = { feed.error = null; feed.retry++ },
+                    )
+                }
+            }
+            chat.forEachIndexed { i, row ->
+                item(key = row.key) {
+                    val m = Modifier.fillMaxWidth().animateItem()
+                    if (i == 0 && row is Item.User) WorkerTask(row, m) else TranscriptItem(hub, sessionId, row, m)
+                }
+            }
+            if (asks.isNotEmpty()) {
+                item(key = "asks") {
+                    AskStack(asks, Modifier.fillMaxWidth().animateItem()) { ask, m -> TranscriptItem(hub, sessionId, ask, m.fillMaxWidth()) }
+                }
+            }
+        }
+    }
+}
+
+// ─── Its transcript ─────────────────────────────────────────────────────────
+
+/** Whether the screen has already gone back for its session id. */
+private class WentBack { var done = false }
+
+/** What's kept per (session id, agent id): the events read, an error's words, whether it's starting, and Try again's count. */
+@Stable
+private class TranscriptFeed {
     var events by mutableStateOf<List<WEvent>?>(null)
     var error by mutableStateOf<String?>(null)
     var starting by mutableStateOf(false)
@@ -94,242 +170,201 @@ private class AgentLoad {
 }
 
 private const val ASK_EVERY_MS = 1500L
-private const val TICK_MS = 1000L
-private const val TASK_LONG_CHARS = 240
-private const val TASK_FOLDED_LINES = 4
-
-@OptIn(kotlin.time.ExperimentalTime::class)
-private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
-
-private fun agentOf(hub: Hub, sessionId: String, agentId: String): WAgent? = hub.agents(sessionId).agents[agentId]
 
 @Composable
-fun AgentScreen(hub: Hub, sessionId: String, agentId: String, onBack: () -> Unit) {
-    LaunchedEffect(sessionId) { hub.opened(sessionId) }
-    val session = hub.session(sessionId)
-    if (session == null) {
-        if (macAway(hub)) {
-            WaitingForMac(hub, onBack)
-        } else {
-            val back by rememberUpdatedState(onBack)
-            LaunchedEffect(sessionId) { back() }
-        }
-        return
-    }
-
-    val load = remember(sessionId, agentId) { AgentLoad() }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val currentLifecycle by rememberUpdatedState(lifecycle)
-
-    LaunchedEffect(sessionId, agentId, load.retry) {
+private fun TranscriptLoop(hub: Hub, sessionId: String, agentId: String, feed: TranscriptFeed, lifecycle: Lifecycle) {
+    val life by rememberUpdatedState(lifecycle)
+    LaunchedEffect(hub, sessionId, agentId, feed.retry) {
+        fun runningNow(): Boolean = hub.agents(sessionId).agents[agentId]?.running == true
         while (true) {
-            currentLifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
-            val answer = hub.agentEvents(sessionId, agentId)
-            val failure = answer.exceptionOrNull()
+            // 1. Only while the app is on screen.
+            life.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
+
+            // 2. Ask.
+            val result = hub.agentEvents(sessionId, agentId)
+            val failure = result.exceptionOrNull()
+            if (failure is CancellationException) throw failure
             when {
                 failure == null -> {
-                    load.events = answer.getOrNull().orEmpty()
-                    load.error = null
-                    load.starting = false
+                    feed.events = result.getOrThrow()
+                    feed.error = null
+                    feed.starting = false
                 }
                 failure is AgentStarting -> {
-                    load.starting = true
-                    load.error = null
+                    feed.starting = true
+                    feed.error = null
                 }
                 else -> {
-                    load.starting = false
-                    if (load.events == null) load.error = failure.message ?: ""
+                    feed.starting = false
+                    if (feed.events == null) feed.error = failure.message ?: failure.toString()
                     snapshotFlow { hub.link.state }.first { it == LinkState.Connected }
                 }
             }
-            val running = agentOf(hub, sessionId, agentId)?.running == true
-            if (!running && !load.starting) {
-                snapshotFlow { agentOf(hub, sessionId, agentId)?.running == true }.first { it }
-            } else {
-                delay(ASK_EVERY_MS)
-            }
+
+            // 3. Wait for it to run again, or a moment.
+            if (!runningNow() && !feed.starting) snapshotFlow { runningNow() }.first { it } else delay(ASK_EVERY_MS)
         }
     }
+}
 
-    val agent = agentOf(hub, sessionId, agentId)
-    val events = load.events
-    val rows = if (events == null) emptyList() else hub.agentTranscript(sessionId, agentId, events)
-    val (chat, asks) = Asks.split(rows)
-    val asking = rows.any { it is Item.Approval && it.resolved == null }
-    val running = agent?.running == true
-    val state = agent?.let { agentState(it.status) }
+// ─── Following the end ──────────────────────────────────────────────────────
 
-    // Following the end.
-    val listState = rememberLazyListState()
+@Composable
+private fun FollowTheEnd(listState: LazyListState, agentId: String, rows: List<Item>, chatCount: Int, hasAsks: Boolean) {
     var following by rememberSaveable(agentId) { mutableStateOf(true) }
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, agentId) {
         var wasScrolling = false
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
             if (wasScrolling && !scrolling) following = !listState.canScrollForward
             wasScrolling = scrolling
         }
     }
-    val lastIndex = chat.size - (if (asks.isEmpty()) 1 else 0)
-    LaunchedEffect(rows.size, rows.lastOrNull()?.key) {
-        if (following && rows.isNotEmpty() && lastIndex >= 0) listState.scrollToItem(lastIndex, Int.MAX_VALUE)
-    }
-
-    // Its time.
-    var shown by remember(sessionId, agentId) { mutableLongStateOf(0L) }
-    val startedAt = agent?.startedAt
-    val endedAt = agent?.endedAt
-    LaunchedEffect(startedAt, endedAt, running) {
-        if (startedAt == null) {
-            shown = 0L
-            return@LaunchedEffect
-        }
-        shown = ((endedAt ?: nowMs()) - startedAt).coerceAtLeast(0L)
-        if (running) {
-            while (true) {
-                delay(TICK_MS)
-                shown = (nowMs() - startedAt).coerceAtLeast(0L)
-            }
-        }
-    }
-
-    val resources = LocalContext.current.resources
-    val kindWords = stringResource(R.string.agent_kind, kindLabel(agent?.type ?: "agent"))
-    val said = stringResource(R.string.agent_subtitle_said, kindWords, session.name)
-
-    ScreenScaffold(
-        sourceKey = "agent:$sessionId:$agentId",
-        title = agent?.label ?: stringResource(R.string.agent_label),
-        subtitleContent = {
-            Row(
-                Modifier.heightIn(min = 18.dp).clearAndSetSemantics { contentDescription = said },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HText(kindWords.uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
-                Spacer(Modifier.width(8.dp))
-                HText(session.name, style = Type.monoSmall, color = HN.inkDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        },
-        onBack = onBack,
-        below = {
-            val label = when {
-                asking && running -> stringResource(R.string.state_needs_you)
-                state == AgentState.Running -> stringResource(R.string.state_working)
-                state == AgentState.Done -> stringResource(R.string.agent_state_done)
-                state == AgentState.Failed -> stringResource(R.string.agent_state_failed)
-                state == AgentState.Stopped -> stringResource(R.string.agent_state_stopped)
-                else -> stringResource(R.string.agent_label)
-            }
-            val tokens = agent?.tokens ?: 0L
-            val tools = agent?.toolUses ?: 0
-            val trail: (@Composable () -> Unit)? = if (agent != null && (tokens > 0 || tools > 0)) {
-                {
-                    val phrases = buildList {
-                        if (tokens > 0) add(stringResource(R.string.stats_day_tokens, tokensFigure(tokens)))
-                        if (tools > 0) add(pluralStringResource(R.plurals.agent_tool_calls, tools, tools))
-                    }.joinToString(", ")
-                    FitRow(
-                        parts = listOf(
-                            if (tokens > 0) fitPart({ Stamp(Glyph.Token, tokensFigure(tokens)) }) else NoPart,
-                            if (tools > 0) fitPart({ Stamp(Glyph.Tool, tools.toString()) }) else NoPart,
-                        ),
-                        giveWay = intArrayOf(1),
-                        modifier = Modifier.clearAndSetSemantics { contentDescription = phrases },
-                        gap = 10.dp,
-                    )
-                }
-            } else null
-            Seam(
-                label = label,
-                line = false,
-                after = if (agent != null) clock(resources, shown) else null,
-                trailContent = trail,
-                activity = when {
-                    asking && running -> Activity.Alert
-                    running -> Activity.Live
-                    else -> Activity.Rest
-                },
-                color = when {
-                    asking && running -> HN.amber
-                    running -> HN.accentDim
-                    state == AgentState.Failed -> HN.danger
-                    else -> HN.inkMuted
-                },
-            )
-        },
-    ) { top, source ->
-        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().then(source),
-            state = listState,
-            contentPadding = screenPadding(top = top + 8.dp, bottom = bottomInset + 28.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            if (rows.isEmpty()) {
-                item(key = "empty") {
-                    when (agentEmpty(load.events != null, load.error, load.starting)) {
-                        AgentEmpty.Loading -> LoadingLine(stringResource(R.string.loading_conversation), Modifier.padding(top = 8.dp))
-                        AgentEmpty.Starting -> LoadingLine(stringResource(R.string.agent_starting), Modifier.padding(top = 8.dp))
-                        AgentEmpty.Error -> Column(Modifier.padding(top = 8.dp)) {
-                            HText(load.error.orEmpty(), style = Type.body, color = HN.danger)
-                            Spacer(Modifier.height(12.dp))
-                            Button(stringResource(R.string.try_again), onClick = {
-                                load.error = null
-                                load.retry++
-                            })
-                        }
-                        AgentEmpty.Nothing -> HText(
-                            stringResource(R.string.agent_empty),
-                            Modifier.padding(top = 8.dp),
-                            style = Type.small,
-                            color = HN.inkDim,
-                        )
-                    }
-                }
-            }
-            chat.forEachIndexed { index, row ->
-                item(key = row.key) {
-                    val m = Modifier.fillMaxWidth().animateItem()
-                    if (index == 0 && row is Item.User) Task(row, m) else TranscriptItem(hub, sessionId, row, m)
-                }
-            }
-            if (asks.isNotEmpty()) {
-                item(key = "asks") {
-                    AskStack(asks, Modifier.fillMaxWidth().animateItem()) { ask, m ->
-                        TranscriptItem(hub, sessionId, ask, m.fillMaxWidth())
-                    }
-                }
-            }
+    val count = rows.size
+    val lastKey = rows.lastOrNull()?.key
+    LaunchedEffect(listState, count, lastKey) {
+        if (following && count > 0) {
+            val index = if (hasAsks) chatCount else chatCount - 1
+            if (index >= 0) listState.scrollToItem(index, END_OFFSET)
         }
     }
 }
 
-/** What the agent was asked: folded, as the task it is. */
+/** An offset past any item's end: the list stops at its end. */
+private const val END_OFFSET = 1_000_000
+
+// ─── Its time ───────────────────────────────────────────────────────────────
+
+private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
+
 @Composable
-private fun Task(row: Item.User, modifier: Modifier) {
+private fun rememberShownTime(agent: WAgent?): () -> Long {
+    val shown = remember { mutableLongStateOf(0L) }
+    val has = agent != null
+    val start = agent?.startedAt
+    val end = agent?.endedAt
+    val running = agent?.running == true
+    LaunchedEffect(has, start, end, running) {
+        if (start == null) { shown.longValue = 0L; return@LaunchedEffect }
+        shown.longValue = ((end ?: nowMs()) - start).coerceAtLeast(0L)
+        while (running) {
+            delay(1000L)
+            shown.longValue = (nowMs() - start).coerceAtLeast(0L)
+        }
+    }
+    return { shown.longValue }
+}
+
+// ─── The bar ────────────────────────────────────────────────────────────────
+
+@Composable
+private fun WorkerSubtitle(type: String, sessionName: String) {
+    val kind = stringResource(R.string.agent_kind, kindLabel(type))
+    val said = stringResource(R.string.agent_subtitle_said, kind, sessionName)
+    FlowRow(
+        modifier = Modifier.clearAndSetSemantics { contentDescription = said },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        HText(kind, style = Type.label, color = HN.inkDim)
+        HText(sessionName, style = Type.monoSmall, color = HN.inkDim)
+    }
+}
+
+@Composable
+private fun WorkerSeam(agent: WAgent?, asking: Boolean, running: Boolean, shownMs: () -> Long) {
+    val resources = LocalContext.current.resources
+    val state: AgentState? = agent?.let { agentState(it.status) }
+    val label = when {
+        asking && running -> stringResource(R.string.state_needs_you)
+        state == AgentState.Running -> stringResource(R.string.state_working)
+        state == AgentState.Done -> stringResource(R.string.agent_state_done)
+        state == AgentState.Failed -> stringResource(R.string.agent_state_failed)
+        state == AgentState.Stopped -> stringResource(R.string.agent_state_stopped)
+        else -> stringResource(R.string.agent_label)
+    }
+    val activity = when {
+        asking && running -> Activity.Alert
+        running -> Activity.Live
+        else -> Activity.Rest
+    }
+    val color = when {
+        asking && running -> HN.amber
+        running -> HN.accentDim
+        state == AgentState.Failed -> HN.danger
+        else -> HN.inkMuted
+    }
+    val tokens = agent?.tokens ?: 0L
+    val tools = agent?.toolUses ?: 0
+    Seam(
+        label = label,
+        line = false,
+        after = if (agent != null) clock(resources, shownMs()) else null,
+        activity = activity,
+        color = color,
+        trailContent = if (agent != null && (tokens > 0 || tools > 0)) {
+            { WorkerFigures(tokens, tools) }
+        } else null,
+    )
+}
+
+@Composable
+private fun WorkerFigures(tokens: Long, tools: Int) {
+    val phrases = buildList {
+        if (tokens > 0) add(stringResource(R.string.stats_day_tokens, tokensFigure(tokens)))
+        if (tools > 0) add(pluralStringResource(R.plurals.agent_tool_calls, tools, tools))
+    }
+    val said = phrases.joinToString(", ")
+    val tokenPart = if (tokens > 0) fitPart({ Stamp(Glyph.Token, tokensFigure(tokens)) }) else NoPart
+    val toolPart = if (tools > 0) fitPart({ Stamp(Glyph.Tool, tools.toString()) }) else NoPart
+    FitRow(
+        parts = listOf(tokenPart, toolPart),
+        giveWay = intArrayOf(1, 0),
+        modifier = Modifier.clearAndSetSemantics { contentDescription = said },
+    )
+}
+
+// ─── The list's items ───────────────────────────────────────────────────────
+
+@Composable
+private fun WorkerEmpty(state: AgentEmpty, error: String?, onTryAgain: () -> Unit) {
+    when (state) {
+        AgentEmpty.Loading -> LoadingLine(stringResource(R.string.loading_conversation))
+        AgentEmpty.Starting -> LoadingLine(stringResource(R.string.agent_starting))
+        AgentEmpty.Error -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HText(error.orEmpty(), style = Type.body, color = HN.danger)
+            Button(stringResource(R.string.try_again), onClick = onTryAgain)
+        }
+        AgentEmpty.Nothing -> HText(stringResource(R.string.agent_empty), Modifier.padding(vertical = 8.dp), style = Type.small, color = HN.inkDim)
+    }
+}
+
+private const val TASK_LONG_CHARS = 240
+private const val TASK_FOLDED_LINES = 4
+
+@Composable
+private fun WorkerTask(row: Item.User, modifier: Modifier) {
     var open by rememberSaveable(row.key) { mutableStateOf(false) }
-    val text = row.text
-    val long = text.length > TASK_LONG_CHARS || text.lines().size > TASK_FOLDED_LINES
+    val long = row.text.length > TASK_LONG_CHARS || row.text.lines().size > TASK_FOLDED_LINES
+    val reduced = LocalMotion.current.reduced
     KitScreen {
         Card(
             modifier = modifier,
             onClick = if (long) ({ open = !open }) else null,
             onClickLabel = stringResource(if (open) R.string.collapse else R.string.show_all),
         ) {
-            Column(Modifier.animateContentSize(tween(Motion.REVEAL, easing = Motion.Expo))) {
-                HText(stringResource(R.string.agent_task).uppercase(), style = Type.label, color = HN.inkDim, maxLines = 1)
-                Spacer(Modifier.height(6.dp))
-                if (open) {
-                    HText(text, style = Type.body, color = HN.inkMuted)
-                } else {
-                    HText(text, style = Type.body, color = HN.inkMuted, maxLines = TASK_FOLDED_LINES, overflow = TextOverflow.Ellipsis)
-                }
+            Column(
+                Modifier.fillMaxWidth().animateContentSize(if (reduced) snap() else tween(Motion.REVEAL, easing = Motion.Expo)),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                HText(stringResource(R.string.agent_task), style = Type.label, color = HN.inkDim)
+                HText(
+                    row.text,
+                    style = Type.body,
+                    color = HN.inkMuted,
+                    maxLines = if (open) Int.MAX_VALUE else TASK_FOLDED_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (long) {
-                    Spacer(Modifier.height(6.dp))
-                    HText(
-                        stringResource(if (open) R.string.collapse else R.string.show_all),
-                        style = Type.monoSmall,
-                        color = HN.inkDim,
-                    )
+                    HText(stringResource(if (open) R.string.collapse else R.string.show_all), style = Type.monoSmall, color = HN.inkDim)
                 }
             }
         }
