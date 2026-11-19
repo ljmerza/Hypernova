@@ -45,6 +45,7 @@ import com.prudnikweb.hypernova.data.sessionMcpAct
 import com.prudnikweb.hypernova.data.sessionMcpLive
 import com.prudnikweb.hypernova.data.sessionMcpTools
 import com.prudnikweb.hypernova.ui.LocalOpener
+import com.prudnikweb.hypernova.ui.components.FactRow
 import com.prudnikweb.hypernova.ui.components.Hairline
 import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.components.Button
@@ -211,7 +212,10 @@ private fun mcpNote(live: SessionMcpLive): Str = when (live.kind) {
     else -> Str.smt_note_watched
 }
 
-/** One server: its name and status, how it's set up, its tools to open, what can be done, and what came of the last thing done. */
+/**
+ * One server: its name and status, what the server said as it refused the connection (Claude Code's "Server message", whole and wrapping), how it's set up,
+ * its tools to open, what can be done, and what came of the last thing done.
+ */
 @Composable
 private fun McpRowPart(hub: Hub, s: Session, live: SessionMcpLive, row: SessionMcpRow, busy: String?, line: McpResultLine?, onAct: (String) -> Unit, onSignIn: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp)) {
@@ -220,6 +224,7 @@ private fun McpRowPart(hub: Hub, s: Session, live: SessionMcpLive, row: SessionM
             Spacer(Modifier.width(12.dp))
             HText(stringResource(mcpStatusWord(row.status)), style = Type.monoSmall, color = mcpStatusColor(row.status), maxLines = 1)
         }
+        row.serverMessage?.let { FactRow(stringResource(Str.smt_server_message), it, Modifier.fillMaxWidth().padding(top = 4.dp)) }
         val how = listOfNotNull(row.source.takeIf { it != "unknown" }?.let { stringResource(mcpScopeWord(it)) }, row.transport, row.command, row.host).joinToString(" · ")
         if (how.isNotBlank()) HText(how, style = Type.monoSmall, color = HN.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         row.error?.let { HText(it, style = Type.small, color = HN.amber, modifier = Modifier.padding(top = 4.dp)) }

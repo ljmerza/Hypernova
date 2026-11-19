@@ -1,9 +1,15 @@
 package com.prudnikweb.hypernova.ui.screens
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -46,8 +52,15 @@ class McpTabTest {
 
     @Before fun setUp() = resetPrefs()
 
-    private fun open() {
-        rule.setContent { Harness(spy) { SessionSheet(hub, session, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = {}) } }
+    private fun open(textScale: Float? = null) {
+        rule.setContent {
+            Harness(spy) {
+                if (textScale == null) SessionSheet(hub, session, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = {})
+                else CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textScale)) {
+                    SessionSheet(hub, session, usage = null, onModel = {}, onSwitchAgent = {}, onRetried = {}, onDismiss = {})
+                }
+            }
+        }
         rule.waitForIdle()
         rule.onNode(hasText(str(R.string.session_sheet_tab_mcp)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
         rule.waitForIdle()
@@ -341,5 +354,44 @@ class McpTabTest {
         open()
         seen(str(R.string.smt_seam))
         rule.snap("mcp_tab_narrow")
+    }
+
+    /** Lines [text]'s own node is drawn on, and whether any of it was cut. */
+    private fun drawn(text: String): Pair<Int, Boolean> {
+        val n = rule.onNodeWithText(text, useUnmergedTree = true).performScrollTo().fetchSemanticsNode()
+        val result = mutableListOf<TextLayoutResult>()
+        n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(result)
+        return result.first().let { it.lineCount to it.hasVisualOverflow }
+    }
+
+    // Claude Code 2.1.329's "Server message": what a remote server said as it refused the connection, under its status.
+    @Config(qualifiers = "w378dp-h1800dp")
+    @Test fun aRefusedServersMessageShowsUnderItsStatusWholeAndWrappingAtTheSmallTextSize() {
+        hub.on(GET, reply("terminal", row("gate403", "needs-auth", "\"reconnect\",\"disable\"", ""","serverMessage":"$REFUSAL""""), row("plain", "needs-auth", "\"reconnect\",\"disable\""), CONNECTED))
+        open(textScale = 0.85f)
+        word("gate403"); word("plain")
+        val (lines, cut) = drawn(REFUSAL)
+        assertTrue("it wraps: $lines", lines > 2)
+        assertFalse("never cut", cut)
+        gone("…")
+        // Only that server has one: the label shows once.
+        assertEquals(1, rule.onAllNodesWithText(str(R.string.smt_server_message), useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.snap("mcp_tab_server_message")
+    }
+
+    @Test fun aServerWithoutAMessageShowsNoneAndAnActionsReplyCarriesIt() {
+        hub.on(GET, reply("terminal", row("gate403", "needs-auth", "\"reconnect\",\"disable\"")))
+        hub.on(POST, acted("reconnect", "gate403", "failed", null, reply("terminal", row("gate403", "needs-auth", "\"reconnect\",\"disable\"", ""","serverMessage":"Access denied for this client""""))))
+        open()
+        word("gate403")
+        gone(str(R.string.smt_server_message))
+        tap(str(R.string.mcp_reconnect))
+        word(str(R.string.smt_server_message))
+        word("Access denied for this client")
+    }
+
+    private companion object {
+        const val REFUSAL = "This server only accepts connections from approved clients. Your client was refused because its token expired on 2026-11-01; " +
+            "sign in again at https://auth.example.test/login?api_key [redacted] and then reconnect. Token presented: --token •••"
     }
 }

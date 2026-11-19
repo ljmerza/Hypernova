@@ -785,6 +785,7 @@ enum class Str {
     smt_off_for_new,
     smt_one_tool,
     smt_seam,
+    smt_server_message,
     smt_settings,
     smt_settings_body,
     smt_signed_in_rest,

@@ -905,6 +905,19 @@ class ContractTest {
             assertEquals(listOf(SessionMcp.RECONNECT, SessionMcp.DISABLE), many.actions)
             assertEquals(Mcp.FAILED, r.servers.single { it.name == "broken" }.status)
             assertEquals(null, r.servers.single { it.name == "broken" }.toolCount)
+            // A page without Claude Code's "Server message" row: none, as before.
+            assertTrue(r.servers.all { it.serverMessage == null })
+        },
+        // Claude Code 2.1.329: a remote server that refused the connection, and what it said, whole and masked.
+        "rest-session-mcp-message" to { o ->
+            val r = SessionMcpLive.wire(o)
+            val gate = r.servers.single { it.name == "gate403" }
+            assertEquals(Mcp.NEEDS_AUTH, gate.status)
+            assertTrue(gate.signIn)
+            assertTrue(gate.serverMessage!!.startsWith("This server only accepts connections from approved clients."))
+            assertTrue(gate.serverMessage!!.endsWith("--token •••"))
+            assertFalse(gate.serverMessage!!.contains("RECsecretValue"))
+            assertEquals(null, r.servers.single { it.name == "gate" }.serverMessage)
         },
         "rest-session-mcp-acted" to { o ->
             val a = SessionMcpActed.wire(o)

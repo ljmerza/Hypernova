@@ -885,6 +885,7 @@
     <string name="smt_tools_err">Couldn\'t read its tools.</string>
     <string name="smt_tool_names">Its name and hints only: a session\'s /mcp doesn\'t say what a tool takes. Settings\' page for this server asks the server itself.</string>
     <string name="smt_off_for_new">On in this session, but turned off for new sessions in this folder.</string>
+    <string name="smt_server_message">Server message</string>
     <string name="smt_keep_on">Keep on for new sessions</string>
     <string name="smt_cut">The terminal is too narrow for this server\'s whole name. Open the terminal to use its screen.</string>
     <string name="smt_held">Not in this session. Approve it in Settings, then Restart session.</string>
