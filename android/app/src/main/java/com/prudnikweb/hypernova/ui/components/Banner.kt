@@ -114,7 +114,8 @@ fun noticeLabel(kind: Notice.Kind): String = stringResource(
  * up or to a side or its × is tapped. One at a time; a notice with another id replaces it. Fills the screen ([modifier]).
  *
  * With an [ask] for the shown notice (its `noticeId` is the notice's `id`), the banner shows the ask's short words in
- * place of the notice's title and text, with buttons to answer it (Allow only beside the whole command) or open it.
+ * place of the notice's title and text, with buttons to answer it or open it. Allow shows whenever the ask gives it,
+ * whether its line is whole or cut.
  */
 @Composable
 fun NoticeHost(
@@ -351,7 +352,7 @@ private fun NoticeAskWords(ask: NoticeAsk, tone: Color, look: ConsoleLook, modif
 }
 
 /**
- * The ask's buttons: Deny and Allow (Allow only beside the whole command), else Deny and Open, else Open. While an
+ * The ask's buttons: Deny and Allow, else Allow alone, else Deny and Open, else Open; `whole` has no say. While an
  * answer is being sent ([answering]: true Allow, false Deny) they give way to one line saying so.
  */
 @Composable
@@ -378,7 +379,7 @@ private fun NoticeAnswers(
         }
         return
     }
-    val canAllow = ask.allow != null && ask.whole
+    val canAllow = ask.allow != null
     val canDeny = ask.deny != null
     val denyWord = stringResource(R.string.deny)
     val allowWord = stringResource(R.string.allow)

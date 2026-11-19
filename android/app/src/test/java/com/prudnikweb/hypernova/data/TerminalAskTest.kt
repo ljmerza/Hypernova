@@ -3,7 +3,6 @@ package com.prudnikweb.hypernova.data
 import com.prudnikweb.hypernova.ui.home.CardAsk
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,13 +77,13 @@ class TerminalAskTest {
         val card = CardAsk.of(null, session(m))
         assertTrue(card is CardAsk.Terminal)
         assertEquals("30ccf6a3eb6b", card!!.id)
-        // Its command shows whole in the summary's two lines: Allow (owner, 2026-11-18, the alerts' rule).
         assertTrue(card.allow)
+        // A command too long for the summary's two lines still has Allow (owner, 2026-11-18, "Alerts always offer Allow").
         val long = m!!.copy(permission = m.permission!!.copy(command = "/p/.venv/bin/python /p/check.py --all-pages --retries 3 --timeout 30 http://h:8108 /healthz"))
-        assertFalse((CardAsk.of(null, session(long)) as CardAsk.Terminal).allow)
+        assertTrue((CardAsk.of(null, session(long)) as CardAsk.Terminal).allow)
         // An approval waiting comes first (the daemon shows no menu then anyway).
         val approval = Wire.approval(JSONObject("""{"id":"ap1","sessionId":"s1","kind":"tool","toolName":"Bash","summary":"Bash: ls","input":{"command":"ls"}}"""))
-        assertEquals(CardAsk.Exact("ap1", "Bash", "ls", allow = true), CardAsk.of(approval, session(m)))
+        assertEquals(CardAsk.Exact("ap1", "Bash", "ls"), CardAsk.of(approval, session(m)))
         assertNull(CardAsk.of(null, session(null)))
     }
 }

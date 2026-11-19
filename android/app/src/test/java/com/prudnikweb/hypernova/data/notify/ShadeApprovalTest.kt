@@ -21,6 +21,8 @@ class ShadeApprovalTest {
         env: FakeEnv = FakeEnv(),
     ): Card = Desking(env).also { it.desk.approval(a, s, failed, server) }.tray.posted.single()
 
+    private fun failed(a: WApproval, server: String? = null): Card = post(a, failed = true, server = server)
+
     private val untitled = "Untitled session"
     private fun summary(a: WApproval, s: Session? = aSession()) = NeedsYouSummary.of(a, s, untitled)
 
@@ -96,9 +98,9 @@ class ShadeApprovalTest {
         assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
     }
 
-    // ---- a long command: short line, Deny then Open ----
+    // ---- a long command: short line, Deny then Allow all the same (Change 3) ----
 
-    @Test fun longCommandIsCutWithDenyAndOpen() {
+    @Test fun longCommandIsCutWithDenyAndAllow() {
         for (a in listOf(longLines, longOne)) {
             val c = post(a, server = "b7")
             val short = summary(a).shortLine
@@ -107,8 +109,14 @@ class ShadeApprovalTest {
             assertTrue(short.endsWith("…"))
             assertTrue(short.length <= NeedsYouSummary.LINE_MAX)
             assertEquals(short, c.big.read())
-            assertEquals(listOf("deny", "notif_open"), c.acts.map { it.words.read() })
-            assertTrue(c.acts.none { (it.fire as? Fire.Broadcast)?.action == Wire.ALLOW })
+            assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+            val deny = c.acts[0].fire as Fire.Broadcast
+            val allow = c.acts[1].fire as Fire.Broadcast
+            assertEquals(Wire.DENY, deny.action)
+            assertEquals(Wire.ALLOW, allow.action)
+            assertEquals(mapOf(Wire.APPROVAL to "a1", Wire.SERVER to "b7"), allow.extras)
+            assertTrue(c.acts.none { it.fire is Fire.Open })
+            assertTrue(c.acts.all { it.unlock && it.typed == null })
         }
     }
 
@@ -122,27 +130,38 @@ class ShadeApprovalTest {
         assertEquals(1, c.big.read().lines().size)
     }
 
-    @Test fun openOpensTheSessionWithItsOwnCode() {
-        val c = post(longLines, server = "b7")
-        val open = c.acts[1]
-        assertEquals(Fire.Open(Opening(Door.Session, "s1", "b7")), open.fire)
-        assertEquals(c.tap, (open.fire as Fire.Open).to)
-        assertNotEquals(c.acts[0].code, open.code)
-        assertNotEquals(c.tapCode, open.code)
-        val allowed = post(server = "b7")
-        assertNotEquals(allowed.acts[1].code, open.code)
+    @Test fun allowIsTheSameWhateverTheShortLine() {
+        val short = post(server = "b7")
+        for (a in listOf(longLines, longOne)) {
+            val c = post(a, server = "b7")
+            assertEquals(short.acts, c.acts)
+            assertNotEquals(c.acts[0].code, c.acts[1].code)
+            assertNotEquals(c.tapCode, c.acts[1].code)
+            assertNotEquals(c.tapCode, c.acts[0].code)
+            assertEquals(Opening(Door.Session, "s1", "b7"), c.tap)
+        }
+        val noServer = post(longOne).acts[1].fire as Fire.Broadcast
+        assertEquals(mapOf<String, Any>(Wire.APPROVAL to "a1"), noServer.extras)
     }
 
     // ---- a masked secret ----
 
-    @Test fun maskedSecretHasDenyAndOpenAndShowsNoSecret() {
+    @Test fun maskedSecretHasDenyAndAllowAndShowsNoSecret() {
         val a = anAsk(input = mapOf("command" to "PGPASSWORD=hunter2pass psql -U admin shop"), summary = "Run PGPASSWORD=hunter2pass psql")
         assertNull(summary(a).exact)
-        val c = post(a)
-        assertEquals(listOf("deny", "notif_open"), c.acts.map { it.words.read() })
+        val c = post(a, server = "b7")
+        assertEquals(listOf("deny", "allow"), c.acts.map { it.words.read() })
+        val allow = c.acts[1].fire as Fire.Broadcast
+        assertEquals(Wire.ALLOW, allow.action)
+        assertEquals(mapOf(Wire.APPROVAL to "a1", Wire.SERVER to "b7"), allow.extras)
         val l = c.locked!!
         val shown = listOf(c.title.read(), c.text.read(), c.big.read(), l.title.read(), l.text.read()).joinToString("\n")
         assertFalse(shown, shown.contains("hunter2pass"))
+        assertTrue(c.text.read().contains("psql"))
+        val again = failed(a)
+        assertEquals(listOf("deny", "allow"), again.acts.map { it.words.read() })
+        val shownFailed = listOf(again.title.read(), again.text.read(), again.big.read()).joinToString("\n")
+        assertFalse(shownFailed, shownFailed.contains("hunter2pass"))
     }
 
     // ---- a question's and a plan's buttons ----

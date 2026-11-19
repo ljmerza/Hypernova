@@ -55,7 +55,7 @@ object NoticeCards {
         var locked: Locked? = null
         val acts: List<Act>
         if (summary != null && menu != null && session != null) {
-            acts = dialogActs(menu, summary, session, server, subject, open)
+            acts = dialogActs(menu, session, server, subject, open)
             big = Say.Lines(listOfNotNull(failure.takeIf { failed }, short))
             locked = Locked(Lane.Sessions, Hue.Ask, title, Say.Res(R.string.notif_unlock_to_see))
         } else if (menu != null && session != null) {
@@ -98,13 +98,12 @@ object NoticeCards {
     }
 
     /**
-     * Claude Code's permission dialog [menu] answered from its notification: Deny (its No), then Allow (its Yes) only
-     * beside the [summary]'s whole command, else Open in Allow's place. Without the Yes and No that [TerminalAsk]
+     * Claude Code's permission dialog [menu] answered from its notification: Deny (its No), then Allow (its Yes),
+     * always, whether the short line shows the command whole, cut or masked (Change 3). Without the Yes and No that [TerminalAsk]
      * finds, Open alone, as before.
      */
     private fun dialogActs(
         menu: TermMenu,
-        summary: NeedsYouSummary,
         session: String,
         server: String?,
         subject: String,
@@ -114,12 +113,8 @@ object NoticeCards {
             ?: return listOf(Act(Say.Res(R.string.notif_open), Ids.code(Purpose.Button, subject, 0), Fire.Open(open)))
         fun press(choice: Int) = ButtonActs.fire(NotifyButtons.Press.Menu(menu.id, choice, menu.shownAt), session, null, server, open)
         val deny = Act(Say.Res(R.string.deny), Ids.code(Purpose.Button, subject, 0), press(ask.deny))
-        val second = if (summary.exact != null) {
-            Act(Say.Res(R.string.allow), Ids.code(Purpose.Button, subject, 1), press(ask.allow))
-        } else {
-            Act(Say.Res(R.string.notif_open), Ids.code(Purpose.Button, subject, 1), Fire.Open(open))
-        }
-        return listOf(deny, second)
+        val allow = Act(Say.Res(R.string.allow), Ids.code(Purpose.Button, subject, 1), press(ask.allow))
+        return listOf(deny, allow)
     }
 
     /**

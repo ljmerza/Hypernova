@@ -340,17 +340,69 @@ class NotifyActionsTest {
         assertEquals(2, z2.calls("POST", "/v1/sessions/s1/menu").single().json.getInt("choice"))
     }
 
-    @Test fun aPermissionDialogWhoseCommandDoesntShowWholeHasDenyAndOpen() {
+    @Test fun aPermissionDialogWhoseCommandDoesntShowWholeStillHasDenyAndAllow_andAllowPressesItsYes() {
+        // Every alert offers Allow (owner, 2026-11-18, "Alerts always offer Allow"), with the line cut.
         val id = notifyMenu(dialog("m3", "echo " + "x".repeat(300)))
-        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.notif_open)), titles(id))
-        val text = nm.getNotification(id)!!.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
+        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        val n = nm.getNotification(id)!!
+        val text = n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
         assertTrue("one short line, cut: $text", text.endsWith("…") && text.length <= com.prudnikweb.hypernova.data.NeedsYouSummary.LINE_MAX)
-        // Open opens the session on its server, as a tap does.
-        val open = nm.getNotification(id)!!.actions.single { it.title.toString() == app.getString(R.string.notif_open) }
-        val sent = shadowOf(open.actionIntent).savedIntent
+        // A tap on its body still opens the session on its server.
+        val sent = shadowOf(n.contentIntent).savedIntent
         assertEquals(com.prudnikweb.hypernova.MainActivity.ACTION_OPEN_SESSION, sent.action)
         assertEquals("s1", sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SESSION))
         assertEquals(server, sent.getStringExtra(com.prudnikweb.hypernova.MainActivity.EXTRA_SERVER))
+        z2.ok("POST", "/v1/sessions/s1/menu")
+        press(id, app.getString(R.string.allow))
+        until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
+        val body = z2.calls("POST", "/v1/sessions/s1/menu").single().json
+        assertEquals("m3", body.getString("menuId"))
+        assertEquals("its Yes, the first option", 0, body.getInt("choice"))
+    }
+
+    @Test fun aPermissionDialogWithASecretShowsItMasked_andAllowPressesItsYes() {
+        val id = notifyMenu(dialog("m6", "DB_PASSWORD=letmein ./migrate.sh --up"))
+        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        val n = nm.getNotification(id)!!
+        for (key in listOf(NotificationCompat.EXTRA_TITLE, NotificationCompat.EXTRA_TEXT, NotificationCompat.EXTRA_BIG_TEXT)) {
+            val shown = n.extras.getCharSequence(key)?.toString().orEmpty()
+            assertTrue("no secret in $key: $shown", !shown.contains("letmein"))
+        }
+        assertTrue(n.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString().contains("•••"))
+        z2.ok("POST", "/v1/sessions/s1/menu")
+        press(id, app.getString(R.string.allow))
+        until("the answer") { z2.count("POST", "/v1/sessions/s1/menu") == 1 }
+        val body = z2.calls("POST", "/v1/sessions/s1/menu").single().json
+        assertEquals("m6", body.getString("menuId"))
+        assertEquals("its Yes: the real answer, not the masked words", 0, body.getInt("choice"))
+    }
+
+    @Test fun anApprovalWithALongCommandHasDenyAndAllow_andAllowAllowsIt() {
+        val long = "cd /srv/app && ./gradlew --no-daemon clean assembleRelease && ./scripts/upload.sh --all --verbose --retries 3"
+        val id = notifyAsk(approval("l1", "s1", summary = "Bash: $long") { put("input", JSONObject().put("command", long)) })
+        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        val text = nm.getNotification(id)!!.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
+        assertTrue("one short line, cut: $text", text.endsWith("…") && text.length <= com.prudnikweb.hypernova.data.NeedsYouSummary.LINE_MAX)
+        z2.ok("POST", "/v1/approvals/l1")
+        press(id, app.getString(R.string.allow))
+        until("the answer") { z2.count("POST", "/v1/approvals/l1") == 1 }
+        assertEquals("allow", z2.calls("POST", "/v1/approvals/l1").single().json.getString("decision"))
+        until("its notification gone") { nm.getNotification(id) == null }
+    }
+
+    @Test fun anApprovalWithASecretShowsItMasked_andAllowSendsTheRealAllow() {
+        val cmd = "DB_PASSWORD=letmein ./migrate.sh --up"
+        val id = notifyAsk(approval("k1", "s1", summary = "Bash: $cmd") { put("input", JSONObject().put("command", cmd)) })
+        assertEquals(listOf(app.getString(R.string.deny), app.getString(R.string.allow)), titles(id))
+        val n = nm.getNotification(id)!!
+        for (key in listOf(NotificationCompat.EXTRA_TITLE, NotificationCompat.EXTRA_TEXT, NotificationCompat.EXTRA_BIG_TEXT)) {
+            val shown = n.extras.getCharSequence(key)?.toString().orEmpty()
+            assertTrue("no secret in $key: $shown", !shown.contains("letmein"))
+        }
+        z2.ok("POST", "/v1/approvals/k1")
+        press(id, app.getString(R.string.allow))
+        until("the answer") { z2.count("POST", "/v1/approvals/k1") == 1 }
+        assertEquals("allow", z2.calls("POST", "/v1/approvals/k1").single().json.getString("decision"))
     }
 
     @Test fun aMenuThatMovedOnIsRefused_nothingPressed_andTheNoticeSaysSo() {

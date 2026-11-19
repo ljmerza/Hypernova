@@ -5,9 +5,10 @@ package com.prudnikweb.hypernova.data
  * 2026-11-17; docs/DECISIONS.md, "Short Needs-you alerts"). Two parts, as a Home card reads: a head, "Needs you ·
  * <session> · <tool>" ([session], [tool] or the [kind]'s word), and [line], what it asks, held to [LINES] lines.
  *
- * Allow goes only with [exact]: the whole command, exactly as it will run, short enough to show whole in those lines
- * ([LINE_MAX] characters on at most [LINES] lines) and unchanged by the masker ("Allow only beside the whole command").
- * Anything else is masked ([Secrets.shown]) and on one line, and shown cut. Pure, so tested without a screen.
+ * [exact] is the whole command, exactly as it will run, short enough to show whole in those lines ([LINE_MAX]
+ * characters on at most [LINES] lines) and unchanged by the masker; it's shown whole. Anything else is masked
+ * ([Secrets.shown]) and on one line, and shown cut. Since 2026-11-18 a tool's ask offers Allow either way ("Alerts
+ * always offer Allow"): [exact] decides only how the line is drawn. Pure, so tested without a screen.
  */
 data class NeedsYouSummary(
     /** The session by its name, else its project; null: neither is known. */
@@ -17,7 +18,7 @@ data class NeedsYouSummary(
     val tool: String?,
     /** What it asks: [exact] when there is one, else the command, the question or the plan's first line, masked, on one line. */
     val line: String,
-    /** The whole command when it fits the two lines and nothing in it is masked: only then Allow. */
+    /** The whole command when it fits the two lines and nothing in it is masked: only then is it shown whole. */
     val exact: String?,
 ) {
     enum class Kind { Tool, Question, Plan }
@@ -62,7 +63,7 @@ data class NeedsYouSummary(
         /**
          * [command], trimmed, when it shows whole in the summary: at most [LINE_MAX] characters on at most [LINES]
          * lines and passing [AllowRule.exactText] (nothing masked, nothing that hides or reorders); else null. The one
-         * test for Allow beside a command away from its chat: the banner, the notifications and Home's cards.
+         * test for showing a command whole away from its chat: the banner and the notifications.
          */
         fun wholeCommand(command: String?): String? =
             command?.trim()?.let { AllowRule.exactText(it, LINE_MAX) }?.takeIf { it.lines().size <= LINES }
