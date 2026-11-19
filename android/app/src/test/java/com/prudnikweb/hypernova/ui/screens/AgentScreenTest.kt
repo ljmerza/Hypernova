@@ -56,7 +56,7 @@ class AgentScreenTest {
         hub.agentAnswers += Result.success(events)
         screen(hub)
         rule.onNodeWithText("Review the parser").assertExists()
-        rule.onNodeWithText(str(R.string.agent_task).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.agent_task)).assertExists()
         rule.mainClock.advanceTimeBy(5_000)
         rule.waitForIdle()
         assertEquals("ended: nothing more to ask", 1, asks(hub))
@@ -100,7 +100,7 @@ class AgentScreenTest {
         rule.mainClock.advanceTimeBy(1_500)
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.agent_starting), substring = true).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.agent_task).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.agent_task)).assertExists()
     }
 
     @Test fun anErrorWithNothingShownHasTryAgain() {
@@ -111,7 +111,7 @@ class AgentScreenTest {
         rule.onNodeWithText("That agent isn’t in this session any more.").assertExists()
         rule.onNodeWithText(str(R.string.try_again)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(str(R.string.agent_task).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.agent_task)).assertExists()
         assertEquals(2, asks(hub))
     }
 
