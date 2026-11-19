@@ -200,7 +200,7 @@ internal fun FollowChatTail(
 @Composable
 internal fun ChatEmptyRow(hub: Hub, sessionId: String) {
     val words = wordsNow()
-    Column(Modifier.fillMaxWidth().padding(start = Spacing.side, end = Spacing.side, top = 48.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = Spacing.side, end = Spacing.side, top = 8.dp)) {
         val error = hub.transcriptError(sessionId)
         when {
             hub.loadingTranscript(sessionId) -> LoadingLine(words.getString(Str.loading_conversation))
@@ -228,6 +228,7 @@ internal fun LazyListScope.chatRows(
 ) {
     if (items.isEmpty()) {
         item(key = "empty") { ChatEmptyRow(hub, sessionId) }
+        if (later.isNotEmpty()) item(key = "later") { LaterRows(hub, sessionId, later, onOpenLater) }
         return
     }
     if (hub.hasEarlier(sessionId)) {
