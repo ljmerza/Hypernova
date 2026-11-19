@@ -87,7 +87,7 @@
         378,
         840
       ],
-      "sha256": "64d796c369d3eae0b865518126baefa77c2e55d13465defca476d53105d08c9d"
+      "sha256": "0faa09754227d47d196a6b2e6cc21ab454cba509354657df2a5dd619c5f5f8e7"
     },
     {
       "name": "tip_box_empty",
@@ -98,7 +98,7 @@
         378,
         840
       ],
-      "sha256": "5036631e59262c5a42b0e4fa9bdf04aaaa3a37b53e77e6b29943af24198b4af7"
+      "sha256": "2a8e33685398150ed0d858560897bc126332556d92e7a9263794250855eb5056"
     },
     {
       "name": "tip_attach",
@@ -109,7 +109,7 @@
         378,
         840
       ],
-      "sha256": "12cc00b861dca76ed92e16d462fd11e0426663c94b63011c8d4f76e65c102331"
+      "sha256": "d8425c7179749d32a0d3e0ba4a73c019e538316839c7f116267d26fe4b7ad0f5"
     },
     {
       "name": "tip_sheet_tabs",

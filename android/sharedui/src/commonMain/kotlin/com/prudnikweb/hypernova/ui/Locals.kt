@@ -1,78 +1,86 @@
 package com.prudnikweb.hypernova.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.CoroutineScope
+import com.prudnikweb.hypernova.data.Confirm
 import com.prudnikweb.hypernova.data.Hub
 
-/*
- * What a screen asks of the app round it, on either system. The phone's App.kt and the desktop's provide them. What a window has no screen
- * for yet says so through its Opener, rather than doing nothing (docs/PLATFORMS.md, "The shared drawing").
+/** Shows a short message over everything (an error, a "done"). Does nothing where the app provides none. */
+val LocalToast: ProvidableCompositionLocal<(String) -> Unit> = staticCompositionLocalOf { {} }
+
+/** Asks the owner before something that can't be undone, as the [Confirm] describes. Does nothing by default. */
+val LocalConfirm: ProvidableCompositionLocal<(Confirm) -> Unit> = staticCompositionLocalOf { {} }
+
+/**
+ * Everything a screen can open, supplied by the app on each system. The members with defaults do nothing (or, for
+ * [opensFiles], say yes) where a system has no such screen.
  */
-
-/** Show a short message over everything (errors, confirmations). */
-val LocalToast = staticCompositionLocalOf<(String) -> Unit> { {} }
-
-/** Ask before doing something irreversible. */
-val LocalConfirm = staticCompositionLocalOf<(com.prudnikweb.hypernova.data.Confirm) -> Unit> { {} }
-
-/** What screens can ask the app to do: open things, which may need the Mac first. */
 class Opener(
+    /** Opens a session's screen, by its id. */
     val session: (String) -> Unit,
-    /** Swap the current session screen for another (a terminal session that forked); the same rule as [session]. */
+    /** Shows another session in place of the one on screen (it carried on as a new one), as [session] would. */
     val switchSession: (String) -> Unit,
+    /** Browses a folder on the server, at `root`, under `title`. */
     val files: (root: String, title: String) -> Unit,
+    /** Opens one file on the server, by its path. */
     val file: (String) -> Unit,
-    /** Ask the Mac for a signed preview URL ([path] of an HTML file, or a dev server [port]), then open it. */
+    /** Previews an HTML file on the server (`path`) or a development server there (`port`) in the app's browser. */
     val preview: (path: String?, port: Int?, title: String) -> Unit,
+    /** Opens a web page. */
     val web: (url: String, title: String) -> Unit,
-    /** A session's live terminal (sessions running in a shared terminal). */
+    /** Opens a session's live shared terminal. */
     val terminal: (sessionId: String) -> Unit = {},
-    /** One of a session's agents, read-only. */
+    /** Opens one of a session's helper agents, to read. */
     val agent: (sessionId: String, agentId: String) -> Unit = { _, _ -> },
-    /** Settings › Providers, over whatever is open (the new-session sheet closes first). */
+    /** Opens Settings' list of model providers over whatever is open. */
     val providers: () -> Unit = {},
-    /** One provider's settings (its key, its models): the way to fix its trouble. */
+    /** Opens one provider's own settings, where its trouble is fixed. */
     val provider: (id: String, kind: String) -> Unit = { _, _ -> },
-    /** Settings › Logs › Connection log: what the app tried to reach the Mac (the offline card links to it). */
+    /** Opens the log of the app's attempts to reach a server. */
     val connectionLog: () -> Unit = {},
-    /** The Settings tab, scrolled to one part ([com.prudnikweb.hypernova.ui.settings.SettingsJump]): "Turn on in Settings". */
+    /** Opens the Settings tab scrolled to the part named by `key`. */
     val settings: (key: String) -> Unit = {},
-    /** Signing Claude Code in, over whatever is open (ui/home/SignInSheet.kt): a /login, or Sign in here. */
+    /** Opens signing the agent in on the server, over whatever is open. */
     val signIn: () -> Unit = {},
-    /** An agent's MCP servers in Settings, over whatever is open: where they're added and removed. */
+    /** Opens an agent's MCP servers in Settings, over whatever is open. */
     val mcpServers: (agent: String) -> Unit = {},
-    /** Whether [file] opens anything on this system: where it doesn't, a read row or a diff has nothing to open. */
+    /** Whether [file] opens anything on this system. */
     val opensFiles: Boolean = true,
-    /** The server's folder browser at [root], to tick files there for the message box [key] (a session's id); nothing where there's no browser. */
+    /** Opens the server's folder browser at `root` to tick files for the message box `key`. */
     val pickFiles: (root: String, title: String, key: String) -> Unit = { _, _, _ -> },
-    /** Settings › Hidden gestures, the phone's tips page (Home's note opens it); nothing where there's no such page. */
+    /** Opens the page of hidden gestures. */
     val tips: () -> Unit = {},
 )
 
-val LocalOpener = staticCompositionLocalOf<Opener> { error("No Opener") }
-
-/** A scope that outlives screens: a prompt being sent finishes even if you leave the session. */
-val LocalAppScope = staticCompositionLocalOf<kotlinx.coroutines.CoroutineScope> { error("No app scope") }
+/** The app's [Opener]. Reading it where none is provided fails with "No Opener". */
+val LocalOpener: ProvidableCompositionLocal<Opener> = staticCompositionLocalOf { error("No Opener") }
 
 /**
- * Voice typing into a shared text box, where the system has it: the phone's (its ui/voice), as its own screens have it. The
- * desktop has no microphone, so none ([LocalVoiceTyping] null) and the box is typed in only. The session sheet's BTW tab is
- * its first shared box (owner, 2026-11-12).
+ * A coroutine scope as long-lived as the app, for work that must finish after the owner leaves a screen. Reading it
+ * where none is provided fails with "No app scope".
  */
+val LocalAppScope: ProvidableCompositionLocal<CoroutineScope> = staticCompositionLocalOf { error("No app scope") }
+
+/** Voice typing into a shared text box, on a system with a microphone. */
 interface VoiceTyping {
-    /** Voice for one box: [text] reads what's in it, [setText] puts the words heard there. */
+    /**
+     * Gives one text box its voice parts. [text] reads what is in the box and [setText] puts heard words in it;
+     * [hub] is the app's link to its servers.
+     */
     @Composable
     fun rememberBox(hub: Hub, text: () -> String, setText: (String) -> Unit): VoiceTypingBox
 }
 
-/** One box's voice parts, drawn where the box puts them. */
+/** One text box's voice parts, each placed by the box itself. */
 interface VoiceTypingBox {
-    /** The note above the box: why listening stopped, a tip, the microphone's permission. */
+    /** The line above the box: why listening stopped, a tip, or the microphone's permission. */
     @Composable
     fun Note()
 
-    /** [field] (the box, given the modifier its input needs: voice's Edit focuses it), with the listening panel over it. */
+    /** Draws the box through [field], given the modifier its input needs, with the listening panel over it. */
     @Composable
     fun Over(field: @Composable (Modifier) -> Unit)
 
@@ -81,5 +89,5 @@ interface VoiceTypingBox {
     fun Key()
 }
 
-/** The system's voice typing: null where there's none (the desktop). */
-val LocalVoiceTyping = staticCompositionLocalOf<VoiceTyping?> { null }
+/** Voice typing where the system has it; null where a box is only typed into. */
+val LocalVoiceTyping: ProvidableCompositionLocal<VoiceTyping?> = staticCompositionLocalOf { null }

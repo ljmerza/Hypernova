@@ -1,11 +1,7 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 package com.prudnikweb.hypernova.ui.home
 
-import com.prudnikweb.hypernova.ui.components.Button
-import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.components.PickRow
-import com.prudnikweb.hypernova.data.Str
-import com.prudnikweb.hypernova.ui.platform.wordsNow
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,52 +16,45 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.prudnikweb.hypernova.ui.platform.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prudnikweb.hypernova.data.AgentKind
-import com.prudnikweb.hypernova.data.CodexModel
-import com.prudnikweb.hypernova.data.ModelNames
-import com.prudnikweb.hypernova.data.pick
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.Segmented
-import com.prudnikweb.hypernova.ui.components.TagChip
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.ui.session.ChatSheet
+import com.prudnikweb.hypernova.data.CodexModel
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.components.LoadingLine
+import com.prudnikweb.hypernova.data.ModelNames
+import com.prudnikweb.hypernova.ui.components.PickRow
+import com.prudnikweb.hypernova.ui.components.Segmented
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.ui.components.TagChip
 import com.prudnikweb.hypernova.ui.theme.Type
+import com.prudnikweb.hypernova.data.pick
+import com.prudnikweb.hypernova.ui.platform.stringResource
+import com.prudnikweb.hypernova.ui.platform.wordsNow
 
-// Codex's choices (docs/PROTOCOL.md, "Codex (a second agent)"; data/Codex.kt): which agent, and
-// Codex's own models with their reasoning efforts. The new-session sheet, a session's panel, the
-// switch sheet share them.
-
-/**
- * Which agent: "Claude Code | Codex", the house segmented choice. [enabled]: an agent that isn't set up on that
- * server is dimmed and can't be picked (data/AgentReady.kt).
- */
 @Composable
 internal fun AgentChoice(agent: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, enabled: (String) -> Boolean = { true }) {
     Segmented(
-        listOf(AgentKind.CLAUDE to stringResource(Str.cx_agent_claude), AgentKind.CODEX to stringResource(Str.cx_agent_codex)),
-        if (agent == AgentKind.CODEX) AgentKind.CODEX else AgentKind.CLAUDE,
-        onChange,
-        modifier,
-        enabled,
+        options = listOf(
+            AgentKind.CLAUDE to stringResource(Str.cx_agent_claude),
+            AgentKind.CODEX to stringResource(Str.cx_agent_codex),
+        ),
+        value = if (agent == AgentKind.CODEX) AgentKind.CODEX else AgentKind.CLAUDE,
+        onChange = onChange,
+        modifier = modifier,
+        enabled = enabled,
     )
 }
 
-/** Codex's model [value] (null: its default) by its name, as a chip says it; [fallback] while the list isn't here. */
 internal fun codexModelName(models: List<CodexModel>?, value: String?, fallback: String): String =
-    models?.pick(value)?.name ?: value?.let(ModelNames::chip) ?: fallback
+    models?.pick(value)?.name ?: value?.let { ModelNames.chip(it) } ?: fallback
 
-/**
- * Codex's models as rows (the chosen one marked, its default with a DEFAULT chip, what each is for
- * under its name). [withEffort]: the chosen model's reasoning efforts under them as a segmented
- * choice, and Done takes both ([onDone] gets the model and the effort; null for the defaults);
- * without, a tap on a row is the choice. [models] null:
- * still coming; empty: only Codex's default, with [note] saying why.
- */
 @Composable
 internal fun CodexModelSheet(
     models: List<CodexModel>?,
@@ -77,60 +66,86 @@ internal fun CodexModelSheet(
     onDismiss: () -> Unit,
 ) {
     val title = stringResource(Str.model)
-    var m by rememberSaveable { mutableStateOf(model) }
-    var e by rememberSaveable { mutableStateOf(effort) }
-    val list = models.orEmpty()
-    val chosen = list.pick(m)
-    ChatSheet(title, onDismiss) {
-        HText(title, style = Type.title, color = HN.ink)
-        Spacer(Modifier.height(4.dp))
-        HText(stringResource(Str.cx_models_line), style = Type.small, color = HN.inkDim)
-        Spacer(Modifier.height(10.dp))
+    var picked by rememberSaveable { mutableStateOf(model) }
+    var chosenEffort by rememberSaveable { mutableStateOf(effort) }
+    ChatSheet(title = title, onDismiss = onDismiss) {
+        HText(title, Modifier.padding(horizontal = 20.dp).padding(top = 8.dp).semantics { heading() }, style = Type.title)
+        HText(
+            stringResource(Str.cx_models_line),
+            Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp),
+            style = Type.small,
+            color = HN.inkDim,
+        )
         when {
-            models == null -> LoadingLine(stringResource(Str.cx_loading_models), Modifier.padding(horizontal = 10.dp, vertical = 10.dp))
-            list.isEmpty() -> {
-                // Nothing listed (Codex is off until its first session, or the Mac couldn't ask): its default.
-                CodexModelRow(stringResource(Str.model_label_default), note, isDefault = false, selected = true) { if (!withEffort) onDone(null, null) }
-            }
-            else -> for (o in list) {
-                CodexModelRow(o.name, o.description, o.isDefault, selected = o == chosen) {
-                    if (!withEffort) onDone(o.value, null)
-                    else {
-                        m = o.value
-                        // An effort the new model doesn't offer goes back to its own default.
-                        if (e != null && e !in o.efforts) e = null
-                    }
+            models == null -> LoadingLine(stringResource(Str.cx_loading_models), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+            models.isEmpty() -> CodexRow(
+                name = stringResource(Str.model_label_default),
+                tagged = false,
+                under = note,
+                chosen = true,
+                onClick = { if (!withEffort) onDone(null, null) },
+            )
+            else -> {
+                val current = models.pick(picked)
+                for (m in models) {
+                    CodexRow(
+                        name = m.name,
+                        tagged = m.isDefault,
+                        under = m.description,
+                        chosen = current?.value == m.value,
+                        onClick = {
+                            if (!withEffort) onDone(m.value, null)
+                            else {
+                                picked = m.value
+                                if (chosenEffort != null && chosenEffort !in m.efforts) chosenEffort = null
+                            }
+                        },
+                    )
+                }
+                if (withEffort && current != null && current.efforts.size > 1) {
+                    val e = chosenEffort
+                    val shown = e?.takeIf { it in current.efforts }
+                        ?: current.defaultEffort?.takeIf { it in current.efforts }
+                        ?: current.efforts.first()
+                    Spacer(Modifier.height(8.dp))
+                    PartHeader(stringResource(Str.cx_effort), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp))
+                    Segmented(
+                        options = current.efforts.map { it to effortTitle(it) },
+                        value = shown,
+                        onChange = { chosenEffort = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    )
                 }
             }
         }
-        if (withEffort) {
-            val efforts = chosen?.efforts.orEmpty()
-            if (efforts.size > 1) {
-                PartHeader(stringResource(Str.cx_effort))
-                Segmented(efforts.map { it to effortTitle(it) }, e ?: chosen?.defaultEffort ?: efforts.first(), { e = it })
-            }
-            Spacer(Modifier.height(16.dp))
-            Button(stringResource(Str.cx_done), { onDone(m, e) }, Modifier.fillMaxWidth(), kind = ButtonKind.Main)
+        if (withEffort && models != null) {
+            Button(
+                text = stringResource(Str.cx_done),
+                onClick = { onDone(picked, chosenEffort) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 12.dp),
+                kind = ButtonKind.Main,
+            )
         }
     }
 }
 
-/** One of Codex's models: its name (its default with a chip), and what it's for under it. */
+/** One of Codex's models as a radio-style row: its name, the default's tag, a quiet line under it. */
 @Composable
-private fun CodexModelRow(name: String, sub: String?, isDefault: Boolean, selected: Boolean, onClick: () -> Unit) {
-    val res = wordsNow()
-    val said = listOfNotNull(res.getString(Str.ns_row_said, name), sub).joinToString(" ")
-    PickRow(onClick, chosen = selected, radio = true, said = said, min = 56.dp) {
-        Column(Modifier.weight(1f).clearAndSetSemantics { }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HText(name, style = Type.body, color = HN.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (isDefault) {
-                    Spacer(Modifier.width(8.dp))
-                    TagChip(stringResource(Str.model_label_default), compact = true)
-                }
+private fun CodexRow(name: String, tagged: Boolean, under: String?, chosen: Boolean, onClick: () -> Unit) {
+    val words = wordsNow()
+    val said = listOfNotNull(words.getString(Str.ns_row_said, name), under?.takeIf { it.isNotBlank() }).joinToString(" ")
+    PickRow(onClick = onClick, modifier = Modifier.padding(horizontal = 8.dp), chosen = chosen, radio = true, said = said, min = 64.dp) {
+        Spacer(Modifier.width(12.dp))
+        Column(
+            Modifier.weight(1f).align(Alignment.CenterVertically).padding(vertical = 10.dp).semantics { hideFromAccessibility() },
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                HText(name, Modifier.weight(1f, fill = false), style = Type.body)
+                if (tagged) TagChip(stringResource(Str.model_label_default), compact = true)
             }
-            if (sub != null) HText(sub, style = Type.small, color = HN.inkDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!under.isNullOrBlank()) HText(under, style = Type.small, color = HN.inkDim)
         }
-        ChosenMark(selected)
+        Row(Modifier.align(Alignment.CenterVertically).padding(start = 8.dp, end = 4.dp)) { ChosenMark(chosen) }
     }
 }
