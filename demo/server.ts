@@ -1,261 +1,106 @@
-// The demo server (demo/README.md): answers a phone like a real Hypernova server, from the made-up
-// replies in demo/data/, for taking screenshots. It runs nothing and changes nothing: no Claude Code,
-// no sessions, no state but its own pairing. One process per invented server, on loopback only.
+// The demo server: answers the phone app as a real server would, from the made-up replies in demo/data, so
+// screenshots can be taken with nothing real behind them. SPEC.md is the contract; NOTES.md explains the choices.
 //
-//   node demo/server.ts                 every server in demo/data, on its own port
-//   node demo/server.ts atlas           just that one
+//   node demo/server.ts                every server in demo/data
+//   node demo/server.ts orion vega     just those
 //
-// The pairing and the mutual TLS are the daemon's own code (daemon/src/tls.ts, store.ts), run against
-// a support folder of the demo's. daemon/src/lan.ts isn't imported: it brings in the hub, and with
-// it everything a real server does. What it does for a connection is short, and is `certified` here.
+// Started plainly it is a launcher (one child per server); started with HYPERNOVA_DEMO_CHILD it is one server.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:https'
+import { chmodSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { readFile, readdir } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createServer } from 'node:https'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
-import { join, resolve as resolvePath, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve as resolvePath } from 'node:path'
 import type { Duplex } from 'node:stream'
 import type { TLSSocket } from 'node:tls'
+import { fileURLToPath } from 'node:url'
+import type { WebSocket, WebSocketServer } from 'ws'
 import { resolve } from './placeholders.ts'
 
-const DATA = join(import.meta.dirname, 'data')
-const DAEMON = join(import.meta.dirname, '..', 'daemon')
-/** Ports clear of the real daemon's 47321-47323, of 5000-5010, and of each other. Override: HYPERNOVA_DEMO_PORT, the first of them. */
-const FIRST_PORT = Number(process.env.HYPERNOVA_DEMO_PORT ?? 47341)
-/** Where each server keeps its certificates and its paired phones. Never the real daemon's. */
-const HOME = process.env.HYPERNOVA_DEMO_HOME ?? join(homedir(), '.cache', 'hypernova-demo')
-/** What a phone is told to dial: the emulator's name for this computer's loopback. */
-const PHONE_SEES = process.env.HYPERNOVA_DEMO_ADDRESS ?? '10.0.2.2'
+type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
+type Obj = { [k: string]: Json }
 
-const serverNames = () => readdirSync(DATA, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()
+const HERE = import.meta.dirname
+const SELF = fileURLToPath(import.meta.url)
+const DATA = join(HERE, 'data')
+const DAEMON = join(HERE, '..', 'daemon')
 
-// ── Starting them: one process each, as each has its own support folder and the daemon reads that once ──
-if (!process.env.HYPERNOVA_DEMO_CHILD) {
-  const all = serverNames()
-  const wanted = process.argv.slice(2)
-  for (const w of wanted) if (!all.includes(w)) throw new Error(`No such demo server: ${w} (there's ${all.join(', ')})`)
-  const kids: ChildProcess[] = []
-  const stop = () => kids.forEach((k) => k.kill('SIGTERM'))
-  process.on('SIGINT', stop)
-  process.on('SIGTERM', stop)
-  all.forEach((name, i) => {
-    if (wanted.length && !wanted.includes(name)) return
-    const support = join(HOME, name)
-    const kid = spawn(process.execPath, [import.meta.filename], {
+const DEFAULT_PORT = 47341
+const DEFAULT_ADDRESS = '10.0.2.2'
+const PING_MS = 25_000
+const NAME_MAX = 60
+
+/** Every server: the sub-folders of demo/data, sorted by name. */
+function allServers(): string[] {
+  return readdirSync(DATA, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort()
+}
+
+function basePort(): number {
+  const raw = process.env.HYPERNOVA_DEMO_PORT
+  if (raw === undefined || raw === '') return DEFAULT_PORT
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`HYPERNOVA_DEMO_PORT is not a port: ${raw}`)
+  return n
+}
+
+const demoHome = (): string => resolvePath(process.env.HYPERNOVA_DEMO_HOME || join(homedir(), '.cache', 'hypernova-demo'))
+
+function checkNames(names: string[], servers: string[]): void {
+  for (const n of names) {
+    if (!servers.includes(n)) throw new Error(`No such demo server: ${n} (there's ${servers.join(', ')})`)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------- the launcher
+
+function launch(asked: string[]): void {
+  const servers = allServers()
+  checkNames(asked, servers)
+  const run = asked.length ? servers.filter((s) => asked.includes(s)) : servers
+  const base = basePort()
+  const home = demoHome()
+  const children = new Map<string, ChildProcess>()
+  const stopAll = (): void => {
+    for (const c of children.values()) if (c.exitCode === null && c.signalCode === null) c.kill('SIGTERM')
+  }
+  for (const name of run) {
+    const port = base + servers.indexOf(name)
+    const child = spawn(process.execPath, [SELF], {
       stdio: 'inherit',
       env: {
         ...process.env,
         HYPERNOVA_DEMO_CHILD: name,
-        HYPERNOVA_DEMO_CHILD_PORT: String(FIRST_PORT + i),
-        // What daemon/src/util.ts and store.ts read as they load: nothing of the real install's.
-        HYPERNOVA_SUPPORT: support,
-        HYPERNOVA_LOGS: join(support, 'logs'),
+        HYPERNOVA_DEMO_CHILD_PORT: String(port),
+        HYPERNOVA_SUPPORT: join(home, name),
+        HYPERNOVA_LOGS: join(home, name, 'logs'),
       },
     })
-    kid.on('exit', (code, signal) => {
-      if (code) {
-        console.error(`demo server ${name} exited with ${code}`)
+    children.set(name, child)
+    child.on('exit', (code, signal) => {
+      if (code !== null && code !== 0) {
+        process.stderr.write(`demo server ${name} exited with ${code}\n`)
         process.exitCode = code
       }
-      if (!signal) stop()
+      if (signal === null) stopAll()
     })
-    kids.push(kid)
-  })
-} else {
-  await serve(process.env.HYPERNOVA_DEMO_CHILD, Number(process.env.HYPERNOVA_DEMO_CHILD_PORT))
+  }
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, stopAll)
 }
 
-// ── One server ───────────────────────────────────────────────────────────
-async function serve(name: string, port: number): Promise<void> {
-  const support = resolvePath(process.env.HYPERNOVA_SUPPORT ?? '')
-  if (!support.startsWith(resolvePath(HOME) + sep)) throw new Error(`Refusing to run on ${support}: not under ${HOME}`)
-  mkdirSync(support, { recursive: true, mode: 0o700 })
+// ------------------------------------------------------------------------------------------------ a server
 
-  // Imported now: they read HYPERNOVA_SUPPORT as they load.
-  const { serverIdentity, issueDeviceCert, certFingerprint, TlsError } = await import('../daemon/src/tls.ts')
-  const { addDevice, deviceForCert, deviceForToken, getDevice, hasDeviceCert, listDevices, removeDevice, setDeviceCert } = await import('../daemon/src/store.ts')
-  const { randomToken } = await import('../daemon/src/util.ts')
-  const { WebSocketServer } = createRequire(join(DAEMON, 'package.json'))('ws') as typeof import('ws')
+type Store = typeof import('../daemon/src/store.ts')
+type Tls = typeof import('../daemon/src/tls.ts')
+type Util = typeof import('../daemon/src/util.ts')
+type Device = import('../daemon/src/store.ts').Device
 
-  const id = serverIdentity()
-  if (!id) throw new Error('No certificates: is openssl installed?')
-
-  const dir = join(DATA, name)
-  /** A reply as a real server would send it now: read each time, so an edit shows without a restart. */
-  const file = (path: string, fallback?: unknown): unknown => {
-    const full = join(dir, path)
-    if (!existsSync(full)) {
-      if (fallback === undefined) throw new Refused(404, 'not_in_demo', `The demo has no ${path}.`)
-      return fallback
-    }
-    return resolve(JSON.parse(readFileSync(full, 'utf8')))
-  }
-  const macOf = () => (file('snapshot.json') as { mac: { id: string; name: string } }).mac
-
-  // The one live pairing code, in a file for scripts/demo-shots.sh; a new one when it's used.
-  let code = ''
-  const newCode = () => {
-    code = randomToken(16)
-    const q = new URLSearchParams({ v: '1', u: `https://${PHONE_SEES}:${port}`, c: code, n: macOf().name, fp: id.fingerprint, lan: PHONE_SEES, lp: String(port) })
-    const link = `hypernova://pair?${q}`
-    writeFileSync(join(support, 'pair-link'), link + '\n', { mode: 0o600 })
-    return link
-  }
-
-  /** The phone's device certificate, as lan.ts's lanDevice reads one. */
-  const certified = (socket: Duplex) => {
-    const s = socket as TLSSocket
-    if (!s.encrypted || !s.authorized) return null
-    const c = s.getPeerCertificate()
-    if (!c?.raw) return null
-    const d = deviceForCert(certFingerprint(c.raw))
-    return d && d.id === c.subject?.CN ? d : null
-  }
-
-  const snapshotFor = (deviceId: string | null): unknown => ({
-    ...(file('snapshot.json') as object),
-    // The listener's own details: what the real server says of itself, so not in the data.
-    lan: { port, addresses: [PHONE_SEES], fingerprint: id.fingerprint, deviceCert: hasDeviceCert(deviceId ? getDevice(deviceId) : null) },
-  })
-
-  async function route(req: IncomingMessage, url: URL, deviceId: string | null): Promise<unknown> {
-    const m = req.method ?? 'GET'
-    const path = url.pathname
-    if (path === '/v1/health') return { ok: true, protocol: 1, name: macOf().name }
-    if (path === '/v1/pair' && m === 'POST') {
-      const b = (await body(req)) as { code?: unknown; deviceName?: unknown; model?: unknown; installId?: unknown; appVersion?: unknown }
-      if (String(b.code ?? '') !== code) throw new Refused(403, 'code_expired', 'This pairing code has expired or was already used.')
-      newCode()
-      const installId = typeof b.installId === 'string' ? b.installId : undefined
-      for (const d of listDevices()) if (installId && d.installId === installId) removeDevice(d.id)
-      const token = randomToken(32)
-      const device = randomToken(8)
-      addDevice({ id: device, name: String(b.deviceName ?? 'Phone').slice(0, 60), model: String(b.model ?? '').slice(0, 60), createdAt: Date.now(), lastSeenAt: Date.now(), ...(installId ? { installId } : {}) }, token)
-      return { token, deviceId: device, mac: macOf() }
-    }
-    if (!deviceId) throw new Refused(401, 'unauthorized', 'This phone is not paired with this server.')
-    if (path === '/v1/device/cert' && m === 'POST') {
-      const b = (await body(req)) as { csr?: unknown }
-      try {
-        const issued = issueDeviceCert(deviceId, String(b.csr ?? ''))
-        setDeviceCert(deviceId, issued.certFingerprint, issued.expiresAt)
-        return { cert: issued.cert.toString('base64'), ca: issued.ca.toString('base64'), fingerprint: issued.fingerprint }
-      } catch (e) {
-        if (e instanceof TlsError) throw new Refused(e.code === 'no_tls' ? 503 : 400, e.code, e.message)
-        throw e
-      }
-    }
-    if (path === '/v1/usage/refresh' && m === 'POST') return { usage: (file('snapshot.json') as { usage: unknown }).usage }
-    if (m !== 'GET') throw new Refused(404, 'not_in_demo', 'The demo server only shows things.')
-    if (path === '/v1/snapshot') return snapshotFor(deviceId)
-    if (path === '/v1/usage') return (file('snapshot.json') as { usage: unknown }).usage
-    if (path === '/v2/activity') {
-      const period = url.searchParams.get('period') ?? 'week'
-      if (!/^(day|week|month|year|lifetime)$/.test(period)) throw new Refused(400, 'bad_period', 'No such period.')
-      return file(`activity-${period}.json`)
-    }
-    if (path === '/v2/deferred') return { items: [] }
-    if (path === '/v1/models') return file('models.json')
-    if (path === '/v1/commands') return file('commands.json')
-    const s = /^\/v1\/sessions\/([\w-]+)\/(.+)$/.exec(path)
-    if (s) return sessionReply(s[1]!, s[2]!, url)
-    throw new Refused(404, 'not_in_demo', `The demo has no ${path}.`)
-  }
-
-  function sessionReply(sessionId: string, what: string, url: URL): unknown {
-    const at = (f: string, fallback?: unknown) => file(`sessions/${sessionId}/${f}`, fallback)
-    switch (what) {
-      case 'events': {
-        const all = at('events.json', { events: [] }) as { events: unknown[] }
-        const limit = Number(url.searchParams.get('limit')) || all.events.length
-        return { ...all, events: all.events.slice(-limit) }
-      }
-      case 'agents': return at('agents.json', { agents: [], workflows: [], shells: [] })
-      case 'usage': return at('usage.json')
-      case 'todos': return at('todos.json', { todos: [], updatedAt: null })
-      case 'changes': return at('changes.json')
-      case 'changes/diff': {
-        const want = url.searchParams.get('path')
-        const sdir = join(dir, 'sessions', sessionId)
-        const names = existsSync(sdir) ? readdirSync(sdir).filter((n) => /^diff.*\.json$/.test(n)) : []
-        for (const n of names) {
-          const d = at(n) as { path: string }
-          if (d.path === want) return d
-        }
-        throw new Refused(404, 'unchanged', 'That file has no changes.')
-      }
-    }
-    const agent = /^agents\/([\w-]+)\/events$/.exec(what)
-    if (agent) return at(`agent-${agent[1]}-events.json`, { events: [], cursor: null, full: true })
-    throw new Refused(404, 'not_in_demo', `The demo has no ${what} for that session.`)
-  }
-
-  const handler = async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url ?? '/', 'http://x')
-    const auth = String(req.headers.authorization ?? '')
-    const device = auth.startsWith('Bearer ') ? deviceForToken(auth.slice(7)) : null
-    try {
-      // The local listener's rule (docs/PROTOCOL.md, "Local network"): health, pairing and the
-      // certificate route are open; everything else wants this device's certificate.
-      const open = (req.method === 'GET' && url.pathname === '/v1/health') || (req.method === 'POST' && (url.pathname === '/v1/pair' || url.pathname === '/v1/device/cert'))
-      const cert = certified(req.socket)
-      if (!cert && !open) throw new Refused(401, 'device_cert_required', 'This route needs your device certificate on the local network.')
-      if (cert && device && cert.id !== device.id) throw new Refused(401, 'wrong_device', 'That token belongs to another device.')
-      send(res, 200, await route(req, url, device?.id ?? null))
-    } catch (e) {
-      if (e instanceof Refused) {
-        // What the app asks for and the demo hasn't got: how to find what a new screen needs.
-        if (e.code === 'not_in_demo') console.log(`${name}: no reply for ${req.method} ${url.pathname}${url.search}`)
-        send(res, e.status, { error: { code: e.code, message: e.message } })
-      } else {
-        console.error(`${name}: ${req.method} ${url.pathname}:`, e)
-        send(res, 500, { error: { code: 'demo_failed', message: String(e) } })
-      }
-    }
-  }
-
-  // As daemon/src/lan.ts sets its listener up: the server's own certificate, and client
-  // certificates asked for and checked against the device CA, a phone without one still let in.
-  const server: Server = createServer({ key: id.key, cert: id.cert, ca: [id.ca], requestCert: true, rejectUnauthorized: false, minVersion: 'TLSv1.2' }, (req, res) => void handler(req, res))
-  server.on('tlsClientError', () => {})
-  const sockets = new WebSocketServer({ noServer: true, perMessageDeflate: true })
-  server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url ?? '/', 'http://x')
-    const auth = String(req.headers.authorization ?? '')
-    const token = auth.startsWith('Bearer ') ? auth.slice(7) : (url.searchParams.get('token') ?? '')
-    const cert = certified(socket)
-    const device = token ? deviceForToken(token) : null
-    if (url.pathname !== '/v1/ws' || !cert || !device || cert.id !== device.id) {
-      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
-      socket.destroy()
-      return
-    }
-    sockets.handleUpgrade(req, socket, head, (ws) => {
-      // scripts/test-client-package.sh waits for this line: a certified device got as far as the feed.
-      console.log(`${name}: ${device.name} connected over mutual TLS`)
-      ws.send(JSON.stringify({ t: 'snapshot', snapshot: snapshotFor(device.id) }))
-      const ping = setInterval(() => ws.readyState === ws.OPEN && ws.send('{"t":"ping"}'), 25_000)
-      ws.on('close', () => clearInterval(ping))
-      ws.on('error', () => {})
-    })
-  })
-  server.on('error', (e) => {
-    console.error(`${name}: can't listen on ${port}:`, e.message)
-    process.exit(1)
-  })
-  // Loopback only: nothing here is for the network. The emulator comes in as 10.0.2.2.
-  server.listen(port, '127.0.0.1', () => console.log(`${name}: https://127.0.0.1:${port}, pair with ${newCode()}`))
-  const stop = () => {
-    for (const ws of sockets.clients) ws.terminate()
-    server.closeAllConnections()
-    server.close(() => process.exit(0))
-  }
-  process.on('SIGTERM', stop)
-  process.on('SIGINT', stop)
-}
-
-class Refused extends Error {
+/** A refusal: answered as { error: { code, message } } with its status. */
+class Refusal extends Error {
   status: number
   code: string
   constructor(status: number, code: string, message: string) {
@@ -264,20 +109,342 @@ class Refused extends Error {
     this.code = code
   }
 }
+const notInDemo = (message: string): Refusal => new Refusal(404, 'not_in_demo', message)
 
-function send(res: ServerResponse, status: number, value: unknown): void {
-  const text = JSON.stringify(value)
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text) })
-  res.end(text)
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
+const SAFE_ID = /^[A-Za-z0-9_-]+$/
+const PERIODS = ['day', 'week', 'month', 'year', 'lifetime']
+
+/** Text of a value: a string as it is, a number or boolean written out, anything else undefined. */
+function asText(v: unknown): string | undefined {
+  if (typeof v === 'string') return v
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+  return undefined
+}
+/** At most [n] characters (code points, so a surrogate pair is never split). */
+const cut = (s: string, n: number): string => Array.from(s).slice(0, n).join('')
+
+/** The bearer token of a request's Authorization header, or ''. */
+function bearer(req: IncomingMessage): string {
+  const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')
+  return m ? m[1]!.trim() : ''
 }
 
-async function body(req: IncomingMessage): Promise<unknown> {
-  const parts: Buffer[] = []
-  for await (const p of req) parts.push(p as Buffer)
-  const text = Buffer.concat(parts).toString('utf8')
-  try {
-    return text ? JSON.parse(text) : {}
-  } catch {
-    return {}
+async function serve(name: string, port: number): Promise<void> {
+  const home = demoHome()
+  const folder = resolvePath(process.env.HYPERNOVA_SUPPORT ?? '')
+  const rel = relative(home, folder)
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`Refusing to run on ${folder}: not under ${home}`)
+  checkNames([name], allServers())
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
+
+  // Only now, with HYPERNOVA_SUPPORT set for this server, may the daemon's modules be loaded.
+  const store: Store = await import('../daemon/src/store.ts')
+  const tls: Tls = await import('../daemon/src/tls.ts')
+  const util: Util = await import('../daemon/src/util.ts')
+  const requireDaemon = createRequire(join(DAEMON, 'package.json'))
+  const ws = requireDaemon('ws') as typeof import('ws')
+
+  const identity = tls.serverIdentity()
+  if (!identity) throw new Error(`The demo server ${name} has no certificates (its identity could not be made in ${folder}).`)
+
+  const address = process.env.HYPERNOVA_DEMO_ADDRESS || DEFAULT_ADDRESS
+  const dataDir = join(DATA, name)
+
+  // ----- reply files
+
+  /** A reply file (path under the server's data folder, with "/"), read now, placeholders resolved. */
+  async function reply(file: string, fallback?: () => Json): Promise<Json> {
+    let text: string
+    try {
+      text = await readFile(join(dataDir, ...file.split('/')), 'utf8')
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        if (fallback) return fallback()
+        throw notInDemo(`The demo has no ${file}.`)
+      }
+      throw e
+    }
+    return resolve(JSON.parse(text) as Json)
   }
+  async function snapshotFile(): Promise<Obj> {
+    const s = await reply('snapshot.json')
+    if (!isObj(s)) throw new Error('snapshot.json is not an object')
+    return s
+  }
+  const mac = async (): Promise<Json> => (await snapshotFile()).mac ?? null
+  async function macName(): Promise<string> {
+    const m = await mac()
+    return isObj(m) && typeof m.name === 'string' ? m.name : name
+  }
+
+  async function snapshotFor(device: Device | null): Promise<Obj> {
+    const s = await snapshotFile()
+    return { ...s, lan: { port, addresses: [address], fingerprint: identity!.fingerprint, deviceCert: store.hasDeviceCert(device) } }
+  }
+
+  // ----- the pairing code
+
+  let code = ''
+  let link = ''
+  async function newCode(): Promise<void> {
+    code = util.randomToken(16)
+    let n: string
+    try {
+      n = await macName()
+    } catch {
+      n = name
+    }
+    const q = new URLSearchParams()
+    q.set('v', '1')
+    q.set('u', `https://${address}:${port}`)
+    q.set('c', code)
+    q.set('n', n)
+    q.set('fp', identity!.fingerprint)
+    q.set('lan', address)
+    q.set('lp', String(port))
+    link = `hypernova://pair?${q.toString()}`
+    const file = join(folder, 'pair-link')
+    const tmp = `${file}.${process.pid}.tmp`
+    writeFileSync(tmp, link + '\n', { mode: 0o600 })
+    chmodSync(tmp, 0o600)
+    renameSync(tmp, file)
+  }
+  await newCode()
+
+  // ----- who is asking
+
+  /** The connection's certified device: its CA-checked certificate is a device's current one, named by its CN. */
+  function certifiedDevice(socket: unknown): Device | null {
+    const s = socket as Partial<TLSSocket>
+    if (!s || typeof s.getPeerCertificate !== 'function' || !s.encrypted || !s.authorized) return null
+    const peer = s.getPeerCertificate()
+    if (!peer || !peer.raw) return null
+    const d = store.deviceForCert(tls.certFingerprint(peer.raw))
+    const cn = (peer.subject as { CN?: unknown } | undefined)?.CN
+    return d && typeof cn === 'string' && d.id === cn ? d : null
+  }
+
+  // ----- requests
+
+  function send(res: ServerResponse, status: number, value: unknown): void {
+    const body = JSON.stringify(value)
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) })
+    res.end(body)
+  }
+
+  async function readBody(req: IncomingMessage): Promise<Obj> {
+    const chunks: Buffer[] = []
+    for await (const c of req) chunks.push(c as Buffer)
+    try {
+      const v = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+      return isObj(v) ? v : {}
+    } catch {
+      return {}
+    }
+  }
+
+  async function route(req: IncomingMessage, method: string, path: string, query: URLSearchParams): Promise<Json> {
+    const body = await readBody(req)
+    const open = (method === 'GET' && path === '/v1/health') || (method === 'POST' && path === '/v1/pair') || (method === 'POST' && path === '/v1/device/cert')
+    const tokenDevice = store.deviceForToken(bearer(req))
+    if (!open) {
+      const certified = certifiedDevice(req.socket)
+      if (!certified) throw new Refusal(401, 'device_cert_required', 'This route needs your device certificate on the local network.')
+      if (tokenDevice && tokenDevice.id !== certified.id) throw new Refusal(401, 'wrong_device', 'That token belongs to another device.')
+    }
+
+    if (path === '/v1/health') return { ok: true, protocol: 1, name: await macName() }
+
+    if (method === 'POST' && path === '/v1/pair') {
+      if (asText(body.code) !== code) throw new Refusal(403, 'code_expired', 'This pairing code has expired or was already used.')
+      await newCode()
+      const installId = typeof body.installId === 'string' ? body.installId : undefined
+      if (installId !== undefined) {
+        for (const d of store.listDevices()) if (d.installId === installId) store.removeDevice(d.id)
+      }
+      const now = Date.now()
+      const token = util.randomToken(32)
+      const device = store.addDevice(
+        {
+          id: util.randomToken(8),
+          name: cut(asText(body.deviceName) || 'Phone', NAME_MAX),
+          model: cut(asText(body.model) ?? '', NAME_MAX),
+          createdAt: now,
+          lastSeenAt: now,
+          ...(installId !== undefined ? { installId } : {}),
+        },
+        token,
+      )
+      return { token, deviceId: device.id, mac: await mac() }
+    }
+
+    const device = tokenDevice
+    if (!device) throw new Refusal(401, 'unauthorized', 'This phone is not paired with this server.')
+
+    if (method === 'POST' && path === '/v1/device/cert') {
+      try {
+        const issued = tls.issueDeviceCert(device.id, asText(body.csr) ?? '')
+        store.setDeviceCert(device.id, issued.certFingerprint, issued.expiresAt)
+        return { cert: issued.cert.toString('base64'), ca: issued.ca.toString('base64'), fingerprint: issued.fingerprint }
+      } catch (e) {
+        if (e instanceof tls.TlsError) throw new Refusal(e.code === 'no_tls' ? 503 : 400, e.code, e.message)
+        throw e
+      }
+    }
+    if (method === 'POST' && path === '/v1/usage/refresh') return { usage: (await snapshotFile()).usage ?? null }
+    if (method !== 'GET') throw notInDemo('The demo server only shows things.')
+
+    if (path === '/v1/snapshot') return await snapshotFor(device)
+    if (path === '/v1/usage') return (await snapshotFile()).usage ?? null
+    if (path === '/v2/activity') {
+      const p = query.get('period') || 'week'
+      if (!PERIODS.includes(p)) throw new Refusal(400, 'bad_period', 'No such period.')
+      return await reply(`activity-${p}.json`)
+    }
+    if (path === '/v2/deferred') return { items: [] }
+    if (path === '/v1/models') return await reply('models.json')
+    if (path === '/v1/commands') return await reply('commands.json')
+
+    const m = /^\/v1\/sessions\/([A-Za-z0-9_-]+)\/(.+)$/.exec(path)
+    if (m) return await sessionRoute(m[1]!, m[2]!, query)
+    throw notInDemo(`The demo has no ${path}.`)
+  }
+
+  async function sessionRoute(id: string, what: string, query: URLSearchParams): Promise<Json> {
+    const dir = `sessions/${id}`
+    switch (what) {
+      case 'events': {
+        const r = await reply(`${dir}/events.json`, () => ({ events: [] }))
+        const limit = Number(query.get('limit'))
+        if (isObj(r) && Array.isArray(r.events) && Number.isFinite(limit) && limit > 0) {
+          return { ...r, events: r.events.slice(Math.max(0, r.events.length - Math.ceil(limit))) }
+        }
+        return r
+      }
+      case 'agents':
+        return await reply(`${dir}/agents.json`, () => ({ agents: [], workflows: [], shells: [] }))
+      case 'usage':
+        return await reply(`${dir}/usage.json`)
+      case 'todos':
+        return await reply(`${dir}/todos.json`, () => ({ todos: [], updatedAt: null }))
+      case 'changes':
+        return await reply(`${dir}/changes.json`)
+      case 'changes/diff': {
+        const p = query.get('path')
+        let files: string[] = []
+        try {
+          files = (await readdir(join(dataDir, 'sessions', id))).filter((f) => /^diff.*\.json$/.test(f)).sort()
+        } catch (e) {
+          const c = (e as NodeJS.ErrnoException).code
+          if (c !== 'ENOENT' && c !== 'ENOTDIR') throw e
+        }
+        if (p !== null) {
+          for (const f of files) {
+            const d = await reply(`${dir}/${f}`)
+            if (isObj(d) && d.path === p) return d
+          }
+        }
+        throw new Refusal(404, 'unchanged', 'That file has no changes.')
+      }
+    }
+    const a = /^agents\/([A-Za-z0-9_-]+)\/events$/.exec(what)
+    if (a) return await reply(`${dir}/agent-${a[1]}-events.json`, () => ({ events: [], cursor: null, full: true }))
+    throw notInDemo(`The demo has no ${what} for that session.`)
+  }
+
+  async function onRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const method = req.method ?? 'GET'
+    const url = req.url ?? '/'
+    const q = url.indexOf('?')
+    const path = q < 0 ? url : url.slice(0, q)
+    const query = new URLSearchParams(q < 0 ? '' : url.slice(q + 1))
+    try {
+      send(res, 200, await route(req, method, path, query))
+    } catch (e) {
+      if (e instanceof Refusal) {
+        if (e.code === 'not_in_demo') process.stdout.write(`${name}: no reply for ${method} ${url}\n`)
+        send(res, e.status, { error: { code: e.code, message: e.message } })
+        return
+      }
+      console.error(`${name}: ${method} ${path}:`, e)
+      if (!res.headersSent) send(res, 500, { error: { code: 'demo_failed', message: String(e) } })
+      else res.destroy()
+    }
+  }
+
+  // ----- the feed
+
+  const wss: WebSocketServer = new ws.WebSocketServer({ noServer: true, perMessageDeflate: true })
+
+  function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    socket.on('error', () => {})
+    const url = req.url ?? '/'
+    const q = url.indexOf('?')
+    const path = q < 0 ? url : url.slice(0, q)
+    const certified = certifiedDevice(req.socket)
+    const token = bearer(req) || new URLSearchParams(q < 0 ? '' : url.slice(q + 1)).get('token') || ''
+    const tokenDevice = store.deviceForToken(token)
+    if (path !== '/v1/ws' || !certified || !tokenDevice || tokenDevice.id !== certified.id) {
+      socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n')
+      return
+    }
+    wss.handleUpgrade(req, socket, head, (client) => void onFeed(client, certified))
+  }
+
+  async function onFeed(client: WebSocket, device: Device): Promise<void> {
+    client.on('error', () => {})
+    process.stdout.write(`${name}: ${device.name} connected over mutual TLS\n`)
+    const timer = setInterval(() => {
+      if (client.readyState === client.OPEN) client.send(JSON.stringify({ t: 'ping' }))
+    }, PING_MS)
+    client.on('close', () => clearInterval(timer))
+    try {
+      const snapshot = await snapshotFor(device)
+      if (client.readyState === client.OPEN) client.send(JSON.stringify({ t: 'snapshot', snapshot }))
+    } catch (e) {
+      console.error(`${name}: feed snapshot:`, e)
+    }
+  }
+
+  // ----- listening
+
+  const server = createServer(
+    { key: identity.key, cert: identity.cert, ca: identity.ca, requestCert: true, rejectUnauthorized: false, minVersion: 'TLSv1.2' },
+    (req, res) => void onRequest(req, res),
+  )
+  server.on('tlsClientError', () => {})
+  server.on('upgrade', onUpgrade)
+  server.on('error', (e: Error) => {
+    process.stderr.write(`${name}: can't listen on ${port}: ${e.message}\n`)
+    process.exit(1)
+  })
+  server.listen(port, '127.0.0.1', () => {
+    process.stdout.write(`${name}: https://127.0.0.1:${port}, pair with ${link}\n`)
+  })
+
+  let stopping = false
+  const stop = (): void => {
+    if (stopping) return
+    stopping = true
+    for (const c of wss.clients) c.terminate()
+    wss.close()
+    server.closeAllConnections()
+    server.close(() => process.exit(0))
+    setTimeout(() => process.exit(0), 2000).unref()
+  }
+  process.on('SIGTERM', stop)
+  process.on('SIGINT', stop)
+}
+
+// ------------------------------------------------------------------------------------------------ start
+
+const child = process.env.HYPERNOVA_DEMO_CHILD
+if (child) {
+  const port = Number(process.env.HYPERNOVA_DEMO_CHILD_PORT)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`HYPERNOVA_DEMO_CHILD_PORT is not a port: ${process.env.HYPERNOVA_DEMO_CHILD_PORT}`)
+  await serve(child, port)
+} else {
+  launch(process.argv.slice(2))
 }
