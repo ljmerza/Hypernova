@@ -7,7 +7,6 @@ import { endTermAndWait, ensureTerm, pressKeys, termAlive, termScreen, typeInto 
 import { boxLines, menuOf, newTermId, sessionEnv, spawnHolder } from './term-link.ts'
 import { deleteHiddenTranscript, transcriptDirs } from './term/hidden.ts'
 import { PROBES_ROOT, readyProbeFolder } from './probe-place.ts'
-import { guardArgs } from './mcp-probe.ts'
 import { PROBE_ENV } from './usage/probe/probe.ts'
 import { Refusal, answer, type Call } from './http/kit.ts'
 import { openStatusProbe, type StatusHost, type StatusProbe } from './claude-status/probe.ts'
@@ -17,15 +16,16 @@ export type { ClaudeStatus } from './claude-status/probe.ts'
 /** The probe's own folder, outside the home (probe-place.ts). */
 export const STATUS_DIR = join(PROBES_ROOT, 'status-probe')
 
-/** guardArgs' flags as a command line: `--settings <json>`, and `--strict-mcp-config` where it says so. */
-export function flagsOf(args: Record<string, string | null>): string[] {
-  const out: string[] = []
-  for (const [name, value] of Object.entries(args)) {
-    out.push(`--${name}`)
-    if (value !== null) out.push(value)
-  }
-  return out
-}
+/**
+ * The reading's own flags: hooks off, nothing else. Unlike the probes that open a project's folder (mcp-probe.ts
+ * guardArgs), it names no `apiKeyHelper`: its folder is its own, empty, outside the home, so no project's helper can
+ * be there, and Claude Code 2.1.329 reads even an empty one as "an API key helper" and says Code Mode is off when the
+ * owner's sessions have it (owner, 2026-11-19).
+ */
+export const STATUS_FLAGS: readonly string[] = ['--settings', JSON.stringify({ disableAllHooks: true })]
+
+/** The probes' variables less DISABLE_TELEMETRY, so `/status` lists the features the owner's sessions have. */
+export const STATUS_ENV: Record<string, string> = Object.fromEntries(Object.entries(PROBE_ENV).filter(([name]) => name !== 'DISABLE_TELEMETRY'))
 
 const host: StatusHost = {
   folder: STATUS_DIR,
@@ -34,8 +34,8 @@ const host: StatusHost = {
   hideFolder: (dir) => readyProbeFolder(dir),
   transcriptFolders: (configDir, cwd) => transcriptDirs(configDir, cwd),
   deleteTranscript: (configDir, cwd, sessionId, existed) => deleteHiddenTranscript(configDir, cwd, sessionId, existed),
-  guardFlags: async (folder) => flagsOf(await guardArgs(folder)),
-  env: PROBE_ENV,
+  guardFlags: async () => [...STATUS_FLAGS],
+  env: STATUS_ENV,
   newTerminalId: () => newTermId(),
   startTerminal: (o) =>
     spawnHolder({
