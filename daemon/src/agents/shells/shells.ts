@@ -377,10 +377,12 @@ export function openShells(host: ShellsHost): Shells {
     for (const entry of tasks as unknown[]) {
       if (!entry || typeof entry !== 'object') continue
       const e = entry as Record<string, unknown>
-      if (e.type !== 'shell' || !acceptedId(e.id)) continue
+      // CHANGE-1: from Claude Code 2.1.329 a running Monitor is listed as "monitor".
+      if ((e.type !== 'shell' && e.type !== 'monitor') || !acceptedId(e.id)) continue
       const w = readWord(e.status)
       if (!w || !w.going) continue
       const id = e.id
+      const asMonitor = e.type === 'monitor'
       named.add(id)
       let r = s.cmds.get(id)
       if (!r) {
@@ -388,7 +390,7 @@ export function openShells(host: ShellsHost): Shells {
         r = {
           id, sessionId,
           toolUseId: from ? from.toolUseId : null,
-          kind: from ? from.kind : 'shell',
+          kind: from ? from.kind : asMonitor ? 'monitor' : 'shell',
           command: keepCommand(e.command) ?? (from ? from.command : null),
           description: keepDescription(e.description) ?? (from ? from.description : null),
           status: 'running',
@@ -413,6 +415,12 @@ export function openShells(host: ShellsHost): Shells {
         if (d !== null) { r.description = d; changed = true }
       }
       if (changed) touch(s, r, false)
+      // A "monitor" entry makes a known shell a monitor, sent at once; a "shell" entry
+      // never turns a monitor back (older Claude Code calls every Monitor "shell").
+      if (asMonitor && r.kind !== 'monitor') {
+        r.kind = 'monitor'
+        touch(s, r, true)
+      }
       if (r.status !== 'running' && !r.word) runAgain(s, r)
     }
     for (const r of s.cmds.values()) {
