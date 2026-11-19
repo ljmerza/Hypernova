@@ -5,13 +5,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
@@ -28,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.AgentSettingRefused
@@ -40,7 +38,6 @@ import com.prudnikweb.hypernova.ui.components.Card
 import com.prudnikweb.hypernova.data.ClaudeSettingsSummary
 import com.prudnikweb.hypernova.data.CodexSettingsSummary
 import com.prudnikweb.hypernova.data.Confirm
-import android.content.Context
 import com.prudnikweb.hypernova.data.EffortTable
 import com.prudnikweb.hypernova.ui.components.Glyph
 import com.prudnikweb.hypernova.ui.theme.HN
@@ -72,115 +69,118 @@ import com.prudnikweb.hypernova.ui.components.screenBottom
 import com.prudnikweb.hypernova.ui.components.screenPadding
 import androidx.compose.ui.res.stringResource
 
-// ─── Contract: words of keys and values ─────────────────────────────────────
+// ─── The contract's words ───────────────────────────────────────────────────
 
+/** The key of an agent's default model in either agent's file. */
 internal const val MODEL = "model"
 
-private const val EFFORT_LEVEL = "effortLevel"
+private const val EFFORT = "effortLevel"
 private const val EFFORT_PREFIX = "modelSettings."
 private const val EFFORT_SUFFIX = ".effortLevel"
+private const val MODE = "permissions.defaultMode"
+private const val APPROVAL = "approval_policy"
 
+/** A key's label and its line (two string ids), or null for a key with no words of its own. */
 internal fun settingWords(key: String): Pair<Int, Int>? = when (key) {
-    "effortLevel" -> R.string.as_k_effort to R.string.as_k_effort_body
-    "permissions.defaultMode" -> R.string.as_k_mode to R.string.as_k_mode_body
+    EFFORT -> R.string.as_k_effort to R.string.as_k_effort_body
+    MODE -> R.string.as_k_mode to R.string.as_k_mode_body
     "showThinkingSummaries" -> R.string.as_k_thinking to R.string.as_k_thinking_body
     "autoDreamEnabled" -> R.string.as_k_dream to R.string.as_k_dream_body
     "includeCoAuthoredBy" -> R.string.as_k_coauthor to R.string.as_k_coauthor_body
     "autoUpdatesChannel" -> R.string.as_k_channel to R.string.as_k_channel_body
     "inputNeededNotifEnabled" -> R.string.as_k_input to R.string.as_k_input_body
     "agentPushNotifEnabled" -> R.string.as_k_agent_push to R.string.as_k_agent_push_body
-    "model" -> R.string.as_k_model to R.string.as_k_model_body
+    MODEL -> R.string.as_k_model to R.string.as_k_model_body
     "model_reasoning_effort" -> R.string.as_k_reasoning to R.string.as_k_reasoning_body
-    "approval_policy" -> R.string.as_k_approval to R.string.as_k_approval_body
+    APPROVAL -> R.string.as_k_approval to R.string.as_k_approval_body
     "sandbox_mode" -> R.string.as_k_sandbox to R.string.as_k_sandbox_body
     "web_search" -> R.string.as_k_web to R.string.as_k_web_body
     "personality" -> R.string.as_k_personality to R.string.as_k_personality_body
     else -> null
 }
 
+/** The model of a per-model effort key (`modelSettings.<model>.effortLevel`), else null. */
 internal fun effortModelOf(key: String): String? {
     if (!key.startsWith(EFFORT_PREFIX) || !key.endsWith(EFFORT_SUFFIX)) return null
     if (key.length <= EFFORT_PREFIX.length + EFFORT_SUFFIX.length) return null
-    return key.substring(EFFORT_PREFIX.length, key.length - EFFORT_SUFFIX.length).takeIf { it.isNotEmpty() }
+    return key.substring(EFFORT_PREFIX.length, key.length - EFFORT_SUFFIX.length)
 }
 
+/** A value in words, or null (shown as it is in the file). A per-model effort key counts as `effortLevel`. */
 @StringRes
-internal fun valueWord(key: String, value: String): Int? {
-    val k = if (effortModelOf(key) != null) EFFORT_LEVEL else key
-    return when (k) {
-        "effortLevel", "model_reasoning_effort" -> when (value) {
-            "none" -> R.string.as_v_none
-            "minimal" -> R.string.as_v_minimal
-            "low" -> R.string.as_v_low
-            "medium" -> R.string.as_v_medium
-            "high" -> R.string.as_v_high
-            "xhigh" -> R.string.as_v_xhigh
-            "max" -> R.string.as_v_max
-            "ultra" -> R.string.as_v_ultra
-            else -> null
-        }
-        "permissions.defaultMode" -> when (value) {
-            "default", "manual" -> R.string.mode_title_default
-            "acceptEdits" -> R.string.mode_title_accept
-            "plan" -> R.string.mode_title_plan
-            "auto" -> R.string.mode_title_auto
-            "dontAsk" -> R.string.as_v_dont_ask
-            "bypassPermissions" -> R.string.mode_title_bypass
-            else -> null
-        }
-        "autoUpdatesChannel" -> when (value) {
-            "latest" -> R.string.as_v_latest
-            "stable" -> R.string.as_v_stable
-            "rc" -> R.string.as_v_rc
-            else -> null
-        }
-        "approval_policy" -> when (value) {
-            "untrusted" -> R.string.as_v_untrusted
-            "on-failure" -> R.string.as_v_on_failure
-            "on-request" -> R.string.as_v_on_request
-            "never" -> R.string.as_v_never
-            else -> null
-        }
-        "sandbox_mode" -> when (value) {
-            "read-only" -> R.string.as_v_read_only
-            "workspace-write" -> R.string.as_v_workspace_write
-            "danger-full-access" -> R.string.as_v_full_access
-            else -> null
-        }
-        "web_search" -> when (value) {
-            "disabled" -> R.string.as_v_disabled
-            "cached" -> R.string.as_v_cached
-            "indexed" -> R.string.as_v_indexed
-            "live" -> R.string.as_v_live
-            else -> null
-        }
-        "personality" -> when (value) {
-            "none" -> R.string.as_v_none
-            "friendly" -> R.string.as_v_friendly
-            "pragmatic" -> R.string.as_v_pragmatic
-            else -> null
-        }
+internal fun valueWord(key: String, value: String): Int? = when (if (effortModelOf(key) != null) EFFORT else key) {
+    EFFORT, "model_reasoning_effort" -> when (value) {
+        "none" -> R.string.as_v_none
+        "minimal" -> R.string.as_v_minimal
+        "low" -> R.string.as_v_low
+        "medium" -> R.string.as_v_medium
+        "high" -> R.string.as_v_high
+        "xhigh" -> R.string.as_v_xhigh
+        "max" -> R.string.as_v_max
+        "ultra" -> R.string.as_v_ultra
         else -> null
     }
-}
-
-@StringRes
-internal fun whenWords(key: String): Int? {
-    if (effortModelOf(key) != null) return R.string.as_when_effort
-    return when (key) {
-        "permissions.defaultMode" -> R.string.as_when_new_sessions
-        "showThinkingSummaries" -> R.string.as_when_maybe_new_session
-        "autoUpdatesChannel" -> R.string.as_when_next_update
-        "model", "model_reasoning_effort", "web_search" -> R.string.as_when_new_threads
-        "approval_policy" -> R.string.as_when_new_threads_unchosen
-        "sandbox_mode" -> R.string.as_when_new_threads_everywhere
+    MODE -> when (value) {
+        "default", "manual" -> R.string.mode_title_default
+        "acceptEdits" -> R.string.mode_title_accept
+        "plan" -> R.string.mode_title_plan
+        "auto" -> R.string.mode_title_auto
+        "dontAsk" -> R.string.as_v_dont_ask
+        "bypassPermissions" -> R.string.mode_title_bypass
         else -> null
     }
+    "autoUpdatesChannel" -> when (value) {
+        "latest" -> R.string.as_v_latest
+        "stable" -> R.string.as_v_stable
+        "rc" -> R.string.as_v_rc
+        else -> null
+    }
+    APPROVAL -> when (value) {
+        "untrusted" -> R.string.as_v_untrusted
+        "on-failure" -> R.string.as_v_on_failure
+        "on-request" -> R.string.as_v_on_request
+        "never" -> R.string.as_v_never
+        else -> null
+    }
+    "sandbox_mode" -> when (value) {
+        "read-only" -> R.string.as_v_read_only
+        "workspace-write" -> R.string.as_v_workspace_write
+        "danger-full-access" -> R.string.as_v_full_access
+        else -> null
+    }
+    "web_search" -> when (value) {
+        "disabled" -> R.string.as_v_disabled
+        "cached" -> R.string.as_v_cached
+        "indexed" -> R.string.as_v_indexed
+        "live" -> R.string.as_v_live
+        else -> null
+    }
+    "personality" -> when (value) {
+        "none" -> R.string.as_v_none
+        "friendly" -> R.string.as_v_friendly
+        "pragmatic" -> R.string.as_v_pragmatic
+        else -> null
+    }
+    else -> null
 }
 
+/** When a change to [key] reaches the agent, or null. */
+@StringRes
+internal fun whenWords(key: String): Int? = when {
+    effortModelOf(key) != null -> R.string.as_when_effort
+    key == MODE -> R.string.as_when_new_sessions
+    key == "showThinkingSummaries" -> R.string.as_when_maybe_new_session
+    key == "autoUpdatesChannel" -> R.string.as_when_next_update
+    key == MODEL || key == "model_reasoning_effort" || key == "web_search" -> R.string.as_when_new_threads
+    key == APPROVAL -> R.string.as_when_new_threads_unchosen
+    key == "sandbox_mode" -> R.string.as_when_new_threads_everywhere
+    else -> null
+}
+
+/** What a value does, in a line, or null. */
 @StringRes
 internal fun valueLine(key: String, value: String): Int? = when (key) {
-    "permissions.defaultMode" -> when (value) {
+    MODE -> when (value) {
         "plan" -> R.string.as_l_plan
         "default", "manual" -> R.string.as_l_default
         "dontAsk" -> R.string.as_l_dont_ask
@@ -193,7 +193,7 @@ internal fun valueLine(key: String, value: String): Int? = when (key) {
         "stable" -> R.string.as_l_stable
         else -> null
     }
-    "approval_policy" -> if (value == "on-request") R.string.as_l_on_request else null
+    APPROVAL -> if (value == "on-request") R.string.as_l_on_request else null
     "sandbox_mode" -> when (value) {
         "read-only" -> R.string.as_l_read_only
         "workspace-write" -> R.string.as_l_workspace_write
@@ -202,60 +202,54 @@ internal fun valueLine(key: String, value: String): Int? = when (key) {
     else -> null
 }
 
+/** The default model when the file doesn't say. */
 @StringRes
 internal fun agentDefault(codex: Boolean): Int = if (codex) R.string.as_dm_codex_default else R.string.as_dm_claude_default
 
+/** When a change to the default model reaches the agent. */
 @StringRes
 internal fun modelWhenWords(codex: Boolean): Int = if (codex) R.string.as_when_new_threads else R.string.as_when_new_sessions
 
-// ─── Private word helpers (plain, with a Context) ───────────────────────────
+// ─── Words of a shown value and a key ───────────────────────────────────────
 
-private fun shownWords(context: Context, v: ShownSetting): String = when {
-    v.state == ShownSetting.UNSET -> context.getString(R.string.as_not_set)
-    v.state == ShownSetting.UNRECOGNISED -> context.getString(R.string.as_unrecognised)
-    v.on != null -> context.getString(if (v.on == true) R.string.as_on else R.string.as_off)
-    else -> v.text?.let { t -> valueWord(v.key, t)?.let { context.getString(it) } ?: t } ?: ""
+/** A shown value in words. */
+@Composable
+private fun asShown(v: ShownSetting): String = when {
+    v.state == ShownSetting.UNSET -> stringResource(R.string.as_not_set)
+    v.state == ShownSetting.UNRECOGNISED -> stringResource(R.string.as_unrecognised)
+    v.on != null -> stringResource(if (v.on == true) R.string.as_on else R.string.as_off)
+    else -> v.text?.let { t -> valueWord(v.key, t)?.let { stringResource(it) } ?: t } ?: ""
 }
 
-private fun valueColor(v: ShownSetting): Color = when (v.state) {
+/** A value's colour. */
+private fun shownColor(v: ShownSetting): Color = when (v.state) {
     ShownSetting.UNRECOGNISED -> HN.amber
     ShownSetting.UNSET -> HN.inkDim
     else -> HN.ink
 }
 
-private fun keyLabel(context: Context, key: String, effortName: String? = null): String {
-    if (key == MODEL) return context.getString(R.string.as_dm_title)
-    settingWords(key)?.let { return context.getString(it.first) }
-    effortModelOf(key)?.let { return context.getString(R.string.as_effort_of, effortName ?: it) }
-    return key
+/** A key's label: its own words; else for a per-model effort key, the effort of [name] (or the key's model); else the key. */
+@Composable
+private fun asLabel(key: String, name: String? = null): String {
+    settingWords(key)?.let { return stringResource(it.first) }
+    val model = effortModelOf(key) ?: return key
+    return stringResource(R.string.as_effort_of, name ?: model)
 }
 
-private fun lineOf(context: Context, key: String): String? = settingWords(key)?.let { context.getString(it.second) }
+/** A key's line, or null. */
+@Composable
+private fun asLine(key: String): String? = settingWords(key)?.let { stringResource(it.second) }
 
-private fun whenOf(context: Context, key: String): String? = whenWords(key)?.let { context.getString(it) }
-
-private fun unset(key: String) = ShownSetting(key, ShownSetting.UNSET, null, null)
-
-private fun setValueOf(key: String, text: String?, on: Boolean?) = ShownSetting(key, ShownSetting.SET, text, on)
-
-private fun choiceWords(context: Context, key: String, c: SettingChoice, codex: Boolean): String = when {
-    c.label != null -> c.label!!
-    c.clears -> context.getString(if (key == MODEL) agentDefault(codex) else R.string.as_effort_default)
-    else -> shownWords(context, setValueOf(key, c.text, c.on))
+/** What can be changed, by key, in order: the file's own, then each changeable effort row's key with the effort choices. */
+private fun editableOf(file: AgentSettingsFile?, tooOld: Boolean): Map<String, List<SettingChoice>> {
+    if (file == null || tooOld) return emptyMap()
+    val out = LinkedHashMap<String, List<SettingChoice>>()
+    for (e in file.editable) out[e.key] = e.choices
+    file.effort?.let { table -> for (row in table.rows) if (row.editable) out[row.shown.key] = table.choices }
+    return out
 }
 
-private fun choiceLine(context: Context, key: String, c: SettingChoice, codex: Boolean, words: String): String? {
-    if (key == MODEL) {
-        return when {
-            c.clears -> context.getString(if (codex) R.string.as_dm_codex_clear else R.string.as_dm_claude_clear)
-            c.text != null && c.text != words -> c.text
-            else -> null
-        }
-    }
-    return c.text?.let { t -> valueLine(key, t)?.let { context.getString(it) } }
-}
-
-private data class Trouble(val key: String, val words: String)
+private fun notSet(key: String) = ShownSetting(key, ShownSetting.UNSET, null, null)
 
 // ─── The screen ─────────────────────────────────────────────────────────────
 
@@ -281,35 +275,40 @@ fun AgentSettingsScreen(
 
     var attempt by remember { mutableIntStateOf(0) }
     var answer by remember { mutableStateOf<Result<AgentSettingsReply>?>(null) }
-    var pickerKey by remember { mutableStateOf<String?>(null) }
+    var openKey by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf<String?>(null) }
-    var trouble by remember { mutableStateOf<Trouble?>(null) }
+    var trouble by remember { mutableStateOf<Pair<String, String>?>(null) }
     var tooOld by remember { mutableStateOf(false) }
 
     val version = hub.agentSettingsVersion
-    LaunchedEffect(attempt, version) {
+    LaunchedEffect(hub, attempt, version) {
+        // An answer already shown stays while the new one comes; only a missing or failed one turns into Loading.
         if (answer?.isSuccess != true) answer = null
         answer = hub.agentSettings()
     }
-    val readAgain = { attempt += 1 }
 
     val file: AgentSettingsFile? = answer?.getOrNull()?.of(agent)
-
-    val editable: Map<String, List<SettingChoice>> = if (tooOld || file == null) emptyMap() else {
-        val m = LinkedHashMap<String, List<SettingChoice>>()
-        file.editable.forEach { m[it.key] = it.choices }
-        file.effort?.let { t -> t.rows.filter { it.editable }.forEach { m[it.shown.key] = t.choices } }
-        m
+    val failure: Throwable? = answer?.exceptionOrNull()
+    val editable = editableOf(file, tooOld)
+    val model: ShownSetting? = file?.let { f ->
+        f.values.firstOrNull { it.key == MODEL } ?: if (f.state == AgentSettingsFile.MISSING && MODEL in editable) notSet(MODEL) else null
     }
-    val effortKeys = file?.effort?.rows?.map { it.shown.key }?.toSet() ?: emptySet()
-
-    val modelValue: ShownSetting? = file?.let { f ->
-        f.values.firstOrNull { it.key == MODEL }
-            ?: if (f.state == AgentSettingsFile.MISSING && MODEL in editable) unset(MODEL) else null
+    val effortKeys = file?.effort?.rows.orEmpty().map { it.shown.key }.toSet()
+    val listed: List<ShownSetting> = when (file?.state) {
+        AgentSettingsFile.OK -> file.values
+        AgentSettingsFile.MISSING -> editable.keys.filter { it !in effortKeys }.map { notSet(it) }
+        else -> emptyList()
     }
+    val rows = listOfNotNull(model) + listed.filter { it.key != MODEL }
+    val viewOnly = tooOld || (file != null && editable.isEmpty())
+
+    fun readAgain() { attempt++ }
 
     fun askFirst(loosens: Boolean, what: String, line: String?, go: () -> Unit) {
-        if (!loosens) { go(); return }
+        if (!loosens) {
+            go()
+            return
+        }
         confirm(
             Confirm(
                 title = context.getString(R.string.as_loosen_title, server),
@@ -321,10 +320,10 @@ fun AgentSettingsScreen(
         )
     }
 
-    fun failure(key: String, e: Throwable) {
+    fun failedOn(key: String, e: Throwable) {
         if (e is AgentSettingsTooOld) tooOld = true
-        val msg = e.message
-        trouble = Trouble(key, if (!msg.isNullOrBlank()) msg else context.getString(R.string.as_edit_err))
+        val message = e.message
+        trouble = key to (if (!message.isNullOrBlank()) message else context.getString(R.string.as_edit_err))
         if (e is AgentSettingRefused) readAgain()
     }
 
@@ -332,12 +331,13 @@ fun AgentSettingsScreen(
         saving = key
         trouble = null
         scope.launch {
-            hub.changeAgentSetting(agent, key, choice.wire, expected)
-                .onSuccess {
-                    if (it.changed) toast(context.getString(R.string.as_saved, server))
+            hub.changeAgentSetting(agent, key, choice.wire, expected).fold(
+                onSuccess = { change ->
+                    if (change.changed) toast(context.getString(R.string.as_saved, server))
                     readAgain()
-                }
-                .onFailure { failure(key, it) }
+                },
+                onFailure = { failedOn(key, it) },
+            )
             saving = null
         }
     }
@@ -346,489 +346,467 @@ fun AgentSettingsScreen(
         saving = key
         trouble = null
         scope.launch {
-            hub.undoAgentSetting(agent, expected)
-                .onSuccess {
+            hub.undoAgentSetting(agent, expected).fold(
+                onSuccess = {
                     toast(context.getString(R.string.as_undone, server))
                     readAgain()
-                }
-                .onFailure { failure(key, it) }
+                },
+                onFailure = { failedOn(key, it) },
+            )
             saving = null
         }
     }
 
+    fun openPicker(key: String) {
+        trouble = null
+        // The Default model reads the file again first, so a model a session saved since is the one ticked.
+        if (key == MODEL) readAgain()
+        openKey = key
+    }
+
     KitScreen {
         ScreenScaffold(
-            sourceKey = "agent-settings:$agent",
+            sourceKey = "agent-settings:" + agent,
             title = stringResource(if (codex) R.string.as_title_codex else R.string.as_title_claude),
             subtitle = server,
             onBack = onBack,
         ) { top, source ->
             LazyColumn(
-                modifier = Modifier.fillMaxSize().then(source),
+                Modifier.fillMaxSize().then(source),
                 contentPadding = screenPadding(top = top, bottom = screenBottom() + 32.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (!codex) {
-                    item(key = "mode") { SettingsModeSwitch(json = false, onSettings = {}, onJson = onJson) }
-                }
-                item(key = "account-seam") { Seam(stringResource(R.string.as_account), modifier = Modifier.padding(bottom = 2.dp)) }
-                item(key = "account") { AccountBox(hub, codex, server) }
-                item(key = "version-seam") { SettingsListHeading(stringResource(R.string.av_section)) }
+                if (!codex) item(key = "mode") { SettingsModeSwitch(json = false, onSettings = {}, onJson = onJson) }
+
+                item(key = "account-seam") { AsHeading(stringResource(R.string.as_account)) }
+                item(key = "account") { AsAccountBox(hub, codex, server) }
+
+                item(key = "version-seam") { AsHeading(stringResource(R.string.av_section)) }
                 item(key = "version") { AgentVersionSection(hub, agent) }
-                item(key = "extensions-seam") { SettingsListHeading(stringResource(R.string.as_extensions)) }
+
+                item(key = "extensions-seam") { AsHeading(stringResource(R.string.as_extensions)) }
                 item(key = "extensions") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ListRow(stringResource(R.string.as_mcp), detail = stringResource(R.string.as_mcp_manage), onClick = onMcp)
-                        ListRow(stringResource(R.string.as_plugins), detail = stringResource(R.string.as_plugins_manage), onClick = onPlugins)
-                        ListRow(stringResource(R.string.as_skills), detail = stringResource(R.string.as_skills_manage), onClick = onSkills)
-                        ListRow(stringResource(R.string.env_title), detail = stringResource(R.string.env_row), onClick = onEnv)
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ListRow(stringResource(R.string.as_mcp), Modifier.fillMaxWidth(), detail = stringResource(R.string.as_mcp_manage), onClick = onMcp)
+                        ListRow(stringResource(R.string.as_plugins), Modifier.fillMaxWidth(), detail = stringResource(R.string.as_plugins_manage), onClick = onPlugins)
+                        ListRow(stringResource(R.string.as_skills), Modifier.fillMaxWidth(), detail = stringResource(R.string.as_skills_manage), onClick = onSkills)
+                        ListRow(stringResource(R.string.env_title), Modifier.fillMaxWidth(), detail = stringResource(R.string.env_row), onClick = onEnv)
                     }
                 }
-                val viewOnly = tooOld || (file != null && editable.isEmpty())
+
                 item(key = "intro") {
-                    val id = if (codex) {
-                        if (viewOnly) R.string.as_intro_codex_view else R.string.as_intro_codex
-                    } else {
-                        if (viewOnly) R.string.as_intro_claude_view else R.string.as_intro_claude
+                    val id = when {
+                        codex && viewOnly -> R.string.as_intro_codex_view
+                        codex -> R.string.as_intro_codex
+                        viewOnly -> R.string.as_intro_claude_view
+                        else -> R.string.as_intro_claude
                     }
-                    HText(stringResource(id, server), Modifier.padding(vertical = 4.dp), style = Type.small, color = HN.inkMuted)
+                    HText(stringResource(id, server), Modifier.padding(top = 12.dp, bottom = 4.dp), Type.small, HN.inkMuted)
                 }
-                val current = answer
-                if (current == null) {
-                    item(key = "loading") { LoadingLine(stringResource(R.string.loading), Modifier.padding(vertical = 8.dp)) }
-                } else if (current.isFailure) {
-                    val e = current.exceptionOrNull()
+
+                if (answer == null) {
+                    item(key = "loading") { LoadingLine(stringResource(R.string.loading)) }
+                } else if (failure != null) {
                     item(key = "failure") {
-                        Column {
-                            val msg = e?.message?.takeIf { it.isNotBlank() }
-                            HText(msg ?: stringResource(R.string.as_err), style = Type.small, color = HN.amber)
-                            if (e !is AgentSettingsTooOld) {
-                                Spacer(Modifier.height(10.dp))
-                                Button(stringResource(R.string.try_again), onClick = readAgain)
-                            }
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val message = failure.message
+                            HText(if (!message.isNullOrBlank()) message else stringResource(R.string.as_err), style = Type.small, color = HN.amber)
+                            // Trying again can't make a server newer.
+                            if (failure !is AgentSettingsTooOld) Button(stringResource(R.string.try_again), onClick = { readAgain() })
                         }
                     }
                 }
+
                 if (file != null) {
-                    val whyId = when (file.whyNot) {
+                    val why = when (file.whyNot) {
                         AgentSettingsFile.LINK -> R.string.as_why_link
                         AgentSettingsFile.READ_ONLY -> R.string.as_why_read_only
                         AgentSettingsFile.NO_FOLDER -> R.string.as_why_no_folder
                         else -> null
                     }
-                    if (whyId != null) {
-                        item(key = "why-not") { HText(stringResource(whyId, server), style = Type.small, color = HN.amber) }
-                    }
-                    if (file.state != AgentSettingsFile.OK) {
-                        item(key = "state") {
-                            val (id, bad) = when (file.state) {
-                                AgentSettingsFile.MISSING -> (if (codex) R.string.as_missing_codex else R.string.as_missing_claude) to false
-                                AgentSettingsFile.MALFORMED -> (if (codex) R.string.as_malformed_codex else R.string.as_malformed_claude) to true
-                                else -> (if (codex) R.string.as_unreadable_codex else R.string.as_unreadable_claude) to true
-                            }
-                            Card(Modifier.fillMaxWidth()) {
-                                HText(stringResource(id, server), style = Type.small, color = if (bad) HN.amber else HN.inkMuted)
-                            }
+                    if (why != null) item(key = "why-not") { HText(stringResource(why, server), style = Type.small, color = HN.amber) }
+
+                    if (file.state != AgentSettingsFile.OK) item(key = "state") {
+                        val (id, troubled) = when (file.state) {
+                            AgentSettingsFile.MISSING -> (if (codex) R.string.as_missing_codex else R.string.as_missing_claude) to false
+                            AgentSettingsFile.MALFORMED -> (if (codex) R.string.as_malformed_codex else R.string.as_malformed_claude) to true
+                            else -> (if (codex) R.string.as_unreadable_codex else R.string.as_unreadable_claude) to true
+                        }
+                        Card(Modifier.fillMaxWidth()) {
+                            HText(stringResource(id, server), style = Type.small, color = if (troubled) HN.amber else HN.inkMuted)
                         }
                     }
-                    val baseRows: List<ShownSetting> = when (file.state) {
-                        AgentSettingsFile.OK -> file.values
-                        AgentSettingsFile.MISSING -> editable.keys.filter { it !in effortKeys }.map { unset(it) }
-                        else -> emptyList()
-                    }
-                    val rows = listOfNotNull(modelValue) + baseRows.filter { it.key != MODEL }
+
                     if (rows.isNotEmpty()) {
-                        item(key = "values-seam") { SettingsListHeading(stringResource(R.string.as_values)) }
+                        item(key = "values-seam") { AsHeading(stringResource(R.string.as_values)) }
                         item(key = "values") {
-                            ValuesBox(
-                                rows = rows,
-                                codex = codex,
-                                editable = editable,
-                                saving = saving,
-                                trouble = trouble,
-                                onOpen = { key ->
-                                    trouble = null
-                                    if (key == MODEL) readAgain()
-                                    pickerKey = key
-                                },
-                            )
+                            AsValuesBox(rows, codex, editable, saving, trouble, onOpen = { openPicker(it) })
                         }
                     }
+
                     val effort = file.effort
                     if (effort != null && effort.rows.isNotEmpty()) {
-                        item(key = "effort-seam") { SettingsListHeading(stringResource(R.string.as_effort)) }
-                        item(key = "effort") {
-                            EffortBox(effort, editable, saving, trouble) { key ->
-                                trouble = null
-                                pickerKey = key
-                            }
-                        }
+                        item(key = "effort-seam") { AsHeading(stringResource(R.string.as_effort)) }
+                        item(key = "effort") { AsEffortBox(effort, editable, saving, trouble, onOpen = { openPicker(it) }) }
                     }
+
                     val offer = file.undo
                     val hash = file.hash
-                    if (!tooOld && offer != null && hash != null) {
-                        item(key = "undo") {
-                            SettingUndoRow(offer, codex, saving == offer.key) { what, line ->
-                                askFirst(offer.loosens, what, line) { undo(offer.key, hash) }
+                    if (!tooOld && offer != null && hash != null) item(key = "undo") {
+                        AsUndoRow(offer, codex, saving) { what, line -> askFirst(offer.loosens, what, line) { undo(offer.key, hash) } }
+                    }
+
+                    if (file.state == AgentSettingsFile.OK) {
+                        item(key = "summary-seam") { AsHeading(stringResource(R.string.as_summary)) }
+                        item(key = "summary") {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                file.claude?.let { AsClaudeSummaryBox(it, onRules) }
+                                file.codex?.let { AsCodexSummaryBox(it, onRules) }
                             }
                         }
-                    }
-                    if (file.state == AgentSettingsFile.OK) {
-                        item(key = "summary-seam") {
-                            Seam(stringResource(R.string.as_summary), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
-                        }
-                        item(key = "summary") {
-                            file.claude?.let { ClaudeSummary(it, onRules) }
-                            file.codex?.let { CodexSummary(it, onRules) }
-                        }
                     } else {
+                        // With no file, adding a rule is how it gets made.
                         item(key = "rules") {
                             ListRow(
-                                stringResource(R.string.as_rules),
+                                stringResource(R.string.as_rules), Modifier.fillMaxWidth(),
                                 detail = if (codex) stringResource(R.string.pr_row_codex) else null,
                                 onClick = onRules,
                             )
                         }
                     }
                 }
-                item(key = "all-settings") { AllSettingsRow(onAll) }
+
+                item(key = "all-settings") { Column(Modifier.padding(top = 8.dp)) { AllSettingsRow(onAll) } }
             }
         }
     }
 
-    val openKey = pickerKey
-    if (openKey != null && file != null && openKey in editable) {
-        val choices = editable.getValue(openKey)
-        val effortRow = file.effort?.rows?.firstOrNull { it.shown.key == openKey }
+    val open = openKey
+    val choices = open?.let { editable[it] }
+    if (open != null && choices != null && file != null) {
+        val effortRow = file.effort?.rows?.firstOrNull { it.shown.key == open }
         val now: ShownSetting? = when {
-            openKey == MODEL -> modelValue
+            open == MODEL -> model
             effortRow != null -> effortRow.shown
-            else -> file.values.firstOrNull { it.key == openKey }
+            else -> file.values.firstOrNull { it.key == open }
         }
-        PickerSheet(
-            key = openKey,
-            choices = choices,
-            now = now,
-            effortName = effortRow?.name,
-            codex = codex,
-            close = { pickerKey = null },
+        val expected = file.hash
+        AsPickerSheet(
+            key = open, choices = choices, now = now, effortName = effortRow?.name, codex = codex,
+            onClose = { openKey = null },
             onPick = { choice, words, line ->
-                pickerKey = null
-                val expected = file.hash
-                askFirst(choice.loosens, words, line) { save(openKey, choice, expected) }
+                // Close first: the sheet's window would hide a confirm.
+                openKey = null
+                askFirst(choice.loosens, words, line) { save(open, choice, expected) }
             },
         )
     }
 }
 
+/** A section's heading, with a little more room above it than between the items. */
 @Composable
-private fun SettingsListHeading(words: String) {
-    Seam(words, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
+private fun AsHeading(words: String) {
+    Seam(words, Modifier.padding(top = 12.dp))
 }
 
 // ─── The account box ────────────────────────────────────────────────────────
 
 @Composable
-private fun UsedRow(@StringRes label: Int, percent: Int) {
+private fun AsAccountBox(hub: Hub, codex: Boolean, server: String) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            if (!codex) {
+                val account = hub.account
+                val summary = claudeAccountSummary(account, server)
+                HText(summary.text, Modifier.padding(bottom = 6.dp), Type.small, if (summary.needsOwner) HN.amber else HN.inkMuted)
+                val now = LoginExpiryClock.now()
+                LoginExpiry.line(account, now)?.let { ends ->
+                    val amber = LoginExpiry.notice(account, now) == LoginExpiry.Tone.Amber
+                    HText(loginExpiryLine(LocalContext.current, ends), Modifier.padding(bottom = 6.dp), Type.small, if (amber) HN.amber else HN.inkMuted)
+                }
+                val usage = hub.usage
+                if (usage.known) {
+                    if (usage.fiveHourReported) AsUsedRow(R.string.as_account_five, (usage.fiveHour * 100).toInt())
+                    AsUsedRow(R.string.as_account_week, (usage.sevenDay * 100).toInt())
+                }
+            } else {
+                val state = hub.codex?.takeIf { it.available }
+                val account = state?.account
+                val line = when {
+                    state == null -> BackendWords.notOnServer(server)
+                    account?.signedIn == true -> BackendWords.codexAccountWords(codexSignIn(account))
+                    account != null -> BackendWords.codexSignedOut(server)
+                    else -> stringResource(R.string.as_account_unknown)
+                }
+                val signedOut = account != null && !account.signedIn
+                HText(line, Modifier.padding(bottom = 6.dp), Type.small, if (signedOut) HN.amber else HN.inkMuted)
+                state?.usage?.fiveHour?.let { AsUsedRow(R.string.as_account_five, it.pct.toInt()) }
+                state?.usage?.sevenDay?.let { AsUsedRow(R.string.as_account_week, it.pct.toInt()) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AsUsedRow(@StringRes label: Int, percent: Int) {
     Hairline(Modifier.fillMaxWidth())
     ReadOnlyRow(stringResource(label), stringResource(R.string.as_account_used, percent), HN.ink, null)
 }
 
-@Composable
-private fun AccountBox(hub: Hub, codex: Boolean, server: String) {
-    val context = LocalContext.current
-    Card(Modifier.fillMaxWidth()) {
-        Column {
-            if (!codex) {
-                val summary = claudeAccountSummary(hub.account, server)
-                HText(
-                    summary.text,
-                    Modifier.padding(vertical = 4.dp),
-                    style = Type.small,
-                    color = if (summary.needsOwner) HN.amber else HN.inkMuted,
-                )
-                val now = LoginExpiryClock.now()
-                val ends = LoginExpiry.line(hub.account, now)
-                if (ends != null) {
-                    val amber = LoginExpiry.notice(hub.account, now) == LoginExpiry.Tone.Amber
-                    HText(
-                        loginExpiryLine(context, ends),
-                        Modifier.padding(bottom = 4.dp),
-                        style = Type.small,
-                        color = if (amber) HN.amber else HN.inkMuted,
-                    )
-                }
-                val usage = hub.usage
-                if (usage.known) {
-                    if (usage.fiveHourReported) UsedRow(R.string.as_account_five, (usage.fiveHour * 100).toInt())
-                    UsedRow(R.string.as_account_week, (usage.sevenDay * 100).toInt())
-                }
-            } else {
-                val state = hub.codex
-                val account = state?.account
-                val line = when {
-                    state == null -> BackendWords.notOnServer(server)
-                    account != null && account.signedIn -> BackendWords.codexAccountWords(codexSignIn(account))
-                    account != null -> BackendWords.codexSignedOut(server)
-                    else -> stringResource(R.string.as_account_unknown)
-                }
-                val amber = account != null && !account.signedIn
-                HText(line, Modifier.padding(vertical = 4.dp), style = Type.small, color = if (amber) HN.amber else HN.inkMuted)
-                state?.usage?.fiveHour?.let { UsedRow(R.string.as_account_five, it.pct.toInt()) }
-                state?.usage?.sevenDay?.let { UsedRow(R.string.as_account_week, it.pct.toInt()) }
-            }
-        }
-    }
-}
-
-// ─── The values box ─────────────────────────────────────────────────────────
+// ─── The values box and the effort box ──────────────────────────────────────
 
 @Composable
-private fun TroubleWords(trouble: Trouble?, key: String) {
-    if (trouble != null && trouble.key == key) {
-        HText(trouble.words, Modifier.padding(bottom = 10.dp), style = Type.small, color = HN.amber)
-    }
-}
-
-@Composable
-private fun ValuesBox(
+private fun AsValuesBox(
     rows: List<ShownSetting>,
     codex: Boolean,
     editable: Map<String, List<SettingChoice>>,
     saving: String?,
-    trouble: Trouble?,
+    trouble: Pair<String, String>?,
     onOpen: (String) -> Unit,
 ) {
-    val context = LocalContext.current
+    val savingWords = stringResource(R.string.as_saving)
+    val enabled = saving == null
     Card(Modifier.fillMaxWidth()) {
-        Column {
+        Column(Modifier.fillMaxWidth()) {
             rows.forEachIndexed { i, v ->
                 if (i > 0) Hairline(Modifier.fillMaxWidth())
                 val key = v.key
-                val enabled = saving == null
-                if (key == MODEL) {
-                    val value = when {
-                        saving == MODEL -> stringResource(R.string.as_saving)
-                        v.state == ShownSetting.UNSET -> stringResource(agentDefault(codex))
-                        else -> editable[MODEL]?.firstOrNull { !it.clears && it.isCurrent(v) }?.label ?: shownWords(context, v)
+                val color = shownColor(v)
+                when {
+                    key == MODEL -> {
+                        val value = when {
+                            saving == MODEL -> savingWords
+                            v.state == ShownSetting.UNSET -> stringResource(agentDefault(codex))
+                            else -> editable[MODEL]?.firstOrNull { !it.clears && it.isCurrent(v) }?.label ?: asShown(v)
+                        }
+                        val title = stringResource(R.string.as_dm_title)
+                        val line = stringResource(if (codex) R.string.as_dm_codex_short else R.string.as_dm_claude_short)
+                        if (MODEL in editable) {
+                            AsEditRow(title, value, color, line, stringResource(modelWhenWords(codex)), enabled) { onOpen(MODEL) }
+                        } else {
+                            ReadOnlyRow(title, value, color, line)
+                        }
                     }
-                    val title = stringResource(R.string.as_dm_title)
-                    val line = stringResource(if (codex) R.string.as_dm_codex_short else R.string.as_dm_claude_short)
-                    if (MODEL in editable) {
-                        EditableRow(title, value, valueColor(v), line, stringResource(modelWhenWords(codex)), enabled) { onOpen(MODEL) }
-                    } else {
-                        ReadOnlyRow(title, value, valueColor(v), line)
-                    }
-                } else if (key in editable) {
-                    EditableRow(
-                        keyLabel(context, key),
-                        if (saving == key) stringResource(R.string.as_saving) else shownWords(context, v),
-                        valueColor(v),
-                        lineOf(context, key),
-                        whenOf(context, key),
-                        enabled,
+                    key in editable -> AsEditRow(
+                        asLabel(key), if (saving == key) savingWords else asShown(v), color, asLine(key),
+                        whenWords(key)?.let { stringResource(it) }, enabled,
                     ) { onOpen(key) }
-                } else {
-                    ReadOnlyRow(keyLabel(context, key), shownWords(context, v), valueColor(v), lineOf(context, key))
+                    else -> ReadOnlyRow(asLabel(key), asShown(v), color, asLine(key))
                 }
-                TroubleWords(trouble, key)
+                if (trouble != null && trouble.first == key) AsTroubleLine(trouble.second)
             }
         }
     }
 }
 
-// ─── The effort box ─────────────────────────────────────────────────────────
-
 @Composable
-private fun EffortBox(
-    effort: EffortTable,
+private fun AsEffortBox(
+    table: EffortTable,
     editable: Map<String, List<SettingChoice>>,
     saving: String?,
-    trouble: Trouble?,
+    trouble: Pair<String, String>?,
     onOpen: (String) -> Unit,
 ) {
-    val context = LocalContext.current
+    val savingWords = stringResource(R.string.as_saving)
     Card(Modifier.fillMaxWidth()) {
-        Column {
-            effort.rows.forEachIndexed { i, row ->
+        Column(Modifier.fillMaxWidth()) {
+            table.rows.forEachIndexed { i, row ->
                 if (i > 0) Hairline(Modifier.fillMaxWidth())
                 val v = row.shown
                 val key = v.key
                 val value = when {
-                    saving == key -> stringResource(R.string.as_saving)
+                    saving == key -> savingWords
                     v.state == ShownSetting.UNSET -> stringResource(R.string.as_effort_default)
-                    else -> shownWords(context, v)
+                    else -> asShown(v)
                 }
                 if (key in editable) {
-                    EditableRow(row.name, value, valueColor(v), null, null, saving == null) { onOpen(key) }
+                    AsEditRow(row.name, value, shownColor(v), null, null, saving == null) { onOpen(key) }
                 } else {
-                    ReadOnlyRow(row.name, value, valueColor(v), null)
+                    ReadOnlyRow(row.name, value, shownColor(v), null)
                 }
-                TroubleWords(trouble, key)
+                if (trouble != null && trouble.first == key) AsTroubleLine(trouble.second)
             }
             Hairline(Modifier.fillMaxWidth())
-            HText(stringResource(R.string.as_effort_body), Modifier.padding(vertical = 10.dp), style = Type.small, color = HN.inkDim)
+            HText(stringResource(R.string.as_effort_body), Modifier.padding(top = 8.dp, bottom = 4.dp), Type.small, HN.inkDim)
         }
     }
 }
 
-// ─── The Undo row ───────────────────────────────────────────────────────────
-
 @Composable
-private fun SettingUndoRow(offer: SettingUndo, codex: Boolean, savingIt: Boolean, onUndo: (what: String, line: String?) -> Unit) {
-    val context = LocalContext.current
-    val key = offer.key
-    val label = keyLabel(context, key)
-    val isUnset = offer.toText == null && offer.toOn == null
-    val valueWords = if (isUnset) null else shownWords(context, setValueOf(key, offer.toText, offer.toOn))
-    val line = offer.toText?.let { t -> valueLine(key, t)?.let { context.getString(it) } }
-    val detail = when {
-        isUnset && key == MODEL -> stringResource(R.string.as_undo_to, label, stringResource(agentDefault(codex)))
-        isUnset -> stringResource(R.string.as_undo_to_unset, label)
-        else -> stringResource(R.string.as_undo_to, label, valueWords ?: "")
-    }
-    ListRow(
-        stringResource(R.string.as_undo_row),
-        detail = if (savingIt) stringResource(R.string.as_saving) else detail,
-        onClick = {
-            if (!savingIt) onUndo(if (isUnset) label else valueWords ?: label, line)
-        },
-    )
+private fun AsTroubleLine(words: String) {
+    HText(words, Modifier.fillMaxWidth().padding(bottom = 8.dp), Type.small, HN.amber)
 }
 
 // ─── Rows ───────────────────────────────────────────────────────────────────
 
+/** A label and its value on one line, a body under them; one node for a screen reader; nothing taps. */
 @Composable
 internal fun ReadOnlyRow(label: String, value: String, valueColor: Color, body: String?) {
-    Column(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 10.dp),
-    ) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HText(label, Modifier.weight(1f), style = Type.body, color = HN.ink)
-            Spacer(Modifier.width(12.dp))
-            HText(value, Modifier.widthIn(max = 170.dp), style = Type.monoSmall, color = valueColor, maxLines = 1)
+            HText(label, Modifier.weight(1f), Type.body, HN.ink)
+            HText(
+                value, Modifier.padding(start = 12.dp).widthIn(max = VALUE_ROOM), Type.monoSmall, valueColor,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
-        if (body != null) {
-            Spacer(Modifier.height(2.dp))
-            HText(body, style = Type.small, color = HN.inkDim)
-        }
+        if (body != null) HText(body, Modifier.padding(top = 4.dp), Type.small, HN.inkDim)
     }
 }
 
+/** The most room a row's value takes, so its label always keeps the rest. */
+private val VALUE_ROOM = 160.dp
+
+/** A row that opens a picker: as a read-only row, with a chevron, its line and its when-words; the whole row taps. */
 @Composable
-private fun EditableRow(
+private fun AsEditRow(
     label: String,
     value: String,
-    valueColor: Color,
+    color: Color,
     line: String?,
-    whenWords: String?,
+    whenSaid: String?,
     enabled: Boolean,
-    onClick: () -> Unit,
+    onTap: () -> Unit,
 ) {
-    val source = remember { MutableInteractionSource() }
     Column(
-        Modifier.fillMaxWidth()
-            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(vertical = 10.dp),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onTap,
+            )
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HText(label, Modifier.weight(1f), style = Type.body, color = HN.ink)
-            Spacer(Modifier.width(12.dp))
-            HText(value, Modifier.widthIn(max = 170.dp), style = Type.monoSmall, color = valueColor, maxLines = 1)
-            Spacer(Modifier.width(8.dp))
-            Icon(Glyph.Chevron, size = 12.dp, color = HN.inkDim)
+            HText(label, Modifier.weight(1f), Type.body, HN.ink)
+            HText(
+                value, Modifier.padding(start = 12.dp).widthIn(max = VALUE_ROOM), Type.monoSmall, color,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Icon(Glyph.Chevron, Modifier.padding(start = 6.dp), color = HN.inkDim)
         }
-        if (line != null) {
-            Spacer(Modifier.height(2.dp))
-            HText(line, style = Type.small, color = HN.inkDim)
-        }
-        if (whenWords != null) {
-            Spacer(Modifier.height(2.dp))
-            HText(whenWords, style = Type.small, color = HN.inkMuted)
-        }
+        if (line != null) HText(line, Modifier.padding(top = 4.dp), Type.small, HN.inkDim)
+        if (whenSaid != null) HText(whenSaid, Modifier.padding(top = 4.dp), Type.small, HN.inkMuted)
     }
+}
+
+/** The Undo row: what the last change would be put back to; [onUndo] gets what to ask about (its words and line). */
+@Composable
+private fun AsUndoRow(offer: SettingUndo, codex: Boolean, saving: String?, onUndo: (what: String, line: String?) -> Unit) {
+    val key = offer.key
+    // A per-model effort key is named by the model in the key, never the effort table's display name.
+    val label = if (key == MODEL) stringResource(R.string.as_dm_title) else asLabel(key)
+    val unset = offer.toText == null && offer.toOn == null
+    val valueWords = if (unset) null else asShown(ShownSetting(key, ShownSetting.SET, offer.toText, offer.toOn))
+    val line = offer.toText?.let { valueLine(key, it) }?.let { stringResource(it) }
+    val detail = when {
+        valueWords != null -> stringResource(R.string.as_undo_to, label, valueWords)
+        key == MODEL -> stringResource(R.string.as_undo_to, label, stringResource(agentDefault(codex)))
+        else -> stringResource(R.string.as_undo_to_unset, label)
+    }
+    val isSaving = saving == key
+    ListRow(
+        stringResource(R.string.as_undo_row),
+        Modifier.fillMaxWidth(),
+        detail = if (isSaving) stringResource(R.string.as_saving) else detail,
+        onClick = { if (!isSaving) onUndo(valueWords ?: label, line) },
+    )
 }
 
 // ─── The picker sheet ───────────────────────────────────────────────────────
 
 @Composable
-private fun PickerSheet(
+private fun AsPickerSheet(
     key: String,
     choices: List<SettingChoice>,
     now: ShownSetting?,
     effortName: String?,
     codex: Boolean,
-    close: () -> Unit,
-    onPick: (SettingChoice, String, String?) -> Unit,
+    onClose: () -> Unit,
+    onPick: (choice: SettingChoice, words: String, line: String?) -> Unit,
 ) {
-    val context = LocalContext.current
-    val label = keyLabel(context, key, effortName)
-    PopupSheet(label, close) {
-        HText(label, style = Type.title, color = HN.ink)
-        val whenText = if (key == MODEL) stringResource(modelWhenWords(codex)) else whenOf(context, key)
-        if (whenText != null) {
-            Spacer(Modifier.height(4.dp))
-            HText(whenText, style = Type.small, color = HN.inkMuted)
-        }
+    val label = if (key == MODEL) stringResource(R.string.as_dm_title) else asLabel(key, effortName)
+    val whenId = if (key == MODEL) modelWhenWords(codex) else whenWords(key)
+    PopupSheet(label, onClose) {
+        HText(label, Modifier.padding(bottom = 6.dp), Type.title, HN.ink)
+        if (whenId != null) HText(stringResource(whenId), Modifier.padding(bottom = 6.dp), Type.small, HN.inkMuted)
+        // A permissive value in the file that isn't offered: it can only be moved off.
         if (now != null && now.state == ShownSetting.SET && key != MODEL && choices.none { it.isCurrent(now) }) {
-            Spacer(Modifier.height(6.dp))
-            HText(stringResource(R.string.as_now_off_list, shownWords(context, now)), style = Type.small, color = HN.amber)
+            HText(stringResource(R.string.as_now_off_list, asShown(now)), Modifier.padding(bottom = 6.dp), Type.small, HN.amber)
         }
-        if (key == "approval_policy") {
-            Spacer(Modifier.height(6.dp))
-            HText(stringResource(R.string.as_approval_note), style = Type.small, color = HN.inkDim)
+        if (key == APPROVAL) HText(stringResource(R.string.as_approval_note), Modifier.padding(bottom = 6.dp), Type.small, HN.inkDim)
+        for (choice in choices) {
+            val words = asChoiceWords(key, choice, codex)
+            val line = asChoiceLine(key, choice, words, codex)
+            val current = choice.isCurrent(now)
+            AsChoiceRow(words, line, current) { if (current) onClose() else onPick(choice, words, line) }
         }
-        Spacer(Modifier.height(8.dp))
-        choices.forEach { c ->
-            val current = c.isCurrent(now)
-            val words = choiceWords(context, key, c, codex)
-            val line = choiceLine(context, key, c, codex, words)
-            val source = remember(c) { MutableInteractionSource() }
-            Row(
-                Modifier.fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .selectable(selected = current, interactionSource = source, indication = null, role = Role.RadioButton) {
-                        if (current) close() else onPick(c, words, line)
-                    }
-                    .padding(vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    HText(words, style = Type.body, color = if (current) HN.ink else HN.inkMuted)
-                    if (line != null) HText(line, style = Type.small, color = HN.inkDim)
-                }
-                Spacer(Modifier.width(12.dp))
-                if (current) Icon(Glyph.Check, size = 14.dp, color = HN.accent)
-            }
+    }
+}
+
+@Composable
+private fun asChoiceWords(key: String, choice: SettingChoice, codex: Boolean): String = when {
+    choice.label != null -> choice.label!!
+    choice.clears -> stringResource(if (key == MODEL) agentDefault(codex) else R.string.as_effort_default)
+    else -> asShown(ShownSetting(key, ShownSetting.SET, choice.text, choice.on))
+}
+
+@Composable
+private fun asChoiceLine(key: String, choice: SettingChoice, words: String, codex: Boolean): String? = when {
+    key == MODEL && choice.clears -> stringResource(if (codex) R.string.as_dm_codex_clear else R.string.as_dm_claude_clear)
+    // Two names can share a model, and two models a name: the id tells them apart.
+    key == MODEL -> choice.text?.takeIf { it != words }
+    else -> choice.text?.let { valueLine(key, it) }?.let { stringResource(it) }
+}
+
+@Composable
+private fun AsChoiceRow(words: String, line: String?, current: Boolean, onTap: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(
+                selected = current,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onTap,
+            )
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            HText(words, style = Type.body, color = if (current) HN.ink else HN.inkMuted)
+            if (line != null) HText(line, Modifier.padding(top = 2.dp), Type.small, HN.inkDim)
         }
+        if (current) Icon(Glyph.Check, Modifier.padding(start = 12.dp), color = HN.accent)
     }
 }
 
 // ─── The summaries ──────────────────────────────────────────────────────────
 
 @Composable
-private fun ClaudeSummary(s: ClaudeSettingsSummary, onRules: () -> Unit) {
+private fun AsClaudeSummaryBox(summary: ClaudeSettingsSummary, onRules: () -> Unit) {
+    fun count(n: Int?): String = n?.toString() ?: "?"
     Card(Modifier.fillMaxWidth()) {
-        Column {
+        Column(Modifier.fillMaxWidth()) {
             NavRow(
                 stringResource(R.string.as_rules),
-                stringResource(
-                    R.string.as_rules_value,
-                    s.allow?.toString() ?: "?",
-                    s.ask?.toString() ?: "?",
-                    s.deny?.toString() ?: "?",
-                ),
+                stringResource(R.string.as_rules_value, count(summary.allow), count(summary.ask), count(summary.deny)),
                 onRules,
             )
             Hairline(Modifier.fillMaxWidth())
-            NamesRow(stringResource(R.string.as_hooks), s.hookEvents, stringResource(R.string.as_hooks_body))
-            if (s.hiddenHooks > 0) {
+            AsNamesRow(stringResource(R.string.as_hooks), summary.hookEvents, stringResource(R.string.as_hooks_body))
+            if (summary.hiddenHooks > 0) {
                 Hairline(Modifier.fillMaxWidth())
                 HText(
-                    pluralStringResource(R.plurals.as_hidden, s.hiddenHooks, s.hiddenHooks),
-                    Modifier.padding(vertical = 10.dp),
-                    style = Type.small,
-                    color = HN.inkDim,
+                    pluralStringResource(R.plurals.as_hidden, summary.hiddenHooks, summary.hiddenHooks),
+                    Modifier.padding(top = 8.dp, bottom = 4.dp), Type.small, HN.inkDim,
                 )
             }
         }
@@ -836,14 +814,14 @@ private fun ClaudeSummary(s: ClaudeSettingsSummary, onRules: () -> Unit) {
 }
 
 @Composable
-private fun CodexSummary(s: CodexSettingsSummary, onRules: () -> Unit) {
+private fun AsCodexSummaryBox(summary: CodexSettingsSummary, onRules: () -> Unit) {
+    val projects = summary.projects
     Card(Modifier.fillMaxWidth()) {
-        Column {
-            val unknown = s.projects == null
+        Column(Modifier.fillMaxWidth()) {
             ReadOnlyRow(
                 stringResource(R.string.as_projects),
-                s.projects?.toString() ?: stringResource(R.string.as_unrecognised),
-                if (unknown) HN.amber else HN.ink,
+                projects?.toString() ?: stringResource(R.string.as_unrecognised),
+                if (projects == null) HN.amber else HN.ink,
                 stringResource(R.string.as_projects_body),
             )
             Hairline(Modifier.fillMaxWidth())
@@ -852,22 +830,24 @@ private fun CodexSummary(s: CodexSettingsSummary, onRules: () -> Unit) {
     }
 }
 
+/** A label and how many names (or that they're unknown, or none), its line, then the names one per line; one node. */
 @Composable
-private fun NamesRow(label: String, names: List<String>?, line: String) {
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 10.dp)) {
+private fun AsNamesRow(label: String, names: List<String>?, line: String) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HText(label, Modifier.weight(1f), style = Type.body, color = HN.ink)
-            when {
-                names == null -> HText(stringResource(R.string.as_unrecognised), style = Type.monoSmall, color = HN.amber, maxLines = 1)
-                names.isEmpty() -> HText(stringResource(R.string.as_none), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
-                else -> HText(names.size.toString(), style = Type.monoSmall, color = HN.ink, maxLines = 1)
+            HText(label, Modifier.weight(1f), Type.body, HN.ink)
+            val (count, color) = when {
+                names == null -> stringResource(R.string.as_unrecognised) to HN.amber
+                names.isEmpty() -> stringResource(R.string.as_none) to HN.inkDim
+                else -> names.size.toString() to HN.ink
             }
+            HText(count, Modifier.padding(start = 12.dp), Type.monoSmall, color)
         }
-        Spacer(Modifier.height(2.dp))
-        HText(line, style = Type.small, color = HN.inkDim)
+        HText(line, Modifier.padding(top = 4.dp), Type.small, HN.inkDim)
         if (!names.isNullOrEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            HText(names.joinToString("\n"), style = Type.monoSmall, color = HN.inkMuted)
+            Column(Modifier.padding(top = 4.dp)) {
+                for (name in names) HText(name, style = Type.monoSmall, color = HN.inkMuted)
+            }
         }
     }
 }
