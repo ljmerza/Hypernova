@@ -117,7 +117,7 @@ internal fun GlassWindow(onDismiss: () -> Unit, pane: String, tint: Color?, cont
                         // The card takes its own taps; a tap on it never reaches the scrim.
                         .pointerInput(Unit) { detectTapGestures { } },
                 ) {
-                    KitScreen { content(shown) }
+                    content(shown)
                 }
             }
         }
