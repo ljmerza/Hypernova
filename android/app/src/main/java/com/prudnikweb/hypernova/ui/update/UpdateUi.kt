@@ -2,7 +2,7 @@
 package com.prudnikweb.hypernova.ui.update
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -11,9 +11,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,24 +28,20 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -52,14 +52,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.floor
-import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 import com.prudnikweb.hypernova.data.AboutUpdate
 import com.prudnikweb.hypernova.data.AppUpdate
 import com.prudnikweb.hypernova.data.AppUpdater
 import com.prudnikweb.hypernova.ui.components.Button
 import com.prudnikweb.hypernova.ui.components.ButtonKind
+import android.content.Context
 import com.prudnikweb.hypernova.ui.theme.HN
 import com.prudnikweb.hypernova.ui.theme.HText
 import androidx.compose.ui.platform.LocalContext
@@ -71,9 +70,23 @@ import com.prudnikweb.hypernova.data.UpdateState
 import com.prudnikweb.hypernova.ui.components.screenSides
 import androidx.compose.ui.res.stringResource
 
+// ── Sizes: the Console look's, chosen here ──
+
+private val UpdUiBarHeight = 3.dp
+private val UpdUiMarkSize = 8.dp
+private val UpdUiInnerRoom = 12.dp
+private val UpdUiGap = 10.dp
+private val UpdUiTopRoom = 8.dp
+
+/** How far up a swipe must go to put a step away: about a finger's width. */
+private val UpdUiPutAwayDistance = 48.dp
+
+/** The track's strength over whatever is behind it. */
+private const val UpdUiTrackAlpha = 0.16f
+
 // ── Words ──
 
-/** The sentence for [f]. */
+/** The sentence for why an update stopped. */
 @Composable
 fun updateFailureText(f: UpdateFailure): String = stringResource(
     when (f) {
@@ -89,9 +102,9 @@ fun updateFailureText(f: UpdateFailure): String = stringResource(
     },
 )
 
-/** The step's line for the banner; null only for [UpdateState.Idle]. */
+/** The banner's step line, or null while idle. */
 @Composable
-private fun stepLine(s: UpdateState): String? = when (s) {
+private fun updUiStepLine(s: UpdateState): String? = when (s) {
     UpdateState.Idle -> null
     is UpdateState.Downloading -> stringResource(R.string.update_downloading)
     is UpdateState.Checking -> stringResource(R.string.update_checking)
@@ -101,209 +114,189 @@ private fun stepLine(s: UpdateState): String? = when (s) {
     is UpdateState.Failed -> updateFailureText(s.failure)
 }
 
-/** The whole percentage, rounded down, kept within 0..100. */
-private fun wholePercent(fraction: Float): Int =
-    floor(fraction.coerceIn(0f, 1f) * 100f).toInt().coerceIn(0, 100)
+/**
+ * The whole percentage, rounded down. A hair of slack keeps a fraction that is a round percentage in Float (0.29f is
+ * 28.999998… as a double) from dropping a point.
+ */
+private fun updUiPercent(f: Float): Int = floor(f * 100f + 1e-3f).toInt().coerceIn(0, 100)
 
 @Composable
-private fun percentText(fraction: Float): String = stringResource(R.string.update_percent, wholePercent(fraction))
-
-/** A polite live region heard as a progress bar at [progress] in 0..1. */
-private fun Modifier.progressSemantics(progress: Float): Modifier = semantics {
-    liveRegion = LiveRegionMode.Polite
-    progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
-}
+private fun updUiPercentText(f: Float): String = stringResource(R.string.update_percent, updUiPercent(f))
 
 // ── The progress bar ──
 
-private val BarHeight = 2.dp
-private const val TRACK_ALPHA = 0.09f
-
-/** The download as a hairline bar. [fraction] null: the size isn't known, so only the track. */
+/** A thin square-ended bar across the width it's given: the track, and [fraction] of it done from the left in [color]. */
 @Composable
 fun UpdateBar(fraction: Float?, modifier: Modifier = Modifier, color: Color = HN.accent) {
+    val done = fraction?.takeIf { it > 0f }?.coerceAtMost(1f) ?: 0f
     Box(
         modifier
             .fillMaxWidth()
-            .height(BarHeight)
+            .height(UpdUiBarHeight)
             .drawBehind {
-                val radius = CornerRadius(size.height / 2f, size.height / 2f)
-                drawRoundRect(color = HN.ink.copy(alpha = TRACK_ALPHA), cornerRadius = radius)
-                if (fraction != null && fraction > 0f) {
-                    drawRoundRect(
-                        color = color,
-                        size = Size(size.width * fraction.coerceAtMost(1f), size.height),
-                        cornerRadius = radius,
-                    )
-                }
+                drawRect(HN.ink.copy(alpha = UpdUiTrackAlpha))
+                if (done > 0f) drawRect(color, size = Size(size.width * done, size.height))
             },
     )
 }
 
-// ── The banner ──
-
-/** The kind of a state, whatever its fields: what a swipe puts away. */
-private enum class StepKind { Idle, Downloading, Checking, NeedsPermission, Confirming, Failed }
-
-private fun kindOf(s: UpdateState): StepKind = when (s) {
-    UpdateState.Idle -> StepKind.Idle
-    is UpdateState.Downloading -> StepKind.Downloading
-    is UpdateState.Checking -> StepKind.Checking
-    is UpdateState.NeedsPermission -> StepKind.NeedsPermission
-    is UpdateState.Confirming -> StepKind.Confirming
-    is UpdateState.Failed -> StepKind.Failed
+/** Heard as a polite progress bar at [value] in 0..1. */
+private fun Modifier.updUiHeardProgress(value: Float): Modifier = semantics {
+    progressBarRangeInfo = ProgressBarRangeInfo(value.takeUnless { it.isNaN() }?.coerceIn(0f, 1f) ?: 0f, 0f..1f)
+    liveRegion = LiveRegionMode.Polite
 }
 
-private const val SWIPE_AWAY = 40f
-private const val FILL_ALPHA = 0.97f
-private const val BORDER_ALPHA = 0.35f
-private val BannerShape = RoundedCornerShape(18.dp)
+// ── The banner ──
 
-/** The banner over the app while an update is under way; [covered] while a notice's banner is showing in its place. */
+/** The kinds of step a swipe puts away; a step's fields (progress, failure) don't change its kind. */
+private enum class UpdUiStepKind { Idle, Downloading, Checking, NeedsPermission, Confirming, Failed }
+
+private val UpdateState.updUiKind: UpdUiStepKind
+    get() = when (this) {
+        UpdateState.Idle -> UpdUiStepKind.Idle
+        is UpdateState.Downloading -> UpdUiStepKind.Downloading
+        is UpdateState.Checking -> UpdUiStepKind.Checking
+        is UpdateState.NeedsPermission -> UpdUiStepKind.NeedsPermission
+        is UpdateState.Confirming -> UpdUiStepKind.Confirming
+        is UpdateState.Failed -> UpdUiStepKind.Failed
+    }
+
+/** What the banner last showed, so it keeps showing it while it goes. Plain fields: only read while composing. */
+private class UpdUiBannerMemory {
+    var state: UpdateState? = null
+    var target: AppUpdate? = null
+}
+
+/** The update's banner at the top centre of the screen it fills, while an update is under way and not put away. */
 @Composable
 fun UpdateBannerHost(covered: Boolean, modifier: Modifier = Modifier) {
     val state = AppUpdater.state
     val target = AppUpdater.target
-    val kind = kindOf(state)
-
-    // Put away for this kind of state only; a new kind starts afresh.
+    val kind = state.updUiKind
+    // Put away for this kind only: the next kind of state starts with a fresh flag.
     var putAway by remember(kind) { mutableStateOf(false) }
+    val memory = remember { UpdUiBannerMemory() }
+    if (state !is UpdateState.Idle) memory.state = state
+    if (target != null) memory.target = target
+    val shownState = memory.state
+    val shownTarget = memory.target
+    val visible = state !is UpdateState.Idle && target != null && !covered && !putAway
 
-    // What the banner shows, kept while it goes.
-    var shown by remember { mutableStateOf<Pair<UpdateState, AppUpdate>?>(null) }
-    if (state != UpdateState.Idle && target != null && shown != (state to target)) shown = state to target
-
-    val visible = state != UpdateState.Idle && target != null && !covered && !putAway
-
-    val density = LocalDensity.current
-    val statusBar = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
-
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Box(modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
-            modifier = Modifier.padding(top = statusBar + 8.dp).screenSides().fillMaxWidth(),
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
             enter = fadeIn(tween(Motion.DIALOG)) +
                 slideInVertically(tween(Motion.REVEAL, easing = Motion.Expo)) { -it },
-            exit = fadeOut(tween(Motion.DIALOG)) +
-                slideOutVertically(tween(Motion.DIALOG)) { -it / 2 },
+            exit = fadeOut(tween(Motion.DIALOG)) + slideOutVertically(tween(Motion.DIALOG)) { -it / 2 },
         ) {
-            val (s, t) = shown ?: return@AnimatedVisibility
-            UpdateBanner(
-                state = s,
-                target = t,
-                onPutAway = { if (kindOf(s) == kind) putAway = true },
-            )
+            if (shownState != null && shownTarget != null) {
+                key(shownState.updUiKind) {
+                    UpdUiBannerBox(shownState, shownTarget, onPutAway = { if (it == kind) putAway = true })
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun UpdateBanner(state: UpdateState, target: AppUpdate, onPutAway: () -> Unit) {
+private fun UpdUiBannerBox(state: UpdateState, target: AppUpdate, onPutAway: (UpdUiStepKind) -> Unit) {
     val context = LocalContext.current
-    val failed = state is UpdateState.Failed
-    val color = if (failed) HN.amber else HN.accent
-    val kind = kindOf(state)
+    val color = if (state is UpdateState.Failed) HN.amber else HN.accent
+    val threshold = with(LocalDensity.current) { UpdUiPutAwayDistance.toPx() }
+    val putAway by rememberUpdatedState(onPutAway)
+    val current by rememberUpdatedState(state)
+    var lift by remember { mutableFloatStateOf(0f) }
+    val drag = rememberDraggableState { delta -> lift = (lift + delta).coerceAtMost(0f) }
 
-    val scope = rememberCoroutineScope()
-    val drag = remember(kind) { Animatable(0f) }
-    val latestPutAway by rememberUpdatedState(onPutAway)
-    val latestContext by rememberUpdatedState(context)
-
-    Column(
+    Box(
         Modifier
             .fillMaxWidth()
-            .pointerInput(kind) {
-                var total = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { total = 0f },
-                    onDragEnd = {
-                        if (total < -SWIPE_AWAY) {
-                            latestPutAway()
-                            if (failed) AppUpdater.dismiss(latestContext)
-                        }
-                        scope.launch { drag.animateTo(0f, spring()) }
-                    },
-                    onDragCancel = { scope.launch { drag.animateTo(0f, spring()) } },
-                ) { change, amount ->
-                    change.consume()
-                    total += amount
-                    val to = min(0f, total)
-                    scope.launch { drag.snapTo(to) }
-                }
-            }
-            .offset { IntOffset(0, drag.value.roundToInt()) }
-            .clip(BannerShape)
-            .background(HN.bg900.copy(alpha = FILL_ALPHA))
-            .border(1.dp, color.copy(alpha = BORDER_ALPHA), BannerShape)
-            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(top = UpdUiTopRoom)
+            .screenSides()
+            .offset { IntOffset(0, lift.roundToInt()) }
+            .draggable(
+                state = drag,
+                orientation = Orientation.Vertical,
+                onDragStopped = {
+                    if (-lift >= threshold) {
+                        val step = current
+                        putAway(step.updUiKind)
+                        if (step is UpdateState.Failed) AppUpdater.dismiss(context)
+                    }
+                    animate(lift, 0f, animationSpec = spring()) { v, _ -> lift = v }
+                },
+            )
+            .background(HN.bg900.copy(alpha = 0.97f))
+            .border(1.dp, color.copy(alpha = 0.5f))
+            .padding(UpdUiInnerRoom),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+        UpdUiBannerInside(state, target, color, context)
+    }
+}
+
+@Composable
+private fun UpdUiBannerInside(state: UpdateState, target: AppUpdate, color: Color, context: Context) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(UpdUiGap),
+        ) {
+            Box(Modifier.size(UpdUiMarkSize).background(color))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HText(
-                        stringResource(if (failed) R.string.update_failed else R.string.update_title).uppercase(),
+                        stringResource(if (state is UpdateState.Failed) R.string.update_failed else R.string.update_title),
                         style = Type.label,
                         color = color,
-                        maxLines = 1,
+                        overflow = TextOverflow.Visible,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    HText(
-                        target.versionName,
-                        Modifier.weight(1f, fill = false),
-                        style = Type.monoSmall,
-                        color = HN.inkDim,
-                        maxLines = 1,
-                    )
+                    if (target.versionName.isNotBlank()) {
+                        HText(target.versionName, style = Type.monoSmall, color = HN.inkDim, overflow = TextOverflow.Visible)
+                    }
                 }
-                Spacer(Modifier.height(3.dp))
-                HText(
-                    stepLine(state).orEmpty(),
-                    style = Type.small,
-                    color = HN.ink,
-                    // CHANGE-1: words wrap whole, never cut: no line limit, no ellipsis.
-                    maxLines = Int.MAX_VALUE,
-                    overflow = TextOverflow.Visible,
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            when (state) {
-                is UpdateState.Downloading -> state.fraction?.let {
-                    HText(percentText(it), style = Type.monoSmall, color = HN.accent, maxLines = 1)
+                // Whole, as many lines as it takes: no line limit, nothing cut.
+                updUiStepLine(state)?.let {
+                    HText(it, style = Type.small, color = HN.ink, overflow = TextOverflow.Visible)
                 }
-                is UpdateState.NeedsPermission -> Button(
-                    stringResource(R.string.update_allow),
-                    onClick = { AppUpdater.allowInstalls(context) },
-                    kind = ButtonKind.Main,
-                )
-                is UpdateState.Confirming -> Button(
-                    stringResource(R.string.update_install),
-                    onClick = { AppUpdater.start(context, target) },
-                    kind = ButtonKind.Main,
-                )
-                is UpdateState.Failed -> Button(
-                    stringResource(R.string.try_again),
-                    onClick = { AppUpdater.start(context, target) },
-                )
-                is UpdateState.Checking, UpdateState.Idle -> Unit
             }
+            UpdUiBannerEnd(state, target, context)
         }
-        val bar: Pair<Float?, Float>? = when (state) {
-            is UpdateState.Downloading -> state.fraction to (state.fraction ?: 0f)
-            is UpdateState.Checking -> 1f to 1f
-            else -> null
-        }
-        if (bar != null) {
-            Spacer(Modifier.height(10.dp))
-            UpdateBar(bar.first, Modifier.progressSemantics(bar.second))
+        when (state) {
+            is UpdateState.Downloading -> UpdUiBannerBar(state.fraction, state.fraction ?: 0f)
+            is UpdateState.Checking -> UpdUiBannerBar(1f, 1f)
+            else -> {}
         }
     }
 }
 
-// ── The row ──
+@Composable
+private fun UpdUiBannerBar(fraction: Float?, heard: Float) {
+    Spacer(Modifier.height(UpdUiGap))
+    UpdateBar(fraction, Modifier.fillMaxWidth().updUiHeardProgress(heard))
+}
 
-/** Settings → About's row for an offered update. */
+@Composable
+private fun UpdUiBannerEnd(state: UpdateState, target: AppUpdate, context: Context) {
+    when (state) {
+        is UpdateState.Downloading -> state.fraction?.let {
+            HText(updUiPercentText(it), style = Type.monoSmall, color = HN.accent, maxLines = 1, overflow = TextOverflow.Visible)
+        }
+        is UpdateState.NeedsPermission ->
+            Button(stringResource(R.string.update_allow), { AppUpdater.allowInstalls(context) }, kind = ButtonKind.Main)
+        is UpdateState.Confirming ->
+            Button(stringResource(R.string.update_install), { AppUpdater.start(context, target) }, kind = ButtonKind.Main)
+        is UpdateState.Failed ->
+            Button(stringResource(R.string.try_again), { AppUpdater.start(context, target) })
+        is UpdateState.Checking, UpdateState.Idle -> {}
+    }
+}
+
+// ── The row in Settings → About ──
+
+/** The offer of a newer app in Settings → About: its name, where it is, its button, and its bar while it works. */
 @Composable
 fun AboutUpdateRow(row: AboutUpdate, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -320,58 +313,44 @@ fun AboutUpdateRow(row: AboutUpdate, modifier: Modifier = Modifier) {
     }
     val working = row.step == AboutUpdate.Step.Downloading || row.step == AboutUpdate.Step.Checking
 
-    Column(modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(UpdUiInnerRoom),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 HText(
                     stringResource(R.string.about_update_available, name),
                     style = Type.small,
                     color = color,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Visible,
                 )
-                if (line != null) {
-                    Spacer(Modifier.height(2.dp))
-                    HText(
-                        line,
-                        style = Type.small,
-                        color = if (failed) HN.amber else HN.inkMuted,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                line?.let {
+                    HText(it, style = Type.small, color = if (failed) HN.amber else HN.inkMuted, overflow = TextOverflow.Visible)
                 }
             }
-            Spacer(Modifier.width(10.dp))
             when (row.action) {
                 AboutUpdate.Action.Update -> Button(
-                    stringResource(R.string.about_update_button),
-                    onClick = { AppUpdater.start(context, row.update) },
-                    kind = ButtonKind.Main,
+                    stringResource(R.string.about_update_button), { AppUpdater.start(context, row.update) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.Allow -> Button(
-                    stringResource(R.string.update_allow),
-                    onClick = { AppUpdater.allowInstalls(context) },
-                    kind = ButtonKind.Main,
+                    stringResource(R.string.update_allow), { AppUpdater.allowInstalls(context) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.Install -> Button(
-                    stringResource(R.string.update_install),
-                    onClick = { AppUpdater.start(context, row.update) },
-                    kind = ButtonKind.Main,
+                    stringResource(R.string.update_install), { AppUpdater.start(context, row.update) }, kind = ButtonKind.Main,
                 )
                 AboutUpdate.Action.TryAgain -> Button(
-                    stringResource(R.string.try_again),
-                    onClick = { AppUpdater.start(context, row.update) },
+                    stringResource(R.string.try_again), { AppUpdater.start(context, row.update) },
                 )
-                null -> if (row.step == AboutUpdate.Step.Downloading) {
-                    row.fraction?.let {
-                        HText(percentText(it), style = Type.monoSmall, color = HN.accent, maxLines = 1)
-                    }
+                null -> if (row.step == AboutUpdate.Step.Downloading) row.fraction?.let {
+                    HText(updUiPercentText(it), style = Type.monoSmall, color = HN.accent, maxLines = 1, overflow = TextOverflow.Visible)
                 }
             }
         }
         if (working) {
-            Spacer(Modifier.height(8.dp))
-            UpdateBar(row.fraction, Modifier.progressSemantics(row.fraction ?: 0f))
+            Spacer(Modifier.height(UpdUiGap))
+            UpdateBar(row.fraction, Modifier.fillMaxWidth().updUiHeardProgress(row.fraction ?: 0f))
         }
     }
 }

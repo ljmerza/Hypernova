@@ -78,7 +78,7 @@ class UpdateBannerTest {
         until("the download fails") { AppUpdater.state is UpdateState.Failed }
         assertEquals(UpdateFailure.Network, (AppUpdater.state as UpdateState.Failed).failure)
         banner()
-        rule.onNodeWithText(str(R.string.update_failed).uppercase()).assertExists()
+        rule.onNodeWithText(str(R.string.update_failed)).assertExists()
         rule.onNodeWithText(str(R.string.update_fail_network)).assertExists()
         rule.onNodeWithText(str(R.string.try_again)).assertExists()
         rule.snap("update_banner_failed")
