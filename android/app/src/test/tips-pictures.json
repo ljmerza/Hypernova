@@ -32,7 +32,7 @@
         588,
         320
       ],
-      "sha256": "a103d6f9130ef33bc38f80d407885510134ccc0ce5cabb27c4cc4ce78abf9942"
+      "sha256": "421ed1d521362c1412b05235641851ea34d1a9ddc77f8fd1ce8b1c1a682ee400"
     },
     {
       "name": "tip_history",
@@ -43,7 +43,7 @@
         378,
         520
       ],
-      "sha256": "fc7e243c7b8f3a755ce9eedae3c4108c52e69fd8c2051efb2604344aab31fc61"
+      "sha256": "3e96fbf721c1f09c8854adf88be540459d15ddd3fb57ea3ba1f2ed61342f0f54"
     },
     {
       "name": "tip_chat_top",
@@ -54,7 +54,7 @@
         378,
         205
       ],
-      "sha256": "abb2de6fcd7b203e656f9b2fced0934bfa3901949dc62c26ab5ced3f7a644c41"
+      "sha256": "4e5a32b2bffcf7a99e64272b529c044a31997080a1cf66706d98f4c9c27ea515"
     },
     {
       "name": "tip_chat_code",
@@ -65,7 +65,7 @@
         588,
         670
       ],
-      "sha256": "fb38466aad421f523f9726088f79cf13ff8a1dc30bbe9e95cb54a399f3356854"
+      "sha256": "e4f1e2e19457d7211556cb0ecbc538aad6ad4e5b44f9c65f5da8f2345f0a2440"
     },
     {
       "name": "tip_chat_waiting",
@@ -76,7 +76,7 @@
         588,
         560
       ],
-      "sha256": "1d0616e70ff78ffe65c21db46cb693eeefc188231266e03ae8a1a70a4fccb62e"
+      "sha256": "9c86928f102ecf486a513357f7b0fa617a1fa56f4851fab9807748e8fce999e0"
     },
     {
       "name": "tip_box_typed",
@@ -87,7 +87,7 @@
         378,
         840
       ],
-      "sha256": "0faa09754227d47d196a6b2e6cc21ab454cba509354657df2a5dd619c5f5f8e7"
+      "sha256": "261fc4539afb412b4e888d4fdda49183622b4057e4d058f83b95620526c0c7d4"
     },
     {
       "name": "tip_box_empty",
@@ -98,7 +98,7 @@
         378,
         840
       ],
-      "sha256": "2a8e33685398150ed0d858560897bc126332556d92e7a9263794250855eb5056"
+      "sha256": "ce0001a5c4a2480fe8831f185067001e3a41a4e9aa11c23aeae16bd01523ca48"
     },
     {
       "name": "tip_attach",
@@ -109,7 +109,7 @@
         378,
         840
       ],
-      "sha256": "d8425c7179749d32a0d3e0ba4a73c019e538316839c7f116267d26fe4b7ad0f5"
+      "sha256": "3bb5e5eab199f67327515e870c9ee54f98569813719664efd6edc222271aeed2"
     },
     {
       "name": "tip_sheet_tabs",
@@ -120,7 +120,7 @@
         378,
         350
       ],
-      "sha256": "f4e4d7dd052d34e372cc48664ec79e4dd225c94e2f7601b1ed5b2425b147fdea"
+      "sha256": "0c96e4b41c6f4e7705708112a6d42ca37f7ca347b67040300d06b6b24c3d5055"
     },
     {
       "name": "tip_sheet_top",
@@ -131,7 +131,7 @@
         588,
         1250
       ],
-      "sha256": "9ab903f12b30888772a6372394882fd685cb070e7bd6b53730a59fade91cefab"
+      "sha256": "20d8ffe45b86e10ae453b1095bf84e57f9afce93016287dd524a594798a7aa02"
     },
     {
       "name": "tip_new_session",
@@ -142,7 +142,7 @@
         588,
         1224
       ],
-      "sha256": "35dd2d1a6c7f007a35f72b99fd8ec2ed2a3b3d018befb8986d9a2fdeac4c8b6a"
+      "sha256": "374e29da97f2dbc649ee7f8e5bbff61da0783a0c8535f4b73322bf6b14191e47"
     },
     {
       "name": "tip_viewer",
@@ -153,7 +153,7 @@
         378,
         260
       ],
-      "sha256": "37b736e97fed36e635ba8bf36ed490a09e1206defe9652a2a51f9d750e57cd2e"
+      "sha256": "042d9dca8bedcf01c3b237d3fe7af41909b2c9452849b1ce0a17f3500acb528e"
     },
     {
       "name": "tip_terminal_key",
@@ -164,7 +164,7 @@
         378,
         60
       ],
-      "sha256": "3391588f40f4ee8b7c1955d284a8a83d52384d24275ff985af48348d2346a6c8"
+      "sha256": "6b384aebeddf2ee4e290ebd0b9ca622597ed71c1cf0df46c9196e470eb3e9ece"
     },
     {
       "name": "tip_banner",
@@ -175,7 +175,7 @@
         588,
         174
       ],
-      "sha256": "57194e50488817ff28fc3a74040feeb1832c073e57c15d9a5409f63df0a2ea68"
+      "sha256": "16fe7a2e26f30854f427607c7440cf828b46725dc2dbc188e329517de5e76e50"
     },
     {
       "name": "tip_about",
@@ -186,7 +186,7 @@
         378,
         1295
       ],
-      "sha256": "5e25367e90662f4521dd392284ac35810792377ea4d024d8ec893227f90cd64d"
+      "sha256": "147a5872189f25b2843d71b17aec4efff1c1e7ed44be69f244a0e71bba3275a6"
     }
   ]
 }

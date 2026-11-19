@@ -91,9 +91,11 @@ class StatusBarClockTest {
 
     @Test fun foldedItsTheSameHeightAndSaysNothingNew() {
         show(hub(rich()))
-        val folded = expand().fetchSemanticsNode().size.height
-        // Its 48dp row, whatever the turn knows: nothing of the details on the way.
-        assertEquals(with(rule.density) { 48.dp.roundToPx() }, folded)
+        val head = expand().fetchSemanticsNode()
+        // The thin bar (owner, 2026-11-18): the head is drawn no taller than its small Stop, whatever the turn knows,
+        // and still answers a thumb over 48dp, the touch area reaching past what is drawn.
+        assertTrue("head drawn ${head.size.height}px", head.size.height <= with(rule.density) { 30.dp.roundToPx() })
+        assertTrue("head touch ${head.touchBoundsInRoot.height}px", head.touchBoundsInRoot.height >= with(rule.density) { 48.dp.toPx() } - 1f)
         for (word in listOf(str(R.string.status_detail_turn), str(R.string.status_detail_tokens), str(R.string.status_detail_step), str(R.string.status_detail_at_once))) {
             assertTrue("$word shows folded", text(word).isEmpty())
         }
@@ -102,6 +104,7 @@ class StatusBarClockTest {
 
     @Test fun itOpensToTheDetailsAndFolds() {
         show(hub(rich()))
+        val foldedHeight = expand().fetchSemanticsNode().size.height
         expand().performClick()
         rule.waitForIdle()
         fold().assertExists()
@@ -116,7 +119,7 @@ class StatusBarClockTest {
         rule.waitForIdle()
         expand().assertExists()
         assertTrue(text(str(R.string.status_detail_turn)).isEmpty())
-        assertEquals(with(rule.density) { 48.dp.roundToPx() }, expand().fetchSemanticsNode().size.height)
+        assertEquals("folded again, the same height as before it opened", foldedHeight, expand().fetchSemanticsNode().size.height)
     }
 
     @Test fun theCommandIsLeftToTheChat() {
