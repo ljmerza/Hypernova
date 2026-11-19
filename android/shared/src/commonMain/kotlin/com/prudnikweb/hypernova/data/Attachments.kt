@@ -7,112 +7,126 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-
-import kotlinx.coroutines.Job
 import java.io.OutputStream
 import java.util.Locale
+import kotlinx.coroutines.Job
 
-private val IMAGE_EXT = setOf("png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp")
+private val pictureExtensions = setOf("bmp", "gif", "heic", "heif", "jpeg", "jpg", "png", "webp")
 
-/** True for pictures the phone can show (SVG is text). */
-fun isImage(mime: String?, name: String): Boolean =
-    mime?.startsWith("image/") == true && mime != "image/svg+xml" ||
-        name.substringAfterLast('.', "").lowercase(Locale.ROOT) in IMAGE_EXT
+/** Whether the file can be shown as a picture, judged by its type and by its name's extension. */
+fun isImage(mime: String?, name: String): Boolean {
+    if (mime != null && mime.startsWith("image/") && mime != "image/svg+xml") return true
+    val dot = name.lastIndexOf('.')
+    if (dot < 0) return false
+    return name.substring(dot + 1).lowercase(Locale.ROOT) in pictureExtensions
+}
 
-/** A file attached to a prompt, once it's on the Mac at [path]. */
+/** A file that is on the server. */
 @Immutable
 data class Attachment(val path: String, val name: String, val mime: String?, val size: Long) {
     val isImage: Boolean get() = isImage(mime, name)
 }
 
-/**
- * A picked file, ready to upload: [write] sends its bytes, streaming a file from where it is
- * (never whole in memory). [length] is -1 when it isn't known exactly.
- */
+/** A picked file waiting to be uploaded; [write] streams it, [length] is -1 when unknown. */
 class Upload(val name: String, val mime: String, val length: Long, val write: (OutputStream) -> Unit)
 
-/**
- * A file in a composer: a preview now, and its [attachment] once it's on the Mac. [failed]: why its
- * upload didn't go; it stays in the composer, to try again or remove. [onServer]: picked in the server's
- * own folders, so nothing is uploaded and it goes as a mention in the text ([ServerFiles]).
- */
+/** A file in a message box, with its preview and how its upload is going. */
 @Stable
 class DraftFile(val id: Long, val name: String, val isImage: Boolean, val onServer: Boolean = false) {
-    /** The preview, as the platform draws it (on Android, an ImageBitmap: `thumbImage`). */
-    var thumb by mutableStateOf<Any?>(null)
-    var attachment by mutableStateOf<Attachment?>(null)
-    var failed by mutableStateOf<String?>(null)
+    var thumb: Any? by mutableStateOf(null)
+    var attachment: Attachment? by mutableStateOf(null)
+    var failed: String? by mutableStateOf(null)
     var job: Job? = null
-    /** Where it was picked, for another try. */
     var source: Any? = null
-    var temporary = false
-    /** On its way to the Mac now. */
+    var temporary: Boolean = false
+
     val uploading: Boolean get() = attachment == null && failed == null
 }
 
-/**
- * The files waiting in each composer (a session's, or the new-session sheet's), kept while you
- * move around the app and uploading in the background meanwhile.
- */
+/** The files and returned words waiting in each message box, by the box's key. */
 object AttachDrafts {
     const val MAX = 10
-    private val map = mutableStateMapOf<String, List<DraftFile>>()
-    private var seq = 0L
 
-    fun of(key: String): List<DraftFile> = map[key].orEmpty()
-    fun nextId(): Long = ++seq
-    fun add(key: String, f: DraftFile) { map[key] = of(key) + f }
+    private val lock = Any()
+    private var lastId = 0L
+    private val files = mutableStateMapOf<String, List<DraftFile>>()
+    private val back = mutableStateMapOf<String, String>()
+
+    fun of(key: String): List<DraftFile> = files[key] ?: emptyList()
+
+    fun nextId(): Long = synchronized(lock) { ++lastId }
+
+    fun add(key: String, f: DraftFile) {
+        synchronized(lock) { files[key] = of(key) + f }
+    }
+
     fun remove(key: String, f: DraftFile) {
-        val rest = of(key) - f
-        if (rest.isEmpty()) map.remove(key) else map[key] = rest
+        synchronized(lock) {
+            val now = files[key] ?: return
+            val i = now.indexOfFirst { it === f }
+            if (i < 0) return
+            val left = now.filterIndexed { j, _ -> j != i }
+            if (left.isEmpty()) {
+                files.remove(key)
+            } else {
+                files[key] = left
+            }
+        }
     }
-    /** Takes the files for sending (they come back with [restore] if it fails). */
-    fun take(key: String): List<DraftFile> = map.remove(key).orEmpty()
+
+    fun take(key: String): List<DraftFile> = synchronized(lock) { files.remove(key) ?: emptyList() }
+
     fun restore(key: String, files: List<DraftFile>) {
-        if (files.isNotEmpty()) map[key] = (files + of(key)).distinctBy { it.id }
+        if (files.isEmpty()) return
+        synchronized(lock) { this.files[key] = (files + of(key)).distinctBy { it.id } }
     }
 
-    /** Text of a send that failed, waiting for its composer (which may be closed by then). */
-    private val returned = mutableStateMapOf<String, String>()
     fun giveBack(key: String, text: String) {
-        if (text.isNotBlank()) returned[key] = returned[key]?.let { joined(it, text) } ?: text
+        if (text.isBlank()) return
+        synchronized(lock) {
+            val waiting = back[key]
+            back[key] = if (waiting == null) text else joined(waiting, text)
+        }
     }
-    fun givenBack(key: String): String? = returned[key]
-    fun takeBack(key: String): String? = returned.remove(key)
 
-    /**
-     * Words that came back and words already in the box, as one draft: [back] first, as a send that
-     * failed goes ahead of what was typed since, unless it starts with a command. Anything after a command
-     * would be sent as that command's arguments (docs/DECISIONS.md, "A message after a command"), so
-     * then the other words go first and nothing in the box is a command.
-     */
+    fun givenBack(key: String): String? = back[key]
+
+    fun takeBack(key: String): String? = synchronized(lock) { back.remove(key) }
+
     fun joined(back: String, typed: String): String = when {
         typed.isBlank() -> back
-        COMMAND.containsMatchIn(back) -> "$typed\n$back"
+        startsWithCommand(back) -> "$typed\n$back"
         else -> "$back\n$typed"
     }
 
-    /** As the Mac tells a command: "/name" and maybe more, not a path ("/Users/…"). */
-    private val COMMAND = Regex("^\\s*/[^\\s/]+(\\s|$)")
+    // A slash, a name with no whitespace or slash in it, then whitespace or the end; leading whitespace allowed.
+    private fun startsWithCommand(text: String): Boolean {
+        var i = 0
+        while (i < text.length && text[i].isWhitespace()) i++
+        if (i >= text.length || text[i] != '/') return false
+        i++
+        val nameStart = i
+        while (i < text.length && !text[i].isWhitespace() && text[i] != '/') i++
+        if (i == nameStart) return false
+        return i == text.length || text[i].isWhitespace()
+    }
 }
 
-/**
- * What this phone keeps by session id only in memory, moved when a rewind replaces a session
- * (docs/PROTOCOL.md, "Rewind"): the composer's files, its text, and the side questions. Read marks
- * and prompts waiting for the Mac are the hub's to move (LiveHub.replaced).
- */
+/** Keeps what belongs to a session's message box with it when the session continues under a new id. */
 object SessionCarry {
-    /** Each open composer's words as last drawn: a closing screen's saved state can't be read from outside. */
-    private val typing = HashMap<String, String>()
+    private val typed = HashMap<String, String>()
 
     fun typing(sessionId: String, text: String) {
-        if (text.isEmpty()) typing.remove(sessionId) else typing[sessionId] = text
+        synchronized(typed) {
+            if (text.isEmpty()) typed.remove(sessionId) else typed[sessionId] = text
+        }
     }
 
     fun moved(old: String, to: String) {
+        if (old == to) return
         AttachDrafts.restore(to, AttachDrafts.take(old))
         AttachDrafts.takeBack(old)?.let { AttachDrafts.giveBack(to, it) }
-        typing.remove(old)?.let { AttachDrafts.giveBack(to, it) }
+        synchronized(typed) { typed.remove(old) }?.let { AttachDrafts.giveBack(to, it) }
         Asides.moved(old, to)
     }
 }
