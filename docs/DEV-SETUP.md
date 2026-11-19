@@ -145,7 +145,7 @@ on his account: title them "[Hypernova test]", and archive them afterwards (`thr
   `POST /local/settings {"codex": true}`. Its `<support>/bin/hn run-codex` is the shell's `codex`.
 - A Mac with Codex and no Claude Code: run the daemon with a scratch `HOME` and `PATH=/usr/bin:/bin`
   (and no `CLAUDE_BIN`), so neither its usual places nor the login shell find `claude`
-  (`daemon/test/codex-only.test.ts` does this). `snapshot.claude.available` is then false.
+  (`daemon/test/routes-link/codex-only.test.ts` does this). `snapshot.claude.available` is then false.
 - Codex's share of Activity is counted as turns end and kept in `<support>/activity.json`; a test daemon's
   `projectsRoot` in the scratchpad keeps its test folder out of the owner's projects.
 - A terminal opened from the phone accepts Codex's "Trust this folder?", which Codex saves in
