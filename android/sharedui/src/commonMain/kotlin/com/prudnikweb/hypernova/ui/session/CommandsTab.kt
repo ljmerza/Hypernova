@@ -1,11 +1,5 @@
 package com.prudnikweb.hypernova.ui.session
 
-import com.prudnikweb.hypernova.ui.components.choiceShape
-import com.prudnikweb.hypernova.ui.components.consoleCase
-import com.prudnikweb.hypernova.ui.platform.rememberHaptics
-import com.prudnikweb.hypernova.ui.platform.wordsNow
-
-import com.prudnikweb.hypernova.data.Str
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,362 +15,555 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import com.prudnikweb.hypernova.ui.platform.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.ui.components.ButtonKind
 import com.prudnikweb.hypernova.data.ClaudeEffort
+import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.ui.theme.HN
+import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.ui.platform.Haptics
 import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.Session
-import com.prudnikweb.hypernova.data.SlashCommand
+import com.prudnikweb.hypernova.ui.components.LoadingLine
 import com.prudnikweb.hypernova.ui.LocalAppScope
 import com.prudnikweb.hypernova.ui.LocalOpener
 import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Button
-import com.prudnikweb.hypernova.ui.components.ButtonKind
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.LoadingLine
-import com.prudnikweb.hypernova.ui.components.MultiLineInput
-import com.prudnikweb.hypernova.ui.components.TextInput
-import com.prudnikweb.hypernova.ui.components.Seam
-import com.prudnikweb.hypernova.ui.components.glassChoice
 import com.prudnikweb.hypernova.ui.home.MenuPage
+import com.prudnikweb.hypernova.ui.components.MultiLineInput
+import com.prudnikweb.hypernova.ui.Opener
 import com.prudnikweb.hypernova.ui.home.SearchField
+import com.prudnikweb.hypernova.ui.components.Seam
+import com.prudnikweb.hypernova.data.Session
 import com.prudnikweb.hypernova.ui.home.SessionMenu
-import com.prudnikweb.hypernova.ui.home.claudeEffortTitle
-import com.prudnikweb.hypernova.ui.theme.HN
-import com.prudnikweb.hypernova.ui.theme.HText
+import com.prudnikweb.hypernova.data.SlashCommand
+import com.prudnikweb.hypernova.data.Str
+import com.prudnikweb.hypernova.data.Strings
+import com.prudnikweb.hypernova.data.SwitchAsked
+import com.prudnikweb.hypernova.ui.components.TextInput
 import com.prudnikweb.hypernova.ui.theme.Type
-import kotlinx.coroutines.launch
+import com.prudnikweb.hypernova.ui.components.choiceShape
+import com.prudnikweb.hypernova.ui.home.claudeEffortTitle
+import com.prudnikweb.hypernova.ui.components.consoleCase
+import com.prudnikweb.hypernova.ui.components.glassChoice
+import com.prudnikweb.hypernova.ui.platform.rememberHaptics
+import com.prudnikweb.hypernova.ui.platform.stringResource
+import com.prudnikweb.hypernova.ui.platform.wordsNow
 
-/**
- * The session sheet's Commands tab (owner, 2026-10-30; docs/DECISIONS.md, "Commands in the session
- * sheet"): Claude Code's commands and the owner's skills for the project, as the "/" list has them
- * (the side question, /btw, has its own tab since 2026-11-12, BtwTab.kt): Recent and Pinned (kept on the
- * phone, CommandsTabModel.kt), then all of them, with a search. A tap sends a command that takes
- * nothing; one that takes something opens its field under it first. Long-press pins or unpins.
- * The ones that open a screen of their own in the terminal come last, and send then open the
- * live terminal. Some open a helper instead of a bare field (2026-10-31, [argHelper]): /effort its
- * five levels as chips, /model the model picker ([onModel], the sheet's own, over it), /rename the
- * rename sheet with the name filled, /compact the Compact sheet with an optional "Keep…" line.
- * The session's own screen is untouched: its "/" list and the usage strip's Compact stay as they were.
- */
-@Composable
-internal fun CommandsTab(hub: Hub, session: Session, onDismiss: () -> Unit, onModel: (() -> Unit)? = null) {
-    SheetPartSeam(stringResource(Str.commands_seam))
-    CommandsPart(hub, session, onDismiss, onModel)
+// The session sheet's Commands tab: the project's "/" commands in groups, a search, and a way to send each.
+
+// ─── State ──────────────────────────────────────────────────────────────────
+
+/** The tab's groups, in the order they're drawn; [heading] null for a search's matches. */
+private enum class CtGroup(val heading: Str?) {
+    Recent(Str.commands_recent),
+    Pinned(Str.commands_pinned),
+    Yours(Str.commands_yours),
+    Builtin(Str.commands_builtin),
+    Terminal(Str.commands_terminal),
+    Matches(null),
 }
 
-@Composable
-private fun SheetPartSeam(label: String) {
-    Seam(label, Modifier.padding(top = 18.dp, bottom = 10.dp))
+/** Which row has its field (or helper) open: rows are their own per group, so the group is part of it. */
+private data class CtOpenRow(val group: CtGroup, val name: String)
+
+/** Claude Code's question before an effort change: the [level] asked for, its [title] and [warning]. */
+private class CtEffortQuestion(val level: String, val title: String?, val warning: List<String>)
+
+/** What one session's tab keeps while the app runs: what's searched, the open row, what's typed in it. */
+private class CtSessionMemo {
+    var query by mutableStateOf("")
+    var open by mutableStateOf<CtOpenRow?>(null)
+    var typed by mutableStateOf("")
+    var question by mutableStateOf<CtEffortQuestion?>(null)
+
+    fun closeRow() {
+        open = null
+        typed = ""
+        question = null
+    }
 }
 
-/** The project's commands and skills: Recent, Pinned, then all, with a search. */
-@Composable
-private fun CommandsPart(hub: Hub, s: Session, onDismiss: () -> Unit, onModel: (() -> Unit)?) {
-    val toast = LocalToast.current
-    val appScope = LocalAppScope.current
-    val opener = LocalOpener.current
-    val haptics = rememberHaptics()
-    if (!commandReach(s)) {
-        HText(stringResource(Str.commands_unreachable), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp))
-        return
-    }
-    val state = rememberCommands(hub, s.cwd, wanted = true)
-    var picks by remember { mutableStateOf(CommandPicksStore.load()) }
-    var query by remember(s.id) { mutableStateOf("") }
-    // The command whose field is open, and what's typed in it.
-    var picked by remember(s.id) { mutableStateOf<SlashCommand?>(null) }
-    // The group it was opened in (Recent, Pinned or the list below): its field opens under that row only.
-    var openIn by remember(s.id) { mutableStateOf("") }
-    var args by remember(s.id) { mutableStateOf("") }
-    var sending by remember(s.id) { mutableStateOf(false) }
-    // The Compact sheet (open with /compact's entry from the list) and the rename sheet.
-    var compacting by remember(s.id) { mutableStateOf<SlashCommand?>(null) }
-    var renaming by remember(s.id) { mutableStateOf(false) }
-    // /logout waiting on its confirm (LogoutConfirm.kt): the command and what was typed with it.
-    var signingOut by remember(s.id) { mutableStateOf<Pair<SlashCommand, String>?>(null) }
-    val res = wordsNow()
-    val canTerminal = terminalReach(s)
-    val reach = HelperReach.of(s, canChangeModel(s)).let { if (onModel == null) it.copy(model = false) else it }
+/** The tab's memory for each session id while it's shown: it goes when the tab (the sheet) leaves the screen. */
+private class CtSessionMemos {
+    private val byId = mutableMapOf<String, CtSessionMemo>()
+    fun of(sessionId: String): CtSessionMemo = byId.getOrPut(sessionId) { CtSessionMemo() }
+}
 
-    fun used(c: SlashCommand) {
-        picks = picks.used(c.name).also { CommandPicksStore.save(it) }
+/** A sign-out waiting for the owner's word. */
+private class CtPendingSignOut(val command: SlashCommand, val typed: String)
+
+/** What the tab's actions reach for, as it was when they were drawn. */
+private class CtSurroundings(
+    val hub: Hub,
+    val session: Session,
+    val memo: CtSessionMemo,
+    val onDismiss: () -> Unit,
+    val onModel: (() -> Unit)?,
+    val scope: CoroutineScope,
+    val toast: (String) -> Unit,
+    val opener: Opener,
+    val tick: Haptics,
+    val words: Strings,
+    val effortTitles: Map<String, String>,
+)
+
+/** The tab's own state across sessions (the picks, the one send under way, the sheets over it) and what it does. */
+private class CtTabActions(initialPicks: CommandPicks) {
+    var picks by mutableStateOf(initialPicks)
+    var sending by mutableStateOf(false)
+    var compactFor by mutableStateOf<SlashCommand?>(null)
+    var compactKeep by mutableStateOf("")
+    var renaming by mutableStateOf(false)
+    var signOut by mutableStateOf<CtPendingSignOut?>(null)
+
+    fun markUsed(name: String) {
+        picks = picks.used(name)
+        CommandPicksStore.save(picks)
     }
-    fun send(c: SlashCommand, typed: String, line: String = commandLine(c, typed), confirmed: Boolean = false) {
-        if (sending || !canSendCommand(c, typed)) return
-        if (!s.codex && isSignInCommand("/${c.name}")) {
-            used(c)
-            onDismiss()
-            opener.signIn()
-            return
-        }
-        if (!s.codex && !confirmed && isSignOutCommand(line)) {
-            signingOut = c to typed
-            return
-        }
-        if (c.terminal && !canTerminal) {
-            toast(res.getString(Str.commands_no_terminal))
-            return
-        }
-        sending = true
-        appScope.launch {
-            try {
-                hub.send(s.id, line)
-                    .onSuccess { id ->
-                        used(c)
-                        picked = null
-                        args = ""
-                        compacting = null
-                        toast(res.getString(Str.commands_sent, line))
-                        // Its screen is in the terminal: open it there. A session that went on as another: that one.
-                        if (c.terminal && canTerminal) { onDismiss(); opener.terminal(s.id) }
-                        else if (id != s.id) { onDismiss(); opener.switchSession(id) }
-                    }
-                        .onFailure { toast(it.message.orEmpty()) }
-            } finally {
-                sending = false
+
+    fun togglePin(env: CtSurroundings, command: SlashCommand) {
+        picks = picks.pinToggled(command.name)
+        CommandPicksStore.save(picks)
+        env.tick.longPress()
+        val said = if (picks.isPinned(command.name)) Str.commands_pinned_toast else Str.commands_unpinned_toast
+        env.toast(env.words.getString(said, "/" + command.name))
+    }
+
+    fun tap(env: CtSurroundings, command: SlashCommand, group: CtGroup, helper: ArgHelper) {
+        val memo = env.memo
+        val here = CtOpenRow(group, command.name)
+        when {
+            helper == ArgHelper.Model -> {
+                memo.closeRow()
+                markUsed(command.name)
+                env.onModel?.invoke()
+            }
+            helper == ArgHelper.Rename -> {
+                memo.closeRow()
+                markUsed(command.name)
+                renaming = true
+            }
+            helper == ArgHelper.Compact -> {
+                memo.closeRow()
+                compactFor = command
+            }
+            helper == ArgHelper.Field && sendsOnTap(command) -> send(env, command, "")
+            memo.open == here -> memo.closeRow()
+            else -> {
+                memo.closeRow()
+                memo.open = here
             }
         }
     }
-    // /effort through the effort route (as the Overview's Effort part), not typed.
-    val nextTurn = stringResource(Str.effort_next_turn)
-    val levelNames = ClaudeEffort.LEVELS.associateWith { claudeEffortTitle(it) }
-    // Claude Code asked "Change effort level?" about this level: its words under the levels, with Switch and Keep.
-    var effortAsked by remember { mutableStateOf<Pair<String, com.prudnikweb.hypernova.data.SwitchAsked>?>(null) }
-    fun setEffort(c: SlashCommand, level: String, confirm: Boolean = false) {
+
+    /**
+     * Sends [command] with [typed] (or the Compact sheet's [line]), by the rules: one at a time, sign-in and sign-out
+     * by the app, terminal screens only where the terminal can open.
+     */
+    fun send(
+        env: CtSurroundings,
+        command: SlashCommand,
+        typed: String,
+        confirmed: Boolean = false,
+        line: String = commandLine(command, typed),
+        compact: Boolean = false,
+    ) {
         if (sending) return
+        if (!compact && !canSendCommand(command, typed)) return
+        val session = env.session
+        if (!session.codex && isSignInCommand("/" + command.name)) {
+            markUsed(command.name)
+            env.onDismiss()
+            env.opener.signIn()
+            return
+        }
+        if (!session.codex && !confirmed && isSignOutCommand(line)) {
+            signOut = CtPendingSignOut(command, typed)
+            return
+        }
+        if (command.terminal && !terminalReach(session)) {
+            env.toast(env.words.getString(Str.commands_no_terminal))
+            return
+        }
         sending = true
-        effortAsked = null
-        appScope.launch {
-            try {
-                hub.setEffort(s.id, level, confirmSwitch = confirm)
-                    .onSuccess { later ->
-                        used(c)
-                        picked = null
-                        toast(if (later) nextTurn else res.getString(Str.commands_effort_set, levelNames[level] ?: level))
-                    }
-                    .onFailure { e ->
-                        if (e is com.prudnikweb.hypernova.data.SwitchAsked && !confirm) effortAsked = level to e
-                        else toast(e.message.orEmpty())
-                    }
+        env.scope.launch {
+            val answer = try {
+                env.hub.send(session.id, line)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
             } finally {
                 sending = false
             }
+            answer.fold(
+                onSuccess = { landed ->
+                    markUsed(command.name)
+                    env.memo.closeRow()
+                    compactFor = null
+                    compactKeep = ""
+                    env.toast(env.words.getString(Str.commands_sent, line))
+                    if (command.terminal) {
+                        env.onDismiss()
+                        env.opener.terminal(session.id)
+                    } else if (landed.isNotEmpty() && landed != session.id) {
+                        env.onDismiss()
+                        env.opener.switchSession(landed)
+                    }
+                },
+                onFailure = { env.toast(it.message ?: "") },
+            )
         }
-    }
-    fun pin(c: SlashCommand) {
-        haptics.longPress()
-        val on = !picks.isPinned(c.name)
-        picks = picks.pinToggled(c.name).also { CommandPicksStore.save(it) }
-        toast(res.getString(if (on) Str.commands_pinned_toast else Str.commands_unpinned_toast, "/${c.name}"))
     }
 
-    val list = state.list
-    when {
-        list == null && state.error != null -> HText(state.error, style = Type.small, color = HN.danger, modifier = Modifier.padding(horizontal = 4.dp))
-        list == null -> LoadingLine(stringResource(Str.commands_loading), Modifier.padding(start = 4.dp))
-        else -> {
-            SearchField(query, { query = it }, stringResource(Str.commands_search))
-            Spacer(Modifier.height(6.dp))
-            HText(stringResource(Str.commands_hint), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp))
-            val parts = commandSections(list, picks, query)
-            if (parts.isEmpty) {
-                Spacer(Modifier.height(10.dp))
-                HText(stringResource(Str.commands_none), style = Type.small, color = HN.inkDim, modifier = Modifier.padding(horizontal = 4.dp))
+    fun setEffort(env: CtSurroundings, command: SlashCommand, level: String, confirmed: Boolean) {
+        if (sending) return
+        val session = env.session
+        val memo = env.memo
+        memo.question = null
+        sending = true
+        env.scope.launch {
+            val answer = try {
+                env.hub.setEffort(session.id, level, confirmed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                sending = false
             }
-            // Each group under its heading (none over a search's matches), keyed by group: a command
-            // both recent and listed below is two rows.
-            val groups = buildList {
-                add(Triple("recent", stringResource(Str.commands_recent), parts.recent))
-                add(Triple("pinned", stringResource(Str.commands_pinned), parts.pinned))
-                if (query.isNotBlank()) add(Triple("found", null, parts.all))
-                else {
-                    add(Triple("yours", stringResource(Str.commands_yours), parts.all.filter { !it.builtin }))
-                    add(Triple("builtin", stringResource(Str.commands_builtin), parts.all.filter { it.builtin && !it.terminal }))
-                    add(Triple("terminal", stringResource(Str.commands_terminal), parts.all.filter { it.terminal }))
-                }
-            }
-            for ((group, heading, cs) in groups) {
-                if (cs.isEmpty()) continue
-                if (heading != null) CommandsHeading(heading)
-                for (c in cs) key(group, c.name) {
-                    val open = picked == c && openIn == group
-                    val helper = argHelper(c, reach)
-                    CommandLine(
-                        c, pinned = picks.isPinned(c.name), dim = c.terminal && !canTerminal,
-                        onClick = {
-                            when {
-                                // The picker and the rename sheet finish on their own: used once opened.
-                                helper == ArgHelper.Model -> { picked = null; used(c); onModel?.invoke() }
-                                helper == ArgHelper.Rename -> { picked = null; used(c); renaming = true }
-                                helper == ArgHelper.Compact -> { picked = null; compacting = c }
-                                helper == ArgHelper.Field && sendsOnTap(c) -> send(c, "")
-                                open -> picked = null
-                                else -> { picked = c; openIn = group; args = "" }
-                            }
-                        },
-                        onLongClick = { pin(c) },
+            answer.fold(
+                onSuccess = { nextTurn ->
+                    markUsed(command.name)
+                    memo.closeRow()
+                    env.toast(
+                        if (nextTurn) env.words.getString(Str.effort_next_turn)
+                        else env.words.getString(Str.commands_effort_set, env.effortTitles[level] ?: level),
                     )
-                    if (open) {
-                        if (helper == ArgHelper.Effort) {
-                            EffortLine(s.effort, levelNames, enabled = !sending, onPick = { setEffort(c, it) }, onCancel = { picked = null; effortAsked = null })
-                            effortAsked?.let { (level, e) ->
-                                ChangeAskedPart(e.title to e.warning, going = null, refused = null, onSwitch = { setEffort(c, level, confirm = true) }, onKeep = { effortAsked = null; picked = null })
-                                Spacer(Modifier.height(10.dp))
-                            }
-                        }
-                        else ArgsLine(c, args, { args = it }, enabled = !sending && canSendCommand(c, args), onSend = { send(c, args) }, onCancel = { picked = null })
-                    }
-                }
-            }
+                },
+                onFailure = { e ->
+                    if (e is SwitchAsked && !confirmed) memo.question = CtEffortQuestion(level, e.title, e.warning)
+                    else env.toast(e.message ?: "")
+                },
+            )
         }
     }
-    compacting?.let { c -> CompactSheet(sending, onCompact = { focus -> send(c, focus, compactLine(focus)) }, onDismiss = { compacting = null }) }
-    if (renaming) SessionMenu(hub, s, { renaming = false }, start = MenuPage.Rename)
-    // /logout signs out every session on the computer: asked first, and nothing goes on Cancel.
-    signingOut?.let { (c, typed) ->
+}
+
+// ─── The tab ────────────────────────────────────────────────────────────────
+
+@Composable internal fun CommandsTab(hub: Hub, session: Session, onDismiss: () -> Unit, onModel: (() -> Unit)? = null) {
+    val actions = remember { CtTabActions(CommandPicksStore.load()) }
+    val memos = remember { CtSessionMemos() }
+    val memo = remember(memos, session.id) { memos.of(session.id) }
+    val env = CtSurroundings(
+        hub = hub,
+        session = session,
+        memo = memo,
+        onDismiss = onDismiss,
+        onModel = onModel,
+        scope = LocalAppScope.current,
+        toast = LocalToast.current,
+        opener = LocalOpener.current,
+        tick = rememberHaptics(),
+        words = wordsNow(),
+        effortTitles = ClaudeEffort.LEVELS.associateWith { claudeEffortTitle(it) },
+    )
+    // A plain column sized to its parts, drawn into the sheet's own scrolling column (which sets the side margins).
+    Column(Modifier.fillMaxWidth()) {
+        Seam(stringResource(Str.commands_seam), Modifier.padding(top = 16.dp, bottom = 12.dp))
+        if (!commandReach(session)) {
+            HText(stringResource(Str.commands_unreachable), style = Type.small, color = HN.inkDim)
+        } else {
+            val state = rememberCommands(hub, session.cwd, wanted = true)
+            val list = state.list
+            val error = state.error
+            when {
+                list != null -> CtCommandList(env, actions, list)
+                error != null -> HText(error, style = Type.small, color = HN.danger)
+                else -> LoadingLine(stringResource(Str.commands_loading))
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+    // The overlays are their own sheets and pop-ups, outside the tab's column.
+    CtOverSheets(env, actions)
+}
+
+/** What opens over the tab: the Compact sheet, the session's menu on Rename, the sign-out question. */
+@Composable
+private fun CtOverSheets(env: CtSurroundings, actions: CtTabActions) {
+    val compact = actions.compactFor
+    if (compact != null) CtCompactSheet(env, actions, compact)
+    if (actions.renaming) {
+        SessionMenu(env.hub, env.session, onDismiss = { actions.renaming = false }, start = MenuPage.Rename)
+    }
+    val pending = actions.signOut
+    if (pending != null) {
         LogoutConfirm(
-            hub.mac.name,
-            onSignOut = { signingOut = null; send(c, typed, confirmed = true) },
-            onCancel = { signingOut = null },
+            env.hub.mac.name,
+            onSignOut = {
+                actions.signOut = null
+                actions.send(env, pending.command, pending.typed, confirmed = true)
+            },
+            onCancel = { actions.signOut = null },
         )
     }
 }
 
 @Composable
-private fun CommandsHeading(text: String) {
-    HText(consoleCase(text), style = Type.label, color = HN.inkDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 4.dp))
+private fun CtCommandList(env: CtSurroundings, actions: CtTabActions, list: List<SlashCommand>) {
+    val memo = env.memo
+    SearchField(
+        value = memo.query,
+        onChange = { memo.query = it },
+        placeholder = stringResource(Str.commands_search),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    HText(
+        stringResource(Str.commands_hint),
+        Modifier.padding(top = 6.dp, bottom = 8.dp),
+        style = Type.small,
+        color = HN.inkDim,
+    )
+    val sections = commandSections(list, actions.picks, memo.query)
+    if (sections.isEmpty) {
+        HText(stringResource(Str.commands_none), Modifier.padding(vertical = 12.dp), style = Type.small, color = HN.inkDim)
+        return
+    }
+    val groups: List<Pair<CtGroup, List<SlashCommand>>> = if (memo.query.isNotBlank()) {
+        listOf(CtGroup.Recent to sections.recent, CtGroup.Pinned to sections.pinned, CtGroup.Matches to sections.all)
+    } else {
+        listOf(
+            CtGroup.Recent to sections.recent,
+            CtGroup.Pinned to sections.pinned,
+            CtGroup.Yours to sections.all.filter { !it.builtin && !it.terminal },
+            CtGroup.Builtin to sections.all.filter { it.builtin && !it.terminal },
+            CtGroup.Terminal to sections.all.filter { it.terminal },
+        )
+    }
+    val reach = HelperReach.of(env.session, canChangeModel(env.session)).let { if (env.onModel == null) it.copy(model = false) else it }
+    for ((group, commands) in groups) {
+        if (commands.isEmpty()) continue
+        val heading = group.heading
+        if (heading != null) {
+            HText(
+                consoleCase(stringResource(heading)),
+                Modifier.padding(top = 14.dp, bottom = 6.dp).semantics { heading() },
+                style = Type.label,
+                color = HN.inkDim,
+            )
+        } else {
+            Spacer(Modifier.height(8.dp))
+        }
+        for (command in commands) {
+            val helper = argHelper(command, reach)
+            val open = memo.open == CtOpenRow(group, command.name)
+            CtCommandRow(
+                command = command,
+                open = open,
+                faded = command.terminal && !terminalReach(env.session),
+                pinned = actions.picks.isPinned(command.name),
+                onTap = { actions.tap(env, command, group, helper) },
+                onLongPress = { actions.togglePin(env, command) },
+            )
+            if (open) {
+                if (helper == ArgHelper.Effort) CtEffortPart(env, actions, command) else CtArgsField(env, actions, command)
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+    }
 }
 
-/** A command as the "/" list draws it ("/name  hint", its description under it); a mark for a terminal one. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CommandLine(c: SlashCommand, pinned: Boolean, dim: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val pinLabel = stringResource(if (pinned) Str.commands_unpin else Str.commands_pin)
+private fun CtCommandRow(
+    command: SlashCommand,
+    open: Boolean,
+    faded: Boolean,
+    pinned: Boolean,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    val hint = command.argumentHint.trim()
+    val line = buildAnnotatedString {
+        withStyle(SpanStyle(color = HN.accent)) { append("/") }
+        withStyle(SpanStyle(color = HN.ink)) { append(command.name) }
+        if (hint.isNotEmpty()) withStyle(SpanStyle(color = HN.inkDim)) { append("  $hint") }
+    }
     Column(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .choiceShape(10.dp)
-            .combinedClickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onLongClickLabel = pinLabel, onLongClick = onLongClick, onClick = onClick)
-            .alpha(if (dim) 0.45f else 1f)
-            .padding(horizontal = 4.dp, vertical = 7.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            HText(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = HN.accent)) { append("/") }
-                    withStyle(SpanStyle(color = HN.ink)) { append(c.name) }
-                    if (c.argumentHint.isNotBlank()) withStyle(SpanStyle(color = HN.inkDim)) { append("  " + c.argumentHint) }
-                },
-                style = Type.mono, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            .choiceShape(null)
+            .glassChoice(on = open)
+            .combinedClickable(
+                interactionSource = interactions,
+                indication = null,
+                role = Role.Button,
+                onLongClickLabel = stringResource(if (pinned) Str.commands_unpin else Str.commands_pin),
+                onLongClick = onLongPress,
+                onClick = onTap,
             )
-            if (c.terminal) {
+            .alpha(if (faded) 0.4f else 1f)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            HText(line, Modifier.weight(1f), style = Type.mono, maxLines = 1)
+            if (command.terminal) {
                 Spacer(Modifier.width(8.dp))
-                HText(stringResource(Str.commands_terminal_mark), style = Type.monoSmall, color = HN.inkDim, maxLines = 1)
+                HText(stringResource(Str.commands_terminal_mark), style = Type.small, color = HN.inkDim, maxLines = 1)
             }
         }
-        if (c.description.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
-            HText(c.description, style = Type.small, color = HN.inkDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (command.description.isNotBlank()) {
+            HText(command.description, Modifier.padding(top = 2.dp), style = Type.small, color = HN.inkDim)
         }
     }
 }
 
-/** What goes after a command that takes something: its hint as the field's, then Cancel and Send. */
+/** The open row's box for what follows the command, with Cancel and Send under it. */
 @Composable
-private fun ArgsLine(c: SlashCommand, value: String, onChange: (String) -> Unit, enabled: Boolean, onSend: () -> Unit, onCancel: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 10.dp)) {
+private fun CtArgsField(env: CtSurroundings, actions: CtTabActions, command: SlashCommand) {
+    val memo = env.memo
+    val canSend = !actions.sending && canSendCommand(command, memo.typed)
+    val submit = { actions.send(env, command, memo.typed) }
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) {
         MultiLineInput(
-            value, onChange,
-            placeholder = c.argumentHint, code = true, minLines = 1, maxLines = 4,
-            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-            said = commandLine(c),
-            onSend = onSend, canSend = enabled,
+            value = memo.typed,
+            onValueChange = { memo.typed = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = command.argumentHint,
+            minLines = 2,
+            maxLines = 6,
+            code = true,
+            onSend = submit,
+            canSend = canSend,
+            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Send),
+            said = commandLine(command),
         )
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            Button(stringResource(Str.cancel), onCancel, kind = ButtonKind.Quiet)
-            Button(stringResource(Str.send), onSend, kind = ButtonKind.Main, glyph = Glyph.Send, enabled = enabled)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(stringResource(Str.cancel), onClick = { memo.closeRow() }, kind = ButtonKind.Quiet)
+            Button(stringResource(Str.send), onClick = submit, kind = ButtonKind.Main, enabled = canSend, glyph = Glyph.Send)
         }
     }
 }
 
-/**
- * /effort's helper, under its row: Claude Code's five levels as chips ([ClaudeEffort.LEVELS], named
- * as the effort picker names them), the one the session runs at lit; a tap is the choice.
- */
+/** Claude Code's effort levels as choices under the row, its question when it asks, and Cancel. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EffortLine(current: String?, names: Map<String, String>, enabled: Boolean, onPick: (String) -> Unit, onCancel: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 10.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun CtEffortPart(env: CtSurroundings, actions: CtTabActions, command: SlashCommand) {
+    val memo = env.memo
+    val busy = actions.sending
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) {
+        FlowRow(
+            Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             for (level in ClaudeEffort.LEVELS) {
-                val on = level == current
+                val lit = level == env.session.effort
                 Box(
                     Modifier
                         .heightIn(min = 48.dp)
-                        .selectable(on, enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton) { onPick(level) }
-                        .alpha(if (enabled) 1f else 0.45f),
+                        .widthIn(min = 48.dp)
+                        .choiceShape(null)
+                        .glassChoice(on = lit)
+                        .selectable(
+                            selected = lit,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            enabled = !busy,
+                            role = Role.RadioButton,
+                            onClick = { actions.setEffort(env, command, level, confirmed = false) },
+                        )
+                        .alpha(if (busy) 0.4f else 1f)
+                        .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.choiceShape(null).glassChoice(on).padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        HText(names[level] ?: level, style = Type.small, color = if (on) HN.accent else HN.inkMuted, maxLines = 1)
-                    }
+                    HText(env.effortTitles[level] ?: level, style = Type.small, color = if (lit) HN.accent else HN.ink, maxLines = 1)
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Button(stringResource(Str.cancel), onCancel, kind = ButtonKind.Quiet)
+        val question = memo.question
+        if (question != null) {
+            Spacer(Modifier.height(8.dp))
+            ChangeAskedPart(
+                asked = question.title to question.warning,
+                going = null,
+                refused = null,
+                onSwitch = { actions.setEffort(env, command, question.level, confirmed = true) },
+                onKeep = { memo.closeRow() },
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+            Button(stringResource(Str.cancel), onClick = { memo.closeRow() }, kind = ButtonKind.Quiet)
         }
     }
 }
 
-/**
- * /compact's sheet (IDEAS SC8): what it does, an optional "Keep…" line for what the summary should
- * keep, and Compact, which sends `/compact` or `/compact <focus>` ([compactLine]). It closes once sent.
- */
+/** The Compact sheet: what the summary should keep, then Cancel and Compact. */
 @Composable
-private fun CompactSheet(sending: Boolean, onCompact: (String) -> Unit, onDismiss: () -> Unit) {
-    var focus by remember { mutableStateOf("") }
+private fun CtCompactSheet(env: CtSurroundings, actions: CtTabActions, command: SlashCommand) {
     val title = stringResource(Str.chat_compact)
-    ChatSheet(title, onDismiss) {
-        HText(title, style = Type.title, color = HN.ink)
-        Spacer(Modifier.height(6.dp))
-        HText(stringResource(Str.commands_compact_intro), style = Type.small, color = HN.inkDim)
-        Spacer(Modifier.height(14.dp))
-        TextInput(
-            focus, { focus = it },
-            placeholder = stringResource(Str.commands_compact_keep),
-            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            said = compactLine(""),
-            onDone = { if (!sending) onCompact(focus) },
-        )
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            Button(stringResource(Str.cancel), onDismiss, kind = ButtonKind.Quiet)
-            Button(title, { onCompact(focus) }, kind = ButtonKind.Main, glyph = Glyph.Send, enabled = !sending)
+    val close = { actions.compactFor = null }
+    val compactNow = {
+        actions.send(env, command, actions.compactKeep, line = compactLine(actions.compactKeep), compact = true)
+    }
+    ChatSheet(title = title, onDismiss = close) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            HText(title, Modifier.semantics { heading() }, style = Type.title)
+            HText(
+                stringResource(Str.commands_compact_intro),
+                Modifier.padding(top = 6.dp, bottom = 12.dp),
+                style = Type.small,
+                color = HN.inkDim,
+            )
+            TextInput(
+                value = actions.compactKeep,
+                onValueChange = { actions.compactKeep = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = stringResource(Str.commands_compact_keep),
+                keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                onDone = { if (!actions.sending) compactNow() },
+                said = compactLine(""),
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(stringResource(Str.cancel), onClick = close, kind = ButtonKind.Quiet)
+                Button(title, onClick = compactNow, kind = ButtonKind.Main, enabled = !actions.sending, glyph = Glyph.Send)
+            }
         }
     }
 }
