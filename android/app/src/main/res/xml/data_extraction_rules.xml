@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
-<!-- Backups are off (allowBackup=false). Nothing is singled out for a device-to-device transfer:
-     the device certificate's key lives in AndroidKeyStore, which never leaves the phone. -->
+<!--
+  What a device-to-device transfer may copy: nothing. Backups are already off
+  (allowBackup is false in the manifest), and no file is picked out for a move to a
+  new phone either. The key behind the phone's certificate lives in Android's key
+  store and never leaves this phone, so a copied pairing would be useless anyway.
+-->
 <data-extraction-rules />

@@ -1,12 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
-<!-- Where the camera app saves a photo for an attachment (see ui/session/Attach.kt). -->
+<!--
+  The cache folders the app's FileProvider may lend, one file grant at a time.
+  Nothing outside these four folders can be handed to another app.
+-->
 <paths>
-    <cache-path name="camera" path="camera/" />
-    <!-- Files shared to Hypernova, copied here for the upload (ui/share/ShareStage.kt). -->
-    <cache-path name="shared" path="shared/" />
-    <!-- Images pasted into the prompt box, copied here while the keyboard's grant lasts (data/Pasted.kt). -->
-    <cache-path name="pasted" path="pasted/" />
-    <!-- The debug log to share (ui/settings/DebugLogSection.kt): one file at a time, nothing else ever in this folder. -->
-    <cache-path name="debuglog" path="debuglog/" />
+    <!-- A photo the camera app saves for an attachment (ui/session/Attach.kt). -->
+    <cache-path
+        name="camera"
+        path="camera/" />
+    <!--
+      Files shared into the app, copied here for the upload, and downloads from the
+      file viewer (ui/share/ShareStage.kt, ui/files).
+    -->
+    <cache-path
+        name="shared"
+        path="shared/" />
+    <!--
+      Images pasted into the prompt box, copied while the keyboard's permission to
+      read them still lasts (data/Pasted.kt).
+    -->
+    <cache-path
+        name="pasted"
+        path="pasted/" />
+    <!--
+      The debug log, when the person chooses to share it (ui/settings/DebugLogSection.kt).
+      It holds that one file and nothing else.
+    -->
+    <cache-path
+        name="debuglog"
+        path="debuglog/" />
 </paths>

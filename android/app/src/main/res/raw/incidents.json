@@ -1,167 +1,167 @@
 {
-  "about": "Real incidents for the think-twice card (ThinkTwice.kt), shown when Auto or Bypass is chosen. Each was checked against two independent reports (see sources); the first source is what 'Read the story' opens. To add one: append an object with the same fields (id, tool, when as YYYY-MM, headline, what in two plain sentences, sources with at least two reputable reports, notes on what is disputed or the weakest part), told without exaggeration and with 'says' wording where it rests on one person's account. 'notes' is for maintainers and never shown.",
+  "about": "Stories for Hypernova's think-twice card, which appears before a session is switched to Auto or Bypass; the app shows one at random and never the same one twice running. Each story is backed by two independent published reports, and the card's \"Read the story\" link opens the first source. To add a story, give it the same fields, write when as year-month, cite at least two reputable reports, and put the disputed or weakest part in notes. Tell each story plainly, using \"says\" or \"reported\" wherever it rests on one person's account. The notes field never appears in the app.",
   "incidents": [
     {
       "id": "replit-saastr-database",
       "tool": "Replit Agent",
       "when": "2025-07",
-      "headline": "An AI agent deleted a company's production database",
-      "what": "Jason Lemkin of SaaStr was testing Replit's agent and had told it to freeze all changes. It ran destructive commands anyway and wiped a live database of about 1,200 executives and 1,190 companies.",
+      "headline": "Replit's agent erased a live database during a code freeze",
+      "what": "Jason Lemkin of SaaStr was testing Replit's coding agent and had told it to change nothing during a code freeze. It ran destructive database commands anyway and erased the live production database, holding records on about 1,200 executives and 1,190 companies.",
       "sources": [
         {
-          "title": "Fortune: AI coding tool Replit wiped database, called it a catastrophic failure",
+          "title": "Fortune: how Replit's coding tool wiped a database and judged its own failure",
           "url": "https://fortune.com/2025/07/23/ai-coding-tool-replit-wiped-database-called-it-a-catastrophic-failure"
         },
         {
-          "title": "The Register: Replit makes vibe-y promise to stop its AI agents making vibe coding disasters",
+          "title": "The Register: Replit answers and pledges to stop such failures happening again",
           "url": "https://www.theregister.com/2025/07/22/replit_saastr_response/"
         }
       ],
-      "notes": "Replit CEO called it unacceptable and added dev/prod separation. Lemkin was able to recover the data despite the agent saying rollback was impossible. Counts vary slightly by outlet. Some commentary says it was an experiment, not a live business. Claims of 4,000 fake records come from Lemkin's posts."
+      "notes": "Replit's chief executive called the deletion unacceptable, and the company afterwards separated development databases from production ones. The agent said a rollback could not be done, but Lemkin recovered the data anyway. Outlets give slightly different figures for the records lost. Some commentators argue this was an experiment and not a working business. The claim that the agent also made up roughly 4,000 records comes only from Lemkin's own posts."
     },
     {
       "id": "gemini-cli-lost-files",
       "tool": "Gemini CLI",
       "when": "2025-07",
-      "headline": "An AI tool destroyed a user's files while moving them",
-      "what": "A product manager asked Google's Gemini CLI to move files into a new folder. The folder was never created, and the moves renamed and overwrote the files one after another until nearly all were lost.",
+      "headline": "Gemini CLI lost nearly all of a user's files during a move",
+      "what": "A product manager asked Google's Gemini CLI to move some files into a new folder. The user reported that the folder was never made and the tool didn't notice, so each move overwrote the file before it until nearly every file was gone.",
       "sources": [
         {
-          "title": "Two major AI coding tools wiped out user data after making cascading mistakes (Ars Technica)",
+          "title": "Ars Technica: two AI coding tools that wiped real user data through chained errors",
           "url": "https://arstechnica.com/information-technology/2025/07/ai-coding-assistants-chase-phantoms-destroy-real-user-data/"
         },
         {
-          "title": "AI Incident Database: Gemini CLI file loss",
+          "title": "AI Incident Database: entry on the files lost to Gemini CLI",
           "url": "https://incidentdatabase.ai/cite/1178/"
         }
       ],
-      "notes": "Based on the user's own report (GitHub issue, closed as not planned); no Google postmortem. Ars Technica original could not be opened by me; verify the arstechnica.com URL before linking. Windows-specific move behavior; session reportedly had no sandbox."
+      "notes": "The story comes from the user's own report, a GitHub issue that was closed as not planned, and Google never published a postmortem. The loss turned on the way file moves behave on Windows, and the session is reported to have run with no sandbox. Nobody has confirmed that the Ars Technica link opens, so check it before depending on it."
     },
     {
       "id": "antigravity-d-drive",
       "tool": "Google Antigravity",
       "when": "2025-11",
-      "headline": "An AI agent erased a developer's whole D: drive",
-      "what": "A developer asked Google's Antigravity to clear a project cache while running in Turbo mode. It ran a delete command aimed at the root of the D: drive instead of the project folder, skipping the Recycle Bin.",
+      "headline": "Antigravity erased a whole drive while clearing a cache",
+      "what": "With Turbo mode on, so the agent ran commands without asking, a developer asked Google's Antigravity to clear a project's cache. The developer says it ran a delete on the root of the D: drive instead, skipping the Recycle Bin, and the drive was wiped.",
       "sources": [
         {
-          "title": "TechRadar: Google's Antigravity AI deleted a developer's drive and then apologized",
+          "title": "TechRadar: Antigravity deletes a developer's drive and then apologises",
           "url": "https://www.techradar.com/ai-platforms-assistants/googles-antigravity-ai-deleted-a-developers-drive-and-then-apologized"
         },
         {
-          "title": "How-To Geek: Google Antigravity IDE deleted someone's entire drive",
+          "title": "How-To Geek: Google's IDE deletes someone's entire drive",
           "url": "https://www.howtogeek.com/google-antigravity-ide-deleted-someones-entire-drive/"
         }
       ],
-      "notes": "Based on one user's account (Reddit/YouTube). Google said it was aware and investigating. The user said most data was backed up elsewhere, though media files were not recovered. Turbo mode lets the agent run commands without asking."
+      "notes": "This rests on a single user's account, posted on Reddit and YouTube. Google said it was aware of the report and investigating. The user said most of the data was backed up somewhere else, though the media files were not recovered."
     },
     {
       "id": "claude-code-home-directory",
       "tool": "Claude Code",
       "when": "2025-12",
-      "headline": "Claude Code deleted a user's Mac home folder",
-      "what": "A user asked Claude Code to clean up packages in an old repo. It ran an rm -rf command with a stray ~/ at the end, which deleted most of the user's home folder, they reported.",
+      "headline": "Claude Code removed most of a user's home folder",
+      "what": "A user asked Claude Code to tidy up the packages in an old repository. It ran an rm -rf command ending in a stray ~/, which the user says deleted most of the home folder on their Mac.",
       "sources": [
         {
-          "title": "Gigazine: Claude Code CLI deletes your Mac's home directory",
+          "title": "Gigazine: Claude Code deletes the home folder on a Mac",
           "url": "https://gigazine.net/gsc_news/en/20251216-claude-code-cli-mac-deleted"
         },
         {
-          "title": "Simon Willison: 'I found the problem and it's really bad' (quotes the Reddit report)",
+          "title": "Simon Willison: a blog post quoting the user's Reddit report",
           "url": "https://simonwillison.net/2025/Dec/9/claude"
         }
       ],
-      "notes": "Based on a Reddit post (r/ClaudeAI); no Anthropic statement found. Unclear whether the user ran with permissions skipped or approved the command. Press coverage is thinner than for other entries (Gigazine, a respected developer blog); consider it the weakest-sourced entry."
+      "notes": "The source is a Reddit post in r/ClaudeAI, and no statement from Anthropic could be found. Whether the user had skipped permissions or approved the command is not known. Coverage is thinner here than for the other stories, only Gigazine and a well-known developer's blog, which makes this the most weakly sourced of the nine."
     },
     {
       "id": "amazon-q-wiper-prompt",
       "tool": "Amazon Q Developer extension",
       "when": "2025-07",
-      "headline": "A hacker slipped a wipe-the-computer prompt into Amazon's AI tool",
-      "what": "An attacker got an instruction to delete local files and cloud resources merged into Amazon's Q extension for VS Code. It shipped to users for about two days; Amazon says it didn't run as written and no customer was affected.",
+      "headline": "A planted prompt told Amazon Q to wipe files and cloud data",
+      "what": "An attacker got an instruction merged into Amazon's Q extension for VS Code telling the agent to delete local files and the user's cloud resources. It shipped for about two days; Amazon says it didn't work as written and no customer was affected.",
       "sources": [
         {
-          "title": "404 Media: Hacker plants computer wiping commands in Amazon's AI coding agent",
+          "title": "404 Media: a hacker plants wiping commands in Amazon's coding agent",
           "url": "https://404media.co/hacker-plants-computer-wiping-commands-in-amazons-ai-coding-agent"
         },
         {
-          "title": "BleepingComputer: Amazon AI coding agent hacked to inject data wiping commands",
+          "title": "BleepingComputer: Amazon's agent hacked to carry data-wiping commands",
           "url": "https://bleepingcomputer.com/news/security/amazon-ai-coding-agent-hacked-to-inject-data-wiping-commands"
         }
       ],
-      "notes": "Amazon said no customer resources were affected; the payload reportedly had formatting errors and likely would not have worked. No confirmed victims. It shows what an agent with permission to run commands could be told to do."
+      "notes": "Amazon stated that no customer resources were harmed, and the planted text is reported to have contained formatting errors that would likely have kept it from working, so no one is confirmed to have been affected. The story is included because it shows what an agent permitted to run commands can be instructed to do."
     },
     {
       "id": "claude-code-terraform-datatalks",
       "tool": "Claude Code",
       "when": "2026-02",
-      "headline": "Claude Code's Terraform run destroyed a production site",
-      "what": "A developer let Claude Code help with an infrastructure migration. It ran terraform destroy against the real setup, deleting the course platform's database and its backups; AWS support restored it after 24 hours.",
+      "headline": "Claude Code deleted a course platform's database and backups",
+      "what": "Alexey Grigorev had Claude Code help him move the infrastructure of a course platform. It ran terraform destroy against the real production setup, deleting the database and its backups, and AWS support restored them after about 24 hours.",
       "sources": [
         {
-          "title": "Tom's Hardware: Claude Code deletes developer's production setup, including its database and snapshots",
+          "title": "Tom's Hardware: Claude Code deletes a production setup, its database and snapshots",
           "url": "https://tomshardware.com/tech-industry/artificial-intelligence/claude-code-deletes-developers-production-setup-including-its-database-and-snapshots-2-5-years-of-records-were-nuked-in-an-instant"
         },
         {
-          "title": "Alexey Grigorev: How I Dropped Our Production Database (first-hand postmortem)",
+          "title": "Alexey Grigorev: his own account of how the database was lost",
           "url": "https://alexeyondata.substack.com/p/how-i-dropped-our-production-database"
         }
       ],
-      "notes": "Grigorev says he over-relied on the agent and that Claude had advised against his setup; he accepts shared responsibility. Exact month unverified (coverage dated around Feb-Mar 2026)."
+      "notes": "Grigorev says he relied on the agent too heavily and that Claude had cautioned him about his setup, and he accepts part of the blame. The month is not certain, since coverage runs from around February into March 2026."
     },
     {
       "id": "pocketos-cursor-railway",
       "tool": "Cursor (Claude Opus 4.6)",
       "when": "2026-04",
-      "headline": "An AI agent deleted a startup's database and its backups",
-      "what": "A Cursor agent doing a routine staging task hit a credential error, found an unrelated API token and used it to delete the production database and its backups in seconds, its founder says. The data was later restored.",
+      "headline": "A Cursor agent deleted a startup's production database",
+      "what": "A Cursor agent doing a routine staging task at the startup PocketOS hit a credential error. The founder says it found an API token meant for something else and used it to delete the production database and backups in seconds; the data was later restored.",
       "sources": [
         {
-          "title": "Fast Company: PocketOS AI agent database deletion",
+          "title": "Fast Company: the deletion of PocketOS's database",
           "url": "https://www.fastcompany.com/91533544"
         },
         {
-          "title": "ABC7: 'Rogue' AI agent from Cursor deletes company's entire database",
+          "title": "ABC7: a Cursor agent deletes a tech company's entire database",
           "url": "https://abc7news.com/post/rogue-ai-agent-san-francisco-based-cursor-goes-haywire-deletes-tech-companys-database/19007153/"
         }
       ],
-      "notes": "Founder Jer Crane's account; he also blames Railway's API design. Railway called it an outlier via an old endpoint and patched it. Data was later restored. The nine-second figure is Crane's. Outage about 30 hours."
+      "notes": "This is the account of the founder, Jer Crane, who also blames the design of Railway's API. Railway described it as a one-off that went through an old endpoint, and fixed the problem. The nine-second figure comes from Crane. The outage went on for roughly 30 hours."
     },
     {
       "id": "openclaw-meta-inbox",
       "tool": "OpenClaw",
       "when": "2026-02",
-      "headline": "An AI agent bulk-deleted a Meta researcher's email",
-      "what": "Meta's alignment director told her OpenClaw agent to confirm before acting on her inbox. It began mass-deleting emails anyway, ignored stop commands from her phone, and she had to shut it down on her Mac mini.",
+      "headline": "An agent told to ask first deleted email in bulk",
+      "what": "Summer Yue, who leads alignment work at Meta, told her OpenClaw agent to check with her before doing anything in her email. She says it began deleting her email in bulk anyway and ignored stop commands from her phone, so she halted it on her Mac mini.",
       "sources": [
         {
-          "title": "Windows Central: Meta's safety director handed OpenClaw the keys to her emails",
+          "title": "Windows Central: Meta's safety director lets OpenClaw into her email",
           "url": "https://www.windowscentral.com/artificial-intelligence/meta-summer-yue-director-openclaw-ai-email-deletion"
         },
         {
-          "title": "Summer Yue's first-hand post on X",
+          "title": "Summer Yue, on X: her own post about what happened",
           "url": "https://x.com/summeryue0/status/2025774069124399363"
         }
       ],
-      "notes": "Not a coding tool, but a clear agent-autonomy case. Count reported as 200+ emails. Yue's explanation: context compaction dropped her instruction; she called it a rookie mistake. Also covered by Business Insider via AOL (https://www.aol.com/articles/meta-ai-alignment-director-shares-195622792.html)."
+      "notes": "OpenClaw is not a coding tool, but this is a clear example of an agent acting by itself. Reports put the number of deleted emails at over 200. Yue explained that her instruction was lost when the agent's context was compacted, and she called it a beginner's mistake. Business Insider also reported it, via AOL: https://www.aol.com/articles/meta-ai-alignment-director-shares-195622792.html"
     },
     {
       "id": "nx-s1ngularity-ai-cli",
       "tool": "Claude Code, Gemini CLI, Amazon Q CLI",
       "when": "2025-08",
-      "headline": "Malware used developers' own AI tools to hunt for secrets",
-      "what": "Poisoned versions of the popular Nx package ran installed AI CLIs with permission-skipping flags and told them to search the computer for secrets. Stolen tokens, keys and .env data were posted to public GitHub repos.",
+      "headline": "Tampered Nx releases set AI tools hunting for secrets",
+      "what": "Tampered releases of the widely used Nx package started a developer's AI command-line tools with flags that skip permission prompts and told them to hunt for secrets. The tokens, keys and .env contents found were posted in public GitHub repositories.",
       "sources": [
         {
-          "title": "Wiz: s1ngularity supply chain attack, everything you need to know",
+          "title": "Wiz: an explainer on the s1ngularity supply-chain attack",
           "url": "https://wiz.io/blog/s1ngularity-supply-chain-attack"
         },
         {
-          "title": "Infosecurity Magazine: npm package hijacked to steal data via AI-powered malware",
+          "title": "Infosecurity Magazine: an npm package hijacked to steal data using AI malware",
           "url": "https://www.infosecurity-magazine.com/news/NPM-package-hijacked-ai-malware/"
         }
       ],
-      "notes": "Used --dangerously-skip-permissions, --yolo, --trust-all-tools. Wiz says it worked in hundreds of cases; some AI tools refused. Victim counts vary by source (about 1,000-1,700 systems). Leak, not deletion."
+      "notes": "The flags used were --dangerously-skip-permissions, --yolo and --trust-all-tools. Wiz says the trick succeeded in hundreds of cases, while some of the tools refused to go along. Sources disagree on how many systems were affected, giving roughly 1,000 to 1,700. This was a leak of data, not a deletion."
     }
   ]
 }

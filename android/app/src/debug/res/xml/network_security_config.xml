@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: the emulator reaches the Mac's daemon over plain HTTP at 10.0.2.2
-     (the host's loopback), and 127.0.0.1 for adb reverse. Everything else stays HTTPS only. -->
+<!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
+<!--
+  Network rules for debug builds only; this replaces the release rules there.
+  Every address is HTTPS only, as in release, except the two below.
+-->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
+
+    <!-- Plain HTTP to exactly these two addresses, and not to their subdomains. -->
     <domain-config cleartextTrafficPermitted="true">
+        <!-- How the Android emulator reaches the computer it runs on. -->
         <domain includeSubdomains="false">10.0.2.2</domain>
+        <!-- This phone itself, for a port forwarded with adb reverse. -->
         <domain includeSubdomains="false">127.0.0.1</domain>
     </domain-config>
 </network-security-config>

@@ -7,7 +7,7 @@ import path from 'node:path';
 
 export const HIDDEN_MARK: string = '.hypernova-hidden';
 
-const MARK_CONTENT = 'Hypernova runs Claude Code here for itself (the usage probe). Nothing here is yours.\n';
+const MARK_CONTENT = 'Hypernova starts Claude Code in this folder for its own usage check. Nothing in it belongs to you; leave it alone.\n';
 const DIR_MODE = 0o700;
 const MARK_MODE = 0o600;
 const SESSION_ID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
