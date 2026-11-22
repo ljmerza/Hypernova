@@ -12,7 +12,7 @@ import {
   deleteHiddenTranscript,
 } from '../../src/term/hidden.ts';
 
-const MARK_CONTENT = 'Hypernova runs Claude Code here for itself (the usage probe). Nothing here is yours.\n';
+const MARK_CONTENT = 'Hypernova starts Claude Code in this folder for its own usage check. Nothing in it belongs to you; leave it alone.\n';
 const IS_ROOT = typeof process.getuid === 'function' && process.getuid() === 0;
 const UUID = '0123abcd-4567-89ef-0123-456789abcdef';
 const UUID2 = 'fedcba98-7654-3210-fedc-ba9876543210';
@@ -367,4 +367,35 @@ test('deleteHiddenTranscript in a read-only folder does not throw and keeps the 
   } finally {
     fs.chmodSync(s.dir, 0o700);
   }
+});
+
+test('CHANGE-1 and CHANGE-2: marker content is the new one-line sentence, at most 120 characters plus one newline', () => {
+  const base = tmp();
+  const dir = path.join(base, 'm');
+  hiddenDir(dir);
+  const content = fs.readFileSync(path.join(dir, HIDDEN_MARK), 'utf8');
+  assert.equal(content, 'Hypernova starts Claude Code in this folder for its own usage check. Nothing in it belongs to you; leave it alone.\n');
+  assert.ok(content.endsWith('\n') && !content.endsWith('\n\n'));
+  const line = content.slice(0, -1);
+  assert.ok(!line.includes('\n') && !line.includes('\r'));
+  assert.ok(line.length <= 120, `length ${line.length}`);
+  const OLD = 'Hypernova runs Claude Code here for itself (the usage probe). Nothing here is yours.';
+  assert.notEqual(content, OLD + '\n');
+  // CHANGE-2: apart from the names, no run of three or more words is shared with the SPEC's old sentence.
+  // The names are kept as single tokens, so a run that includes a name also counts (stricter than required).
+  const words = (t: string): string[] =>
+    t.replace(/Claude Code/g, 'CLAUDECODE').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const trigrams = (w: string[]): Set<string> => {
+    const out = new Set<string>();
+    for (let i = 0; i + 3 <= w.length; i++) out.add(w.slice(i, i + 3).join(' '));
+    return out;
+  };
+  const oldTri = trigrams(words(OLD));
+  for (const t of trigrams(words(line))) assert.ok(!oldTri.has(t), `shares "${t}" with the old sentence`);
+  // Same again with the names removed entirely, so words on either side of a name can't form a run either.
+  const noNames = (t: string): string[] => words(t).filter((w) => w !== 'hypernova' && w !== 'claudecode');
+  const oldTri2 = trigrams(noNames(OLD));
+  for (const t of trigrams(noNames(line))) assert.ok(!oldTri2.has(t), `shares "${t}" with the old sentence`);
+  assert.equal(mode(path.join(dir, HIDDEN_MARK)), 0o600);
+  assert.equal(mode(dir), 0o700);
 });

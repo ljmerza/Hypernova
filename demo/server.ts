@@ -44,7 +44,7 @@ function basePort(): number {
   const raw = process.env.HYPERNOVA_DEMO_PORT
   if (raw === undefined || raw === '') return DEFAULT_PORT
   const n = Number(raw)
-  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`HYPERNOVA_DEMO_PORT is not a port: ${raw}`)
+  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`HYPERNOVA_DEMO_PORT must be a usable port number, 1 to 65535, but it is "${raw}"`)
   return n
 }
 
@@ -52,7 +52,7 @@ const demoHome = (): string => resolvePath(process.env.HYPERNOVA_DEMO_HOME || jo
 
 function checkNames(names: string[], servers: string[]): void {
   for (const n of names) {
-    if (!servers.includes(n)) throw new Error(`No such demo server: ${n} (there's ${servers.join(', ')})`)
+    if (!servers.includes(n)) throw new Error(`${n}: no demo server has this name; the demo's servers are ${servers.join(', ')}`)
   }
 }
 
@@ -83,7 +83,7 @@ function launch(asked: string[]): void {
     children.set(name, child)
     child.on('exit', (code, signal) => {
       if (code !== null && code !== 0) {
-        process.stderr.write(`demo server ${name} exited with ${code}\n`)
+        process.stderr.write(`${name}: this demo server's process ended with exit code ${code}\n`)
         process.exitCode = code
       }
       if (signal === null) stopAll()
@@ -110,6 +110,8 @@ class Refusal extends Error {
   }
 }
 const notInDemo = (message: string): Refusal => new Refusal(404, 'not_in_demo', message)
+/** The not_in_demo message for a method other than GET (CHANGE-1 wording). */
+const GET_ONLY = 'This demo server answers reads only and never changes anything'
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 const SAFE_ID = /^[A-Za-z0-9_-]+$/
@@ -134,7 +136,7 @@ async function serve(name: string, port: number): Promise<void> {
   const home = demoHome()
   const folder = resolvePath(process.env.HYPERNOVA_SUPPORT ?? '')
   const rel = relative(home, folder)
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`Refusing to run on ${folder}: not under ${home}`)
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`This demo server won't run in ${folder}, since that folder is outside the demo's home ${home}`)
   checkNames([name], allServers())
   mkdirSync(folder, { recursive: true, mode: 0o700 })
 
@@ -146,7 +148,7 @@ async function serve(name: string, port: number): Promise<void> {
   const ws = requireDaemon('ws') as typeof import('ws')
 
   const identity = tls.serverIdentity()
-  if (!identity) throw new Error(`The demo server ${name} has no certificates (its identity could not be made in ${folder}).`)
+  if (!identity) throw new Error(`${name}: can't serve without certificates, and none could be created in ${folder}`)
 
   const address = process.env.HYPERNOVA_DEMO_ADDRESS || DEFAULT_ADDRESS
   const dataDir = join(DATA, name)
@@ -170,7 +172,7 @@ async function serve(name: string, port: number): Promise<void> {
   }
   async function snapshotFile(): Promise<Obj> {
     const s = await reply('snapshot.json')
-    if (!isObj(s)) throw new Error('snapshot.json is not an object')
+    if (!isObj(s)) throw new Error('snapshot.json must hold a JSON object, and this one holds something else')
     return s
   }
   const mac = async (): Promise<Json> => (await snapshotFile()).mac ?? null
@@ -294,7 +296,7 @@ async function serve(name: string, port: number): Promise<void> {
       }
     }
     if (method === 'POST' && path === '/v1/usage/refresh') return { usage: (await snapshotFile()).usage ?? null }
-    if (method !== 'GET') throw notInDemo('The demo server only shows things.')
+    if (method !== 'GET') throw notInDemo(GET_ONLY)
 
     if (path === '/v1/snapshot') return await snapshotFor(device)
     if (path === '/v1/usage') return (await snapshotFile()).usage ?? null
@@ -364,11 +366,11 @@ async function serve(name: string, port: number): Promise<void> {
       send(res, 200, await route(req, method, path, query))
     } catch (e) {
       if (e instanceof Refusal) {
-        if (e.code === 'not_in_demo') process.stdout.write(`${name}: no reply for ${method} ${url}\n`)
+        if (e.code === 'not_in_demo') process.stdout.write(`${name}: the demo data has no reply for ${method} ${url}\n`)
         send(res, e.status, { error: { code: e.code, message: e.message } })
         return
       }
-      console.error(`${name}: ${method} ${path}:`, e)
+      console.error(`${name}: the request ${method} ${path} failed with this error:`, e)
       if (!res.headersSent) send(res, 500, { error: { code: 'demo_failed', message: String(e) } })
       else res.destroy()
     }
@@ -395,7 +397,7 @@ async function serve(name: string, port: number): Promise<void> {
 
   async function onFeed(client: WebSocket, device: Device): Promise<void> {
     client.on('error', () => {})
-    process.stdout.write(`${name}: ${device.name} connected over mutual TLS\n`)
+    process.stdout.write(`${name}: the phone ${device.name} has connected over mutual TLS\n`)
     const timer = setInterval(() => {
       if (client.readyState === client.OPEN) client.send(JSON.stringify({ t: 'ping' }))
     }, PING_MS)
@@ -404,7 +406,7 @@ async function serve(name: string, port: number): Promise<void> {
       const snapshot = await snapshotFor(device)
       if (client.readyState === client.OPEN) client.send(JSON.stringify({ t: 'snapshot', snapshot }))
     } catch (e) {
-      console.error(`${name}: feed snapshot:`, e)
+      console.error(`${name}: building the feed's first snapshot went wrong:`, e)
     }
   }
 
@@ -417,11 +419,11 @@ async function serve(name: string, port: number): Promise<void> {
   server.on('tlsClientError', () => {})
   server.on('upgrade', onUpgrade)
   server.on('error', (e: Error) => {
-    process.stderr.write(`${name}: can't listen on ${port}: ${e.message}\n`)
+    process.stderr.write(`${name}: unable to open port ${port} for listening: ${e.message}\n`)
     process.exit(1)
   })
   server.listen(port, '127.0.0.1', () => {
-    process.stdout.write(`${name}: https://127.0.0.1:${port}, pair with ${link}\n`)
+    process.stdout.write(`${name}: serving at https://127.0.0.1:${port}; a new phone can pair with ${link}\n`)
   })
 
   let stopping = false
@@ -443,7 +445,7 @@ async function serve(name: string, port: number): Promise<void> {
 const child = process.env.HYPERNOVA_DEMO_CHILD
 if (child) {
   const port = Number(process.env.HYPERNOVA_DEMO_CHILD_PORT)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`HYPERNOVA_DEMO_CHILD_PORT is not a port: ${process.env.HYPERNOVA_DEMO_CHILD_PORT}`)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`HYPERNOVA_DEMO_CHILD_PORT should hold this child's port number, 1 to 65535, yet holds "${process.env.HYPERNOVA_DEMO_CHILD_PORT}"`)
   await serve(child, port)
 } else {
   launch(process.argv.slice(2))

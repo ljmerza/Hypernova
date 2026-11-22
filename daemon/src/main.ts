@@ -23,7 +23,7 @@ import { startUsageProbe } from './usage-probe.ts'
 import { API_PORT, LOCAL_PORT, log, VERSION } from './util.ts'
 
 // 1. Before anything else
-log(`hypernova daemon ${VERSION} starting on ${PLATFORM} (pid ${process.pid}, api ${API_PORT}, local ${LOCAL_PORT})`)
+log(`hypernova ${VERSION} starting on ${PLATFORM} as pid ${process.pid}, api ${API_PORT}, local ${LOCAL_PORT}`)
 process.on('uncaughtException', (e) => {
   log('uncaught', e)
   dbgError('error', 'uncaught', e)
@@ -38,7 +38,7 @@ dbg('debug', 'daemon-start', { version: VERSION, platform: PLATFORM, pid: proces
 try {
   ensureProjectsRoot()
 } catch (e) {
-  log('projects folder not checked', e)
+  log('cannot check or create the folder for new projects, continuing anyway', e)
 }
 writeHnBin()
 refreshShell()
@@ -49,9 +49,9 @@ discover()
 discoverOlder()
   .then(
     (n) => {
-      if (n > 0) log(`history: read ${n} older conversations`)
+      if (n > 0) log(`loaded ${n} older conversations from the history`)
     },
-    (e: unknown) => log('history: reading older conversations failed', e),
+    (e: unknown) => log('failed to load the older conversations from the history', e),
   )
   .then(() => startDeferred())
 restoreCodex()
@@ -95,7 +95,7 @@ setTimeout(() => attachWaitingJobs(), 20_000)
 
 // 4. Stopping
 const stop = (signal: 'SIGTERM' | 'SIGINT'): void => {
-  log(`stopping (${signal})`)
+  log(`server shutting down, received ${signal}`)
   dbg('debug', 'daemon-stop', { signal })
   process.exit(0)
 }

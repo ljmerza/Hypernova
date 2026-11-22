@@ -31,6 +31,9 @@ const portFromEnv = (raw: string | undefined): number => {
   return Number(raw)
 }
 
+// the one line written when the listener can't bind its port or fails later (the error is the second argument)
+const LISTENER_FAILED = 'local network listener for phones failed'
+
 export const LAN_PORT: number = portFromEnv(process.env.HYPERNOVA_LAN_PORT)
 
 export function lanAddresses(ifaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces()): string[] {
@@ -366,7 +369,7 @@ function startListener(): void {
       handshakeTimeout: limits.handshakeMs + 1000, // a backstop: the module's own clock runs from accept
     })
   } catch (e) {
-    log('lan listener error', e)
+    log(LISTENER_FAILED, e)
     return
   }
   const server = createNetServer({ pauseOnConnect: true })
@@ -388,7 +391,7 @@ function startListener(): void {
   server.on('close', () => closedResolve())
   server.on('connection', (raw: Socket) => onConnection(l, raw))
   server.on('error', (e) => {
-    log('lan listener error', e)
+    log(LISTENER_FAILED, e)
     if (listener !== l) return
     const wasBound = l.port !== null
     listener = null
@@ -407,7 +410,7 @@ function startListener(): void {
     // no host: every interface, IPv6 and IPv4 (dual stack) where the system has IPv6
     server.listen({ port: LAN_PORT })
   } catch (e) {
-    log('lan listener error', e)
+    log(LISTENER_FAILED, e)
     listener = null
     closedResolve()
   }
