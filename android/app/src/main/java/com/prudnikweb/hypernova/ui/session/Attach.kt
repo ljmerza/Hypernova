@@ -1,247 +1,409 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
+// Attaching files from a phone: the system's photo picker, the camera app, the system's document picker, the server's
+// own folders, and pictures pasted or inserted by a keyboard. The shared AttachState does the uploading; this file is
+// the phone's side of it.
+//
+// Layout: the contract's functions first, in the order of the specification; then the private rules that take plain
+// values (tested off Android), and the tray's private parts. See NOTES.md.
 package com.prudnikweb.hypernova.ui.session
 
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.graphics.ImageBitmap
-import com.prudnikweb.hypernova.data.Upload
-import com.prudnikweb.hypernova.data.strings
-import com.prudnikweb.hypernova.ui.platform.AttachSource
-
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Context
-import android.net.Uri
-import android.Manifest
 import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
+import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import com.prudnikweb.hypernova.R
-import com.prudnikweb.hypernova.data.AttachDrafts
-import com.prudnikweb.hypernova.data.Hub
-import com.prudnikweb.hypernova.data.PasteTo
-import com.prudnikweb.hypernova.data.Pasted
-import com.prudnikweb.hypernova.data.PastedImage
-import com.prudnikweb.hypernova.data.Picked
-import com.prudnikweb.hypernova.data.isImage
-import com.prudnikweb.hypernova.ui.LocalAppScope
-import com.prudnikweb.hypernova.ui.LocalOpener
-import com.prudnikweb.hypernova.ui.LocalToast
-import com.prudnikweb.hypernova.ui.components.Glyph
-import com.prudnikweb.hypernova.ui.components.Button
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.prudnikweb.hypernova.data.AttachDrafts
+import com.prudnikweb.hypernova.ui.platform.AttachSource
+import com.prudnikweb.hypernova.ui.components.Button
+import com.prudnikweb.hypernova.data.DebugLog
+import com.prudnikweb.hypernova.ui.components.Glyph
+import com.prudnikweb.hypernova.data.Hub
+import com.prudnikweb.hypernova.ui.LocalAppScope
+import com.prudnikweb.hypernova.ui.LocalOpener
+import com.prudnikweb.hypernova.ui.LocalToast
+import com.prudnikweb.hypernova.data.PasteKind
+import com.prudnikweb.hypernova.data.PasteTo
+import com.prudnikweb.hypernova.data.Pasted
+import com.prudnikweb.hypernova.data.PastedImage
+import com.prudnikweb.hypernova.data.Picked
+import com.prudnikweb.hypernova.R
+import com.prudnikweb.hypernova.data.isImage as isImageFile
+import com.prudnikweb.hypernova.data.strings
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The system's files for [AttachState]: what the phone's pickers hand over, content:// addresses. */
-private class UriSource(private val context: Context) : AttachSource {
-    override fun nameAndSize(source: Any): Pair<String, Long> = Picked.info(context, source as Uri)
-    override fun isImage(source: Any, name: String): Boolean = com.prudnikweb.hypernova.data.isImage(Picked.mime(context, source as Uri), name)
-    /** A photo is made smaller, so only other files can be too big. */
-    override fun fits(image: Boolean, size: Long): Boolean = image || size <= Picked.MAX_BYTES
-    override suspend fun thumbnail(source: Any): ImageBitmap? = Picked.thumbnail(context, source as Uri)
-    override suspend fun read(source: Any): Upload = Picked.read(context, source as Uri)
-    override suspend fun discard(source: Any) {
-        withContext(Dispatchers.IO) { runCatching { context.contentResolver.delete(source as Uri, null, null) } }
-    }
-}
+// ─── 1. The phone's files for the shared state ───────────────────────────────
 
-/** A phone's [AttachState]. */
 fun AttachState(key: String, hub: Hub, context: Context, scope: CoroutineScope, toast: (String) -> Unit): AttachState =
-    AttachState(key, hub, UriSource(context), context.resources.strings, scope, toast)
+    AttachState(key, hub, PhoneFiles(context), context.resources.strings, scope, toast)
 
-/**
- * Images pasted into the box ([images], a keyboard's or the clipboard's): copied into the app's
- * cache first, while their grant lasts, then added as the paperclip adds them. One that can't be
- * read, or turns out not to be an image, says so.
- */
-private fun AttachState.paste(context: Context, images: List<PastedImage>) {
-    val at = Date()
-    scope.launch {
-        val kept = images.mapIndexed { i, image -> Pasted.keep(context, image, i + 1, at) }
-        com.prudnikweb.hypernova.data.DebugLog.i("paste") { "kept=${kept.map { it::class.simpleName }}" }
-        if (kept.any { it is Pasted.Kept.Unreadable }) toast(context.getString(R.string.paste_failed))
-        else if (kept.any { it is Pasted.Kept.NotImage }) pasteRefused()
-        val saved = kept.filterIsInstance<Pasted.Kept.Saved>().map { it.uri }
-        if (saved.isNotEmpty()) add(saved, temporary = true)
+/** The shared state's view of this phone's files: every source is a content address (`Uri`). */
+private class PhoneFiles(private val context: Context) : AttachSource {
+    override fun nameAndSize(source: Any): Pair<String, Long> = Picked.info(context, source as Uri)
+
+    override fun isImage(source: Any, name: String): Boolean = isImageFile(Picked.mime(context, source as Uri), name)
+
+    override fun fits(image: Boolean, size: Long): Boolean = AttachRules.fits(image, size)
+
+    override suspend fun thumbnail(source: Any) = Picked.thumbnail(context, source as Uri)
+
+    override suspend fun read(source: Any) = Picked.read(context, source as Uri)
+
+    override suspend fun discard(source: Any) {
+        val uri = source as? Uri ?: return
+        withContext(Dispatchers.IO) {
+            try {
+                context.contentResolver.delete(uri, null, null)
+            } catch (_: Exception) {
+                // Any failure is ignored: the copy sits in the app's cache, which the system clears in time.
+            }
+        }
     }
 }
 
-/**
- * What a box with a paperclip takes when something is pasted or a keyboard inserts content, each
- * item as [Pasted.route] says: images to [onImages], words of an image and web addresses to [onText],
- * text left for the box's own paste. What nothing can use goes to [onRefused]: unconsumed, Compose
- * would read it for text, find none, and do nothing at all.
- */
+// ─── 2. Pastes and keyboard inserts ──────────────────────────────────────────
+
 @OptIn(ExperimentalFoundationApi::class)
 internal fun pastedImages(
     resolver: ContentResolver,
     onImages: (List<PastedImage>) -> Unit,
     onText: (String) -> Unit,
     onRefused: () -> Unit,
-): ReceiveContentListener = object : ReceiveContentListener {
-    override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
-        val d = transferableContent.clipMetadata.clipDescription
-        val clip = (0 until d.mimeTypeCount).map { d.getMimeType(it) }
-        val images = ArrayList<PastedImage>()
-        var refused = false
-        val rest = transferableContent.consume { item ->
-            val uri = item.uri
-            val text = item.text?.toString().orEmpty()
-            val kind = uri?.let { Pasted.kind(runCatching { resolver.getType(it) }.getOrNull(), clip) }
-            when (Pasted.route(uri?.scheme, text.isNotEmpty(), kind)) {
-                PasteTo.Box -> false
-                PasteTo.Attach -> { images += PastedImage(uri!!, kind!!); true }
-                PasteTo.AttachAndText -> { images += PastedImage(uri!!, kind!!); onText(text); true }
-                PasteTo.Address -> { onText(uri.toString()); true }
-                PasteTo.Refuse -> { refused = true; true }
-            }
-        }
-        // What arrived, for a paste that does nothing: its types and where it went, never its content.
-        com.prudnikweb.hypernova.data.DebugLog.i("paste") { "types=$clip images=${images.size} refused=$refused left=${rest != null}" }
-        if (images.isNotEmpty()) onImages(images)
-        if (refused) onRefused()
-        return rest
-    }
-}
+): ReceiveContentListener = ReceiveContentListener { content -> PasteReader(resolver).receive(content, onImages, onText, onRefused) }
 
-/** [pastedImages] for [field] and [attach]: words it was handed go in at the cursor. */
+/** Reads one clip for [pastedImages]: Android's side of it, the decisions being [PasteTally]'s. */
 @OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun rememberPasteReceiver(attach: AttachState, field: TextFieldState): ReceiveContentListener {
-    val context = LocalContext.current
-    return remember(attach, field) {
-        pastedImages(
-            context.contentResolver,
-            onImages = { attach.paste(context.applicationContext, it) },
-            onText = { words -> field.edit { val at = selection.min; replace(at, selection.max, words); placeCursorBeforeCharAt(at + words.length) } },
-            onRefused = attach::pasteRefused,
-        )
+private class PasteReader(private val resolver: ContentResolver) {
+    fun receive(
+        content: TransferableContent,
+        onImages: (List<PastedImage>) -> Unit,
+        onText: (String) -> Unit,
+        onRefused: () -> Unit,
+    ): TransferableContent? {
+        val description = content.clipMetadata.clipDescription
+        val types = (0 until description.mimeTypeCount).map { description.getMimeType(it) }
+        val tally = PasteTally<Uri>()
+        val left = content.consume { item -> take(tally, item, types) }
+        DebugLog.i("paste") { tally.line(types) }
+        tally.words.forEach(onText)
+        if (tally.images.isNotEmpty()) onImages(tally.images.map { (uri, kind) -> PastedImage(uri, kind) })
+        if (tally.refused) onRefused()
+        return left
+    }
+
+    private fun take(tally: PasteTally<Uri>, item: ClipData.Item, types: List<String>): Boolean {
+        val uri: Uri? = item.uri
+        val text = item.text?.toString().orEmpty()
+        val kind = uri?.let { Pasted.kind(typeOf(it), types) }
+        return tally.take(Pasted.route(uri?.scheme, text.isNotEmpty(), kind), uri, kind, text)
+    }
+
+    private fun typeOf(uri: Uri): String? = try {
+        resolver.getType(uri)
+    } catch (_: Exception) {
+        null
     }
 }
 
 /**
- * The pickers: the system photo picker, the camera app, and the files picker. [serverFiles]: the server's folder
- * browser, to tick files there; null where the session has no folder it can browse (or there's no session).
+ * The route table's effects on one clip, item by item ([take] answers whether the item is consumed). Generic over the
+ * address's type so it runs off Android; it never keeps more than it hands on.
  */
+private class PasteTally<A : Any> {
+    val images = mutableListOf<Pair<A, PasteKind>>()
+    val words = mutableListOf<String>()
+    var refused = false
+        private set
+    var left = 0
+        private set
+
+    fun take(route: PasteTo, address: A?, kind: PasteKind?, text: String): Boolean {
+        when (route) {
+            PasteTo.Box -> {
+                left++
+                return false
+            }
+            PasteTo.Attach, PasteTo.AttachAndText -> {
+                if (address != null && kind != null) images += address to kind else refused = true
+                if (route == PasteTo.AttachAndText && text.isNotEmpty()) words += text
+            }
+            PasteTo.Address -> if (address != null) words += address.toString() else refused = true
+            PasteTo.Refuse -> refused = true
+        }
+        return true
+    }
+
+    /** The debug line: the clip's types and counts, never an item's words or address. */
+    fun line(types: List<String>): String =
+        "clip types=${types.joinToString(",", "[", "]")} pictures=${images.size} refused=$refused left=${left > 0}"
+}
+
+// ─── 3. The paste receiver ───────────────────────────────────────────────────
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberPasteReceiver(attach: AttachState, field: TextFieldState): ReceiveContentListener {
+    val context = LocalContext.current
+    val failed by rememberUpdatedState(stringResource(R.string.paste_failed))
+    return remember(attach, field) {
+        val app = context.applicationContext
+        pastedImages(
+            context.contentResolver,
+            onImages = { images ->
+                val at = Date()
+                attach.scope.launch {
+                    val kept = images.mapIndexed { i, image -> Pasted.keep(app, image, i + 1, at) }
+                    DebugLog.i("paste") { AttachRules.keptLine(kept) }
+                    when (AttachRules.keptReply(kept)) {
+                        KeptReply.Failed -> attach.toast(failed)
+                        KeptReply.Refused -> attach.pasteRefused()
+                        KeptReply.Fine -> Unit
+                    }
+                    val saved = kept.filterIsInstance<Pasted.Kept.Saved>().map { it.uri }
+                    if (saved.isNotEmpty()) attach.add(saved, temporary = true)
+                }
+            },
+            onText = { AttachRules.insertWords(field, it) },
+            onRefused = { attach.pasteRefused() },
+        )
+    }
+}
+
+// ─── 4. The pickers ──────────────────────────────────────────────────────────
+
 class AttachPickers(val photos: () -> Unit, val camera: () -> Unit, val files: () -> Unit, val serverFiles: (() -> Unit)? = null)
 
 @Composable
 fun rememberAttach(key: String, hub: Hub): Pair<AttachState, AttachPickers> {
     val context = LocalContext.current
+    val app = context.applicationContext
     val scope = LocalAppScope.current
-    val toast = LocalToast.current
-    val state = remember(key, hub) { AttachState(key, hub, context.applicationContext, scope, toast) }
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(AttachDrafts.MAX)) { state.add(it) }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { state.add(it) }
-    // Survives the activity being recreated while the camera app is in front.
-    var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val uri = shot
-        shot = null
-        if (ok && uri != null) state.add(listOf(uri), temporary = true)
+    val toastNow by rememberUpdatedState(LocalToast.current)
+    val state = remember(key, hub) { AttachState(key, hub, app, scope) { toastNow(it) } }
+    val noCamera by rememberUpdatedState(stringResource(R.string.attach_no_camera))
+    val cameraRefused by rememberUpdatedState(stringResource(R.string.attach_camera_refused))
+
+    val photos = rememberLauncherForActivityResult(PickMultipleVisualMedia(AttachDrafts.MAX)) { state.add(it) }
+    val files = rememberLauncherForActivityResult(OpenMultipleDocuments()) { state.add(it) }
+
+    // The photo's address outlives the activity, which may be made again while the camera app is in front.
+    val shot = rememberSaveable { mutableStateOf<String?>(null) }
+    val take = rememberLauncherForActivityResult(TakePicture()) { saved ->
+        val address = shot.value
+        shot.value = null
+        if (saved && address != null) state.add(listOf(Uri.parse(address)), temporary = true)
     }
-    val noCamera = stringResource(R.string.attach_no_camera)
-    val cameraRefused = stringResource(R.string.attach_camera_refused)
-    val shoot = {
-        val uri = cameraFile(context)
-        shot = uri
-        // A SecurityException too: Android refuses the camera app to an app that declares the camera
-        // permission (Scan does) without holding it, and only asking first keeps that from happening.
-        try { camera.launch(uri) } catch (e: ActivityNotFoundException) { shot = null; toast(noCamera) } catch (e: SecurityException) { shot = null; toast(cameraRefused) }
+    val camera = remember(app, take) {
+        PhoneCamera(app, launch = { take.launch(it) }, shot = shot, toast = { toastNow(it) }, noCamera = { noCamera }, refused = { cameraRefused })
     }
-    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) shoot() else toast(cameraRefused)
+    val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (granted) camera.take() else toastNow(cameraRefused)
     }
-    // The server's folders, from the session's own, where the browser can show it (owner, 2026-11-16: Files asks
-    // "on this phone or on the server"). The New session sheet's key has no session, so it has none.
-    val opener = LocalOpener.current
+
     val session = hub.session(key)
-    val serverRoot = session?.cwd?.takeIf { session.browsable }
-    val serverTitle = session?.project.orEmpty()
-    val pickers = remember(state, serverRoot, serverTitle, opener) {
+    val cwd = session?.takeIf { it.browsable }?.cwd
+    val project = session?.project.orEmpty()
+    val opener = LocalOpener.current
+    val pickers = remember(state, cwd, project, opener) {
         AttachPickers(
-            photos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            photos = { photos.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
             camera = {
-                val held = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                if (held) shoot() else askCamera.launch(Manifest.permission.CAMERA)
+                if (camera.allowed()) camera.take() else permission.launch(Manifest.permission.CAMERA)
             },
             files = { files.launch(arrayOf("*/*")) },
-            serverFiles = serverRoot?.let { root -> { opener.pickFiles(root, serverTitle, key) } },
+            serverFiles = cwd?.let { root -> { opener.pickFiles(root, project, key) } },
         )
     }
     return state to pickers
 }
 
-/** Where the camera app saves a photo for us (the app's cache; old ones are cleared). */
-private fun cameraFile(context: Context): Uri {
-    val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-    dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
-    val f = File(dir, "IMG_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())}.jpg")
-    return FileProvider.getUriForFile(context, "${context.packageName}.files", f)
+/** Taking a photo with the camera app, into the app's cache (SPEC §4, "Taking a photo"). */
+private class PhoneCamera(
+    private val app: Context,
+    private val launch: (Uri) -> Unit,
+    private val shot: MutableState<String?>,
+    private val toast: (String) -> Unit,
+    private val noCamera: () -> String,
+    private val refused: () -> String,
+) {
+    fun allowed(): Boolean =
+        ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    fun take() {
+        val uri = try {
+            val file = AttachRules.cameraFile(File(app.cacheDir, "camera"), System.currentTimeMillis())
+            FileProvider.getUriForFile(app, app.packageName + ".files", file)
+        } catch (_: Exception) {
+            // No room for the file, or no provider for its folder: nowhere for a camera app to save to.
+            toast(noCamera())
+            return
+        }
+        shot.value = uri.toString()
+        try {
+            launch(uri)
+        } catch (_: ActivityNotFoundException) {
+            shot.value = null
+            toast(noCamera())
+        } catch (_: SecurityException) {
+            shot.value = null
+            toast(refused())
+        }
+    }
 }
 
-/**
- * Photos, Camera, Files: in the Console look (owner, 2026-11-10: "I don't think all the buttons were adjusted like the
- * attachment buttons"), three square buttons sharing the row, 48dp tall and 12dp apart, their words wrapping, never cut.
- * Where the server's folders can be picked from ([AttachPickers.serverFiles]), Files asks where first, in a second row of
- * the same buttons: On this phone (the phone's picker, as before) or On the server (owner, 2026-11-16).
- */
+// ─── 5. The tray ─────────────────────────────────────────────────────────────
+
 @Composable
 fun AttachTray(pickers: AttachPickers, modifier: Modifier = Modifier, onPicked: () -> Unit = {}) {
-    val server = pickers.serverFiles
-    var asking by remember { mutableStateOf(false) }
-    // The kit's buttons (docs/DESIGN.md, "The kit").
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val share = Modifier.weight(1f).fillMaxHeight()
-            Button(stringResource(R.string.attach_photos), { onPicked(); pickers.photos() }, share, glyph = Glyph.Image)
-            Button(stringResource(R.string.attach_camera), { onPicked(); pickers.camera() }, share, glyph = Glyph.Camera)
-            val files = if (server == null) ({ onPicked(); pickers.files() }) else ({ asking = !asking })
-            Button(stringResource(R.string.attach_files), files, share, glyph = Glyph.File)
+    // Hidden each time the tray appears: not saveable, so it starts again with the tray.
+    val where = remember { mutableStateOf(false) }
+    TrayLook.Body(TrayTaps(pickers, onPicked, where), modifier)
+}
+
+/** What each of the tray's buttons does; [where] is whether the second row ("on this phone / on the server") shows. */
+private class TrayTaps(val pickers: AttachPickers, val onPicked: () -> Unit, val where: MutableState<Boolean>) {
+    val showsWhere: Boolean get() = where.value && pickers.serverFiles != null
+
+    fun photos() {
+        onPicked()
+        pickers.photos()
+    }
+
+    fun camera() {
+        onPicked()
+        pickers.camera()
+    }
+
+    fun files() {
+        if (pickers.serverFiles == null) {
+            onPicked()
+            pickers.files()
+        } else {
+            where.value = !where.value
         }
-        if (server != null && asking) {
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    }
+
+    fun onPhone() {
+        onPicked()
+        pickers.files()
+    }
+
+    fun onServer() {
+        val server = pickers.serverFiles ?: return
+        onPicked()
+        server()
+    }
+}
+
+/** The tray's look: "Console, spaced", the kit's buttons in rows that share the width, every button as tall as its row. */
+private object TrayLook {
+    private val gap = 8.dp
+
+    @Composable
+    fun Body(taps: TrayTaps, modifier: Modifier) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 val share = Modifier.weight(1f).fillMaxHeight()
-                Button(stringResource(R.string.attach_on_phone), { onPicked(); pickers.files() }, share, glyph = Glyph.File)
-                Button(stringResource(R.string.attach_on_server), { onPicked(); server() }, share, glyph = Glyph.Laptop)
+                Button(stringResource(R.string.attach_photos), taps::photos, share, glyph = Glyph.Image)
+                Button(stringResource(R.string.attach_camera), taps::camera, share, glyph = Glyph.Camera)
+                Button(stringResource(R.string.attach_files), taps::files, share, glyph = Glyph.File)
+            }
+            if (taps.showsWhere) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    val share = Modifier.weight(1f).fillMaxHeight()
+                    Button(stringResource(R.string.attach_on_phone), taps::onPhone, share, glyph = Glyph.File)
+                    Button(stringResource(R.string.attach_on_server), taps::onServer, share, glyph = Glyph.Laptop)
+                }
             }
         }
     }
 }
 
+// ─── Rules that take plain values (tested off Android) ───────────────────────
+
+/** What the pasted pictures' copies call for once they're all kept. */
+private enum class KeptReply { Failed, Refused, Fine }
+
+private object AttachRules {
+    private const val DAY_MS = 24L * 60 * 60 * 1000
+
+    /** A picture always fits (it's made smaller on the way); anything else up to [Picked.MAX_BYTES]. */
+    fun fits(image: Boolean, size: Long): Boolean = image || size <= Picked.MAX_BYTES
+
+    /**
+     * The camera's next file in [dir] at [now]: the folder is made if missing, every file there last changed more than
+     * 24 hours before [now] is deleted, and the new one is named by the local time. The file itself isn't made: the
+     * camera app writes it.
+     */
+    fun cameraFile(dir: File, now: Long): File {
+        dir.mkdirs()
+        dir.listFiles()?.forEach { if (it.isFile && now - it.lastModified() > DAY_MS) it.delete() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date(now))
+        return File(dir, "IMG_$stamp.jpg")
+    }
+
+    fun keptName(kept: Pasted.Kept): String = when (kept) {
+        is Pasted.Kept.Saved -> "Saved"
+        Pasted.Kept.NotImage -> "NotImage"
+        Pasted.Kept.Unreadable -> "Unreadable"
+    }
+
+    /** The debug line after keeping: only each result's kind, never an address. */
+    fun keptLine(kept: List<Pasted.Kept>): String = "kept " + kept.joinToString(", ") { keptName(it) }
+
+    fun keptReply(kept: List<Pasted.Kept>): KeptReply = when {
+        kept.any { it == Pasted.Kept.Unreadable } -> KeptReply.Failed
+        kept.any { it == Pasted.Kept.NotImage } -> KeptReply.Refused
+        else -> KeptReply.Fine
+    }
+
+    /** [words] in place of [field]'s selection (at its cursor when nothing is selected), the cursor just after them. */
+    fun insertWords(field: TextFieldState, words: String) {
+        field.edit {
+            val start = selection.min
+            replace(start, selection.max, words)
+            selection = TextRange(start + words.length)
+        }
+    }
+}
