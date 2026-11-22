@@ -26,7 +26,7 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: daemon/package-lock.json
-      # node-pty has no Linux prebuild, so npm compiles it; the runner has the compiler for that.
+      # npm builds node-pty from source, as it ships no prebuilt binary for Linux; the runner has the compiler this needs.
       - run: npm ci
       - run: npx tsc -p .
       - run: npm test

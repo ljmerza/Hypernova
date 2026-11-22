@@ -26,7 +26,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # The app compiles against platform 37, which the runner image may not have yet.
+      # The app is compiled against Android platform 37, and the runner's image might not include it yet.
       - name: Android SDK platform 37
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
