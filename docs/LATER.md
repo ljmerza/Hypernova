@@ -1,12 +1,13 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Later: ideas parked "for now"
 
-Every time we decide "not now, but later", it goes here, with the reason it
-was parked and what would make us pick it up again. Before starting a new
-milestone, read this list.
+Whenever something is decided as "not now, but later", it is added here,
+together with why it was parked and what would bring it back. Read this list
+before a new milestone starts.
 
 Rows L1 to L94 were the original project's and were removed on 2026-11-15 (DECISIONS, "Removing
-what's still the original's"). Their numbers aren't used again.
+what's still the original's"). Their numbers aren't used again. Those still worth doing came back on
+2026-11-22 as fresh rows, L160 to L188.
 
 | # | Idea | Parked on | Why parked | Come back when |
 |---|------|-----------|------------|----------------|
@@ -70,3 +71,32 @@ what's still the original's"). Their numbers aren't used again.
 | L154 | **Colours in the chat's code blocks.** The owner, 2026-11-12, asked for "pretty coloring when you view codes" and chose option 2 for the file viewer (DECISIONS, "Reading code in the viewer"). Colouring the chat's own code blocks the same way (`codeRuns` by the fence's language) was offered and not chosen now; the chat wasn't touched. It would be a change to the sealed `chat-render` module, which has no language-to-colours step today, and a fence's language isn't a file name, so `codeRuns` would need a name made from it. | 2026-11-12 | Not part of the option the owner chose. | The owner asks for colours in the chat's code. |
 | L155 | **The text-only box reader and 2.1.326's empty-prompt hint.** After a failed request Claude Code 2.1.326 puts a dim hint in the empty prompt ("Resend your message to try again", "Once fixed, resend your message", "Run /rewind to go back"). The holder's typing reads only what isn't dim, so the phone's messages go in (measured; DECISIONS, "Claude Code 2.1.326: sign-in's wrong code and the terminal's rewind", 7). `termkeep/screen.ts`'s `boxWords` reads text only, so it takes a hint for words. Its two users don't meet one today: "continue automatically" is worked after a usage limit, which has no hint, and the busy-input fallback in `terms/sessions` is only for holders an older daemon started. | 2026-11-16 | Nothing a person sees goes wrong; a fix would be a `terminal-holder` CHANGE with the hint's words, or the cells' dimness passed to the reader. | A caller reads the box after a failed request, or a holder from an older daemon refuses a message after one. |
 | L156 | **2.1.326 left unseen.** A teammate's plan approval card in the lead's terminal (now two choices; it needs a team of agents and a model to show), and a real sign-in's end on 2.1.326, with 2.1.325's privacy step after it. The wrong code's path was measured against a stand-in for the token server, not the real one, and only by hand in a sandbox with no network: `npm test` can't run that. | 2026-11-16 | No way to see them without a model or a real account in a test. | The owner signs in from the phone on 2.1.326 or later, or uses agent teams from a shared terminal. |
+| L160 | **Other languages.** The app in languages other than English. | 2026-10-13 | English only for now | Someone needs another language; the words are already resources, so it stays cheap |
+| L161 | **Play Store.** Publishing the app on the Play Store. | 2026-10-13 | Releases go out through GitHub with the in-app update | A wider audience |
+| L162 | **Other layouts.** Landscape, tablet and foldable layouts on the phone. | 2026-10-13 | The app is held to portrait | The owner wants them, or a terminal in landscape (see `docs/IDEAS.md`, TM6) |
+| L163 | **Other shells.** Shared terminals for fish and other shells. | 2026-10-14 | The shell function is added for zsh and bash only | Someone uses another shell |
+| L164 | **Ctrl+Z.** Ctrl+Z in a shared terminal. | 2026-10-14 | The holder wakes `claude` straight back up, as nothing inside the holder could bring it back; real job control would suspend the `hn` window instead | The owner misses it |
+| L165 | **Keyboard mode on attach.** A window that attaches later gets Claude Code's keyboard mode, so Shift+Enter makes a new line there too. | 2026-10-14 | Small, and not checked again since it was parked; the window that started the session is fine | It bites |
+| L166 | **Streaming chat.** Streaming text in the chat of shared-terminal sessions. | 2026-10-14 | The chat shows each message once Claude Code writes it to the transcript; the terminal view is the live one | The chat feels slow |
+| L167 | **Idle end setting.** A setting for when an idle shared terminal ends. | 2026-10-14 | The default is fixed (12 hours unwatched, 2 hours without output) | The owner wants another rule |
+| L168 | **PDF viewer.** A PDF viewer on the phone. | 2026-10-14 | Claude reads PDFs itself; not needed so far | Next pass on files |
+| L169 | **Busy agents in the widget.** The widget counts a session whose agents still work as busy. | 2026-10-15 | It reads the main agent's state only | A "done" or "All quiet" shows while agents still work |
+| L170 | **Approval risk.** The daemon judges an approval's risk, so every client could add a step for risky ones (never a fingerprint, never a deny). | 2026-10-16 | No client needs it yet | A client wants it |
+| L171 | **Masked approval notifications.** Masked commands in approval notifications. | 2026-10-16 | The lock screen shows the command as it is unless the phone hides sensitive notification content | Next pass on notifications |
+| L172 | **Rewind files.** Rewind puts the files back as well. | 2026-10-16 | Rewind branches the conversation only; putting files back is destructive and needs a confirm of its own | The owner asks for it |
+| L173 | **Quick prompts on the server.** Quick prompts kept on the server, so every client gets the same ones. | 2026-10-16 | They are kept on the phone | A second device uses them |
+| L174 | **OpenRouter balance.** An OpenRouter account's own balance. | 2026-10-16 | It needs a management key; the inference key can't read it | Owners top up and wait for the card to notice |
+| L175 | **Restarted sessions, small things.** Putting a restart's card away before its 48 hours, and resuming in the session's last permission mode. | 2026-10-16 | The first version is kept until used for a while | The owner has lived with it |
+| L176 | **Root install.** Installing as root on Linux. | 2026-10-18 | The installer warns and suggests a user of its own; supporting or refusing root is the owner's call | Someone installs on a root-only server |
+| L177 | **Small owner choices.** The 500 MB cap on viewing and downloading files, and showing the Testing checklist row only in debug builds. | 2026-10-18 | Each is the owner's decision | Next pass on files and Settings |
+| L178 | **Smaller Docker image.** A smaller Docker image. | 2026-10-18 | The compilers node-pty needs stay in it, which users may want | Before the image is published |
+| L179 | **Rewind for Codex.** Rewind for Codex sessions. | 2026-10-21 | Codex shipped without it; its fork from a turn needs checking against the real app-server | The owner asks for it |
+| L180 | **Outside Codex threads.** Codex threads started outside Hypernova, listed in History. | 2026-10-21 | Hypernova lists the threads it started or saw in a shared terminal | The owner wants to pick up Codex work started elsewhere |
+| L181 | **Codex extras.** "Allow for this session" on Codex's approvals, a "/" list for Codex, and a message during a turn. | 2026-10-21 | None is needed for a first Codex | One at a time, as the owner asks |
+| L182 | **Codex in Statistics.** Codex work done outside Hypernova counted in Statistics, and Statistics split per agent. | 2026-10-22 | Statistics counts the Codex turns the daemon followed | The owner uses Codex outside Hypernova and wants it counted |
+| L183 | **Reproducible APK.** An APK that rebuilds byte for byte. | 2026-10-22 | The versionCode is the build's minute, so two builds of one commit differ | Someone asks to verify an APK |
+| L184 | **Published Docker image.** A Docker image published on a registry for each release. | 2026-10-22 | The image is built from a clone | Someone asks for `docker pull` |
+| L185 | **Minimum Claude Code version.** A minimum Claude Code version checked by setup and `hypernova doctor`. | 2026-10-22 | No known break; Claude Code updates itself | The first report of an old version failing |
+| L186 | **Native Windows server.** A native Windows server, so sessions in PowerShell and the Windows builds of the agents are seen too. | 2026-10-22 | Weeks of work, mostly the terminals; WSL 2 and Docker cover Windows for now | Windows users ask for it, or WSL proves too fragile |
+| L187 | **Windows on real hardware.** Trying the Windows routes on real hardware, so "experimental" can go. | 2026-10-22 | Nobody here has a Windows PC | A Windows tester reports back, or a Windows runner with WSL is set up |
+| L188 | **Local route under NAT.** A local route under WSL's default NAT (a port forward, and telling the daemon the PC's Wi-Fi address). | 2026-10-22 | From inside the NAT the daemon can't see Windows' address; mirrored networking covers it | Windows 10 users, who have no mirrored mode, ask for it |
