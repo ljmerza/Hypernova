@@ -1,50 +1,86 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
+<!--
+  Hypernova's manifest: the permissions, components and links of a phone app that
+  controls coding agents on the owner's own servers, reached directly over mutual TLS.
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Talk to the owner's servers, and notice whether a network is up at all. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Approvals that arrive while the app is in the background (Android 13+ asks first). -->
+
+    <!--
+      Approval requests and session news arrive as notifications while the app is
+      closed. From Android 13 the person is asked before any are shown.
+    -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- The always-on link to the paired Mac (see ConnectionService). -->
+
+    <!-- ConnectionService keeps the link to a paired server open in the background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <!-- The background connection comes back after the phone restarts (BootReceiver). -->
+
+    <!-- BootReceiver restores that background link after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Voice: the mic in the composer, only between a press and the end (asked at the first press);
-         the phone's recognizer hears it, or Android's on-device one (Settings → Voice). -->
+
+    <!--
+      Voice typing in the prompt box. Either the phone's own speech recognizer or
+      Android's on-device one does the listening, as chosen in Settings, Voice.
+    -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- The in-app update (data/AppUpdater.kt): the APK the paired computer hands out, installed with
-         PackageInstaller after Android's own "Update this app?" (and, once, "Install unknown apps"). -->
+
+    <!--
+      Self-update from the APK the server offers (data/AppUpdater.kt). Android's
+      package installer asks the person to confirm each install, and once for the
+      right to install apps at all.
+    -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Scan, for a server's QR code (ui/onboarding/Scan.kt): asked at the tap. No frame is kept or sent.
-         Not required: a phone with no camera still installs, and pastes the link. -->
+
+    <!--
+      Scanning a server's QR code to pair (ui/onboarding/Scan.kt). Asked for only when
+      the person taps Scan; frames are never stored or sent. The camera is optional:
+      a phone without one still installs the app and can paste the pairing link.
+    -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.autofocus"
+        android:required="false" />
 
     <queries>
-        <!-- Fork: the phone's own speech recognizer (data/voice/AndroidSpeech.kt), the default for voice typing. -->
+        <!-- Find the phone's speech recognizer, the default for voice typing (data/voice/AndroidSpeech.kt). -->
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- See whether there is an app store to open. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="market" />
         </intent>
     </queries>
 
+    <!--
+      Backups are off. Device transfers and network access follow the rules in
+      res/xml. Predictive back is on.
+    -->
     <application
         android:name=".HypernovaApp"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Hypernova"
+        android:supportsRtl="true"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:enableOnBackInvokedCallback="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:roundIcon="@mipmap/ic_launcher"
-        android:supportsRtl="true"
-        android:theme="@style/Theme.Hypernova">
+        android:enableOnBackInvokedCallback="true">
+
+        <!--
+          The app's one screen: a single task, portrait only, and the window resizes
+          to make room for the keyboard.
+        -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -55,42 +91,60 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- No https App Link (an autoVerify filter would make Android fetch a site's
-                 assetlinks.json at install). Pairing is local only: the QR code opens the server's
-                 own pairing page on the network, which hands over to the link below. -->
 
-            <!-- The app link, hypernova://pair?v=1&u=…&c=…&n=…: the server's pairing page's hand-over, adb. Anything
-                 can open it, so it only ever asks ("Add this server?": HubViewModel.offerLink). -->
+            <!--
+              The pairing link, hypernova://pair?v=1&amp;u=…&amp;c=…&amp;n=…, handed over by the
+              server's local pairing page or sent with adb. Pairing stays on the local
+              network: the QR code opens the server's own page there. Any app could
+              open this link, so the app only asks the person whether to add the
+              server and never adds it on its own (HubViewModel.offerLink).
+            -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="hypernova" android:host="pair" />
+                <data
+                    android:scheme="hypernova"
+                    android:host="pair" />
             </intent-filter>
-            <!-- Long-press on the icon: New session and the latest projects (ui/share/LauncherShortcuts). -->
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+
+            <!--
+              Long-press shortcuts on the launcher icon: New session, plus the latest
+              projects, which are added while the app runs (ui/share/LauncherShortcuts).
+            -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
-        <!-- The one way to give MainActivity a command (open a session, switch server, start an
-             update, "+2 h"...): the app's own notifications, widget and shortcuts name this. Not
-             exported, so no other app can, and MainActivity acts on nothing that came any other way
-             (MainActivity.isCommand; docs/DECISIONS.md, "Commands only from the app itself"). No
-             filter here, ever: it would have to be exported to mean anything. -->
+
+        <!--
+          The only way the app's own notifications, widget and shortcuts pass a command
+          to MainActivity (open a session, switch server, start an update, add two
+          hours and so on). It is not exported, so no other app can reach it, and
+          MainActivity ignores commands that come in any other way (MainActivity.isCommand;
+          see "Commands only from the app itself" in docs/DECISIONS.md).
+          Never give it an intent filter: one would only matter if it were exported.
+        -->
         <activity-alias
             android:name=".AppCommands"
-            android:exported="false"
-            android:targetActivity=".MainActivity" />
-        <!-- Share to Hypernova: text, links, pictures and files from any app's share sheet. It asks
-             where they go, puts them in that composer and opens the app there (ui/share). Any app
-             can send it, so it takes only another app's content, never this app's files (readShared). -->
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
+
+        <!--
+          Android's share sheet: text, links, pictures and files from another app. The
+          person picks the session whose message box they go into, and the app then
+          opens there (ui/share). Since any app can send here, only content from other
+          apps is accepted, never this app's own files (readShared).
+        -->
         <activity
             android:name=".ui.share.ShareActivity"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:label="@string/app_name"
-            android:launchMode="singleTop"
-            android:screenOrientation="portrait"
-            android:taskAffinity=""
             android:theme="@style/Theme.Hypernova"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -111,7 +165,11 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
-        <!-- Photos taken with the camera app for an attachment (in the app's cache). -->
+
+        <!--
+          Lends files from the app's cache, one grant at a time: the photo the camera
+          app takes for an attachment, and the other folders listed in file_paths.xml.
+        -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
@@ -121,8 +179,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-        <!-- Holds the WebSocket to the user's own Mac while it's paired, so approval requests
-             from Claude Code reach the phone at once. specialUse: dataSync is capped at 6 h/day. -->
+
+        <!--
+          Holds the live connection to the person's own server while one is paired, so
+          an approval request from a coding session reaches the phone at once. It uses
+          the special-use type because data sync is capped at six hours a day. The
+          property below is the text Google Play reads; keep it word for word.
+        -->
         <service
             android:name=".ConnectionService"
             android:exported="false"
@@ -131,13 +194,16 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a live connection to the user's own Mac (over their home network or their own VPN into it) so that permission requests from coding sessions running there reach the phone immediately and can be answered." />
         </service>
-        <!-- The home screen widget (widget/): "Needs you" across every paired computer. Only the
-             system sends it updates, so it isn't exported. (The small sun widget was removed
-             2026-10-31: placed ones disappear.) -->
+
+        <!--
+          The home screen widget (widget/): what needs the person, across every paired
+          server. Only the system sends it updates, so it is not exported. An older,
+          smaller widget was removed on 2026-10-31; any placed copies of it went away.
+        -->
         <receiver
             android:name=".widget.SessionsWidget"
-            android:exported="false"
-            android:label="@string/widget_sessions_label">
+            android:label="@string/widget_sessions_label"
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -145,27 +211,39 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_sessions_info" />
         </receiver>
-        <!-- Allow and Deny on the widget (from WidgetTap), and the widget's alarm (WidgetSync.schedule):
-             reached only through the app's own intents. -->
+
+        <!--
+          Allow and Deny from the widget (sent on by WidgetTap) and the widget's alarm
+          (WidgetSync.schedule). Only the app's own intents reach it.
+        -->
         <receiver
             android:name=".widget.WidgetActions"
             android:exported="false" />
-        <!-- The widget's list rows (they scroll): bound only by the system. -->
+
+        <!-- Fills the widget's scrolling list. Only the system may bind it. -->
         <service
             android:name=".widget.WidgetListService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
-        <!-- Every tap on the widget's list (a list's rows share one PendingIntent): opens the session,
-             or hands Deny and Allow to WidgetActions. Never shows a window. -->
+
+        <!--
+          Every tap in the widget's list arrives here, because the rows of a list share
+          one pending intent. It opens the session or hands Allow and Deny on to
+          WidgetActions, and never shows a window of its own.
+        -->
         <activity
             android:name=".widget.WidgetTap"
-            android:excludeFromRecents="true"
             android:exported="false"
-            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.NoDisplay" />
-        <!-- PackageInstaller's answers about the in-app update (its own PendingIntent), and this app
-             being replaced by it, which a quiet notification then says (data/AppUpdater.kt). -->
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+
+        <!--
+          Replies from the package installer about the app's own update (through the
+          app's own pending intent), and the news that the new version has replaced
+          the old one, which a quiet notification then reports (data/AppUpdater.kt).
+        -->
         <receiver
             android:name=".data.UpdateStatusReceiver"
             android:exported="false">
@@ -173,8 +251,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <!-- After a restart of the phone, or an update of this app: the background connection again
-             (BootReceiver), while a computer is paired and "Stay connected" is on. -->
+
+        <!--
+          After a restart of the phone or an update of the app, starts the background
+          connection again, if a server is paired and "Stay connected" is on.
+        -->
         <receiver
             android:name=".BootReceiver"
             android:exported="false">
@@ -185,10 +266,15 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <!-- Allow and Deny on an approval's notification, and Reply on a session's (data/NotifyActions.kt):
-             reached only through the notifications' own PendingIntents, after the phone is unlocked. -->
+
+        <!--
+          Allow and Deny on an approval's notification, and Reply on a session's
+          (data/NotifyActions.kt). Only those notifications' own pending intents reach
+          it, and only after the phone has been unlocked.
+        -->
         <receiver
             android:name=".data.NotifyActions"
             android:exported="false" />
+
     </application>
 </manifest>

@@ -111,7 +111,7 @@ val releaseKey: HypernovaReleaseKey? = providers.of(HypernovaKeyPropertiesSource
 
 android {
     namespace = "com.prudnikweb.hypernova"
-    // Compose 1.12 and Haze 2 require compiling against API 37.
+    // Compiled against API 37 because Compose 1.12 and Haze 2 require it; the app still targets 36 and runs from 29.
     compileSdk = 37
 
     defaultConfig {
@@ -147,8 +147,8 @@ signingConfigs {
 
     buildTypes {
         release {
-            // Not debuggable (no `run-as`, so adb can't read the pairing tokens), no Compose tooling,
-            // shrunk and renamed by R8 (rules: proguard-rules.pro; the mapping goes with the release).
+            // Not debuggable, so run-as fails and adb cannot read the pairing's tokens; no Compose tooling is included.
+            // R8 shrinks and renames the code using proguard-rules.pro; the mapping file ships with each release.
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
@@ -202,7 +202,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.haze)
     implementation(libs.haze.blur)
-    // REST and the live WebSocket to the Mac's daemon. JSON is parsed with the platform's org.json.
+    // OkHttp makes the REST calls and holds the live WebSocket to the server's daemon.
+    // JSON is parsed with the platform's own org.json rather than a library.
     implementation(libs.okhttp)
     // Scan (ui/onboarding/Scan.kt): the camera, and the QR code's decoder.
     implementation(libs.androidx.camera.camera2)
@@ -210,7 +211,7 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.zxing.core)
     debugImplementation(libs.androidx.compose.ui.tooling)
-    // JVM unit tests: `./gradlew :app:testDebugUnitTest` (voice's logic and gesture, app/src/test).
+    // JVM unit tests under app/src/test; run them with ./gradlew :app:testDebugUnitTest.
     testImplementation(libs.junit)
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.org.json)

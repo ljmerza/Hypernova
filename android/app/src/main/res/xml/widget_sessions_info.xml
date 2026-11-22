@@ -1,17 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
-<!-- "Needs you": home screen only, resizable both ways, 4 by 3 cells by default. No update period: a period would
-     wake the phone every half hour (the widget sets its own inexact, non-waking alarm instead). -->
-<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  Provider info for the "Needs you" home screen widget: home screen only, resizable
+  both ways, four cells wide and three high when first placed.
+  There is no update period, because one would wake the phone every half hour;
+  instead the widget sets its own inexact alarm, which doesn't wake the phone.
+-->
+<appwidget-provider
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_sessions_desc"
     android:initialLayout="@layout/widget_sessions"
-    android:minWidth="250dp"
-    android:minHeight="180dp"
-    android:minResizeWidth="180dp"
-    android:minResizeHeight="110dp"
     android:previewLayout="@layout/widget_preview"
-    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
     android:targetCellWidth="4"
     android:targetCellHeight="3"
-    android:updatePeriodMillis="0"
-    android:widgetCategory="home_screen" />
+    android:minWidth="250dp"
+    android:minHeight="180dp"
+    android:resizeMode="horizontal|vertical"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="110dp"
+    android:updatePeriodMillis="0" />

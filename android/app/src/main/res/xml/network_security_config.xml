@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
-<!-- Release: HTTPS only. Phones reach the Mac on its local listener, with its certificate pinned (data/LanRoute.kt). -->
+<!--
+  Network rules for release builds: plain HTTP is never allowed. The phone reaches
+  its server's own listener over HTTPS and checks the server's certificate against
+  the one recorded at pairing (data/LanRoute.kt).
+-->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
 </network-security-config>
