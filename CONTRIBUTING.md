@@ -1,52 +1,58 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Contributing
 
-Thanks for looking. Hypernova is alpha and moves fast, so for anything bigger than a small fix,
-open an issue first and say what you want to change. Security problems do not go in issues: see
-[`SECURITY.md`](SECURITY.md).
+Thank you for taking an interest in Hypernova. The project is alpha, and it changes quickly.
 
-Licences are in the README. By contributing you agree your change goes under the licence of the
-folder it touches.
+Planning more than a small fix? Then start with an issue that describes the change you have in
+mind. Security problems never go into public issues: see [SECURITY.md](SECURITY.md) for how to
+report them.
+
+The licences are listed in the [README.md](README.md). A contribution goes under the licence of the
+folder it changes, and by contributing you agree to that.
 
 ## Layout
 
 | Folder | What | Tools |
-| --- | --- | --- |
-| `daemon/` | The daemon: sessions, hooks, shared terminals, the phone API. TypeScript on Node 22.23.4 or 24.22.1 or newer, run directly with no build step | Node 24.22.1 or newer, npm |
-| `android/` | The Android app, Kotlin and Jetpack Compose | JDK 21 (Android Studio's works), Gradle wrapper |
-| `scripts/` | The Linux install, the server package (`pack-linux.sh`), the Docker image's entrypoint and end-to-end checks | bash |
-| `docs/` | [`PROTOCOL.md`](docs/PROTOCOL.md) is the contract between the layers; [`DECISIONS.md`](docs/DECISIONS.md) is what is agreed; [`LATER.md`](docs/LATER.md) is what is parked; [`specs/`](docs/specs) are designs; [`INSTALL.md`](docs/INSTALL.md) is the install guide; [`RELEASING.md`](docs/RELEASING.md) is how a release is made | |
-| `third_party/` | Fonts, xterm.js and Mermaid | |
+|---|---|---|
+| `daemon/` | The server part: sessions, hooks, shared terminals and the API the phone talks to. TypeScript run directly with no build step, on Node 22.23.4 or 24.22.1 or newer. | Node 24.22.1 or newer, npm |
+| `android/` | The Android app, in Kotlin with Jetpack Compose. | JDK 21 (the one inside Android Studio is fine), the Gradle wrapper |
+| `scripts/` | The Linux installer, the server package (`pack-linux.sh`), the entrypoint of the Docker image, and end-to-end checks. | bash |
+| `docs/` | [docs/PROTOCOL.md](docs/PROTOCOL.md): the contract between the layers. [docs/DECISIONS.md](docs/DECISIONS.md): what has been agreed. [docs/LATER.md](docs/LATER.md): what has been parked. [docs/specs](docs/specs): designs. [docs/INSTALL.md](docs/INSTALL.md): the install guide. [docs/RELEASING.md](docs/RELEASING.md): how a release is made. | |
+| `third_party/` | Fonts, xterm.js and Mermaid. | |
 
-Read `docs/PROTOCOL.md` before changing anything the layers say to each other, and
-`docs/DECISIONS.md` before changing behaviour: follow what is agreed there or raise it in the issue.
-If you change the protocol, change the daemon, the clients that use it and the document together.
+Read [docs/PROTOCOL.md](docs/PROTOCOL.md) before you change anything that passes between the
+layers. Read [docs/DECISIONS.md](docs/DECISIONS.md) before you change behaviour: either keep to what
+it records, or raise the point in the issue.
+
+A protocol change changes three things together: the daemon, every client that uses the changed
+part, and the protocol document.
 
 ## Checks, layer by layer
 
-Run the ones for the folder you touched. GitHub Actions runs the same commands
-(`.github/workflows/`), so a green run locally is the goal.
+Run the checks for the folders you changed. The workflows in `.github/workflows/` run the same
+commands on GitHub Actions, so aim for a passing run on your own machine first.
 
 ```bash
-# daemon (Node 24.22.1 or newer)
+# The daemon (needs Node 24.22.1 or newer)
 cd daemon && npm ci && npx tsc -p . && npm test
 
-# android (JDK 21; the Android SDK with platform 37)
+# The Android app (needs JDK 21 and the Android SDK with platform 37)
 cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest
 
-# the Linux server package (writes dist/linux/)
+# The Linux server package (built into dist/linux/)
 scripts/pack-linux.sh
 ```
 
-Tests must not depend on your machine: no real Claude login, no files in your home
-folder or in the live support folder, no fixed ports of a running install. Use a temporary folder
-and `HYPERNOVA_SUPPORT`, and port `0` where a test needs a port. If a test truly needs something
-only one OS has, skip it on the others with a reason, as the Mac-voice tests do for macOS.
+A test must not rely on your own machine. That means no real Claude sign-in, no files in the home
+folder or in the live support folder, and no fixed ports that belong to a running install. Use a
+temporary folder with `HYPERNOVA_SUPPORT`, and port `0` when a test needs a port. A test that really
+needs one operating system is skipped on the others, with the reason given. The route tests in
+`daemon/test/mac-only-routes.test.ts` are skipped on a Mac in this way.
 
 ## Running a second daemon next to a live one
 
-If you use Hypernova yourself while developing, never point a test at your own install. Run a
-second daemon with its own folder, log and ports:
+If you use Hypernova yourself while you work on it, never aim a test at your own install. Run a
+second daemon with its own folder, its own log and its own ports, like this:
 
 ```bash
 cd daemon
@@ -56,32 +62,36 @@ CLAUDE_CONFIG_DIR=/tmp/hn-test/claude \
 node src/main.ts
 ```
 
-- `HYPERNOVA_SUPPORT` also keeps the daemon away from your `~/.zshrc` (it won't install the
-  `claude` shell function). `HYPERNOVA_LOGS` keeps it out of your real `daemon.log`.
-- Your own daemon still lists every interactive `claude` on the computer. Start test sessions with
-  `--settings '{"disableAllHooks":true}'` so no approval lands on your phone, give their prompts
-  the title "[Hypernova test]", and delete their transcripts afterwards.
-- `CLAUDE_CONFIG_DIR` pointing at a scratch folder keeps a test daemon's sessions and Claude
-  login out of the picture.
-- The `hypernova` command honours the same variables, but never run `hypernova setup` or
-  `hypernova uninstall` for a test copy: the systemd user service (`hypernova.service`) keeps its
-  usual name, so it replaces or removes your real one.
-- A fake provider (`daemon/test/fake-provider/`, see [`docs/DEV-SETUP.md`](docs/DEV-SETUP.md)) lets
-  you try other providers, limits and auto-continue without spending anything.
-- With adb, always name the device (`adb -s <serial> ...`), so a command never lands on a phone you
-  didn't mean.
+- With `HYPERNOVA_SUPPORT` set, the daemon also leaves your `~/.zshrc` alone: it doesn't put the
+  `claude` shell function in. `HYPERNOVA_LOGS` keeps its lines out of your real `daemon.log`.
+- Your own daemon still sees every interactive `claude` on the computer. So start test sessions
+  with `--settings '{"disableAllHooks":true}'`, and then no approval reaches your phone. Title their
+  prompts "[Hypernova test]", and delete their transcripts when you are done.
+- Setting `CLAUDE_CONFIG_DIR` to a scratch folder keeps the test daemon's sessions and its Claude
+  sign-in apart from yours.
+- The `hypernova` command reads the same variables. Even so, never run `hypernova setup` or
+  `hypernova uninstall` for a test copy. The systemd user service always has the same name
+  (`hypernova.service`), so either command would replace or remove your real one.
+- The fake provider in `daemon/test/fake-provider/` lets you try other providers, limits and
+  auto-continue without paying for anything. It is described in
+  [docs/DEV-SETUP.md](docs/DEV-SETUP.md).
+- With adb, always say which device you mean (`adb -s <serial> ...`), so that no command reaches a
+  phone you didn't intend.
 
 ## Style
 
-- **Comments say why**, in plain English: the reason, the trap, the thing that looked simpler and
-  failed. Don't narrate what the next line does.
-- **User-facing words live in resources**: Android's `res/values/strings_*.xml`, never literals in
-  Kotlin. Keep them short, plain and kind; say what happened and what to do, not an error code.
-- Keep to the look in [`docs/DESIGN.md`](docs/DESIGN.md).
-- TypeScript is strict and erasable-syntax only (no enums, no namespaces), because the daemon runs
-  without a build step: imports end in `.ts`.
-- New logic goes in a new file with a test, not into a file that is already long. Secrets, tokens
-  and the text a person speaks are never logged.
-- Small, focused changes. A change that adds a setting, a route or a screen also updates the
-  protocol document and the tests.
-- Ideas for "later" go in `docs/LATER.md`, not into the code as half-done features.
+- **Comments explain why.** Write them in plain English: the reason, the trap, or the simpler way
+  that was tried and failed. They don't retell what the next line does.
+- **Words a person sees are resources.** They live in Android's `res/values/strings_*.xml`, never in
+  string literals in Kotlin. Each one should be brief, simple and gentle, telling the person what
+  went on and what their next step is; a bare error code is never enough.
+- **Keep to the look.** It is described in [docs/DESIGN.md](docs/DESIGN.md).
+- **TypeScript is strict and erasable.** Since nothing builds the daemon before it runs, the code
+  sticks to syntax that can simply be erased: enums and namespaces are out. Every import path
+  finishes with `.ts`.
+- **New logic goes into a new file.** Give it its own test, rather than adding it to a file that is
+  already long. Secrets, tokens and what a person says aloud are never written to a log.
+- **Changes are small and focused.** If yours brings in a new setting, route or screen, the
+  protocol document and the tests get updated in that same change.
+- **Ideas for later go into [docs/LATER.md](docs/LATER.md).** They don't go into the code as a
+  half-finished feature.

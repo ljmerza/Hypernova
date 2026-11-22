@@ -110,8 +110,8 @@ typing does), or on-device only if you choose. The full threat model is in
 ## Develop
 
 ```bash
-cd daemon && npm ci && npx tsc -p . && npm test       # the server
-cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest   # the app (JDK 21, Android SDK)
+cd daemon && npm ci && npx tsc -p . && npm test                     # the server
+cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest   # the app; needs JDK 21 and the Android SDK
 ```
 
 [`CLAUDE.md`](CLAUDE.md) explains how to run a second server next to a live install for testing.
@@ -121,8 +121,8 @@ cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest   # the app (J
 Apache License 2.0, see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Fonts and code in `third_party/`
 keep their own licenses. Modified from the original, see [`CHANGES.md`](CHANGES.md).
 
-Claude and Claude Code are products of Anthropic; Codex is a product of OpenAI. Hypernova is an
-independent project and is not affiliated with Anthropic or OpenAI.
+Claude and Claude Code are Anthropic's products, and Codex is OpenAI's. Hypernova is an independent
+project with no affiliation to Anthropic or OpenAI.
 
 Hypernova began as a fork of [prudnik-web/Hypernova](https://github.com/prudnik-web/Hypernova) by
 Nikita Prudnikov, under the Apache License 2.0.

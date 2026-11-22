@@ -1,10 +1,10 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Install Hypernova
 
-Hypernova is a control room for Claude Code and Codex. Two parts: **the server**, a small service on a
-Linux server you own, next to your agents, and **the client**, the Android app you reach it from. The
-phone talks straight to your server, over your Wi‑Fi or your own VPN into that network. There is no
-Hypernova server in between.
+Hypernova is a control room for Claude Code and Codex. It comes in two parts: **the server**, a
+small service on a Linux server you own, next to your agents; and **the client**, the Android app
+you use to reach it. The phone connects straight to your server, over your Wi‑Fi or over your own
+VPN into that network. No Hypernova server sits in between.
 
 This page takes you from nothing to a paired phone. Then: [away from home or on a
 VPS](#away-from-home-or-on-a-vps), [update](#update), [uninstall](#uninstall),
@@ -74,14 +74,16 @@ a machine at a time, because its ports are fixed.
 claude
 ```
 
-Follow its steps: it shows a link to open on any device and asks for the code that page gives you.
-You only do this once. (Once you've paired, Home's account card on the phone can sign it in too.)
+Do what its steps say: it shows a link to open on any device, then asks for the code that page
+gives you. You only need to do this once. (After pairing, the account card on the phone's Home can
+sign it in as well.)
 
 ### 3. Pair your phone
 
-1. **Get the client, the app.** On the phone, download `hypernova-client-<tag>-android.apk` from the
-   [latest release](https://github.com/ljmerza/Hypernova/releases/latest) and open it from your
-   Downloads. When Android asks, allow installs from that source, then tap **Install**.
+1. **Get the client, the app.** Using the phone, fetch `hypernova-client-<tag>-android.apk` from
+   the [latest release](https://github.com/ljmerza/Hypernova/releases/latest), then open the file
+   from your Downloads. Android may ask you to allow installs from that source: do so, then tap
+   **Install**.
 2. **Show the code.** On the server:
 
    ```sh
@@ -101,10 +103,10 @@ You only do this once. (Once you've paired, Home's account card on the phone can
    certificate: go on (**Advanced**, then **Proceed**). The page opens Hypernova, which shows **Add this
    server?** with the name and address the link gives: tap **Add server**.
 
-   No camera, the camera refused, or a window too narrow for the code? Copy the link under it and use
-   **Paste pairing link** in the app. A code works once and lasts 10 minutes; `hypernova pair` again
-   makes a new one.
-4. **Allow notifications** when the app asks, so approvals reach you with the app closed.
+   If there's no camera, the camera was refused, or the window is too narrow to show the code, copy
+   the link shown beneath it and use **Paste pairing link** in the app. A code is good for one use
+   and for 10 minutes; running `hypernova pair` again gives you a new one.
+4. **Allow notifications** when the app asks; then approvals reach you even with the app closed.
 
 To add another server, run `hypernova pair` on it, then **Add a server** on Home's chip and **Scan**. The
 ones you paired stay, and Home's chip switches between them.
@@ -112,8 +114,8 @@ ones you paired stay, and Home's chip switches between them.
 ### 4. Check it
 
 ```sh
-hypernova status      # what runs, how phones reach it, Claude Code, Codex, who's paired
-hypernova doctor      # every piece checked, each problem with the command that fixes it
+hypernova status    # what is running, how phones reach it, Claude Code, Codex, which phones are paired
+hypernova doctor    # checks every piece; each problem comes with the command that fixes it
 ```
 
 That's it. Something wrong? See [Troubleshooting](#troubleshooting).
@@ -124,7 +126,7 @@ The phone has one way in: the **local route**, port 47323. It's encrypted and pi
 by the pairing code, and it asks for the phone's own device certificate (mutual TLS). Connections from
 public addresses are dropped. Hypernova has no relay, name service or VPN of its own.
 
-- **On the same network** (a home server, a PC), it just works.
+- **On the same network**, as with a server at home or a PC, you don't need anything more.
 - **Away from home**, use your own VPN into that network (WireGuard, say, or your router's VPN). The
   phone then takes the same route.
 - **On a VPS or a cloud VM**, the route is off by default, because the phone is never on that
@@ -177,14 +179,15 @@ needs Codex 0.163.0 or later.
 ## Uninstall
 
 ```sh
-hypernova uninstall            # keeps paired phones and settings, for a reinstall
-hypernova uninstall --purge    # removes them, and the logs, too
+hypernova uninstall            # keeps paired phones and settings, for a later reinstall
+hypernova uninstall --purge    # removes those as well, and the logs
 ```
 
-It asks first (`--yes` skips that). It removes the integration (hooks, status line tap, the shell
-block), the service, the command, the daemon and the Node.js it downloaded. Claude Code, Codex and
-their logins stay, and shared sessions still open keep running until you close them. Lingering stays
-on too (other services of yours may use it); it says how to turn it off.
+It asks before doing anything (`--yes` skips the question). It takes away the integration (hooks,
+the status line tap, the shell block), the service, the command, the daemon, and the Node.js it
+downloaded. It leaves Claude Code, Codex and their logins; shared sessions that are still open go
+on running until you close them. Lingering also stays on, as other services of yours may rely on
+it; the uninstall tells you how to turn it off.
 
 If you used the `.deb`, also `sudo apt remove hypernova-server` (or `purge`; they do the same). Either
 removes only the package's own files: a server set up from it keeps running, with its paired phones and
@@ -196,24 +199,26 @@ Then uninstall the client on the phone like any app.
 
 | On the server | What Hypernova does |
 | --- | --- |
-| **Claude Code only** | Everything above. |
-| **Both** | Claude Code leads. Turn Codex on to use both: each has its own usage meters, and a conversation can switch from one to the other. |
+| **Claude Code only** | All of the above. |
+| **Both** | Claude Code leads. To use both, turn Codex on: each agent gets its own usage meters, and a conversation can move from one to the other. |
 | **Codex only** | New sessions go to Codex. Install without Claude Code, as below. |
-| **Neither** | The install adds Claude Code unless told not to, and `hypernova doctor` says what's missing. |
+| **Neither** | The install adds Claude Code unless you tell it not to, and `hypernova doctor` says what is missing. |
 
 Hypernova never installs Codex or signs it in. Install it, sign it in, and turn it on:
 
 ```sh
-sudo apt-get install -y nodejs npm     # if this server has no npm yet
-sudo npm i -g @openai/codex            # lands in /usr/local/bin/codex
-codex login --device-auth              # a code to enter on any device; no browser needed here
+sudo apt-get install -y nodejs npm    # only if this server has no npm yet
+sudo npm i -g @openai/codex           # installs it as /usr/local/bin/codex
+codex login --device-auth             # gives a code to type in on any device; no browser needed here
 hypernova codex on
 ```
 
-- Or put Codex's own Linux build from its [GitHub releases](https://github.com/openai/codex/releases)
-  in `~/.local/bin/codex`.
-- With an API key instead of ChatGPT: `printenv OPENAI_API_KEY | codex login --with-api-key`.
-- `hypernova codex` on its own says what it found. `hypernova codex off` lets go of it.
+- The Linux build that Codex itself puts in its
+  [GitHub releases](https://github.com/openai/codex/releases) works too: place it at
+  `~/.local/bin/codex`.
+- To sign in with an API key rather than ChatGPT:
+  `printenv OPENAI_API_KEY | codex login --with-api-key`.
+- `hypernova codex` by itself reports what it found; `hypernova codex off` stops using Codex.
 - You can also turn it on from the phone, in **Agents & providers**, and a first Codex session from
   the phone turns it on too.
 
@@ -223,9 +228,9 @@ For Codex alone, install without Claude Code:
 curl -fsSL https://ljmerza.github.io/Hypernova/get.sh | bash -s -- --no-claude
 ```
 
-Hypernova uses Codex only while it's on, as one client of Codex's own shared app server, so your Codex
-sessions keep running when Hypernova restarts. While it's on, `codex` in a new terminal runs in a
-shared terminal, like `claude`.
+While Codex is turned on, and only then, Hypernova uses it as one client of Codex's own shared app
+server; that is why Codex sessions carry on when Hypernova restarts. While it is on, `codex` in a
+new terminal runs in a shared terminal, as `claude` does.
 
 <a id="4-windows-experimental-wsl2-or-docker-desktop"></a>
 
@@ -310,9 +315,7 @@ Open the `.dmg` and drag **Hypernova Client** to Applications. Then open it from
 
 **With the one line above, we don't expect that warning**, as it fetches the `.dmg` with `curl`, and Gatekeeper's warning goes by that mark. The script doesn't remove any mark or change any security setting: there's none to remove. That comes from Apple's documents and a writer who tests these things, not from seeing it on a person's Mac (docs/DECISIONS.md, "The client in one line"). macOS still scans it for known malware the first time, and the question about local networks below still comes. If macOS blocks it anyway, do what's below.
 
-- **macOS 15 and later:** macOS says *Apple could not verify "Hypernova Client" is free of malware that may harm your Mac
-  or compromise your privacy*. Click **Done**. Open **System Settings → Privacy & Security**, scroll down
-  to **Security**, and click **Open Anyway** next to it. Give your password or Touch ID, then **Open Anyway** once more.
+- **macOS 15 and later:** the warning reads *Apple could not verify "Hypernova Client" is free of malware that may harm your Mac or compromise your privacy*. First click **Done**. Next, go to **System Settings → Privacy & Security** and scroll down as far as **Security**, where **Open Anyway** sits beside the message; click it. Confirm with your password or Touch ID, and click **Open Anyway** once more.
 - **macOS 14:** macOS says it can't be opened because it's from an unidentified developer. Click **OK**,
   then Control‑click the app, choose **Open**, then **Open**.
 - **If it says the app is "damaged"**, or in Terminal on any version:
@@ -400,10 +403,11 @@ for, and `curl` doesn't add it. The same goes for a package you fetch with `curl
 
 **A `.pkg` saved by a browser is blocked**, because it isn't signed. To open it:
 
-- **macOS 15 and later:** macOS says *Apple could not verify "…" is free of malware that may harm your Mac
-  or compromise your privacy*. Click **Done**. Open **System Settings → Privacy & Security**, scroll down
-  to **Security**, and click **Open Anyway** next to it. Give your password or Touch ID, then **Open
-  Anyway** once more.
+- **macOS 15 and later:** the warning reads *Apple could not verify "…" is free of malware that may
+  harm your Mac or compromise your privacy*. First click **Done**. Next, go to **System Settings →
+  Privacy & Security** and scroll down as far as **Security**, where **Open Anyway** sits beside
+  the message; click it. Confirm with your password or Touch ID, and click **Open Anyway** once
+  more.
 - **macOS 14:** macOS says it can't be opened because it's from an unidentified developer. Click **OK**,
   then Control‑click the `.pkg`, choose **Open**, then **Open**.
 - **Or in Terminal, on any version:** `xattr -d com.apple.quarantine <file>.pkg`, then
@@ -447,81 +451,86 @@ hand: `launchctl kickstart -k gui/$(id -u)/com.prudnikweb.hypernova.daemon`.
 
 ## Windows (experimental)
 
-There is no Windows app and no native Windows service. A Windows PC runs Hypernova's **Linux** service
-instead, inside **WSL 2** (Windows Subsystem for Linux, with Ubuntu) or in a **Docker Desktop**
-container.
+Windows gets neither an app of its own nor a native Windows service. Instead, the **Linux** service
+of Hypernova runs on a Windows PC, either in **WSL 2** (Windows Subsystem for Linux, with Ubuntu)
+or in a **Docker Desktop** container.
 
-> **Experimental.** These steps are written from Microsoft's and Docker's documentation and from
-> Hypernova's Linux tests. **Nobody has tried them on a real Windows PC yet.** That includes WSL
-> stopping and starting the service, mirrored networking with the Hyper-V firewall rule, Docker
-> Desktop building the image on an x86_64 PC, and Windows on Arm. If you try, please
-> [open an issue](https://github.com/ljmerza/Hypernova/issues) with what worked and what
-> `hypernova doctor` printed (it names your folders: look it over first).
+> **Experimental.** The sources for these steps were Microsoft's and Docker's documentation and
+> Hypernova's Linux tests. **No one has tried them on a real Windows PC yet.** That covers WSL
+> stopping and starting the service; mirrored networking with the Hyper-V firewall rule; Docker
+> Desktop building the image on an x86_64 PC; and Windows on Arm. If you try them,
+> [open an issue](https://github.com/ljmerza/Hypernova/issues) saying what worked and what
+> `hypernova doctor` printed (it shows your folder names, so read it over first).
 
-**What should work**, as on any Linux: the service, Claude Code and Codex sessions, approvals, usage,
-shared terminals (`claude` typed in an Ubuntu terminal) and pairing. `hypernova doctor` and
-`hypernova pair` know when they run in WSL and say what differs.
+**What should work** is the same list as on any Linux: pairing, the service, approvals, usage,
+Claude Code and Codex sessions, and shared terminals (`claude` typed in an Ubuntu terminal). Both
+`hypernova doctor` and `hypernova pair` can tell when they run in WSL, and they point out what is
+different.
 
 **What doesn't:**
 
-- **Claude Code and Codex must be installed inside WSL** (their Linux builds; a Windows install that
-  WSL's shell finds through Windows' PATH is ignored). Sessions you run in PowerShell, Command Prompt
-  or a Windows app are outside WSL: Hypernova doesn't see them.
-- No tray app: everything is the `hypernova` command in an Ubuntu terminal.
+- **Claude Code and Codex must be installed inside WSL**, as their Linux builds. A Windows install
+  that WSL's shell reaches through Windows' PATH is ignored. Sessions run in PowerShell, Command
+  Prompt or a Windows app are outside WSL, and Hypernova can't see them.
+- There's no tray app. Everything is done with the `hypernova` command in an Ubuntu terminal.
 - WSL's default network (NAT) keeps the PC off your phone's Wi‑Fi, so the phone has no way in until
   you turn on mirrored networking (step 6 below).
 - What any Linux server lacks: [LINUX.md, "What a Linux server doesn't have"](LINUX.md#what-a-linux-server-doesnt-have).
 
 ### With WSL 2 (recommended)
 
-1. **Install WSL and Ubuntu.** In PowerShell as administrator:
+1. **Install WSL and Ubuntu.** Open PowerShell as administrator and run:
 
    ```powershell
    wsl --install -d Ubuntu
    ```
 
-   Restart when asked, open **Ubuntu** from the Start menu and make your Linux user. Already have
-   WSL? Run `wsl --update`, then `wsl -l -v`: Ubuntu's VERSION must be 2 (if it's 1:
-   `wsl --set-version Ubuntu 2`). Microsoft's guide:
-   [Install WSL](https://learn.microsoft.com/windows/wsl/install).
-2. **Check that systemd runs** (the service needs it). In Ubuntu, `ps -p 1 -o comm=` should print
-   `systemd`; Ubuntu installed by `wsl --install` has it on. If it prints something else, add these
-   two lines to `/etc/wsl.conf` (`sudo nano /etc/wsl.conf`):
+   Restart when Windows asks, open **Ubuntu** from the Start menu, and create your Linux user.
+   Already have WSL? Then run `wsl --update` followed by `wsl -l -v`, and check that Ubuntu's
+   VERSION is 2; a 1 there is fixed with `wsl --set-version Ubuntu 2`. For more, see Microsoft's
+   guide, [Install WSL](https://learn.microsoft.com/windows/wsl/install).
+2. **Check that systemd runs**, as the service needs it. In Ubuntu, `ps -p 1 -o comm=` should print
+   `systemd`; an Ubuntu installed by `wsl --install` has it turned on. If it prints anything else,
+   add the two lines below to `/etc/wsl.conf` (`sudo nano /etc/wsl.conf`):
 
    ```ini
    [boot]
    systemd=true
    ```
 
-   then run `wsl --shutdown` in PowerShell and open Ubuntu again
+   then `wsl --shutdown` in PowerShell, and open Ubuntu again
    ([Microsoft: systemd in WSL](https://learn.microsoft.com/windows/wsl/systemd)).
-3. **Install Hypernova inside Ubuntu**, in your Linux home, not under `/mnt/c`:
+3. **Install Hypernova inside Ubuntu**, in your Linux home folder, not under `/mnt/c`:
 
    ```sh
    cd ~
    curl -fsSL https://ljmerza.github.io/Hypernova/get.sh | bash
    ```
 
-   It says it found WSL, and installs Claude Code's Linux build unless you add `--no-claude`
-   ([Codex](#codex-optional) likewise goes inside Ubuntu).
-4. **Sign in** inside Ubuntu: run `claude` once (and `codex login --device-auth` for Codex).
-5. **Keep WSL running.** WSL stops Ubuntu soon after its last window closes, and a systemd service
-   doesn't keep it running. In Windows, create or edit `%UserProfile%\.wslconfig` (for example
-   `notepad "$env:USERPROFILE\.wslconfig"` in PowerShell) and add:
+   You'll see the installer say it has found WSL. Unless you pass `--no-claude`, it also puts in
+   Claude Code's Linux build ([Codex](#codex-optional) is installed inside Ubuntu too).
+4. **Sign in** while you are in Ubuntu. For Claude Code, run `claude` once; for Codex, use
+   `codex login --device-auth`.
+5. **Keep WSL running.** Once the last Ubuntu window closes, WSL soon shuts Ubuntu down, and a
+   systemd service is not enough to keep it open. In Windows, create or edit
+   `%UserProfile%\.wslconfig` (for instance with `notepad "$env:USERPROFILE\.wslconfig"` in
+   PowerShell) and add the lines below:
 
    ```ini
    [general]
    instanceIdleTimeout=-1
    ```
 
-   Then `wsl --shutdown` in PowerShell and open Ubuntu again. `-1` turns WSL's idle shutdown off
-   ([Microsoft: .wslconfig](https://learn.microsoft.com/windows/wsl/wsl-config); if your WSL doesn't
-   know the setting, `wsl --update`). WSL starts only when something opens it, so after Windows
-   restarts, open Ubuntu once. (A Task Scheduler task "at log on" that runs `wsl.exe -d Ubuntu
-   --exec true` should do the same without a window; untested.) And the PC must be awake: don't let
-   it sleep, in Windows' power settings, while you want to reach it.
-6. **Let the phone in with mirrored networking.** On Windows 11 22H2 and later, WSL can share Windows'
-   own network addresses
+   Afterwards, stop WSL from PowerShell with `wsl --shutdown`, and start Ubuntu once more. The value
+   `-1` turns WSL's idle shutdown off
+   ([Microsoft: .wslconfig](https://learn.microsoft.com/windows/wsl/wsl-config); run `wsl --update`
+   if your WSL doesn't recognise the setting). WSL only starts when something opens it, so open
+   Ubuntu once after each Windows restart. (A Task Scheduler task "at log on" that runs
+   `wsl.exe -d Ubuntu --exec true` ought to do the same with no window; this is untested.) The PC
+   also has to be awake: don't let Windows' power settings put it to sleep while you want to reach
+   it.
+6. **Let the phone in with mirrored networking.** From Windows 11 22H2 on, WSL can use Windows' own
+   network addresses
    ([Microsoft: mirrored mode networking](https://learn.microsoft.com/windows/wsl/networking#mirrored-mode-networking)).
    In `%UserProfile%\.wslconfig`:
 
@@ -530,79 +539,82 @@ shared terminals (`claude` typed in an Ubuntu terminal) and pairing. `hypernova 
    networkingMode=mirrored
    ```
 
-   Then `wsl --shutdown` and open Ubuntu again. In Ubuntu, `wslinfo --networking-mode` now prints
-   `mirrored`. Let the local route's port in through Windows' Hyper-V firewall, once, in PowerShell
-   as administrator:
+   Afterwards, run `wsl --shutdown` and start Ubuntu again; `wslinfo --networking-mode`, run in
+   Ubuntu, should now print `mirrored`. Once, in PowerShell as administrator, let the local route's
+   port through Windows' Hyper-V firewall:
 
    ```powershell
    New-NetFirewallHyperVRule -Name Hypernova -DisplayName "Hypernova local route" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 47323
    ```
 
-   `hypernova status` should show the local route on, with the PC's Wi‑Fi address (`hypernova lan on`
-   if it's off).
+   `hypernova status` should now show the local route turned on, with the PC's Wi‑Fi address (if
+   it's off, run `hypernova lan on`).
 7. **Pair your phone**, in Ubuntu, with `hypernova pair`, as in
    [Pair your phone](#3-pair-your-phone). With WSL's default NAT it says the phone has no way in.
-8. **Check it**: `hypernova doctor` adds WSL's own lines (systemd, keeping WSL running, the network
-   mode), each with what to do.
+8. **Check it**: `hypernova doctor` adds lines of its own for WSL (systemd, keeping WSL running,
+   the network mode), and each one says what to do.
 
-With WSL's default NAT, Hypernova keeps the local route off and leaves WSL's own addresses out of the
-pairing link, since no phone can reach them. A `netsh interface portproxy` forward isn't supported:
-from inside WSL the service can't learn the PC's Wi‑Fi address to put in the pairing link.
+With WSL's default NAT, no phone could reach WSL's own addresses; Hypernova therefore leaves them
+out of the pairing link and keeps the local route off. A `netsh interface portproxy` forward isn't
+supported: inside WSL the service has no way to learn the PC's Wi‑Fi address for the pairing link.
 
 **Update**: as on a Linux server ([Update](#update)). `wsl --update` updates WSL itself.
 
-**Uninstall**: `hypernova uninstall` in Ubuntu ([Uninstall](#uninstall)). Then remove what you added
-on Windows: the lines in `%UserProfile%\.wslconfig`, and the firewall rule, in PowerShell as
-administrator: `Remove-NetFirewallHyperVRule -Name Hypernova`. `wsl --unregister Ubuntu` deletes the
-whole Ubuntu with everything in it: only if you want that.
+**Uninstall**: run `hypernova uninstall` in Ubuntu ([Uninstall](#uninstall)). After that, remove the
+things you put on the Windows side: the firewall rule
+(`Remove-NetFirewallHyperVRule -Name Hypernova`, run in PowerShell as administrator) and the lines
+in `%UserProfile%\.wslconfig`. `wsl --unregister Ubuntu` deletes the whole Ubuntu and everything in
+it: do that only if that is what you want.
 
 ### With Docker Desktop
 
-Docker Desktop for Windows runs Linux containers on WSL 2 (its "Use the WSL 2 based engine" setting,
-on by default where WSL 2 is installed: [Docker's guide](https://docs.docker.com/desktop/features/wsl/)).
-**Its network keeps the container off the phone's Wi‑Fi, so a phone has no way in yet** (untested).
-Use WSL if you want to pair.
+On Windows, Docker Desktop uses WSL 2 to run Linux containers. The setting for this,
+"Use the WSL 2 based engine", is on by default where WSL 2 is installed
+([Docker's guide](https://docs.docker.com/desktop/features/wsl/)). **Its networking keeps the
+container off the phone's Wi‑Fi, so for now a phone can't get in (untested).** To pair, use WSL.
 
-There's no published image yet, so build it from a clone of this repository, in PowerShell (with
-[Git](https://git-scm.com)) or in Ubuntu:
+No image has been published yet. Build one yourself from a clone of this repository, either in
+Ubuntu or in PowerShell (with [Git](https://git-scm.com)):
 
 ```sh
 git clone https://github.com/ljmerza/Hypernova.git
 cd Hypernova
 docker build -t hypernova .
 docker run -d --name hypernova --hostname my-hypernova --restart unless-stopped --log-opt max-size=10m -v hypernova-home:/home/hypernova hypernova
-docker exec -it hypernova claude              # sign in to Claude once
+docker exec -it hypernova claude    # sign in to Claude, once
 docker exec -it hypernova hypernova doctor
 ```
 
-Docker Desktop must be running for the container to run (it has a setting to start when you sign in).
-The rest, updating and uninstalling included, is as in [In a container](#in-a-container).
+The container only runs while Docker Desktop does (Docker Desktop can be set to start when you sign
+in). Everything else, updating and uninstalling too, is as in [In a container](#in-a-container).
 
 ## In a container
 
-A way to try it, on a machine with Docker. The image is built from this repository, is large (over a
-gigabyte), and is tested on arm64 so far. **The phone only gets in on a Linux host, with
-`--network host`:**
+This is a way to try Hypernova on a machine that has Docker. The image is built from this
+repository, it is big (more than a gigabyte), and so far it is tested on arm64. **A phone can only
+get in on a Linux host, with `--network host`:**
 
 ```sh
 git clone https://github.com/ljmerza/Hypernova.git && cd Hypernova
 docker build -t hypernova .
 docker run -d --name hypernova --hostname my-hypernova --network host --restart unless-stopped \
   --log-opt max-size=10m -v hypernova-home:/home/hypernova hypernova
-docker exec -it hypernova claude              # sign in to Claude once
-docker exec hypernova hypernova lan on        # the phone's way in: off by default in a container
-docker exec -it hypernova hypernova pair      # the pairing code
+docker exec -it hypernova claude             # sign in to Claude, once
+docker exec hypernova hypernova lan on       # the phone's way in, off by default in a container
+docker exec -it hypernova hypernova pair     # shows the pairing code
 docker exec -it hypernova hypernova doctor
 ```
 
-The image is Ubuntu 24.04 with the install script already run in it, as a normal user. Your state
-(paired phones, settings, keys, the agents' logins) lives in the `hypernova-home` volume. Without
-`--network host` nothing is published to the network and a phone has no way in. With it, the
-container uses the host's ports, so don't run it beside a Hypernova installed on that host.
-`--build-arg CLAUDE=no` builds it without Claude Code. More: [LINUX.md, "Try it in Docker"](LINUX.md#try-it-in-docker).
+Inside the image is Ubuntu 24.04, where the install script has already been run as an ordinary user.
+The `hypernova-home` volume holds your state: paired phones, settings, keys and the agents' logins.
+Without `--network host`, nothing reaches the network and no phone can get in. With it, the
+container shares the host's ports, so don't run it next to a Hypernova installed on that host.
+`--build-arg CLAUDE=no` builds the image without Claude Code. More:
+[LINUX.md, "Try it in Docker"](LINUX.md#try-it-in-docker).
 
-**Codex**: its npm package needs Node.js on the PATH, which the image doesn't have, so use Codex's own
-Linux build from its [GitHub releases](https://github.com/openai/codex/releases):
+**Codex**: the image has no Node.js on its PATH, which Codex's npm package needs. Take the Linux
+build that Codex itself puts in its [GitHub releases](https://github.com/openai/codex/releases)
+instead:
 
 ```sh
 docker exec hypernova mkdir -p /home/hypernova/.local/bin
@@ -611,12 +623,13 @@ docker exec -it hypernova codex login --device-auth
 docker exec -it hypernova hypernova codex on
 ```
 
-**Update**: a container never updates itself. In the clone, `git pull`, then
-`docker build -t hypernova . && docker rm -f hypernova`, then the same `docker run` as before, with the
-same volume.
+**Update**: a container never updates itself. Go to the clone and run `git pull`; next,
+`docker build -t hypernova . && docker rm -f hypernova`; last, repeat the `docker run` you used the
+first time, with the same volume.
 
-**Uninstall**: `docker rm -f hypernova`, `docker volume rm hypernova-home` (its state) and
-`docker image rm hypernova`. Then uninstall the app on the phone.
+**Uninstall**: remove the container with `docker rm -f hypernova`, its state with
+`docker volume rm hypernova-home`, and the image with `docker image rm hypernova`. Then uninstall
+the app from the phone.
 
 ## The box
 
@@ -703,23 +716,23 @@ the env file when you're done with it.
 
 ## Troubleshooting
 
-Start with `hypernova doctor`: each problem comes with the command that fixes it. Then `hypernova logs`
-(`-f` to follow) and `systemctl --user status hypernova`.
+Begin with `hypernova doctor`: it gives each problem with the command that fixes it. After that,
+look at `hypernova logs` (`-f` follows it) and `systemctl --user status hypernova`.
 
 ### Installing
 
 - **`get.sh: run it as the user who will run the agents, not root`.** Make a user first:
   [Install the server](#1-install-the-server).
-- **`hypernova: command not found`, or `claude`, right after the install.** Log in again (Ubuntu adds
-  `~/.local/bin` to your PATH at login), or run `~/.local/bin/hypernova`.
+- **`hypernova: command not found`, or `claude`, right after the install.** Log in again (Ubuntu
+  puts `~/.local/bin` on your PATH when you log in), or run `~/.local/bin/hypernova`.
 - **`sudo` says your user isn't allowed, or `installing packages needs root, and there's no sudo`.**
   As root, install the packages it names, or give the user sudo.
 - **`no apt-get here: install these yourself, then run this again`.** Another distribution: install
   the packages it names with its own package manager.
 - **`Building the terminal module needs make, g++, python3`.** `sudo apt-get install -y build-essential
   python3`, then `hypernova setup`.
-- **`systemd's user manager isn't running`.** `sudo loginctl enable-linger $USER`, or log in over SSH,
-  then `hypernova setup`.
+- **`systemd's user manager isn't running`.** Run `sudo loginctl enable-linger $USER`, or log in
+  over SSH; then run `hypernova setup`.
 - **`Lingering is off: the service would stop when you log out`.** `sudo loginctl enable-linger $USER`.
 - **`The daemon isn't running`.** `systemctl --user start hypernova`, then `hypernova logs` to see why
   it stopped.
@@ -745,7 +758,8 @@ Start with `hypernova doctor`: each problem comes with the command that fixes it
 - **`This window is … columns wide; the code needs …`.** Widen the window or zoom out, or copy the
   link under the code into **Paste pairing link** in the app.
 - **`The code ran out before a phone used it`.** `hypernova pair` makes a new one.
-- **The phone can't reach the server.** On the same Wi‑Fi it should just work. Check that:
+- **The phone can't reach the server.** On the same Wi‑Fi this should work with nothing more. If it
+  doesn't, check that:
   - the server is awake, and `hypernova status` shows the local route on, with an address;
   - the phone is on that Wi‑Fi, not a guest network that keeps devices apart;
   - a firewall on the server (`ufw`, say) lets TCP port 47323 in from your network;
@@ -755,13 +769,13 @@ Start with `hypernova doctor`: each problem comes with the command that fixes it
 
 - **`Claude Code isn't signed in`, or Home says it's signed out.** Run `claude` once on the server, or
   tap **Sign in** on Home's account card.
-- **`claude` in a terminal doesn't show up as shared.** Open a new shell after the install, so the
-  integration block is loaded.
-- **Claude Code or Codex isn't found.** Hypernova looks in `~/.local/bin` (the official installers),
-  `/usr/local/bin`, `/usr/bin`, npm's global folder (`~/.npm-global/bin`), Volta (`~/.volta/bin`), Bun
-  (`~/.bun/bin`), pnpm, every Node.js version under nvm (`~/.nvm/versions/node/*/bin`), and whatever
-  your login shell finds. `command -v codex` in a new login shell must print its path; then run
-  `hypernova codex` (or `hypernova doctor`).
+- **`claude` in a terminal doesn't show up as shared.** Only a shell started after the install
+  loads the integration block, so open a new one.
+- **Claude Code or Codex isn't found.** Hypernova looks in `~/.local/bin` (the official
+  installers), `/usr/local/bin`, `/usr/bin`, npm's global folder (`~/.npm-global/bin`), Volta
+  (`~/.volta/bin`), Bun (`~/.bun/bin`), pnpm, every Node.js version under nvm
+  (`~/.nvm/versions/node/*/bin`), and whatever your login shell finds. In a new login shell,
+  `command -v codex` must print its path; then run `hypernova codex` (or `hypernova doctor`).
 - **`hook error: connect ECONNREFUSED` in a terminal.** The daemon was restarting, as in an update. The
   session carries on, and a waiting approval stays in Claude Code's own dialog.
 - **`Auto-update isn't available here`, or an update failed.** `hypernova auto-update` says why and when
@@ -769,9 +783,9 @@ Start with `hypernova doctor`: each problem comes with the command that fixes it
 - **`The Hypernova block in ~/.bashrc was edited`.** Hypernova won't change that file. Remove the lines
   between `>>> hypernova` and `<<< hypernova` yourself, then try again.
 
-Still stuck? [Open an issue](https://github.com/ljmerza/Hypernova/issues) with what `hypernova doctor`
-printed (it names your folders, so look it over first) and the last lines of `daemon.log`. Security
-problems: see [SECURITY.md](../SECURITY.md).
+Still stuck? [Open an issue](https://github.com/ljmerza/Hypernova/issues) with what
+`hypernova doctor` printed (it shows your folder names, so read it over first) and the last lines
+of `daemon.log`. For security problems, see [SECURITY.md](../SECURITY.md).
 
 ## What's on your server
 
@@ -780,29 +794,31 @@ The install puts in what's missing (on a Mac: [On a Mac](#on-a-mac)):
 - **System packages**, with `apt-get`: curl, tar, gzip, openssl, git, `ps`, `lsof`, and build tools
   with python3, because the terminal module (node-pty) is built on the server. The `.deb` declares these
   as its dependencies instead, and adds `/usr/lib/hypernova-server` and `hypernova-server-setup`.
-- **Node.js 24** from nodejs.org, checked against nodejs.org's checksums, into Hypernova's own folder.
-  A Node.js already on the server is used instead when it has the October 2026 security release: 24.22.1 or newer on the 24 line, 26.12.1 or newer on the 26 line. An older one is left alone and not used.
-- **The daemon** in `~/.local/share/hypernova/app`, and **the `hypernova` command** in `~/.local/bin`.
-  Paired phones, settings and keys are in `~/.local/share/hypernova`, private to your user, and the log
-  is `~/.local/state/hypernova/logs/daemon.log`.
+- **Node.js 24** from nodejs.org, checked against nodejs.org's checksums and put in Hypernova's own
+  folder. A Node.js the server already has is used instead if it has the October 2026 security release: 24.22.1 or newer on the 24 line, 26.12.1 or newer on the 26 line. An older one is left in place and not used.
+- **The daemon** goes in `~/.local/share/hypernova/app` and **the `hypernova` command** in
+  `~/.local/bin`. Paired phones, settings and keys are kept in `~/.local/share/hypernova`, private
+  to your user; the log is `~/.local/state/hypernova/logs/daemon.log`.
 - **Claude Code**, with Anthropic's installer (`curl -fsSL https://claude.ai/install.sh | bash`; an npm
   install works too).
-- **The service**: a systemd user service, `~/.config/systemd/user/hypernova.service`, with lingering
-  on, so it runs at boot with nobody logged in.
+- **The service**: `~/.config/systemd/user/hypernova.service`, which is a systemd user service.
+  Lingering is turned on, so the service starts at boot even when nobody is logged in.
 - **The integration**: hooks and a status line tap in `~/.claude/settings.json`, and a block in
   `~/.bashrc` or `~/.zshrc` (below).
 
-The service listens on `127.0.0.1:47321` (the phone API, on loopback), `127.0.0.1:47322` (the
-`hypernova` command and the hooks), and port 47323 on your network for paired phones only (mutual TLS;
-off on a VPS, a cloud VM and in a container). More: [LINUX.md, "Where things live"](LINUX.md#where-things-live).
+There are three places where the service listens. `127.0.0.1:47321` is the phone API, on loopback
+only; `127.0.0.1:47322` serves the `hypernova` command and the hooks; and port 47323 on your
+network is open to paired phones alone (mutual TLS; off on a VPS, on a cloud VM and in a
+container). More:
+[LINUX.md, "Where things live"](LINUX.md#where-things-live).
 
-Hypernova never reads your Claude login: the service asks `claude auth status`. New sessions run as
-Claude Code's background sessions (`claude agents`), unless you turn that off in the app: Settings → your server →
-Agents & providers → Claude Code → **Run sessions under claude agents**.
+Hypernova never reads your Claude login; the service asks `claude auth status` instead. New sessions
+run as Claude Code's background sessions (`claude agents`), unless you turn that off in the app:
+Settings → your server → Agents & providers → Claude Code → **Run sessions under claude agents**.
 
 ### The shell integration
 
-The install adds one marked block to your shell's startup file:
+The install adds a single marked block to your shell's startup file:
 
 ```sh
 # >>> hypernova shared terminals (lets your phone see and type into claude sessions; safe to delete) …
@@ -812,17 +828,19 @@ function hn { … }
 # <<< hypernova shared terminals
 ```
 
-- `claude` (and `codex`) typed in a terminal, or over SSH, look and work the same, but run in a
-  **shared terminal**: your phone can watch them live and type into them.
-- Anything else (pipes, `claude -p`, subcommands such as `claude mcp`) goes straight to the real
-  command, and so does everything when Hypernova isn't running.
-- `command claude`, or `HYPERNOVA_OFF=1`, skips it for one run.
-- `hn ls` lists the shared terminals; `hn attach <id>` joins one from any terminal.
-- zsh and bash only. With another shell nothing is added: sessions you start in a terminal still show
-  on the phone through the hooks, but the phone can't type into them.
+- When you type `claude` in a terminal or over SSH (`codex` too), it looks and behaves as usual,
+  but it runs in a **shared terminal**, which your phone can watch live and type into.
+- Anything else is passed directly to the real command: pipes, `claude -p`, and subcommands such
+  as `claude mcp`. So is everything while Hypernova isn't running.
+- `command claude`, or `HYPERNOVA_OFF=1`, bypasses it for a single run.
+- To see the shared terminals, use `hn ls`; to join one of them from any terminal, use
+  `hn attach <id>`.
+- Only zsh and bash are supported. Other shells get nothing added. Sessions started in a
+  terminal running one of them still show up on the phone, by way of the hooks, though the phone
+  can't type into them.
 
-Before changing your startup file or `~/.claude/settings.json`, Hypernova saves a copy in its `backups`
-folder.
+Before it changes your startup file or `~/.claude/settings.json`, Hypernova keeps a copy in its
+`backups` folder.
 
 ## Build it yourself
 
@@ -843,4 +861,4 @@ cd android
 JAVA_HOME=<your JDK 21> ./gradlew :app:assembleDebug
 ```
 
-[CONTRIBUTING.md](../CONTRIBUTING.md) has the rest.
+The rest is in [CONTRIBUTING.md](../CONTRIBUTING.md).

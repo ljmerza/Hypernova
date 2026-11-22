@@ -1,9 +1,9 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 # Releasing
 
-How a release of Hypernova is made: the client (the Android APK and the desktop packages), the server's packages, and the
-GitHub release that carries them. Each section says what to build, how to check it, and what must
-never leak.
+This page explains how a Hypernova release is made. A release takes in the client (the Android APK
+and the desktop packages) and the server's packages, all carried by a GitHub release. Every section
+covers three things: what to build, how it is checked, and what must never leak out.
 
 ## Names
 
@@ -245,10 +245,10 @@ last v0.2.N rather than from upstream's v0.2.0. Clones keep the old tags until
 
 ## Android
 
-The APK people install is the **release build**: shrunk and renamed by R8, not debuggable (so
-nobody with adb can `run-as` the app and read its pairing tokens), without the Compose tooling, and
-signed with **the Hypernova release key**. The debug APK (`./gradlew :app:dist`,
-`dist/hypernova-debug.apk`) is for development only and is never handed out.
+People install the **release build** of the APK. R8 shrinks and renames it, and it is built without
+the Compose tooling; it is not debuggable, so nobody with adb can `run-as` the app and read its
+pairing tokens; and **the Hypernova release key** signs it. Nobody is ever given the debug APK
+(`./gradlew :app:dist`, `dist/hypernova-debug.apk`): it exists for development only.
 
 ### The release key
 
@@ -257,26 +257,28 @@ The workflow reads it from four repository secrets: `HYPERNOVA_KEYSTORE_B64` (ba
 writes them into a `keystore.properties` in the runner's temporary folder and points
 `HYPERNOVA_KEYSTORE_PROPS` at it.
 
-A local release build reads the same kind of file: `keystore.properties` holds `storeFile`
-(relative to its own folder, or absolute), `storePassword`, `keyAlias` and `keyPassword`, from
-`HYPERNOVA_KEYSTORE_PROPS` when that is set, else from `~/.hypernova-signing/keystore.properties`
-(folder `0700`, files `0600`), **outside the repository**. A PKCS12 store has one password, so the
-two passwords are the same. A release APK's signing certificate (and its SHA-256) is printed by
-`apksigner verify --print-certs` (see Verify).
+A local release build reads the same kind of file. Four entries go in
+`keystore.properties`: `storeFile` (relative to its own folder, or absolute), `storePassword`,
+`keyAlias` and `keyPassword`. If `HYPERNOVA_KEYSTORE_PROPS` is set, the file is read from there;
+if not, from `~/.hypernova-signing/keystore.properties` (folder `0700`, files `0600`), which is
+**outside the repository**. A PKCS12 store has a single password, so both passwords are the same.
+`apksigner verify --print-certs` prints a release APK's signing certificate and its SHA-256 (see
+Verify).
 
-**Keep a backup of the key, and keep it secret.** Android installs an update only when it is
-signed with the same key as the app already on the phone. So:
+**Back the key up, and keep it secret.** Android accepts an update only if the key that signed it
+is the one that signed the installed app. That means:
 
-- **If the key is lost, Hypernova can never be updated again.** Every phone would have to uninstall
-  the app (losing its pairing and settings) and install a new one signed with a new key.
-- **If the key leaks, anyone can make an "update" that phones accept as Hypernova.**
+- **Lose the key, and no update to Hypernova is ever possible again.** Every phone would then
+  lose its pairing and settings: the app would have to be uninstalled and replaced by a new one
+  signed with a new key.
+- **A leaked key lets anyone build an "update" that phones accept as Hypernova.**
 
 Keep the `.jks` and its passwords together, somewhere other than the repository secrets (an
-encrypted drive, a password manager's secure attachment). Never in the repository, an unencrypted
-cloud folder, a chat or an email. Never make a second release key "to start over": the first key
-is the update path for good. (APK Signature Scheme v3, which the APK carries, can hand over to a
-new key later with `apksigner rotate`, but only while the old key is still in hand: one more
-reason for the backup.)
+encrypted drive, or a password manager's secure attachment). The repository, an unencrypted cloud
+folder, a chat and an email are all wrong places for them. Don't make a second release key "to
+start over" either: updates will always follow the first key. (The APK carries APK Signature Scheme
+v3. With `apksigner rotate` it can move to a new key later, though only if the old key is still at
+hand, which is one more reason to keep the backup.)
 
 ### Build
 
@@ -286,33 +288,36 @@ From `android/`, with JDK 21:
 ./gradlew :app:distRelease
 ```
 
-It writes three files to `dist/`:
+It writes three files into `dist/`:
 
-- `hypernova.apk`: the release APK (about 13 MB; the debug one is about 48 MB).
-- `hypernova.json`: its version note, `{"versionCode": N, "versionName": "0.3.0"}`. The versionCode
-  is the build's minute since 2026-01-01, so every build updates the one before; the versionName
-  is `-PappVersion` when given (a release, "Versions" above), else what `git describe` says of the
-  checkout: the last release's tag without its `v`, and after it the commits since, the commit and
-  `-dirty` for uncommitted changes (`0.5.0`, `0.5.0-3-g1a2b3c4-dirty`), or `0.0.0-dev` without git
-  or a tag. Settings → About shows it with the build.
-- `hypernova-mapping.txt`: R8's mapping. **Keep it with the release** (the workflow uploads it as
-  an artifact; it isn't published): it is the only way to read a crash trace from this build,
-  with `$ANDROID_HOME/cmdline-tools/latest/bin/retrace dist/hypernova-mapping.txt trace.txt`.
+- `hypernova.apk`, the release APK. It comes to about 13 MB, against about 48 MB for the debug one.
+- `hypernova.json` holds its version note, `{"versionCode": N, "versionName": "0.3.0"}`. For the
+  versionCode, the build's minute counted from 2026-01-01 is used, so every build updates the one
+  before it. The
+  versionName is `-PappVersion` when that is given (a release, see "Versions" above); otherwise it
+  is what `git describe` says about the checkout: the last release's tag without its `v`, then the
+  commits since, the commit, and `-dirty` for uncommitted changes (`0.5.0`,
+  `0.5.0-3-g1a2b3c4-dirty`); or `0.0.0-dev` with no git or no tag. Settings → About shows it along
+  with the build.
+- `hypernova-mapping.txt`, the mapping from R8. **Store it with the release**: the workflow uploads
+  it as an artifact, and it isn't published. Without it, a crash trace from this build can't be
+  read; with it:
+  `$ANDROID_HOME/cmdline-tools/latest/bin/retrace dist/hypernova-mapping.txt trace.txt`.
 
-`distRelease` refuses to start without the release key (it never publishes a debug-signed APK),
-and after the build it checks the APK: v2 and v3 signatures,
-one signer, and that signer's certificate is the keystore's own (never Android's debug key).
+`distRelease` won't start without the release key (it never publishes an APK signed with the debug
+key). Once the build is done, it checks the APK for v2 and v3 signatures and for exactly one
+signer, whose certificate has to be the keystore's own and never Android's debug key.
 
-The daemon serves `dist/hypernova.apk` and its note (or a copy in `<support>/android/`) on the
-"Get the app" page and to the phone's in-app update; it prefers an APK without `-debug` in its
-name to a debug one. It also puts the latest GitHub release's APK in `<support>/android/` itself
-when that release's versionCode (its `hypernova-vX.Y.Z.json`) is higher than the one it hands out
-(checked 30 s after start and every 6 hours; `releaseCheck: false` turns it off), and connected
-phones hear of a new one at once (`{t:"app"}`, docs/PROTOCOL.md).
+The daemon serves `dist/hypernova.apk` and its note (or a copy of them in `<support>/android/`) on
+the "Get the app" page and to the phone's in-app update; it prefers an APK whose name lacks `-debug`
+to a debug one. It also puts the latest GitHub release's APK into `<support>/android/` by itself
+when that release's versionCode (in its `hypernova-vX.Y.Z.json`) is higher than the one it hands
+out now. It checks 30 s after start and every 6 hours (`releaseCheck: false` switches this off),
+and connected phones are told about the new APK at once (`{t:"app"}`, docs/PROTOCOL.md).
 
-**Without the key:** `./gradlew :app:assembleRelease` still builds a release APK, signed
-with your own debug key, and warns that it must not be handed out; `:app:distRelease` refuses.
-Debug builds (`:app:assembleDebug`, `:app:dist`) are unchanged.
+**Without the key:** `:app:distRelease` refuses, while `./gradlew :app:assembleRelease` still gives
+you a release APK, signed with your own debug key and with a warning that it must not be handed
+out. Nothing changes for the debug builds (`:app:assembleDebug`, `:app:dist`).
 
 The app carries no Tailscale node (removed 2026-10-30): no Go, gomobile, NDK or
 `libs/tsnet.aar` is needed to build it.
@@ -328,26 +333,27 @@ $BT/aapt2 dump badging dist/hypernova.apk | grep -E "package:|sdkVersion|debugga
 #   minSdkVersion 29, targetSdkVersion 36, and no "application-debuggable" line
 ```
 
-(`--min-sdk-version 24` makes apksigner check the v2 block too; with the APK's own minSdk 29 it
-looks at v3 only.)
+(Given the APK's own minSdk 29, apksigner would only look at v3; `--min-sdk-version 24` makes it
+check the v2 block as well.)
 
-The builder's name must not be in the APK. Unzip it into a new, empty folder and count:
+No trace of the builder's name may be left in the APK. To check, unzip it into a folder that is
+new and empty, and count:
 
 ```bash
 LC_ALL=C grep -a -r -c "$USER" <unzipped folder> | grep -v ':0$'     # expect nothing
 ```
 
-On a phone or emulator: `adb shell run-as com.prudnikweb.hypernova ls` must answer "package not
+On a phone or emulator, `adb shell run-as com.prudnikweb.hypernova ls` has to answer "package not
 debuggable".
 
 ### Moving from the debug build
 
-A phone with the debug APK can't update to the release one (or back): Android refuses an update
-signed with another key, and the in-app update says so ("this update is signed with another key
-than the app on this phone"). Nothing in the app pins a certificate itself: Android's own check is
-the update's integrity (`data/UpdatePolicy.kt`). Uninstall
-Hypernova once, install `hypernova.apk`, and pair again (the server keeps one device per install,
-so remove the old one: `DELETE /local/devices/{id}`).
+Updating between the debug APK and the release one doesn't work on a phone, in either direction.
+Android turns down an update signed with a different key, and the in-app update tells you "this
+update is signed with another key than the app on this phone". Nothing in the app pins a certificate
+of its own: the update's integrity rests on Android's check (`data/UpdatePolicy.kt`). The way across
+is to uninstall Hypernova once, install `hypernova.apk` and pair again. The server keeps one device
+per install, so remove the old one with `DELETE /local/devices/{id}`.
 
 ## The server's packages
 
@@ -363,11 +369,13 @@ scripts/test-install-macos.sh --docker   # the Mac's scripts under bash 3.2, wit
 scripts/test-macos-smoke.sh --tarball …  # on a Mac runner only: the real LaunchAgent. Not on a Mac you use
 ```
 
-The licence, `NOTICE` and `THIRD-PARTY-NOTICES.md` travel inside every file: each server package's
-top folder, the APK's `assets/legal/` (a copy there of the root files and of `third_party/`'s
-licences: update them together when a dependency changes) and each desktop package's `resources/legal`. The server packages hold `CHANGES.md` too.
-Before a release, `scripts/license-notices.sh --check` says whether those copies match and every modified file of the original
-says so (CI's `license-notices` workflow runs it; docs/DECISIONS.md, "The Apache licence's notices").
+Every file carries the licence, `NOTICE` and `THIRD-PARTY-NOTICES.md` inside it. In each server
+package they sit in the top folder; in the APK, in `assets/legal/` (a copy there of the root files
+and of the licences in `third_party/`: update both together when a dependency changes); in each
+desktop package, in `resources/legal`. The server packages also carry `CHANGES.md`. Before a
+release, `scripts/license-notices.sh --check` tells you whether those copies match and whether every
+modified file of the original says so (CI's `license-notices` workflow runs it; docs/DECISIONS.md,
+"The Apache licence's notices").
 
-Rules that keep a release clean: never attach a debug APK, never reuse a tag, and never commit
+Rules that keep a release clean: never attach a debug APK; never use a tag twice; never commit
 `dist/` or a release key.

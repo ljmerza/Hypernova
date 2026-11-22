@@ -4,47 +4,58 @@
 What the owner and the agents agreed, newest last. Follow them, change one only on purpose, and say so
 in a new section quoting the owner.
 
-## Before the fork (summary)
+## Rules the app has followed since before the fork
 
-Everything up to the 0.2.0 release (2026-10-22) was the original project's log. It was removed on
-2026-11-15 (below, "Removing what's still the original's"). These are the rules from it that the app
-still keeps, checked against the code that day. Where a later section says otherwise, it wins.
+These rules go back to before the 0.2.0 release (2026-10-22), to the time when this log was still
+the original project's. That early log was taken out on 2026-11-15 (see "Removing what's still the
+original's" further down). Each rule was checked against the code and its tests on 2026-11-22. Where
+a later section of this file says otherwise, the later section wins.
 
-- **No "Claude" in the name,** though the app may call itself a control room for Claude Code. It's in
-  English, and no screen's text is written into code: words are resources.
-- **One phone, several servers.** Pairing a new one adds it to the list; pairing one already there
-  takes its old place. Forget drops only the server on screen. The others are still followed: their
-  notifications name them, a tap moves there, and an answer or a queued prompt reaches the server it
-  belongs to.
-- **Every interactive `claude` is shared.** A detached holder owns each session's terminal, so a
-  closed window or a restarted daemon doesn't end it, and the phone, the desktop and any shell window
-  can join. The shell function steps in only at a real terminal, lets subcommands, `-p` and pipes
-  through, and hands over to plain `claude` when `hn` exits with 97 or `HYPERNOVA_OFF=1` is set. A
-  holder nobody has watched for 12 hours, with no output for 2, ends.
-- **The phone's text never answers a dialog.** It goes only into Claude Code's own empty prompt box.
-  When unsent text is already there, the phone shows it and asks before replacing it.
-- **Attachments:** at most 10 to a message, each uploaded once picked. Photos shrink to 2048 px on
-  the long side, which also drops their location. The server keeps them 30 days and passes them to
-  Claude Code as `@"path"` mentions.
-- **A restart costs nothing.** What a server restart cut short stays on Home for 48 hours, the 10
-  most recent, and writing in any ended session picks it up in place.
-- **A message sent while the agent works says it's queued** until taken. The "/" list is asked of the
-  installed Claude Code, so it matches its version.
-- **Secrets are masked by one rule** wherever titles, agents' reports and the widget show text.
-- **Auto and Bypass get a second look every time:** a real incident where an agent did harm, from
-  `res/raw/incidents.json`, each one backed by two reports, with keeping the current mode as the
-  easy way out.
-- **A sign-in counts only when Claude Code says it worked.** A server without a battery shows none.
-- **Codex is a second agent beside Claude Code.** The daemon is a client of Codex's own shared
-  app-server (0.163.0 or newer), so its sessions outlive the daemon, and a server without it sees
-  nothing new. Claude Code leads where it's installed, else Codex. Switching agents starts a new session
-  of the other one, given the text the owner picks and linked back. The wire only gains fields for it.
-- **Claude Code's Agent SDK is fetched, not shipped,** since it isn't ours to hand out. Without it
-  the daemon still runs, and only what needs it answers `sdk_missing` with the way to get it.
-- **Windows runs the Linux server under WSL 2 or Docker, marked experimental.** Behind WSL's NAT the
-  local route is off and no unreachable address goes into a pairing link.
-- **Dictation listens through pauses** until the owner ends it or two minutes pass.
-- **The licence is Apache-2.0**, with the original's notices kept ("The Apache licence's notices").
+- **No "Claude" in the name.** The app's name has no "Claude" in it, though it may describe itself
+  as a control room for Claude Code. It is in English, and no text a screen shows is written into
+  the code: every word is a resource.
+- **Several servers on one phone.** Pairing a new server adds it; pairing one that is already there
+  takes its old place; Forget removes only the server on screen. The others are still followed:
+  their notifications name them, tapping one goes to that server, and an answer or a queued prompt
+  goes to the server it belongs to.
+- **Every interactive `claude` is shared.** A detached holder owns each session's terminal: closing
+  a window or restarting the daemon doesn't end it, and the phone, the desktop and any shell window
+  can join. The shell function steps in only when its input and output are a terminal, passes
+  subcommands, `-p` and pipes straight through, and falls back to the plain `claude` when `hn` exits
+  with 97 or `HYPERNOVA_OFF=1` is set. A holder ends after 12 hours unwatched and 2 without output.
+- **Typing never answers a dialog.** Text typed on the phone only ever goes into Claude Code's empty
+  input box, never into a dialog. If unsent text is already in that box, the phone shows it and asks
+  before replacing it.
+- **Attachments.** At most 10 per message, each uploaded as soon as it is picked. Photos are scaled
+  down to 2048 px on their long side and saved again, which drops their location. The server keeps
+  them for 30 days and hands them to Claude Code as `@"path"` mentions.
+- **A restart loses nothing.** Sessions that a server restart cut short stay on Home for 48 hours
+  (the 10 most recent), and writing in any ended session picks it up where it was.
+- **Queued messages and the "/" list.** A message sent while the agent works is shown as queued
+  until Claude takes it. The "/" list is asked of the installed Claude Code, so it matches that
+  version.
+- **One masking rule.** A single masking rule hides secrets everywhere titles, agents' reports and
+  the widget show text.
+- **Think twice before Auto and Bypass.** Auto and Bypass get a think-twice card every time: a real
+  incident in which an agent did harm, from `res/raw/incidents.json`, each backed by two reports,
+  with keeping the current mode as the easy way out.
+- **Only what is true is shown.** A sign-in counts only when Claude Code says it worked. A server
+  without a battery shows no battery.
+- **Codex as a second agent.** Codex sits beside Claude Code. The daemon is a client of Codex's own
+  shared app-server (0.163.0 or newer), so Codex sessions outlive the daemon, and a server without
+  Codex sees nothing new. Claude Code leads where it is installed, otherwise Codex. Switching agents
+  starts a new session of the other agent with the text the owner chooses, linked back to the first.
+  The wire only gained fields for this.
+- **The Agent SDK is fetched, not shipped.** Claude Code's Agent SDK is fetched at install, not
+  shipped, since it isn't the project's to hand out. Without it the daemon still runs, and only what
+  needs it answers `sdk_missing`, saying how to get it.
+- **Windows through WSL 2 or Docker.** On Windows the Linux server runs under WSL 2 or in Docker,
+  marked experimental. Behind WSL's NAT the local route is off, and no address a phone can't reach
+  goes into a pairing link.
+- **Dictation waits out pauses.** It keeps listening through pauses until the owner ends it or two
+  minutes have gone by.
+- **Apache-2.0.** The licence is Apache-2.0, with the original's notices kept (see "The Apache
+  licence's notices").
 
 ## Choosing a session's folder anywhere (2026-10-29)
 
@@ -5457,3 +5468,48 @@ The owner: "keep going on the license rewrite", approving the words wave. This b
 9. **Tests:** the writers' tests stay in their folders (they reach private helpers by reflection or use the stand-ins): `app-attach` 36, `app-mermaid` 51 and more after CHANGE-1, the checkers of `app-config-words` and `incidents-words`. The repo's own tests ran against each copy: `AttachCameraTest`, `PasteBoxTest`, `ServerFilesAttachTest`, `PastedTest` (31 of 31), `MermaidTest`, `test/term/hidden.test.ts` (16), `demo-data.test.ts`, `test/lan/` and `debug-log.test.ts` (177 of 177 together).
 10. **Checks, from clean:** `scripts/arch-check.py` and `license-notices.sh --check` pass; the daemon's `tsc` and the demo's pass; the whole daemon suite at `--test-concurrency=4`: 5,384 tests, 5,382 passed, 1 skipped, 1 failed: `signin-e2e` "the phone's sign-in reaches the address and the code prompt" ("the address carries its state"), which fails alone too and fails the same way on the base commit `a4589565` (the machine's Claude Code is now 2.1.330): not this branch's. Gradle: `:app:assembleDebug`, `:shared:desktopTest` and `:shared:testAndroidHostTest` (2,981 each) and `:desktop:test` (2,108, one skipped) pass; `:app:testDebugUnitTest` with `:app:verifyRoborazziDebug` (2,159) failed only on `chat_attach_tray` and `chat_attach_files_where`. Both were looked at: the tray's gaps are 8dp instead of 12dp, with the same words, boxes and order and nothing cut. They were re-recorded, and those tests and `:app:checkRuntimeClasspath` then passed.
 11. **Not proven:** a real phone (the camera app, a keyboard's inserted picture, the photo picker, a mermaid diagram in a phone's WebView and its full-screen view), Google Play's reading of the manifest, a real mirror, and a release build with the real key (the R8 rules are unchanged lines).
+## The docs still carrying the original, written anew (words wave, 2026-11-22)
+
+The owner, 2026-11-22: "keep going on the license rewrite", after approving the words wave. The docs
+were the last large part of the original's wording.
+
+1. **How.** For each document I wrote a sheet of its facts in my own words (never the original's
+   sentences), with the words that must stay exact: names in backticks, commands, links, headings
+   other documents link to, and Claude Code's, Codex's, Android's and the app's own words. A sealed
+   writer wrote each piece from its sheet without seeing the original. Where a piece still read like
+   the original, a CHANGE run asked the writer to reshape those sentences, quoting only its own lines.
+   Pieces were spliced back by item; type definitions in `docs/PROTOCOL.md` kept every code line
+   (checked: the code of every `ts` block and every heading are identical), and only the comments
+   changed.
+2. **Jobs** (nebrio-clean): `docs-front` (CONTRIBUTING, SECURITY), `docs-devsetup` (DEV-SETUP, the
+   Codex app-server facts), `docs-secmodel`, `docs-design`, `docs-install` (INSTALL, RELEASING, the
+   README's two parts, two CI comments), `docs-protocol-a` (the diagram, the overview, the type
+   comments), `docs-protocol-b` (the behaviour paragraphs that matched exactly), `docs-rules` (the
+   section at the top of this file, LATER's opening and its fresh rows). Every run's tool calls were
+   audited: files only under `/job`, no `claude`, `/opt`, network tools or real home folders.
+3. **The top of this file** is now "Rules the app has followed since before the fork": the earlier
+   summary was written from the original's log, so the rules were checked again against the code and
+   tests (the holder's 12 and 2 hours, 10 attachments, 2048 px, 30 days, 48 hours and 10 sessions,
+   two reports per incident, Codex 0.163.0, `sdk_missing`, two minutes of dictation) and written
+   fresh. Everything from "Choosing a session's folder anywhere" on is byte for byte as it was.
+4. **LATER.md.** Rows L1 to L94 had been removed whole on 2026-11-15. The ones still worth doing came
+   back as fresh one-line rows, L160 to L188 (L157 to L159 are left for rows other branches add);
+   the rest were done, dropped by a standing rule (no relay, no Bypass for agents) or about something
+   gone (the Mac app, Lens, the sky, Tailscale, Soniox, Automations). `docs/IDEAS.md` points at the
+   new rows where it named an old one.
+5. **Facts changed on purpose.** SECURITY.md no longer says risky commands need a spoken verb (that
+   was the glasses'); it names the think-twice card for Auto and Bypass and Allow only beside the
+   whole command. CONTRIBUTING's example of a test skipped on one system is now
+   `mac-only-routes.test.ts` (the Mac-voice tests are gone). DESIGN.md drops the Mac app's Setup
+   bullets and the Mac part of "Codex alone". The Codex spec says Automations were removed later.
+6. **Measured** against `c64bbf9` (lines over 25 characters matching any line of the original, and
+   lines whose four-word runs are half or more in the original's same file): exact 815 → 156 and
+   near 1,214 → 919 over the 14 files. What still matches exactly: headings and table header rows
+   other documents rely on, commands and code lines, links, the type definitions' code, the table of
+   Claude Code's error words and the provider environment table, and Claude Code's, Codex's and
+   Android's own words.
+7. **Not done.** PROTOCOL.md still has about 870 near lines in paragraphs that had no exact match
+   (the behaviour sections' prose, lightly edited from the original over time): a further job,
+   paragraph by paragraph. `docs/LINUX.md` (6 exact, 18 near) and `THIRD-PARTY-NOTICES.md` were
+   outside this job. Quoted app words in DESIGN.md and PROTOCOL.md are the words as they were on
+   2026-11-22; the string-resource rewrite changes some, and the docs should follow it.
