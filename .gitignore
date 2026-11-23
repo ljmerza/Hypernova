@@ -1,7 +1,9 @@
 # Modified by Leonardo Merza, 2026. See NOTICE.
 dist/
 .DS_Store
-.claude/
+# Claude Code's own folder (worktrees, local settings) stays out; the project's skills go in.
+.claude/*
+!.claude/skills/
 # Left in older checkouts by the Tailscale builds (removed 2026-10-30: docs/DECISIONS.md)
 daemon/bin/
 android/app/libs/tsnet.aar
