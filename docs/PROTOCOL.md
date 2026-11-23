@@ -6331,62 +6331,66 @@ route and the same `eventId` either way.
 
 The daemon first asks the agent SDK's usage call, and reads the hidden `/usage` screen below only when that gives nothing usable (`daemon/src/usage-api.ts`, `usage-probe.ts`). What reaches a client is the same either way.
 
-Claude Code's status line gives only the 5-hour window and the week for all models (2.1.302:
-`rate_limits.five_hour`, `seven_day`). The weeks that some models have of their own appear only on
-its `/usage` screen: "Current week (Sonnet only)" (on Max and Team plans), and one "Current week
-(<model>)" for each model with a limit of its own, such as Fable 5.1. The daemon reads them from
-there (`daemon/src/usage-probe.ts`, `usage-screen.ts`) into `Usage.models`.
+Only two figures come from Claude Code's status line (as of 2.1.302, `rate_limits.five_hour` and
+`seven_day`): the 5-hour window and the week across all models. The weeks that belong to particular
+models can be seen only on its `/usage` screen: "Current week (Sonnet only)" (on Max and Team plans)
+and a "Current week (<model>)" for every model that has a limit of its own, Fable 5.1 for example.
+The daemon takes them from that screen (`daemon/src/usage-probe.ts`, `usage-screen.ts`) and puts
+them in `Usage.models`.
 
-That screen's first two rows, "Current session" (the 5-hour window) and "Current week (all models)",
-are official readings as well. A status line refreshes only while its session's main agent is
-talking to Claude. With agents working in the background, or the main session waiting for them, it
-gives no readings, and the spend pace (`Usage.rate`) would flatten. The probe's looks keep it
-supplied.
+Official readings also come from the first two rows of the screen: "Current session", which is the
+5-hour window, and "Current week (all models)". They matter because a status line only updates while
+its session's main agent is in conversation with Claude. When agents work in the background, or the
+main session is waiting on them, no readings come, and the spend pace (`Usage.rate`) would go flat.
+The probe's looks fill that gap.
 
-- **The probe** starts Claude Code in a hidden shared terminal (100 × 50) in a folder of its own,
-  `<tmp>/hypernova-probes-<uid>-<hash>/usage-probe` (next to the status probe's,
+- **The probe** is Claude Code started in a hidden shared terminal, 100 × 50, in a folder of its own,
+  `<tmp>/hypernova-probes-<uid>-<hash>/usage-probe` (beside the status probe's folder,
   `daemon/src/probe-place.ts`), with `--settings '{"disableAllHooks":true}' --strict-mcp-config` and
-  a new `--session-id`. So there are no hooks and no status line (nothing reaches any client), and
-  no MCP servers (a plugin's server, such as a Telegram bot, isn't started twice). Its environment
-  adds `DISABLE_AUTOUPDATER=1`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1` and
-  `LANG`/`LC_ALL=en_US.UTF-8`, so there is no update download that gets killed seconds later, and
-  the screen is in English. Its steps: it answers yes to "trust this folder?" (it is its own
-  folder); it waits for the input box (30 s; at any other dialog it gives up, pressing nothing); it
-  types `/usage` and Enter; it reads the screen until the rows are there and it no longer says
-  "Loading usage data…" (20 s; a "Refreshing…" over the last numbers is waited out for 8 s, and then
-  those numbers count); it presses Esc; and it ends the terminal. Nothing goes to the model, no
-  login token is read or passed on, and `/usage` is the only thing typed.
-- **Hidden:** the folder holds a marker file (`.hypernova-hidden`), and a terminal, a registry entry
-  (`~/.claude/sessions/<pid>.json`) or a transcript whose folder has it is never a session, in the
-  list, History or `hn ls`, whichever daemon sees it. After each look the probe **deletes its own
-  transcript**: exactly
+  a fresh `--session-id`. This turns hooks off and the status line off, so no client receives
+  anything from it, and turns MCP servers off, so a plugin's server (a Telegram bot, say) doesn't get
+  a second copy. Its environment adds `DISABLE_AUTOUPDATER=1`, `DISABLE_TELEMETRY=1`,
+  `DISABLE_ERROR_REPORTING=1` and `LANG`/`LC_ALL=en_US.UTF-8`, so that no update is downloaded only
+  to be killed seconds later, and so that the screen is in English. A look goes like this: answer yes
+  to "trust this folder?" (it is the probe's own folder); wait for the input box (30 s limit; if any
+  other dialog appears, give up without pressing anything); type `/usage`, then Enter; read the
+  screen until the rows have appeared and "Loading usage data…" is gone (20 s limit; a
+  "Refreshing…" over the previous numbers gets 8 s, after which those numbers are used); press Esc;
+  end the terminal. The model receives nothing, no login token is read or passed on, and nothing but
+  `/usage` is typed.
+- **Hidden:** a marker file (`.hypernova-hidden`) sits in the folder. Any terminal, registry entry
+  (`~/.claude/sessions/<pid>.json`) or transcript whose folder contains it is never treated as a
+  session (it is not in the list, History or `hn ls`), whichever daemon comes across it. After every
+  look the probe **deletes its own transcript**, precisely this file:
   `<Claude config folder>/projects/<scratch folder, every character but letters and digits as "-">/<its session id>.jsonl`
-  (`CLAUDE_CONFIG_DIR` respected; the path is checked to be that file in that folder, else nothing
-  is deleted), and the project folder if the probe made it and it's empty. Nothing else of Claude
-  Code's is touched. Typing `/usage` also adds a line to Claude Code's prompt history for that
-  folder only.
-- **Reading:** every row is a title, a meter with "N% used", and "Resets <when> (<time zone>)"
-  (below 62 columns the reset moves onto the title's line). All rows are read, credits too. The
-  model weeks are the "Current week (…)" rows other than "(all models)", named as the plan names the
-  model ("Fable", or "Fable 5.1"; "Sonnet only" becomes "Sonnet"). The reset is read in the zone it
-  names, in these forms: "7pm" and "6:20am" (the next one), "Oct 21, 10am" and "Jan 2, 2027, 10am"
-  (a date without a year takes the year nearest to now); in case a version writes them so, "Thu
-  10am" (the next Thursday), "Thu, Oct 22, 10am" and "Oct 21 at 10am"; and other locales' "19:00",
-  "21 Oct" and "21 Oct, 19:00". Within the same window, a screen reading less than one point under
-  the known reading counts as that same reading (the screen rounds the percent down; a status line
-  doesn't), so the meter never steps back. For the pace, a rounded-down percent counts as its middle
-  (41 → 41.5). Claude Code 2.1.302 rounds the percent down and gives the reset to the minute (the
-  session's as a time of day, the weeks' with their date).
-- **The 5-hour window and the week:** a look that read the screen with freshly fetched numbers (not
-  Claude Code's previous ones under a "Refreshing…" that never finished) offers both rows as
-  official readings, true at the moment the screen was read. They are merged with the status lines'
-  readings by the same rules: the later reset wins; within one window the newest reading wins, even
-  a lower one; a limit Claude Code hit holds until a newer reading and, while the account is still
-  limited in that window, until the reset. A reset within 2 minutes of the window's known one keeps
-  the known one (a status line's is to the second). A row with no reset, or with one no such window
-  could have (further ahead than the window's length), takes the known window's reset while that
-  window hasn't ended, and otherwise isn't offered. `Usage.source` is `"official"`, and `observedAt`
-  moves with them as it does with a status line.
+  (`CLAUDE_CONFIG_DIR` is honoured, and the path is checked to be that file inside that folder;
+  otherwise nothing is deleted), plus the project folder if the probe created it and it is empty.
+  The probe leaves everything else belonging to Claude Code alone, though the `/usage` it types does
+  put a new line in Claude Code's prompt history, in that one folder only.
+- **Reading:** each row is a title, a meter with "N% used", and "Resets <when> (<time zone>)" (below
+  62 columns, the reset sits on the title's line). Every row is read, credits included. Each
+  "Current week (…)" row apart from "(all models)" counts as a model week and takes the name the
+  plan gives its model ("Fable", or "Fable 5.1"; "Sonnet only" turns into "Sonnet"). A reset is
+  interpreted in whichever time zone is written beside it. Accepted forms: "7pm" and "6:20am" (the
+  next occurrence); "Oct 21, 10am" and "Jan 2, 2027, 10am" (a date without a year takes the year
+  closest to now); should a version write them, "Thu 10am" (next Thursday), "Thu, Oct 22, 10am" and
+  "Oct 21 at 10am"; and from other locales "19:00", "21 Oct" and "21 Oct, 19:00". Within one window,
+  a screen value less than a point below the known reading is taken as equal to it (the screen
+  rounds down, a status line doesn't), so the meter never goes backwards. For the pace, a
+  rounded-down percent is taken as its midpoint (41 becomes 41.5). Claude Code 2.1.302 rounds down
+  and gives resets to the minute (the session's as a time of day, the weeks' with a date).
+- **The 5-hour window and the week:** when a look has read the screen with freshly fetched numbers
+  (not the earlier numbers Claude Code left under a "Refreshing…" that never finished), both rows
+  are offered as official readings, valid at the moment of reading. The same rules then combine them
+  with readings from status lines. Of two resets, the later one wins. Within one window the newest
+  reading wins, whether or not it is lower. When Claude Code hit a limit, that limit holds until a
+  newer reading arrives, and for as long as the account remains limited in that window it holds
+  until the reset. Status lines give the reset to the second, so if a new reset falls within 2
+  minutes of the window's known reset, the known one is kept. A row with no reset, or with a reset
+  that is impossible for such a window (further off than the window's length), borrows the known
+  window's reset as long as that window is still running; otherwise the row isn't offered.
+  `Usage.source` is `"official"`, and `observedAt` moves forward with them just as it does with a
+  status line.
 - **No 5-hour window** (docs/DECISIONS.md, "The 5-hour window only when reported"): a look whose
   screen has the all-models week and no "Current session" row, or a status line whose `rate_limits`
   has `seven_day` and no `five_hour`, says there is none: `Usage.fiveHour` becomes `null`, unless
@@ -6395,37 +6399,43 @@ supplied.
   back. A weekly limit Claude Code hit, which carries only the week, says nothing about it. The log
   line says "no 5-hour window".
 - **When**, while any client is connected (the admin-token feed counts):
-  - every 2 minutes while a session on the subscription works or its agents run (what `Usage.rate`
-    goes by; sessions on other providers don't spend these windows; not at a 5-hour or weekly limit,
-    whose meter stands full with no pace), so three looks in four minutes make a pace;
+  - Every 2 minutes while some session on the subscription is working or its agents are running
+    (that is what `Usage.rate` is based on). Sessions on other providers don't use up these
+    windows. Not while at a 5-hour or weekly limit, whose meter is full and has no pace. So three
+    looks within four minutes give a pace.
   - idle, every 15 minutes while a phone is connected, else hourly;
-  - on `POST /v1/usage/refresh` (the Android app asks when the chat's usage breakdown opens; at most
-    once every 5 minutes, without waiting for the answer, which comes as `usage` anyway);
-  - 5 s after the account becomes `limited` (a new episode).
-  - The wait doubles after each look that couldn't read the screen (up to 4 hours) until one does.
-    After 3 in a row `Usage.probe` says so (`ok: false`, `since`) and `modelsStale` is true.
-  - Never while the account is signed out, without a plan or on hold, nor two at once. The probe's
-    own Claude Code never counts as working: its folder is hidden, so it is never a session.
-  - A look takes about 4.5 s and 2.4 s of CPU, nearly all of it Claude Code starting: every 2
-    minutes, about 2% of one core while something works. Each look adds one `/usage` line to Claude
-    Code's prompt history for the probe's folder.
-- **The result:** a look that read the screen replaces `models` entirely (a row that went means its
-  week went) and sends `usage`, with `modelsObservedAt` (when they were read) and
-  `modelsStale: false`. A look that couldn't read it leaves them unchanged. A screen that is there
-  but says "Per-model breakdown unavailable (…)" (rate limited) or "Partial usage data" doesn't
-  erase them: the last good rows and their `modelsObservedAt` remain, `modelsStale` is true, and the
-  next look comes in 2 minutes instead of 15. A week whose reset has passed reads 0% with the next
-  reset (a week later), as `sevenDay` does, until the next look.
-- **Status-line files** (`<support>/statusline/<session>.json`, one per session the status line ever
-  reported) of sessions not seen for 7 days are deleted at start and every 6 hours.
-- **Clients** show each model week as one more meter beside the 5-hour window and the week. A model
-  limit Claude Code hits
-  ("Fable limit", `Account.limit.window` `"model"`) fills that model's week on the client at once,
-  until the limit's reset, without waiting for the next look; the limit and the week are matched by
-  their first word. A daemon without `models` means none.
-- **Screens for the tests:** `daemon/test/usage/probe/fixtures/` holds screens drawn by hand the way
-  2.1.326 lays out the tab (a real one needs a subscription); a photograph of the real one belongs in
-  `max-fable.txt`, taken with hooks off in a scratch folder, where nothing calls the model.
+  - On `POST /v1/usage/refresh`, which the Android app sends when the chat's usage breakdown is
+    opened, at most once every 5 minutes. The app doesn't wait for the answer, which arrives as
+    `usage` either way.
+  - 5 s after the account becomes `limited` (the start of a new episode).
+  - After each look that failed to read the screen, the interval doubles (up to 4 hours) until a
+    look succeeds. After three failures in a row, `Usage.probe` reports it (`ok: false`, `since`)
+    and `modelsStale` becomes true.
+  - None while the account is signed out, has no plan or is on hold, and never two at once. The
+    probe's own Claude Code is never counted as working: its folder is hidden, so it never becomes
+    a session.
+  - Cost: one look takes about 4.5 s of wall time and 2.4 s of CPU, nearly all of it spent
+    launching Claude Code. At the 2-minute pace that is around 2% of a single core whenever work is
+    going on. Each look leaves one more `/usage` entry in the prompt history of the probe's folder.
+- **The result:** a successful look replaces `models` completely (a missing row means that week no
+  longer exists) and sends `usage` with `modelsObservedAt` (the time of reading) and
+  `modelsStale: false`. A failed look changes nothing. A screen may be present yet show
+  "Per-model breakdown unavailable (…)" (rate limited) or "Partial usage data". In that case the
+  rows survive: the last good ones remain, together with their `modelsObservedAt`; `modelsStale` is
+  set to true; and the following look comes 2 minutes later rather than 15. Once a week's reset has passed,
+  it shows 0% with the next reset (a week on), the same as `sevenDay`, until the next look.
+- **Status-line files** (`<support>/statusline/<session>.json`, one per session that the status line
+  has reported at any time) are cleared out at start and every 6 hours after that, for any session
+  that has gone 7 days without being seen.
+- **Clients** draw each model week as one more meter next to the 5-hour window and the week. The
+  client doesn't wait for the next look when Claude Code hits a model limit ("Fable limit",
+  `Account.limit.window` `"model"`): it shows that model's week as full straight away and keeps it
+  so until the limit resets. Limit and week are paired by their first word. A daemon that sends no
+  `models` means there are none.
+- **Screens for the tests:** `daemon/test/usage/probe/fixtures/` holds screens drawn by hand after
+  the layout 2.1.326 uses for the tab (a real screen needs a subscription). The real screen ought
+  to be captured into `max-fable.txt` with hooks off, in a scratch folder where the model is never
+  called.
 
 ### Dictation
 
@@ -6435,9 +6445,9 @@ Activity).
 
 ### Attachments
 
-A client uploads each picked file with `POST /v1/attachments` as soon as it's picked, then sends the
-returned paths with the prompt: `attachments`, up to 10 (400 `bad_attachments` otherwise; 410
-`attachment_gone` for one no longer there).
+A client uploads each file as soon as it is picked, with `POST /v1/attachments`, and then sends the
+paths it got back along with the prompt in `attachments`, 10 at most (more gives 400
+`bad_attachments`; one that has gone gives 410 `attachment_gone`).
 
 - **Kept** in `<support>/attachments/<12 hex>/<name>` (folder 0700, file 0600), removed after 30
   days, as long as Claude Code keeps transcripts. A message still waiting to be sent keeps its files
@@ -6445,23 +6455,25 @@ returned paths with the prompt: `attachments`, up to 10 (400 `bad_attachments` o
 - **The name:** its last path part; quotes, `:`, control and text-direction characters become `-`;
   leading dots and spaces go; at most 120 characters, keeping an extension of up to 12; an empty one
   is `file`.
-- **To Claude Code** they go as @-mentions before the text: `@"<path>" @"<path>"\n\n<text>`, or
-  `@"<path>" ` (ending in a space) when there's no text. Claude Code reads a mentioned file itself,
-  outside the project too, with no permission prompt: images as images, PDFs and text as content.
-  The same prompt works typed into a shared terminal, sent through the Agent SDK, and as a new
-  session's first prompt.
-- **Mentions go first** because a prompt that ends in an @-mention opens the input box's file
-  suggestions, which would take the Enter that sends it. For the same reason the holder adds a space
-  after a prompt of the owner's own that ends in one, and only reports it sent once the input box is
-  empty.
-- **PDFs:** images and text arrive inline with the mention; a PDF doesn't. Claude reads it with the
-  Read tool, so Read on a file in the attachments folder is pre-approved: the PreToolUse hook
-  answers `allow` (the SDK path's `canUseTool` too). Claude also tends to ask for `pages`, which
-  needs poppler's `pdftoppm`. Without it, the first read of each attached PDF drops `pages` through
-  `updatedInput`, so the whole PDF arrives as a document. A retry with pages goes through unchanged,
-  so a PDF too long to read whole can't loop.
-- **Reading a transcript,** the daemon splits these mentions back out of the prompt: the `user`
-  event gets the text alone and `files`.
+- **To Claude Code** they are passed as @-mentions placed before the text:
+  `@"<path>" @"<path>"\n\n<text>`; with no text, `@"<path>" ` (with a trailing space). Claude Code
+  opens any file mentioned this way on its own, with no permission prompt, even when it lies outside
+  the project; it takes an image as an image and a PDF or text file as content. Whether it is typed
+  into a shared terminal, sent through the Agent SDK or used as a new session's first prompt, this
+  one prompt works the same.
+- **Mentions go first**, and the reason is the input box: once a prompt ends in an @-mention, it
+  pops up its file suggestions, which would take the Enter intended to send the prompt. For the
+  same reason, the holder adds a space to an owner's prompt that ends in a mention, and reports it
+  sent only once the input box is empty.
+- **PDFs:** images and text arrive inline with their mention; PDFs don't. Claude opens a PDF with
+  the Read tool, so Read on a file inside the attachments folder is approved in advance: the
+  PreToolUse hook replies `allow` (on the SDK path, `canUseTool` does the same). Claude also likes
+  to ask for `pages`, which needs poppler's `pdftoppm`. If that is missing, the first read of each
+  attached PDF has `pages` removed through `updatedInput`, so the PDF comes through whole as a
+  document. Should Claude try again with pages, that request is left as it is, which means a PDF
+  too long to read whole can't set off a loop.
+- **Reading a transcript,** the daemon separates these mentions from the prompt again: the `user`
+  event gets just the text, plus `files`.
 - **Files already on the server** (the phone's Attach, Files, On the server): no upload and no field
   of their own. The phone puts their mentions in `text` itself, in the same form (`@"<path>" @"<path>"\n\n<text>`,
   or `@"<path>" ` with no words), each a path the files routes listed and with no `"`, line break or
@@ -6505,83 +6517,87 @@ What a log holds and what keeps secrets out: `docs/SECURITY-MODEL.md`, "Client d
 
 ### Files
 
-A client browses folders (`GET /v1/files`), views a file (`GET /v1/file`) and saves or shares one
-(`GET /v1/file?download=1`), all with the device token (`daemon/src/files/`, connected in
+Clients can browse folders (`GET /v1/files`), view a file (`GET /v1/file`), and save or share a file
+(`GET /v1/file?download=1`). All of them use the device token (`daemon/src/files/`, wired in through
 `daemon/src/files.ts`).
 
 #### What may be browsed
 
 - The projects folder (`Snapshot.mac.projectsRoot`), always.
-- With **Browse outside projects** on (the setting `browseOutsideProjects`, off by default): each
-  session's own folder in the home folder and everything under it, the home folder itself too,
-  read-only (listed, viewed, downloaded; nothing is ever written).
-- Never a folder outside the home folder (a session in `/`, `/etc`, `/tmp` stays closed whatever the
-  setting says), never the home folder's key places, never a file with keys.
-- The projects folder itself is never the home folder or one that holds it, nor one that holds or
-  sits in the daemon's state or Claude Code's.
+- When **Browse outside projects** is on (the setting `browseOutsideProjects`, off unless turned
+  on): every session's own folder inside the home folder and everything below it, and the home
+  folder as well. This is read-only: it can be listed, viewed and downloaded, but never written to.
+- Never any folder outside the home folder (a session started in `/`, `/etc` or `/tmp` stays closed
+  whatever the setting), never the home folder's key places, and never a file with keys.
+- The projects folder may not be the home folder or any folder that contains it, nor a folder that
+  contains, or lies within, the daemon's state or Claude Code's.
 
 Every path is resolved before anything else: links are followed, `..` is folded away, and on a Mac
 each name takes the disk's own spelling, so that neither a link inside a session's folder nor a
 different letter case can reach a key place. Only then is it checked.
 
-`Session.browsable` says whether a session's folder can be browsed now and follows the setting live.
-`Session.outsideProjects` says its folder is in the home folder, outside the projects folder, where
-the setting would open it. The Android app shows the Folder button, the files-changed chips and
-tool-row links when `browsable`; when only `outsideProjects`, a quiet Folder button whose page says
-why, with **Open projects** and **Turn on in Settings** as the next steps.
+`Session.browsable` says whether that session's folder can be browsed right now; it follows the
+setting live. `Session.outsideProjects` says its folder is inside the home folder but outside the
+projects folder, that is, a place the setting would open. With `browsable`, the Android app shows
+the Folder button, the files-changed chips and links in tool rows. If only `outsideProjects` is set,
+the Folder button appears muted; its page gives the reason and suggests two next steps,
+**Open projects** and **Turn on in Settings**.
 
-On a Mac, a folder in a place macOS guards (Desktop, Documents, Downloads, Pictures, Movies, Music,
-iCloud Drive and other cloud storage, `/Volumes`) isn't looked at until a client asks for it, since
-a look would bring up a dialog on the server: it counts as there, and the listing answers
-`mac_privacy` when macOS keeps the service out.
+On a Mac, folders in places that macOS protects (Desktop, Documents, Downloads, Pictures, Movies,
+Music, iCloud Drive and other cloud storage, `/Volumes`) aren't examined until a client asks for
+them, because examining one would pop up a dialog on the server. Such a folder is assumed to be
+there, and its listing replies `mac_privacy` when macOS refuses the service.
 
 #### The key places
 
-`daemon/src/files/keep-back.ts`, `keyPlaceList` (`KEY_PLACES` to the rest of the daemon, through
-`secretfiles.ts`), in the home folder, their case ignored:
+They are defined in `daemon/src/files/keep-back.ts` as `keyPlaceList` (the rest of the daemon sees
+the list as `KEY_PLACES`, through `secretfiles.ts`). These are inside the home folder, and case
+doesn't matter:
 
-- `.ssh`, `.gnupg`, `.aws`, `.azure`, `.config/gcloud`, `.config/gh`, `.kube`, `.docker`,
-  `.password-store`, `.config/op`, `.terraform.d`, `.vault-token`, `.oci`, `.fly`, `.config/doctl`,
-  `.wrangler`, `.cargo/credentials(.toml)`, `.gem/credentials`, `.claude.json`.
+- Keys and cloud tools: `.ssh`, `.gnupg`, `.aws`, `.azure`, `.config/gcloud`, `.config/gh`, `.kube`,
+  `.docker`, `.password-store`, `.config/op`, `.terraform.d`, `.vault-token`, `.oci`, `.fly`,
+  `.config/doctl`, `.wrangler`, `.cargo/credentials(.toml)`, `.gem/credentials`, `.claude.json`.
 - Other tools' sign-ins: `.codex`, `.gemini`, `.config/github-copilot`, `.config/configstore`,
   `.config/rclone`, `.config/hub`.
-- macOS: `Library/Keychains`, `Cookies`, `Mail`, `Messages`, `Safari`, `Accounts`, `Calendars`,
+- On macOS: `Library/Keychains`, `Cookies`, `Mail`, `Messages`, `Safari`, `Accounts`, `Calendars`,
   `IdentityServices`, `HTTPStorages`, `WebKit`, `Containers`, `Group Containers` and
-  `Application Support` (browsers' profiles, password managers, chat apps' tokens and iPhone backups
-  are there).
+  `Application Support` (the last holds browser profiles, password managers, chat apps' tokens and
+  iPhone backups).
 - Linux: browsers' profiles (`.mozilla`, `.config/google-chrome`, `.config/chromium`,
   `.config/BraveSoftware`, `.config/microsoft-edge`, `.config/vivaldi`, `.config/opera`),
   `.thunderbird`, `.local/share/keyrings`, `.config/Bitwarden`.
-- Wherever they are: the daemon's state (`<support>`) and Claude Code's (`~/.claude` or
-  `CLAUDE_CONFIG_DIR`).
+- The daemon's state (`<support>`) and Claude Code's (`~/.claude` or `CLAUDE_CONFIG_DIR`), in
+  whatever location they sit.
 
-A listing of the folder that holds one shows it as a locked row (`locked: "folder"`). It is never
-listed, read or downloaded (403 `locked_folder`), and a preview never serves a file in one. The two
-exceptions are "Agents' plans" and "A session's pictures", below, and they are for viewing only.
+In a listing of the folder that contains one, a key place appears as a locked row
+(`locked: "folder"`). Listing, reading or downloading one always fails (403 `locked_folder`), and
+previews never serve a file from inside one. There are two exceptions, both view-only, described
+below: "Agents' plans" and "A session's pictures".
 
 #### The setting
 
-`GET /v1/mac/files` and `POST /v1/mac/files {browseOutsideProjects: boolean}`. The snapshot has it
-as `mac.files`, `/local/status` as `files`, and the admin token changes it with
-`POST /local/settings {browseOutsideProjects}`. A change is saved, goes out at once as
-`{t:"files", files}`, and each session whose `browsable` it changes goes out as `{t:"session"}`. The
-Android app confirms, saying what it opens, before turning it on (not off).
+The routes are `GET /v1/mac/files` and `POST /v1/mac/files {browseOutsideProjects: boolean}`. The
+setting also appears as `mac.files` in the snapshot and as `files` in `/local/status`, and the admin
+token sets it with `POST /local/settings {browseOutsideProjects}`. A change is saved and sent at once
+as `{t:"files", files}`, and every session whose `browsable` flips is sent as `{t:"session"}`. Before
+turning it on (but not when turning it off), the Android app asks for confirmation and explains what
+it opens.
 
 #### Files with keys
 
-These stay on the server wherever they are, their case ignored: `.env` and `.env.*` (not
-`.env.example`, `.env.sample`, `.env.template`, `.env.dist` or `.env.defaults`), `.envrc`, `.npmrc`,
-`.pypirc`, `.netrc`, `.git-credentials`, `.pgpass`, `.my.cnf`, `.s3cfg`, `.boto`, `.dockercfg`,
-shells' and tools' histories (`.zsh_history`, `.bash_history`, `.sh_history`, `.python_history`,
-`.node_repl_history`, `.psql_history`, `.mysql_history`, `.sqlite_history`, `.irb_history`,
-`.lesshst`), `credentials(.json)`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519` (and their `.pub`),
-`*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`, `*.ovpn`, `*.ppk`, and anything
-in `.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.config/gcloud`.
+These never leave the server, wherever they are, ignoring case: `.env` and `.env.*` (except
+`.env.example`, `.env.sample`, `.env.template`, `.env.dist` and `.env.defaults`), `.envrc`,
+`.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.pgpass`, `.my.cnf`, `.s3cfg`, `.boto`,
+`.dockercfg`, histories of shells and tools (`.zsh_history`, `.bash_history`, `.sh_history`,
+`.python_history`, `.node_repl_history`, `.psql_history`, `.mysql_history`, `.sqlite_history`,
+`.irb_history`, `.lesshst`), `credentials(.json)`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`
+(and their `.pub`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`, `*.ovpn`,
+`*.ppk`, and everything in `.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker` and `.config/gcloud`.
 
-They are listed (`locked: "secret"`; such a folder `locked: "folder"`), never read, previewed or
-downloaded. A link is judged by where it leads (one leading outside the folders a client may open is
-`locked: "outside"`), and a file is opened as the path that was checked, never through a link put
-there since (404 `not_found`).
+Listings do show them (`locked: "secret"`; a folder of them is `locked: "folder"`), yet none of them
+is ever read, previewed or downloaded. Links are judged by their destination, and one leading outside
+what a client may open shows as `locked: "outside"`. Opening a file uses the very path that passed
+the check; a link placed there later is never followed (404 `not_found`).
 
 #### Agents' plans
 
@@ -6640,27 +6656,30 @@ What it answers and what stays the same:
 
 #### Viewing and downloading
 
-The limits are on `GET /v1/file`. 500 MB is a safe default the owner may change. The Android app
-writes a download to a file, never memory, and resumes a dropped one with `Range` (+ `If-Range`).
+Limits apply to `GET /v1/file`: 500 MB is a safe default, and the owner can change it. The Android
+app saves a download straight to a file rather than to memory, and resumes an interrupted one with
+`Range` (and `If-Range`).
 
 #### Errors
 
-`{error: {code, message, …}}`; the message is words, never Node's text.
+An error's body is `{error: {code, message, …}}`. The `message` is written in words, never Node's own
+text.
 
 | Status | `code` | When | A client's next step |
 |---|---|---|---|
 | 403 | `outside_projects` | Outside the folders listed above. Carries `projectsRoot`, plus `setting: "browseOutsideProjects"` when turning that setting on would open it (a session's folder in the home folder) | **Open projects**, and with `setting` also **Turn on in Settings** |
-| 403 | `locked_folder` | a key place or inside one, however it was reached | none: it stays on the server |
-| 403 | `secret_file` | a file with keys, or a folder inside `.ssh` and the like | none: it stays on the server |
+| 403 | `locked_folder` | Inside a key place, or the key place itself, however it was reached | Nothing: it remains on the server |
+| 403 | `secret_file` | A file holding keys, or a folder within `.ssh` or similar | Nothing: it remains on the server |
 | 413 | `too_large` | past the limit; carries `size` and `max` (bytes), and `viewOnly: true` for an agent's plan or a session's picture | **Download** for a view over 20 MB, unless `viewOnly`; else none |
-| 404 | `not_found` | it isn't there any more (inside a folder a client may open) | go up a folder |
-| 404 | `attachment_gone` | an attachment of the client's, removed after 30 days | none |
-| 400 | `not_a_dir` / `is_dir` | A file was asked for as a folder, or a folder as a file | Opening it the other way |
-| 403 | `mac_privacy` | a Mac only: macOS' Files and Folders protection kept the service out (Documents, Desktop, iCloud Drive, an external disk) | "Allow on the Mac": System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node |
+| 404 | `not_found` | No longer there (within a folder a client may open) | Go up one folder |
+| 404 | `attachment_gone` | One of the client's attachments, deleted after 30 days | None |
+| 400 | `not_a_dir` / `is_dir` | A folder was requested as a file, or a file as a folder | Open it as the other kind |
+| 403 | `mac_privacy` | Mac only: macOS's Files and Folders protection blocked the service (Documents, Desktop, iCloud Drive, an external disk) | "Allow on the Mac": System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node |
 | 403 | `unreadable` | The service can't read the folder or file | None |
 | 500 | `error` | any other failure to open it | "Try again" |
 
-Only a failure to reach the server (no network, a timeout, a 5xx) is worth a "Try again".
+"Try again" is only worth offering when the server couldn't be reached (no network, a timeout, a
+5xx).
 
 `POST /v1/sessions` checks its folder the same way first, and answers 409 `mac_privacy` (also when
 the check hasn't come back within 3 s, which means macOS is asking on the server) or `unreadable`
@@ -6681,29 +6700,32 @@ Names only: never a file, a size or a date.
 
 #### The projects folder on first run
 
-When it's the default `~/Projects` and that doesn't exist, the daemon picks the usual folder with
-the most git repositories (`~/Developer`, `~/Programming`, `~/code`, `~/Code`, `~/src`, `~/dev`,
-`~/repos`, `~/GitHub`, `~/git`, `~/workspace`, off a Mac `~/Documents/GitHub`; never one macOS
-guards, such as Documents), else makes `~/Projects`. `POST /local/settings {projectsRoot}` changes
-it, to a folder that exists.
+If it is the default `~/Projects` and that folder doesn't exist, the daemon picks, from the usual
+places, the one that holds the most git repositories: `~/Developer`, `~/Programming`, `~/code`,
+`~/Code`, `~/src`, `~/dev`, `~/repos`, `~/GitHub`, `~/git`, `~/workspace`, and, when not on a Mac,
+`~/Documents/GitHub`. It never picks a place macOS protects, such as Documents. If none of them
+qualifies, it creates `~/Projects`. `POST /local/settings {projectsRoot}` changes it, to a folder
+that exists.
 
 ### Artifacts and previews
 
-`POST /v1/preview {path}` returns a signed URL valid for 12 hours that needs no header, so a WebView
-can load it: `<base>/p/<token>/<file name>`. `<base>` is the route it was asked on (on the local
-network, a link for the app's own WebView: see Local network (direct HTTPS)); asked with the admin
-token, the loopback phone API.
+`POST /v1/preview {path}` returns a signed URL, good for 12 hours, that needs no header, so a
+WebView can load it: `<base>/p/<token>/<file name>`. `<base>` is the route the request came in on
+(on the local network, a link meant for the app's own WebView: see Local network (direct HTTPS)).
+When asked with the admin token, it is the loopback phone API.
 
 - Relative links in an HTML file work: the token maps to the file's folder. Absolute paths a
   previewed page asks for carry the `hn_preview` cookie, which serves them outside `/v1/`.
-- The link needs no token, so it never serves dotfiles (`.env`, `.git`), files with keys or anything
-  in a key place (see Files): 404. Every file is judged where it leads (a folder by its
-  `index.html`, a link by its target, inside the preview's folder) and sent from the path judged.
-- A preview is made only from a file a client may open or one of its attachments, and never of a
-  folder too broad to share (the home folder).
-- `{port}` proxies `http://127.0.0.1:<port>/` the same way, for dev servers the agent started
-  (`npm run dev` on 5173 and so on). `Host`, `Authorization` and `Cookie` aren't passed on.
-- Images and text files can also be fetched directly with `GET /v1/file`.
+- The link has no token in it, so dotfiles (`.env`, `.git`), files with keys and anything inside a
+  key place (see Files) are never served from it; asking for them gives 404. What decides for each
+  file is where it leads, checked within the preview's folder (for a folder, its `index.html`; for a
+  link, its target), and the file is sent from exactly the path that was checked.
+- The source of a preview must be a file a client may open or one of that client's attachments; a
+  folder too broad to share (the home folder) can never be one.
+- With `{port}`, the same is done for a dev server the agent launched (`npm run dev` on 5173, for
+  instance), by proxying `http://127.0.0.1:<port>/`. `Host`, `Authorization` and `Cookie` are not
+  passed on.
+- `GET /v1/file` is another way to get a picture or a text file, without a preview.
 
 The Android app titles a preview with what was tapped (`localhost:5173`, or the file's name) and the
 page's own `<title>` under it when it has one, never the server's address the URL goes through. A
@@ -6712,15 +6734,16 @@ server again.".
 
 ### What changed
 
-`GET /v1/sessions/{id}/changes` lists the files changed in the session's folder since the last
-commit (`git status` and `git diff` limited to that folder, read-only; `daemon/src/changes.ts`).
+`GET /v1/sessions/{id}/changes` gives the files that differ from the latest commit, within the
+session's folder only. It works this out with `git status` and `git diff` limited to that folder,
+and never writes anything (`daemon/src/changes.ts`).
 
-- `scope: "session"` lists only files the session's own edit tools wrote (Edit, Write…), with
-  `others` counting the rest; `all=1` brings them in. `"tree"` lists the whole working tree (nothing
-  known to be touched, e.g. edits made by Bash).
-- `git: false`: not a repository.
+- `scope: "session"`: only files written by the session's own edit tools (Edit, Write…), with
+  `others` giving the number of the rest; `all=1` includes those. `"tree"`: the whole working tree
+  (when nothing is known to have been touched, for example after edits made through Bash).
+- `git: false`: the folder isn't a repository.
 - `hidden` counts changed credential files (`secretfiles.ts`), which are never listed.
-- At most 300 files (`more`).
+- 300 files at most (`more`).
 
 The git line beside them (`upstream`, `ahead`, `behind`, `dirty`, `worktree`): `ahead` and `behind`
 are as of the last fetch, and nothing is fetched. Read with `for-each-ref`'s `upstream:track` and
@@ -6733,37 +6756,40 @@ own conventions are followed.
 
 ### The app update
 
-`Snapshot.mac.app` names the APK the server hands out (`{versionCode, versionName}`), and `app` says
-it again when it changes. A higher `versionCode` than the running app's is an update. "Get the
-update" happens in the app (`data/AppUpdater.kt`, its rules in `data/UpdatePolicy.kt`), never in a
-browser: a browser can't check the listener's own certificate, which only the app pins. The Android
-app shows it as a banner once per version, a notification while the app is closed, a card in
-Settings, and Settings → About's "Update available · 0.6.0" row with **Update**, with its steps:
-downloading with its percent, checking, Allow, Install, Try again.
+`Snapshot.mac.app` identifies the APK the server offers (`{versionCode, versionName}`), and `app`
+repeats it whenever it changes. An update is a `versionCode` above the running app's. "Get the update"
+happens inside the app (`data/AppUpdater.kt`, with its rules in `data/UpdatePolicy.kt`), never in a
+browser, because a browser can't verify the listener's own certificate; only the app
+pins it. The Android app shows it as a banner once per version, a notification when the app is
+closed, a card in Settings, and Settings → About's "Update available · 0.6.0" row with **Update**.
+Its steps are shown as: downloading (with a percent), checking, Allow, Install, Try again.
 
-1. **Allowed to install, once.** Without "Install unknown apps" for Hypernova
+1. **Allowed to install, once.** If Hypernova lacks "Install unknown apps"
    (`canRequestPackageInstalls`; the app declares `REQUEST_INSTALL_PACKAGES`), the banner and the
-   card say so and open the system's page for it. Back in the app, the update continues by itself.
-2. **The download, over the app's own route.** `GET <route base>/download/android/Hypernova.apk`
-   with that route's own client: the listener's address with the pinned certificate and the device
-   certificate (Local), or the paired base URL unchanged (Remote). The file is saved into the app's
-   cache (`cache/update/`), and its progress is shown in whole percents in the banner and the card.
-   A body shorter than its `Content-Length` is a failure, never an APK to try installing.
-3. **The check.** `PackageManager.getPackageArchiveInfo`: the package must be this app's, with a
-   `versionCode` above the installed one. Otherwise it is refused and deleted ("isn't Hypernova",
-   "no newer", "isn't an app Android can read").
-4. **The install.** A `PackageInstaller` session (`MODE_FULL_INSTALL`); Android shows its own "Do
-   you want to update this app?" each time. The answer comes back to a receiver that isn't exported:
-   it is shown if the app is on screen, and otherwise it waits for a tap on Install. Cancel keeps
-   the file, and Install asks again; a failure says why. Android refuses an APK signed with a
-   different key from the installed app's (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`, said as "signed
-   with another key"): that is what guarantees the update, whichever route it came by.
-5. **After.** Android ends the app to replace it; `MY_PACKAGE_REPLACED` posts "Hypernova is updated"
-   (tap to open) when it was this app that handed Android the update. The downloaded file goes with
-   the outcome (installed, failed, put away) and at the next start; leftover sessions are abandoned.
+   card explain this and open the system's settings page for it. On returning to the app, the update
+   carries on by itself.
+2. **The download, over the app's own route.** `GET <route base>/download/android/Hypernova.apk`,
+   using that route's own client: for Local, the listener's address with the pinned certificate
+   plus the device certificate; for Remote, the paired base URL as it is. The file is stored in the
+   app's cache (`cache/update/`), and progress is shown in whole percents in the banner and the
+   card. Should the body fall short of its `Content-Length`, the download counts as failed, and no
+   install of it is ever attempted.
+3. **The check.** `PackageManager.getPackageArchiveInfo`: the package has to be this app's and have
+   a `versionCode` higher than the installed one. If not, it is rejected and deleted
+   ("isn't Hypernova", "no newer", "isn't an app Android can read").
+4. **The install.** A `PackageInstaller` session (`MODE_FULL_INSTALL`); each time, Android shows its
+   own "Do you want to update this app?". The result goes to a receiver that isn't exported: it is
+   shown if the app is on screen, and otherwise kept until Install is tapped. Cancel keeps the file,
+   and Install asks again; a failure gives its reason. Android refuses an APK signed with a key
+   other than the installed app's (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`, shown as
+   "signed with another key"): this is what makes the update trustworthy, whichever route brought it.
+5. **After.** Android closes the app to replace it. When this app was the one that gave Android the
+   update, `MY_PACKAGE_REPLACED` posts "Hypernova is updated" (tapping it opens the app). The
+   downloaded file is deleted on the outcome (installed, failed or put away) and at the next start,
+   and leftover installer sessions are abandoned.
 
-"Open in browser" stays on the card only where a browser could open the server's page: an `https://`
-name (never an address, whose certificate only the app pins).
+The card keeps "Open in browser" only when the server's page is one a browser can open, which means
+an `https://` name. A bare address never qualifies, since only the app pins its certificate.
 
 #### Where the offered APK comes from
 
