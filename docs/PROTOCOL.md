@@ -5778,24 +5778,25 @@ when the file changes) and takes `failed` from either.
 `Session.model` is the model the session is using now. It is kept up to date for every client (the
 chip, the usage strip):
 
-- **Every reply:** the model of the main agent's latest reply. An alias it started with, `opus`,
-  gives way to the id it runs, `claude-opus-5-5`; clients shorten ids for chips.
-- **A /model in the terminal,** immediately: from its output ("Set model to Sonnet 5.5
-  (claude-sonnet-5-5)"), and from the status line, which Claude Code redraws straight away
-  (`model.id`, read every 3 s), when it changes and is newer than what the transcript last said. The
-  status line's `[1m]` is kept: replies never include it, and a model with or without it is still
-  the same model.
-- Every change goes out as a `session` message.
+- **Every reply:** the model named on the main agent's most recent reply. If the session began with
+  an alias (`opus`), the real id it runs (`claude-opus-5-5`) takes the alias's place. Clients
+  abbreviate ids on chips.
+- **A /model in the terminal,** once run, is picked up at once, from two places. One is its output
+  ("Set model to Sonnet 5.5 (claude-sonnet-5-5)"). The other is the status line, which Claude Code
+  repaints immediately (`model.id`, polled every 3 s); it is used when the value changes and is more
+  recent than the transcript's last word. The `[1m]` from the status line is kept: replies never
+  carry it, and a model with it and the same model without it count as one model.
+- Each change is sent as a `session` message.
 
-**Switching it:** `POST /v1/sessions/{id}/model`. Another provider means moving the session
-(`…/provider`). The session shows the new model at once (the option's id when known) and broadcasts
-it, then:
+**Switching it:** `POST /v1/sessions/{id}/model`. To change provider instead, move the session
+(`…/provider`). The new model appears on the session straight away (the option's id, when known) and
+is broadcast. What happens next depends on the kind of session:
 
-- **A shared terminal:** `/model <value>` (`/model default`) is typed into it the way a prompt is
-  (Claude Code accepts it while Claude works, and uses it from its next request), with
-  `applies: "next_turn"` while the session is working or starting, and otherwise `"now"`. When it
-  can't be typed, the answer is 409 `busy`, with `reason` `needs_answer` (an approval is open),
-  `waiting` (a dialog or menu), `typing` (unsent text, given in `pending`), `starting` or
+- **A shared terminal:** `/model <value>` (for example `/model default`) is typed in the same way as
+  a prompt. Claude Code takes it even mid-work and applies it from its next request. This gives
+  `applies: "next_turn"` if the session is working or starting, and `"now"` otherwise. If it can't
+  be typed, the answer is 409 `busy`, with `reason` one of `needs_answer` (an approval is open),
+  `waiting` (a dialog or menu), `typing` (unsent text, returned in `pending`), `starting` or
   `terminal_busy`.
 - **A `claude agents` job** (`agentJob`), a stopped or finished one too: through
   `claude attach <job>`, as the effort route does (it wakes a stopped job), then `/model` typed as
@@ -5804,16 +5805,15 @@ it, then:
   that doesn't open, is 409 `busy` with `reason: "terminal_busy"`, nothing typed and nothing
   recorded (the session keeps the model it had). The Android app offers the model picker for such a
   job, as the mode and effort ones.
-- **A session the daemon runs (Agent SDK):** its next query starts on it (`applies: "next_turn"`
-  while a turn runs, else `"now"`).
+- **A session the daemon runs (Agent SDK):** the next query uses the new model
+  (`applies: "next_turn"` during a turn, otherwise `"now"`).
 - **A terminal Hypernova doesn't hold:** 409 `terminal_model`.
-- **An ended session:** it resumes on it (`applies: "next_turn"`; kept in memory until it resumes
-  for a session the daemon didn't start). Not a `claude agents` job: that one goes through
-  `claude attach` (above), as its resume would.
+- **An ended session:** it resumes on that model (`applies: "next_turn"`). For a session the daemon
+  didn't start, the model is held in memory until it resumes. A `claude agents` job is the
+  exception: it goes via `claude attach` (above), as its resume would.
 
-A session on a provider other than the subscription costs money: the switch needs
-`confirmPaid: true` (409 `confirm_paid` otherwise), unless the model is free
-(price 0).
+Off the subscription a session costs money, so switching requires `confirmPaid: true` (without it,
+409 `confirm_paid`). A free model (price 0) is the exception.
 
 **The default model stays** (`daemon/src/keep-default.ts`; docs/DECISIONS.md, "A switch from
 Hypernova keeps the default model"). Claude Code's interactive `/model` saves its pick as `model` in
@@ -5905,31 +5905,35 @@ Claude Code's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (`clau
 There is no way back to "default" from here: the Android app offers the five levels.
 ### Account
 
-Whether Claude can reply on this server, and why not: a usage limit, credit run out, signed out, the
-plan's end, a hold. `daemon/src/account/` (connected in `daemon/src/account.ts`); the classifier is `daemon/src/blockers/` (connected in `daemon/src/blockers.ts`). Type:
-`Account`.
+Whether Claude is able to reply on this server and, if not, why: a usage limit, credit used up,
+signed out, the plan ended or a hold. Code: `daemon/src/account/` (wired in via
+`daemon/src/account.ts`); the classifier: `daemon/src/blockers/` (wired in via
+`daemon/src/blockers.ts`). Type: `Account`.
 
 #### Where it comes from
 
-Claude Code writes an API error into the transcript as a reply of its own (`message.model`
-`"<synthetic>"`, `isApiErrorMessage: true`) with `error`, `apiError`, `apiErrorStatus` and, for a
-quota, `apiErrorParams.rate_limit_info` (`status`, `resetsAt` in seconds, `rateLimitType`,
-`overageStatus`, `overageResetsAt`, `overageDisabledReason`, `isUsingOverage`).
+When an API call fails, Claude Code logs the error in the transcript as if it were its own reply
+(`message.model` `"<synthetic>"`, `isApiErrorMessage: true`). The entry carries `error`, `apiError`,
+`apiErrorStatus` and, for a quota, `apiErrorParams.rate_limit_info` (`status`, `resetsAt` in
+seconds, `rateLimitType`, `overageStatus`, `overageResetsAt`, `overageDisabledReason`,
+`isUsingOverage`).
 
 The daemon reads:
 
-- those entries (a subagent's left in the main transcript only tell the account);
-- the StopFailure hook (at once, before the transcript has the line);
-- the SDK's assistant `error`, `rate_limit_event` with `status: "rejected"`, a `result` with
-  `terminal_reason: "blocking_limit"` or a 401, 402, 403 or 429 `api_error_status`, and
-  `auth_status.error`;
+- those entries (where a subagent's entries are left in the main transcript, they only inform the
+  account);
+- the StopFailure hook, immediately, before the line reaches the transcript;
+- from the SDK: the assistant's `error`, a `rate_limit_event` with `status: "rejected"`, a `result`
+  with `terminal_reason: "blocking_limit"` or with an `api_error_status` of 401, 402, 403 or 429,
+  and `auth_status.error`;
 - Claude Code's limit notices (below);
-- the "Your Claude Code trial has ended." dialog in a shared terminal;
+- in a shared terminal, the dialog "Your Claude Code trial has ended."
 - checks.
 
-The kind comes from the fields, because Claude Code's words differ between the terminal and the SDK,
-and between versions. The text is shown, and read only when it's all there is (a StopFailure hook
-has no `rate_limit_info`: its "resets 2am (Europe/Moscow)" is read).
+The kind of problem is decided from the fields, because Claude Code's wording differs between the
+terminal and the SDK, and from one version to the next. The text itself is displayed, and is parsed
+only when there is nothing else: the StopFailure hook lacks `rate_limit_info`, so its "resets 2am
+(Europe/Moscow)" is parsed.
 
 #### What each says
 
@@ -5954,83 +5958,93 @@ has no `rate_limit_info`: its "resets 2am (Europe/Moscow)" is read).
 
 #### Limit notices
 
-`system`, subtype `informational`, level `notice`, and the warnings Claude Code gives when it gives
-up on carrying on. Of these lines only the limit's are shown, as notices, without the tails only a
-terminal can use: " · esc to cancel", " · /rate-limit-options to re-arm", " (/rate-limit-options to
-…)", " · press enter to continue", " · send a prompt to continue".
+These are `system` entries of subtype `informational` at level `notice`, plus the warnings Claude
+Code prints when it gives up carrying on. Only the limit lines among them are shown, as notices,
+with the endings that only make sense in a terminal removed: " · esc to cancel",
+" · /rate-limit-options to re-arm", " (/rate-limit-options to …)", " · press enter to continue" and
+" · send a prompt to continue".
 
 | Line | Effect |
 |---|---|
-| "Usage limit reached[ again] · continuing automatically at 2am" (also "Continuing automatically …" and /rate-limit-options' "Claude Code will continue automatically at 2am.") | sets `limit.autoResumeAt` (that time, else `resetsAt`) and the session's resume |
-| "Automatic continue cancelled · …", "… was turned off", "… stopped …" | set them to null |
-| "Usage limit has reset · press enter to continue", "Automatic continue did not run …" | make it ready |
-| "Usage limit reset · continuing automatically" (or "… available again · continuing now") | ends the limit |
+| "Usage limit reached[ again] · continuing automatically at 2am" (also "Continuing automatically …" and /rate-limit-options' "Claude Code will continue automatically at 2am.") | Sets `limit.autoResumeAt` to that time (or else to `resetsAt`) and sets the session's resume. |
+| "Automatic continue cancelled · …", "… was turned off", "… stopped …" | Sets both `limit.autoResumeAt` and the session's resume to null. |
+| "Usage limit has reset · press enter to continue", "Automatic continue did not run …" | The session's resume becomes ready. |
+| "Usage limit reset · continuing automatically" (or "… available again · continuing now") | The limit is over. |
 
 See Auto-continue.
 
 #### Episodes
 
-- One per state, window and reset (within 2 minutes). Many sessions hitting the same limit make one
-  `{t:"account"}`, with the first one's `since`, `sessionId` and text; the rest only add what it
-  didn't know (the reset).
-- Another state or window begins another episode, with a new `since`. Clients notify once per
-  `since`.
-- A sign-out during a limit keeps the limit underneath: signing in again brings it back, `since` and
-  all (no new notification), while its reset is still ahead.
-- Kept in `<support>/account.json` (0600), so a restart keeps it.
-- Old news changes nothing: a limit whose reset has passed, an error from before the account last
-  worked (a reply to a request sent after it, a sign-in), or a sign-in or plan error first read more
-  than 30 minutes after it happened (a history opened late: a check decides).
-- Nor does a session's inherited history, which still shows in its chat: a fork's copy of its
-  parent's lines (Claude Code marks them `forkedFrom`; the parent's read told the account already),
-  or a session's lines from before it moved to another provider (read as the one it ran on then).
+- An episode is one state, one window and one reset; resets within 2 minutes of each other count as
+  one. However many sessions hit the same limit, a single `{t:"account"}` goes out, holding the
+  first session's `since`, `sessionId` and text. The other sessions only add what it lacked (the
+  reset).
+- A different state or window opens a new episode with a fresh `since`. Clients send one
+  notification per `since`.
+- Signing out during a limit leaves the limit underneath. On signing back in, the limit returns with
+  its `since` unchanged (so there is no second notification), provided its reset hasn't passed.
+- Episodes are stored in `<support>/account.json` (0600), so they survive a restart.
+- Information that is out of date is ignored. That covers a limit whose reset has passed; an error
+  from before the account last succeeded (a sign-in, or a reply to a request sent after the error);
+  and a sign-in or plan error that only came to light more than 30 minutes after it happened (a
+  history opened late), which a check settles instead.
+- Nor does history a session inherited, though it still appears in the chat: a fork's copy of its
+  parent's lines (Claude Code marks them `forkedFrom`, and the parent's reading already informed the
+  account), or a session's lines from before it switched provider (these are interpreted as the
+  provider it was on then).
 
 #### Clearing
 
 The account clears on:
 
-- a real reply on the built-in provider to a request sent after the episode began. A model's limit
-  clears only by a reply from that model. A limit Claude runs past on usage credits (`usingCredits`)
-  doesn't clear by a reply at all, since replies are what the credits buy;
+- the built-in provider genuinely replying to a request that was sent once the episode had begun.
+  When the limit belongs to one model, only that model's reply can clear it. A limit Claude is
+  running past on usage credits (`usingCredits`) never clears through replies, since replies are
+  exactly what the credits pay for;
 - "Login successful" (/login), which ends a sign-out;
 - the "Usage limit reset" notice;
-- the reset passing (looked at every 30 s; a limit whose reset Claude Code didn't say lasts 6 hours
-  at most);
+- the reset time going by (checked every 30 s). A limit for which Claude Code gave no reset lasts 6
+  hours at most.
 - a check (below).
 
-A provider's status clears on a reply from it, or editing or deleting it. `limited` also ends at its
-reset, else 3 hours after it began; `down` after 10 minutes; `no_credit` when its balance shows
-credit again; `bad_key` when a balance read works (see Providers).
+A provider's status clears on a reply from that provider, or when the provider is edited or deleted.
+In addition, `limited` ends at its reset, or 3 hours after it started if there is no reset; `down`
+ends after 10 minutes; `no_credit` ends once the balance shows credit; and `bad_key` ends once a
+balance read succeeds (see Providers).
 
 #### Sessions
 
-An API error that stops a session sets its `blocked` and leaves it `idle`, not `error` (SDK sessions
-too: no failed result row). `lastText` stays Claude's own words: the error is a `notice` with
-`blocker`, never an `assistant` event.
+An API error that halts a session sets the session's `blocked` and leaves it `idle` rather than
+`error`. This holds for SDK sessions too: there is no failed result row. Since the error arrives as
+a `notice` with `blocker` and never as an `assistant` event, `lastText` still holds Claude's own
+words.
 
-`blocked` goes with a real reply in that session, or once it no longer holds: its reset passed, the
-account or the provider works again, (for a 5-hour or weekly limit) a later request on the account
-went through, or (for a limit or credit) the account has been ok since it stopped the session (its
-reset, "Usage limit reset").
+`blocked` is removed by a genuine reply in that session, or as soon as it stops being true: when its
+reset has gone by; when the account or provider works again; for a 5-hour or weekly limit, when a
+later request on the account has succeeded; or, for a limit or credit, when the account has been ok
+since the moment that stopped the session (its reset, or "Usage limit reset").
 
 #### Usage
 
-A 5-hour or weekly rejection fills that window (`pct: 100` with the rejection's reset), which status
-lines from the same window can't lower, and a restart keeps (from `account.json`). While
-`logged_out`, `no_subscription` or `on_hold`, `Usage.source` is `"stale"`, with the last numbers
-known.
+When a request is rejected for the 5-hour or weekly window, that window is set to full
+(`pct: 100`) and given the rejection's reset. No status line from the same window can lower it
+again, and after a restart it is restored from `account.json`. In
+the states `logged_out`, `no_subscription` and `on_hold`, `Usage.source` is `"stale"` and the last
+known numbers are kept.
 
 #### The check
 
-`claude auth status --json` (10 s at most), reading `loggedIn`, `authMethod`, `apiProvider`,
-`subscriptionType` and `loginExpiresAt` only. The email and organization it also prints are never kept, logged or sent.
+The check runs `claude auth status --json` (10 s limit) and reads only `loggedIn`, `authMethod`,
+`apiProvider`, `subscriptionType` and `loginExpiresAt`. The email address and organisation it prints
+as well are never stored, logged or sent.
 
-It runs: at start; on a sign-in or plan error; after a sign-in (here, or /login in a terminal); on
-`POST /v1/account/check`; when the status line has carried no limits for 30 minutes from any session
-on the built-in provider that wrote one lately; every 30 minutes while the account is neither ok
-nor limited; when a day has passed since the last one began, whatever the state; and once after
-`loginExpiresAt` has passed, if none began since. The last two are asked at the account's 30-second
-tick: no new timer.
+A check is triggered by the daemon starting, by a sign-in or plan error, by a sign-in (made here, or
+with /login in a terminal) and by `POST /v1/account/check`. One also runs after a 30-minute stretch
+in which the status line has carried no limits from any built-in-provider session that wrote one
+recently. While the account is neither ok nor limited, the check repeats every 30 minutes. In any
+state, one runs once a day has gone by since the last check started, and one runs once after
+`loginExpiresAt` has passed, unless a check has started since. The last two are decided on the
+account's 30-second tick, without a timer of their own.
 
 #### When the sign-in ends
 
@@ -6045,43 +6059,49 @@ it signed out clears it. A different date is a different `Account`, so `{t:"acco
 Only the date reaches a client, never the token. Clients show it in Settings, and on Home within 10
 days of it (Claude Code's own warning window), amber in the last 2.
 
-- Not signed in → `logged_out` (`not_logged_in`).
-- Signed in with Claude but no plan, when something pointed there (a refused login, a sign-in just
-  now) → `no_subscription` (`ended`).
-- Signed in with a plan → `plan`. It ends a sign-out or a missing plan a check found, or any after a
-  sign-in Claude Code reported ("Login successful"), but not one an API error reported: it reads the
-  token on the server, the API may still refuse it, and a failed sign-in leaves it there.
+- Signed out: `logged_out` (`not_logged_in`).
+- Signed in with Claude but without a plan, when there was reason to look (a refused login, a
+  sign-in a moment ago): `no_subscription` (`ended`).
+- Signed in, with a plan: `plan` is filled in. This ends a sign-out or a missing plan that a check
+  found, or any state after a sign-in Claude Code reported ("Login successful"). It doesn't end one
+  reported by an API error: the check only reads the token on the server, the API may still reject
+  it, and a failed sign-in leaves the token in place.
 
-The SDK's `accountInfo()` (from the process the "/" list starts) fills `plan` too.
+`plan` is also filled in from the SDK's `accountInfo()`, from the process that the "/" list
+launches.
 
 #### Signing in again
 
-`POST /v1/account/login`: `claude auth login` in a holder of its own (not a session; 500 columns wide
-so the address fits one line; `hn ls` lists it), with `login.state` `starting`. `method` says how:
-`subscription` is `--claudeai`, `console` is `--console`, the command's own flags for API billing
-(its `--help`, Claude Code 2.1.317). Both end at the same plain prompt, each at its own page
-(claude.com and platform.claude.com, 2.1.317). A third-party platform (Bedrock, Vertex, Foundry) has
-no flag: it's a provider, or a terminal.
+`POST /v1/account/login` runs `claude auth login` in a dedicated holder, with `login.state`
+`starting`. The holder is not a session; it is 500 columns wide so the address stays on one line,
+and `hn ls` shows it. `method` picks the kind of sign-in: `subscription` uses `--claudeai` and
+`console` uses `--console`, which is the command's own flag for API billing (from its `--help`,
+Claude Code 2.1.317). Both end at the same plain prompt, but each at its own page (claude.com and
+platform.claude.com, 2.1.317). A third-party platform (Bedrock, Vertex, Foundry) has no flag: use a
+provider, or a terminal.
 
 `again: true` is for signing in while signed in, as a /login is, to change account. The account being
 fine then says nothing about this sign-in, so it isn't what ends it: a refused code starts it over
 as below, and a code turned away or the time running out is `failed`, as when signed out.
 
-**The address.** The sign-in page's address is read off its screen (an `https://` link on claude.ai,
-claude.com or anthropic.com, joined back if it wraps) into `login.url`, and the state becomes
-`waiting_code`. Each sign-in has an address of its own (its `state` and PKCE challenge). The first
-whole address (with its `state`) stays. A later read replaces it when it carries it further, or when
-it is a new sign-in (a `state` that isn't the start of the shown one's, nor it of the new one's)
-read from an address that runs to the end of its line, as Claude Code prints it. A read cut short
-never does (once a window opens on the holder, the screen narrows). `where: "mac"` also opens it in
-a terminal window on the server, once the address is read, as `POST /v1/sessions/{id}/open` does.
+**The address.** It is read from the sign-in screen into `login.url` (an `https://` link on
+claude.ai, claude.com or anthropic.com, reassembled if it wraps), and the state becomes
+`waiting_code`. Every sign-in has a distinct address (its `state` and PKCE challenge). The first
+complete address, including its `state`, is kept. Just two kinds of later reading can replace it:
+one that extends it, and one for a new sign-in, taken from an address that runs to the end of its
+line the way Claude Code prints it. A new sign-in here means a `state` that is not a prefix of the
+shown one, nor the shown one a prefix of it. A truncated reading never replaces it, since opening a
+window on the holder narrows the screen. With `where: "mac"`, once the address is read it is also
+opened in a terminal window on the server, as `POST /v1/sessions/{id}/open` does.
 
-**The code.** The client opens the page, which shows a code (`<code>#<state>`).
-`POST /v1/account/login/code` checks it is one, and of this page (a code ending with another
-sign-in's `state` is 400 `bad_code`: Claude Code would end the sign-in over it), waits until the
-code prompt ("Paste code here if prompted >") shows (8 s at most), checks the code against the
-address on that same screen, then types it there as raw keys and Enter (not the way prompts are
-typed, never logged) → `finishing`. While Claude Code checks it, another code is 409 `not_ready`.
+**The code.** The client opens the page, and the page displays a code (`<code>#<state>`).
+`POST /v1/account/login/code` checks that it is a code and that it belongs to this page: a code
+ending in a different sign-in's `state` gets 400 `bad_code`, because Claude Code would abort the
+sign-in on it. Next, the code prompt ("Paste code here if prompted >") is given at most 8 s to show
+up. Once it has, the code is compared with the address on that same screen and then entered there
+as raw keystrokes followed by Enter; this differs from the way prompts are typed, and the code is
+never logged. The state becomes
+`finishing`. While Claude Code is checking the code, a further code gets 409 `not_ready`.
 
 **Claude Code's own /login.** The interactive one a session's terminal shows when /login is typed
 there, or on a first run. As read from Claude Code 2.1.317 (`daemon/test/fixtures/login-screens/`):
@@ -6093,17 +6113,18 @@ While any of them shows, the session has `loginScreen: true`, read with the menu
 `menu` still set on the menu steps. The phone doesn't type a /login: it goes to `POST
 /v1/account/login` instead. `POST /v1/sessions/{id}/interrupt` is the Esc that closes this screen.
 
-**The answer.** `claude auth login` (Claude Code 2.1.300; the prompt is the same on 2.1.317 and
-2.1.322) is a plain line prompt, not the interactive /login screen, and has no error page. At the
-prompt it turns the terminal's echo off (raw mode; measured on 2.1.319, 2.1.321 and 2.1.322), so a
-code typed there never shows and its answer follows the prompt on the same line
-(`Paste code here if prompted > Login successful.`; `daemon/test/fixtures/login-screens/auth-login-*.txt`).
-The answer is read from the prompt's own line, after its `>` (only words with a space in them: where a
-terminal echoes, the code is what's there), and from the lines below it:
+**The answer.** Instead of the interactive /login screen, `claude auth login` shows a plain one-line
+prompt, and it has no error page (Claude Code 2.1.300; the same prompt on 2.1.317 and 2.1.322).
+While that prompt waits, the terminal's echo is off (raw mode; measured on 2.1.319, 2.1.321 and
+2.1.322). A typed code therefore can't be seen, and the reply shows up on the prompt's own line,
+after it (`Paste code here if prompted > Login successful.`;
+`daemon/test/fixtures/login-screens/auth-login-*.txt`). The reply is read from the prompt's line
+after its `>`, taking only words that contain a space (where a terminal does echo, what's there is
+the code), and from the lines underneath:
 
-- A code without both halves gets "Invalid code…" and the prompt waits for another (→ `waiting_code`
-  with `error`).
-- A code Anthropic's server refuses ends the command ("Login failed: …", exit 1).
+- A code missing one of its two halves gives "Invalid code…", and the prompt waits for a new one
+  (the state becomes `waiting_code`, with `error`).
+- A code Anthropic's server rejects ends the command ("Login failed: …", exit 1).
 - So does a request that never got an answer, in the same words: measured on 2.1.322 and 2.1.323
   against a stand-in server on loopback, `Login failed: getaddrinfo EAI_AGAIN platform.claude.com`, `…
   connect ECONNREFUSED …`, `… proxy refused the connection`, `… socket hang up`, `… Request failed with
@@ -6113,26 +6134,29 @@ terminal echoes, the code is what's there), and from the lines below it:
   waits for its own time limit. 2.1.323's better sign-in errors are in the interactive /login only
   ("OAuth error: Couldn't get an answer from the sign-in service (timed out). …", "… (HTTP 500). Try
   again in a moment."), whose words the daemon doesn't read.
-- A right code can end it with exit 1 too, without "Login failed", when the account can't sign in
-  (on hold, or an organization's policy).
-- The command's answer is read below its prompt, on the screen it ended with (the holder's `exit`
-  carries it), also after a code the owner pasted himself in a terminal window.
-- Only "Login successful." is a sign-in. Its exit code alone counts only when its screen is unknown
-  (a command a signal ended, Ctrl-C or the time running out, exits with 0 too).
+- Even a correct code can lead to exit 1 without any "Login failed". This happens when the account
+  may not sign in, because of a hold or an organisation's policy.
+- The command's reply is read underneath its prompt, on its final screen (carried by the holder's
+  `exit`), including after a code the owner pasted into a terminal window by hand.
+- Only "Login successful." counts as signed in. The exit code alone matters only when the screen is
+  unknown: a command ended by a signal, by Ctrl-C or by running out of time also exits with 0.
 
 **What follows.**
 
-- A refused code ("Login failed", or, after a code the daemon typed, a failed exit with nothing to
-  read) changes nothing, so no check runs. Unless the account works again meanwhile (a /login in a
-  terminal, a reply), the daemon starts a new sign-in at once in a new holder, at a new address
-  (`starting`, then `waiting_code`, with an `error` saying to open the page again: the old page's
-  codes are spent), three times in a row at most (the fourth refused code ends it).
-- Any other answer to a code the daemon typed → `failed` with Claude Code's words as `error` (a new
-  sign-in would end the same way).
-- Otherwise a check when the holder exits, which ends a sign-out the API reported only after "Login
-  successful": no longer signed out → `login: null`; else `failed` with `error`.
-- After 10 minutes (counted again from each new sign-in) the holder is ended (`failed`, timed out).
-  `DELETE` ends it (`login: null`). One left running from before a daemon restart is ended at start.
+- Nothing changes after a rejected code ("Login failed", or, after a code the daemon typed, a failed
+  exit with nothing readable), so the daemon runs no check. Unless the account starts working again
+  in the meantime (a /login in a terminal, a reply), the daemon immediately begins a new sign-in in
+  a new holder at a new address: `starting`, then `waiting_code`, with an `error` telling the person
+  to open the page again, since the old page's codes are used up. It does this at most three times
+  in a row; a fourth rejected code ends it.
+- If the daemon entered the code and the reply is something else again, the state becomes `failed`
+  and `error` holds what Claude Code printed. There is no retry, since a fresh attempt would fail
+  identically.
+- Otherwise, a check runs when the holder exits. It ends a sign-out that the API reported only after
+  "Login successful". No longer signed out: `login: null`. Still signed out: `failed`, with `error`.
+- Once 10 minutes pass, the holder is ended (`failed`, timed out); each new sign-in starts those
+  10 minutes again. Calling `DELETE` also ends it (`login: null`). When the daemon starts, it ends
+  any holder left running from before it restarted.
 
 **The log.** Each step of a sign-in is a line in `daemon.log`, by the holder's id and words of the
 daemon's own, never the address, the code, a `state`, a token or what Claude Code printed:
@@ -6148,81 +6172,83 @@ typed <yes|no>, timed out <yes|no>`, `sign-in check after it: account <state> <r
 
 `POST /v1/sessions/{id}/provider`:
 
-- An SDK session takes it with its next prompt; its model goes back to the provider's default.
-- A client-started shared terminal that is idle restarts on the same conversation (`--resume`) with
-  the new provider's environment, which Claude Code reads only at start. The old claude's end isn't
-  the session's: SessionEnd hooks, which SIGHUP makes it run, are passed over until 15 s after the
-  new claude starts, and so is the old one's registry entry, by its pid, when it was known. Agents
-  it ran in the background end with it. If the new claude can't start, the session has `ended`.
-- One started in a terminal on the server, or open in a terminal Hypernova doesn't hold, forks
-  (`forked: true`; the new session is the one to use). Where shared terminals can't run, an SDK
-  session forks with its first prompt.
-- One that has ended resumes on the new provider.
+- An SDK session switches with its next prompt, and its model reverts to the provider's default.
+- An idle shared terminal started from a client restarts on the same conversation (`--resume`) with
+  the new provider's environment, since Claude Code only reads that at start. The session is not
+  treated as ending when the old claude ends. Until 15 s after the new claude starts, SessionEnd
+  hooks (which SIGHUP triggers) are ignored, and so, by pid when that is known, is the old claude's
+  registry entry. Background agents it was running end with it. If the new claude fails to start,
+  the session is `ended`.
+- Sessions begun from a server-side terminal, or currently open in one not held by Hypernova: the
+  move creates a fork (`forked: true`), and the fork is what to use from then on. On servers without
+  shared terminals, an SDK session is forked when its first prompt arrives.
+- An ended session resumes on the new provider.
 
-Its `blocked` clears. A resumed session keeps the provider its record names. A session a limit
-stopped can move even while its terminal shows Claude Code's dialog about the limit. An approval or
-another dialog still makes it `busy`, and so does a move still under way (until 15 s after the new
-claude starts).
+The session's `blocked` is cleared. A resumed session stays on the provider its record names. A
+session stopped by a limit can move even while its terminal shows Claude Code's limit dialog. It is
+still `busy` while an approval or any other dialog is open, and while a move has not yet finished,
+which lasts until 15 s after the new claude starts.
 
 ### Auto-continue
 
-Whether a session a limit stopped carries on by itself (`daemon/src/resume/`), as
+Whether a session stopped by a limit resumes on its own (`daemon/src/resume/`). It is exposed as
 `Session.blocked.resume` (type: `Resume`).
 
-- **Who decides.** Claude Code decides for its own terminal sessions on the subscription: it carries
-  on at the reset plus 30–90 s, at most twice in a row, within 24 hours, unless its
-  `autoContinueAtUsageLimit` setting is false. Its notices (see Account) set the state, and until
-  one comes (5 s) the resume is null.
+- **Who decides.** For its own terminal sessions on the subscription, Claude Code decides. Unless
+  its setting `autoContinueAtUsageLimit` is false, it carries on 30–90 s after the reset, at most
+  twice in a row and within 24 hours. Its notices (see Account) set the state; until one
+  arrives (5 s), the resume is null.
 - **What the daemon carries on** is what Claude Code can't:
-  - an SDK session at the subscription's 5-hour or weekly reset (+30–90 s; not one model's limit;
-    the same setting, 24 hours and two re-arms);
-  - a session on another provider `limited` with a reset the provider gave (+5–20 s);
-  - a session whose Claude Code exited during the wait (`off`, `exited`; turned on, it continues in
-    a new shared terminal).
-- **Its text.** For the subscription, Claude Code's own: "Your claude.ai usage limit has reset.
+  - SDK sessions, 30–90 s after the subscription's 5-hour or weekly window resets. A single model's
+    limit doesn't count, and the same setting, the 24 hours and the two re-arms apply.
+  - A session on another provider that is `limited`, with a reset that provider gave (+5–20 s).
+  - A session whose Claude Code exited while waiting (`off`, `exited`); switched on, it carries on
+    in a new shared terminal.
+- **Its text.** On the subscription, Claude Code's own words: "Your claude.ai usage limit has reset.
   Continue the task you were working on when the limit was reached; do not repeat work that is
-  already complete." For another provider: "The rate limit has passed. Continue the task you were
+  already complete." For other providers: "The rate limit has passed. Continue the task you were
   working on when it was reached; do not repeat work that is already complete." Such a prompt, and
-  Continue's ("You can carry on now. …"), is a notice row in the chat ("Continued by itself after
-  the limit", "Continued after the limit"), never the owner's bubble.
-- **Never by itself:** out of credit, a refused key, and every other case except a sign-out
-  (`resume: null`; a sign-out follows its own rules, see After signing in again). A rate limit that
-  gave no reset, or a provider that is `down`, is `off` with `no_reset` and can't be armed (the card
-  offers Try again). An observed terminal (not shared) shows its state, and both switches are off
-  there.
-- **Firing.** At `at`, when the session is idle with no approval, menu or dialog open (otherwise
-  20 s later):
-  - if the account or provider still says limited with a later reset, it waits for that one;
-  - out of credit or a refused key by then, never;
-  - more than 30 minutes late (the server slept, the daemon was down): `ready`, `slept`;
-  - unsent text in the terminal: `ready`, `dropped` (never typed over);
-  - hit again within 15 minutes of carrying on: armed again, twice at most, then `off`, `repeated`.
-- **Ready.** When what stopped it has ended and it isn't armed, the block remains with
-  `state: "ready"`. Its `why` keeps `cancelled`, `slept`, `dropped`, `repeated` or `exited`, and is
-  `"back"` for a provider that recovered (credit again, a key that works, a limit that's over).
-  Claude Code's "has reset · press enter" and "did not run" notices create one even on a session
-  whose block had already cleared. It goes away with a prompt or a turn, a reply, after 12 hours, or
-  when the session moves to another provider.
-- **The switch in a terminal** (`by: "claude"`): one at a time per session. It works only while
-  Claude is idle (the session isn't working or starting, Claude Code's registry doesn't say busy,
-  and there is no spinner; otherwise 409 `not_limited`, since it has just carried on and no key gets
-  pressed), while no approval or other dialog is open, and while the input box is empty or holds
-  Claude Code's "continue".
-  - Whether it's armed now is read from the newest of Claude Code's limit lines above the box (its
-    armed notice stays in the conversation after a cancel, so an old "esc to cancel" means nothing
-    on its own).
-  - Off presses Esc once while it's armed. Otherwise (and always to turn it on) it types
-    `/rate-limit-options` (after clearing "continue" with Backspace, never Ctrl+C) and picks "Don't
-    continue automatically" or "Wait here, then continue automatically …" in the menu titled "What
-    do you want to do?" (one Claude Code opened itself is answered in place). A menu offering the
-    other option means it's that way already: it's closed with Esc and the switch follows.
-  - It counts as confirmed by Claude Code's notice, or by a limit line on the screen that wasn't
-    there before, within 4 s; otherwise 409 `not_confirmed`. It is logged without what the screen
-    showed.
+  Continue's ("You can carry on now. …"), appears in the chat as a notice row ("Continued by itself
+  after the limit", "Continued after the limit"), never as a bubble from the owner.
+- **Never by itself:** out of credit, a rejected key, and every other case apart from a sign-out
+  (`resume: null`; sign-outs have rules of their own, see After signing in again). When no reset is
+  given for a rate limit, or a provider is `down`, the result is `off` with `no_reset`; it can't be
+  armed, and the card offers Try again. In an observed terminal (not shared) the state is displayed,
+  yet both switches are off.
+- **Firing.** It fires at `at` if the session is idle with no approval, menu or dialog open, and
+  otherwise 20 s later:
+  - account or provider still limited, now with a reset further off: postponed to that new time;
+  - if by then it's out of credit or the key is rejected: never;
+  - more than 30 minutes late (the server was asleep, the daemon down): `ready`, `slept`;
+  - unsent text in the terminal: `ready`, `dropped` (it never types over it);
+  - limited again within 15 minutes of resuming: re-armed, at most twice, then `off`, `repeated`.
+- **Ready.** Once whatever stopped it is over and nothing is armed, the block stays with
+  `state: "ready"`. `why` keeps `cancelled`, `slept`, `dropped`, `repeated` or `exited`, and is
+  `"back"` when a provider recovered (credit again, a working key, a finished limit). Even if the
+  session's block had already cleared, one is created by Claude Code's "has reset · press enter" and
+  "did not run" notices. A prompt, a turn or a reply removes it, as do the session moving provider
+  and 12 hours passing.
+- **The switch in a terminal** (`by: "claude"`): one per session at a time. Three things must be
+  true for it to work. Claude must be idle (the session not working or starting, Claude Code's
+  registry not saying busy, no spinner; otherwise 409 `not_limited`, because it has just resumed
+  and no key is pressed). No approval or other dialog may be open. The input box must be empty or
+  contain only Claude Code's "continue".
+  - The current state (armed or not) is what the most recent limit line printed over the input box
+    says. After a cancel, the earlier armed notice is still visible in the conversation, so an "esc
+    to cancel" seen there doesn't on its own mean armed.
+  - Off: one Esc while armed. In every other case, and always to switch it on, it types
+    `/rate-limit-options` (after deleting "continue" with Backspace, never Ctrl+C) and chooses
+    "Don't continue automatically" or "Wait here, then continue automatically …" in the menu headed
+    "What do you want to do?". A menu Claude Code opened by itself is answered where it is. If the
+    menu offers the other option, it is already set that way: the menu is closed with Esc, and the
+    switch matches it.
+  - The change is confirmed by Claude Code's notice, or by a limit line appearing on screen that was
+    absent before, within 4 s; if neither comes, 409 `not_confirmed`. The log entry leaves out what
+    the screen showed.
 - **Continue after a limit in a terminal** (`POST …/continue {reason: "limit"}`): Claude Code's own
-  "continue" in the box (its "press enter to continue" after the server slept through the reset) is
-  removed with Backspace, and the continuation is typed instead. Any other text there gets 409
-  `typing`, as for a prompt.
+  "continue" sitting in the box (its "press enter to continue" after the server slept past the
+  reset) is deleted with Backspace and the continuation is typed in its place. Any other text in the
+  box gives 409 `typing`, as with a prompt.
 - Stored in `<support>/resume.json` (0600), so a restart keeps whatever is armed, off or ready.
 
 #### After signing in again
@@ -6272,23 +6298,23 @@ there's a `ready` to show.
 
 ### Session usage, the to-do list and Rewind
 
-The chat's strip, its pinned checklist and "Rewind to here" (`daemon/src/session-usage.ts`,
-`todos.ts`, `rewind.ts`). Nothing is pushed: the Android app asks for the usage when a session opens
-and again 1.5 s after its transcript stops changing, and for the to-do list when one of its to-do
-tools runs or ends. Types: `SessionUsage`, `Todo`.
+Three features of the chat: the usage strip, the checklist pinned at its top, and "Rewind to here"
+(`daemon/src/session-usage.ts`, `todos.ts`, `rewind.ts`). The server never pushes these. The Android
+app fetches usage on opening a session and again 1.5 s after the transcript goes quiet, and fetches
+the to-do list whenever a to-do tool starts or finishes. Types: `SessionUsage`, `Todo`.
 
-- **Reading.** Each transcript (the session's and its agents' under `<session>/subagents/`) is read
-  once, then only what was added. A message is logged once per content block, its usage repeated: it
-  counts once. The status line file (`<support>/statusline/<id>.json`, interactive sessions only)
-  gives the real window size and Claude Code's own cost. It's trusted for 6 hours and only for the
-  model it names.
-- **Prices** are Claude Code's own table (per million tokens: input, output, cache writes for 5
-  minutes and an hour, cache reads; $0.01 a web search), so the estimate matches what `/cost` would
-  say.
-- **The to-do list** is the list the last successful TodoWrite wrote, or the tasks made with
-  TaskCreate (its id read from its result, "Task #3 created successfully") and changed with
-  TaskUpdate (`deleted` drops one). A list written empty is no list. The Android app shows it only
-  while a turn runs and something is left to do.
+- **Reading.** Every transcript (the session's, plus its agents' under `<session>/subagents/`) is
+  read in full once, then only for additions. Claude Code logs a message once per content block,
+  repeating its usage each time; that usage is counted once. The status line file
+  (`<support>/statusline/<id>.json`, interactive sessions only) supplies the true window size and
+  Claude Code's own cost. It is trusted for 6 hours, and only for the model it names.
+- **Prices** are the rates Claude Code itself uses, so the estimate matches `/cost`. Rates are per
+  million tokens, for five kinds: input, output, cache writes lasting 5 minutes, cache writes
+  lasting an hour, and cache reads. A web search costs $0.01.
+- **The to-do list** is the list written by the last successful TodoWrite or, failing that, the
+  tasks created with TaskCreate (the id taken from its result, "Task #3 created successfully") and
+  modified with TaskUpdate (`deleted` removes one). An empty list counts as none. The Android app
+  shows it only during a turn and only while something remains.
 
 #### Rewind
 
@@ -6298,15 +6324,17 @@ in a terminal is another thing: Reading transcripts, "A rewind in the terminal".
 message's menu or from the session pop-up's Rewind…, which lists the owner's messages to pick from: the same
 route and the same `eventId` either way.
 
-- **The copy.** The Agent SDK's `forkSession` copies the transcript up to the entry before the
-  message (its `parentUuid`; a prompt the daemon logged itself under its own id is found by its
-  words, the same occurrence of the same text) into a new session. No claude process runs for that
-  and nothing is typed into a terminal. It's the daemon's own (a shared terminal resumes it with its
-  first prompt where the server runs them, else the SDK), with the original's title exactly, folder,
-  permission mode, model, effort, provider, `createdAt`, carried-over context,
-  switch-of-agents link, "this session" rules and `costUsd`; `lastActivityAt` is now. Files Claude
-  changed stay as they are; Claude Code's file checkpoints aren't copied. The first message has
-  nothing before it: 409 `first_message`, with nothing touched.
+- **The copy.** With the Agent SDK's `forkSession`, the transcript is copied into a new session,
+  stopping at the entry that precedes the message (its `parentUuid`). Where the daemon logged a
+  prompt itself under its own id, that prompt is found by its words, taking the same occurrence of
+  the same text. No claude process runs for this and
+  nothing is typed in a terminal. The copy belongs to the daemon: a shared terminal resumes it with
+  its first prompt where the server runs those, otherwise the SDK does. From the original it takes
+  the title exactly, along with the folder, permission mode, model, effort, provider, `createdAt`,
+  carried-over context, switch-of-agents link, "this session" rules and `costUsd`, while
+  `lastActivityAt` becomes now. Claude Code's file checkpoints are not copied, and files Claude
+  changed are left as they are. Since nothing comes before the first message, asking for it gives
+  409 `first_message` and touches nothing.
 - **The original stops**, the way Stop and Delete stop one: its holder first (`endTermAndWait`),
   then `claude stop` for a `claude agents` job with a process, or the SDK's interrupt. Its asks are
   resolved (`approval.resolved`), its agents end.
