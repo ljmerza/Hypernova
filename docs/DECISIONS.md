@@ -5583,3 +5583,54 @@ The owner: "go ahead and draw chart functionality". Claude Code 2.1.330 added ea
    was removed", the attachment size error): they're the daemon's, sent to the clients, and outside this
    wave's scope. Docs that name a changed label (e.g. "Open the live terminal", "Paste pairing link",
    "Session updates", "Testing checklist") still use the old label.
+
+## The last two original app tests and FilesHost's subtitle, written anew (2026-11-23)
+
+The owner, 2026-11-23: "yes", to this batch. Measured as elsewhere: lines over 25 characters,
+whitespace-normalised, matching any line of the original at `c64bbf9`.
+
+1. **`OfflineQueueTest` (`:shared`, 86 of 122 matching, 133 lines unchanged since the fork) is gone.** Twelve of
+   its thirteen cases were already guarded by clean tests: the sealed `WaitingQueue*Test` files (editing holds its
+   session, one per session in typed order, in flight and failed, moved by a rewind, the restart, the damaged
+   store, edits, removal, the chat item, the version), `ComposerFilesTest.joinedTable` and `joinedEdges` (words
+   given back never go behind a command) and `DataTypesItemsTest.userRules` (a waiting prompt is pending, not
+   queued). The one behaviour nothing else checked, that an ended prompt can still be removed (and then is gone
+   everywhere, stays gone in a new queue, only once, and not while it's being sent), is `ThrowAwayEndedTest`
+   (7 tests), from the sealed job `offline-queue-tests`.
+2. **`TermFramesTest` (`:app`, 36 of 61, 68 unchanged) is gone.** Desktop's sealed `PageQueueTest` already guards
+   the queue in all eight of its cases. What only it checked was `pageCall`, the `hn.rx(id,[…])` line that hands
+   the page its items: that is `PageCallTest` (17 tests: the line's exact shape, the id, every item back in order,
+   quotes, backslashes, control characters, a closing script tag, non-ASCII and emoji, always one line, no items,
+   and what a real `PageQueue` gathered reaching the page whole), from the sealed job `term-page-tests`.
+3. **The writers never saw the modules under test.** `OfflineQueue.kt` (16 of 141, 11%), `PageQueue.kt` (7 of 36)
+   and `TerminalHost.kt`, which holds `pageCall` (22 of 143), are all over the 10% line, so each job got a stand-in
+   written fresh for it, with only the public names and signatures the app's, dropped on copy-in. Their SPECs
+   describe the behaviours in new words with no case, name, string or helper of the old tests; the writers made
+   up their own data.
+4. **`FilesHost.kt`'s subtitle rule.** `FilesHost.kt` is hand-written glue, not a sealed job's ("Files, drawn
+   new", item 3), so this was a new job rather than a CHANGE run. Of its 18 matching lines, 17 are
+   commonplaces (`val opener = LocalOpener.current` and the like) and its two public signatures, left as they
+   are. The one real rule, the file viewer's subtitle (a file under `/Hypernova/attachments/` says it was
+   attached from this phone, any other shows its folder shortened), is now `viewerSubtitle` in
+   `ui/files/ViewerSubtitle.kt`, written with `ViewerSubtitleRuleTest` (33 tests) in the sealed job
+   `files-subtitle` from a behaviour sheet with fresh paths. `FilesHost` calls it. A scratch check, not
+   committed, ran the old expression against the new function on 12,167 paths built from awkward pieces (empty,
+   slashes alone, `Hypernova` and `attachments` with and without slashes, other cases, backslashes, spaces,
+   non-ASCII): the same subtitle every time. Unchanged, and so still true: on Linux the server keeps attachments
+   under a lower-case `hypernova` folder, so there an attachment shows its folder instead.
+5. **The copies.** The mapping was proven first by reproducing `WaitingQueueDueTest`, `WaitingQueueInFlightTest`,
+   `WaitingQueueBaseTest` and desktop's `PageQueueTest` byte for byte from their jobs. Each copied file differs
+   from its job's only in the package line and imports (the stand-ins' imports dropped, `PageQueue`'s mapped). Each
+   run's log shows every file it read or wrote under `/job` and no command running `claude`, `/opt`, `curl` or
+   `wget` or naming a real `/home`.
+6. **Measured after:** `ThrowAwayEndedTest` 0 of 74; `PageCallTest` 2 of 106 (making all 256 byte values, and
+   decoding the Base64 after an item's kind letter); `ViewerSubtitle.kt` 0 of 8; `ViewerSubtitleRuleTest` 0 of 67;
+   `FilesHost.kt` 17 of 112, all commonplaces and signatures.
+7. **Checks,** from clean, once: `arch-check` and `license-notices --check` pass; `:shared:desktopTest` and
+   `:shared:testAndroidHostTest` 2,998 each, `:desktop:test` 2,112 (one skipped, as before), all passing;
+   `:app:assembleDebug` and `:app:checkRuntimeClasspath` pass; `:app:testDebugUnitTest` 2,211 with 3 failing,
+   none from this batch, and each fails again alone: `chat_attach_tray` and `chat_attach_files_where` show the
+   box's new placeholder ("Write to this session…" for "Message this session…", the words wave's) over pictures
+   last recorded before it, and `TipPicturesTest` fails because the Attach tip is cut from the second. No picture
+   changed in this batch; re-recording those two and cutting the tip again is left to the merge that brought
+   them together.
