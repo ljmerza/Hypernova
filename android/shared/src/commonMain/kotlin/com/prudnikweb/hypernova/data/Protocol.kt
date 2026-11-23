@@ -214,13 +214,14 @@ sealed interface WEvent {
     @Immutable
     data class Thinking(override val id: String, override val ts: Long, val chars: Int, override val tsGuessed: Boolean = false) : WEvent
 
-    /** A tool call and its outcome. */
+    /** A tool call and its outcome; [chart] is the chart it drew, if the server sent one. */
     @Immutable
     data class Tool(
         override val id: String, override val ts: Long,
         val toolUseId: String?, val name: String, val summary: String?, val input: Map<String, String>,
         val status: String, val output: String?, val exitCode: Int?, val durationMs: Long?, val diff: WDiff?, val path: String?,
         override val tsGuessed: Boolean = false,
+        val chart: WChart? = null,
     ) : WEvent
 
     /** An approval asked for, and how it was resolved. */
@@ -834,6 +835,7 @@ object Wire {
                 diff = o.obj("diff")?.let(::diff),
                 path = o.str("path"),
                 tsGuessed = guessed,
+                chart = o.obj("chart")?.let { c -> try { WChart.read(c) } catch (e: Exception) { null } },
             )
             "approval" -> WEvent.Approval(id, ts, o.str("approvalId") ?: "", o.str("summary"), o.str("resolution"), guessed)
             "result" -> WEvent.Result(

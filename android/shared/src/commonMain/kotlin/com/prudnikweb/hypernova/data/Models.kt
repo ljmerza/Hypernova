@@ -358,6 +358,7 @@ sealed interface Item {
         val error: String? = null,
         val ports: List<Int> = emptyList(),
         val server: String? = null,
+        val chart: WChart? = null,
     ) : Item
 
     @Immutable data class Terminal(

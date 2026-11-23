@@ -31,6 +31,19 @@ class ToolRunsTest {
         assertFalse(run.has("r"))
     }
 
+    @Test fun aChartIsNeverFoldedAwayAndSplitsTheRun() {
+        val chart = com.prudnikweb.hypernova.data.WChart(
+            com.prudnikweb.hypernova.data.ChartForm.Bars, "Fruit", null, "fruit", listOf("pear"), null,
+            listOf(com.prudnikweb.hypernova.data.WChart.Series("count", listOf(5.0))),
+        )
+        val drawn = Item.Tool("c", "chart", "Fruit", server = "easel", chart = chart)
+        val rows = ToolRuns.rows(listOf(user("u"), mcp("a"), drawn, mcp("b"), reply("r")))
+        assertEquals(listOf("u", "run:a", "c", "run:b", "r"), rows.map { it.key })
+        // The same call without a chart (not read, or not drawn) folds with the others.
+        val plain = ToolRuns.rows(listOf(user("u"), mcp("a"), drawn.copy(chart = null), mcp("b"), reply("r")))
+        assertEquals(listOf("u", "run:a", "r"), plain.map { it.key })
+    }
+
     @Test fun twoCallsStayAsTheyAre() {
         val rows = ToolRuns.rows(listOf(tool("a"), thinking("t"), tool("b"), reply("r")))
         assertEquals(listOf("a", "t", "b", "r"), rows.map { it.key })

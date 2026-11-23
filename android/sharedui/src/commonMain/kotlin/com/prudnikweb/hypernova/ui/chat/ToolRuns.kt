@@ -7,7 +7,7 @@ import com.prudnikweb.hypernova.data.Item
  * thinking between them) with at least [ToolRuns.MIN] tool calls folds into one line ("8 tools ·
  * Read ×3 · Bash ×2"), so the chat reads as messages and replies with the detail a tap away. A
  * run of MCP calls, alone or with lookups, folds from one call, named by server ("home-assistant
- * ×3"). Diffs and failed calls are never folded away: the run folds around them
+ * ×3"). Diffs, failed calls and charts are never folded away: the run folds around them
  * (docs/DECISIONS.md, "MCP and tool runs fold like Claude Code").
  */
 internal sealed interface ChatRow {
@@ -75,8 +75,11 @@ internal object ToolRuns {
     fun isMcp(it: Item) = it is Item.Tool && it.server != null
     private fun isLookup(it: Item) = it is Item.Tool && it.server == null && it.verb in LOOKUPS
 
-    /** Never folded away: what a change did, and a call that failed. They split a run instead. */
-    fun standsOut(it: Item) = it is Item.Diff || failed(it)
+    /**
+     * Never folded away: what a change did, a call that failed, and a chart Claude Code drew (owner, 2026-11-22: "draw chart
+     * functionality"). They split a run instead.
+     */
+    fun standsOut(it: Item) = it is Item.Diff || failed(it) || (it is Item.Tool && it.chart != null)
 
     /** A stretch of work folds with [MIN] calls, or from one when they're MCP calls and lookups only. */
     fun folds(work: List<Item>): Boolean {

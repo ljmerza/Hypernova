@@ -128,4 +128,54 @@ class WireEventTest {
         assertEquals(WEvent.Unknown("e", 100, "?", "t"), Wire.event(j("""{"id":"e","ts":100,"kind":null,"text":"t"}""")))
         assertEquals(WEvent.Unknown("e", 100, "User", null), ev("User"))
     }
+
+    // ── Change 3: a chart on a tool event ──
+
+    private val fullTool =
+        ""","toolUseId":"tu","name":"Chart","summary":"Draw","input":{"a":1},"status":"error","output":"out",
+           "exitCode":2,"durationMs":300,"path":"/p/a.kt","diff":{"path":"a.kt","added":3,"removed":1,"hunks":[]}"""
+
+    @Test fun toolChartAbsentOrNotObject() {
+        assertNull((ev("tool") as WEvent.Tool).chart)
+        assertNull((ev("tool", fullTool) as WEvent.Tool).chart)
+        for (v in listOf("null", "\"bars\"", "\"\"", "5", "1.5", "true", "false", "[]", "[{\"x\":1}]")) {
+            val e = ev("tool", "$fullTool,\"chart\":$v") as WEvent.Tool
+            assertNull(e.chart, "chart: $v")
+            assertEquals(ev("tool", fullTool), e, "chart: $v")
+        }
+    }
+
+    // Change 4: a chart the host's real WChart.read can draw (the shape the server sends).
+    private val drawableChart =
+        """{"form":"bars","title":"Fruit","unit":null,"x":"fruit","labels":["pear","apple"],"times":null,"series":[{"name":"count","values":[5,3]}],"stacked":false,"log":false,"marks":[],"rest":null,"leftOut":0}"""
+
+    @Test fun toolChartObject() {
+        val chart = drawableChart
+        val with = ev("tool", "$fullTool,\"chart\":$chart") as WEvent.Tool
+        val expected = WChart.read(JSONObject(chart))
+        assertEquals(expected, with.chart)
+        assertTrue(with.chart != null)
+        assertEquals(ev("tool", fullTool), with.copy(chart = null))
+        // Field order in the event doesn't matter, nor does an empty object.
+        val first = Wire.event(j("""{"chart":$chart,"id":"e","ts":100,"kind":"tool"}""")) as WEvent.Tool
+        assertEquals(expected, first.chart)
+        assertEquals(WChart.read(JSONObject("{}")), (ev("tool", ""","chart":{}""") as WEvent.Tool).chart)
+        // A tool event without ts still reads its chart.
+        val noTs = Wire.event(j("""{"id":"e","kind":"tool","chart":$chart}""")) as WEvent.Tool
+        assertEquals(expected, noTs.chart)
+        assertTrue(noTs.tsGuessed)
+    }
+
+    @Test fun otherKindsIgnoreChart() {
+        val notice = ""","text":"Restarted","tone":"warn","command":"u1","blocker":"limit","unsent":{"reason":"returned","prompts":[{"text":"p1"}]}"""
+        assertEquals(ev("notice", notice), ev("notice", """$notice,"chart":$drawableChart"""))
+        assertEquals(ev("notice"), ev("notice", ""","chart":$drawableChart"""))
+        assertEquals(ev("user", ""","text":"hi""""), ev("user", ""","text":"hi","chart":$drawableChart"""))
+        assertEquals(ev("compaction", ""","text":"c""""), ev("compaction", ""","text":"c","chart":$drawableChart"""))
+    }
+
+    @Test fun toolBuiltWithoutChart() {
+        assertNull(WEvent.Tool("e", 100, null, "Tool", null, emptyMap(), "done", null, null, null, null, null).chart)
+        assertNull(WEvent.Tool("e", 100, null, "Tool", null, emptyMap(), "done", null, null, null, null, null, tsGuessed = true).chart)
+    }
 }

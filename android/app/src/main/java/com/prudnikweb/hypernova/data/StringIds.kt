@@ -63,6 +63,19 @@ val Str.id: Int
         Str.ccs_memory -> R.string.ccs_memory
         Str.ccs_read_now -> R.string.ccs_read_now
         Str.ccs_signed_out -> R.string.ccs_signed_out
+        Str.chart_kind_line -> R.string.chart_kind_line
+        Str.chart_kind_columns -> R.string.chart_kind_columns
+        Str.chart_kind_bars -> R.string.chart_kind_bars
+        Str.chart_kind_sparks -> R.string.chart_kind_sparks
+        Str.chart_kind_share -> R.string.chart_kind_share
+        Str.chart_said_titled -> R.string.chart_said_titled
+        Str.chart_said_kind -> R.string.chart_said_kind
+        Str.chart_said_along -> R.string.chart_said_along
+        Str.chart_said_values -> R.string.chart_said_values
+        Str.chart_said_range -> R.string.chart_said_range
+        Str.chart_rest -> R.string.chart_rest
+        Str.chart_open_numbers -> R.string.chart_open_numbers
+        Str.chart_numbers -> R.string.chart_numbers
         Str.pr_kind_read -> R.string.pr_kind_read
         Str.pr_kind_edit -> R.string.pr_kind_edit
         Str.pr_kind_site -> R.string.pr_kind_site
@@ -1171,6 +1184,7 @@ val Plural.id: Int
         Plural.ccs_read_hours -> R.plurals.ccs_read_hours
         Plural.ccs_problem_count -> R.plurals.ccs_problem_count
         Plural.ccs_more -> R.plurals.ccs_more
+        Plural.chart_left_out -> R.plurals.chart_left_out
         Plural.stats_said_hours -> R.plurals.stats_said_hours
         Plural.stats_said_minutes -> R.plurals.stats_said_minutes
         Plural.raw_keys -> R.plurals.raw_keys

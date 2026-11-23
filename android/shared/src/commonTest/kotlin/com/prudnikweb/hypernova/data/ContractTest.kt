@@ -296,6 +296,15 @@ class ContractTest {
             assertEquals("running", tools.getValue("Agent").status)
             assertEquals("running", tools.getValue("Workflow").status)
             assertEquals("done", tools.getValue("TodoWrite").status)
+            // Claude Code's chart tool: the chart the daemon read from the MCP result before it.
+            assertNull(tools.getValue("mcp__ci__test_runs").chart)
+            val chart = tools.getValue("mcp__easel__chart").chart!!
+            assertEquals(ChartForm.Columns, chart.form)
+            assertEquals("Test runs", chart.title)
+            assertEquals(listOf("2026-11-20", "2026-11-21"), chart.labels)
+            assertEquals(listOf(WChart.Series("passed", listOf(80.0, 82.0)), WChart.Series("failed", listOf(2.0, 0.0))), chart.series)
+            assertEquals(2, chart.times!!.size)
+            assertFalse(chart.stacked)
             val unsent = ev.filterIsInstance<WEvent.Notice>().single().unsent!!
             assertTrue(unsent.returned)
             assertEquals(listOf(Unsent.Prompt("Run the linter too", null)), unsent.prompts)
