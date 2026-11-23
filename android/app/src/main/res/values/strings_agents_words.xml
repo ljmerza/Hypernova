@@ -1,20 +1,14 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <!-- Words that name the agent a session runs on: Claude Code, or Codex (data/AgentLead.kt). A Mac
-         with Claude Code alone reads exactly as before Codex. -->
 
-    <!-- Home with no sessions: what to run in a terminal, by which agents are here. -->
     <string name="empty_body_both">Start one here, or run claude or codex in a terminal on your Mac. It shows up here on its own.</string>
     <string name="empty_body_codex">Start one here, or run codex in a terminal on your Mac. It shows up here on its own.</string>
     <string name="empty_body_codex_off">Start one here. Your first Codex session turns Codex on for Hypernova; after that, codex in a terminal on your Mac shows up here too.</string>
 
-    <!-- Share to Hypernova's title: share_title ("Send to Claude") where Claude Code is alone. -->
     <string name="share_title_codex">Send to Codex</string>
     <string name="share_title_both">Send to Claude or Codex</string>
 
 
-    <!-- Claude Code's account trouble while Codex is in use too: said as Claude's, not every session's
-         (the permanent notification's first line and the account notice; Claude alone: headline_*, notice_*). -->
     <string name="headline_signed_out_claude">Claude Code signed out on %1$s</string>
     <string name="headline_on_hold_claude">Claude account on hold</string>
     <string name="headline_no_credit_claude">Claude out of usage credits</string>

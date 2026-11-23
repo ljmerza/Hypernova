@@ -11,7 +11,6 @@
     <string name="a11y_filter_clear">Show all sessions</string>
     <string name="a11y_filter_showing">Showing %1$s</string>
 
-    <!-- A provider in trouble, as a card on Home: what's wrong and the way to fix it. -->
     <string name="provider_card_bad_key">%1$s key refused</string>
     <string name="provider_card_bad_key_body">Sessions on it can\'t reply until you paste a new key.</string>
     <string name="provider_card_no_credit">%1$s is out of credits</string>

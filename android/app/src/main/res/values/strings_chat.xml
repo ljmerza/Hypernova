@@ -1,11 +1,9 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <!-- The chat's quick wins: the usage strip, Claude's to-do list, a message's long-press menu and quick prompts (their own file, apart from the app's strings). -->
     <string name="chat_err_mac">Couldn\'t reach your Mac. Check that it\'s online.</string>
     <string name="chat_err_old_mac">Your Mac\'s Hypernova is older than this app. Update it on the Mac.</string>
     <string name="chat_close">Close</string>
 
-    <!-- Usage strip -->
     <string name="chat_compact">Compact</string>
     <string name="chat_context_said">Context %1$d%% full.</string>
     <string name="chat_context_about_said">Context about %1$d%% full.</string>
@@ -13,7 +11,6 @@
     <string name="chat_tokens_said">%1$s tokens.</string>
     <string name="chat_plan_note">Your plan\'s windows, shared by every session.</string>
 
-    <!-- To-do list -->
     <string name="chat_todo_done">Done</string>
     <string name="chat_todo_now">Now</string>
 
@@ -36,7 +33,6 @@
     <!-- Over a month back, the day itself: "Last message Sep 14". -->
     <string name="chat_quiet_on">Last message %1$s</string>
 
-    <!-- A message's long-press menu -->
     <string name="chat_message_actions">Message actions</string>
     <string name="chat_menu_title">Message</string>
     <string name="chat_copy">Copy</string>
@@ -80,7 +76,6 @@
     <string name="chat_rewound">Rewound. Your message is back in the box.</string>
     <string name="chat_rewound_older">Rewound. This server is older, so the earlier session stays on Home too. Your message is back in the box.</string>
 
-    <!-- Quick prompts -->
     <string name="chat_qp_continue">Continue</string>
     <string name="chat_qp_tests">Run the tests</string>
     <string name="chat_qp_explain">Explain the last change</string>

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <!-- Settings → Files: Browse outside projects (docs/PROTOCOL.md, "Files"). -->
     <string name="st_files">Files</string>
     <string name="st_browse_title">Browse outside projects</string>
     <string name="st_browse_desc">Open sessions\' folders in your home folder too, read only.</string>

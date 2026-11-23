@@ -3,12 +3,10 @@
     <!-- Claude Code's background sessions switch, when the Mac couldn't change it. -->
     <string name="ag_claude_agents_err">Couldn’t change that setting.</string>
 
-    <!-- Settings' row when Codex is on the Mac too (otherwise providers_desc). -->
     <plurals name="ag_settings_desc">
         <item quantity="one">Claude Code and Codex on your Mac, and %d provider set up for Claude Code.</item>
         <item quantity="other">Claude Code and Codex on your Mac, and %d providers set up for Claude Code.</item>
     </plurals>
-    <!-- About: Codex's version, or that it's too old. -->
     <string name="ag_about_codex">Codex</string>
     <string name="ag_about_not_installed">not installed</string>
 </resources>

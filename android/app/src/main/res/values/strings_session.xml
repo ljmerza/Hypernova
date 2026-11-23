@@ -1,8 +1,6 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <!-- The session screen's own words: switching the model, approvals, the Mac away, a long history, attachments, Stop, the terminal's keys. -->
 
-    <!-- The model, from the status line's panel (P4). -->
     <string name="model_change">Change the model</string>
     <string name="err_model">Couldn’t switch the model. Try again.</string>
     <string name="model_next_turn">%1$s from the next turn</string>
@@ -14,7 +12,6 @@
     <string name="model_switch_keep">Keep</string>
     <string name="model_switching">Switching to %1$s…</string>
 
-    <!-- Approvals. -->
     <string name="ask_show_less">Show less</string>
     <plurals name="ask_show_all">
         <item quantity="one">Show all (%d line)</item>
@@ -59,31 +56,24 @@
     <!-- After a reason that is the daemon's own reading of the rules, not Claude Code's words. -->
     <string name="why_hypernova">Hypernova’s reading</string>
 
-    <!-- The Mac away. -->
     <string name="waiting_mac_title">Waiting for your Mac</string>
     <string name="waiting_mac_body">Connecting to your Mac…</string>
     <string name="waiting_mac_retry">Try now</string>
 
-    <!-- Stop. -->
     <string name="status_stopping">Stopping…</string>
 
-    <!-- A long history. -->
     <string name="earlier_show">Show earlier</string>
     <string name="earlier_loading">Loading earlier messages…</string>
 
-    <!-- Attachments. -->
     <string name="attach_too_big_named">%1$s is too big to attach (30 MB at most).</string>
     <string name="attach_failed_named">%1$s didn’t upload. %2$s</string>
     <string name="attach_retry">Send %1$s again</string>
     <string name="attach_fix_first">%1$s didn’t reach your Mac. Tap it to try again, or remove it.</string>
 
-    <!-- Unsent text in the terminal. -->
     <string name="busy_dismiss">Dismiss</string>
 
-    <!-- A terminal menu's current option, for TalkBack. -->
     <string name="menu_current">Current</string>
 
-    <!-- The offline queue: prompts typed while the Mac is away wait on the phone -->
     <string name="hint_mac_away_queue">Your Mac is away. Prompts wait.</string>
     <string name="waiting_mac_label">Waiting for your Mac</string>
     <string name="waiting_mac_hint">Sends itself when your Mac is back</string>

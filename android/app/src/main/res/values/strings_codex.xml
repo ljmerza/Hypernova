@@ -1,13 +1,10 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <!-- Codex as a second agent (data/Codex.kt; docs/PROTOCOL.md, "Codex (a second agent)", "Switching agents"). Nothing here shows on a Mac without Codex. -->
 
-    <!-- The agents. -->
     <string name="cx_agent">Agent</string>
     <string name="cx_agent_claude">Claude Code</string>
     <string name="cx_agent_codex">Codex</string>
 
-    <!-- Codex's two modes (its sandboxes): the chips and pickers, the cards' words, what each does. -->
     <string name="cx_mode_read_only">Read only</string>
     <string name="cx_mode_can_edit">Can edit</string>
     <string name="cx_mode_label_read_only">read only</string>
@@ -16,7 +13,6 @@
     <string name="cx_mode_can_edit_desc">Edits files and runs commands in this folder. Asks before it goes further.</string>
     <string name="cx_mode_next_turn">The new mode starts with Codex’s next turn.</string>
 
-    <!-- The new-session sheet and the model picker. -->
     <string name="cx_prompt_new_hint">What should Codex do?</string>
     <string name="cx_models_line">Codex’s own models, on your Mac.</string>
     <string name="cx_loading_models">Asking Codex for its models…</string>
@@ -32,12 +28,10 @@
     <string name="cx_done">Done</string>
     <string name="cx_model_effort_said">Model: %1$s, %2$s reasoning effort.</string>
 
-    <!-- Home: Codex's own limits. -->
     <string name="cx_usage_limited">Limited</string>
     <string name="cx_usage_none">No numbers from Codex yet.</string>
     <string name="cx_usage_signed_out">Codex is signed out on your Mac.</string>
 
-    <!-- A session that switched agents, and the switch from its panel. -->
     <string name="cx_continued_from">Continued from %1$s</string>
     <string name="cx_continued_in">Continued in %1$s</string>
     <string name="cx_hint_went_on">This conversation went on with %1$s</string>

@@ -1,13 +1,11 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <!-- What changed, Share to Hypernova and the launcher shortcuts (their own file, apart from the app's strings). -->
     <string name="changes_entry">What changed</string>
     <plurals name="changes_files">
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>
     </plurals>
 
-    <!-- Share to Hypernova -->
     <string name="share_title">Send to Claude</string>
     <string name="share_new_session">New session</string>
     <string name="share_new_session_body">Start something with this</string>
@@ -21,7 +19,6 @@
     <string name="share_cancel">Cancel</string>
     <string name="share_unreadable">That file couldn\'t be read.</string>
 
-    <!-- Launcher shortcuts -->
     <string name="shortcut_new_short">New session</string>
     <string name="shortcut_new_long">Start a new session</string>
     <string name="shortcut_project_long">New session in %1$s</string>

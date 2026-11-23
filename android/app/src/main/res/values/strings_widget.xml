@@ -7,7 +7,6 @@
     <string name="widget_no_computer">No computer paired</string>
     <string name="widget_pair">Open Hypernova to pair</string>
     <string name="widget_connecting">Connecting…</string>
-    <!-- The background connection is off and the app is closed: nothing is wrong, it just waits. -->
     <string name="widget_app_only">Updates while Hypernova is open</string>
     <string name="widget_last_updated">Last updated %1$s</string>
     <string name="widget_offline">Offline</string>
