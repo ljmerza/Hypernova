@@ -251,6 +251,14 @@ fun ToolRow(item: Item.Tool, modifier: Modifier = Modifier, onOpen: ((String) ->
     val path = item.path
     val tap: (() -> Unit)? = if (path != null && onOpen != null) ({ onOpen(path) }) else null
     val ports = item.ports
+    val chart = item.chart
+    // Under the line: the chart a chart tool's call drew (Change 2), then any preview pills.
+    val below: (@Composable () -> Unit)? = if (chart == null && ports.isEmpty()) null else {
+        {
+            if (chart != null) ToolChart(chart)
+            if (ports.isNotEmpty()) PreviewPills(ports, onPreview)
+        }
+    }
     ToolLine(
         name = item.verb,
         detail = item.target.ifEmpty { null },
@@ -261,7 +269,7 @@ fun ToolRow(item: Item.Tool, modifier: Modifier = Modifier, onOpen: ((String) ->
         onClick = tap,
         note = item.error?.ifEmpty { null },
         noteTone = NoteTone.Danger,
-        below = if (ports.isEmpty()) null else ({ PreviewPills(ports, onPreview) }),
+        below = below,
     )
 }
 

@@ -13,6 +13,7 @@ import { questionWords } from './question-words.ts'
 import { CLAUDE_DIR, installedClaudeVersion, log, outdatedClaude, projectNameOf, projectSlug, tail, trimText } from './util.ts'
 import { fallbackTitle, feedLine, flushAbsorbed, isLauncher, maskSecrets, newParseState, newToolEvent, queueNow, queueView, squash, turnOutput, type Ev, type ParseState, type QueuedPrompt, type ToolEv } from './normalize.ts'
 import { rateFor, recordReading, type Rate } from './usage-rate.ts'
+import { chartsAfterLine, noteChartCall } from './charts.ts'
 import { applyLinks, backgroundRunning, endSessionAgents, launchedInBackground, noteProcess } from './agents.ts'
 import { getManaged, isSdk, isSubscription, listDevices, managedSessions, settings } from './store.ts'
 import type { TermView } from './terms.ts'
@@ -138,7 +139,10 @@ const transcripts = openTranscripts({
   modelFromTranscript: (r, model) => records.modelFromTranscript(r as never, model),
   applyAccount: (r) => records.applyAccount(r as never),
   newParseState: () => newParseState(),
-  feedLine: (st, line) => feedLine(st as ParseState, line),
+  feedLine: (st, line) => {
+    feedLine(st as ParseState, line)
+    chartsAfterLine(st as ParseState, line)
+  },
   flushAbsorbed: (st, before) => flushAbsorbed(st as ParseState, before),
   queueNow: (st) => queueNow(st as ParseState),
   queueView: (entries) => queueView(entries),
@@ -384,7 +388,9 @@ export function toolRunning(id: string): boolean {
   return transcripts.toolRunning(id)
 }
 export function startTool(sessionId: string, toolUseId: string, name: string, input: Record<string, unknown>): ToolEv {
-  return transcripts.startTool(sessionId, toolUseId, name, input) as ToolEv
+  const ev = transcripts.startTool(sessionId, toolUseId, name, input) as ToolEv
+  noteChartCall(getSession(sessionId)?.parse ?? null, ev, input)
+  return ev
 }
 export function notePaste(termId: string, clientId: string, text: string): void {
   transcripts.notePaste(termId, clientId, text)

@@ -30,6 +30,7 @@ import {
 } from './hub.ts'
 import { applyToolResult, feedAssistantBlock, isLauncher, promptTitle, queueView, resultLinks, toolSummary, typedCommand, unsentPrompts, userEvent } from './normalize.ts'
 import { classifyApiError, cleanText } from './blockers.ts'
+import { fillChart } from './charts.ts'
 import { MACHINE, bypassBlockedByRoot } from './platform.ts'
 import { agentLabel, applyLinks, sdkTask } from './agents.ts'
 import { attachmentReadInput, readsAttachment } from './attachments.ts'
@@ -93,7 +94,10 @@ const host: RunnerHost = {
   unsentPrompts: (entries) => unsentPrompts(as(entries)),
   toolSummary: (name, input) => toolSummary(name, input),
   feedAssistantBlock: (p, messageId, block, ts) => feedAssistantBlock(as(p), messageId, block, ts, false),
-  applyToolResult: (ev, block, result, ts) => applyToolResult(as(ev), block, result, ts),
+  applyToolResult: (ev, block, result, ts) => {
+    applyToolResult(as(ev), block, result, ts)
+    fillChart(as(ev))
+  },
   resultLinks: (ev, toolUseId, result, ts, script, content) => resultLinks(as(ev), toolUseId, result, ts, script, content),
   isLauncher: (name) => isLauncher(name),
   classifyApiError: (facts) => as(classifyApiError(facts)),

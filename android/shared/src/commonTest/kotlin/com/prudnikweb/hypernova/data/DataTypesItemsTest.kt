@@ -170,4 +170,40 @@ class DataTypesItemsTest {
         assertEquals(Question("q", "h", false, listOf(Question.Option("l", null))), Question("q", "h", false, listOf(Question.Option("l", null))))
         assertEquals(Item.User("k", "t"), Item.User("k", "t"))
     }
+
+    // ── Change 2: a chart on a tool row ──
+
+    @Test fun toolChartDefaultsToNull() {
+        assertNull(Item.Tool("k", "Read", "f").chart)
+        assertNull(Item.Tool(key = "k", verb = "Read", target = "f", server = "s").chart)
+        // Every earlier positional argument still means what it did.
+        val t = Item.Tool("k", "Run", "t", "p", true, true, "e", listOf(3000), "s")
+        assertEquals("s", t.server)
+        assertNull(t.chart)
+    }
+
+    @Test fun toolChartIsLastParameterAfterServer() {
+        val c = chartForTests("a")
+        val t = Item.Tool("k", "Chart", "t", "p", false, false, null, listOf(1), "s", c)
+        assertEquals("s", t.server)
+        assertEquals(c, t.chart)
+    }
+
+    @Test fun toolChartIsPartOfEquality() {
+        val plain = Item.Tool("k", "Chart", "t", server = "s")
+        val withChart = Item.Tool("k", "Chart", "t", server = "s", chart = chartForTests("a"))
+        assertEquals(chartForTests("a"), withChart.chart)
+        assertFalse(plain == withChart)
+        assertFalse(withChart == Item.Tool("k", "Chart", "t", server = "s", chart = chartForTests("b")))
+        assertEquals(plain, withChart.copy(chart = null))
+        assertEquals(plain.hashCode(), withChart.copy(chart = null).hashCode())
+        assertEquals(withChart, plain.copy(chart = chartForTests("a")))
+    }
+
+    @Test fun toolChartKeepsKey() {
+        val plain = Item.Tool("k", "Chart", "t")
+        val withChart = plain.copy(chart = chartForTests("a"))
+        assertEquals(plain.key, withChart.key)
+        assertEquals("k", (withChart as Item).key)
+    }
 }

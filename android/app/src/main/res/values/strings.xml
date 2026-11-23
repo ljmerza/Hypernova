@@ -1509,4 +1509,22 @@
         <item quantity="one">Its own command rules are small programs in ~/.codex/rules on %2$s: %1$d file. They aren\'t shown or changed here.</item>
         <item quantity="other">Its own command rules are small programs in ~/.codex/rules on %2$s: %1$d files. They aren\'t shown or changed here.</item>
     </plurals>
+    <!-- Claude Code's charts, drawn in the chat (owner, 2026-11-22): the kinds, what a screen reader hears, the numbers' table. -->
+    <string name="chart_kind_line">Line chart</string>
+    <string name="chart_kind_columns">Column chart</string>
+    <string name="chart_kind_bars">Bar chart</string>
+    <string name="chart_kind_sparks">Sparklines</string>
+    <string name="chart_kind_share">Share bar</string>
+    <string name="chart_said_titled">%1$s: %2$s.</string>
+    <string name="chart_said_kind">%1$s.</string>
+    <string name="chart_said_along">%1$s from %2$s to %3$s.</string>
+    <string name="chart_said_values">%1$s: %2$s.</string>
+    <string name="chart_said_range">%1$s: from %2$s to %3$s, low %4$s, high %5$s.</string>
+    <string name="chart_rest">rest</string>
+    <string name="chart_open_numbers">Show the numbers</string>
+    <string name="chart_numbers">Numbers</string>
+    <plurals name="chart_left_out">
+        <item quantity="one">%d more left out</item>
+        <item quantity="other">%d more left out</item>
+    </plurals>
 </resources>

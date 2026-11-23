@@ -999,6 +999,9 @@ enum class Str {
     ccs_title, ccs_too_old, ccs_failed_title, ccs_failed_unknown, ccs_failed_again, ccs_read_again, ccs_reading, ccs_tag_none, ccs_not_installed,
     ccs_problems, ccs_copy_path, ccs_more_tag, ccs_tag_older, ccs_not_shown, ccs_tag_ok, ccs_no_problems, ccs_none, ccs_version,
     ccs_sign_in, ccs_model, ccs_settings, ccs_mcp, ccs_memory, ccs_read_now, ccs_signed_out,
+    // Claude Code's charts, drawn in the chat (owner, 2026-11-22).
+    chart_kind_line, chart_kind_columns, chart_kind_bars, chart_kind_sparks, chart_kind_share, chart_said_titled, chart_said_kind,
+    chart_said_along, chart_said_values, chart_said_range, chart_rest, chart_open_numbers, chart_numbers,
 }
 
 enum class Plural {
@@ -1051,4 +1054,5 @@ enum class Plural {
     pr_others,
     pr_codex_files,
     ccs_read_minutes, ccs_read_hours, ccs_problem_count, ccs_more,
+    chart_left_out,
 }

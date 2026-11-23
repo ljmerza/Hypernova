@@ -153,7 +153,82 @@
       "path": null
     },
     {
-      "id": "qn:1800000000000:9",
+      "id": "toolu_runs",
+      "kind": "tool",
+      "ts": 1800000000000,
+      "toolUseId": "toolu_runs",
+      "name": "mcp__ci__test_runs",
+      "summary": "test runs by day",
+      "input": {
+        "query": "test runs by day"
+      },
+      "status": "done",
+      "output": "[{\"day\":\"2026-11-20\",\"passed\":80,\"failed\":2},{\"day\":\"2026-11-21\",\"passed\":82,\"failed\":0}]",
+      "exitCode": null,
+      "durationMs": 1000,
+      "diff": null,
+      "path": null
+    },
+    {
+      "id": "toolu_chart",
+      "kind": "tool",
+      "ts": 1800000000000,
+      "toolUseId": "toolu_chart",
+      "name": "mcp__easel__chart",
+      "summary": "Test runs",
+      "input": {
+        "x": "day",
+        "y": [
+          "passed",
+          "failed"
+        ],
+        "form": "columns",
+        "title": "Test runs"
+      },
+      "status": "done",
+      "output": "column chart \"Test runs\" · 2 series · from JSON records\n- passed: 80 to 82\n- failed: 2 to 0",
+      "exitCode": null,
+      "durationMs": 1000,
+      "diff": null,
+      "path": null,
+      "chart": {
+        "form": "columns",
+        "title": "Test runs",
+        "unit": null,
+        "x": "day",
+        "labels": [
+          "2026-11-20",
+          "2026-11-21"
+        ],
+        "times": [
+          1795132800000,
+          1795219200000
+        ],
+        "series": [
+          {
+            "name": "passed",
+            "values": [
+              80,
+              82
+            ]
+          },
+          {
+            "name": "failed",
+            "values": [
+              2,
+              0
+            ]
+          }
+        ],
+        "stacked": false,
+        "log": false,
+        "marks": [],
+        "rest": null,
+        "leftOut": 0
+      }
+    },
+    {
+      "id": "qn:1800000000000:11",
       "kind": "notice",
       "ts": 1800000000000,
       "text": "A queued message went back to the terminal’s input box.",

@@ -399,6 +399,11 @@ const transcript = [
   result('r6', 'toolu_agent', `Async agent launched successfully.\nagentId: ${PLAIN} (internal metadata, never quote)`, { isAsync: true, status: 'async_launched', agentId: PLAIN, description: 'Review the parser', resolvedModel: 'claude-sonnet-5-5', prompt: 'Read parser.ts…', outputFile: '/tmp/x.output', canReadOutputFile: true }),
   assistant('a7', [toolUse('toolu_wf', 'Workflow', { script: SCRIPT })]),
   result('r7', 'toolu_wf', 'Workflow launched in the background.', { status: 'async_launched', taskId: 'w1a2b3c4d', taskType: 'local_workflow', workflowName: 'parser-survey', runId: RUN, summary: 'Survey the parser, then fix it', transcriptDir: '/tmp/x', scriptPath: '/tmp/x.js' }),
+  // Claude Code's chart tool (Claude Code 2.1.330's easel) charting the MCP result just before it.
+  assistant('a8', [toolUse('toolu_runs', 'mcp__ci__test_runs', { query: 'test runs by day' })]),
+  result('r8', 'toolu_runs', '[{"day":"2026-11-20","passed":80,"failed":2},{"day":"2026-11-21","passed":82,"failed":0}]'),
+  assistant('a9', [toolUse('toolu_chart', 'mcp__easel__chart', { x: 'day', y: ['passed', 'failed'], form: 'columns', title: 'Test runs' })]),
+  result('r9', 'toolu_chart', 'column chart "Test runs" · 2 series · from JSON records\n- passed: 80 to 82\n- failed: 2 to 0'),
 ]
 // Two prompts typed while Claude works, read as they come: the first goes back to the input box (a
 // notice with what didn't reach Claude), the second waits in the queue.

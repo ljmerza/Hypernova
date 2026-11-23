@@ -5,6 +5,7 @@
 import { broadcast, emitEvent, ensureParsed, getSession, listSessionRecs, upsertSession } from './hub.ts'
 import { closeTool, feedLine, handbackText, maskSecrets, newParseState, parseTaskNotification, shellStart, structuredText, toolSummary, waitingWord, type ToolEv } from './normalize.ts'
 import { log, trimText } from './util.ts'
+import { chartsAfterLine } from './charts.ts'
 import { openShells } from './agents/shells/shells.ts'
 import { openBoard, type Board, type LiveSession } from './agents/board/board.ts'
 import { openAgentView } from './agents/files/view.ts'
@@ -59,7 +60,10 @@ const view = openAgentView({
   transcriptPath: (id) => getSession(id)?.transcriptPath ?? null,
   agentOnBoard: (sessionId, agentId) => opened.agentOnBoard(sessionId, agentId),
   openReader: () => as<Reading>(newParseState(true)),
-  readLine: (reading, line) => feedLine(as(reading), line),
+  readLine: (reading, line) => {
+    feedLine(as(reading), line)
+    chartsAfterLine(as(reading), line)
+  },
   log: (...parts) => log(...parts),
   now: () => Date.now(),
 })

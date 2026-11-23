@@ -163,6 +163,7 @@ object Items {
             error = if (failed) errorLines(e.output) else null,
             ports = ports(e.output),
             server = server,
+            chart = e.chart,
         )
     }
 
