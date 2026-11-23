@@ -6,9 +6,10 @@ The reference for running Hypernova's daemon on a Linux server or PC: every comm
 things live, ports, the service, updates and logs. To install it, follow
 [INSTALL.md](https://github.com/ljmerza/Hypernova/blob/main/docs/INSTALL.md).
 
-There is no window on a server: everything is the `hypernova` command, over SSH. Run it as the user
-who runs Claude Code or Codex, not as root. Supported: Ubuntu and Debian, on x86_64 and arm64. Other
-distributions work with their packages installed by hand.
+A server has no screen, so the whole interface is the `hypernova` command, which you use over SSH.
+Run it under the account that runs Claude Code or Codex, never as root. Ubuntu and Debian are
+supported, on x86_64 and arm64. Other distributions are possible if you install their packages by
+hand.
 
 ## The commands
 
@@ -26,7 +27,7 @@ Each command's flags are in the rows under it.
 | `--no-qr` | The link and code only. |
 | **`hypernova status`** | What runs, how phones reach it, Claude Code, Codex, the integration, paired devices, sessions. Exit 1 when the daemon isn't running. |
 | `--json` | As JSON. |
-| **`hypernova doctor`** | Every piece checked, each problem with the command that fixes it. Exit 1 when something stops Hypernova working. With Codex alone, a missing Claude Code is only noted; with neither agent, it fails. |
+| **`hypernova doctor`** | Checks every part and pairs each problem it finds with the command that fixes it. Exits 1 when something prevents Hypernova from working. If you only use Codex, a missing Claude Code is just mentioned; if neither agent is present, the check fails. |
 | `--json` | As JSON. |
 | **`hypernova logs`** | The daemon's log, its last 100 lines. |
 | `-n <lines>`, `--lines <lines>` | That many lines. |
@@ -141,11 +142,11 @@ The scripts and their options:
 | State | `~/.local/share/hypernova`, mode 0700 (`$XDG_DATA_HOME/hypernova`). Called `<state>` below. |
 | The daemon | `<state>/app/daemon`. Its font is in `<state>/app/Fonts`. |
 | How it was installed | `<state>/app/daemon/install.json` ([Updating](#updating)) |
-| Node.js, when Hypernova downloaded it | `<state>/node/<version>` |
+| Node.js fetched by Hypernova itself (if it did) | `<state>/node/<version>` |
 | The Node.js the service runs | Named in `<state>/node-path`. It can be a system Node 24.22.1 or newer (26.12.1 on the 26 line). |
 | Logs | `~/.local/state/hypernova/logs` (`$XDG_STATE_HOME/hypernova/logs`) |
 | The command | `~/.local/bin/hypernova`. It's on PATH in Ubuntu's and Debian's default `~/.profile`. |
-| The service | `~/.config/systemd/user/hypernova.service` (`$XDG_CONFIG_HOME/systemd/user`) |
+| systemd user unit | `~/.config/systemd/user/hypernova.service` (`$XDG_CONFIG_HOME/systemd/user`) |
 | Hooks and status line | `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR`) |
 | The shell block | `~/.bashrc`, or `~/.zshrc` (`$ZDOTDIR`) |
 
@@ -177,8 +178,8 @@ Inside `<state>`:
 | 47322 | Local API | 127.0.0.1 only | The `hypernova` command and the hooks. |
 | 47323 | Local route | All addresses, while it's on | How phones come in: HTTPS with mutual TLS. |
 
-`hypernova doctor` reads the kernel's socket table and fails if anything listens on 47321 or 47322
-beyond loopback (a port forward, another program).
+`hypernova doctor` inspects the kernel's socket table and reports a failure if 47321 or 47322 is
+listening anywhere other than loopback, for instance through a port forward or another program.
 
 **The local route** takes connections only from private, link-local, CGNAT and ULA addresses; the
 rest are dropped before TLS. Without a phone's device certificate, only health, pairing, the
@@ -227,7 +228,7 @@ paths.
 The rest are read where they're set. For the service, that means a systemd drop-in
 (`systemctl --user edit hypernova`).
 
-| Variable | What it does |
+| Variable | Effect |
 |---|---|
 | `HYPERNOVA_TAG` | `get.sh`: the release to install. |
 | `HYPERNOVA_OFF` | `1`: `claude` and `codex` skip the shared terminal for this run. |
@@ -258,11 +259,11 @@ These are stand-ins for tests:
 | Its environment | `PATH` (its Node, `~/.local/bin`, the system's folders), `LANG=C.UTF-8`, and the variables above. |
 | Commands | `systemctl --user status\|start\|restart\|stop hypernova` |
 
-**Running as root** works, but `doctor` warns: sessions would have the whole server, and Claude Code
-refuses to skip permissions as root, so phone sessions run without the Bypass mode (a new session
-asking for it gets `bypass_root`). `get.sh` refuses root, and `install-linux.sh` refuses to run under
-`sudo`. Make a user for it: `adduser claude`, `loginctl enable-linger claude`, `su - claude`, then
-install there.
+**Running as root** is possible, but `doctor` gives a warning. Sessions would control the entire
+server, and Claude Code won't skip permissions when run as root, so sessions started from a phone
+run without Bypass mode (a new session that requests it gets `bypass_root`). `get.sh` won't run as
+root, and `install-linux.sh` won't run under `sudo`. Create a dedicated user instead:
+`adduser claude`, `loginctl enable-linger claude`, `su - claude`, then install as that user.
 
 ## Updating
 
@@ -272,8 +273,9 @@ install there.
 | A git checkout | `git pull`, then `scripts/install-linux.sh`. Never by itself. |
 | A container | [Updating the container](#updating-the-container). Never by itself. |
 
-Either way the new daemon is prepared beside the old one and swapped in only once its terminal
-module works, then the service restarts. Open sessions, paired phones and settings stay.
+Whichever way it updates, the new daemon is built next to the current one and only replaces it once
+its terminal module is confirmed to work; then the service restarts. Open sessions, paired phones
+and settings are kept.
 
 ### By itself
 
@@ -332,8 +334,9 @@ counts as `package`, and the next newer release replaces it.
 
 The folder is 0700 and the logs 0600: they name your devices, so look them over before sharing them.
 
-`journalctl --user -u hypernova` has only what escapes the daemon's own log. `hypernova run` prints
-the log on the terminal too, and in a container `docker logs hypernova` has it.
+`journalctl --user -u hypernova` only holds what doesn't make it into the daemon's own log.
+`hypernova run` also prints the log to the terminal, and in a container `docker logs hypernova`
+shows it.
 
 ### The debug log
 
@@ -400,7 +403,7 @@ What differs from a server:
 | The daemon | The container's command (`hypernova run`). No systemd, so no service; `--restart unless-stopped` brings it back after a crash or a reboot. |
 | The program | In the image, under `/opt/hypernova`. |
 | State | In the volume, at `/home/hypernova`: paired phones, settings, keys, the agents' logins. |
-| Identity | Each volume makes its own computer id, admin token and hook secret at its first start, so two containers are two computers. The hooks go in at each start (`hypernova integrate`). |
+| Identity | On its first start, each volume creates its own computer id, admin token and hook secret, so two containers are two separate computers. The hooks are installed at every start (`hypernova integrate`). |
 | The network | Nothing is published, and the local route is off, so a phone has no way in. On a Linux host, `--network host` and `hypernova lan on` let it in, before you pair. The container then uses the host's ports, so don't run it beside a Hypernova installed on that host. |
 | Health | The image's `HEALTHCHECK` asks the phone API, on the container's own loopback. |
 | Building | `--build-arg CLAUDE=no` leaves Claude Code out. |
@@ -438,7 +441,7 @@ box is a separate computer to the phone.
 | Who runs what | The container starts as root for the firewall and the mounts, then runs everything as `hypernova` with no capabilities and no way to gain any, so nothing in it changes the firewall. Run commands as that user: `docker exec -u hypernova -it hypernova-box bash`. |
 | State | The `/home/hypernova` volume: the box's paired phones, its `~/.claude` and its sessions. |
 
-| Variable | What it does |
+| Variable | Effect |
 |---|---|
 | `CLAUDE_CODE_OAUTH_TOKEN` | The login (above). |
 | `HYPERNOVA_ADVERTISE` | The address and port a phone is told ([Environment variables](#environment-variables)). |
@@ -451,10 +454,10 @@ box is a separate computer to the phone.
 
 ### WSL on a Windows PC
 
-**Experimental**: written from Microsoft's and Docker's guides, not yet tried on a real Windows PC.
-The steps are in
+**Experimental**: this is based on Microsoft's and Docker's guides and has not yet been tested on an
+actual Windows PC. The steps are in
 [INSTALL.md, "Windows (experimental)"](https://github.com/ljmerza/Hypernova/blob/main/docs/INSTALL.md#windows-experimental).
-`hypernova setup`, `doctor`, `pair` and `lan` say what differs when they run there:
+`hypernova setup`, `doctor`, `pair` and `lan` report what is different when they run under WSL:
 
 | | |
 |---|---|
@@ -467,10 +470,12 @@ A Docker Desktop container runs on WSL's kernel, and no phone can reach it eithe
 
 ## What a Linux server doesn't have
 
-The daemon keeps a few features that are for a Mac, and on Linux they answer as unavailable. The
-snapshot carries `mac.platform: "linux"` and `mac.unavailable`, each feature with its sentence, so a
-client can hide it and show the reason. Asked anyway, the API answers 501 with the same sentence
-([PROTOCOL.md](https://github.com/ljmerza/Hypernova/blob/main/docs/PROTOCOL.md), "Mac-only features").
+Some of the daemon's features exist only for a Mac; on Linux they report themselves as unavailable.
+The snapshot includes `mac.platform: "linux"` and `mac.unavailable`, which gives each such feature
+with a sentence, so clients can hide it and explain why. If a client asks for one anyway, the API
+replies 501 with that sentence
+([PROTOCOL.md](https://github.com/ljmerza/Hypernova/blob/main/docs/PROTOCOL.md),
+"Mac-only features").
 
 | Feature | On Linux |
 |---|---|
@@ -482,7 +487,8 @@ shared terminals and Codex.
 
 ## Troubleshooting
 
-`hypernova doctor` first: each problem comes with its fix. Then `hypernova logs`. More in
+Start with `hypernova doctor`, which gives the fix for each problem it finds, then look at
+`hypernova logs`. For further help, see
 [INSTALL.md, "Troubleshooting"](https://github.com/ljmerza/Hypernova/blob/main/docs/INSTALL.md#troubleshooting).
 
 | Symptom | What to do |

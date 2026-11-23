@@ -112,10 +112,10 @@ the Android app's own.
   (`query()` with `resume`), which gives streaming text, interrupt, and approvals through
   `canUseTool`. In both cases what runs is an ordinary Claude Code session.
 - **Sessions started in a terminal without sharing** (`command claude`, an IDE, another shell):
-  their transcript files and the global hooks are how these are tracked. For their approvals the
-  terminal's own dialog is a rival, and whichever answer comes first is the one that counts. If such
-  a session is still open, a prompt sent to it carries on in a fork (a new shared session); if it
-  has ended, prompts resume it in place.
+  these are tracked through their transcript files and the global hooks. For approvals, the
+  terminal's own dialog competes, and whichever answer is given first is the one that holds. A
+  prompt sent to such a session while it is still open continues in a fork (a new shared session);
+  once the session has ended, a prompt resumes it where it is.
 - **Providers**: every session Hypernova runs starts Claude Code with a provider profile, set as
   environment variables (see Providers).
 
@@ -299,11 +299,11 @@ pairing limits, and `daemon/src/tls.ts` for the certificates.
 - The `lanAccess` setting (default true; `POST /local/settings {lanAccess}`) switches the listener
   on and off immediately; while it is off, the snapshot has `lan: null`. If the port can't be bound,
   the daemon logs that and runs without the listener (again `lan: null`).
-- In a container, on a cloud VM, on a machine with its own public IPv4 address, and behind WSL 2's
-  NAT on a Windows PC, an unset `lanAccess` on Linux counts as off (`platform.ts`, `lanByDefault`).
-  Behind WSL's NAT (every networking mode except mirrored, as `wslinfo --networking-mode` reports
-  it) a phone can reach no address of the machine, so `lan.addresses` is `[]` and pairing links have
-  an empty `lan=`, even when `lanAccess: true`.
+- An unset `lanAccess` on Linux counts as off (`platform.ts`, `lanByDefault`) inside a container
+  or on a cloud VM, when the machine owns a public IPv4 address, and when it sits behind WSL 2's NAT
+  on a Windows PC. Behind WSL's NAT (every networking mode except mirrored, as
+  `wslinfo --networking-mode` reports it), a phone can reach none of the machine's addresses. So
+  `lan.addresses` is `[]` and pairing links carry an empty `lan=`, even with `lanAccess: true`.
 
 **What it holds** (anyone on the network can reach it)
 
@@ -316,13 +316,13 @@ pairing limits, and `daemon/src/tls.ts` for the certificates.
 | A whole request | 15 minutes (attachments over a slow link) |
 | An open WebSocket | No limit |
 
-Clients reconnect as they go along, and each one opens several connections at the same time
-(requests and uploads, the live feed, a terminal, a preview's page).
+Each client keeps several connections open at once (for requests and uploads, for the live feed,
+for a terminal and for a preview page), and clients reconnect whenever they need to.
 
 **Server identity**
 
-- At startup, if there is no certificate yet, the daemon makes a self-signed ECDSA P-256 one (CN
-  `Hypernova <mac id>`, good for 10 years) and keeps it from then on, in `<support>/tls/`
+- On start-up, if no certificate exists, the daemon generates a self-signed ECDSA P-256 certificate
+  (CN `Hypernova <mac id>`, valid 10 years) and keeps using it. It is stored in `<support>/tls/`
   (`server.key`, `server.crt`; files 0600, folder 0700).
 - `fingerprint` is the SHA-256 of the certificate's DER as lowercase hex (64 digits, no colons).
 - Clients trust that one certificate and no other. The host names are IP addresses, so the pin takes
@@ -404,10 +404,11 @@ How a client picks between the two ways to reach a server. This is the shared da
   always. A base URL that is the listener itself (`https://<one of the local addresses>:<lp>`) is
   not a route of its own: the round tries it as Local, with the pin, and logs the base URL as not
   tried ("the base URL is the local listener").
-- **Where it looks for Local:** the addresses in the last snapshot, those in the pairing link, and
-  the phone's own hotspot subnet probed on the port (a /24 at most), all in parallel with short
-  timeouts; the first good mutual-TLS handshake wins. The port a local winner answered on is the
-  one it keeps (the snapshot's `lan.port`, not only the pairing link's).
+- **Where it looks for Local:** three sources, tried in parallel with short timeouts: the addresses
+  from the latest snapshot, the addresses from the pairing link, and the phone's own hotspot
+  subnet, probed on the port (a /24 at most). The first mutual-TLS handshake to succeed wins. If
+  Local wins, the address keeps whichever port answered (the snapshot's `lan.port`, not just the
+  pairing link's).
 - **A probe round** tries both together, each with `GET /v1/health`: the local addresses through the
   pinned client (4 s each, on any network: Wi-Fi, a VPN, this phone's hotspot) and the base URL
   unchanged (8 s). It picks Local the moment Local answers, and the base URL only after Local has
@@ -422,25 +423,25 @@ How a client picks between the two ways to reach a server. This is the shared da
   subnet the timer fires after 30 s, 1 minute, then every 2 minutes; elsewhere it fires after 2, 4,
   8, 16, then every 30 minutes; a network change or a new hotspot starts it over. So a reconnect
   after any failure tries Local first.
-- **A route that fails in use** (the snapshot or the socket over it) leaves the work to the base URL
-  until the next round starts. A second failure within 5 minutes of the last one puts it behind the
-  other route for 8 s, then 16, 32… up to 2 minutes; even so it is still tried, and it is still used
-  if nothing else answers. Each route keeps its own count of failures. A Local that answers while
-  the server won't accept this phone's device certificate there is tried after the other for a
-  minute. A 401 `device_cert_required` that comes after the certificate was asked for on this
-  connection is never taken as unpairing.
+- **A route that fails in use** (the snapshot or the socket over it): until the next round begins,
+  its work goes to the base URL. If the route fails again within 5 minutes of its previous failure,
+  it goes behind the other route for 8 s, then 16, 32… up to 2 minutes. It keeps being tried during
+  that time, and if nothing else answers it is still the one used. Failures are counted separately
+  for every route. A Local that answers while the server refuses this phone's device certificate
+  there is put after the other route for one minute. A 401 `device_cert_required` received after the
+  certificate was requested on this connection is never read as an unpairing.
 - **What the user sees:** the Link chip says "Local" or "Remote", Settings draws the route as a
   chip, `Mac.via` is `"local"` or `"remote"`, and everything built from the base URL follows the
   route through `ActiveRoutes`.
-- **The offline card**: when nothing answered, it reports what the last round tried ("Your Mac
-  doesn't answer on this Wi‑Fi", "Another device answers at your Mac's address"), tags each route
-  with its answer (`LOCAL  REFUSED`), and has a link to the **connection log** (`data/ConnLog.kt`;
-  Settings → Logs → Connection log). In the log are: the network each round saw; every probe with
-  its answer (OK, refused, no answer, unreachable, no such name, another certificate…); which route
-  was chosen and why; the socket's opening and closing (with its close code); and the waits. The
-  last 600 entries are kept in memory, the newest 250 on disk (`files/connlog.jsonl`), and in debug
-  builds also in logcat (`HypernovaConn`); Copy puts the log on the clipboard as text. It never
-  holds a token, key or code: at most a host and port.
+- **The offline card**: when no route answered, the card says what the last round tried ("Your Mac
+  doesn't answer on this Wi‑Fi", "Another device answers at your Mac's address"), labels each
+  route with its result (`LOCAL  REFUSED`) and links to the **connection log** (`data/ConnLog.kt`;
+  Settings → Logs → Connection log). The log records the network seen in each round; each probe
+  and its result (OK, refused, no answer, unreachable, no such name, another certificate…); the
+  route chosen and why; the socket opening and closing (with its close code); and the waits.
+  Memory holds the last 600 entries and disk the newest 250 (`files/connlog.jsonl`); debug builds
+  also write them to logcat (`HypernovaConn`). Copy puts the log on the clipboard as text. The log
+  never contains a token, key or code: at most a host and port.
 - **Tests:** on Android `DataPairingLinksTest`, `ServersTest`, the rules' `RouteChoice*Test` and the trust's `LanTrust*Test` (docs/DECISIONS.md,
   "The route and its pinned TLS, written anew"); in the daemon `test/lan/` and `test/cli/pair.test.ts`.
 
@@ -1991,11 +1992,11 @@ route can give are in Errors, and aren't repeated.
   - `client` names the app when it isn't the Android one: up to 24 characters, a lowercase letter
     then lowercase letters, digits and `-`. Anything else is dropped. It's kept with the device, for
     the device list.
-  - `installId` (8–64 letters, digits, `_` and `-`) is the app install's own stable id, made once
-    and kept with the app's data. Pairing the same install again (its token lost, a new code
-    scanned) replaces its old device (same `installId` and `client`) instead of adding a twin to the
-    device list: the old token stops working and its feeds close (4001). Without one, every pairing
-    is a new device.
+  - `installId` (8–64 letters, digits, `_` and `-`): a stable id that belongs to the app install,
+    created once and stored with the app's data. Pairing the same install again (token lost, a new
+    code scanned) replaces its earlier device (matching `installId` and `client`) instead of
+    adding a duplicate to the device list: the old token stops working and its feeds close
+    (4001). Without it, each pairing creates a new device.
 
 #### GET /pair
 
@@ -2032,9 +2033,10 @@ route can give are in Errors, and aren't repeated.
 - **Answer:** `200 {cert, ca, fingerprint}`: the device's certificate (base64 DER; CN the deviceId,
   valid 2 years, `clientAuth`), the CA's certificate (base64 DER) and the server certificate's
   fingerprint.
-- **Refusals:** 400 `bad_csr` (not base64 DER PKCS#10, its signature doesn't check, the subject
-  isn't `CN=<deviceId>` or the key isn't EC P-256); 401 `unauthorized` (a device token is required,
-  the admin token won't do); 503 `no_tls` (the daemon has no certificates: openssl missing).
+- **Refusals:** 400 `bad_csr` (not base64 DER PKCS#10, a bad signature, a subject other than
+  `CN=<deviceId>`, or a key that isn't EC P-256); 401 `unauthorized` (a device token is needed;
+  the admin token isn't accepted); 503 `no_tls` (the daemon has no certificates because openssl is
+  missing).
 - **Rules:** bearer token, over any route, and open on the LAN listener without a certificate. A new
   certificate replaces the old (see Local network (direct HTTPS)). The daemon keeps its expiry as
   `certExpiresAt`.
@@ -2078,13 +2080,13 @@ daemon doesn't know.
 - **Body:** `NewSession`, plus `via?` (see Activity)
 - **Answer:** `200 {session: Session}`
 - **Refusals:** 400 `no_prompt`, `no_project`, `bad_project` (the folder doesn't exist),
-  `bad_agent`, `bad_mode` (a Codex session's mode isn't `read-only` or `workspace-write`),
-  `unknown_effort`, `bad_attachments` (over 10, or not a list); 404 `no_provider` (a deleted
-  provider, see Providers); 409 `mac_privacy` (macOS hasn't let the service open that folder, or the
-  folder didn't open within 3 s: see Files), `unreadable`, `bypass_root` (bypass asked for while the
-  daemon runs as root), `no_codex`, `codex_too_old`, `sdk_missing` (a Claude Code session the daemon
-  would run itself, with no SDK here: see Claude Code's SDK); 410 `attachment_gone`; 503
-  `codex_unavailable` (see Codex)
+  `bad_agent`, `bad_mode` (a Codex session with a mode other than `read-only` or
+  `workspace-write`), `unknown_effort`, `bad_attachments` (more than 10, or not a list); 404
+  `no_provider` (the provider was deleted: see Providers); 409 `mac_privacy` (macOS hasn't let the
+  service into that folder, or the folder took more than 3 s to open: see Files), `unreadable`,
+  `bypass_root` (bypass was asked for while the daemon runs as root), `no_codex`, `codex_too_old`,
+  `sdk_missing` (a Claude Code session the daemon would run itself, and no SDK on this machine:
+  see Claude Code's SDK); 410 `attachment_gone`; 503 `codex_unavailable` (see Codex)
 - **Rules:** `agent` absent means Claude Code, or Codex on a computer without Claude Code and with a
   Codex that works. `newProject` is created first (see `POST /v1/projects` for its name). A Claude
   Code session runs in a shared terminal when the server can, else through the Agent SDK; with
@@ -2109,25 +2111,27 @@ daemon doesn't know.
   `text` may be empty when files are attached; 10 files at most.
 - **Answer:** `200 {session, queued: boolean, forked?: boolean, held?: true, heldId?: string}`.
   `session` is the session that took it: a new one when `forked` is true.
-- **Refusals:** 400 `empty`, `bad_attachments`; 404 `no_session`; 409 `switched` (the conversation
-  went on in another session; `to` names it), `needs_answer` (an approval is open), `waiting` (a
-  dialog or menu in the terminal), `typing` (unsent text there; `pending` has it), `starting`,
-  `not_seen`, `not_sent` (Enter didn't send it), `terminal_busy`, `sdk_missing` (a session the
-  daemon runs itself, or would to go on with one that ended, without Claude Code's SDK, before
-  anything is queued: see Claude Code's SDK), `not_started` (Codex never wrote the conversation
-  down, or can't continue it yet); 410 `attachment_gone`. These 409s, from `needs_answer` to
-  `terminal_busy`, are "the prompt route's 409s" below. Extra fields such as `to` and `pending` are
-  in the `error` object.
+- **Refusals:** 400 `empty`, `bad_attachments`; 404 `no_session`; 409 `switched` (the
+  conversation moved to another session, named by `to`), `needs_answer` (an approval is open),
+  `waiting` (a dialog or menu is open in the terminal), `typing` (the terminal holds unsent text,
+  given in `pending`), `starting`, `not_seen`, `not_sent` (Enter didn't send it), `terminal_busy`,
+  `sdk_missing` (a session the daemon runs itself, or would run to continue an ended one, and no
+  Claude Code SDK; refused before anything is queued: see Claude Code's SDK), `not_started` (Codex
+  hasn't recorded the conversation, or can't continue it yet); 410 `attachment_gone`. Below, the
+  409s from `needs_answer` through `terminal_busy` are called "the prompt route's 409s". Extra
+  fields such as `to` and `pending` are inside the `error` object.
 - **Rules:**
-  - `clientId` (up to 64 letters, digits, `_` and `-`, made by the client) names this send: the
-    queue entry and the `user` event it becomes carry it back. The same `clientId` to the same
-    session within 10 minutes is one send: a repeat gets the first send's answer and types nothing.
-    A send that failed is forgotten, so it can go again. This is what lets the Android app's offline
-    queue send a prompt again when it never saw the answer ("The offline queue", in docs/DESIGN.md).
-  - `queued`: Claude was working, so the prompt waits in `session.queue` until Claude can take it
-    rather than starting a turn now. In a shared terminal a slash command answers `false` (Claude
-    Code runs many at once even while Claude works: /cost, /model and other panels open over the
-    spinner), and one Claude Code does queue shows in `session.queue` all the same.
+  - `clientId` (up to 64 letters, digits, `_` and `-`, chosen by the client): identifies this send.
+    It comes back on the queue entry and on the `user` event that entry turns into. A second send to
+    the same session with the same `clientId` within 10 minutes is treated as the first one: nothing
+    is typed, and the repeat gets the original answer. A send that failed is forgotten, so it can be
+    sent again. This lets the Android app's offline queue resend a prompt whose answer never reached
+    it ("The offline queue", in docs/DESIGN.md).
+  - `queued`: rather than starting a turn now, the prompt was put in `session.queue` because
+    Claude was busy, and it stays there until Claude can take it. A slash command in a shared
+    terminal gets `false`, since Claude Code runs many of them at once even while Claude is working
+    (/cost, /model and other panels open over the spinner); any command that Claude Code really
+    does queue still appears in `session.queue`.
   - In a shared terminal it is typed into the live session. `replace: true` clears unsent text in
     the box and sends.
   - A `claude agents` job is typed into through `claude attach`, a stopped or finished job too
@@ -2198,21 +2202,22 @@ daemon doesn't know.
 - **Body:** none
 - **Answer:**
   `200 {commands: [{name, description, argumentHint, aliases: string[], builtin, terminal}]}`
-- **Refusals:** 409 `error` when Claude Code isn't installed, `sdk_missing` without its SDK (see
-  Claude Code's SDK); 502 `error` when Claude Code didn't list them
-- **Rules:** The slash commands and skills Claude Code offers in that folder (its own, the owner's,
-  the project's, plugins', MCP prompts), asked of an SDK process started there with hooks off and no
-  prompt; cached 5 minutes per folder. **Asking starts no project server nobody approved**: only what's
-  approved starts, and the answer waits up to 3 seconds for those still connecting, for their prompts
-  (`name`: `server:prompt (MCP)`, Claude Code's own word for it). A folder's own `apiKeyHelper` doesn't run for it
-  either; the user's does. A `.mcp.json` whose names can't be read
-  here (a link, over 256 KB, unparsable) means no MCP servers at all for that one process: see
-  An agent's MCP servers, "Status and tools". Commands bound to a terminal on the server (vim, statusline,
-  …), internal, removed and renamed ones are left out. `terminal`: one of Claude Code's own that
-  opens a screen of its own in the terminal, which a client can't work (/config, /permissions,
-  /resume, /mcp, /status…; a list the daemon keeps by hand in `commands/words.ts`, since Claude Code's
-  list doesn't say how a command draws). A numbered picker such as /model's isn't one: it is
-  answered as `session.menu`.
+- **Refusals:** 409 `error` if Claude Code isn't installed, `sdk_missing` if its SDK is missing
+  (see Claude Code's SDK); 502 `error` if Claude Code returned no list
+- **Rules:** for that folder, every slash command and skill that Claude Code makes available (its
+  own, the owner's, the project's, plugins', MCP prompts). They come from an SDK process started
+  there with hooks off and no prompt, and are cached for 5 minutes per folder.
+  **Asking starts no project server nobody approved**: only approved servers start, and for their
+  prompts the reply waits up to 3 seconds for any that are still connecting
+  (`name`: `server:prompt (MCP)`, Claude Code's own term). A folder's own `apiKeyHelper` isn't run for this either; the
+  user's is. If a `.mcp.json` has names that can't be read here (it is a link, larger than 256 KB,
+  or unparsable), that process gets no MCP servers at all: see An agent's MCP servers, "Status and
+  tools". Left out: commands tied to a terminal on the server (vim, statusline, …), internal ones,
+  and removed and renamed ones. `terminal` marks one of Claude Code's own commands that opens its
+  own full screen in the terminal, which a client can't operate (/config, /permissions, /resume,
+  /mcp, /status…). The daemon keeps this list by hand in `commands/words.ts`, because Claude Code's
+  list doesn't say how a command draws. A numbered picker like the one /model shows is not one of
+  these: it is answered as `session.menu`.
 
 #### POST /v1/sessions/{id}/btw
 
@@ -2368,14 +2373,15 @@ daemon doesn't know.
 - **Body:** `{permissionMode}`: `default` (also when absent), `acceptEdits`, `plan`, `auto`,
   `bypassPermissions`; for Codex `read-only` or `workspace-write`
 - **Answer:** `200 {session, applies?: "now" | "next_turn"}`
-- **Refusals:** 400 `bad_mode`; 404 `no_session`; 409 `waiting` (a dialog open), `mode_unavailable`
-  (a mode it can't reach: Bypass when `session.bypassAvailable` is false, answered without pressing
-  any key), `terminal_busy` (a job's attach doesn't open, or shows another session, with no key
-  pressed; or the terminal didn't answer), `terminal_mode` (a terminal Hypernova doesn't hold:
-  Shift+Tab there)
+- **Refusals:** 400 `bad_mode`; 404 `no_session`; 409 `waiting` (a dialog is open),
+  `mode_unavailable` (a mode that can't be reached, such as Bypass while `session.bypassAvailable`
+  is false; refused without pressing a key), `terminal_busy` (a job's attach fails to open or
+  shows another session, and no key is pressed; or the terminal didn't respond), `terminal_mode`
+  (a terminal Hypernova doesn't hold: use Shift+Tab in it)
 - **Rules:**
-  - A session the daemon runs, and Codex, take it from the next turn while a turn runs (the running
-    query can't change its mode): `applies: "next_turn"`, else `"now"`, and the Android app says so.
+  - Sessions the daemon runs, and Codex, apply it from the next turn when a turn is in progress (a
+    running query can't switch mode): `applies: "next_turn"`. Otherwise it is `"now"`. The Android
+    app tells the person which.
   - A shared terminal switches by Shift+Tab, and has no `applies`.
   - A `claude agents` job (`agentJob`) without a terminal gets one first: `claude attach <job>`
     (which wakes a stopped one), or the attach holder it has unless that drifted to another job or
@@ -2386,16 +2392,16 @@ daemon doesn't know.
 
 - **Body:** `{model: string | null, confirmPaid?: true, confirmSwitch?: true, effort?: string}`.
   `model` is a `ModelOption.value` (or its `model` id) from `GET /v1/models` for the session's
-  provider, or `null` (also `"default"`) for the provider's default. `paid: true` counts as
-  `confirmPaid`. `confirmSwitch`: the owner said Switch to Claude Code's "Switch model?" (see A
-  session's model); a server from before it ignores it. `effort` is Codex's only: one of the
-  model's. Codex's `model` is a `CodexModel.value`.
+  provider, or `null` (also `"default"`) for the provider's default. For Codex, `model` is a
+  `CodexModel.value`. `paid: true` is accepted in place of `confirmPaid`. `confirmSwitch` means the
+  owner chose Switch on Claude Code's "Switch model?" (see A session's model); older servers
+  ignore it. `effort` is for Codex only, and is one of that model's efforts.
 - **Answer:** `200 {model, session, applies: "now" | "next_turn"}`
 - **Refusals:** 400 `unknown_model`, `unknown_effort` (Codex); 404 `no_session`; 405 `method` (not
-  POST); 409 `busy` (with `reason`: `needs_answer`, `waiting`, `typing` + `pending`, `starting`,
-  `terminal_busy`, in the `error` object), `terminal_model` (a terminal Hypernova doesn't hold: type
-  /model there), `confirm_paid`, `confirm_switch` (Claude Code asked "Switch model?" and was answered
-  "No, go back": `title` and `warning`, its own words, in the `error` object;
+  POST); 409 `busy` (with `reason` inside the `error` object: `needs_answer`, `waiting`,
+  `typing` + `pending`, `starting`, `terminal_busy`), `terminal_model` (a terminal Hypernova
+  doesn't hold: type /model in it), `confirm_paid`, `confirm_switch` (Claude Code asked
+  "Switch model?" and got "No, go back"; `title` and `warning`, in Claude Code's words, are inside the `error` object;
   `protocol/fixtures/rest-session-model-confirm.json`)
 - **Rules:** See A session's model.
 
@@ -2407,10 +2413,10 @@ daemon doesn't know.
 - **Answer:** `200 {effort, session, applies: "now" | "next_turn"}`
 - **Refusals:** 400 `unknown_effort`; 404 `no_session`; 405 `method` (not POST); 409 `busy` (with
   `reason`: `needs_answer`, `waiting`, `typing` + `pending`, `starting`, `terminal_busy`),
-  `terminal_effort` (a terminal Hypernova doesn't hold: type /effort there), `not_open` (it has
-  ended), `unsupported_for_agent` (Codex: its effort goes with `…/model`), `confirm_switch` (Claude
-  Code asked "Change effort level?" and was answered "No, go back": `title` and `warning` as for the
-  model; `protocol/fixtures/rest-session-effort-confirm.json`)
+  `terminal_effort` (a terminal Hypernova doesn't hold: type /effort in it), `not_open` (the
+  session has ended), `unsupported_for_agent` (Codex, whose effort goes with `…/model`),
+  `confirm_switch` (Claude Code asked "Change effort level?" and got "No, go back"; `title` and
+  `warning`, as for the model; `protocol/fixtures/rest-session-effort-confirm.json`)
 - **Rules:** See A session's effort.
 
 ### Routes: terminals and held prompts
@@ -2495,8 +2501,8 @@ daemon doesn't know.
   agent started, the workflows of them and its background commands (all that run or may, and the most
   recent others up to 30), newest first. An older server has no `shells`: a client takes none.
 - **Refusals:** 404 `no_session`
-- **Rules:** the 60 most recent agents and any running; older ones only counted in their workflow. A
-  workflow step's earlier attempts are left out. See Agents and workflows.
+- **Rules:** the 60 latest agents, plus any that are still running; older ones only show in their
+  workflow's counts. Earlier attempts at a workflow step are left out. See Agents and workflows.
 
 #### GET /v1/sessions/{id}/agents/{agentId}/events
 
@@ -2506,19 +2512,20 @@ daemon doesn't know.
 - **Refusals:** 400 `bad_agent` (not `a` and 16 hex digits); 404 `no_session`; 404 `no_agent` (no
   such agent file; its message names the machine: "isn't on the server" on Linux, "on the Mac" on a
   Mac)
-- **Rules:** that agent's own transcript, read like a session's and read-only: its task is the first
-  `user` event, kept first whatever the limit, and its report is the last `assistant` one.
-  - `full: true`: the last `limit` events, which replace what the client has.
-  - With `after`: `full: false` and only the events added or changed since then, in transcript
-    order. One with an `id` the client has replaces it, a new one goes at the end, none when nothing
-    changed.
-  - A cursor from another read (the file was rewritten, the daemon restarted, the cache dropped it),
-    a malformed one, or more changes than `limit` gets `full: true`.
+- **Rules:** the agent's own transcript, read the same way as a session's, and read-only. The
+  first `user` event is its task and always stays first, whatever the limit; the last `assistant`
+  event is its report.
+  - `full: true`: the most recent `limit` events, which replace whatever the client holds.
+  - With `after`: `full: false`. The reply holds just the events that were added or changed since
+    that point, in the order of the transcript. An event whose `id` the client already has replaces
+    that one; a new event is appended. If nothing changed, there are none.
+  - A cursor from a different read (the file was rewritten, the daemon restarted, or the cache
+    evicted it), a malformed cursor, or more changes than `limit` gives `full: true`.
   - An agent the session has as running, started less than 2 minutes ago, whose file Claude Code
     hasn't written yet answers `{events: [], cursor: "", full: true, starting: true}`. The Android
     app shows "Starting…" and asks again every 1.5 s, keeping nothing of it.
-  - The Android app sends its cursor while the agent runs, and fetches the transcript whole once
-    more when it ends.
+  - The Android app sends its cursor while the agent is running, and fetches the whole transcript
+    one last time when the agent finishes.
 
 ### Routes: deferred messages
 
@@ -2593,18 +2600,18 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 - **Refusals:** 400 `bad_where`, `bad_method`; 409 `not_needed` (the account is ok, without `again`),
   `no_claude` (Claude Code isn't installed); 501 `unavailable` `{feature: "openWindow"}` (`where:
   "mac"` on Linux)
-- **Rules:** signs Claude Code in again in a login holder; `account.login` follows it. While one
-  runs (not `failed`), the same one, whatever this one asks: cancel it to choose again. See Signing
-  in again, under Account.
+- **Rules:** signs Claude Code back in, inside a login holder; `account.login` tracks it. While a
+  sign-in is running (not `failed`), this request gets that same one, whatever it asks for: cancel
+  it to choose differently. See Signing in again, under Account.
 
 #### POST /v1/account/login/code
 
 - **Body:** `{code}`
 - **Answer:** `200 {ok}`
-- **Refusals:** 400 `bad_code` (not a whole code, or one from another sign-in's page); 409
-  `no_login`, `not_ready` (the code prompt didn't show within 8 s, or a code is already on its way
-  or being checked)
-- **Rules:** the sign-in page's code (`<code>#<state>`), typed into the running sign-in.
+- **Refusals:** 400 `bad_code` (incomplete, or from another sign-in's page); 409 `no_login`,
+  `not_ready` (8 s passed without the code prompt appearing, or a code is still being sent or
+  checked)
+- **Rules:** types the code from the sign-in page (`<code>#<state>`) into the running sign-in.
 
 #### DELETE /v1/account/login
 
@@ -2616,10 +2623,10 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 
 - **Body:** `{providerId}`
 - **Answer:** `200 {session, forked: boolean}`
-- **Refusals:** 404 `no_session`, `no_provider`; 405 `method` (not POST); 409 `same_provider`, `busy` (Claude is at work, or
-  waits on an approval or a dialog; Claude Code's own dialog in a session a limit stopped doesn't
-  count; or a move of this session is still under way), `terminal_busy`, `unsupported_for_agent`
-  (Codex)
+- **Refusals:** 404 `no_session`, `no_provider`; 405 `method` (not POST); 409 `same_provider`,
+  `busy` (Claude is working or waiting on an approval or dialog, though Claude Code's own dialog
+  in a session stopped by a limit doesn't count; or a move of this session hasn't finished),
+  `terminal_busy`, `unsupported_for_agent` (Codex)
 - **Rules:** continues the conversation on another configured provider. `forked`: in a new session,
   which `session` is. See Another provider, under Account.
 
@@ -2634,26 +2641,27 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 
 - **Body:** `{}`
 - **Answer:** `200 {usage: Usage}`
-- **Rules:** a fresh look at Claude Code's /usage screen for the per-model weeks, and a reading of
-  the 5-hour window and the week. Answered once it's done (5–30 s). Joins a look under way. One
-  started in the last 30 s, or a signed-out account, answers at once with the usage as it is. See
-  Per-model weeks.
+- **Rules:** takes a new look at Claude Code's /usage screen for the per-model weeks, and reads the
+  5-hour window and the week. It replies when finished (5–30 s), and joins a look that is already
+  running. If one began in the last 30 s, or the account is signed out, it replies at once with
+  the usage as it stands. See Per-model weeks.
 
 #### GET /v1/sessions/{id}/usage
 
 - **Body:** none
 - **Answer:** `200 {usage: SessionUsage}`
 - **Refusals:** 404 `no_session`; 405 `method`
-- **Rules:** its model, how full its context window is, the tokens it used and what they cost, and
-  the plan's windows. See Session usage, the to-do list and Rewind.
+- **Rules:** gives the plan's windows along with the session's model, the fill level of its
+  context window, and the tokens used with their cost. See Session usage, the to-do list and Rewind.
 
 #### GET /v1/sessions/{id}/todos
 
 - **Body:** none
 - **Answer:** `200 {todos: Todo[], updatedAt: number | null}`
 - **Refusals:** 404 `no_session`; 405 `method`
-- **Rules:** Claude's to-do list as its last TodoWrite or task tool calls left it. Empty when it
-  made none, and for a Codex session. See Session usage, the to-do list and Rewind.
+- **Rules:** whatever state Claude's to-do list was left in by its last TodoWrite or task tool
+  calls. Codex sessions get an empty list, as does a session where Claude never made one. See
+  Session usage, the to-do list and Rewind.
 
 #### POST /v1/sessions/{id}/rewind
 
@@ -2678,8 +2686,8 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 
 - **Body:** `{enabled: boolean}`
 - **Answer:** `200 {codex}`
-- **Refusals:** 400 `bad_value`; 400 `start_mode_moved` (a body with `startMode` and no `enabled`: see `POST /v1/claude`);
-  409 `no_codex` (turning on a Codex that isn't installed or is too old)
+- **Refusals:** 400 `bad_value`; 400 `start_mode_moved` (a body with `startMode` but no `enabled`:
+  see `POST /v1/claude`); 409 `no_codex` (turning Codex on when it isn't installed or is too old)
 - **Rules:** Codex on or off for Hypernova. See Codex (a second agent).
 
 #### POST /v1/codex/refresh
@@ -2736,10 +2744,11 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 - **Body:** `{to: "claude" | "codex", context?: "recent" | "all" | "none"}` (none: `recent`)
 - **Answer:** `200 {text, messages, bytes, maxBytes}`
 - **Refusals:** 400 `bad_agent`, `bad_context`; 404 `no_session`; 409 `same_agent`
-- **Rules:** drafts what a switch to the other agent would carry over, for the owner to read and
-  edit. `recent`: the last 20 messages, the owner's and the agent's, with a line per tool between
-  them. `all`: the whole conversation, across earlier switches, oldest first. Over `maxBytes` (96
-  KB, UTF-8) the oldest messages go first. See Switching agents.
+- **Rules:** prepares the text that a switch to the other agent would take with it, so the owner
+  can review and edit it. `recent`: the latest 20 messages, the owner's and the agent's, with one
+  line for each tool in between. `all`: the whole conversation, earlier switches included, oldest
+  first. Past `maxBytes` (96 KB, UTF-8), the oldest messages are dropped first. See Switching
+  agents.
 
 #### POST /v1/sessions/{id}/switch
 
@@ -2747,22 +2756,22 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
   counts only for a switch to Codex.
 - **Answer:** `200 {session}`, the new session
 - **Refusals:** 400 `bad_agent`, `bad_mode`; 404 `no_session`; 409 `busy` (working, starting,
-  waiting for an answer or with a queue: the Android app offers Stop), `switched` (with `to`, where
-  it went), `terminal_session` (a Claude Code open in a terminal Hypernova doesn't hold),
+  waiting for an answer, or with a queue: the Android app offers Stop), `switched` (with `to`,
+  where it went), `terminal_session` (a Claude Code open in a terminal Hypernova doesn't hold),
   `same_agent`, `no_codex`; 413 `context_too_large` (with `maxBytes`). See Switching agents.
 
 #### POST /v1/sessions/{id}/auto-continue
 
 - **Body:** `{on: boolean}`
 - **Answer:** `200 {session}`. Already as asked: 200, nothing done.
-- **Refusals:** 400 `bad_on`; 404 `no_session`; 409 `unsupported_for_agent` (Codex), `not_limited`
-  (nothing to carry on from: no `blocked.resume`, or it's `ready`, or Claude is working again),
-  `not_available` (`canArm` or `canCancel` false, or Claude Code doesn't offer that for this limit),
-  `needs_answer` (an approval is open), `waiting` (another menu or dialog in the terminal, or a
-  change already under way), `typing` (unsent text in the terminal; `pending` has it),
-  `not_confirmed` (Claude Code didn't confirm within 4 s; nothing changed), `terminal_busy`,
-  `no_terminal`
-- **Rules:** the session carries on by itself after its limit, or not. See Auto-continue.
+- **Refusals:** 400 `bad_on`; 404 `no_session`; 409 `unsupported_for_agent` (Codex),
+  `not_limited` (nothing to continue from: no `blocked.resume`, or it is `ready`, or Claude is
+  working again), `not_available` (`canArm` or `canCancel` is false, or Claude Code doesn't offer
+  it for this limit), `needs_answer` (an approval is open), `waiting` (some other menu or dialog
+  in the terminal, or a change already under way), `typing` (the terminal holds unsent text, given
+  in `pending`), `not_confirmed` (Claude Code didn't confirm within 4 s; nothing changed),
+  `terminal_busy`, `no_terminal`
+- **Rules:** sets whether the session continues by itself after its limit. See Auto-continue.
 
 #### POST /v1/sessions/{id}/continue
 
@@ -2770,10 +2779,11 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 - **Answer:** `200 {session, queued, forked?}`
 - **Refusals:** those of `POST /v1/sessions/{id}/prompt`; 409 `unsupported_for_agent`
   (`reason: "limit"` on Codex)
-- **Rules:** no reason, or `"away"`, sends "I'm back. Please continue where you left off." `"limit"`
-  sends the continuation after a limit (see Auto-continue), or, on a session the login stopped, the
-  one after signing in (see After signing in again), drawn as a notice row, and the session's ready
-  card goes once its turn starts.
+- **Rules:** with no reason, or with `"away"`, it sends
+  "I'm back. Please continue where you left off." A reason of `"limit"` sends the
+  after-limit continuation (see Auto-continue), or the after-sign-in one (see After signing in
+  again) when the login stopped the session. The message shows as a notice row; once its turn
+  begins, the session's ready card disappears.
 
 ### Routes: projects, providers and models
 
@@ -2810,9 +2820,9 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 - **Body:** `ProviderInput`
 - **Answer:** `200 {provider, check: ProviderCheck | null, keyDropped: boolean}`
 - **Refusals:** the same as `POST /v1/providers`; 404 `no_provider`
-- **Rules:** `keyDropped`: the address moved to another host without a new key, so the saved key was
-  dropped ("Paste the key for the new address"). The built-in one changes its models only. Clears
-  the provider's `status`. Goes out as `providers`.
+- **Rules:** `keyDropped` means the address moved to another host and no new key was given, so the
+  stored key was thrown away ("Paste the key for the new address"). For the built-in provider,
+  only its models can be changed. Clears the provider's `status`. Broadcast as `providers`.
 
 #### DELETE /v1/providers/{id}
 
@@ -2823,19 +2833,21 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 
 #### POST /v1/providers/check
 
-- **Body:** `{kind?, baseUrl?, apiKey?, name?, id?}`. `id`: an existing provider, whose saved key is
-  used when none is sent, only at its own host.
+- **Body:** `{kind?, baseUrl?, apiKey?, name?, id?}`. `id` names an existing provider; if no key
+  is sent, that provider's stored key is used, and only at the provider's own host.
 - **Answer:** `200 {check: ProviderCheck}`
 - **Refusals:** 400 `bad_kind`, `missing_url`, `bad_url`, `insecure_url`, `bad_key_format`; 404
   `no_provider`
-- **Rules:** An address and a key checked without saving them (the editors' Check; see Providers).
+- **Rules:** tests an address and a key without storing either (the Check in the editors; see
+  Providers).
 
 #### POST /v1/providers/{id}/check
 
 - **Body:** `{}`
 - **Answer:** `200 {provider}`
 - **Refusals:** 409 `no_balance` (a provider without a balance to read)
-- **Rules:** Reads its balance now (OpenRouter; at most once in 10 s, sooner the last reading).
+- **Rules:** reads the balance straight away (OpenRouter). It reads at most once every 10 s;
+  otherwise it gives the latest reading.
 
 #### GET /v1/models
 
@@ -3254,10 +3266,11 @@ says to update the server. 400 `bad_agent` on any `agent` but `claude`: Codex ha
 
 ### Routes: files, attachments and previews
 
-File paths must be ones a client may browse (see Files: the projects folder and, with Browse outside
-projects on, sessions' own folders in the home folder) or one of the device's attachments. Anything
-else is 403 `outside_projects`, or `locked_folder` for a key place. The two exceptions, both for
-`GET /v1/file` without `download=1`, are under Files, "Agents' plans" and "A session's pictures".
+A file path has to be one that a client may browse (see Files: the projects folder and, when Browse
+outside projects is on, sessions' own folders inside the home folder) or one of this device's
+attachments. Any other path gives 403 `outside_projects`, or `locked_folder` for a key place. There
+are two exceptions, both only for `GET /v1/file` without `download=1`; they are described under
+Files, "Agents' plans" and "A session's pictures".
 
 #### GET /v1/files
 
@@ -3265,8 +3278,9 @@ else is 403 `outside_projects`, or `locked_folder` for a key place. The two exce
 - **Body:** none
 - **Answer:** `200 Listing`
 - **Refusals:** see Files, "Errors".
-- **Rules:** at most 2,000 entries, folders first (`truncated`, `total`). Read off the daemon's main
-  thread, so a 50,000-file folder doesn't hold up approvals or health checks.
+- **Rules:** up to 2,000 entries, folders before files (`truncated`, `total`). The folder is read
+  away from the daemon's main thread, so a folder of 50,000 files doesn't hold up approvals or
+  health checks.
 
 #### GET /v1/folders
 
@@ -3287,12 +3301,12 @@ else is 403 `outside_projects`, or `locked_folder` for a key place. The two exce
 - **Answer:** `200` the file's bytes with its Content-Type, or `206` for a `Range`
 - **Refusals:** see Files, "Errors"; 416 with `Content-Range: bytes */<size>` for a range past its
   end
-- **Rules:** to view: at most 20 MB (an attachment of the client's own 30 MB),
-  `Content-Disposition: inline`. With `download=1`: at most 500 MB, streamed,
-  `Content-Disposition: attachment` with its name (RFC 5987 `filename*`). Both answer
-  `Accept-Ranges: bytes`, `ETag`, `Last-Modified` and `Cache-Control: no-store`. `Range: bytes=…`
-  answers 206, so a dropped download carries on; with `If-Range` (the `ETag` or `Last-Modified`), a
-  file changed since comes whole.
+- **Rules:** for viewing, up to 20 MB (30 MB for the client's own attachment), with
+  `Content-Disposition: inline`. With `download=1`, up to 500 MB, streamed, with
+  `Content-Disposition: attachment` and the file's name (RFC 5987 `filename*`). Both reply with
+  `Accept-Ranges: bytes`, `ETag`, `Last-Modified` and `Cache-Control: no-store`. A
+  `Range: bytes=…` gets 206, so an interrupted download can resume. With `If-Range` (the `ETag` or
+  `Last-Modified`), a file that has changed since is sent whole.
 
 #### HEAD /v1/file
 
@@ -3486,7 +3500,7 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
 | `projectsRoot` | Kept only when that folder exists |
 | `lanAccess` | Starts or stops the LAN listener at once |
 | `browseOutsideProjects` | See Files, The setting. Every client hears of it, with the sessions it opens or closes |
-| `codex` | Turns Codex on or off for Hypernova, with the shell's `codex` function (see Codex) |
+| `codex` | Turns Codex on or off for Hypernova, together with the shell's `codex` function (see Codex). |
 | `claudeAgents` | Sessions in `claude agents`, as `POST /v1/claude`. Every client hears `claude` |
 | `loginContinue` | Sessions the lost login stopped carry on by themselves once it's back, as `POST /v1/claude`. Every client hears `claude` |
 | `releaseCheck` | The app's GitHub releases (see The app update, "Where the offered APK comes from"). Turned on, a look now |
@@ -3513,9 +3527,9 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
 
 - **Body:** none.
 - **Answer:**
-  `200 {devices: [{id, name, model, createdAt, lastSeenAt, appVersion?, client?, certFingerprint?, certExpiresAt?}]}`.
-  `certFingerprint`: its device certificate's, once it has one; `certExpiresAt`: when that runs out,
-  epoch ms.
+  `200 {devices: [{id, name, model, createdAt, lastSeenAt, appVersion?, client?, certFingerprint?, certExpiresAt?}]}`
+  `certFingerprint` is the fingerprint of the device's certificate, once it has one;
+  `certExpiresAt` is when that certificate expires, in epoch ms.
 
 #### DELETE /local/devices/{id}
 
@@ -3530,10 +3544,10 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
 - **Answer:** `200` HTML: the testing checklist page. It passes the key on to its own requests.
 - **Refusals:** 401 `unauthorized` (no key); 403 `forbidden` (a host other than loopback, off the
   LAN listener, or an `Origin` of another host).
-- **Rules:** needs its key or the admin token, on either port. On port 47322 a bare `GET /qa`
-  redirects (302) to the page with its key, but only for a page opened by hand or by an app
-  (`Sec-Fetch-Site` `none` or `same-origin`, or a browser that sends none), with Host `127.0.0.1` or
-  `localhost`, never for another site's request.
+- **Rules:** needs its key or the admin token, on either port. A bare `GET /qa` on port 47322
+  is redirected (302) to the page with its key in one case only: someone opened the page by hand,
+  or an app opened it (`Sec-Fetch-Site` `none` or `same-origin`, or a browser that sends none), and
+  the Host is `127.0.0.1` or `localhost`. A request coming from another site is never redirected.
 
 #### GET /qa/state
 
@@ -3684,9 +3698,9 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"event", sessionId, event: Event}`
-- **When:** A new or updated event. The same `id` replaces the previous version; `assistant` text
-  grows while streaming, and a command event comes again with `command.kind: "skill"` once its
-  skill's body is read.
+- **When:** an event is new or has changed. A later event that carries the same `id`
+  supersedes the earlier version. While streaming, `assistant` text gets longer; after a command's
+  skill body has been read, that command's event is sent once more with `command.kind: "skill"`.
 
 #### `{t:"event.removed"}`
 
@@ -3739,9 +3753,10 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"codex", codex: Codex | null}`
-- **When:** Codex changed: turned on or off, connected or not, its account or its usage windows.
-  Once per change; a window that resets is said then. See Codex (a second agent). Also when its
-  `update` changed, as for `{t:"claude"}`.
+- **When:** something about Codex changed: it was switched on or off, connected or disconnected,
+  or its account or usage windows changed. Sent once for each change; a window that resets is
+  reported at that moment. Also sent when its `update` changed, as with `{t:"claude"}`. See Codex
+  (a second agent).
 
 ### Messages: Mac-only
 
@@ -3749,9 +3764,9 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"battery", battery: Battery | null}`
-- **When:** the Mac's battery percentage changed by 1 or more, `charging` or `onAC` changed, or a
-  battery appeared or went. Minutes left alone send nothing; the snapshot has the latest. See
-  Battery.
+- **When:** the Mac's battery percentage moved by 1 or more, `charging` or `onAC` changed, or a
+  battery appeared or went away. A change in the minutes left, on its own, sends nothing; the
+  snapshot holds the latest value. See Battery.
 
 ### Messages: waiting messages
 
@@ -3791,8 +3806,8 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"agent", agent: Agent}`
-- **When:** an agent started or changed (same `id` replaces). A status change comes at once; what an
-  agent does now and its tokens at most once a second per session.
+- **When:** an agent began or changed (the same `id` supersedes). Status changes are sent at once;
+  what an agent is doing and its tokens are sent at most once a second per session.
 - **Client:** a client that doesn't know it ignores it. `superseded: true`: a retried workflow
   step's earlier attempt, taken off the board (see Agents and workflows, "Retries and runs started
   again").
@@ -3817,8 +3832,8 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"files", files: {browseOutsideProjects: boolean}}`
-- **When:** Browse outside projects was turned on or off (see Files, "The setting"). A
-  `{t:"session"}` follows for each session whose `browsable` changed.
+- **When:** Browse outside projects was switched on or off (see Files, "The setting"). Every
+  session whose `browsable` changed is then sent as a `{t:"session"}`.
 
 ### Terminal socket
 
@@ -3888,9 +3903,9 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** holder → client
 - **Shape:** `{t:"exit", code, signal, note?, fallback?, text?}`
-- **When:** the child ended. `fallback`: claude never started, so `hn run` runs plain claude. `text`
-  goes to the control client only: the screen as claude left it, once its last output is drawn,
-  wrapped lines joined.
+- **When:** the child process exited. `fallback`: claude never started, so `hn run` falls back to
+  plain claude. `text` goes to the control client only: the screen as claude left it, after its
+  final output has been drawn, with wrapped lines joined.
 
 ## Behaviours
 
@@ -3899,16 +3914,16 @@ docs point to it.
 
 ### Shared terminals
 
-One **holder** process per session (`daemon/src/termkeep/keeper.ts`, started detached so it outlives the
-terminal window and daemon restarts). It owns claude's PTY and keeps the screen in a headless xterm,
-so anyone joining gets the current screen. A client talks to it through the daemon: see Terminal
-socket.
+Each session has one **holder** process (`daemon/src/termkeep/keeper.ts`). It is launched
+detached, so it survives the terminal window closing and the daemon restarting. The holder owns
+claude's PTY and mirrors the screen in a headless xterm, so whoever joins sees the screen as it is
+now. Clients reach it only through the daemon: see Terminal socket.
 
 #### Phone view
 
-- **Opening:** the Terminal socket, with a ticket from `POST /v1/sessions/{id}/terminal`, on the
-  route in use (on the local route the app opens it for the terminal page: Local network (direct
-  HTTPS)).
+- **Opening:** the client takes a ticket from `POST /v1/sessions/{id}/terminal` and connects
+  through the Terminal socket, using the route that is currently in use. When that is the local
+  route, the app opens the socket for the terminal page (see Local network (direct HTTPS)).
 - **Each snapshot** (opening, reconnecting) starts at the latest: the page's history at its end and,
   when the fullscreen view takes the mouse, one Ctrl+End, which brings Claude Code's own view down
   in the terminal too (it's shared). It stays there through the resizes that follow until the finger
@@ -3930,35 +3945,39 @@ socket.
 
 For the daemon and `hn`, not for a client.
 
-- **Files:** `<support>/terms/<id>.json` (meta: pid, childPid, cwd, args, origin, sessionId,
-  terminal app, viewer counts) and `<id>.sock` (0600; a short `/tmp/hypernova-<uid>/` folder when
-  the path would be too long for a socket).
-- **Frames:** `[type u8][length u32 BE][payload]`. Type 1 is raw terminal bytes (output to clients,
-  keystrokes from them), type 2 one JSON message.
-- **To the holder:** `{t:"hello", v:1, role:"tty"|"phone"|"control", cols, rows, snapshot}`,
-  `{t:"resize", cols, rows}`, `{t:"paste", text, id, replace?}`, `{t:"unqueue", id}` (answered as `pasted`; see
-  Taking a prompt out of the queue), `{t:"mode", mode, id}`,
-  `{t:"keys", data}`, `{t:"detach"}` (this window leaves on purpose), `{t:"kill"}`, `{t:"screen"}`,
-  `{t:"move", to, text?}` (control only: the conversation went on in holder `to`, see Switching
-  agents; the holder tells its windows and phones, then ends).
-- **From the holder:** `hello`, `state`, `snapshot`, `moved` and `exit` as in Terminal socket, and
-  `{t:"pasted", id, ok, reason?, text?, queued?}`, `{t:"moded", id, ok, mode?, reason?}`,
-  `{t:"screen", text, title}`. On `moved`, `hn attach` reconnects to holder `to` and draws its
-  screen.
+- **Files:** the meta file is `<support>/terms/<id>.json`, holding pid, childPid, cwd, args,
+  origin, sessionId, terminal app and viewer counts. The socket is `<id>.sock` (0600). If its
+  usual path is too long for a socket, it is put in a short `/tmp/hypernova-<uid>/` folder instead.
+- **Frames:** each frame is laid out as `[type u8][length u32 BE][payload]`. Type 1 carries raw
+  terminal bytes (output going to clients, keystrokes coming from them); type 2 carries a single
+  JSON message.
+- **To the holder:** the messages are
+  `{t:"hello", v:1, role:"tty"|"phone"|"control", cols, rows, snapshot}`,
+  `{t:"resize", cols, rows}`, `{t:"paste", text, id, replace?}`, `{t:"unqueue", id}` (the holder
+  replies with `pasted`; see Taking a prompt out of the queue), `{t:"mode", mode, id}`,
+  `{t:"keys", data}`, `{t:"detach"}` (sent when this window leaves deliberately), `{t:"kill"}`,
+  `{t:"screen"}` and, last, `{t:"move", to, text?}`. Only the control role may send this last
+  one. It means the conversation now carries on in holder `to` (see Switching agents), and the
+  holder lets its windows and phones know before it exits.
+- **From the holder:** `hello`, `state`, `snapshot`, `moved` and `exit`, as described under
+  Terminal socket, plus `{t:"pasted", id, ok, reason?, text?, queued?}`,
+  `{t:"moded", id, ok, mode?, reason?}` and `{t:"screen", text, title}`. When `moved` arrives,
+  `hn attach` reconnects to holder `to` and draws that holder's screen.
 - **This interface is fixed.** Holders outlive a server update, so a daemon and `hn` always have to work
   with holders started by an earlier version. The socket path, the frames, the JSON messages, the meta
   file and the spec file (`<id>.spec`, 0600, read and deleted by the holder) keep their shape. A new
   field is optional, and nobody depends on a field an older holder didn't send.
-- **`caps`:** a holder's `hello` lists what it can do itself. For a holder without them (started
-  before), the daemon does the same from outside: `screen` to read the box, `keys` for Ctrl+C and
-  Shift+Tab, and two screens 0.7 s apart (still = idle).
+- **`caps`:** in its `hello`, a holder lists the things it can do by itself. For older holders
+  without them, the daemon gets the same result from outside: `screen` to read the box, `keys` to
+  send Ctrl+C and Shift+Tab, and two screens taken 0.7 s apart (unchanged means idle).
 
 #### Typing a prompt
 
-- **`paste`:** only into Claude Code's own input box, and only when it's empty (dim suggestion or
-  placeholder text doesn't count, nor its one letter under the cursor, inverse and not dim). The text goes in as a bracketed paste, and Enter follows only once it shows in the
-  box. A dialog or menu replaces the input box, so Enter never answers one. Prompts are typed one at
-  a time.
+- **`paste`:** puts text into Claude Code's own input box and nowhere else, and does so only if
+  that box is empty. A dim suggestion or placeholder doesn't count as content, nor does its single
+  letter under the cursor, shown inverse and not dim. The text goes in as a bracketed paste, and
+  Enter is pressed only after the text appears in the box. Because a dialog or menu replaces the
+  input box while it is up, Enter has no way of answering one. Only one prompt is typed at once.
 - **A command with a long task:** Claude Code folds a long paste (measured on 2.1.316: five lines, or
   1,586 characters on one; two lines stay whole) into `[Pasted text #1]`, and a box that doesn't start
   with `/name` sends a prompt, so the skill wouldn't run and Claude would get the words as a message.
@@ -3979,49 +3998,52 @@ For the daemon and `hn`, not for a client.
   Before `/model`, `/effort` and `/mcp`, which read the screen first, it does the same for a holder
   showing no box. A plain `claude` owns its terminal's size and is never resized for this. Any holder
   gets it, one started before this included: it's the daemon's doing, over the fixed protocol.
-- **Reasons when it doesn't:** `no_input` (a dialog or menu is showing), `busy_input` (unsent text
-  in the box; `text` is that text), `not_started`, `not_seen`, `not_sent` (the box didn't empty
-  after Enter).
+- **Reasons when it doesn't:** `no_input` (a dialog or menu is up), `busy_input` (the box holds
+  unsent text, given in `text`), `not_started`, `not_seen`, and `not_sent` (the box still held
+  text after Enter).
 - **The spinner's tokens:** `spinnerOf` (`term-link.ts`, `termkeep/screen.ts`) reads the turn's time and tokens from the lines above the
   box, "✢ Moonwalking… (8m 16s · ↓ 2.9k tokens)", "✢ Brewing… (running PostToolUse hook · 27s · ↓ 3.8k tokens)" (2.1.317;
   `daemon/test/fixtures/spinner-screens`). A part that doesn't read is left out, whatever the wording does next. Only
   the tokens are used (`Session.turn.tokens`), the time only to tell a reading from before the turn changed. The word
   before the `…` is `Session.verb` (see Working words).
-- **While Claude works:** the input box is still there, under the spinner. Enter queues the prompt
-  in Claude Code (the box empties all the same) and `pasted` says `queued: true`; Claude gets it
-  when the step it's on finishes (see Reading transcripts). The daemon also checks Claude Code's
-  registry itself just before typing, and the prompt route answers `queued` either way, except for a
-  slash command: Claude Code runs many at once over the spinner, so the route answers `false` for
-  one, and `session.queue` shows the ones it does queue.
-- **Text already in the box** stops a prompt, except what's left of the client's own last prompt
-  (Claude Code puts an interrupted prompt back in the box) or when the client asked to `replace` it:
-  then Ctrl+C clears the box first, only while Claude is idle (the footer has no "esc to
-  interrupt"), and never on an empty box.
+- **While Claude works:** the input box stays, below the spinner. Enter puts the prompt in Claude
+  Code's queue (the box still empties), and `pasted` reports `queued: true`; Claude receives the
+  prompt at the end of its current step (see Reading transcripts). The daemon also checks Claude
+  Code's registry itself just before typing, and the prompt route replies `queued` in either
+  case, with one exception: slash commands. Claude Code runs many of those straight away, even
+  over the spinner, so for a command the route replies `false`, and `session.queue` lists the ones
+  that really are queued.
+- **Text already in the box** stops a prompt from going in, except in two cases: the client
+  asked to `replace` it, or it is the rest of that same client's previous prompt, which Claude
+  Code returns to the box after an interruption. In those cases Ctrl+C empties the box first,
+  but only while Claude is idle (no "esc to interrupt" in the footer), and never when the box is
+  already empty.
 
 #### Reading the screen
 
-The input box is the text between two rules starting with `❯`; the lines below it are the owner's
-status line (if any) and the mode line. Claude is working when its session registry
-(`~/.claude/sessions/<pid>.json`) says `busy`, a spinner ("✢ Flambéing…", "⎿ Running…") shows above
-the box, or output arrived in the last 0.8 s.
+The input box is the text between two horizontal rules that begins with `❯`. Below it come the
+owner's status line (if there is one) and the mode line. Claude counts as working if its session
+registry (`~/.claude/sessions/<pid>.json`) says `busy`, if a spinner ("✢ Flambéing…",
+"⎿ Running…") is above the box, or if output arrived in the last 0.8 s.
 
-Which conversation a holder runs comes from the same registry
-(`~/.claude/sessions/<childPid>.json`), so `/clear` and `/resume` inside it move the terminal to the
-new session id.
+The conversation a holder is running is found in the same registry
+(`~/.claude/sessions/<childPid>.json`). Because of this, when `/clear` or `/resume` is used
+inside it, the terminal moves across to the new session id.
 
 #### Permission mode
 
-`mode`: Shift+Tab until the line under the box shows it ("manual mode on" is `default`, then "accept
-edits on", "plan mode on", "auto mode on", "bypass permissions on"). A mode it can't reach leaves
-the one it had.
+`mode` works by pressing Shift+Tab until the line below the box shows the wanted mode. The
+first, "manual mode on", is `default`; after it come "accept edits on", "plan mode on",
+"auto mode on" and "bypass permissions on". If the mode can't be reached, the previous one stays.
 
 #### Size
 
-The PTY takes the size of whoever used it last, like tmux: a terminal window when it attaches,
-resizes or types; a phone when it types or resizes, or when it attaches with no terminal window
-open. A phone that is only watching shows the window's screen whole, scaled down. Claude Code
-redraws on every resize. A pinch on the phone sends its new size once, as a `resize`, 300 ms after
-the fingers lift, not at every step (docs/DECISIONS.md, "Pinch to zoom the terminal").
+The PTY's size follows whoever used it most recently, as in tmux. For a terminal window, that
+means attaching, resizing or typing; for a phone, it means typing or resizing, or attaching at a
+time when no terminal window is open. A phone that only watches shows the whole window's screen,
+shrunk to fit. Every resize makes Claude Code redraw. A pinch on the phone sends the resulting
+size once, as a `resize`, 300 ms after the fingers lift, not at each step of the gesture
+(docs/DECISIONS.md, "Pinch to zoom the terminal").
 
 #### Widths
 
@@ -4038,40 +4060,43 @@ the fingers lift, not at every step (docs/DECISIONS.md, "Pinch to zoom the termi
   Claude Code redraws them.
 - `hn attach` windows draw with whatever widths their own terminal has.
 
-Terminal queries (device attributes, cursor position) are answered by the attached terminal; the
-holder answers only when nobody is attached.
+Queries from programs to the terminal (device attributes, cursor position) are answered by the
+attached terminal. The holder answers them only when no terminal is attached.
 
 #### Closing and ending
 
-- **Closing a window:** a session started in a terminal window ends 30 seconds after its last window
-  closes, as plain claude would, unless a phone has it open or the window detached with Ctrl+\.
-  Sessions started on a phone keep running.
-- **Auto-accept:** phone-started sessions auto-accept Claude Code's "trust this folder?" prompt (the
-  owner picked the folder in Hypernova).
-- **Idle:** a holder that has had no viewer for 12 hours and no output for 2 ends its session (it
-  stays in History).
+- **Closing a window:** when the last window of a session started from a window closes, the
+  session stops half a minute later, as plain claude does. The exceptions are a phone viewing it,
+  or the window leaving with Ctrl+\ (detach). Sessions started from a phone keep going
+  regardless.
+- **Auto-accept:** in sessions started from a phone, Claude Code's "trust this folder?" prompt is
+  accepted automatically, since the owner already chose the folder in Hypernova.
+- **Idle:** when a session has been unwatched for 12 hours and silent for the last 2, the holder
+  closes it; History still lists it.
 
 #### Codex holders
 
-`meta.agent: "codex"`. They run `codex --remote unix://<id>.cx.sock --cd <folder>`: the TUI talks to
-Codex's app-server through the holder's own socket, which passes every frame on as it is and reads
-the thread from the answers to `thread/start`, `thread/resume` and `thread/fork` (not its temporary
-title threads). That thread is the holder's `sessionId` (in its `hello`/`state` and meta file), and
-a new one becomes a Codex session (origin `terminal`) followed once Codex has written it down.
-Prompts from a client go over the app-server, not typed into the TUI, and show in it live; `paste`
-and `mode` answer `no_input`. A phone-started one accepts Codex's "Trust this folder?".
+Codex holders are marked `meta.agent: "codex"`. They run
+`codex --remote unix://<id>.cx.sock --cd <folder>`, so Codex's TUI reaches Codex's app-server
+through the holder's own socket. Every frame passes through the holder untouched; leaving aside
+its temporary title threads, it learns the thread from the replies to `thread/start`,
+`thread/resume` and `thread/fork`. The holder uses that thread as its `sessionId`, which appears
+in its `hello`/`state` and its meta file. A new thread becomes a Codex session (origin
+`terminal`), which is followed once Codex has recorded it. Prompts from clients go over the
+app-server instead of being typed into the TUI, and show up in it live; `paste` and `mode` reply
+`no_input`. A Codex holder started from a phone accepts Codex's "Trust this folder?".
 
 #### `hn`
 
 `<support>/bin/hn`, written by the daemon.
 
 - `hn run [claude args]`: start and attach; exit 97 means "not interactive, run plain claude".
-- `hn run-codex [codex args]`: the same for Codex's TUI: plain `codex`, a prompt, `resume`, `fork`
-  with the TUI's options. Anything else, or Codex off for Hypernova, exits 97 and the shell runs
-  plain codex.
-- `hn attach [id|session id|project]`, `hn ls`.
-- In an attached window Ctrl+\ detaches. Any exit other than claude's own resets the terminal's
-  modes (keyboard protocol, paste, focus and mouse reports, cursor).
+- `hn run-codex [codex args]` is the Codex equivalent, for Codex's TUI. It covers plain `codex`,
+  a prompt, `resume` and `fork`, with the TUI's options. Anything else, or Codex switched off for
+  Hypernova, gives exit 97, and the shell runs plain codex.
+- `hn attach [id|session id|project]` and `hn ls`.
+- Ctrl+\ detaches an attached window. On any exit other than claude's own, the terminal's modes
+  are reset (keyboard protocol, paste, focus and mouse reporting, cursor).
 
 ### Held prompts
 
@@ -4210,11 +4235,12 @@ Answers (`ApprovalAnswer.decision`, `POST /v1/approvals/{id}`):
   for a tool. A notification also answers a plan (`allow`, or `deny` with the card's message), a
   question of one pick (`answers` with that one label), and a terminal's menu (`POST
   /v1/sessions/{id}/menu` with `shownAt`), each naming what it answers, so one that moved on is refused.
-- `session` (only where `canSession`): allows that tool for the rest of the session: this approval,
-  the same tool's other approvals waiting in that session (they resolve as allowed), and later ones,
-  which the daemon answers without asking, subagents included. Claude Code gets a session-only rule,
-  `{type: "addRules", rules: [{toolName}], behavior: "allow", destination: "session"}`, so it stops
-  asking too. Nothing is saved to settings.
+- `session` (only where `canSession`): allows that tool for the rest of the session. This covers
+  this approval, other approvals for the same tool already waiting in that session (they resolve
+  as allowed), and future ones, which the daemon answers itself without asking, subagents'
+  included. Claude Code is given a session-only rule,
+  `{type: "addRules", rules: [{toolName}], behavior: "allow", destination: "session"}`, so it
+  stops asking too. Nothing is written to settings.
 
 #### Nobody answers for 10 minutes
 
@@ -4236,9 +4262,9 @@ depends on who runs the session:
   session gets `stoppedForAway: true` and an `away` blocked call, and a client shows **Continue**
   (`POST /v1/sessions/{id}/continue`). The notice reads "Paused: nobody answered for 10 minutes, so
   Hypernova said no and stopped Codex until you're back."
-- **A session the daemon runs through the SDK** (`runner.ts`) has no
-  dialog either: its ask stays pending (`expiresAt: null`), the session `needs_you` and the card
-  there, however long it takes. No notice.
+- **A session the daemon runs through the SDK** (`runner.ts`) has no dialog either: the ask stays
+  pending (`expiresAt: null`) and the session stays `needs_you`, with its card, for as long as it
+  takes. There is no notice.
 
 A client counts down ("auto-deny in 9m") only where `autoDeny` is true.
 
@@ -4558,26 +4584,28 @@ The panel as the daemon expects it (read from Claude Code 2.1.314's code, seen l
 
 ### Agents and workflows
 
-A session's main agent starts agents (the Agent tool, almost always in the background) and workflows
-of them (the Workflow tool: a script that runs agents in phases). The daemon follows them in
-`daemon/src/agents.ts` (the board in `daemon/src/agents/board/`); a client shows each under the call that started it.
+Two kinds of work can be launched by a session's main agent: agents, through the Agent tool and
+nearly always in the background, and workflows made of agents, through the Workflow tool, where a
+script runs agents in phases. The daemon keeps track of them in `daemon/src/agents.ts`, and its
+board is in `daemon/src/agents/board/`. In clients, each one appears beneath the call that
+launched it.
 
 #### Where they are
 
-Claude Code 2.1.29x writes each agent's turns to a file of its own,
-`~/.claude/projects/<folder>/<session id>/subagents/agent-<id>.jsonl`. Beside it is a small
-`agent-<id>.meta.json`, written when the agent starts, with `agentType`, `description`, `toolUseId`,
-`parentAgentId` (when another agent started it) and `workflowPhase`.
+From Claude Code 2.1.29x, an agent's turns go into a file of its own,
+`~/.claude/projects/<folder>/<session id>/subagents/agent-<id>.jsonl`. Next to it, created when
+the agent starts, is a small `agent-<id>.meta.json` holding `agentType`, `description`,
+`toolUseId`, `parentAgentId` (set if another agent launched it) and `workflowPhase`.
 
-A workflow's agents sit in `subagents/workflows/<run id>/`, next to a `journal.jsonl` (`started`
-with label and phase, then `result` or `failed`). An agent's file in neither is looked for further
-down the session's own subagents folder, up to 6 folders down, links not followed; the folder is
-named as the session's transcript is. The run's summary is written to
-`<session id>/workflows/<run id>.json` when it ends (status, times, phases, totals and each agent's
-state, tokens and tool calls).
+A workflow's agents live in `subagents/workflows/<run id>/`, next to a `journal.jsonl` (`started`
+with label and phase, then `result` or `failed`). An agent file found in neither place is looked
+for deeper inside the session's own subagents folder, at most 6 levels down, without following
+links; that folder has the same name as the session's transcript. A finished run leaves a summary
+at `<session id>/workflows/<run id>.json`, recording its status, times, phases and totals along
+with every agent's state, tokens and tool calls.
 
-None of it is documented by Claude Code, so every field is optional and anything unreadable leaves
-an agent running or stopped rather than failing.
+None of this is documented by Claude Code. Every field is therefore treated as optional, and
+something that can't be read never causes a failure: the agent is simply left running or stopped.
 
 The subagents folder is found from the transcript's own place, not from the session's folder. A
 session resumed from another folder of the same repository (`claude --resume <id>` in a git worktree)
@@ -4588,34 +4616,36 @@ the transcript names it and reads no such file (`subagent-files-e2e.test.ts`).
 
 #### Links
 
-From the main transcript: an Agent call's result names its agent (`agentId`), a Workflow call's its
-run (`runId`, `taskId`, `workflowName`), `SendMessage`'s result an agent it woke (`resumedAgentId`),
-TaskStop's a workflow or agent it stopped (its result's `task_id`, else the call's own `task_id`).
-Each ends with a `<task-notification>` (task id, tool use id,
-`completed`/`failed`/`killed`/`stopped`, usage), logged as a queue entry, a hidden user entry and a
-queued command; each counts once.
+Links are read from the main transcript. An Agent call's result names its agent (`agentId`); a
+Workflow call's result names its run (`runId`, `taskId`, `workflowName`); a `SendMessage` result
+names an agent it woke (`resumedAgentId`); a TaskStop result names a workflow or agent it stopped
+(the result's `task_id`, or failing that the call's own `task_id`). Each one ends with a
+`<task-notification>` (task id, tool use id, `completed`/`failed`/`killed`/`stopped`, usage).
+It is counted once, even though it appears in the log three times: as a queue entry, a hidden
+user entry and a queued command.
 
 #### What an agent does now
 
-From the PreToolUse hooks every subagent already sends (`agent_id`): no file is read for it. An
-`agent_id` the daemon doesn't know yet counts only once its meta file is found in the session's
-subagents folder (read then, for its label). Claude Code's own helpers (memory upkeep, summaries,
-prompt suggestions: forks of the main conversation) send these hooks too, under an id that names no
-file (in a `claude agents` job, with its main agent's type, `claude`), and get no card. The main
-turn's Stop lists background tasks still going. Sessions run through the Agent SDK report the same
-through its `task_*` messages.
+This is taken from the PreToolUse hooks that every subagent sends anyway (`agent_id`); no file is
+read for it. An `agent_id` the daemon hasn't seen counts only once its meta file turns up in the
+session's subagents folder, and the meta file is read then, for its label. Claude Code's internal
+helpers (memory upkeep, summaries, prompt suggestions: forks of the main conversation) send these
+hooks too, under ids that match no file (in a `claude agents` job, with its main agent's type,
+`claude`), and they get no card. The main turn's Stop lists background tasks still running.
+For sessions run through the Agent SDK, its `task_*` messages give the same report.
 
 #### The folders
 
-The folders of sessions that are going, ended in the last 15 minutes or still have agents or a
-workflow running are looked at every 2 s. A meta file, journal or run summary is read only when its
-folder or size changed, and only running agents' own files are followed (from their last 256 KB),
-for their activity, tokens and report (an agent's `SubagentHandback` message, a workflow agent's
-structured output).
+Every 2 s, the folders of certain sessions are checked: those that are running, that ended in
+the last 15 minutes, or that still have agents or a workflow running. Meta files, journals and run
+summaries are read again only if their folder or size changed. Of the agents' own files, only
+those of running agents are followed, starting from their final 256 KB, to pick up activity,
+tokens and report. The report is an agent's `SubagentHandback` message, or a workflow agent's
+structured output.
 
-An agent whose file goes quiet (10 minutes in a session that is going, 2 once it has ended) is done
-if its last word was its report, else stopped. One waiting on a tool or an approval in a live
-session is still at work (for up to 2 hours).
+When an agent's file stops changing (for 10 minutes in a running session, 2 after the session has
+ended), the agent is done if its last word was its report, and stopped otherwise. An agent waiting
+on a tool or an approval in a live session still counts as working, for up to 2 hours.
 
 #### Waiting on its own background work
 
@@ -4690,34 +4720,37 @@ every reply.
 
 #### Ends nobody announces
 
-When Claude Code quits (a SessionEnd for any reason but `clear` or `resume`, after which the same
-process goes on; or its process gone: missing from Claude Code's registry and no longer running, so
-a read that catches its file mid-write ends nothing), the agents and workflows it ran in the
-background end with it. The folders are read once more (a run summary written as it quit still
-counts), then a running agent ends `done` if its last word was its report (its file is read to its
-end first), else `stopped`; a running workflow ends `stopped`, and the calls that started them stop
+When Claude Code exits, the agents and workflows it was running in the background end too. It has
+exited on a SessionEnd for any reason except `clear` or `resume` (after those the same process
+carries on), or when the process has vanished: absent from Claude Code's registry and not running,
+so a read that lands while its file is half-written ends nothing. The folders get one last read,
+and a run summary written while it exited still counts. After that, each running agent's file is
+read to the end, and the agent ends `done` if its final word was its report, or `stopped` if not.
+Any running workflow ends `stopped`, and the calls that launched these agents and workflows stop
 too.
 
-A running workflow none of whose agents run ends `stopped` once its journal, folder and agents have
-been still for 2 minutes in an ended session (2 hours in a live one). An Agent call whose result is
-an error or an interruption (Esc) ends the agent it ran in the foreground `stopped` (no notification
-follows), also one whose meta file is read only after that.
+A workflow marked running, with none of its agents running and nothing moving (journal, folder,
+agents), becomes `stopped` after a quiet spell: 2 minutes if the session has ended, 2 hours if it's
+live. When an Agent call returns an error or an interruption (Esc), its foreground agent is
+`stopped` (there will be no notification), even if the agent's meta file is only read afterwards.
 
-And, so the count never keeps agents that have gone:
+On top of these come the following, so that agents that are gone never stay in the count:
 
 - **TaskStop** on an agent running in the background ends it as `stopped` straight away.
-- **The main turn's Stop** lists the background tasks still going (`background_tasks`): a background
-  agent of the main agent's that the daemon has running and the list no longer names has ended,
-  `done` if its file's last word is its report, else `stopped` (a notification later still says how
-  it really ended). Not a workflow's agents or one an agent started (the list names the main agent's
-  tasks), not one waiting on its own background work, not one that started in the last 2 s, and
-  nothing when the Stop carries no list (an older Claude Code).
+- **The main turn's Stop** carries the list of background tasks still running
+  (`background_tasks`). If the daemon still has a background agent of the main agent as running
+  and the list has dropped it, that agent has ended. It ends `done` when the final word in its
+  file is its report and `stopped` when it isn't; a later notification still reports how it
+  actually ended. This leaves out a
+  workflow's agents and agents started by another agent (the list only covers the main agent's
+  tasks), an agent waiting on its own background work, one started within the last 2 s, and
+  everything when the Stop has no list (older Claude Code).
 - **An API error** as the last line of an agent's file (a 429, the usage limit, an overloaded API)
   ends the agent as `stopped` once the file has had no writes for 2 minutes, even if the agent is
   waiting on a tool. Claude Code only writes one after its own retries are spent.
-- **While its session is stopped** (`blocked`: a limit, signed out, out of credit, the provider
-  failing, but not a model's own week), its agents that have been silent for a minute end `stopped`
-  along with it.
+- **While its session is stopped** (`blocked` by a limit, a sign-out, credit running out or the
+  provider failing; a model's own week doesn't count), any of its agents that has been silent for
+  a minute ends `stopped` along with it.
 - **SubagentStop**, an optional hook (see Hooks), ends a running agent as `done` and takes its
   `last_assistant_message` as the report, unless the agent is waiting on background work of its own.
   An agent that had already ended keeps the way it ended.
@@ -4727,62 +4760,68 @@ wakes it.
 
 #### Retries and runs started again
 
-A workflow step started again under the same journal `key` is a retry: the earlier attempt ends
-`stopped` (unless Claude Code had already said how it ended), isn't counted in its workflow, and is
-left out of `…/agents`. Its `agent` message carries `superseded: true`, and a client takes it off
-its board (an older app ignores the field).
+A workflow step run again under the same journal `key` is a retry. The earlier attempt ends
+`stopped` (unless Claude Code already reported how it ended), drops out of its workflow's counts,
+and is left out of `…/agents`. Its `agent` message has `superseded: true`, and clients remove it
+from their board (an older app just ignores the field).
 
-A Workflow call that restarts a run from where it stopped (`resumeFromRunId`; its result names the
-same `runId`) reopens that run, which is `running` again under the new call. The workflow's
-`toolUseId` and `taskId` become the new call's, and the old call is stopped if it was still running.
-The run takes the totals Claude Code reports next, and its folder is read again from scratch for the
-agents it starts from then on. Its journal continues, so steps that run a second time are retries. A
-run summary older than the new call belongs to the earlier attempt and doesn't end the run; one
+A Workflow call that resumes a run from where it stopped (`resumeFromRunId`; its result gives the
+same `runId`) reopens that run, `running` again under the new call. The workflow's `toolUseId` and
+`taskId` change to the new call's, and the previous call is stopped if it is still running. The
+run takes on the totals Claude Code reports next, and its folder is read again from scratch for
+agents it launches from then on. Its journal carries on, so steps run again count as retries. A
+run summary dated before the new call belongs to the earlier attempt and doesn't end the run; one
 written after the new call does.
 
 #### Foreground agents
 
-The daemon takes an Agent or Workflow call as gone to the background (the main turn has moved on)
-only once its result says so (`async_launched` or `remote_launched`, from the PostToolUse hook,
-which comes first, or from the transcript). A foreground agent's call holds the turn like any tool,
-so a prompt typed meanwhile is queued.
+Only when its result says so does an Agent or Workflow call count as moved to the background (the
+main turn having moved on). That result is `async_launched` or `remote_launched`, read from the
+PostToolUse hook, which comes first, or from the transcript. While a foreground agent runs, its
+call holds up the turn just as any other tool does, so a prompt typed meanwhile is queued.
 
 #### History
 
-A session a client opens later is read once from its meta files, journals and run summaries. Whole
-agent transcripts are only read for `…/agents/{agentId}/events`, cached (8, each for 10 minutes
-after it was last asked for) and then followed, so a cursor gets only what changed. Agent and run
-ids are checked (`a` and 16 hex digits, `wf_…`) before any path is made, and the file must sit
-inside the session's own subagents folder.
+A session a client opens later is read once, from its meta files, journals and run summaries. Full
+agent transcripts are read only for `…/agents/{agentId}/events`. They are cached (8 of them, each
+for 10 minutes after its last request) and then followed, so a cursor receives only changes. No
+path is built until the agent id or run id has been validated (`a` plus 16 hex digits; `wf_…`),
+and the file has to lie within the session's own subagents folder.
 
 #### The working rule
 
-The session counts running agents in `agentsRunning`, at least 1 while a workflow runs (between its
-phases, or before its first agent's meta file is read, none of its agents is at work, and the
-session is still busy with it). Claude Code stays busy while agents run after the main turn ends;
-the daemon then keeps the session `idle` (the main agent is) until a turn starts again (a prompt, a
-main-agent tool call, or a task notification starting one).
+`agentsRunning` is the session's count of running agents, and is never below 1 while a workflow is
+running: between its phases, or before the meta file of its first agent has been read, none of its
+agents is working, but the session is still busy with it. After the main turn ends, Claude Code
+stays busy while agents run; meanwhile the daemon keeps the session `idle` (its main agent is)
+until a new turn begins (a prompt, a tool call by the main agent, or a task notification that
+starts a turn).
 
-The same in every client (in the Android app `Session.busy`, behind its Home seam, card and
-notification, and the widget): a session that hasn't ended is *working* when `state` is `working` or
-`starting`, or `agentsRunning > 0` or `monitorsRunning > 0`; `needs_you` (an approval open, or a dialog
-in its terminal) outranks working. So a session whose main agent is idle while 2 agents run is working
-("2 AGENTS"), not idle, and counts once among the working. A client doesn't notify "Finished" for a
-turn that ends while agents or a Monitor still run; the turn the last agent's report or the Monitor's
-last word starts does. A plain background shell is no part of this (Background commands).
+The same rule is used by every client; in the Android app it is `Session.busy`, which sits behind
+its Home seam, card and notification, and the widget. As long as it hasn't ended, a session counts
+as *working* if `state` is `working` or `starting`, or if `agentsRunning > 0` or
+`monitorsRunning > 0`. `needs_you` (an open approval, or a dialog in its terminal) outranks
+working. So a session whose main
+agent is idle but which has 2 agents running counts as working ("2 AGENTS"), not idle, and is
+counted once among working sessions. There is no "Finished" notification for a turn that ends
+while agents or a Monitor are still running; the notification belongs to the turn started by the
+last agent's report or the Monitor's final word. A plain background shell plays no part in this
+(Background commands).
 
 #### Approvals from an agent
 
-They carry `agentId` and `agentLabel`. A prompt or the main turn's Stop doesn't settle them (they're
-the agent's, still waiting); the session ending does. The Android app shows one in its session at
-once but notifies only if it's still waiting 10 s later (agents often settle their own, or ask again
-differently); the main agent's notify at once.
+Approvals from an agent carry `agentId` and `agentLabel`. Neither a prompt nor the main turn's Stop
+resolves them, since they belong to the agent, which is still waiting; the session ending does.
+The Android app shows one in its session at once but notifies only if it is still pending 10 s
+later (agents often resolve their own or ask again differently); the main agent's approvals notify
+at once.
 
 #### Hooks for agents
 
-SubagentStop is installed as an optional hook (see Hooks): an install without it still counts as
-connected, and the daemon adds it to an older install at start. SubagentStart isn't installed (the
-meta file and the first PreToolUse say the same).
+Claude Code has two agent hooks, and only SubagentStop is installed, as an optional one (see
+Hooks): without it the integration doesn't look disconnected, and older installs get it when the
+daemon starts. SubagentStart is left out because the meta file and the agent's first PreToolUse
+already tell the daemon the same.
 
 ### Background commands
 
@@ -4888,14 +4927,16 @@ the items the daemon reads (`commandExecution`) belong to a turn. Its sessions l
 
 ### Codex (a second agent)
 
-OpenAI's Codex runs next to Claude Code (`daemon/src/codex/`, connected in `daemon/src/codex-link.ts`). On a server without Codex the snapshot's `codex` is `null` and
-no session has an `agent` field. Types: `Codex`, `CodexModel`.
+OpenAI's Codex runs alongside Claude Code (`daemon/src/codex/`, wired in through
+`daemon/src/codex-link.ts`). Where Codex isn't present, the snapshot's `codex` is `null` and
+sessions have no `agent` field. Types: `Codex`, `CodexModel`.
 
 #### The connection
 
-The daemon is a client of Codex's own shared app-server (`codex app-server daemon version` gives its
-socket; `daemon start` when it isn't running; Hypernova never stops it). It connects only while
-`enabled`, and tries again 1 s, 2 s … up to a minute apart.
+Codex runs its own shared app-server, and the daemon connects to it as a client. Its socket comes
+from `codex app-server daemon version`; when it isn't running, `daemon start` starts it.
+Hypernova never shuts it down. The daemon is connected only while `enabled`, and retries after
+1 s, 2 s … up to a minute between tries.
 
 Codex is turned on or off with `POST /local/settings {codex: boolean}` or
 `POST /v1/codex {enabled: boolean}`. The first `POST /v1/sessions` with `agent: "codex"` also turns
@@ -4904,10 +4945,11 @@ where Claude Code's integration never added one. Turning it off removes the func
 
 #### Which agent leads
 
-The clients' rule, one in every client: Claude Code when `snapshot.claude.available`, else Codex
-when `codex.available`. In the Android app, what shows the usage alone follows the leading agent; the
-other agent, while in use, has a usage card of its own on Home ("Claude usage", "Codex usage"). A new
-session with no `agent` goes to Claude Code, or to Codex when Claude Code isn't installed.
+One rule holds in all clients: Claude Code leads when `snapshot.claude.available`; otherwise Codex
+does, when `codex.available`. In the Android app, anything that shows usage on its own follows the
+leading agent; the other agent, while it is in use, gets its own usage card on Home
+("Claude usage", "Codex usage"). A new session without `agent` goes to Claude Code, or to Codex if
+Claude Code isn't installed.
 
 A client's New session offers only an agent that's set up there (`AgentReady` in `:shared`; docs/DECISIONS.md,
 "Only an agent that's set up can be picked"), read from what the snapshot already has: Claude Code installed,
@@ -4917,67 +4959,69 @@ is dimmed with a line saying why; with neither, Start stays off.
 
 #### A Codex session
 
-A Codex thread: `Session.agent: "codex"`, `providerId: "codex"`, `permissionMode` its sandbox,
-`read-only` or `workspace-write`, with Codex asking for anything more ("on request").
-`POST /v1/sessions` with `agent: "codex"` starts the thread and its first turn at once. A thread is
-never resumed before Codex has written it down (its first turn, or a switch's context), as Codex
-refuses that. When Codex refuses `thread/start`, the answer is 502 `codex_refused` with its message.
+A Codex thread is a session with `Session.agent: "codex"`, `providerId: "codex"`, and
+`permissionMode` set to its sandbox, `read-only` or `workspace-write`; Codex asks for anything
+beyond it ("on request"). `POST /v1/sessions` with `agent: "codex"` creates the thread and starts
+its first turn straight away. A thread is never resumed before Codex has recorded it (its first
+turn, or a switch's context), because Codex rejects that. If Codex rejects `thread/start`, the
+reply is 502 `codex_refused`, with Codex's message.
 
 - **Prompts** (`POST /v1/sessions/{id}/prompt`, `continue`): a turn or, while one is running, a
   place in `session.queue` behind it (Codex itself would blend it into the running turn).
   Attachments are sent as pictures or as file mentions.
-- **Stop** (`interrupt`) ends the turn and drops the queue with an `unsent` notice, as an SDK
-  session's does.
+- **Stop** (`interrupt`) works like an SDK session's Stop: the turn ends, and the queue is
+  discarded with an `unsent` notice.
 - **Mode and model.** `mode` takes `read-only` or `workspace-write`. `model` takes one of
-  `GET /v1/codex/models` (null: the default) with an optional `effort` it offers (400
-  `unknown_model`, `unknown_effort`). Both apply from the next turn (`applies: "next_turn"` while
-  one runs).
+  `GET /v1/codex/models` (null means the default), with an optional `effort` that the model
+  offers (otherwise 400 `unknown_model` or `unknown_effort`). Both apply from the next turn
+  (`applies: "next_turn"` during a turn).
 - **Events** are the same `Event` kinds as for Claude: the owner's messages; replies (streaming); a
   `thinking` row for reasoning; tools (`Bash` for a command; `Read`, `Grep`, `Glob` for one Codex
   recognised; `Edit` or `Write` per changed file, with its diff; `mcp__server__tool`; `WebSearch`);
   and a `result` per turn ("Stopped." for a stopped one). The history is Codex's own, read once, the
   first time a session is opened (`GET …/events`).
-- **Approvals.** Commands, file changes, wider access ("the network", "more folders", for this turn)
-  and questions arrive as `Approval`s and are answered the usual way (`allow`, `deny`; there is no
-  `always` or `session`). Codex sends each request to every client on its thread and takes whichever
-  answer comes first, so a terminal and a phone race for it, as with Claude, and the loser's card
-  resolves `by: "terminal"`. A secret question, or a form the client can't show, leaves a notice
-  saying to answer it in the terminal. If nobody answers for 10 minutes, the answer is no and the
-  turn stops.
-- **Usage.** `GET /v1/sessions/{id}/usage` has Codex's context and tokens and Codex's own windows,
-  no price. The snapshot's `codex.usage` is the meter.
+- **Approvals.** Codex's commands, file changes, questions and requests for broader access
+  ("the network", "more folders", for this turn) come in as `Approval`s. They get the usual
+  answers, `allow` or `deny`, with no `always` or `session`. Every client on the thread receives
+  each request from Codex, and the first answer wins. A terminal and a phone therefore race, just
+  as with Claude, and the card on the side that loses resolves `by: "terminal"`. A secret
+  question, or a form the client can't show, gives a notice telling the person to answer in the
+  terminal. With no answer within 10 minutes, the answer is no and the turn stops.
+- **Usage.** `GET /v1/sessions/{id}/usage` gives Codex's context and tokens and its own windows,
+  with no price. The meter is the snapshot's `codex.usage`.
 - **Not for Codex.** `rewind`, `provider`, `auto-continue`, `menu`, `effort`, `permissions` and a
   `continue` after a limit answer 409 `unsupported_for_agent` (its effort goes with `model`).
   `agents` and `todos` are empty. Rename, Stop and Remove from list: see Session menu.
 - **Terminals.** `POST /v1/sessions/{id}/terminal` and `open` start `codex resume` in a shared
-  terminal when the session has none (409 `not_started` before Codex wrote the thread down). See
-  Shared terminals for the Codex holder and the shell's `codex`.
+  terminal if the session has none (409 `not_started` before Codex has recorded the thread). For
+  the Codex holder and the shell's `codex`, see Shared terminals.
 
 ### Switching agents
 
-**Switching agents.** A conversation can continue with the other agent. The owner chooses what to
-carry across, reads and edits it, and confirms. The other agent then starts a session of its own in
-the same folder, with that text as background, and runs nothing until the next message
-(`daemon/src/codex/switchover.ts`, wired up in `daemon/src/switch-link.ts`). The routes are
-`POST /v1/sessions/{id}/switch/preview` and `POST /v1/sessions/{id}/switch`.
+**Switching agents.** The other agent can take over a conversation and continue it. First the
+owner chooses what to hand over, then reviews and edits that text and confirms. The other agent
+then opens a session of its own in the same folder, with that text as background, and does
+nothing until the next message (`daemon/src/codex/switchover.ts`, wired up in
+`daemon/src/switch-link.ts`). Routes: `POST /v1/sessions/{id}/switch/preview` and
+`POST /v1/sessions/{id}/switch`.
 
 - The Android app shows the draft in an editable field with its size.
-- **To Codex:** a new thread with the text put into its history as background (no turn); its mode
-  `read-only` unless asked.
-- **To Claude Code:** a new session with the text in `--append-system-prompt` (or the SDK's appended
-  system prompt), given again on every resume.
-- **The two are linked:** the old session has `switchedTo`, the new one `switchedFrom`. Prompts to
-  the old one answer 409 `switched` with `to`. The Android app shows the new one on Home with the
-  earlier one under "Continued from", and leaves the old one off Home.
-- **A terminal follows:** when the old session's shared terminal is open on the server or a phone,
-  the new session gets one and the old holder sends its windows and phones `{t:"moved", to}` (see
-  Shared terminals). With nobody looking it just ends. A Codex source is left alone afterwards
-  (`ended`).
+- **To Codex:** a new thread whose history gets the text as background (no turn is run), in mode
+  `read-only` unless asked otherwise.
+- **To Claude Code:** a new session with the text passed in `--append-system-prompt` (or as the
+  SDK's appended system prompt), and passed again at every resume.
+- **The two are linked:** the old session gets `switchedTo` and the new one `switchedFrom`.
+  Prompts sent to the old one get 409 `switched` with `to`. The Android app puts the new one on
+  Home, with the earlier one beneath it under "Continued from", and keeps the old one off Home.
+- **A terminal follows:** if the old session's shared terminal is open on the server or a phone,
+  the new session gets a terminal too, and the old holder sends `{t:"moved", to}` to its windows
+  and phones (see Shared terminals). If nobody is watching, it simply ends. A Codex source is
+  left alone afterwards (`ended`).
 
 ### Providers
 
-Claude Code supports other providers through environment variables. A provider profile becomes, for
-that session's claude process:
+Claude Code can use other providers, set up through environment variables. For a session's claude
+process, a provider profile becomes the following:
 
 | Field | Environment |
 |---|---|
@@ -4987,109 +5031,117 @@ that session's claude process:
 | `models.default` | `ANTHROPIC_MODEL` |
 | `models.opus/sonnet/haiku` | `ANTHROPIC_DEFAULT_OPUS_MODEL` / `_SONNET_` / `_HAIKU_` |
 
-- OpenRouter's preset uses `baseUrl = https://openrouter.ai/api`. "Custom" accepts any
-  Anthropic-compatible endpoint (LiteLLM, a local gateway, other vendors' Anthropic-compatible
-  APIs).
-- Keys are stored in `<support>/providers.json` (0600) and never sent back to clients (`hasKey`
-  only).
-- Usage meters apply only to the built-in provider: other providers have no 5-hour or weekly
-  windows, only credit, rate limits, keys and being down (`Provider.status`, see Account). A session
-  on another provider gets no `fiveHour`/`sevenDay` in its usage strip (`SessionUsage`,
-  `usageSource: "none"`).
+- OpenRouter's preset sets `baseUrl = https://openrouter.ai/api`. Any endpoint that is
+  compatible with Anthropic's API can be used with "Custom": LiteLLM, a local gateway, or another
+  vendor's Anthropic-compatible API, for example.
+- Keys are kept in `<support>/providers.json` (0600) and never returned to clients, which get
+  only `hasKey`.
+- Usage meters exist only for the built-in provider. Other providers have no 5-hour or weekly
+  windows; what they report is credit, rate limits, keys and outages (`Provider.status`, see
+  Account). In the usage strip of a session on another provider there is no
+  `fiveHour`/`sevenDay` (`SessionUsage`, `usageSource: "none"`).
 
 #### Addresses and keys
 
 `daemon/src/store.ts`.
 
-- A saved address is trimmed and loses a trailing `/`, `/v1/messages` or `/v1`, and its query and
-  fragment. Claude Code adds `/v1/messages` to `ANTHROPIC_BASE_URL`, and OpenRouter documents
-  `https://openrouter.ai/api/v1`, which would otherwise call `/api/v1/v1/messages`.
-- Only `https:`, or `http:` to this computer (`localhost`, `*.localhost`, loopback,
-  `host.docker.internal`), a private network (10/8, 172.16/12, 192.168/16, link-local, `fc00::/7`),
-  CGNAT 100.64/10, `*.ts.net` or a `.local` name. Anywhere else is 400 `insecure_url` ("The key
-  would travel unencrypted").
-- No credentials in the address (400 `bad_url`).
-- A key is trimmed, 1000 characters at most and must be printable ASCII (400 `bad_key_format`: a
-  pasted newline would break every request).
-- A saved key never follows the address to another host: an edit that moves it without a new key
-  drops the key (`keyDropped`).
+- Saved addresses are trimmed and lose a trailing `/`, `/v1/messages` or `/v1`, and any query and
+  fragment. The reason: Claude Code appends `/v1/messages` to `ANTHROPIC_BASE_URL`, and
+  OpenRouter's documentation gives `https://openrouter.ai/api/v1`, which would otherwise end up
+  calling `/api/v1/v1/messages`.
+- Allowed: `https:`, or `http:` only to this computer (`localhost`, `*.localhost`, loopback,
+  `host.docker.internal`), a private network (10/8, 172.16/12, 192.168/16, link-local,
+  `fc00::/7`), CGNAT 100.64/10, `*.ts.net`, or a `.local` name. Anything else gives 400
+  `insecure_url` ("The key would travel unencrypted").
+- An address may not contain credentials (400 `bad_url`).
+- A key is trimmed, limited to 1000 characters, and must be printable ASCII (400
+  `bad_key_format`), since a newline pasted in would break every request.
+- A stored key never goes with the address to a different host: an edit that changes the host
+  without supplying a new key removes the key (`keyDropped`).
 - Names are at most 40 characters (400 `bad_name`), spaces collapsed, and unique ("OpenRouter 2").
 
 #### Check
 
-`daemon/src/providers-check.ts`. A new key or address is checked when it's saved (the answer waits
-for it, 8 s at most, as `check`), and `POST /v1/providers/check` checks one without saving it.
+The check is in `daemon/src/providers-check.ts`. Saving a changed key or address runs a test, and
+the save replies only after it (up to 8 s), with the outcome as `check`. To test without saving,
+use `POST /v1/providers/check`.
 
-- Checking a custom provider is a `GET {baseUrl}/v1/models` with the key sent as `x-api-key` and as
-  `Authorization: Bearer`. It costs nothing, and nothing reaches a model. The answers: 200 → `ok`,
-  with its model ids; 401/403 → `bad_key` (which also becomes the provider's `status` when it is
-  saved); 402 → `no_credit`; 429 → `limited`; 404/405 → `not_found` (something answers, but not as
-  an Anthropic-compatible API); anything else, or no answer → `unreachable`.
-- OpenRouter: the balance read below (`ok` with its `balance`, `bad_key`, or "Saved. Couldn't reach
-  OpenRouter to check the key.").
-- Never through a redirect; neither the key nor the answer is logged or kept.
+- A custom provider is checked with `GET {baseUrl}/v1/models`, sending the key both as
+  `x-api-key` and as `Authorization: Bearer`. This is free and involves no model. The reply
+  decides the result: `ok`, with its model ids, for 200; `bad_key` for 401/403 (on save this also
+  becomes the provider's `status`); `no_credit` for 402; `limited` for 429; and `not_found` for
+  404/405, meaning something replies, but not as an Anthropic-compatible API. Any other reply, or
+  none at all, means `unreachable`.
+- OpenRouter is checked by the balance read below (`ok` with its `balance`, `bad_key`, or
+  "Saved. Couldn't reach OpenRouter to check the key.").
+- Redirects are never followed, and the key and the reply are never logged or stored.
 
 #### A deleted provider
 
-`DELETE` is for good, and a deleted provider never stands in for the subscription: an id that no
-longer exists is a removed provider, not `anthropic`.
+`DELETE` is permanent, and a deleted provider never falls back to the subscription: an id that no
+longer exists means a removed provider, not `anthropic`.
 
-- A new session on it: 404 `no_provider` (`POST /v1/sessions`, also a resume or a move back).
-- An SDK session's next prompt isn't sent (a notice "Not sent. Its provider was removed…").
-- SDK sessions and ended sessions on it show
+- Starting a session on it gives 404 `no_provider` (`POST /v1/sessions`, and also for a resume or
+  a move back).
+- An SDK session's next prompt is not sent (notice "Not sent. Its provider was removed…").
+- SDK sessions and ended sessions on it carry
   `blocked: {kind: "provider", text: "Its provider was removed. Move this session to another provider."}`
-  until moved.
-- A terminal still open keeps the provider it started with until it ends, and the errors it meets (a
-  refused key, credit gone) are nobody's: neither the Account's nor a provider status.
+  until they are moved.
+- A terminal that's still open keeps its original provider until it ends, and the errors it runs
+  into (a key refused, credit used up) belong to no one: neither the Account nor a provider
+  status.
 
 #### Balance
 
 `daemon/src/balance.ts`; OpenRouter only.
 
-- The read: `GET {baseUrl}/v1/key` with the provider's key, at the provider's own address (where
-  Claude Code sends it anyway), never through a redirect, 8 s at most.
+- Request: `GET {baseUrl}/v1/key`, authenticated with the stored key and sent only to the address
+  saved for that provider (which gets the key from Claude Code anyway). Redirects are refused, and
+  there is an 8-second limit.
 - From OpenRouter's key answer: `remaining` is `effective_budget.remaining_usd`, or else
   `limit_remaining`; `usedToday` is `usage_daily`; `freeLeft` and `freeLimit` come from
   `free_model_daily_requests`. Nothing else in the answer is kept, not even its `label`. Neither the
   key nor the answer is logged, and a balance is held in memory only. The account's own balance
   (`/credits`) would need a management key, and is never claimed.
-- When it is read: when a key is saved (the save answers after the read, so the editor can say "Key
-  works · $4.20 left"); on `POST …/check`; while a session on the provider works, once the last
-  reading is 5 minutes old; and when the provider runs out of credit, at once, then every 2 minutes
-  for half an hour, then every 15 minutes, until there is credit again or a day has gone by. Never
-  more than once a minute (10 s for `/check`).
-- A 401 → `status: "bad_key"` ("… refused the key").
-- More than a cent left after a `no_credit` that began before the read → the status ends (credit is
-  back; its sessions become ready, see Auto-continue). `remaining: null` can't tell, so the status
-  holds until a reply or an edit.
+- The balance is read at these times. One is when a key is saved: the save waits for the read
+  before replying, so the editor can show "Key works · $4.20 left". Another is on
+  `POST …/check`. A third is while a session on that provider is working, as soon as the previous
+  reading is 5 minutes old. The last is when the provider runs out of credit: the balance is read
+  immediately, then every 2 minutes for 30 minutes, then every 15 minutes, until credit comes
+  back or a day has passed. Reads are never closer together than a minute (10 s for `/check`).
+- A 401 gives `status: "bad_key"` ("… refused the key").
+- More than a cent remaining after a `no_credit` that began before the read ends the status
+  (credit has returned, and its sessions turn ready; see Auto-continue). `remaining: null` can't
+  show this, so the status stays until a reply or an edit.
 
 ### Models
 
-`GET /v1/models` (`daemon/src/models.ts`): what each provider can start a session on, for a model
-picker. Every list is the provider's whole offer; a client groups and searches it. Types:
-`ModelList`, `ModelOption`.
+`GET /v1/models` (`daemon/src/models.ts`) gives, for each provider, what a session can be started
+on, for a model picker. Each list is everything the provider offers; grouping and searching are
+up to the client. Types: `ModelList`, `ModelOption`.
 
-- **Claude (the subscription), `source: "claude"`:** Claude Code's own list, the one its `/model`
-  picker shows for this account's plan: `default` (as `value: null`), the aliases (`opus`, `fable`,
-  `sonnet`, `haiku`), then earlier versions by id (`older: true`). It arrives with the `initialize`
-  answer of an SDK process started in the home folder with hooks off and no prompt (the same request
-  as for the "/" list, whose answers bring it too), so nothing reaches a model. It is kept for an
-  hour.
-- **Until Claude Code has answered** (it isn't installed, it timed out after 15 s):
-  `source: "builtin"` with `error: "unreachable"`: Default, Opus 5.5, Fable 5.1, Sonnet 5.5 and
-  Haiku 5.5.
-- **The default's name:** Claude Code puts the default's model in its description ("Opus 5.5 · Best
-  for…"); the daemon drops that part, and a client names the default's model from `model`.
-- **OpenRouter, `source: "openrouter"`:** the provider's own models come first (its `default` slot
-  always, as `value: null`, then `opus`, `sonnet` and `haiku` as those aliases), then its catalogue.
-  The catalogue is read with `GET {baseUrl}/v1/models` at the provider's own address, without the
-  key (the catalogue is public), never through a redirect, and in 8 s at most. It is listed newest
-  first, with only the models whose `supported_parameters` include `tools` (Claude Code can't work
-  without tools), without the `:batch` copies, and at most 800; a model the settings already name
-  isn't listed a second time. Only `id`, `name` (minus its "Vendor: " prefix), `created`,
-  `context_length` and `pricing` are read. The list is kept for six hours. A failed read keeps the
-  previous list (or only the settings' models) with `error: "unreachable"`, and tries again after
-  five minutes.
+- **Claude (the subscription), `source: "claude"`:** Claude Code's own list, in the form its
+  `/model` picker shows for this account's plan. It starts with `default` (as `value: null`),
+  followed by the aliases (`opus`, `fable`, `sonnet`, `haiku`) and after them older versions by
+  id (`older: true`). The daemon gets the list from the `initialize` reply of an SDK process
+  launched in the home folder with hooks off and no prompt, so no model is reached; the "/" list
+  uses the same request, and its replies include the list too. It is cached for an hour.
+- **Until Claude Code has answered** (it isn't installed, or it timed out after 15 s), the list
+  is `source: "builtin"` with `error: "unreachable"`, holding Default, Opus 5.5, Fable 5.1,
+  Sonnet 5.5 and Haiku 5.5.
+- **The default's name:** Claude Code writes the default's model into its description
+  ("Opus 5.5 · Best for…"); the daemon removes that part, and clients name the default's model
+  from `model`.
+- **OpenRouter, `source: "openrouter"`:** first the provider's own models (always its `default`
+  slot, as `value: null`, then `opus`, `sonnet` and `haiku` as those aliases), then its
+  catalogue. The catalogue comes from `GET {baseUrl}/v1/models` at the provider's own address,
+  without the key (it's public), never through a redirect, in 8 s at most. It is sorted newest
+  first and holds only models whose `supported_parameters` contain `tools` (Claude Code doesn't
+  work without tools), with no `:batch` copies and 800 at most; a model already named in the
+  settings isn't repeated. Only `id`, `name` (without its "Vendor: " prefix), `created`,
+  `context_length` and `pricing` are read. It is cached for six hours. When a read fails, the
+  list stays as it was (or holds just the settings' models) with `error: "unreachable"`, and
+  another attempt follows five minutes later.
 - **Any other provider, `source: "settings"`:** the models named in its settings, as above.
 - **The default the owner set,** `setDefault`, on the subscription's list only: `model` in Claude
   Code's user `settings.json`, which the Default model card and a `/model` typed in a session write,
@@ -5099,12 +5151,12 @@ picker. Every list is the provider's whole offer; a client groups and searches i
   Default (no `--model`) runs it. The list's own Default row stays Claude Code's built-in default: a
   running session's picker uses the same list, where Default is `/model default`, which takes the
   setting out. Not read: a project's own `.claude/settings.json` and the `ANTHROPIC_MODEL` variable.
-- **The Android app** asks when the new-session sheet opens, past its own ten-minute keep there (the
-  default the owner set can change with no word), and shows a model with a week of its own
-  (`Usage.models`, "Fable", "Sonnet"; matched by the first word of its name) with that week's
-  meter. Its Default row and model chip are named by `setDefault` when there is one, and still send
-  no model. Codex's chip and DEFAULT mark follow `GET /v1/codex/models`' `isDefault`, asked past the
-  same keep.
+- **The Android app** fetches when the new-session sheet opens, once its own ten-minute cache
+  there has run out (the owner's default can change without notice). It shows a model that has a
+  week of its own (`Usage.models`, "Fable", "Sonnet"; matched on the first word of its name)
+  together with that week's meter. Its Default row and model chip take their name from
+  `setDefault` if there is one, and still send no model. Codex's chip and DEFAULT mark follow the
+  `isDefault` of `GET /v1/codex/models`, fetched under the same cache rule.
 
 ### Agent settings
 
@@ -5778,24 +5830,25 @@ when the file changes) and takes `failed` from either.
 `Session.model` is the model the session is using now. It is kept up to date for every client (the
 chip, the usage strip):
 
-- **Every reply:** the model of the main agent's latest reply. An alias it started with, `opus`,
-  gives way to the id it runs, `claude-opus-5-5`; clients shorten ids for chips.
-- **A /model in the terminal,** immediately: from its output ("Set model to Sonnet 5.5
-  (claude-sonnet-5-5)"), and from the status line, which Claude Code redraws straight away
-  (`model.id`, read every 3 s), when it changes and is newer than what the transcript last said. The
-  status line's `[1m]` is kept: replies never include it, and a model with or without it is still
-  the same model.
-- Every change goes out as a `session` message.
+- **Every reply:** the model named on the main agent's most recent reply. If the session began with
+  an alias (`opus`), the real id it runs (`claude-opus-5-5`) takes the alias's place. Clients
+  abbreviate ids on chips.
+- **A /model in the terminal,** once run, is picked up at once, from two places. One is its output
+  ("Set model to Sonnet 5.5 (claude-sonnet-5-5)"). The other is the status line, which Claude Code
+  repaints immediately (`model.id`, polled every 3 s); it is used when the value changes and is more
+  recent than the transcript's last word. The `[1m]` from the status line is kept: replies never
+  carry it, and a model with it and the same model without it count as one model.
+- Each change is sent as a `session` message.
 
-**Switching it:** `POST /v1/sessions/{id}/model`. Another provider means moving the session
-(`…/provider`). The session shows the new model at once (the option's id when known) and broadcasts
-it, then:
+**Switching it:** `POST /v1/sessions/{id}/model`. To change provider instead, move the session
+(`…/provider`). The new model appears on the session straight away (the option's id, when known) and
+is broadcast. What happens next depends on the kind of session:
 
-- **A shared terminal:** `/model <value>` (`/model default`) is typed into it the way a prompt is
-  (Claude Code accepts it while Claude works, and uses it from its next request), with
-  `applies: "next_turn"` while the session is working or starting, and otherwise `"now"`. When it
-  can't be typed, the answer is 409 `busy`, with `reason` `needs_answer` (an approval is open),
-  `waiting` (a dialog or menu), `typing` (unsent text, given in `pending`), `starting` or
+- **A shared terminal:** `/model <value>` (for example `/model default`) is typed in the same way as
+  a prompt. Claude Code takes it even mid-work and applies it from its next request. This gives
+  `applies: "next_turn"` if the session is working or starting, and `"now"` otherwise. If it can't
+  be typed, the answer is 409 `busy`, with `reason` one of `needs_answer` (an approval is open),
+  `waiting` (a dialog or menu), `typing` (unsent text, returned in `pending`), `starting` or
   `terminal_busy`.
 - **A `claude agents` job** (`agentJob`), a stopped or finished one too: through
   `claude attach <job>`, as the effort route does (it wakes a stopped job), then `/model` typed as
@@ -5804,16 +5857,15 @@ it, then:
   that doesn't open, is 409 `busy` with `reason: "terminal_busy"`, nothing typed and nothing
   recorded (the session keeps the model it had). The Android app offers the model picker for such a
   job, as the mode and effort ones.
-- **A session the daemon runs (Agent SDK):** its next query starts on it (`applies: "next_turn"`
-  while a turn runs, else `"now"`).
+- **A session the daemon runs (Agent SDK):** the next query uses the new model
+  (`applies: "next_turn"` during a turn, otherwise `"now"`).
 - **A terminal Hypernova doesn't hold:** 409 `terminal_model`.
-- **An ended session:** it resumes on it (`applies: "next_turn"`; kept in memory until it resumes
-  for a session the daemon didn't start). Not a `claude agents` job: that one goes through
-  `claude attach` (above), as its resume would.
+- **An ended session:** it resumes on that model (`applies: "next_turn"`). For a session the daemon
+  didn't start, the model is held in memory until it resumes. A `claude agents` job is the
+  exception: it goes via `claude attach` (above), as its resume would.
 
-A session on a provider other than the subscription costs money: the switch needs
-`confirmPaid: true` (409 `confirm_paid` otherwise), unless the model is free
-(price 0).
+Off the subscription a session costs money, so switching requires `confirmPaid: true` (without it,
+409 `confirm_paid`). A free model (price 0) is the exception.
 
 **The default model stays** (`daemon/src/keep-default.ts`; docs/DECISIONS.md, "A switch from
 Hypernova keeps the default model"). Claude Code's interactive `/model` saves its pick as `model` in
@@ -5905,31 +5957,35 @@ Claude Code's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (`clau
 There is no way back to "default" from here: the Android app offers the five levels.
 ### Account
 
-Whether Claude can reply on this server, and why not: a usage limit, credit run out, signed out, the
-plan's end, a hold. `daemon/src/account/` (connected in `daemon/src/account.ts`); the classifier is `daemon/src/blockers/` (connected in `daemon/src/blockers.ts`). Type:
-`Account`.
+Whether Claude is able to reply on this server and, if not, why: a usage limit, credit used up,
+signed out, the plan ended or a hold. Code: `daemon/src/account/` (wired in via
+`daemon/src/account.ts`); the classifier: `daemon/src/blockers/` (wired in via
+`daemon/src/blockers.ts`). Type: `Account`.
 
 #### Where it comes from
 
-Claude Code writes an API error into the transcript as a reply of its own (`message.model`
-`"<synthetic>"`, `isApiErrorMessage: true`) with `error`, `apiError`, `apiErrorStatus` and, for a
-quota, `apiErrorParams.rate_limit_info` (`status`, `resetsAt` in seconds, `rateLimitType`,
-`overageStatus`, `overageResetsAt`, `overageDisabledReason`, `isUsingOverage`).
+When an API call fails, Claude Code logs the error in the transcript as if it were its own reply
+(`message.model` `"<synthetic>"`, `isApiErrorMessage: true`). The entry carries `error`, `apiError`,
+`apiErrorStatus` and, for a quota, `apiErrorParams.rate_limit_info` (`status`, `resetsAt` in
+seconds, `rateLimitType`, `overageStatus`, `overageResetsAt`, `overageDisabledReason`,
+`isUsingOverage`).
 
 The daemon reads:
 
-- those entries (a subagent's left in the main transcript only tell the account);
-- the StopFailure hook (at once, before the transcript has the line);
-- the SDK's assistant `error`, `rate_limit_event` with `status: "rejected"`, a `result` with
-  `terminal_reason: "blocking_limit"` or a 401, 402, 403 or 429 `api_error_status`, and
-  `auth_status.error`;
+- those entries (where a subagent's entries are left in the main transcript, they only inform the
+  account);
+- the StopFailure hook, immediately, before the line reaches the transcript;
+- from the SDK: the assistant's `error`, a `rate_limit_event` with `status: "rejected"`, a `result`
+  with `terminal_reason: "blocking_limit"` or with an `api_error_status` of 401, 402, 403 or 429,
+  and `auth_status.error`;
 - Claude Code's limit notices (below);
-- the "Your Claude Code trial has ended." dialog in a shared terminal;
+- in a shared terminal, the dialog "Your Claude Code trial has ended."
 - checks.
 
-The kind comes from the fields, because Claude Code's words differ between the terminal and the SDK,
-and between versions. The text is shown, and read only when it's all there is (a StopFailure hook
-has no `rate_limit_info`: its "resets 2am (Europe/Moscow)" is read).
+The kind of problem is decided from the fields, because Claude Code's wording differs between the
+terminal and the SDK, and from one version to the next. The text itself is displayed, and is parsed
+only when there is nothing else: the StopFailure hook lacks `rate_limit_info`, so its "resets 2am
+(Europe/Moscow)" is parsed.
 
 #### What each says
 
@@ -5954,83 +6010,93 @@ has no `rate_limit_info`: its "resets 2am (Europe/Moscow)" is read).
 
 #### Limit notices
 
-`system`, subtype `informational`, level `notice`, and the warnings Claude Code gives when it gives
-up on carrying on. Of these lines only the limit's are shown, as notices, without the tails only a
-terminal can use: " · esc to cancel", " · /rate-limit-options to re-arm", " (/rate-limit-options to
-…)", " · press enter to continue", " · send a prompt to continue".
+These are `system` entries of subtype `informational` at level `notice`, plus the warnings Claude
+Code prints when it gives up carrying on. Only the limit lines among them are shown, as notices,
+with the endings that only make sense in a terminal removed: " · esc to cancel",
+" · /rate-limit-options to re-arm", " (/rate-limit-options to …)", " · press enter to continue" and
+" · send a prompt to continue".
 
 | Line | Effect |
 |---|---|
-| "Usage limit reached[ again] · continuing automatically at 2am" (also "Continuing automatically …" and /rate-limit-options' "Claude Code will continue automatically at 2am.") | sets `limit.autoResumeAt` (that time, else `resetsAt`) and the session's resume |
-| "Automatic continue cancelled · …", "… was turned off", "… stopped …" | set them to null |
-| "Usage limit has reset · press enter to continue", "Automatic continue did not run …" | make it ready |
-| "Usage limit reset · continuing automatically" (or "… available again · continuing now") | ends the limit |
+| "Usage limit reached[ again] · continuing automatically at 2am" (also "Continuing automatically …" and /rate-limit-options' "Claude Code will continue automatically at 2am.") | Sets `limit.autoResumeAt` to that time (or else to `resetsAt`) and sets the session's resume. |
+| "Automatic continue cancelled · …", "… was turned off", "… stopped …" | Sets both `limit.autoResumeAt` and the session's resume to null. |
+| "Usage limit has reset · press enter to continue", "Automatic continue did not run …" | The session's resume becomes ready. |
+| "Usage limit reset · continuing automatically" (or "… available again · continuing now") | The limit is over. |
 
 See Auto-continue.
 
 #### Episodes
 
-- One per state, window and reset (within 2 minutes). Many sessions hitting the same limit make one
-  `{t:"account"}`, with the first one's `since`, `sessionId` and text; the rest only add what it
-  didn't know (the reset).
-- Another state or window begins another episode, with a new `since`. Clients notify once per
-  `since`.
-- A sign-out during a limit keeps the limit underneath: signing in again brings it back, `since` and
-  all (no new notification), while its reset is still ahead.
-- Kept in `<support>/account.json` (0600), so a restart keeps it.
-- Old news changes nothing: a limit whose reset has passed, an error from before the account last
-  worked (a reply to a request sent after it, a sign-in), or a sign-in or plan error first read more
-  than 30 minutes after it happened (a history opened late: a check decides).
-- Nor does a session's inherited history, which still shows in its chat: a fork's copy of its
-  parent's lines (Claude Code marks them `forkedFrom`; the parent's read told the account already),
-  or a session's lines from before it moved to another provider (read as the one it ran on then).
+- An episode is one state, one window and one reset; resets within 2 minutes of each other count as
+  one. However many sessions hit the same limit, a single `{t:"account"}` goes out, holding the
+  first session's `since`, `sessionId` and text. The other sessions only add what it lacked (the
+  reset).
+- A different state or window opens a new episode with a fresh `since`. Clients send one
+  notification per `since`.
+- Signing out during a limit leaves the limit underneath. On signing back in, the limit returns with
+  its `since` unchanged (so there is no second notification), provided its reset hasn't passed.
+- Episodes are stored in `<support>/account.json` (0600), so they survive a restart.
+- Information that is out of date is ignored. That covers a limit whose reset has passed; an error
+  from before the account last succeeded (a sign-in, or a reply to a request sent after the error);
+  and a sign-in or plan error that only came to light more than 30 minutes after it happened (a
+  history opened late), which a check settles instead.
+- Nor does history a session inherited, though it still appears in the chat: a fork's copy of its
+  parent's lines (Claude Code marks them `forkedFrom`, and the parent's reading already informed the
+  account), or a session's lines from before it switched provider (these are interpreted as the
+  provider it was on then).
 
 #### Clearing
 
 The account clears on:
 
-- a real reply on the built-in provider to a request sent after the episode began. A model's limit
-  clears only by a reply from that model. A limit Claude runs past on usage credits (`usingCredits`)
-  doesn't clear by a reply at all, since replies are what the credits buy;
+- the built-in provider genuinely replying to a request that was sent once the episode had begun.
+  When the limit belongs to one model, only that model's reply can clear it. A limit Claude is
+  running past on usage credits (`usingCredits`) never clears through replies, since replies are
+  exactly what the credits pay for;
 - "Login successful" (/login), which ends a sign-out;
 - the "Usage limit reset" notice;
-- the reset passing (looked at every 30 s; a limit whose reset Claude Code didn't say lasts 6 hours
-  at most);
+- the reset time going by (checked every 30 s). A limit for which Claude Code gave no reset lasts 6
+  hours at most.
 - a check (below).
 
-A provider's status clears on a reply from it, or editing or deleting it. `limited` also ends at its
-reset, else 3 hours after it began; `down` after 10 minutes; `no_credit` when its balance shows
-credit again; `bad_key` when a balance read works (see Providers).
+A provider's status clears on a reply from that provider, or when the provider is edited or deleted.
+In addition, `limited` ends at its reset, or 3 hours after it started if there is no reset; `down`
+ends after 10 minutes; `no_credit` ends once the balance shows credit; and `bad_key` ends once a
+balance read succeeds (see Providers).
 
 #### Sessions
 
-An API error that stops a session sets its `blocked` and leaves it `idle`, not `error` (SDK sessions
-too: no failed result row). `lastText` stays Claude's own words: the error is a `notice` with
-`blocker`, never an `assistant` event.
+An API error that halts a session sets the session's `blocked` and leaves it `idle` rather than
+`error`. This holds for SDK sessions too: there is no failed result row. Since the error arrives as
+a `notice` with `blocker` and never as an `assistant` event, `lastText` still holds Claude's own
+words.
 
-`blocked` goes with a real reply in that session, or once it no longer holds: its reset passed, the
-account or the provider works again, (for a 5-hour or weekly limit) a later request on the account
-went through, or (for a limit or credit) the account has been ok since it stopped the session (its
-reset, "Usage limit reset").
+`blocked` is removed by a genuine reply in that session, or as soon as it stops being true: when its
+reset has gone by; when the account or provider works again; for a 5-hour or weekly limit, when a
+later request on the account has succeeded; or, for a limit or credit, when the account has been ok
+since the moment that stopped the session (its reset, or "Usage limit reset").
 
 #### Usage
 
-A 5-hour or weekly rejection fills that window (`pct: 100` with the rejection's reset), which status
-lines from the same window can't lower, and a restart keeps (from `account.json`). While
-`logged_out`, `no_subscription` or `on_hold`, `Usage.source` is `"stale"`, with the last numbers
-known.
+When a request is rejected for the 5-hour or weekly window, that window is set to full
+(`pct: 100`) and given the rejection's reset. No status line from the same window can lower it
+again, and after a restart it is restored from `account.json`. In
+the states `logged_out`, `no_subscription` and `on_hold`, `Usage.source` is `"stale"` and the last
+known numbers are kept.
 
 #### The check
 
-`claude auth status --json` (10 s at most), reading `loggedIn`, `authMethod`, `apiProvider`,
-`subscriptionType` and `loginExpiresAt` only. The email and organization it also prints are never kept, logged or sent.
+The check runs `claude auth status --json` (10 s limit) and reads only `loggedIn`, `authMethod`,
+`apiProvider`, `subscriptionType` and `loginExpiresAt`. The email address and organisation it prints
+as well are never stored, logged or sent.
 
-It runs: at start; on a sign-in or plan error; after a sign-in (here, or /login in a terminal); on
-`POST /v1/account/check`; when the status line has carried no limits for 30 minutes from any session
-on the built-in provider that wrote one lately; every 30 minutes while the account is neither ok
-nor limited; when a day has passed since the last one began, whatever the state; and once after
-`loginExpiresAt` has passed, if none began since. The last two are asked at the account's 30-second
-tick: no new timer.
+A check is triggered by the daemon starting, by a sign-in or plan error, by a sign-in (made here, or
+with /login in a terminal) and by `POST /v1/account/check`. One also runs after a 30-minute stretch
+in which the status line has carried no limits from any built-in-provider session that wrote one
+recently. While the account is neither ok nor limited, the check repeats every 30 minutes. In any
+state, one runs once a day has gone by since the last check started, and one runs once after
+`loginExpiresAt` has passed, unless a check has started since. The last two are decided on the
+account's 30-second tick, without a timer of their own.
 
 #### When the sign-in ends
 
@@ -6045,43 +6111,49 @@ it signed out clears it. A different date is a different `Account`, so `{t:"acco
 Only the date reaches a client, never the token. Clients show it in Settings, and on Home within 10
 days of it (Claude Code's own warning window), amber in the last 2.
 
-- Not signed in → `logged_out` (`not_logged_in`).
-- Signed in with Claude but no plan, when something pointed there (a refused login, a sign-in just
-  now) → `no_subscription` (`ended`).
-- Signed in with a plan → `plan`. It ends a sign-out or a missing plan a check found, or any after a
-  sign-in Claude Code reported ("Login successful"), but not one an API error reported: it reads the
-  token on the server, the API may still refuse it, and a failed sign-in leaves it there.
+- Signed out: `logged_out` (`not_logged_in`).
+- Signed in with Claude but without a plan, when there was reason to look (a refused login, a
+  sign-in a moment ago): `no_subscription` (`ended`).
+- Signed in, with a plan: `plan` is filled in. This ends a sign-out or a missing plan that a check
+  found, or any state after a sign-in Claude Code reported ("Login successful"). It doesn't end one
+  reported by an API error: the check only reads the token on the server, the API may still reject
+  it, and a failed sign-in leaves the token in place.
 
-The SDK's `accountInfo()` (from the process the "/" list starts) fills `plan` too.
+`plan` is also filled in from the SDK's `accountInfo()`, from the process that the "/" list
+launches.
 
 #### Signing in again
 
-`POST /v1/account/login`: `claude auth login` in a holder of its own (not a session; 500 columns wide
-so the address fits one line; `hn ls` lists it), with `login.state` `starting`. `method` says how:
-`subscription` is `--claudeai`, `console` is `--console`, the command's own flags for API billing
-(its `--help`, Claude Code 2.1.317). Both end at the same plain prompt, each at its own page
-(claude.com and platform.claude.com, 2.1.317). A third-party platform (Bedrock, Vertex, Foundry) has
-no flag: it's a provider, or a terminal.
+`POST /v1/account/login` runs `claude auth login` in a dedicated holder, with `login.state`
+`starting`. The holder is not a session; it is 500 columns wide so the address stays on one line,
+and `hn ls` shows it. `method` picks the kind of sign-in: `subscription` uses `--claudeai` and
+`console` uses `--console`, which is the command's own flag for API billing (from its `--help`,
+Claude Code 2.1.317). Both end at the same plain prompt, but each at its own page (claude.com and
+platform.claude.com, 2.1.317). A third-party platform (Bedrock, Vertex, Foundry) has no flag: use a
+provider, or a terminal.
 
 `again: true` is for signing in while signed in, as a /login is, to change account. The account being
 fine then says nothing about this sign-in, so it isn't what ends it: a refused code starts it over
 as below, and a code turned away or the time running out is `failed`, as when signed out.
 
-**The address.** The sign-in page's address is read off its screen (an `https://` link on claude.ai,
-claude.com or anthropic.com, joined back if it wraps) into `login.url`, and the state becomes
-`waiting_code`. Each sign-in has an address of its own (its `state` and PKCE challenge). The first
-whole address (with its `state`) stays. A later read replaces it when it carries it further, or when
-it is a new sign-in (a `state` that isn't the start of the shown one's, nor it of the new one's)
-read from an address that runs to the end of its line, as Claude Code prints it. A read cut short
-never does (once a window opens on the holder, the screen narrows). `where: "mac"` also opens it in
-a terminal window on the server, once the address is read, as `POST /v1/sessions/{id}/open` does.
+**The address.** It is read from the sign-in screen into `login.url` (an `https://` link on
+claude.ai, claude.com or anthropic.com, reassembled if it wraps), and the state becomes
+`waiting_code`. Every sign-in has a distinct address (its `state` and PKCE challenge). The first
+complete address, including its `state`, is kept. Just two kinds of later reading can replace it:
+one that extends it, and one for a new sign-in, taken from an address that runs to the end of its
+line the way Claude Code prints it. A new sign-in here means a `state` that is not a prefix of the
+shown one, nor the shown one a prefix of it. A truncated reading never replaces it, since opening a
+window on the holder narrows the screen. With `where: "mac"`, once the address is read it is also
+opened in a terminal window on the server, as `POST /v1/sessions/{id}/open` does.
 
-**The code.** The client opens the page, which shows a code (`<code>#<state>`).
-`POST /v1/account/login/code` checks it is one, and of this page (a code ending with another
-sign-in's `state` is 400 `bad_code`: Claude Code would end the sign-in over it), waits until the
-code prompt ("Paste code here if prompted >") shows (8 s at most), checks the code against the
-address on that same screen, then types it there as raw keys and Enter (not the way prompts are
-typed, never logged) → `finishing`. While Claude Code checks it, another code is 409 `not_ready`.
+**The code.** The client opens the page, and the page displays a code (`<code>#<state>`).
+`POST /v1/account/login/code` checks that it is a code and that it belongs to this page: a code
+ending in a different sign-in's `state` gets 400 `bad_code`, because Claude Code would abort the
+sign-in on it. Next, the code prompt ("Paste code here if prompted >") is given at most 8 s to show
+up. Once it has, the code is compared with the address on that same screen and then entered there
+as raw keystrokes followed by Enter; this differs from the way prompts are typed, and the code is
+never logged. The state becomes
+`finishing`. While Claude Code is checking the code, a further code gets 409 `not_ready`.
 
 **Claude Code's own /login.** The interactive one a session's terminal shows when /login is typed
 there, or on a first run. As read from Claude Code 2.1.317 (`daemon/test/fixtures/login-screens/`):
@@ -6093,17 +6165,18 @@ While any of them shows, the session has `loginScreen: true`, read with the menu
 `menu` still set on the menu steps. The phone doesn't type a /login: it goes to `POST
 /v1/account/login` instead. `POST /v1/sessions/{id}/interrupt` is the Esc that closes this screen.
 
-**The answer.** `claude auth login` (Claude Code 2.1.300; the prompt is the same on 2.1.317 and
-2.1.322) is a plain line prompt, not the interactive /login screen, and has no error page. At the
-prompt it turns the terminal's echo off (raw mode; measured on 2.1.319, 2.1.321 and 2.1.322), so a
-code typed there never shows and its answer follows the prompt on the same line
-(`Paste code here if prompted > Login successful.`; `daemon/test/fixtures/login-screens/auth-login-*.txt`).
-The answer is read from the prompt's own line, after its `>` (only words with a space in them: where a
-terminal echoes, the code is what's there), and from the lines below it:
+**The answer.** Instead of the interactive /login screen, `claude auth login` shows a plain one-line
+prompt, and it has no error page (Claude Code 2.1.300; the same prompt on 2.1.317 and 2.1.322).
+While that prompt waits, the terminal's echo is off (raw mode; measured on 2.1.319, 2.1.321 and
+2.1.322). A typed code therefore can't be seen, and the reply shows up on the prompt's own line,
+after it (`Paste code here if prompted > Login successful.`;
+`daemon/test/fixtures/login-screens/auth-login-*.txt`). The reply is read from the prompt's line
+after its `>`, taking only words that contain a space (where a terminal does echo, what's there is
+the code), and from the lines underneath:
 
-- A code without both halves gets "Invalid code…" and the prompt waits for another (→ `waiting_code`
-  with `error`).
-- A code Anthropic's server refuses ends the command ("Login failed: …", exit 1).
+- A code missing one of its two halves gives "Invalid code…", and the prompt waits for a new one
+  (the state becomes `waiting_code`, with `error`).
+- A code Anthropic's server rejects ends the command ("Login failed: …", exit 1).
 - So does a request that never got an answer, in the same words: measured on 2.1.322 and 2.1.323
   against a stand-in server on loopback, `Login failed: getaddrinfo EAI_AGAIN platform.claude.com`, `…
   connect ECONNREFUSED …`, `… proxy refused the connection`, `… socket hang up`, `… Request failed with
@@ -6113,26 +6186,29 @@ terminal echoes, the code is what's there), and from the lines below it:
   waits for its own time limit. 2.1.323's better sign-in errors are in the interactive /login only
   ("OAuth error: Couldn't get an answer from the sign-in service (timed out). …", "… (HTTP 500). Try
   again in a moment."), whose words the daemon doesn't read.
-- A right code can end it with exit 1 too, without "Login failed", when the account can't sign in
-  (on hold, or an organization's policy).
-- The command's answer is read below its prompt, on the screen it ended with (the holder's `exit`
-  carries it), also after a code the owner pasted himself in a terminal window.
-- Only "Login successful." is a sign-in. Its exit code alone counts only when its screen is unknown
-  (a command a signal ended, Ctrl-C or the time running out, exits with 0 too).
+- Even a correct code can lead to exit 1 without any "Login failed". This happens when the account
+  may not sign in, because of a hold or an organisation's policy.
+- The command's reply is read underneath its prompt, on its final screen (carried by the holder's
+  `exit`), including after a code the owner pasted into a terminal window by hand.
+- Only "Login successful." counts as signed in. The exit code alone matters only when the screen is
+  unknown: a command ended by a signal, by Ctrl-C or by running out of time also exits with 0.
 
 **What follows.**
 
-- A refused code ("Login failed", or, after a code the daemon typed, a failed exit with nothing to
-  read) changes nothing, so no check runs. Unless the account works again meanwhile (a /login in a
-  terminal, a reply), the daemon starts a new sign-in at once in a new holder, at a new address
-  (`starting`, then `waiting_code`, with an `error` saying to open the page again: the old page's
-  codes are spent), three times in a row at most (the fourth refused code ends it).
-- Any other answer to a code the daemon typed → `failed` with Claude Code's words as `error` (a new
-  sign-in would end the same way).
-- Otherwise a check when the holder exits, which ends a sign-out the API reported only after "Login
-  successful": no longer signed out → `login: null`; else `failed` with `error`.
-- After 10 minutes (counted again from each new sign-in) the holder is ended (`failed`, timed out).
-  `DELETE` ends it (`login: null`). One left running from before a daemon restart is ended at start.
+- Nothing changes after a rejected code ("Login failed", or, after a code the daemon typed, a failed
+  exit with nothing readable), so the daemon runs no check. Unless the account starts working again
+  in the meantime (a /login in a terminal, a reply), the daemon immediately begins a new sign-in in
+  a new holder at a new address: `starting`, then `waiting_code`, with an `error` telling the person
+  to open the page again, since the old page's codes are used up. It does this at most three times
+  in a row; a fourth rejected code ends it.
+- If the daemon entered the code and the reply is something else again, the state becomes `failed`
+  and `error` holds what Claude Code printed. There is no retry, since a fresh attempt would fail
+  identically.
+- Otherwise, a check runs when the holder exits. It ends a sign-out that the API reported only after
+  "Login successful". No longer signed out: `login: null`. Still signed out: `failed`, with `error`.
+- Once 10 minutes pass, the holder is ended (`failed`, timed out); each new sign-in starts those
+  10 minutes again. Calling `DELETE` also ends it (`login: null`). When the daemon starts, it ends
+  any holder left running from before it restarted.
 
 **The log.** Each step of a sign-in is a line in `daemon.log`, by the holder's id and words of the
 daemon's own, never the address, the code, a `state`, a token or what Claude Code printed:
@@ -6148,81 +6224,83 @@ typed <yes|no>, timed out <yes|no>`, `sign-in check after it: account <state> <r
 
 `POST /v1/sessions/{id}/provider`:
 
-- An SDK session takes it with its next prompt; its model goes back to the provider's default.
-- A client-started shared terminal that is idle restarts on the same conversation (`--resume`) with
-  the new provider's environment, which Claude Code reads only at start. The old claude's end isn't
-  the session's: SessionEnd hooks, which SIGHUP makes it run, are passed over until 15 s after the
-  new claude starts, and so is the old one's registry entry, by its pid, when it was known. Agents
-  it ran in the background end with it. If the new claude can't start, the session has `ended`.
-- One started in a terminal on the server, or open in a terminal Hypernova doesn't hold, forks
-  (`forked: true`; the new session is the one to use). Where shared terminals can't run, an SDK
-  session forks with its first prompt.
-- One that has ended resumes on the new provider.
+- An SDK session switches with its next prompt, and its model reverts to the provider's default.
+- An idle shared terminal started from a client restarts on the same conversation (`--resume`) with
+  the new provider's environment, since Claude Code only reads that at start. The session is not
+  treated as ending when the old claude ends. Until 15 s after the new claude starts, SessionEnd
+  hooks (which SIGHUP triggers) are ignored, and so, by pid when that is known, is the old claude's
+  registry entry. Background agents it was running end with it. If the new claude fails to start,
+  the session is `ended`.
+- Sessions begun from a server-side terminal, or currently open in one not held by Hypernova: the
+  move creates a fork (`forked: true`), and the fork is what to use from then on. On servers without
+  shared terminals, an SDK session is forked when its first prompt arrives.
+- An ended session resumes on the new provider.
 
-Its `blocked` clears. A resumed session keeps the provider its record names. A session a limit
-stopped can move even while its terminal shows Claude Code's dialog about the limit. An approval or
-another dialog still makes it `busy`, and so does a move still under way (until 15 s after the new
-claude starts).
+The session's `blocked` is cleared. A resumed session stays on the provider its record names. A
+session stopped by a limit can move even while its terminal shows Claude Code's limit dialog. It is
+still `busy` while an approval or any other dialog is open, and while a move has not yet finished,
+which lasts until 15 s after the new claude starts.
 
 ### Auto-continue
 
-Whether a session a limit stopped carries on by itself (`daemon/src/resume/`), as
+Whether a session stopped by a limit resumes on its own (`daemon/src/resume/`). It is exposed as
 `Session.blocked.resume` (type: `Resume`).
 
-- **Who decides.** Claude Code decides for its own terminal sessions on the subscription: it carries
-  on at the reset plus 30–90 s, at most twice in a row, within 24 hours, unless its
-  `autoContinueAtUsageLimit` setting is false. Its notices (see Account) set the state, and until
-  one comes (5 s) the resume is null.
+- **Who decides.** For its own terminal sessions on the subscription, Claude Code decides. Unless
+  its setting `autoContinueAtUsageLimit` is false, it carries on 30–90 s after the reset, at most
+  twice in a row and within 24 hours. Its notices (see Account) set the state; until one
+  arrives (5 s), the resume is null.
 - **What the daemon carries on** is what Claude Code can't:
-  - an SDK session at the subscription's 5-hour or weekly reset (+30–90 s; not one model's limit;
-    the same setting, 24 hours and two re-arms);
-  - a session on another provider `limited` with a reset the provider gave (+5–20 s);
-  - a session whose Claude Code exited during the wait (`off`, `exited`; turned on, it continues in
-    a new shared terminal).
-- **Its text.** For the subscription, Claude Code's own: "Your claude.ai usage limit has reset.
+  - SDK sessions, 30–90 s after the subscription's 5-hour or weekly window resets. A single model's
+    limit doesn't count, and the same setting, the 24 hours and the two re-arms apply.
+  - A session on another provider that is `limited`, with a reset that provider gave (+5–20 s).
+  - A session whose Claude Code exited while waiting (`off`, `exited`); switched on, it carries on
+    in a new shared terminal.
+- **Its text.** On the subscription, Claude Code's own words: "Your claude.ai usage limit has reset.
   Continue the task you were working on when the limit was reached; do not repeat work that is
-  already complete." For another provider: "The rate limit has passed. Continue the task you were
+  already complete." For other providers: "The rate limit has passed. Continue the task you were
   working on when it was reached; do not repeat work that is already complete." Such a prompt, and
-  Continue's ("You can carry on now. …"), is a notice row in the chat ("Continued by itself after
-  the limit", "Continued after the limit"), never the owner's bubble.
-- **Never by itself:** out of credit, a refused key, and every other case except a sign-out
-  (`resume: null`; a sign-out follows its own rules, see After signing in again). A rate limit that
-  gave no reset, or a provider that is `down`, is `off` with `no_reset` and can't be armed (the card
-  offers Try again). An observed terminal (not shared) shows its state, and both switches are off
-  there.
-- **Firing.** At `at`, when the session is idle with no approval, menu or dialog open (otherwise
-  20 s later):
-  - if the account or provider still says limited with a later reset, it waits for that one;
-  - out of credit or a refused key by then, never;
-  - more than 30 minutes late (the server slept, the daemon was down): `ready`, `slept`;
-  - unsent text in the terminal: `ready`, `dropped` (never typed over);
-  - hit again within 15 minutes of carrying on: armed again, twice at most, then `off`, `repeated`.
-- **Ready.** When what stopped it has ended and it isn't armed, the block remains with
-  `state: "ready"`. Its `why` keeps `cancelled`, `slept`, `dropped`, `repeated` or `exited`, and is
-  `"back"` for a provider that recovered (credit again, a key that works, a limit that's over).
-  Claude Code's "has reset · press enter" and "did not run" notices create one even on a session
-  whose block had already cleared. It goes away with a prompt or a turn, a reply, after 12 hours, or
-  when the session moves to another provider.
-- **The switch in a terminal** (`by: "claude"`): one at a time per session. It works only while
-  Claude is idle (the session isn't working or starting, Claude Code's registry doesn't say busy,
-  and there is no spinner; otherwise 409 `not_limited`, since it has just carried on and no key gets
-  pressed), while no approval or other dialog is open, and while the input box is empty or holds
-  Claude Code's "continue".
-  - Whether it's armed now is read from the newest of Claude Code's limit lines above the box (its
-    armed notice stays in the conversation after a cancel, so an old "esc to cancel" means nothing
-    on its own).
-  - Off presses Esc once while it's armed. Otherwise (and always to turn it on) it types
-    `/rate-limit-options` (after clearing "continue" with Backspace, never Ctrl+C) and picks "Don't
-    continue automatically" or "Wait here, then continue automatically …" in the menu titled "What
-    do you want to do?" (one Claude Code opened itself is answered in place). A menu offering the
-    other option means it's that way already: it's closed with Esc and the switch follows.
-  - It counts as confirmed by Claude Code's notice, or by a limit line on the screen that wasn't
-    there before, within 4 s; otherwise 409 `not_confirmed`. It is logged without what the screen
-    showed.
+  Continue's ("You can carry on now. …"), appears in the chat as a notice row ("Continued by itself
+  after the limit", "Continued after the limit"), never as a bubble from the owner.
+- **Never by itself:** out of credit, a rejected key, and every other case apart from a sign-out
+  (`resume: null`; sign-outs have rules of their own, see After signing in again). When no reset is
+  given for a rate limit, or a provider is `down`, the result is `off` with `no_reset`; it can't be
+  armed, and the card offers Try again. In an observed terminal (not shared) the state is displayed,
+  yet both switches are off.
+- **Firing.** It fires at `at` if the session is idle with no approval, menu or dialog open, and
+  otherwise 20 s later:
+  - account or provider still limited, now with a reset further off: postponed to that new time;
+  - if by then it's out of credit or the key is rejected: never;
+  - more than 30 minutes late (the server was asleep, the daemon down): `ready`, `slept`;
+  - unsent text in the terminal: `ready`, `dropped` (it never types over it);
+  - limited again within 15 minutes of resuming: re-armed, at most twice, then `off`, `repeated`.
+- **Ready.** Once whatever stopped it is over and nothing is armed, the block stays with
+  `state: "ready"`. `why` keeps `cancelled`, `slept`, `dropped`, `repeated` or `exited`, and is
+  `"back"` when a provider recovered (credit again, a working key, a finished limit). Even if the
+  session's block had already cleared, one is created by Claude Code's "has reset · press enter" and
+  "did not run" notices. A prompt, a turn or a reply removes it, as do the session moving provider
+  and 12 hours passing.
+- **The switch in a terminal** (`by: "claude"`): one per session at a time. Three things must be
+  true for it to work. Claude must be idle (the session not working or starting, Claude Code's
+  registry not saying busy, no spinner; otherwise 409 `not_limited`, because it has just resumed
+  and no key is pressed). No approval or other dialog may be open. The input box must be empty or
+  contain only Claude Code's "continue".
+  - The current state (armed or not) is what the most recent limit line printed over the input box
+    says. After a cancel, the earlier armed notice is still visible in the conversation, so an "esc
+    to cancel" seen there doesn't on its own mean armed.
+  - Off: one Esc while armed. In every other case, and always to switch it on, it types
+    `/rate-limit-options` (after deleting "continue" with Backspace, never Ctrl+C) and chooses
+    "Don't continue automatically" or "Wait here, then continue automatically …" in the menu headed
+    "What do you want to do?". A menu Claude Code opened by itself is answered where it is. If the
+    menu offers the other option, it is already set that way: the menu is closed with Esc, and the
+    switch matches it.
+  - The change is confirmed by Claude Code's notice, or by a limit line appearing on screen that was
+    absent before, within 4 s; if neither comes, 409 `not_confirmed`. The log entry leaves out what
+    the screen showed.
 - **Continue after a limit in a terminal** (`POST …/continue {reason: "limit"}`): Claude Code's own
-  "continue" in the box (its "press enter to continue" after the server slept through the reset) is
-  removed with Backspace, and the continuation is typed instead. Any other text there gets 409
-  `typing`, as for a prompt.
+  "continue" sitting in the box (its "press enter to continue" after the server slept past the
+  reset) is deleted with Backspace and the continuation is typed in its place. Any other text in the
+  box gives 409 `typing`, as with a prompt.
 - Stored in `<support>/resume.json` (0600), so a restart keeps whatever is armed, off or ready.
 
 #### After signing in again
@@ -6272,23 +6350,23 @@ there's a `ready` to show.
 
 ### Session usage, the to-do list and Rewind
 
-The chat's strip, its pinned checklist and "Rewind to here" (`daemon/src/session-usage.ts`,
-`todos.ts`, `rewind.ts`). Nothing is pushed: the Android app asks for the usage when a session opens
-and again 1.5 s after its transcript stops changing, and for the to-do list when one of its to-do
-tools runs or ends. Types: `SessionUsage`, `Todo`.
+Three features of the chat: the usage strip, the checklist pinned at its top, and "Rewind to here"
+(`daemon/src/session-usage.ts`, `todos.ts`, `rewind.ts`). The server never pushes these. The Android
+app fetches usage on opening a session and again 1.5 s after the transcript goes quiet, and fetches
+the to-do list whenever a to-do tool starts or finishes. Types: `SessionUsage`, `Todo`.
 
-- **Reading.** Each transcript (the session's and its agents' under `<session>/subagents/`) is read
-  once, then only what was added. A message is logged once per content block, its usage repeated: it
-  counts once. The status line file (`<support>/statusline/<id>.json`, interactive sessions only)
-  gives the real window size and Claude Code's own cost. It's trusted for 6 hours and only for the
-  model it names.
-- **Prices** are Claude Code's own table (per million tokens: input, output, cache writes for 5
-  minutes and an hour, cache reads; $0.01 a web search), so the estimate matches what `/cost` would
-  say.
-- **The to-do list** is the list the last successful TodoWrite wrote, or the tasks made with
-  TaskCreate (its id read from its result, "Task #3 created successfully") and changed with
-  TaskUpdate (`deleted` drops one). A list written empty is no list. The Android app shows it only
-  while a turn runs and something is left to do.
+- **Reading.** Every transcript (the session's, plus its agents' under `<session>/subagents/`) is
+  read in full once, then only for additions. Claude Code logs a message once per content block,
+  repeating its usage each time; that usage is counted once. The status line file
+  (`<support>/statusline/<id>.json`, interactive sessions only) supplies the true window size and
+  Claude Code's own cost. It is trusted for 6 hours, and only for the model it names.
+- **Prices** are the rates Claude Code itself uses, so the estimate matches `/cost`. Rates are per
+  million tokens, for five kinds: input, output, cache writes lasting 5 minutes, cache writes
+  lasting an hour, and cache reads. A web search costs $0.01.
+- **The to-do list** is the list written by the last successful TodoWrite or, failing that, the
+  tasks created with TaskCreate (the id taken from its result, "Task #3 created successfully") and
+  modified with TaskUpdate (`deleted` removes one). An empty list counts as none. The Android app
+  shows it only during a turn and only while something remains.
 
 #### Rewind
 
@@ -6298,15 +6376,17 @@ in a terminal is another thing: Reading transcripts, "A rewind in the terminal".
 message's menu or from the session pop-up's Rewind…, which lists the owner's messages to pick from: the same
 route and the same `eventId` either way.
 
-- **The copy.** The Agent SDK's `forkSession` copies the transcript up to the entry before the
-  message (its `parentUuid`; a prompt the daemon logged itself under its own id is found by its
-  words, the same occurrence of the same text) into a new session. No claude process runs for that
-  and nothing is typed into a terminal. It's the daemon's own (a shared terminal resumes it with its
-  first prompt where the server runs them, else the SDK), with the original's title exactly, folder,
-  permission mode, model, effort, provider, `createdAt`, carried-over context,
-  switch-of-agents link, "this session" rules and `costUsd`; `lastActivityAt` is now. Files Claude
-  changed stay as they are; Claude Code's file checkpoints aren't copied. The first message has
-  nothing before it: 409 `first_message`, with nothing touched.
+- **The copy.** With the Agent SDK's `forkSession`, the transcript is copied into a new session,
+  stopping at the entry that precedes the message (its `parentUuid`). Where the daemon logged a
+  prompt itself under its own id, that prompt is found by its words, taking the same occurrence of
+  the same text. No claude process runs for this and
+  nothing is typed in a terminal. The copy belongs to the daemon: a shared terminal resumes it with
+  its first prompt where the server runs those, otherwise the SDK does. From the original it takes
+  the title exactly, along with the folder, permission mode, model, effort, provider, `createdAt`,
+  carried-over context, switch-of-agents link, "this session" rules and `costUsd`, while
+  `lastActivityAt` becomes now. Claude Code's file checkpoints are not copied, and files Claude
+  changed are left as they are. Since nothing comes before the first message, asking for it gives
+  409 `first_message` and touches nothing.
 - **The original stops**, the way Stop and Delete stop one: its holder first (`endTermAndWait`),
   then `claude stop` for a `claude agents` job with a process, or the SDK's interrupt. Its asks are
   resolved (`approval.resolved`), its agents end.
@@ -6331,62 +6411,66 @@ route and the same `eventId` either way.
 
 The daemon first asks the agent SDK's usage call, and reads the hidden `/usage` screen below only when that gives nothing usable (`daemon/src/usage-api.ts`, `usage-probe.ts`). What reaches a client is the same either way.
 
-Claude Code's status line gives only the 5-hour window and the week for all models (2.1.302:
-`rate_limits.five_hour`, `seven_day`). The weeks that some models have of their own appear only on
-its `/usage` screen: "Current week (Sonnet only)" (on Max and Team plans), and one "Current week
-(<model>)" for each model with a limit of its own, such as Fable 5.1. The daemon reads them from
-there (`daemon/src/usage-probe.ts`, `usage-screen.ts`) into `Usage.models`.
+Only two figures come from Claude Code's status line (as of 2.1.302, `rate_limits.five_hour` and
+`seven_day`): the 5-hour window and the week across all models. The weeks that belong to particular
+models can be seen only on its `/usage` screen: "Current week (Sonnet only)" (on Max and Team plans)
+and a "Current week (<model>)" for every model that has a limit of its own, Fable 5.1 for example.
+The daemon takes them from that screen (`daemon/src/usage-probe.ts`, `usage-screen.ts`) and puts
+them in `Usage.models`.
 
-That screen's first two rows, "Current session" (the 5-hour window) and "Current week (all models)",
-are official readings as well. A status line refreshes only while its session's main agent is
-talking to Claude. With agents working in the background, or the main session waiting for them, it
-gives no readings, and the spend pace (`Usage.rate`) would flatten. The probe's looks keep it
-supplied.
+Official readings also come from the first two rows of the screen: "Current session", which is the
+5-hour window, and "Current week (all models)". They matter because a status line only updates while
+its session's main agent is in conversation with Claude. When agents work in the background, or the
+main session is waiting on them, no readings come, and the spend pace (`Usage.rate`) would go flat.
+The probe's looks fill that gap.
 
-- **The probe** starts Claude Code in a hidden shared terminal (100 × 50) in a folder of its own,
-  `<tmp>/hypernova-probes-<uid>-<hash>/usage-probe` (next to the status probe's,
+- **The probe** is Claude Code started in a hidden shared terminal, 100 × 50, in a folder of its own,
+  `<tmp>/hypernova-probes-<uid>-<hash>/usage-probe` (beside the status probe's folder,
   `daemon/src/probe-place.ts`), with `--settings '{"disableAllHooks":true}' --strict-mcp-config` and
-  a new `--session-id`. So there are no hooks and no status line (nothing reaches any client), and
-  no MCP servers (a plugin's server, such as a Telegram bot, isn't started twice). Its environment
-  adds `DISABLE_AUTOUPDATER=1`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1` and
-  `LANG`/`LC_ALL=en_US.UTF-8`, so there is no update download that gets killed seconds later, and
-  the screen is in English. Its steps: it answers yes to "trust this folder?" (it is its own
-  folder); it waits for the input box (30 s; at any other dialog it gives up, pressing nothing); it
-  types `/usage` and Enter; it reads the screen until the rows are there and it no longer says
-  "Loading usage data…" (20 s; a "Refreshing…" over the last numbers is waited out for 8 s, and then
-  those numbers count); it presses Esc; and it ends the terminal. Nothing goes to the model, no
-  login token is read or passed on, and `/usage` is the only thing typed.
-- **Hidden:** the folder holds a marker file (`.hypernova-hidden`), and a terminal, a registry entry
-  (`~/.claude/sessions/<pid>.json`) or a transcript whose folder has it is never a session, in the
-  list, History or `hn ls`, whichever daemon sees it. After each look the probe **deletes its own
-  transcript**: exactly
+  a fresh `--session-id`. This turns hooks off and the status line off, so no client receives
+  anything from it, and turns MCP servers off, so a plugin's server (a Telegram bot, say) doesn't get
+  a second copy. Its environment adds `DISABLE_AUTOUPDATER=1`, `DISABLE_TELEMETRY=1`,
+  `DISABLE_ERROR_REPORTING=1` and `LANG`/`LC_ALL=en_US.UTF-8`, so that no update is downloaded only
+  to be killed seconds later, and so that the screen is in English. A look goes like this: answer yes
+  to "trust this folder?" (it is the probe's own folder); wait for the input box (30 s limit; if any
+  other dialog appears, give up without pressing anything); type `/usage`, then Enter; read the
+  screen until the rows have appeared and "Loading usage data…" is gone (20 s limit; a
+  "Refreshing…" over the previous numbers gets 8 s, after which those numbers are used); press Esc;
+  end the terminal. The model receives nothing, no login token is read or passed on, and nothing but
+  `/usage` is typed.
+- **Hidden:** a marker file (`.hypernova-hidden`) sits in the folder. Any terminal, registry entry
+  (`~/.claude/sessions/<pid>.json`) or transcript whose folder contains it is never treated as a
+  session (it is not in the list, History or `hn ls`), whichever daemon comes across it. After every
+  look the probe **deletes its own transcript**, precisely this file:
   `<Claude config folder>/projects/<scratch folder, every character but letters and digits as "-">/<its session id>.jsonl`
-  (`CLAUDE_CONFIG_DIR` respected; the path is checked to be that file in that folder, else nothing
-  is deleted), and the project folder if the probe made it and it's empty. Nothing else of Claude
-  Code's is touched. Typing `/usage` also adds a line to Claude Code's prompt history for that
-  folder only.
-- **Reading:** every row is a title, a meter with "N% used", and "Resets <when> (<time zone>)"
-  (below 62 columns the reset moves onto the title's line). All rows are read, credits too. The
-  model weeks are the "Current week (…)" rows other than "(all models)", named as the plan names the
-  model ("Fable", or "Fable 5.1"; "Sonnet only" becomes "Sonnet"). The reset is read in the zone it
-  names, in these forms: "7pm" and "6:20am" (the next one), "Oct 21, 10am" and "Jan 2, 2027, 10am"
-  (a date without a year takes the year nearest to now); in case a version writes them so, "Thu
-  10am" (the next Thursday), "Thu, Oct 22, 10am" and "Oct 21 at 10am"; and other locales' "19:00",
-  "21 Oct" and "21 Oct, 19:00". Within the same window, a screen reading less than one point under
-  the known reading counts as that same reading (the screen rounds the percent down; a status line
-  doesn't), so the meter never steps back. For the pace, a rounded-down percent counts as its middle
-  (41 → 41.5). Claude Code 2.1.302 rounds the percent down and gives the reset to the minute (the
-  session's as a time of day, the weeks' with their date).
-- **The 5-hour window and the week:** a look that read the screen with freshly fetched numbers (not
-  Claude Code's previous ones under a "Refreshing…" that never finished) offers both rows as
-  official readings, true at the moment the screen was read. They are merged with the status lines'
-  readings by the same rules: the later reset wins; within one window the newest reading wins, even
-  a lower one; a limit Claude Code hit holds until a newer reading and, while the account is still
-  limited in that window, until the reset. A reset within 2 minutes of the window's known one keeps
-  the known one (a status line's is to the second). A row with no reset, or with one no such window
-  could have (further ahead than the window's length), takes the known window's reset while that
-  window hasn't ended, and otherwise isn't offered. `Usage.source` is `"official"`, and `observedAt`
-  moves with them as it does with a status line.
+  (`CLAUDE_CONFIG_DIR` is honoured, and the path is checked to be that file inside that folder;
+  otherwise nothing is deleted), plus the project folder if the probe created it and it is empty.
+  The probe leaves everything else belonging to Claude Code alone, though the `/usage` it types does
+  put a new line in Claude Code's prompt history, in that one folder only.
+- **Reading:** each row is a title, a meter with "N% used", and "Resets <when> (<time zone>)" (below
+  62 columns, the reset sits on the title's line). Every row is read, credits included. Each
+  "Current week (…)" row apart from "(all models)" counts as a model week and takes the name the
+  plan gives its model ("Fable", or "Fable 5.1"; "Sonnet only" turns into "Sonnet"). A reset is
+  interpreted in whichever time zone is written beside it. Accepted forms: "7pm" and "6:20am" (the
+  next occurrence); "Oct 21, 10am" and "Jan 2, 2027, 10am" (a date without a year takes the year
+  closest to now); should a version write them, "Thu 10am" (next Thursday), "Thu, Oct 22, 10am" and
+  "Oct 21 at 10am"; and from other locales "19:00", "21 Oct" and "21 Oct, 19:00". Within one window,
+  a screen value less than a point below the known reading is taken as equal to it (the screen
+  rounds down, a status line doesn't), so the meter never goes backwards. For the pace, a
+  rounded-down percent is taken as its midpoint (41 becomes 41.5). Claude Code 2.1.302 rounds down
+  and gives resets to the minute (the session's as a time of day, the weeks' with a date).
+- **The 5-hour window and the week:** when a look has read the screen with freshly fetched numbers
+  (not the earlier numbers Claude Code left under a "Refreshing…" that never finished), both rows
+  are offered as official readings, valid at the moment of reading. The same rules then combine them
+  with readings from status lines. Of two resets, the later one wins. Within one window the newest
+  reading wins, whether or not it is lower. When Claude Code hit a limit, that limit holds until a
+  newer reading arrives, and for as long as the account remains limited in that window it holds
+  until the reset. Status lines give the reset to the second, so if a new reset falls within 2
+  minutes of the window's known reset, the known one is kept. A row with no reset, or with a reset
+  that is impossible for such a window (further off than the window's length), borrows the known
+  window's reset as long as that window is still running; otherwise the row isn't offered.
+  `Usage.source` is `"official"`, and `observedAt` moves forward with them just as it does with a
+  status line.
 - **No 5-hour window** (docs/DECISIONS.md, "The 5-hour window only when reported"): a look whose
   screen has the all-models week and no "Current session" row, or a status line whose `rate_limits`
   has `seven_day` and no `five_hour`, says there is none: `Usage.fiveHour` becomes `null`, unless
@@ -6395,37 +6479,43 @@ supplied.
   back. A weekly limit Claude Code hit, which carries only the week, says nothing about it. The log
   line says "no 5-hour window".
 - **When**, while any client is connected (the admin-token feed counts):
-  - every 2 minutes while a session on the subscription works or its agents run (what `Usage.rate`
-    goes by; sessions on other providers don't spend these windows; not at a 5-hour or weekly limit,
-    whose meter stands full with no pace), so three looks in four minutes make a pace;
+  - Every 2 minutes while some session on the subscription is working or its agents are running
+    (that is what `Usage.rate` is based on). Sessions on other providers don't use up these
+    windows. Not while at a 5-hour or weekly limit, whose meter is full and has no pace. So three
+    looks within four minutes give a pace.
   - idle, every 15 minutes while a phone is connected, else hourly;
-  - on `POST /v1/usage/refresh` (the Android app asks when the chat's usage breakdown opens; at most
-    once every 5 minutes, without waiting for the answer, which comes as `usage` anyway);
-  - 5 s after the account becomes `limited` (a new episode).
-  - The wait doubles after each look that couldn't read the screen (up to 4 hours) until one does.
-    After 3 in a row `Usage.probe` says so (`ok: false`, `since`) and `modelsStale` is true.
-  - Never while the account is signed out, without a plan or on hold, nor two at once. The probe's
-    own Claude Code never counts as working: its folder is hidden, so it is never a session.
-  - A look takes about 4.5 s and 2.4 s of CPU, nearly all of it Claude Code starting: every 2
-    minutes, about 2% of one core while something works. Each look adds one `/usage` line to Claude
-    Code's prompt history for the probe's folder.
-- **The result:** a look that read the screen replaces `models` entirely (a row that went means its
-  week went) and sends `usage`, with `modelsObservedAt` (when they were read) and
-  `modelsStale: false`. A look that couldn't read it leaves them unchanged. A screen that is there
-  but says "Per-model breakdown unavailable (…)" (rate limited) or "Partial usage data" doesn't
-  erase them: the last good rows and their `modelsObservedAt` remain, `modelsStale` is true, and the
-  next look comes in 2 minutes instead of 15. A week whose reset has passed reads 0% with the next
-  reset (a week later), as `sevenDay` does, until the next look.
-- **Status-line files** (`<support>/statusline/<session>.json`, one per session the status line ever
-  reported) of sessions not seen for 7 days are deleted at start and every 6 hours.
-- **Clients** show each model week as one more meter beside the 5-hour window and the week. A model
-  limit Claude Code hits
-  ("Fable limit", `Account.limit.window` `"model"`) fills that model's week on the client at once,
-  until the limit's reset, without waiting for the next look; the limit and the week are matched by
-  their first word. A daemon without `models` means none.
-- **Screens for the tests:** `daemon/test/usage/probe/fixtures/` holds screens drawn by hand the way
-  2.1.326 lays out the tab (a real one needs a subscription); a photograph of the real one belongs in
-  `max-fable.txt`, taken with hooks off in a scratch folder, where nothing calls the model.
+  - On `POST /v1/usage/refresh`, which the Android app sends when the chat's usage breakdown is
+    opened, at most once every 5 minutes. The app doesn't wait for the answer, which arrives as
+    `usage` either way.
+  - 5 s after the account becomes `limited` (the start of a new episode).
+  - After each look that failed to read the screen, the interval doubles (up to 4 hours) until a
+    look succeeds. After three failures in a row, `Usage.probe` reports it (`ok: false`, `since`)
+    and `modelsStale` becomes true.
+  - None while the account is signed out, has no plan or is on hold, and never two at once. The
+    probe's own Claude Code is never counted as working: its folder is hidden, so it never becomes
+    a session.
+  - Cost: one look takes about 4.5 s of wall time and 2.4 s of CPU, nearly all of it spent
+    launching Claude Code. At the 2-minute pace that is around 2% of a single core whenever work is
+    going on. Each look leaves one more `/usage` entry in the prompt history of the probe's folder.
+- **The result:** a successful look replaces `models` completely (a missing row means that week no
+  longer exists) and sends `usage` with `modelsObservedAt` (the time of reading) and
+  `modelsStale: false`. A failed look changes nothing. A screen may be present yet show
+  "Per-model breakdown unavailable (…)" (rate limited) or "Partial usage data". In that case the
+  rows survive: the last good ones remain, together with their `modelsObservedAt`; `modelsStale` is
+  set to true; and the following look comes 2 minutes later rather than 15. Once a week's reset has passed,
+  it shows 0% with the next reset (a week on), the same as `sevenDay`, until the next look.
+- **Status-line files** (`<support>/statusline/<session>.json`, one per session that the status line
+  has reported at any time) are cleared out at start and every 6 hours after that, for any session
+  that has gone 7 days without being seen.
+- **Clients** draw each model week as one more meter next to the 5-hour window and the week. The
+  client doesn't wait for the next look when Claude Code hits a model limit ("Fable limit",
+  `Account.limit.window` `"model"`): it shows that model's week as full straight away and keeps it
+  so until the limit resets. Limit and week are paired by their first word. A daemon that sends no
+  `models` means there are none.
+- **Screens for the tests:** `daemon/test/usage/probe/fixtures/` holds screens drawn by hand after
+  the layout 2.1.326 uses for the tab (a real screen needs a subscription). The real screen ought
+  to be captured into `max-fable.txt` with hooks off, in a scratch folder where the model is never
+  called.
 
 ### Dictation
 
@@ -6435,9 +6525,9 @@ Activity).
 
 ### Attachments
 
-A client uploads each picked file with `POST /v1/attachments` as soon as it's picked, then sends the
-returned paths with the prompt: `attachments`, up to 10 (400 `bad_attachments` otherwise; 410
-`attachment_gone` for one no longer there).
+A client uploads each file as soon as it is picked, with `POST /v1/attachments`, and then sends the
+paths it got back along with the prompt in `attachments`, 10 at most (more gives 400
+`bad_attachments`; one that has gone gives 410 `attachment_gone`).
 
 - **Kept** in `<support>/attachments/<12 hex>/<name>` (folder 0700, file 0600), removed after 30
   days, as long as Claude Code keeps transcripts. A message still waiting to be sent keeps its files
@@ -6445,23 +6535,25 @@ returned paths with the prompt: `attachments`, up to 10 (400 `bad_attachments` o
 - **The name:** its last path part; quotes, `:`, control and text-direction characters become `-`;
   leading dots and spaces go; at most 120 characters, keeping an extension of up to 12; an empty one
   is `file`.
-- **To Claude Code** they go as @-mentions before the text: `@"<path>" @"<path>"\n\n<text>`, or
-  `@"<path>" ` (ending in a space) when there's no text. Claude Code reads a mentioned file itself,
-  outside the project too, with no permission prompt: images as images, PDFs and text as content.
-  The same prompt works typed into a shared terminal, sent through the Agent SDK, and as a new
-  session's first prompt.
-- **Mentions go first** because a prompt that ends in an @-mention opens the input box's file
-  suggestions, which would take the Enter that sends it. For the same reason the holder adds a space
-  after a prompt of the owner's own that ends in one, and only reports it sent once the input box is
-  empty.
-- **PDFs:** images and text arrive inline with the mention; a PDF doesn't. Claude reads it with the
-  Read tool, so Read on a file in the attachments folder is pre-approved: the PreToolUse hook
-  answers `allow` (the SDK path's `canUseTool` too). Claude also tends to ask for `pages`, which
-  needs poppler's `pdftoppm`. Without it, the first read of each attached PDF drops `pages` through
-  `updatedInput`, so the whole PDF arrives as a document. A retry with pages goes through unchanged,
-  so a PDF too long to read whole can't loop.
-- **Reading a transcript,** the daemon splits these mentions back out of the prompt: the `user`
-  event gets the text alone and `files`.
+- **To Claude Code** they are passed as @-mentions placed before the text:
+  `@"<path>" @"<path>"\n\n<text>`; with no text, `@"<path>" ` (with a trailing space). Claude Code
+  opens any file mentioned this way on its own, with no permission prompt, even when it lies outside
+  the project; it takes an image as an image and a PDF or text file as content. Whether it is typed
+  into a shared terminal, sent through the Agent SDK or used as a new session's first prompt, this
+  one prompt works the same.
+- **Mentions go first**, and the reason is the input box: once a prompt ends in an @-mention, it
+  pops up its file suggestions, which would take the Enter intended to send the prompt. For the
+  same reason, the holder adds a space to an owner's prompt that ends in a mention, and reports it
+  sent only once the input box is empty.
+- **PDFs:** images and text arrive inline with their mention; PDFs don't. Claude opens a PDF with
+  the Read tool, so Read on a file inside the attachments folder is approved in advance: the
+  PreToolUse hook replies `allow` (on the SDK path, `canUseTool` does the same). Claude also likes
+  to ask for `pages`, which needs poppler's `pdftoppm`. If that is missing, the first read of each
+  attached PDF has `pages` removed through `updatedInput`, so the PDF comes through whole as a
+  document. Should Claude try again with pages, that request is left as it is, which means a PDF
+  too long to read whole can't set off a loop.
+- **Reading a transcript,** the daemon separates these mentions from the prompt again: the `user`
+  event gets just the text, plus `files`.
 - **Files already on the server** (the phone's Attach, Files, On the server): no upload and no field
   of their own. The phone puts their mentions in `text` itself, in the same form (`@"<path>" @"<path>"\n\n<text>`,
   or `@"<path>" ` with no words), each a path the files routes listed and with no `"`, line break or
@@ -6505,83 +6597,87 @@ What a log holds and what keeps secrets out: `docs/SECURITY-MODEL.md`, "Client d
 
 ### Files
 
-A client browses folders (`GET /v1/files`), views a file (`GET /v1/file`) and saves or shares one
-(`GET /v1/file?download=1`), all with the device token (`daemon/src/files/`, connected in
+Clients can browse folders (`GET /v1/files`), view a file (`GET /v1/file`), and save or share a file
+(`GET /v1/file?download=1`). All of them use the device token (`daemon/src/files/`, wired in through
 `daemon/src/files.ts`).
 
 #### What may be browsed
 
 - The projects folder (`Snapshot.mac.projectsRoot`), always.
-- With **Browse outside projects** on (the setting `browseOutsideProjects`, off by default): each
-  session's own folder in the home folder and everything under it, the home folder itself too,
-  read-only (listed, viewed, downloaded; nothing is ever written).
-- Never a folder outside the home folder (a session in `/`, `/etc`, `/tmp` stays closed whatever the
-  setting says), never the home folder's key places, never a file with keys.
-- The projects folder itself is never the home folder or one that holds it, nor one that holds or
-  sits in the daemon's state or Claude Code's.
+- When **Browse outside projects** is on (the setting `browseOutsideProjects`, off unless turned
+  on): every session's own folder inside the home folder and everything below it, and the home
+  folder as well. This is read-only: it can be listed, viewed and downloaded, but never written to.
+- Never any folder outside the home folder (a session started in `/`, `/etc` or `/tmp` stays closed
+  whatever the setting), never the home folder's key places, and never a file with keys.
+- The projects folder may not be the home folder or any folder that contains it, nor a folder that
+  contains, or lies within, the daemon's state or Claude Code's.
 
 Every path is resolved before anything else: links are followed, `..` is folded away, and on a Mac
 each name takes the disk's own spelling, so that neither a link inside a session's folder nor a
 different letter case can reach a key place. Only then is it checked.
 
-`Session.browsable` says whether a session's folder can be browsed now and follows the setting live.
-`Session.outsideProjects` says its folder is in the home folder, outside the projects folder, where
-the setting would open it. The Android app shows the Folder button, the files-changed chips and
-tool-row links when `browsable`; when only `outsideProjects`, a quiet Folder button whose page says
-why, with **Open projects** and **Turn on in Settings** as the next steps.
+`Session.browsable` says whether that session's folder can be browsed right now; it follows the
+setting live. `Session.outsideProjects` says its folder is inside the home folder but outside the
+projects folder, that is, a place the setting would open. With `browsable`, the Android app shows
+the Folder button, the files-changed chips and links in tool rows. If only `outsideProjects` is set,
+the Folder button appears muted; its page gives the reason and suggests two next steps,
+**Open projects** and **Turn on in Settings**.
 
-On a Mac, a folder in a place macOS guards (Desktop, Documents, Downloads, Pictures, Movies, Music,
-iCloud Drive and other cloud storage, `/Volumes`) isn't looked at until a client asks for it, since
-a look would bring up a dialog on the server: it counts as there, and the listing answers
-`mac_privacy` when macOS keeps the service out.
+On a Mac, folders in places that macOS protects (Desktop, Documents, Downloads, Pictures, Movies,
+Music, iCloud Drive and other cloud storage, `/Volumes`) aren't examined until a client asks for
+them, because examining one would pop up a dialog on the server. Such a folder is assumed to be
+there, and its listing replies `mac_privacy` when macOS refuses the service.
 
 #### The key places
 
-`daemon/src/files/keep-back.ts`, `keyPlaceList` (`KEY_PLACES` to the rest of the daemon, through
-`secretfiles.ts`), in the home folder, their case ignored:
+They are defined in `daemon/src/files/keep-back.ts` as `keyPlaceList` (the rest of the daemon sees
+the list as `KEY_PLACES`, through `secretfiles.ts`). These are inside the home folder, and case
+doesn't matter:
 
-- `.ssh`, `.gnupg`, `.aws`, `.azure`, `.config/gcloud`, `.config/gh`, `.kube`, `.docker`,
-  `.password-store`, `.config/op`, `.terraform.d`, `.vault-token`, `.oci`, `.fly`, `.config/doctl`,
-  `.wrangler`, `.cargo/credentials(.toml)`, `.gem/credentials`, `.claude.json`.
+- Keys and cloud tools: `.ssh`, `.gnupg`, `.aws`, `.azure`, `.config/gcloud`, `.config/gh`, `.kube`,
+  `.docker`, `.password-store`, `.config/op`, `.terraform.d`, `.vault-token`, `.oci`, `.fly`,
+  `.config/doctl`, `.wrangler`, `.cargo/credentials(.toml)`, `.gem/credentials`, `.claude.json`.
 - Other tools' sign-ins: `.codex`, `.gemini`, `.config/github-copilot`, `.config/configstore`,
   `.config/rclone`, `.config/hub`.
-- macOS: `Library/Keychains`, `Cookies`, `Mail`, `Messages`, `Safari`, `Accounts`, `Calendars`,
+- On macOS: `Library/Keychains`, `Cookies`, `Mail`, `Messages`, `Safari`, `Accounts`, `Calendars`,
   `IdentityServices`, `HTTPStorages`, `WebKit`, `Containers`, `Group Containers` and
-  `Application Support` (browsers' profiles, password managers, chat apps' tokens and iPhone backups
-  are there).
+  `Application Support` (the last holds browser profiles, password managers, chat apps' tokens and
+  iPhone backups).
 - Linux: browsers' profiles (`.mozilla`, `.config/google-chrome`, `.config/chromium`,
   `.config/BraveSoftware`, `.config/microsoft-edge`, `.config/vivaldi`, `.config/opera`),
   `.thunderbird`, `.local/share/keyrings`, `.config/Bitwarden`.
-- Wherever they are: the daemon's state (`<support>`) and Claude Code's (`~/.claude` or
-  `CLAUDE_CONFIG_DIR`).
+- The daemon's state (`<support>`) and Claude Code's (`~/.claude` or `CLAUDE_CONFIG_DIR`), in
+  whatever location they sit.
 
-A listing of the folder that holds one shows it as a locked row (`locked: "folder"`). It is never
-listed, read or downloaded (403 `locked_folder`), and a preview never serves a file in one. The two
-exceptions are "Agents' plans" and "A session's pictures", below, and they are for viewing only.
+In a listing of the folder that contains one, a key place appears as a locked row
+(`locked: "folder"`). Listing, reading or downloading one always fails (403 `locked_folder`), and
+previews never serve a file from inside one. There are two exceptions, both view-only, described
+below: "Agents' plans" and "A session's pictures".
 
 #### The setting
 
-`GET /v1/mac/files` and `POST /v1/mac/files {browseOutsideProjects: boolean}`. The snapshot has it
-as `mac.files`, `/local/status` as `files`, and the admin token changes it with
-`POST /local/settings {browseOutsideProjects}`. A change is saved, goes out at once as
-`{t:"files", files}`, and each session whose `browsable` it changes goes out as `{t:"session"}`. The
-Android app confirms, saying what it opens, before turning it on (not off).
+The routes are `GET /v1/mac/files` and `POST /v1/mac/files {browseOutsideProjects: boolean}`. The
+setting also appears as `mac.files` in the snapshot and as `files` in `/local/status`, and the admin
+token sets it with `POST /local/settings {browseOutsideProjects}`. A change is saved and sent at once
+as `{t:"files", files}`, and every session whose `browsable` flips is sent as `{t:"session"}`. Before
+turning it on (but not when turning it off), the Android app asks for confirmation and explains what
+it opens.
 
 #### Files with keys
 
-These stay on the server wherever they are, their case ignored: `.env` and `.env.*` (not
-`.env.example`, `.env.sample`, `.env.template`, `.env.dist` or `.env.defaults`), `.envrc`, `.npmrc`,
-`.pypirc`, `.netrc`, `.git-credentials`, `.pgpass`, `.my.cnf`, `.s3cfg`, `.boto`, `.dockercfg`,
-shells' and tools' histories (`.zsh_history`, `.bash_history`, `.sh_history`, `.python_history`,
-`.node_repl_history`, `.psql_history`, `.mysql_history`, `.sqlite_history`, `.irb_history`,
-`.lesshst`), `credentials(.json)`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519` (and their `.pub`),
-`*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`, `*.ovpn`, `*.ppk`, and anything
-in `.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.config/gcloud`.
+These never leave the server, wherever they are, ignoring case: `.env` and `.env.*` (except
+`.env.example`, `.env.sample`, `.env.template`, `.env.dist` and `.env.defaults`), `.envrc`,
+`.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.pgpass`, `.my.cnf`, `.s3cfg`, `.boto`,
+`.dockercfg`, histories of shells and tools (`.zsh_history`, `.bash_history`, `.sh_history`,
+`.python_history`, `.node_repl_history`, `.psql_history`, `.mysql_history`, `.sqlite_history`,
+`.irb_history`, `.lesshst`), `credentials(.json)`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`
+(and their `.pub`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`, `*.ovpn`,
+`*.ppk`, and everything in `.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker` and `.config/gcloud`.
 
-They are listed (`locked: "secret"`; such a folder `locked: "folder"`), never read, previewed or
-downloaded. A link is judged by where it leads (one leading outside the folders a client may open is
-`locked: "outside"`), and a file is opened as the path that was checked, never through a link put
-there since (404 `not_found`).
+Listings do show them (`locked: "secret"`; a folder of them is `locked: "folder"`), yet none of them
+is ever read, previewed or downloaded. Links are judged by their destination, and one leading outside
+what a client may open shows as `locked: "outside"`. Opening a file uses the very path that passed
+the check; a link placed there later is never followed (404 `not_found`).
 
 #### Agents' plans
 
@@ -6640,27 +6736,30 @@ What it answers and what stays the same:
 
 #### Viewing and downloading
 
-The limits are on `GET /v1/file`. 500 MB is a safe default the owner may change. The Android app
-writes a download to a file, never memory, and resumes a dropped one with `Range` (+ `If-Range`).
+Limits apply to `GET /v1/file`: 500 MB is a safe default, and the owner can change it. The Android
+app saves a download straight to a file rather than to memory, and resumes an interrupted one with
+`Range` (and `If-Range`).
 
 #### Errors
 
-`{error: {code, message, …}}`; the message is words, never Node's text.
+An error's body is `{error: {code, message, …}}`. The `message` is written in words, never Node's own
+text.
 
 | Status | `code` | When | A client's next step |
 |---|---|---|---|
 | 403 | `outside_projects` | Outside the folders listed above. Carries `projectsRoot`, plus `setting: "browseOutsideProjects"` when turning that setting on would open it (a session's folder in the home folder) | **Open projects**, and with `setting` also **Turn on in Settings** |
-| 403 | `locked_folder` | a key place or inside one, however it was reached | none: it stays on the server |
-| 403 | `secret_file` | a file with keys, or a folder inside `.ssh` and the like | none: it stays on the server |
+| 403 | `locked_folder` | Inside a key place, or the key place itself, however it was reached | Nothing: it remains on the server |
+| 403 | `secret_file` | A file holding keys, or a folder within `.ssh` or similar | Nothing: it remains on the server |
 | 413 | `too_large` | past the limit; carries `size` and `max` (bytes), and `viewOnly: true` for an agent's plan or a session's picture | **Download** for a view over 20 MB, unless `viewOnly`; else none |
-| 404 | `not_found` | it isn't there any more (inside a folder a client may open) | go up a folder |
-| 404 | `attachment_gone` | an attachment of the client's, removed after 30 days | none |
-| 400 | `not_a_dir` / `is_dir` | A file was asked for as a folder, or a folder as a file | Opening it the other way |
-| 403 | `mac_privacy` | a Mac only: macOS' Files and Folders protection kept the service out (Documents, Desktop, iCloud Drive, an external disk) | "Allow on the Mac": System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node |
+| 404 | `not_found` | No longer there (within a folder a client may open) | Go up one folder |
+| 404 | `attachment_gone` | One of the client's attachments, deleted after 30 days | None |
+| 400 | `not_a_dir` / `is_dir` | A folder was requested as a file, or a file as a folder | Open it as the other kind |
+| 403 | `mac_privacy` | Mac only: macOS's Files and Folders protection blocked the service (Documents, Desktop, iCloud Drive, an external disk) | "Allow on the Mac": System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node |
 | 403 | `unreadable` | The service can't read the folder or file | None |
 | 500 | `error` | any other failure to open it | "Try again" |
 
-Only a failure to reach the server (no network, a timeout, a 5xx) is worth a "Try again".
+"Try again" is only worth offering when the server couldn't be reached (no network, a timeout, a
+5xx).
 
 `POST /v1/sessions` checks its folder the same way first, and answers 409 `mac_privacy` (also when
 the check hasn't come back within 3 s, which means macOS is asking on the server) or `unreadable`
@@ -6681,29 +6780,32 @@ Names only: never a file, a size or a date.
 
 #### The projects folder on first run
 
-When it's the default `~/Projects` and that doesn't exist, the daemon picks the usual folder with
-the most git repositories (`~/Developer`, `~/Programming`, `~/code`, `~/Code`, `~/src`, `~/dev`,
-`~/repos`, `~/GitHub`, `~/git`, `~/workspace`, off a Mac `~/Documents/GitHub`; never one macOS
-guards, such as Documents), else makes `~/Projects`. `POST /local/settings {projectsRoot}` changes
-it, to a folder that exists.
+If it is the default `~/Projects` and that folder doesn't exist, the daemon picks, from the usual
+places, the one that holds the most git repositories: `~/Developer`, `~/Programming`, `~/code`,
+`~/Code`, `~/src`, `~/dev`, `~/repos`, `~/GitHub`, `~/git`, `~/workspace`, and, when not on a Mac,
+`~/Documents/GitHub`. It never picks a place macOS protects, such as Documents. If none of them
+qualifies, it creates `~/Projects`. `POST /local/settings {projectsRoot}` changes it, to a folder
+that exists.
 
 ### Artifacts and previews
 
-`POST /v1/preview {path}` returns a signed URL valid for 12 hours that needs no header, so a WebView
-can load it: `<base>/p/<token>/<file name>`. `<base>` is the route it was asked on (on the local
-network, a link for the app's own WebView: see Local network (direct HTTPS)); asked with the admin
-token, the loopback phone API.
+`POST /v1/preview {path}` returns a signed URL, good for 12 hours, that needs no header, so a
+WebView can load it: `<base>/p/<token>/<file name>`. `<base>` is the route the request came in on
+(on the local network, a link meant for the app's own WebView: see Local network (direct HTTPS)).
+When asked with the admin token, it is the loopback phone API.
 
 - Relative links in an HTML file work: the token maps to the file's folder. Absolute paths a
   previewed page asks for carry the `hn_preview` cookie, which serves them outside `/v1/`.
-- The link needs no token, so it never serves dotfiles (`.env`, `.git`), files with keys or anything
-  in a key place (see Files): 404. Every file is judged where it leads (a folder by its
-  `index.html`, a link by its target, inside the preview's folder) and sent from the path judged.
-- A preview is made only from a file a client may open or one of its attachments, and never of a
-  folder too broad to share (the home folder).
-- `{port}` proxies `http://127.0.0.1:<port>/` the same way, for dev servers the agent started
-  (`npm run dev` on 5173 and so on). `Host`, `Authorization` and `Cookie` aren't passed on.
-- Images and text files can also be fetched directly with `GET /v1/file`.
+- The link has no token in it, so dotfiles (`.env`, `.git`), files with keys and anything inside a
+  key place (see Files) are never served from it; asking for them gives 404. What decides for each
+  file is where it leads, checked within the preview's folder (for a folder, its `index.html`; for a
+  link, its target), and the file is sent from exactly the path that was checked.
+- The source of a preview must be a file a client may open or one of that client's attachments; a
+  folder too broad to share (the home folder) can never be one.
+- With `{port}`, the same is done for a dev server the agent launched (`npm run dev` on 5173, for
+  instance), by proxying `http://127.0.0.1:<port>/`. `Host`, `Authorization` and `Cookie` are not
+  passed on.
+- `GET /v1/file` is another way to get a picture or a text file, without a preview.
 
 The Android app titles a preview with what was tapped (`localhost:5173`, or the file's name) and the
 page's own `<title>` under it when it has one, never the server's address the URL goes through. A
@@ -6712,15 +6814,16 @@ server again.".
 
 ### What changed
 
-`GET /v1/sessions/{id}/changes` lists the files changed in the session's folder since the last
-commit (`git status` and `git diff` limited to that folder, read-only; `daemon/src/changes.ts`).
+`GET /v1/sessions/{id}/changes` gives the files that differ from the latest commit, within the
+session's folder only. It works this out with `git status` and `git diff` limited to that folder,
+and never writes anything (`daemon/src/changes.ts`).
 
-- `scope: "session"` lists only files the session's own edit tools wrote (Edit, Write…), with
-  `others` counting the rest; `all=1` brings them in. `"tree"` lists the whole working tree (nothing
-  known to be touched, e.g. edits made by Bash).
-- `git: false`: not a repository.
+- `scope: "session"`: only files written by the session's own edit tools (Edit, Write…), with
+  `others` giving the number of the rest; `all=1` includes those. `"tree"`: the whole working tree
+  (when nothing is known to have been touched, for example after edits made through Bash).
+- `git: false`: the folder isn't a repository.
 - `hidden` counts changed credential files (`secretfiles.ts`), which are never listed.
-- At most 300 files (`more`).
+- 300 files at most (`more`).
 
 The git line beside them (`upstream`, `ahead`, `behind`, `dirty`, `worktree`): `ahead` and `behind`
 are as of the last fetch, and nothing is fetched. Read with `for-each-ref`'s `upstream:track` and
@@ -6733,37 +6836,40 @@ own conventions are followed.
 
 ### The app update
 
-`Snapshot.mac.app` names the APK the server hands out (`{versionCode, versionName}`), and `app` says
-it again when it changes. A higher `versionCode` than the running app's is an update. "Get the
-update" happens in the app (`data/AppUpdater.kt`, its rules in `data/UpdatePolicy.kt`), never in a
-browser: a browser can't check the listener's own certificate, which only the app pins. The Android
-app shows it as a banner once per version, a notification while the app is closed, a card in
-Settings, and Settings → About's "Update available · 0.6.0" row with **Update**, with its steps:
-downloading with its percent, checking, Allow, Install, Try again.
+`Snapshot.mac.app` identifies the APK the server offers (`{versionCode, versionName}`), and `app`
+repeats it whenever it changes. An update is a `versionCode` above the running app's. "Get the update"
+happens inside the app (`data/AppUpdater.kt`, with its rules in `data/UpdatePolicy.kt`), never in a
+browser, because a browser can't verify the listener's own certificate; only the app
+pins it. The Android app shows it as a banner once per version, a notification when the app is
+closed, a card in Settings, and Settings → About's "Update available · 0.6.0" row with **Update**.
+Its steps are shown as: downloading (with a percent), checking, Allow, Install, Try again.
 
-1. **Allowed to install, once.** Without "Install unknown apps" for Hypernova
+1. **Allowed to install, once.** If Hypernova lacks "Install unknown apps"
    (`canRequestPackageInstalls`; the app declares `REQUEST_INSTALL_PACKAGES`), the banner and the
-   card say so and open the system's page for it. Back in the app, the update continues by itself.
-2. **The download, over the app's own route.** `GET <route base>/download/android/Hypernova.apk`
-   with that route's own client: the listener's address with the pinned certificate and the device
-   certificate (Local), or the paired base URL unchanged (Remote). The file is saved into the app's
-   cache (`cache/update/`), and its progress is shown in whole percents in the banner and the card.
-   A body shorter than its `Content-Length` is a failure, never an APK to try installing.
-3. **The check.** `PackageManager.getPackageArchiveInfo`: the package must be this app's, with a
-   `versionCode` above the installed one. Otherwise it is refused and deleted ("isn't Hypernova",
-   "no newer", "isn't an app Android can read").
-4. **The install.** A `PackageInstaller` session (`MODE_FULL_INSTALL`); Android shows its own "Do
-   you want to update this app?" each time. The answer comes back to a receiver that isn't exported:
-   it is shown if the app is on screen, and otherwise it waits for a tap on Install. Cancel keeps
-   the file, and Install asks again; a failure says why. Android refuses an APK signed with a
-   different key from the installed app's (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`, said as "signed
-   with another key"): that is what guarantees the update, whichever route it came by.
-5. **After.** Android ends the app to replace it; `MY_PACKAGE_REPLACED` posts "Hypernova is updated"
-   (tap to open) when it was this app that handed Android the update. The downloaded file goes with
-   the outcome (installed, failed, put away) and at the next start; leftover sessions are abandoned.
+   card explain this and open the system's settings page for it. On returning to the app, the update
+   carries on by itself.
+2. **The download, over the app's own route.** `GET <route base>/download/android/Hypernova.apk`,
+   using that route's own client: for Local, the listener's address with the pinned certificate
+   plus the device certificate; for Remote, the paired base URL as it is. The file is stored in the
+   app's cache (`cache/update/`), and progress is shown in whole percents in the banner and the
+   card. Should the body fall short of its `Content-Length`, the download counts as failed, and no
+   install of it is ever attempted.
+3. **The check.** `PackageManager.getPackageArchiveInfo`: the package has to be this app's and have
+   a `versionCode` higher than the installed one. If not, it is rejected and deleted
+   ("isn't Hypernova", "no newer", "isn't an app Android can read").
+4. **The install.** A `PackageInstaller` session (`MODE_FULL_INSTALL`); each time, Android shows its
+   own "Do you want to update this app?". The result goes to a receiver that isn't exported: it is
+   shown if the app is on screen, and otherwise kept until Install is tapped. Cancel keeps the file,
+   and Install asks again; a failure gives its reason. Android refuses an APK signed with a key
+   other than the installed app's (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`, shown as
+   "signed with another key"): this is what makes the update trustworthy, whichever route brought it.
+5. **After.** Android closes the app to replace it. When this app was the one that gave Android the
+   update, `MY_PACKAGE_REPLACED` posts "Hypernova is updated" (tapping it opens the app). The
+   downloaded file is deleted on the outcome (installed, failed or put away) and at the next start,
+   and leftover installer sessions are abandoned.
 
-"Open in browser" stays on the card only where a browser could open the server's page: an `https://`
-name (never an address, whose certificate only the app pins).
+The card keeps "Open in browser" only when the server's page is one a browser can open, which means
+an `https://` name. A bare address never qualifies, since only the app pins its certificate.
 
 #### Where the offered APK comes from
 
@@ -6873,11 +6979,12 @@ once `state` is idle with no `failure`. An approval a snapshot no longer has, it
 
 ### Reading transcripts
 
-Events for sessions that run in Claude Code itself (shared terminals, terminals) come from its
-transcript, `~/.claude/projects/<folder>/<session id>.jsonl`. Event ids are the entries' `uuid`s (a
-tool's is its `tool_use` id, Claude's text `t:<message id>`, a queued prompt's its `source_uuid`),
-so reading a file again changes nothing. The reader and the masking are `daemon/src/normalize/`,
-connected to the rest of the daemon in `daemon/src/normalize.ts` under the names below.
+Sessions that live inside Claude Code itself (shared terminals and plain terminals) take their
+events from Claude Code's transcript file, `~/.claude/projects/<folder>/<session id>.jsonl`. An
+event's id is the entry's `uuid`, with three exceptions: a tool's id is its `tool_use` id, Claude's
+text is `t:<message id>`, and a queued prompt uses its `source_uuid`. So reading the same file a
+second time changes nothing. The reading and the masking live in `daemon/src/normalize/`;
+`daemon/src/normalize.ts` wires them into the rest of the daemon under the names used further down.
 
 #### A rewind in the terminal
 
@@ -6919,159 +7026,180 @@ provider, in a session where Claude changed no files:
 
 #### Hidden entries
 
-Meta entries (`isMeta`: the caveat before a command, a skill's body or a prompt command's expanded
-text, skills the model loads itself), the summary after compaction, system reminders, task
-notifications (read for how agents ended; see Agents and workflows), "[Request interrupted…" and
-subagents' entries (`isSidechain`, user, assistant and system alike; Claude Code 2.1.29x writes
-those to each agent's own file, read on their own).
+Some entries are left out entirely: meta entries (`isMeta`: for example the caveat line before a
+command, a skill's body, a prompt command's expanded text, and skills the model loads on its own);
+the summary written after a compaction; system reminders; task notifications (these are read, but
+only to learn how agents ended; see Agents and workflows); "[Request interrupted…"; and subagents'
+entries (`isSidechain`; user, assistant and system ones all count). Claude Code 2.1.29x puts
+subagents' entries in each agent's own file, which is read separately.
 
 #### Agent and Workflow calls
 
-One launched in the background (its result's `status` is `async_launched` or `remote_launched`)
-stays `running` until its agent or workflow ends, with no output (Claude Code's launch note is
-internal); then `done` (`error` when it failed, with its summary as output). A Workflow call's
-`summary` is the workflow's name.
+When a call is launched in the background, its result's `status` reads `async_launched` or
+`remote_launched`; such a call is kept `running`, and carries no output, until its agent or workflow
+finishes. Claude Code's launch note is internal, so it isn't shown. The call then becomes `done`, or
+`error` if it failed, and its summary becomes the output. For a Workflow call, `summary` is the
+workflow's name.
 
 #### Slash commands
 
-Recorded as a record of tags, `<command-name>/effort</command-name>`, `<command-message>` and
-`<command-args>` (also `<skill-format>` and `<command-contents>`), in a user entry or a `system`
-entry of subtype `local_command` (/rename, /color…).
+Claude Code records a command as a set of tags: `<command-name>/effort</command-name>`,
+`<command-message>` and `<command-args>`, sometimes with `<skill-format>` and `<command-contents>`
+as well. The tags sit inside a user entry, or inside a `system` entry with subtype `local_command`
+(/rename, /color…). The daemon reads these records as follows:
 
-- The daemon reads a record as Claude Code does: from the entry's last text block (pictures pasted
-  with a command come as blocks of their own, and are dropped with it); each tag at most once, in
-  any order, only whitespace between them; a body ends at its first closing tag, except
-  `<command-args>` when last, which runs to the end; `<skill-format>`, if there, is `true`.
-- Text that isn't a whole record, such as tags the owner pasted into a prompt, is an ordinary prompt
-  shown as typed. A whole record whose name has no "/" is the model loading a skill itself, and is
-  hidden.
-- Each command becomes a `user` event whose `text` is the command as typed, name and args
-  (`"/effort ultracode"`), so a client recognises what it sent the same way as a prompt, plus
-  `command`. `kind` is `local` for Claude Code's own (the record starts with the name) and `prompt`
-  for prompt and plugin commands (it starts with the message, and Claude answers).
-- Args are recorded as typed, tokens included: clients don't log them, and titles mask them (see
+- Parsing a record matches the way Claude Code reads it. The record is taken from the entry's final
+  text block; pictures pasted along with a command are separate blocks, and are dropped together
+  with it. Each tag may appear at most once, in any order, with only whitespace between the tags. A
+  tag's body stops at its first closing tag, except `<command-args>` when it is the last tag: then
+  it runs to the end. A `<skill-format>` that is present reads as `true`.
+- Anything that isn't a complete record (say, tags the owner pasted into a prompt) is treated as a
+  normal prompt and shown as typed. A complete record whose name has no "/" means the model loaded a
+  skill on its own, and it is hidden.
+- Every command becomes one `user` event. Its `text` is the command as typed, name plus args
+  (`"/effort ultracode"`), so a client spots what it sent just as it spots a prompt; the event also
+  gets `command`. Its `kind` is `local` for Claude Code's own commands (the record begins with the
+  name), and `prompt` for prompt commands and plugin commands (the record begins with the message,
+  and Claude replies).
+- Args are kept exactly as typed, tokens and all. Clients never log them, and titles mask them (see
   "Titles").
 
-**Skills:** Claude Code follows a skill's record with a meta user entry whose parent is the record
-and whose text starts "Base directory for this skill:". When it's read, the command's `kind` becomes
-`skill` and its event is sent again (same `id`). Skills the model runs itself through its tool have
-a tool use as their source, and change nothing.
+**Skills:** after a skill's record, Claude Code writes a meta user entry whose parent is the record
+and whose text begins "Base directory for this skill:". When the daemon reads that entry, the
+command's `kind` becomes `skill` and its event goes out again, with the same `id`. A skill the model
+runs through its own tool comes from a tool use and changes nothing here.
 
-**Their output** (`<local-command-stdout>`, `<local-command-stderr>`, a user or system entry whose
-parent is the command) is a `notice` with `command` set to the command's event id: `error` when
-there's stderr or the output starts "Command failed", else `info`; colour codes stripped, the last
-8,000 characters of long output. Empty output makes no event, and after a manual /compact the output
-repeating the summary is skipped. Some commands leave nothing at all: a picker closed with Esc, a
-full-screen view, and an unknown command, which only leaves a warning. Clients shouldn't wait for an
-echo forever.
+**Their output**, what a command printed (`<local-command-stdout>`, `<local-command-stderr>`, in a
+user or system entry whose parent is the command), becomes a `notice` whose `command` is the
+command's event id. Its tone is `error` if there is stderr or the output begins "Command failed",
+and `info` otherwise. Colour codes are removed, and long output keeps its last 8,000 characters. No
+event is sent when a command prints nothing, and the output that repeats the summary after a manual
+/compact is dropped. A few commands leave no trace at all: an unknown command (it leaves only a
+warning), a full-screen view, or a picker that Esc closed. So clients must not wait indefinitely for
+an echo.
 
 #### "!" mode
 
-A last text block that is exactly `<bash-input>ls</bash-input>` is a `user` event with text `"!ls"`
-and `command: {name: "!", args: "ls", kind: "bash"}` (with more text after it, it's a prompt). Its
-output (`<bash-stdout>`, `<bash-stderr>`, `<bash-exit-code>`) is a notice with `command`: stdout,
-then stderr and `exit N` (when not 0) on their own lines, HTML entities decoded, the last 4,000
-characters of long output. `error` when it failed or exited non-zero, else `info`.
+A final text block that is exactly `<bash-input>ls</bash-input>` becomes a `user` event with the
+text `"!ls"` and `command: {name: "!", args: "ls", kind: "bash"}`. If more text follows the tag, it
+is a prompt instead. Its output (`<bash-stdout>`, `<bash-stderr>`, `<bash-exit-code>`) becomes a
+notice carrying `command`: stdout first, then stderr and `exit N` (only when it isn't 0), each on
+lines of their own. HTML entities are decoded, and long output keeps its last 4,000 characters. The
+tone is `error` on failure or a non-zero exit, and `info` otherwise.
 
 #### Pasted text
 
-Claude Code 2.1.299 logs a long or multi-line paste (a client's prompts too, which the daemon types
-as pastes) in full, wrapped in tags with an id of 4 hex characters, the same at both ends, in user
-entries, queue entries and queued prompts alike:
-`typed\n\n<pasted_content id="d6ee">\n…the paste…\n</pasted_content id="d6ee">\n\nmore typed`. A
-prompt may hold several, with typed text and @-mentions around them, and one that is only a paste
-starts with the two line breaks (a queue entry logs it trimmed).
+Since Claude Code 2.1.299, a long or multi-line paste is logged whole, between tags carrying an id
+of 4 hex characters that is identical on both tags. This covers clients' prompts as well, because
+the daemon types them in as pastes. The tags turn up in user entries, queue entries and queued
+prompts alike, for example
+`typed\n\n<pasted_content id="d6ee">\n…the paste…\n</pasted_content id="d6ee">\n\nmore typed`. One
+prompt can contain several pastes, with typed text and @-mentions around them. When the paste is the
+whole prompt, the prompt starts with the two line breaks, though a queue entry logs it trimmed.
 
-The daemon takes the tags off before reading anything else, as Claude Code reads them back: an
-opening tag ending its line, the paste up to the first closing tag with the same id, up to two line
-breaks either side belonging to the tags. A paste with line breaks then sits on lines of its own,
-and a one-line paste stays inline where spaces set it apart from the typed text. Tags the owner
-typed or pasted himself are escaped by Claude Code (`<\pasted_content`) and are left as they are, as
-is anything not well formed (no closing tag, ids that differ).
+The first thing the daemon does is remove the tags, the way Claude Code itself reads them back. An
+opening tag ends its line; the paste runs to the first closing tag with the same id; up to two line
+breaks on either side belong to the tags. As a result, a paste containing line breaks ends up on its
+own lines, and a one-line paste stays inline wherever spaces separate it from typed text. Tags the
+owner typed or pasted in are escaped by Claude Code (`<\pasted_content`) and are not touched, and
+neither is anything malformed (a missing closing tag, or ids that differ).
 
 Events, `session.queue`, `unsent` and titles carry the text with its tags taken out, so a client can
 match its own copy of a long prompt by its text.
 
 #### The prompt queue
 
-Prompts typed while Claude works wait in Claude Code's queue. Claude gets one when the step it's on
-finishes (with that step's tool results), or, when the turn ends first, as the next turn.
+Prompts typed while Claude is working wait in Claude Code's queue. Claude receives one when its
+current step is over, together with the step's tool results, or as a fresh turn if the turn finishes
+first.
 
-`queue-operation` entries log each move of that queue at once (`operation`, `timestamp`, `content`,
-no uuid), while a step's own lines are written only when the step ends, sometimes minutes later
-(after a compaction, say). So these keep `session.queue` current:
+`queue-operation` entries are written the moment the queue changes (`operation`, `timestamp`,
+`content`, no uuid). A step's own lines appear only once the step is over, which can be minutes
+later (after a compaction, for instance). That is why these entries are what keeps `session.queue`
+up to date:
 
-- **`enqueue`** (`content`: the prompt as typed, @-mentions included, pasted text in its tags; a "!"
-  line without its "!"; pasted pictures not at all): it joins the queue.
-  - Content starting with `<` (task notifications, other sessions' messages) isn't the owner's and
-    is left out, unless that is a paste's opening tag.
-  - There is no `content` for a prompt queued while no model turn runs (behind a running "!" line,
-    as a turn ends, as a session starts) nor for an SDK prompt. Such a prompt still holds its place
-    in the queue: a client's send being typed into that terminal lends it its text and `clientId`,
-    so it shows in `session.queue`; one typed in the terminal isn't shown until it runs. A `remove`
-    or a `popAll` of it alone names its text, and a prompt from the queue whose text matches no
-    entry is the oldest of these (see `dequeue`).
-- **`remove`** with `reason: "absorbed_mid_turn"` (`content`, `commandUuid`): Claude has it. Its
-  `user` event comes from the `attachment` entry of type `queued_command` written after the step's
-  last lines (`prompt`: text or blocks, `source_uuid` = `commandUuid`, `origin.kind: "human"`,
-  `commandMode: "prompt"`), so it sits after what Claude wrote before it, lines often written just
-  after the `remove`. When they're held up (after a compaction, for minutes), the daemon shows it
-  from the queue entry 3 s on, with that id, and the attachment adds nothing. It stays in
-  `session.queue` until its event is sent (3 s at most), so it never vanishes in between.
-  - With `cleared_on_cancel` or `dropped_by_hook`, the prompt was never sent: a `warn` notice says
-    so, with `unsent`. The other reasons concern agents and tasks.
-- **`dequeue`** (nothing else): the oldest prompt starts the next turn. It leaves the queue with its
-  user entry, which follows (several dequeues come back to back for task notifications, then their
-  entries).
-  - That entry's `promptSource` doesn't say it came from the queue: Claude Code 2.1 logs the owner's
-    as `"typed"` or none (`"queued"` exists in its code but hasn't been seen), task notifications
-    and its own prompts as `"system"`, an SDK prompt as `"sdk"`. So the daemon counts dequeues, and
-    the next prompt or command uses one up (so does a hidden entry with a `promptSource`: a task
-    notification or Claude Code's own prompt).
-  - A prompt or command that used one up and matches no entry by text takes the oldest entry without
-    text (a command at session start, say), never one with other text. A hidden one takes none, as
-    its own enqueue had content as a rule, which the queue left out. Its pictures are `[image]`
-    there, which the matching leaves aside.
-- **`popAll`** (`content`): back in the input box for the owner to edit (the Up arrow, or Esc while
-  no turn runs). An `info` notice says so, with `unsent`. Entries without text count only when the
-  ones with text don't make up all of `content`.
+- **`enqueue`** adds the prompt to the queue. Its `content` is the prompt as typed, with @-mentions
+  included and pasted text inside its tags; a "!" line appears without its "!"; pasted pictures are
+  not included.
+  - Content beginning with `<` (task notifications, messages from other sessions) isn't the owner's
+    and is skipped, except when the `<` opens a paste's tag.
+  - An SDK prompt has no `content`, and neither does a prompt queued at a moment when no model turn
+    is running: as a session starts, as a turn finishes, or behind a "!" line that is running. Such
+    a prompt still keeps its position in the queue. If a client's send is being typed into that
+    terminal, the send lends the entry its text and `clientId`, and the entry shows in
+    `session.queue`; a prompt typed straight into the terminal stays unseen until it runs. Its text
+    is named only by a `remove` or `popAll` of that one entry alone. A prompt leaving the queue
+    whose text matches no entry is taken to be the oldest of these (see `dequeue`).
+- **`remove`** with `reason: "absorbed_mid_turn"` (`content`, `commandUuid`): Claude has received
+  the prompt. Its `user` event is built from the `attachment` entry of type `queued_command` that
+  follows the step's final lines (`prompt`: text or blocks; `source_uuid` equal to `commandUuid`;
+  `origin.kind: "human"`; `commandMode: "prompt"`), which places it after whatever Claude wrote
+  before it. Those lines often arrive just after the `remove`. If they are delayed (for minutes,
+  after a compaction), the daemon shows the prompt from the queue entry after 3 s, under that id,
+  and the attachment then adds nothing. The prompt stays in `session.queue` until its event has gone
+  out (3 s at most), so there is no moment when it is missing.
+  - The reasons `cleared_on_cancel` and `dropped_by_hook` mean the prompt never reached Claude: a
+    notice of tone `warn`, carrying `unsent`, reports it. Any other reason is about agents and
+    tasks.
+- **`dequeue`** (no other fields): the oldest queued prompt begins the next turn. It leaves the
+  queue together with its user entry, which comes after (task notifications produce a run of
+  dequeues, followed by their entries).
+  - The `promptSource` of that user entry doesn't reveal that it came from the queue. In Claude Code
+    2.1, an SDK prompt is marked `"sdk"`, task notifications and Claude Code's own prompts are
+    marked `"system"`, and the owner's prompts are marked `"typed"` or carry no value at all
+    (`"queued"` exists in its code but has not been observed). So the daemon keeps a count of
+    dequeues, and each following prompt or command consumes one. A hidden entry with a
+    `promptSource` consumes one too: a task notification, or one of Claude Code's own prompts.
+  - A prompt or command that consumed a dequeue and whose text matches no entry takes the oldest
+    entry that has no text (for example a command at the start of a session), never an entry holding
+    different text. A hidden one takes no entry, since its own enqueue normally had content, which
+    the queue skipped. Pictures in a prompt read as `[image]` there, and the matching ignores them.
+- **`popAll`** (`content`): the prompts go back to the input box so the owner can edit them (with
+  the Up arrow, or with Esc while no turn is running). A notice of tone `info`, carrying `unsent`,
+  reports it. Entries without text are included only when the entries that have text don't account
+  for the whole of `content`.
 
-**Matching.** Entries are matched by text, and the first of two identical prompts goes first. A
-prompt a client sent claims its entry, and its `user` event carries the send's `clientId`:
+**Matching.** Entries are paired by text; between two identical prompts, the earlier goes first. A
+prompt sent from a client claims its entry, and the prompt's `user` event then has the send's
+`clientId`:
 
-- The claim: the oldest prompt the daemon typed into that terminal in the last minute with the same
-  text (whitespace and a leading "!" aside), or, for an entry without text, the oldest one noted at
-  or before the entry's own time (the daemon notes a send before typing it, and Claude Code stamps
-  the entry as Enter goes in, on the same clock), which lends that entry its text and `clientId`.
-- A send that ran at once or failed is forgotten, and a queued one can be claimed only for 5 s after
-  the holder answered (its entry is logged as Enter goes in), so a prompt typed in the terminal
-  later never takes its name.
+- The send that claims an entry is the earliest of the daemon's sends typed into that terminal
+  within 60 seconds whose text is identical (whitespace and a leading "!" don't count). An entry
+  without text is claimed by the earliest send recorded no later than the entry's timestamp: the
+  daemon records each send just before typing it, Claude Code timestamps an entry when Enter is
+  pressed, and both use one shared clock. Being claimed gives the entry the send's text and
+  `clientId`.
+- A send that ran straight away, or that failed, is forgotten. Because a queued send's entry is
+  logged as Enter goes in, the send can be claimed only in the 5 s after the holder answers; a
+  prompt that someone types in the terminal later on never gets its name.
 - A prompt that started a turn is no queue entry's: only its own user entry claims it, within 20 s,
   and only one Claude Code marks `promptRewritten` (a hook of its own changed the text on the way
   in, such as a spellcheck plugin's "clip board" to "clipboard", so a client can't match it by its
   text): the oldest typed at or before it.
-- A loan is a guess: when the send's own entry is then logged with its text (another prompt was
-  queued without text as it was typed, a task notification say, and started a turn), the text and
-  `clientId` move to it, and the borrower is an entry without text again, unseen.
-- Either way each prompt leaves by its text, so a client's event gets its `clientId` and a prompt
-  typed in the terminal none. A "!" line claimed that way shows in `session.queue` with its "!", so
-  it draws as one; one typed in the terminal shows without it until it runs.
-- A queued prompt's id is its `source_uuid`, which a user entry for the same prompt carries too, so
-  it never shows twice, whichever comes first.
-- Claude Code holds no queue while it's idle: what's left once a session has been idle and quiet for
-  3 s, or when its history is first read while it's idle, is dropped (its way out was in a shape the
-  daemon doesn't know).
-- Queued messages that aren't the owner's (task notifications, other sessions, `isMeta`) are left
-  out.
+- A loan is only a guess. If the send's own entry is later logged with its text, then another prompt
+  (a task notification, for instance) was queued without text while the send was being typed, and
+  started a turn. The text and `clientId` then move over to the send's own entry, and the borrowing
+  entry goes back to being a textless entry nobody sees.
+- In both cases each prompt leaves by its text: a client's event gets its `clientId`, and a prompt
+  typed in the terminal gets none. A "!" line claimed this way appears in `session.queue` with its
+  "!", so it is drawn as one; one typed in the terminal appears without the "!" until it runs.
+- The `source_uuid` serves as a queued prompt's id, and the user entry for that prompt holds the
+  same value. The prompt is therefore shown once, whichever of the two arrives first.
+- An idle Claude Code has nothing queued. So entries still present 3 s into a quiet idle spell, or
+  found on the first reading of an idle session's history, are discarded: their exit took a form the
+  daemon can't recognise.
+- Queued messages from anyone but the owner (task notifications, other sessions, `isMeta`) are
+  excluded.
 
 #### Tool output
 
-A `Read` shows only its line count ("57 lines"), except a read of a background command's output file
-(`…/tasks/<id>.output`), which keeps the last 4 KB of what was read (a dev server's address, say). A
-`Bash` command run in the background has no output yet (`toolUseResult.stdout` is empty,
-`backgroundTaskId` set): its `output` is the line of its result naming its ID and output file
-("Command running in background with ID: b8f…. Output is being written to: …"), after what it
-printed so far when it was moved there after a timeout.
+A `Read` shows only its line count ("57 lines"). Reading a background command's output file
+(`…/tasks/<id>.output`) is the exception: there the last 4 KB read are kept, which helps with a dev
+server's address, for instance. A `Bash` command running in the background has no output yet
+(`toolUseResult.stdout` is empty and `backgroundTaskId` is set). Its `output` is the line of its
+result that gives its ID and output file ("Command running in background with ID: b8f…. Output is
+being written to: …"), preceded by whatever it had printed when it was sent to the background after
+a timeout.
 
 #### An MCP call's summary
 
@@ -7136,68 +7264,77 @@ in the transcript.
 
 #### Warnings and API errors
 
-- `system` entries of subtype `informational` at level `warning` or `error` ("Unknown command:
-  /effot. Did you mean /effort?") are `warn` or `error` notices.
-- Claude Code's usage-limit lines are at level `notice` ("Usage limit reached · continuing
-  automatically at 2am · esc to cancel"): those alone are shown, as `info` notices (see Account).
-  Other notices and levels are left out.
-- A `compact_boundary` is the notice "Conversation compacted".
-- An `assistant` entry with `isApiErrorMessage` (model `"<synthetic>"`) is Claude Code's error, not
-  Claude's words: a `notice` (`warn` for a limit, else `error`) with `blocker` when it stopped
-  Claude, never an `assistant` event and never `lastText` (see Account).
+- `system` entries with subtype `informational` and level `warning` or `error` ("Unknown command:
+  /effot. Did you mean /effort?") become notices of tone `warn` or `error`.
+- Claude Code writes its usage-limit lines at level `notice` ("Usage limit reached · continuing
+  automatically at 2am · esc to cancel"). These, and no other `notice` lines or levels, are shown,
+  as notices of tone `info` (see Account).
+- A `compact_boundary` becomes the notice "Conversation compacted".
+- An `assistant` entry with `isApiErrorMessage` (model `"<synthetic>"`) holds Claude Code's error
+  rather than Claude's words. It becomes a `notice` (tone `warn` for a limit, `error` otherwise),
+  with `blocker` when it stopped Claude. It never becomes an `assistant` event and never `lastText`
+  (see Account).
 
 #### Titles
 
-A custom title (/rename) wins, then the AI's title, then the first prompt: a plain prompt, a skill
-or prompt command given args (`"/some-skill make a page"`) or a "!" command (`"! ls"`). Other
-commands (`"/effort high"`, a bare `"/review"`) name a session only when it has nothing else.
-History reads the same from the start and end of the file.
+The order of precedence is a custom title (/rename), then the AI's title, then the first prompt.
+Three things count as the first prompt: a plain prompt, a "!" command (`"! ls"`), and a skill or
+prompt command given args (`"/some-skill make a page"`). Any other command (`"/effort high"`, a bare
+`"/review"`) names a session only if there's nothing else. History reads the same thing from the
+file's start and end.
 
-A title from a prompt or command (here, and a Hypernova session's first prompt) has anything
-key-like masked as `•••`:
+A title taken from a prompt or command (in this case, and also for a Hypernova session's first
+prompt) has anything that looks like a key replaced with `•••`:
 
-- Telegram bot tokens, `sk-…` API keys, GitHub (`ghp_…`, `github_pat_…`), Slack (`xox…-`) and AWS
-  (`AKIA…`) tokens.
-- Runs of 32 or more hex or base64 characters that mix case and digits like random text.
+- Telegram bot tokens; `sk-…` API keys; GitHub tokens (`ghp_…`, `github_pat_…`), Slack ones
+  (`xox…-`) and AWS ones (`AKIA…`).
+- Long random-looking strings: at least 32 characters, all hex or base64, with mixed case plus
+  digits.
 - A URL's password.
-- In a curl or wget command (up to an unquoted `;`, `&`, `|` or line break; a quoted string of up to
-  600 characters counts whole): the value of `-u` (`-u user:pass`, `-su …`, `--user=…`; only flags
-  that take no value share its dash, so `-XPUT` isn't one), `-U`, `--proxy-user`, `--oauth2-bearer`
-  and wget's `--user`, whatever it is (`docker run -u 1000:1000` stays).
-- A credential after a key's name (`TOKEN=`, `X-Api-Key:`, `"api_key": `, `--password `,
-  `Authorization: `; a name holds TOKEN, SECRET, PASSWORD, PASSWD, API_KEY or AUTHORIZATION, or AUTH
-  joined to more by `_` or `-` (`AUTH_TOKEN`, `X-Auth-Key`, `BASIC_AUTH`), never a bare "auth"), or
-  a bare `Bearer `. The name stays.
+- Inside a curl or wget command, whatever value follows `-u` (`-u user:pass`, `-su …`, `--user=…`),
+  `-U`, `--proxy-user`, `--oauth2-bearer`, and wget's `--user`. Only flags that take no value can
+  share the dash of `-u`, so `-XPUT` doesn't count. The command ends at an unquoted `;`, `&`, `|` or
+  a line break, and a quoted string of up to 600 characters counts as one piece. Elsewhere `-u` is
+  left alone (`docker run -u 1000:1000` stays).
+- A credential that follows a key's name (`TOKEN=`, `X-Api-Key:`, `"api_key": `, `--password `,
+  `Authorization: `). To count, a name must contain TOKEN, SECRET, PASSWORD, PASSWD, API_KEY or
+  AUTHORIZATION, or have AUTH tied to something more by `_` or `-` (`AUTH_TOKEN`, `X-Auth-Key`,
+  `BASIC_AUTH`). On its own, "auth" never qualifies. Also a credential after a bare `Bearer `. The
+  name itself is kept.
 
 What counts as a credential:
 
-- After a name: 8 or more characters with a digit, or 16 or more token characters (letters, digits,
-  `._~+/=-`) mixing upper and lower case.
-- After an Authorization scheme that follows the name (Bearer, Basic, Token, Bot, Digest, OAuth,
-  ApiKey: `Authorization: Token …`, which stays in view): any 8 or more token characters.
-- After a bare `Bearer`: 16 or more token characters with a digit or both cases.
-- After a name ending in the plural "tokens", a number (digits with `,`, `.` or `_` between them) is
-  a count, not a credential (`output_tokens: 12,345,678` stays).
-- Curly quotes (“ ” ‘ ’) are never part of a value: an opening one right after the `=` or `:` stays
-  with the name (`PASSWORD=“•••”`), and a sentence's closing punctuation stays.
+- After a name, a value is a credential if it is at least 8 characters long and has a digit, or if
+  it is at least 16 long and made of token characters (letters, digits, `._~+/=-`), with capitals
+  and small letters both present.
+- When the name is followed by an Authorization scheme word (one of Bearer, Basic, Token, Bot,
+  Digest, OAuth, ApiKey; for example `Authorization: Token …`), the scheme word itself stays visible
+  and the value is whatever token characters come next, at least 8 of them.
+- After a bare `Bearer`: 16 or more token characters that include a digit or both cases.
+- A number that follows a name ending in the plural "tokens" (digits with `,`, `.` or `_` between
+  them) is read as a count rather than a credential, so `output_tokens: 12,345,678` is left alone.
+- A value never includes curly quotes (“ ” ‘ ’). One that opens right after the `=` or `:` is left
+  with the name (`PASSWORD=“•••”`), and punctuation that closes a sentence is left in place as well.
 
-So prose keeps its words ("the auth flow", "Bearer of bad news", "password reset page",
-"Authorization: Bearer header missing"). Every repeat in the rules after a name, a URL, curl or `-u`
-is bounded, so masking stays linear on any line.
+Ordinary prose therefore keeps its words, for instance "the auth flow", "Bearer of bad news",
+"password reset page" and "Authorization: Bearer header missing". The masking runs in linear time on
+any line, because each repetition in the rules after a name, a URL, curl or `-u` is bounded.
 
-Agents' reports are masked the same way, and so is the Android widget (one rule; WidgetModel.kt,
-Secrets). The events keep the text as typed. `lastText` is only ever Claude's text.
+Agents' reports get the same masking, and so does the Android widget (a single rule; WidgetModel.kt,
+Secrets). Events hold the text exactly as typed. `lastText` only ever holds Claude's text.
 
 #### Agent SDK sessions
 
-No transcript reading. They get the same `command` on the `user` event for what a client sent:
-`"/name args"` is `local` when the name is one of Claude Code's own (from the commands list, once
-`GET /v1/commands` has fetched it), else `prompt`; `"!line"` is `bash`.
+No transcript is read for these sessions. What a client sent still gets the same `command` on its
+`user` event. For `"/name args"` the kind is `local` when the name is one of Claude Code's own
+(known from the commands list once `GET /v1/commands` has fetched it), and `prompt` otherwise;
+`"!line"` gives `bash`.
 
-One claude process runs one prompt, so a prompt sent while one runs waits in `session.queue` for the
-whole reply, and its `user` event comes when it starts (with its `clientId`). Stop drops what waits
-rather than running it next, as a terminal would: one notice, "Stopped. 1 queued message wasn’t
-sent.", names them in `unsent`, and the Android app puts their text back in its message box.
+Each prompt runs in its own claude process, so a prompt sent during a run waits in `session.queue`
+until the whole reply is done. Its `user` event arrives when it begins, with its `clientId`. Like a
+terminal, Stop discards what is waiting rather than running it next. A single notice, "Stopped. 1
+queued message wasn’t sent.", lists the discarded prompts in `unsent`, and the Android app restores
+their text to its message box.
 
 ### History search
 
@@ -7374,12 +7511,12 @@ all servers only"). What the feed sends doesn't change.
 
 ### Mac-only features
 
-The daemon runs from the command line on a Linux server or PC (docs/LINUX.md) or on a Mac
-(docs/INSTALL.md, "On a Mac"). On Linux the features only a Mac gives aren't there, and the daemon
-says so instead of failing (`daemon/src/platform.ts`): `Snapshot.mac.platform` is `"linux"`
-(`"darwin"` on a Mac), and `Snapshot.mac.unavailable` names each missing feature with one sentence a
-client can show. On a Mac it is `{}`, so the routes below answer there as their entries say. Older
-daemons send neither field.
+The daemon is a command-line program. It runs on a Linux server or PC (docs/LINUX.md) or on a Mac
+(docs/INSTALL.md, "On a Mac"). On Linux the features that need a Mac are absent, and rather than
+failing, the daemon reports it (`daemon/src/platform.ts`): `Snapshot.mac.platform` is `"linux"`
+(`"darwin"` on a Mac), and `Snapshot.mac.unavailable` lists each missing feature with a single
+sentence a client can display. On a Mac that is `{}`, so the routes below behave there as their own
+entries describe. Daemons from before this send neither field.
 
 The Mac's side has run on GitHub's Mac runners, not yet on a person's own Mac: what a real battery,
 reboot and macOS's privacy prompts do is written from the code and from before the Mac app left
@@ -7388,19 +7525,19 @@ this repository.
 A Mac doesn't update itself: `Snapshot.mac.update` says `available: false` and why (see The server's
 own update).
 
-| Feature key | What's missing | Its sentence |
+| Key | Missing | Sentence |
 |---|---|---|
-| `battery` | the Mac's battery (`mac.battery` is `null`) | "Hypernova shows the battery of a Mac only." |
-| `openWindow` | a terminal window on the server's screen | "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH." Under WSL: "Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach." |
+| `battery` | The Mac's battery; `mac.battery` is `null` | "Hypernova shows the battery of a Mac only." |
+| `openWindow` | A terminal window opened on the server's own screen | "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH." Under WSL: "Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach." |
 
 Clients that know a key hide that feature, or show it disabled with its sentence. A client that
 doesn't know the field still works, because every route gives a plain answer when asked anyway:
 
-- `POST /v1/sessions/{id}/open` and `POST /v1/account/login {where: "mac"}` → 501 `unavailable`
-  `{feature: "openWindow"}`. Signing in with `where: "phone"` works.
+- `POST /v1/sessions/{id}/open` and `POST /v1/account/login {where: "mac"}` give 501 `unavailable`
+  with `{feature: "openWindow"}`. Sign-in with `where: "phone"` still works.
 
-`unavailable`'s sentences are in English, like the daemon's other messages. A client may use its own
-words for a key it knows.
+The sentences in `unavailable` are in English, as all the daemon's messages are. For a key it
+recognises, a client is free to word the sentence its own way.
 
 Stay awake (2026-11-09, DECISIONS, "Stay awake is gone") is no longer here: `Snapshot.mac.awake`,
 `/v1/mac/awake` and `{t:"awake"}`, `{t:"mac_sleep_soon"}` and `{t:"mac_backpack_ending"}` are gone.
@@ -7412,69 +7549,72 @@ anyway, the route is 404 `not_found`.
 The Mac's own battery, so a client can say when a Mac in a backpack runs low. Linux has none (see
 Mac-only features). `daemon/src/battery.ts`. Type: `Battery`.
 
-- **`null` is a Mac without a battery** (Mac mini, iMac, Mac Studio, Mac Pro): clients show nothing
-  for it, not an empty or "unknown" battery. Only the Mac's own internal battery counts; a UPS on
-  USB, which `pmset` lists in the same way, doesn't. `null` also comes before the first reading, a
-  moment after start.
-- **Read** with `/usr/bin/pmset -g batt` and `/usr/sbin/ioreg -rn AppleSmartBattery` together, at
-  start and then once a minute by the wall clock, so that the first reading after the Mac wakes
-  comes within 10 s. Each read takes at most 5 s, never blocks and runs one at a time; a failed read
-  keeps the previous reading, and no `pmset` at all means `null` for good. The line from pmset looks
-  like `-InternalBattery-0 (id=…)\t84%; discharging; 5:12 remaining present: true`. From pmset come
-  `percent`; `charging`, for "charging" and "finishing charge" (not for "charged", nor for "AC
-  attached; not charging", where optimised charging is holding it); `onAC`, from "Now drawing from
-  'AC Power'"; and `null` for `present: false`.
-- **Minutes left** come from the battery's own estimate: ioreg's `AvgTimeToEmpty` while discharging
-  and `AvgTimeToFull` while charging (65535 means none yet, which gives `null`; `pmset -g rawbatt`'s
-  `Time=` is the same number). Each covers only its last minute and swings with the load, so the
-  daemon averages the pace (percent still to go over minutes) of the last five minutes' readings in
-  the same state, and applies it to the percent still to go now. Plugging in or out, a full battery
-  or a gap (sleep) starts it again. The time pmset gives is macOS's power-source estimate, which
-  tops out at 20 hours (seen on macOS 26 before the fork). It is used only when ioreg's numbers are
-  missing, and then "(no estimate)", "0:00" and "20:00" (the cap) count as no time.
+- **`null` means no battery:** Macs without a battery (Mac mini, iMac, Mac Studio, Mac Pro) send
+  `null`, and clients then show nothing at all for it, not an empty or "unknown" battery. Only the
+  Mac's internal battery counts; a UPS on USB does not, though `pmset` lists it the same way. `null`
+  is also what is sent before the first reading, briefly after start.
+- **How it is read:** from `/usr/bin/pmset -g batt` and `/usr/sbin/ioreg -rn AppleSmartBattery`,
+  read together, at start and then every minute by the wall clock, so after the Mac wakes the first
+  reading arrives within 10 s. Each read takes 5 s at most, never blocks, and runs one at a time. A
+  failed read leaves the previous reading in place; if `pmset` is missing altogether, the battery is
+  `null` permanently. pmset's line has this shape:
+  `-InternalBattery-0 (id=…)\t84%; discharging; 5:12 remaining present: true`. From it come
+  `percent`; `charging`, true for "charging" and "finishing charge" (false for "charged" and for "AC
+  attached; not charging", where optimised charging is holding it back); and `onAC`, from "Now
+  drawing from 'AC Power'". `present: false` gives `null`.
+- **Minutes left:** the time comes from the battery's own estimate, ioreg's `AvgTimeToEmpty` when
+  discharging and `AvgTimeToFull` when charging (65535 means no estimate yet and gives `null`;
+  `Time=` in `pmset -g rawbatt` carries the same number). Each estimate covers only its last minute
+  and moves with the load, so the daemon takes the readings of the last five minutes in the same
+  state, averages their pace (percent remaining divided by minutes), and applies that pace to the
+  percent remaining now. Plugging in or unplugging, a full battery, or a gap (sleep) starts this
+  over. pmset's own time is macOS's power-source estimate, capped at 20 hours (observed on macOS 26
+  before the fork). It is used only when ioreg's numbers are absent, and then "(no estimate)",
+  "0:00" and "20:00" (the cap) all mean no time.
 - **Sent** as `{t:"battery"}`; `Snapshot.mac.battery` always has the latest reading.
 
 ### After a restart of the Mac
 
-A restart or shutdown of the server takes every shared terminal with it, so each conversation open
-in one ends at once, though nobody ended it (and the daemon itself is often killed without a clean
-stop). The name stays for the wire value `endedBy: "mac_restart"`; it applies on Linux too.
+Restarting or shutting down the server kills every shared terminal, so every conversation open in
+one stops at once without anyone ending it (and the daemon is often killed without stopping cleanly
+too). The wire value `endedBy: "mac_restart"` keeps its name, but it applies to Linux as well.
 
-- **What was open:** `<support>/open-sessions.json` (0600),
-  `{at, open: [sessionId], cut: {sessionId: bootAt}}`, rewritten when the list changes. `open` holds
-  the sessions that aren't `ended` (the daemon's own SDK sessions aside), and for a minute more each
-  one that ended: shutting down, the system ends every claude a few seconds before the daemon, and
-  those ends mustn't read as the owner quitting them.
-- **At start**, when the server has booted since the file was written (the boot time comes from the
-  system's uptime; in tests `HYPERNOVA_BOOTED_AT`, epoch ms, stands in for it), the sessions in
-  `open` that were active during the 48 hours before the boot and not since, the 10 most recent of
-  them, are **cut short**: `endedBy: "mac_restart"`. A restart of the daemon alone (the terminals
-  outlive it) marks nothing. On the first start, when there's no file yet, the client-started
-  shared-terminal sessions last active in the 48 hours before the boot are taken as the ones open
-  then.
-- A mark lasts 48 hours from the boot, through daemon restarts (`cut` in the file), and goes when
-  the session runs again (a prompt resumes it in place: `claude --resume` in a new shared terminal,
-  the same session id) or when the 48 hours are up (its clients get the `session` again).
-- The Android app keeps a cut-short session on Home rather than in History. Opening it shows its
-  whole history from the transcript, and writing resumes it.
+- **The record of open sessions:** the file `<support>/open-sessions.json` (0600), shaped
+  `{at, open: [sessionId], cut: {sessionId: bootAt}}`, is rewritten whenever the list changes.
+  `open` lists the sessions that aren't `ended` (leaving out the daemon's own SDK sessions), plus
+  each session that ended, for one more minute. During a shutdown the system ends every claude a few
+  seconds ahead of the daemon, and those endings must not be taken for the owner quitting.
+- **What happens at start:** when the file was last written before the server booted, up to 10
+  sessions from `open` are marked **cut short** (`endedBy: "mac_restart"`), namely the most recent
+  of those active in the 48 hours before the boot and not since. The boot time comes from the
+  system's uptime; in tests `HYPERNOVA_BOOTED_AT` (epoch ms) replaces it. Restarting only the daemon
+  marks none, since terminals survive it. At the very first start there is no file yet, so the
+  daemon takes as open the client-started shared-terminal sessions whose last activity falls in the
+  48 hours before the boot.
+- A session stays marked for 48 hours counted from the boot, and daemon restarts don't clear it (it
+  is kept in `cut`). The mark is dropped early if the session is used again: a prompt resumes it in
+  place, as `claude --resume` in a fresh shared terminal with an unchanged session id. Otherwise it
+  expires at 48 hours, and clients are sent the `session` once more.
+- The Android app keeps a cut-short session on Home, not in History. Opening it shows the whole
+  history from its transcript; writing in it resumes it.
 - What is left over from before the boot doesn't count as running: a holder's meta (`createdAt`) or
   a Claude Code registry entry (`startedAt`) dated before the boot is stale even if its pid is
   alive, since that pid belongs to another process now.
-- **History** is what /resume would offer, for every project on the server (DECISIONS, "Delete takes
-  a session off Home, History brings it back"). At start it holds the 300 most recently written
-  transcripts of the last 30 days, plus a client session's own, however old, found by its id in any
-  project folder. Straight after, a few at a time so that the daemon keeps answering, it adds every
-  other transcript /resume would offer and every line of `deleted-sessions.json`, but never one a
-  rewind replaced. `resume-offer.ts` decides as Claude Code 2.1.316 does: not an agent's or a
-  teammate's, not its service's own, not `-p` or the Agent SDK's, not a /loop session, not a file
-  without a message, and not one that continued in another session. Then a single fresh
-  `{t:"snapshot"}` goes to each phone, not a message per session; the snapshot takes roughly 800
-  bytes per session. Whatever is in the first 300 stays as /resume makes it, as it always showed. A
-  transcript is read from its start until its folder and first prompt are known (beyond 256 KB the
-  folder alone is enough; 8 MB at most, since a first prompt with pasted pictures can be a single
-  line of megabytes). It is read from its end for the title, Claude's last reply (`lastText`, so
-  that a card shows where it stopped before anyone opens it) and, when the start didn't give it, the
-  folder.
+- **History** is what /resume would offer, across every project on the server (DECISIONS, "Delete
+  takes a session off Home, History brings it back"). At start the daemon reads the 300 transcripts
+  written most recently within the last 30 days, plus a client session's own however old, located by
+  its id in any project folder. Right after that, a few at a time so the daemon stays responsive, it
+  reads every remaining transcript /resume would offer and every line of `deleted-sessions.json`,
+  never one that a rewind replaced. `resume-offer.ts` decides as Claude Code 2.1.316 does. Excluded
+  are an agent's or a teammate's transcript, its service's own, one from `-p` or the Agent SDK, a
+  /loop session, a file with no message, and one that carried on in another session. After that a
+  single new `{t:"snapshot"}` goes to every phone, rather than one message per session; the snapshot
+  costs about 800 bytes per session. As before, anything among the first 300 stays the way /resume
+  shows it. The daemon reads each transcript from the start until it knows the folder and the first
+  prompt; past 256 KB the folder alone is enough, and it reads 8 MB at most, since a first prompt
+  carrying pasted pictures can be a single line several megabytes long. From the end of the file it
+  takes the title, Claude's last reply (`lastText`, so that a card shows where things stopped before
+  anyone opens it) and the folder, if the start didn't supply it.
 - **Opening one starts nothing** (`…/events` reads its transcript). **Writing in it resumes it**
   (`…/prompt`): the same id, in a new shared terminal, back on Home; 409 `folder_gone` when the folder it
   ran in has gone, and it stays in History. In the Android app the box's hint says so on an ended session.
@@ -7502,30 +7642,31 @@ stop). The name stays for the wire value `endedBy: "mac_restart"`; it applies on
 
 ### Claude Code's SDK (fetched, not bundled)
 
-The daemon uses Anthropic's Agent SDK (`@anthropic-ai/claude-agent-sdk`) to drive Claude Code for
-three things: the sessions it runs itself (where shared terminals can't run, or Claude Code's hooks
-aren't installed), the "/" list (`GET /v1/commands`, along with Claude Code's model list), and
-Rewind (`forkSession`). The SDK is Anthropic's ("All rights reserved"), so it isn't bundled: the
-install fetches the version pinned by the daemon's lockfile along with the rest of `npm ci`
-(docs/INSTALL.md; docs/DECISIONS.md, "Rules the app has followed since before the fork"). The daemon
-loads it the first time one of those needs it (`daemon/src/sdk.ts`), and it starts and serves
-without it: Codex, shared terminals, approvals, usage and everything else keep working.
+Anthropic's Agent SDK (`@anthropic-ai/claude-agent-sdk`) is what the daemon uses to drive Claude
+Code in three cases: sessions the daemon runs itself (where shared terminals aren't possible, or
+Claude Code's hooks aren't installed); the "/" list (`GET /v1/commands`, which also brings Claude
+Code's model list); and Rewind (`forkSession`). The SDK belongs to Anthropic ("All rights
+reserved"), so it isn't shipped. Installing fetches the version the daemon's lockfile pins, together
+with everything else `npm ci` installs (docs/INSTALL.md; docs/DECISIONS.md, "Rules the app has
+followed since before the fork"). It is loaded the first time one of those three needs it
+(`daemon/src/sdk.ts`). The daemon starts and serves without it, and Codex, shared terminals,
+approvals, usage and all the rest keep working.
 
 - **Said:** `Snapshot.claude.sdk` (`false` while it is missing) and `/local/status`'s
   `claude.sdk: {installed, version, wanted}`, where `wanted` is the version this daemon pins, from
   its `sdk-version` line or its lockfile. It is checked again at most every 5 s, so an SDK fetched
   while the daemon is running gets used without a restart.
-- **Asked for without it:** 409 `sdk_missing`, with the way to get it as the message ("Claude Code’s
-  SDK isn’t installed on this server. Run hypernova setup again: it installs the daemon’s packages
-  with npm."; a Mac's message says "this Mac"). `GET /v1/commands`,
-  `POST /v1/sessions/{id}/rewind`, and
-  `POST /v1/sessions` or `…/prompt` for a session the daemon would run itself answer it before
-  anything is made or queued. A prompt that reaches such a session another way (auto-continue) isn't sent: the session gets an error notice "Not sent. <the message>" and
-  stays idle. The model list falls
-  back to the built-in one.
-- **A client's next step:** show the message. There's nothing to try again from the client until the
-  server has the SDK. A client that knows `claude.sdk` may hide the "/" list and Rewind while it's
-  `false`.
+- **When the SDK is missing:** a request that needs it gets 409 `sdk_missing`, whose message says
+  how to get it: "Claude Code’s SDK isn’t installed on this server. Run hypernova setup again: it
+  installs the daemon’s packages with npm." On a Mac the message says "this Mac".
+  `GET /v1/commands`, `POST /v1/sessions/{id}/rewind`, and `POST /v1/sessions` or `…/prompt` for a
+  session the daemon would run itself give this answer before anything is created or queued. A
+  prompt that reaches such a session by another path (auto-continue) isn't sent: the session
+  receives an error notice "Not sent. <the message>" and stays idle. The model list falls back to
+  the built-in one.
+- **What a client should do:** display the message. Until the server has the SDK, there is no point
+  in the client retrying. While `claude.sdk` is `false`, a client that understands it may hide
+  Rewind and the "/" list.
 
 ### Hooks
 
@@ -7537,51 +7678,54 @@ terminal answering, Claude Code hanging up, or an answer the daemon doesn't know
 (`{}`), never an allow. The one allow the daemon gives by itself is PreToolUse's, for Read of an
 attached file.
 
-**Global `http` hooks** in `~/.claude/settings.json`, all pointing at
-`http://127.0.0.1:47322/hooks/<secret>`. Each entry is recognised by the URL prefix, so uninstall
-removes exactly those.
+**Global `http` hooks** are registered in `~/.claude/settings.json`, each one pointing at
+`http://127.0.0.1:47322/hooks/<secret>`. Entries are recognised by that URL prefix, so uninstalling
+removes precisely those entries and no others.
 
 | Hook | Timeout (s) | Required | What it does |
 |---|---|---|---|
-| PermissionRequest | 660 | yes | An approval (see Approvals). A plan approval answers with the plan echoed back as `updatedInput` (an interactive plan dialog only closes that way) |
-| PreToolUse | 10 | yes | Answers `allow` for Read of an attached file (see Attachments); otherwise it only observes |
+| PermissionRequest | 660 | yes | An approval (see Approvals). For a plan approval, the answer echoes the plan back as `updatedInput`, because an interactive plan dialog closes only that way. |
+| PreToolUse | 10 | yes | For a Read of a file that was attached, answers `allow` (see Attachments); for everything else it only observes. |
 | PostToolUse, PostToolUseFailure, UserPromptSubmit, Stop, Notification, SessionStart, SessionEnd | 10 | yes | Observes |
-| StopFailure | 10 | no | Claude Code fires it in place of Stop when an API error ended the turn (its `error`, `error_details`, `last_assistant_message`). It stops the session `idle` with `blocked` (see Account); its message is Claude Code's error, so `lastText` stays as it was |
+| StopFailure | 10 | no | Claude Code fires it instead of Stop when an API error ended the turn (with its `error`, `error_details`, `last_assistant_message`). The session stops `idle` with `blocked` (see Account); because its message is Claude Code's error, `lastText` is left unchanged. |
 | SubagentStop | 10 | no | An agent's turn ended (`agent_id`, `last_assistant_message`, `background_tasks`). It ends that agent, unless it waits on its own background work (see Agents and workflows) |
 | PermissionDenied | 10 | no | Matcher `*`; auto mode's classifier refused a call (`tool_name`, `tool_input`, `tool_use_id`, `reason`). The call goes on the session's Blocked tab (see Blocked calls), and the daemon answers `{}` |
 
 - **Matcher:** `*` on PermissionRequest, PreToolUse, PostToolUse, PostToolUseFailure and
   PermissionDenied.
-- **Optional hooks** are installed with the rest and added to an older install at daemon start (as
-  the shell block is rewritten; not by a daemon on its own `HYPERNOVA_SUPPORT`), but the integration
-  counts as installed without them, so an older install never looks unconnected.
-- **SDK sessions:** the daemon ignores hook calls for sessions it drives through the SDK (it knows
-  their ids), because the SDK already reports their events and approvals.
+- **Optional hooks** are installed together with the others, and added to an older install when the
+  daemon starts (at the same moment the shell block is rewritten; not by a daemon running on its own
+  `HYPERNOVA_SUPPORT`). The integration counts as installed even without them, so an older install
+  never looks disconnected.
+- **SDK sessions:** the daemon knows the ids of the sessions it runs through the SDK and disregards
+  any hook call naming one, since the SDK itself already delivers those sessions' events and
+  approvals.
 - **Subagents:** hooks from a subagent (`agent_id` set; `session_id` is its main session's) say what
   that agent is doing (see Agents and workflows). They create no tool events of their own.
 
-**The shell function.** The integration adds a marked block to the owner's shell startup file:
-`~/.zshrc` for zsh (in `ZDOTDIR` when set) and, on Linux, `~/.bashrc` for bash (`platform.ts`, `shellRc`; another shell gets
-none). It's a `claude` function that runs `hn run "$@"` when both stdin and stdout are a terminal,
-and plain `claude` otherwise or when `hn` exits 97. `HYPERNOVA_OFF=1` or `command claude` skips it.
-On a Mac the block also puts `~/.local/bin` on `PATH`, which a Mac doesn't do by itself.
-The daemon rewrites the block at start-up so it points at its own `hn`; uninstall removes it byte
-for byte.
+**The shell function.** Integration adds a marked block to the owner's shell startup file:
+`~/.zshrc` for zsh (inside `ZDOTDIR` if set) and, on Linux, `~/.bashrc` for bash (`platform.ts`,
+`shellRc`); other shells get nothing. The block defines a `claude` function that runs `hn run "$@"`
+when stdin and stdout are both a terminal, and plain `claude` otherwise, or when `hn` exits with 97.
+`HYPERNOVA_OFF=1` or `command claude` bypasses it. On a Mac the block also adds `~/.local/bin` to
+`PATH`, which a Mac doesn't do on its own. At start-up the daemon rewrites the block so it points at
+the daemon's own `hn`; uninstalling removes it byte for byte.
 
-**The status line tap** writes each session's status JSON to
-`<support>/statusline/<session_id>.json`, whatever the owner's status line is:
+**The status line tap** writes the status JSON of each session to
+`<support>/statusline/<session_id>.json`, whatever status line the owner has:
 
-- a bash script that reads `input=$(cat)` gets a marked block after that line;
-- any other command (ccstatusline through npx, a Python script, an inline command, a script that
-  reads its input another way) is wrapped as
-  `bash "<support>/bin/statusline.sh" --then <the command, base64>`, which taps the input, then runs
-  the owner's command with the same input and prints what it prints (uninstall puts the command back
-  as it was);
-- with none, Hypernova's own silent one.
+- For a bash script that reads `input=$(cat)`, a marked block goes in right after that line.
+- Every other kind of status line command (for example ccstatusline started with npx, a Python
+  program, a one-line inline command, or a script that takes its input some other way) is put inside
+  `bash "<support>/bin/statusline.sh" --then <the command, base64>`. The wrapper copies the incoming
+  JSON, hands that same JSON to the owner's command, and prints whatever the command prints.
+  Uninstalling puts the original command back unchanged.
+- With no status line at all, Hypernova's own silent one is used.
 
-**`settings.json`** is written back through its real path (a dotfiles symlink stays a symlink) with
-the mode it had (it can hold `env` keys and the hook secret), or 0600 when it is new. A backup goes
-into `<support>/backups` first. At start the daemon also updates hooks that point at it with a
-different secret (a lost `hook-secret` file, an image built with one) to the current secret, while
-it adds the optional hooks (not for a daemon on its own `HYPERNOVA_SUPPORT`).
+**`settings.json`** first gets a backup in `<support>/backups`, and is then written back via its
+real path, so a dotfiles symlink remains a symlink. Its previous mode is kept (it can contain `env`
+keys and the hook secret); a newly created file gets 0600. At start the daemon also moves hooks that
+point at it but carry a different secret (a lost `hook-secret` file, an image built with one) over
+to the current secret, at the same time as it adds the optional hooks (not for a daemon on its own
+`HYPERNOVA_SUPPORT`).
 
