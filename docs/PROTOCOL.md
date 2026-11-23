@@ -6873,11 +6873,12 @@ once `state` is idle with no `failure`. An approval a snapshot no longer has, it
 
 ### Reading transcripts
 
-Events for sessions that run in Claude Code itself (shared terminals, terminals) come from its
-transcript, `~/.claude/projects/<folder>/<session id>.jsonl`. Event ids are the entries' `uuid`s (a
-tool's is its `tool_use` id, Claude's text `t:<message id>`, a queued prompt's its `source_uuid`),
-so reading a file again changes nothing. The reader and the masking are `daemon/src/normalize/`,
-connected to the rest of the daemon in `daemon/src/normalize.ts` under the names below.
+Sessions that live inside Claude Code itself (shared terminals and plain terminals) take their
+events from Claude Code's transcript file, `~/.claude/projects/<folder>/<session id>.jsonl`. An
+event's id is the entry's `uuid`, with three exceptions: a tool's id is its `tool_use` id, Claude's
+text is `t:<message id>`, and a queued prompt uses its `source_uuid`. So reading the same file a
+second time changes nothing. The reading and the masking live in `daemon/src/normalize/`;
+`daemon/src/normalize.ts` wires them into the rest of the daemon under the names used further down.
 
 #### A rewind in the terminal
 
@@ -6919,159 +6920,180 @@ provider, in a session where Claude changed no files:
 
 #### Hidden entries
 
-Meta entries (`isMeta`: the caveat before a command, a skill's body or a prompt command's expanded
-text, skills the model loads itself), the summary after compaction, system reminders, task
-notifications (read for how agents ended; see Agents and workflows), "[Request interrupted…" and
-subagents' entries (`isSidechain`, user, assistant and system alike; Claude Code 2.1.29x writes
-those to each agent's own file, read on their own).
+Some entries are left out entirely: meta entries (`isMeta`: for example the caveat line before a
+command, a skill's body, a prompt command's expanded text, and skills the model loads on its own);
+the summary written after a compaction; system reminders; task notifications (these are read, but
+only to learn how agents ended; see Agents and workflows); "[Request interrupted…"; and subagents'
+entries (`isSidechain`; user, assistant and system ones all count). Claude Code 2.1.29x puts
+subagents' entries in each agent's own file, which is read separately.
 
 #### Agent and Workflow calls
 
-One launched in the background (its result's `status` is `async_launched` or `remote_launched`)
-stays `running` until its agent or workflow ends, with no output (Claude Code's launch note is
-internal); then `done` (`error` when it failed, with its summary as output). A Workflow call's
-`summary` is the workflow's name.
+When a call is launched in the background, its result's `status` reads `async_launched` or
+`remote_launched`; such a call is kept `running`, and carries no output, until its agent or workflow
+finishes. Claude Code's launch note is internal, so it isn't shown. The call then becomes `done`, or
+`error` if it failed, and its summary becomes the output. For a Workflow call, `summary` is the
+workflow's name.
 
 #### Slash commands
 
-Recorded as a record of tags, `<command-name>/effort</command-name>`, `<command-message>` and
-`<command-args>` (also `<skill-format>` and `<command-contents>`), in a user entry or a `system`
-entry of subtype `local_command` (/rename, /color…).
+Claude Code records a command as a set of tags: `<command-name>/effort</command-name>`,
+`<command-message>` and `<command-args>`, sometimes with `<skill-format>` and `<command-contents>`
+as well. The tags sit inside a user entry, or inside a `system` entry with subtype `local_command`
+(/rename, /color…). The daemon reads these records as follows:
 
-- The daemon reads a record as Claude Code does: from the entry's last text block (pictures pasted
-  with a command come as blocks of their own, and are dropped with it); each tag at most once, in
-  any order, only whitespace between them; a body ends at its first closing tag, except
-  `<command-args>` when last, which runs to the end; `<skill-format>`, if there, is `true`.
-- Text that isn't a whole record, such as tags the owner pasted into a prompt, is an ordinary prompt
-  shown as typed. A whole record whose name has no "/" is the model loading a skill itself, and is
-  hidden.
-- Each command becomes a `user` event whose `text` is the command as typed, name and args
-  (`"/effort ultracode"`), so a client recognises what it sent the same way as a prompt, plus
-  `command`. `kind` is `local` for Claude Code's own (the record starts with the name) and `prompt`
-  for prompt and plugin commands (it starts with the message, and Claude answers).
-- Args are recorded as typed, tokens included: clients don't log them, and titles mask them (see
+- Parsing a record matches the way Claude Code reads it. The record is taken from the entry's final
+  text block; pictures pasted along with a command are separate blocks, and are dropped together
+  with it. Each tag may appear at most once, in any order, with only whitespace between the tags. A
+  tag's body stops at its first closing tag, except `<command-args>` when it is the last tag: then
+  it runs to the end. A `<skill-format>` that is present reads as `true`.
+- Anything that isn't a complete record (say, tags the owner pasted into a prompt) is treated as a
+  normal prompt and shown as typed. A complete record whose name has no "/" means the model loaded a
+  skill on its own, and it is hidden.
+- Every command becomes one `user` event. Its `text` is the command as typed, name plus args
+  (`"/effort ultracode"`), so a client spots what it sent just as it spots a prompt; the event also
+  gets `command`. Its `kind` is `local` for Claude Code's own commands (the record begins with the
+  name), and `prompt` for prompt commands and plugin commands (the record begins with the message,
+  and Claude replies).
+- Args are kept exactly as typed, tokens and all. Clients never log them, and titles mask them (see
   "Titles").
 
-**Skills:** Claude Code follows a skill's record with a meta user entry whose parent is the record
-and whose text starts "Base directory for this skill:". When it's read, the command's `kind` becomes
-`skill` and its event is sent again (same `id`). Skills the model runs itself through its tool have
-a tool use as their source, and change nothing.
+**Skills:** after a skill's record, Claude Code writes a meta user entry whose parent is the record
+and whose text begins "Base directory for this skill:". When the daemon reads that entry, the
+command's `kind` becomes `skill` and its event goes out again, with the same `id`. A skill the model
+runs through its own tool comes from a tool use and changes nothing here.
 
-**Their output** (`<local-command-stdout>`, `<local-command-stderr>`, a user or system entry whose
-parent is the command) is a `notice` with `command` set to the command's event id: `error` when
-there's stderr or the output starts "Command failed", else `info`; colour codes stripped, the last
-8,000 characters of long output. Empty output makes no event, and after a manual /compact the output
-repeating the summary is skipped. Some commands leave nothing at all: a picker closed with Esc, a
-full-screen view, and an unknown command, which only leaves a warning. Clients shouldn't wait for an
-echo forever.
+**Their output**, what a command printed (`<local-command-stdout>`, `<local-command-stderr>`, in a
+user or system entry whose parent is the command), becomes a `notice` whose `command` is the
+command's event id. Its tone is `error` if there is stderr or the output begins "Command failed",
+and `info` otherwise. Colour codes are removed, and long output keeps its last 8,000 characters. No
+event is sent when a command prints nothing, and the output that repeats the summary after a manual
+/compact is dropped. A few commands leave no trace at all: an unknown command (it leaves only a
+warning), a full-screen view, or a picker that Esc closed. So clients must not wait indefinitely for
+an echo.
 
 #### "!" mode
 
-A last text block that is exactly `<bash-input>ls</bash-input>` is a `user` event with text `"!ls"`
-and `command: {name: "!", args: "ls", kind: "bash"}` (with more text after it, it's a prompt). Its
-output (`<bash-stdout>`, `<bash-stderr>`, `<bash-exit-code>`) is a notice with `command`: stdout,
-then stderr and `exit N` (when not 0) on their own lines, HTML entities decoded, the last 4,000
-characters of long output. `error` when it failed or exited non-zero, else `info`.
+A final text block that is exactly `<bash-input>ls</bash-input>` becomes a `user` event with the
+text `"!ls"` and `command: {name: "!", args: "ls", kind: "bash"}`. If more text follows the tag, it
+is a prompt instead. Its output (`<bash-stdout>`, `<bash-stderr>`, `<bash-exit-code>`) becomes a
+notice carrying `command`: stdout first, then stderr and `exit N` (only when it isn't 0), each on
+lines of their own. HTML entities are decoded, and long output keeps its last 4,000 characters. The
+tone is `error` on failure or a non-zero exit, and `info` otherwise.
 
 #### Pasted text
 
-Claude Code 2.1.299 logs a long or multi-line paste (a client's prompts too, which the daemon types
-as pastes) in full, wrapped in tags with an id of 4 hex characters, the same at both ends, in user
-entries, queue entries and queued prompts alike:
-`typed\n\n<pasted_content id="d6ee">\n…the paste…\n</pasted_content id="d6ee">\n\nmore typed`. A
-prompt may hold several, with typed text and @-mentions around them, and one that is only a paste
-starts with the two line breaks (a queue entry logs it trimmed).
+Since Claude Code 2.1.299, a long or multi-line paste is logged whole, between tags carrying an id
+of 4 hex characters that is identical on both tags. This covers clients' prompts as well, because
+the daemon types them in as pastes. The tags turn up in user entries, queue entries and queued
+prompts alike, for example
+`typed\n\n<pasted_content id="d6ee">\n…the paste…\n</pasted_content id="d6ee">\n\nmore typed`. One
+prompt can contain several pastes, with typed text and @-mentions around them. When the paste is the
+whole prompt, the prompt starts with the two line breaks, though a queue entry logs it trimmed.
 
-The daemon takes the tags off before reading anything else, as Claude Code reads them back: an
-opening tag ending its line, the paste up to the first closing tag with the same id, up to two line
-breaks either side belonging to the tags. A paste with line breaks then sits on lines of its own,
-and a one-line paste stays inline where spaces set it apart from the typed text. Tags the owner
-typed or pasted himself are escaped by Claude Code (`<\pasted_content`) and are left as they are, as
-is anything not well formed (no closing tag, ids that differ).
+The first thing the daemon does is remove the tags, the way Claude Code itself reads them back. An
+opening tag ends its line; the paste runs to the first closing tag with the same id; up to two line
+breaks on either side belong to the tags. As a result, a paste containing line breaks ends up on its
+own lines, and a one-line paste stays inline wherever spaces separate it from typed text. Tags the
+owner typed or pasted in are escaped by Claude Code (`<\pasted_content`) and are not touched, and
+neither is anything malformed (a missing closing tag, or ids that differ).
 
 Events, `session.queue`, `unsent` and titles carry the text with its tags taken out, so a client can
 match its own copy of a long prompt by its text.
 
 #### The prompt queue
 
-Prompts typed while Claude works wait in Claude Code's queue. Claude gets one when the step it's on
-finishes (with that step's tool results), or, when the turn ends first, as the next turn.
+Prompts typed while Claude is working wait in Claude Code's queue. Claude receives one when its
+current step is over, together with the step's tool results, or as a fresh turn if the turn finishes
+first.
 
-`queue-operation` entries log each move of that queue at once (`operation`, `timestamp`, `content`,
-no uuid), while a step's own lines are written only when the step ends, sometimes minutes later
-(after a compaction, say). So these keep `session.queue` current:
+`queue-operation` entries are written the moment the queue changes (`operation`, `timestamp`,
+`content`, no uuid). A step's own lines appear only once the step is over, which can be minutes
+later (after a compaction, for instance). That is why these entries are what keeps `session.queue`
+up to date:
 
-- **`enqueue`** (`content`: the prompt as typed, @-mentions included, pasted text in its tags; a "!"
-  line without its "!"; pasted pictures not at all): it joins the queue.
-  - Content starting with `<` (task notifications, other sessions' messages) isn't the owner's and
-    is left out, unless that is a paste's opening tag.
-  - There is no `content` for a prompt queued while no model turn runs (behind a running "!" line,
-    as a turn ends, as a session starts) nor for an SDK prompt. Such a prompt still holds its place
-    in the queue: a client's send being typed into that terminal lends it its text and `clientId`,
-    so it shows in `session.queue`; one typed in the terminal isn't shown until it runs. A `remove`
-    or a `popAll` of it alone names its text, and a prompt from the queue whose text matches no
-    entry is the oldest of these (see `dequeue`).
-- **`remove`** with `reason: "absorbed_mid_turn"` (`content`, `commandUuid`): Claude has it. Its
-  `user` event comes from the `attachment` entry of type `queued_command` written after the step's
-  last lines (`prompt`: text or blocks, `source_uuid` = `commandUuid`, `origin.kind: "human"`,
-  `commandMode: "prompt"`), so it sits after what Claude wrote before it, lines often written just
-  after the `remove`. When they're held up (after a compaction, for minutes), the daemon shows it
-  from the queue entry 3 s on, with that id, and the attachment adds nothing. It stays in
-  `session.queue` until its event is sent (3 s at most), so it never vanishes in between.
-  - With `cleared_on_cancel` or `dropped_by_hook`, the prompt was never sent: a `warn` notice says
-    so, with `unsent`. The other reasons concern agents and tasks.
-- **`dequeue`** (nothing else): the oldest prompt starts the next turn. It leaves the queue with its
-  user entry, which follows (several dequeues come back to back for task notifications, then their
-  entries).
-  - That entry's `promptSource` doesn't say it came from the queue: Claude Code 2.1 logs the owner's
-    as `"typed"` or none (`"queued"` exists in its code but hasn't been seen), task notifications
-    and its own prompts as `"system"`, an SDK prompt as `"sdk"`. So the daemon counts dequeues, and
-    the next prompt or command uses one up (so does a hidden entry with a `promptSource`: a task
-    notification or Claude Code's own prompt).
-  - A prompt or command that used one up and matches no entry by text takes the oldest entry without
-    text (a command at session start, say), never one with other text. A hidden one takes none, as
-    its own enqueue had content as a rule, which the queue left out. Its pictures are `[image]`
-    there, which the matching leaves aside.
-- **`popAll`** (`content`): back in the input box for the owner to edit (the Up arrow, or Esc while
-  no turn runs). An `info` notice says so, with `unsent`. Entries without text count only when the
-  ones with text don't make up all of `content`.
+- **`enqueue`** adds the prompt to the queue. Its `content` is the prompt as typed, with @-mentions
+  included and pasted text inside its tags; a "!" line appears without its "!"; pasted pictures are
+  not included.
+  - Content beginning with `<` (task notifications, messages from other sessions) isn't the owner's
+    and is skipped, except when the `<` opens a paste's tag.
+  - An SDK prompt has no `content`, and neither does a prompt queued at a moment when no model turn
+    is running: as a session starts, as a turn finishes, or behind a "!" line that is running. Such
+    a prompt still keeps its position in the queue. If a client's send is being typed into that
+    terminal, the send lends the entry its text and `clientId`, and the entry shows in
+    `session.queue`; a prompt typed straight into the terminal stays unseen until it runs. Its text
+    is named only by a `remove` or `popAll` of that one entry alone. A prompt leaving the queue
+    whose text matches no entry is taken to be the oldest of these (see `dequeue`).
+- **`remove`** with `reason: "absorbed_mid_turn"` (`content`, `commandUuid`): Claude has received
+  the prompt. Its `user` event is built from the `attachment` entry of type `queued_command` that
+  follows the step's final lines (`prompt`: text or blocks; `source_uuid` equal to `commandUuid`;
+  `origin.kind: "human"`; `commandMode: "prompt"`), which places it after whatever Claude wrote
+  before it. Those lines often arrive just after the `remove`. If they are delayed (for minutes,
+  after a compaction), the daemon shows the prompt from the queue entry after 3 s, under that id,
+  and the attachment then adds nothing. The prompt stays in `session.queue` until its event has gone
+  out (3 s at most), so there is no moment when it is missing.
+  - The reasons `cleared_on_cancel` and `dropped_by_hook` mean the prompt never reached Claude: a
+    notice of tone `warn`, carrying `unsent`, reports it. Any other reason is about agents and
+    tasks.
+- **`dequeue`** (no other fields): the oldest queued prompt begins the next turn. It leaves the
+  queue together with its user entry, which comes after (task notifications produce a run of
+  dequeues, followed by their entries).
+  - The `promptSource` of that user entry doesn't reveal that it came from the queue. In Claude Code
+    2.1, an SDK prompt is marked `"sdk"`, task notifications and Claude Code's own prompts are
+    marked `"system"`, and the owner's prompts are marked `"typed"` or carry no value at all
+    (`"queued"` exists in its code but has not been observed). So the daemon keeps a count of
+    dequeues, and each following prompt or command consumes one. A hidden entry with a
+    `promptSource` consumes one too: a task notification, or one of Claude Code's own prompts.
+  - A prompt or command that consumed a dequeue and whose text matches no entry takes the oldest
+    entry that has no text (for example a command at the start of a session), never an entry holding
+    different text. A hidden one takes no entry, since its own enqueue normally had content, which
+    the queue skipped. Pictures in a prompt read as `[image]` there, and the matching ignores them.
+- **`popAll`** (`content`): the prompts go back to the input box so the owner can edit them (with
+  the Up arrow, or with Esc while no turn is running). A notice of tone `info`, carrying `unsent`,
+  reports it. Entries without text are included only when the entries that have text don't account
+  for the whole of `content`.
 
-**Matching.** Entries are matched by text, and the first of two identical prompts goes first. A
-prompt a client sent claims its entry, and its `user` event carries the send's `clientId`:
+**Matching.** Entries are paired by text; between two identical prompts, the earlier goes first. A
+prompt sent from a client claims its entry, and the prompt's `user` event then has the send's
+`clientId`:
 
-- The claim: the oldest prompt the daemon typed into that terminal in the last minute with the same
-  text (whitespace and a leading "!" aside), or, for an entry without text, the oldest one noted at
-  or before the entry's own time (the daemon notes a send before typing it, and Claude Code stamps
-  the entry as Enter goes in, on the same clock), which lends that entry its text and `clientId`.
-- A send that ran at once or failed is forgotten, and a queued one can be claimed only for 5 s after
-  the holder answered (its entry is logged as Enter goes in), so a prompt typed in the terminal
-  later never takes its name.
+- The send that claims an entry is the earliest of the daemon's sends typed into that terminal
+  within 60 seconds whose text is identical (whitespace and a leading "!" don't count). An entry
+  without text is claimed by the earliest send recorded no later than the entry's timestamp: the
+  daemon records each send just before typing it, Claude Code timestamps an entry when Enter is
+  pressed, and both use one shared clock. Being claimed gives the entry the send's text and
+  `clientId`.
+- A send that ran straight away, or that failed, is forgotten. Because a queued send's entry is
+  logged as Enter goes in, the send can be claimed only in the 5 s after the holder answers; a
+  prompt that someone types in the terminal later on never gets its name.
 - A prompt that started a turn is no queue entry's: only its own user entry claims it, within 20 s,
   and only one Claude Code marks `promptRewritten` (a hook of its own changed the text on the way
   in, such as a spellcheck plugin's "clip board" to "clipboard", so a client can't match it by its
   text): the oldest typed at or before it.
-- A loan is a guess: when the send's own entry is then logged with its text (another prompt was
-  queued without text as it was typed, a task notification say, and started a turn), the text and
-  `clientId` move to it, and the borrower is an entry without text again, unseen.
-- Either way each prompt leaves by its text, so a client's event gets its `clientId` and a prompt
-  typed in the terminal none. A "!" line claimed that way shows in `session.queue` with its "!", so
-  it draws as one; one typed in the terminal shows without it until it runs.
-- A queued prompt's id is its `source_uuid`, which a user entry for the same prompt carries too, so
-  it never shows twice, whichever comes first.
-- Claude Code holds no queue while it's idle: what's left once a session has been idle and quiet for
-  3 s, or when its history is first read while it's idle, is dropped (its way out was in a shape the
-  daemon doesn't know).
-- Queued messages that aren't the owner's (task notifications, other sessions, `isMeta`) are left
-  out.
+- A loan is only a guess. If the send's own entry is later logged with its text, then another prompt
+  (a task notification, for instance) was queued without text while the send was being typed, and
+  started a turn. The text and `clientId` then move over to the send's own entry, and the borrowing
+  entry goes back to being a textless entry nobody sees.
+- In both cases each prompt leaves by its text: a client's event gets its `clientId`, and a prompt
+  typed in the terminal gets none. A "!" line claimed this way appears in `session.queue` with its
+  "!", so it is drawn as one; one typed in the terminal appears without the "!" until it runs.
+- The `source_uuid` serves as a queued prompt's id, and the user entry for that prompt holds the
+  same value. The prompt is therefore shown once, whichever of the two arrives first.
+- An idle Claude Code has nothing queued. So entries still present 3 s into a quiet idle spell, or
+  found on the first reading of an idle session's history, are discarded: their exit took a form the
+  daemon can't recognise.
+- Queued messages from anyone but the owner (task notifications, other sessions, `isMeta`) are
+  excluded.
 
 #### Tool output
 
-A `Read` shows only its line count ("57 lines"), except a read of a background command's output file
-(`…/tasks/<id>.output`), which keeps the last 4 KB of what was read (a dev server's address, say). A
-`Bash` command run in the background has no output yet (`toolUseResult.stdout` is empty,
-`backgroundTaskId` set): its `output` is the line of its result naming its ID and output file
-("Command running in background with ID: b8f…. Output is being written to: …"), after what it
-printed so far when it was moved there after a timeout.
+A `Read` shows only its line count ("57 lines"). Reading a background command's output file
+(`…/tasks/<id>.output`) is the exception: there the last 4 KB read are kept, which helps with a dev
+server's address, for instance. A `Bash` command running in the background has no output yet
+(`toolUseResult.stdout` is empty and `backgroundTaskId` is set). Its `output` is the line of its
+result that gives its ID and output file ("Command running in background with ID: b8f…. Output is
+being written to: …"), preceded by whatever it had printed when it was sent to the background after
+a timeout.
 
 #### An MCP call's summary
 
@@ -7136,68 +7158,77 @@ in the transcript.
 
 #### Warnings and API errors
 
-- `system` entries of subtype `informational` at level `warning` or `error` ("Unknown command:
-  /effot. Did you mean /effort?") are `warn` or `error` notices.
-- Claude Code's usage-limit lines are at level `notice` ("Usage limit reached · continuing
-  automatically at 2am · esc to cancel"): those alone are shown, as `info` notices (see Account).
-  Other notices and levels are left out.
-- A `compact_boundary` is the notice "Conversation compacted".
-- An `assistant` entry with `isApiErrorMessage` (model `"<synthetic>"`) is Claude Code's error, not
-  Claude's words: a `notice` (`warn` for a limit, else `error`) with `blocker` when it stopped
-  Claude, never an `assistant` event and never `lastText` (see Account).
+- `system` entries with subtype `informational` and level `warning` or `error` ("Unknown command:
+  /effot. Did you mean /effort?") become notices of tone `warn` or `error`.
+- Claude Code writes its usage-limit lines at level `notice` ("Usage limit reached · continuing
+  automatically at 2am · esc to cancel"). These, and no other `notice` lines or levels, are shown,
+  as notices of tone `info` (see Account).
+- A `compact_boundary` becomes the notice "Conversation compacted".
+- An `assistant` entry with `isApiErrorMessage` (model `"<synthetic>"`) holds Claude Code's error
+  rather than Claude's words. It becomes a `notice` (tone `warn` for a limit, `error` otherwise),
+  with `blocker` when it stopped Claude. It never becomes an `assistant` event and never `lastText`
+  (see Account).
 
 #### Titles
 
-A custom title (/rename) wins, then the AI's title, then the first prompt: a plain prompt, a skill
-or prompt command given args (`"/some-skill make a page"`) or a "!" command (`"! ls"`). Other
-commands (`"/effort high"`, a bare `"/review"`) name a session only when it has nothing else.
-History reads the same from the start and end of the file.
+The order of precedence is a custom title (/rename), then the AI's title, then the first prompt.
+Three things count as the first prompt: a plain prompt, a "!" command (`"! ls"`), and a skill or
+prompt command given args (`"/some-skill make a page"`). Any other command (`"/effort high"`, a bare
+`"/review"`) names a session only if there's nothing else. History reads the same thing from the
+file's start and end.
 
-A title from a prompt or command (here, and a Hypernova session's first prompt) has anything
-key-like masked as `•••`:
+A title taken from a prompt or command (in this case, and also for a Hypernova session's first
+prompt) has anything that looks like a key replaced with `•••`:
 
-- Telegram bot tokens, `sk-…` API keys, GitHub (`ghp_…`, `github_pat_…`), Slack (`xox…-`) and AWS
-  (`AKIA…`) tokens.
-- Runs of 32 or more hex or base64 characters that mix case and digits like random text.
+- Telegram bot tokens; `sk-…` API keys; GitHub tokens (`ghp_…`, `github_pat_…`), Slack ones
+  (`xox…-`) and AWS ones (`AKIA…`).
+- Long random-looking strings: at least 32 characters, all hex or base64, with mixed case plus
+  digits.
 - A URL's password.
-- In a curl or wget command (up to an unquoted `;`, `&`, `|` or line break; a quoted string of up to
-  600 characters counts whole): the value of `-u` (`-u user:pass`, `-su …`, `--user=…`; only flags
-  that take no value share its dash, so `-XPUT` isn't one), `-U`, `--proxy-user`, `--oauth2-bearer`
-  and wget's `--user`, whatever it is (`docker run -u 1000:1000` stays).
-- A credential after a key's name (`TOKEN=`, `X-Api-Key:`, `"api_key": `, `--password `,
-  `Authorization: `; a name holds TOKEN, SECRET, PASSWORD, PASSWD, API_KEY or AUTHORIZATION, or AUTH
-  joined to more by `_` or `-` (`AUTH_TOKEN`, `X-Auth-Key`, `BASIC_AUTH`), never a bare "auth"), or
-  a bare `Bearer `. The name stays.
+- Inside a curl or wget command, whatever value follows `-u` (`-u user:pass`, `-su …`, `--user=…`),
+  `-U`, `--proxy-user`, `--oauth2-bearer`, and wget's `--user`. Only flags that take no value can
+  share the dash of `-u`, so `-XPUT` doesn't count. The command ends at an unquoted `;`, `&`, `|` or
+  a line break, and a quoted string of up to 600 characters counts as one piece. Elsewhere `-u` is
+  left alone (`docker run -u 1000:1000` stays).
+- A credential that follows a key's name (`TOKEN=`, `X-Api-Key:`, `"api_key": `, `--password `,
+  `Authorization: `). To count, a name must contain TOKEN, SECRET, PASSWORD, PASSWD, API_KEY or
+  AUTHORIZATION, or have AUTH tied to something more by `_` or `-` (`AUTH_TOKEN`, `X-Auth-Key`,
+  `BASIC_AUTH`). On its own, "auth" never qualifies. Also a credential after a bare `Bearer `. The
+  name itself is kept.
 
 What counts as a credential:
 
-- After a name: 8 or more characters with a digit, or 16 or more token characters (letters, digits,
-  `._~+/=-`) mixing upper and lower case.
-- After an Authorization scheme that follows the name (Bearer, Basic, Token, Bot, Digest, OAuth,
-  ApiKey: `Authorization: Token …`, which stays in view): any 8 or more token characters.
-- After a bare `Bearer`: 16 or more token characters with a digit or both cases.
-- After a name ending in the plural "tokens", a number (digits with `,`, `.` or `_` between them) is
-  a count, not a credential (`output_tokens: 12,345,678` stays).
-- Curly quotes (“ ” ‘ ’) are never part of a value: an opening one right after the `=` or `:` stays
-  with the name (`PASSWORD=“•••”`), and a sentence's closing punctuation stays.
+- After a name, a value is a credential if it is at least 8 characters long and has a digit, or if
+  it is at least 16 long and made of token characters (letters, digits, `._~+/=-`), with capitals
+  and small letters both present.
+- When the name is followed by an Authorization scheme word (one of Bearer, Basic, Token, Bot,
+  Digest, OAuth, ApiKey; for example `Authorization: Token …`), the scheme word itself stays visible
+  and the value is whatever token characters come next, at least 8 of them.
+- After a bare `Bearer`: 16 or more token characters that include a digit or both cases.
+- A number that follows a name ending in the plural "tokens" (digits with `,`, `.` or `_` between
+  them) is read as a count rather than a credential, so `output_tokens: 12,345,678` is left alone.
+- A value never includes curly quotes (“ ” ‘ ’). One that opens right after the `=` or `:` is left
+  with the name (`PASSWORD=“•••”`), and punctuation that closes a sentence is left in place as well.
 
-So prose keeps its words ("the auth flow", "Bearer of bad news", "password reset page",
-"Authorization: Bearer header missing"). Every repeat in the rules after a name, a URL, curl or `-u`
-is bounded, so masking stays linear on any line.
+Ordinary prose therefore keeps its words, for instance "the auth flow", "Bearer of bad news",
+"password reset page" and "Authorization: Bearer header missing". The masking runs in linear time on
+any line, because each repetition in the rules after a name, a URL, curl or `-u` is bounded.
 
-Agents' reports are masked the same way, and so is the Android widget (one rule; WidgetModel.kt,
-Secrets). The events keep the text as typed. `lastText` is only ever Claude's text.
+Agents' reports get the same masking, and so does the Android widget (a single rule; WidgetModel.kt,
+Secrets). Events hold the text exactly as typed. `lastText` only ever holds Claude's text.
 
 #### Agent SDK sessions
 
-No transcript reading. They get the same `command` on the `user` event for what a client sent:
-`"/name args"` is `local` when the name is one of Claude Code's own (from the commands list, once
-`GET /v1/commands` has fetched it), else `prompt`; `"!line"` is `bash`.
+No transcript is read for these sessions. What a client sent still gets the same `command` on its
+`user` event. For `"/name args"` the kind is `local` when the name is one of Claude Code's own
+(known from the commands list once `GET /v1/commands` has fetched it), and `prompt` otherwise;
+`"!line"` gives `bash`.
 
-One claude process runs one prompt, so a prompt sent while one runs waits in `session.queue` for the
-whole reply, and its `user` event comes when it starts (with its `clientId`). Stop drops what waits
-rather than running it next, as a terminal would: one notice, "Stopped. 1 queued message wasn’t
-sent.", names them in `unsent`, and the Android app puts their text back in its message box.
+Each prompt runs in its own claude process, so a prompt sent during a run waits in `session.queue`
+until the whole reply is done. Its `user` event arrives when it begins, with its `clientId`. Like a
+terminal, Stop discards what is waiting rather than running it next. A single notice, "Stopped. 1
+queued message wasn’t sent.", lists the discarded prompts in `unsent`, and the Android app restores
+their text to its message box.
 
 ### History search
 
@@ -7374,12 +7405,12 @@ all servers only"). What the feed sends doesn't change.
 
 ### Mac-only features
 
-The daemon runs from the command line on a Linux server or PC (docs/LINUX.md) or on a Mac
-(docs/INSTALL.md, "On a Mac"). On Linux the features only a Mac gives aren't there, and the daemon
-says so instead of failing (`daemon/src/platform.ts`): `Snapshot.mac.platform` is `"linux"`
-(`"darwin"` on a Mac), and `Snapshot.mac.unavailable` names each missing feature with one sentence a
-client can show. On a Mac it is `{}`, so the routes below answer there as their entries say. Older
-daemons send neither field.
+The daemon is a command-line program. It runs on a Linux server or PC (docs/LINUX.md) or on a Mac
+(docs/INSTALL.md, "On a Mac"). On Linux the features that need a Mac are absent, and rather than
+failing, the daemon reports it (`daemon/src/platform.ts`): `Snapshot.mac.platform` is `"linux"`
+(`"darwin"` on a Mac), and `Snapshot.mac.unavailable` lists each missing feature with a single
+sentence a client can display. On a Mac that is `{}`, so the routes below behave there as their own
+entries describe. Daemons from before this send neither field.
 
 The Mac's side has run on GitHub's Mac runners, not yet on a person's own Mac: what a real battery,
 reboot and macOS's privacy prompts do is written from the code and from before the Mac app left
@@ -7388,19 +7419,19 @@ this repository.
 A Mac doesn't update itself: `Snapshot.mac.update` says `available: false` and why (see The server's
 own update).
 
-| Feature key | What's missing | Its sentence |
+| Key | Missing | Sentence |
 |---|---|---|
-| `battery` | the Mac's battery (`mac.battery` is `null`) | "Hypernova shows the battery of a Mac only." |
-| `openWindow` | a terminal window on the server's screen | "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH." Under WSL: "Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach." |
+| `battery` | The Mac's battery; `mac.battery` is `null` | "Hypernova shows the battery of a Mac only." |
+| `openWindow` | A terminal window opened on the server's own screen | "This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH." Under WSL: "Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach." |
 
 Clients that know a key hide that feature, or show it disabled with its sentence. A client that
 doesn't know the field still works, because every route gives a plain answer when asked anyway:
 
-- `POST /v1/sessions/{id}/open` and `POST /v1/account/login {where: "mac"}` → 501 `unavailable`
-  `{feature: "openWindow"}`. Signing in with `where: "phone"` works.
+- `POST /v1/sessions/{id}/open` and `POST /v1/account/login {where: "mac"}` give 501 `unavailable`
+  with `{feature: "openWindow"}`. Sign-in with `where: "phone"` still works.
 
-`unavailable`'s sentences are in English, like the daemon's other messages. A client may use its own
-words for a key it knows.
+The sentences in `unavailable` are in English, as all the daemon's messages are. For a key it
+recognises, a client is free to word the sentence its own way.
 
 Stay awake (2026-11-09, DECISIONS, "Stay awake is gone") is no longer here: `Snapshot.mac.awake`,
 `/v1/mac/awake` and `{t:"awake"}`, `{t:"mac_sleep_soon"}` and `{t:"mac_backpack_ending"}` are gone.
@@ -7412,69 +7443,72 @@ anyway, the route is 404 `not_found`.
 The Mac's own battery, so a client can say when a Mac in a backpack runs low. Linux has none (see
 Mac-only features). `daemon/src/battery.ts`. Type: `Battery`.
 
-- **`null` is a Mac without a battery** (Mac mini, iMac, Mac Studio, Mac Pro): clients show nothing
-  for it, not an empty or "unknown" battery. Only the Mac's own internal battery counts; a UPS on
-  USB, which `pmset` lists in the same way, doesn't. `null` also comes before the first reading, a
-  moment after start.
-- **Read** with `/usr/bin/pmset -g batt` and `/usr/sbin/ioreg -rn AppleSmartBattery` together, at
-  start and then once a minute by the wall clock, so that the first reading after the Mac wakes
-  comes within 10 s. Each read takes at most 5 s, never blocks and runs one at a time; a failed read
-  keeps the previous reading, and no `pmset` at all means `null` for good. The line from pmset looks
-  like `-InternalBattery-0 (id=…)\t84%; discharging; 5:12 remaining present: true`. From pmset come
-  `percent`; `charging`, for "charging" and "finishing charge" (not for "charged", nor for "AC
-  attached; not charging", where optimised charging is holding it); `onAC`, from "Now drawing from
-  'AC Power'"; and `null` for `present: false`.
-- **Minutes left** come from the battery's own estimate: ioreg's `AvgTimeToEmpty` while discharging
-  and `AvgTimeToFull` while charging (65535 means none yet, which gives `null`; `pmset -g rawbatt`'s
-  `Time=` is the same number). Each covers only its last minute and swings with the load, so the
-  daemon averages the pace (percent still to go over minutes) of the last five minutes' readings in
-  the same state, and applies it to the percent still to go now. Plugging in or out, a full battery
-  or a gap (sleep) starts it again. The time pmset gives is macOS's power-source estimate, which
-  tops out at 20 hours (seen on macOS 26 before the fork). It is used only when ioreg's numbers are
-  missing, and then "(no estimate)", "0:00" and "20:00" (the cap) count as no time.
+- **`null` means no battery:** Macs without a battery (Mac mini, iMac, Mac Studio, Mac Pro) send
+  `null`, and clients then show nothing at all for it, not an empty or "unknown" battery. Only the
+  Mac's internal battery counts; a UPS on USB does not, though `pmset` lists it the same way. `null`
+  is also what is sent before the first reading, briefly after start.
+- **How it is read:** from `/usr/bin/pmset -g batt` and `/usr/sbin/ioreg -rn AppleSmartBattery`,
+  read together, at start and then every minute by the wall clock, so after the Mac wakes the first
+  reading arrives within 10 s. Each read takes 5 s at most, never blocks, and runs one at a time. A
+  failed read leaves the previous reading in place; if `pmset` is missing altogether, the battery is
+  `null` permanently. pmset's line has this shape:
+  `-InternalBattery-0 (id=…)\t84%; discharging; 5:12 remaining present: true`. From it come
+  `percent`; `charging`, true for "charging" and "finishing charge" (false for "charged" and for "AC
+  attached; not charging", where optimised charging is holding it back); and `onAC`, from "Now
+  drawing from 'AC Power'". `present: false` gives `null`.
+- **Minutes left:** the time comes from the battery's own estimate, ioreg's `AvgTimeToEmpty` when
+  discharging and `AvgTimeToFull` when charging (65535 means no estimate yet and gives `null`;
+  `Time=` in `pmset -g rawbatt` carries the same number). Each estimate covers only its last minute
+  and moves with the load, so the daemon takes the readings of the last five minutes in the same
+  state, averages their pace (percent remaining divided by minutes), and applies that pace to the
+  percent remaining now. Plugging in or unplugging, a full battery, or a gap (sleep) starts this
+  over. pmset's own time is macOS's power-source estimate, capped at 20 hours (observed on macOS 26
+  before the fork). It is used only when ioreg's numbers are absent, and then "(no estimate)",
+  "0:00" and "20:00" (the cap) all mean no time.
 - **Sent** as `{t:"battery"}`; `Snapshot.mac.battery` always has the latest reading.
 
 ### After a restart of the Mac
 
-A restart or shutdown of the server takes every shared terminal with it, so each conversation open
-in one ends at once, though nobody ended it (and the daemon itself is often killed without a clean
-stop). The name stays for the wire value `endedBy: "mac_restart"`; it applies on Linux too.
+Restarting or shutting down the server kills every shared terminal, so every conversation open in
+one stops at once without anyone ending it (and the daemon is often killed without stopping cleanly
+too). The wire value `endedBy: "mac_restart"` keeps its name, but it applies to Linux as well.
 
-- **What was open:** `<support>/open-sessions.json` (0600),
-  `{at, open: [sessionId], cut: {sessionId: bootAt}}`, rewritten when the list changes. `open` holds
-  the sessions that aren't `ended` (the daemon's own SDK sessions aside), and for a minute more each
-  one that ended: shutting down, the system ends every claude a few seconds before the daemon, and
-  those ends mustn't read as the owner quitting them.
-- **At start**, when the server has booted since the file was written (the boot time comes from the
-  system's uptime; in tests `HYPERNOVA_BOOTED_AT`, epoch ms, stands in for it), the sessions in
-  `open` that were active during the 48 hours before the boot and not since, the 10 most recent of
-  them, are **cut short**: `endedBy: "mac_restart"`. A restart of the daemon alone (the terminals
-  outlive it) marks nothing. On the first start, when there's no file yet, the client-started
-  shared-terminal sessions last active in the 48 hours before the boot are taken as the ones open
-  then.
-- A mark lasts 48 hours from the boot, through daemon restarts (`cut` in the file), and goes when
-  the session runs again (a prompt resumes it in place: `claude --resume` in a new shared terminal,
-  the same session id) or when the 48 hours are up (its clients get the `session` again).
-- The Android app keeps a cut-short session on Home rather than in History. Opening it shows its
-  whole history from the transcript, and writing resumes it.
+- **The record of open sessions:** the file `<support>/open-sessions.json` (0600), shaped
+  `{at, open: [sessionId], cut: {sessionId: bootAt}}`, is rewritten whenever the list changes.
+  `open` lists the sessions that aren't `ended` (leaving out the daemon's own SDK sessions), plus
+  each session that ended, for one more minute. During a shutdown the system ends every claude a few
+  seconds ahead of the daemon, and those endings must not be taken for the owner quitting.
+- **What happens at start:** when the file was last written before the server booted, up to 10
+  sessions from `open` are marked **cut short** (`endedBy: "mac_restart"`), namely the most recent
+  of those active in the 48 hours before the boot and not since. The boot time comes from the
+  system's uptime; in tests `HYPERNOVA_BOOTED_AT` (epoch ms) replaces it. Restarting only the daemon
+  marks none, since terminals survive it. At the very first start there is no file yet, so the
+  daemon takes as open the client-started shared-terminal sessions whose last activity falls in the
+  48 hours before the boot.
+- A session stays marked for 48 hours counted from the boot, and daemon restarts don't clear it (it
+  is kept in `cut`). The mark is dropped early if the session is used again: a prompt resumes it in
+  place, as `claude --resume` in a fresh shared terminal with an unchanged session id. Otherwise it
+  expires at 48 hours, and clients are sent the `session` once more.
+- The Android app keeps a cut-short session on Home, not in History. Opening it shows the whole
+  history from its transcript; writing in it resumes it.
 - What is left over from before the boot doesn't count as running: a holder's meta (`createdAt`) or
   a Claude Code registry entry (`startedAt`) dated before the boot is stale even if its pid is
   alive, since that pid belongs to another process now.
-- **History** is what /resume would offer, for every project on the server (DECISIONS, "Delete takes
-  a session off Home, History brings it back"). At start it holds the 300 most recently written
-  transcripts of the last 30 days, plus a client session's own, however old, found by its id in any
-  project folder. Straight after, a few at a time so that the daemon keeps answering, it adds every
-  other transcript /resume would offer and every line of `deleted-sessions.json`, but never one a
-  rewind replaced. `resume-offer.ts` decides as Claude Code 2.1.316 does: not an agent's or a
-  teammate's, not its service's own, not `-p` or the Agent SDK's, not a /loop session, not a file
-  without a message, and not one that continued in another session. Then a single fresh
-  `{t:"snapshot"}` goes to each phone, not a message per session; the snapshot takes roughly 800
-  bytes per session. Whatever is in the first 300 stays as /resume makes it, as it always showed. A
-  transcript is read from its start until its folder and first prompt are known (beyond 256 KB the
-  folder alone is enough; 8 MB at most, since a first prompt with pasted pictures can be a single
-  line of megabytes). It is read from its end for the title, Claude's last reply (`lastText`, so
-  that a card shows where it stopped before anyone opens it) and, when the start didn't give it, the
-  folder.
+- **History** is what /resume would offer, across every project on the server (DECISIONS, "Delete
+  takes a session off Home, History brings it back"). At start the daemon reads the 300 transcripts
+  written most recently within the last 30 days, plus a client session's own however old, located by
+  its id in any project folder. Right after that, a few at a time so the daemon stays responsive, it
+  reads every remaining transcript /resume would offer and every line of `deleted-sessions.json`,
+  never one that a rewind replaced. `resume-offer.ts` decides as Claude Code 2.1.316 does. Excluded
+  are an agent's or a teammate's transcript, its service's own, one from `-p` or the Agent SDK, a
+  /loop session, a file with no message, and one that carried on in another session. After that a
+  single new `{t:"snapshot"}` goes to every phone, rather than one message per session; the snapshot
+  costs about 800 bytes per session. As before, anything among the first 300 stays the way /resume
+  shows it. The daemon reads each transcript from the start until it knows the folder and the first
+  prompt; past 256 KB the folder alone is enough, and it reads 8 MB at most, since a first prompt
+  carrying pasted pictures can be a single line several megabytes long. From the end of the file it
+  takes the title, Claude's last reply (`lastText`, so that a card shows where things stopped before
+  anyone opens it) and the folder, if the start didn't supply it.
 - **Opening one starts nothing** (`…/events` reads its transcript). **Writing in it resumes it**
   (`…/prompt`): the same id, in a new shared terminal, back on Home; 409 `folder_gone` when the folder it
   ran in has gone, and it stays in History. In the Android app the box's hint says so on an ended session.
@@ -7502,30 +7536,31 @@ stop). The name stays for the wire value `endedBy: "mac_restart"`; it applies on
 
 ### Claude Code's SDK (fetched, not bundled)
 
-The daemon uses Anthropic's Agent SDK (`@anthropic-ai/claude-agent-sdk`) to drive Claude Code for
-three things: the sessions it runs itself (where shared terminals can't run, or Claude Code's hooks
-aren't installed), the "/" list (`GET /v1/commands`, along with Claude Code's model list), and
-Rewind (`forkSession`). The SDK is Anthropic's ("All rights reserved"), so it isn't bundled: the
-install fetches the version pinned by the daemon's lockfile along with the rest of `npm ci`
-(docs/INSTALL.md; docs/DECISIONS.md, "Rules the app has followed since before the fork"). The daemon
-loads it the first time one of those needs it (`daemon/src/sdk.ts`), and it starts and serves
-without it: Codex, shared terminals, approvals, usage and everything else keep working.
+Anthropic's Agent SDK (`@anthropic-ai/claude-agent-sdk`) is what the daemon uses to drive Claude
+Code in three cases: sessions the daemon runs itself (where shared terminals aren't possible, or
+Claude Code's hooks aren't installed); the "/" list (`GET /v1/commands`, which also brings Claude
+Code's model list); and Rewind (`forkSession`). The SDK belongs to Anthropic ("All rights
+reserved"), so it isn't shipped. Installing fetches the version the daemon's lockfile pins, together
+with everything else `npm ci` installs (docs/INSTALL.md; docs/DECISIONS.md, "Rules the app has
+followed since before the fork"). It is loaded the first time one of those three needs it
+(`daemon/src/sdk.ts`). The daemon starts and serves without it, and Codex, shared terminals,
+approvals, usage and all the rest keep working.
 
 - **Said:** `Snapshot.claude.sdk` (`false` while it is missing) and `/local/status`'s
   `claude.sdk: {installed, version, wanted}`, where `wanted` is the version this daemon pins, from
   its `sdk-version` line or its lockfile. It is checked again at most every 5 s, so an SDK fetched
   while the daemon is running gets used without a restart.
-- **Asked for without it:** 409 `sdk_missing`, with the way to get it as the message ("Claude Code’s
-  SDK isn’t installed on this server. Run hypernova setup again: it installs the daemon’s packages
-  with npm."; a Mac's message says "this Mac"). `GET /v1/commands`,
-  `POST /v1/sessions/{id}/rewind`, and
-  `POST /v1/sessions` or `…/prompt` for a session the daemon would run itself answer it before
-  anything is made or queued. A prompt that reaches such a session another way (auto-continue) isn't sent: the session gets an error notice "Not sent. <the message>" and
-  stays idle. The model list falls
-  back to the built-in one.
-- **A client's next step:** show the message. There's nothing to try again from the client until the
-  server has the SDK. A client that knows `claude.sdk` may hide the "/" list and Rewind while it's
-  `false`.
+- **When the SDK is missing:** a request that needs it gets 409 `sdk_missing`, whose message says
+  how to get it: "Claude Code’s SDK isn’t installed on this server. Run hypernova setup again: it
+  installs the daemon’s packages with npm." On a Mac the message says "this Mac".
+  `GET /v1/commands`, `POST /v1/sessions/{id}/rewind`, and `POST /v1/sessions` or `…/prompt` for a
+  session the daemon would run itself give this answer before anything is created or queued. A
+  prompt that reaches such a session by another path (auto-continue) isn't sent: the session
+  receives an error notice "Not sent. <the message>" and stays idle. The model list falls back to
+  the built-in one.
+- **What a client should do:** display the message. Until the server has the SDK, there is no point
+  in the client retrying. While `claude.sdk` is `false`, a client that understands it may hide
+  Rewind and the "/" list.
 
 ### Hooks
 
@@ -7537,51 +7572,54 @@ terminal answering, Claude Code hanging up, or an answer the daemon doesn't know
 (`{}`), never an allow. The one allow the daemon gives by itself is PreToolUse's, for Read of an
 attached file.
 
-**Global `http` hooks** in `~/.claude/settings.json`, all pointing at
-`http://127.0.0.1:47322/hooks/<secret>`. Each entry is recognised by the URL prefix, so uninstall
-removes exactly those.
+**Global `http` hooks** are registered in `~/.claude/settings.json`, each one pointing at
+`http://127.0.0.1:47322/hooks/<secret>`. Entries are recognised by that URL prefix, so uninstalling
+removes precisely those entries and no others.
 
 | Hook | Timeout (s) | Required | What it does |
 |---|---|---|---|
-| PermissionRequest | 660 | yes | An approval (see Approvals). A plan approval answers with the plan echoed back as `updatedInput` (an interactive plan dialog only closes that way) |
-| PreToolUse | 10 | yes | Answers `allow` for Read of an attached file (see Attachments); otherwise it only observes |
+| PermissionRequest | 660 | yes | An approval (see Approvals). For a plan approval, the answer echoes the plan back as `updatedInput`, because an interactive plan dialog closes only that way. |
+| PreToolUse | 10 | yes | For a Read of a file that was attached, answers `allow` (see Attachments); for everything else it only observes. |
 | PostToolUse, PostToolUseFailure, UserPromptSubmit, Stop, Notification, SessionStart, SessionEnd | 10 | yes | Observes |
-| StopFailure | 10 | no | Claude Code fires it in place of Stop when an API error ended the turn (its `error`, `error_details`, `last_assistant_message`). It stops the session `idle` with `blocked` (see Account); its message is Claude Code's error, so `lastText` stays as it was |
+| StopFailure | 10 | no | Claude Code fires it instead of Stop when an API error ended the turn (with its `error`, `error_details`, `last_assistant_message`). The session stops `idle` with `blocked` (see Account); because its message is Claude Code's error, `lastText` is left unchanged. |
 | SubagentStop | 10 | no | An agent's turn ended (`agent_id`, `last_assistant_message`, `background_tasks`). It ends that agent, unless it waits on its own background work (see Agents and workflows) |
 | PermissionDenied | 10 | no | Matcher `*`; auto mode's classifier refused a call (`tool_name`, `tool_input`, `tool_use_id`, `reason`). The call goes on the session's Blocked tab (see Blocked calls), and the daemon answers `{}` |
 
 - **Matcher:** `*` on PermissionRequest, PreToolUse, PostToolUse, PostToolUseFailure and
   PermissionDenied.
-- **Optional hooks** are installed with the rest and added to an older install at daemon start (as
-  the shell block is rewritten; not by a daemon on its own `HYPERNOVA_SUPPORT`), but the integration
-  counts as installed without them, so an older install never looks unconnected.
-- **SDK sessions:** the daemon ignores hook calls for sessions it drives through the SDK (it knows
-  their ids), because the SDK already reports their events and approvals.
+- **Optional hooks** are installed together with the others, and added to an older install when the
+  daemon starts (at the same moment the shell block is rewritten; not by a daemon running on its own
+  `HYPERNOVA_SUPPORT`). The integration counts as installed even without them, so an older install
+  never looks disconnected.
+- **SDK sessions:** the daemon knows the ids of the sessions it runs through the SDK and disregards
+  any hook call naming one, since the SDK itself already delivers those sessions' events and
+  approvals.
 - **Subagents:** hooks from a subagent (`agent_id` set; `session_id` is its main session's) say what
   that agent is doing (see Agents and workflows). They create no tool events of their own.
 
-**The shell function.** The integration adds a marked block to the owner's shell startup file:
-`~/.zshrc` for zsh (in `ZDOTDIR` when set) and, on Linux, `~/.bashrc` for bash (`platform.ts`, `shellRc`; another shell gets
-none). It's a `claude` function that runs `hn run "$@"` when both stdin and stdout are a terminal,
-and plain `claude` otherwise or when `hn` exits 97. `HYPERNOVA_OFF=1` or `command claude` skips it.
-On a Mac the block also puts `~/.local/bin` on `PATH`, which a Mac doesn't do by itself.
-The daemon rewrites the block at start-up so it points at its own `hn`; uninstall removes it byte
-for byte.
+**The shell function.** Integration adds a marked block to the owner's shell startup file:
+`~/.zshrc` for zsh (inside `ZDOTDIR` if set) and, on Linux, `~/.bashrc` for bash (`platform.ts`,
+`shellRc`); other shells get nothing. The block defines a `claude` function that runs `hn run "$@"`
+when stdin and stdout are both a terminal, and plain `claude` otherwise, or when `hn` exits with 97.
+`HYPERNOVA_OFF=1` or `command claude` bypasses it. On a Mac the block also adds `~/.local/bin` to
+`PATH`, which a Mac doesn't do on its own. At start-up the daemon rewrites the block so it points at
+the daemon's own `hn`; uninstalling removes it byte for byte.
 
-**The status line tap** writes each session's status JSON to
-`<support>/statusline/<session_id>.json`, whatever the owner's status line is:
+**The status line tap** writes the status JSON of each session to
+`<support>/statusline/<session_id>.json`, whatever status line the owner has:
 
-- a bash script that reads `input=$(cat)` gets a marked block after that line;
-- any other command (ccstatusline through npx, a Python script, an inline command, a script that
-  reads its input another way) is wrapped as
-  `bash "<support>/bin/statusline.sh" --then <the command, base64>`, which taps the input, then runs
-  the owner's command with the same input and prints what it prints (uninstall puts the command back
-  as it was);
-- with none, Hypernova's own silent one.
+- For a bash script that reads `input=$(cat)`, a marked block goes in right after that line.
+- Every other kind of status line command (for example ccstatusline started with npx, a Python
+  program, a one-line inline command, or a script that takes its input some other way) is put inside
+  `bash "<support>/bin/statusline.sh" --then <the command, base64>`. The wrapper copies the incoming
+  JSON, hands that same JSON to the owner's command, and prints whatever the command prints.
+  Uninstalling puts the original command back unchanged.
+- With no status line at all, Hypernova's own silent one is used.
 
-**`settings.json`** is written back through its real path (a dotfiles symlink stays a symlink) with
-the mode it had (it can hold `env` keys and the hook secret), or 0600 when it is new. A backup goes
-into `<support>/backups` first. At start the daemon also updates hooks that point at it with a
-different secret (a lost `hook-secret` file, an image built with one) to the current secret, while
-it adds the optional hooks (not for a daemon on its own `HYPERNOVA_SUPPORT`).
+**`settings.json`** first gets a backup in `<support>/backups`, and is then written back via its
+real path, so a dotfiles symlink remains a symlink. Its previous mode is kept (it can contain `env`
+keys and the hook secret); a newly created file gets 0600. At start the daemon also moves hooks that
+point at it but carry a different secret (a lost `hook-secret` file, an image built with one) over
+to the current secret, at the same time as it adds the optional hooks (not for a daemon on its own
+`HYPERNOVA_SUPPORT`).
 
