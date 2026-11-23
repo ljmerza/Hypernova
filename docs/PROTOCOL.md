@@ -5769,7 +5769,7 @@ when the file changes) and takes `failed` from either.
   minute isn't a death, whatever it ends as; `claude rm` takes it off the list.
 - A failed job whose detail ends `; respawning` (Claude Code starts it again) is said only if it's
   still failed a minute later.
-- The Android app: a banner, or a notification in Session updates (as a session stopping on an
+- The Android app: a banner, or a notification in Session events (as a session stopping on an
   error: "<name> stopped on an error", the reason under it, a tap opens it); the Completed card's
   line `Stopped with an error` in red. Nothing in the chat.
 

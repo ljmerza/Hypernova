@@ -5545,3 +5545,41 @@ The owner: "go ahead and draw chart functionality". Claude Code 2.1.330 added ea
     - `arch-check.py` and `license-notices.sh --check` pass, and `tsc` is clean.
     - `npm test` (`--test-concurrency=4`): 5,398 tests, 5,396 passing and 1 skipped. One failed, `signin-e2e` ("the address carries its state"). It isn't on the known list, but it fails on its own too and fails the same way on the base commit a4589565. So it comes from Claude Code 2.1.330's sign-in page, not this change, and is left for its own fix.
     - The Gradle command in CLAUDE.md: `:app:testDebugUnitTest` 2,169, `:shared:desktopTest` and `:shared:testAndroidHostTest` 3,004 each, `:desktop:test` 2,112 with one skipped, and the classpath check, all passing. No picture changed except the six new ones, and each of those was looked at.
+
+
+## The app's words still the original's, written anew (words wave, 2026-11-22)
+
+(Draft for docs/DECISIONS.md: docs are rw-w2's in this wave, so rw-w1 didn't edit it.)
+
+1. **What was measured.** 963 string resources (992 counting each plural quantity) had the same name and text
+   as at the fork point, in `android/app/src/main/res/values/strings*.xml`. The desktop's own words
+   (`strings_desktop.xml`) and the preview build's name had none. Three sentences in `TermWords.kt` (the
+   terminal screen's word table in `:shared`) were the original's resource texts under other names; they were
+   rewritten with the rest.
+2. **Deleted, not rewritten:** 47 resources nothing referenced (no code, layout or test): the terminal's old
+   key labels and status lines that `TermWords.kt` had replaced, the old update screen's lines, and a few
+   more. The one comment left with nothing under it went too.
+3. **Six sealed jobs, one after another** (nebrio-clean `words-notify`, `words-update`, `words-newsession`,
+   `words-settings`, `words-home`, `words-chat`). Each writer saw only a behaviour sheet: for every entry where
+   and when it shows, the facts it must tell (in the sheet author's words, checked by script for whole
+   original texts and shared three-word runs), its placeholders, a length limit and the words that must stay.
+   A checker in the job folder held names, quantities, placeholders, escapes, lengths and must-stay words.
+   Writers never saw the original text. Outputs that still came out equal or close to the original (equal
+   after normalising, a difflib ratio of 0.8, or a shared run of four words) went back through CHANGE runs
+   asking for different words and shape; CHANGE runs also fixed four sheet mistakes (limit names come first
+   because the app capitalises them; reasons and link-chip pieces are clauses without a full stop;
+   "downloads" meant copying files; the working panel's lines have no ellipsis).
+4. **Kept as they were, and why:** 315 one-word labels and pure formats (Cancel, Allow, `%1$dh`…); 32
+   must-stay words (Claude Code's and Codex's names and words, setting names named in the docs, the owner's
+   "Needs you", "5-hour window", "Thought for", "What changed", Codex's "Read only"/"Can edit",
+   "Accept edits", time words); one owner-listed level, "Extra high"; and 166 entries the writer wrote the
+   same way on its own, short commonplaces of up to four words or so ("New session", "Approve plan",
+   "Couldn't save the provider.").
+5. **The server is "the server".** The rewritten words say server, not Mac, except the Mac-only features
+   (sign in or open on the Mac's own screen). `ComputerWords`' rewording still runs; on a Linux server it now
+   finds nothing to change in these. "This phone" and "scan the code" stay where the desktop swaps them.
+6. **Not touched:** the daemon's own user-facing words that match app strings ("That session no longer
+   exists.", "This conversation went on in another session.", "Claude (your subscription)", "Its provider
+   was removed", the attachment size error): they're the daemon's, sent to the clients, and outside this
+   wave's scope. Docs that name a changed label (e.g. "Open the live terminal", "Paste pairing link",
+   "Session updates", "Testing checklist") still use the old label.

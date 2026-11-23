@@ -104,7 +104,7 @@ sign it in as well.)
    server?** with the name and address the link gives: tap **Add server**.
 
    If there's no camera, the camera was refused, or the window is too narrow to show the code, copy
-   the link shown beneath it and use **Paste pairing link** in the app. A code is good for one use
+   the link shown beneath it and use **Paste a pairing link** in the app. A code is good for one use
    and for 10 minutes; running `hypernova pair` again gives you a new one.
 4. **Allow notifications** when the app asks; then approvals reach you even with the app closed.
 
@@ -756,7 +756,7 @@ look at `hypernova logs` (`-f` follows it) and `systemctl --user status hypernov
 - **The browser warns about the certificate.** Expected, once: it's the server's own certificate. Go
   on (**Advanced**, then **Proceed**).
 - **`This window is … columns wide; the code needs …`.** Widen the window or zoom out, or copy the
-  link under the code into **Paste pairing link** in the app.
+  link under the code into **Paste a pairing link** in the app.
 - **`The code ran out before a phone used it`.** `hypernova pair` makes a new one.
 - **The phone can't reach the server.** On the same Wi‑Fi this should work with nothing more. If it
   doesn't, check that:
