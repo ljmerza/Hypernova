@@ -50,10 +50,10 @@
     <string name="open_gone">That session is no longer on the server.</string>
     <string name="open_unreachable">The server isn’t answering, so that session can’t open.</string>
 
-    <string name="provider_removed_title">Its provider was removed</string>
+    <string name="provider_removed_title">Provider deleted</string>
     <plurals name="provider_removed_line">
-        <item quantity="one">%d session can\'t reply until you move it to another provider.</item>
-        <item quantity="other">%d sessions can\'t reply until you move them to another provider.</item>
+        <item quantity="one">%d session is waiting. Switch it to another provider to carry on.</item>
+        <item quantity="other">%d sessions are waiting. Switch them to another provider to carry on.</item>
     </plurals>
     <string name="open_session_short">Open</string>
 

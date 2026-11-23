@@ -2,9 +2,9 @@
 <resources>
 
     <string name="model_change">Change the model</string>
-    <string name="err_model">Couldn’t switch the model. Try again.</string>
+    <string name="err_model">The model stayed the same. Try again.</string>
     <string name="model_next_turn">%1$s from the next turn</string>
-    <string name="model_paid_q">This costs money</string>
+    <string name="model_paid_q">Use a paid model?</string>
     <string name="model_paid_body">%1$s charges you for this session itself. Your Claude subscription won’t cover it.</string>
     <string name="model_paid_ok">Switch anyway</string>
     <!-- Claude Code asked "Switch model?" first: its own words in the picker, and these two. -->

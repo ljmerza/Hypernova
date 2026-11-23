@@ -153,22 +153,22 @@
     <string name="problem_code_expired">Codes work once and last 10 minutes. On your Mac, run hypernova pair again and scan the new code.</string>
     <string name="problem_server">Your Mac couldn\'t do that. Try again.</string>
 
-    <string name="err_history">Couldn\'t load this conversation.</string>
-    <string name="err_send">Couldn\'t send. Your message is back in the box.</string>
-    <string name="err_interrupt">Couldn\'t interrupt the session.</string>
-    <string name="err_continue">Couldn\'t continue the session.</string>
+    <string name="err_history">Couldn\'t load the conversation.</string>
+    <string name="err_send">Not sent. What you typed went back into the prompt box.</string>
+    <string name="err_interrupt">Couldn\'t stop the turn.</string>
+    <string name="err_continue">Couldn\'t resume the session.</string>
     <string name="err_reopen">Couldn\'t resume the session.</string>
-    <string name="err_answer">Couldn\'t send your answer. Try again.</string>
-    <string name="err_already_answered">Already answered somewhere else.</string>
+    <string name="err_answer">Your answer didn\'t go through. Try again.</string>
+    <string name="err_already_answered">Already answered elsewhere.</string>
     <string name="err_start">Couldn\'t start the session.</string>
-    <string name="err_files">Couldn\'t open this folder.</string>
-    <string name="err_file">Couldn\'t open this file.</string>
-    <string name="err_download">Couldn\'t download this file.</string>
+    <string name="err_files">Couldn\'t open the folder.</string>
+    <string name="err_file">Couldn\'t open the file.</string>
+    <string name="err_download">Couldn\'t download the file.</string>
     <string name="err_preview">Couldn\'t open the preview.</string>
     <string name="err_provider_save">Couldn\'t save the provider.</string>
     <string name="err_provider_delete">Couldn\'t delete the provider.</string>
-    <string name="err_checklist">Couldn\'t open the checklist.</string>
-    <string name="err_generic">That didn\'t work. Try again.</string>
+    <string name="err_checklist">The test checklist didn\'t open.</string>
+    <string name="err_generic">Something went wrong. Try again.</string>
 
     <string name="activity_needs_you">waiting for your answer</string>
     <string name="activity_paused_away">paused after 10 minutes without an answer</string>
@@ -185,7 +185,7 @@
     <string name="mode_label_auto">auto</string>
     <string name="mode_label_bypass">bypass</string>
     <string name="untitled_session">Untitled session</string>
-    <string name="plan_keep_message">Not yet. Keep planning: the user wants to refine the plan before you start.</string>
+    <string name="plan_keep_message">Keep planning: don\'t start yet. I\'d like to work on the plan with you some more first.</string>
 
     <!-- Onboarding: first run, and "Add a server" from the switcher (no "Mac" here: ComputerWords would turn it into "server"). -->
     <string name="onb_title">Connect your server.</string>
@@ -247,7 +247,7 @@
     <string name="empty_body">Start one here, or run claude in a terminal on your Mac. It shows up here on its own.</string>
     <string name="usage_agent_claude">Claude Code</string>
     <string name="usage_agent_codex">Codex</string>
-    <string name="usage_unknown_note">Usage appears after Claude Code\'s next reply on your Mac.</string>
+    <string name="usage_unknown_note">No usage yet. It shows up once Claude Code replies again on the server.</string>
     <!-- A model's own week in the usage pop-up: its name and the window's, "Fable, 7 days". -->
     <string name="usage_model_week">%1$s, %2$s</string>
     <!-- An offline computer's Codex numbers: when they were read, as the pop-up says a reset. -->
@@ -282,7 +282,7 @@
     <string name="result_cost">cost %1$s</string>
     <string name="sending">Sending…</string>
     <string name="terminal_session_note">Started in a terminal. While it\'s open there, messages continue it as a new session.</string>
-    <string name="err_commands">Couldn\'t get the commands from your Mac.</string>
+    <string name="err_commands">The server didn\'t send its list of commands.</string>
     <string name="commands_yours">Your skills and commands</string>
     <string name="commands_builtin">Claude Code</string>
     <string name="commands_loading">Asking Claude Code for its commands…</string>
@@ -307,7 +307,7 @@
     <string name="already_on_mac">It\'s open in %1$s on your Mac. Brought it to the front.</string>
     <string name="terminal_hint">Pinch to change the text size. Drag to scroll back. Tap the screen to type.</string>
     <string name="err_terminal">Couldn\'t open the terminal.</string>
-    <string name="err_open_on_mac">Couldn\'t open it on the Mac.</string>
+    <string name="err_open_on_mac">Couldn\'t open the session on the Mac.</string>
 
     <string name="question">Question</string>
     <string name="plan">Plan</string>
@@ -376,7 +376,7 @@
     <string name="size_mb">%1$.1f MB</string>
     <string name="up_one">Up one folder</string>
 
-    <string name="testing_checklist">Testing checklist</string>
+    <string name="testing_checklist">Test checklist</string>
 
     <string name="providers">Agents &amp; providers</string>
     <string name="save">Save</string>
@@ -392,14 +392,14 @@
     <string name="mac_battery_left">%1$s left</string>
     <string name="mac_battery_draining">on battery</string>
     <string name="mac_battery_said">Battery %1$d%%, %2$s.</string>
-    <string name="forget_mac">Forget this Mac</string>
+    <string name="forget_mac">Forget this server</string>
     <string name="forget_q">Forget %1$s?</string>
     <string name="forget_body">This phone stops seeing its sessions. To pair again, run hypernova pair on your Mac and scan the new code.</string>
     <string name="forget">Forget</string>
-    <string name="forgot_offline">Forgotten on this phone. Your Mac still lists it until you remove it there.</string>
-    <string name="not_paired">Not paired with a Mac.</string>
-    <string name="providers_desc">%1$d set up. Run sessions through OpenRouter or any Anthropic-compatible API.</string>
-    <string name="checklist_desc">The owner\'s test list for this build, served by your Mac.</string>
+    <string name="forgot_offline">Gone from this phone. The server couldn\'t be reached, so remove this phone there too.</string>
+    <string name="not_paired">Not paired with a server.</string>
+    <string name="providers_desc">Providers set up: %1$d. Use OpenRouter or any API compatible with Anthropic\'s</string>
+    <string name="checklist_desc">Your checks for this build, hosted on the server</string>
     <string name="about">About</string>
     <string name="about_app">App</string>
     <string name="about_github">GitHub</string>
@@ -448,7 +448,7 @@
         <item quantity="other">%d need you</item>
     </plurals>
     <string name="bg_title">Stay connected in the background</string>
-    <string name="bg_desc">Approvals reach you at once, even with the app closed. A quiet notification shows while it\'s on.</string>
+    <string name="bg_desc">Approvals arrive on this phone right away, even if the app is shut. While it\'s on, a small notification stays in view.</string>
     <string name="notifications">Notifications</string>
     <string name="notif_off">Android blocks this app’s notifications, so approvals won’t reach you while it’s closed.</string>
     <string name="notif_allow">Allow notifications</string>
@@ -487,7 +487,7 @@
     </plurals>
     <string name="attach_pick_add">Add</string>
     <string name="attach_pick_unsafe">%1$s can\'t be attached from here: its name has a quote or a line break in it.</string>
-    <string name="err_upload">Couldn\'t send the file to your Mac.</string>
+    <string name="err_upload">The file didn\'t reach the server.</string>
 
     <string name="notice_finished">Finished.</string>
     <string name="notice_waiting">Waiting for you in the terminal.</string>
@@ -538,7 +538,7 @@
     <string name="agent_task">Task</string>
     <string name="agent_subtitle_said">%1$s, in the session %2$s</string>
     <string name="agent_empty">Nothing yet.</string>
-    <string name="err_agent">Couldn\'t load this agent\'s transcript.</string>
+    <string name="err_agent">The helper agent\'s transcript didn\'t load.</string>
     <string name="agents_label">Agents</string>
     <string name="agents_running">%1$d running</string>
     <plurals name="agents_count">
@@ -639,7 +639,7 @@
     <string name="activity_no_plan">can\'t reply without a Claude plan</string>
     <string name="activity_on_hold">account on hold</string>
     <string name="activity_no_credit">out of usage credits</string>
-    <string name="activity_provider">%1$s can\'t reply</string>
+    <string name="activity_provider">waiting on %1$s</string>
     <string name="blocked_limit">%1$s reached</string>
     <string name="blocked_model_unavailable">This model isn\'t available</string>
     <string name="blocked_model_not_on_plan">Not on this plan. Other models still work.</string>
@@ -649,7 +649,7 @@
     <string name="blocked_no_plan">Your Claude plan may have ended</string>
     <string name="blocked_on_hold">The account is on hold</string>
     <string name="blocked_no_credit">Out of usage credits</string>
-    <string name="blocked_provider">%1$s can\'t reply</string>
+    <string name="blocked_provider">%1$s can\'t answer</string>
     <string name="blocked_carries_on">Continues by itself %1$s</string>
     <string name="blocked_back">Back %1$s</string>
     <string name="hint_blocked_until">Claude can\'t reply until %1$s</string>
@@ -677,10 +677,10 @@
     <string name="headline_on_hold">Account on hold</string>
     <string name="headline_no_credit">Out of usage credits</string>
     <!-- Usage while the account is signed out or stopped: the last numbers, not measured. -->
-    <string name="usage_stale_signed_out">Not measured while signed out.</string>
-    <string name="usage_stale_no_plan">Not measured while there\'s no plan.</string>
-    <string name="usage_stale_on_hold">Not measured while the account is on hold.</string>
-    <string name="usage_stale">Not measured right now.</string>
+    <string name="usage_stale_signed_out">Not measured while Claude Code is signed out.</string>
+    <string name="usage_stale_no_plan">No plan to measure.</string>
+    <string name="usage_stale_on_hold">Nothing to measure: Anthropic has the account on hold.</string>
+    <string name="usage_stale">Not being read right now.</string>
     <string name="why_limit">Your subscription rests until %1$s</string>
     <string name="why_week">Your weekly limit is used up until %1$s</string>
     <string name="why_signed_out">Claude Code is signed out on %1$s</string>
@@ -695,11 +695,11 @@
     <string name="ns_codex_missing">Codex isn\'t installed on %1$s</string>
     <string name="ns_codex_not_ready">Codex can\'t be used on %1$s right now</string>
     <string name="ns_no_agent_ready">Nothing can start here until Claude Code or Codex is set up on %1$s.</string>
-    <string name="provider_add_credits">Add credits</string>
+    <string name="provider_add_credits">Top up</string>
     <string name="err_check_account">Couldn\'t check the account.</string>
-    <string name="err_sign_in">Couldn\'t start the sign-in.</string>
+    <string name="err_sign_in">Couldn\'t start signing in.</string>
     <string name="err_sign_in_code">Couldn\'t send the code.</string>
-    <string name="err_switch_provider">Couldn\'t move this session.</string>
+    <string name="err_switch_provider">Couldn\'t move to that provider.</string>
     <string name="ns_change">Change</string>
     <string name="ns_project_said">Project %1$s, in %2$s</string>
     <string name="ns_new_project_said">New project %1$s, in %2$s</string>
@@ -733,7 +733,7 @@
     <string name="mode_title_plan">Plan first</string>
     <string name="mode_title_auto">Auto</string>
     <string name="mode_title_bypass">Bypass</string>
-    <string name="err_models">Couldn\'t get the models from your Mac.</string>
+    <string name="err_models">The server didn\'t send its list of models.</string>
     <plurals name="ns_models_count">
         <item quantity="one">%d model</item>
         <item quantity="other">%d models</item>

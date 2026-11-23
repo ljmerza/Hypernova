@@ -17,7 +17,7 @@
     <string name="cx_models_line">Codex’s own models, on the server</string>
     <string name="cx_loading_models">Getting the list of models from Codex…</string>
     <string name="cx_models_when_on">Start a Codex session to turn Codex on, and its models will show here.</string>
-    <string name="cx_err_models">Couldn’t get Codex’s models.</string>
+    <string name="cx_err_models">Couldn\'t get Codex\'s models.</string>
     <string name="cx_effort">Reasoning effort</string>
     <string name="cx_effort_none">None</string>
     <string name="cx_effort_minimal">Minimal</string>
@@ -29,8 +29,8 @@
     <string name="cx_model_effort_said">Model %1$s, %2$s effort</string>
 
     <string name="cx_usage_limited">Limited</string>
-    <string name="cx_usage_none">No numbers from Codex yet.</string>
-    <string name="cx_usage_signed_out">Codex is signed out on your Mac.</string>
+    <string name="cx_usage_none">Codex hasn\'t reported any usage yet.</string>
+    <string name="cx_usage_signed_out">Codex needs signing in on the server.</string>
 
     <string name="cx_continued_from">Continued from %1$s</string>
     <string name="cx_continued_in">Continued in %1$s</string>
@@ -57,9 +57,9 @@
     <string name="cx_switch">Switch</string>
     <string name="cx_stop_and_switch">Stop and switch</string>
     <string name="cx_switching">Switching…</string>
-    <string name="cx_err_preview">Couldn’t read this conversation for the switch.</string>
-    <string name="cx_err_switch">Couldn’t switch. Try again.</string>
-    <string name="cx_err_turn_on">Couldn’t turn Codex on.</string>
-    <string name="cx_err_turn_off">Couldn’t turn Codex off.</string>
+    <string name="cx_err_preview">Couldn\'t read the conversation to prepare the switch.</string>
+    <string name="cx_err_switch">Switching agents failed. Try again.</string>
+    <string name="cx_err_turn_on">Couldn\'t turn on Codex.</string>
+    <string name="cx_err_turn_off">Couldn\'t turn off Codex.</string>
 
 </resources>

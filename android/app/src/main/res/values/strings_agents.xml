@@ -4,8 +4,8 @@
     <string name="ag_claude_agents_err">Couldn’t change that setting.</string>
 
     <plurals name="ag_settings_desc">
-        <item quantity="one">Claude Code and Codex on your Mac, and %d provider set up for Claude Code.</item>
-        <item quantity="other">Claude Code and Codex on your Mac, and %d providers set up for Claude Code.</item>
+        <item quantity="one">Codex and Claude Code on the server. Claude Code has %d provider set up.</item>
+        <item quantity="other">Codex and Claude Code on the server. Claude Code has %d providers set up.</item>
     </plurals>
     <string name="ag_about_codex">Codex</string>
     <string name="ag_about_not_installed">not installed</string>

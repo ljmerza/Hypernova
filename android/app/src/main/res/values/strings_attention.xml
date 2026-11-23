@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="more">More</string>
-    <string name="why_it_matters">Why it matters</string>
+    <string name="why_it_matters">What really happened</string>
 
     <string name="attention_dismiss">Dismiss</string>
     <string name="attention_hidden">Hidden</string>

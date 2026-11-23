@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <string name="provider_state_no_credit">Out of credits</string>
-    <string name="provider_state_budget">Budget reached</string>
+    <string name="provider_state_no_credit">Out of credit</string>
+    <string name="provider_state_budget">Over budget</string>
     <string name="provider_state_bad_key">Key refused</string>
     <string name="provider_state_limited">Rate limited</string>
-    <string name="provider_state_down">Not answering</string>
-    <string name="provider_state_other">Can\'t reply</string>
+    <string name="provider_state_down">Not responding</string>
+    <string name="provider_state_other">Can\'t answer</string>
     <string name="state_out_of_credits">Out of credits</string>
     <string name="state_key_refused">Key refused</string>
     <string name="state_rate_limited">Rate limited</string>
@@ -14,7 +14,7 @@
 
     <!-- A provider's trouble as a sentence (ProviderWords.sentence): its card's title, a session's line.
          The others are Home's card headings (strings_sky.xml). -->
-    <string name="provider_is_bad_key">%1$s refused its key</string>
+    <string name="provider_is_bad_key">%1$s refused the key</string>
     <string name="provider_back_title">%1$s is back</string>
     <string name="provider_credit_back_title">%1$s has credit again</string>
 
@@ -23,10 +23,10 @@
     <string name="balance_free">%1$d of %2$d free today</string>
     <string name="provider_limited_back">Rate limited until %1$s</string>
 
-    <string name="provider_no_reset">It didn\'t say for how long.</string>
-    <string name="provider_down_line">It stopped answering. Try again in a moment.</string>
-    <string name="provider_key_line">Fix the key in Settings, or carry on elsewhere.</string>
-    <string name="provider_fix_key">Fix the key</string>
+    <string name="provider_no_reset">No word on how long the limit lasts.</string>
+    <string name="provider_down_line">The provider has stopped answering. Retry shortly.</string>
+    <string name="provider_key_line">Key refused. Replace it in Settings, or change provider.</string>
+    <string name="provider_fix_key">Replace the key</string>
 
     <string name="resume_carries_on">Continues by itself %1$s</string>
     <string name="resume_carries_on_soon">Continues by itself in a moment</string>
@@ -38,7 +38,7 @@
     <string name="resume_back">Back %1$s</string>
     <string name="resume_in_terminal">%1$s, in the terminal</string>
     <string name="resume_continue">Continue</string>
-    <string name="resume_failed">Didn\'t go through. Open the terminal to check.</string>
+    <string name="resume_failed">Couldn\'t resume on its own. The terminal will show why.</string>
     <string name="resume_ready_limit">The limit has reset</string>
     <string name="resume_ready_login">You’re signed in again</string>
     <string name="resume_ready_slept">The limit reset while your Mac slept</string>
@@ -49,24 +49,24 @@
     <string name="resume_why_setting">Carrying on by itself is off in Claude Code</string>
     <string name="resume_why_exited">Claude Code closed while it waited</string>
 
-    <string name="activity_provider_auto">%1$s carries on by itself at %2$s</string>
-    <string name="activity_provider_ready">%1$s is ready to continue</string>
+    <string name="activity_provider_auto">paused on %1$s, resumes at %2$s</string>
+    <string name="activity_provider_ready">%1$s is back, ready to resume</string>
     <string name="activity_limit_ready">%1$s over, ready to continue</string>
 
-    <string name="notice_provider_no_credit_title">%1$s is out of credits</string>
+    <string name="notice_provider_no_credit_title">No credit left on %1$s</string>
     <plurals name="notice_provider_no_credit">
-        <item quantity="one">%1$d session paused. Add credits or continue on another provider.</item>
-        <item quantity="other">%1$d sessions paused. Add credits or continue on another provider.</item>
+        <item quantity="one">%1$d session is paused. Top up your credit, or move it to another provider.</item>
+        <item quantity="other">%1$d sessions are paused. Top up your credit, or move them to another provider.</item>
     </plurals>
-    <string name="notice_provider_no_credit_none">Add credits or continue on another provider.</string>
-    <string name="notice_provider_budget_title">%1$s reached its budget</string>
-    <string name="notice_provider_bad_key_title">%1$s refused its key</string>
-    <string name="notice_provider_bad_key">Fix the key in Settings → Providers.</string>
+    <string name="notice_provider_no_credit_none">Top up credit or use another provider.</string>
+    <string name="notice_provider_budget_title">%1$s budget used up</string>
+    <string name="notice_provider_bad_key_title">New key needed for %1$s</string>
+    <string name="notice_provider_bad_key">Replace it in Settings → Providers.</string>
     <string name="notice_provider_limited_title">%1$s rate limit</string>
-    <string name="notice_provider_limited">Continues by itself %1$s.</string>
-    <string name="notice_provider_limited_unknown">It didn\'t say for how long.</string>
-    <string name="notice_provider_back_title">%1$s has credit again</string>
+    <string name="notice_provider_limited">Sessions resume on their own %1$s.</string>
+    <string name="notice_provider_limited_unknown">No word on how long the limit lasts.</string>
+    <string name="notice_provider_back_title">Credit is back on %1$s</string>
     <string name="notice_provider_answering_title">%1$s is answering again</string>
-    <string name="notice_provider_back">Paused sessions can carry on.</string>
+    <string name="notice_provider_back">Paused sessions can resume now.</string>
 
 </resources>

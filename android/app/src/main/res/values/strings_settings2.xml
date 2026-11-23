@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="st_checklist_unlocked">Testing checklist on</string>
-    <string name="st_battery_line">Android may stop the background connection to save battery, and then approvals wait until you open the app.</string>
+    <string name="st_checklist_unlocked">Test checklist unlocked</string>
+    <string name="st_battery_line">Android may drop the app\'s background connection to save battery; approvals then hold until the app is next opened.</string>
     <string name="st_battery_allow">Allow in background</string>
 </resources>
