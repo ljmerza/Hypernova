@@ -220,7 +220,7 @@ fun FileViewer(hub: Hub, path: String, onBack: () -> Unit) {
     ScreenScaffold(
         sourceKey = "file:$path",
         title = name,
-        subtitle = if ("/Hypernova/attachments/" in path) stringResource(R.string.attach_subtitle) else tilde(path.substringBeforeLast('/')),
+        subtitle = viewerSubtitle(path, stringResource(R.string.attach_subtitle), ::tilde),
         onBack = onBack,
     ) { top, source ->
         FileView(
