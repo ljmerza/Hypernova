@@ -17,7 +17,7 @@ folder it changes, and by contributing you agree to that.
 | `daemon/` | The server part: sessions, hooks, shared terminals and the API the phone talks to. TypeScript run directly with no build step, on Node 22.23.4 or 24.22.1 or newer. | Node 24.22.1 or newer, npm |
 | `android/` | The Android app, in Kotlin with Jetpack Compose. | JDK 21 (the one inside Android Studio is fine), the Gradle wrapper |
 | `scripts/` | The Linux installer, the server package (`pack-linux.sh`), the entrypoint of the Docker image, and end-to-end checks. | bash |
-| `docs/` | [docs/PROTOCOL.md](docs/PROTOCOL.md): the contract between the layers. [docs/DECISIONS.md](docs/DECISIONS.md): what has been agreed. [docs/LATER.md](docs/LATER.md): what has been parked. [docs/specs](docs/specs): designs. [docs/INSTALL.md](docs/INSTALL.md): the install guide. [docs/RELEASING.md](docs/RELEASING.md): how a release is made. | |
+| `docs/` | [docs/PROTOCOL.md](docs/PROTOCOL.md): the contract between the layers. [docs/DECISIONS.md](docs/DECISIONS.md): what has been agreed. [docs/LATER.md](docs/LATER.md): what has been parked. [docs/INSTALL.md](docs/INSTALL.md): the install guide. [docs/RELEASING.md](docs/RELEASING.md): how a release is made. | |
 | `third_party/` | Fonts, xterm.js and Mermaid. | |
 
 Read [docs/PROTOCOL.md](docs/PROTOCOL.md) before you change anything that passes between the

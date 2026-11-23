@@ -238,4 +238,4 @@ the title "[Hypernova test]", and once the test is done, archive it (`thread/arc
   that in `~/.codex/config.toml` (`[projects."<folder>"]`). Remove the scratch folders' entries
   afterwards.
 - `codex app-server generate-ts --out <dir>` writes the protocol types of the installed version.
-  Check a new Codex against them (`docs/specs/codex-app-server.md`).
+  Check a new Codex against them.

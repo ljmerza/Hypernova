@@ -4863,8 +4863,7 @@ the items the daemon reads (`commandExecution`) belong to a turn. Its sessions l
 
 ### Codex (a second agent)
 
-OpenAI's Codex runs next to Claude Code (`daemon/src/codex/`, connected in `daemon/src/codex-link.ts`; the app-server facts it rests on are
-in `docs/specs/codex-app-server.md`). On a server without Codex the snapshot's `codex` is `null` and
+OpenAI's Codex runs next to Claude Code (`daemon/src/codex/`, connected in `daemon/src/codex-link.ts`). On a server without Codex the snapshot's `codex` is `null` and
 no session has an `agent` field. Types: `Codex`, `CodexModel`.
 
 #### The connection

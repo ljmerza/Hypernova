@@ -22,7 +22,6 @@ are coming, and a feature should only be built once.
 | `docs/LINUX.md` | The `hypernova` command, every flag, and where things live on the server. |
 | `docs/RELEASING.md` | Versions, names, the release workflows and what's proven of them. |
 | `docs/DEV-SETUP.md` | Building and running everything locally. |
-| `docs/IDEAS.md`, `docs/specs/` | Ideas and research. Nothing there is promised. |
 
 ## Architecture
 
@@ -122,7 +121,7 @@ export JAVA_HOME=$HOME/Android/jdk-21 ANDROID_HOME=$HOME/Android/sdk PATH=$HOME/
 
 **Shared terminals:** every interactive `claude` (through the `claude` function the integration adds to `~/.bashrc` or `~/.zshrc`) and every session from a client runs in a detached holder (`daemon/src/termkeep/keeper.ts`) that owns the PTY; `hn ls` and `hn attach <id>` from a shell. `docs/PROTOCOL.md`, "Shared terminals".
 
-**Codex** is a second agent (`daemon/src/codex/`; `docs/specs/codex-app-server.md`): the daemon is a client of Codex's own shared app-server while `settings.codex` is on, and the shell's `codex` runs in a shared terminal (`hn run-codex`) then. `docs/DEV-SETUP.md`, "Codex". The branch `archive/chatgpt-codex-2026-10-19` is reference only: never merge it.
+**Codex** is a second agent (`daemon/src/codex/`): the daemon is a client of Codex's own shared app-server while `settings.codex` is on, and the shell's `codex` runs in a shared terminal (`hn run-codex`) then. `docs/DEV-SETUP.md`, "Codex". The branch `archive/chatgpt-codex-2026-10-19` is reference only: never merge it.
 
 **Attachments** are saved in `<support>/attachments` for 30 days and reach Claude Code as `@"path"` mentions before the prompt (`daemon/src/attachments.ts`).
 

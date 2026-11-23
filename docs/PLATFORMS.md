@@ -289,7 +289,3 @@ DECISIONS, "The server's packages"). The Mac facts, checked against the code tha
 it now also adds `~/.local/bin` to PATH), and macOS's folder prompts naming `node`. One edge, for test copies:
 the status line's tap (`teeBlock` in `hooks.ts`) writes to the Library folder by name, not `HYPERNOVA_SUPPORT`.
 It has run on GitHub's Mac runners on both processors, not yet on a person's own Mac.
-
-## Desktop dictation (research, 2026-11-01)
-
-`docs/specs/spec-desktop-voice.md`: which local speech models and system recognizers to use when the desktop client gets a prompt box. Nothing is built; voice would be off by default, with the model downloaded on request (LATER L111).
