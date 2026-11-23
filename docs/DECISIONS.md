@@ -5451,6 +5451,7 @@ Claude Code 2.1.329's changelog: "Added a 'Server message' row to a server's pag
 2. **What it costs.** The daemon turns away early a code whose second half doesn't begin with the address's state ("a code from another sign-in", `account/core.ts`). With no state shown, that check has nothing to compare with and is skipped, as it already was for any address without one. Claude Code itself still refuses a wrong or old code, and the phone says it wasn't accepted (the 2.1.326 handling). The phone still gets the whole link.
 3. **Not done:** following the short link to learn its state. That would be the daemon calling claude.ai itself, which it never does.
 4. **Tests:** `signin-e2e` checks the short link is read whole and carries no state, and keeps checking the state where a link has one. It passes on 2.1.330 and 2.1.329 (twice each).
+5. **2.1.331 (2026-11-23):** the console's address became a short link too, `https://platform.claude.com/oauth/authorize?<id>`, with the same cost as item 2. `signin-e2e` now takes a short link for either method; it passes on 2.1.331, 2.1.330 and 2.1.329.
 
 
 ## The app's configuration, the think-twice stories, the daemon's log words, Attach and the mermaid diagrams, written anew (words wave, rw-w3, 2026-11-22)

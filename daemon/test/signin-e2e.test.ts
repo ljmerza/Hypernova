@@ -101,13 +101,15 @@ for (const method of ['subscription', 'console'] as const) {
       mkdirSync(dump, { recursive: true })
       writeFileSync(join(dump, `auth-login-${method}.txt`), screen.text)
     }
-    // The whole address on the page each method has (the real command's, 500 columns wide). The console's carries its
-    // state; from 2.1.330 the subscription's is a short link with none (`authorize?<id>`), and then the daemon's early
-    // "a code from another sign-in" check has nothing to compare with: Claude Code itself turns such a code away.
-    assert.match(a.login!.url!, method === 'console' ? /^https:\/\/platform\.claude\.com\/oauth\/authorize\?/ : /^https:\/\/claude\.(?:com|ai)\/[\w/]*oauth\/authorize\?/)
-    const shortLink = method === 'subscription' && !/[?&]state=/.test(a.login!.url!)
+    // The whole address on the page each method has (the real command's, 500 columns wide). Up to 2.1.329 both carry
+    // their state; the subscription's is a short link with none from 2.1.330 (`authorize?<id>`), the console's from
+    // 2.1.331. Then the daemon's early "a code from another sign-in" check has nothing to compare with: Claude Code
+    // itself turns such a code away.
+    const page = method === 'console' ? /^https:\/\/platform\.claude\.com\/oauth\/authorize\?/ : /^https:\/\/claude\.(?:com|ai)\/[\w/]*oauth\/authorize\?/
+    assert.match(a.login!.url!, page)
+    const shortLink = !/[?&]state=/.test(a.login!.url!)
     if (shortLink) {
-      assert.match(a.login!.url!, /^https:\/\/claude\.(?:com|ai)\/[\w/]*oauth\/authorize\?[\w-]{16,}$/, 'the short link, whole')
+      assert.match(a.login!.url!, new RegExp(page.source + /[\w-]{16,}$/.source), 'the short link, whole')
       assert.equal(account.signInState(a.login!.url), null)
     } else {
       assert.ok(account.signInState(a.login!.url), 'the address carries its state')
