@@ -685,7 +685,9 @@ Event =
        output: string | null,      // trimmed (last 64 KB)
        exitCode: number | null, durationMs: number | null,
        diff: Diff | null,
-       path: string | null}        // the file the tool read or wrote
+       path: string | null,        // the file the tool read or wrote
+       chart?: Chart}              // Claude Code's chart tool only, once drawn (Reading transcripts, "Charts");
+                                   // absent from an older daemon and on every other tool
   | {id, kind: "approval", ts, approvalId, summary, resolution: null | "allow" | "deny" | "timeout" | "terminal"}
   | {id, kind: "result", ts, ok, durationMs, costUsd, turns, error: string | null}
   | {id, kind: "notice", ts, text, tone: "info" | "warn" | "error",
@@ -693,6 +695,29 @@ Event =
        unsent?: Unsent,            // queued prompts that left the queue without reaching Claude
        blocker?: string}           // an API error that stopped Claude: Session.blocked's kind (see Account)
 ```
+
+### Chart
+
+```ts
+Chart = {
+  form: "line" | "columns" | "bars" | "sparks" | "share",
+  title: string | null,       // masked as titles are, at most 120 characters
+  unit: string | null,        // "ms", "%", "$", "req/s": what the values are in, at most 16 characters
+  x: string,                  // the name of the column along the chart
+  labels: string[],           // along the chart (times as written, or names), 1 to 400, masked, at most 80 characters each
+  times: number[] | null,     // each label's time (epoch ms) for line, columns and sparks over times; else null
+  series: [{name: string, values: (number | null)[]}],   // one value per label; null where a series has none
+  stacked: boolean,           // columns whose values add (combine "sum"), drawn one on another
+  log: boolean,               // a line on a log scale (values at or below zero are null)
+  marks: [{at: number, label: string | null}],   // events on a chart over time: at is a label's index
+  rest: number | null,        // share: the parts left out, summed (drawn as one more part, "rest")
+  leftOut: number             // series, bars or parts not drawn (the largest are kept, largest first)
+}
+```
+
+A client draws a chart it can read under the call's tool row, and shows the plain row for a `form`
+it doesn't know or a chart that doesn't hold together (no labels, a series whose values aren't one
+per label).
 
 ### Command
 
@@ -6983,6 +7008,47 @@ So `mcp__home-assistant__ha_get_state {entity_id: "light.kitchen"}` is `"light.k
 daemon sends `"home-assistant · ha_get_state"`; a client shows neither that nor the server alone as
 the call's target. Approvals' `summary` (`"mcp__…: home-assistant · ha_get_state"`) and agents'
 activity don't follow this rule.
+
+#### Charts
+
+Claude Code 2.1.330 has a built-in mod, easel, that gives Claude a chart tool, `mcp__easel__chart`,
+and draws the chart in its terminal (its changelog: "Added easel, a built-in mod that draws charts
+when asked and under MCP metrics results"). What its call holds, read from the binary's own schema:
+`data` (records, or a table as text, or the id of an earlier tool result; left out, the result just
+before the call), `x`, `y` and `by` (column names), `form` (`line`, `columns`, `bars`, `sparks`,
+`share`), `combine` (`sum`, `mean`, `max`, `min`), `top`, `unit`, `zone` (`utc`, `local`), `log`,
+`marks` (`{at, label}`, at most 12) and `title`. Its result is a short summary for Claude ("bar chart
+"Fruit" · 3 bars · from CSV" and a line per series), or "Not drawn. …" when it refused; the chart
+itself is never in the transcript. The tool's not offered to a throwaway Claude Code with no
+account, so a real call hasn't been recorded: the test fixtures are written as other tool calls are.
+
+The daemon (`daemon/src/charts.ts`) gives the call's event a `chart` (Chart, above) when Claude
+Code drew it (a result that isn't an error and doesn't start "Not drawn") and its table can be
+read:
+
+- **The table:** the call's whole input (the daemon keeps it until the result comes; the event's own
+  `input` is trimmed), or the output of the tool named by `data`'s id, or the newest tool output
+  before the call since the owner's last message. An output the daemon cut ("…" first), a `Read`
+  (only its line count) or data over 64 KiB isn't read.
+- **What it reads:** JSON records, a list of records inside JSON (the one with the named columns when
+  there are several), Prometheus' `matrix` and `vector` answers, tab-separated, pipe or Markdown
+  tables, CSV (quoted fields, `1,234` in quotes), semicolon-separated, and columns aligned with
+  spaces. Numbers may carry a unit (`412ms`, `45%`, `$4.50`, `1.5 GB`); a column mixing time units
+  or byte units is put in the unit most of it uses; other mixtures aren't read. Times: ISO dates and
+  times, `2026-W37`, "7 Sep 2026", "Sep 7, 2026", and epoch seconds or milliseconds in the column
+  along the chart.
+- **The form:** `form`, else a line over times and bars over names; line, columns and sparks over
+  names are bars. With no `x`, the one column of times, else the one column of names; with no `y`,
+  every column of numbers left. Times that repeat beside one column of names split into a series
+  each, as the tool does.
+- **What's kept:** bars 24 unless `top` says more, 40 at most, largest first; lines 8 series;
+  columns 4 series when stacked, else 3; sparks 24, 40 at most; a share's 8 largest parts and the
+  rest summed; at most 400 labels (thinned evenly, the first and the last kept) and 8,000 values.
+- **Masked:** every word in it (title, unit, x, labels, series names, mark labels) as titles are,
+  on one line.
+
+Nothing is drawn for easel's automatic charts under an MCP result: they have no call of their own
+in the transcript.
 
 #### Warnings and API errors
 

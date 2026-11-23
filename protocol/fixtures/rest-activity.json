@@ -24,15 +24,19 @@
     "dictated": 0
   },
   "toolRuns": {
-    "all": 12,
+    "all": 13,
     "top": [
       {
         "tool": "Bash",
         "runs": 5
       },
       {
-        "tool": "Agent",
+        "tool": "MCP",
         "runs": 2
+      },
+      {
+        "tool": "Agent",
+        "runs": 1
       },
       {
         "tool": "Edit",
@@ -367,7 +371,7 @@
       "tokens": 20100,
       "sessions": 3,
       "asked": 2,
-      "toolRuns": 12
+      "toolRuns": 13
     }
   }
 }
