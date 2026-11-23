@@ -112,10 +112,10 @@ the Android app's own.
   (`query()` with `resume`), which gives streaming text, interrupt, and approvals through
   `canUseTool`. In both cases what runs is an ordinary Claude Code session.
 - **Sessions started in a terminal without sharing** (`command claude`, an IDE, another shell):
-  their transcript files and the global hooks are how these are tracked. For their approvals the
-  terminal's own dialog is a rival, and whichever answer comes first is the one that counts. If such
-  a session is still open, a prompt sent to it carries on in a fork (a new shared session); if it
-  has ended, prompts resume it in place.
+  these are tracked through their transcript files and the global hooks. For approvals, the
+  terminal's own dialog competes, and whichever answer is given first is the one that holds. A
+  prompt sent to such a session while it is still open continues in a fork (a new shared session);
+  once the session has ended, a prompt resumes it where it is.
 - **Providers**: every session Hypernova runs starts Claude Code with a provider profile, set as
   environment variables (see Providers).
 
@@ -299,11 +299,11 @@ pairing limits, and `daemon/src/tls.ts` for the certificates.
 - The `lanAccess` setting (default true; `POST /local/settings {lanAccess}`) switches the listener
   on and off immediately; while it is off, the snapshot has `lan: null`. If the port can't be bound,
   the daemon logs that and runs without the listener (again `lan: null`).
-- In a container, on a cloud VM, on a machine with its own public IPv4 address, and behind WSL 2's
-  NAT on a Windows PC, an unset `lanAccess` on Linux counts as off (`platform.ts`, `lanByDefault`).
-  Behind WSL's NAT (every networking mode except mirrored, as `wslinfo --networking-mode` reports
-  it) a phone can reach no address of the machine, so `lan.addresses` is `[]` and pairing links have
-  an empty `lan=`, even when `lanAccess: true`.
+- An unset `lanAccess` on Linux counts as off (`platform.ts`, `lanByDefault`) inside a container
+  or on a cloud VM, when the machine owns a public IPv4 address, and when it sits behind WSL 2's NAT
+  on a Windows PC. Behind WSL's NAT (every networking mode except mirrored, as
+  `wslinfo --networking-mode` reports it), a phone can reach none of the machine's addresses. So
+  `lan.addresses` is `[]` and pairing links carry an empty `lan=`, even with `lanAccess: true`.
 
 **What it holds** (anyone on the network can reach it)
 
@@ -316,13 +316,13 @@ pairing limits, and `daemon/src/tls.ts` for the certificates.
 | A whole request | 15 minutes (attachments over a slow link) |
 | An open WebSocket | No limit |
 
-Clients reconnect as they go along, and each one opens several connections at the same time
-(requests and uploads, the live feed, a terminal, a preview's page).
+Each client keeps several connections open at once (for requests and uploads, for the live feed,
+for a terminal and for a preview page), and clients reconnect whenever they need to.
 
 **Server identity**
 
-- At startup, if there is no certificate yet, the daemon makes a self-signed ECDSA P-256 one (CN
-  `Hypernova <mac id>`, good for 10 years) and keeps it from then on, in `<support>/tls/`
+- On start-up, if no certificate exists, the daemon generates a self-signed ECDSA P-256 certificate
+  (CN `Hypernova <mac id>`, valid 10 years) and keeps using it. It is stored in `<support>/tls/`
   (`server.key`, `server.crt`; files 0600, folder 0700).
 - `fingerprint` is the SHA-256 of the certificate's DER as lowercase hex (64 digits, no colons).
 - Clients trust that one certificate and no other. The host names are IP addresses, so the pin takes
@@ -404,10 +404,11 @@ How a client picks between the two ways to reach a server. This is the shared da
   always. A base URL that is the listener itself (`https://<one of the local addresses>:<lp>`) is
   not a route of its own: the round tries it as Local, with the pin, and logs the base URL as not
   tried ("the base URL is the local listener").
-- **Where it looks for Local:** the addresses in the last snapshot, those in the pairing link, and
-  the phone's own hotspot subnet probed on the port (a /24 at most), all in parallel with short
-  timeouts; the first good mutual-TLS handshake wins. The port a local winner answered on is the
-  one it keeps (the snapshot's `lan.port`, not only the pairing link's).
+- **Where it looks for Local:** three sources, tried in parallel with short timeouts: the addresses
+  from the latest snapshot, the addresses from the pairing link, and the phone's own hotspot
+  subnet, probed on the port (a /24 at most). The first mutual-TLS handshake to succeed wins. If
+  Local wins, the address keeps whichever port answered (the snapshot's `lan.port`, not just the
+  pairing link's).
 - **A probe round** tries both together, each with `GET /v1/health`: the local addresses through the
   pinned client (4 s each, on any network: Wi-Fi, a VPN, this phone's hotspot) and the base URL
   unchanged (8 s). It picks Local the moment Local answers, and the base URL only after Local has
@@ -422,25 +423,25 @@ How a client picks between the two ways to reach a server. This is the shared da
   subnet the timer fires after 30 s, 1 minute, then every 2 minutes; elsewhere it fires after 2, 4,
   8, 16, then every 30 minutes; a network change or a new hotspot starts it over. So a reconnect
   after any failure tries Local first.
-- **A route that fails in use** (the snapshot or the socket over it) leaves the work to the base URL
-  until the next round starts. A second failure within 5 minutes of the last one puts it behind the
-  other route for 8 s, then 16, 32… up to 2 minutes; even so it is still tried, and it is still used
-  if nothing else answers. Each route keeps its own count of failures. A Local that answers while
-  the server won't accept this phone's device certificate there is tried after the other for a
-  minute. A 401 `device_cert_required` that comes after the certificate was asked for on this
-  connection is never taken as unpairing.
+- **A route that fails in use** (the snapshot or the socket over it): until the next round begins,
+  its work goes to the base URL. If the route fails again within 5 minutes of its previous failure,
+  it goes behind the other route for 8 s, then 16, 32… up to 2 minutes. It keeps being tried during
+  that time, and if nothing else answers it is still the one used. Failures are counted separately
+  for every route. A Local that answers while the server refuses this phone's device certificate
+  there is put after the other route for one minute. A 401 `device_cert_required` received after the
+  certificate was requested on this connection is never read as an unpairing.
 - **What the user sees:** the Link chip says "Local" or "Remote", Settings draws the route as a
   chip, `Mac.via` is `"local"` or `"remote"`, and everything built from the base URL follows the
   route through `ActiveRoutes`.
-- **The offline card**: when nothing answered, it reports what the last round tried ("Your Mac
-  doesn't answer on this Wi‑Fi", "Another device answers at your Mac's address"), tags each route
-  with its answer (`LOCAL  REFUSED`), and has a link to the **connection log** (`data/ConnLog.kt`;
-  Settings → Logs → Connection log). In the log are: the network each round saw; every probe with
-  its answer (OK, refused, no answer, unreachable, no such name, another certificate…); which route
-  was chosen and why; the socket's opening and closing (with its close code); and the waits. The
-  last 600 entries are kept in memory, the newest 250 on disk (`files/connlog.jsonl`), and in debug
-  builds also in logcat (`HypernovaConn`); Copy puts the log on the clipboard as text. It never
-  holds a token, key or code: at most a host and port.
+- **The offline card**: when no route answered, the card says what the last round tried ("Your Mac
+  doesn't answer on this Wi‑Fi", "Another device answers at your Mac's address"), labels each
+  route with its result (`LOCAL  REFUSED`) and links to the **connection log** (`data/ConnLog.kt`;
+  Settings → Logs → Connection log). The log records the network seen in each round; each probe
+  and its result (OK, refused, no answer, unreachable, no such name, another certificate…); the
+  route chosen and why; the socket opening and closing (with its close code); and the waits.
+  Memory holds the last 600 entries and disk the newest 250 (`files/connlog.jsonl`); debug builds
+  also write them to logcat (`HypernovaConn`). Copy puts the log on the clipboard as text. The log
+  never contains a token, key or code: at most a host and port.
 - **Tests:** on Android `DataPairingLinksTest`, `ServersTest`, the rules' `RouteChoice*Test` and the trust's `LanTrust*Test` (docs/DECISIONS.md,
   "The route and its pinned TLS, written anew"); in the daemon `test/lan/` and `test/cli/pair.test.ts`.
 
@@ -1991,11 +1992,11 @@ route can give are in Errors, and aren't repeated.
   - `client` names the app when it isn't the Android one: up to 24 characters, a lowercase letter
     then lowercase letters, digits and `-`. Anything else is dropped. It's kept with the device, for
     the device list.
-  - `installId` (8–64 letters, digits, `_` and `-`) is the app install's own stable id, made once
-    and kept with the app's data. Pairing the same install again (its token lost, a new code
-    scanned) replaces its old device (same `installId` and `client`) instead of adding a twin to the
-    device list: the old token stops working and its feeds close (4001). Without one, every pairing
-    is a new device.
+  - `installId` (8–64 letters, digits, `_` and `-`): a stable id that belongs to the app install,
+    created once and stored with the app's data. Pairing the same install again (token lost, a new
+    code scanned) replaces its earlier device (matching `installId` and `client`) instead of
+    adding a duplicate to the device list: the old token stops working and its feeds close
+    (4001). Without it, each pairing creates a new device.
 
 #### GET /pair
 
@@ -2032,9 +2033,10 @@ route can give are in Errors, and aren't repeated.
 - **Answer:** `200 {cert, ca, fingerprint}`: the device's certificate (base64 DER; CN the deviceId,
   valid 2 years, `clientAuth`), the CA's certificate (base64 DER) and the server certificate's
   fingerprint.
-- **Refusals:** 400 `bad_csr` (not base64 DER PKCS#10, its signature doesn't check, the subject
-  isn't `CN=<deviceId>` or the key isn't EC P-256); 401 `unauthorized` (a device token is required,
-  the admin token won't do); 503 `no_tls` (the daemon has no certificates: openssl missing).
+- **Refusals:** 400 `bad_csr` (not base64 DER PKCS#10, a bad signature, a subject other than
+  `CN=<deviceId>`, or a key that isn't EC P-256); 401 `unauthorized` (a device token is needed;
+  the admin token isn't accepted); 503 `no_tls` (the daemon has no certificates because openssl is
+  missing).
 - **Rules:** bearer token, over any route, and open on the LAN listener without a certificate. A new
   certificate replaces the old (see Local network (direct HTTPS)). The daemon keeps its expiry as
   `certExpiresAt`.
@@ -2078,13 +2080,13 @@ daemon doesn't know.
 - **Body:** `NewSession`, plus `via?` (see Activity)
 - **Answer:** `200 {session: Session}`
 - **Refusals:** 400 `no_prompt`, `no_project`, `bad_project` (the folder doesn't exist),
-  `bad_agent`, `bad_mode` (a Codex session's mode isn't `read-only` or `workspace-write`),
-  `unknown_effort`, `bad_attachments` (over 10, or not a list); 404 `no_provider` (a deleted
-  provider, see Providers); 409 `mac_privacy` (macOS hasn't let the service open that folder, or the
-  folder didn't open within 3 s: see Files), `unreadable`, `bypass_root` (bypass asked for while the
-  daemon runs as root), `no_codex`, `codex_too_old`, `sdk_missing` (a Claude Code session the daemon
-  would run itself, with no SDK here: see Claude Code's SDK); 410 `attachment_gone`; 503
-  `codex_unavailable` (see Codex)
+  `bad_agent`, `bad_mode` (a Codex session with a mode other than `read-only` or
+  `workspace-write`), `unknown_effort`, `bad_attachments` (more than 10, or not a list); 404
+  `no_provider` (the provider was deleted: see Providers); 409 `mac_privacy` (macOS hasn't let the
+  service into that folder, or the folder took more than 3 s to open: see Files), `unreadable`,
+  `bypass_root` (bypass was asked for while the daemon runs as root), `no_codex`, `codex_too_old`,
+  `sdk_missing` (a Claude Code session the daemon would run itself, and no SDK on this machine:
+  see Claude Code's SDK); 410 `attachment_gone`; 503 `codex_unavailable` (see Codex)
 - **Rules:** `agent` absent means Claude Code, or Codex on a computer without Claude Code and with a
   Codex that works. `newProject` is created first (see `POST /v1/projects` for its name). A Claude
   Code session runs in a shared terminal when the server can, else through the Agent SDK; with
@@ -2109,25 +2111,27 @@ daemon doesn't know.
   `text` may be empty when files are attached; 10 files at most.
 - **Answer:** `200 {session, queued: boolean, forked?: boolean, held?: true, heldId?: string}`.
   `session` is the session that took it: a new one when `forked` is true.
-- **Refusals:** 400 `empty`, `bad_attachments`; 404 `no_session`; 409 `switched` (the conversation
-  went on in another session; `to` names it), `needs_answer` (an approval is open), `waiting` (a
-  dialog or menu in the terminal), `typing` (unsent text there; `pending` has it), `starting`,
-  `not_seen`, `not_sent` (Enter didn't send it), `terminal_busy`, `sdk_missing` (a session the
-  daemon runs itself, or would to go on with one that ended, without Claude Code's SDK, before
-  anything is queued: see Claude Code's SDK), `not_started` (Codex never wrote the conversation
-  down, or can't continue it yet); 410 `attachment_gone`. These 409s, from `needs_answer` to
-  `terminal_busy`, are "the prompt route's 409s" below. Extra fields such as `to` and `pending` are
-  in the `error` object.
+- **Refusals:** 400 `empty`, `bad_attachments`; 404 `no_session`; 409 `switched` (the
+  conversation moved to another session, named by `to`), `needs_answer` (an approval is open),
+  `waiting` (a dialog or menu is open in the terminal), `typing` (the terminal holds unsent text,
+  given in `pending`), `starting`, `not_seen`, `not_sent` (Enter didn't send it), `terminal_busy`,
+  `sdk_missing` (a session the daemon runs itself, or would run to continue an ended one, and no
+  Claude Code SDK; refused before anything is queued: see Claude Code's SDK), `not_started` (Codex
+  hasn't recorded the conversation, or can't continue it yet); 410 `attachment_gone`. Below, the
+  409s from `needs_answer` through `terminal_busy` are called "the prompt route's 409s". Extra
+  fields such as `to` and `pending` are inside the `error` object.
 - **Rules:**
-  - `clientId` (up to 64 letters, digits, `_` and `-`, made by the client) names this send: the
-    queue entry and the `user` event it becomes carry it back. The same `clientId` to the same
-    session within 10 minutes is one send: a repeat gets the first send's answer and types nothing.
-    A send that failed is forgotten, so it can go again. This is what lets the Android app's offline
-    queue send a prompt again when it never saw the answer ("The offline queue", in docs/DESIGN.md).
-  - `queued`: Claude was working, so the prompt waits in `session.queue` until Claude can take it
-    rather than starting a turn now. In a shared terminal a slash command answers `false` (Claude
-    Code runs many at once even while Claude works: /cost, /model and other panels open over the
-    spinner), and one Claude Code does queue shows in `session.queue` all the same.
+  - `clientId` (up to 64 letters, digits, `_` and `-`, chosen by the client): identifies this send.
+    It comes back on the queue entry and on the `user` event that entry turns into. A second send to
+    the same session with the same `clientId` within 10 minutes is treated as the first one: nothing
+    is typed, and the repeat gets the original answer. A send that failed is forgotten, so it can be
+    sent again. This lets the Android app's offline queue resend a prompt whose answer never reached
+    it ("The offline queue", in docs/DESIGN.md).
+  - `queued`: rather than starting a turn now, the prompt was put in `session.queue` because
+    Claude was busy, and it stays there until Claude can take it. A slash command in a shared
+    terminal gets `false`, since Claude Code runs many of them at once even while Claude is working
+    (/cost, /model and other panels open over the spinner); any command that Claude Code really
+    does queue still appears in `session.queue`.
   - In a shared terminal it is typed into the live session. `replace: true` clears unsent text in
     the box and sends.
   - A `claude agents` job is typed into through `claude attach`, a stopped or finished job too
@@ -2198,21 +2202,22 @@ daemon doesn't know.
 - **Body:** none
 - **Answer:**
   `200 {commands: [{name, description, argumentHint, aliases: string[], builtin, terminal}]}`
-- **Refusals:** 409 `error` when Claude Code isn't installed, `sdk_missing` without its SDK (see
-  Claude Code's SDK); 502 `error` when Claude Code didn't list them
-- **Rules:** The slash commands and skills Claude Code offers in that folder (its own, the owner's,
-  the project's, plugins', MCP prompts), asked of an SDK process started there with hooks off and no
-  prompt; cached 5 minutes per folder. **Asking starts no project server nobody approved**: only what's
-  approved starts, and the answer waits up to 3 seconds for those still connecting, for their prompts
-  (`name`: `server:prompt (MCP)`, Claude Code's own word for it). A folder's own `apiKeyHelper` doesn't run for it
-  either; the user's does. A `.mcp.json` whose names can't be read
-  here (a link, over 256 KB, unparsable) means no MCP servers at all for that one process: see
-  An agent's MCP servers, "Status and tools". Commands bound to a terminal on the server (vim, statusline,
-  …), internal, removed and renamed ones are left out. `terminal`: one of Claude Code's own that
-  opens a screen of its own in the terminal, which a client can't work (/config, /permissions,
-  /resume, /mcp, /status…; a list the daemon keeps by hand in `commands/words.ts`, since Claude Code's
-  list doesn't say how a command draws). A numbered picker such as /model's isn't one: it is
-  answered as `session.menu`.
+- **Refusals:** 409 `error` if Claude Code isn't installed, `sdk_missing` if its SDK is missing
+  (see Claude Code's SDK); 502 `error` if Claude Code returned no list
+- **Rules:** for that folder, every slash command and skill that Claude Code makes available (its
+  own, the owner's, the project's, plugins', MCP prompts). They come from an SDK process started
+  there with hooks off and no prompt, and are cached for 5 minutes per folder.
+  **Asking starts no project server nobody approved**: only approved servers start, and for their
+  prompts the reply waits up to 3 seconds for any that are still connecting
+  (`name`: `server:prompt (MCP)`, Claude Code's own term). A folder's own `apiKeyHelper` isn't run for this either; the
+  user's is. If a `.mcp.json` has names that can't be read here (it is a link, larger than 256 KB,
+  or unparsable), that process gets no MCP servers at all: see An agent's MCP servers, "Status and
+  tools". Left out: commands tied to a terminal on the server (vim, statusline, …), internal ones,
+  and removed and renamed ones. `terminal` marks one of Claude Code's own commands that opens its
+  own full screen in the terminal, which a client can't operate (/config, /permissions, /resume,
+  /mcp, /status…). The daemon keeps this list by hand in `commands/words.ts`, because Claude Code's
+  list doesn't say how a command draws. A numbered picker like the one /model shows is not one of
+  these: it is answered as `session.menu`.
 
 #### POST /v1/sessions/{id}/btw
 
@@ -2368,14 +2373,15 @@ daemon doesn't know.
 - **Body:** `{permissionMode}`: `default` (also when absent), `acceptEdits`, `plan`, `auto`,
   `bypassPermissions`; for Codex `read-only` or `workspace-write`
 - **Answer:** `200 {session, applies?: "now" | "next_turn"}`
-- **Refusals:** 400 `bad_mode`; 404 `no_session`; 409 `waiting` (a dialog open), `mode_unavailable`
-  (a mode it can't reach: Bypass when `session.bypassAvailable` is false, answered without pressing
-  any key), `terminal_busy` (a job's attach doesn't open, or shows another session, with no key
-  pressed; or the terminal didn't answer), `terminal_mode` (a terminal Hypernova doesn't hold:
-  Shift+Tab there)
+- **Refusals:** 400 `bad_mode`; 404 `no_session`; 409 `waiting` (a dialog is open),
+  `mode_unavailable` (a mode that can't be reached, such as Bypass while `session.bypassAvailable`
+  is false; refused without pressing a key), `terminal_busy` (a job's attach fails to open or
+  shows another session, and no key is pressed; or the terminal didn't respond), `terminal_mode`
+  (a terminal Hypernova doesn't hold: use Shift+Tab in it)
 - **Rules:**
-  - A session the daemon runs, and Codex, take it from the next turn while a turn runs (the running
-    query can't change its mode): `applies: "next_turn"`, else `"now"`, and the Android app says so.
+  - Sessions the daemon runs, and Codex, apply it from the next turn when a turn is in progress (a
+    running query can't switch mode): `applies: "next_turn"`. Otherwise it is `"now"`. The Android
+    app tells the person which.
   - A shared terminal switches by Shift+Tab, and has no `applies`.
   - A `claude agents` job (`agentJob`) without a terminal gets one first: `claude attach <job>`
     (which wakes a stopped one), or the attach holder it has unless that drifted to another job or
@@ -2386,16 +2392,16 @@ daemon doesn't know.
 
 - **Body:** `{model: string | null, confirmPaid?: true, confirmSwitch?: true, effort?: string}`.
   `model` is a `ModelOption.value` (or its `model` id) from `GET /v1/models` for the session's
-  provider, or `null` (also `"default"`) for the provider's default. `paid: true` counts as
-  `confirmPaid`. `confirmSwitch`: the owner said Switch to Claude Code's "Switch model?" (see A
-  session's model); a server from before it ignores it. `effort` is Codex's only: one of the
-  model's. Codex's `model` is a `CodexModel.value`.
+  provider, or `null` (also `"default"`) for the provider's default. For Codex, `model` is a
+  `CodexModel.value`. `paid: true` is accepted in place of `confirmPaid`. `confirmSwitch` means the
+  owner chose Switch on Claude Code's "Switch model?" (see A session's model); older servers
+  ignore it. `effort` is for Codex only, and is one of that model's efforts.
 - **Answer:** `200 {model, session, applies: "now" | "next_turn"}`
 - **Refusals:** 400 `unknown_model`, `unknown_effort` (Codex); 404 `no_session`; 405 `method` (not
-  POST); 409 `busy` (with `reason`: `needs_answer`, `waiting`, `typing` + `pending`, `starting`,
-  `terminal_busy`, in the `error` object), `terminal_model` (a terminal Hypernova doesn't hold: type
-  /model there), `confirm_paid`, `confirm_switch` (Claude Code asked "Switch model?" and was answered
-  "No, go back": `title` and `warning`, its own words, in the `error` object;
+  POST); 409 `busy` (with `reason` inside the `error` object: `needs_answer`, `waiting`,
+  `typing` + `pending`, `starting`, `terminal_busy`), `terminal_model` (a terminal Hypernova
+  doesn't hold: type /model in it), `confirm_paid`, `confirm_switch` (Claude Code asked
+  "Switch model?" and got "No, go back"; `title` and `warning`, in Claude Code's words, are inside the `error` object;
   `protocol/fixtures/rest-session-model-confirm.json`)
 - **Rules:** See A session's model.
 
@@ -2407,10 +2413,10 @@ daemon doesn't know.
 - **Answer:** `200 {effort, session, applies: "now" | "next_turn"}`
 - **Refusals:** 400 `unknown_effort`; 404 `no_session`; 405 `method` (not POST); 409 `busy` (with
   `reason`: `needs_answer`, `waiting`, `typing` + `pending`, `starting`, `terminal_busy`),
-  `terminal_effort` (a terminal Hypernova doesn't hold: type /effort there), `not_open` (it has
-  ended), `unsupported_for_agent` (Codex: its effort goes with `…/model`), `confirm_switch` (Claude
-  Code asked "Change effort level?" and was answered "No, go back": `title` and `warning` as for the
-  model; `protocol/fixtures/rest-session-effort-confirm.json`)
+  `terminal_effort` (a terminal Hypernova doesn't hold: type /effort in it), `not_open` (the
+  session has ended), `unsupported_for_agent` (Codex, whose effort goes with `…/model`),
+  `confirm_switch` (Claude Code asked "Change effort level?" and got "No, go back"; `title` and
+  `warning`, as for the model; `protocol/fixtures/rest-session-effort-confirm.json`)
 - **Rules:** See A session's effort.
 
 ### Routes: terminals and held prompts
@@ -2495,8 +2501,8 @@ daemon doesn't know.
   agent started, the workflows of them and its background commands (all that run or may, and the most
   recent others up to 30), newest first. An older server has no `shells`: a client takes none.
 - **Refusals:** 404 `no_session`
-- **Rules:** the 60 most recent agents and any running; older ones only counted in their workflow. A
-  workflow step's earlier attempts are left out. See Agents and workflows.
+- **Rules:** the 60 latest agents, plus any that are still running; older ones only show in their
+  workflow's counts. Earlier attempts at a workflow step are left out. See Agents and workflows.
 
 #### GET /v1/sessions/{id}/agents/{agentId}/events
 
@@ -2506,19 +2512,20 @@ daemon doesn't know.
 - **Refusals:** 400 `bad_agent` (not `a` and 16 hex digits); 404 `no_session`; 404 `no_agent` (no
   such agent file; its message names the machine: "isn't on the server" on Linux, "on the Mac" on a
   Mac)
-- **Rules:** that agent's own transcript, read like a session's and read-only: its task is the first
-  `user` event, kept first whatever the limit, and its report is the last `assistant` one.
-  - `full: true`: the last `limit` events, which replace what the client has.
-  - With `after`: `full: false` and only the events added or changed since then, in transcript
-    order. One with an `id` the client has replaces it, a new one goes at the end, none when nothing
-    changed.
-  - A cursor from another read (the file was rewritten, the daemon restarted, the cache dropped it),
-    a malformed one, or more changes than `limit` gets `full: true`.
+- **Rules:** the agent's own transcript, read the same way as a session's, and read-only. The
+  first `user` event is its task and always stays first, whatever the limit; the last `assistant`
+  event is its report.
+  - `full: true`: the most recent `limit` events, which replace whatever the client holds.
+  - With `after`: `full: false`. The reply holds just the events that were added or changed since
+    that point, in the order of the transcript. An event whose `id` the client already has replaces
+    that one; a new event is appended. If nothing changed, there are none.
+  - A cursor from a different read (the file was rewritten, the daemon restarted, or the cache
+    evicted it), a malformed cursor, or more changes than `limit` gives `full: true`.
   - An agent the session has as running, started less than 2 minutes ago, whose file Claude Code
     hasn't written yet answers `{events: [], cursor: "", full: true, starting: true}`. The Android
     app shows "Starting…" and asks again every 1.5 s, keeping nothing of it.
-  - The Android app sends its cursor while the agent runs, and fetches the transcript whole once
-    more when it ends.
+  - The Android app sends its cursor while the agent is running, and fetches the whole transcript
+    one last time when the agent finishes.
 
 ### Routes: deferred messages
 
@@ -2593,18 +2600,18 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 - **Refusals:** 400 `bad_where`, `bad_method`; 409 `not_needed` (the account is ok, without `again`),
   `no_claude` (Claude Code isn't installed); 501 `unavailable` `{feature: "openWindow"}` (`where:
   "mac"` on Linux)
-- **Rules:** signs Claude Code in again in a login holder; `account.login` follows it. While one
-  runs (not `failed`), the same one, whatever this one asks: cancel it to choose again. See Signing
-  in again, under Account.
+- **Rules:** signs Claude Code back in, inside a login holder; `account.login` tracks it. While a
+  sign-in is running (not `failed`), this request gets that same one, whatever it asks for: cancel
+  it to choose differently. See Signing in again, under Account.
 
 #### POST /v1/account/login/code
 
 - **Body:** `{code}`
 - **Answer:** `200 {ok}`
-- **Refusals:** 400 `bad_code` (not a whole code, or one from another sign-in's page); 409
-  `no_login`, `not_ready` (the code prompt didn't show within 8 s, or a code is already on its way
-  or being checked)
-- **Rules:** the sign-in page's code (`<code>#<state>`), typed into the running sign-in.
+- **Refusals:** 400 `bad_code` (incomplete, or from another sign-in's page); 409 `no_login`,
+  `not_ready` (8 s passed without the code prompt appearing, or a code is still being sent or
+  checked)
+- **Rules:** types the code from the sign-in page (`<code>#<state>`) into the running sign-in.
 
 #### DELETE /v1/account/login
 
@@ -2616,10 +2623,10 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 
 - **Body:** `{providerId}`
 - **Answer:** `200 {session, forked: boolean}`
-- **Refusals:** 404 `no_session`, `no_provider`; 405 `method` (not POST); 409 `same_provider`, `busy` (Claude is at work, or
-  waits on an approval or a dialog; Claude Code's own dialog in a session a limit stopped doesn't
-  count; or a move of this session is still under way), `terminal_busy`, `unsupported_for_agent`
-  (Codex)
+- **Refusals:** 404 `no_session`, `no_provider`; 405 `method` (not POST); 409 `same_provider`,
+  `busy` (Claude is working or waiting on an approval or dialog, though Claude Code's own dialog
+  in a session stopped by a limit doesn't count; or a move of this session hasn't finished),
+  `terminal_busy`, `unsupported_for_agent` (Codex)
 - **Rules:** continues the conversation on another configured provider. `forked`: in a new session,
   which `session` is. See Another provider, under Account.
 
@@ -2634,26 +2641,27 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 
 - **Body:** `{}`
 - **Answer:** `200 {usage: Usage}`
-- **Rules:** a fresh look at Claude Code's /usage screen for the per-model weeks, and a reading of
-  the 5-hour window and the week. Answered once it's done (5–30 s). Joins a look under way. One
-  started in the last 30 s, or a signed-out account, answers at once with the usage as it is. See
-  Per-model weeks.
+- **Rules:** takes a new look at Claude Code's /usage screen for the per-model weeks, and reads the
+  5-hour window and the week. It replies when finished (5–30 s), and joins a look that is already
+  running. If one began in the last 30 s, or the account is signed out, it replies at once with
+  the usage as it stands. See Per-model weeks.
 
 #### GET /v1/sessions/{id}/usage
 
 - **Body:** none
 - **Answer:** `200 {usage: SessionUsage}`
 - **Refusals:** 404 `no_session`; 405 `method`
-- **Rules:** its model, how full its context window is, the tokens it used and what they cost, and
-  the plan's windows. See Session usage, the to-do list and Rewind.
+- **Rules:** gives the plan's windows along with the session's model, the fill level of its
+  context window, and the tokens used with their cost. See Session usage, the to-do list and Rewind.
 
 #### GET /v1/sessions/{id}/todos
 
 - **Body:** none
 - **Answer:** `200 {todos: Todo[], updatedAt: number | null}`
 - **Refusals:** 404 `no_session`; 405 `method`
-- **Rules:** Claude's to-do list as its last TodoWrite or task tool calls left it. Empty when it
-  made none, and for a Codex session. See Session usage, the to-do list and Rewind.
+- **Rules:** whatever state Claude's to-do list was left in by its last TodoWrite or task tool
+  calls. Codex sessions get an empty list, as does a session where Claude never made one. See
+  Session usage, the to-do list and Rewind.
 
 #### POST /v1/sessions/{id}/rewind
 
@@ -2678,8 +2686,8 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 
 - **Body:** `{enabled: boolean}`
 - **Answer:** `200 {codex}`
-- **Refusals:** 400 `bad_value`; 400 `start_mode_moved` (a body with `startMode` and no `enabled`: see `POST /v1/claude`);
-  409 `no_codex` (turning on a Codex that isn't installed or is too old)
+- **Refusals:** 400 `bad_value`; 400 `start_mode_moved` (a body with `startMode` but no `enabled`:
+  see `POST /v1/claude`); 409 `no_codex` (turning Codex on when it isn't installed or is too old)
 - **Rules:** Codex on or off for Hypernova. See Codex (a second agent).
 
 #### POST /v1/codex/refresh
@@ -2736,10 +2744,11 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 - **Body:** `{to: "claude" | "codex", context?: "recent" | "all" | "none"}` (none: `recent`)
 - **Answer:** `200 {text, messages, bytes, maxBytes}`
 - **Refusals:** 400 `bad_agent`, `bad_context`; 404 `no_session`; 409 `same_agent`
-- **Rules:** drafts what a switch to the other agent would carry over, for the owner to read and
-  edit. `recent`: the last 20 messages, the owner's and the agent's, with a line per tool between
-  them. `all`: the whole conversation, across earlier switches, oldest first. Over `maxBytes` (96
-  KB, UTF-8) the oldest messages go first. See Switching agents.
+- **Rules:** prepares the text that a switch to the other agent would take with it, so the owner
+  can review and edit it. `recent`: the latest 20 messages, the owner's and the agent's, with one
+  line for each tool in between. `all`: the whole conversation, earlier switches included, oldest
+  first. Past `maxBytes` (96 KB, UTF-8), the oldest messages are dropped first. See Switching
+  agents.
 
 #### POST /v1/sessions/{id}/switch
 
@@ -2747,22 +2756,22 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
   counts only for a switch to Codex.
 - **Answer:** `200 {session}`, the new session
 - **Refusals:** 400 `bad_agent`, `bad_mode`; 404 `no_session`; 409 `busy` (working, starting,
-  waiting for an answer or with a queue: the Android app offers Stop), `switched` (with `to`, where
-  it went), `terminal_session` (a Claude Code open in a terminal Hypernova doesn't hold),
+  waiting for an answer, or with a queue: the Android app offers Stop), `switched` (with `to`,
+  where it went), `terminal_session` (a Claude Code open in a terminal Hypernova doesn't hold),
   `same_agent`, `no_codex`; 413 `context_too_large` (with `maxBytes`). See Switching agents.
 
 #### POST /v1/sessions/{id}/auto-continue
 
 - **Body:** `{on: boolean}`
 - **Answer:** `200 {session}`. Already as asked: 200, nothing done.
-- **Refusals:** 400 `bad_on`; 404 `no_session`; 409 `unsupported_for_agent` (Codex), `not_limited`
-  (nothing to carry on from: no `blocked.resume`, or it's `ready`, or Claude is working again),
-  `not_available` (`canArm` or `canCancel` false, or Claude Code doesn't offer that for this limit),
-  `needs_answer` (an approval is open), `waiting` (another menu or dialog in the terminal, or a
-  change already under way), `typing` (unsent text in the terminal; `pending` has it),
-  `not_confirmed` (Claude Code didn't confirm within 4 s; nothing changed), `terminal_busy`,
-  `no_terminal`
-- **Rules:** the session carries on by itself after its limit, or not. See Auto-continue.
+- **Refusals:** 400 `bad_on`; 404 `no_session`; 409 `unsupported_for_agent` (Codex),
+  `not_limited` (nothing to continue from: no `blocked.resume`, or it is `ready`, or Claude is
+  working again), `not_available` (`canArm` or `canCancel` is false, or Claude Code doesn't offer
+  it for this limit), `needs_answer` (an approval is open), `waiting` (some other menu or dialog
+  in the terminal, or a change already under way), `typing` (the terminal holds unsent text, given
+  in `pending`), `not_confirmed` (Claude Code didn't confirm within 4 s; nothing changed),
+  `terminal_busy`, `no_terminal`
+- **Rules:** sets whether the session continues by itself after its limit. See Auto-continue.
 
 #### POST /v1/sessions/{id}/continue
 
@@ -2770,10 +2779,11 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 - **Answer:** `200 {session, queued, forked?}`
 - **Refusals:** those of `POST /v1/sessions/{id}/prompt`; 409 `unsupported_for_agent`
   (`reason: "limit"` on Codex)
-- **Rules:** no reason, or `"away"`, sends "I'm back. Please continue where you left off." `"limit"`
-  sends the continuation after a limit (see Auto-continue), or, on a session the login stopped, the
-  one after signing in (see After signing in again), drawn as a notice row, and the session's ready
-  card goes once its turn starts.
+- **Rules:** with no reason, or with `"away"`, it sends
+  "I'm back. Please continue where you left off." A reason of `"limit"` sends the
+  after-limit continuation (see Auto-continue), or the after-sign-in one (see After signing in
+  again) when the login stopped the session. The message shows as a notice row; once its turn
+  begins, the session's ready card disappears.
 
 ### Routes: projects, providers and models
 
@@ -2810,9 +2820,9 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 - **Body:** `ProviderInput`
 - **Answer:** `200 {provider, check: ProviderCheck | null, keyDropped: boolean}`
 - **Refusals:** the same as `POST /v1/providers`; 404 `no_provider`
-- **Rules:** `keyDropped`: the address moved to another host without a new key, so the saved key was
-  dropped ("Paste the key for the new address"). The built-in one changes its models only. Clears
-  the provider's `status`. Goes out as `providers`.
+- **Rules:** `keyDropped` means the address moved to another host and no new key was given, so the
+  stored key was thrown away ("Paste the key for the new address"). For the built-in provider,
+  only its models can be changed. Clears the provider's `status`. Broadcast as `providers`.
 
 #### DELETE /v1/providers/{id}
 
@@ -2823,19 +2833,21 @@ messages for the `Deferred` type and what each state means. A refusal's `error.c
 
 #### POST /v1/providers/check
 
-- **Body:** `{kind?, baseUrl?, apiKey?, name?, id?}`. `id`: an existing provider, whose saved key is
-  used when none is sent, only at its own host.
+- **Body:** `{kind?, baseUrl?, apiKey?, name?, id?}`. `id` names an existing provider; if no key
+  is sent, that provider's stored key is used, and only at the provider's own host.
 - **Answer:** `200 {check: ProviderCheck}`
 - **Refusals:** 400 `bad_kind`, `missing_url`, `bad_url`, `insecure_url`, `bad_key_format`; 404
   `no_provider`
-- **Rules:** An address and a key checked without saving them (the editors' Check; see Providers).
+- **Rules:** tests an address and a key without storing either (the Check in the editors; see
+  Providers).
 
 #### POST /v1/providers/{id}/check
 
 - **Body:** `{}`
 - **Answer:** `200 {provider}`
 - **Refusals:** 409 `no_balance` (a provider without a balance to read)
-- **Rules:** Reads its balance now (OpenRouter; at most once in 10 s, sooner the last reading).
+- **Rules:** reads the balance straight away (OpenRouter). It reads at most once every 10 s;
+  otherwise it gives the latest reading.
 
 #### GET /v1/models
 
@@ -3254,10 +3266,11 @@ says to update the server. 400 `bad_agent` on any `agent` but `claude`: Codex ha
 
 ### Routes: files, attachments and previews
 
-File paths must be ones a client may browse (see Files: the projects folder and, with Browse outside
-projects on, sessions' own folders in the home folder) or one of the device's attachments. Anything
-else is 403 `outside_projects`, or `locked_folder` for a key place. The two exceptions, both for
-`GET /v1/file` without `download=1`, are under Files, "Agents' plans" and "A session's pictures".
+A file path has to be one that a client may browse (see Files: the projects folder and, when Browse
+outside projects is on, sessions' own folders inside the home folder) or one of this device's
+attachments. Any other path gives 403 `outside_projects`, or `locked_folder` for a key place. There
+are two exceptions, both only for `GET /v1/file` without `download=1`; they are described under
+Files, "Agents' plans" and "A session's pictures".
 
 #### GET /v1/files
 
@@ -3265,8 +3278,9 @@ else is 403 `outside_projects`, or `locked_folder` for a key place. The two exce
 - **Body:** none
 - **Answer:** `200 Listing`
 - **Refusals:** see Files, "Errors".
-- **Rules:** at most 2,000 entries, folders first (`truncated`, `total`). Read off the daemon's main
-  thread, so a 50,000-file folder doesn't hold up approvals or health checks.
+- **Rules:** up to 2,000 entries, folders before files (`truncated`, `total`). The folder is read
+  away from the daemon's main thread, so a folder of 50,000 files doesn't hold up approvals or
+  health checks.
 
 #### GET /v1/folders
 
@@ -3287,12 +3301,12 @@ else is 403 `outside_projects`, or `locked_folder` for a key place. The two exce
 - **Answer:** `200` the file's bytes with its Content-Type, or `206` for a `Range`
 - **Refusals:** see Files, "Errors"; 416 with `Content-Range: bytes */<size>` for a range past its
   end
-- **Rules:** to view: at most 20 MB (an attachment of the client's own 30 MB),
-  `Content-Disposition: inline`. With `download=1`: at most 500 MB, streamed,
-  `Content-Disposition: attachment` with its name (RFC 5987 `filename*`). Both answer
-  `Accept-Ranges: bytes`, `ETag`, `Last-Modified` and `Cache-Control: no-store`. `Range: bytes=…`
-  answers 206, so a dropped download carries on; with `If-Range` (the `ETag` or `Last-Modified`), a
-  file changed since comes whole.
+- **Rules:** for viewing, up to 20 MB (30 MB for the client's own attachment), with
+  `Content-Disposition: inline`. With `download=1`, up to 500 MB, streamed, with
+  `Content-Disposition: attachment` and the file's name (RFC 5987 `filename*`). Both reply with
+  `Accept-Ranges: bytes`, `ETag`, `Last-Modified` and `Cache-Control: no-store`. A
+  `Range: bytes=…` gets 206, so an interrupted download can resume. With `If-Range` (the `ETag` or
+  `Last-Modified`), a file that has changed since is sent whole.
 
 #### HEAD /v1/file
 
@@ -3486,7 +3500,7 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
 | `projectsRoot` | Kept only when that folder exists |
 | `lanAccess` | Starts or stops the LAN listener at once |
 | `browseOutsideProjects` | See Files, The setting. Every client hears of it, with the sessions it opens or closes |
-| `codex` | Turns Codex on or off for Hypernova, with the shell's `codex` function (see Codex) |
+| `codex` | Turns Codex on or off for Hypernova, together with the shell's `codex` function (see Codex). |
 | `claudeAgents` | Sessions in `claude agents`, as `POST /v1/claude`. Every client hears `claude` |
 | `loginContinue` | Sessions the lost login stopped carry on by themselves once it's back, as `POST /v1/claude`. Every client hears `claude` |
 | `releaseCheck` | The app's GitHub releases (see The app update, "Where the offered APK comes from"). Turned on, a look now |
@@ -3513,9 +3527,9 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
 
 - **Body:** none.
 - **Answer:**
-  `200 {devices: [{id, name, model, createdAt, lastSeenAt, appVersion?, client?, certFingerprint?, certExpiresAt?}]}`.
-  `certFingerprint`: its device certificate's, once it has one; `certExpiresAt`: when that runs out,
-  epoch ms.
+  `200 {devices: [{id, name, model, createdAt, lastSeenAt, appVersion?, client?, certFingerprint?, certExpiresAt?}]}`
+  `certFingerprint` is the fingerprint of the device's certificate, once it has one;
+  `certExpiresAt` is when that certificate expires, in epoch ms.
 
 #### DELETE /local/devices/{id}
 
@@ -3530,10 +3544,10 @@ There is no battery route: the battery comes in `Snapshot.mac.battery` and `{t:"
 - **Answer:** `200` HTML: the testing checklist page. It passes the key on to its own requests.
 - **Refusals:** 401 `unauthorized` (no key); 403 `forbidden` (a host other than loopback, off the
   LAN listener, or an `Origin` of another host).
-- **Rules:** needs its key or the admin token, on either port. On port 47322 a bare `GET /qa`
-  redirects (302) to the page with its key, but only for a page opened by hand or by an app
-  (`Sec-Fetch-Site` `none` or `same-origin`, or a browser that sends none), with Host `127.0.0.1` or
-  `localhost`, never for another site's request.
+- **Rules:** needs its key or the admin token, on either port. A bare `GET /qa` on port 47322
+  is redirected (302) to the page with its key in one case only: someone opened the page by hand,
+  or an app opened it (`Sec-Fetch-Site` `none` or `same-origin`, or a browser that sends none), and
+  the Host is `127.0.0.1` or `localhost`. A request coming from another site is never redirected.
 
 #### GET /qa/state
 
@@ -3684,9 +3698,9 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"event", sessionId, event: Event}`
-- **When:** A new or updated event. The same `id` replaces the previous version; `assistant` text
-  grows while streaming, and a command event comes again with `command.kind: "skill"` once its
-  skill's body is read.
+- **When:** an event is new or has changed. A later event that carries the same `id`
+  supersedes the earlier version. While streaming, `assistant` text gets longer; after a command's
+  skill body has been read, that command's event is sent once more with `command.kind: "skill"`.
 
 #### `{t:"event.removed"}`
 
@@ -3739,9 +3753,10 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"codex", codex: Codex | null}`
-- **When:** Codex changed: turned on or off, connected or not, its account or its usage windows.
-  Once per change; a window that resets is said then. See Codex (a second agent). Also when its
-  `update` changed, as for `{t:"claude"}`.
+- **When:** something about Codex changed: it was switched on or off, connected or disconnected,
+  or its account or usage windows changed. Sent once for each change; a window that resets is
+  reported at that moment. Also sent when its `update` changed, as with `{t:"claude"}`. See Codex
+  (a second agent).
 
 ### Messages: Mac-only
 
@@ -3749,9 +3764,9 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"battery", battery: Battery | null}`
-- **When:** the Mac's battery percentage changed by 1 or more, `charging` or `onAC` changed, or a
-  battery appeared or went. Minutes left alone send nothing; the snapshot has the latest. See
-  Battery.
+- **When:** the Mac's battery percentage moved by 1 or more, `charging` or `onAC` changed, or a
+  battery appeared or went away. A change in the minutes left, on its own, sends nothing; the
+  snapshot holds the latest value. See Battery.
 
 ### Messages: waiting messages
 
@@ -3791,8 +3806,8 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"agent", agent: Agent}`
-- **When:** an agent started or changed (same `id` replaces). A status change comes at once; what an
-  agent does now and its tokens at most once a second per session.
+- **When:** an agent began or changed (the same `id` supersedes). Status changes are sent at once;
+  what an agent is doing and its tokens are sent at most once a second per session.
 - **Client:** a client that doesn't know it ignores it. `superseded: true`: a retried workflow
   step's earlier attempt, taken off the board (see Agents and workflows, "Retries and runs started
   again").
@@ -3817,8 +3832,8 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** daemon → client
 - **Shape:** `{t:"files", files: {browseOutsideProjects: boolean}}`
-- **When:** Browse outside projects was turned on or off (see Files, "The setting"). A
-  `{t:"session"}` follows for each session whose `browsable` changed.
+- **When:** Browse outside projects was switched on or off (see Files, "The setting"). Every
+  session whose `browsable` changed is then sent as a `{t:"session"}`.
 
 ### Terminal socket
 
@@ -3888,9 +3903,9 @@ objects with a `t` field. On the WebSocket's auth, see Transport and auth.
 
 - **Direction:** holder → client
 - **Shape:** `{t:"exit", code, signal, note?, fallback?, text?}`
-- **When:** the child ended. `fallback`: claude never started, so `hn run` runs plain claude. `text`
-  goes to the control client only: the screen as claude left it, once its last output is drawn,
-  wrapped lines joined.
+- **When:** the child process exited. `fallback`: claude never started, so `hn run` falls back to
+  plain claude. `text` goes to the control client only: the screen as claude left it, after its
+  final output has been drawn, with wrapped lines joined.
 
 ## Behaviours
 
