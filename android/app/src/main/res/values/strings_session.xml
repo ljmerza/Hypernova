@@ -14,12 +14,12 @@
 
     <string name="ask_show_less">Show less</string>
     <plurals name="ask_show_all">
-        <item quantity="one">Show all (%d line)</item>
-        <item quantity="other">Show all (%d lines)</item>
+        <item quantity="one">Show all %d line</item>
+        <item quantity="other">Show all %d lines</item>
     </plurals>
     <string name="always_means">Always is Claude Code’s “Yes, and don’t ask again”: approves, then stops asking.</string>
     <string name="answered_elsewhere">Answered elsewhere</string>
-    <string name="check_always_title">Allow this from now on</string>
+    <string name="check_always_title">Always allow calls like this?</string>
     <string name="always_confirm_title">Allow this from now on?</string>
 
     <!-- The Always sheet, from the approval card's Always (IDEAS PA2, PA3). -->
@@ -62,13 +62,13 @@
 
     <string name="status_stopping">Stopping…</string>
 
-    <string name="earlier_show">Show earlier</string>
+    <string name="earlier_show">Earlier messages</string>
     <string name="earlier_loading">Loading earlier messages…</string>
 
-    <string name="attach_too_big_named">%1$s is too big to attach (30 MB at most).</string>
+    <string name="attach_too_big_named">%1$s is over the 30 MB limit</string>
     <string name="attach_failed_named">%1$s didn’t upload. %2$s</string>
-    <string name="attach_retry">Send %1$s again</string>
-    <string name="attach_fix_first">%1$s didn’t reach your Mac. Tap it to try again, or remove it.</string>
+    <string name="attach_retry">Retry %1$s</string>
+    <string name="attach_fix_first">%1$s couldn’t get to the server. Tap to send it again, or take it off.</string>
 
     <string name="busy_dismiss">Dismiss</string>
 
@@ -86,7 +86,7 @@
     <string name="waiting_a11y">Prompts waiting for the server: %d.</string>
     <string name="waiting_orphan_title">Message kept from an ended session</string>
     <string name="waiting_files_gone">An attached file is gone from the server, so it was sent without it.</string>
-    <string name="attach_mac_away">Can’t attach while your Mac is away. Your words stay in the box.</string>
+    <string name="attach_mac_away">Can’t reach the server, so files can’t be added now. Your text is kept.</string>
     <string name="start_mac_away">Your server isn’t answering. Start holds until it’s back; your text stays.</string>
     <string name="waiting_no_folder">The server doesn’t know this session’s folder. Copy your message, then open a session there yourself.</string>
 </resources>

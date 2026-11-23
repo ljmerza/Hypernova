@@ -98,7 +98,7 @@ class TerminalPanelTest {
         show()
         state.sessionEnded()
         waitForIdle()
-        onNodeWithText("This session has ended.").assertIsDisplayed()
+        onNodeWithText("The session is over.").assertIsDisplayed()
         onNodeWithText("Back").performClick()
         assertEquals(1, backs)
         onNodeWithText("Connect again").assertDoesNotExist()
@@ -143,9 +143,9 @@ class TerminalPanelTest {
         assertEquals(1, pastes)
         onNodeWithContentDescription("Keyboard").performClick()
         assertEquals(1, keyboards)
-        onNodeWithContentDescription("Ctrl for the next key").performClick()
+        onNodeWithContentDescription("Tap so the next key uses Ctrl").performClick()
         assertTrue(state.ctrlArmed)
-        onNodeWithContentDescription("Ctrl on: the next key goes with Ctrl").assertExists().performClick()
+        onNodeWithContentDescription("Ctrl is on for the next key you press").assertExists().performClick()
         assertTrue(!state.ctrlArmed)
     }
 
@@ -154,7 +154,7 @@ class TerminalPanelTest {
         onNodeWithText("Esc").assertIsNotEnabled().performClick()
         onNodeWithText("↵").assertIsNotEnabled().performClick()
         onNodeWithText("Paste").performClick()
-        onNodeWithContentDescription("Ctrl for the next key").performClick()
+        onNodeWithContentDescription("Tap so the next key uses Ctrl").performClick()
         assertTrue(keys.isEmpty())
         assertEquals(0, pastes)
         assertTrue(!state.ctrlArmed)
@@ -165,7 +165,7 @@ class TerminalPanelTest {
 
     @Test fun keysCarryDescriptions() = runComposeUiTest {
         show()
-        for (d in listOf("Up arrow", "Down arrow", "Left arrow", "Right arrow", "Ctrl for the next key", "Keyboard")) {
+        for (d in listOf("Up arrow", "Down arrow", "Left arrow", "Right arrow", "Tap so the next key uses Ctrl", "Keyboard")) {
             onNodeWithContentDescription(d).assertExists()
         }
     }
@@ -258,14 +258,14 @@ class TerminalPanelTest {
                 TerminalPanel(
                     state, look.copy(side = side), { m -> Box(m) }, {}, {}, {}, {}, {},
                     words = object : TermWords() {
-                        override val ended = "This session has ended, and this sentence is long enough to need the panel's whole width."
+                        override val ended = "The session is over, and this sentence is long enough to need the panel's whole width."
                     },
                     modifier = Modifier.size(300.dp, 600.dp),
                 )
             }
             state.sessionEnded()
             waitForIdle()
-            val text = onNodeWithText("This session has ended", substring = true).getBoundsInRoot()
+            val text = onNodeWithText("The session is over", substring = true).getBoundsInRoot()
             // The panel's 20dp inner space stays; the panel is side in from each edge.
             assertTrue(text.left >= side + 20.dp - 0.5.dp, "left ${text.left}")
             assertTrue(text.right <= 300.dp - side - 20.dp + 0.5.dp, "right ${text.right}")

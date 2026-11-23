@@ -1,15 +1,15 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <string name="chat_err_mac">Couldn\'t reach your Mac. Check that it\'s online.</string>
-    <string name="chat_err_old_mac">Your Mac\'s Hypernova is older than this app. Update it on the Mac.</string>
+    <string name="chat_err_mac">Can’t reach the server for usage. Is it online?</string>
+    <string name="chat_err_old_mac">The server has an older Hypernova than this phone. Update Hypernova on the server.</string>
     <string name="chat_close">Close</string>
 
     <string name="chat_compact">Compact</string>
-    <string name="chat_context_said">Context %1$d%% full.</string>
-    <string name="chat_context_about_said">Context about %1$d%% full.</string>
-    <string name="chat_context_unknown_said">Context: shows after %1$s\'s next reply.</string>
+    <string name="chat_context_said">Context %1$d%% full</string>
+    <string name="chat_context_about_said">Context about %1$d%% full</string>
+    <string name="chat_context_unknown_said">Context is unknown until %1$s replies again.</string>
     <string name="chat_tokens_said">%1$s tokens.</string>
-    <string name="chat_plan_note">Your plan\'s windows, shared by every session.</string>
+    <string name="chat_plan_note">All your sessions share these windows from your plan.</string>
 
     <string name="chat_todo_done">Done</string>
     <string name="chat_todo_now">Now</string>
@@ -33,7 +33,7 @@
     <!-- Over a month back, the day itself: "Last message Sep 14". -->
     <string name="chat_quiet_on">Last message %1$s</string>
 
-    <string name="chat_message_actions">Message actions</string>
+    <string name="chat_message_actions">Message menu</string>
     <string name="chat_menu_title">Message</string>
     <string name="chat_copy">Copy</string>
     <string name="chat_copied">Copied</string>
@@ -52,34 +52,34 @@
     <string name="paste_unusable">That can\'t be pasted here. If it\'s a file, attach it with the paperclip.</string>
     <string name="chat_quote">Quote</string>
     <string name="chat_select">Select text</string>
-    <string name="chat_select_hint">Long-press the words to select them.</string>
-    <string name="chat_save_prompt">Save as quick prompt</string>
+    <string name="chat_select_hint">Press and hold the text to pick what to copy</string>
+    <string name="chat_save_prompt">Make it a quick prompt</string>
     <string name="chat_rewind">Rewind to here</string>
-    <string name="chat_rewind_title">Rewind to here?</string>
+    <string name="chat_rewind_title">Rewind to this message?</string>
     <string name="chat_rewind_body">The conversation goes back to here, and later messages are gone from the app: %1$s. This message comes back to the prompt box, to change and send again.</string>
     <string name="chat_rewind_working">This session is still working. Rewinding stops it.</string>
     <string name="chat_rewind_waiting">This session is waiting for your answer. Rewinding stops it.</string>
     <string name="chat_rewind_both">%1$s and %2$s</string>
     <plurals name="chat_rewind_yours">
-        <item quantity="one">%d message from you</item>
-        <item quantity="other">%d messages from you</item>
+        <item quantity="one">%d message of yours</item>
+        <item quantity="other">%d messages of yours</item>
     </plurals>
     <plurals name="chat_rewind_replies">
         <item quantity="one">%d reply</item>
         <item quantity="other">%d replies</item>
     </plurals>
-    <string name="chat_rewind_files">Files Claude changed stay as they are.</string>
+    <string name="chat_rewind_files">Claude’s edits to files won’t be undone.</string>
     <string name="chat_rewind_closes">Its terminal closes.</string>
     <string name="chat_rewind_stays">It’s open in a terminal Hypernova can’t close, so it stays on Home beside the rewound one.</string>
     <string name="chat_rewind_go">Rewind</string>
     <string name="chat_rewinding">Rewinding…</string>
-    <string name="chat_rewound">Rewound. Your message is back in the box.</string>
+    <string name="chat_rewound">Rewind done. The prompt box has your earlier message.</string>
     <string name="chat_rewound_older">Rewound. This server is older, so the earlier session stays on Home too. Your message is back in the box.</string>
 
     <string name="chat_qp_continue">Continue</string>
     <string name="chat_qp_tests">Run the tests</string>
-    <string name="chat_qp_explain">Explain the last change</string>
-    <string name="chat_qp_commit">Commit this</string>
-    <string name="chat_qp_edit">Quick prompt</string>
-    <string name="chat_qp_edit_body">A tap on the chip sends this. Empty it to delete the chip.</string>
+    <string name="chat_qp_explain">Explain the latest change</string>
+    <string name="chat_qp_commit">Commit the work</string>
+    <string name="chat_qp_edit">Edit prompt</string>
+    <string name="chat_qp_edit_body">Tap the chip to send this text. With no text, the chip is removed.</string>
 </resources>

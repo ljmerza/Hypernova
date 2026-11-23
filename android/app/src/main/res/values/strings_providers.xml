@@ -29,25 +29,25 @@
     <string name="provider_fix_key">Replace the key</string>
 
     <string name="resume_carries_on">Continues by itself %1$s</string>
-    <string name="resume_carries_on_soon">Continues by itself in a moment</string>
+    <string name="resume_carries_on_soon">Continues by itself any moment now</string>
     <string name="resume_dont">Don\'t</string>
     <string name="resume_turning_off">Turning off…</string>
     <string name="resume_turning_on">Turning on…</string>
-    <string name="resume_arm">Continue automatically %1$s</string>
-    <string name="resume_arm_plain">Continue automatically</string>
+    <string name="resume_arm">Continue by itself %1$s</string>
+    <string name="resume_arm_plain">Continue when it resets</string>
     <string name="resume_back">Back %1$s</string>
     <string name="resume_in_terminal">%1$s, in the terminal</string>
     <string name="resume_continue">Continue</string>
     <string name="resume_failed">Couldn\'t resume on its own. The terminal will show why.</string>
-    <string name="resume_ready_limit">The limit has reset</string>
+    <string name="resume_ready_limit">Your usage limit has reset</string>
     <string name="resume_ready_login">You’re signed in again</string>
-    <string name="resume_ready_slept">The limit reset while your Mac slept</string>
-    <string name="resume_ready_dropped">It didn\'t carry on by itself</string>
+    <string name="resume_ready_slept">The server was asleep when your limit reset</string>
+    <string name="resume_ready_dropped">It should have continued but didn’t</string>
     <string name="resume_ready_line">Waiting for you since %1$s</string>
-    <string name="resume_why_far">Over a day away: it won\'t carry on by itself</string>
-    <string name="resume_why_repeated">Hit the limit again and again: it waits for you</string>
-    <string name="resume_why_setting">Carrying on by itself is off in Claude Code</string>
-    <string name="resume_why_exited">Claude Code closed while it waited</string>
+    <string name="resume_why_far">Over a day until it resets, so continue it yourself.</string>
+    <string name="resume_why_repeated">It hit the usage limit too often. Continue it yourself.</string>
+    <string name="resume_why_setting">Auto-continue is turned off in Claude Code’s settings.</string>
+    <string name="resume_why_exited">Claude Code quit while it was waiting.</string>
 
     <string name="activity_provider_auto">paused on %1$s, resumes at %2$s</string>
     <string name="activity_provider_ready">%1$s is back, ready to resume</string>
