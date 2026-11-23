@@ -410,13 +410,13 @@
     <string name="unknown">unknown</string>
 
     <string name="notif_channel">Approvals</string>
-    <string name="notif_channel_desc">When a session needs your answer while Hypernova is in the background.</string>
-    <string name="notif_tool">%1$s needs you</string>
-    <string name="notif_tool_plain">A session needs you</string>
-    <string name="notif_question">A question from %1$s</string>
-    <string name="notif_question_plain">A question for you</string>
-    <string name="notif_plan">A plan to review in %1$s</string>
-    <string name="notif_plan_plain">A plan to review</string>
+    <string name="notif_channel_desc">When a session is waiting on your approval and the app isn’t on screen</string>
+    <string name="notif_tool">%1$s needs approval</string>
+    <string name="notif_tool_plain">A session needs your approval</string>
+    <string name="notif_question">%1$s has a question</string>
+    <string name="notif_question_plain">A session has a question</string>
+    <string name="notif_plan">Check the plan from %1$s</string>
+    <string name="notif_plan_plain">There’s a plan to check</string>
     <string name="notice_title_finished">%1$s finished</string>
     <string name="notice_title_waiting">%1$s is waiting for you</string>
     <string name="notice_title_error">%1$s stopped on an error</string>
@@ -432,13 +432,13 @@
     <string name="list_and">" and "</string>
 
     <string name="notif_connection_channel">Connection</string>
-    <string name="notif_connection_channel_desc">The quiet notification that keeps Hypernova connected to your Mac in the background.</string>
+    <string name="notif_connection_channel_desc">One silent notification that keeps the app connected to your server while it isn’t on screen</string>
     <string name="notif_disconnect">Disconnect</string>
-    <string name="notif_connecting">Connecting to your Mac…</string>
+    <string name="notif_connecting">Connecting to the server…</string>
     <string name="notif_reconnecting">Reconnecting…</string>
-    <string name="notif_offline">Offline and trying again</string>
-    <string name="notif_no_network">Offline until there\'s a network</string>
-    <string name="notif_quiet">Connected and all quiet</string>
+    <string name="notif_offline">Offline. Trying the server again…</string>
+    <string name="notif_no_network">Offline. Connects once there’s a network</string>
+    <string name="notif_quiet">Connected. Nothing needs you</string>
     <plurals name="notif_working">
         <item quantity="one">%d working</item>
         <item quantity="other">%d working</item>
@@ -450,7 +450,7 @@
     <string name="bg_title">Stay connected in the background</string>
     <string name="bg_desc">Approvals reach you at once, even with the app closed. A quiet notification shows while it\'s on.</string>
     <string name="notifications">Notifications</string>
-    <string name="notif_off">Notifications are off, so approvals can\'t reach you while Hypernova is closed.</string>
+    <string name="notif_off">Android blocks this app’s notifications, so approvals won’t reach you while it’s closed.</string>
     <string name="notif_allow">Allow notifications</string>
     <string name="pair_done_notif">Next, allow notifications so approvals reach you when Hypernova is in the background.</string>
     <string name="answered_on_mac">Answered on the Mac</string>
@@ -470,7 +470,7 @@
     <string name="attach_remove">Remove %1$s</string>
     <string name="attach_open">Open %1$s</string>
     <string name="attach_limit">Up to %1$d files per message.</string>
-    <string name="attach_too_big">That file is too big to attach (30 MB at most).</string>
+    <string name="attach_too_big">That file is over the 30 MB limit.</string>
     <string name="attach_unreadable">Couldn\'t read that file.</string>
     <string name="attach_no_camera">There\'s no camera app on this phone.</string>
     <string name="attach_camera_refused">Hypernova can\'t take a photo without the camera. Allow the camera in the phone\'s settings, or attach a photo instead.</string>
@@ -501,8 +501,8 @@
     <string name="notice_kind_waiting">Waiting</string>
     <string name="notice_kind_finished">Finished</string>
     <string name="notice_kind_error">Error</string>
-    <string name="notif_sessions_channel">Session updates</string>
-    <string name="notif_sessions_channel_desc">When a session finishes, waits for you in its terminal, or stops with an error while Hypernova is in the background.</string>
+    <string name="notif_sessions_channel">Session events</string>
+    <string name="notif_sessions_channel_desc">Finished turns, crashed sessions and sessions stuck on terminal input, sent when the app isn’t open</string>
     <string name="update_title">Update</string>
     <string name="update_body">Hypernova %1$s is ready on your Mac. Tap to get it.</string>
     <string name="about_app_build">%1$s (build %2$d)</string>
@@ -552,7 +552,7 @@
     <string name="clock_secs">%1$ds</string>
     <string name="clock_hours">%1$dh %2$dm</string>
     <string name="notif_from_agent">From %1$s</string>
-    <string name="notif_from_an_agent">From an agent</string>
+    <string name="notif_from_an_agent">From a helper agent</string>
 
     <string name="at_clock">at %1$s</string>
     <string name="limit_session">Session limit</string>

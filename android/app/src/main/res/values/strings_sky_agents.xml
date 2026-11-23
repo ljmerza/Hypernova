@@ -3,8 +3,8 @@
 <!-- Home's usage cards with two agents (data/AgentLead.kt).
      A Mac with Claude Code alone shows none of these. -->
 <resources>
-    <string name="notif_codex_signed_out">Codex is signed out on %1$s</string>
-    <string name="notif_codex_limited">Codex’s usage limit is reached</string>
+    <string name="notif_codex_signed_out">Codex isn’t signed in on %1$s</string>
+    <string name="notif_codex_limited">Codex is paused: usage limit reached</string>
 
     <string name="cx_usage_off">Your first Codex session turns Codex on. Its limits show after that.</string>
 </resources>

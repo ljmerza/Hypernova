@@ -2,15 +2,15 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
     <plurals name="notif_with_agents">
-        <item quantity="one">with %d agent</item>
-        <item quantity="other">with %d agents</item>
+        <item quantity="one">with %d helper agent</item>
+        <item quantity="other">with %d helper agents</item>
     </plurals>
 
-    <string name="notif_unlock_to_see">Unlock to see what it wants to run.</string>
-    <string name="notif_answer_failed">That answer didn\'t reach your Mac. Try again.</string>
+    <string name="notif_unlock_to_see">Unlock your phone to see the command.</string>
+    <string name="notif_answer_failed">The server didn’t get that answer. Tap once more to retry.</string>
     <string name="notif_reply">Reply</string>
-    <string name="notif_reply_hint">Tell %1$s what\'s next</string>
-    <string name="notif_reply_failed">Your reply didn\'t reach your Mac. Open the session to send it again.</string>
+    <string name="notif_reply_hint">Tell %1$s what to do next</string>
+    <string name="notif_reply_failed">The server never got that reply. You can resend it from inside the session.</string>
     <!-- The answers on a question's, a plan's or a terminal's notification (data/NotifyButtons.kt). -->
     <string name="notif_yes">Yes</string>
     <string name="notif_no">No</string>

@@ -125,7 +125,7 @@ class SharePageTest {
     @Test
     fun deliveringShowsReadingInsteadOfList() {
         setPage(textOnly, delivering = true)
-        rule.onNodeWithText("Getting your files ready…").assertIsDisplayed()
+        rule.onNodeWithText("Reading the files…").assertIsDisplayed()
         rule.onNodeWithTag(ShareTags.PREVIEW).assertIsDisplayed()
         rule.onAllNodesWithTag(ShareTags.DESTINATIONS).assertCountEquals(0)
         rule.onAllNodesWithTag(ShareTags.NEW_SESSION).assertCountEquals(0)
