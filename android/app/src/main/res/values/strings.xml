@@ -136,8 +136,8 @@
     <!-- The route chip in Settings (ui/onboarding/RouteChip.kt). -->
     <string name="route_chip_local">Local</string>
     <string name="route_chip_remote">Remote</string>
-    <string name="route_said_local">Route: local network</string>
-    <string name="route_said_remote">Route: remote address</string>
+    <string name="route_said_local">Route: local network.</string>
+    <string name="route_said_remote">Route: remote address.</string>
     <string name="cant_reach">Can\'t reach %1$s.</string>
     <string name="retrying_in">Trying again in %1$s.</string>
     <string name="retrying_now">Trying again now…</string>
@@ -207,7 +207,7 @@
     <string name="scan_hint">The one hypernova pair shows on your server. It pairs as soon as it reads it.</string>
     <string name="scan_failed">The camera wouldn\'t start. Paste the link instead.</string>
     <string name="onb_step">Step %1$d</string>
-    <string name="onb_paste">Paste pairing link</string>
+    <string name="onb_paste">Paste a pairing link</string>
     <string name="onb_paste_hint">https://192.168.1.20:47323/pair?c=…</string>
     <string name="onb_paste_help">No link on the clipboard. On the server, hypernova pair prints the link under the code: copy it and paste it here.</string>
     <string name="onb_pair">Pair</string>
@@ -215,20 +215,20 @@
 
     <string name="try_again">Try again</string>
     <string name="pair_working">Pairing with %1$s…</string>
-    <string name="pair_working_body">Talking to your computer…</string>
-    <string name="pair_done">Paired with %1$s.</string>
-    <string name="pair_done_body">Your sessions are on their way. You can answer approvals, start sessions and follow along from here.</string>
+    <string name="pair_working_body">Finishing up with the server…</string>
+    <string name="pair_done">Paired with %1$s</string>
+    <string name="pair_done_body">Loading the server’s sessions. You can now answer approvals, open new sessions and follow each one as it works.</string>
     <string name="pair_open">Open Hypernova</string>
-    <string name="pair_failed">Couldn\'t pair with %1$s.</string>
-    <string name="pair_expired">This code has expired.</string>
-    <string name="pair_closed">Your computer isn\'t showing a code.</string>
+    <string name="pair_failed">Couldn’t pair with %1$s</string>
+    <string name="pair_expired">That code has expired.</string>
+    <string name="pair_closed">Pairing isn’t open on the computer</string>
     <string name="pair_closed_body">On the local network your server takes a code only while it shows one. Run hypernova pair on it again and scan the new code.</string>
-    <string name="pair_too_many">Too many wrong codes.</string>
+    <string name="pair_too_many">Too many wrong codes</string>
     <plurals name="pair_too_many_body">
-        <item quantity="one">Your computer has stopped taking codes from this network for now. Try again in %d minute.</item>
-        <item quantity="other">Your computer has stopped taking codes from this network for now. Try again in %d minutes.</item>
+        <item quantity="one">For %d minute, the computer won’t take any code from your network. Try again after that.</item>
+        <item quantity="other">For %d minutes, the computer won’t take any code from your network. Try again after that.</item>
     </plurals>
-    <string name="pair_bad_link">That link didn\'t work.</string>
+    <string name="pair_bad_link">Couldn’t use that link</string>
     <string name="pair_bad_link_body">It isn\'t a Hypernova pairing link. Run hypernova pair on your server again and scan the new code.</string>
     <string name="pair_back">Back</string>
     <string name="pair_label">Pairing</string>
@@ -239,7 +239,7 @@
     <string name="pair_offer_more">and %1$d more</string>
     <string name="pair_offer_add">Add server</string>
 
-    <string name="unpaired_title">This phone was unpaired.</string>
+    <string name="unpaired_title">This phone is no longer paired</string>
     <string name="unpaired_body">%1$s no longer accepts this phone. To pair again, run hypernova pair on your Mac and scan the code.</string>
     <string name="unpaired_pair">Pair again</string>
 
@@ -452,7 +452,7 @@
     <string name="notifications">Notifications</string>
     <string name="notif_off">Android blocks this app’s notifications, so approvals won’t reach you while it’s closed.</string>
     <string name="notif_allow">Allow notifications</string>
-    <string name="pair_done_notif">Next, allow notifications so approvals reach you when Hypernova is in the background.</string>
+    <string name="pair_done_notif">One more step: allow notifications, and approvals will arrive even when Hypernova isn’t on screen.</string>
     <string name="answered_on_mac">Answered on the Mac</string>
     <string name="approval_closed">No longer waiting</string>
     <string name="queued_label">Queued</string>
@@ -504,7 +504,7 @@
     <string name="notif_sessions_channel">Session events</string>
     <string name="notif_sessions_channel_desc">Finished turns, crashed sessions and sessions stuck on terminal input, sent when the app isn’t open</string>
     <string name="update_title">Update</string>
-    <string name="update_body">Hypernova %1$s is ready on your Mac. Tap to get it.</string>
+    <string name="update_body">Your server has Hypernova %1$s ready. Tap to update.</string>
     <string name="about_app_build">%1$s (build %2$d)</string>
     <string name="mode_change">Change the permission mode</string>
     <string name="busy_title">Unsent text in the terminal</string>
