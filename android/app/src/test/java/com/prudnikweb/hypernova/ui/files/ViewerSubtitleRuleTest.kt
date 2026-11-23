@@ -52,13 +52,55 @@ class ViewerSubtitleRuleTest {
     fun nestedAttachmentsIsAttached() =
         assertAttached("/srv/Hypernova/attachments/a/Hypernova/attachments/b.txt")
 
-    @Test
-    fun lowerCaseHypernovaIsNotAttached() =
-        assertFolder("/home/ola/hypernova/attachments/x.png", "/home/ola/hypernova/attachments")
+    // CHANGE-1: the Hypernova folder matches in any case (attachments stays lower case)
 
     @Test
-    fun upperCaseHypernovaIsNotAttached() =
-        assertFolder("/srv/HYPERNOVA/attachments/x.png", "/srv/HYPERNOVA/attachments")
+    fun lowerCaseHypernovaIsAttached() = assertAttached("/home/ola/hypernova/attachments/x.png")
+
+    @Test
+    fun upperCaseHypernovaIsAttached() = assertAttached("/srv/HYPERNOVA/attachments/x.png")
+
+    @Test
+    fun linuxDataFolderIsAttached() =
+        assertAttached("/home/ola/.local/share/hypernova/attachments/2f1/shot.png")
+
+    @Test
+    fun upperCaseHypernovaFileDirectlyBelowIsAttached() = assertAttached("/srv/HYPERNOVA/attachments/a.txt")
+
+    @Test
+    fun mixedCaseHypernovaIsAttached() = assertAttached("/srv/hYpErNoVa/attachments/x.png")
+
+    @Test
+    fun lowerCaseAttachmentsFolderItselfIsNotAttached() =
+        assertFolder("/home/ola/.local/share/hypernova/attachments", "/home/ola/.local/share/hypernova")
+
+    @Test
+    fun lowerCaseHypernovaWithCapitalAttachmentsIsNotAttached() =
+        assertFolder("/home/ola/hypernova/Attachments/x.png", "/home/ola/hypernova/Attachments")
+
+    @Test
+    fun upperCaseAttachmentsIsNotAttached() =
+        assertFolder("/srv/hypernova/ATTACHMENTS/x.png", "/srv/hypernova/ATTACHMENTS")
+
+    @Test
+    fun folderEndingInLowerCaseHypernovaIsNotAttached() =
+        assertFolder("/home/ola/myhypernova/attachments/x.png", "/home/ola/myhypernova/attachments")
+
+    @Test
+    fun folderStartingWithHypernovaIsNotAttached() =
+        assertFolder("/home/ola/hypernova-old/attachments/x.png", "/home/ola/hypernova-old/attachments")
+
+    @Test
+    fun hypernovaWithDigitIsNotAttached() =
+        assertFolder("/srv/Hypernova2/attachments/x.png", "/srv/Hypernova2/attachments")
+
+    @Test
+    fun relativeLowerCaseHypernovaIsNotAttached() =
+        assertFolder("hypernova/attachments/x.png", "hypernova/attachments")
+
+    @Test
+    fun lowerCaseNestedUnderOtherFolderNamesIsAttached() =
+        assertAttached("/srv/myhypernova/attachments/a/hypernova/attachments/b.txt")
 
     @Test
     fun capitalAttachmentsIsNotAttached() =
