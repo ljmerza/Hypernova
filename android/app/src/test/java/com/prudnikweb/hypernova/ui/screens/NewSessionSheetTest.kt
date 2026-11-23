@@ -87,7 +87,7 @@ class NewSessionSheetTest {
         val hub = FakeHub()
         sheet(hub, project = "/home/owner/projects/hypernova")
         // The folder: another project.
-        chip("Project:").performClick()
+        chip(str(R.string.ns_project_said, "\u0000", "").substringBefore("\u0000")).performClick()
         rule.waitForIdle()
         rule.snap("new_session_folder_picker")
         rule.onAllNodes(hasText("infra") or hasContentDescription("infra", substring = true)).onFirst().performClick()

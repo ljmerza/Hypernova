@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name">Hypernova</string>
 
-    <!-- Home -->
     <string name="sessions">Sessions</string>
     <string name="history">History</string>
     <string name="settings">Settings</string>
@@ -44,19 +43,17 @@
     <string name="done_ago_yesterday">yesterday</string>
     <string name="done_ago_days">%1$dd ago</string>
 
-    <!-- New session sheet -->
     <string name="project">Project</string>
     <string name="model">Model</string>
     <string name="mode">Permission mode</string>
     <string name="start">Start</string>
     <string name="close">Close</string>
 
-    <!-- Session -->
     <string name="state_working">Working</string>
     <string name="state_needs_you">Needs you</string>
     <string name="state_idle">Idle</string>
     <string name="jump_latest">Jump to latest</string>
-    <string name="prompt_hint">Message this session…</string>
+    <string name="prompt_hint">Write to this session…</string>
     <string name="prompt_hint_ended">It isn\'t running. Write to resume it…</string>
     <string name="send">Send</string>
     <string name="back">Back</string>
@@ -64,14 +61,12 @@
     <string name="claude">Claude</string>
     <string name="bash">Bash</string>
     <string name="edit">Edit</string>
-    <!-- TalkBack, on the stopwatch in a terminal's or a card's seam. -->
     <string name="running_for">Running for %1$s</string>
     <string name="ran_for">Ran for %1$s</string>
     <string name="exit_code">exit %1$d</string>
     <string name="collapse">collapse</string>
     <string name="elapsed_secs">%1$.1fs</string>
     <string name="elapsed_min_secs">%1$dm %2$ds</string>
-    <!-- The banner when an agent the main agent started asks: "implement:fix asks: npm test". -->
     <string name="notice_agent_asks">%1$s asks: %2$s</string>
     <plurals name="more_lines">
         <item quantity="one">%d more line</item>
@@ -115,31 +110,25 @@
     <string name="st_term_ghostty">Draw terminals with Ghostty</string>
     <string name="st_term_ghostty_desc">A trial: Ghostty\'s terminal core instead of xterm.js. The next terminal you open uses it.</string>
     <!-- Fork: an agent's settings → New sessions (the mode that agent's new sessions open on, per server; ui/settings/StartModeRow.kt). -->
-    <!-- A table in a reply: what TalkBack says for a cell ("Tokens: 3.2k"), and an action on its rows. -->
     <string name="table_cell">%1$s: %2$s</string>
     <string name="copy_table">Copy table</string>
 
-    <!-- Approvals -->
     <string name="deny">Deny</string>
     <string name="always">Always</string>
     <string name="allow">Allow</string>
     <string name="allowed">Allowed</string>
-    <string name="always_allowed">Always allowed for %1$s</string>
+    <string name="always_allowed">Always allowed: %1$s</string>
     <string name="denied">Denied</string>
 
-    <!-- Connection -->
     <string name="link_connected">Connected</string>
     <string name="link_connected_to">Connected to %1$s</string>
     <string name="link_connecting">Connecting</string>
     <string name="link_reconnecting">Reconnecting</string>
     <string name="link_offline">Offline</string>
     <string name="link_unpaired">Unpaired</string>
-    <!-- The Mac's battery beside its name in the connection chip, after a small drawn battery ("MacBook Air ▭ 62%"); a Mac without one shows nothing. -->
     <string name="link_battery">%1$d%%</string>
-    <!-- What TalkBack hears: "Connected to MacBook Air, battery 62%, charging". -->
     <string name="link_said_battery">%1$s, battery %2$d%%</string>
     <string name="link_said_charging">%1$s, battery %2$d%%, charging</string>
-    <!-- The route is a glyph at the chip's end (Wi-Fi's fan, a globe); TalkBack hears it in a word. -->
     <string name="link_said_via">%1$s, over %2$s</string>
     <!-- How the app reaches the Mac: its own address on this network, or the paired address as it is. -->
     <string name="route_local">Local</string>
@@ -147,49 +136,47 @@
     <!-- The route chip in Settings (ui/onboarding/RouteChip.kt). -->
     <string name="route_chip_local">Local</string>
     <string name="route_chip_remote">Remote</string>
-    <string name="route_said_local">Route: local network</string>
-    <string name="route_said_remote">Route: remote address</string>
-    <string name="cant_reach">Can\'t reach %1$s.</string>
-    <string name="retrying_in">Trying again in %1$s.</string>
-    <string name="retrying_now">Trying again now…</string>
+    <string name="route_said_local">Route: local network.</string>
+    <string name="route_said_remote">Route: remote address.</string>
+    <string name="cant_reach">Can’t reach %1$s</string>
+    <string name="retrying_in">Trying again in %1$s</string>
+    <string name="retrying_now">Reconnecting…</string>
     <string name="retry_now">Retry now</string>
     <string name="connecting_to">Connecting to %1$s…</string>
-    <string name="problem_no_network">This phone is offline. Connect to Wi‑Fi or mobile data.</string>
+    <string name="problem_no_network">This phone is offline. Switch on mobile data or Wi-Fi.</string>
     <string name="problem_no_name">Can\'t find your Mac by its name on this network. Join its Wi‑Fi or your VPN into it, or pair again.</string>
     <string name="problem_unreachable">Your Mac isn\'t answering. Check that it\'s awake and that this phone is on its network: the same Wi‑Fi, or your VPN into it.</string>
     <string name="problem_not_running">Hypernova isn\'t running on your Mac. In Terminal there, run hypernova doctor: it says what stopped and how to start it.</string>
     <string name="problem_tls">The secure connection to your Mac failed. Check that Hypernova runs there; if it keeps failing, pair again.</string>
-    <string name="problem_cleartext">This link uses plain http, which only development builds allow.</string>
+    <string name="problem_cleartext">Only development builds accept an http pairing link.</string>
     <string name="problem_unpaired">This phone was unpaired. Pair it again: run hypernova pair on your Mac.</string>
     <string name="problem_code_expired">Codes work once and last 10 minutes. On your Mac, run hypernova pair again and scan the new code.</string>
-    <string name="problem_server">Your Mac couldn\'t do that. Try again.</string>
+    <string name="problem_server">That request failed on the server. Try once more.</string>
 
-    <!-- Errors (toasts) -->
-    <string name="err_history">Couldn\'t load this conversation.</string>
-    <string name="err_send">Couldn\'t send. Your message is back in the box.</string>
-    <string name="err_interrupt">Couldn\'t interrupt the session.</string>
-    <string name="err_continue">Couldn\'t continue the session.</string>
+    <string name="err_history">Couldn\'t load the conversation.</string>
+    <string name="err_send">Not sent. What you typed went back into the prompt box.</string>
+    <string name="err_interrupt">Couldn\'t stop the turn.</string>
+    <string name="err_continue">Couldn\'t resume the session.</string>
     <string name="err_reopen">Couldn\'t resume the session.</string>
-    <string name="err_answer">Couldn\'t send your answer. Try again.</string>
-    <string name="err_already_answered">Already answered somewhere else.</string>
+    <string name="err_answer">Your answer didn\'t go through. Try again.</string>
+    <string name="err_already_answered">Already answered elsewhere.</string>
     <string name="err_start">Couldn\'t start the session.</string>
-    <string name="err_files">Couldn\'t open this folder.</string>
-    <string name="err_file">Couldn\'t open this file.</string>
-    <string name="err_download">Couldn\'t download this file.</string>
+    <string name="err_files">Couldn\'t open the folder.</string>
+    <string name="err_file">Couldn\'t open the file.</string>
+    <string name="err_download">Couldn\'t download the file.</string>
     <string name="err_preview">Couldn\'t open the preview.</string>
     <string name="err_provider_save">Couldn\'t save the provider.</string>
     <string name="err_provider_delete">Couldn\'t delete the provider.</string>
-    <string name="err_checklist">Couldn\'t open the checklist.</string>
-    <string name="err_generic">That didn\'t work. Try again.</string>
+    <string name="err_checklist">The test checklist didn\'t open.</string>
+    <string name="err_generic">Something went wrong. Try again.</string>
 
-    <!-- Session activity lines (live) -->
-    <string name="activity_needs_you">waiting for your answer</string>
-    <string name="activity_paused_away">paused after 10 minutes without an answer</string>
+    <string name="activity_needs_you">needs your answer</string>
+    <string name="activity_paused_away">paused: no answer for 10 minutes</string>
     <string name="activity_starting">starting…</string>
     <string name="activity_working">working…</string>
-    <string name="activity_error">stopped with an error</string>
+    <string name="activity_error">stopped on an error</string>
     <string name="activity_ended">ended</string>
-    <string name="activity_waiting">waiting for your next prompt</string>
+    <string name="activity_waiting">finished, ready for a new prompt</string>
     <string name="model_default">default model</string>
     <string name="mode_label_default">ask first</string>
     <string name="mode_label_dont_ask">allowed only</string>
@@ -198,7 +185,7 @@
     <string name="mode_label_auto">auto</string>
     <string name="mode_label_bypass">bypass</string>
     <string name="untitled_session">Untitled session</string>
-    <string name="plan_keep_message">Not yet. Keep planning: the user wants to refine the plan before you start.</string>
+    <string name="plan_keep_message">Keep planning: don\'t start yet. I\'d like to work on the plan with you some more first.</string>
 
     <!-- Onboarding: first run, and "Add a server" from the switcher (no "Mac" here: ComputerWords would turn it into "server"). -->
     <string name="onb_title">Connect your server.</string>
@@ -220,29 +207,28 @@
     <string name="scan_hint">The one hypernova pair shows on your server. It pairs as soon as it reads it.</string>
     <string name="scan_failed">The camera wouldn\'t start. Paste the link instead.</string>
     <string name="onb_step">Step %1$d</string>
-    <string name="onb_paste">Paste pairing link</string>
+    <string name="onb_paste">Paste a pairing link</string>
     <string name="onb_paste_hint">https://192.168.1.20:47323/pair?c=…</string>
     <string name="onb_paste_help">No link on the clipboard. On the server, hypernova pair prints the link under the code: copy it and paste it here.</string>
     <string name="onb_pair">Pair</string>
     <string name="onb_or">Or</string>
 
-    <!-- Pairing -->
     <string name="try_again">Try again</string>
     <string name="pair_working">Pairing with %1$s…</string>
-    <string name="pair_working_body">Talking to your computer…</string>
-    <string name="pair_done">Paired with %1$s.</string>
-    <string name="pair_done_body">Your sessions are on their way. You can answer approvals, start sessions and follow along from here.</string>
+    <string name="pair_working_body">Finishing up with the server…</string>
+    <string name="pair_done">Paired with %1$s</string>
+    <string name="pair_done_body">Loading the server’s sessions. You can now answer approvals, open new sessions and follow each one as it works.</string>
     <string name="pair_open">Open Hypernova</string>
-    <string name="pair_failed">Couldn\'t pair with %1$s.</string>
-    <string name="pair_expired">This code has expired.</string>
-    <string name="pair_closed">Your computer isn\'t showing a code.</string>
+    <string name="pair_failed">Couldn’t pair with %1$s</string>
+    <string name="pair_expired">That code has expired.</string>
+    <string name="pair_closed">Pairing isn’t open on the computer</string>
     <string name="pair_closed_body">On the local network your server takes a code only while it shows one. Run hypernova pair on it again and scan the new code.</string>
-    <string name="pair_too_many">Too many wrong codes.</string>
+    <string name="pair_too_many">Too many wrong codes</string>
     <plurals name="pair_too_many_body">
-        <item quantity="one">Your computer has stopped taking codes from this network for now. Try again in %d minute.</item>
-        <item quantity="other">Your computer has stopped taking codes from this network for now. Try again in %d minutes.</item>
+        <item quantity="one">For %d minute, the computer won’t take any code from your network. Try again after that.</item>
+        <item quantity="other">For %d minutes, the computer won’t take any code from your network. Try again after that.</item>
     </plurals>
-    <string name="pair_bad_link">That link didn\'t work.</string>
+    <string name="pair_bad_link">Couldn’t use that link</string>
     <string name="pair_bad_link_body">It isn\'t a Hypernova pairing link. Run hypernova pair on your server again and scan the new code.</string>
     <string name="pair_back">Back</string>
     <string name="pair_label">Pairing</string>
@@ -253,60 +239,54 @@
     <string name="pair_offer_more">and %1$d more</string>
     <string name="pair_offer_add">Add server</string>
 
-    <!-- Unpaired -->
-    <string name="unpaired_title">This phone was unpaired.</string>
+    <string name="unpaired_title">This phone is no longer paired</string>
     <string name="unpaired_body">%1$s no longer accepts this phone. To pair again, run hypernova pair on your Mac and scan the code.</string>
     <string name="unpaired_pair">Pair again</string>
 
-    <!-- Home (live) -->
-    <string name="empty_title">No sessions yet.</string>
-    <string name="empty_body">Start one here, or run claude in a terminal on your Mac. It shows up here on its own.</string>
+    <string name="empty_title">No sessions yet</string>
+    <string name="empty_body">Begin a session from this screen, or launch claude from a server terminal and Home picks it up.</string>
     <string name="usage_agent_claude">Claude Code</string>
     <string name="usage_agent_codex">Codex</string>
-    <string name="usage_unknown_note">Usage appears after Claude Code\'s next reply on your Mac.</string>
+    <string name="usage_unknown_note">No usage yet. It shows up once Claude Code replies again on the server.</string>
     <!-- A model's own week in the usage pop-up: its name and the window's, "Fable, 7 days". -->
     <string name="usage_model_week">%1$s, %2$s</string>
     <!-- An offline computer's Codex numbers: when they were read, as the pop-up says a reset. -->
     <string name="usage_numbers_from">These are from %1$s</string>
     <string name="browse_files">Browse files</string>
-    <string name="history_empty">Sessions that have ended show up here.</string>
+    <string name="history_empty">Sessions that end are listed here.</string>
     <string name="history_trail">%1$d ended</string>
 
-    <!-- Session (live) -->
     <string name="state_starting">Starting</string>
     <string name="state_error">Error</string>
     <string name="state_ended">Ended</string>
     <string name="continue_session">Continue</string>
-    <string name="paused_title">Paused while you were away</string>
-    <string name="paused_body">Nobody answered for 10 minutes, so the request was denied and %1$s stopped. Continue tells it you\'re back.</string>
+    <string name="paused_title">Paused until you return</string>
+    <string name="paused_body">%1$s halted: 10 minutes went by with no answer, so the waiting call was denied. Continue lets it know you’re here.</string>
     <string name="queued">%1$d queued</string>
     <string name="files">Files</string>
-    <string name="files_changed">Files changed</string>
     <string name="open_preview">Open preview</string>
-    <string name="open_preview_port">Open preview on :%1$d</string>
+    <string name="open_preview_port">Open preview :%1$d</string>
     <string name="loading_conversation">Loading the conversation…</string>
-    <string name="empty_conversation">Nothing here yet.</string>
+    <string name="empty_conversation">No messages yet.</string>
     <string name="thinking">Thinking</string>
-    <string name="thought_chars">Thought in %1$s characters</string>
+    <string name="thought_chars">%1$s characters of thinking</string>
     <string name="result_done">Done</string>
-    <string name="result_failed">Stopped with an error</string>
+    <string name="result_failed">Ended with an error</string>
     <plurals name="turns">
         <item quantity="one">%d turn</item>
         <item quantity="other">%d turns</item>
     </plurals>
     <string name="cost">$%1$.2f</string>
-    <!-- TalkBack, for the end of a turn: "Done. 4 turns, took 1m 12s, cost $0.42." -->
     <string name="result_said">%1$s. %2$s.</string>
     <string name="result_took">took %1$s</string>
     <string name="result_cost">cost %1$s</string>
     <string name="sending">Sending…</string>
-    <string name="terminal_session_note">Started in a terminal. While it\'s open there, messages continue it as a new session.</string>
-    <string name="err_commands">Couldn\'t get the commands from your Mac.</string>
+    <string name="terminal_session_note">Started from a terminal. If it’s still running there, your messages from here start a separate session.</string>
+    <string name="err_commands">The server didn\'t send its list of commands.</string>
     <string name="commands_yours">Your skills and commands</string>
     <string name="commands_builtin">Claude Code</string>
-    <string name="commands_loading">Asking Claude Code for its commands…</string>
-    <string name="commands_none">No command starts with that.</string>
-    <!-- A command in the transcript: its eyebrow, and what TalkBack says for it. -->
+    <string name="commands_loading">Getting commands from Claude Code…</string>
+    <string name="commands_none">Nothing matches what you typed</string>
     <string name="command_label">Command</string>
     <string name="skill_label">Skill</string>
     <string name="shell_label">Shell</string>
@@ -314,49 +294,28 @@
     <string name="command_desc_args">Command %1$s: %2$s</string>
     <string name="skill_desc">Skill %1$s</string>
     <string name="skill_desc_args">Skill %1$s: %2$s</string>
-    <string name="shell_desc">Shell command %1$s</string>
-    <string name="menu_in_terminal">In the terminal</string>
-    <string name="menu_more">More options in the terminal</string>
+    <string name="shell_desc">Command: %1$s</string>
+    <string name="menu_in_terminal">Menu open in terminal</string>
+    <string name="menu_more">The terminal has other options too</string>
     <string name="menu_open_terminal">Terminal</string>
-    <string name="waiting_terminal_title">%1$s is waiting in the terminal</string>
-    <string name="waiting_terminal_body">It\'s asking something only the terminal shows. Open it to answer.</string>
-    <!-- Shared terminal -->
+    <string name="waiting_terminal_title">%1$s needs an answer in its terminal</string>
+    <string name="waiting_terminal_body">Its question shows only in the terminal. Go there to answer.</string>
     <string name="terminal">Terminal</string>
-    <string name="open_terminal">Open the live terminal</string>
+    <string name="open_terminal">Open the terminal</string>
     <string name="open_on_mac">Open on the Mac</string>
-    <string name="opened_on_mac">Opened in %1$s on your Mac.</string>
-    <string name="already_on_mac">It\'s open in %1$s on your Mac. Brought it to the front.</string>
-    <string name="terminal_connecting">Connecting to the terminal…</string>
-    <string name="terminal_lost">The connection to the terminal dropped.</string>
-    <string name="terminal_reconnect">Reconnect</string>
-    <string name="terminal_ended">This session has ended.</string>
-    <string name="terminal_size">%1$d × %2$d</string>
-    <string name="terminal_also_mac">Also open on your Mac</string>
-    <!-- The terminal's subtitle while it's open on the Mac as well: "120 × 40, also open on your Mac". -->
-    <string name="terminal_subtitle_mac">%1$s, also open on your Mac</string>
+    <string name="opened_on_mac">Opened in %1$s on the Mac</string>
+    <string name="already_on_mac">%1$s already had it on the Mac, and its window is now up front.</string>
     <string name="terminal_hint">Pinch to change the text size. Drag to scroll back. Tap the screen to type.</string>
-    <string name="key_esc">esc</string>
-    <string name="key_tab">tab</string>
-    <string name="key_stab">⇧tab</string>
-    <string name="key_ctrlc">^C</string>
-    <string name="key_enter">⏎</string>
-    <string name="key_paste">paste</string>
-    <string name="key_keyboard">Keyboard</string>
-    <string name="key_up">Up</string>
-    <string name="key_down">Down</string>
-    <string name="key_left">Left</string>
-    <string name="key_right">Right</string>
     <string name="err_terminal">Couldn\'t open the terminal.</string>
-    <string name="err_open_on_mac">Couldn\'t open it on the Mac.</string>
+    <string name="err_open_on_mac">Couldn\'t open the session on the Mac.</string>
 
-    <!-- Approvals (live) -->
     <string name="question">Question</string>
     <string name="plan">Plan</string>
     <string name="send_answer">Send answer</string>
     <string name="send_answers">Send answers</string>
     <string name="skip">Skip</string>
     <string name="other">Other…</string>
-    <string name="other_hint">Type your answer</string>
+    <string name="other_hint">Or write your own</string>
     <string name="pick_many">Pick any</string>
     <string name="pick_one">Pick one</string>
     <!-- A question card with several questions, one at a time: "1 of 2 · Versioning". -->
@@ -373,83 +332,74 @@
     <string name="approve_plan">Approve plan</string>
     <string name="keep_planning">Keep planning</string>
     <string name="auto_deny_in">auto-deny in %1$s</string>
-    <string name="approval_loading">Details are on their way. You can still answer.</string>
+    <string name="approval_loading">Loading the details… You can answer now.</string>
     <string name="denied_timeout">Denied after 10 minutes</string>
     <string name="answered">Answered</string>
     <string name="plan_approved">Plan approved</string>
     <string name="kept_planning">Kept planning</string>
     <string name="always_allowed_short">Always allowed</string>
-    <string name="by_mac">on your Mac</string>
+    <string name="by_mac">on the Mac</string>
     <string name="by_terminal">in the terminal</string>
 
-    <!-- New session (live) -->
     <string name="prompt">Prompt</string>
     <string name="prompt_new_hint">What should Claude do?</string>
     <string name="new_project">New project</string>
-    <string name="new_project_hint">project-name</string>
+    <string name="new_project_hint">my-new-project</string>
     <string name="new_project_creates">Creates %1$s</string>
-    <string name="new_project_invalid">Use letters, numbers, dots, dashes or underscores.</string>
+    <string name="new_project_invalid">Use only letters, digits, dots, dashes and underscores.</string>
     <string name="starting">Starting…</string>
     <string name="model_label_default">Default</string>
     <string name="mode_default">Ask</string>
     <string name="mode_accept">Edits</string>
     <string name="mode_plan">Plan</string>
     <string name="mode_auto">Auto</string>
-    <string name="mode_default_desc">Asks you before it edits files or runs commands.</string>
-    <string name="mode_accept_desc">Edits files on its own; asks before running commands.</string>
-    <string name="mode_plan_desc">Plans first and shows you the plan. Nothing changes until you approve.</string>
-    <string name="mode_auto_desc">Decides on its own and asks only when something looks risky.</string>
+    <string name="mode_default_desc">Needs your approval to edit files or run commands.</string>
+    <string name="mode_accept_desc">Edits files without asking, but asks before any command.</string>
+    <string name="mode_plan_desc">Makes a plan and shows it to you first. Changes nothing until you approve.</string>
+    <string name="mode_auto_desc">Makes its own choices, and stops to ask you only if an action seems unsafe.</string>
     <string name="mode_bypass">Bypass</string>
-    <string name="mode_bypass_desc">Never asks, not even before risky commands. Only for throwaway work.</string>
-    <string name="mode_bypass_unavailable">Bypass is off here: this session started in a terminal without it. Start a new session from the phone to use it.</string>
-    <string name="mode_bypass_next_turn">Bypass starts with Claude\u2019s next turn.</string>
-    <!-- Think-twice card, shown before Auto or Bypass -->
-    <string name="think_kicker_auto">Before you let it run on its own</string>
-    <string name="think_kicker_bypass">Before you switch every check off</string>
-    <string name="think_story">Read the story</string>
-    <string name="think_story_desc">Read the story: %1$s, opens in the browser</string>
-    <string name="think_ai_mistakes">AI makes mistakes. Never rely on it as on something that can\u2019t.</string>
+    <string name="mode_bypass_desc">Never asks, even for risky commands. Use it only for work you can throw away.</string>
+    <string name="mode_bypass_unavailable">This session was started in a terminal that didn’t allow Bypass, so it can’t use it. Only a session opened from your phone can have Bypass.</string>
+    <string name="mode_bypass_next_turn">Bypass takes hold when Claude starts its next turn.</string>
+    <string name="think_kicker_auto">The agent acts without asking</string>
+    <string name="think_kicker_bypass">No permission checks at all</string>
+    <string name="think_story">Read what happened</string>
+    <string name="think_story_desc">Opens the report %1$s in your browser.</string>
+    <string name="think_ai_mistakes">AI gets things wrong. Don’t trust it the way you’d trust a tool that can’t.</string>
     <string name="think_keep">Keep asking</string>
     <string name="think_use_auto">Use Auto anyway</string>
     <string name="think_use_bypass">Use Bypass anyway</string>
 
-    <!-- Files -->
     <string name="loading">Loading…</string>
     <string name="size_b">%1$d B</string>
     <string name="size_kb">%1$.1f KB</string>
     <string name="size_mb">%1$.1f MB</string>
     <string name="up_one">Up one folder</string>
 
-    <!-- Web -->
-    <string name="testing_checklist">Testing checklist</string>
+    <string name="testing_checklist">Test checklist</string>
 
-    <!-- Providers -->
     <string name="providers">Agents &amp; providers</string>
     <string name="save">Save</string>
-    <string name="saving">Saving…</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
 
-    <!-- Settings -->
     <string name="mac">Mac</string>
     <string name="mac_address">Address</string>
     <string name="mac_route">Connection</string>
-    <!-- Settings' Mac card: the battery of a MacBook (a desktop Mac has no row). -->
     <string name="mac_battery">Battery</string>
-    <!-- The battery row: how it's powered beside a drawn battery and its percentage; TalkBack: "Battery 62%, charging." -->
     <string name="mac_battery_charging">charging</string>
     <string name="mac_battery_on_power">on power</string>
     <string name="mac_battery_left">%1$s left</string>
     <string name="mac_battery_draining">on battery</string>
     <string name="mac_battery_said">Battery %1$d%%, %2$s.</string>
-    <string name="forget_mac">Forget this Mac</string>
+    <string name="forget_mac">Forget this server</string>
     <string name="forget_q">Forget %1$s?</string>
     <string name="forget_body">This phone stops seeing its sessions. To pair again, run hypernova pair on your Mac and scan the new code.</string>
     <string name="forget">Forget</string>
-    <string name="forgot_offline">Forgotten on this phone. Your Mac still lists it until you remove it there.</string>
-    <string name="not_paired">Not paired with a Mac.</string>
-    <string name="providers_desc">%1$d set up. Run sessions through OpenRouter or any Anthropic-compatible API.</string>
-    <string name="checklist_desc">The owner\'s test list for this build, served by your Mac.</string>
+    <string name="forgot_offline">Gone from this phone. The server couldn\'t be reached, so remove this phone there too.</string>
+    <string name="not_paired">Not paired with a server.</string>
+    <string name="providers_desc">Providers set up: %1$d. Use OpenRouter or any API compatible with Anthropic\'s</string>
+    <string name="checklist_desc">Your checks for this build, hosted on the server</string>
     <string name="about">About</string>
     <string name="about_app">App</string>
     <string name="about_github">GitHub</string>
@@ -459,17 +409,14 @@
     <string name="about_claude">Claude Code</string>
     <string name="unknown">unknown</string>
 
-    <!-- Notifications -->
     <string name="notif_channel">Approvals</string>
-    <string name="notif_channel_desc">When a session needs your answer while Hypernova is in the background.</string>
-    <!-- An approval's notification title, a phrase (a notification can't draw): "0stems needs you". -->
-    <string name="notif_tool">%1$s needs you</string>
-    <string name="notif_tool_plain">A session needs you</string>
-    <string name="notif_question">A question from %1$s</string>
-    <string name="notif_question_plain">A question for you</string>
-    <string name="notif_plan">A plan to review in %1$s</string>
-    <string name="notif_plan_plain">A plan to review</string>
-    <!-- A session's notification title: "cosmos renderer finished". -->
+    <string name="notif_channel_desc">When a session is waiting on your approval and the app isn’t on screen</string>
+    <string name="notif_tool">%1$s needs approval</string>
+    <string name="notif_tool_plain">A session needs your approval</string>
+    <string name="notif_question">%1$s has a question</string>
+    <string name="notif_question_plain">A session has a question</string>
+    <string name="notif_plan">Check the plan from %1$s</string>
+    <string name="notif_plan_plain">There’s a plan to check</string>
     <string name="notice_title_finished">%1$s finished</string>
     <string name="notice_title_waiting">%1$s is waiting for you</string>
     <string name="notice_title_error">%1$s stopped on an error</string>
@@ -482,18 +429,16 @@
     <!-- In place of a tool's name on a short Needs-you alert, for a question and for a plan. -->
     <string name="needs_you_question">Question</string>
     <string name="needs_you_plan">Plan</string>
-    <!-- Between the last two of a list said as a phrase ("2 working and 1 needs you"). -->
     <string name="list_and">" and "</string>
 
-    <!-- Background connection -->
     <string name="notif_connection_channel">Connection</string>
-    <string name="notif_connection_channel_desc">The quiet notification that keeps Hypernova connected to your Mac in the background.</string>
+    <string name="notif_connection_channel_desc">One silent notification that keeps the app connected to your server while it isn’t on screen</string>
     <string name="notif_disconnect">Disconnect</string>
-    <string name="notif_connecting">Connecting to your Mac…</string>
+    <string name="notif_connecting">Connecting to the server…</string>
     <string name="notif_reconnecting">Reconnecting…</string>
-    <string name="notif_offline">Offline and trying again</string>
-    <string name="notif_no_network">Offline until there\'s a network</string>
-    <string name="notif_quiet">Connected and all quiet</string>
+    <string name="notif_offline">Offline. Trying the server again…</string>
+    <string name="notif_no_network">Offline. Connects once there’s a network</string>
+    <string name="notif_quiet">Connected. Nothing needs you</string>
     <plurals name="notif_working">
         <item quantity="one">%d working</item>
         <item quantity="other">%d working</item>
@@ -503,23 +448,20 @@
         <item quantity="other">%d need you</item>
     </plurals>
     <string name="bg_title">Stay connected in the background</string>
-    <string name="bg_desc">Approvals reach you at once, even with the app closed. A quiet notification shows while it\'s on.</string>
+    <string name="bg_desc">Approvals arrive on this phone right away, even if the app is shut. While it\'s on, a small notification stays in view.</string>
     <string name="notifications">Notifications</string>
-    <string name="notif_off">Notifications are off, so approvals can\'t reach you while Hypernova is closed.</string>
+    <string name="notif_off">Android blocks this app’s notifications, so approvals won’t reach you while it’s closed.</string>
     <string name="notif_allow">Allow notifications</string>
-    <string name="pair_done_notif">Next, allow notifications so approvals reach you when Hypernova is in the background.</string>
+    <string name="pair_done_notif">One more step: allow notifications, and approvals will arrive even when Hypernova isn’t on screen.</string>
     <string name="answered_on_mac">Answered on the Mac</string>
     <string name="approval_closed">No longer waiting</string>
     <string name="queued_label">Queued</string>
-    <!-- Under a prompt that waits until Claude can take it: Claude Code's queue (a shared or terminal session), or an SDK session's. -->
-    <string name="queued_hint_step">Claude reads it when this step finishes</string>
-    <string name="queued_hint_reply">Waits for the current reply to finish</string>
-    <!-- A queued prompt from this phone didn't reach Claude; its text is back in the message box. -->
-    <string name="queued_returned">Your queued message went back to the terminal\'s input box. It\'s in yours too.</string>
-    <string name="queued_dropped">Your queued message wasn\'t sent. It\'s back in your message box.</string>
+    <string name="queued_hint_step">Claude reads this when the current step is done</string>
+    <string name="queued_hint_reply">Codex reads this when its current reply ends</string>
+    <string name="queued_returned">The terminal’s input box now holds your queued message, and your prompt box keeps a copy.</string>
+    <string name="queued_dropped">A queued message wasn’t sent. Your prompt box has it again.</string>
     <string name="tool_stopped">stopped</string>
 
-    <!-- Attachments -->
     <string name="attach">Attach files</string>
     <string name="attach_close">Close attachments</string>
     <string name="attach_photos">Photos</string>
@@ -527,12 +469,12 @@
     <string name="attach_files">Files</string>
     <string name="attach_remove">Remove %1$s</string>
     <string name="attach_open">Open %1$s</string>
-    <string name="attach_limit">Up to %1$d files per message.</string>
-    <string name="attach_too_big">That file is too big to attach (30 MB at most).</string>
-    <string name="attach_unreadable">Couldn\'t read that file.</string>
-    <string name="attach_no_camera">There\'s no camera app on this phone.</string>
+    <string name="attach_limit">Up to %1$d files in each message</string>
+    <string name="attach_too_big">That file is over the 30 MB limit.</string>
+    <string name="attach_unreadable">Couldn’t read that file</string>
+    <string name="attach_no_camera">A camera app isn’t installed on this phone</string>
     <string name="attach_camera_refused">Hypernova can\'t take a photo without the camera. Allow the camera in the phone\'s settings, or attach a photo instead.</string>
-    <string name="attach_subtitle">Attached from your phone</string>
+    <string name="attach_subtitle">Attached from this phone</string>
     <!-- Attach, then Files: where the files are (owner, 2026-11-16). -->
     <string name="attach_on_phone">On this phone</string>
     <string name="attach_on_server">On the server</string>
@@ -545,46 +487,38 @@
     </plurals>
     <string name="attach_pick_add">Add</string>
     <string name="attach_pick_unsafe">%1$s can\'t be attached from here: its name has a quote or a line break in it.</string>
-    <string name="err_upload">Couldn\'t send the file to your Mac.</string>
+    <string name="err_upload">The file didn\'t reach the server.</string>
 
-    <!-- Banners and notifications -->
     <string name="notice_finished">Finished.</string>
-    <string name="notice_waiting">Waiting for you in the terminal.</string>
+    <string name="notice_waiting">A session needs you in its terminal</string>
     <!-- A claude agents job that died, when Claude Code gave no reason (data/JobDied.kt). -->
     <string name="notice_job_died">Its background job ended with an error.</string>
     <!-- A Completed Home card of a claude agents job that died, in the danger colour. -->
     <string name="card_job_died">Stopped with an error</string>
     <string name="notice_kind_needs_you">Needs you</string>
-    <string name="notice_kind_question">A question</string>
-    <string name="notice_kind_plan">A plan</string>
+    <string name="notice_kind_question">New question</string>
+    <string name="notice_kind_plan">New plan</string>
     <string name="notice_kind_waiting">Waiting</string>
     <string name="notice_kind_finished">Finished</string>
     <string name="notice_kind_error">Error</string>
-    <string name="notif_sessions_channel">Session updates</string>
-    <string name="notif_sessions_channel_desc">When a session finishes, waits for you in its terminal, or stops with an error while Hypernova is in the background.</string>
+    <string name="notif_sessions_channel">Session events</string>
+    <string name="notif_sessions_channel_desc">Finished turns, crashed sessions and sessions stuck on terminal input, sent when the app isn’t open</string>
     <string name="update_title">Update</string>
-    <string name="update_body">Hypernova %1$s is ready on your Mac. Tap to get it.</string>
-    <string name="update_heading">A newer Hypernova is on your Mac.</string>
-    <string name="update_detail">Version %1$s, build %2$d (this phone has build %3$d). Updating keeps your pairing.</string>
-    <string name="update_get">Get the update</string>
+    <string name="update_body">Your server has Hypernova %1$s ready. Tap to update.</string>
     <string name="about_app_build">%1$s (build %2$d)</string>
     <string name="mode_change">Change the permission mode</string>
-    <string name="busy_title">Unsent text in the terminal</string>
-    <string name="busy_body">Your message didn\'t go, so nothing was typed over it. Replace it with your message, or open the terminal.</string>
+    <string name="busy_title">The terminal has unsent text</string>
+    <string name="busy_body">Unsent text is in the terminal’s input, so your message is held back to keep it. Put yours there instead, or go to the terminal.</string>
     <string name="busy_replace">Replace and send</string>
     <string name="state_sending">Sending</string>
-    <string name="allow_session">Allow all %1$s this session</string>
-    <string name="session_allowed">All %1$s allowed for this session</string>
-    <string name="session_tool_fetch">web pages</string>
+    <string name="allow_session">Allow %1$s for this session</string>
+    <string name="session_allowed">This session now allows all %1$s</string>
+    <string name="session_tool_fetch">page fetches</string>
     <string name="session_tool_search">web searches</string>
     <string name="session_tool_read">file reads</string>
-    <!-- Agents a session's main agent starts, and workflows of them (docs/PROTOCOL.md, "Agents and workflows"). -->
     <string name="agent_label">Agent</string>
-    <!-- A card's tracked label: "EXPLORE AGENT"; a workflow's is "WORKFLOW", its name under it. -->
     <string name="agent_kind">%1$s agent</string>
-    <!-- A workflow's trail while it runs: "2 of 5 running". -->
     <string name="workflow_running_of">%1$d of %2$d running</string>
-    <!-- TalkBack, after an agent's state: "Ran for 2m 14s, 8.4k tokens, 12 tool calls." -->
     <plurals name="agent_tool_calls">
         <item quantity="one">%d tool call</item>
         <item quantity="other">%d tool calls</item>
@@ -597,93 +531,78 @@
     <string name="agent_done">Done</string>
     <string name="agent_failed">Failed.</string>
     <string name="agent_failed_short">failed</string>
-    <string name="agent_stopped">Stopped before it finished.</string>
+    <string name="agent_stopped">Stopped before it was done.</string>
     <string name="agent_state_done">Done</string>
     <string name="agent_state_failed">Failed</string>
     <string name="agent_state_stopped">Stopped</string>
     <string name="agent_task">Task</string>
-    <!-- TalkBack, for the line under an agent's name on its screen ("EXPLORE AGENT  agent cards"). -->
-    <string name="agent_subtitle_said">%1$s, in the session %2$s</string>
-    <string name="agent_empty">Nothing yet.</string>
-    <string name="err_agent">Couldn\'t load this agent\'s transcript.</string>
-    <!-- The session's status line while only its agents work: "AGENTS · 3 running". -->
+    <string name="agent_subtitle_said">%1$s, part of session %2$s.</string>
+    <string name="agent_empty">Nothing yet</string>
+    <string name="err_agent">The helper agent\'s transcript didn\'t load.</string>
     <string name="agents_label">Agents</string>
     <string name="agents_running">%1$d running</string>
     <plurals name="agents_count">
         <item quantity="one">%d agent</item>
         <item quantity="other">%d agents</item>
     </plurals>
-    <!-- A finished workflow phase, folded: "+4 done". -->
     <plurals name="phase_done">
         <item quantity="one">+%d done</item>
         <item quantity="other">+%d done</item>
     </plurals>
     <string name="clock_secs">%1$ds</string>
     <string name="clock_hours">%1$dh %2$dm</string>
-    <!-- An approval notification from an agent: the agent, beside the app's name ("From implement:fix"). -->
     <string name="notif_from_agent">From %1$s</string>
-    <string name="notif_from_an_agent">From an agent</string>
+    <string name="notif_from_an_agent">From a helper agent</string>
 
-    <!-- Account (docs/PROTOCOL.md, "Account"): Claude Code's subscription on the Mac, at a limit or stopped. -->
     <string name="at_clock">at %1$s</string>
-    <string name="limit_session">Session limit</string>
+    <string name="limit_session">5-hour limit</string>
     <string name="limit_weekly">Weekly limit</string>
     <string name="limit_model">Model limit</string>
-    <string name="limit_credits">Usage credit limit</string>
-    <!-- Home: the account card. Its seam says what it is; a heading and one line say what it means. -->
-    <string name="account_seam_credits">Usage credits</string>
-    <string name="account_seam_signed_out">Signed out</string>
-    <string name="account_seam_no_plan">No plan</string>
-    <string name="account_seam_on_hold">On hold</string>
-    <string name="account_seam_unknown">Account</string>
-    <string name="account_returns_in">returns in %1$s</string>
-    <string name="account_rest_title">Claude is resting until %1$s</string>
-    <string name="account_rest_body_auto">Your 5-hour limit is used up. Waiting sessions carry on by themselves %1$s.</string>
-    <string name="account_rest_body">Your 5-hour limit is used up, so sessions on your subscription can\'t reply until then.</string>
-    <string name="account_week_title">The week\'s budget is spent</string>
-    <string name="account_week_body">Claude is back %1$s. Until then, sessions can run on another provider.</string>
-    <string name="account_model_title">%1$s rests until %2$s</string>
-    <string name="account_model_title_plain">%1$s reached</string>
+    <string name="limit_credits">Extra usage limit</string>
+    <string name="account_returns_in">back in %1$s</string>
+    <string name="account_rest_title">Claude can’t reply until %1$s</string>
+    <string name="account_rest_body_auto">You’ve reached the 5-hour limit. Waiting sessions will continue automatically %1$s.</string>
+    <string name="account_rest_body">You’ve reached the 5-hour limit. No subscription session can reply before it resets.</string>
+    <string name="account_week_title">Weekly limit used up</string>
+    <string name="account_week_body">Another provider can take sessions until Claude returns %1$s.</string>
+    <string name="account_model_title">%1$s limited until %2$s</string>
+    <string name="account_model_title_plain">%1$s at limit</string>
     <string name="account_model_body">Other models still work.</string>
-    <string name="account_credits_limit_body">Your extra usage is spent for now, so sessions on your subscription can\'t reply until then.</string>
-    <string name="account_on_credits_title">Claude is on usage credits</string>
-    <string name="account_on_credits_body">The limit is used up, so replies come out of your extra usage until %1$s.</string>
-    <string name="account_credits_title">Out of usage credits</string>
-    <string name="account_credits_body">Your plan\'s limit and your extra usage are both spent.</string>
-    <string name="account_credits_body_cap">Your spend limit is reached.</string>
-    <string name="account_credits_body_api">The API credit balance is too low.</string>
-    <string name="account_signed_out_title">Claude Code is signed out on %1$s</string>
-    <string name="account_signed_out_expired">Its login expired, so sessions on your subscription can\'t reply.</string>
-    <string name="account_signed_out_revoked">Its login was revoked, so sessions on your subscription can\'t reply.</string>
-    <string name="account_signed_out_body">Sessions on your subscription can\'t reply until it signs in again.</string>
-    <!-- A login the server turned down: a lost login and an ended plan look the same, so say both. -->
-    <string name="account_signed_out_rejected">Its login was turned down. Signing in again may fix it, or the plan may have ended.</string>
-    <string name="account_no_plan_ended">Your Claude plan has ended</string>
-    <string name="account_no_plan_maybe">Your Claude plan may have ended</string>
-    <string name="account_no_plan_cover">Your plan doesn\'t cover this</string>
-    <string name="account_no_plan_body">Renew Pro or Max on claude.ai, then sign in again. Until then, sessions can run on another provider.</string>
-    <string name="account_no_plan_org">Your organization has turned off Claude Code for its plan. Sessions can run on another provider.</string>
-    <string name="account_on_hold_title">Anthropic has put your account on hold</string>
-    <string name="account_on_hold_body">Claude Code can\'t run on it until that\'s resolved.</string>
-    <string name="account_unknown_title">Claude Code reported an account problem</string>
+    <string name="account_credits_limit_body">This period’s extra usage is spent, so subscription sessions can’t reply until it renews.</string>
+    <string name="account_on_credits_title">Claude is on extra usage now</string>
+    <string name="account_on_credits_body">With the plan’s limit reached, extra usage covers replies until %1$s.</string>
+    <string name="account_credits_title">No usage credits left</string>
+    <string name="account_credits_body">Nothing is left on the plan, and the extra usage is spent too.</string>
+    <string name="account_credits_body_cap">You’ve reached your own spending cap.</string>
+    <string name="account_credits_body_api">Your API account doesn’t have enough funds.</string>
+    <string name="account_signed_out_title">%1$s: Claude Code isn’t signed in</string>
+    <string name="account_signed_out_expired">Your sign-in has expired, so subscription sessions won’t reply.</string>
+    <string name="account_signed_out_revoked">This sign-in has been revoked, so subscription sessions won’t reply.</string>
+    <string name="account_signed_out_body">Subscription sessions won’t reply until you sign Claude Code back in.</string>
+    <string name="account_signed_out_rejected">The sign-in was turned down. A fresh one might sort it out; otherwise, the plan could be over.</string>
+    <string name="account_no_plan_ended">There’s no Claude plan any more</string>
+    <string name="account_no_plan_maybe">Is your Claude plan over?</string>
+    <string name="account_no_plan_cover">This isn’t part of your current plan</string>
+    <string name="account_no_plan_body">After you renew a Pro or Max plan at claude.ai, sign Claude Code back in. Meanwhile, another provider can take your sessions.</string>
+    <string name="account_no_plan_org">Claude Code is disabled on your organization’s plan, but another provider can handle your sessions.</string>
+    <string name="account_on_hold_title">Anthropic placed a hold on your account</string>
+    <string name="account_on_hold_body">Until this is sorted out, the account can’t use Claude Code.</string>
+    <string name="account_unknown_title">Claude Code says the account has a problem</string>
     <string name="account_continue_on">Continue on %1$s</string>
     <string name="account_continue_subscription">Continue on your subscription</string>
     <string name="account_new_on">New session on %1$s</string>
     <string name="account_add_provider">Add a provider</string>
-    <!-- A ghost pill with a globe beside "Continue on …": short, so the two share a row. -->
     <string name="account_usage_link">Usage</string>
-    <string name="a11y_account_usage_link">Usage on claude.ai</string>
+    <string name="a11y_account_usage_link">See your claude.ai usage</string>
     <string name="account_switch_model">Switch to %1$s</string>
     <string name="account_add_funds">Add funds</string>
     <string name="account_renew">Renew on claude.ai</string>
-    <!-- The pill itself (a globe beside it, like Usage), short so it shares a row with Continue on …; account_renew is what TalkBack says. -->
     <string name="account_renew_short">Renew</string>
     <string name="account_sign_in">Sign in</string>
     <string name="account_sign_in_mac">Sign in on the Mac</string>
     <string name="account_sign_in_again">Sign in again</string>
     <string name="account_view_details">View details</string>
     <string name="account_check">Check again</string>
-    <!-- Signing Claude Code in from the phone: the page opens here, its code goes back to the Mac. -->
     <string name="signin_choice_title">Which account does Claude Code use?</string>
     <string name="signin_subscription">Claude subscription</string>
     <string name="signin_subscription_detail">Individual, Team or Enterprise</string>
@@ -696,138 +615,125 @@
     <string name="signin_terminal_title">Claude Code is asking you to sign in</string>
     <string name="signin_terminal_body">In this session\'s terminal. Sign in here instead, or open the terminal to do it there.</string>
     <string name="signin_here">Sign in here</string>
-    <string name="signin_starting">Starting the sign-in on %1$s…</string>
-    <string name="signin_steps">Sign in on the page, then paste the code it shows.</string>
-    <string name="signin_open_page">Open sign-in page</string>
+    <string name="signin_starting">Starting sign-in on %1$s…</string>
+    <string name="signin_steps">Complete sign-in on the web page, and enter its code below.</string>
+    <string name="signin_open_page">Go to the sign-in page</string>
     <string name="signin_code_hint">Paste the code</string>
     <string name="signin_paste">Paste</string>
-    <string name="signin_nothing_to_paste">Nothing to paste yet. Copy the code from the sign-in page.</string>
-    <string name="signin_on_mac">Finish in the terminal that opened on your Mac.</string>
+    <string name="signin_nothing_to_paste">The clipboard holds no code yet. Copy the one the sign-in page shows.</string>
+    <string name="signin_on_mac">Sign-in continues in a terminal window on the Mac.</string>
     <string name="signin_finishing">Signing in…</string>
-    <string name="signin_failed">The sign-in didn\'t finish.</string>
-    <!-- A session stopped by the account: its chip on Home, its line in mono, the card above its composer. -->
+    <string name="signin_failed">Couldn’t sign in. Try again.</string>
     <string name="state_paused">Paused</string>
     <string name="state_signed_out">Signed out</string>
     <string name="state_no_plan">No plan</string>
     <string name="state_on_hold">On hold</string>
-    <string name="state_no_credit">No credit</string>
-    <!-- A model the plan doesn't include, or one that needs usage credits: not paused, there's no reset to wait for. -->
+    <string name="state_no_credit">No credits</string>
     <string name="state_unavailable">Unavailable</string>
-    <!-- "session limit until 2:00, then carries on", "session limit until Fri 10:00", "paused at the session limit". -->
-    <string name="activity_limit_auto">%1$s until %2$s, then carries on</string>
+    <string name="activity_limit_auto">%1$s: resumes at %2$s</string>
     <string name="activity_limit">%1$s until %2$s</string>
-    <string name="activity_limit_paused">paused at the %1$s</string>
-    <!-- A model this plan can't use, or one that needs usage credits: nothing to wait for. -->
-    <string name="activity_model_unavailable">this model isn\'t available</string>
+    <string name="activity_limit_paused">%1$s: paused</string>
+    <string name="activity_model_unavailable">its model can’t be used</string>
     <string name="activity_signed_in">signed in again, ready to continue</string>
-    <string name="activity_signed_out">signed out on the Mac</string>
-    <string name="activity_no_plan">can\'t reply without a Claude plan</string>
+    <string name="activity_signed_out">signed out</string>
+    <string name="activity_no_plan">can’t answer: no Claude plan</string>
     <string name="activity_on_hold">account on hold</string>
     <string name="activity_no_credit">out of usage credits</string>
-    <string name="activity_provider">%1$s can\'t reply</string>
+    <string name="activity_provider">waiting on %1$s</string>
     <string name="blocked_limit">%1$s reached</string>
-    <string name="blocked_model_unavailable">This model isn\'t available</string>
-    <!-- Under it, short: Claude Code's own words are in the notice just above the card. -->
-    <string name="blocked_model_not_on_plan">Not on this plan. Other models still work.</string>
-    <string name="blocked_model_needs_credits">Needs usage credits. Other models still work.</string>
-    <string name="blocked_model_at_limit">At its limit for now. Other models still work.</string>
-    <string name="blocked_signed_out">Claude Code is signed out</string>
-    <string name="blocked_no_plan">Your Claude plan may have ended</string>
-    <string name="blocked_on_hold">The account is on hold</string>
-    <string name="blocked_no_credit">Out of usage credits</string>
-    <string name="blocked_provider">%1$s can\'t reply</string>
+    <string name="blocked_model_unavailable">This model can’t be used</string>
+    <string name="blocked_model_not_on_plan">Your plan doesn’t include this model. Try another one.</string>
+    <string name="blocked_model_needs_credits">This model needs usage credits. Another model will work.</string>
+    <string name="blocked_model_at_limit">This model is at its usage limit. Another model will work.</string>
+    <string name="blocked_signed_out">Signed out of Claude Code</string>
+    <string name="blocked_no_plan">Is your Claude plan still active?</string>
+    <string name="blocked_on_hold">Account on hold</string>
+    <string name="blocked_no_credit">No usage credits left</string>
+    <string name="blocked_provider">%1$s can\'t answer</string>
     <string name="blocked_carries_on">Continues by itself %1$s</string>
     <string name="blocked_back">Back %1$s</string>
-    <string name="hint_blocked_until">Claude can\'t reply until %1$s</string>
-    <string name="hint_blocked_model">%1$s can\'t reply until %2$s</string>
-    <string name="hint_blocked_limit">Claude can\'t reply until the limit resets</string>
-    <string name="hint_blocked_model_any">Claude can\'t reply with this model</string>
-    <string name="hint_blocked_sign_in">Claude can\'t reply until Claude Code signs in</string>
-    <string name="hint_blocked_plan">Claude can\'t reply on this plan</string>
-    <string name="hint_blocked_hold">Claude can\'t reply while the account is on hold</string>
-    <string name="hint_blocked_credits">Claude can\'t reply without usage credits</string>
-    <string name="hint_blocked_provider">%1$s can\'t reply right now</string>
-    <!-- Banners and notifications: one per account episode, never one per session. -->
+    <string name="hint_blocked_until">Claude can’t answer until %1$s</string>
+    <string name="hint_blocked_model">%1$s is out until %2$s</string>
+    <string name="hint_blocked_limit">Claude replies again once the limit resets</string>
+    <string name="hint_blocked_model_any">Claude has no access to this model</string>
+    <string name="hint_blocked_sign_in">Sign Claude Code back in to get replies</string>
+    <string name="hint_blocked_plan">Claude isn’t included in this plan</string>
+    <string name="hint_blocked_hold">No replies from Claude with the account on hold</string>
+    <string name="hint_blocked_credits">Claude needs usage credits to reply</string>
+    <string name="hint_blocked_provider">%1$s can’t answer right now</string>
     <string name="notice_kind_limit">Limit</string>
     <string name="notice_kind_account">Account</string>
-    <!-- "Session limit reached. Claude carries on by itself at 2:00." -->
-    <string name="notice_limit_auto">%1$s reached. Claude carries on by itself %2$s.</string>
-    <string name="notice_limit">%1$s reached. Claude is back %2$s.</string>
-    <string name="notice_model">%1$s reached, back %2$s. Other models still work.</string>
-    <string name="notice_signed_out">Claude Code is signed out, so sessions can\'t reply.</string>
-    <string name="notice_no_plan">Your Claude plan may have ended. Sessions on it can\'t reply.</string>
-    <string name="notice_on_hold">Anthropic has put the account on hold.</string>
-    <string name="notice_no_credit">Out of usage credits. Sessions on your subscription can\'t reply.</string>
-    <!-- Once per discharge, at 20% unplugged: the Mac sleeps when it runs out, and its sessions stop. -->
-    <string name="notice_mac_battery">Your Mac is at %1$d%% — plug it in or its sessions will stop</string>
-    <!-- The permanent notification's first line while Claude can't reply (owner's item 14). -->
+    <string name="notice_limit_auto">%1$s is used up. Claude resumes on its own %2$s.</string>
+    <string name="notice_limit">%1$s: Claude can reply again %2$s.</string>
+    <string name="notice_model">%1$s: this model returns %2$s. Others work until then.</string>
+    <string name="notice_signed_out">No sign-in for Claude Code, so none of its sessions can reply.</string>
+    <string name="notice_no_plan">Claude’s sessions can’t reply, perhaps because the plan is over.</string>
+    <string name="notice_on_hold">Your account was put on hold by Anthropic.</string>
+    <string name="notice_no_credit">Your usage credits are gone, and subscription sessions can’t reply.</string>
+    <string name="notice_mac_battery">Server battery low (%1$d%%). Plug it in before its sessions halt.</string>
     <string name="headline_limit">%1$s until %2$s</string>
     <string name="headline_signed_out">Signed out on %1$s</string>
     <string name="headline_no_plan">No Claude plan</string>
     <string name="headline_on_hold">Account on hold</string>
-    <string name="headline_no_credit">Out of usage credits</string>
+    <string name="headline_no_credit">No usage credits left</string>
     <!-- Usage while the account is signed out or stopped: the last numbers, not measured. -->
-    <string name="usage_stale_signed_out">Not measured while signed out.</string>
-    <string name="usage_stale_no_plan">Not measured while there\'s no plan.</string>
-    <string name="usage_stale_on_hold">Not measured while the account is on hold.</string>
-    <string name="usage_stale">Not measured right now.</string>
-    <!-- New session sheet, when the subscription can't take it: why, and where it goes instead. -->
-    <string name="why_limit">Your subscription rests until %1$s</string>
-    <string name="why_week">Your weekly limit is used up until %1$s</string>
-    <string name="why_signed_out">Claude Code is signed out on %1$s</string>
-    <string name="why_no_plan">Your Claude plan may have ended</string>
-    <string name="why_on_hold">Your account is on hold</string>
-    <string name="why_credits">You\'re out of usage credits</string>
-    <string name="new_session_runs_on">%1$s, so this one starts on %2$s.</string>
+    <string name="usage_stale_signed_out">Not measured while Claude Code is signed out.</string>
+    <string name="usage_stale_no_plan">No plan to measure.</string>
+    <string name="usage_stale_on_hold">Nothing to measure: Anthropic has the account on hold.</string>
+    <string name="usage_stale">Not being read right now.</string>
+    <string name="why_limit">Your subscription is limited until %1$s</string>
+    <string name="why_week">Out of weekly usage until %1$s</string>
+    <string name="why_signed_out">Claude Code needs a sign-in on %1$s</string>
+    <string name="why_no_plan">The Claude plan seems to have ended</string>
+    <string name="why_on_hold">The account has been put on hold</string>
+    <string name="why_credits">No usage credits left</string>
+    <string name="new_session_runs_on">%1$s, so it starts on %2$s.</string>
     <string name="new_session_why">%1$s.</string>
-    <string name="new_session_add_provider">%1$s. Add a provider to keep going.</string>
+    <string name="new_session_add_provider">%1$s. Add a provider to carry on.</string>
     <!-- The New session sheet: an agent that isn't set up on that server can't be picked (data/AgentReady.kt), and why. -->
     <string name="ns_claude_missing">Claude Code isn\'t installed on %1$s</string>
     <string name="ns_codex_missing">Codex isn\'t installed on %1$s</string>
     <string name="ns_codex_not_ready">Codex can\'t be used on %1$s right now</string>
     <string name="ns_no_agent_ready">Nothing can start here until Claude Code or Codex is set up on %1$s.</string>
-    <!-- Settings › Providers: a provider's trouble. -->
-    <string name="provider_add_credits">Add credits</string>
-    <!-- Account errors (toasts). -->
+    <string name="provider_add_credits">Top up</string>
     <string name="err_check_account">Couldn\'t check the account.</string>
-    <string name="err_sign_in">Couldn\'t start the sign-in.</string>
+    <string name="err_sign_in">Couldn\'t start signing in.</string>
     <string name="err_sign_in_code">Couldn\'t send the code.</string>
-    <string name="err_switch_provider">Couldn\'t move this session.</string>
-    <!-- The new-session sheet: prompt first, the choices as chips, each with its picker (ui/home/NewSessionSheet.kt). -->
+    <string name="err_switch_provider">Couldn\'t move to that provider.</string>
     <string name="ns_change">Change</string>
-    <string name="ns_project_said">Project: %1$s, in %2$s.</string>
-    <string name="ns_new_project_said">New project: %1$s, in %2$s.</string>
-    <string name="ns_new_project_unnamed_said">New project, not named yet.</string>
-    <string name="ns_no_project">Pick a project</string>
+    <string name="ns_project_said">Project %1$s, in %2$s</string>
+    <string name="ns_new_project_said">New project %1$s, in %2$s</string>
+    <string name="ns_new_project_unnamed_said">A new project that has no name yet</string>
+    <string name="ns_no_project">Choose a project</string>
     <string name="ns_model_said">Model: %1$s.</string>
-    <string name="ns_model_on_said">Model: %1$s, on %2$s.</string>
-    <string name="ns_mode_said">Permission mode: %1$s.</string>
-    <string name="ns_name_it">Name the new project</string>
+    <string name="ns_model_on_said">%1$s, on %2$s</string>
+    <string name="ns_mode_said">Permission mode, %1$s</string>
+    <string name="ns_name_it">Give the project a name</string>
     <string name="ns_search_projects">Search projects</string>
     <string name="ns_search_models">Search models</string>
     <string name="ns_recent">Recent</string>
-    <string name="ns_worktrees">Worktrees of %1$s</string>
-    <string name="ns_no_match">Nothing matches %1$s.</string>
+    <string name="ns_worktrees">%1$s worktrees</string>
+    <string name="ns_no_match">Nothing matches “%1$s”</string>
     <string name="ns_new_project_in">In %1$s</string>
     <string name="ns_use_name">Use this name</string>
     <string name="ns_earlier">Earlier versions</string>
     <string name="ns_own_models">Your models</string>
     <string name="ns_all_models">All models</string>
-    <string name="ns_loading_models">Asking your Mac for its models…</string>
-    <string name="ns_models_partial">Your Mac couldn\u2019t list them all just now.</string>
+    <string name="ns_loading_models">Asking the server for its models…</string>
+    <string name="ns_models_partial">The server could list only some of its models this time.</string>
     <string name="ns_free">free</string>
     <string name="ns_row_said">%1$s.</string>
-    <string name="ns_context_said">%1$s tokens of context.</string>
-    <string name="ns_price_said">%1$s per million tokens in, %2$s out.</string>
+    <string name="ns_context_said">%1$s tokens of context</string>
+    <string name="ns_price_said">%1$s input and %2$s output per million tokens</string>
     <string name="ns_free_said">Free.</string>
-    <string name="ns_week_said">Its own week is %1$d%% used.</string>
+    <string name="ns_week_said">%1$d%% of its weekly limit used</string>
     <string name="ns_runs_said">Runs %1$s.</string>
     <string name="mode_title_default">Ask first</string>
     <string name="mode_title_accept">Accept edits</string>
     <string name="mode_title_plan">Plan first</string>
     <string name="mode_title_auto">Auto</string>
     <string name="mode_title_bypass">Bypass</string>
-    <string name="err_models">Couldn\'t get the models from your Mac.</string>
+    <string name="err_models">The server didn\'t send its list of models.</string>
     <plurals name="ns_models_count">
         <item quantity="one">%d model</item>
         <item quantity="other">%d models</item>

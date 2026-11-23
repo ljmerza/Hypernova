@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <!-- Settings → Files: Browse outside projects (docs/PROTOCOL.md, "Files"). -->
     <string name="st_files">Files</string>
     <string name="st_browse_title">Browse outside projects</string>
-    <string name="st_browse_desc">Open sessions\' folders in your home folder too, read only.</string>
-    <string name="st_browse_why">A paired phone can then read those folders and download their files. Folders with keys and private data (.ssh, keychains, mail, browsers\' profiles, app data) and files with passwords stay locked whatever this says, and folders outside your home folder stay closed.</string>
+    <string name="st_browse_desc">Sessions can browse the rest of the home folder too, read only</string>
+    <string name="st_browse_why">Every phone paired with the server will be able to read those folders and download the files in them. Some places stay closed whatever the setting: anything holding secrets, such as the .ssh folder, keychains, mail, browser profiles, app data or any file with a password in it, and anything beyond the home folder.</string>
     <string name="st_browse_check_title">Open folders outside your projects?</string>
-    <string name="st_browse_check_sub">Read only. Keys and private folders stay locked.</string>
+    <string name="st_browse_check_sub">Read only: nothing can be changed. Secrets stay sealed.</string>
     <string name="st_browse_check_action">Open them</string>
     <string name="err_browse_setting">Couldn\'t change Browse outside projects.</string>
 

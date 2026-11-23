@@ -1,25 +1,19 @@
 <!-- Modified by Leonardo Merza, 2026. See NOTICE. -->
 <resources>
-    <!-- Words that name the agent a session runs on: Claude Code, or Codex (data/AgentLead.kt). A Mac
-         with Claude Code alone reads exactly as before Codex. -->
 
-    <!-- Home with no sessions: what to run in a terminal, by which agents are here. -->
-    <string name="empty_body_both">Start one here, or run claude or codex in a terminal on your Mac. It shows up here on its own.</string>
-    <string name="empty_body_codex">Start one here, or run codex in a terminal on your Mac. It shows up here on its own.</string>
-    <string name="empty_body_codex_off">Start one here. Your first Codex session turns Codex on for Hypernova; after that, codex in a terminal on your Mac shows up here too.</string>
+    <string name="empty_body_both">Begin a session from this screen, or launch claude or codex from a server terminal and Home picks it up.</string>
+    <string name="empty_body_codex">Begin a session from this screen, or launch codex from a server terminal and Home picks it up.</string>
+    <string name="empty_body_codex_off">Begin a session from this screen. Starting a first Codex session switches Codex on for Hypernova; from then on, codex launched in a server terminal also appears on Home.</string>
 
-    <!-- Share to Hypernova's title: share_title ("Send to Claude") where Claude Code is alone. -->
     <string name="share_title_codex">Send to Codex</string>
     <string name="share_title_both">Send to Claude or Codex</string>
 
 
-    <!-- Claude Code's account trouble while Codex is in use too: said as Claude's, not every session's
-         (the permanent notification's first line and the account notice; Claude alone: headline_*, notice_*). -->
-    <string name="headline_signed_out_claude">Claude Code signed out on %1$s</string>
+    <string name="headline_signed_out_claude">No Claude Code sign-in on %1$s</string>
     <string name="headline_on_hold_claude">Claude account on hold</string>
-    <string name="headline_no_credit_claude">Claude out of usage credits</string>
-    <string name="headline_limit_claude">%1$s for Claude until %2$s</string>
-    <string name="notice_signed_out_both">Claude Code is signed out, so its sessions can\'t reply. Codex carries on.</string>
-    <string name="notice_on_hold_both">Anthropic has put the account on hold. Claude Code can\'t run; Codex carries on.</string>
-    <string name="notice_no_credit_both">Claude is out of usage credits. Its sessions on your subscription can\'t reply.</string>
+    <string name="headline_no_credit_claude">No usage credits left for Claude</string>
+    <string name="headline_limit_claude">%1$s pauses Claude until %2$s</string>
+    <string name="notice_signed_out_both">Claude Code’s sessions can’t reply until it’s signed in again. Codex carries on.</string>
+    <string name="notice_on_hold_both">Claude Code is stopped while Anthropic has the account on hold. Codex carries on.</string>
+    <string name="notice_no_credit_both">Claude’s usage credits are gone, so its subscription sessions can’t reply.</string>
 </resources>

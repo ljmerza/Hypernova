@@ -166,7 +166,8 @@ class McpTabTest {
         open()
         tap(str(R.string.mcp_reconnect))
         seen(words)
-        seen(str(R.string.open_terminal))
+        // The button itself, whole: the server's words may say the same thing inside a sentence.
+        rule.onNodeWithText(str(R.string.open_terminal), useUnmergedTree = true).performScrollTo().assertExists()
     }
 
     @Test fun aTerminalThatCantBeReadSaysWhyWithNoRowsAndTheTerminalLink() {

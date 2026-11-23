@@ -29,7 +29,7 @@ internal object ShareUiFixtures {
 
     val words = ShareWords(
         title = "Send to Claude", nothing = "Nothing to send", notPaired = "Not paired with a server yet",
-        openApp = "Open app", cancel = "Cancel", reading = "Getting your files ready…",
+        openApp = "Open app", cancel = "Cancel", reading = "Reading the files…",
         newSession = "New session", newSessionDetail = "Start fresh with this", recent = "Recent",
         projects = "Projects", noSessions = "No sessions yet",
         files = { "$it files" }, sessions = { if (it == 1) "1 session" else "$it sessions" },
