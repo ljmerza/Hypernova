@@ -5583,3 +5583,46 @@ The owner: "go ahead and draw chart functionality". Claude Code 2.1.330 added ea
    was removed", the attachment size error): they're the daemon's, sent to the clients, and outside this
    wave's scope. Docs that name a changed label (e.g. "Open the live terminal", "Paste pairing link",
    "Session updates", "Testing checklist") still use the old label.
+
+## PROTOCOL's prose and LINUX.md, written anew (2026-11-23)
+
+The owner, 2026-11-23: "yes", to this batch: the prose the docs pass of 2026-11-22 left in
+`docs/PROTOCOL.md` (its item 7, "Not done"), and `docs/LINUX.md`.
+
+1. **How.** As in the docs pass before it: for every paragraph, list item and table row with a
+   line that still matched the original exactly or nearly, a behaviour sheet gave the facts as
+   notes in my own words, with the words that must stay marked exact (fields, types, routes, error
+   codes, flags, paths, links, Claude Code's and Codex's own words, the app's and the daemon's
+   words as they are now). Each sheet was checked against the original for shared four-word runs
+   before it went out (12 to 18% overall; notes above about 30% were reworded first). A sealed
+   writer wrote each piece without seeing the original, and pieces were spliced back by item.
+   Where a written line still read like the original, one CHANGE run per job asked the writer to
+   reshape it, quoting only its own lines.
+2. **Jobs** (nebrio-clean), run one after another, from the end of the file up so earlier splices
+   never moved later items: `docs-protocol-c` (Reading transcripts, Mac-only features, Battery,
+   After a restart of the Mac, Claude Code's SDK, Hooks; 82 pieces), `docs-protocol-d` (Per-model
+   weeks to The app update; 61), `docs-protocol-e` (A session's model to Session usage, the to-do
+   list and Rewind; 81), `docs-protocol-f` (Shared terminals to Models; 88), `docs-protocol-g`
+   (the overview, the routes, the WebSocket messages; 57), `docs-linux` (15). Every run's tool
+   calls were audited: files only under `/job`, no `claude`, `/opt`, network tools or real home
+   folders; no breaches.
+3. **Kept byte for byte:** every heading, every fenced block (the type definitions and their
+   comments, which the pass before rewrote, and the diagram), the table of Claude Code's error
+   words under Account, the provider environment table, the two commands blocks in LINUX.md, and
+   the Chart and MCP server-message sections written this week. Checked: headings and code blocks
+   identical to before; no backticked name, link or quoted phrase lost; every reference into a
+   PROTOCOL or LINUX heading in the repository (266) resolves as it did before.
+4. **Bold leads.** Leads that other text names, or that are names themselves (`enqueue`, the route
+   entries' Body, Answer, Refusals, Rules and When), stayed. A few in Battery, After a restart of
+   the Mac and Claude Code's SDK were the writer's own choice: nothing links to them.
+5. **Measured** against `c64bbf9` (lines over 25 characters matching a line of the original, and
+   lines whose four-word runs are half or more in the original's same file):
+   - `docs/PROTOCOL.md`: exact 82 → 72, near 873 → 150. Of the near lines in prose, 791 → 79.
+   - `docs/LINUX.md`: exact 6 → 5, near 18 → 3.
+6. **What still matches, and why.** In PROTOCOL: the type definitions' code lines (46 exact, 62
+   near: wire names); five headings; the error-words and provider tables; and about 80 prose lines
+   made mostly of must-stay words: lists of error codes, key places and files with keys, message
+   shapes, Claude Code's own sentences (the auto-continue prompts, the limit notices' tails, the
+   "/rate-limit-options" menu) and the daemon's own messages. In LINUX: the two commands blocks, a
+   heading, the hn table's header row (the writer picked the same two words), and two
+   troubleshooting rows that are the doctor's words and their commands.
