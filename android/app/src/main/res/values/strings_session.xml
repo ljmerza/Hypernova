@@ -60,7 +60,6 @@
     <string name="why_hypernova">Hypernova’s reading</string>
 
     <!-- The Mac away. -->
-    <string name="hint_mac_away">Your Mac isn’t reachable right now</string>
     <string name="waiting_mac_title">Waiting for your Mac</string>
     <string name="waiting_mac_body">Connecting to your Mac…</string>
     <string name="waiting_mac_retry">Try now</string>
@@ -84,10 +83,6 @@
     <!-- A terminal menu's current option, for TalkBack. -->
     <string name="menu_current">Current</string>
 
-    <!-- The terminal's key bar: the sticky Ctrl. -->
-    <string name="key_ctrl">Ctrl</string>
-    <string name="key_ctrl_said">Ctrl for the next key</string>
-    <string name="key_ctrl_on">Ctrl on: the next key goes with Ctrl</string>
     <!-- The offline queue: prompts typed while the Mac is away wait on the phone -->
     <string name="hint_mac_away_queue">Your Mac is away. Prompts wait.</string>
     <string name="waiting_mac_label">Waiting for your Mac</string>
@@ -98,8 +93,6 @@
     <string name="waiting_edit">Edit</string>
     <string name="waiting_remove">Remove</string>
     <string name="waiting_save">Save</string>
-    <string name="waiting_removed">Removed</string>
-    <string name="waiting_chip">%d waiting</string>
     <string name="waiting_a11y">%d prompts waiting for your Mac</string>
     <string name="waiting_orphan_title">A prompt for a session that ended</string>
     <string name="waiting_files_gone">A file on your Mac is gone, so this prompt went without it.</string>

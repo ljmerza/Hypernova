@@ -281,7 +281,6 @@
     <string name="paused_body">Nobody answered for 10 minutes, so the request was denied and %1$s stopped. Continue tells it you\'re back.</string>
     <string name="queued">%1$d queued</string>
     <string name="files">Files</string>
-    <string name="files_changed">Files changed</string>
     <string name="open_preview">Open preview</string>
     <string name="open_preview_port">Open preview on :%1$d</string>
     <string name="loading_conversation">Loading the conversation…</string>
@@ -326,26 +325,8 @@
     <string name="open_on_mac">Open on the Mac</string>
     <string name="opened_on_mac">Opened in %1$s on your Mac.</string>
     <string name="already_on_mac">It\'s open in %1$s on your Mac. Brought it to the front.</string>
-    <string name="terminal_connecting">Connecting to the terminal…</string>
-    <string name="terminal_lost">The connection to the terminal dropped.</string>
-    <string name="terminal_reconnect">Reconnect</string>
-    <string name="terminal_ended">This session has ended.</string>
-    <string name="terminal_size">%1$d × %2$d</string>
-    <string name="terminal_also_mac">Also open on your Mac</string>
     <!-- The terminal's subtitle while it's open on the Mac as well: "120 × 40, also open on your Mac". -->
-    <string name="terminal_subtitle_mac">%1$s, also open on your Mac</string>
     <string name="terminal_hint">Pinch to change the text size. Drag to scroll back. Tap the screen to type.</string>
-    <string name="key_esc">esc</string>
-    <string name="key_tab">tab</string>
-    <string name="key_stab">⇧tab</string>
-    <string name="key_ctrlc">^C</string>
-    <string name="key_enter">⏎</string>
-    <string name="key_paste">paste</string>
-    <string name="key_keyboard">Keyboard</string>
-    <string name="key_up">Up</string>
-    <string name="key_down">Down</string>
-    <string name="key_left">Left</string>
-    <string name="key_right">Right</string>
     <string name="err_terminal">Couldn\'t open the terminal.</string>
     <string name="err_open_on_mac">Couldn\'t open it on the Mac.</string>
 
@@ -426,7 +407,6 @@
     <!-- Providers -->
     <string name="providers">Agents &amp; providers</string>
     <string name="save">Save</string>
-    <string name="saving">Saving…</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
 
@@ -564,9 +544,6 @@
     <string name="notif_sessions_channel_desc">When a session finishes, waits for you in its terminal, or stops with an error while Hypernova is in the background.</string>
     <string name="update_title">Update</string>
     <string name="update_body">Hypernova %1$s is ready on your Mac. Tap to get it.</string>
-    <string name="update_heading">A newer Hypernova is on your Mac.</string>
-    <string name="update_detail">Version %1$s, build %2$d (this phone has build %3$d). Updating keeps your pairing.</string>
-    <string name="update_get">Get the update</string>
     <string name="about_app_build">%1$s (build %2$d)</string>
     <string name="mode_change">Change the permission mode</string>
     <string name="busy_title">Unsent text in the terminal</string>
@@ -631,11 +608,6 @@
     <string name="limit_model">Model limit</string>
     <string name="limit_credits">Usage credit limit</string>
     <!-- Home: the account card. Its seam says what it is; a heading and one line say what it means. -->
-    <string name="account_seam_credits">Usage credits</string>
-    <string name="account_seam_signed_out">Signed out</string>
-    <string name="account_seam_no_plan">No plan</string>
-    <string name="account_seam_on_hold">On hold</string>
-    <string name="account_seam_unknown">Account</string>
     <string name="account_returns_in">returns in %1$s</string>
     <string name="account_rest_title">Claude is resting until %1$s</string>
     <string name="account_rest_body_auto">Your 5-hour limit is used up. Waiting sessions carry on by themselves %1$s.</string>

@@ -68,5 +68,4 @@
     <string name="cx_err_turn_on">Couldn’t turn Codex on.</string>
     <string name="cx_err_turn_off">Couldn’t turn Codex off.</string>
 
-    <string name="cx_paid_body">Codex is signed in with an API key on your Mac, so every run costs money.</string>
 </resources>

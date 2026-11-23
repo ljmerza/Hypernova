@@ -6,13 +6,11 @@
     <string name="chat_close">Close</string>
 
     <!-- Usage strip -->
-    <string name="chat_usage_open">Show usage</string>
     <string name="chat_compact">Compact</string>
     <string name="chat_context_said">Context %1$d%% full.</string>
     <string name="chat_context_about_said">Context about %1$d%% full.</string>
     <string name="chat_context_unknown_said">Context: shows after %1$s\'s next reply.</string>
     <string name="chat_tokens_said">%1$s tokens.</string>
-    <string name="chat_usage_title">Usage in this session</string>
     <string name="chat_plan_note">Your plan\'s windows, shared by every session.</string>
 
     <!-- To-do list -->
@@ -60,8 +58,6 @@
     <string name="chat_select">Select text</string>
     <string name="chat_select_hint">Long-press the words to select them.</string>
     <string name="chat_save_prompt">Save as quick prompt</string>
-    <string name="chat_saved_prompt">Saved. It\'s a chip over the prompt box now.</string>
-    <string name="chat_prompts_full">You have 12 quick prompts already. Long-press one to change or delete it.</string>
     <string name="chat_rewind">Rewind to here</string>
     <string name="chat_rewind_title">Rewind to here?</string>
     <string name="chat_rewind_body">The conversation goes back to here, and later messages are gone from the app: %1$s. This message comes back to the prompt box, to change and send again.</string>
