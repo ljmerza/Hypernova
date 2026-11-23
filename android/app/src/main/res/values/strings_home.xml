@@ -19,21 +19,21 @@
     <string name="notif_moved_on">Not sent: this was already answered, or it has changed. Open the session to see it now.</string>
 
     <!-- A Linux server or PC paired (data/ComputerWords.kt): its own words in place of a Mac's. -->
-    <string name="problem_not_running_linux">Hypernova isn\'t running on your server. On it, run hypernova doctor: it says what stopped and how to start it.</string>
+    <string name="problem_not_running_linux">The Hypernova service has stopped on this server. Running hypernova doctor there shows what went wrong and how to get it back up.</string>
     <string name="problem_tls_linux">The secure connection to your server failed. On it, run hypernova doctor to see what\'s wrong; if it keeps failing, pair again.</string>
     <string name="unpaired_body_linux">%1$s has stopped trusting this phone. To pair again, run hypernova pair there and scan the code that appears.</string>
-    <string name="problem_unpaired_linux">This phone was unpaired. Pair it again: run hypernova pair on your server.</string>
-    <string name="problem_code_expired_linux">Codes work once and last 10 minutes. On your server, run hypernova pair again and scan the new code.</string>
+    <string name="problem_unpaired_linux">This phone was unpaired by the server. To pair it again, run hypernova pair there.</string>
+    <string name="problem_code_expired_linux">That code ran out: each lasts 10 minutes and works once. On the server, run hypernova pair again, then scan the new code.</string>
 
-    <string name="empty_quiet_title">Nothing running right now.</string>
-    <string name="empty_quiet_body">Start a session here, or pick up one that ended.</string>
+    <string name="empty_quiet_title">All sessions are idle</string>
+    <string name="empty_quiet_body">Start a session, or resume one that ended.</string>
     <string name="empty_open_history">Open History</string>
 
     <string name="history_search">Search ended sessions</string>
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>
-    <string name="history_no_match">Nothing ended matches “%1$s”.</string>
-    <string name="history_none_in">Nothing in %1$s has ended lately.</string>
+    <string name="history_no_match">Nothing matches “%1$s”</string>
+    <string name="history_none_in">Nothing ended recently in %1$s</string>
     <!-- Full-text search: the Mac looks inside the conversations from 3 characters. -->
     <string name="history_searching">Searching inside conversations…</string>
     <!-- Resume with nothing sent (owner, 2026-11-16): History's long-press menu, an ended session's key, the desktop's pane. -->

@@ -8,7 +8,7 @@
         <item quantity="one">%d waiting on another server</item>
         <item quantity="other">%d waiting on other servers</item>
     </plurals>
-    <string name="a11y_filter_clear">Show all sessions</string>
+    <string name="a11y_filter_clear">Show every session</string>
     <string name="a11y_filter_showing">Showing %1$s</string>
 
     <string name="provider_card_bad_key">%1$s key refused</string>

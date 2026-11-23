@@ -9,8 +9,8 @@
     <string name="cx_mode_can_edit">Can edit</string>
     <string name="cx_mode_label_read_only">read only</string>
     <string name="cx_mode_label_can_edit">can edit</string>
-    <string name="cx_mode_read_only_desc">Reads and looks around. Asks before it changes anything.</string>
-    <string name="cx_mode_can_edit_desc">Edits files and runs commands in this folder. Asks before it goes further.</string>
+    <string name="cx_mode_read_only_desc">Reads and explores, and asks before changing anything.</string>
+    <string name="cx_mode_can_edit_desc">Inside this folder it can edit files and run commands. Going further needs your approval.</string>
     <string name="cx_mode_next_turn">The new mode applies when Codex starts its next turn.</string>
 
     <string name="cx_prompt_new_hint">What should Codex do?</string>
@@ -34,7 +34,7 @@
 
     <string name="cx_continued_from">Continued from %1$s</string>
     <string name="cx_continued_in">Continued in %1$s</string>
-    <string name="cx_hint_went_on">This conversation went on with %1$s</string>
+    <string name="cx_hint_went_on">This conversation carried on in %1$s</string>
     <string name="cx_went_on">The conversation now goes on in a newer session.</string>
     <string name="cx_switch_to_codex">Continue in Codex</string>
     <string name="cx_switch_to_claude">Continue in Claude</string>

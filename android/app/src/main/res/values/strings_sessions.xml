@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="state_mac_restarted">Mac restarted</string>
+    <string name="state_mac_restarted">Server restarted</string>
 </resources>

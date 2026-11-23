@@ -7,7 +7,7 @@
     <string name="provider_state_limited">Rate limited</string>
     <string name="provider_state_down">Not responding</string>
     <string name="provider_state_other">Can\'t answer</string>
-    <string name="state_out_of_credits">Out of credits</string>
+    <string name="state_out_of_credits">Out of credit</string>
     <string name="state_key_refused">Key refused</string>
     <string name="state_rate_limited">Rate limited</string>
     <string name="state_not_answering">Not answering</string>
@@ -51,7 +51,7 @@
 
     <string name="activity_provider_auto">paused on %1$s, resumes at %2$s</string>
     <string name="activity_provider_ready">%1$s is back, ready to resume</string>
-    <string name="activity_limit_ready">%1$s over, ready to continue</string>
+    <string name="activity_limit_ready">%1$s has reset: ready to resume</string>
 
     <string name="notice_provider_no_credit_title">No credit left on %1$s</string>
     <plurals name="notice_provider_no_credit">
