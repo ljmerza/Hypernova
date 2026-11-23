@@ -139,7 +139,7 @@ tunnel's (`wg0`, `tun0`…). So the VPN has to land the phone on a network the s
 normal interface.
 
 `hypernova lan on|off` turns the route on or off. What each port lets in:
-[LINUX.md, "Security"](LINUX.md#security) and [SECURITY-MODEL.md](SECURITY-MODEL.md).
+[LINUX.md, "Ports"](LINUX.md#security) and [SECURITY-MODEL.md](SECURITY-MODEL.md).
 
 ## Update
 
@@ -610,7 +610,7 @@ The `hypernova-home` volume holds your state: paired phones, settings, keys and 
 Without `--network host`, nothing reaches the network and no phone can get in. With it, the
 container shares the host's ports, so don't run it next to a Hypernova installed on that host.
 `--build-arg CLAUDE=no` builds the image without Claude Code. More:
-[LINUX.md, "Try it in Docker"](LINUX.md#try-it-in-docker).
+[LINUX.md, "Docker"](LINUX.md#docker).
 
 **Codex**: the image has no Node.js on its PATH, which Codex's npm package needs. Take the Linux
 build that Codex itself puts in its [GitHub releases](https://github.com/openai/codex/releases)

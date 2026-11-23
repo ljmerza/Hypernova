@@ -338,7 +338,7 @@
     <string name="plan_approved">Plan approved</string>
     <string name="kept_planning">Kept planning</string>
     <string name="always_allowed_short">Always allowed</string>
-    <string name="by_mac">on the Mac</string>
+    <string name="by_mac">in the terminal</string>
     <string name="by_terminal">in the terminal</string>
 
     <string name="prompt">Prompt</string>

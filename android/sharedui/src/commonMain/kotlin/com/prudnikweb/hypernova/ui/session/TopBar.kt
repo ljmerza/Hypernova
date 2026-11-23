@@ -210,7 +210,7 @@ fun weekPaceOf(codexSession: Boolean, plan: Boolean, usage: Usage, codex: CodexS
  * The week of its own that [model] (an id, an alias or a name, as the bar names the session's model)
  * spends on the plan, matched by family as the model pickers do; null when it has none or isn't
  * known yet. [weeks] (`Usage.models`) are read off Claude Code's /usage screen every 15 minutes,
- * so this can be up to 15 minutes old (docs/PROTOCOL.md, "Per-model weeks").
+ * so this can be up to 15 minutes old (docs/PROTOCOL.md, "Per-model weeks (the usage probe)").
  */
 fun modelWeekOf(weeks: List<ModelWeek>, model: String): ModelWeek? =
     ModelCatalog.week(ModelOption(value = null, name = model, model = model), weeks)

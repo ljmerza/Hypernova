@@ -634,7 +634,7 @@ class SettingsCallsTest {
         assertEquals(Fetched.Failed("It broke."), rig.call { rig.hub.activityReport(Period.Month) })
     }
 
-    // ─── Send later (docs/PROTOCOL.md, "Send later") ───
+    // ─── Send later (docs/PROTOCOL.md, "Messages: waiting messages") ───
 
     private fun deferredItem(id: String, sessionId: String) = JSONObject()
         .put("id", id).put("sessionId", sessionId).put("text", "hello").put("status", "waiting")
