@@ -10,7 +10,7 @@ import { maskSecrets, type Ev, type ParseState, type ToolEv } from './normalize.
 export const CHART_TOOL = 'mcp__easel__chart'
 
 export type ChartForm = 'line' | 'columns' | 'bars' | 'sparks' | 'share'
-// A chart as a phone reads it (mapping.tsv's Chart rows). [journal]: drawn on a log scale.
+// A chart as a phone reads it (mapping.tsv's Chart rows). [ratioScale]: drawn on a log scale.
 export type ChartSeries = { handle: string; readings: (number | null)[] }
 export type ChartMark = { moment: number; caption: string | null }
 export type Chart = {
@@ -22,7 +22,7 @@ export type Chart = {
   timestamps: number[] | null
   series: ChartSeries[]
   stacked: boolean
-  journal: boolean
+  ratioScale: boolean
   highlights: ChartMark[]
   remainder: number | null
   leftOut: number
@@ -531,7 +531,7 @@ export function readChart(input: unknown, earlier: ToolEv[]): Chart | null {
     timestamps: chartTimes,
     series: series.map((s) => ({ handle: clean(s.name, CHART_LIMITS.label), readings: pick.map((j) => s.values[j] ?? null) })),
     stacked,
-    journal: log,
+    ratioScale: log,
     highlights: marks,
     remainder: rest,
     leftOut,
