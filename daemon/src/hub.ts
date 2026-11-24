@@ -38,6 +38,7 @@ import { ruleString } from './always.ts'
 import { deaths, jobEnd } from './job-deaths.ts'
 import { openRecords, type Client, type Rec as RecordsRec, type Session as RecordsSession } from './hub/records/records.ts'
 import { openTranscripts } from './hub/transcripts/transcripts.ts'
+import type { TranscriptsHost } from './hub/transcripts/contract.ts'
 import { AWAY_MESSAGE, AWAY_MS, HANDED_BACK as HANDED_BACK_WORDS, SESSION_TOOLS, openApprovals, type Answer, type HandedBackAsk } from './hub/approvals/approvals.ts'
 import { openRegistry, type AgentJob } from './hub/registry/registry.ts'
 import { openUsage, type ModelWindow, type Reading, type Usage as MeterUsage } from './hub/usage/usage.ts'
@@ -150,7 +151,9 @@ const transcripts = openTranscripts({
   noteToolStart: (id, toolUseId, at) => records.noteToolStart(id, toolUseId, at),
   modelFromTranscript: (r, model) => records.modelFromTranscript(r as never, model),
   applyAccount: (r) => records.applyAccount(r as never),
-  newParseState: () => newParseState(),
+  // The parse state's blocker is blockers.ts's classification, in the wire's names (as the records piece reads
+  // it); the transcripts contract still types it with the given reader's own Blocked.
+  newParseState: () => newParseState() as unknown as ReturnType<TranscriptsHost['newParseState']>,
   feedLine: (st, line) => {
     feedLine(st as ParseState, line)
     chartsAfterLine(st as ParseState, line)
