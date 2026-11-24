@@ -138,9 +138,9 @@ function phone(tid: string, cols: number, rows: number) {
         return
       }
       const m = JSON.parse(String(d))
-      if (m.t === 'hello') term.unicode.activeVersion = m.unicode === '15-graphemes' ? '15-graphemes' : '6'
-      if ((m.t === 'hello' || m.t === 'state') && m.cols && m.rows) put(() => term.resize(m.cols, m.rows))
-      if (m.topic === 'overview.full') {
+      if (m.topic === 'tty.opened') term.unicode.activeVersion = m.unicode === '15-graphemes' ? '15-graphemes' : '6'
+      if ((m.topic === 'tty.opened' || m.topic === 'tty.status') && m.width && m.height) put(() => term.resize(m.width, m.height))
+      if (m.topic === 'tty.screen') {
         snapshots++
         put(async () => {
           term.reset()
@@ -250,7 +250,7 @@ test('a /btw panel left open is put away before the next question; one still ans
   assert.ok((await typeInto(tid, `/btw ${slow}`)).ok)
   await until('the slow panel open', async () => readAside((await lines(tid)).join('\n'), slow)?.state === 'asking', 15_000)
   await assert.rejects(askAside(id, `${T} side behind the slow one`), (e: any) => {
-    assert.equal(e.code, 'waiting')
+    assert.equal(e.code, 'dialog_open')
     assert.match(e.message, /still being answered in the terminal: “\[Hypernova test\] side slow one”/)
     return true
   })
@@ -266,9 +266,9 @@ test('a side question refused for a menu in the terminal names its question and 
   save('4-menu', (await lines(tid)).join('\n'))
   await assert.rejects(askAside(id, `${T} side behind a menu`), (e: any) => {
     save('4-refusal', e.message)
-    assert.equal(e.code, 'waiting')
+    assert.equal(e.code, 'dialog_open')
     assert.match(e.message, /^Claude is asking in the terminal: “.+” \(1\. .+ · 2\. .+\)\. Answer it first, in the chat or in the terminal\.$/)
-    assert.equal(e.extra?.showing?.kind, 'menu')
+    assert.equal(e.extra?.onScreen?.kind, 'dialog')
     return true
   })
   pressKeys(tid, '\x1b')

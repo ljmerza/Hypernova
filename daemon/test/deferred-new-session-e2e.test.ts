@@ -58,7 +58,7 @@ addPhone(addDevice, TOKEN, { name: 'Phone', model: 'P' })
 
 const until = waiter({ ms: 90_000, every: 150 })
 const call = async (method: string, path: string, body?: unknown) => {
-  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  const r = await fetch(`http://127.0.0.1:${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, protocol: '2', 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   const text = await r.text()
   assert.ok(!text.includes(SERVER), `a server's command reached a client from ${path}`)
   return { status: r.status, json: JSON.parse(text) as any }
@@ -108,9 +108,9 @@ async function fired(itemId: string): Promise<string> {
 }
 
 test('in a shared terminal: an item that fires once starts one session in the folder with the words and the mode, the approved server only, no question', { skip, timeout: 180_000 }, async () => {
-  const add = await call('POST', '/api/later', { newSession: { folder: proj, agent: 'claude', permissionMode: 'acceptEdits', title: '[Hypernova test] nightly' }, text: 'Say hello [Hypernova test].', when: { kind: 'at', at: Date.now() + 500 } })
+  const add = await call('POST', '/api/later', { startChat: { directory: proj, engine: 'claude', askMode: 'acceptEdits', heading: '[Hypernova test] nightly' }, content: 'Say hello [Hypernova test].', schedule: { category: 'once', moment: Date.now() + 500 } })
   assert.equal(add.status, 200, JSON.stringify(add.json))
-  const itemId = add.json.item.id
+  const itemId = add.json.planned.ref
   const sid = await fired(itemId)
   const r = hub.getSession(sid)!
   assert.equal(r.cwd, proj, 'in the folder')
@@ -122,7 +122,7 @@ test('in a shared terminal: an item that fires once starts one session in the fo
   assert.equal(started('evil'), false, 'the one nobody approved did not')
   const said = notices(sid)
   assert.ok(said.some((t) => t.includes('evil')), `its chat says so: ${JSON.stringify(said)}`)
-  assert.equal((await call('GET', '/api/later')).json.items.find((i: any) => i.id === itemId).lastSessionId, sid)
+  assert.equal((await call('GET', '/api/later')).json.scheduled.find((i: any) => i.ref === itemId).lastChatRef, sid)
   // Fired once: nothing more was started for it.
   await sleep(2000)
   const mine = hub.listSessions().filter((s) => s.cwd === proj)
@@ -140,9 +140,9 @@ test('as a `claude agents` job: the same', { skip, timeout: 180_000 }, async () 
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ ...set, enabledMcpjsonServers: ['good', 'sdkgood', 'agentgood'] }))
   settings.claudeAgents = true
   try {
-    const add = await call('POST', '/api/later', { newSession: { folder, agent: 'claude', permissionMode: null, title: null }, text: 'Say hello as a job [Hypernova test].', when: { kind: 'at', at: Date.now() } })
+    const add = await call('POST', '/api/later', { startChat: { directory: folder, engine: 'claude', askMode: null, heading: null }, content: 'Say hello as a job [Hypernova test].', schedule: { category: 'once', moment: Date.now() } })
     assert.equal(add.status, 200, JSON.stringify(add.json))
-    const sid = await fired(add.json.item.id)
+    const sid = await fired(add.json.planned.ref)
     await sleep(2000)
     assert.equal(hub.getSession(sid)?.workFolder, folder)
     assert.equal(started('agentgood'), true, 'the approved server started')
