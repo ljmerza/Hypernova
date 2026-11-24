@@ -13,13 +13,13 @@ object ChatRowsFixtures {
 
     fun thinking(id: String, ts: Long, chars: Int = 42) = WEvent.Thinking(id, ts, chars)
 
-    fun notice(id: String, text: String, tone: String = "info", command: String? = null, ts: Long = 3_000, blocker: String? = null) =
+    fun notice(id: String, text: String, tone: String = "plain", command: String? = null, ts: Long = 3_000, blocker: String? = null) =
         WEvent.Notice(id, ts, text, tone, command = command, blocker = blocker)
 
     fun tool(
         id: String,
         name: String,
-        status: String = "done",
+        status: String = "finished",
         summary: String? = null,
         input: Map<String, String> = emptyMap(),
         output: String? = null,
@@ -39,7 +39,7 @@ object ChatRowsFixtures {
         toolName: String = "Bash",
         summary: String = "Bash: make seeds",
         input: Map<String, String> = mapOf("command" to "make seeds"),
-        kind: String = "tool",
+        kind: String = "call",
         session: String = SESSION,
         agentId: String? = null,
         agentLabel: String? = null,
@@ -56,7 +56,7 @@ object ChatRowsFixtures {
         id: String,
         toolUseId: String?,
         startedAt: Long = 1_000,
-        status: String = "running",
+        status: String = "in_flight",
         parent: String? = null,
         workflow: String? = null,
     ) = WAgent(
@@ -64,7 +64,7 @@ object ChatRowsFixtures {
         startedAt, null, startedAt, null, null, null,
     )
 
-    fun workflow(id: String, toolUseId: String?, startedAt: Long = 1_000, status: String = "running") =
+    fun workflow(id: String, toolUseId: String?, startedAt: Long = 1_000, status: String = "in_flight") =
         WWorkflow(id, SESSION, toolUseId, "flow-$id", null, status, emptyList(), 0, 0, 0, startedAt, null, null, null)
 
     fun rows(

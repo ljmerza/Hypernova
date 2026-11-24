@@ -12,18 +12,18 @@ import org.junit.Test
 class DataApiModelCatalogTest {
 
     private val example = """
-        {"providers": [
-          {"providerId": "anthropic", "source": "claude", "models": [
-             {"value": null, "name": "Default", "model": "claude-opus-5-5", "description": "Claude Code’s own choice", "context": 1000000},
-             {"value": "opus", "name": "Opus 5.5", "model": "claude-opus-5-5", "context": 1000000},
-             {"value": "claude-opus-4-7", "name": "Opus 4.7", "older": true}],
-           "setDefault": {"value": "sonnet", "model": "claude-sonnet-5-5", "name": "Sonnet 5.5"}},
-          {"providerId": "openrouter", "source": "catalogue", "error": "unreachable", "models": [
-             {"value": "x/free", "name": "Free one", "slot": "default", "price": {"input": 0, "output": 0}}]}
+        {"backends": [
+          {"backendRef": "anthropic", "comesFrom": "claude", "llms": [
+             {"setTo": null, "handle": "Default", "llm": "claude-opus-5-5", "about": "Claude Code’s own choice", "windowTokens": 1000000},
+             {"setTo": "opus", "handle": "Opus 5.5", "llm": "claude-opus-5-5", "windowTokens": 1000000},
+             {"setTo": "claude-opus-4-7", "handle": "Opus 4.7", "earlierVersions": true}],
+           "setDefault": {"setTo": "sonnet", "llm": "claude-sonnet-5-5", "handle": "Sonnet 5.5"}},
+          {"backendRef": "openrouter", "comesFrom": "catalogue", "trouble": "no_route", "llms": [
+             {"setTo": "x/free", "handle": "Free one", "seat": "default", "cost": {"promptRate": 0, "replyRate": 0}}]}
         ]}
     """.trimIndent()
 
-    private fun provider(id: String, builtIn: Boolean = false, kind: String = "custom", models: ProviderModels = ProviderModels()) =
+    private fun provider(id: String, builtIn: Boolean = false, kind: String = "self_hosted", models: ProviderModels = ProviderModels()) =
         Provider(id, "P $id", kind, null, true, models, builtIn)
 
     private val sub = provider("anthropic", builtIn = true, kind = "anthropic")
@@ -45,17 +45,17 @@ class DataApiModelCatalogTest {
             a.models,
         )
         val o = lists[1]
-        assertEquals(ModelList("openrouter", "catalogue", listOf(ModelOption("x/free", "Free one", slot = "default", price = ModelPrice(0.0, 0.0))), "unreachable", null), o)
+        assertEquals(ModelList("openrouter", "catalogue", listOf(ModelOption("x/free", "Free one", slot = "default", price = ModelPrice(0.0, 0.0))), "no_route", null), o)
     }
 
     @Test fun wireLeavesOutAndReadsAsAbsent() {
         assertEquals(emptyList<ModelList>(), ModelCatalog.wire(JSONObject()))
-        assertEquals(emptyList<ModelList>(), ModelCatalog.wire(JSONObject("""{"providers":{}}""")))
-        assertEquals(emptyList<ModelList>(), ModelCatalog.wire(JSONObject("""{"providers":"x"}""")))
+        assertEquals(emptyList<ModelList>(), ModelCatalog.wire(JSONObject("""{"backends":{}}""")))
+        assertEquals(emptyList<ModelList>(), ModelCatalog.wire(JSONObject("""{"backends":"x"}""")))
         val lists = ModelCatalog.wire(
             JSONObject(
-                """{"providers":[1, null, {"source":"x"}, {"providerId":"  "}, {"providerId":"p", "models":"no", "setDefault":"no", "error":""},
-                   {"providerId":"q", "models":[{"name":""}, {"value":"v"}, 3, {"name":"Ok"}], "setDefault":{"value":" "}}]}""",
+                """{"backends":[1, null, {"comesFrom":"x"}, {"backendRef":"  "}, {"backendRef":"p", "llms":"no", "setDefault":"no", "trouble":""},
+                   {"backendRef":"q", "llms":[{"handle":""}, {"setTo":"v"}, 3, {"handle":"Ok"}], "setDefault":{"setTo":" "}}]}""",
             ),
         )
         assertEquals(listOf("p", "q"), lists.map { it.providerId })
@@ -66,29 +66,29 @@ class DataApiModelCatalogTest {
 
     @Test fun optionRules() {
         assertNull(ModelCatalog.option(JSONObject()))
-        assertNull(ModelCatalog.option(JSONObject("""{"name":"  ","value":"v"}""")))
+        assertNull(ModelCatalog.option(JSONObject("""{"handle":"  ","setTo":"v"}""")))
         assertEquals(
             ModelOption("v", "N", "m", "d", 5, ModelPrice(1.5, 3.0), true, ""),
-            ModelCatalog.option(JSONObject("""{"name":"N","value":"v","model":"m","description":"d","context":5,"price":{"input":1.5,"output":"3"},"older":true,"slot":""}""")),
+            ModelCatalog.option(JSONObject("""{"handle":"N","setTo":"v","llm":"m","about":"d","windowTokens":5,"cost":{"promptRate":1.5,"replyRate":"3"},"earlierVersions":true,"seat":""}""")),
         )
         assertEquals(
             ModelOption(null, "N"),
-            ModelCatalog.option(JSONObject("""{"name":"N","value":" ","model":"","description":" ","context":0,"price":{"input":-1,"output":3},"older":"no","slot":null}""")),
+            ModelCatalog.option(JSONObject("""{"handle":"N","setTo":" ","llm":"","about":" ","windowTokens":0,"cost":{"promptRate":-1,"replyRate":3},"earlierVersions":"no","seat":null}""")),
         )
-        assertNull(ModelCatalog.option(JSONObject("""{"name":"N","context":-5}"""))!!.context)
-        assertNull(ModelCatalog.option(JSONObject("""{"name":"N","context":"big"}"""))!!.context)
-        assertNull(ModelCatalog.option(JSONObject("""{"name":"N","price":{"input":1}}"""))!!.price)
-        assertNull(ModelCatalog.option(JSONObject("""{"name":"N","price":{"input":1,"output":"x"}}"""))!!.price)
-        assertNull(ModelCatalog.option(JSONObject("""{"name":"N","price":[1,2]}"""))!!.price)
-        assertEquals(ModelPrice(0.0, 0.0), ModelCatalog.option(JSONObject("""{"name":"N","price":{"input":0,"output":0}}"""))!!.price)
-        assertEquals("  ", ModelCatalog.option(JSONObject("""{"name":"N","slot":"  "}"""))!!.slot)
+        assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","windowTokens":-5}"""))!!.context)
+        assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","windowTokens":"big"}"""))!!.context)
+        assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"promptRate":1}}"""))!!.price)
+        assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"promptRate":1,"replyRate":"x"}}"""))!!.price)
+        assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","cost":[1,2]}"""))!!.price)
+        assertEquals(ModelPrice(0.0, 0.0), ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"promptRate":0,"replyRate":0}}"""))!!.price)
+        assertEquals("  ", ModelCatalog.option(JSONObject("""{"handle":"N","seat":"  "}"""))!!.slot)
     }
 
     @Test fun setDefaultRules() {
         assertNull(ModelCatalog.setDefault(JSONObject()))
-        assertNull(ModelCatalog.setDefault(JSONObject("""{"value":" ","name":"x"}""")))
-        assertEquals(SetDefault("opus", null, "opus"), ModelCatalog.setDefault(JSONObject("""{"value":"opus","model":" ","name":""}""")))
-        assertEquals(SetDefault("opus", "m", "Opus"), ModelCatalog.setDefault(JSONObject("""{"value":"opus","model":"m","name":"Opus"}""")))
+        assertNull(ModelCatalog.setDefault(JSONObject("""{"setTo":" ","handle":"x"}""")))
+        assertEquals(SetDefault("opus", null, "opus"), ModelCatalog.setDefault(JSONObject("""{"setTo":"opus","llm":" ","handle":""}""")))
+        assertEquals(SetDefault("opus", "m", "Opus"), ModelCatalog.setDefault(JSONObject("""{"setTo":"opus","llm":"m","handle":"Opus"}""")))
     }
 
     // ── The lists ──
@@ -193,11 +193,11 @@ class DataApiModelCatalogTest {
         assertNull(ModelCatalog.defaultName(null, null, false))
         assertNull(ModelCatalog.defaultName(listOf(ModelList("openrouter", "catalogue", ModelCatalog.CLAUDE)), null, false))
         // The server's stand-in before Claude Code answered.
-        assertNull(ModelCatalog.defaultName(listOf(ModelList("anthropic", "builtin", ModelCatalog.CLAUDE)), null, false))
+        assertNull(ModelCatalog.defaultName(listOf(ModelList("anthropic", "stock", ModelCatalog.CLAUDE)), null, false))
         // A stand-in with a set default does say.
         assertEquals(
             "Sonnet 5.5",
-            ModelCatalog.defaultName(listOf(ModelList("anthropic", "builtin", ModelCatalog.CLAUDE, setDefault = SetDefault("sonnet", null, "S"))), null, false),
+            ModelCatalog.defaultName(listOf(ModelList("anthropic", "stock", ModelCatalog.CLAUDE, setDefault = SetDefault("sonnet", null, "S"))), null, false),
         )
         assertEquals("Opus 5.5", ModelCatalog.defaultName(listOf(ModelList("anthropic", "claude", ModelCatalog.CLAUDE)), null, false))
         assertEquals("Sonnet 5.5", ModelCatalog.defaultName(ModelCatalog.wire(JSONObject(example)), null, false))

@@ -39,7 +39,7 @@ object DebugScrub {
     private val query = Regex("""[?&][\w.-]+=[^\s&]*""")
     private val bearer = Regex("""(?i)\b(bearer|basic)\s+\S+""")
     private val named = Regex(
-        """(?i)\b((?:[a-z0-9]+[_.-])*(?:token|secret|password|passwd|pwd|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?|ticket|session[_-]?key|otp))(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&}\]]+)""",
+        """(?i)\b((?:[a-z0-9]+[_.-])*(?:token|secret|password|passwd|pwd|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?|ticket|pass(?:code)?|session[_-]?key|otp))(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&}\]]+)""",
     )
     private val code = Regex("""(?i)\b((?:pair(?:ing)?[-_ ]?)?code)(["']?\s*[:=]\s*)(?!\d{1,4}\b)("[^"]*"|'[^']*'|[^\s,;&}\]]+)""")
     private val assignment = Regex("""\b([A-Za-z_][\w.-]*)=("[^"]*"|'[^']*'|\S+)""")
@@ -50,7 +50,7 @@ object DebugScrub {
     private val email = Regex("""\b[\w.+-]+@[\w-]+\.[\w.-]+""")
     private val hexPairs = Regex("""\b(?:[0-9A-Fa-f]{2}[:-]){7,}[0-9A-Fa-f]{2}\b""")
     private val windowsPath = Regex("""\b[A-Za-z]:\\\S*""")
-    private val absolutePath = Regex("""(?<![\w./:-])~?/(?!v1(?:/|\b)|download/|p/…)[\w.@%+~-]+(?:/[\w.@%+~-]*)+""")
+    private val absolutePath = Regex("""(?<![\w./:-])~?/(?!v1(?:/|\b)|api(?:/|\b)|download/|p/…)[\w.@%+~-]+(?:/[\w.@%+~-]*)+""")
     private val relativePath = Regex("""(?<![\w./:…-])[\w.@%+~-]+(?:/[\w.@%+~-]+)+/?""")
     private val longRun = Regex("""[A-Za-z0-9_+=-]{20,}""")
     private val uuid = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
@@ -91,7 +91,7 @@ object DebugScrub {
 
     /**
      * A request's route with its ids, from a whole URL or a path, and nothing else of it: never its query
-     * (`?path=`, `?ticket=`), and only segments that can be a route's word or an id. A preview's link
+     * (`?location=`, `?pass=`), and only segments that can be a route's word or an id. A preview's link
      * (`/p/<token>/<file>`) holds both a credential and a file's name, so all of it goes.
      */
     fun route(urlOrPath: String): String {

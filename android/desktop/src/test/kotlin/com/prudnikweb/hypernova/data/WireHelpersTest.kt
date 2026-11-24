@@ -181,7 +181,7 @@ class WireHelpersTest {
     }
 
     @Test fun mapObjectsWithReader() {
-        val a = JSONArray("""[{"id":"s1"},{"title":"no id"},{"id":"s2"}]""")
+        val a = JSONArray("""[{"ref":"s1"},{"heading":"no id"},{"ref":"s2"}]""")
         assertEquals(listOf("s1", "s2"), a.mapObjects(Wire::session).map { it.id })
     }
 
@@ -254,32 +254,32 @@ class WireHelpersTest {
     @Test fun androidNumbersInFlattenedInput() {
         val input = JSONObject().put("i", 3).put("l", 4_000_000_000L).put("d", 2.5)
             .put("list", JSONArray().put(1).put(2L).put(0.5))
-        val e = Wire.event(JSONObject().put("id", "e").put("ts", 1).put("kind", "tool").put("input", input)) as WEvent.Tool
+        val e = Wire.event(JSONObject().put("ref", "e").put("stamp", 1).put("category", "call").put("toolArgs", input)) as WEvent.Tool
         val expected = mapOf("i" to "3", "l" to "4000000000", "d" to "2.5", "list" to "1, 2, 0.5")
         assertEquals(expected, e.input)
         assertEquals(1L, e.ts)
-        assertEquals(expected, Wire.approval(JSONObject().put("id", "a").put("input", input)).input)
+        assertEquals(expected, Wire.approval(JSONObject().put("ref", "a").put("toolArgs", input)).input)
     }
 
     @Test fun androidNumbersInReaders() {
         val s = Wire.session(
-            JSONObject().put("id", "s").put("createdAt", 10).put("lastActivityAt", 20L)
-                .put("contextPct", 42).put("costUsd", 0.25).put("queued", 2L)
+            JSONObject().put("ref", "s").put("madeTime", 10).put("recentTime", 20L)
+                .put("contextUsedPercent", 42).put("dollars", 0.25).put("waitingCount", 2L)
         )
         assertEquals(10L, s.createdAt)
         assertEquals(20L, s.lastActivityAt)
         assertEquals(42.0, s.contextPct)
         assertEquals(0.25, s.costUsd)
         assertEquals(2, s.queued)
-        val b = Wire.battery(JSONObject().put("percent", 84.5).put("minutesLeft", 30L))!!
+        val b = Wire.battery(JSONObject().put("charge", 84.5).put("runtimeLeft", 30L))!!
         assertEquals(85, b.percent)
         assertEquals(30, b.minutesLeft)
-        assertEquals(84, Wire.battery(JSONObject().put("percent", 84))!!.percent)
+        assertEquals(84, Wire.battery(JSONObject().put("charge", 84))!!.percent)
     }
 
     // ── flattened input ──
     private fun toolInput(input: String): Map<String, String> =
-        (Wire.event(j("""{"id":"e","ts":1,"kind":"tool","input":$input}""")) as WEvent.Tool).input
+        (Wire.event(j("""{"ref":"e","stamp":1,"category":"call","toolArgs":$input}""")) as WEvent.Tool).input
 
     @Test fun flattenedValueTypes() {
         val m = toolInput(
@@ -304,23 +304,27 @@ class WireHelpersTest {
         assertEquals(emptyMap(), toolInput("\"cmd\""))
         assertEquals(emptyMap(), toolInput("[1,2]"))
         assertEquals(emptyMap(), toolInput("null"))
-        val a = Wire.approval(j("""{"id":"a","input":{"command":"ls","n":2,"x":{"y":1}}}"""))
+        val a = Wire.approval(j("""{"ref":"a","toolArgs":{"command":"ls","n":2,"x":{"y":1}}}"""))
         assertEquals(mapOf("command" to "ls", "n" to "2"), a.input)
     }
 
-    // ── toJson ──
+    // ── toJson (what the app sends: a provider's `Provider`/`Provider.models` names, see NOTES.md "Change 5") ──
     @Test fun providerModelsToJson() {
         assertTrue(ProviderModels().toJson().similar(JSONObject()))
         assertEquals(0, ProviderModels(" ", "", null, "\t").toJson().length())
         val o = ProviderModels(default = "  big  ", opus = "o", sonnet = " ", haiku = null).toJson()
-        assertTrue(o.similar(j("""{"default":"big","opus":"o"}""")), o.toString())
+        assertTrue(o.similar(j("""{"main":"big","opus":"o"}""")), o.toString())
     }
 
     @Test fun providerInputToJson() {
-        val o = ProviderInput(" My provider ", " custom ", "  https://x.test/v1 ", " ", ProviderModels()).toJson()
-        assertTrue(o.similar(j("""{"name":"My provider","kind":" custom ","baseUrl":"https://x.test/v1","models":{}}""")), o.toString())
+        val o = ProviderInput(" My provider ", " self_hosted ", "  https://x.test/v1 ", " ", ProviderModels()).toJson()
+        assertTrue(o.similar(j("""{"handle":"My provider","category":" self_hosted ","endpoint":"https://x.test/v1","llms":{}}""")), o.toString())
         val p = ProviderInput("n", "anthropic", null, " key ", ProviderModels(haiku = " h ")).toJson()
-        assertTrue(p.similar(j("""{"name":"n","kind":"anthropic","apiKey":"key","models":{"haiku":"h"}}""")), p.toString())
-        assertFalse(p.has("baseUrl"))
+        assertTrue(p.similar(j("""{"handle":"n","category":"anthropic","secretKey":"key","llms":{"haiku":"h"}}""")), p.toString())
+        assertFalse(p.has("endpoint"))
+        // None of the old names is written any more.
+        val all = ProviderInput("n", "k", "u", "key", ProviderModels("d", "o", "s", "h")).toJson()
+        for (old in listOf("name", "kind", "baseUrl", "apiKey", "models")) assertFalse(all.has(old), old)
+        assertFalse(all.getJSONObject("llms").has("default"))
     }
 }

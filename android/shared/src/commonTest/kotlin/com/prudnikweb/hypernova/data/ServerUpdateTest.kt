@@ -15,7 +15,7 @@ class ServerUpdateTest {
     }
 
     @Test fun offUnlessTheServerSaysOn() {
-        val u = ServerUpdate.parse(JSONObject("""{"auto":false,"available":true,"reason":null,"state":"idle","target":null,"last":null}"""))!!
+        val u = ServerUpdate.parse(JSONObject("""{"automatic":false,"present":true,"cause":null,"condition":"resting","aim":null,"previous":null}"""))!!
         assertFalse(u.auto)
         assertTrue(u.available)
         assertNull(u.reason)
@@ -24,35 +24,35 @@ class ServerUpdateTest {
     }
 
     @Test fun notAvailableHereSaysWhy() {
-        val u = ServerUpdate.parse(JSONObject("""{"auto":true,"available":false,"reason":"Installed from a checkout.","state":"idle"}"""))!!
+        val u = ServerUpdate.parse(JSONObject("""{"automatic":true,"present":false,"cause":"Installed from a checkout.","condition":"resting"}"""))!!
         assertTrue(u.auto)
         assertFalse(u.available)
         assertEquals("Installed from a checkout.", u.reason)
     }
 
     @Test fun waitingAndInstallingCarryTheirTag_anUnknownStateIsIdle() {
-        assertEquals("v0.9.0", ServerUpdate.parse(JSONObject("""{"auto":true,"available":true,"state":"waiting","target":"v0.9.0"}"""))!!.target)
-        assertEquals(ServerUpdate.INSTALLING, ServerUpdate.parse(JSONObject("""{"auto":true,"available":true,"state":"installing","target":"v0.9.0"}"""))!!.state)
-        val odd = ServerUpdate.parse(JSONObject("""{"auto":true,"available":true,"state":"exploding","target":"v0.9.0"}"""))!!
+        assertEquals("v0.9.0", ServerUpdate.parse(JSONObject("""{"automatic":true,"present":true,"condition":"queued_up","aim":"v0.9.0"}"""))!!.target)
+        assertEquals(ServerUpdate.INSTALLING, ServerUpdate.parse(JSONObject("""{"automatic":true,"present":true,"condition":"setting_up","aim":"v0.9.0"}"""))!!.state)
+        val odd = ServerUpdate.parse(JSONObject("""{"automatic":true,"present":true,"condition":"exploding","aim":"v0.9.0"}"""))!!
         assertEquals(ServerUpdate.IDLE, odd.state)
         assertNull(odd.target)
     }
 
     @Test fun theLastUpdate() {
-        val u = ServerUpdate.parse(JSONObject("""{"auto":true,"available":true,"state":"idle","last":{"from":"0.8.0","to":"0.9.0","at":1800000000000}}"""))!!
+        val u = ServerUpdate.parse(JSONObject("""{"automatic":true,"present":true,"condition":"resting","previous":{"startPoint":"0.8.0","toward":"0.9.0","moment":1800000000000}}"""))!!
         assertEquals(ServerUpdate.Last("0.8.0", "0.9.0", 1800000000000L), u.last)
-        assertNull(ServerUpdate.parse(JSONObject("""{"auto":true,"available":true,"last":{"from":"","to":"0.9.0"}}"""))!!.last)
+        assertNull(ServerUpdate.parse(JSONObject("""{"automatic":true,"present":true,"previous":{"startPoint":"","toward":"0.9.0"}}"""))!!.last)
     }
 
     @Test fun aFailureSaysWhatAndWhatNext_anOlderDaemonSaysNothing() {
-        val u = ServerUpdate.parse(JSONObject("""{"auto":true,"available":true,"state":"idle","failure":{"tag":"v0.9.0","why":"it broke","at":5,"next":9}}"""))!!
+        val u = ServerUpdate.parse(JSONObject("""{"automatic":true,"present":true,"condition":"resting","failure":{"marker":"v0.9.0","because":"it broke","moment":5,"remedy":9}}"""))!!
         assertEquals(ServerUpdate.Failure("v0.9.0", "it broke", 5L, 9L), u.failure)
         assertEquals("0.9.0", u.failure!!.version)
-        val final = ServerUpdate.parse(JSONObject("""{"auto":true,"available":true,"state":"idle","failure":{"tag":"v0.9.0","why":null,"at":null,"next":null}}"""))!!
+        val final = ServerUpdate.parse(JSONObject("""{"automatic":true,"present":true,"condition":"resting","failure":{"marker":"v0.9.0","because":null,"moment":null,"remedy":null}}"""))!!
         assertNull(final.failure!!.next)
         assertNull(final.failure!!.why)
-        assertNull(ServerUpdate.parse(JSONObject("""{"auto":true,"available":true,"state":"idle"}"""))!!.failure)
-        assertNull(ServerUpdate.parse(JSONObject("""{"auto":true,"available":true,"state":"idle","failure":{"tag":""}}"""))!!.failure)
+        assertNull(ServerUpdate.parse(JSONObject("""{"automatic":true,"present":true,"condition":"resting"}"""))!!.failure)
+        assertNull(ServerUpdate.parse(JSONObject("""{"automatic":true,"present":true,"condition":"resting","failure":{"marker":""}}"""))!!.failure)
     }
 
     @Test fun aVersionChangeIsALogLine() {
@@ -62,8 +62,8 @@ class ServerUpdateTest {
     }
 
     @Test fun theSnapshotCarriesIt() {
-        val mac = Wire.mac(JSONObject("""{"id":"m","name":"z2","update":{"auto":true,"available":true,"state":"idle"}}"""))
+        val mac = Wire.mac(JSONObject("""{"ref":"m","handle":"z2","upgrade":{"automatic":true,"present":true,"condition":"resting"}}"""))
         assertTrue(mac.update!!.auto)
-        assertNull(Wire.mac(JSONObject("""{"id":"m","name":"z2"}""")).update)
+        assertNull(Wire.mac(JSONObject("""{"ref":"m","handle":"z2"}""")).update)
     }
 }

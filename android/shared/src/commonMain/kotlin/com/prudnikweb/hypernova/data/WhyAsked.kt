@@ -37,12 +37,12 @@ data class Why(val kind: String, val text: String, val rule: String?, val source
         /** From the wire; null without a text (an older daemon sends none). */
         fun wire(o: JSONObject?): Why? {
             if (o == null) return null
-            val text = o.str("text")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val text = o.str("content")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             return Why(
-                kind = o.str("kind")?.takeIf { it.isNotBlank() } ?: "other",
+                kind = o.str("category")?.takeIf { it.isNotBlank() } ?: "other",
                 text = text,
-                rule = o.str("rule")?.trim()?.takeIf { it.isNotEmpty() },
-                source = if (o.str("source") == "hypernova") "hypernova" else "claude",
+                rule = o.str("policy")?.trim()?.takeIf { it.isNotEmpty() },
+                source = if (o.str("comesFrom") == "this_app") "hypernova" else "claude",
             )
         }
     }
@@ -58,7 +58,7 @@ data class WhyAsk(val tool: String, val text: String, val why: Why)
  * more tool asks wait: "Asks waiting" lists those, each with its why (AllowSeveral.kt).
  */
 fun whyAsksOf(waiting: List<WApproval>, dialog: TermMenu.Permission?): List<WhyAsk> {
-    val tools = waiting.filter { it.kind == "tool" }.sortedBy { it.createdAt }
+    val tools = waiting.filter { it.kind == "call" }.sortedBy { it.createdAt }
     if (tools.size >= 2) return emptyList()
     val asks = tools.mapNotNull { a ->
         a.why?.let { WhyAsk(a.toolName, a.input["command"]?.takeIf { it.isNotBlank() } ?: a.summary.removePrefix("${a.toolName}: ").ifBlank { a.toolName }, it) }

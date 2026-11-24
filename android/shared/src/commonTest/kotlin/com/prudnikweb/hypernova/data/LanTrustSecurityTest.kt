@@ -389,7 +389,8 @@ class LanTrustSecurityTest {
             assertTrue(local.requests.isNotEmpty() && base.requests.isNotEmpty())
             for (r in all) {
                 assertEquals("GET", r.method)
-                assertEquals("/v1/health", r.path)
+                assertEquals("/api/health", r.path)
+                assertEquals("2", r.getHeader("Protocol"))
                 assertNull(r.getHeader("Authorization"))
                 assertNull(r.getHeader("Cookie"))
                 assertFalse(r.requestLine.contains(TOKEN))
@@ -471,10 +472,11 @@ class LanTrustSecurityTest {
             rig.waitIdle()
             assertTrue(base.requests.isNotEmpty())
             for (q in base.requests) {
-                assertEquals("/lantrust/base/v1/health", q.path)
+                assertEquals("/lantrust/base/api/health", q.path)
+                assertEquals("2", q.getHeader("Protocol"))
                 assertNull(q.getHeader("Authorization"))
             }
-            assertTrue(local.requests.none { it.path == "/v1/health" })
+            assertTrue(local.requests.none { it.path == "/api/health" || it.path == "/v1/health" })
         } finally {
             closeAll(rig, local, base)
         }
@@ -905,7 +907,7 @@ class LanTrustSecurityTest {
         }
         val secrets = listOf(
             TOKEN, fp(a), fp(a).uppercase(), fp(b), "SECRETPATH", "SECRETQUERY", "frag", "lantrust-secret-cn",
-            "BEGIN", Base64.getEncoder().encodeToString(a.certificate.encoded).take(40), "/v1/health", "https://", "http://",
+            "BEGIN", Base64.getEncoder().encodeToString(a.certificate.encoded).take(40), "/api/health", "/v1/health", "https://", "http://",
         )
         val hostPort = Regex("""^(\[[0-9a-fA-F:.]+]|[^\s/?#@\[\]]+):\d+$""")
         val entries = ConnLog.entries()

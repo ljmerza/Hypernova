@@ -203,22 +203,24 @@ class LivePlatform(private val elapsed: () -> Long) : Platform {
 
 // ═══ The server ═════════════════════════════════════════════════════════════════════════════════════
 
-/** One request the mock server saw. */
-data class LiveSeen(val method: String, val path: String, val body: String, val auth: String?) {
+/** One request the mock server saw, with its `Protocol` header (protocol 2: every request the app makes carries it). */
+data class LiveSeen(val method: String, val path: String, val body: String, val auth: String?, val protocol: String? = null) {
     val route: String get() = path.substringBefore('?')
     val json: JSONObject get() = if (body.isBlank()) JSONObject() else JSONObject(body)
 }
 
 /**
- * The paired server, played by [MockWebServer] on 127.0.0.1: `/v1/health`, `/v1/snapshot`, the `/v1/ws`
- * upgrade, and whatever a test sets with [reply] (everything else answers `{}`). With [tls] it is the
- * local listener, on https with that certificate.
+ * The paired server, speaking protocol 2, played by [MockWebServer] on 127.0.0.1: `/api/health` (the version
+ * check, [health]), `/api/overview`, the `/api/live` upgrade, and whatever a test sets with [reply] (everything
+ * else answers `{}`). With [tls] it is the local listener, on https with that certificate.
  */
 class LiveServer(tls: HeldCertificate? = null) : Closeable {
     val requests = CopyOnWriteArrayList<LiveSeen>()
     /** Requests from anything but OkHttp (another program on this machine), in arrival order; never in [requests]. */
     val strangers = CopyOnWriteArrayList<LiveSeen>()
     @Volatile var snapshot: JSONObject = LiveJson.snapshot()
+    /** What `GET /api/health` answers: protocol 2 under the computer's name, unless a test says otherwise. */
+    @Volatile var health: JSONObject = LiveJson.health()
     @Volatile var snapshotStatus = 200
     @Volatile var socketAllowed = true
     private val replies = ConcurrentHashMap<String, (LiveSeen) -> MockResponse>()
@@ -243,7 +245,7 @@ class LiveServer(tls: HeldCertificate? = null) : Closeable {
     val baseUrl: String = "http://127.0.0.1:${mock.port}"
 
     private fun answer(r: RecordedRequest): MockResponse {
-        val seen = LiveSeen(r.method.orEmpty(), r.path.orEmpty(), r.body.readUtf8(), r.getHeader("Authorization"))
+        val seen = LiveSeen(r.method.orEmpty(), r.path.orEmpty(), r.body.readUtf8(), r.getHeader("Authorization"), r.getHeader("Protocol"))
         // Change 3: only OkHttp's requests (the hub's, Net.client's, a test's) are counted; any other
         // program on this machine that knocks on the port is set aside, answered 404, and changes nothing.
         if (!r.getHeader("User-Agent").orEmpty().startsWith("okhttp/")) {
@@ -254,9 +256,9 @@ class LiveServer(tls: HeldCertificate? = null) : Closeable {
         replies["${seen.method} ${seen.path}"]?.let { return it(seen) }
         replies["${seen.method} ${seen.route}"]?.let { return it(seen) }
         return when (seen.route) {
-            "/v1/health" -> json(200, JSONObject().put("ok", true).toString())
-            "/v1/snapshot" -> json(snapshotStatus, if (snapshotStatus == 200) snapshot.toString() else """{"error":{"code":"broken","message":"broken"}}""")
-            "/v1/ws" -> if (socketAllowed) MockResponse().withWebSocketUpgrade(listener) else json(503, "{}")
+            "/api/health" -> json(200, health.toString())
+            "/api/overview" -> json(snapshotStatus, if (snapshotStatus == 200) snapshot.toString() else """{"refusal":{"cause":"broken","sentence":"broken"}}""")
+            "/api/live" -> if (socketAllowed) MockResponse().withWebSocketUpgrade(listener) else json(503, "{}")
             else -> json(200, "{}")
         }
     }
@@ -300,61 +302,83 @@ class LiveServer(tls: HeldCertificate? = null) : Closeable {
 
 // ═══ The server's JSON ══════════════════════════════════════════════════════════════════════════════
 
+/** What the server sends, in protocol 2's names (wire2/mapping.tsv, by context). */
 object LiveJson {
     const val NOW = 1_800_000_000_000L
 
-    fun session(id: String, title: String, state: String = "idle", at: Long = NOW - 60_000, more: JSONObject.() -> Unit = {}): JSONObject =
+    /** `GET /api/health` (context `GET /api/health answer`): the version check every attempt makes first. */
+    fun health(wireVersion: Int = 2, name: String = "studio", offer: JSONObject? = null): JSONObject =
+        JSONObject().put("success", true).put("wireVersion", wireVersion).put("handle", name)
+            .apply { if (offer != null) put("latestApk", offer) }
+
+    /** An app build the server offers (context `AppOffer`). */
+    fun offer(versionCode: Int, versionName: String): JSONObject = JSONObject().put("build", versionCode).put("release", versionName)
+
+    /** A refusal (context `Error`): `{"refusal":{"cause","sentence"}}`. */
+    fun refusal(cause: String, sentence: String): String =
+        JSONObject().put("refusal", JSONObject().put("cause", cause).put("sentence", sentence)).toString()
+
+    /** A session (context `Session`); [state] is a `Session.state` word. */
+    fun session(id: String, title: String, state: String = "resting", at: Long = NOW - 60_000, more: JSONObject.() -> Unit = {}): JSONObject =
         JSONObject()
-            .put("id", id).put("title", title).put("cwd", "/home/me/Projects/app").put("projectName", "app")
-            .put("origin", "hypernova").put("state", state).put("providerId", "anthropic").put("model", "claude-opus-5-5")
-            .put("permissionMode", "default").put("createdAt", at).put("lastActivityAt", at)
-            .put("pendingApprovalIds", JSONArray()).put("queue", JSONArray()).put("queued", 0)
+            .put("ref", id).put("heading", title).put("workFolder", "/home/me/Projects/app").put("workspaceName", "app")
+            .put("startedIn", "this_app").put("condition", state).put("backendRef", "anthropic").put("llm", "claude-opus-5-5")
+            .put("askMode", "default").put("madeTime", at).put("recentTime", at)
+            .put("openPermitRefs", JSONArray()).put("upcoming", JSONArray()).put("waitingCount", 0)
             .apply(more)
 
+    /** A permit (context `Approval`). */
     fun approval(id: String, sessionId: String, summary: String = "npm test", agentId: String? = null, createdAt: Long = NOW): JSONObject =
         JSONObject()
-            .put("id", id).put("sessionId", sessionId).put("createdAt", createdAt).put("kind", "tool")
-            .put("toolName", "Bash").put("summary", summary).put("input", JSONObject().put("command", summary))
-            .put("canAlways", true)
-            .apply { if (agentId != null) put("agentId", agentId).put("agentLabel", "Reviewer") }
+            .put("ref", id).put("chatRef", sessionId).put("madeTime", createdAt).put("category", "call")
+            .put("function", "Bash").put("gist", summary).put("toolArgs", JSONObject().put("command", summary))
+            .put("canRemember", true)
+            .apply { if (agentId != null) put("workerRef", agentId).put("workerCaption", "Reviewer") }
 
+    /** The allowance (contexts `Usage`, `Window`). */
     fun usage(fivePct: Int, weekPct: Int, now: Long = NOW): JSONObject = JSONObject()
-        .put("fiveHour", JSONObject().put("pct", fivePct).put("resetsAt", now + 3_600_000))
-        .put("sevenDay", JSONObject().put("pct", weekPct).put("resetsAt", now + 86_400_000))
-        .put("source", "official").put("observedAt", now)
+        .put("shortWindow", JSONObject().put("percentUsed", fivePct).put("refillTime", now + 3_600_000))
+        .put("weeklyWindow", JSONObject().put("percentUsed", weekPct).put("refillTime", now + 86_400_000))
+        .put("comesFrom", "from_anthropic").put("seenTime", now)
 
+    /** The overview (context `Snapshot`, its computer `Snapshot.mac`). Parameter names are this kit's, unchanged. */
     fun snapshot(
         sessions: List<JSONObject> = listOf(session("s1", "Fix the parser"), session("s2", "Write the docs", at = NOW - 120_000)),
         approvals: List<JSONObject> = emptyList(),
-        account: JSONObject = JSONObject().put("state", "ok"),
+        account: JSONObject = JSONObject().put("condition", "fine"),
         lan: JSONObject? = null,
         replaced: Map<String, String> = emptyMap(),
         name: String = "studio",
-        update: JSONObject? = JSONObject().put("auto", true).put("available", false).put("state", "idle"),
+        update: JSONObject? = JSONObject().put("automatic", true).put("present", false).put("condition", "resting"),
         app: JSONObject? = null,
     ): JSONObject = JSONObject()
         .put(
-            "mac",
-            JSONObject().put("id", "mac-1").put("name", name).put("daemonVersion", "1.2.3").put("claudeVersion", "2.1.0")
-                .put("projectsRoot", "/home/me/Projects").put("platform", "linux")
-                .put("files", JSONObject().put("browseOutsideProjects", false))
-                .apply { if (update != null) put("update", update) }
-                .apply { if (app != null) put("app", app) },
+            "computer",
+            JSONObject().put("ref", "mac-1").put("handle", name).put("release", "1.2.3").put("claudeRelease", "2.1.0")
+                .put("workspacesBase", "/home/me/Projects").put("os", "linux")
+                .put("browsing", JSONObject().put("openBeyondWorkspaces", false))
+                .apply { if (update != null) put("upgrade", update) }
+                .apply { if (app != null) put("latestApk", app) },
         )
-        .put("usage", usage(25, 40))
-        .put("sessions", JSONArray(sessions))
-        .put("approvals", JSONArray(approvals))
-        .put("projects", JSONArray().put(JSONObject().put("path", "/home/me/Projects/app").put("name", "app").put("sessionCount", 2)))
-        .put("providers", JSONArray().put(JSONObject().put("id", "anthropic").put("name", "Anthropic").put("kind", "anthropic").put("builtIn", true)))
-        .put("account", account)
-        .put("claude", JSONObject().put("available", true).put("version", "2.1.0"))
-        .put("codex", JSONObject().put("available", true).put("enabled", false).put("connected", false))
-        .put("replaced", JSONObject(replaced))
-        .apply { if (lan != null) put("lan", lan) }
+        .put("allowance", usage(25, 40))
+        .put("chats", JSONArray(sessions))
+        .put("permits", JSONArray(approvals))
+        .put("workspaces", JSONArray().put(JSONObject().put("location", "/home/me/Projects/app").put("handle", "app").put("chatCount", 2)))
+        .put("backends", JSONArray().put(JSONObject().put("ref", "anthropic").put("handle", "Anthropic").put("category", "anthropic").put("shipped", true)))
+        .put("identity", account)
+        .put("claude", JSONObject().put("present", true).put("release", "2.1.0"))
+        .put("codex", JSONObject().put("present", true).put("isOn", false).put("linked", false))
+        .put("supersededBy", JSONObject(replaced))
+        .apply { if (lan != null) put("localNet", lan) }
 
+    /** A `post.added` live message (context `{t:"event"}`, its post `Event`). */
     fun event(sessionId: String, id: String, text: String, ts: Long = NOW): String =
-        JSONObject().put("t", "event").put("sessionId", sessionId)
-            .put("event", JSONObject().put("id", id).put("kind", "assistant").put("ts", ts).put("text", text)).toString()
+        JSONObject().put("topic", "post.added").put("chatRef", sessionId)
+            .put("post", JSONObject().put("ref", id).put("category", "assistant").put("stamp", ts).put("content", text)).toString()
+
+    /** The heartbeat (`ping` → `beat.sent`) and the app's answer (`pong` → `beat.returned`). */
+    const val BEAT = """{"topic":"beat.sent"}"""
+    const val BEAT_BACK = """{"topic":"beat.returned"}"""
 }
 
 // ═══ The rig: a LiveHub, its device, its server and its dispatcher ═══════════════════════════════════

@@ -18,8 +18,8 @@ data class StatusProblem(val file: String?, val subject: String?, val message: S
 @Immutable
 data class StatusSignIn(val kind: String, val label: String?, val value: String?) {
     companion object {
-        const val SUBSCRIPTION = "subscription"
-        const val NONE = "none"
+        const val SUBSCRIPTION = "plan_signin"
+        const val NONE = "nothing"
     }
 }
 
@@ -59,25 +59,25 @@ data class ClaudeStatus(
 
     companion object {
         fun wire(o: JSONObject) = ClaudeStatus(
-            installed = o.bool("installed"),
-            at = o.long("at"),
-            error = o.str("error"),
-            reading = o.bool("reading"),
-            version = o.str("version"),
-            signIn = o.obj("signIn")?.let { s -> StatusSignIn(s.str("kind") ?: StatusSignIn.NONE, s.str("label"), s.str("value")) },
-            model = o.str("model"),
+            installed = o.bool("present"),
+            at = o.long("moment"),
+            error = o.str("trouble"),
+            reading = o.bool("busyChecking"),
+            version = o.str("release"),
+            signIn = o.obj("signIn")?.let { s -> StatusSignIn(s.str("category") ?: StatusSignIn.NONE, s.str("caption"), s.str("setTo")) },
+            model = o.str("llm"),
             settingSources = o.arr("settingSources").strings(),
             mcp = o.str("mcp"),
-            memory = o.str("memory"),
+            memory = o.str("instructionFiles"),
             problemsShown = o.bool("problemsShown"),
             problems = o.arr("problems").mapObjects { p ->
-                val message = p.str("message") ?: return@mapObjects null
-                StatusProblem(p.str("file"), p.str("subject"), message)
+                val message = p.str("sentence") ?: return@mapObjects null
+                StatusProblem(p.str("document"), p.str("about"), message)
             },
             moreProblems = o.int("moreProblems") ?: 0,
-            rows = o.arr("rows").mapObjects { r ->
-                val label = r.str("label") ?: return@mapObjects null
-                label to (r.str("value") ?: "")
+            rows = o.arr("fields").mapObjects { r ->
+                val label = r.str("caption") ?: return@mapObjects null
+                label to (r.str("setTo") ?: "")
             },
         )
     }
@@ -85,11 +85,11 @@ data class ClaudeStatus(
 
 /** Claude Code's `/status` on [this] hub's server: a read a few minutes old, or a fresh one. An older server: [AgentSettingsTooOld]. */
 suspend fun Hub.claudeStatus(): Result<ClaudeStatus> =
-    agentExt("GET", "/v1/agents/status" + McpWire.query("agent" to AgentSettingsReply.CLAUDE), slow = true).map(ClaudeStatus::wire)
+    agentExt("GET", "/api/engines/health-report" + McpWire.query("engine" to AgentSettingsReply.CLAUDE), slow = true).map(ClaudeStatus::wire)
 
 /** Reads Claude Code's `/status` again now (the server answers from a read only seconds old). */
 suspend fun Hub.readClaudeStatus(): Result<ClaudeStatus> =
-    agentExt("POST", "/v1/agents/status/read", JSONObject().put("agent", AgentSettingsReply.CLAUDE), slow = true).map(ClaudeStatus::wire)
+    agentExt("POST", "/api/engines/health-report/refresh", JSONObject().put("engine", AgentSettingsReply.CLAUDE), slow = true).map(ClaudeStatus::wire)
 
 /**
  * What this device last heard of each server's `/status`, for its page in Settings and Home's notice. Compose state:

@@ -18,12 +18,12 @@ class LoginExpiryTest {
 
     @Test fun theWireFieldIsReadAndNullWhenAbsentOrNull() {
         val at = 1_802_000_000_000L
-        assertEquals(at, Wire.account(JSONObject("""{"state":"ok","loginExpiresAt":$at}""")).loginExpiresAt)
+        assertEquals(at, Wire.account(JSONObject("""{"condition":"fine","accessLapseTime":$at}""")).loginExpiresAt)
         // An older server sends none; a server that knows none sends null.
-        assertNull(Wire.account(JSONObject("""{"state":"ok"}""")).loginExpiresAt)
-        assertNull(Wire.account(JSONObject("""{"state":"ok","loginExpiresAt":null}""")).loginExpiresAt)
-        assertNull(Wire.account(JSONObject("""{"state":"ok","loginExpiresAt":0}""")).loginExpiresAt)
-        assertNull(Wire.account(JSONObject("""{"state":"ok","loginExpiresAt":"soon"}""")).loginExpiresAt)
+        assertNull(Wire.account(JSONObject("""{"condition":"fine"}""")).loginExpiresAt)
+        assertNull(Wire.account(JSONObject("""{"condition":"fine","accessLapseTime":null}""")).loginExpiresAt)
+        assertNull(Wire.account(JSONObject("""{"condition":"fine","accessLapseTime":0}""")).loginExpiresAt)
+        assertNull(Wire.account(JSONObject("""{"condition":"fine","accessLapseTime":"soon"}""")).loginExpiresAt)
     }
 
     @Test fun theWordsCountHoursInTheLast48HoursADateBeforeAndPastAfter() {

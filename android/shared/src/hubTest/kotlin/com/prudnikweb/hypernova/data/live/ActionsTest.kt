@@ -45,55 +45,55 @@ class ActionsTest {
     // ─── Approvals ───
 
     private fun answered(answer: Answer): JSONObject {
-        connect(session("s1", state = "needs_you"), approvals = listOf(approval("a1", "s1")))
-        daemon.ok("POST", "/v1/approvals/a1")
+        connect(session("s1", state = "your_turn"), approvals = listOf(approval("a1", "s1")))
+        daemon.ok("POST", "/api/permits/a1")
         assertTrue(rig.call { rig.hub.answerApproval("a1", answer) })
         assertTrue("answered: off the pending list", rig.hub.pendingApprovals.isEmpty())
-        return last("POST", "/v1/approvals/a1").json
+        return last("POST", "/api/permits/a1").json
     }
 
-    @Test fun allow() = assertEquals("allow", answered(Answer.Allow).getString("decision"))
+    @Test fun allow() = assertEquals("grant", answered(Answer.Allow).getString("verdict"))
 
-    @Test fun deny() = assertEquals("deny", answered(Answer.Deny).getString("decision"))
+    @Test fun deny() = assertEquals("refuse", answered(Answer.Deny).getString("verdict"))
 
     @Test fun always() {
         val b = answered(Answer.Always)
-        assertEquals("always", b.getString("decision"))
-        assertFalse(b.has("scope"))
+        assertEquals("remember", b.getString("verdict"))
+        assertFalse(b.has("reach"))
     }
 
     @Test fun alwaysWithAScopeAndRules() {
         val b = answered(Answer.AlwaysAs(AlwaysScope.Project, listOf("Bash(npm test:*)", "Bash(npm run lint)")))
-        assertEquals("always", b.getString("decision"))
-        assertEquals("project", b.getString("scope"))
-        assertEquals(listOf("Bash(npm test:*)", "Bash(npm run lint)"), b.getJSONArray("rules").let { a -> (0 until a.length()).map(a::getString) })
+        assertEquals("remember", b.getString("verdict"))
+        assertEquals("project", b.getString("reach"))
+        assertEquals(listOf("Bash(npm test:*)", "Bash(npm run lint)"), b.getJSONArray("policies").let { a -> (0 until a.length()).map(a::getString) })
     }
 
-    @Test fun forTheSession() = assertEquals("session", answered(Answer.Session).getString("decision"))
+    @Test fun forTheSession() = assertEquals("chat", answered(Answer.Session).getString("verdict"))
 
-    @Test fun approveAPlan() = assertEquals("allow", answered(Answer.ApprovePlan).getString("decision"))
+    @Test fun approveAPlan() = assertEquals("grant", answered(Answer.ApprovePlan).getString("verdict"))
 
     @Test fun keepPlanningIsADenyWithAMessage() {
         val b = answered(Answer.KeepPlanning)
-        assertEquals("deny", b.getString("decision"))
-        assertTrue(b.getString("message").isNotBlank())
+        assertEquals("refuse", b.getString("verdict"))
+        assertTrue(b.getString("sentence").isNotBlank())
     }
 
     @Test fun answersToQuestions() {
         val b = answered(Answer.Answers(mapOf("Which DB?" to "Postgres")))
-        assertEquals("allow", b.getString("decision"))
-        assertEquals("Postgres", b.getJSONObject("answers").getString("Which DB?"))
+        assertEquals("grant", b.getString("verdict"))
+        assertEquals("Postgres", b.getJSONObject("responses").getString("Which DB?"))
     }
 
     @Test fun theAnswerShowsAtOnceBeforeTheServerConfirms() {
-        connect(session("s1", state = "needs_you"), approvals = listOf(approval("a1", "s1")))
-        daemon.ok("GET", "/v1/sessions/s1/events", JSONObject().put("events", JSONArray().put(JSONObject().put("id", "ev").put("kind", "approval").put("ts", 1L).put("approvalId", "a1"))))
+        connect(session("s1", state = "your_turn"), approvals = listOf(approval("a1", "s1")))
+        daemon.ok("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray().put(JSONObject().put("ref", "ev").put("category", "permit").put("stamp", 1L).put("permitRef", "a1"))))
         rig.hub.opened("s1")
         // The waiting approval has its card from the snapshot alone: the history is in when its load is over.
         rig.until("history") { !rig.hub.loadingTranscript("s1") }
         // The daemon holds the answer a moment; the card says Allowed meanwhile.
         val gate = java.util.concurrent.CountDownLatch(1)
-        daemon.on("POST", "/v1/approvals/a1") { gate.await(); json(200, JSONObject()) }
+        daemon.on("POST", "/api/permits/a1") { gate.await(); json(200, JSONObject()) }
         val d = rig.hub.answerAsync("a1", Answer.Allow)
         rig.pump()
         assertEquals(Resolution.Allowed, rig.hub.transcript("s1").filterIsInstance<Item.Approval>().single().resolved)
@@ -103,17 +103,17 @@ class ActionsTest {
     }
 
     @Test fun allowSeveralAtOnce() {
-        connect(session("s1", state = "needs_you"), approvals = listOf(approval("a1", "s1"), approval("a2", "s1"), approval("a3", "s1")))
-        daemon.ok("POST", "/v1/sessions/s1/allow", JSONObject().put("allowed", JSONArray(listOf("a1", "a2"))))
+        connect(session("s1", state = "your_turn"), approvals = listOf(approval("a1", "s1"), approval("a2", "s1"), approval("a3", "s1")))
+        daemon.ok("POST", "/api/chats/s1/grant-all", JSONObject().put("allowed", JSONArray(listOf("a1", "a2"))))
         val r = rig.call { rig.hub.allowSeveral("s1", listOf("a1", "a2")) }
         assertEquals(2, r.getOrThrow())
-        assertEquals(listOf("a1", "a2"), last("POST", "/v1/sessions/s1/allow").json.getJSONArray("ids").let { a -> (0 until a.length()).map(a::getString) })
+        assertEquals(listOf("a1", "a2"), last("POST", "/api/chats/s1/grant-all").json.getJSONArray("refs").let { a -> (0 until a.length()).map(a::getString) })
         assertEquals(listOf("a3"), rig.hub.pendingApprovals.map { it.id })
     }
 
     @Test fun allowSeveralThatFailsPutsTheAsksBack() {
-        connect(session("s1", state = "needs_you"), approvals = listOf(approval("a1", "s1"), approval("a2", "s1")))
-        daemon.on("POST", "/v1/sessions/s1/allow") { FakeDaemon.refusal(500, "boom", "Could not allow") }
+        connect(session("s1", state = "your_turn"), approvals = listOf(approval("a1", "s1"), approval("a2", "s1")))
+        daemon.on("POST", "/api/chats/s1/grant-all") { FakeDaemon.refusal(500, "boom", "Could not allow") }
         val r = rig.call { rig.hub.allowSeveral("s1", listOf("a1", "a2")) }
         assertEquals("Could not allow", r.exceptionOrNull()?.message)
         assertEquals(listOf("a1", "a2"), rig.hub.waitingAsks("s1").map { it.id })
@@ -122,29 +122,29 @@ class ActionsTest {
     // ─── Prompts ───
 
     @Test fun aPromptAsksToBeHeldAndCarriesItsClientId() {
-        connect(session("s1", state = "working"))
-        daemon.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1", state = "working")))
+        connect(session("s1", state = "busy"))
+        daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1", state = "busy")))
         val r = rig.call { rig.hub.send("s1", "  run the tests  ", emptyList(), false) }
         assertEquals("s1", r.getOrThrow())
-        val b = last("POST", "/v1/sessions/s1/prompt").json
-        assertEquals("run the tests", b.getString("text"))
-        assertTrue(b.getBoolean("hold"))
-        assertFalse(b.has("replace"))
-        assertTrue(b.getString("clientId").isNotBlank())
+        val b = last("POST", "/api/chats/s1/say").json
+        assertEquals("run the tests", b.getString("content"))
+        assertTrue(b.getBoolean("park"))
+        assertFalse(b.has("overwrite"))
+        assertTrue(b.getString("sendRef").isNotBlank())
     }
 
     @Test fun aSentPromptShowsAsSendingUntilTheServersCopyArrives() {
-        connect(session("s1", state = "idle"))
-        daemon.ok("GET", "/v1/sessions/s1/events", JSONObject().put("events", JSONArray()))
+        connect(session("s1", state = "resting"))
+        daemon.ok("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray()))
         rig.hub.opened("s1")
         rig.until("history") { !rig.hub.loadingTranscript("s1") }
-        daemon.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1", state = "working")))
+        daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1", state = "busy")))
         rig.call { rig.hub.send("s1", "hello", emptyList(), false) }
         val copy = rig.hub.transcript("s1").filterIsInstance<Item.User>().single()
         assertEquals(SendStatus.Sending, copy.status)
         assertTrue(rig.hub.sending("s1"))
-        val cid = last("POST", "/v1/sessions/s1/prompt").json.getString("clientId")
-        rig.push(msg("event") { put("sessionId", "s1").put("event", JSONObject().put("id", "e1").put("kind", "user").put("ts", 9L).put("text", "hello").put("clientId", cid)) }) {
+        val cid = last("POST", "/api/chats/s1/say").json.getString("sendRef")
+        rig.push(msg("post.added") { put("chatRef", "s1").put("post", JSONObject().put("ref", "e1").put("category", "user").put("stamp", 9L).put("content", "hello").put("sendRef", cid)) }) {
             rig.hub.transcript("s1").any { it.key == "e1" }
         }
         val users = rig.hub.transcript("s1").filterIsInstance<Item.User>()
@@ -154,12 +154,12 @@ class ActionsTest {
     }
 
     @Test fun aPromptTheServerHeldIsShownByTheSessionsHeldNotACopy() {
-        connect(session("s1", state = "needs_you"), approvals = listOf(approval("a1", "s1")))
-        daemon.ok("GET", "/v1/sessions/s1/events", JSONObject().put("events", JSONArray()))
+        connect(session("s1", state = "your_turn"), approvals = listOf(approval("a1", "s1")))
+        daemon.ok("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray()))
         rig.hub.opened("s1")
         rig.until("history") { !rig.hub.loadingTranscript("s1") }
-        val held = JSONArray().put(JSONObject().put("id", "h1").put("text", "after that, deploy").put("at", 1L))
-        daemon.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1", state = "needs_you") { put("held", held) }).put("queued", true).put("held", true).put("heldId", "h1"))
+        val held = JSONArray().put(JSONObject().put("ref", "h1").put("content", "after that, deploy").put("moment", 1L))
+        daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1", state = "your_turn") { put("parked", held) }).put("addedToUpcoming", true).put("wasParked", true).put("parkedRef", "h1"))
         rig.call { rig.hub.send("s1", "after that, deploy", emptyList(), false) }
         val users = rig.hub.transcript("s1").filterIsInstance<Item.User>()
         assertEquals(listOf("held:h1"), users.map { it.key })
@@ -169,13 +169,13 @@ class ActionsTest {
 
     @Test fun anImmediateCommandTheServerTypesAtOnceIsNotHeld() {
         // The phone always asks for hold; the daemon types Claude Code's immediate commands (/btw, /status…) at once.
-        connect(session("s1", state = "needs_you"), approvals = listOf(approval("a1", "s1")))
-        daemon.ok("GET", "/v1/sessions/s1/events", JSONObject().put("events", JSONArray()))
+        connect(session("s1", state = "your_turn"), approvals = listOf(approval("a1", "s1")))
+        daemon.ok("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray()))
         rig.hub.opened("s1")
         rig.until("history") { !rig.hub.loadingTranscript("s1") }
-        daemon.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1", state = "needs_you")).put("queued", false))
+        daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1", state = "your_turn")).put("addedToUpcoming", false))
         rig.call { rig.hub.send("s1", "/status", emptyList(), false) }
-        assertTrue(last("POST", "/v1/sessions/s1/prompt").json.getBoolean("hold"))
+        assertTrue(last("POST", "/api/chats/s1/say").json.getBoolean("park"))
         val users = rig.hub.transcript("s1").filterIsInstance<Item.User>()
         assertEquals(1, users.size)
         assertEquals(SendStatus.Sending, users.single().status)
@@ -184,21 +184,21 @@ class ActionsTest {
 
     @Test fun replaceSendsWithoutHold() {
         connect(session("s1"))
-        daemon.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1")))
+        daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1")))
         rig.call { rig.hub.send("s1", "new text", emptyList(), true) }
-        val b = last("POST", "/v1/sessions/s1/prompt").json
-        assertTrue(b.getBoolean("replace"))
-        assertFalse(b.has("hold"))
+        val b = last("POST", "/api/chats/s1/say").json
+        assertTrue(b.getBoolean("overwrite"))
+        assertFalse(b.has("park"))
     }
 
     @Test fun aSideQuestionGoesToTheBtwRoute() {
         assertEquals("why is it slow?", Asides.sideQuestion("/btw why is it slow?"))
         assertNull("a bare /btw is not a question", Asides.sideQuestion("/btw"))
-        connect(session("s1", state = "working"))
-        daemon.ok("POST", "/v1/sessions/s1/btw", JSONObject().put("aside", JSONObject().put("id", "b1").put("question", "why is it slow?").put("state", "asking").put("askedAt", 1L)))
+        connect(session("s1", state = "busy"))
+        daemon.ok("POST", "/api/chats/s1/aside", JSONObject().put("aside", JSONObject().put("ref", "b1").put("inquiry", "why is it slow?").put("condition", "asking").put("askedAt", 1L)))
         rig.call { rig.hub.askAside("s1", "  why is it slow?  ") }
-        assertEquals("why is it slow?", last("POST", "/v1/sessions/s1/btw").json.getString("question"))
-        assertEquals(0, daemon.count("POST", "/v1/sessions/s1/prompt"))
+        assertEquals("why is it slow?", last("POST", "/api/chats/s1/aside").json.getString("inquiry"))
+        assertEquals(0, daemon.count("POST", "/api/chats/s1/say"))
     }
 
     @Test fun whileTheServerIsAwayAPromptWaitsOnThePhoneAndGoesWhenItIsBack() {
@@ -208,37 +208,37 @@ class ActionsTest {
         // The at-once retry has failed too: the next one waits 30 s.
         rig.until("not linked") { rig.hub.link.state != LinkState.Connected && rig.hub.link.retryAt != null }
         rig.call { rig.hub.send("s1", "when you're back", emptyList(), false) }
-        assertEquals(0, daemon.count("POST", "/v1/sessions/s1/prompt"))
+        assertEquals(0, daemon.count("POST", "/api/chats/s1/say"))
         assertEquals(1, rig.hub.waitingCount("s1"))
         assertEquals(SendStatus.WaitingMac, rig.hub.waiting("s1").single().status)
 
-        daemon.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1", state = "working")))
+        daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1", state = "busy")))
         daemon.down = false
         rig.advance(30_100)
-        rig.until("the flush") { daemon.count("POST", "/v1/sessions/s1/prompt") == 1 && rig.hub.waitingCount("s1") == 0 }
-        assertEquals("when you're back", last("POST", "/v1/sessions/s1/prompt").json.getString("text"))
+        rig.until("the flush") { daemon.count("POST", "/api/chats/s1/say") == 1 && rig.hub.waitingCount("s1") == 0 }
+        assertEquals("when you're back", last("POST", "/api/chats/s1/say").json.getString("content"))
     }
 
     @Test fun aPromptNothingAnsweredWaitsUnderTheSameNameAndGoesAgain() {
         connect(session("s1"))
-        daemon.on("POST", "/v1/sessions/s1/prompt") { FakeDaemon.drop() }
+        daemon.on("POST", "/api/chats/s1/say") { FakeDaemon.drop() }
         val r = rig.call { rig.hub.send("s1", "are you there", emptyList(), false) }
         assertTrue("held on the phone, not failed", r.isSuccess)
-        assertEquals("waiting (link ${rig.hub.link}, toasts ${rig.toasts}, calls ${daemon.count("POST", "/v1/sessions/s1/prompt")})", 1, rig.hub.waitingCount("s1"))
-        val first = daemon.calls("POST", "/v1/sessions/s1/prompt").last().json.getString("clientId")
-        daemon.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1")))
+        assertEquals("waiting (link ${rig.hub.link}, toasts ${rig.toasts}, calls ${daemon.count("POST", "/api/chats/s1/say")})", 1, rig.hub.waitingCount("s1"))
+        val first = daemon.calls("POST", "/api/chats/s1/say").last().json.getString("sendRef")
+        daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1")))
         rig.advance(20_100)
         rig.until("sent again") { rig.hub.waitingCount("s1") == 0 }
-        assertEquals("the same clientId, so a repeat is safe", first, last("POST", "/v1/sessions/s1/prompt").json.getString("clientId"))
+        assertEquals("the same clientId, so a repeat is safe", first, last("POST", "/api/chats/s1/say").json.getString("sendRef"))
     }
 
     @Test fun editAndRemoveAHeldPrompt() {
-        val held = JSONArray().put(JSONObject().put("id", "h1").put("text", "deploy").put("at", 1L))
-        connect(session("s1", state = "needs_you") { put("held", held) })
-        daemon.ok("PUT", "/v1/sessions/s1/held/h1", JSONObject().put("session", session("s1", state = "needs_you") { put("held", JSONArray().put(JSONObject().put("id", "h1").put("text", "deploy to staging").put("at", 1L))) }))
+        val held = JSONArray().put(JSONObject().put("ref", "h1").put("content", "deploy").put("moment", 1L))
+        connect(session("s1", state = "your_turn") { put("parked", held) })
+        daemon.ok("PUT", "/api/chats/s1/parked/h1", JSONObject().put("chat", session("s1", state = "your_turn") { put("parked", JSONArray().put(JSONObject().put("ref", "h1").put("content", "deploy to staging").put("moment", 1L))) }))
         assertTrue(rig.call { rig.hub.editHeld("s1", "h1", "deploy to staging") }.isSuccess)
-        assertEquals("deploy to staging", last("PUT", "/v1/sessions/s1/held/h1").json.getString("text"))
-        daemon.ok("DELETE", "/v1/sessions/s1/held/h1", JSONObject().put("session", session("s1", state = "needs_you")))
+        assertEquals("deploy to staging", last("PUT", "/api/chats/s1/parked/h1").json.getString("content"))
+        daemon.ok("DELETE", "/api/chats/s1/parked/h1", JSONObject().put("chat", session("s1", state = "your_turn")))
         assertTrue(rig.call { rig.hub.removeHeld("s1", "h1") }.isSuccess)
         assertEquals(0, rig.hub.heldCount("s1"))
         // Taken back: no copy of it stands in as sent.
@@ -246,57 +246,57 @@ class ActionsTest {
     }
 
     @Test fun editingAHeldPromptStopsItBeingSentFirstThenSavesOrCancels() {
-        val h = JSONObject().put("id", "h1").put("text", "deploy").put("at", 1L)
-        connect(session("s1", state = "needs_you") { put("held", JSONArray().put(h)) })
+        val h = JSONObject().put("ref", "h1").put("content", "deploy").put("moment", 1L)
+        connect(session("s1", state = "your_turn") { put("parked", JSONArray().put(h)) })
         val item = rig.hub.transcript("s1").filterIsInstance<Item.User>().single { it.heldId == "h1" }
-        daemon.ok("PUT", "/v1/sessions/s1/held/h1", JSONObject().put("session", session("s1", state = "needs_you") { put("held", JSONArray().put(JSONObject(h.toString()).put("editing", true))) }))
+        daemon.ok("PUT", "/api/chats/s1/parked/h1", JSONObject().put("chat", session("s1", state = "your_turn") { put("parked", JSONArray().put(JSONObject(h.toString()).put("openForChange", true))) }))
         val edit = rig.call { rig.hub.openWaitingEdit("s1", item) }.getOrThrow()
-        assertTrue("the server is told before anything opens", last("PUT", "/v1/sessions/s1/held/h1").json.getBoolean("editing"))
+        assertTrue("the server is told before anything opens", last("PUT", "/api/chats/s1/parked/h1").json.getBoolean("openForChange"))
         assertTrue(rig.hub.transcript("s1").filterIsInstance<Item.User>().single { it.heldId == "h1" }.editing)
         assertEquals("deploy", edit.text)
-        daemon.ok("PUT", "/v1/sessions/s1/held/h1", JSONObject().put("session", session("s1", state = "needs_you") { put("held", JSONArray().put(h)) }))
+        daemon.ok("PUT", "/api/chats/s1/parked/h1", JSONObject().put("chat", session("s1", state = "your_turn") { put("parked", JSONArray().put(h)) }))
         rig.hub.cancelWaitingEdit(edit)
-        rig.until("told it's no longer being edited") { !last("PUT", "/v1/sessions/s1/held/h1").json.getBoolean("editing") }
+        rig.until("told it's no longer being edited") { !last("PUT", "/api/chats/s1/parked/h1").json.getBoolean("openForChange") }
         assertTrue(rig.call { rig.hub.saveWaitingEdit(edit, " deploy to staging ") }.isSuccess)
-        assertEquals("deploy to staging", last("PUT", "/v1/sessions/s1/held/h1").json.getString("text"))
+        assertEquals("deploy to staging", last("PUT", "/api/chats/s1/parked/h1").json.getString("content"))
     }
 
     @Test fun aHeldPromptThatLeftBeforeTheChoiceSaysSoInTheChatNotInAToast() {
-        val h = JSONObject().put("id", "h1").put("text", "deploy").put("at", 1L)
-        connect(session("s1", state = "needs_you") { put("held", JSONArray().put(h)) })
+        val h = JSONObject().put("ref", "h1").put("content", "deploy").put("moment", 1L)
+        connect(session("s1", state = "your_turn") { put("parked", JSONArray().put(h)) })
         val item = rig.hub.transcript("s1").filterIsInstance<Item.User>().single { it.heldId == "h1" }
-        daemon.on("PUT", "/v1/sessions/s1/held/h1") { refusal(404, "no_held", "That message isn’t held any more: it was sent or removed.") }
+        daemon.on("PUT", "/api/chats/s1/parked/h1") { refusal(404, "parked_missing", "That message isn’t held any more: it was sent or removed.") }
         val r = rig.call { rig.hub.openWaitingEdit("s1", item) }
         assertTrue(r.exceptionOrNull() is WaitingTooLate)
-        daemon.on("DELETE", "/v1/sessions/s1/held/h1") { refusal(409, "sending", "That message is being sent right now.") }
+        daemon.on("DELETE", "/api/chats/s1/parked/h1") { refusal(409, "sending", "That message is being sent right now.") }
         assertTrue(rig.call { rig.hub.removeWaitingMessage("s1", item) }.exceptionOrNull() is WaitingTooLate)
     }
 
     @Test fun aServerFromBeforeItCouldHoldOneBackStillEdits() {
-        val h = JSONObject().put("id", "h1").put("text", "deploy").put("at", 1L)
-        connect(session("s1", state = "needs_you") { put("held", JSONArray().put(h)) })
+        val h = JSONObject().put("ref", "h1").put("content", "deploy").put("moment", 1L)
+        connect(session("s1", state = "your_turn") { put("parked", JSONArray().put(h)) })
         val item = rig.hub.transcript("s1").filterIsInstance<Item.User>().single { it.heldId == "h1" }
-        daemon.on("PUT", "/v1/sessions/s1/held/h1") { refusal(400, "empty", "Write something first.") }
+        daemon.on("PUT", "/api/chats/s1/parked/h1") { refusal(400, "nothing_given", "Write something first.") }
         assertEquals("h1", rig.call { rig.hub.openWaitingEdit("s1", item) }.getOrThrow().heldId)
     }
 
     @Test fun aQueueEntryCanBeRemovedOrTakenOutOnlyWhenTheServerSaysSo() {
-        val q = { JSONArray().put(JSONObject().put("id", "q:1").put("text", "and the docs").put("at", 1L).put("clientId", JSONObject.NULL)) }
-        connect(session("s1", state = "working") { put("queue", q()); put("queued", 1); put("term", JSONObject().put("id", "t").put("mac", 0).put("phone", 0)) })
-        daemon.ok("GET", "/v1/sessions/s1/events", JSONObject().put("events", JSONArray()))
+        val q = { JSONArray().put(JSONObject().put("ref", "q:1").put("content", "and the docs").put("moment", 1L).put("sendRef", JSONObject.NULL)) }
+        connect(session("s1", state = "busy") { put("upcoming", q()); put("waitingCount", 1); put("tty", JSONObject().put("ref", "t").put("computerCols", 0).put("handsetCols", 0)) })
+        daemon.ok("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray()))
         rig.hub.opened("s1")
         rig.until("history") { !rig.hub.loadingTranscript("s1") }
         val older = rig.hub.transcript("s1").filterIsInstance<Item.User>().single()
         assertNull("an older server can't", older.queueId)
         assertFalse(older.changeable)
 
-        daemon.push(JSONObject().put("t", "session").put("session", session("s1", state = "working") { put("queue", q()); put("queued", 1); put("queueEdit", true); put("term", JSONObject().put("id", "t").put("mac", 0).put("phone", 0)) }))
+        daemon.push(JSONObject().put("topic", "chat.changed").put("chat", session("s1", state = "busy") { put("upcoming", q()); put("waitingCount", 1); put("upcomingEdit", true); put("tty", JSONObject().put("ref", "t").put("computerCols", 0).put("handsetCols", 0)) }))
         rig.until("it says so") { rig.hub.transcript("s1").filterIsInstance<Item.User>().singleOrNull()?.queueId == "q:1" }
         val item = rig.hub.transcript("s1").filterIsInstance<Item.User>().single()
         assertTrue(item.changeable)
 
-        val heldNow = JSONArray().put(JSONObject().put("id", "h9").put("text", "and the docs").put("at", 1L).put("editing", true))
-        daemon.ok("POST", "/v1/sessions/s1/queue/q:1/edit", JSONObject().put("session", session("s1", state = "working") { put("held", heldNow); put("queueEdit", true) }).put("heldId", "h9").put("text", "and the docs, whole"))
+        val heldNow = JSONArray().put(JSONObject().put("ref", "h9").put("content", "and the docs").put("moment", 1L).put("openForChange", true))
+        daemon.ok("POST", "/api/chats/s1/upcoming/q:1/reopen", JSONObject().put("chat", session("s1", state = "busy") { put("parked", heldNow); put("upcomingEdit", true) }).put("parkedRef", "h9").put("content", "and the docs, whole"))
         val edit = rig.call { rig.hub.openWaitingEdit("s1", item) }.getOrThrow()
         assertEquals("h9", edit.heldId)
         assertEquals("and the docs, whole", edit.text)
@@ -305,9 +305,9 @@ class ActionsTest {
         assertTrue(shown.editing)
 
         // Removing one that's still queued; and one Claude took first.
-        daemon.ok("DELETE", "/v1/sessions/s1/queue/q:1", JSONObject().put("session", session("s1", state = "working") { put("queueEdit", true) }))
+        daemon.ok("DELETE", "/api/chats/s1/upcoming/q:1", JSONObject().put("chat", session("s1", state = "busy") { put("upcomingEdit", true) }))
         assertTrue(rig.call { rig.hub.removeWaitingMessage("s1", item) }.isSuccess)
-        daemon.on("DELETE", "/v1/sessions/s1/queue/q:1") { refusal(404, "no_queued", "That message isn’t queued any more: Claude has it.") }
+        daemon.on("DELETE", "/api/chats/s1/upcoming/q:1") { refusal(404, "no_queued", "That message isn’t queued any more: Claude has it.") }
         assertTrue(rig.call { rig.hub.removeWaitingMessage("s1", item) }.exceptionOrNull() is WaitingTooLate)
     }
 
@@ -321,98 +321,98 @@ class ActionsTest {
         val edit = rig.call { rig.hub.openWaitingEdit("s1", item) }.getOrThrow()
         assertTrue(rig.hub.waiting("s1").single().editing)
 
-        daemon.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1", state = "working")))
+        daemon.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1", state = "busy")))
         daemon.down = false
         rig.advance(30_100)
         rig.until("linked") { rig.hub.link.state == LinkState.Connected }
         rig.advance(3_000)
-        assertEquals("the link is back and it stays", 0, daemon.count("POST", "/v1/sessions/s1/prompt"))
+        assertEquals("the link is back and it stays", 0, daemon.count("POST", "/api/chats/s1/say"))
         assertTrue(rig.call { rig.hub.saveWaitingEdit(edit, "when you are back") }.isSuccess)
-        rig.until("saved, it goes") { daemon.count("POST", "/v1/sessions/s1/prompt") == 1 }
-        assertEquals("when you are back", last("POST", "/v1/sessions/s1/prompt").json.getString("text"))
+        rig.until("saved, it goes") { daemon.count("POST", "/api/chats/s1/say") == 1 }
+        assertEquals("when you are back", last("POST", "/api/chats/s1/say").json.getString("content"))
     }
 
     // ─── Session settings ───
 
     @Test fun setModeSaysWhetherItAppliesNextTurn() {
         connect(session("s1"))
-        daemon.ok("POST", "/v1/sessions/s1/mode", JSONObject().put("session", session("s1") { put("permissionMode", "plan") }).put("applies", "next_turn"))
+        daemon.ok("POST", "/api/chats/s1/ask-mode", JSONObject().put("chat", session("s1") { put("askMode", "plan") }).put("takesEffect", "following_round"))
         assertTrue(rig.call { rig.hub.setMode("s1", "plan") }.getOrThrow())
-        assertEquals("plan", last("POST", "/v1/sessions/s1/mode").json.getString("permissionMode"))
+        assertEquals("plan", last("POST", "/api/chats/s1/ask-mode").json.getString("askMode"))
         assertEquals("plan", rig.hub.session("s1")!!.mode)
     }
 
     @Test fun setEffort() {
         connect(session("s1"))
-        daemon.ok("POST", "/v1/sessions/s1/effort", JSONObject().put("session", session("s1") { put("effort", "high") }))
+        daemon.ok("POST", "/api/chats/s1/depth", JSONObject().put("chat", session("s1") { put("depth", "high") }))
         assertFalse(rig.call { rig.hub.setEffort("s1", "high") }.getOrThrow())
-        assertEquals("high", last("POST", "/v1/sessions/s1/effort").json.getString("effort"))
+        assertEquals("high", last("POST", "/api/chats/s1/depth").json.getString("depth"))
         assertEquals("high", rig.hub.session("s1")!!.effort)
     }
 
     @Test fun setModelAndTheChipFollowsAtOnce() {
-        connect(session("s1") { put("model", "sonnet") })
-        daemon.ok("POST", "/v1/sessions/s1/model", JSONObject().put("model", "opus").put("applies", "next_turn"))
+        connect(session("s1") { put("llm", "sonnet") })
+        daemon.ok("POST", "/api/chats/s1/llm", JSONObject().put("llm", "opus").put("takesEffect", "following_round"))
         val m = rig.call { rig.hub.setModel("s1", "opus", false) }.getOrThrow()
         assertEquals("opus", m.model)
         assertTrue(m.nextTurn)
-        val b = last("POST", "/v1/sessions/s1/model").json
-        assertEquals("opus", b.getString("model"))
-        assertFalse(b.has("confirmPaid"))
+        val b = last("POST", "/api/chats/s1/llm").json
+        assertEquals("opus", b.getString("llm"))
+        assertFalse(b.has("okToPay"))
         assertEquals("opus", rig.hub.session("s1")!!.model)
     }
 
     @Test fun theDefaultModelIsSentAsNull() {
-        connect(session("s1") { put("model", "sonnet") })
-        daemon.ok("POST", "/v1/sessions/s1/model", JSONObject())
+        connect(session("s1") { put("llm", "sonnet") })
+        daemon.ok("POST", "/api/chats/s1/llm", JSONObject())
         rig.call { rig.hub.setModel("s1", null, true) }
-        val b = last("POST", "/v1/sessions/s1/model").json
-        assertTrue(b.isNull("model"))
-        assertTrue(b.getBoolean("confirmPaid"))
+        val b = last("POST", "/api/chats/s1/llm").json
+        assertTrue(b.isNull("llm"))
+        assertTrue(b.getBoolean("okToPay"))
     }
 
     // ─── The Home card's menu ───
 
     @Test fun renameTrimsTheName() {
         connect(session("s1"))
-        daemon.ok("POST", "/v1/sessions/s1/rename", JSONObject().put("session", session("s1", title = "Parser fix")))
+        daemon.ok("POST", "/api/chats/s1/retitle", JSONObject().put("chat", session("s1", title = "Parser fix")))
         assertTrue(rig.call { rig.hub.renameSession("s1", "  Parser fix ") }.isSuccess)
-        assertEquals("Parser fix", last("POST", "/v1/sessions/s1/rename").json.getString("name"))
+        assertEquals("Parser fix", last("POST", "/api/chats/s1/retitle").json.getString("handle"))
         assertEquals("Parser fix", rig.hub.session("s1")!!.name)
     }
 
     @Test fun stopRespawnAndDelete() {
-        connect(session("s1", state = "working"))
-        daemon.ok("POST", "/v1/sessions/s1/stop", JSONObject().put("session", session("s1", state = "ended")))
+        connect(session("s1", state = "busy"))
+        daemon.ok("POST", "/api/chats/s1/end", JSONObject().put("chat", session("s1", state = "over")))
         assertTrue(rig.call { rig.hub.stopSession("s1") }.isSuccess)
-        assertEquals(1, daemon.count("POST", "/v1/sessions/s1/stop"))
-        daemon.ok("POST", "/v1/sessions/s1/respawn", JSONObject().put("session", session("s1", state = "starting")))
+        assertEquals(1, daemon.count("POST", "/api/chats/s1/end"))
+        daemon.ok("POST", "/api/chats/s1/relaunch", JSONObject().put("chat", session("s1", state = "launching")))
         assertTrue(rig.call { rig.hub.respawnSession("s1") }.isSuccess)
-        assertEquals(1, daemon.count("POST", "/v1/sessions/s1/respawn"))
-        daemon.ok("DELETE", "/v1/sessions/s1")
+        assertEquals(1, daemon.count("POST", "/api/chats/s1/relaunch"))
+        daemon.ok("DELETE", "/api/chats/s1")
         assertTrue(rig.call { rig.hub.deleteSession("s1") }.isSuccess)
-        assertEquals(1, daemon.count("DELETE", "/v1/sessions/s1"))
+        assertEquals(1, daemon.count("DELETE", "/api/chats/s1"))
         // An older server's answer has no session: it's gone there.
         assertTrue(rig.hub.sessions.none { it.id == "s1" })
     }
 
     @Test fun writingInASessionWhoseFolderHasGoneSaysSo() {
-        connect(session("s1", state = "ended"))
-        daemon.on("POST", "/v1/sessions/s1/prompt") { json(409, JSONObject().put("error", JSONObject().put("code", "folder_gone").put("message", "The folder it ran in is gone."))) }
+        connect(session("s1", state = "over"))
+        daemon.on("POST", "/api/chats/s1/say") { json(409, JSONObject().put("refusal", JSONObject().put("cause", "folder_gone").put("sentence", "The folder it ran in is gone."))) }
         assertEquals("The folder it ran in is gone.", rig.call { rig.hub.send("s1", "carry on", emptyList(), false) }.exceptionOrNull()?.message)
         assertEquals(com.prudnikweb.hypernova.data.Phase.Ended, rig.hub.session("s1")?.phase)
     }
 
     @Test fun removeLeavesItEndedForHistory() {
-        connect(session("s1", state = "idle"))
-        daemon.ok("DELETE", "/v1/sessions/s1", JSONObject().put("ok", true).put("session", session("s1", state = "ended")))
+        connect(session("s1", state = "resting"))
+        daemon.ok("DELETE", "/api/chats/s1", JSONObject().put("ok", true).put("chat", session("s1", state = "over")))
         assertTrue(rig.call { rig.hub.deleteSession("s1") }.isSuccess)
         assertEquals(com.prudnikweb.hypernova.data.Phase.Ended, rig.hub.session("s1")?.phase)
     }
 
     @Test fun deleteOnAnOlderServerSaysItNeedsUpdating() {
         connect(session("s1"))
-        daemon.on("DELETE", "/v1/sessions/s1") { json(409, JSONObject().put("error", JSONObject().put("code", "not_agents").put("message", "Only a session in claude agents can be stopped or deleted here."))) }
+        daemon.on("DELETE", "/api/chats/s1") { json(409, JSONObject().put("refusal", JSONObject().put("cause", "not_job_mode").put("sentence", "Only a session in claude agents can be stopped or deleted here."))) }
         val r = rig.call { rig.hub.deleteSession("s1") }
         assertTrue(r.isFailure)
         assertEquals(rig.res.getString(Str.err_delete_older), r.exceptionOrNull()?.message)
@@ -422,7 +422,7 @@ class ActionsTest {
 
     @Test fun deleteRefusedSaysTheServersOwnWords() {
         connect(session("s1"))
-        daemon.on("DELETE", "/v1/sessions/s1") { json(409, JSONObject().put("error", JSONObject().put("code", "terminal_open").put("message", "It’s open in a terminal Hypernova doesn’t hold."))) }
+        daemon.on("DELETE", "/api/chats/s1") { json(409, JSONObject().put("refusal", JSONObject().put("cause", "tty_showing").put("sentence", "It’s open in a terminal Hypernova doesn’t hold."))) }
         val r = rig.call { rig.hub.deleteSession("s1") }
         assertEquals("It’s open in a terminal Hypernova doesn’t hold.", r.exceptionOrNull()?.message)
         assertTrue(rig.hub.sessions.any { it.id == "s1" })
@@ -430,89 +430,89 @@ class ActionsTest {
 
     @Test fun restartPostsAndTakesTheSessionBack() {
         connect(session("s1"))
-        daemon.ok("POST", "/v1/sessions/s1/restart", JSONObject().put("session", session("s1", state = "starting")))
+        daemon.ok("POST", "/api/chats/s1/reboot", JSONObject().put("chat", session("s1", state = "launching")))
         assertTrue(rig.call { rig.hub.restartSession("s1") }.isSuccess)
-        assertEquals(1, daemon.count("POST", "/v1/sessions/s1/restart"))
+        assertEquals(1, daemon.count("POST", "/api/chats/s1/reboot"))
         assertEquals(1, rig.hub.sessions.count { it.id == "s1" })
         rig.until("it's starting") { rig.hub.session("s1")?.phase == com.prudnikweb.hypernova.data.Phase.Starting }
     }
 
     @Test fun restartOnAnOlderServerSaysItNeedsUpdating() {
         connect(session("s1"))
-        daemon.on("POST", "/v1/sessions/s1/restart") { json(404, JSONObject().put("error", JSONObject().put("code", "not_found").put("message", "Not found"))) }
+        daemon.on("POST", "/api/chats/s1/reboot") { json(404, JSONObject().put("refusal", JSONObject().put("cause", "nothing_there").put("sentence", "Not found"))) }
         assertEquals(rig.res.getString(Str.err_restart_older), rig.call { rig.hub.restartSession("s1") }.exceptionOrNull()?.message)
     }
 
     @Test fun restartOfASessionGoneSaysSoNotUpdate() {
         connect(session("s1"))
-        daemon.on("POST", "/v1/sessions/s1/restart") { json(404, JSONObject().put("error", JSONObject().put("code", "no_session").put("message", "That session no longer exists."))) }
+        daemon.on("POST", "/api/chats/s1/reboot") { json(404, JSONObject().put("refusal", JSONObject().put("cause", "chat_missing").put("sentence", "That session no longer exists."))) }
         assertEquals("That session no longer exists.", rig.call { rig.hub.restartSession("s1") }.exceptionOrNull()?.message)
     }
 
     @Test fun respawnOutdatedJobsUsesTheSlowRoute() {
         connect(session("s1"), session("s2"))
-        daemon.ok("POST", "/v1/jobs/respawn", JSONObject().put("results", JSONArray()))
+        daemon.ok("POST", "/api/background-jobs/relaunch", JSONObject().put("results", JSONArray()))
         assertTrue(rig.call { rig.hub.respawnOutdated(listOf("s1", "s2")) }.isSuccess)
-        assertEquals(2, last("POST", "/v1/jobs/respawn").json.getJSONArray("ids").length())
+        assertEquals(2, last("POST", "/api/background-jobs/relaunch").json.getJSONArray("refs").length())
     }
 
     @Test fun interruptPosts() {
-        connect(session("s1", state = "working"))
-        daemon.ok("POST", "/v1/sessions/s1/interrupt")
+        connect(session("s1", state = "busy"))
+        daemon.ok("POST", "/api/chats/s1/halt")
         rig.hub.interrupt("s1")
-        rig.until("the interrupt") { daemon.count("POST", "/v1/sessions/s1/interrupt") == 1 }
+        rig.until("the interrupt") { daemon.count("POST", "/api/chats/s1/halt") == 1 }
     }
 
     // ─── The terminal's menu ───
 
     @Test fun answerAMenuChoiceAndCancelOne() {
-        connect(session("s1", state = "needs_you"))
-        daemon.ok("POST", "/v1/sessions/s1/menu")
+        connect(session("s1", state = "your_turn"))
+        daemon.ok("POST", "/api/chats/s1/dialog")
         rig.call { rig.hub.answerMenu("s1", "m1", 2, alt = true) }
-        var b = last("POST", "/v1/sessions/s1/menu").json
-        assertEquals("m1", b.getString("menuId"))
-        assertEquals(2, b.getInt("choice"))
-        assertTrue(b.getBoolean("alt"))
+        var b = last("POST", "/api/chats/s1/dialog").json
+        assertEquals("m1", b.getString("dialogRef"))
+        assertEquals(2, b.getInt("selection"))
+        assertTrue(b.getBoolean("alternate"))
         rig.call { rig.hub.answerMenu("s1", "m1", null, alt = false) }
-        b = last("POST", "/v1/sessions/s1/menu").json
-        assertTrue(b.getBoolean("cancel"))
-        assertFalse(b.has("choice"))
+        b = last("POST", "/api/chats/s1/dialog").json
+        assertTrue(b.getBoolean("backOut"))
+        assertFalse(b.has("selection"))
     }
 
     @Test fun menuStepsMoveOrJump() {
-        connect(session("s1", state = "needs_you"))
-        daemon.ok("POST", "/v1/sessions/s1/menu")
+        connect(session("s1", state = "your_turn"))
+        daemon.ok("POST", "/api/chats/s1/dialog")
         rig.call { rig.hub.menuStep("s1", "m1", move = -3, step = null) }
-        assertEquals(-1, last("POST", "/v1/sessions/s1/menu").json.getInt("move"))
+        assertEquals(-1, last("POST", "/api/chats/s1/dialog").json.getInt("shift"))
         rig.call { rig.hub.menuStep("s1", "m1", move = null, step = 2) }
-        val b = last("POST", "/v1/sessions/s1/menu").json
-        assertEquals(2, b.getInt("step"))
-        assertFalse(b.has("move"))
+        val b = last("POST", "/api/chats/s1/dialog").json
+        assertEquals(2, b.getInt("page"))
+        assertFalse(b.has("shift"))
     }
 
     // ─── Reads ───
 
     @Test fun historySearchAsksTheServerAndAnOlderServerMeansFilterOnThePhone() {
         connect(session("s1"))
-        daemon.ok("GET", "/v1/history/search", JSONObject().put("hits", JSONArray()))
+        daemon.ok("GET", "/api/past/find", JSONObject().put("hits", JSONArray()))
         assertTrue(rig.call { rig.hub.searchHistory("  parser bug ") }.isSuccess)
-        assertEquals("q=parser+bug", last("GET", "/v1/history/search").query)
-        daemon.on("GET", "/v1/history/search") { FakeDaemon.refusal(404, "not_found", null) }
+        assertEquals("find=parser+bug", last("GET", "/api/past/find").query)
+        daemon.on("GET", "/api/past/find") { FakeDaemon.refusal(404, "nothing_there", null) }
         assertNull(rig.call { rig.hub.searchHistory("x") }.getOrThrow())
     }
 
     @Test fun permissionRulesAreTheSessionsOwn() {
         connect(session("s1"))
-        daemon.ok("GET", "/v1/sessions/s1/permissions", JSONObject().put("allow", JSONArray().put("Bash(ls)")).put("deny", JSONArray()).put("ask", JSONArray()))
+        daemon.ok("GET", "/api/chats/s1/rules-in-force", JSONObject().put("allow", JSONArray().put("Bash(ls)")).put("deny", JSONArray()).put("ask", JSONArray()))
         assertTrue(rig.call { rig.hub.permissionRules("s1") }.isSuccess)
-        assertEquals(1, daemon.count("GET", "/v1/sessions/s1/permissions"))
+        assertEquals(1, daemon.count("GET", "/api/chats/s1/rules-in-force"))
     }
 
     @Test fun theSideQuestionsAnswerIsRead() {
         connect(session("s1"))
-        daemon.ok("GET", "/v1/sessions/s1/btw", JSONObject())
+        daemon.ok("GET", "/api/chats/s1/aside", JSONObject())
         assertTrue(rig.call { rig.hub.aside("s1") }.isSuccess)
-        assertEquals(1, daemon.count("GET", "/v1/sessions/s1/btw"))
+        assertEquals(1, daemon.count("GET", "/api/chats/s1/aside"))
     }
 
     @Test fun anOlderServerWithoutModelsListsNone() {
@@ -522,26 +522,26 @@ class ActionsTest {
 
     @Test fun claudeAgentsSettingIsPostedAndApplied() {
         connect(session("s1"))
-        daemon.ok("POST", "/v1/claude", JSONObject().put("claude", JSONObject().put("available", true).put("agents", true)))
+        daemon.ok("POST", "/api/claude-engine", JSONObject().put("claude", JSONObject().put("present", true).put("asJobs", true)))
         rig.call { rig.hub.setClaudeAgents(true) }
-        assertTrue(last("POST", "/v1/claude").json.getBoolean("agents"))
+        assertTrue(last("POST", "/api/claude-engine").json.getBoolean("asJobs"))
         assertEquals(true, rig.hub.claude?.agents)
     }
 
     @Test fun loginContinueSettingIsPostedAndApplied() {
         connect(session("s1"))
         assertEquals(null, rig.hub.claude?.loginContinue)
-        daemon.ok("POST", "/v1/claude", JSONObject().put("claude", JSONObject().put("available", true).put("loginContinue", false)))
+        daemon.ok("POST", "/api/claude-engine", JSONObject().put("claude", JSONObject().put("present", true).put("loginContinue", false)))
         rig.call { rig.hub.setLoginContinue(false) }
-        assertFalse(last("POST", "/v1/claude").json.getBoolean("loginContinue"))
+        assertFalse(last("POST", "/api/claude-engine").json.getBoolean("loginContinue"))
         assertEquals(false, rig.hub.claude?.loginContinue)
     }
 
     // What a form opens on: the agent's own setting, as the server says it (docs/DECISIONS.md, "One starting mode, the agent's own").
     private fun serverSays(claude: String?, codex: String? = null) {
         daemon.snapshot = snapshot("z2") {
-            put("claude", JSONObject().put("available", true).apply { if (claude != null) put("startMode", claude) })
-            put("codex", JSONObject().put("available", true).put("enabled", true).put("connected", true).apply { if (codex != null) put("startMode", codex) })
+            put("claude", JSONObject().put("present", true).apply { if (claude != null) put("startMode", claude) })
+            put("codex", JSONObject().put("present", true).put("isOn", true).put("linked", true).apply { if (codex != null) put("startMode", codex) })
         }
     }
     private fun opensOn(agent: String) = NewSessionMemory.startsIn(agent, rig.hub, NewSessionMemory.load(rig.storage))
@@ -553,15 +553,15 @@ class ActionsTest {
         rig.until("linked") { rig.hub.claude != null && rig.hub.codex != null }
         assertEquals("plan", opensOn(AgentKind.CLAUDE))
         assertEquals("workspace-write", opensOn(AgentKind.CODEX))
-        daemon.push(msg("claude") { put("claude", JSONObject().put("available", true).put("startMode", "auto")) })
+        daemon.push(msg("claude.changed") { put("claude", JSONObject().put("present", true).put("startMode", "auto")) })
         rig.until("it's heard") { rig.hub.claude?.startMode == "auto" }
         assertEquals("auto", opensOn(AgentKind.CLAUDE))
-        daemon.push(msg("codex") { put("codex", JSONObject().put("available", true).put("enabled", true).put("connected", true).put("startMode", "read-only")) })
+        daemon.push(msg("codex.changed") { put("codex", JSONObject().put("present", true).put("isOn", true).put("linked", true).put("startMode", "read-only")) })
         rig.until("it's heard") { rig.hub.codex?.startMode == "read-only" }
         assertEquals("read-only", opensOn(AgentKind.CODEX))
-        assertEquals("nothing's asked or sent for it", 0, daemon.count("GET", "/v1/agents/settings"))
-        assertTrue(daemon.calls("POST", "/v1/claude").isEmpty())
-        assertTrue(daemon.calls("POST", "/v1/codex").isEmpty())
+        assertEquals("nothing's asked or sent for it", 0, daemon.count("GET", "/api/engines/preferences"))
+        assertTrue(daemon.calls("POST", "/api/claude-engine").isEmpty())
+        assertTrue(daemon.calls("POST", "/api/codex-engine").isEmpty())
     }
 
     /** v0.27.0's server still says what it kept, and one before it says nothing. */
@@ -571,9 +571,9 @@ class ActionsTest {
         rig.until("linked") { rig.hub.claude != null }
         assertEquals("plan", opensOn(AgentKind.CLAUDE))
         serverSays(null)
-        val n = daemon.count("GET", "/v1/snapshot")
+        val n = daemon.count("GET", "/api/overview")
         daemon.closeSocket()
-        rig.until("the next snapshot") { daemon.count("GET", "/v1/snapshot") > n && rig.hub.link.state == LinkState.Connected && rig.hub.claude?.startMode == null }
+        rig.until("the next snapshot") { daemon.count("GET", "/api/overview") > n && rig.hub.link.state == LinkState.Connected && rig.hub.claude?.startMode == null }
         assertEquals("default", opensOn(AgentKind.CLAUDE))
     }
 
@@ -586,7 +586,7 @@ class ActionsTest {
         rig.sync()
         Thread.sleep(100)
         rig.pump()
-        assertTrue(daemon.calls("POST", "/v1/claude").isEmpty())
+        assertTrue(daemon.calls("POST", "/api/claude-engine").isEmpty())
         assertEquals("default", opensOn(AgentKind.CLAUDE))
     }
 }

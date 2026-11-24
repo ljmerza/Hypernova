@@ -20,10 +20,10 @@ class TermTicket(val url: String, val client: OkHttpClient? = null) {
             return TermTicket(ws, client)
         }
 
-        /** [url] with `cols=<cols>&rows=<rows>` added to its query. */
+        /** [url] with `width=<cols>&height=<rows>` added to its query (the terminal socket route's query parameters). */
         fun sized(url: String, cols: Int, rows: Int): String {
             val sep = if (url.contains('?')) '&' else '?'
-            return "$url${sep}cols=$cols&rows=$rows"
+            return "$url${sep}width=$cols&height=$rows"
         }
     }
 }

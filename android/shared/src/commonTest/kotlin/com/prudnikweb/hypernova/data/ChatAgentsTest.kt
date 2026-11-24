@@ -17,19 +17,19 @@ class ChatAgentsTest {
 
     @After fun close() = rig.close()
 
-    private fun agentJson(id: String, status: String = "running", last: Long = 0, label: String = id, sid: String = "s1") =
-        JSONObject().put("id", id).put("sessionId", sid).put("status", status).put("lastActivityAt", last).put("label", label)
+    private fun agentJson(id: String, status: String = "in_flight", last: Long = 0, label: String = id, sid: String = "s1") =
+        JSONObject().put("ref", id).put("chatRef", sid).put("progress", status).put("recentTime", last).put("caption", label)
 
-    private fun agent(id: String, status: String = "running", last: Long = 0, label: String = id): WAgent = Wire.agent(agentJson(id, status, last, label))!!
-    private fun workflowJson(id: String, status: String) = JSONObject().put("id", id).put("sessionId", "s1").put("status", status)
-    private fun shellJson(id: String, status: String) = JSONObject().put("id", id).put("sessionId", "s1").put("status", status)
+    private fun agent(id: String, status: String = "in_flight", last: Long = 0, label: String = id): WAgent = Wire.agent(agentJson(id, status, last, label))!!
+    private fun workflowJson(id: String, status: String) = JSONObject().put("ref", id).put("chatRef", "s1").put("progress", status)
+    private fun shellJson(id: String, status: String) = JSONObject().put("ref", id).put("chatRef", "s1").put("progress", status)
 
     @Test fun theBoardStartsEmptyAndFollowsLiveChanges() {
         assertSame(AgentBoard.Empty, chat.agents("s1"))
         chat.agentChanged(agent("a1"), superseded = false)
         chat.agentChanged(agent("a1", label = "renamed"), superseded = false)
-        chat.workflowChanged(Wire.workflow(workflowJson("w1", "running"))!!)
-        chat.shellChanged(Wire.shell(shellJson("sh1", "running"))!!)
+        chat.workflowChanged(Wire.workflow(workflowJson("w1", "in_flight"))!!)
+        chat.shellChanged(Wire.shell(shellJson("sh1", "in_flight"))!!)
         val b = chat.agents("s1")
         assertEquals("renamed", b.agents["a1"]?.label)
         assertTrue("w1" in b.workflows)
@@ -43,20 +43,20 @@ class ChatAgentsTest {
         rig.snapshot(ChatSession("s1"))
         chat.agentChanged(agent("A", last = 200, label = "live A"), false)
         chat.agentChanged(agent("B", label = "live B"), false)
-        chat.agentChanged(agent("C", status = "done", label = "live C"), false)
+        chat.agentChanged(agent("C", status = "finished", label = "live C"), false)
         chat.agentChanged(agent("D", last = 100, label = "live D"), false)
-        chat.workflowChanged(Wire.workflow(workflowJson("W1", "done"))!!)
-        chat.workflowChanged(Wire.workflow(workflowJson("W2", "running"))!!)
-        chat.workflowChanged(Wire.workflow(workflowJson("W3", "running"))!!)
-        chat.shellChanged(Wire.shell(shellJson("S1", "done"))!!)
-        chat.shellChanged(Wire.shell(shellJson("S2", "running"))!!)
-        chat.shellChanged(Wire.shell(shellJson("S3", "running"))!!)
+        chat.workflowChanged(Wire.workflow(workflowJson("W1", "finished"))!!)
+        chat.workflowChanged(Wire.workflow(workflowJson("W2", "in_flight"))!!)
+        chat.workflowChanged(Wire.workflow(workflowJson("W3", "in_flight"))!!)
+        chat.shellChanged(Wire.shell(shellJson("S1", "finished"))!!)
+        chat.shellChanged(Wire.shell(shellJson("S2", "in_flight"))!!)
+        chat.shellChanged(Wire.shell(shellJson("S3", "in_flight"))!!)
         rig.respond(
-            "GET", "/v1/sessions/s1/agents",
+            "GET", "/api/chats/s1/workers",
             JSONObject()
-                .put("agents", JSONArray(listOf(agentJson("A", last = 100, label = "loaded A"), agentJson("C", label = "loaded C"), agentJson("D", last = 300, label = "loaded D"), agentJson("E", label = "loaded E"))))
-                .put("workflows", JSONArray(listOf(workflowJson("W1", "running"), workflowJson("W3", "done"))))
-                .put("shells", JSONArray(listOf(shellJson("S1", "running"), shellJson("S3", "done")))),
+                .put("workers", JSONArray(listOf(agentJson("A", last = 100, label = "loaded A"), agentJson("C", label = "loaded C"), agentJson("D", last = 300, label = "loaded D"), agentJson("E", label = "loaded E"))))
+                .put("pipelines", JSONArray(listOf(workflowJson("W1", "in_flight"), workflowJson("W3", "finished"))))
+                .put("processes", JSONArray(listOf(shellJson("S1", "in_flight"), shellJson("S3", "finished")))),
         )
         rig.history("s1", emptyList())
         chat.opened("s1")
@@ -67,17 +67,17 @@ class ChatAgentsTest {
         assertEquals("live C", b.agents["C"]?.label)
         assertEquals("loaded D", b.agents["D"]?.label)
         assertEquals("loaded E", b.agents["E"]?.label)
-        assertEquals("done", b.workflows["W1"]?.status)
-        assertEquals("running", b.workflows["W2"]?.status)
-        assertEquals("done", b.workflows["W3"]?.status)
-        assertEquals("done", b.shells["S1"]?.status)
-        assertEquals("running", b.shells["S2"]?.status)
-        assertEquals("done", b.shells["S3"]?.status)
+        assertEquals("finished", b.workflows["W1"]?.status)
+        assertEquals("in_flight", b.workflows["W2"]?.status)
+        assertEquals("finished", b.workflows["W3"]?.status)
+        assertEquals("finished", b.shells["S1"]?.status)
+        assertEquals("in_flight", b.shells["S2"]?.status)
+        assertEquals("finished", b.shells["S3"]?.status)
     }
 
     @Test fun aBoardWithMissingArraysHasNone() {
         rig.snapshot(ChatSession("s1"))
-        rig.respond("GET", "/v1/sessions/s1/agents", JSONObject().put("agents", JSONArray(listOf(agentJson("X")))))
+        rig.respond("GET", "/api/chats/s1/workers", JSONObject().put("workers", JSONArray(listOf(agentJson("X")))))
         rig.history("s1", emptyList())
         chat.opened("s1")
         rig.pump { chat.agents("s1").agents["X"] != null }
@@ -89,15 +89,15 @@ class ChatAgentsTest {
         rig.snapshot(ChatSession("s1"), ChatSession("s2"))
         chat.agentChanged(agent("A"), false)
         val before = chat.agents("s1")
-        rig.refuse("GET", "/v1/sessions/s1/agents", 404, "not_found")
+        rig.refuse("GET", "/api/chats/s1/workers", 404, "nothing_there")
         rig.history("s1", emptyList())
         chat.opened("s1")
-        rig.pump { rig.requestsTo("GET", "/v1/sessions/s1/agents").isNotEmpty() && !chat.loadingTranscript("s1") }
+        rig.pump { rig.requestsTo("GET", "/api/chats/s1/workers").isNotEmpty() && !chat.loadingTranscript("s1") }
         rig.drain()
         assertSame(before, chat.agents("s1"))
         assertEquals(0, rig.unpaired)
         assertEquals(null, chat.transcriptError("s1"))
-        rig.refuse("GET", "/v1/sessions/s2/agents", 401, "unauthorized")
+        rig.refuse("GET", "/api/chats/s2/workers", 401, "not_signed")
         rig.history("s2", emptyList())
         chat.opened("s2")
         rig.pump { rig.unpaired == 1 }
@@ -105,13 +105,13 @@ class ChatAgentsTest {
 
     // ── agentEvents ──
 
-    private val agentPath = "/v1/sessions/s1/agents/ag1/events"
+    private val agentPath = "/api/chats/s1/workers/ag1/posts"
 
     private fun agentAnswer(events: List<JSONObject>, cursor: String? = "c1", full: Boolean? = true, starting: Boolean = false) =
-        JSONObject().put("events", JSONArray(events)).apply {
-            if (cursor != null) put("cursor", cursor)
-            if (full != null) put("full", full)
-            if (starting) put("starting", true)
+        JSONObject().put("posts", JSONArray(events)).apply {
+            if (cursor != null) put("pageMark", cursor)
+            if (full != null) put("whole", full)
+            if (starting) put("launching", true)
         }
 
     private fun ask(agentId: String = "ag1"): Result<List<WEvent>> = rig.call { chat.agentEvents("s1", agentId) }
@@ -121,18 +121,18 @@ class ChatAgentsTest {
         rig.respond("GET", agentPath, agentAnswer(ChatEvents("e1", "e2"), cursor = "cur 1"))
         val first = ask().getOrThrow()
         assertEquals(listOf("e1", "e2"), ChatIds(first))
-        assertEquals("$agentPath?limit=300", rig.requestsTo("GET", agentPath).last().path)
+        assertEquals("$agentPath?most=300", rig.requestsTo("GET", agentPath).last().path)
 
         rig.respond("GET", agentPath, agentAnswer(listOf(ChatSaid("e2", 5, "changed"), ChatSaid("e3", 6)), cursor = "cur2", full = false))
         val second = ask().getOrThrow()
-        assertEquals("$agentPath?limit=300&after=cur+1", rig.requestsTo("GET", agentPath).last().path)
+        assertEquals("$agentPath?most=300&fromMark=cur+1", rig.requestsTo("GET", agentPath).last().path)
         assertEquals(listOf("e1", "e2", "e3"), ChatIds(second))
         assertEquals("changed", (second[1] as WEvent.Assistant).text)
 
         rig.respond("GET", agentPath, agentAnswer(emptyList(), cursor = "cur2", full = false))
         val third = ask().getOrThrow()
         assertSame(second, third)
-        assertEquals("$agentPath?limit=300&after=cur2", rig.requestsTo("GET", agentPath).last().path)
+        assertEquals("$agentPath?most=300&fromMark=cur2", rig.requestsTo("GET", agentPath).last().path)
 
         // An older server ignores the cursor: no `full`, taken whole.
         rig.respond("GET", agentPath, agentAnswer(ChatEvents("z"), cursor = "cur3", full = null))
@@ -160,38 +160,38 @@ class ChatAgentsTest {
         assertTrue(r.exceptionOrNull() is AgentStarting)
         rig.respond("GET", agentPath, agentAnswer(ChatEvents("e9")))
         ask()
-        assertEquals("$agentPath?limit=300", rig.requestsTo("GET", agentPath).last().path)
+        assertEquals("$agentPath?most=300", rig.requestsTo("GET", agentPath).last().path)
     }
 
     @Test fun anEndedAgentIsAskedWhole() {
         chat.agentChanged(agent("ag1"), false)
         rig.respond("GET", agentPath, agentAnswer(ChatEvents("e1")))
         ask()
-        chat.agentChanged(agent("ag1", status = "done"), false)
+        chat.agentChanged(agent("ag1", status = "finished"), false)
         rig.respond("GET", agentPath, agentAnswer(ChatEvents("e1", "e2")))
         assertEquals(listOf("e1", "e2"), ChatIds(ask().getOrThrow()))
-        assertEquals("$agentPath?limit=300", rig.requestsTo("GET", agentPath).last().path)
+        assertEquals("$agentPath?most=300", rig.requestsTo("GET", agentPath).last().path)
     }
 
     @Test fun onlyTheFourAskedMostRecentlyAreKept() {
         for (i in 1..5) chat.agentChanged(agent("ag$i"), false)
         for (i in 1..5) {
-            rig.respond("GET", "/v1/sessions/s1/agents/ag$i/events", agentAnswer(ChatEvents("e$i")))
+            rig.respond("GET", "/api/chats/s1/workers/ag$i/posts", agentAnswer(ChatEvents("e$i")))
             ask("ag$i")
         }
-        rig.respond("GET", "/v1/sessions/s1/agents/ag1/events", agentAnswer(ChatEvents("e1")))
+        rig.respond("GET", "/api/chats/s1/workers/ag1/posts", agentAnswer(ChatEvents("e1")))
         ask("ag1")
-        assertEquals("/v1/sessions/s1/agents/ag1/events?limit=300", rig.requestsTo("GET", "/v1/sessions/s1/agents/ag1/events").last().path)
-        rig.respond("GET", "/v1/sessions/s1/agents/ag5/events", agentAnswer(emptyList(), full = false))
+        assertEquals("/api/chats/s1/workers/ag1/posts?most=300", rig.requestsTo("GET", "/api/chats/s1/workers/ag1/posts").last().path)
+        rig.respond("GET", "/api/chats/s1/workers/ag5/posts", agentAnswer(emptyList(), full = false))
         ask("ag5")
-        assertEquals("/v1/sessions/s1/agents/ag5/events?limit=300&after=c1", rig.requestsTo("GET", "/v1/sessions/s1/agents/ag5/events").last().path)
+        assertEquals("/api/chats/s1/workers/ag5/posts?most=300&fromMark=c1", rig.requestsTo("GET", "/api/chats/s1/workers/ag5/posts").last().path)
     }
 
     @Test fun anAgentIdIsEncodedAndFailuresAreSaid() {
         chat.agentChanged(agent("a b"), false)
-        rig.refuse("GET", "/v1/sessions/s1/agents/a+b/events", 500, "x", "Agent trouble")
+        rig.refuse("GET", "/api/chats/s1/workers/a+b/posts", 500, "x", "Agent trouble")
         val r = ask("a b")
-        assertEquals("/v1/sessions/s1/agents/a+b/events?limit=300", rig.requests.last().path)
+        assertEquals("/api/chats/s1/workers/a+b/posts?most=300", rig.requests.last().path)
         val e = r.exceptionOrNull()
         assertTrue(e is HubException && e !is AgentStarting)
         assertEquals("Agent trouble", e!!.message)
@@ -206,19 +206,19 @@ class ChatAgentsTest {
         assertSame(rows, chat.agentTranscript("s1", "ag1", events))
         assertNotSame(rows, chat.agentTranscript("s1", "ag1", listOf(WEvent.Assistant("x", 1, "hello", false))))
         val again = chat.agentTranscript("s1", "ag1", events)
-        chat.agentChanged(agent("ag1", status = "done"), false)
+        chat.agentChanged(agent("ag1", status = "finished"), false)
         val ended = chat.agentTranscript("s1", "ag1", events)
         assertNotSame(again, ended)
         // Another agent's change that touches neither workflows nor children: the same rows.
         chat.agentChanged(agent("other"), false)
         assertSame(ended, chat.agentTranscript("s1", "ag1", events))
         // A child of this agent.
-        chat.agentChanged(Wire.agent(agentJson("kid").put("parentAgentId", "ag1"))!!, false)
+        chat.agentChanged(Wire.agent(agentJson("kid").put("parentWorkerRef", "ag1"))!!, false)
         val withKid = chat.agentTranscript("s1", "ag1", events)
         assertNotSame(ended, withKid)
         // Its own approval is answerable at the end; another agent's isn't shown.
-        rig.state.message(HubMessage.ApprovalAsked(Wire.approval(JSONObject().put("id", "p1").put("sessionId", "s1").put("agentId", "ag1").put("toolName", "Bash"))))
-        rig.state.message(HubMessage.ApprovalAsked(Wire.approval(JSONObject().put("id", "p2").put("sessionId", "s1").put("agentId", "zz").put("toolName", "Bash"))))
+        rig.state.message(HubMessage.ApprovalAsked(Wire.approval(JSONObject().put("ref", "p1").put("chatRef", "s1").put("workerRef", "ag1").put("function", "Bash"))))
+        rig.state.message(HubMessage.ApprovalAsked(Wire.approval(JSONObject().put("ref", "p2").put("chatRef", "s1").put("workerRef", "zz").put("function", "Bash"))))
         val asked = chat.agentTranscript("s1", "ag1", events)
         assertEquals(listOf("x", "approval-p1"), asked.map { it.key })
     }

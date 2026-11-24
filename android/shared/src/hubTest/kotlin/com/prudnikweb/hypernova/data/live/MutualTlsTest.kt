@@ -51,7 +51,7 @@ class MutualTlsTest {
         val d = r.daemon
         val cert = d.issued.lastOrNull()
         r.hub.link.state == LinkState.Connected && cert != null &&
-            d.lanCalls("GET", "/v1/ws").any { it.clientCert?.encoded?.contentEquals(cert.encoded) == true }
+            d.lanCalls("GET", "/api/live").any { it.clientCert?.encoded?.contentEquals(cert.encoded) == true }
     }
 
     @Test fun theFirstConnectionAsksForADeviceCertificateThenComesBackWithIt() {
@@ -62,18 +62,18 @@ class MutualTlsTest {
         linkedWithCert(r, "linked with a device certificate")
 
         // Without a certificate the listener answered the probe and nothing else.
-        val first = daemon.lanCalls("GET", "/v1/snapshot").first()
+        val first = daemon.lanCalls("GET", "/api/overview").first()
         assertNull(first.clientCert)
-        assertTrue(daemon.lanCalls("GET", "/v1/health").isNotEmpty())
+        assertTrue(daemon.lanCalls("GET", "/api/health").isNotEmpty())
         // The request: over the listener, the bearer token its authority, the key's CSR naming this device.
-        val asked = daemon.lanCalls("POST", "/v1/device/cert").single()
+        val asked = daemon.lanCalls("POST", "/api/phones/certificate").single()
         assertEquals("Bearer tok-z2", asked.auth)
-        val csr = FakeDaemon.Csr.read(Base64.getDecoder().decode(asked.json.getString("csr")))
+        val csr = FakeDaemon.Csr.read(Base64.getDecoder().decode(asked.json.getString("certRequest")))
         assertEquals("dev-1", csr.cn)
         val cert = daemon.issued.single()
         assertArrayEquals(csr.publicKey.encoded, cert.publicKey.encoded)
         // Then the snapshot and the socket with it, over the pinned route.
-        assertEquals(cert, daemon.lanCalls("GET", "/v1/snapshot").last().clientCert)
+        assertEquals(cert, daemon.lanCalls("GET", "/api/overview").last().clientCert)
         assertEquals(RouteKind.Local, routeOf(r).kind)
         assertEquals(Mac.VIA_LOCAL, r.hub.mac.via)
         assertEquals(listOf("s1"), r.hub.sessions.map { it.id })
@@ -102,8 +102,8 @@ class MutualTlsTest {
         linkedWithCert(again, "linked again")
         val later = daemon.requests.drop(before)
         assertEquals(1, daemon.issued.size)
-        assertTrue("no new request", later.none { it.bare == "/v1/device/cert" })
-        assertTrue("every request shows it", later.filter { it.bare != "/v1/health" }.all { it.clientCert == daemon.issued.single() })
+        assertTrue("no new request", later.none { it.bare == "/api/phones/certificate" })
+        assertTrue("every request shows it", later.filter { it.bare != "/api/health" }.all { it.clientCert == daemon.issued.single() })
     }
 
     @Test fun aServerThatLostTheCertificateIsAskedAgainAndTheNewOneReplacesIt() {
@@ -134,12 +134,12 @@ class MutualTlsTest {
         val r = rig(daemon, baseIsListener = false)
         r.hub.start()
         r.until("linked over the base URL", timeoutMs = 15_000) {
-            r.hub.link.state == LinkState.Connected && daemon.count("POST", "/v1/device/cert") > 0 && routeOf(r).kind == RouteKind.Remote
+            r.hub.link.state == LinkState.Connected && daemon.count("POST", "/api/phones/certificate") > 0 && routeOf(r).kind == RouteKind.Remote
         }
         assertEquals(Mac.VIA_REMOTE, r.hub.mac.via)
         assertNull(r.certs().identity())
         // The socket is the base URL's, without a certificate.
-        assertTrue(!daemon.calls("GET", "/v1/ws").last().overLan)
+        assertTrue(!daemon.calls("GET", "/api/live").last().overLan)
     }
 
     @Test fun aServerThatDoesntKnowTheTokenWhenAskedForACertificateUnpairs() {
@@ -148,7 +148,7 @@ class MutualTlsTest {
         val r = rig(daemon)
         r.hub.start()
         r.until("unpaired") { r.hub.link.state == LinkState.Unpaired }
-        assertEquals(1, daemon.count("POST", "/v1/device/cert"))
+        assertEquals(1, daemon.count("POST", "/api/phones/certificate"))
         assertEquals(0, daemon.opened.get())
     }
 
@@ -157,7 +157,7 @@ class MutualTlsTest {
         // An impostor at the address the snapshot names: the pin it says isn't the listener's.
         val wrong = "ab".repeat(32)
         daemon.snapshot = snapshot("z2") {
-            put("lan", JSONObject().put("port", daemon.lanPort).put("addresses", JSONArray(listOf("127.0.0.1"))).put("fingerprint", wrong).put("deviceCert", true))
+            put("localNet", JSONObject().put("listenOn", daemon.lanPort).put("ips", JSONArray(listOf("127.0.0.1"))).put("certHash", wrong).put("hasDeviceCertificate", true))
         }
         val r = HubRig(daemon, serverId = "srv-z2", viaLan = false).also { rigs += it }
         r.connect()

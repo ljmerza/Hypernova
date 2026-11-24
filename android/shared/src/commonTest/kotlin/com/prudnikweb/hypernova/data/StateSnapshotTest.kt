@@ -33,15 +33,15 @@ class StateSnapshotTest {
 
     @Test fun computerFactsComeFromTheSnapshot() {
         val h = StateHarness()
-        val update = obj("auto" to true, "available" to false, "state" to "idle")
-        val debug = obj("on" to true, "until" to BASE + 1000)
+        val update = obj("automatic" to true, "present" to false, "condition" to "resting")
+        val debug = obj("engaged" to true, "endTime" to BASE + 1000)
         h.snap(snapshot(mac = mac(
-            "name" to "build-box", "platform" to "linux", "daemonVersion" to "0.5.0", "claudeVersion" to "2.1.0",
-            "battery" to obj("percent" to 84, "charging" to true, "onAC" to true),
-            "files" to obj("browseOutsideProjects" to true),
-            "update" to update,
-            "debug" to debug,
-            "unavailable" to obj("battery" to "Mac only"),
+            "handle" to "build-box", "os" to "linux", "release" to "0.5.0", "claudeRelease" to "2.1.0",
+            "power" to obj("charge" to 84, "plugged" to true, "onMains" to true),
+            "browsing" to obj("openBeyondWorkspaces" to true),
+            "upgrade" to update,
+            "tracing" to debug,
+            "missingFeatures" to obj("power" to "Mac only"),
         )))
         val m = h.state.mac(true, Mac.VIA_LOCAL, "https://x")
         assertEquals("build-box", m.name)
@@ -55,12 +55,12 @@ class StateSnapshotTest {
         assertEquals(true, m.browseOutsideProjects)
         assertEquals(ServerDebug.parse(debug), m.debug)
         assertEquals(ServerUpdate.parse(update), m.update)
-        assertEquals(mapOf("battery" to "Mac only"), m.unavailable)
+        assertEquals(mapOf("power" to "Mac only"), m.unavailable)
         assertEquals("/home/me/Projects", h.state.projectsRoot)
         assertEquals(true, h.state.browseOutsideProjects)
         assertEquals(ServerDebug.parse(debug), h.state.serverDebug)
         assertEquals(ServerUpdate.parse(update), h.state.serverUpdate)
-        // Fine when the host reads it as idle with no failure.
+        // Fine when the host reads it as resting (ServerUpdate.IDLE) with no failure.
         val read = ServerUpdate.parse(update)!!
         assertEquals(if (read.failure == null && read.state == ServerUpdate.IDLE) 1 else 0, h.events.serverUpdateFine)
     }
@@ -68,7 +68,7 @@ class StateSnapshotTest {
     @Test fun wordsFollowTheSnapshotsPlatformAndActiveSetsComputerWords() {
         val h = StateHarness(active = true)
         assertEquals(h.words(Mac.DARWIN).getString(Str.problem_unpaired), h.state.words.getString(Str.problem_unpaired))
-        h.snap(snapshot(mac = mac("platform" to "linux")))
+        h.snap(snapshot(mac = mac("os" to "linux")))
         assertEquals(Mac.LINUX, ComputerWords.platform)
         // The host's words for a Linux computer.
         assertEquals(h.words(Mac.LINUX).getString(Str.err_open_on_mac), h.state.words.getString(Str.err_open_on_mac))
@@ -83,7 +83,7 @@ class StateSnapshotTest {
         h.active = true
         assertEquals(h.words(Mac.LINUX).getString(Str.err_open_on_mac), h.state.words.getString(Str.err_open_on_mac))
         h.active = false
-        h.snap(snapshot(mac = mac("platform" to "darwin")))
+        h.snap(snapshot(mac = mac("os" to "darwin")))
         assertEquals(Mac.LINUX, ComputerWords.platform)
         assertEquals(h.words(Mac.DARWIN).getString(Str.err_open_on_mac), h.state.words.getString(Str.err_open_on_mac))
         ComputerWords.set(h.platform.storage, Mac.DARWIN)
@@ -94,13 +94,13 @@ class StateSnapshotTest {
         // Each snapshot's line is what the host's versionChange says of the version before (none before the first) and now.
         val expected = ArrayList<String>()
         fun lines() = ConnLog.entries().filter { it.kind == ConnKind.Mac }.map { it.text }
-        h.snap(snapshot(mac = mac("daemonVersion" to "0.1.0")))
+        h.snap(snapshot(mac = mac("release" to "0.1.0")))
         ServerUpdate.versionChange(null, "0.1.0")?.let { expected += it }
         assertEquals(expected, lines())
-        h.snap(snapshot(mac = mac("daemonVersion" to "0.1.0")))
+        h.snap(snapshot(mac = mac("release" to "0.1.0")))
         ServerUpdate.versionChange("0.1.0", "0.1.0")?.let { expected += it }
         assertEquals(expected, lines())
-        h.snap(snapshot(mac = mac("daemonVersion" to "0.2.0")))
+        h.snap(snapshot(mac = mac("release" to "0.2.0")))
         expected += ServerUpdate.versionChange("0.1.0", "0.2.0")!!
         assertEquals(expected, lines())
     }
@@ -108,7 +108,7 @@ class StateSnapshotTest {
     @Test fun sessionsAreExactlyTheSnapshots() {
         val h = StateHarness()
         h.snap(snapshot(listOf(session("a"), session("b"))))
-        h.msg("""{"t":"session","session":${session("c")}}""")
+        h.msg("""{"topic":"chat.changed","chat":${session("c")}}""")
         h.snap(snapshot(listOf(session("b"), session("d"))))
         assertEquals(setOf("b", "d"), h.state.sessions.map { it.id }.toSet())
         assertNull(h.state.wire("a"))
@@ -127,7 +127,7 @@ class StateSnapshotTest {
 
     @Test fun firstSnapshotsIdsAreNeverNew() {
         val h = StateHarness()
-        h.msg("""{"t":"session","session":${session("early")}}""")
+        h.msg("""{"topic":"chat.changed","chat":${session("early")}}""")
         assertFalse("nothing is new before the first snapshot", h.state.session("early")!!.isNew)
         h.snap(snapshot(listOf(session("a"))))
         assertFalse(h.state.session("a")!!.isNew)
@@ -141,7 +141,7 @@ class StateSnapshotTest {
     @Test fun replacementsAreDoneOncePerPair() {
         val h = StateHarness()
         h.offline.add("old", "a prompt", emptyList())
-        val snap = snapshot(listOf(session("new")), extra = arrayOf("replaced" to obj("old" to "new")))
+        val snap = snapshot(listOf(session("new")), extra = arrayOf("supersededBy" to obj("old" to "new")))
         h.snap(snap)
         assertEquals("new", h.state.replacedBy("old"))
         assertEquals(listOf("old"), h.events.replaced)
@@ -151,7 +151,7 @@ class StateSnapshotTest {
         assertEquals(listOf("old"), h.events.replaced)
         // A replacement's new session isn't new.
         h.snap(snapshot(listOf(session("x"))))
-        h.snap(snapshot(listOf(session("x"), session("y")), extra = arrayOf("replaced" to obj("x" to "y"))))
+        h.snap(snapshot(listOf(session("x"), session("y")), extra = arrayOf("supersededBy" to obj("x" to "y"))))
         assertFalse(h.state.session("y")!!.isNew)
         assertEquals("y", h.state.replacedBy("x"))
     }
@@ -159,12 +159,12 @@ class StateSnapshotTest {
     @Test fun projectsAndProvidersAreSorted() {
         val h = StateHarness()
         h.snap(snapshot(extra = arrayOf(
-            "projects" to arr(
-                obj("path" to "/p/old", "lastActivityAt" to 1),
-                obj("path" to "/p/none"),
-                obj("path" to "/p/new", "lastActivityAt" to 5),
+            "workspaces" to arr(
+                obj("location" to "/p/old", "recentTime" to 1),
+                obj("location" to "/p/none"),
+                obj("location" to "/p/new", "recentTime" to 5),
             ),
-            "providers" to arr(provider("z", "zeta"), provider("b", "Beta"), StateKit.anthropic(), provider("a", "alpha")),
+            "backends" to arr(provider("z", "zeta"), provider("b", "Beta"), StateKit.anthropic(), provider("a", "alpha")),
         )))
         assertEquals(listOf("new", "old", "none"), h.state.projects.map { it.name })
         assertEquals(listOf("anthropic", "a", "b", "z"), h.state.providers.map { it.id })
@@ -172,7 +172,7 @@ class StateSnapshotTest {
 
     @Test fun usageIsReplacedByTheSnapshots() {
         val h = StateHarness()
-        h.snap(snapshot(extra = arrayOf("usage" to obj("fiveHour" to obj("pct" to 50, "resetsAt" to BASE + 3600_000), "source" to "official"))))
+        h.snap(snapshot(extra = arrayOf("allowance" to obj("shortWindow" to obj("percentUsed" to 50, "refillTime" to BASE + 3600_000), "comesFrom" to "from_anthropic"))))
         assertEquals(0.5f, h.state.usage.fiveHour, 0.0001f)
         assertTrue(h.state.usage.known)
         h.snap(snapshot())
@@ -183,17 +183,17 @@ class StateSnapshotTest {
 
     @Test fun codexClaudeAndAccountComeFromTheSnapshot() {
         val h = StateHarness()
-        val codex = obj("available" to true, "enabled" to true, "connected" to false)
-        val claude = obj("available" to true, "version" to "2.1.314")
-        val account = obj("state" to "limited", "limit" to obj("window" to "five_hour", "resetsAt" to BASE + 3600_000), "since" to BASE)
-        h.snap(snapshot(extra = arrayOf("codex" to codex, "claude" to claude, "account" to account)))
+        val codex = obj("present" to true, "isOn" to true, "linked" to false)
+        val claude = obj("present" to true, "release" to "2.1.314")
+        val account = obj("condition" to "capped", "cap" to obj("bucket" to "short_window", "refillTime" to BASE + 3600_000), "beganTime" to BASE)
+        h.snap(snapshot(extra = arrayOf("codex" to codex, "claude" to claude, "identity" to account)))
         val readCodex = CodexWire.state(codex)
         assertEquals(readCodex, h.state.codex)
         assertEquals("through codexChanged's rule", if (readCodex?.enabled == true || readCodex?.available == true) 1 else 0, h.state.codexEpoch)
         assertEquals(ClaudeState.parse(claude), h.state.claude)
         assertEquals(Wire.account(account), h.state.account)
         // No account: Account.Ok.
-        h.snap(snapshot(extra = arrayOf("account" to null)))
+        h.snap(snapshot(extra = arrayOf("identity" to null)))
         assertEquals(Account.Ok, h.state.account)
     }
 
@@ -210,7 +210,7 @@ class StateSnapshotTest {
 
     @Test fun appUpdateIsOfferedAfterTheSnapshot() {
         val h = StateHarness(visible = false)
-        h.snap(snapshot(mac = mac("app" to obj("versionCode" to 4200, "versionName" to "0.42.0"))))
+        h.snap(snapshot(mac = mac("latestApk" to obj("build" to 4200, "release" to "0.42.0"))))
         val update = AppUpdate("0.42.0", 4200, "https://pair.example/download/android", server = "srv")
         assertEquals(update, h.state.appUpdate)
         assertEquals(listOf(updateNotice(h.platform.strings, update)), h.events.notices)

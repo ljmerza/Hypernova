@@ -19,7 +19,7 @@ class ChatRowsEventsTest {
 
     @Test fun userRow() {
         val files = listOf(Attachment("/tmp/p.png", "p.png", "image/png", 99))
-        val run = CommandRun("compact", "", "builtin")
+        val run = CommandRun("compact", "", "stock")
         val row = one(WEvent.User("u-1", 10, "hello moss", files = files, command = run))
         assertEquals(Item.User("u-1", "hello moss", files = files, command = run), row)
     }
@@ -45,10 +45,10 @@ class ChatRowsEventsTest {
     }
 
     @Test fun noticeRowsAndTones() {
-        assertEquals(Item.Notice("n-1", "careful", Tone.Warn, null, "quota"), one(notice("n-1", "careful", "warn", blocker = "quota")))
-        assertEquals(Tone.Error, (one(notice("n-2", "bad", "error")) as Item.Notice).tone)
+        assertEquals(Item.Notice("n-1", "careful", Tone.Warn, null, "quota"), one(notice("n-1", "careful", "alert", blocker = "quota")))
+        assertEquals(Tone.Error, (one(notice("n-2", "bad", "broke")) as Item.Notice).tone)
         assertEquals(Tone.Info, (one(notice("n-3", "fyi", "chirpy")) as Item.Notice).tone)
-        assertEquals(Tone.Info, (one(notice("n-4", "fyi", "info")) as Item.Notice).tone)
+        assertEquals(Tone.Info, (one(notice("n-4", "fyi", "plain")) as Item.Notice).tone)
     }
 
     @Test fun unknownRows() {
@@ -92,8 +92,8 @@ class ChatRowsEventsTest {
     // command output
 
     @Test fun commandOutputFoldedInOrder() {
-        val u = user("u-7", command = CommandRun("cost", "", "builtin"))
-        val r = rows(listOf(u, notice("n-7a", "first", "info", command = "u-7"), assistant("a-7", "between"), notice("n-7b", "second", "error", command = "u-7")))
+        val u = user("u-7", command = CommandRun("cost", "", "stock"))
+        val r = rows(listOf(u, notice("n-7a", "first", "plain", command = "u-7"), assistant("a-7", "between"), notice("n-7b", "second", "broke", command = "u-7")))
         assertEquals(listOf("u-7", "a-7"), keys(r))
         assertEquals(
             listOf(CommandOutput("n-7a", "first", Tone.Info), CommandOutput("n-7b", "second", Tone.Error)),
@@ -159,23 +159,23 @@ class ChatRowsEventsTest {
     }
 
     @Test fun toolRunningAndFailed() {
-        assertTrue(toolRow(tool("x-18", "Read", status = "running")).running)
-        assertFalse(toolRow(tool("x-19", "Read", status = "running"), active = false).running)
-        val failed = toolRow(tool("x-20", "Read", status = "error", output = "…\n\n  one\n\n two \nthree\nfour\n"))
+        assertTrue(toolRow(tool("x-18", "Read", status = "in_flight")).running)
+        assertFalse(toolRow(tool("x-19", "Read", status = "in_flight"), active = false).running)
+        val failed = toolRow(tool("x-20", "Read", status = "broke", output = "…\n\n  one\n\n two \nthree\nfour\n"))
         assertTrue(failed.failed)
         assertEquals("one\n two \nthree", failed.error)
     }
 
     @Test fun toolErrorOnlyWhenFailedWithOutput() {
-        assertNull(toolRow(tool("x-21", "Read", status = "done", output = "fine")).error)
-        assertNull(toolRow(tool("x-22", "Read", status = "error")).error)
-        assertEquals("only", toolRow(tool("x-23", "Read", status = "error", output = "only")).error)
+        assertNull(toolRow(tool("x-21", "Read", status = "finished", output = "fine")).error)
+        assertNull(toolRow(tool("x-22", "Read", status = "broke")).error)
+        assertEquals("only", toolRow(tool("x-23", "Read", status = "broke", output = "only")).error)
     }
 
     @Test fun failedToolWithBlankOutputHasEmptyError() {
-        assertEquals("", toolRow(tool("x-26", "Read", status = "error", output = "")).error)
-        assertEquals("", toolRow(tool("x-27", "Read", status = "error", output = "…\n  \n\t\n")).error)
-        assertNull(toolRow(tool("x-28", "Read", status = "done", output = "  ")).error)
+        assertEquals("", toolRow(tool("x-26", "Read", status = "broke", output = "")).error)
+        assertEquals("", toolRow(tool("x-27", "Read", status = "broke", output = "…\n  \n\t\n")).error)
+        assertNull(toolRow(tool("x-28", "Read", status = "finished", output = "  ")).error)
     }
 
     @Test fun toolPorts() {
@@ -184,7 +184,7 @@ class ChatRowsEventsTest {
 
     @Test fun failedToolWithDiffIsToolRow() {
         val d = WDiff("/srv/garden/a", 1, 0, listOf(WHunk(1, 0, 1, 1, listOf("+x"))))
-        assertTrue(one(tool("x-25", "Edit", status = "error", diff = d)) is Item.Tool)
+        assertTrue(one(tool("x-25", "Edit", status = "broke", diff = d)) is Item.Tool)
     }
 
     // terminal rows
@@ -192,7 +192,7 @@ class ChatRowsEventsTest {
     private fun term(e: WEvent.Tool, active: Boolean = true, now: Long = 100_000) = one(e, active, now) as Item.Terminal
 
     @Test fun terminalRunning() {
-        val t = term(tool("b-1", "Bash", status = "running", input = mapOf("command" to "npm run dev"), output = "at localhost:3000\n\n", ts = 90_000))
+        val t = term(tool("b-1", "Bash", status = "in_flight", input = mapOf("command" to "npm run dev"), output = "at localhost:3000\n\n", ts = 90_000))
         assertEquals("npm run dev", t.command)
         assertTrue(t.running)
         assertFalse(t.stopped)
@@ -204,12 +204,12 @@ class ChatRowsEventsTest {
     }
 
     @Test fun terminalRunningClockBehind() {
-        assertEquals(0L, term(tool("b-2", "Bash", status = "running", ts = 200_000)).elapsedMs)
-        assertEquals(77L, term(tool("b-3", "Bash", status = "running", durationMs = 77, ts = 1)).elapsedMs)
+        assertEquals(0L, term(tool("b-2", "Bash", status = "in_flight", ts = 200_000)).elapsedMs)
+        assertEquals(77L, term(tool("b-3", "Bash", status = "in_flight", durationMs = 77, ts = 1)).elapsedMs)
     }
 
     @Test fun terminalStopped() {
-        val t = term(tool("b-4", "Bash", status = "running", summary = "Bash: ls -la", ts = 1), active = false)
+        val t = term(tool("b-4", "Bash", status = "in_flight", summary = "Bash: ls -la", ts = 1), active = false)
         assertEquals("ls -la", t.command)
         assertFalse(t.running)
         assertTrue(t.stopped)
@@ -226,7 +226,7 @@ class ChatRowsEventsTest {
     }
 
     @Test fun terminalDone() {
-        val t = term(tool("b-5", "Bash", status = "done", summary = "echo", durationMs = 1500, output = "ok"))
+        val t = term(tool("b-5", "Bash", status = "finished", summary = "echo", durationMs = 1500, output = "ok"))
         assertEquals("echo", t.command)
         assertEquals(0, t.exitCode)
         assertEquals(1500L, t.elapsedMs)
@@ -236,9 +236,9 @@ class ChatRowsEventsTest {
     }
 
     @Test fun terminalFailedWithAndWithoutCode() {
-        assertEquals(1, term(tool("b-6", "Bash", status = "error")).exitCode)
-        assertEquals(127, term(tool("b-7", "Bash", status = "error", exitCode = 127)).exitCode)
-        assertEquals(3, term(tool("b-8", "Bash", status = "done", exitCode = 3)).exitCode)
+        assertEquals(1, term(tool("b-6", "Bash", status = "broke")).exitCode)
+        assertEquals(127, term(tool("b-7", "Bash", status = "broke", exitCode = 127)).exitCode)
+        assertEquals(3, term(tool("b-8", "Bash", status = "finished", exitCode = 3)).exitCode)
         assertEquals("", term(tool("b-9", "Bash")).command)
     }
 

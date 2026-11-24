@@ -34,16 +34,16 @@ data class RuleSource(
     val count: Int get() = allow.size + ask.size + deny.size
 
     companion object {
-        const val MANAGED = "managed"
-        const val SESSION = "session"
+        const val MANAGED = "org_policy"
+        const val SESSION = "chat"
         const val LOCAL = "local"
         const val PROJECT = "project"
         const val USER = "user"
 
-        const val OK = "ok"
-        const val MISSING = "missing"
-        const val UNREADABLE = "unreadable"
-        const val INVALID = "invalid"
+        const val OK = "fine"
+        const val MISSING = "absent"
+        const val UNREADABLE = "cannot_read"
+        const val INVALID = "unusable"
         const val TOO_BIG = "too_big"
     }
 }
@@ -51,8 +51,8 @@ data class RuleSource(
 object PermissionRulesWire {
     /** `{permissions: {sources, managedOnly}}`; an unknown source is skipped. */
     fun of(o: JSONObject): PermissionRules {
-        val p = o.obj("permissions") ?: return PermissionRules(emptyList(), false)
-        val list = p.arr("sources")
+        val p = o.obj("rulesInForce") ?: return PermissionRules(emptyList(), false)
+        val list = p.arr("settingFiles")
         val sources = buildList {
             for (i in 0 until (list?.length() ?: 0)) list?.optJSONObject(i)?.let(::source)?.let(::add)
         }
@@ -62,11 +62,11 @@ object PermissionRulesWire {
     private val KNOWN = setOf(RuleSource.MANAGED, RuleSource.SESSION, RuleSource.LOCAL, RuleSource.PROJECT, RuleSource.USER)
 
     private fun source(o: JSONObject): RuleSource? {
-        val source = o.str("source")?.takeIf { it in KNOWN } ?: return null
+        val source = o.str("layer")?.takeIf { it in KNOWN } ?: return null
         return RuleSource(
             source = source,
-            path = o.str("path")?.takeIf { it.isNotBlank() },
-            state = o.str("state") ?: RuleSource.UNREADABLE,
+            path = o.str("settingsAt")?.takeIf { it.isNotBlank() },
+            state = o.str("condition") ?: RuleSource.UNREADABLE,
             allow = strings(o.arr("allow")),
             ask = strings(o.arr("ask")),
             deny = strings(o.arr("deny")),

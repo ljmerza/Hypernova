@@ -38,6 +38,9 @@ class LiveHub(
 
     // ═══ The parts, made once each, in the order they need each other ═════════════════════════════
 
+    /** The device, kept for [appUpdate]'s own version code (read each time). */
+    private val device: Platform = platform
+
     private val api = Api(pairing.baseUrl, pairing.token)
 
     private val certs = DeviceCertStore(platform.storage, platform.deviceKeys, serverId)
@@ -144,7 +147,17 @@ class LiveHub(
     override val account: Account get() = state.account
     override val codex: CodexState? get() = state.codex
     override val claude: ClaudeState? get() = state.claude
-    override val appUpdate: AppUpdate? get() = state.appUpdate
+    /**
+     * The state's, except while the link is down because the server speaks a newer protocol and its version
+     * check offered an app newer than this one: then that offer (the overview can't be read to give one).
+     */
+    override val appUpdate: AppUpdate?
+        get() {
+            val l = hubLink.link
+            val offer = l.offer
+            if (l.problem == Problem.AppOutdated && offer != null && offer.versionCode > device.appInfo.versionCode) return offer
+            return state.appUpdate
+        }
     override val notices: Flow<Notice> get() = state.notices
     override val agentSettingsVersion: Int get() = state.agentSettingsVersion
 

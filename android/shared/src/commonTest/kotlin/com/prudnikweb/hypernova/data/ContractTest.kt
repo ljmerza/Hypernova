@@ -48,7 +48,7 @@ class ContractTest {
     private fun fixture(name: String): JSONObject = JSONObject(File(dir, "$name.json").readText())
 
     /** A live-feed message of type [t]. */
-    private fun ws(o: JSONObject, t: String): JSONObject = o.also { assertEquals(t, it.str("t")) }
+    private fun ws(o: JSONObject, t: String): JSONObject = o.also { assertEquals(t, it.str("topic")) }
 
     private val checks: Map<String, (JSONObject) -> Unit> = mapOf(
         "snapshot" to ::snapshot,
@@ -60,78 +60,78 @@ class ContractTest {
             assertEquals(30, r.trailing30.size)
         },
         "rest-activity-older" to { o -> assertEquals("2020-03-01", com.prudnikweb.hypernova.data.activity.ReportParser.parse(o.toString()).older!!.from) },
-        "rest-activity-bad-period" to { o -> assertEquals("bad_period", o.obj("error")!!.str("code")) },
-        "rest-deferred" to { o -> assertEquals(2, o.arr("items")!!.length()); assertTrue(o.has("paused")) },
-        "rest-deferred-added" to { o -> assertEquals("waiting", o.obj("item")!!.str("status")) },
-        "rest-deferred-edited" to { o -> assertEquals("Run the whole suite.", o.obj("item")!!.str("text")) },
-        "rest-deferred-retry" to { o -> assertTrue(o.has("item")) },
-        "rest-deferred-send-now" to { o -> assertTrue(o.has("item")) },
-        "rest-deferred-paused" to { o -> assertTrue(o.has("paused")) },
-        "rest-deferred-bad-text" to { o -> assertEquals("bad_text", o.obj("error")!!.str("code")) },
-        "rest-deferred-not-found" to { o -> assertEquals("not_found", o.obj("error")!!.str("code")) },
-        "rest-deferred-files" to { o -> assertEquals(2, o.obj("item")!!.arr("files")!!.length()); assertEquals("Read these.", o.obj("item")!!.str("text")) },
-        "rest-deferred-files-only" to { o -> assertEquals(1, o.obj("item")!!.arr("files")!!.length()); assertEquals("", o.obj("item")!!.str("text")) },
-        "rest-deferred-file-removed" to { o -> assertEquals(1, o.obj("item")!!.arr("files")!!.length()); assertEquals("Read only these.", o.obj("item")!!.str("text")) },
-        "rest-deferred-new-session" to { o -> val i = o.obj("item")!!; assertTrue(i.isNull("sessionId")); assertEquals("claude", i.obj("newSession")!!.str("agent")); assertTrue(i.isNull("lastSessionId")) },
-        "rest-deferred-bypass-refused" to { o -> assertEquals("confirm_run", o.obj("error")!!.str("code")) },
-        "ws-deferred-new-session" to { o -> assertTrue(ws(o, "deferred").arr("items")!!.getJSONObject(0).obj("newSession")!!.isNull("permissionMode")) },
-        "ws-deferred" to { o -> assertTrue(ws(o, "deferred").arr("items")!!.length() > 0) },
-        "ws-deferred-files" to { o -> assertEquals("", ws(o, "deferred").arr("items")!!.getJSONObject(1).str("text")); assertEquals(1, o.arr("items")!!.getJSONObject(1).arr("files")!!.length()) },
+        "rest-activity-bad-period" to { o -> assertEquals("bad_period", o.obj("refusal")!!.str("cause")) },
+        "rest-deferred" to { o -> assertEquals(2, o.arr("scheduled")!!.length()); assertTrue(o.has("onHold")) },
+        "rest-deferred-added" to { o -> assertEquals("queued_up", o.obj("planned")!!.str("progress")) },
+        "rest-deferred-edited" to { o -> assertEquals("Run the whole suite.", o.obj("planned")!!.str("content")) },
+        "rest-deferred-retry" to { o -> assertTrue(o.has("planned")) },
+        "rest-deferred-send-now" to { o -> assertTrue(o.has("planned")) },
+        "rest-deferred-paused" to { o -> assertTrue(o.has("onHold")) },
+        "rest-deferred-bad-text" to { o -> assertEquals("words_wrong", o.obj("refusal")!!.str("cause")) },
+        "rest-deferred-not-found" to { o -> assertEquals("nothing_there", o.obj("refusal")!!.str("cause")) },
+        "rest-deferred-files" to { o -> assertEquals(2, o.obj("planned")!!.arr("documents")!!.length()); assertEquals("Read these.", o.obj("planned")!!.str("content")) },
+        "rest-deferred-files-only" to { o -> assertEquals(1, o.obj("planned")!!.arr("documents")!!.length()); assertEquals("", o.obj("planned")!!.str("content")) },
+        "rest-deferred-file-removed" to { o -> assertEquals(1, o.obj("planned")!!.arr("documents")!!.length()); assertEquals("Read only these.", o.obj("planned")!!.str("content")) },
+        "rest-deferred-new-session" to { o -> val i = o.obj("planned")!!; assertTrue(i.isNull("chatRef")); assertEquals("claude", i.obj("startChat")!!.str("engine")); assertTrue(i.isNull("lastChatRef")) },
+        "rest-deferred-bypass-refused" to { o -> assertEquals("confirm_run", o.obj("refusal")!!.str("cause")) },
+        "ws-deferred-new-session" to { o -> assertTrue(ws(o, "later.changed").arr("scheduled")!!.getJSONObject(0).obj("startChat")!!.isNull("askMode")) },
+        "ws-deferred" to { o -> assertTrue(ws(o, "later.changed").arr("scheduled")!!.length() > 0) },
+        "ws-deferred-files" to { o -> assertEquals("", ws(o, "later.changed").arr("scheduled")!!.getJSONObject(1).str("content")); assertEquals(1, o.arr("scheduled")!!.getJSONObject(1).arr("documents")!!.length()) },
         // ── The live feed ──
         "ws-session" to { o ->
-            val s = Wire.session(ws(o, "session").obj("session")!!)
+            val s = Wire.session(ws(o, "chat.changed").obj("chat")!!)
             assertEquals("sess-died", s.id)
             assertTrue(s.died)
             assertEquals("died0001", s.agentJob)
             assertEquals(false, s.agentRunning)
-            assertEquals("idle", s.state)
+            assertEquals("resting", s.state)
         },
-        "ws-session-removed" to { o -> assertEquals("sess-gone", ws(o, "session.removed").str("id")) },
+        "ws-session-removed" to { o -> assertEquals("sess-gone", ws(o, "chat.gone").str("ref")) },
         // Open in a terminal Hypernova doesn't hold, on a server whose Remove from list leaves it open (DeleteKind.LeaveOpen).
         "ws-session-elsewhere" to { o ->
-            val s = Wire.session(ws(o, "session").obj("session")!!)
-            assertEquals("terminal", s.origin)
+            val s = Wire.session(ws(o, "chat.changed").obj("chat")!!)
+            assertEquals("tty", s.origin)
             assertNull(s.term)
             assertTrue(s.removeLeavesOpen)
         },
         // LiveHub: a rewind's copy took its place, and whatever names the old id goes there.
         "ws-session-replaced" to { o ->
-            assertEquals("00000000-0000-4000-8000-000000000001", ws(o, "session.removed").str("id"))
+            assertEquals("00000000-0000-4000-8000-000000000001", ws(o, "chat.gone").str("ref"))
             assertEquals("00000000-0000-4000-8000-000000000002", o.str("replacedBy"))
         },
         "ws-job-died" to { o -> assertEquals(JobDied("sess-died", "exit 1 — Error: the API refused the request", T), JobDied.parse(ws(o, "job.died"))) },
         "ws-event-approval" to { o ->
-            ws(o, "event")
-            assertEquals(MAIN, o.str("sessionId"))
-            val e = Wire.event(o.obj("event")!!) as WEvent.Approval
+            ws(o, "post.added")
+            assertEquals(MAIN, o.str("chatRef"))
+            val e = Wire.event(o.obj("post")!!) as WEvent.Approval
             assertTrue(e.approvalId.isNotBlank())
             assertEquals("a:${e.approvalId}", e.id)
             assertEquals("Bash: npm test --prefix daemon", e.summary)
             assertNull(e.resolution)
         },
         "ws-event-notice" to { o ->
-            ws(o, "event")
-            val e = Wire.event(o.obj("event")!!) as WEvent.Notice
+            ws(o, "post.added")
+            val e = Wire.event(o.obj("post")!!) as WEvent.Notice
             assertEquals("Claude Code restarted", e.text)
-            assertEquals("warn", e.tone)
+            assertEquals("alert", e.tone)
             assertEquals(T, e.ts)
         },
         "ws-event-removed" to { o ->
-            val (sid, id) = removedEvent(ws(o, "event.removed"))!!
+            val (sid, id) = removedEvent(ws(o, "post.gone"))!!
             assertEquals(MAIN, sid)
             assertTrue(id.startsWith("n:"))
         },
-        "ws-approval" to { o -> toolApproval(Wire.approval(ws(o, "approval").obj("approval")!!)) },
+        "ws-approval" to { o -> toolApproval(Wire.approval(ws(o, "permit.opened").obj("permit")!!)) },
         "ws-approval-resolved" to { o ->
-            ws(o, "approval.resolved")
-            assertNotNull(o.str("id"))
-            assertEquals(MAIN, o.str("sessionId"))
-            assertEquals("allow", o.str("decision"))
-            assertEquals("phone", o.str("by"))
+            ws(o, "permit.settled")
+            assertNotNull(o.str("ref"))
+            assertEquals(MAIN, o.str("chatRef"))
+            assertEquals("grant", o.str("verdict"))
+            assertEquals("handset", o.str("actor"))
         },
-        "ws-usage" to { o -> usageWithoutFiveHours(Wire.usage(ws(o, "usage").obj("usage"))) },
+        "ws-usage" to { o -> usageWithoutFiveHours(Wire.usage(ws(o, "allowance.changed").obj("allowance"))) },
         "ws-agent" to { o ->
-            val j = ws(o, "agent").obj("agent")!!
+            val j = ws(o, "worker.changed").obj("worker")!!
             assertFalse(j.bool("superseded"))
             val a = Wire.agent(j)!!
             assertEquals(PLAIN, a.id)
@@ -143,9 +143,9 @@ class ContractTest {
             assertTrue(a.background)
             assertTrue(a.running)
         },
-        "ws-workflow" to { o -> workflow(Wire.workflow(ws(o, "workflow").obj("workflow")!!)!!) },
+        "ws-workflow" to { o -> workflow(Wire.workflow(ws(o, "pipeline.changed").obj("pipeline")!!)!!) },
         "ws-shell" to { o ->
-            val s = Wire.shell(ws(o, "shell").obj("shell")!!)!!
+            val s = Wire.shell(ws(o, "process.changed").obj("process")!!)!!
             assertEquals("bwatch004", s.id)
             assertEquals("sess-shells", s.sessionId)
             assertEquals("tail -f app.log", s.command)
@@ -154,32 +154,32 @@ class ContractTest {
             assertFalse(s.monitor)
         },
         "ws-session-shells" to { o ->
-            val s = Wire.session(ws(o, "session").obj("session")!!)
+            val s = Wire.session(ws(o, "chat.changed").obj("chat")!!)
             assertEquals("sess-shells", s.id)
             assertEquals(1, s.shellsRunning)
             assertEquals("no Monitor on the wire reads as none", 0, s.monitorsRunning)
         },
         "ws-session-monitors" to { o ->
-            val s = Wire.session(ws(o, "session").obj("session")!!)
+            val s = Wire.session(ws(o, "chat.changed").obj("chat")!!)
             assertEquals("sess-shells", s.id)
-            assertEquals("idle", s.state)
+            assertEquals("resting", s.state)
             assertEquals(3, s.shellsRunning)
             assertEquals(1, s.monitorsRunning)
         },
         "ws-projects" to { o ->
-            val p = ws(o, "projects").arr("projects").mapObjects(Wire::project)
-            assertEquals(o.arr("projects")!!.length(), p.size)
+            val p = ws(o, "workspaces.changed").arr("workspaces").mapObjects(Wire::project)
+            assertEquals(o.arr("workspaces")!!.length(), p.size)
             assertEquals(setOf("demo", "app", "app-parser-fix"), p.map { it.name }.toSet())
             assertEquals(10, p.first { it.name == "app-parser-fix" }.sessionCount)
             assertEquals("/home/me/Projects/demo", p.first { it.name == "demo" }.path)
         },
-        "ws-providers" to { o -> builtInProvider(ws(o, "providers").arr("providers").mapObjects(Wire::provider)) },
+        "ws-providers" to { o -> builtInProvider(ws(o, "backends.changed").arr("backends").mapObjects(Wire::provider)) },
         // On the limit a transcript said (rest-session-events-limit).
         "ws-account" to { o ->
-            val a = Wire.account(ws(o, "account").obj("account")!!)
-            assertEquals("limited", a.state)
+            val a = Wire.account(ws(o, "identity.changed").obj("identity")!!)
+            assertEquals("capped", a.state)
             assertEquals("anthropic", a.providerId)
-            assertEquals(Account.Limit("five_hour", "session limit", T, null, false), a.limit)
+            assertEquals(Account.Limit("short_window", "session limit", T, null, false), a.limit)
             assertEquals("You've hit your session limit · resets 2am", a.text)
             assertEquals(T, a.since)
             assertEquals(LIMITED, a.sessionId)
@@ -189,14 +189,14 @@ class ContractTest {
         },
         // Signed in from the phone: the check after it read when that sign-in ends (Settings' line, Home's notice).
         "ws-account-signed-in" to { o ->
-            val a = Wire.account(ws(o, "account").obj("account")!!)
+            val a = Wire.account(ws(o, "identity.changed").obj("identity")!!)
             assertEquals(Account.OK, a.state)
             assertEquals("max", a.plan)
             assertEquals(T, a.loginExpiresAt)
             assertNull(a.login)
         },
         "ws-session-turn" to { o ->
-            val s = Wire.session(ws(o, "session").obj("session")!!)
+            val s = Wire.session(ws(o, "chat.changed").obj("chat")!!)
             assertEquals(T, s.turnStartedAt)
             assertEquals(TurnNow(0L, null, 2900L, TurnStep("Bash", "npm test", T, 2)), s.turn)
             // No working word read: none sent, as from an older daemon.
@@ -204,38 +204,38 @@ class ContractTest {
         },
         "ws-session-verb" to { o ->
             // Claude Code's own working word, as its spinner drew it ("✻ Ruminating… (5s · ↓ 1.5k tokens)"): the word alone.
-            val s = Wire.session(ws(o, "session").obj("session")!!)
+            val s = Wire.session(ws(o, "chat.changed").obj("chat")!!)
             assertEquals("Ruminating", s.verb)
             assertEquals("Thinking", s.activity)
             assertEquals("Ruminating…", WorkingWord.line(s.activity ?: "", s.verb, generic = ""))
         },
         "ws-session-turn-waiting" to { o ->
-            val s = Wire.session(ws(o, "session").obj("session")!!)
+            val s = Wire.session(ws(o, "chat.changed").obj("chat")!!)
             assertEquals(TurnNow(0L, T, 2900L, null), s.turn)
         },
         "ws-session-limited" to { o ->
-            val s = Wire.session(ws(o, "session").obj("session")!!)
+            val s = Wire.session(ws(o, "chat.changed").obj("chat")!!)
             assertEquals(LIMITED, s.id)
             // Out of a turn, and what an older daemon sends: none.
             assertNull(s.turn)
-            assertEquals(Blocked("limit", "You've hit your session limit · resets 2am", T, null, null), s.blocked)
+            assertEquals(Blocked("cap_hit", "You've hit your session limit · resets 2am", T, null, null), s.blocked)
             assertNull(s.turnStartedAt)
         },
         "ws-usage-limited" to { o ->
-            val u = Wire.usage(ws(o, "usage").obj("usage"))!!
+            val u = Wire.usage(ws(o, "allowance.changed").obj("allowance"))!!
             assertEquals(Window(100.0, T), u.fiveHour)
             assertEquals(Window(62.0, T), u.sevenDay)
         },
-        "ws-codex" to { o -> codexOff(CodexWire.state(ws(o, "codex").obj("codex"))) },
-        "ws-claude" to { o -> assertEquals(ClaudeState(true, "2.1.314", agents = true, loginContinue = true, startMode = "default"), ClaudeState.parse(ws(o, "claude").obj("claude"))) },
+        "ws-codex" to { o -> codexOff(CodexWire.state(ws(o, "codex.changed").obj("codex"))) },
+        "ws-claude" to { o -> assertEquals(ClaudeState(true, "2.1.314", agents = true, loginContinue = true, startMode = "default"), ClaudeState.parse(ws(o, "claude.changed").obj("claude"))) },
         "ws-claude-update" to { o ->
-            val c = ClaudeState.parse(ws(o, "claude").obj("claude"))
+            val c = ClaudeState.parse(ws(o, "claude.changed").obj("claude"))
             assertEquals(AgentUpdateNotice("2.1.320", canUpdate = true, command = null, updating = false), c?.update)
             assertEquals(true, AgentUpdates.waiting(c, null))
         },
-        "ws-files" to { o -> assertTrue(ws(o, "files").obj("files")?.bool("browseOutsideProjects") == true) },
+        "ws-files" to { o -> assertTrue(ws(o, "browsing.changed").obj("browsing")?.bool("openBeyondWorkspaces") == true) },
         "ws-update" to { o ->
-            val u = ServerUpdate.parse(ws(o, "update").obj("update"))!!
+            val u = ServerUpdate.parse(ws(o, "upgrade.changed").obj("upgrade"))!!
             assertTrue(u.auto)
             assertEquals(false, u.available)
             assertTrue(u.reason!!.isNotBlank())
@@ -244,28 +244,28 @@ class ContractTest {
             assertNull(u.failure)
         },
         "ws-debug" to { o ->
-            val d = ServerDebug.parse(ws(o, "debug").obj("debug"))!!
+            val d = ServerDebug.parse(ws(o, "tracing.changed").obj("tracing"))!!
             assertTrue(d.on)
             assertTrue(d.until!! > 0)
         },
-        "ws-debug-off" to { o -> assertEquals(ServerDebug(false, null), ServerDebug.parse(ws(o, "debug").obj("debug"))) },
+        "ws-debug-off" to { o -> assertEquals(ServerDebug(false, null), ServerDebug.parse(ws(o, "tracing.changed").obj("tracing"))) },
         "ws-update-failed" to { o ->
-            val f = ServerUpdate.parse(ws(o, "update").obj("update"))!!.failure!!
+            val f = ServerUpdate.parse(ws(o, "upgrade.changed").obj("upgrade"))!!.failure!!
             assertEquals("v0.9.0", f.tag)
             assertEquals("the new daemon didn’t answer, so the old one is back; still 0.5.0", f.why)
             assertEquals(T, f.at)
             assertEquals(T + 3600_000L, f.next)
         },
         "ws-lan" to { o ->
-            val lan = LanInfo.parse(ws(o, "lan").obj("lan"))!!
+            val lan = LanInfo.parse(ws(o, "local_net.changed").obj("localNet"))!!
             assertEquals(47323, lan.port)
             assertEquals(listOf("192.168.1.20"), lan.addresses)
             assertEquals(64, lan.fingerprint.length)
             assertFalse(lan.deviceCert)
         },
         "ws-app" to { o ->
-            val before = Wire.mac(fixture("snapshot").obj("mac")!!)
-            val after = Wire.withApp(before, ws(o, "app").obj("app"))
+            val before = Wire.mac(fixture("snapshot").obj("computer")!!)
+            val after = Wire.withApp(before, ws(o, "latest_apk.changed").obj("latestApk"))
             assertEquals(4300, after.appVersionCode)
             assertEquals("0.43.0", after.appVersionName)
         },
@@ -281,7 +281,7 @@ class ContractTest {
             assertEquals("I will make the parser trim its input.", ev.filterIsInstance<WEvent.Assistant>().single().text)
             val tools = ev.filterIsInstance<WEvent.Tool>().associateBy { it.name }
             val edit = tools.getValue("Edit")
-            assertEquals("done", edit.status)
+            assertEquals("finished", edit.status)
             assertEquals("$CWD/parser.ts", edit.path)
             assertEquals("$CWD/parser.ts", edit.input["file_path"])
             val diff = edit.diff!!
@@ -293,9 +293,9 @@ class ContractTest {
             assertEquals("ok 82 tests", bash.output)
             assertEquals(1000L, bash.durationMs)
             assertEquals("npm test", bash.input["command"])
-            assertEquals("running", tools.getValue("Agent").status)
-            assertEquals("running", tools.getValue("Workflow").status)
-            assertEquals("done", tools.getValue("TodoWrite").status)
+            assertEquals("in_flight", tools.getValue("Agent").status)
+            assertEquals("in_flight", tools.getValue("Workflow").status)
+            assertEquals("finished", tools.getValue("TodoWrite").status)
             // Claude Code's chart tool: the chart the daemon read from the MCP result before it.
             assertNull(tools.getValue("mcp__ci__test_runs").chart)
             val chart = tools.getValue("mcp__easel__chart").chart!!
@@ -308,16 +308,16 @@ class ContractTest {
             val unsent = ev.filterIsInstance<WEvent.Notice>().single().unsent!!
             assertTrue(unsent.returned)
             assertEquals(listOf(Unsent.Prompt("Run the linter too", null)), unsent.prompts)
-            assertEquals("allow", ev.filterIsInstance<WEvent.Approval>().single().resolution)
+            assertEquals("grant", ev.filterIsInstance<WEvent.Approval>().single().resolution)
         },
         "rest-session-events-limit" to { o ->
             val n = events(o).filterIsInstance<WEvent.Notice>().single()
             assertEquals(Blocked.LIMIT, n.blocker)
-            assertEquals("warn", n.tone)
+            assertEquals("alert", n.tone)
             assertTrue(n.text.startsWith("You've hit your session limit"))
         },
         "rest-agents-shells" to { o ->
-            val shells = o.arr("shells").mapObjects(Wire::shell).associateBy { it.id }
+            val shells = o.arr("processes").mapObjects(Wire::shell).associateBy { it.id }
             assertEquals(3, shells.size)
             val running = shells.getValue("bserver01")
             assertTrue(running.running)
@@ -325,7 +325,7 @@ class ContractTest {
             assertEquals("API_TOKEN=••• npm run dev", running.command)
             assertEquals(null, running.endedAt)
             val failed = shells.getValue("bbuild002")
-            assertEquals("error", failed.status)
+            assertEquals("broke", failed.status)
             assertEquals(3, failed.exitCode)
             assertTrue(failed.endedAt != null)
             val gone = shells.getValue("bgone0003")
@@ -335,10 +335,10 @@ class ContractTest {
         },
         "rest-agents" to { o ->
             // An older Mac's has no `shells`: an empty list, nothing more.
-            assertTrue(JSONObject("{}").arr("shells").mapObjects(Wire::shell).isEmpty())
-            assertEquals(0, o.arr("shells")!!.length())
-            val agents = o.arr("agents").mapObjects(Wire::agent).associateBy { it.id }
-            assertEquals(o.arr("agents")!!.length(), agents.size)
+            assertTrue(JSONObject("{}").arr("processes").mapObjects(Wire::shell).isEmpty())
+            assertEquals(0, o.arr("processes")!!.length())
+            val agents = o.arr("workers").mapObjects(Wire::agent).associateBy { it.id }
+            assertEquals(o.arr("workers")!!.length(), agents.size)
             val plain = agents.getValue(PLAIN)
             assertTrue(plain.running)
             assertEquals("Read: app-parser-fix/parser.ts", plain.activity)
@@ -347,21 +347,21 @@ class ContractTest {
             val s = agents.getValue(SURVEYOR)
             assertEquals(RUN, s.workflowId)
             assertEquals("Survey", s.phase)
-            assertEquals("done", s.status)
+            assertEquals("finished", s.status)
             assertEquals("The parser never trims", s.result)
-            workflow(o.arr("workflows").mapObjects(Wire::workflow).single())
+            workflow(o.arr("pipelines").mapObjects(Wire::workflow).single())
         },
         "rest-agent-events" to { o ->
             val ev = events(o)
             assertEquals(listOf(WEvent.User::class, WEvent.Assistant::class, WEvent.Tool::class), ev.map { it::class })
-            assertEquals("cursor", o.str("cursor"))
-            assertTrue(!o.has("full") || o.bool("full"))
+            assertEquals("cursor", o.str("pageMark"))
+            assertTrue(!o.has("whole") || o.bool("whole"))
             assertFalse(o.has("starting") && o.bool("starting"))
         },
         // LiveHub.agentEvents reads it so: AgentStarting, nothing kept.
-        "rest-agent-events-starting" to { o -> assertTrue(o.has("starting") && o.bool("starting")) },
+        "rest-agent-events-starting" to { o -> assertTrue(o.has("launching") && o.bool("launching")) },
         "rest-changes" to { o ->
-            val c = readChangeList(o.getJSONObject("changes"))
+            val c = readChangeList(o.getJSONObject("gitStatus"))
             assertTrue(c.inRepository)
             assertEquals("parser-fix", c.branch)
             assertTrue(c.justThisSession)
@@ -381,16 +381,16 @@ class ContractTest {
             assertEquals("app-parser-fix", c.worktree)
         },
         "rest-changes-diff" to { o ->
-            val rows = readDiffRows(o.optString("diff"))
+            val rows = readDiffRows(o.optString("patch"))
             assertEquals(listOf(RowKind.Section, RowKind.Removed, RowKind.Added), rows.map { it.kind })
             assertEquals("export const parse = (s: string) => s.trim()", rows.last().text)
-            assertFalse(o.optBoolean("truncated"))
-            assertFalse(o.optBoolean("binary"))
+            assertFalse(o.optBoolean("cutShort"))
+            assertFalse(o.optBoolean("nonText"))
         },
         "rest-permissions" to { o ->
             val p = PermissionRulesWire.of(o)
             assertFalse(p.managedOnly)
-            assertEquals(o.obj("permissions")!!.arr("sources")!!.length(), p.sources.size)
+            assertEquals(o.obj("rulesInForce")!!.arr("settingFiles")!!.length(), p.sources.size)
             val by = p.sources.associateBy { it.source }
             assertEquals(RuleSource.MISSING, by.getValue(RuleSource.LOCAL).state)
             val project = by.getValue(RuleSource.PROJECT)
@@ -415,20 +415,20 @@ class ContractTest {
         },
         "rest-prompt-held" to { o ->
             // LiveHub.sendNow: held, so the session's `held` shows it, not the phone's copy.
-            assertTrue(o.bool("held"))
-            assertTrue(o.has("queued") && o.bool("queued"))
-            val s = Wire.session(o.obj("session")!!)
+            assertTrue(o.bool("wasParked"))
+            assertTrue(o.has("addedToUpcoming") && o.bool("addedToUpcoming"))
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals("sess-held", s.id)
             assertEquals(listOf("Also run the linter" to "client-held-1", "Then commit it" to "client-held-2"), s.held.map { it.text to it.clientId })
-            assertEquals(o.str("heldId"), s.held.last().id)
+            assertEquals(o.str("parkedRef"), s.held.last().id)
         },
-        "rest-allow" to { o -> assertEquals(2, o.optJSONArray("allowed")?.length()) },
+        "rest-allow" to { o -> assertEquals(2, o.optJSONArray("granted")?.length()) },
         "rest-session-effort" to { o ->
-            val s = Wire.session(o.obj("session")!!)
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals("max", s.effort)
             assertEquals(TermLink("term-id", 0, 0), s.term)
             assertEquals("eff00001", s.agentJob)
-            assertEquals("now", o.str("applies"))
+            assertEquals("immediately", o.str("takesEffect"))
         },
         "rest-models" to { o ->
             val list = ModelCatalog.wire(o).single()
@@ -444,9 +444,9 @@ class ContractTest {
             assertEquals("Sonnet", ModelCatalog.shown(ModelCatalog.startingOn(list.models, list.setDefault).first { it.value == null }, list.models))
         },
         "rest-session-model" to { o ->
-            assertEquals("claude-sonnet-5-5", o.str("model"))
-            assertEquals("now", o.str("applies"))
-            assertEquals("claude-sonnet-5-5", Wire.session(o.obj("session")!!).model)
+            assertEquals("claude-sonnet-5-5", o.str("llm"))
+            assertEquals("immediately", o.str("takesEffect"))
+            assertEquals("claude-sonnet-5-5", Wire.session(o.obj("chat")!!).model)
         },
         "rest-session-model-confirm" to { o ->
             val e = Api.errorOf(409, o.toString())
@@ -467,10 +467,10 @@ class ContractTest {
             assertTrue(e.serverMessage!!, e.serverMessage!!.contains("Switching to low means the full history gets re-read."))
         },
         "rest-session-mode" to { o ->
-            assertEquals("plan", Wire.session(o.obj("session")!!).permissionMode)
+            assertEquals("plan", Wire.session(o.obj("chat")!!).permissionMode)
             assertNull(o.str("applies"))
         },
-        "rest-session-rename" to { o -> assertEquals("Parser fix", Wire.session(o.obj("session")!!).title) },
+        "rest-session-rename" to { o -> assertEquals("Parser fix", Wire.session(o.obj("chat")!!).title) },
         "rest-btw-ask" to { o ->
             val a = AsideWire.of(o)!!
             assertTrue(a.asking)
@@ -488,23 +488,23 @@ class ContractTest {
         // A side question refused for a dialog in the terminal: the phone shows the server's words, which name it.
         "rest-btw-refused-menu" to { o ->
             val e = Api.errorOf(409, o.toString())
-            assertEquals("waiting", e.code)
+            assertEquals("dialog_open", e.code)
             assertTrue(e.serverMessage!!, e.serverMessage!!.startsWith("Claude is asking in the terminal: “Bash command: Do you want to proceed?” (1. Yes · "))
         },
-        "rest-session-stop" to { o -> assertEquals("sess-stop", Wire.session(o.obj("session")!!).id) },
+        "rest-session-stop" to { o -> assertEquals("sess-stop", Wire.session(o.obj("chat")!!).id) },
         "rest-session-respawn" to { o ->
-            val s = Wire.session(o.obj("session")!!)
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals("sess-respawn", s.id)
             assertNull(s.agentOutdated)
         },
         "rest-jobs-respawn" to { o -> assertEquals(listOf(JobRestart("sess-all", true, "Done all00001")), OutdatedJobs.results(o)) },
-        "rest-update" to { o -> assertEquals(true, ServerUpdate.parse(o.obj("update"))?.auto) },
+        "rest-update" to { o -> assertEquals(true, ServerUpdate.parse(o.obj("upgrade"))?.auto) },
         "rest-debug" to { o ->
-            val d = ServerDebug.parse(o.obj("debug"))!!
+            val d = ServerDebug.parse(o.obj("tracing"))!!
             assertTrue(d.on)
             assertTrue(d.until!! > 0)
         },
-        "rest-debug-off" to { o -> assertEquals(ServerDebug(false, null), ServerDebug.parse(o.obj("debug"))) },
+        "rest-debug-off" to { o -> assertEquals(ServerDebug(false, null), ServerDebug.parse(o.obj("tracing"))) },
         "rest-claude" to { o -> assertEquals(ClaudeState(true, "2.1.314", agents = true, loginContinue = true, startMode = "default"), ClaudeState.parse(o.obj("claude"))) },
         "rest-claude-login-continue" to { o -> assertEquals(false, ClaudeState.parse(o.obj("claude"))?.loginContinue) },
         // What a v0.27.0 app's row is told, in words it shows: nothing's saved.
@@ -513,26 +513,26 @@ class ContractTest {
         // ── Sessions: starting one, its chat, its terminal ──
         // LiveHub.start: the session it applies and opens.
         "rest-sessions-start" to { o ->
-            val s = Wire.session(o.obj("session")!!)
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals(STARTED, s.id)
             assertEquals("Tidy the README", s.title)
             assertEquals(CWD, s.cwd)
-            assertEquals("starting", s.state)
+            assertEquals("launching", s.state)
             assertEquals("sonnet", s.model)
             assertEquals("high", s.effort)
             assertEquals("acceptEdits", s.permissionMode)
         },
         // A refusal: Api.errorOf's code and the daemon's words, which LiveHub.start shows as they are.
-        "rest-sessions-bad-project" to { o -> refusal(o, 400, "bad_project") },
+        "rest-sessions-bad-project" to { o -> refusal(o, 400, "workspace_missing") },
         "rest-projects" to { o ->
-            val p = o.arr("projects").mapObjects(Wire::project)
+            val p = o.arr("workspaces").mapObjects(Wire::project)
             assertEquals(listOf("app", "app-parser-fix", "demo", "sketchpad"), p.map { it.name })
             assertEquals("/home/me/Projects/sketchpad", p.last().path)
             assertEquals(1, p.last().sessionCount)
-            assertEquals("/home/me/Projects", o.str("root"))
+            assertEquals("/home/me/Projects", o.str("topFolder"))
         },
         "rest-project-new" to { o ->
-            val p = Wire.project(o.obj("project")!!)
+            val p = Wire.project(o.obj("workspace")!!)
             assertEquals("notebook", p.name)
             assertEquals("/home/me/Projects/notebook", p.path)
             assertEquals(0, p.sessionCount)
@@ -550,7 +550,7 @@ class ContractTest {
         },
         // LiveHub.sendClientLog: where the server kept a client's debug log.
         "rest-client-log" to { o ->
-            val l = ClientLogSaved.wire(o.obj("log"))!!
+            val l = ClientLogSaved.wire(o.obj("journal"))!!
             assertEquals("/tmp/hn/support/client-logs/phone/2027-01-15T08-00-00-000Z-0a1b2c.log", l.path)
             assertEquals("2027-01-15T08-00-00-000Z-0a1b2c.log", l.name)
             assertEquals(39L, l.size)
@@ -565,7 +565,7 @@ class ContractTest {
         },
         // LiveHub.upload: the attachment the prompt then carries by its path.
         "rest-attachment" to { o ->
-            val a = Wire.attachment(o.obj("attachment")!!)!!
+            val a = Wire.attachment(o.obj("upload")!!)!!
             assertEquals("/tmp/hn/support/attachments/0123456789ab/notes -draft-.txt", a.path)
             assertEquals("notes -draft-.txt", a.name)
             assertEquals("text/plain", a.mime)
@@ -574,66 +574,66 @@ class ContractTest {
         // LiveHub.sendNow without hold: not held, not queued, the session it went to.
         "rest-prompt" to { o ->
             assertFalse(o.bool("held"))
-            assertTrue(o.has("queued") && !o.bool("queued"))
-            val s = Wire.session(o.obj("session")!!)
+            assertTrue(o.has("addedToUpcoming") && !o.bool("addedToUpcoming"))
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals("sess-prompt", s.id)
             assertEquals("prm00001", s.agentJob)
             assertEquals(TermLink("term-id", 0, 0), s.term)
         },
         // The offline queue drops the files of a prompt whose files are gone (LiveHub's flush).
-        "rest-prompt-attachment-gone" to { o -> refusal(o, 410, "attachment_gone") },
+        "rest-prompt-attachment-gone" to { o -> refusal(o, 410, "upload_missing") },
         // LiveHub.editHeld and removeHeld apply the session.
         "rest-held-edit" to { o ->
-            val s = Wire.session(o.obj("session")!!)
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals(listOf("Also run the linter" to "client-held-1", "Then commit it, with a message" to "client-held-2"), s.held.map { it.text to it.clientId })
         },
-        "rest-held-remove" to { o -> assertEquals(listOf("Then commit it, with a message"), Wire.session(o.obj("session")!!).held.map { it.text }) },
+        "rest-held-remove" to { o -> assertEquals(listOf("Then commit it, with a message"), Wire.session(o.obj("chat")!!).held.map { it.text }) },
         // LiveHub.openWaitingEdit, saveWaitingEdit, removeWaitingMessage.
-        "rest-held-editing" to { o -> assertEquals(listOf(false, true), Wire.session(o.obj("session")!!).held.map { it.editing }) },
+        "rest-held-editing" to { o -> assertEquals(listOf(false, true), Wire.session(o.obj("chat")!!).held.map { it.editing }) },
         "rest-queue-remove" to { o ->
-            val s = Wire.session(o.obj("session")!!)
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals(listOf("Run the tests too"), s.queue.map { it.text })
             assertTrue(s.queueEdit)
         },
         "rest-queue-edit" to { o ->
-            val s = Wire.session(o.obj("session")!!)
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals(emptyList<WQueued>(), s.queue)
-            assertEquals(listOf(Triple(o.str("heldId"), "Run the tests too", true)), s.held.map { Triple(it.id, it.text, it.editing) })
-            assertEquals("Run the tests too", o.str("text"))
+            assertEquals(listOf(Triple(o.str("parkedRef"), "Run the tests too", true)), s.held.map { Triple(it.id, it.text, it.editing) })
+            assertEquals("Run the tests too", o.str("content"))
         },
         // ActionsTest: it says so in the chat, the daemon's notice.
         "rest-queue-gone" to { o -> refusal(o, 404, "no_queued") },
-        "rest-approval-answer" to { o -> assertTrue(o.bool("ok")) },
+        "rest-approval-answer" to { o -> assertTrue(o.bool("success")) },
         // ErrorsTest.anApprovalAnsweredElsewhereSaysSoAndCountsAsDone: 409 `resolved`.
-        "rest-approval-already" to { o -> refusal(o, 409, "resolved") },
+        "rest-approval-already" to { o -> refusal(o, 409, "settled_already") },
         // LiveHub.terminal: the ticket's path on the route in use.
         "rest-session-terminal" to { o ->
-            assertEquals("term-id", o.str("termId"))
-            val t = TermTicket.of(o.getString("url"), NetRoute.remote("http://10.0.2.2:47321"))
-            assertEquals("ws://10.0.2.2:47321/v1/terms/term-id/ws?ticket=ticket", t.url)
+            assertEquals("term-id", o.str("ttyRef"))
+            val t = TermTicket.of(o.getString("link"), NetRoute.remote("http://10.0.2.2:47321"))
+            assertEquals("ws://10.0.2.2:47321/api/ttys/term-id/live?pass=ticket", t.url)
             assertNull(t.client)
         },
-        "rest-session-interrupt" to { o -> assertTrue(o.bool("ok")) },
+        "rest-session-interrupt" to { o -> assertTrue(o.bool("success")) },
         // LiveHub.resume: the session that carries on (this one: not a fork).
         // LiveHub.deleteSession; `…/resume`, which a client can call (this app resumes by a prompt).
-        "rest-session-remove" to { o -> assertEquals("ended", Wire.session(o.obj("session")!!).state) },
+        "rest-session-remove" to { o -> assertEquals("over", Wire.session(o.obj("chat")!!).state) },
         // A terminal Hypernova doesn't hold: removed, its terminal left open, and nothing more to say once it's in History.
         "rest-session-remove-elsewhere" to { o ->
-            val s = Wire.session(o.obj("session")!!)
-            assertEquals("ended", s.state)
+            val s = Wire.session(o.obj("chat")!!)
+            assertEquals("over", s.state)
             assertFalse(s.removeLeavesOpen)
         },
         "rest-session-resume" to { o ->
-            assertEquals("sess-history", Wire.session(o.obj("session")!!).id)
-            assertFalse(o.bool("forked"))
+            assertEquals("sess-history", Wire.session(o.obj("chat")!!).id)
+            assertFalse(o.bool("branchedOff"))
         },
         "rest-session-continue" to { o ->
-            assertEquals("sess-back", Wire.session(o.obj("session")!!).id)
+            assertEquals("sess-back", Wire.session(o.obj("chat")!!).id)
             assertFalse(o.bool("forked"))
         },
         // ChatRepo.usage and todos.
         "rest-session-usage" to { o ->
-            val u = ChatRepo.parseUsage(o.getJSONObject("usage"))
+            val u = ChatRepo.parseUsage(o.getJSONObject("spend"))
             assertNull(u.contextPct)
             assertEquals(12L, u.input)
             assertEquals(88L, u.output)
@@ -655,11 +655,11 @@ class ContractTest {
         },
         // ChatRepo.rewind: the new session, and the message for the prompt box.
         "rest-session-rewind" to { o ->
-            val s = Wire.session(o.obj("session")!!)
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals("Sketch the lexer", s.title)
             assertNotEquals("c0ffee00-0000-4000-8000-0000000000aa", s.id)
-            assertEquals("Now make it faster", o.str("text"))
-            assertEquals(0, o.arr("files")!!.length())
+            assertEquals("Now make it faster", o.str("content"))
+            assertEquals(0, o.arr("documents")!!.length())
             // Null: the original went. A server older than this says nothing (ChatRepoTest).
             assertTrue(o.has("originalStays"))
             assertEquals(null, o.str("originalStays"))
@@ -677,24 +677,24 @@ class ContractTest {
             assertNull(b.first { it.tool == "WebFetch" }.why)
         },
         "rest-blocked-retry" to { o ->
-            assertEquals("sess-blocked", Wire.session(o.obj("session")!!).id)
+            assertEquals("sess-blocked", Wire.session(o.obj("chat")!!).id)
             assertEquals(listOf("WebFetch"), BlockedWire.list(o).map { it.tool })
         },
         "rest-blocked-dismiss" to { o -> assertEquals(emptyList<BlockedCall>(), BlockedWire.list(o)) },
         // LiveHub.autoContinue and switchProvider apply the session.
         "rest-session-auto-continue" to { o ->
-            val s = Wire.session(o.obj("session")!!)
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals("openrouter-1", s.providerId)
             val b = s.blocked!!
             assertEquals(Blocked.PROVIDER, b.kind)
             assertNull(b.autoResumeAt)
-            assertEquals(Resume(Resume.OFF, T, byClaude = false, canCancel = false, canArm = true, why = "cancelled"), b.resume)
+            assertEquals(Resume(Resume.OFF, T, byClaude = false, canCancel = false, canArm = true, why = "called_off"), b.resume)
         },
         "rest-session-provider" to { o ->
-            val s = Wire.session(o.obj("session")!!)
+            val s = Wire.session(o.obj("chat")!!)
             assertEquals("anthropic", s.providerId)
             assertNull(s.blocked)
-            assertFalse(o.bool("forked"))
+            assertFalse(o.bool("branchedOff"))
         },
         // LiveHub.commands: the "/" list (left out on the Mac: terminal-bound and removed ones).
         "rest-commands" to { o ->
@@ -710,42 +710,42 @@ class ContractTest {
         // ── Settings: providers, the account, usage, the checklist (LiveHub's calls read these) ──
         // saveProvider: the provider, the check its new key or address got, whether the key stayed behind.
         "rest-provider-save" to { o ->
-            val p = Wire.provider(o.obj("provider")!!)
-            assertEquals(Provider("prov-gateway", "Gateway", "custom", "https://gateway.example.com", hasKey = true, models = ProviderModels(default = "gateway-large", haiku = "gateway-small"), builtIn = false), p)
-            assertEquals(ProviderCheck("ok", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, T), ProviderWire.check(o.obj("check")))
-            assertFalse(o.bool("keyDropped"))
+            val p = Wire.provider(o.obj("backend")!!)
+            assertEquals(Provider("prov-gateway", "Gateway", "self_hosted", "https://gateway.example.com", hasKey = true, models = ProviderModels(default = "gateway-large", haiku = "gateway-small"), builtIn = false), p)
+            assertEquals(ProviderCheck("fine", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, T), ProviderWire.check(o.obj("trial")))
+            assertFalse(o.bool("keyLost"))
         },
         "rest-provider-save-balance" to { o ->
-            val p = Wire.provider(o.obj("provider")!!)
+            val p = Wire.provider(o.obj("backend")!!)
             assertEquals("openrouter", p.kind)
             assertEquals(OPENROUTER_BALANCE, p.balance)
-            val c = ProviderWire.check(o.obj("check"))!!
+            val c = ProviderWire.check(o.obj("trial"))!!
             assertTrue(c.ok)
             assertEquals("Key works. \$4.20 left.", c.text)
             assertNull(c.models)
             assertEquals(OPENROUTER_BALANCE, c.balance)
         },
         // checkNewProvider reads `check`.
-        "rest-provider-check" to { o -> assertEquals(ProviderCheck("ok", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, T), ProviderWire.check(o.obj("check"))) },
+        "rest-provider-check" to { o -> assertEquals(ProviderCheck("fine", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, T), ProviderWire.check(o.obj("trial"))) },
         // checkProvider (a balance read now) reads `provider`.
         "rest-provider-balance" to { o ->
-            val p = Wire.provider(o.obj("provider")!!)
+            val p = Wire.provider(o.obj("backend")!!)
             assertEquals("prov-openrouter", p.id)
             assertEquals(OPENROUTER_BALANCE, p.balance)
         },
         // Moved to another host without a new key: the key stayed behind (the editor says so).
         "rest-provider-edit" to { o ->
-            val p = Wire.provider(o.obj("provider")!!)
+            val p = Wire.provider(o.obj("backend")!!)
             assertEquals("https://other.example.com", p.baseUrl)
             assertFalse(p.hasKey)
-            assertTrue(o.bool("keyDropped"))
+            assertTrue(o.bool("keyLost"))
         },
         "rest-providers" to { o ->
-            val list = o.arr("providers").mapObjects(Wire::provider)
+            val list = o.arr("backends").mapObjects(Wire::provider)
             assertEquals(listOf("anthropic", "prov-openrouter", "prov-gateway"), list.map { it.id })
             assertTrue(list.first().builtIn)
         },
-        "rest-provider-delete" to { o -> assertTrue(o.bool("ok")) },
+        "rest-provider-delete" to { o -> assertTrue(o.bool("success")) },
         // A session's folder: what each server may say, never its args, env or whole URL.
         "rest-session-mcp" to { o ->
             assertEquals(
@@ -844,7 +844,7 @@ class ContractTest {
             assertEquals(Mcp.PROJECT, docs.scope)
             assertEquals("http", docs.transport)
             assertEquals("docs.example.com", docs.summary)
-            assertEquals("pending", docs.approval)
+            assertEquals("awaiting", docs.approval)
             assertNotNull(docs.folder)
             assertEquals(Mcp.HOME, l.folders.first().id)
             assertTrue(l.folders.any { it.id == docs.folder })
@@ -873,7 +873,7 @@ class ContractTest {
             assertEquals("http", s.setup.transport)
             assertEquals("https://•••@docs.example.com/mcp?key=•••", s.setup.url)
             assertEquals(listOf("Authorization"), s.setup.headerNames)
-            assertEquals("pending", s.approval)
+            assertEquals("awaiting", s.approval)
             assertNotNull(s.hash)
             assertTrue(s.editable)
             assertTrue(s.where!!.endsWith(".mcp.json"))
@@ -898,10 +898,10 @@ class ContractTest {
             assertEquals("tiny://notes", f.resources.single().uri)
             assertEquals("A tiny server.", f.instructions)
         },
-        "rest-mcp-added" to { o -> assertTrue(o.bool("ok")); assertNotNull(o.str("hash")) },
+        "rest-mcp-added" to { o -> assertTrue(o.bool("success")); assertNotNull(o.str("digest")) },
         "rest-mcp-refused-run" to { o -> assertEquals("confirm_run", Api.errorOf(403, o.toString()).code) },
         "rest-mcp-file-changed" to { o -> assertEquals(AgentSettingRefused.FILE_CHANGED, Api.errorOf(409, o.toString()).code) },
-        "rest-mcp-toggled" to { o -> assertTrue(o.bool("ok")); assertFalse(o.bool("enabled")) },
+        "rest-mcp-toggled" to { o -> assertTrue(o.bool("success")); assertFalse(o.bool("isOn")) },
         // One session's own connections (docs/PROTOCOL.md, "A session's MCP connections").
         "rest-session-mcp-live" to { o ->
             val r = SessionMcpLive.wire(o)
@@ -942,18 +942,18 @@ class ContractTest {
             assertEquals(Mcp.FAILED, a.server?.status)
         },
         "rest-session-mcp-tools" to { o ->
-            val tools = o.arr("tools").mapObjects(SessionMcp::tool)
+            val tools = o.arr("functions").mapObjects(SessionMcp::tool)
             assertEquals("tool_00", tools.first().name)
             assertTrue(tools.first().readOnly)
             assertTrue(tools[1].destructive)
         },
         "rest-session-mcp-unread" to { o ->
             val r = SessionMcpLive.wire(o)
-            assertEquals("typing", r.unreadCode)
+            assertEquals("unsent_text", r.unreadCode)
             assertTrue(r.unreadWords!!.contains("unsent text"))
             assertTrue(r.servers.isEmpty())
         },
-        "rest-session-mcp-refused" to { o -> assertEquals("waiting", Api.errorOf(409, o.toString()).code) },
+        "rest-session-mcp-refused" to { o -> assertEquals("dialog_open", Api.errorOf(409, o.toString()).code) },
         "rest-session-mcp-watched" to { o ->
             val r = SessionMcpLive.wire(o)
             assertEquals(SessionMcp.WATCHED, r.kind)
@@ -962,15 +962,15 @@ class ContractTest {
             assertEquals(listOf("create_issue", "list_issues"), r.servers.single { it.name == "github" }.tools.map { it.name })
         },
         "rest-session-mcp-not-here" to { o -> assertEquals("not_here", Api.errorOf(409, o.toString()).code) },
-        "rest-mcp-reconnected" to { o -> assertEquals(Mcp.CONNECTED, o.obj("server")?.let(McpLiveReply::one)?.status) },
+        "rest-mcp-reconnected" to { o -> assertEquals(Mcp.CONNECTED, o.obj("connector")?.let(McpLiveReply::one)?.status) },
         "rest-mcp-not-trusted" to { o -> assertEquals("not_trusted", Api.errorOf(409, o.toString()).code) },
         "rest-mcp-list-undo" to { o ->
             val u = McpList.wire(o).undo!!
-            assertEquals("edit", u.op)
+            assertEquals("reword", u.op)
             assertTrue(u.needsCheck)
             assertTrue(u.command!!.contains("•••"))
         },
-        "rest-mcp-undone" to { o -> assertTrue(o.bool("ok")) },
+        "rest-mcp-undone" to { o -> assertTrue(o.bool("success")) },
         "rest-mcp-codex-list" to { o ->
             val l = McpList.wire(o)
             assertEquals(AgentSettingsReply.CODEX, l.agent)
@@ -1113,14 +1113,14 @@ class ContractTest {
             assertEquals("2.1.326", s.version)
             assertTrue(s.read)
         },
-        "rest-agent-status-refused" to { o -> assertEquals("bad_agent", Api.errorOf(400, o.toString()).code) },
+        "rest-agent-status-refused" to { o -> assertEquals("unknown_engine", Api.errorOf(400, o.toString()).code) },
         "rest-agent-version-refused" to { o -> assertEquals("confirm_run", Api.errorOf(403, o.toString()).code) },
         "rest-agent-version-check-first" to { o -> assertEquals("check_first", Api.errorOf(409, o.toString()).code) },
         "rest-plugin-install-refused" to { o -> assertEquals("confirm_run", Api.errorOf(403, o.toString()).code) },
         "rest-plugin-update-refused" to { o -> assertEquals("confirm_run", Api.errorOf(403, o.toString()).code) },
         "rest-codex-too-old" to { o ->
             val e = Api.errorOf(409, o.toString())
-            assertEquals("codex_too_old", e.code)
+            assertEquals("codex_outdated", e.code)
             assertTrue(e.message!!, e.message!!.contains("0.39.0") && e.message!!.contains("0.163.0"))
         },
         "rest-plugin-installed" to { o ->
@@ -1146,7 +1146,7 @@ class ContractTest {
             assertEquals("Image Gen", r.skills.single().displayName)
             assertEquals("built-in", r.skills.single().source)
         },
-        "rest-skill-set" to { o -> assertTrue(o.bool("ok")); assertEquals(SkillsReply.NAME_ONLY, o.str("state")) },
+        "rest-skill-set" to { o -> assertTrue(o.bool("success")); assertEquals(SkillsReply.NAME_ONLY, o.str("condition")) },
         "rest-skill-refused" to { o -> assertEquals("bad_state", Api.errorOf(400, o.toString()).code) },
         "rest-env" to { o ->
             val r = EnvReply.wire(o)
@@ -1172,7 +1172,7 @@ class ContractTest {
             assertEquals(true, r.vars.single { it.name == "HN_FLAG" }.flag)
             assertTrue(r.vars.single { it.name == "API_KEY" }.masked)
         },
-        "rest-env-set" to { o -> assertEquals("DISABLE_TELEMETRY", o.str("name")); assertEquals("0", o.str("value")); assertFalse(o.bool("flag")) },
+        "rest-env-set" to { o -> assertEquals("DISABLE_TELEMETRY", o.str("handle")); assertEquals("0", o.str("setTo")); assertFalse(o.bool("isToggle")) },
         "rest-env-stale" to { o -> assertEquals(AgentSettingRefused.FILE_CHANGED, Api.errorOf(409, o.toString()).code) },
         "rest-env-confirm" to { o ->
             val e = Api.errorOf(403, o.toString())
@@ -1186,7 +1186,7 @@ class ContractTest {
             assertFalse(u.needsCheck)
             assertEquals("DISABLE_TELEMETRY: 0 → 1", u.change)
         },
-        "rest-env-undone" to { o -> assertTrue(o.bool("ok")) },
+        "rest-env-undone" to { o -> assertTrue(o.bool("success")) },
         "rest-rules" to { o ->
             val r = AgentRulesReply.wire(o)
             assertTrue(r.supported)
@@ -1231,12 +1231,12 @@ class ContractTest {
         },
         "rest-rules-undo-offer" to { o ->
             assertTrue(o.bool("needsConfirm"))
-            assertTrue(o.str("change")!!.contains("goes on Allow"))
+            assertTrue(o.str("edit")!!.contains("goes on Allow"))
         },
         "rest-rules-undo-confirm" to { o -> assertEquals(AgentRulesReply.CONFIRM_NEEDED, Api.errorOf(403, o.toString()).code) },
         "rest-rules-undone" to { o ->
-            assertTrue(o.bool("ok"))
-            assertEquals("permissions.rules", o.str("key"))
+            assertTrue(o.bool("success"))
+            assertEquals("permissions.rules", o.str("field"))
         },
         "rest-raw" to { o ->
             val r = RawFile.wire(o)
@@ -1258,7 +1258,7 @@ class ContractTest {
         },
         "rest-raw-bad-json" to { o ->
             val e = Api.errorOf(400, o.toString())
-            assertEquals("bad_json", e.code)
+            assertEquals("unparsable_text", e.code)
             assertTrue(e.serverMessage!!.startsWith("Line 2, column"))
         },
         "rest-raw-refused" to { o ->
@@ -1272,7 +1272,7 @@ class ContractTest {
             assertTrue(e.serverMessage!!.contains("statusLine"))
         },
         "rest-raw-stale" to { o -> assertEquals(AgentSettingRefused.FILE_CHANGED, Api.errorOf(409, o.toString()).code) },
-        "rest-raw-undone" to { o -> assertTrue(o.bool("ok")) },
+        "rest-raw-undone" to { o -> assertTrue(o.bool("success")) },
         "rest-mcp-not-saved" to { o ->
             val e = Api.errorOf(502, o.toString())
             assertEquals("not_saved", e.code)
@@ -1298,17 +1298,17 @@ class ContractTest {
             assertEquals(FormRow.PICK, row("theme").control)
             assertEquals("dark", row("theme").string)
             assertEquals(r.placeholder, row("apiKeyHelper").string)
-            assertEquals("runs", row("apiKeyHelper").asks)
+            assertEquals("executes", row("apiKeyHelper").asks)
             assertEquals(1, row("apiKeyHelper").hidden)
-            assertEquals("env", row("env").screen)
+            assertEquals("variables", row("env").screen)
             assertEquals(FormRow.LINK, row("env").control)
-            assertEquals("rules", row("permissions.allow").screen)
-            assertEquals("managed", row("allowManagedHooksOnly").readOnly)
+            assertEquals("policy_lists", row("permissions.allow").screen)
+            assertEquals("org_policy", row("allowManagedHooksOnly").readOnly)
             assertTrue(row("laterKey").notInSchema)
-            assertEquals("unknown", row("laterKey").asks)
+            assertEquals("unclear", row("laterKey").asks)
             assertEquals("bypassPermissions", row("permissions.defaultMode").string)
             assertFalse(row("permissions.defaultMode").choices.any { it.text == "bypassPermissions" })
-            assertEquals("new_sessions", row("permissions.defaultMode").applies)
+            assertEquals("new_chats", row("permissions.defaultMode").applies)
             assertFalse(row("editorMode").isSet)
             assertEquals("normal", row("editorMode").defaultWords)
         },
@@ -1317,7 +1317,7 @@ class ContractTest {
             assertTrue(s.changed)
             assertEquals("file-hash", s.hash)
         },
-        "rest-settings-form-undone" to { o -> assertTrue(o.bool("ok")) },
+        "rest-settings-form-undone" to { o -> assertTrue(o.bool("success")) },
         "rest-settings-form-confirm" to { o ->
             val e = Api.errorOf(403, o.toString())
             assertEquals(SettingsFormLogic.CONFIRM_NEEDED, e.code)
@@ -1325,14 +1325,14 @@ class ContractTest {
         },
         "rest-settings-form-refused" to { o -> assertEquals("value_not_allowed", Api.errorOf(403, o.toString()).code) },
         "rest-settings-form-managed" to { o -> assertEquals("managed_only", Api.errorOf(403, o.toString()).code) },
-        "rest-settings-form-bad-value" to { o -> assertEquals("bad_value", Api.errorOf(400, o.toString()).code) },
+        "rest-settings-form-bad-value" to { o -> assertEquals("setting_wrong", Api.errorOf(400, o.toString()).code) },
         "rest-agent-settings-put" to { o ->
             val c = SettingChange.wire(o)
             assertTrue(c.changed)
             assertFalse(c.loosened)
             assertNotNull(c.hash)
         },
-        "rest-agent-settings-undo" to { o -> assertTrue(o.bool("ok")) },
+        "rest-agent-settings-undo" to { o -> assertTrue(o.bool("success")) },
         "rest-agent-settings-refused-key" to { o -> assertEquals("key_not_editable", Api.errorOf(403, o.toString()).code) },
         "rest-agent-settings-refused-value" to { o -> assertEquals("value_not_allowed", Api.errorOf(403, o.toString()).code) },
         "rest-agent-settings-file-changed" to { o ->
@@ -1342,84 +1342,85 @@ class ContractTest {
             assertTrue(e.serverMessage!!.contains("changed on the server"))
         },
         "rest-agent-settings-undo-nothing" to { o -> assertEquals("nothing_to_undo", Api.errorOf(409, o.toString()).code) },
-        "ws-agent-settings" to { o -> assertEquals("claude", ws(o, "agent_settings").str("agent"))
+        "ws-agent-settings" to { o -> assertEquals("claude", ws(o, "preferences.changed").str("engine"))
         },
         // A refusal the editor puts under the address (saveProvider's ProviderRefused keeps the code).
         "rest-provider-refused" to { o ->
             val e = Api.errorOf(400, o.toString())
             assertEquals(Problem.Server, e.problem)
-            assertEquals("insecure_url", e.code)
+            assertEquals("address_not_safe", e.code)
             assertEquals("The key would travel unencrypted. Use the https:// address.", e.serverMessage)
             assertEquals(com.prudnikweb.hypernova.data.providers.EditorPart.Address, com.prudnikweb.hypernova.data.providers.editorPartFor(e.code))
         },
         // checkAccount and signIn apply the account an answer carries.
         "rest-account-check" to { o ->
-            val a = Wire.account(o.obj("account")!!)
+            val a = Wire.account(o.obj("identity")!!)
             assertEquals(Account.LOGGED_OUT, a.state)
-            assertEquals("not_logged_in", a.reason)
+            assertEquals("signed_out", a.reason)
             assertEquals(T, a.checkedAt)
             assertNull(a.login)
             assertNull("signed out: none", a.loginExpiresAt)
             assertTrue(a.eclipsed)
         },
-        "rest-account-login" to { o -> assertEquals(Account.Login("starting", null, false, null), Wire.account(o.obj("account")!!).login) },
+        "rest-account-login" to { o -> assertEquals(Account.Login("launching", null, false, null), Wire.account(o.obj("identity")!!).login) },
         // The sign-in page to open, as the socket brings it.
         "ws-account-sign-in" to { o ->
-            val l = Wire.account(ws(o, "account").obj("account")!!).login!!
-            assertEquals("waiting_code", l.state)
+            val l = Wire.account(ws(o, "identity.changed").obj("identity")!!).login!!
+            assertEquals("code_awaited", l.state)
             assertFalse(l.onMac)
             assertTrue(l.url!!.startsWith("https://claude.ai/oauth/authorize?"))
             assertNull(l.error)
         },
-        "rest-account-login-cancel" to { o -> assertTrue(o.bool("ok")) },
-        "rest-account-login-code" to { o -> assertTrue(o.bool("ok")) },
+        "rest-account-login-cancel" to { o -> assertTrue(o.bool("success")) },
+        "rest-account-login-code" to { o -> assertTrue(o.bool("success")) },
         "rest-account-login-code-refused" to { o ->
             val e = Api.errorOf(409, o.toString())
-            assertEquals("no_login", e.code)
+            assertEquals("signin_missing", e.code)
             assertEquals("No sign-in is running. Start it again.", e.serverMessage)
         },
         // GET /v1/usage is the usage itself; the refresh's answer carries it (the phone leaves it to the socket).
         "rest-usage" to { o -> staleUsage(Wire.usage(o)!!) },
-        "rest-usage-refresh" to { o -> staleUsage(Wire.usage(o.obj("usage"))!!) },
+        "rest-usage-refresh" to { o -> staleUsage(Wire.usage(o.obj("allowance"))!!) },
         // checklist(): the page's address, rebased onto the route in use.
         "rest-qa" to { o -> assertEquals("http://127.0.0.1:47321/qa?k=qa-key", o.str("url")) },
         // Pairing.pair reads these three.
         "rest-pair" to { o ->
-            assertEquals("device-token", o.str("token"))
-            assertEquals("device-id", o.str("deviceId"))
-            assertEquals("server", o.obj("mac")?.str("name"))
-            assertEquals("mac-id", o.obj("mac")?.str("id"))
+            assertEquals("device-token", o.str("secret"))
+            assertEquals("device-id", o.str("phoneRef"))
+            assertEquals("server", o.obj("computer")?.str("handle"))
+            assertEquals("mac-id", o.obj("computer")?.str("ref"))
         },
         // ── Connecting, the device certificate, forgetting this phone ──
         // The router's probe goes by the status alone; the body says it's Hypernova.
         "rest-health" to { o ->
-            assertTrue(o.bool("ok"))
-            assertEquals(1, o.int("protocol"))
-            assertEquals("server", o.str("name"))
+            assertTrue(o.bool("success"))
+            assertEquals(WireCheck.VERSION, o.int("wireVersion"))
+            assertEquals("server", o.str("handle"))
+            assertEquals(4200, o.obj("latestApk")!!.int("build"))
         },
-        // LiveHub answers it with {"t":"pong"} and reads nothing else.
-        "ws-ping" to { o -> assertEquals(listOf("t"), ws(o, "ping").keys().asSequence().toList()) },
+        // LiveHub answers it with {"topic":"beat.returned"} and reads nothing else.
+        "ws-ping" to { o -> assertEquals(listOf("topic"), ws(o, "beat.sent").keys().asSequence().toList()) },
         // DeviceCertStore.request reads these three (the daemon's DER is normalised away here: its parsing is MutualTlsTest's).
         "rest-device-cert" to { o ->
-            assertTrue(o.str("cert")!!.isNotBlank())
-            assertTrue(o.str("ca")!!.isNotBlank())
-            assertEquals(64, o.str("fingerprint")!!.length)
+            assertTrue(o.str("certificate")!!.isNotBlank())
+            assertTrue(o.str("authority")!!.isNotBlank())
+            assertEquals(64, o.str("certHash")!!.length)
         },
         // LiveHub.forget only needs the 200.
-        "rest-devices-me" to { o -> assertTrue(o.bool("ok")) },
+        "rest-devices-me" to { o -> assertTrue(o.bool("success")) },
         // The old Mac app's list of phones changed: nothing on the phone reads it (LiveHub's dispatch ignores the type).
-        "ws-devices" to { o -> assertEquals(listOf("t"), ws(o, "devices").keys().asSequence().toList()) },
+        "ws-devices" to { o -> assertEquals(listOf("topic"), ws(o, "phones.changed").keys().asSequence().toList()) },
         // ── Mac-only features ──
         "ws-battery" to { o ->
-            assertEquals(MacBattery(84, charging = false, onAC = false, minutesLeft = 312), Wire.battery(ws(o, "battery").obj("battery")))
+            assertEquals(MacBattery(84, charging = false, onAC = false, minutesLeft = 312), Wire.battery(ws(o, "power.changed").obj("power")))
         },
         // A Linux server's refusal: Api.errorOf keeps the sentence the phone shows, and the feature.
         "rest-session-open-unavailable" to { o ->
             val e = Api.errorOf(501, o.toString())
             assertEquals(Problem.Server, e.problem)
-            assertEquals("unavailable", e.code)
+            assertEquals("feature_missing", e.code)
             assertTrue(e.serverMessage!!.isNotBlank())
-            assertEquals(Mac.FEATURE_OPEN_WINDOW, e.error?.str("feature"))
+            assertEquals(Mac.FEATURE_OPEN_WINDOW, e.error?.str("capability"))
         },
     ) + FeatureContracts.checks
 
@@ -1440,10 +1441,10 @@ class ContractTest {
 
     // ── Shared checks ──
 
-    /** A refusal fixture (`{status, error}`) as Api.errorOf reads it: the code, and the daemon's own words. */
+    /** A refusal fixture (`{status, refusal}`) as Api.errorOf reads it: the code, and the daemon's own words. */
     private fun refusal(o: JSONObject, status: Int, code: String) {
         assertEquals(status, o.getInt("status"))
-        val e = Api.errorOf(status, JSONObject().put("error", o.getJSONObject("error")).toString())
+        val e = Api.errorOf(status, JSONObject().put("refusal", o.getJSONObject("refusal")).toString())
         assertEquals(Problem.Server, e.problem)
         assertEquals(status, e.status)
         assertEquals(code, e.code)
@@ -1457,21 +1458,21 @@ class ContractTest {
     private fun staleUsage(u: WUsage) {
         assertEquals(Window(100.0, T), u.fiveHour)
         assertEquals(Window(62.0, T), u.sevenDay)
-        assertEquals("stale", u.source)
+        assertEquals("outdated", u.source)
         assertEquals(T, u.observedAt)
         assertEquals(listOf("Sonnet"), u.models.map { it.label })
     }
 
     private fun events(o: JSONObject): List<WEvent> {
-        val ev = o.arr("events").mapObjects(Wire::event)
-        assertEquals("every event read", o.arr("events")!!.length(), ev.size)
+        val ev = o.arr("posts").mapObjects(Wire::event)
+        assertEquals("every event read", o.arr("posts")!!.length(), ev.size)
         assertEquals("no event of a kind the app doesn't know", emptyList<WEvent>(), ev.filterIsInstance<WEvent.Unknown>())
         return ev
     }
 
     private fun toolApproval(a: WApproval) {
         assertEquals(MAIN, a.sessionId)
-        assertEquals("tool", a.kind)
+        assertEquals("call", a.kind)
         assertEquals("Bash", a.toolName)
         assertEquals("npm test --prefix daemon", a.input["command"])
         assertTrue(a.canAlways)
@@ -1491,7 +1492,7 @@ class ContractTest {
         assertNotNull(u)
         assertNull(u!!.fiveHour)
         assertEquals(Window(62.0, T), u.sevenDay)
-        assertEquals("official", u.source)
+        assertEquals("from_anthropic", u.source)
         assertEquals(T, u.observedAt)
         assertEquals(listOf(WModelWeek("Sonnet", 12.0, T)), u.models)
         assertEquals(UsageRate(null, null), u.rate)
@@ -1549,20 +1550,20 @@ class ContractTest {
         assertEquals(true, mac.update!!.auto) // on by default (owner, 2026-11-01)
         assertEquals(false, mac.update!!.available)
         assertEquals(ServerDebug(false, null), mac.debug)
-        assertEquals(setOf("battery", "openWindow"), mac.unavailable.keys)
+        assertEquals(setOf("power", "showWindow"), mac.unavailable.keys)
         usageWithoutFiveHours(s.usage)
 
         val sessions = s.sessions.associateBy { it.id }
-        assertEquals("every session read", o.arr("sessions")!!.length(), sessions.size)
-        assertEquals("every approval read", o.arr("approvals")!!.length(), s.approvals.size)
+        assertEquals("every session read", o.arr("chats")!!.length(), sessions.size)
+        assertEquals("every approval read", o.arr("permits")!!.length(), s.approvals.size)
         val approvals = s.approvals.associateBy { it.kind }
 
         val main = sessions.getValue(MAIN)
         assertEquals("Fix the parser so it trims its input", main.title)
         assertEquals(CWD, main.cwd)
         assertEquals("app-parser-fix", main.projectName)
-        assertEquals("terminal", main.origin)
-        assertEquals("needs_you", main.state)
+        assertEquals("tty", main.origin)
+        assertEquals("your_turn", main.state)
         assertEquals("claude-opus-5-5", main.model)
         assertEquals("high", main.effort)
         assertEquals("acceptEdits", main.permissionMode)
@@ -1570,7 +1571,7 @@ class ContractTest {
         assertEquals(1.25, main.costUsd!!, 0.0)
         assertEquals("I will make the parser trim its input.", main.lastText)
         assertEquals("Bash: npm test --prefix daemon", main.activity)
-        assertEquals(listOf(approvals.getValue("tool").id), main.pendingApprovalIds)
+        assertEquals(listOf(approvals.getValue("call").id), main.pendingApprovalIds)
         assertEquals(T, main.turnStartedAt)
         assertEquals(TodoNow("Running the tests", 1, 3), main.todo)
         assertEquals(1, main.agentsRunning)
@@ -1630,24 +1631,24 @@ class ContractTest {
         assertEquals("old00001", job.agentJob)
         assertEquals(true, job.agentRunning)
         assertEquals(OutdatedClaude("2.1.312", "2.1.314"), job.agentOutdated)
-        assertEquals("working", job.state)
+        assertEquals("busy", job.state)
         assertEquals(T, job.turnStartedAt)
 
         val held = sessions.getValue("sess-held")
         assertEquals(listOf("Also run the linter"), held.held.map { it.text })
         assertEquals("client-held-1", held.held.single().clientId)
         assertEquals(T, held.held.single().at)
-        assertEquals(listOf(approvals.getValue("question").id), held.pendingApprovalIds)
+        assertEquals(listOf(approvals.getValue("inquiry").id), held.pendingApprovalIds)
 
         val limited = sessions.getValue("sess-limit")
         assertEquals(Blocked(Blocked.LIMIT, "You’ve hit your session limit · resets 2am", T, null, null), limited.blocked)
         assertNull(limited.turnStartedAt)
 
-        assertEquals("hypernova", sessions.getValue("sess-plan").origin)
+        assertEquals("this_app", sessions.getValue("sess-plan").origin)
 
         // The approvals: one from a hook (Always's rules, why), a question that says no by itself, a plan that waits.
-        toolApproval(approvals.getValue("tool"))
-        val q = approvals.getValue("question")
+        toolApproval(approvals.getValue("call"))
+        val q = approvals.getValue("inquiry")
         assertEquals("sess-held", q.sessionId)
         assertTrue(q.autoDeny)
         assertEquals(T, q.expiresAt)
@@ -1658,7 +1659,7 @@ class ContractTest {
         assertEquals("Version", question.header)
         assertFalse(question.multiSelect)
         assertEquals(listOf(Question.Option("1.0", "The stable one"), Question.Option("2.0", "The new parser")), question.options)
-        val plan = approvals.getValue("plan")
+        val plan = approvals.getValue("proposal")
         assertEquals("1. Split the lexer out\n2. Trim the input", plan.plan)
         assertNull(plan.expiresAt)
         assertFalse(plan.autoDeny)

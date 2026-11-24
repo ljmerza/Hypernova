@@ -54,9 +54,11 @@ class DebugScrubTest {
         "hypernova://pair?v=1&u=https://192.168.0.2:47323&c=PLANTlinkcode&n=z2&fp=abcd" to "PLANTlinkcode",
         "open https://192.168.0.2:47323/pair?c=PLANTpagecode now" to "PLANTpagecode",
         "pair?c=PLANTbarecode" to "PLANTbarecode",
-        "wss://192.168.0.2:47323/v1/terms/abc/ws?ticket=PLANTticket&cols=80" to "PLANTticket",
-        "/v1/terms/abc/ws?ticket=PLANTpathticket" to "PLANTpathticket",
+        "wss://192.168.0.2:47323/api/ttys/abc/live?pass=PLANTticket&width=80" to "PLANTticket",
+        "/api/ttys/abc/live?pass=PLANTpathticket" to "PLANTpathticket",
         "ticket=PLANTbareticket" to "PLANTbareticket",
+        "pass=PLANTbarepass" to "PLANTbarepass",
+        "{\"passcode\":\"PLANTpasscode\"}" to "PLANTpasscode",
         "https://me:PLANTuserinfo@host:1/x" to "PLANTuserinfo",
         "https://192.168.0.2:47323/p/PLANTpreviewtoken/report.pdf" to "PLANTpreviewtoken",
         "ANTHROPIC_API_KEY=PLANTenvvalue" to "PLANTenvvalue",
@@ -121,15 +123,15 @@ class DebugScrubTest {
 
     @Test fun whatsUsefulSurvives() {
         for (line in listOf(
-            "GET /v1/sessions/5e550001-aaaa-4bbb-8ccc-0123456789ab/events: 200 in 84 ms, got 12.4 KB",
-            "POST /v1/sessions/s1/rename: 409 in 3 ms",
+            "GET /api/chats/5e550001-aaaa-4bbb-8ccc-0123456789ab/posts: 200 in 84 ms, got 12.4 KB",
+            "POST /api/chats/s1/retitle: 409 in 3 ms",
             "handshake with 192.168.0.149:47323 done in 31 ms: TLSv1.3 TLS_AES_128_GCM_SHA256, device certificate sent",
             "probe, local, refused, 192.168.0.149:47323, 4 ms",
             "the Mac closed the socket: 1006",
             "next try in 30s (attempt 3)",
             "the network changed: Wi-Fi, not validated yet",
             "started: version 1.2.3 (45), debug build, Android 14 (SDK 34), Google Pixel 7",
-            "\"session.removed\", 1.2 KB, session s1",
+            "\"chat.gone\", 1.2 KB, session s1",
         )) assertEquals(line, DebugScrub.line(line))
     }
 
@@ -141,13 +143,13 @@ class DebugScrubTest {
     }
 
     @Test fun aRouteKeepsItsIdsAndLosesEverythingElse() {
-        assertEquals("/v1/sessions/s1/events", DebugScrub.route("/v1/sessions/s1/events?after=2&path=/home/me/secret.txt"))
-        assertEquals("/v1/terms/abc/ws", DebugScrub.route("wss://192.168.0.2:47323/v1/terms/abc/ws?ticket=SECRET"))
-        assertEquals("/v1/file", DebugScrub.route("https://h:1/v1/file?path=%2Fhome%2Fme%2Fnotes.txt#top"))
+        assertEquals("/api/chats/s1/posts", DebugScrub.route("/api/chats/s1/posts?fromMark=2&location=/home/me/secret.txt"))
+        assertEquals("/api/ttys/abc/live", DebugScrub.route("wss://192.168.0.2:47323/api/ttys/abc/live?pass=SECRET"))
+        assertEquals("/api/document", DebugScrub.route("https://h:1/api/document?location=%2Fhome%2Fme%2Fnotes.txt#top"))
         // A preview's link is a credential and a file's name.
         assertEquals("/p/…", DebugScrub.route("/p/PREVIEWTOKEN/notes.txt"))
         // Something that can't be a route's word or an id doesn't go through as one.
-        assertEquals("/v1/x/…/y", DebugScrub.route("/v1/x/my%20file.txt/y"))
+        assertEquals("/api/x/…/y", DebugScrub.route("/api/x/my%20file.txt/y"))
         assertEquals("/", DebugScrub.route("https://h:1"))
     }
 
@@ -182,13 +184,13 @@ class DebugScrubTest {
         val l = logger()
         l.turnOn()
         DebugLog.use(l)
-        val msg = JSONObject().put("t", "event").put("sessionId", "s1").put("event", JSONObject().put("text", "PLANTEDREPLY"))
+        val msg = JSONObject().put("topic", "post.added").put("chatRef", "s1").put("post", JSONObject().put("content", "PLANTEDREPLY"))
         DebugLog.feed(msg.toString(), msg)
         DebugLog.feed("not json PLANTEDBROKEN", null)
-        DebugLog.feed(JSONObject().put("t", "PLANTED TYPE WITH SPACES").toString(), JSONObject().put("t", "PLANTED TYPE WITH SPACES"))
+        DebugLog.feed(JSONObject().put("topic", "PLANTED TYPE WITH SPACES").toString(), JSONObject().put("topic", "PLANTED TYPE WITH SPACES"))
         assertTrue(l.flush(10_000))
         val text = everything(l)
-        assertTrue(text, text.contains("\"event\", ${msg.toString().length} B, session s1"))
+        assertTrue(text, text.contains("\"post.added\", ${msg.toString().length} B, session s1"))
         assertTrue(text, text.contains("\"unreadable\""))
         assertFalse(text, text.contains("PLANTED"))
     }

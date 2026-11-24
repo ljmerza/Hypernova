@@ -51,14 +51,14 @@ class UsageWindowTest {
     }
 
     @Test fun anOlderDaemonsTimeToTheLimitIsIgnored() {
-        val old = JSONObject("""{"fiveHour":{"pct":12,"resetsAt":$now},"sevenDay":null,"source":"official","observedAt":$now,
-            "rate":{"fiveHour":0.8,"sevenDay":null,"fiveHourEtaMs":6600000,"sevenDayEtaMs":null,"fiveHourLimitAt":$now,"sevenDayLimitAt":null,"working":true}}""")
+        val old = JSONObject("""{"shortWindow":{"percentUsed":12,"refillTime":$now},"weeklyWindow":null,"comesFrom":"from_anthropic","seenTime":$now,
+            "pace":{"shortWindow":0.8,"weeklyWindow":null,"fiveHourEtaMs":6600000,"sevenDayEtaMs":null,"fiveHourLimitAt":$now,"sevenDayLimitAt":null,"isBusy":true}}""")
         assertEquals(UsageRate(0.8f, null), Wire.usage(old)!!.rate)
     }
 
     @Test fun aDaemonWithoutTheTimeToTheLimitOrAnyRateIsRead() {
-        val new = JSONObject("""{"fiveHour":null,"sevenDay":null,"source":"none","observedAt":null,"rate":{"fiveHour":0.8,"sevenDay":0.05,"working":true}}""")
+        val new = JSONObject("""{"shortWindow":null,"weeklyWindow":null,"comesFrom":"nothing","seenTime":null,"pace":{"shortWindow":0.8,"weeklyWindow":0.05,"isBusy":true}}""")
         assertEquals(UsageRate(0.8f, 0.05f), Wire.usage(new)!!.rate)
-        assertNull(Wire.usage(JSONObject("""{"fiveHour":null,"sevenDay":null,"source":"none"}"""))!!.rate)
+        assertNull(Wire.usage(JSONObject("""{"shortWindow":null,"weeklyWindow":null,"comesFrom":"nothing"}"""))!!.rate)
     }
 }

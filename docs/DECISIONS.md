@@ -5813,3 +5813,35 @@ Batch B2c finishes B2b (same branch). Every name comes from `mapping.tsv`.
    row's price and list source in `providers/` (sealed jobs codex-server and providers-models), and
    the e2e jobs probe-tests and routes-tests, which go through B2a's test helper and routes.
 
+## The app's side of the wire rename: shared data, Protocol.kt, Models.kt, the hub and its clients (batch B3a, 2026-11-24)
+
+The owner, 2026-11-23: rename every name on the wire, with a hard cut and a legacy door (the wire rename's
+DECIDED items 1 to 12). This batch is the app's shared data layer: what it reads from a server and what it sends.
+
+1. **The one source of names** is the wire mapping (`mapping.tsv`, the fork's own table, kept outside the repo).
+   Each name was renamed by its context, not by word; Claude Code's and Codex's own names passed through, standard
+   headers, product names and what the device stores (preferences, the paired-servers list, the install id's key,
+   the connection log) keep theirs.
+2. **Sealed files changed only through CHANGE runs**, one after another, each given the mapping, the old and new
+   fixtures and a list of every path that changed. Every run's tool calls were audited (files only under `/job`; no
+   `claude`, `/opt`, `curl` or `wget`; nothing under the sealed home's `.claude`), and every copy-in was checked to
+   differ from its sealed copy only in package and import lines.
+3. **The version check** (`WireCheck`, new, the fork's own): before the overview on every connection attempt, and
+   before pairing, the app asks `GET /api/health`. A server that answers `wireVersion` 2 goes on; one that answers a
+   higher number, or a `426 app_too_old`, is `Problem.AppOutdated` (with the server's `latestApk` offer kept on the
+   link, so the phone can offer it); one that doesn't know `/api/health` (401 or 404) but answers `/v1/health`, or a
+   `426 server_too_old`, is `Problem.ServerOutdated`. Either leaves the link `Offline` with that problem, keeps
+   checking on the usual backoff, and never unpairs; pairing such a server pairs nothing. A 401 from the open check
+   never unpairs. The app never sends anything else to an old server: `/v1/health` is the only old route it asks.
+4. **Every request and socket carries `Protocol: 2`** (`Api`). The route probe asks `/api/health` and falls back to
+   `/v1/health` on a 401 or 404, with nothing secret on either.
+5. **Kotlin names didn't change.** The types and fields of `Protocol.kt` and `Models.kt` keep the original's names
+   and order for now: renaming them reaches every screen and many sealed jobs outside this batch, so it is its own
+   batch after this merge (the main session, 2026-11-24). Only string values changed: constants that stand for a
+   server word hold the new word.
+6. **Where the table had no row**, the rule was: a request body takes its type's rows, then the answer's word for the
+   same field, then the word's default; each such name is listed in the jobs' notes. The ones the daemon must match
+   are in this batch's report.
+7. **Jobs** (nebrio-clean), one after another: `protocol-wire` (changes 5 and 6), `data-models`, `shared-models-words`, `shared-notices`, `slash-commands-v2`, `chat-rows-v2`, `data-allow`, `lan-rules`, `agentsdata-board`, `agentsdata-calls`, `agentsdata-helpers`, `lan-trust`, `data-api` (changes 3 and 4), `data-pairing`, `hub-link`, `hub-state`, `hub-calls` (changes 4 and 5), `hub-chat` (a run cut off by an expired sign-in, then resumed), `shared-history-search`, `hub-assembly`. `shared-words`, `data-queue` and `nav-drafts` hold no wire names and had no run. Before each run its `work/` copy was checked against the repo and the stale ones re-synced, and the host files that are copies of the app's real code were brought up to date, so each writer tested against the new names.
+8. **Settled by the main session, 2026-11-24**, where the table had no row or a wrong one: an open window's answer names the terminal app `program`; a menu answer's step is `page`; a model's price is `promptRate`/`replyRate`; a provider's `limited` is `capped`; allow-for-this-chat is the verdict `chat`; the provider bodies use the `Provider` words.
+9. **The fork's own files**, edited by hand, file by file against the mapping: the settings, rules, env, raw, MCP, plugin, skill, version and status readers and callers, the server's update and debug state, notes, blocked calls, asides, charts, permission sources, git status, folders, why-asked, the permit kinds in NeedsYouSummary and NotifyButtons, `ContractTest`, `FeatureContracts`, `FakeDaemon` (which now refuses an `/api/` request without `Protocol: 2`, so every hub test proves the header, and can tap what the app sends) and the hub tests.

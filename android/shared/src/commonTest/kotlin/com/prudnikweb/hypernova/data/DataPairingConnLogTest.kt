@@ -117,8 +117,8 @@ class DataPairingConnLogTest {
 
     @Test
     fun scrubExamples() {
-        assertEquals("192.168.0.149:47323", ConnScrub.text("https://192.168.0.149:47323/v1/health?token=abc"))
-        assertEquals("failed to reach 192.168.0.149:47323 now", ConnScrub.text("failed to reach https://192.168.0.149:47323/v1/ws?ticket=xyz now"))
+        assertEquals("192.168.0.149:47323", ConnScrub.text("https://192.168.0.149:47323/api/health?secret=abc"))
+        assertEquals("failed to reach 192.168.0.149:47323 now", ConnScrub.text("failed to reach https://192.168.0.149:47323/api/live?pass=xyz now"))
         assertEquals("pair", ConnScrub.text("hypernova://pair?v=1&u=https%3A%2F%2F192.168.0.149&c=SECRETCODE"))
         assertEquals("Authorization: Bearer …", ConnScrub.text("Authorization: Bearer hn_abcdefghijklmnop"))
         assertEquals("auth Basic …", ConnScrub.text("auth Basic aHlwZXJub3ZhOnNlY3JldA=="))
@@ -139,7 +139,7 @@ class DataPairingConnLogTest {
         assertEquals("x".repeat(31), ConnScrub.text("x".repeat(31)))
         assertEquals("xxxxxx…", ConnScrub.text("x".repeat(32)))
         assertEquals(200, ConnScrub.text("word ".repeat(100))!!.length)
-        assertEquals("10.0.0.5:47323 then [fd00::5]:1", ConnScrub.text("ws://10.0.0.5:47323/v1/ws then https://[fd00::5]:1#frag"))
+        assertEquals("10.0.0.5:47323 then [fd00::5]:1", ConnScrub.text("ws://10.0.0.5:47323/api/live then https://[fd00::5]:1#frag"))
     }
 
     @Test
@@ -154,7 +154,7 @@ class DataPairingConnLogTest {
 
     @Test
     fun scrubEntryTouchesTargetAndText() {
-        val raw = ConnEntry(5, ConnKind.Socket, ConnResult.Closed, RouteKind.Local, "https://10.0.0.5:47323/v1/ws?ticket=x", "Bearer abc", 12)
+        val raw = ConnEntry(5, ConnKind.Socket, ConnResult.Closed, RouteKind.Local, "https://10.0.0.5:47323/api/live?pass=x", "Bearer abc", 12)
         assertEquals(ConnEntry(5, ConnKind.Socket, ConnResult.Closed, RouteKind.Local, "10.0.0.5:47323", "Bearer …", 12), ConnScrub.entry(raw))
     }
 

@@ -133,7 +133,7 @@ class HubLink<M : Any>(
         ConnLog.add(ConnKind.Link, ConnResult.Info, null, null, "disconnected from the notification until the app opens")
         paused = true
         stopAll()
-        link = Link(LinkState.Offline, link.problem)
+        link = Link(LinkState.Offline, link.problem, offer = link.offer)
     }
 
     fun retry() {
@@ -290,20 +290,42 @@ class HubLink<M : Any>(
             return
         }
         val route = router.route
+        // The protocol version check, on the route this attempt goes by, before anything is read.
+        val fit = try {
+            WireCheck.check(api)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (gen == attemptGen) fail(Failure(checkFailure(e), route.kind))
+            return
+        }
+        if (gen != attemptGen) return
+        val offer = fit.offer(pairing.baseUrl)
+        if (fit.newer) {
+            fail(Failure(ApiException(Problem.AppOutdated, 0, WireCheck.APP_TOO_OLD), route.kind, offer = offer))
+            return
+        }
         ConnLog.add(ConnKind.Link, ConnResult.Info, route.kind, ConnScrub.hostPort(route.base), "$reason: asking for the snapshot")
         try {
-            val json = api.get("/v1/snapshot")
+            val json = api.get(OVERVIEW)
             val snap = withContext(Dispatchers.Default) { Wire.snapshot(json) }
             if (gen != attemptGen) return
             events.snapshot(snap)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (gen == attemptGen) fail(Failure(Net.classify(e), route.kind))
+            if (gen == attemptGen) fail(Failure(Net.classify(e), route.kind, offer = offer))
             return
         }
         if (gen != attemptGen || closed || paused || unpaired) return
-        openSocket(route.kind)
+        openSocket(route.kind, offer)
+    }
+
+    /** A failed version check, as the attempt's failure: never [Problem.Unauthorized] (a 401 there never unpairs). */
+    private fun checkFailure(e: Throwable): ApiException {
+        val c = Net.classify(e)
+        if (c.problem != Problem.Unauthorized) return c
+        return ApiException(Problem.Server, c.status, c.code, c.serverMessage, c, c.error)
     }
 
     private fun stopAttempt() {
@@ -326,7 +348,7 @@ class HubLink<M : Any>(
     }
 
     /** One socket: its listener (on the socket's thread) and its inbox, read in order on the main thread. */
-    private inner class Sock(val route: RouteKind) : WebSocketListener() {
+    private inner class Sock(val route: RouteKind, val offer: AppUpdate?) : WebSocketListener() {
         val inbox = Channel<SockEvent>(Channel.UNLIMITED)
         var ws: WebSocket? = null
         var open = false
@@ -347,7 +369,7 @@ class HubLink<M : Any>(
             if (sock !== this) return
             val ev = when {
                 json == null -> SockEvent.Heard(null)
-                json.opt("t") == "ping" -> SockEvent.Ping
+                json.opt(TOPIC) == BEAT_SENT -> SockEvent.Ping
                 else -> SockEvent.Heard(
                     try {
                         events.read(json)
@@ -374,11 +396,11 @@ class HubLink<M : Any>(
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             val status = response?.code
-            val refusal = if (status == 401) {
+            val refusal = if (status == 401 || status == 426) {
                 try {
-                    Api.errorOf(401, response.peekBody(MAX_REFUSAL_BYTES).string())
+                    Api.errorOf(status, response.peekBody(MAX_REFUSAL_BYTES).string())
                 } catch (e: Exception) {
-                    null
+                    Api.errorOf(status, "")
                 }
             } else {
                 null
@@ -387,8 +409,8 @@ class HubLink<M : Any>(
         }
     }
 
-    private fun openSocket(route: RouteKind) {
-        val s = Sock(route)
+    private fun openSocket(route: RouteKind, offer: AppUpdate?) {
+        val s = Sock(route, offer)
         sock = s
         s.reader = scope.launch {
             for (ev in s.inbox) {
@@ -397,7 +419,7 @@ class HubLink<M : Any>(
             }
         }
         try {
-            s.ws = api.socket("/v1/ws", s)
+            s.ws = api.socket(LIVE, s)
         } catch (e: Exception) {
             if (sock === s) fail(Failure(Net.classify(e), route))
         }
@@ -430,6 +452,7 @@ class HubLink<M : Any>(
                 when {
                     ev.status == 401 && ev.refusal?.code == CERT_REQUIRED -> fail(Failure(ev.refusal, s.route))
                     ev.status == 401 -> becomeUnpaired()
+                    ev.status == 426 && ev.refusal != null -> fail(Failure(ev.refusal, s.route, offer = s.offer))
                     else -> fail(Failure(Net.classify(ev.error), s.route))
                 }
             }
@@ -479,13 +502,22 @@ class HubLink<M : Any>(
      * One failure. [route] is the kind of route the attempt went by (null before one was chosen); [noRoute]: no
      * route answered, with the round's report in [tried].
      */
-    private class Failure(val e: ApiException, val route: RouteKind?, val noRoute: Boolean = false, val tried: RouteReport? = null)
+    private class Failure(
+        val e: ApiException,
+        val route: RouteKind?,
+        val noRoute: Boolean = false,
+        val tried: RouteReport? = null,
+        /** The app the server offers, from this attempt's version check: kept only for [Problem.AppOutdated]. */
+        val offer: AppUpdate? = null,
+    )
 
     private fun fail(f: Failure) {
         if (closed || paused || unpaired) return
         val e = f.e
         if (!f.noRoute) logFailure(e, f.route)
         var problem = e.problem
+        // One side speaks an older protocol: no route is to blame, and the link goes Offline at once.
+        val outdated = problem == Problem.AppOutdated || problem == Problem.ServerOutdated
         if (problem == Problem.Unauthorized) {
             if (e.code != CERT_REQUIRED) {
                 becomeUnpaired()
@@ -502,7 +534,7 @@ class HubLink<M : Any>(
             if (f.route != null) router.failed(f.route)
             router.hold(RouteKind.Local, HOLD_MS, "the Mac still wants a device certificate")
             problem = Problem.Unreachable
-        } else if (!f.noRoute && f.route != null) {
+        } else if (!f.noRoute && f.route != null && !outdated) {
             router.failed(f.route)
         }
         stopAll()
@@ -512,9 +544,10 @@ class HubLink<M : Any>(
         val noNetwork = !platform.network.hasNetwork()
         if (noNetwork) problem = Problem.NoNetwork
         val tried = if (f.noRoute) f.tried else null
-        val failedOver = if (f.noRoute) null else f.route
+        val failedOver = if (f.noRoute || outdated) null else f.route
+        val offer = if (problem == Problem.AppOutdated) f.offer else null
         if (noNetwork || (!onScreen() && !heldOpen())) {
-            link = Link(LinkState.Offline, problem, null, false, tried, failedOver)
+            link = Link(LinkState.Offline, problem, null, false, tried, failedOver, offer)
             val words = if (noNetwork) {
                 "no network: waiting for one"
             } else {
@@ -524,8 +557,8 @@ class HubLink<M : Any>(
             return
         }
         val wait = Retry.wait(failures, Random.nextDouble(0.9, 1.0))
-        val state = if (everOpen && failures <= 2) LinkState.Reconnecting else LinkState.Offline
-        link = Link(state, problem, clock() + wait, false, tried, failedOver)
+        val state = if (everOpen && failures <= 2 && !outdated) LinkState.Reconnecting else LinkState.Offline
+        link = Link(state, problem, clock() + wait, false, tried, failedOver, offer)
         schedule(wait)
         ConnLog.add(ConnKind.Wait, ConnResult.Info, null, null, "next try in ${(wait + 500) / 1000}s (attempt $failures)")
     }
@@ -545,6 +578,11 @@ class HubLink<M : Any>(
             if (e.status > 0) append(", HTTP ").append(e.status)
             e.code?.let { append(", ").append(it) }
             classified?.second?.let { append(", ").append(it) }
+            when (e.problem) {
+                Problem.AppOutdated -> append(": the server speaks a newer protocol, so this app must be updated")
+                Problem.ServerOutdated -> append(": the server speaks an older protocol, so the server must be updated")
+                else -> Unit
+            }
         }
         ConnLog.add(ConnKind.Link, result, route, target(), text)
     }
@@ -628,8 +666,13 @@ class HubLink<M : Any>(
     }
 
     private companion object {
-        const val PONG = "{\"t\":\"pong\"}"
-        const val CERT_REQUIRED = "device_cert_required"
+        // The server's wire words (protocol 2).
+        const val OVERVIEW = "/api/overview"
+        const val LIVE = "/api/live"
+        const val TOPIC = "topic"
+        const val BEAT_SENT = "beat.sent"
+        const val PONG = "{\"topic\":\"beat.returned\"}"
+        const val CERT_REQUIRED = "certificate_needed"
         const val HOLD_MS = 60_000L
         const val FRESH_MS = 3_000L
         const val SILENT_MS = 30_000L

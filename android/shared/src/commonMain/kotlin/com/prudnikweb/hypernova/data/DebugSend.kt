@@ -12,13 +12,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
-/** Where a server kept a client's log (`POST /v1/client-logs`; docs/PROTOCOL.md, "Client logs"). */
+/** Where a server kept a client's log (`POST /api/phone-logs`; docs/PROTOCOL.md, "Client logs"). */
 @Immutable
 data class ClientLogSaved(val path: String, val name: String, val size: Long, val at: Long) {
     companion object {
         fun wire(o: JSONObject?): ClientLogSaved? {
-            val path = o?.str("path")?.takeIf { it.isNotEmpty() } ?: return null
-            return ClientLogSaved(path, o.str("name").orEmpty(), o.long("size") ?: 0, o.long("at") ?: 0)
+            val path = o?.str("location")?.takeIf { it.isNotEmpty() } ?: return null
+            return ClientLogSaved(path, o.str("handle").orEmpty(), o.long("byteCount") ?: 0, o.long("moment") ?: 0)
         }
     }
 }

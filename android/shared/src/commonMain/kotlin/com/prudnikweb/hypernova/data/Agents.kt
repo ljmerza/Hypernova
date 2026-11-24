@@ -64,11 +64,11 @@ class AgentBoard(
     }
 }
 
-/** The server's status word as a card state; exact, case-sensitive. */
+/** The server's status word (protocol 2: `in_flight`, `finished`, `broke`, `halted`) as a card state; exact, case-sensitive. */
 fun agentState(status: String): AgentState = when (status) {
-    "running" -> AgentState.Running
-    "done" -> AgentState.Done
-    "error" -> AgentState.Failed
+    "in_flight" -> AgentState.Running
+    "finished" -> AgentState.Done
+    "broke" -> AgentState.Failed
     else -> AgentState.Stopped
 }
 
@@ -121,20 +121,20 @@ fun AgentBoard.workflowView(w: WWorkflow, asking: Set<String>): WorkflowView {
     val phases = w.phases.map { p ->
         val inPhase = mine.filter { it.phase == p.title }
         val state = when {
-            inPhase.any { it.status == "running" } -> PhaseState.Live
+            inPhase.any { it.status == "in_flight" } -> PhaseState.Live
             inPhase.isEmpty() -> PhaseState.Waiting
-            inPhase.any { it.status == "error" } -> PhaseState.Failed
+            inPhase.any { it.status == "broke" } -> PhaseState.Failed
             else -> PhaseState.Done
         }
         PhaseView(
             title = p.title,
             detail = p.detail,
             agents = inPhase.map(::card),
-            done = inPhase.count { it.status == "done" },
+            done = inPhase.count { it.status == "finished" },
             state = state,
         )
     }
-    val running = mine.count { it.status == "running" }
+    val running = mine.count { it.status == "in_flight" }
     return WorkflowView(
         id = w.id,
         name = w.name,

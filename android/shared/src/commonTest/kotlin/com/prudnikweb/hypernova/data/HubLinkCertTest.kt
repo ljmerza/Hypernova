@@ -28,7 +28,7 @@ class HubLinkCertTest : LinkHarness() {
     private fun wantsCert(tls: LinkTlsListener, refusals: Int) {
         val n = AtomicInteger()
         tls.server.snapshot = {
-            if (n.incrementAndGet() <= refusals) tls.server.refuse(401, "device_cert_required") else LinkFakeServer.json(LinkFakeServer.snapshotJson())
+            if (n.incrementAndGet() <= refusals) tls.server.refuse(401, "certificate_needed") else LinkFakeServer.json(LinkFakeServer.snapshotJson())
         }
     }
 
@@ -39,10 +39,10 @@ class HubLinkCertTest : LinkHarness() {
         l.start()
         pump("connected") { l.connected }
         assertEquals(RouteKind.Local, l.routeKind)
-        assertEquals(1, tls.server.count("/v1/device/cert"))
-        assertEquals(2, tls.server.count("/v1/snapshot"))
-        assertEquals(0, remote.count("/v1/snapshot"))
-        val failed = log().single { it.text == "failed: Unauthorized, HTTP 401, device_cert_required" }
+        assertEquals(1, tls.server.certCount())
+        assertEquals(2, tls.server.count("/api/overview"))
+        assertEquals(0, remote.count("/api/overview"))
+        val failed = log().single { it.text == "failed: Unauthorized, HTTP 401, certificate_needed" }
         assertEquals(RouteKind.Local, failed.route)
         val issued = log().single { it.text == certLine }
         assertEquals(ConnKind.Link, issued.kind)
@@ -60,10 +60,10 @@ class HubLinkCertTest : LinkHarness() {
         assertEquals(platform.deviceKeys.publicKey(), deviceCert.publicKey)
         assertTrue(deviceCert.subjectX500Principal.name, deviceCert.subjectX500Principal.name.contains("CN=device-1"))
         assertEquals(0, tls.server.csrMissing.get())
-        val snapshots = tls.server.clientCerts.filter { it.first == "/v1/snapshot" }
+        val snapshots = tls.server.clientCerts.filter { it.first == "/api/overview" }
         assertNull(snapshots.first().second)
         assertEquals(deviceCert, snapshots.last().second)
-        assertEquals(deviceCert, tls.server.clientCert("/v1/ws"))
+        assertEquals(deviceCert, tls.server.clientCert("/api/live"))
     }
 
     @Test
@@ -84,10 +84,10 @@ class HubLinkCertTest : LinkHarness() {
             .putString("cert", LinkDeviceCa.b64(kept)).putString("ca", LinkDeviceCa.b64(LinkDeviceCa.held.certificate)).apply()
         connect(l, tls.server)
         assertEquals(RouteKind.Local, l.routeKind)
-        assertEquals(0, tls.server.count("/v1/device/cert"))
-        assertEquals(kept, tls.server.clientCert("/v1/snapshot"))
-        assertEquals(kept, tls.server.clientCert("/v1/ws"))
-        assertEquals(0, remote.count("/v1/snapshot"))
+        assertEquals(0, tls.server.certCount())
+        assertEquals(kept, tls.server.clientCert("/api/overview"))
+        assertEquals(kept, tls.server.clientCert("/api/live"))
+        assertEquals(0, remote.count("/api/overview"))
     }
 
     @Test
@@ -101,7 +101,7 @@ class HubLinkCertTest : LinkHarness() {
         l.start()
         pump("connected over the base URL") { l.connected }
         assertEquals(RouteKind.Remote, l.routeKind)
-        assertEquals(1, tls.server.count("/v1/device/cert"))
+        assertEquals(1, tls.server.certCount())
         assertEquals(other, tls.server.issued.single().publicKey)
         // The host's store refuses a certificate for another key, so the listener never saw one.
         assertNull(certStore().identity())
@@ -118,7 +118,7 @@ class HubLinkCertTest : LinkHarness() {
         pump("connected over the base URL") { l.connected }
         assertEquals(RouteKind.Remote, l.routeKind)
         assertLogHas(noCert)
-        assertEquals(1, remote.count("/v1/snapshot"))
+        assertEquals(1, remote.count("/api/overview"))
         assertNull(certStore().identity())
         assertTrue(tls.server.clientCerts.all { it.second == null })
     }
@@ -130,9 +130,9 @@ class HubLinkCertTest : LinkHarness() {
         l.start()
         pump("connected over the base URL") { l.connected }
         assertEquals(RouteKind.Remote, l.routeKind)
-        assertEquals(1, tls.server.count("/v1/device/cert"))
-        assertEquals(2, tls.server.count("/v1/snapshot"))
-        assertEquals(1, remote.count("/v1/snapshot"))
+        assertEquals(1, tls.server.certCount())
+        assertEquals(2, tls.server.count("/api/overview"))
+        assertEquals(1, remote.count("/api/overview"))
         assertLogHas(stillWants)
         assertEquals("next try in 0s (attempt 1)", logTexts().single { it.startsWith("next try in") })
     }
@@ -148,7 +148,7 @@ class HubLinkCertTest : LinkHarness() {
         assertEquals(Problem.Unreachable, l.link.problem)
         assertEquals(RouteKind.Local, l.link.failedOver)
         assertNull(l.link.tried)
-        assertEquals(1, tls.server.count("/v1/device/cert"))
+        assertEquals(1, tls.server.certCount())
     }
 
     @Test
@@ -162,7 +162,7 @@ class HubLinkCertTest : LinkHarness() {
         assertTrue(platform.warnings.any { it.startsWith("Hypernova: device cert: ") })
         assertLogHas(noCert)
         assertTrue(logTexts().contains("trying without Local: asking for the snapshot"))
-        assertEquals(1, remote.count("/v1/snapshot"))
+        assertEquals(1, remote.count("/api/overview"))
         assertFalse(logTexts().contains(certLine))
         assertNull(certStore().identity())
     }
@@ -174,7 +174,7 @@ class HubLinkCertTest : LinkHarness() {
         tls.server.cert = { tls.server.refuse(401) }
         l.start()
         pump("unpaired") { l.link.state == LinkState.Unpaired }
-        pump("all requests in") { tls.server.count("/v1/device/cert") == 1 }
+        pump("all requests in") { tls.server.certCount() == 1 }
         val total = remote.total + tls.server.total
         l.retry()
         l.foreground()
@@ -190,22 +190,22 @@ class HubLinkCertTest : LinkHarness() {
         wantsCert(tls, 100)
         l.start()
         pump("connected over the base URL") { l.connected }
-        assertEquals(0, tls.server.count("/v1/device/cert"))
+        assertEquals(0, tls.server.certCount())
         assertLogHas(stillWants)
-        assertEquals(1, remote.count("/v1/snapshot"))
+        assertEquals(1, remote.count("/api/overview"))
         assertEquals(RouteKind.Remote, l.routeKind)
     }
 
     @Test
     fun certRequiredOverTheBaseUrl_isNotUnpaired() {
         val remote = server()
-        remote.snapshot = { remote.refuse(401, "device_cert_required") }
+        remote.snapshot = { remote.refuse(401, "certificate_needed") }
         onScreen = false
         val l = link(pairing(remote.base))
         l.start()
         pump("offline") { l.link.state == LinkState.Offline }
         assertEquals(Problem.Unreachable, l.link.problem)
-        assertEquals(0, remote.count("/v1/device/cert"))
+        assertEquals(0, remote.certCount())
         assertLogHas(stillWants)
     }
 
@@ -216,12 +216,12 @@ class HubLinkCertTest : LinkHarness() {
         tls.server.snapshot = { LinkFakeServer.json(LinkFakeServer.snapshotJson(lan = LinkFakeServer.lanJson(tls.server.port, tls.pin, deviceCert = false))) }
         l.start()
         pump("connected and the certificate in") { l.connected && logTexts().contains(certLine) }
-        assertEquals(1, tls.server.count("/v1/device/cert"))
+        assertEquals(1, tls.server.certCount())
         // The next snapshot says the same: no second request before a failure.
         l.listener(tls.info(deviceCert = false))
         settle()
-        assertEquals(1, tls.server.count("/v1/device/cert"))
-        assertEquals(0, remote.count("/v1/snapshot"))
+        assertEquals(1, tls.server.certCount())
+        assertEquals(0, remote.count("/api/overview"))
         assertEquals(tls.server.issued.single(), certStore().identity()?.chain?.get(0))
     }
 
@@ -233,7 +233,7 @@ class HubLinkCertTest : LinkHarness() {
         l.listener(tls.info(deviceCert = true))
         l.listener(null)
         settle()
-        assertEquals(0, tls.server.count("/v1/device/cert"))
+        assertEquals(0, tls.server.certCount())
     }
 
     @Test
@@ -246,7 +246,7 @@ class HubLinkCertTest : LinkHarness() {
         l.addresses(LanInfo(s.port, listOf("127.0.0.1"), fp, deviceCert = false))
         assertEquals(LanInfo(s.port, listOf("127.0.0.1"), fp, deviceCert = true), l.lan)
         l.listener(LanInfo(s.port, listOf("127.0.0.1"), fp, deviceCert = false))
-        pump("the certificate asked for") { s.count("/v1/device/cert") == 1 }
+        pump("the certificate asked for") { s.certCount() == 1 }
         l.addresses(LanInfo(s.port + 0, listOf("127.0.0.1", " 127.0.0.1"), fp, deviceCert = true))
         assertEquals(LanInfo(s.port, listOf("127.0.0.1", " 127.0.0.1"), fp, deviceCert = false), l.lan)
         l.addresses(null)
@@ -254,6 +254,6 @@ class HubLinkCertTest : LinkHarness() {
         l.listener(LanInfo(s.port, listOf("127.0.0.1"), fp, deviceCert = true))
         assertEquals(true, l.lan?.deviceCert)
         settle()
-        assertEquals(1, s.count("/v1/device/cert"))
+        assertEquals(1, s.certCount())
     }
 }

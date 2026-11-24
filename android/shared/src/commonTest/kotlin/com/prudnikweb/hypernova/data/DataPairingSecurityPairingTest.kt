@@ -32,12 +32,27 @@ class DataPairingSecurityPairingTest {
 
     private fun assertOnlyInBody(r: RecordedRequest, secret: String) {
         assertEquals("POST", r.method)
-        assertEquals("/v1/pair", r.path)
+        assertEquals("/api/link-phone", r.path)
         assertFalse("not in the request line", r.requestLine.contains(secret))
         for ((name, value) in r.headers) {
             assertFalse("not in header $name", name.contains(secret) || value.contains(secret))
         }
-        assertEquals(secret, JSONObject(r.body.readUtf8()).getString("code"))
+        assertEquals(secret, JSONObject(r.body.readUtf8()).getString("passcode"))
+    }
+
+    /** Everything [server] received: version checks that carry nothing of [secret], and exactly one pairing request. */
+    private fun assertOnlyInOnePairBody(server: MockWebServer, secret: String): RecordedRequest {
+        val all = DataPairingFakes.seen(server)
+        for (r in all.filter { it.path != DataPairingFakes.PAIR_PATH }) {
+            assertEquals("GET", r.method)
+            assertEquals(DataPairingFakes.HEALTH_PATH, r.path)
+            assertFalse(r.requestLine.contains(secret))
+            for ((name, value) in r.headers) assertFalse(name.contains(secret) || value.contains(secret))
+            assertEquals(0L, r.bodySize)
+        }
+        val pair = all.single { it.path == DataPairingFakes.PAIR_PATH }
+        assertOnlyInBody(pair, secret)
+        return pair
     }
 
     // ---- rule 1 ----
@@ -82,8 +97,11 @@ class DataPairingSecurityPairingTest {
         val scrubbedAtRequest = arrayOfNulls<String>(1)
         base.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                scrubbedAtRequest[0] = DebugScrub.line("the code was $secret here")
-                return paired(token = token)
+                // At the very first request (the version check).
+                synchronized(scrubbedAtRequest) {
+                    if (scrubbedAtRequest[0] == null) scrubbedAtRequest[0] = DebugScrub.line("the code was $secret here")
+                }
+                return if (request.path == DataPairingFakes.HEALTH_PATH) DataPairingFakes.health() else paired(token = token)
             }
         }
         base.start(DataPairingFakes.LOOPBACK, 0)
@@ -130,8 +148,7 @@ class DataPairingSecurityPairingTest {
         val base = DataPairingFakes.plain()
         try {
             Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base), fp, listOf("127.0.0.1"), listener.port))
-            assertEquals(1, listener.requestCount)
-            assertOnlyInBody(listener.takeRequest(10, TimeUnit.SECONDS)!!, code)
+            assertOnlyInOnePairBody(listener, code)
             assertEquals("the base URL never hears it when the listener answers", 0, base.requestCount)
         } finally {
             closeAll(listener, base)
@@ -144,11 +161,9 @@ class DataPairingSecurityPairingTest {
         base.enqueue(paired(token = token))
         try {
             Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base)))
-            assertEquals(1, base.requestCount)
-            val r = base.takeRequest(10, TimeUnit.SECONDS)!!
+            val r = assertOnlyInOnePairBody(base, code)
             assertEquals("127.0.0.1:${base.port}", r.getHeader("Host"))
-            assertNull("no bearer while pairing", r.getHeader("Authorization"))
-            assertOnlyInBody(r, code)
+            for (each in DataPairingFakes.seen(base)) assertNull("no bearer while pairing", each.getHeader("Authorization"))
         } finally {
             closeAll(base)
         }
@@ -169,7 +184,8 @@ class DataPairingSecurityPairingTest {
             )
             assertEquals("the pin fails the handshake first", 0, listener.requestCount)
             assertEquals(token, p.token)
-            assertOnlyInBody(base.takeRequest(10, TimeUnit.SECONDS)!!, code)
+            val pair = assertOnlyInOnePairBody(base, code)
+            assertEquals("POST", pair.method)
         } finally {
             closeAll(listener, base)
         }
@@ -197,12 +213,17 @@ class DataPairingSecurityPairingTest {
         val pairedListener = DataPairingFakes.listener(pairedCert)
         pairedListener.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) =
-                if (request.path == "/v1/health") MockResponse().setBody("{}") else paired(token = "hn_tok_wrongserver01")
+                if (request.path == DataPairingFakes.HEALTH_PATH) DataPairingFakes.health() else paired(token = "hn_tok_wrongserver01")
         }
+        // The base URL fails the router's probe (so Local wins), then speaks protocol 2 once pairing starts.
+        val pairing = java.util.concurrent.atomic.AtomicBoolean(false)
         val base = MockWebServer()
         base.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest) =
-                if (request.path == "/v1/health") MockResponse().setResponseCode(500) else paired(token = token)
+            override fun dispatch(request: RecordedRequest) = when {
+                request.path != DataPairingFakes.HEALTH_PATH -> paired(token = token)
+                pairing.get() -> DataPairingFakes.health()
+                else -> MockResponse().setResponseCode(500)
+            }
         }
         base.start(DataPairingFakes.LOOPBACK, 0)
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
@@ -217,11 +238,12 @@ class DataPairingSecurityPairingTest {
             assertEquals(RouteKind.Local, report.winner)
             assertEquals(RouteKind.Local, ActiveRoutes.route(old.baseUrl).kind)
 
+            pairing.set(true)
             val p = Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base)))
             assertEquals(token, p.token)
-            val pairs = generateSequence { pairedListener.takeRequest(0, TimeUnit.SECONDS) }.filter { it.path == "/v1/pair" }.toList()
+            val pairs = generateSequence { pairedListener.takeRequest(0, TimeUnit.SECONDS) }.filter { it.path == DataPairingFakes.PAIR_PATH }.toList()
             assertEquals("the other server never hears the code", emptyList<RecordedRequest>(), pairs)
-            val atBase = generateSequence { base.takeRequest(0, TimeUnit.SECONDS) }.filter { it.path == "/v1/pair" }.toList()
+            val atBase = generateSequence { base.takeRequest(0, TimeUnit.SECONDS) }.filter { it.path == DataPairingFakes.PAIR_PATH }.toList()
             assertEquals(1, atBase.size)
             assertOnlyInBody(atBase.single(), code)
         } finally {
@@ -282,7 +304,7 @@ class DataPairingSecurityPairingTest {
             )!!
             val p = Pairer.pair(FakePlatform(), l)
             assertEquals(0, listener.requestCount)
-            assertEquals(1, base.requestCount)
+            assertEquals(1, DataPairingFakes.pairCount(base))
             assertNull(p.pinnedAt)
             assertNull(p.fingerprint)
         } finally {
@@ -305,7 +327,7 @@ class DataPairingSecurityPairingTest {
                 link(DataPairingFakes.baseOf(base), DataPairingFakes.sha256Hex(cert.certificate.encoded), listOf("127.0.0.1"), listener.port),
             )
             assertNotNull(p.pinnedAt)
-            val r = listener.takeRequest(10, TimeUnit.SECONDS)!!
+            val r = DataPairingFakes.pairRequests(listener).single()
             val hs = r.handshake!!
             assertTrue("the server saw no client certificate", hs.peerCertificates.isEmpty())
             assertEquals(cert.certificate, hs.localCertificates.single())
@@ -320,7 +342,7 @@ class DataPairingSecurityPairingTest {
     fun rule7_a410FromTheListenerStopsEverything() = runBlocking {
         val cert = DataPairingFakes.serverCert()
         val listener = DataPairingFakes.listener(cert)
-        listener.enqueue(json(410, """{"error":{"code":"code_expired","message":"expired"}}"""))
+        listener.enqueue(DataPairingFakes.refusal(410, "pairing_code_spent", "expired"))
         val base = DataPairingFakes.plain()
         base.enqueue(paired(token = token))
         try {
@@ -332,7 +354,7 @@ class DataPairingSecurityPairingTest {
             }!!
             assertEquals(Problem.CodeExpired, e.problem)
             assertEquals(410, e.status)
-            assertEquals("code_expired", e.code)
+            assertEquals("pairing_code_spent", e.code)
             assertEquals(0, base.requestCount)
         } finally {
             closeAll(listener, base)
@@ -343,7 +365,7 @@ class DataPairingSecurityPairingTest {
     fun rule7_tooManyTriesFromTheListenerIsFinal() = runBlocking {
         val cert = DataPairingFakes.serverCert()
         val listener = DataPairingFakes.listener(cert)
-        listener.enqueue(json(429, """{"error":{"code":"too_many_tries","message":"slow down"}}"""))
+        listener.enqueue(DataPairingFakes.refusal(429, "attempts_used_up", "slow down"))
         val base = DataPairingFakes.plain()
         try {
             val e = try {
@@ -353,7 +375,7 @@ class DataPairingSecurityPairingTest {
                 x
             }
             assertNotNull("refused", e)
-            assertEquals("too_many_tries", e!!.code)
+            assertEquals("attempts_used_up", e!!.code)
             assertEquals(429, e.status)
             assertEquals(0, base.requestCount)
         } finally {
@@ -392,7 +414,8 @@ class DataPairingSecurityPairingTest {
                 x
             }
             assertEquals(Problem.Unreachable, e!!.problem)
-            assertEquals("nothing more was sent", 1, listener.requestCount)
+            assertEquals("the code was heard once", 1, DataPairingFakes.pairCount(listener))
+            assertEquals("nothing more was sent (one version check, one pairing request)", 2, listener.requestCount)
         } finally {
             closeAll(listener)
         }
@@ -444,7 +467,7 @@ class DataPairingSecurityPairingTest {
     @Test
     fun rule10_namesFromTheServersAnswerAreCleaned() = runBlocking {
         val base = DataPairingFakes.plain()
-        base.enqueue(json(200, """{"token":"$token","mac":{"name":"‮My\n\tMac\u0007${"y".repeat(100)}","id":"m"}}"""))
+        base.enqueue(json(200, """{"secret":"$token","computer":{"handle":"‮My\n\tMac\u0007${"y".repeat(100)}","ref":"m"}}"""))
         try {
             val p = Pairer.pair(FakePlatform(), link(DataPairingFakes.baseOf(base)))
             assertEquals(("My Mac" + "y".repeat(100)).take(60), p.macName)

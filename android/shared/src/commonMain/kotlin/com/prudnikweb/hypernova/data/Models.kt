@@ -8,7 +8,7 @@ import androidx.compose.runtime.Immutable
 // ═══ Sessions ═════════════════════════════════════════════════════════════════════════════════════
 
 /** [Session.endedBy] when a restart of the computer ended the session (Home keeps it to pick up again). */
-const val MAC_RESTART = "mac_restart"
+const val MAC_RESTART = "computer_restart"
 
 /** What a session is doing, as the server reports it. */
 enum class SessionState { Working, NeedsYou, Idle }
@@ -161,13 +161,13 @@ data class Blocked(val kind: String, val text: String, val resetsAt: Long? = nul
     val needsYou: Boolean get() = kind != LIMIT && kind != MODEL && kind != SIGNED_IN
 
     companion object {
-        const val LIMIT = "limit"
+        const val LIMIT = "cap_hit"
         const val MODEL = "model"
-        const val NO_CREDIT = "no_credit"
-        const val LOGGED_OUT = "logged_out"
-        const val NO_SUBSCRIPTION = "no_subscription"
-        const val ON_HOLD = "on_hold"
-        const val PROVIDER = "provider"
+        const val NO_CREDIT = "credit_out"
+        const val LOGGED_OUT = "signed_out"
+        const val NO_SUBSCRIPTION = "plan_absent"
+        const val ON_HOLD = "paused_now"
+        const val PROVIDER = "backend"
         const val SIGNED_IN = "signed_in"
     }
 }
@@ -225,13 +225,13 @@ data class Account(
         else "$state:${limit?.window}:${limit?.resetsAt}:$reason"
 
     companion object {
-        const val OK = "ok"
-        const val LIMITED = "limited"
-        const val NO_CREDIT = "no_credit"
-        const val LOGGED_OUT = "logged_out"
-        const val NO_SUBSCRIPTION = "no_subscription"
-        const val ON_HOLD = "on_hold"
-        const val UNKNOWN = "unknown"
+        const val OK = "fine"
+        const val LIMITED = "capped"
+        const val NO_CREDIT = "credit_out"
+        const val LOGGED_OUT = "signed_out"
+        const val NO_SUBSCRIPTION = "plan_absent"
+        const val ON_HOLD = "paused_now"
+        const val UNKNOWN = "unclear"
 
         /** An account with every default. */
         val Ok: Account = Account()
@@ -267,7 +267,7 @@ fun List<Provider>.healthyOther(account: Account, except: String?, now: Long): P
     val skip = except ?: "anthropic"
     return firstOrNull { p ->
         p.id != skip && p.status == null &&
-            (if (p.builtIn) !account.stopsNewSessions(now) else p.hasKey || p.kind == "custom")
+            (if (p.builtIn) !account.stopsNewSessions(now) else p.hasKey || p.kind == "self_hosted")
     }
 }
 
@@ -298,7 +298,7 @@ data class Mac(
     companion object {
         const val DARWIN = "darwin"
         const val LINUX = "linux"
-        const val FEATURE_OPEN_WINDOW = "openWindow"
+        const val FEATURE_OPEN_WINDOW = "showWindow"
         const val VIA_LOCAL = "local"
         const val VIA_REMOTE = "remote"
     }

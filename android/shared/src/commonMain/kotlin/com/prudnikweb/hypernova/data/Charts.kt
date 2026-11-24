@@ -70,44 +70,44 @@ data class WChart(
         }
 
         private fun readOrNull(o: JSONObject): WChart? {
-            val form = ChartForm.entries.firstOrNull { it.wire == o.opt("form") } ?: return null
-            val labels = texts(o.optJSONArray("labels")) ?: return null
+            val form = ChartForm.entries.firstOrNull { it.wire == o.opt("shape") } ?: return null
+            val labels = texts(o.optJSONArray("captions")) ?: return null
             if (labels.isEmpty() || labels.size > MOST_LABELS) return null
             val seriesArr = o.optJSONArray("series") ?: return null
             val series = ArrayList<Series>(seriesArr.length())
             for (i in 0 until seriesArr.length()) {
                 val s = seriesArr.optJSONObject(i) ?: return null
-                val vals = s.optJSONArray("values") ?: return null
+                val vals = s.optJSONArray("readings") ?: return null
                 if (vals.length() != labels.size) return null
                 val values = (0 until vals.length()).map { j -> number(vals.opt(j)) }
-                series += Series(text(s.opt("name")) ?: "", values)
+                series += Series(text(s.opt("handle")) ?: "", values)
             }
             if (series.isEmpty() || series.size > MOST_SERIES) return null
             if (series.all { s -> s.values.all { it == null } }) return null
-            val times = o.optJSONArray("times")?.let { arr ->
+            val times = o.optJSONArray("timestamps")?.let { arr ->
                 if (arr.length() != labels.size) return null
                 (0 until arr.length()).map { j -> number(arr.opt(j))?.toLong() ?: return null }
             }
             val marks = ArrayList<Mark>()
-            o.optJSONArray("marks")?.let { arr ->
+            o.optJSONArray("highlights")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val m = arr.optJSONObject(i) ?: continue
-                    val at = number(m.opt("at"))?.toInt() ?: continue
-                    if (at in labels.indices) marks += Mark(at, text(m.opt("label")))
+                    val at = number(m.opt("moment"))?.toInt() ?: continue
+                    if (at in labels.indices) marks += Mark(at, text(m.opt("caption")))
                 }
             }
             return WChart(
                 form = form,
-                title = text(o.opt("title"))?.takeIf { it.isNotBlank() },
-                unit = text(o.opt("unit"))?.takeIf { it.isNotBlank() },
-                x = text(o.opt("x")) ?: "",
+                title = text(o.opt("heading"))?.takeIf { it.isNotBlank() },
+                unit = text(o.opt("measure"))?.takeIf { it.isNotBlank() },
+                x = text(o.opt("across")) ?: "",
                 labels = labels,
                 times = times,
                 series = series,
                 stacked = o.opt("stacked") == true,
-                log = o.opt("log") == true,
+                log = o.opt("journal") == true,
                 marks = marks,
-                rest = number(o.opt("rest"))?.takeIf { it > 0 },
+                rest = number(o.opt("remainder"))?.takeIf { it > 0 },
                 leftOut = number(o.opt("leftOut"))?.toInt()?.coerceAtLeast(0) ?: 0,
             )
         }

@@ -22,7 +22,7 @@ class StrangerLinkTest : LinkHarness() {
         val l = link(pairing(s.base))
         l.start()
         pump("unpaired") { l.link.state == LinkState.Unpaired }
-        pump("the probe and the snapshot") { s.total == 2 }
+        pump("the probe, the version check and the overview") { s.total == 3 }
         LoopbackStranger.knock(s.port)
         l.retry()
         l.foreground()
@@ -30,7 +30,7 @@ class StrangerLinkTest : LinkHarness() {
         screen.on()
         advance(30 * 60_000)
         settle(100)
-        assertEquals("requests: ${s.paths}", 2, s.total)
+        assertEquals("requests: ${s.paths}", 3, s.total)
         assertEquals(Link(LinkState.Unpaired, Problem.Unauthorized), l.link)
     }
 

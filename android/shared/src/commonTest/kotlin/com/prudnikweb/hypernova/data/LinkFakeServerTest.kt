@@ -95,28 +95,28 @@ class LinkFakeServerTest : LinkHarness() {
     fun aStrangerAskingForTheServersOwnPaths_is404_andChangesNothing() {
         val s = server()
         val hooks = AtomicInteger()
-        s.health = { hooks.incrementAndGet(); LinkFakeServer.json("{\"ok\":true}") }
+        s.health = { hooks.incrementAndGet(); LinkFakeServer.json(LinkFakeServer.healthJson()) }
         s.snapshot = { hooks.incrementAndGet(); LinkFakeServer.json(LinkFakeServer.snapshotJson()) }
         s.cert = { hooks.incrementAndGet(); s.issue(it) }
         s.deviceKey = { platform.deviceKeys.ensure().first }
         s.deviceId = { "device-1" }
         val before = s.strangers.size
 
-        assertEquals(404, stranger(s, path = "/v1/health"))
-        assertEquals(404, stranger(s, path = "/v1/snapshot?since=1"))
-        assertEquals(404, stranger(s, method = "POST", path = "/v1/device/cert", body = "{\"csr\":\"abc\"}"))
+        assertEquals(404, stranger(s, path = "/api/health"))
+        assertEquals(404, stranger(s, path = "/api/overview?since=1"))
+        assertEquals(404, stranger(s, method = "POST", path = "/api/phones/certificate", body = "{\"certRequest\":\"abc\"}"))
 
         assertEquals(0, hooks.get())
         assertEquals(0, s.total)
-        assertEquals(0, s.count("/v1/health"))
-        assertEquals(0, s.count("/v1/snapshot"))
-        assertEquals(0, s.count("/v1/device/cert"))
+        assertEquals(0, s.count("/api/health"))
+        assertEquals(0, s.count("/api/overview"))
+        assertEquals(0, s.certCount())
         assertEquals(emptyList<Any>(), s.issued.toList())
         assertEquals(0, s.csrMissing.get())
         assertEquals(emptyList<Any>(), s.clientCerts.toList())
         assertEquals(emptyList<Any>(), s.sockets.toList())
         assertEquals(
-            listOf("GET /v1/health", "GET /v1/snapshot", "POST /v1/device/cert"),
+            listOf("GET /api/health", "GET /api/overview", "POST /api/phones/certificate"),
             withoutKnocks(gained(s, before)),
         )
     }
@@ -125,9 +125,9 @@ class LinkFakeServerTest : LinkHarness() {
     fun aRequestWithNoUserAgent_isAStrangerToo() {
         val s = server()
         val before = s.strangers.size
-        assertEquals(404, stranger(s, path = "/v1/health", userAgent = null))
+        assertEquals(404, stranger(s, path = "/api/health", userAgent = null))
         assertEquals(0, s.total)
-        assertEquals(listOf("GET /v1/health"), withoutKnocks(gained(s, before)))
+        assertEquals(listOf("GET /api/health"), withoutKnocks(gained(s, before)))
     }
 
     @Test
@@ -148,12 +148,12 @@ class LinkFakeServerTest : LinkHarness() {
         val l = link(pairing(s.base))
         l.start()
         pump("unpaired") { l.link.state == LinkState.Unpaired }
-        pump("every request started before the 401") { s.total == 2 }
+        pump("every request started before the 401") { s.total == 3 }
         val before = s.strangers.size
         theTwoKnocks(s)
         settle(200)
-        assertEquals("requests: ${s.paths}", 2, s.total)
-        assertEquals(listOf("GET /v1/health", "GET /v1/snapshot"), s.paths.toList())
+        assertEquals("requests: ${s.paths}", 3, s.total)
+        assertEquals(listOf("GET /api/health", "GET /api/health", "GET /api/overview"), s.paths.toList())
         assertGainedTheTwoKnocks(s, before)
         assertEquals(Link(LinkState.Unpaired, Problem.Unauthorized), l.link)
     }

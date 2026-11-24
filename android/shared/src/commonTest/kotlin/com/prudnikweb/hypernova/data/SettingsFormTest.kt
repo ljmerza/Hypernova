@@ -84,14 +84,14 @@ class SettingsFormTest {
     @Test fun aRowsValueComesOffTheWireAsItsOwnKind() {
         val r = SettingsFormReply.wire(
             JSONObject(
-                """{"agent":"claude","source":{"from":"S","checkedAgainst":"C"},"placeholder":"<h>","state":"ok","hash":"h","whyNot":null,"undo":{"key":"k","asks":true},"hiddenKeys":2,"rows":[
-                {"key":"a","group":"g","groupTitle":"G","title":"A","description":"d","control":"switch","state":"set","value":true,"removable":true,"default":false},
-                {"key":"b","group":"g","groupTitle":"G","title":"B","description":"","control":"number","state":"set","value":30,"rules":{"integer":true,"min":1},"default":30},
-                {"key":"c","group":"g","groupTitle":"G","title":"C","description":"","control":"list","state":"set","value":["x","y"]},
-                {"key":"d","group":"g","groupTitle":"G","title":"D","description":"","control":"pick","state":"unset","of":[{"value":"plan","asks":null},{"value":"auto","asks":"loosens"},{"value":"gpt","label":"GPT","asks":null}],"default":"plan","applies":"new_sessions"},
-                {"key":"e","group":"g","groupTitle":"G","title":"E","description":"","control":"json","state":"set","value":{"z":1},"text":"{\n  \"z\": 1\n}","hidden":1,"asks":"runs"},
-                {"key":"f","group":"g","groupTitle":"G","title":"F","description":"","control":"link","state":"opaque","screen":"env"},
-                {"key":"g","group":"g","groupTitle":"G","title":"G","description":"","control":"readonly","state":"opaque","readOnly":"managed","notRead":true,"notInSchema":true},
+                """{"engine":"claude","comesFrom":{"startPoint":"S","checkedAgainst":"C"},"maskText":"<h>","condition":"fine","digest":"h","whyNot":null,"undo":{"field":"k","wantsConfirm":true},"hiddenKeys":2,"fields":[
+                {"field":"a","group":"g","groupTitle":"G","heading":"A","about":"d","widget":"toggle","condition":"applied","setTo":true,"removable":true,"fallback":false},
+                {"field":"b","group":"g","groupTitle":"G","heading":"B","about":"","widget":"number","condition":"applied","setTo":30,"policies":{"integer":true,"lower":1},"fallback":30},
+                {"field":"c","group":"g","groupTitle":"G","heading":"C","about":"","widget":"multi","condition":"applied","setTo":["x","y"]},
+                {"field":"d","group":"g","groupTitle":"G","heading":"D","about":"","widget":"choose_one","condition":"unset","choicesList":[{"setTo":"plan","wantsConfirm":null},{"setTo":"auto","wantsConfirm":"loosens"},{"setTo":"gpt","caption":"GPT","wantsConfirm":null}],"fallback":"plan","takesEffect":"new_chats"},
+                {"field":"e","group":"g","groupTitle":"G","heading":"E","about":"","widget":"freeform","condition":"applied","setTo":{"z":1},"content":"{\n  \"z\": 1\n}","notShown":1,"wantsConfirm":"executes"},
+                {"field":"f","group":"g","groupTitle":"G","heading":"F","about":"","widget":"jump","condition":"opaque","page":"variables"},
+                {"field":"g","group":"g","groupTitle":"G","heading":"G","about":"","widget":"readonly","condition":"opaque","fixed":"org_policy","notRead":true,"notInSchema":true},
                 {"group":"no-key"}]}""",
             ),
         )
@@ -111,11 +111,11 @@ class SettingsFormTest {
         assertEquals(listOf("plan", "auto", "gpt"), d.choices.map { it.text })
         assertEquals("loosens", d.choices[1].asks)
         assertEquals("GPT", d.choices[2].label)
-        assertEquals("new_sessions", d.applies)
+        assertEquals("new_chats", d.applies)
         assertEquals("{\n  \"z\": 1\n}", e.json)
         assertEquals(1, e.hidden)
-        assertEquals("env", r.rows[5].screen)
-        assertEquals("managed", r.rows[6].readOnly)
+        assertEquals("variables", r.rows[5].screen)
+        assertEquals("org_policy", r.rows[6].readOnly)
         assertTrue(r.rows[6].notRead && r.rows[6].notInSchema)
     }
 

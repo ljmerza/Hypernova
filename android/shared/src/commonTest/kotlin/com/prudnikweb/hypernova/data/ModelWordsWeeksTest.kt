@@ -19,7 +19,7 @@ class ModelWordsWeeksTest {
     // ── wire ──
 
     @Test fun wireSpecExample() {
-        val a = JSONArray("""[{"label":"Haiku","pct":7.25,"resetsAt":2000000000000},{"label":"Opus 4.1","pct":"60"},{"label":" ","pct":3},{"label":"X"},"oops"]""")
+        val a = JSONArray("""[{"caption":"Haiku","percentUsed":7.25,"refillTime":2000000000000},{"caption":"Opus 4.1","percentUsed":"60"},{"caption":" ","percentUsed":3},{"caption":"X"},"oops"]""")
         assertEquals(
             listOf(WModelWeek("Haiku", 7.25, 2_000_000_000_000L), WModelWeek("Opus 4.1", 60.0, null)),
             ModelWeeks.wire(a),
@@ -32,14 +32,14 @@ class ModelWordsWeeksTest {
     }
 
     @Test fun wireSkipsNonObjects() {
-        val a = JSONArray("""[1, "x", null, [], true, {"label":"Haiku","pct":1}]""")
+        val a = JSONArray("""[1, "x", null, [], true, {"caption":"Haiku","percentUsed":1}]""")
         assertEquals(listOf(WModelWeek("Haiku", 1.0, null)), ModelWeeks.wire(a))
     }
 
     @Test fun wireResets() {
         val a = JSONArray(
-            """[{"label":"A","pct":1,"resetsAt":0},{"label":"B","pct":2,"resetsAt":-5},{"label":"C","pct":3},
-               {"label":"D","pct":4,"resetsAt":"soon"},{"label":"E","pct":5,"resetsAt":null},{"label":"F","pct":6,"resetsAt":"1900000000000"}]""",
+            """[{"caption":"A","percentUsed":1,"refillTime":0},{"caption":"B","percentUsed":2,"refillTime":-5},{"caption":"C","percentUsed":3},
+               {"caption":"D","percentUsed":4,"refillTime":"soon"},{"caption":"E","percentUsed":5,"refillTime":null},{"caption":"F","percentUsed":6,"refillTime":"1900000000000"}]""",
         )
         assertEquals(
             listOf(null, null, null, null, null, 1_900_000_000_000L),
@@ -50,8 +50,8 @@ class ModelWordsWeeksTest {
 
     @Test fun wirePct() {
         val a = JSONArray(
-            """[{"label":"A","pct":"12.5"},{"label":"B","pct":"many"},{"label":"C","pct":null},{"label":"D","pct":0},
-               {"label":"E","pct":" 4"},{"label":7,"pct":150}]""",
+            """[{"caption":"A","percentUsed":"12.5"},{"caption":"B","percentUsed":"many"},{"caption":"C","percentUsed":null},{"caption":"D","percentUsed":0},
+               {"caption":"E","percentUsed":" 4"},{"caption":7,"percentUsed":150}]""",
         )
         assertEquals(
             listOf(WModelWeek("A", 12.5, null), WModelWeek("D", 0.0, null), WModelWeek("7", 150.0, null)),
@@ -59,8 +59,13 @@ class ModelWordsWeeksTest {
         )
     }
 
+    @Test fun wireNoLongerReadsOldNames() {
+        val a = JSONArray("""[{"label":"Haiku","pct":7.25,"resetsAt":2000000000000},{"caption":"Opus","pct":5},{"label":"Sonnet","percentUsed":5},{"caption":"Fable","percentUsed":5,"resetsAt":2000000000000}]""")
+        assertEquals(listOf(WModelWeek("Fable", 5.0, null)), ModelWeeks.wire(a))
+    }
+
     @Test fun wireMissingLabel() {
-        val a = JSONArray("""[{"pct":3},{"label":null,"pct":3},{"label":"","pct":3},{"label":"Sonnet","pct":3}]""")
+        val a = JSONArray("""[{"percentUsed":3},{"caption":null,"percentUsed":3},{"caption":"","percentUsed":3},{"caption":"Sonnet","percentUsed":3}]""")
         assertEquals(listOf("Sonnet"), ModelWeeks.wire(a).map { it.label })
     }
 
@@ -154,9 +159,9 @@ class ModelWordsWeeksTest {
         // another model's limit
         assertEquals(plain, ModelWeeks.of(wire, held("model", "Opus limit", NOW + HOUR), NOW))
         // a five-hour limit, a weekly one, a credits one
-        assertEquals(plain, ModelWeeks.of(wire, held("five_hour", "Haiku limit", NOW + HOUR), NOW))
-        assertEquals(plain, ModelWeeks.of(wire, held("seven_day", "Haiku limit", NOW + HOUR), NOW))
-        assertEquals(plain, ModelWeeks.of(wire, held("credits", "Haiku limit", NOW + HOUR), NOW))
+        assertEquals(plain, ModelWeeks.of(wire, held("short_window", "Haiku limit", NOW + HOUR), NOW))
+        assertEquals(plain, ModelWeeks.of(wire, held("weekly_window", "Haiku limit", NOW + HOUR), NOW))
+        assertEquals(plain, ModelWeeks.of(wire, held("prepaid", "Haiku limit", NOW + HOUR), NOW))
         // an account that isn't held
         assertEquals(plain, ModelWeeks.of(wire, held("model", "Haiku limit", NOW + HOUR, state = Account.OK), NOW))
         assertEquals(plain, ModelWeeks.of(wire, held("model", "Haiku limit", NOW + HOUR, state = Account.LOGGED_OUT), NOW))

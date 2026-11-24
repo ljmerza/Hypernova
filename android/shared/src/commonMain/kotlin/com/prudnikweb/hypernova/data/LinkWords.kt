@@ -4,7 +4,7 @@ package com.prudnikweb.hypernova.data
 /** Why the link is down, in one sentence for the offline card: the most specific reason first. */
 fun linkProblemText(res: Strings, link: Link): String {
     when (link.problem) {
-        Problem.NoNetwork, Problem.Unauthorized, Problem.Server, Problem.Cleartext -> return problemText(res, link.problem)
+        Problem.NoNetwork, Problem.Unauthorized, Problem.Server, Problem.Cleartext, Problem.AppOutdated, Problem.ServerOutdated -> return problemText(res, link.problem)
         else -> Unit
     }
     when (RouteWords.problem(link.tried)) {
@@ -28,5 +28,7 @@ fun problemText(res: Strings, p: Problem?): String = res.getString(
         Problem.Unauthorized -> Str.problem_unpaired
         Problem.CodeExpired -> Str.problem_code_expired
         Problem.Server -> Str.problem_server
+        Problem.AppOutdated -> Str.problem_app_outdated
+        Problem.ServerOutdated -> Str.problem_server_outdated
     },
 )

@@ -28,79 +28,79 @@ class ChatRowsApprovalsTest {
     // resolution table
 
     @Test fun answeredWinsOverEverything() {
-        assertEquals(Resolution.AllowedSession, card(decision = "deny", by = "timeout", kind = "plan", eventResolution = "closed", answer = Resolution.AllowedSession).resolved)
+        assertEquals(Resolution.AllowedSession, card(decision = "refuse", by = "timed_out", kind = "proposal", eventResolution = "closed", answer = Resolution.AllowedSession).resolved)
     }
 
     @Test fun nothingKnownIsWaiting() {
         assertNull(card().resolved)
-        assertNull(card(kind = "tool").resolved)
+        assertNull(card(kind = "call").resolved)
     }
 
     @Test fun closedAndElsewhere() {
-        assertEquals(Resolution.Closed, card(decision = "closed", by = "terminal").resolved)
+        assertEquals(Resolution.Closed, card(decision = "closed", by = "tty").resolved)
         assertEquals(Resolution.Closed, card(eventResolution = "closed").resolved)
-        assertEquals(Resolution.AnsweredElsewhere, card(decision = "elsewhere", by = "timeout").resolved)
+        assertEquals(Resolution.AnsweredElsewhere, card(decision = "elsewhere", by = "timed_out").resolved)
     }
 
     @Test fun answeredOnMac() {
-        assertEquals(Resolution.AnsweredOnMac, card(decision = "terminal").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(decision = "unknown").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(eventResolution = "unknown").resolved)
-        assertEquals(Resolution.AnsweredOnMac, card(decision = "allow", by = "terminal").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(decision = "tty").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(decision = "unclear").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(eventResolution = "unclear").resolved)
+        assertEquals(Resolution.AnsweredOnMac, card(decision = "grant", by = "tty").resolved)
     }
 
     @Test fun timedOut() {
-        assertEquals(Resolution.TimedOut, card(decision = "timeout").resolved)
-        assertEquals(Resolution.TimedOut, card(decision = "deny", by = "timeout").resolved)
-        assertEquals(Resolution.TimedOut, card(eventResolution = "timeout").resolved)
+        assertEquals(Resolution.TimedOut, card(decision = "timed_out").resolved)
+        assertEquals(Resolution.TimedOut, card(decision = "refuse", by = "timed_out").resolved)
+        assertEquals(Resolution.TimedOut, card(eventResolution = "timed_out").resolved)
     }
 
     @Test fun byWithoutDecision() {
-        // a server word whose decision is empty but whose `by` says terminal
-        assertEquals(Resolution.AnsweredOnMac, card(by = "terminal").resolved)
-        assertEquals(Resolution.TimedOut, card(by = "timeout").resolved)
+        // a server word whose decision is empty but whose `by` says tty
+        assertEquals(Resolution.AnsweredOnMac, card(by = "tty").resolved)
+        assertEquals(Resolution.TimedOut, card(by = "timed_out").resolved)
         assertEquals(Resolution.Denied, card(by = "someone").resolved)
     }
 
     @Test fun allowAndAlways() {
-        assertEquals(Resolution.Answered, card(decision = "allow", kind = "question").resolved)
-        assertEquals(Resolution.Answered, card(decision = "always", kind = "question").resolved)
-        assertEquals(Resolution.PlanApproved, card(decision = "allow", kind = "plan").resolved)
-        assertEquals(Resolution.PlanApproved, card(decision = "always", kind = "plan").resolved)
-        assertEquals(Resolution.Allowed, card(decision = "allow", kind = "tool").resolved)
-        assertEquals(Resolution.AllowedAlways, card(decision = "always", kind = "tool").resolved)
-        assertEquals(Resolution.Allowed, card(eventResolution = "allow").resolved)
-        assertEquals(Resolution.AllowedAlways, card(eventResolution = "always").resolved)
+        assertEquals(Resolution.Answered, card(decision = "grant", kind = "inquiry").resolved)
+        assertEquals(Resolution.Answered, card(decision = "remember", kind = "inquiry").resolved)
+        assertEquals(Resolution.PlanApproved, card(decision = "grant", kind = "proposal").resolved)
+        assertEquals(Resolution.PlanApproved, card(decision = "remember", kind = "proposal").resolved)
+        assertEquals(Resolution.Allowed, card(decision = "grant", kind = "call").resolved)
+        assertEquals(Resolution.AllowedAlways, card(decision = "remember", kind = "call").resolved)
+        assertEquals(Resolution.Allowed, card(eventResolution = "grant").resolved)
+        assertEquals(Resolution.AllowedAlways, card(eventResolution = "remember").resolved)
     }
 
     @Test fun otherDecisions() {
-        assertEquals(Resolution.KeptPlanning, card(decision = "deny", kind = "plan").resolved)
-        assertEquals(Resolution.Denied, card(decision = "deny", kind = "question").resolved)
-        assertEquals(Resolution.Denied, card(decision = "deny").resolved)
+        assertEquals(Resolution.KeptPlanning, card(decision = "refuse", kind = "proposal").resolved)
+        assertEquals(Resolution.Denied, card(decision = "refuse", kind = "inquiry").resolved)
+        assertEquals(Resolution.Denied, card(decision = "refuse").resolved)
         assertEquals(Resolution.Denied, card(eventResolution = "nope").resolved)
     }
 
     @Test fun serverWordBeatsEventResolution() {
-        assertEquals(Resolution.Denied, card(decision = "deny", eventResolution = "allow").resolved)
+        assertEquals(Resolution.Denied, card(decision = "refuse", eventResolution = "grant").resolved)
     }
 
     // other fields
 
     @Test fun fullWaitingApprovalFields() {
         val q = listOf(Question("Which?", "Pick", false, listOf(Question.Option("A", null))))
-        val why = Why("rule", "matched", "Bash(rm:*)", "settings")
+        val why = Why("rule", "matched", "Bash(rm:*)", "config_file")
         val ap = WApproval(
-            id = "ap-2", sessionId = SESSION, createdAt = 1, expiresAt = 9_999, kind = "question", toolName = "AskUserQuestion",
+            id = "ap-2", sessionId = SESSION, createdAt = 1, expiresAt = 9_999, kind = "inquiry", toolName = "AskUserQuestion",
             summary = "AskUserQuestion: Which?", input = emptyMap(), reason = "needs input", canAlways = true, canSession = true,
             questions = q, plan = "the plan", agentId = "ag-9", agentLabel = "scout", autoDeny = true,
             alwaysRules = listOf("r1"), alwaysScope = "project", why = why,
         )
-        val row = rows(listOf(approvalEvent("e-2", "ap-2", "ignored: x")), mapOf("ap-2" to ap), mapOf("ap-2" to Resolved("allow", "phone"))).single() as Item.Approval
+        val row = rows(listOf(approvalEvent("e-2", "ap-2", "ignored: x")), mapOf("ap-2" to ap), mapOf("ap-2" to Resolved("grant", "handset"))).single() as Item.Approval
         assertEquals(
             Item.Approval(
                 key = "e-2", tool = "AskUserQuestion", detail = "Which?", reason = "needs input", resolved = Resolution.Answered,
                 approvalId = "ap-2", kind = ApprovalKind.Question, canAlways = true, canSession = true, questions = q,
-                plan = "the plan", expiresAt = 9_999, by = "phone", partial = false, agent = "scout", change = null,
+                plan = "the plan", expiresAt = 9_999, by = "handset", partial = false, agent = "scout", change = null,
                 autoDeny = true, alwaysRules = listOf("r1"), alwaysScope = "project", why = why,
             ),
             row,
@@ -108,7 +108,7 @@ class ChatRowsApprovalsTest {
     }
 
     @Test fun partialFromEventOnly() {
-        val row = rows(listOf(approvalEvent("e-3", "ap-3", "Write: notes.md", "deny"))).single() as Item.Approval
+        val row = rows(listOf(approvalEvent("e-3", "ap-3", "Write: notes.md", "refuse"))).single() as Item.Approval
         assertEquals(
             Item.Approval(
                 key = "e-3", tool = "Write", detail = "notes.md", reason = "", resolved = Resolution.Denied, approvalId = "ap-3",
@@ -121,7 +121,7 @@ class ChatRowsApprovalsTest {
     }
 
     @Test fun toolFallbacks() {
-        fun tool(summary: String?) = (rows(listOf(approvalEvent("e-4", "ap-4", summary, "allow"))).single() as Item.Approval)
+        fun tool(summary: String?) = (rows(listOf(approvalEvent("e-4", "ap-4", summary, "grant"))).single() as Item.Approval)
         assertEquals("Tool", tool(null).tool)
         assertEquals("", tool(null).detail)
         assertEquals("Tool", tool("no colon here").tool)
@@ -156,8 +156,8 @@ class ChatRowsApprovalsTest {
 
     @Test fun kindsAndAgentLabel() {
         fun row(ap: WApproval) = rows(listOf(approvalEvent("e-8", ap.id)), mapOf(ap.id to ap)).single() as Item.Approval
-        assertEquals(ApprovalKind.Plan, row(waiting("ap-8", kind = "plan")).kind)
-        assertEquals(ApprovalKind.Question, row(waiting("ap-8", kind = "question")).kind)
+        assertEquals(ApprovalKind.Plan, row(waiting("ap-8", kind = "proposal")).kind)
+        assertEquals(ApprovalKind.Question, row(waiting("ap-8", kind = "inquiry")).kind)
         assertEquals(ApprovalKind.Tool, row(waiting("ap-8", kind = "mystery")).kind)
         assertNull(row(waiting("ap-8")).agent)
         assertEquals("", row(waiting("ap-8", agentId = "ag-1")).agent)
@@ -195,13 +195,13 @@ class ChatRowsApprovalsTest {
     @Test fun waitingApprovalsSinkAndKeepOrder() {
         val events = listOf(
             assistant("a-1", "one"), approvalEvent("e-20", "ap-20"), approvalEvent("e-21", "ap-21"),
-            assistant("a-2", "two"), approvalEvent("e-22", "ap-22", resolution = "allow"),
+            assistant("a-2", "two"), approvalEvent("e-22", "ap-22", resolution = "grant"),
         )
         val ap = mapOf("ap-20" to waiting("ap-20", input = mapOf("command" to "x")), "ap-21" to waiting("ap-21", input = mapOf("command" to "y")))
         assertEquals(listOf("a-1", "a-2", "e-22", "e-20", "e-21"), keys(rows(events, ap)))
         val answered = rows(events, ap, answered = mapOf("ap-20" to Resolution.Allowed))
         assertEquals(listOf("a-1", "e-20", "a-2", "e-22", "e-21"), keys(answered))
-        val resolvedRows = rows(events, ap, resolved = mapOf("ap-21" to Resolved("deny", null)))
+        val resolvedRows = rows(events, ap, resolved = mapOf("ap-21" to Resolved("refuse", null)))
         assertEquals(listOf("a-1", "e-21", "a-2", "e-22", "e-20"), keys(resolvedRows))
     }
 
@@ -222,7 +222,7 @@ class ChatRowsApprovalsTest {
     }
 
     @Test fun otherSessionApprovalStillUsedForItsEvent() {
-        val ap = mapOf("ap-34" to waiting("ap-34", session = "other", kind = "plan"))
+        val ap = mapOf("ap-34" to waiting("ap-34", session = "other", kind = "proposal"))
         val row = rows(listOf(approvalEvent("e-34", "ap-34")), ap).single() as Item.Approval
         assertEquals(ApprovalKind.Plan, row.kind)
     }
@@ -231,37 +231,37 @@ class ChatRowsApprovalsTest {
 
     @Test fun onlyLastMatchingRunningToolHidden() {
         val events = listOf(
-            tool("b-1", "Bash", status = "running", input = mapOf("command" to "make seeds")),
-            tool("b-2", "Bash", status = "running", input = mapOf("command" to "make seeds")),
-            tool("b-3", "Bash", status = "running", input = mapOf("command" to "other")),
-            tool("b-4", "Bash", status = "done", input = mapOf("command" to "make seeds")),
+            tool("b-1", "Bash", status = "in_flight", input = mapOf("command" to "make seeds")),
+            tool("b-2", "Bash", status = "in_flight", input = mapOf("command" to "make seeds")),
+            tool("b-3", "Bash", status = "in_flight", input = mapOf("command" to "other")),
+            tool("b-4", "Bash", status = "finished", input = mapOf("command" to "make seeds")),
         )
         val r = rows(events, mapOf("ap-40" to waiting("ap-40")))
         assertEquals(listOf("b-1", "b-3", "b-4", "approval-ap-40"), keys(r))
     }
 
     @Test fun differentCommandNotHidden() {
-        val events = listOf(tool("b-5", "Bash", status = "running", input = mapOf("command" to "ls")))
+        val events = listOf(tool("b-5", "Bash", status = "in_flight", input = mapOf("command" to "ls")))
         assertEquals(listOf("b-5", "approval-ap-41"), keys(rows(events, mapOf("ap-41" to waiting("ap-41")))))
     }
 
     @Test fun missingCommandMatches() {
-        val noCmdTool = listOf(tool("b-6", "Bash", status = "running"), tool("b-7", "Bash", status = "running", input = mapOf("command" to "ls")))
+        val noCmdTool = listOf(tool("b-6", "Bash", status = "in_flight"), tool("b-7", "Bash", status = "in_flight", input = mapOf("command" to "ls")))
         assertEquals(listOf("b-7", "approval-ap-42"), keys(rows(noCmdTool, mapOf("ap-42" to waiting("ap-42")))))
         val noCmdApproval = waiting("ap-43", toolName = "Read", input = emptyMap())
-        val events = listOf(tool("r-1", "Read", status = "running", input = mapOf("command" to "zzz")), tool("r-2", "Read", status = "running", input = mapOf("command" to "q")))
+        val events = listOf(tool("r-1", "Read", status = "in_flight", input = mapOf("command" to "zzz")), tool("r-2", "Read", status = "in_flight", input = mapOf("command" to "q")))
         assertEquals(listOf("r-1", "approval-ap-43"), keys(rows(events, mapOf("ap-43" to noCmdApproval))))
     }
 
     @Test fun otherToolNameNotHidden() {
-        val events = listOf(tool("r-3", "Read", status = "running"))
+        val events = listOf(tool("r-3", "Read", status = "in_flight"))
         assertEquals(listOf("r-3", "approval-ap-44"), keys(rows(events, mapOf("ap-44" to waiting("ap-44")))))
     }
 
     @Test fun helperOrResolvedApprovalHidesNothing() {
-        val events = listOf(tool("b-8", "Bash", status = "running", input = mapOf("command" to "make seeds")))
+        val events = listOf(tool("b-8", "Bash", status = "in_flight", input = mapOf("command" to "make seeds")))
         assertEquals(listOf("b-8", "approval-ap-45"), keys(rows(events, mapOf("ap-45" to waiting("ap-45", agentId = "ag-2")))))
-        assertEquals(listOf("b-8", "approval-ap-46"), keys(rows(events, mapOf("ap-46" to waiting("ap-46")), resolved = mapOf("ap-46" to Resolved("allow", null)))))
+        assertEquals(listOf("b-8", "approval-ap-46"), keys(rows(events, mapOf("ap-46" to waiting("ap-46")), resolved = mapOf("ap-46" to Resolved("grant", null)))))
         assertEquals(listOf("b-8", "approval-ap-47"), keys(rows(events, mapOf("ap-47" to waiting("ap-47")), answered = mapOf("ap-47" to Resolution.Denied))))
         assertEquals(listOf("b-8"), keys(rows(events, mapOf("ap-48" to waiting("ap-48", session = "other")))))
     }

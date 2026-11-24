@@ -592,6 +592,7 @@ val Str.id: Int
         Str.plan -> R.string.plan
         Str.plan_approved -> R.string.plan_approved
         Str.plan_keep_message -> R.string.plan_keep_message
+        Str.problem_app_outdated -> R.string.problem_app_outdated
         Str.problem_cleartext -> R.string.problem_cleartext
         Str.problem_code_expired -> R.string.problem_code_expired
         Str.problem_code_expired_linux -> R.string.problem_code_expired_linux
@@ -602,6 +603,7 @@ val Str.id: Int
         Str.problem_route_local -> R.string.problem_route_local
         Str.problem_route_wrong_mac -> R.string.problem_route_wrong_mac
         Str.problem_server -> R.string.problem_server
+        Str.problem_server_outdated -> R.string.problem_server_outdated
         Str.problem_tls -> R.string.problem_tls
         Str.problem_tls_linux -> R.string.problem_tls_linux
         Str.problem_unpaired -> R.string.problem_unpaired

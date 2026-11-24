@@ -31,12 +31,12 @@ data class LanInfo(val port: Int, val addresses: List<String>, val fingerprint: 
         /** Null when there is no well-formed SHA-256 fingerprint to pin (security rule 5). */
         fun parse(o: JSONObject?): LanInfo? {
             if (o == null) return null
-            val fp = fingerprintOf(o.opt("fingerprint")) ?: return null
+            val fp = fingerprintOf(o.opt("certHash")) ?: return null
             return LanInfo(
-                port = portOf(o.opt("port")),
-                addresses = addressesOf(o.opt("addresses")),
+                port = portOf(o.opt("listenOn")),
+                addresses = addressesOf(o.opt("ips")),
                 fingerprint = fp,
-                deviceCert = deviceCertOf(o.opt("deviceCert")),
+                deviceCert = deviceCertOf(o.opt("hasDeviceCertificate")),
             )
         }
 

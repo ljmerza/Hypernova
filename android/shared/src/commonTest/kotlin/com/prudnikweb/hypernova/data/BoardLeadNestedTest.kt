@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private fun agent(id: String, parent: String?, startedAt: Long = 0) = WAgent(
-    id = id, sessionId = "s", label = id, type = "general", status = "running", startedAt = startedAt,
+    id = id, sessionId = "s", label = id, type = "general", status = "in_flight", startedAt = startedAt,
     lastActivityAt = startedAt, toolUseId = null, parentAgentId = parent, workflowId = null, phase = null,
     model = null, background = false, activity = null, endedAt = null, tokens = null, toolUses = null, result = null,
 )

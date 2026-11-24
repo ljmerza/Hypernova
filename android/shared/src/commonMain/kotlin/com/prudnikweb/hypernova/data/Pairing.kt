@@ -1,6 +1,6 @@
 // Modified by Leonardo Merza, 2026. See NOTICE.
 // Pairing: a pairing and a pairing link, reading links, keeping the pairing on the device, and pairing itself
-// (`POST /v1/pair`). SPEC.md, "Pairing.kt"; the security rules referred to below are SPEC.md's SECURITY section.
+// (`POST /api/link-phone`, SPEC.md's `POST /v1/pair`). SPEC.md, "Pairing.kt"; the security rules referred to below are SPEC.md's SECURITY section.
 package com.prudnikweb.hypernova.data
 
 import androidx.compose.runtime.Immutable
@@ -339,7 +339,8 @@ class PairingStore(storage: Storage) : LegacyPairing {
 /** Pairing itself. */
 object Pairer {
     private const val INSTALL_ID = "installId"
-    private const val PATH = "/v1/pair"
+    private const val PATH = "/api/link-phone"
+    private const val TOO_MANY_TRIES = "attempts_used_up"
     private const val LISTENER_TIMEOUT_MS = 6_000L
     private val INSTALL_SHAPE = Regex("^[A-Za-z0-9_-]{8,64}$")
 
@@ -359,14 +360,18 @@ object Pairer {
         DebugScrub.remember(link.code)
         platform.log.d("Hypernova", "pair: base=${link.baseUrl} lan=${link.hasLan}")
 
-        // Rule 3: the code goes only in this body, only by POST /v1/pair.
-        val body = JSONObject()
-            .put("code", link.code)
-            .put("deviceName", platform.device.name)
-            .put("model", platform.device.model)
-            .put("appVersion", platform.appInfo.versionName)
-            .put("installId", installId(platform.storage))
-            .toString()
+        // Rule 3: the code goes only in this body, only by POST /api/link-phone. Built once, and only when a route has
+        // passed the version check, so a server that speaks another protocol leaves nothing stored (not even the
+        // install id).
+        val body by lazy {
+            JSONObject()
+                .put("passcode", link.code)
+                .put("phoneName", platform.device.name)
+                .put("llm", platform.device.model)
+                .put("appRelease", platform.appInfo.versionName)
+                .put("appCopyRef", installId(platform.storage))
+                .toString()
+        }
 
         var answer: JSONObject? = null
         var winner: String? = null
@@ -377,8 +382,19 @@ object Pairer {
             val client = PinnedTls.client(fp, identity = null)
             val answers = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
             val refusals = java.util.concurrent.ConcurrentLinkedQueue<ApiException>()
+            val outdated = java.util.concurrent.atomic.AtomicReference<ApiException?>(null)
             winner = RoutePolicy.choose(link.lan.distinct(), timeoutMs = LISTENER_TIMEOUT_MS) { address ->
                 val api = Api(link.baseUrl, token = null, fixed = NetRoute(RoutePolicy.baseOf(address, link.lanPort), RouteKind.Local, client))
+                try {
+                    checkWire(api)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val a = Net.classify(e)
+                    if (!isOutdated(a)) return@choose false // this address failed: silence, never a refusal
+                    outdated.compareAndSet(null, a)
+                    return@choose true // final: ends the race at once
+                }
                 try {
                     answers[address] = api.post(PATH, JSONObject(body))
                     true
@@ -386,10 +402,15 @@ object Pairer {
                     throw e
                 } catch (e: Exception) {
                     val r = refused(e)
-                    if (r.problem == Problem.CodeExpired || r.code == "too_many_tries") refusals.add(r)
-                    false
+                    when {
+                        // An outdated answer is final: it ends the race at once (no other address goes on).
+                        isOutdated(r) -> { outdated.compareAndSet(null, r); true }
+                        r.problem == Problem.CodeExpired || r.code == TOO_MANY_TRIES -> { refusals.add(r); false }
+                        else -> false
+                    }
                 }
             }
+            outdated.get()?.let { throw it }
             if (winner != null) {
                 answer = answers[winner]
             } else {
@@ -406,28 +427,36 @@ object Pairer {
             }
             // Rule 3 (b): the base URL exactly as given, on a route of its own (never ActiveRoutes).
             val api = Api(link.baseUrl, token = null, fixed = NetRoute.remote(link.baseUrl))
+            try {
+                checkWire(api)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The version check failed: never "the code is no good", since the code wasn't sent.
+                val a = Net.classify(e)
+                throw if (isOutdated(a)) a else failedOverBase(a, link)
+            }
             answer = try {
                 api.post(PATH, JSONObject(body))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val r = refused(e)
-                if (r.problem == Problem.CodeExpired || r.problem == Problem.Server || !link.hasLan) throw r
-                throw ApiException(Problem.Unreachable, cause = r)
+                throw if (isOutdated(r)) r else failedOverBase(r, link)
             }
         }
 
-        val token = answer.str("token")?.takeIf { it.isNotEmpty() }
+        val token = answer.str("secret")?.takeIf { it.isNotEmpty() }
             ?: throw ApiException(Problem.Server, 200, "no_token")
         DebugScrub.remember(token)
-        val mac = answer.obj("mac")
-        val name = mac?.str("name")?.let(PairLinks::cleanName)?.takeIf { it.isNotEmpty() } ?: link.macName
+        val mac = answer.obj("computer")
+        val name = mac?.str("handle")?.let(PairLinks::cleanName)?.takeIf { it.isNotEmpty() } ?: link.macName
         return Pairing(
             baseUrl = PairLinks.keptBase(link, winner),
             token = token,
             macName = name,
-            macId = mac?.str("id"),
-            deviceId = answer.str("deviceId"),
+            macId = mac?.str("ref"),
+            deviceId = answer.str("phoneRef"),
             fingerprint = link.fingerprint,
             lanAddresses = link.lan,
             lanPort = link.lanPort,
@@ -436,10 +465,31 @@ object Pairer {
         )
     }
 
-    /** Any failure as an [ApiException]; a 401 or another 4xx but 429 is the code being no good. */
+    /**
+     * The server's protocol, asked before the code goes to it: returns when it speaks this app's; throws
+     * [Problem.AppOutdated] (`app_too_old`) when it speaks a newer one, and whatever [WireCheck.check] threw otherwise.
+     */
+    private suspend fun checkWire(api: Api) {
+        val fit = WireCheck.check(api)
+        if (fit.newer) throw ApiException(Problem.AppOutdated, 200, WireCheck.APP_TOO_OLD)
+    }
+
+    /** One side or the other must be updated: final wherever it comes from. */
+    private fun isOutdated(e: ApiException) = e.problem == Problem.AppOutdated || e.problem == Problem.ServerOutdated
+
+    /** A failure over the base URL as thrown (SPEC.md, `pair` step 3). */
+    private fun failedOverBase(r: ApiException, link: PairLink): ApiException =
+        if (r.problem == Problem.CodeExpired || r.problem == Problem.Server || !link.hasLan) r
+        else ApiException(Problem.Unreachable, cause = r)
+
+    /**
+     * Any failure as an [ApiException]; a 401 or another 4xx but 429 is the code being no good. A 426 (the
+     * protocol doesn't fit) keeps its own problem.
+     */
     private fun refused(e: Exception): ApiException {
         val a = e as? ApiException ?: Net.classify(e)
         val s = a.status
+        if (isOutdated(a)) return a
         if (s == 401 || (s in 400..499 && s != 429)) {
             return ApiException(Problem.CodeExpired, s, a.code, a.serverMessage, cause = a, error = a.error)
         }

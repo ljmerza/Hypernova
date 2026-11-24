@@ -128,30 +128,30 @@ class ChatWaitingMessageTest {
 
     // ── Held by the server ──
 
-    private val heldPath = "/v1/sessions/s1/held/h1"
+    private val heldPath = "/api/chats/s1/parked/h1"
     private fun heldSession(editing: Boolean = false, text: String = "held text") =
-        ChatSession("s1", state = "needs_you").put("held", JSONArray(listOf(ChatQueued("h1", text, clientId = "c1").put("editing", editing))))
+        ChatSession("s1", state = "your_turn").put("parked", JSONArray(listOf(ChatQueued("h1", text, clientId = "c1").put("openForChange", editing))))
     private fun heldItem() = chat.transcript("s1").first { it.key == "held:h1" } as Item.User
 
     @Test fun openingAHeldPromptAsksTheServerToHoldIt() {
         rig.snapshot(heldSession())
-        rig.respond("PUT", heldPath, JSONObject().put("session", heldSession(editing = true)))
+        rig.respond("PUT", heldPath, JSONObject().put("chat", heldSession(editing = true)))
         val e = rig.call { chat.openWaitingEdit("s1", heldItem()) }.getOrThrow()
         assertEquals(WaitingEdit("s1", "held text", heldId = "h1"), e)
-        assertTrue(rig.bodyOf(rig.requestsTo("PUT", heldPath).single()).getBoolean("editing"))
+        assertTrue(rig.bodyOf(rig.requestsTo("PUT", heldPath).single()).getBoolean("openForChange"))
         assertTrue(heldItem().editing)
     }
 
     @Test fun anOlderServerRefusingEmptyIsIgnored() {
         rig.snapshot(heldSession())
-        rig.refuse("PUT", heldPath, 400, "empty", "Text required")
+        rig.refuse("PUT", heldPath, 400, "nothing_given", "Text required")
         assertEquals(WaitingEdit("s1", "held text", heldId = "h1"), rig.call { chat.openWaitingEdit("s1", heldItem()) }.getOrThrow())
     }
 
     @Test fun heldRefusalsAreTooLateOrNot() {
         rig.snapshot(heldSession())
         val item = heldItem()
-        for (code in listOf("no_held", "no_queued", "sending")) {
+        for (code in listOf("parked_missing", "no_queued", "sending")) {
             rig.refuse("PUT", heldPath, 409, code, "Too late: $code")
             val e = rig.call { chat.openWaitingEdit("s1", item) }.exceptionOrNull()
             assertTrue(e is WaitingTooLate)
@@ -161,7 +161,7 @@ class ChatWaitingMessageTest {
         val other = rig.call { chat.openWaitingEdit("s1", item) }.exceptionOrNull()
         assertFalse(other is WaitingTooLate)
         assertEquals("held_err_edit", other?.message)
-        rig.refuse("DELETE", heldPath, 404, "no_held", "Already sent")
+        rig.refuse("DELETE", heldPath, 404, "parked_missing", "Already sent")
         assertTrue(rig.call { chat.removeWaitingMessage("s1", item) }.exceptionOrNull() is WaitingTooLate)
         rig.refuse("DELETE", heldPath, 500, null, null)
         assertEquals("held_err_remove", rig.call { chat.removeWaitingMessage("s1", item) }.exceptionOrNull()?.message)
@@ -170,28 +170,28 @@ class ChatWaitingMessageTest {
 
     @Test fun savingAHeldPromptSendsTheTrimmedText() {
         rig.snapshot(heldSession(editing = true))
-        rig.respond("PUT", heldPath, JSONObject().put("session", heldSession(text = "new text")))
+        rig.respond("PUT", heldPath, JSONObject().put("chat", heldSession(text = "new text")))
         assertTrue(rig.call { chat.saveWaitingEdit(WaitingEdit("s1", "held text", heldId = "h1"), "  new text ") }.isSuccess)
-        assertEquals("new text", rig.bodyOf(rig.requestsTo("PUT", heldPath).single()).getString("text"))
+        assertEquals("new text", rig.bodyOf(rig.requestsTo("PUT", heldPath).single()).getString("content"))
         assertEquals("new text", heldItem().text)
     }
 
     @Test fun aFailedHeldSaveGivesTheTextBack() {
-        rig.snapshot(ChatSession("hs2", state = "needs_you"))
-        rig.refuse("PUT", "/v1/sessions/hs2/held/h1", 409, "no_held", "It went")
+        rig.snapshot(ChatSession("hs2", state = "your_turn"))
+        rig.refuse("PUT", "/api/chats/hs2/parked/h1", 409, "parked_missing", "It went")
         val e = rig.call { chat.saveWaitingEdit(WaitingEdit("hs2", "old", heldId = "h1"), " my words ") }.exceptionOrNull()
         assertTrue(e is WaitingTooLate)
         assertEquals("my words", AttachDrafts.givenBack("hs2"))
-        rig.refuse("PUT", "/v1/sessions/hs2/held/h1", 500, null, null)
+        rig.refuse("PUT", "/api/chats/hs2/parked/h1", 500, null, null)
         assertEquals("held_err_edit", rig.call { chat.saveWaitingEdit(WaitingEdit("hs2", "old", heldId = "h1"), "more") }.exceptionOrNull()?.message)
     }
 
     @Test fun cancellingAHeldEditTellsTheServerInTheBackground() {
         rig.snapshot(heldSession(editing = true))
-        rig.respond("PUT", heldPath, JSONObject().put("session", heldSession()))
+        rig.respond("PUT", heldPath, JSONObject().put("chat", heldSession()))
         chat.cancelWaitingEdit(WaitingEdit("s1", "held text", heldId = "h1"))
         rig.pump { !heldItem().editing }
-        assertFalse(rig.bodyOf(rig.requestsTo("PUT", heldPath).single()).getBoolean("editing"))
+        assertFalse(rig.bodyOf(rig.requestsTo("PUT", heldPath).single()).getBoolean("openForChange"))
         rig.refuse("PUT", heldPath, 500, null, null)
         chat.cancelWaitingEdit(WaitingEdit("s1", "held text", heldId = "h1"))
         rig.pump { rig.requestsTo("PUT", heldPath).size == 2 }
@@ -201,7 +201,7 @@ class ChatWaitingMessageTest {
 
     @Test fun removingAHeldPrompt() {
         rig.snapshot(heldSession())
-        rig.respond("DELETE", heldPath, JSONObject().put("session", ChatSession("s1", state = "needs_you")))
+        rig.respond("DELETE", heldPath, JSONObject().put("chat", ChatSession("s1", state = "your_turn")))
         assertTrue(rig.call { chat.removeWaitingMessage("s1", heldItem()) }.isSuccess)
         assertEquals(emptyList<String>(), keys("s1"))
         assertEquals(0, chat.heldCount("s1"))
@@ -211,11 +211,11 @@ class ChatWaitingMessageTest {
         rig.snapshot(heldSession())
         assertEquals(1, chat.heldCount("s1"))
         assertEquals(0, chat.heldCount("unknown"))
-        rig.respond("PUT", heldPath, JSONObject().put("session", heldSession(text = "edited")))
+        rig.respond("PUT", heldPath, JSONObject().put("chat", heldSession(text = "edited")))
         assertTrue(rig.call { chat.editHeld("s1", "h1", "edited") }.isSuccess)
-        assertEquals("edited", rig.bodyOf(rig.requestsTo("PUT", heldPath).single()).getString("text"))
+        assertEquals("edited", rig.bodyOf(rig.requestsTo("PUT", heldPath).single()).getString("content"))
         assertEquals("edited", heldItem().text)
-        rig.refuse("PUT", heldPath, 409, "no_held", "Gone")
+        rig.refuse("PUT", heldPath, 409, "parked_missing", "Gone")
         val e = rig.call { chat.editHeld("s1", "h1", "x") }.exceptionOrNull()
         assertFalse("editHeld isn't too-late aware", e is WaitingTooLate)
         assertEquals("Gone", e?.message)
@@ -223,34 +223,34 @@ class ChatWaitingMessageTest {
 
     // ── In the session's queue ──
 
-    private val queuePath = "/v1/sessions/s1/queue/q1"
+    private val queuePath = "/api/chats/s1/upcoming/q1"
     private fun queueSession(vararg q: JSONObject) =
-        ChatSession("s1", state = "working").put("queueEdit", true).put("queue", JSONArray(q.toList())).put("queued", q.size)
+        ChatSession("s1", state = "busy").put("upcomingEdit", true).put("upcoming", JSONArray(q.toList())).put("waitingCount", q.size)
     private fun queueItem(key: String) = chat.transcript("s1").first { it.key == key } as Item.User
 
     @Test fun openingAQueuedEntryTurnsItIntoAHeldOne() {
         rig.snapshot(queueSession(ChatQueued("q1", "theirs")))
         val item = queueItem("queued:q1")
         assertEquals("q1", item.queueId)
-        val answer = JSONObject().put("session", ChatSession("s1", state = "working").put("held", JSONArray(listOf(ChatQueued("h7", "theirs!")))))
-            .put("heldId", "h7").put("text", "theirs!")
-        rig.respond("POST", "$queuePath/edit", answer)
+        val answer = JSONObject().put("chat", ChatSession("s1", state = "busy").put("parked", JSONArray(listOf(ChatQueued("h7", "theirs!")))))
+            .put("parkedRef", "h7").put("content", "theirs!")
+        rig.respond("POST", "$queuePath/reopen", answer)
         val e = rig.call { chat.openWaitingEdit("s1", item) }.getOrThrow()
         assertEquals(WaitingEdit("s1", "theirs!", heldId = "h7"), e)
-        assertEquals("{}", rig.bodyOf(rig.requestsTo("POST", "$queuePath/edit").single()).toString())
+        assertEquals("{}", rig.bodyOf(rig.requestsTo("POST", "$queuePath/reopen").single()).toString())
         assertEquals(listOf("held:h7"), keys("s1"))
     }
 
     @Test fun openingAQueuedCopyTakesTheCopyAway() {
         rig.snapshot(queueSession())
-        rig.answerPrompt("s1", JSONObject().put("queued", true))
+        rig.answerPrompt("s1", JSONObject().put("addedToUpcoming", true))
         rig.call { chat.send("s1", "mine") }
-        val id = rig.bodyOf(rig.requestsTo("POST", "/v1/sessions/s1/prompt").single()).getString("clientId")
+        val id = rig.bodyOf(rig.requestsTo("POST", "/api/chats/s1/say").single()).getString("sendRef")
         rig.session(queueSession(ChatQueued("q1", "mine", clientId = id)))
         val item = queueItem("local-1")
         assertEquals("q1", item.queueId)
         assertEquals(SendStatus.QueuedReply, item.status)
-        rig.respond("POST", "$queuePath/edit", JSONObject().put("session", queueSession()))
+        rig.respond("POST", "$queuePath/reopen", JSONObject().put("chat", queueSession()))
         val e = rig.call { chat.openWaitingEdit("s1", item) }.getOrThrow()
         assertEquals(WaitingEdit("s1", "mine", heldId = null), e)
         assertEquals(emptyList<String>(), keys("s1"))
@@ -259,11 +259,11 @@ class ChatWaitingMessageTest {
     @Test fun queueRefusalsAreTooLateOrNot() {
         rig.snapshot(queueSession(ChatQueued("q1", "theirs")))
         val item = queueItem("queued:q1")
-        rig.refuse("POST", "$queuePath/edit", 404, "no_queued", "Claude has it")
+        rig.refuse("POST", "$queuePath/reopen", 404, "no_queued", "Claude has it")
         val e = rig.call { chat.openWaitingEdit("s1", item) }.exceptionOrNull()
         assertTrue(e is WaitingTooLate)
         assertEquals("Claude has it", e?.message)
-        rig.refuse("POST", "$queuePath/edit", 500, null, null)
+        rig.refuse("POST", "$queuePath/reopen", 500, null, null)
         assertEquals("held_err_edit", rig.call { chat.openWaitingEdit("s1", item) }.exceptionOrNull()?.message)
         rig.refuse("DELETE", queuePath, 404, "no_queued", "Claude has it")
         assertTrue(rig.call { chat.removeWaitingMessage("s1", item) }.exceptionOrNull() is WaitingTooLate)
@@ -273,11 +273,11 @@ class ChatWaitingMessageTest {
 
     @Test fun removingAQueuedCopyTakesItAndTheCopyAway() {
         rig.snapshot(queueSession())
-        rig.answerPrompt("s1", JSONObject().put("queued", true))
+        rig.answerPrompt("s1", JSONObject().put("addedToUpcoming", true))
         rig.call { chat.send("s1", "mine") }
         rig.session(queueSession(ChatQueued("q1", "mine")))
         val item = queueItem("local-1")
-        rig.respond("DELETE", queuePath, JSONObject().put("session", queueSession()))
+        rig.respond("DELETE", queuePath, JSONObject().put("chat", queueSession()))
         assertTrue(rig.call { chat.removeWaitingMessage("s1", item) }.isSuccess)
         assertEquals(1, rig.requestsTo("DELETE", queuePath).size)
         assertEquals(emptyList<String>(), keys("s1"))

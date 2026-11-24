@@ -32,8 +32,8 @@ private class ChartStrings : Strings {
 /** A chart on a tool event (data/Charts.kt): what's read, what's refused, and the words a screen reader hears. */
 class ChartsTest {
     private val words = ChartStrings()
-    private val bars = """{"form":"bars","title":"Fruit in the bowl","unit":null,"x":"fruit","labels":["pear","apple","plum"],"times":null,
-        "series":[{"name":"count","values":[5,3,2]}],"stacked":false,"log":false,"marks":[],"rest":null,"leftOut":1}"""
+    private val bars = """{"shape":"bars","heading":"Fruit in the bowl","measure":null,"across":"fruit","captions":["pear","apple","plum"],"timestamps":null,
+        "series":[{"handle":"count","readings":[5,3,2]}],"stacked":false,"journal":false,"highlights":[],"remainder":null,"leftOut":1}"""
 
     private fun read(json: String) = WChart.read(JSONObject(json))
 
@@ -50,8 +50,8 @@ class ChartsTest {
     }
 
     @Test fun timesMarksAndGapsRead() {
-        val c = read("""{"form":"line","x":"day","labels":["a","b","c"],"times":[1,2,3],"series":[{"name":"ms","values":[1,null,3]}],
-            "marks":[{"at":1,"label":"cache off"},{"at":9,"label":"past the end"},{"at":0}],"log":true,"unit":"ms"}""")!!
+        val c = read("""{"shape":"line","across":"day","captions":["a","b","c"],"timestamps":[1,2,3],"series":[{"handle":"ms","readings":[1,null,3]}],
+            "highlights":[{"moment":1,"caption":"cache off"},{"moment":9,"caption":"past the end"},{"moment":0}],"journal":true,"measure":"ms"}""")!!
         assertEquals(listOf(1L, 2L, 3L), c.times)
         assertEquals(listOf(1.0, null, 3.0), c.series.single().values)
         assertEquals(listOf(WChart.Mark(1, "cache off"), WChart.Mark(0, null)), c.marks)
@@ -63,13 +63,13 @@ class ChartsTest {
         assertNull(WChart.read(null))
         assertNull(read("{}"))
         assertNull(read(bars.replace("\"bars\"", "\"pie\"")))
-        assertNull(read("""{"form":"bars","labels":[],"series":[{"name":"n","values":[]}]}"""))
-        assertNull(read("""{"form":"bars","labels":["a","b"],"series":[{"name":"n","values":[1]}]}"""))
-        assertNull(read("""{"form":"bars","labels":["a"],"series":[]}"""))
-        assertNull(read("""{"form":"bars","labels":["a"],"series":[{"name":"n","values":[null]}]}"""))
-        assertNull(read("""{"form":"line","labels":["a","b"],"times":[1],"series":[{"name":"n","values":[1,2]}]}"""))
-        assertNull(read("""{"form":"bars","labels":[1,2],"series":[{"name":"n","values":[1,2]}]}"""))
-        assertNull(read("""{"form":"bars","labels":["a"],"series":"no"}"""))
+        assertNull(read("""{"shape":"bars","captions":[],"series":[{"handle":"n","readings":[]}]}"""))
+        assertNull(read("""{"shape":"bars","captions":["a","b"],"series":[{"handle":"n","readings":[1]}]}"""))
+        assertNull(read("""{"shape":"bars","captions":["a"],"series":[]}"""))
+        assertNull(read("""{"shape":"bars","captions":["a"],"series":[{"handle":"n","readings":[null]}]}"""))
+        assertNull(read("""{"shape":"line","captions":["a","b"],"timestamps":[1],"series":[{"handle":"n","readings":[1,2]}]}"""))
+        assertNull(read("""{"shape":"bars","captions":[1,2],"series":[{"handle":"n","readings":[1,2]}]}"""))
+        assertNull(read("""{"shape":"bars","captions":["a"],"series":"no"}"""))
     }
 
     @Test fun numbersAreWrittenAsAPersonWould() {
@@ -87,29 +87,29 @@ class ChartsTest {
     }
 
     @Test fun aShortLineIsSaidValueByValueAndALongOneByItsRange() {
-        val short = read("""{"form":"line","x":"day","labels":["Mon","Tue","Wed"],"series":[{"name":"p95","values":[412,1200,390]}],"unit":"ms"}""")!!
+        val short = read("""{"shape":"line","across":"day","captions":["Mon","Tue","Wed"],"series":[{"handle":"p95","readings":[412,1200,390]}],"measure":"ms"}""")!!
         assertEquals("Line chart. day from Mon to Wed. p95: 412 ms, 1200 ms, 390 ms.", ChartWords.said(short, words))
         val labels = (1..20).joinToString(",") { "\"d$it\"" }
         val values = (1..20).joinToString(",") { "${it * 2}" }
-        val long = read("""{"form":"columns","title":"Runs","x":"day","labels":[$labels],"series":[{"name":"runs","values":[$values]}]}""")!!
+        val long = read("""{"shape":"columns","heading":"Runs","across":"day","captions":[$labels],"series":[{"handle":"runs","readings":[$values]}]}""")!!
         assertEquals("Column chart: Runs. day from d1 to d20. runs: from 2 to 40, low 2, high 40.", ChartWords.said(long, words))
     }
 
     @Test fun aShareSaysItsPartsAndTheRest() {
-        val share = read("""{"form":"share","title":"Fruit","x":"fruit","labels":["pear","apple"],"series":[{"name":"count","values":[5,3]}],"rest":3,"leftOut":2}""")!!
+        val share = read("""{"shape":"share","heading":"Fruit","across":"fruit","captions":["pear","apple"],"series":[{"handle":"count","readings":[5,3]}],"remainder":3,"leftOut":2}""")!!
         assertEquals("Share bar: Fruit. count: pear 5, apple 3, rest 3. 2 more left out.", ChartWords.said(share, words))
         assertEquals(listOf("pear" to 5.0, "apple" to 3.0, "rest" to 3.0), ChartWords.parts(share, words))
     }
 
     @Test fun theNumbersAsATable() {
-        val two = read("""{"form":"columns","x":"week","labels":["W44","W45"],"series":[{"name":"north","values":[12,15]},{"name":"south | east","values":[7,null]}]}""")!!
+        val two = read("""{"shape":"columns","across":"week","captions":["W44","W45"],"series":[{"handle":"north","readings":[12,15]},{"handle":"south | east","readings":[7,null]}]}""")!!
         assertEquals("| week | north | south \\| east |\n|---|---|---|\n| W44 | 12 | 7 |\n| W45 | 15 |  |\n", ChartWords.table(two, words))
-        val share = read("""{"form":"share","x":"fruit","labels":["pear"],"series":[{"name":"count","values":[5]}],"rest":1}""")!!
+        val share = read("""{"shape":"share","across":"fruit","captions":["pear"],"series":[{"handle":"count","readings":[5]}],"remainder":1}""")!!
         assertEquals("| fruit | count |\n|---|---|\n| pear | 5 |\n| rest | 1 |\n", ChartWords.table(share, words))
     }
 
     @Test fun aSparkSeriesWithNothingIsLeftOutOfTheSentence() {
-        val c = read("""{"form":"sparks","x":"t","labels":["a","b"],"series":[{"name":"x","values":[1,2]},{"name":"y","values":[null,null]}]}""")!!
+        val c = read("""{"shape":"sparks","across":"t","captions":["a","b"],"series":[{"handle":"x","readings":[1,2]},{"handle":"y","readings":[null,null]}]}""")!!
         val said = ChartWords.said(c, words)
         assertTrue(said, said.contains("x: 1, 2."))
         assertFalse(said, said.contains("y:"))

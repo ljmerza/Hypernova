@@ -187,8 +187,8 @@ class HubChat(
         val n = c.limit
         c.loadJob = scope.launch {
             try {
-                val answer = api.get("/v1/sessions/${c.id}/events?limit=$n&output=8192", HISTORY_MAX)
-                val history = withContext(Dispatchers.Default) { answer.optJSONArray("events").mapObjects { Wire.event(it) } }
+                val answer = api.get("/api/chats/${c.id}/posts?most=$n&tail=8192", HISTORY_MAX)
+                val history = withContext(Dispatchers.Default) { answer.optJSONArray("posts").mapObjects { Wire.event(it) } }
                 var list: List<WEvent> = history
                 for (op in c.ops.orEmpty()) list = when (op) {
                     is Op.Arrived -> applied(list, op.e, cap(c))
@@ -238,8 +238,8 @@ class HubChat(
         val n = c.limit + STEP
         scope.launch {
             try {
-                val answer = api.get("/v1/sessions/$id/events?limit=$n&output=8192", HISTORY_MAX)
-                val got = withContext(Dispatchers.Default) { answer.optJSONArray("events").mapObjects { Wire.event(it) } }
+                val answer = api.get("/api/chats/$id/posts?most=$n&tail=8192", HISTORY_MAX)
+                val got = withContext(Dispatchers.Default) { answer.optJSONArray("posts").mapObjects { Wire.event(it) } }
                 c.events = merged(c.events, got)
                 c.limit = n
                 c.earlier = got.size >= n
@@ -304,7 +304,7 @@ class HubChat(
         val answered = state.answered
         val key = Built(
             events, copies, approvals, resolved, answered, state.settled, active, hasTerm,
-            w?.queue.orEmpty(), w?.held.orEmpty(), hasTerm || (s?.origin ?: w?.origin) == "terminal", c.board,
+            w?.queue.orEmpty(), w?.held.orEmpty(), hasTerm || (s?.origin ?: w?.origin) == "tty", c.board,
             offline.version, asides, w?.queueEdit == true, w?.cwd ?: s?.cwd,
         )
         val last = c.built
@@ -425,12 +425,12 @@ class HubChat(
     private fun loadBoard(c: Chat) {
         scope.launch {
             try {
-                val answer = api.get("/v1/sessions/${c.id}/agents", BOARD_MAX)
+                val answer = api.get("/api/chats/${c.id}/workers", BOARD_MAX)
                 val loaded = withContext(Dispatchers.Default) {
                     AgentBoard(
-                        answer.optJSONArray("agents").mapObjects { Wire.agent(it) }.associateBy { it.id },
-                        answer.optJSONArray("workflows").mapObjects { Wire.workflow(it) }.associateBy { it.id },
-                        answer.optJSONArray("shells").mapObjects { Wire.shell(it) }.associateBy { it.id },
+                        answer.optJSONArray("workers").mapObjects { Wire.agent(it) }.associateBy { it.id },
+                        answer.optJSONArray("pipelines").mapObjects { Wire.workflow(it) }.associateBy { it.id },
+                        answer.optJSONArray("processes").mapObjects { Wire.shell(it) }.associateBy { it.id },
                     )
                 }
                 val now = c.board
@@ -463,18 +463,18 @@ class HubChat(
         val have = kept[k]
         val running = chat(sessionId).board.agents[agentId]?.running == true
         val cursor = have?.cursor?.takeIf { it.isNotBlank() }
-        var path = "/v1/sessions/$sessionId/agents/${Api.q(agentId)}/events?limit=$AGENT_LIMIT"
+        var path = "/api/chats/$sessionId/workers/${Api.q(agentId)}/posts?most=$AGENT_LIMIT"
         val after = running && cursor != null
-        if (after) path += "&after=${Api.q(cursor)}"
+        if (after) path += "&fromMark=${Api.q(cursor)}"
         return try {
             val answer = api.get(path, HISTORY_MAX)
-            if (answer.optBoolean("starting")) {
+            if (answer.optBoolean("launching")) {
                 kept.remove(k)
                 return Result.failure(AgentStarting())
             }
-            val got = withContext(Dispatchers.Default) { answer.optJSONArray("events").mapObjects { Wire.event(it) } }
+            val got = withContext(Dispatchers.Default) { answer.optJSONArray("posts").mapObjects { Wire.event(it) } }
             // Asked without a cursor, the answer is the whole transcript whatever it says.
-            val whole = have == null || !after || !answer.has("full") || answer.optBoolean("full")
+            val whole = have == null || !after || !answer.has("whole") || answer.optBoolean("whole")
             val list = when {
                 whole -> got
                 got.isEmpty() -> have!!.events
@@ -487,7 +487,7 @@ class HubChat(
                     if (next.size > AGENT_CAP) listOf(next.first()) + next.subList(next.size - (AGENT_CAP - 1), next.size) else next
                 }
             }
-            val nextCursor = (answer.opt("cursor") as? String) ?: have?.cursor
+            val nextCursor = (answer.opt("pageMark") as? String) ?: have?.cursor
             kept[k] = Kept(list, nextCursor)
             Result.success(list)
         } catch (e: CancellationException) {
@@ -567,11 +567,11 @@ class HubChat(
         mine += clientId
         c.copies = c.copies + copy
         val hadTerm = state.wire(sessionId)?.term != null
-        val body = JSONObject().put("text", text).put("clientId", clientId)
-        if (files.isNotEmpty()) body.put("attachments", JSONArray(files.map { it.path }))
-        if (replace) body.put("replace", true) else body.put("hold", true)
+        val body = JSONObject().put("content", text).put("sendRef", clientId)
+        if (files.isNotEmpty()) body.put("uploads", JSONArray(files.map { it.path }))
+        if (replace) body.put("overwrite", true) else body.put("park", true)
         val answer = try {
-            api.post("/v1/sessions/$sessionId/prompt", body)
+            api.post("/api/chats/$sessionId/say", body)
         } catch (e: CancellationException) {
             drop(c, copy.key)
             throw e
@@ -582,7 +582,7 @@ class HubChat(
         val s = state.sessionFrom(answer)
         val resultId = s?.id ?: sessionId
         when {
-            answer.optBoolean("held") -> drop(c, copy.key)
+            answer.optBoolean("wasParked") -> drop(c, copy.key)
             s != null && s.id != sessionId -> drop(c, copy.key)
             else -> landed(c, copy.key, hadTerm, s, answer)
         }
@@ -592,10 +592,10 @@ class HubChat(
     private fun sendFailure(e: Throwable): HubException {
         val a = Net.classify(e)
         val err = a.error
-        val pending = err?.opt("pending") as? String
-        if (a.code == "typing" && pending != null) return TerminalBusy(e.message.orEmpty(), pending)
-        val to = (err?.opt("to") as? String)?.takeIf { it.isNotBlank() }
-        if (a.code == "switched" && to != null) {
+        val pending = err?.opt("unsentText") as? String
+        if (a.code == "unsent_text" && pending != null) return TerminalBusy(e.message.orEmpty(), pending)
+        val to = (err?.opt("nowIn") as? String)?.takeIf { it.isNotBlank() }
+        if (a.code == "moved_on" && to != null) {
             return SessionSwitched(a.serverMessage?.takeIf { it.isNotBlank() } ?: words(Str.cx_went_on), to)
         }
         val f = failures.failure(e, Str.err_send)
@@ -607,7 +607,7 @@ class HubChat(
         val cur = c.copies.firstOrNull { it.key == key } ?: return
         val w = answered ?: state.wire(c.id)
         val typed = hadTerm || w?.term != null
-        val queued = if (answer.has("queued")) answer.optBoolean("queued") else !typed && (w?.queued ?: 0) > 0
+        val queued = if (answer.has("addedToUpcoming")) answer.optBoolean("addedToUpcoming") else !typed && (w?.queued ?: 0) > 0
         if (queued) {
             change(c, key) { it.copy(typed = typed, stage = Stage.Queued) }
             watchQueue(c)
@@ -741,7 +741,7 @@ class HubChat(
         land(c)
     }
 
-    private fun busy(w: WSession?): Boolean = w != null && (w.state == "working" || w.state == "starting" || w.state == "needs_you")
+    private fun busy(w: WSession?): Boolean = w != null && (w.state == "busy" || w.state == "launching" || w.state == "your_turn")
 
     private fun watchQueue(c: Chat) {
         if (c.copies.none { it.stage == Stage.Posted || it.stage == Stage.Queued }) return
@@ -823,7 +823,7 @@ class HubChat(
 
     // ── Warnings and unsent notices ──
 
-    private fun isWarning(e: WEvent.Notice): Boolean = (e.tone == "warn" || e.tone == "error") && e.command == null && e.unsent == null
+    private fun isWarning(e: WEvent.Notice): Boolean = (e.tone == "alert" || e.tone == "broke") && e.command == null && e.unsent == null
 
     private fun warning(c: Chat, e: WEvent.Notice) {
         val events = c.events
@@ -942,11 +942,11 @@ class HubChat(
                         passed += w.sessionId
                         again = true
                     }
-                    e.status == 404 && e.code == "no_session" -> {
+                    e.status == 404 && e.code == "chat_missing" -> {
                         offline.failed(w.id)
                         offline.markEnded(w.id)
                     }
-                    e.code == "attachment_gone" -> {
+                    e.code == "upload_missing" -> {
                         offline.failed(w.id)
                         // Already without files: the server is refusing something else; don't loop on it.
                         if (w.files.isEmpty()) passed += w.sessionId
@@ -996,7 +996,7 @@ class HubChat(
     fun heldCount(sessionId: String): Int = state.wire(sessionId)?.held?.size ?: 0
 
     suspend fun editHeld(sessionId: String, heldId: String, text: String): Result<Unit> = try {
-        state.sessionFrom(api.put("/v1/sessions/$sessionId/held/$heldId", JSONObject().put("text", text)))
+        state.sessionFrom(api.put("/api/chats/$sessionId/parked/$heldId", JSONObject().put("content", text)))
         Result.success(Unit)
     } catch (e: CancellationException) {
         throw e
@@ -1009,7 +1009,7 @@ class HubChat(
     private suspend fun takeBackHeld(sessionId: String, heldId: String, failure: (Throwable) -> Throwable): Result<Unit> {
         takenBack += heldId
         return try {
-            state.sessionFrom(api.delete("/v1/sessions/$sessionId/held/$heldId"))
+            state.sessionFrom(api.delete("/api/chats/$sessionId/parked/$heldId"))
             Result.success(Unit)
         } catch (e: CancellationException) {
             takenBack -= heldId
@@ -1023,7 +1023,7 @@ class HubChat(
     /** A server refusal saying it is too late is [WaitingTooLate]; anything else is said with [fallback]. */
     private fun tooLateOrNot(e: Throwable, fallback: Str): Throwable {
         val a = e as? ApiException ?: Net.classify(e)
-        if (a.code == "no_held" || a.code == "no_queued" || a.code == "sending") {
+        if (a.code == "parked_missing" || a.code == "no_queued" || a.code == "sending") {
             return WaitingTooLate(a.serverMessage ?: a.message.orEmpty())
         }
         return failures.failure(e, fallback)
@@ -1034,7 +1034,7 @@ class HubChat(
         val c = chat(sessionId)
         val said = words(Str.waiting_too_late)
         val n = ++counter
-        c.events = applied(c.events, WEvent.Notice("local-n-$n", serverNow(c), said, "info"), cap(c))
+        c.events = applied(c.events, WEvent.Notice("local-n-$n", serverNow(c), said, "plain"), cap(c))
         return Result.failure(WaitingTooLate(said))
     }
 
@@ -1049,9 +1049,9 @@ class HubChat(
                 } else tooLate(sessionId)
             heldId != null -> try {
                 try {
-                    state.sessionFrom(api.put("/v1/sessions/$sessionId/held/$heldId", JSONObject().put("editing", true)))
+                    state.sessionFrom(api.put("/api/chats/$sessionId/parked/$heldId", JSONObject().put("openForChange", true)))
                 } catch (e: ApiException) {
-                    if (e.code != "empty") throw e
+                    if (e.code != "nothing_given") throw e
                 }
                 Result.success(WaitingEdit(sessionId, item.text, heldId = heldId))
             } catch (e: CancellationException) {
@@ -1062,13 +1062,13 @@ class HubChat(
             queueId != null -> try {
                 val c = chat(sessionId)
                 val copyKey = queuedCopyOf(c, queueId)
-                val answer = api.post("/v1/sessions/$sessionId/queue/$queueId/edit", JSONObject())
+                val answer = api.post("/api/chats/$sessionId/upcoming/$queueId/reopen", JSONObject())
                 state.sessionFrom(answer)
                 copyKey?.let { drop(c, it) }
                 Result.success(
                     WaitingEdit(
-                        sessionId, (answer.opt("text") as? String) ?: item.text,
-                        heldId = (answer.opt("heldId") as? String)?.takeIf { it.isNotBlank() },
+                        sessionId, (answer.opt("content") as? String) ?: item.text,
+                        heldId = (answer.opt("parkedRef") as? String)?.takeIf { it.isNotBlank() },
                     ),
                 )
             } catch (e: CancellationException) {
@@ -1098,7 +1098,7 @@ class HubChat(
                     Result.success(Unit)
                 } else tooLate(edit.sessionId)
             heldId != null -> try {
-                state.sessionFrom(api.put("/v1/sessions/${edit.sessionId}/held/$heldId", JSONObject().put("text", text.trim())))
+                state.sessionFrom(api.put("/api/chats/${edit.sessionId}/parked/$heldId", JSONObject().put("content", text.trim())))
                 Result.success(Unit)
             } catch (e: CancellationException) {
                 throw e
@@ -1120,7 +1120,7 @@ class HubChat(
             }
             heldId != null -> scope.launch {
                 try {
-                    state.sessionFrom(api.put("/v1/sessions/${edit.sessionId}/held/$heldId", JSONObject().put("editing", false)))
+                    state.sessionFrom(api.put("/api/chats/${edit.sessionId}/parked/$heldId", JSONObject().put("openForChange", false)))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -1140,7 +1140,7 @@ class HubChat(
             queueId != null -> try {
                 val c = chat(sessionId)
                 val copyKey = queuedCopyOf(c, queueId)
-                state.sessionFrom(api.delete("/v1/sessions/$sessionId/queue/$queueId"))
+                state.sessionFrom(api.delete("/api/chats/$sessionId/upcoming/$queueId"))
                 copyKey?.let { drop(c, it) }
                 Result.success(Unit)
             } catch (e: CancellationException) {

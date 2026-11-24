@@ -68,14 +68,14 @@ class DataTypesSessionTest {
     }
 
     @Test fun constants() {
-        assertEquals("mac_restart", MAC_RESTART)
-        assertEquals("limit", Blocked.LIMIT)
+        assertEquals("computer_restart", MAC_RESTART)
+        assertEquals("cap_hit", Blocked.LIMIT)
         assertEquals("model", Blocked.MODEL)
-        assertEquals("no_credit", Blocked.NO_CREDIT)
-        assertEquals("logged_out", Blocked.LOGGED_OUT)
-        assertEquals("no_subscription", Blocked.NO_SUBSCRIPTION)
-        assertEquals("on_hold", Blocked.ON_HOLD)
-        assertEquals("provider", Blocked.PROVIDER)
+        assertEquals("credit_out", Blocked.NO_CREDIT)
+        assertEquals("signed_out", Blocked.LOGGED_OUT)
+        assertEquals("plan_absent", Blocked.NO_SUBSCRIPTION)
+        assertEquals("paused_now", Blocked.ON_HOLD)
+        assertEquals("backend", Blocked.PROVIDER)
         assertEquals("signed_in", Blocked.SIGNED_IN)
     }
 
@@ -100,6 +100,20 @@ class DataTypesSessionTest {
         assertFalse(s().copy(phase = Phase.Ended, endedBy = "user").cutByRestart)
         assertFalse(s().copy(phase = Phase.Ended).cutByRestart)
         assertFalse(s().copy(phase = Phase.Idle, endedBy = MAC_RESTART).cutByRestart)
+    }
+
+    @Test fun oldWireWordsNoLongerCount() {
+        // Protocol 2 (Change 4): the old words are read as unknown ones.
+        val oldRestart = s().copy(phase = Phase.Ended, endedBy = "mac_restart")
+        assertFalse(oldRestart.cutByRestart)
+        assertFalse(oldRestart.onHome)
+        assertTrue(oldRestart.inHistory)
+        assertTrue(s().copy(phase = Phase.Ended, endedBy = "computer_restart").cutByRestart)
+        val oldOk = Account(state = "ok")
+        assertFalse(oldOk.ok)
+        assertTrue(Account(state = "fine").ok)
+        assertFalse(oldOk.needsYou)
+        assertFalse(oldOk.eclipsed)
     }
 
     @Test fun goesOn() {

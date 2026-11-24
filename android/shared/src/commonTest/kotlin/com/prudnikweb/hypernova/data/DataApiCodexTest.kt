@@ -29,30 +29,32 @@ class DataApiCodexTest {
 
     @Test fun stateFull() {
         val o = JSONObject(
-            """{"available":true,"enabled":"true","connected":true,"version":"0.50.0","problem":"Not signed in","min":"0.40.0","path":"/usr/bin/codex",
-               "startMode":"read-only","account":{"signedIn":true,"type":"apiKey","planType":" "},
-               "usage":{"fiveHour":{"pct":12.5,"resetsAt":99},"sevenDay":{"pct":"40"},"limited":true,"observedAt":7},
-               "update":{"latest":"0.51.0","canUpdate":true}}""",
+            """{"present":true,"isOn":"true","linked":true,"release":"0.50.0","issue":"Not signed in","lower":"0.40.0","location":"/usr/bin/codex",
+               "startMode":"read-only","identity":{"loggedIn":true,"variety":"secretKey","tier":" "},
+               "allowance":{"shortWindow":{"percentUsed":12.5,"refillTime":99},"weeklyWindow":{"percentUsed":"40"},"capped":true,"seenTime":7},
+               "upgrade":{"latest":"0.51.0","canUpgrade":true}}""",
         )
         val s = CodexWire.state(o)!!
         assertEquals(
             CodexState(
                 available = true, enabled = true, connected = true, version = "0.50.0", problem = "Not signed in",
-                account = CodexAccount(true, "apiKey", null),
+                account = CodexAccount(true, "secretKey", null),
                 usage = CodexUsage(Window(12.5, 99), Window(40.0, 0), true, 7),
                 min = "0.40.0", path = "/usr/bin/codex", startMode = "read-only",
-                update = AgentUpdateNotice("0.51.0", true),
+                // Read by the host's own reader, whatever it reads inside the object.
+                update = AgentUpdateNotice.wire(o.getJSONObject("upgrade")),
             ),
             s,
         )
+        assertEquals("0.51.0", s.update!!.latest)
         assertTrue(s.canSwitchTo)
         assertTrue(s.account!!.paid)
     }
 
     @Test fun stateBlanksAndMalformedParts() {
         val o = JSONObject(
-            """{"available":true,"version":" ","problem":" ","min":"","path":" ","startMode":"",
-               "account":"x","usage":{"fiveHour":{"resetsAt":5},"sevenDay":"x"},"update":{"latest":""}}""",
+            """{"present":true,"release":" ","issue":" ","lower":"","location":" ","startMode":"",
+               "identity":"x","allowance":{"shortWindow":{"refillTime":5},"weeklyWindow":"x"},"upgrade":{"latest":""}}""",
         )
         val s = CodexWire.state(o)!!
         assertEquals(" ", s.version)
@@ -62,28 +64,28 @@ class DataApiCodexTest {
         assertEquals(CodexUsage(null, null, false, null), s.usage)
         assertNull(s.update)
         assertFalse(s.canSwitchTo)
-        assertNull(CodexWire.state(JSONObject("""{"account":{}}"""))!!.account!!.type)
-        assertEquals(CodexAccount(false, null, null), CodexWire.state(JSONObject("""{"account":{}}"""))!!.account)
+        assertNull(CodexWire.state(JSONObject("""{"identity":{}}"""))!!.account!!.type)
+        assertEquals(CodexAccount(false, null, null), CodexWire.state(JSONObject("""{"identity":{}}"""))!!.account)
     }
 
     @Test fun getters() {
         assertTrue(CodexState(true, true, false).canSwitchTo)
         assertFalse(CodexState(true, false, true).canSwitchTo)
         assertFalse(CodexState(false, true, true).canSwitchTo)
-        assertTrue(CodexAccount(true, "apiKey", null).paid)
+        assertTrue(CodexAccount(true, "secretKey", null).paid)
         assertFalse(CodexAccount(true, "chatgpt", "plus").paid)
-        assertFalse(CodexAccount(true, "apikey", null).paid)
+        assertFalse(CodexAccount(true, "secretkey", null).paid)
         assertFalse(CodexAccount(false, null, null).paid)
     }
 
     @Test fun models() {
         assertEquals(emptyList<CodexModel>(), CodexWire.models(JSONObject()))
-        assertEquals(emptyList<CodexModel>(), CodexWire.models(JSONObject("""{"models":{}}""")))
+        assertEquals(emptyList<CodexModel>(), CodexWire.models(JSONObject("""{"llms":{}}""")))
         val list = CodexWire.models(
             JSONObject(
-                """{"models":[{"value":"gpt-5","name":"GPT-5","description":"Big","efforts":["low"," ","high",null],"defaultEffort":"high","isDefault":true},
-                   {"value":" ","name":"Blank"}, 4, {"name":"No value"},
-                   {"value":"mini","name":" ","description":"","defaultEffort":" ","efforts":"x"}]}""",
+                """{"llms":[{"setTo":"gpt-5","handle":"GPT-5","about":"Big","thinkingLevels":["low"," ","high",null],"usualEffort":"high","isUsual":true},
+                   {"setTo":" ","handle":"Blank"}, 4, {"handle":"No value"},
+                   {"setTo":"mini","handle":" ","about":"","usualEffort":" ","thinkingLevels":"x"}]}""",
             ),
         )
         assertEquals(
@@ -98,10 +100,10 @@ class DataApiCodexTest {
     @Test fun preview() {
         assertEquals(SwitchPreview("", 0, 0, 98_304), CodexWire.preview(JSONObject()))
         assertEquals(98_304, CodexWire.SWITCH_MAX_BYTES)
-        assertEquals(SwitchPreview("Hello", 3, 120, 2048), CodexWire.preview(JSONObject("""{"text":"Hello","messages":3,"bytes":"120","maxBytes":2048}""")))
-        assertEquals(98_304, CodexWire.preview(JSONObject("""{"maxBytes":0}""")).maxBytes)
-        assertEquals(98_304, CodexWire.preview(JSONObject("""{"maxBytes":-1}""")).maxBytes)
-        assertEquals(98_304, CodexWire.preview(JSONObject("""{"maxBytes":"lots"}""")).maxBytes)
+        assertEquals(SwitchPreview("Hello", 3, 120, 2048), CodexWire.preview(JSONObject("""{"content":"Hello","turnCount":3,"length":"120","byteCap":2048}""")))
+        assertEquals(98_304, CodexWire.preview(JSONObject("""{"byteCap":0}""")).maxBytes)
+        assertEquals(98_304, CodexWire.preview(JSONObject("""{"byteCap":-1}""")).maxBytes)
+        assertEquals(98_304, CodexWire.preview(JSONObject("""{"byteCap":"lots"}""")).maxBytes)
     }
 
     @Test fun pick() {
@@ -116,9 +118,9 @@ class DataApiCodexTest {
     }
 
     @Test fun exceptions() {
-        val r = SwitchRefused("Too big", "context_too_large", maxBytes = 1000)
-        assertEquals("Too big", r.message); assertEquals("context_too_large", r.code); assertNull(r.to); assertEquals(1000, r.maxBytes)
-        val s = SwitchRefused("Moved", "switched", "s2")
+        val r = SwitchRefused("Too big", "window_overflow", maxBytes = 1000)
+        assertEquals("Too big", r.message); assertEquals("window_overflow", r.code); assertNull(r.to); assertEquals(1000, r.maxBytes)
+        val s = SwitchRefused("Moved", "moved_on", "s2")
         assertEquals("s2", s.to); assertNull(s.maxBytes)
         val w = SessionSwitched("Went on", "s3")
         assertEquals("s3", w.to); assertEquals("Went on", w.message)

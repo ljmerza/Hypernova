@@ -87,23 +87,23 @@ object HistorySearch {
 
     /** Reads the server's answer leniently. */
     fun wire(o: JSONObject): TextHits {
-        val hits = o.arr("results").mapObjects { h ->
-            val id = h.str("id") ?: return@mapObjects null
+        val hits = o.arr("hits").mapObjects { h ->
+            val id = h.str("ref") ?: return@mapObjects null
             val snippet = h.str("snippet") ?: ""
-            val raw = h.arr("marks").mapObjects { m ->
-                val start = clampedInt(m.long("start")) ?: return@mapObjects null
-                val end = clampedInt(m.long("end")) ?: return@mapObjects null
+            val raw = h.arr("highlights").mapObjects { m ->
+                val start = clampedInt(m.long("begin")) ?: return@mapObjects null
+                val end = clampedInt(m.long("finish")) ?: return@mapObjects null
                 start to end
             }
             TextHit(
                 id = id,
                 snippet = snippet,
                 marks = marks(snippet, raw),
-                fromClaude = h.str("role") == "assistant",
-                matches = h.int("matches") ?: 0,
+                fromClaude = h.str("speaker") == "assistant",
+                matches = h.int("hitCount") ?: 0,
             )
         }
-        return TextHits(hits, o.bool("partial"))
+        return TextHits(hits, o.bool("incomplete"))
     }
 
     /** The [raw] (start, end-exclusive) pairs that can be drawn on [snippet], as ranges in order of their start. */

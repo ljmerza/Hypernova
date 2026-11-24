@@ -31,7 +31,7 @@ class ConnectTest {
         val in5h = rig.now + 3 * 3_600_000L
         val in7d = rig.now + 5 * 86_400_000L
         daemon.snapshot = snapshot(
-            sessions = listOf(session("s1", state = "working", lastActivityAt = 2_000), session("s2", state = "idle", lastActivityAt = 3_000)),
+            sessions = listOf(session("s1", state = "busy", lastActivityAt = 2_000), session("s2", state = "resting", lastActivityAt = 3_000)),
             approvals = listOf(approval("a1", "s1")),
             usage = usage(40.0, 10.0, in5h, in7d),
         )
@@ -60,15 +60,15 @@ class ConnectTest {
 
     @Test fun everyRequestCarriesTheToken() {
         rig.connect()
-        val asked = daemon.requests.filter { it.bare == "/v1/snapshot" || it.bare == "/v1/ws" }
-        assertEquals(listOf("/v1/snapshot", "/v1/ws"), asked.map { it.bare })
+        val asked = daemon.requests.filter { it.bare == "/api/overview" || it.bare == "/api/live" }
+        assertEquals(listOf("/api/overview", "/api/live"), asked.map { it.bare })
         assertTrue(asked.all { it.auth == "Bearer tok-z2" })
     }
 
     @Test fun theRouterProbesTheBaseUrlFirst() {
         rig.connect()
-        val first = daemon.requests.indexOfFirst { it.bare == "/v1/health" }
-        val snap = daemon.requests.indexOfFirst { it.bare == "/v1/snapshot" }
+        val first = daemon.requests.indexOfFirst { it.bare == "/api/health" }
+        val snap = daemon.requests.indexOfFirst { it.bare == "/api/overview" }
         assertTrue("health probe before the snapshot: ${daemon.requests.map { it.bare }}", first in 0 until snap)
     }
 
@@ -87,23 +87,23 @@ class ConnectTest {
 
     @Test fun aPingIsAnsweredWithAPong() {
         rig.connect()
-        daemon.push(msg("ping"))
-        rig.until("the pong") { daemon.received.any { JSONObject(it).optString("t") == "pong" } }
+        daemon.push(msg("beat.sent"))
+        rig.until("the pong") { daemon.received.any { JSONObject(it).optString("topic") == "beat.returned" } }
     }
 
     @Test fun anApprovalInTheSnapshotIsAnnouncedOnceAsABannerOnScreen() {
-        daemon.snapshot = snapshot(sessions = listOf(session("s1", state = "needs_you")), approvals = listOf(approval("a1", "s1", summary = "Bash: rm -rf build")))
+        daemon.snapshot = snapshot(sessions = listOf(session("s1", state = "your_turn")), approvals = listOf(approval("a1", "s1", summary = "Bash: rm -rf build")))
         rig.connect()
         rig.until("the banner") { rig.banners.any { it.id == "a:a1" } }
         assertTrue(rig.notified.isEmpty())
         // A resync with the same approval says nothing again.
-        daemon.push(msg("snapshot") { put("snapshot", daemon.snapshot) })
+        daemon.push(msg("overview.full") { put("overview", daemon.snapshot) })
         rig.sync()
         assertEquals(1, rig.banners.count { it.id == "a:a1" })
     }
 
     @Test fun offScreenAnApprovalInTheSnapshotIsANotification() {
-        daemon.snapshot = snapshot(sessions = listOf(session("s1", state = "needs_you")), approvals = listOf(approval("a1", "s1")))
+        daemon.snapshot = snapshot(sessions = listOf(session("s1", state = "your_turn")), approvals = listOf(approval("a1", "s1")))
         rig.visible = false
         rig.connect()
         assertEquals(listOf("a1"), rig.notified.map { it.first.id })
@@ -115,7 +115,7 @@ class ConnectTest {
         daemon.snapshot = snapshot(sessions = listOf(session("s1")), approvals = listOf(approval("a1", "s1")))
         rig.connect()
         daemon.snapshot = snapshot(sessions = listOf(session("s1")))
-        daemon.push(msg("snapshot") { put("snapshot", daemon.snapshot) })
+        daemon.push(msg("overview.full") { put("overview", daemon.snapshot) })
         rig.until("a1 gone") { rig.hub.pendingApprovals.isEmpty() }
         assertEquals(listOf("a1"), rig.gone)
     }

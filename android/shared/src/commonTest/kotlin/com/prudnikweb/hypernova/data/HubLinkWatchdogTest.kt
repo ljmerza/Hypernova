@@ -35,7 +35,7 @@ class HubLinkWatchdogTest : LinkHarness() {
         connect(l, s)
         repeat(8) { i ->
             advance(25_000)
-            s.ws().send("{\"t\":\"ping\"}")
+            s.ws().send("{\"topic\":\"beat.sent\"}")
             pump("pong ${i + 1}") { s.received.size == i + 1 }
         }
         assertTrue(l.connected)

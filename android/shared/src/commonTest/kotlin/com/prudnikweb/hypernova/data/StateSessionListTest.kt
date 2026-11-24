@@ -14,73 +14,77 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assert.assertNotNull
 
 class StateSessionListTest {
     /** For the words only: the host's words for a darwin computer. */
     private val kit = StateHarness()
-    private val menu = obj("id" to "m1", "title" to "Pick one", "options" to arr(obj("label" to "Yes"), obj("label" to "No")))
+    private val menu = obj("ref" to "m1", "heading" to "Pick one", "alternatives" to arr(obj("caption" to "Yes"), obj("caption" to "No")))
 
     /** A state with one session [s] (and optional approvals and providers), returning its Session. */
     private fun one(s: JSONObject, approvals: List<JSONObject> = emptyList(), h: StateHarness = StateHarness(), vararg extra: Pair<String, Any?>): Session {
         h.snap(snapshot(listOf(s), approvals, extra = extra))
-        return h.state.session(s.getString("id"))!!
+        return h.state.session(s.getString("ref"))!!
     }
 
     @Test fun phasesByState() {
         val cases = mapOf(
-            "starting" to Phase.Starting, "working" to Phase.Working, "needs_you" to Phase.NeedsYou, "idle" to Phase.Idle,
-            "error" to Phase.Error, "ended" to Phase.Ended, "sleeping" to Phase.Unknown,
+            "launching" to Phase.Starting, "busy" to Phase.Working, "your_turn" to Phase.NeedsYou, "resting" to Phase.Idle,
+            "broke" to Phase.Error, "over" to Phase.Ended, "sleeping" to Phase.Unknown,
+            // The old words are no longer read: each is a state this app doesn't know.
+            "starting" to Phase.Unknown, "working" to Phase.Unknown, "needs_you" to Phase.Unknown, "idle" to Phase.Unknown,
+            "error" to Phase.Unknown, "ended" to Phase.Unknown,
         )
         for ((wire, phase) in cases) assertEquals(wire, phase, one(session("s", wire)).phase)
     }
 
     @Test fun statesByPhaseAndAsk() {
-        assertEquals(SessionState.NeedsYou, one(session("s", "needs_you")).state)
-        assertEquals(SessionState.NeedsYou, one(session("s", "working"), listOf(approval("1", "s"))).state)
-        assertEquals(SessionState.Working, one(session("s", "working")).state)
-        assertEquals(SessionState.Working, one(session("s", "starting")).state)
-        assertEquals(SessionState.Idle, one(session("s", "idle")).state)
-        assertEquals(SessionState.Idle, one(session("s", "error")).state)
-        assertEquals(SessionState.Idle, one(session("s", "ended")).state)
+        assertEquals(SessionState.NeedsYou, one(session("s", "your_turn")).state)
+        assertEquals(SessionState.NeedsYou, one(session("s", "busy"), listOf(approval("1", "s"))).state)
+        assertEquals(SessionState.Working, one(session("s", "busy")).state)
+        assertEquals(SessionState.Working, one(session("s", "launching")).state)
+        assertEquals(SessionState.Idle, one(session("s", "resting")).state)
+        assertEquals(SessionState.Idle, one(session("s", "broke")).state)
+        assertEquals(SessionState.Idle, one(session("s", "over")).state)
         assertEquals(SessionState.Idle, one(session("s", "what")).state)
     }
 
     @Test fun activityRows() {
         // It has an ask: the ask's summary, or needs-you when blank.
-        assertEquals(line("Bash: npm test 1"), one(session("s", "working", "activity" to "busy"), listOf(approval("1", "s"))).activity)
-        assertEquals(line(kit.word(Str.activity_needs_you)), one(session("s", "working"), listOf(approval("1", "s", "summary" to " "))).activity)
+        assertEquals(line("Bash: npm test 1"), one(session("s", "busy", "busyWith" to "busy"), listOf(approval("1", "s"))).activity)
+        assertEquals(line(kit.word(Str.activity_needs_you)), one(session("s", "busy"), listOf(approval("1", "s", "gist" to " "))).activity)
         // NeedsYou, no menu, a questionText.
-        assertEquals(line("Which file?"), one(session("s", "needs_you", "questionText" to "Which file?", "activity" to "act")).activity)
+        assertEquals(line("Which file?"), one(session("s", "your_turn", "inquiryWords" to "Which file?", "busyWith" to "act")).activity)
         // NeedsYou with a menu: the activity, else needs-you.
-        assertEquals(line("act"), one(session("s", "needs_you", "questionText" to "Which file?", "menu" to menu, "activity" to "act")).activity)
-        assertEquals(line(kit.word(Str.activity_needs_you)), one(session("s", "needs_you", "menu" to menu)).activity)
+        assertEquals(line("act"), one(session("s", "your_turn", "inquiryWords" to "Which file?", "dialog" to menu, "busyWith" to "act")).activity)
+        assertEquals(line(kit.word(Str.activity_needs_you)), one(session("s", "your_turn", "dialog" to menu)).activity)
         // stoppedForAway.
-        assertEquals(line(kit.word(Str.activity_paused_away)), one(session("s", "idle", "stoppedForAway" to true, "lastText" to "x")).activity)
+        assertEquals(line(kit.word(Str.activity_paused_away)), one(session("s", "resting", "pausedAway" to true, "latestWords" to "x")).activity)
         // Starting / Working.
-        assertEquals(line("booting"), one(session("s", "starting", "activity" to "booting")).activity)
-        assertEquals(line(kit.word(Str.activity_starting)), one(session("s", "starting")).activity)
-        assertEquals(line("Bash: gh run watch 123"), one(session("s", "working", "activity" to "Bash: gh run watch 123")).activity)
-        assertEquals(line(kit.word(Str.activity_working)), one(session("s", "working")).activity)
+        assertEquals(line("booting"), one(session("s", "launching", "busyWith" to "booting")).activity)
+        assertEquals(line(kit.word(Str.activity_starting)), one(session("s", "launching")).activity)
+        assertEquals(line("Bash: gh run watch 123"), one(session("s", "busy", "busyWith" to "Bash: gh run watch 123")).activity)
+        assertEquals(line(kit.word(Str.activity_working)), one(session("s", "busy")).activity)
         // Error / Ended.
-        assertEquals(line("boom"), one(session("s", "error", "lastText" to "boom")).activity)
-        assertEquals(line(kit.word(Str.activity_error)), one(session("s", "error")).activity)
-        assertEquals(line("**done** it"), one(session("s", "ended", "lastText" to "**done** it")).activity)
-        assertEquals(line(kit.word(Str.activity_ended)), one(session("s", "ended")).activity)
+        assertEquals(line("boom"), one(session("s", "broke", "latestWords" to "boom")).activity)
+        assertEquals(line(kit.word(Str.activity_error)), one(session("s", "broke")).activity)
+        assertEquals(line("**done** it"), one(session("s", "over", "latestWords" to "**done** it")).activity)
+        assertEquals(line(kit.word(Str.activity_ended)), one(session("s", "over")).activity)
         // Idle with monitors and no agents.
-        assertEquals(line(kit.plural(Plural.status_waiting_monitors, 2, 2)), one(session("s", "idle", "monitorsRunning" to 2, "lastText" to "x")).activity)
-        assertEquals(line("last"), one(session("s", "idle", "monitorsRunning" to 2, "agentsRunning" to 1, "lastText" to "last")).activity)
+        assertEquals(line(kit.plural(Plural.status_waiting_monitors, 2, 2)), one(session("s", "resting", "monitorsRunning" to 2, "latestWords" to "x")).activity)
+        assertEquals(line("last"), one(session("s", "resting", "monitorsRunning" to 2, "busyWorkerCount" to 1, "latestWords" to "last")).activity)
         // Otherwise.
-        assertEquals(line("\n# first line\nsecond"), one(session("s", "idle", "lastText" to "\n# first line\nsecond")).activity)
-        assertEquals(line(kit.word(Str.activity_waiting)), one(session("s", "idle")).activity)
+        assertEquals(line("\n# first line\nsecond"), one(session("s", "resting", "latestWords" to "\n# first line\nsecond")).activity)
+        assertEquals(line(kit.word(Str.activity_waiting)), one(session("s", "resting")).activity)
         // A line the host finds nothing readable in: empty.
-        assertEquals(line("**"), one(session("s", "idle", "lastText" to "**")).activity)
+        assertEquals(line("**"), one(session("s", "resting", "latestWords" to "**")).activity)
     }
 
     /** What the host's [AccountWords.activity] says for a session sent as [s] (its block), on the snapshot's default account and providers. */
     private fun blockedLine(h: StateHarness, s: JSONObject): String {
         val w = Wire.session(s)
         val provider = Wire.provider(StateKit.anthropic()).takeIf { it.id == w.providerId }
-        val account = Wire.account(obj("state" to "ok", "providerId" to "anthropic"))
+        val account = Wire.account(obj("condition" to "fine", "backendRef" to "anthropic"))
         return AccountWords.activity(h.platform.strings, w.blocked!!, account, provider?.name, h.now(), p = provider)
     }
 
@@ -94,60 +98,60 @@ class StateSessionListTest {
     private fun assertBlocked(s: JSONObject) { val (expected, actual) = blockedPair(s); assertEquals(expected, actual) }
 
     @Test fun aBlockedSessionSaysWhy() {
-        val limit = obj("kind" to "limit", "text" to "limit hit", "resetsAt" to BASE + 3600_000)
-        assertBlocked(session("s", "idle", "blocked" to limit, "lastText" to "x"))
+        val limit = obj("cause" to "cap_hit", "content" to "limit hit", "refillTime" to BASE + 3600_000)
+        assertBlocked(session("s", "resting", "heldUp" to limit, "latestWords" to "x"))
         // Not when it isn't idle, or it's ended.
-        assertEquals(line(kit.word(Str.activity_working)), one(session("s", "working", "blocked" to limit)).activity)
-        assertEquals(line(kit.word(Str.activity_ended)), one(session("s", "ended", "blocked" to limit)).activity)
+        assertEquals(line(kit.word(Str.activity_working)), one(session("s", "busy", "heldUp" to limit)).activity)
+        assertEquals(line(kit.word(Str.activity_ended)), one(session("s", "over", "heldUp" to limit)).activity)
         // A provider block with no reset holds; so does a model block with none.
-        assertBlocked(session("s", "idle", "blocked" to obj("kind" to "provider", "text" to "t")))
-        assertBlocked(session("s", "idle", "blocked" to obj("kind" to "model", "text" to "t")))
+        assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "backend", "content" to "t")))
+        assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "model", "content" to "t")))
         // Its provider, by name and as itself.
         val providers = arr(StateKit.anthropic(), provider("ds", "DeepSeek", default = "deepseek-v4"))
         val h = StateHarness()
-        val s = session("s", "idle", "providerId" to "ds", "blocked" to obj("kind" to "provider", "text" to "t"))
+        val s = session("s", "resting", "backendRef" to "ds", "heldUp" to obj("cause" to "backend", "content" to "t"))
         val ds = Wire.provider(provider("ds", "DeepSeek", default = "deepseek-v4"))
-        val account = Wire.account(obj("state" to "ok", "providerId" to "anthropic"))
+        val account = Wire.account(obj("condition" to "fine", "backendRef" to "anthropic"))
         assertEquals(
             AccountWords.activity(h.platform.strings, Wire.session(s).blocked!!, account, "DeepSeek", h.now(), p = ds),
-            one(s, h = h, extra = arrayOf("providers" to providers)).activity,
+            one(s, h = h, extra = arrayOf("backends" to providers)).activity,
         )
         // And the account as it is.
         val h2 = StateHarness()
-        val limited = obj("state" to "limited", "since" to BASE, "limit" to obj("window" to "five_hour", "resetsAt" to BASE + 3_600_000))
-        val s2 = session("s", "idle", "blocked" to limit)
+        val limited = obj("condition" to "capped", "beganTime" to BASE, "cap" to obj("bucket" to "short_window", "refillTime" to BASE + 3_600_000))
+        val s2 = session("s", "resting", "heldUp" to limit)
         assertEquals(
             AccountWords.activity(h2.platform.strings, Wire.session(s2).blocked!!, Wire.account(limited), "Claude (your subscription)", h2.now(), p = Wire.provider(StateKit.anthropic())),
-            one(s2, h = h2, extra = arrayOf("account" to limited)).activity,
+            one(s2, h = h2, extra = arrayOf("identity" to limited)).activity,
         )
     }
 
     @Test fun aBlockNoLongerHoldsOnceItsResetPassed() {
-        val passed = obj("kind" to "limit", "text" to "t", "resetsAt" to BASE - 1)
-        assertEquals(line("x"), one(session("s", "idle", "blocked" to passed, "lastText" to "x")).activity)
-        assertEquals(line("x"), one(session("s", "idle", "blocked" to obj("kind" to "model", "text" to "t", "resetsAt" to BASE - 1), "lastText" to "x")).activity)
+        val passed = obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE - 1)
+        assertEquals(line("x"), one(session("s", "resting", "heldUp" to passed, "latestWords" to "x")).activity)
+        assertEquals(line("x"), one(session("s", "resting", "heldUp" to obj("cause" to "model", "content" to "t", "refillTime" to BASE - 1), "latestWords" to "x")).activity)
         // An armed or ready resume still holds.
-        assertBlocked(session("s", "idle", "blocked" to obj("kind" to "limit", "text" to "t", "resetsAt" to BASE - 1, "resume" to obj("state" to "armed"))))
-        assertBlocked(session("s", "idle", "blocked" to obj("kind" to "limit", "text" to "t", "resetsAt" to BASE - 1, "resume" to obj("state" to "ready"))))
+        assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE - 1, "pickUp" to obj("condition" to "scheduled"))))
+        assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE - 1, "pickUp" to obj("condition" to "due"))))
         // A provider block holds even past its reset.
-        assertBlocked(session("s", "idle", "blocked" to obj("kind" to "provider", "text" to "t", "resetsAt" to BASE - 1)))
+        assertBlocked(session("s", "resting", "heldUp" to obj("cause" to "backend", "content" to "t", "refillTime" to BASE - 1)))
     }
 
     @Test fun modelRule() {
         val providers = arr(StateKit.anthropic(), provider("ds", "DeepSeek", default = "deepseek-v4"), provider("bare", "Bare"))
-        val named = one(session("s", "idle", "model" to "claude-opus-5-5"), extra = arrayOf("providers" to providers))
+        val named = one(session("s", "resting", "llm" to "claude-opus-5-5"), extra = arrayOf("backends" to providers))
         assertEquals("claude-opus-5-5", named.model)
         assertFalse(named.modelDefault)
-        val viaProvider = one(session("s", "idle", "providerId" to "ds"), extra = arrayOf("providers" to providers))
+        val viaProvider = one(session("s", "resting", "backendRef" to "ds"), extra = arrayOf("backends" to providers))
         assertEquals("deepseek-v4", viaProvider.model)
         assertFalse(viaProvider.modelDefault)
-        val anth = one(session("s", "idle"), extra = arrayOf("providers" to providers))
+        val anth = one(session("s", "resting"), extra = arrayOf("backends" to providers))
         assertEquals(kit.word(Str.model_default), anth.model)
         assertTrue(anth.modelDefault)
-        val bare = one(session("s", "idle", "providerId" to "bare"), extra = arrayOf("providers" to providers))
+        val bare = one(session("s", "resting", "backendRef" to "bare"), extra = arrayOf("backends" to providers))
         assertEquals(kit.word(Str.model_default), bare.model)
         assertTrue(bare.modelDefault)
-        val unknown = one(session("s", "idle", "providerId" to "gone"), extra = arrayOf("providers" to providers))
+        val unknown = one(session("s", "resting", "backendRef" to "gone"), extra = arrayOf("backends" to providers))
         assertEquals(kit.word(Str.model_default), unknown.model)
     }
 
@@ -156,19 +160,19 @@ class StateSessionListTest {
         assertEquals("ab", one(session("--a-b-c")).hex)
         assertEquals("··", one(session("---")).hex)
         assertEquals("Title C0ffee00-1", one(session("C0ffee00-1")).name)
-        assertEquals("Fix it", one(session("s", "idle", "title" to "\n   \n  Fix it  \nmore")).name)
-        assertEquals(kit.word(Str.untitled_session), one(session("s", "idle", "title" to "  \n ")).name)
+        assertEquals("Fix it", one(session("s", "resting", "heading" to "\n   \n  Fix it  \nmore")).name)
+        assertEquals(kit.word(Str.untitled_session), one(session("s", "resting", "heading" to "  \n ")).name)
     }
 
     @Test fun everyFieldIsCarried() {
         val s = one(session(
-            "s", "idle", "cwd" to "/w", "projectName" to "proj", "origin" to "hypernova", "permissionMode" to "plan", "effort" to "high",
-            "bypassAvailable" to false, "lastActivityAt" to 77, "contextPct" to 42.5, "turnStartedAt" to 9, "queued" to 2, "costUsd" to 1.5,
-            "term" to obj("id" to "t1", "mac" to 1, "phone" to 0), "loginScreen" to true, "createdAt" to 3, "agentsRunning" to 1,
-            "shellsRunning" to 2, "monitorsRunning" to 3, "endedBy" to "you", "browsable" to false, "outsideProjects" to true, "agent" to "codex",
-            "switchedFrom" to "a", "switchedTo" to "b", "agentJob" to "j", "agentRunning" to true, "removeLeavesOpen" to true,
-            "agentOutdated" to obj("runs" to "1", "installed" to "2"), "died" to obj(), "question" to "q?", "questionText" to "qt",
-            "blockedCalls" to 4, "todo" to obj("total" to 3, "done" to 1, "active" to "x"), "turn" to obj("waitedMs" to 5), "stoppedForAway" to false,
+            "s", "resting", "workFolder" to "/w", "workspaceName" to "proj", "startedIn" to "this_app", "askMode" to "plan", "depth" to "high",
+            "canSkipAsking" to false, "recentTime" to 77, "contextUsedPercent" to 42.5, "roundLaunchTime" to 9, "waitingCount" to 2, "dollars" to 1.5,
+            "tty" to obj("ref" to "t1", "computerCols" to 1, "handsetCols" to 0), "loginScreen" to true, "madeTime" to 3, "busyWorkerCount" to 1,
+            "shellsRunning" to 2, "monitorsRunning" to 3, "closedBy" to "you", "canOpenFolder" to false, "beyondWorkspaces" to true, "engine" to "codex",
+            "movedFrom" to "a", "movedTo" to "b", "runsAsJob" to "j", "engineBusy" to true, "removeLeavesOpen" to true,
+            "engineOutdated" to obj("tally" to "1", "present" to "2"), "died" to obj(), "inquiry" to "q?", "inquiryWords" to "qt",
+            "blockedCalls" to 4, "todo" to obj("count" to 3, "finishedCount" to 1, "ongoing" to "x"), "round" to obj("waitedMs" to 5), "pausedAway" to false,
         ))
         assertEquals("proj", s.project)
         assertEquals("plan", s.mode)
@@ -178,7 +182,7 @@ class StateSessionListTest {
         assertEquals(42.5f, s.contextPct!!, 0.0f)
         assertEquals(9L, s.turnStartedAt)
         assertEquals("/w", s.cwd)
-        assertEquals("hypernova", s.origin)
+        assertEquals("this_app", s.origin)
         assertEquals(2, s.queued)
         assertEquals("anthropic", s.providerId)
         assertEquals(1.5, s.costUsd!!, 0.0)
@@ -204,27 +208,27 @@ class StateSessionListTest {
         assertEquals(4, s.blockedCalls)
         assertEquals(3, s.todo!!.total)
         assertEquals(5L, s.turn!!.waitedMs)
-        val none = one(session("s", "idle"))
+        val none = one(session("s", "resting"))
         assertEquals(0L, none.turnStartedAt)
         assertNull(none.contextPct)
     }
 
     @Test fun questionTextOnlyWithoutAskOrMenu() {
-        assertEquals("qt", one(session("s", "needs_you", "questionText" to "qt")).questionText)
-        assertNull(one(session("s", "needs_you", "questionText" to "qt", "menu" to menu)).questionText)
-        assertNull(one(session("s", "needs_you", "questionText" to "qt"), listOf(approval("1", "s"))).questionText)
+        assertEquals("qt", one(session("s", "your_turn", "inquiryWords" to "qt")).questionText)
+        assertNull(one(session("s", "your_turn", "inquiryWords" to "qt", "dialog" to menu)).questionText)
+        assertNull(one(session("s", "your_turn", "inquiryWords" to "qt"), listOf(approval("1", "s"))).questionText)
     }
 
     @Test fun orderedByMostRecentActivity() {
         val h = StateHarness()
-        h.snap(snapshot(listOf(session("a", "idle", "lastActivityAt" to 1), session("b", "idle", "lastActivityAt" to 3), session("c", "idle", "lastActivityAt" to 2))))
+        h.snap(snapshot(listOf(session("a", "resting", "recentTime" to 1), session("b", "resting", "recentTime" to 3), session("c", "resting", "recentTime" to 2))))
         assertEquals(listOf("b", "c", "a"), h.state.sessions.map { it.id })
     }
 
     @Test fun isNewAndRevealOnce() {
         val h = StateHarness()
         h.snap(snapshot(listOf(session("old"))))
-        h.msg("""{"t":"session","session":${session("fresh")}}""")
+        h.msg("""{"topic":"chat.changed","chat":${session("fresh")}}""")
         val fresh = h.state.session("fresh")!!
         assertTrue(fresh.isNew)
         assertTrue(h.state.consumeReveal(fresh))
@@ -232,16 +236,16 @@ class StateSessionListTest {
         assertFalse(h.state.consumeReveal(h.state.session("fresh")!!))
         assertFalse(h.state.consumeReveal(h.state.session("old")!!))
         // A replacement's id counts as known.
-        h.msg("""{"t":"session","session":${session("rewound")}}""")
+        h.msg("""{"topic":"chat.changed","chat":${session("rewound")}}""")
         assertTrue(h.state.session("rewound")!!.isNew)
-        h.msg("""{"t":"session.removed","id":"old","replacedBy":"rewound"}""")
+        h.msg("""{"topic":"chat.gone","ref":"old","replacedBy":"rewound"}""")
         assertFalse(h.state.session("rewound")!!.isNew)
     }
 
     @Test fun approvalOfASessionTwoWays() {
         val h = StateHarness()
         h.snap(snapshot(
-            listOf(session("a", "needs_you", "pendingApprovalIds" to arr("gone", "2")), session("b"), session("c")),
+            listOf(session("a", "your_turn", "openPermitRefs" to arr("gone", "2")), session("b"), session("c")),
             listOf(approval("1", "a"), approval("2", "a"), approval("3", "b")),
         ))
         assertEquals("first pending of its own ids", "2", h.state.approval("a")!!.id)

@@ -15,14 +15,14 @@ class HubLinkSnapshotFailureTest : LinkHarness() {
         l.start()
         pump("the failure") { l.link.state == LinkState.Offline }
         assertTrue(events.snapshots.isEmpty())
-        assertEquals(0, s.count("/v1/ws"))
+        assertEquals(0, s.count("/api/live"))
         assertEquals(0, events.connected.get())
         // The host's Api reads an answer that isn't a JSON object as the server's failure.
         assertEquals(Problem.Server, l.link.problem)
         assertEquals(RouteKind.Remote, l.link.failedOver)
         val line = log().single { it.text == "failed: Server, HTTP 200, bad_json" }
         assertEquals(ConnResult.Http, line.result)
-        assertEquals(1, s.count("/v1/snapshot"))
+        assertEquals(1, s.count("/api/overview"))
     }
 
     @Test
@@ -34,7 +34,7 @@ class HubLinkSnapshotFailureTest : LinkHarness() {
         l.start()
         pump("the failure") { l.link.state == LinkState.Offline }
         assertTrue(events.snapshots.isEmpty())
-        assertEquals(0, s.count("/v1/ws"))
+        assertEquals(0, s.count("/api/live"))
         assertEquals(0, events.connected.get())
         assertEquals(Problem.Server, l.link.problem)
         assertEquals(RouteKind.Remote, l.link.failedOver)
@@ -51,7 +51,7 @@ class HubLinkSnapshotFailureTest : LinkHarness() {
         l.start()
         pump("the failure") { l.link.state == LinkState.Offline }
         assertTrue(events.snapshots.isEmpty())
-        assertEquals(0, s.count("/v1/ws"))
+        assertEquals(0, s.count("/api/live"))
         assertTrue(logTexts().contains("failed: Unreachable, IllegalStateException: the hub could not use this snapshot"))
 
         events.snapshotThrows = false
@@ -72,7 +72,7 @@ class HubLinkSnapshotFailureTest : LinkHarness() {
         assertEquals(Problem.Server, l.link.problem)
         val line = log().single { it.text == "failed: Server, HTTP 500, boom" }
         assertEquals(ConnResult.Http, line.result)
-        assertEquals(0, s.count("/v1/ws"))
+        assertEquals(0, s.count("/api/live"))
     }
 
     @Test
@@ -83,7 +83,7 @@ class HubLinkSnapshotFailureTest : LinkHarness() {
         val l = link(pairing(s.base))
         l.start()
         pump("the failure") { l.link.state == LinkState.Offline }
-        assertEquals(0, s.count("/v1/snapshot"))
+        assertEquals(0, s.count("/api/overview"))
         assertEquals(Problem.Unreachable, l.link.problem)
         val tried = l.link.tried
         assertTrue(tried != null && tried.winner == null)

@@ -15,7 +15,7 @@ import org.junit.Test
 class ChatQueueTailTest {
     private val rig = ChatRig()
     private val chat get() = rig.chat
-    private val promptPath = "/v1/sessions/s1/prompt"
+    private val promptPath = "/api/chats/s1/say"
 
     @After fun close() = rig.close()
 
@@ -26,13 +26,13 @@ class ChatQueueTailTest {
     private fun send(text: String, answer: JSONObject): String {
         rig.answerPrompt("s1", answer)
         rig.call { chat.send("s1", text) }.getOrThrow()
-        return rig.bodyOf(rig.requestsTo("POST", promptPath).last()).getString("clientId")
+        return rig.bodyOf(rig.requestsTo("POST", promptPath).last()).getString("sendRef")
     }
 
-    private fun queued(text: String) = send(text, JSONObject().put("queued", true))
+    private fun queued(text: String) = send(text, JSONObject().put("addedToUpcoming", true))
 
-    private fun run(state: String = "working", edit: Boolean = true, vararg q: JSONObject) =
-        ChatSession("s1", state = state).put("queueEdit", edit).put("queue", JSONArray(q.toList())).put("queued", q.size)
+    private fun run(state: String = "busy", edit: Boolean = true, vararg q: JSONObject) =
+        ChatSession("s1", state = state).put("upcomingEdit", edit).put("upcoming", JSONArray(q.toList())).put("waitingCount", q.size)
 
     @Test fun leavingCopiesThenEachEntryThenCopiesNotShownYet() {
         rig.snapshot(run())
@@ -53,11 +53,11 @@ class ChatQueueTailTest {
     @Test fun aCopyStillOnItsWayShowsItselfWhereItWasSent() {
         rig.snapshot(ChatTerm(run()))
         rig.openWith("s1", ChatEvents("a0"))
-        val latch = rig.gate("POST", promptPath, JSONObject().put("queued", false))
+        val latch = rig.gate("POST", promptPath, JSONObject().put("addedToUpcoming", false))
         val done = CompletableDeferred<Unit>()
         rig.scope.launch { chat.send("s1", "hi"); done.complete(Unit) }
         rig.pump { rig.requestsTo("POST", promptPath).isNotEmpty() }
-        val id = rig.bodyOf(rig.requestsTo("POST", promptPath).single()).getString("clientId")
+        val id = rig.bodyOf(rig.requestsTo("POST", promptPath).single()).getString("sendRef")
         rig.live("s1", ChatSaid("a1", ChatT0 + 10))
         rig.session(ChatTerm(run(q = arrayOf(ChatQueued("q1", "hi", clientId = id), ChatQueued("q2", "theirs")))))
         assertEquals(listOf("a0", "local-1", "a1", "queued:q2"), keys())
@@ -67,8 +67,8 @@ class ChatQueueTailTest {
     }
 
     @Test fun anEntryNamingThisDevicesSendWithoutACopyHasNoRow() {
-        rig.snapshot(run(state = "needs_you"))
-        val id = send("held one", JSONObject().put("held", true))
+        rig.snapshot(run(state = "your_turn"))
+        val id = send("held one", JSONObject().put("wasParked", true))
         rig.session(run(q = arrayOf(ChatQueued("q1", "held one", clientId = id))))
         assertEquals(emptyList<String>(), keys())
     }
@@ -108,7 +108,7 @@ class ChatQueueTailTest {
 
     @Test fun entriesMatchCopiesWithTheSameFilesInOrder() {
         rig.snapshot(run())
-        rig.answerPrompt("s1", JSONObject().put("queued", true))
+        rig.answerPrompt("s1", JSONObject().put("addedToUpcoming", true))
         rig.call { chat.send("s1", "see", listOf(Attachment("/f/a", "a", null, 1))) }
         rig.session(run(q = arrayOf(ChatQueued("q1", "see"))))
         assertEquals("no files: not the same", listOf("queued:q1", "local-1"), keys())
@@ -118,7 +118,7 @@ class ChatQueueTailTest {
 
     @Test fun aSettledCopyIsNotMatchedByText() {
         rig.snapshot(ChatTerm(run()))
-        send("/compact", JSONObject().put("queued", false))
+        send("/compact", JSONObject().put("addedToUpcoming", false))
         rig.advance(8_000)
         rig.session(ChatTerm(run(q = arrayOf(ChatQueued("q1", "/compact")))))
         assertEquals(listOf("local-1", "queued:q1"), keys())
@@ -130,7 +130,7 @@ class ChatQueueTailTest {
         assertEquals(SendStatus.QueuedReply, user("queued:q1").status)
         assertNull(user("queued:q1").queueId)
         assertEquals("/model", user("queued:q1").command?.name)
-        rig.session(run(edit = false, q = arrayOf(ChatQueued("q1", "/model x"))).put("origin", "terminal"))
+        rig.session(run(edit = false, q = arrayOf(ChatQueued("q1", "/model x"))).put("startedIn", "tty"))
         assertEquals(SendStatus.QueuedStep, user("queued:q1").status)
         rig.session(ChatTerm(run(edit = true, q = arrayOf(ChatQueued("q1", "x", files = listOf("/f/b"))))))
         assertEquals(SendStatus.QueuedStep, user("queued:q1").status)
@@ -139,33 +139,33 @@ class ChatQueueTailTest {
     }
 
     @Test fun aCopyToARunGoesAfterEveryRow() {
-        rig.snapshot(run(state = "needs_you"))
+        rig.snapshot(run(state = "your_turn"))
         rig.openWith("s1", ChatEvents("a0"))
-        send("one", JSONObject().put("queued", false))
+        send("one", JSONObject().put("addedToUpcoming", false))
         rig.live("s1", ChatSaid("a1", ChatT0 + 50))
-        rig.state.message(HubMessage.ApprovalAsked(Wire.approval(JSONObject().put("id", "ap").put("sessionId", "s1").put("toolName", "Bash"))))
+        rig.state.message(HubMessage.ApprovalAsked(Wire.approval(JSONObject().put("ref", "ap").put("chatRef", "s1").put("function", "Bash"))))
         assertEquals(listOf("a0", "a1", "approval-ap", "local-1"), keys())
     }
 
     @Test fun aTypedCopyGoesRightAfterTheEventItFollows() {
-        rig.snapshot(ChatTerm(run(state = "idle")))
+        rig.snapshot(ChatTerm(run(state = "resting")))
         rig.openWith("s1", ChatEvents("a0", "a1"))
-        send("one", JSONObject().put("queued", false))
-        send("two", JSONObject().put("queued", false))
+        send("one", JSONObject().put("addedToUpcoming", false))
+        send("two", JSONObject().put("addedToUpcoming", false))
         rig.live("s1", ChatSaid("a2", ChatT0 + 5_000))
         assertEquals(listOf("a0", "a1", "local-1", "local-2", "a2"), keys())
     }
 
     @Test fun anUndecidedCopyIsInPlaceOnlyWhenTheSessionHasATerminalNow() {
-        rig.snapshot(ChatTerm(run(state = "idle")))
+        rig.snapshot(ChatTerm(run(state = "resting")))
         rig.openWith("s1", ChatEvents("a0"))
-        val latch = rig.gate("POST", promptPath, JSONObject().put("queued", false))
+        val latch = rig.gate("POST", promptPath, JSONObject().put("addedToUpcoming", false))
         val done = CompletableDeferred<Unit>()
         rig.scope.launch { chat.send("s1", "hi"); done.complete(Unit) }
         rig.pump { rig.requestsTo("POST", promptPath).isNotEmpty() }
         rig.live("s1", ChatSaid("a1", ChatT0 + 10))
         assertEquals(listOf("a0", "local-1", "a1"), keys())
-        rig.session(run(state = "idle"))
+        rig.session(run(state = "resting"))
         assertEquals(listOf("a0", "a1", "local-1"), keys())
         latch.countDown()
         rig.pump { done.isCompleted }
@@ -173,9 +173,9 @@ class ChatQueueTailTest {
     }
 
     @Test fun whenItsEventIsGoneItGoesAfterTheLastStampedBeforeItsTimeElseFirst() {
-        rig.snapshot(ChatTerm(run(state = "idle")))
+        rig.snapshot(ChatTerm(run(state = "resting")))
         rig.openWith("s1", listOf(ChatSaid("a0", ChatT0 + 10)))
-        send("one", JSONObject().put("queued", false))
+        send("one", JSONObject().put("addedToUpcoming", false))
         chat.eventWithdrawn("s1", "a0")
         rig.live("s1", ChatSaid("a1", ChatT0 + 20))
         assertEquals(listOf("local-1", "a1"), keys())
@@ -186,7 +186,7 @@ class ChatQueueTailTest {
     @Test fun anEmptyTailPlacesEveryCopy() {
         rig.snapshot(run(q = arrayOf(ChatQueued("q1", "x", clientId = "not-mine-but-delivered"))))
         rig.openWith("s1", listOf(ChatUser("u1", ChatT0, "x", clientId = "not-mine-but-delivered")))
-        send("posted", JSONObject().put("queued", false))
+        send("posted", JSONObject().put("addedToUpcoming", false))
         assertEquals(listOf("u1", "local-1"), keys())
         assertFalse(keys().any { it.startsWith("queued:") })
         assertTrue(chat.sending("s1"))

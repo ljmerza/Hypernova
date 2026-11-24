@@ -33,19 +33,19 @@ class ServerUpdateNoticeTest {
 
     private fun fx(name: String) = JSONObject(javaClass.classLoader!!.getResource("fixtures/$name.json")!!.readText())
 
-    private fun update(state: String = "idle", target: String? = null, failure: JSONObject? = null) = JSONObject()
-        .put("auto", true).put("available", true).put("reason", JSONObject.NULL)
-        .put("state", state).put("target", target ?: JSONObject.NULL).put("last", JSONObject.NULL)
+    private fun update(state: String = "resting", target: String? = null, failure: JSONObject? = null) = JSONObject()
+        .put("automatic", true).put("present", true).put("cause", JSONObject.NULL)
+        .put("condition", state).put("aim", target ?: JSONObject.NULL).put("previous", JSONObject.NULL)
         .put("failure", failure ?: JSONObject.NULL)
 
     private fun failure(tag: String = "v0.14.0", next: Long? = 1_800_003_600_000L) = JSONObject()
-        .put("tag", tag).put("why", "the new daemon didn’t answer, so the old one is back; still 0.13.1")
-        .put("at", 1_800_000_000_000L).put("next", next ?: JSONObject.NULL)
+        .put("marker", tag).put("because", "the new daemon didn’t answer, so the old one is back; still 0.13.1")
+        .put("moment", 1_800_000_000_000L).put("remedy", next ?: JSONObject.NULL)
 
-    private fun message(u: JSONObject) = JSONObject().put("t", "update").put("update", u)
+    private fun message(u: JSONObject) = JSONObject().put("topic", "upgrade.changed").put("upgrade", u)
 
     private fun connect(r: HubRig = rig, u: JSONObject? = update()) {
-        r.daemon.snapshot = snapshot(name = r.daemon.name) { if (u != null) getJSONObject("mac").put("update", u) }
+        r.daemon.snapshot = snapshot(name = r.daemon.name) { if (u != null) getJSONObject("computer").put("upgrade", u) }
         r.connect()
     }
 
@@ -113,12 +113,12 @@ class ServerUpdateNoticeTest {
 
     @Test fun anUpdateGoingWell_orAnOlderDaemon_saysNothing() {
         connect(u = update())
-        rig.push(message(update(state = "installing", target = "v0.14.0"))) { rig.hub.mac.update?.state == ServerUpdate.INSTALLING }
+        rig.push(message(update(state = "setting_up", target = "v0.14.0"))) { rig.hub.mac.update?.state == ServerUpdate.INSTALLING }
         rig.sync()
         assertTrue(rig.banners.isEmpty())
         assertTrue(rig.notices.isEmpty())
-        // A daemon from before: "waiting" for a quiet moment, no failure field.
-        rig.push(message(JSONObject().put("auto", true).put("available", true).put("state", "waiting").put("target", "v0.14.0"))) { rig.hub.mac.update?.state == ServerUpdate.WAITING }
+        // A daemon from before: "queued_up" for a quiet moment, no failure field.
+        rig.push(message(JSONObject().put("automatic", true).put("present", true).put("condition", "queued_up").put("aim", "v0.14.0"))) { rig.hub.mac.update?.state == ServerUpdate.WAITING }
         rig.sync()
         assertNull(rig.hub.mac.update?.failure)
         assertTrue(rig.banners.isEmpty())
@@ -133,7 +133,7 @@ class ServerUpdateNoticeTest {
         rig.connect()
         rig.until("its notification") { rig.notified.isNotEmpty() }
         // The daemon restarted: the hook's gone, and Claude Code asks in its own dialog.
-        daemon.snapshot = snapshot(sessions = listOf(session("s1") { put("state", "needs_you") }))
+        daemon.snapshot = snapshot(sessions = listOf(session("s1") { put("condition", "your_turn") }))
         val opened = daemon.opened.get()
         daemon.closeSocket()
         rig.until("back") { daemon.opened.get() > opened }
@@ -147,7 +147,7 @@ class ServerUpdateNoticeTest {
         daemon.snapshot = snapshot(sessions = listOf(session("s1")), approvals = listOf(approval("a1", "s1")))
         rig.connect()
         rig.until("its notification") { rig.notified.isNotEmpty() }
-        daemon.snapshot = snapshot(sessions = listOf(session("s1") { put("state", "working") }))
+        daemon.snapshot = snapshot(sessions = listOf(session("s1") { put("condition", "busy") }))
         val opened = daemon.opened.get()
         daemon.closeSocket()
         rig.until("back") { daemon.opened.get() > opened }

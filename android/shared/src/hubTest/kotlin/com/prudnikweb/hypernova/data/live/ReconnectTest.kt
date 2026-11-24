@@ -30,7 +30,7 @@ class ReconnectTest {
 
     @After fun tearDown() = rig.close()
 
-    private fun probes() = daemon.count("GET", "/v1/health")
+    private fun probes() = daemon.count("GET", "/api/health")
 
     /** Connected, then the server goes away and the socket drops: the at-once retry fails too. */
     private fun dropAndFailTwice() {
@@ -41,7 +41,7 @@ class ReconnectTest {
         // The first try again goes at once; it fails (nothing answers); the next waits.
         rig.until("the at-once retry fails") { probes() > before && rig.hub.link.retryAt != null }
         // Nothing answered the probe: no snapshot was asked for, and the sessions are as they were.
-        assertEquals(1, daemon.count("GET", "/v1/snapshot"))
+        assertEquals(1, daemon.count("GET", "/api/overview"))
     }
 
     @Test fun aDroppedSocketIsTriedAgainAtOnceThenAfterThirtySeconds() {
@@ -77,11 +77,11 @@ class ReconnectTest {
 
     @Test fun theServerBackReconnectsAtTheNextTryWithAFreshSnapshot() {
         dropAndFailTwice()
-        val snaps = daemon.count("GET", "/v1/snapshot")
+        val snaps = daemon.count("GET", "/api/overview")
         daemon.down = false
         rig.advance(30_100)
         rig.until("linked again") { rig.hub.link.state == LinkState.Connected }
-        assertEquals(snaps + 1, daemon.count("GET", "/v1/snapshot"))
+        assertEquals(snaps + 1, daemon.count("GET", "/api/overview"))
         assertEquals(2, daemon.opened.get())
         assertNull(rig.hub.link.problem)
     }
@@ -91,12 +91,12 @@ class ReconnectTest {
         rig.connect()
         assertEquals(listOf("s1"), rig.hub.sessions.map { it.id })
         val good = daemon.snapshot
-        daemon.on("GET", "/v1/snapshot") { MockResponse().setResponseCode(200) }
+        daemon.on("GET", "/api/overview") { MockResponse().setResponseCode(200) }
         daemon.closeSocket()
         rig.until("the blank snapshot is a failure") { rig.hub.link.problem == Problem.Server && rig.hub.link.retryAt != null }
         assertEquals("the phone keeps what it has", listOf("s1"), rig.hub.sessions.map { it.id })
 
-        daemon.on("GET", "/v1/snapshot") { json(200, good) }
+        daemon.on("GET", "/api/overview") { json(200, good) }
         rig.advance(30_100)
         rig.until("linked again") { rig.hub.link.state == LinkState.Connected }
         assertEquals(listOf("s1"), rig.hub.sessions.map { it.id })
@@ -105,7 +105,7 @@ class ReconnectTest {
     @Test fun aBlankAnswerToAPostStillCountsAsDone() {
         daemon.snapshot = snapshot(sessions = listOf(session("s1")), approvals = listOf(approval("a1", "s1")))
         rig.connect()
-        daemon.on("POST", "/v1/approvals/a1") { MockResponse().setResponseCode(200) }
+        daemon.on("POST", "/api/permits/a1") { MockResponse().setResponseCode(200) }
         assertTrue(rig.call { rig.hub.answerApproval("a1", Answer.Allow) })
         assertEquals(LinkState.Connected, rig.hub.link.state)
     }
@@ -194,7 +194,7 @@ class ReconnectTest {
         rig.connect()
         // Pings keep it alive...
         rig.advance(40_000)
-        daemon.push(msg("ping"))
+        daemon.push(msg("beat.sent"))
         rig.until("the pong") { daemon.received.isNotEmpty() }
         rig.advance(40_000)
         assertEquals(LinkState.Connected, rig.hub.link.state)

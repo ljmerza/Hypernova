@@ -121,15 +121,19 @@ object Items {
     private const val THINK_MIN_MS = 1_000L
     private const val THINK_MAX_MS = 30 * 60 * 1_000L
 
+    // Server words (protocol 2) this file compares.
+    private const val RUNNING = "in_flight"
+    private const val FAILED = "broke"
+
     private fun tone(word: String): Tone = when (word) {
-        "warn" -> Tone.Warn
-        "error" -> Tone.Error
+        "alert" -> Tone.Warn
+        "broke" -> Tone.Error
         else -> Tone.Info
     }
 
     /** Whether a row built from this event may be kept for a later call. */
     private fun reusable(e: WEvent, active: Boolean): Boolean =
-        !(e is WEvent.Tool && e.name == "Bash" && e.status == "running" && active && e.durationMs == null)
+        !(e is WEvent.Tool && e.name == "Bash" && e.status == RUNNING && active && e.durationMs == null)
 
     /** The row an event gives by itself, before anything that depends on its neighbours. */
     private fun ownRow(e: WEvent, cwd: String?, now: Long, active: Boolean): Item? = when (e) {
@@ -143,7 +147,7 @@ object Items {
         is WEvent.Unknown -> if (e.text.isNullOrBlank()) null else Item.Notice(e.id, e.text, Tone.Info)
         is WEvent.Tool -> when {
             e.name == "Bash" -> terminalRow(e, now, active)
-            e.diff != null && e.status != "error" -> diffRow(e, e.diff, cwd)
+            e.diff != null && e.status != FAILED -> diffRow(e, e.diff, cwd)
             else -> toolRow(e, cwd, active)
         }
         is WEvent.Approval -> null
@@ -152,13 +156,13 @@ object Items {
     private fun toolRow(e: WEvent.Tool, cwd: String?, active: Boolean): Item.Tool {
         val verb = verb(e.name)
         val server = mcpServer(e.name)
-        val failed = e.status == "error"
+        val failed = e.status == FAILED
         return Item.Tool(
             key = e.id,
             verb = verb,
             target = target(e, verb, server, cwd),
             path = e.path,
-            running = e.status == "running" && active,
+            running = e.status == RUNNING && active,
             failed = failed,
             error = if (failed) errorLines(e.output) else null,
             ports = ports(e.output),
@@ -191,8 +195,8 @@ object Items {
     }
 
     private fun terminalRow(e: WEvent.Tool, now: Long, active: Boolean): Item.Terminal {
-        val running = e.status == "running" && active
-        val stopped = e.status == "running" && !active
+        val running = e.status == RUNNING && active
+        val stopped = e.status == RUNNING && !active
         val output = e.output?.trimEnd()
         return Item.Terminal(
             key = e.id,
@@ -202,7 +206,7 @@ object Items {
             exitCode = when {
                 running || stopped -> null
                 e.exitCode != null -> e.exitCode
-                e.status == "error" -> 1
+                e.status == FAILED -> 1
                 else -> 0
             },
             elapsedMs = e.durationMs ?: if (running) maxOf(0L, now - e.ts) else 0L,
@@ -246,8 +250,8 @@ object Items {
     // ---------------------------------------------------------------- approvals
 
     private fun kindOf(waiting: WApproval?): ApprovalKind = when (waiting?.kind) {
-        "question" -> ApprovalKind.Question
-        "plan" -> ApprovalKind.Plan
+        "inquiry" -> ApprovalKind.Question
+        "proposal" -> ApprovalKind.Plan
         else -> ApprovalKind.Tool
     }
 
@@ -263,12 +267,12 @@ object Items {
         return when {
             decision == "closed" -> Resolution.Closed
             decision == "elsewhere" -> Resolution.AnsweredElsewhere
-            decision == "terminal" || decision == "unknown" || by == "terminal" -> Resolution.AnsweredOnMac
-            decision == "timeout" || by == "timeout" -> Resolution.TimedOut
-            decision == "allow" || decision == "always" -> when (kind) {
+            decision == "tty" || decision == "unclear" || by == "tty" -> Resolution.AnsweredOnMac
+            decision == "timed_out" || by == "timed_out" -> Resolution.TimedOut
+            decision == "grant" || decision == "remember" -> when (kind) {
                 ApprovalKind.Question -> Resolution.Answered
                 ApprovalKind.Plan -> Resolution.PlanApproved
-                ApprovalKind.Tool -> if (decision == "always") Resolution.AllowedAlways else Resolution.Allowed
+                ApprovalKind.Tool -> if (decision == "remember") Resolution.AllowedAlways else Resolution.Allowed
             }
             else -> if (kind == ApprovalKind.Plan) Resolution.KeptPlanning else Resolution.Denied
         }
@@ -330,7 +334,7 @@ object Items {
         class Last { var any = -1; var bare = -1; val byCommand = HashMap<String, Int>() }
         val last = HashMap<String, Last>()
         events.forEachIndexed { index, e ->
-            if (e is WEvent.Tool && e.status == "running" && e.name in names) {
+            if (e is WEvent.Tool && e.status == RUNNING && e.name in names) {
                 val l = last.getOrPut(e.name) { Last() }
                 l.any = index
                 val command = e.input["command"]
@@ -425,13 +429,13 @@ object Items {
         if (useBoard && orphans) {
             board.agents.values
                 .filter {
-                    it.running && it.id !in placedAgents && it.parentAgentId == null && it.workflowId == null &&
+                    it.status == RUNNING && it.id !in placedAgents && it.parentAgentId == null && it.workflowId == null &&
                         !(it.toolUseId == null && now - it.startedAt < NEW_AGENT_MS)
                 }
                 .sortedBy { it.startedAt }
                 .forEach { rows.add(Item.AgentCard("agent:${it.id}", it.view(it.id in asking), board.nested(it.id, asking))) }
             board.workflows.values
-                .filter { it.running && it.id !in placedWorkflows }
+                .filter { it.status == RUNNING && it.id !in placedWorkflows }
                 .sortedBy { it.startedAt }
                 .forEach { rows.add(Item.WorkflowCard("workflow:${it.id}", board.workflowView(it, asking))) }
         }

@@ -7,7 +7,7 @@ import org.junit.Test
 /** Security rule 1 (Allow only beside the whole command) and every row of the detail and answerable tables. */
 class AllowRuleDetailTest {
     private fun ask(
-        kind: String = "tool",
+        kind: String = "call",
         tool: String = "Bash",
         input: Map<String, String> = emptyMap(),
         summary: String = "",
@@ -26,27 +26,27 @@ class AllowRuleDetailTest {
 
     @Test
     fun detailQuestionIsItsFirstQuestionNotWhole() {
-        val a = ask(kind = "question", tool = "", questions = listOf(question("Proceed?"), question("Second?")))
+        val a = ask(kind = "inquiry", tool = "", questions = listOf(question("Proceed?"), question("Second?")))
         assertEquals("Proceed?" to false, AllowRule.detail(a))
     }
 
     @Test
     fun detailQuestionWithoutQuestionsFallsToSummary() {
-        assertEquals("asks" to false, AllowRule.detail(ask(kind = "question", tool = "", summary = "asks")))
+        assertEquals("asks" to false, AllowRule.detail(ask(kind = "inquiry", tool = "", summary = "asks")))
     }
 
     @Test
     fun detailPlanIsItsFirstLineWithTextCleaned() {
-        val a = ask(kind = "plan", tool = "", plan = "\n   \n  ##   \n## Plan: fix it\nthen more")
+        val a = ask(kind = "proposal", tool = "", plan = "\n   \n  ##   \n## Plan: fix it\nthen more")
         assertEquals("Plan: fix it" to false, AllowRule.detail(a))
-        assertEquals("Do it" to false, AllowRule.detail(ask(kind = "plan", tool = "", plan = "  # # Do it  ")))
+        assertEquals("Do it" to false, AllowRule.detail(ask(kind = "proposal", tool = "", plan = "  # # Do it  ")))
     }
 
     @Test
     fun detailPlanWithoutTextFallsToSummary() {
-        val a = ask(kind = "plan", tool = "ExitPlanMode", plan = "##\n  \n", summary = "ExitPlanMode: a plan")
+        val a = ask(kind = "proposal", tool = "ExitPlanMode", plan = "##\n  \n", summary = "ExitPlanMode: a plan")
         assertEquals("a plan" to false, AllowRule.detail(a))
-        assertEquals("p" to false, AllowRule.detail(ask(kind = "plan", tool = "", plan = null, summary = "p")))
+        assertEquals("p" to false, AllowRule.detail(ask(kind = "proposal", tool = "", plan = null, summary = "p")))
     }
 
     @Test
@@ -136,8 +136,8 @@ class AllowRuleDetailTest {
         assertEquals("/p/src/App.kt", AllowRule.answerable(ask(tool = "Read", input = mapOf("file_path" to "/p/src/App.kt"))))
         assertEquals("“API_KEY=” in src", AllowRule.answerable(ask(tool = "Grep", input = mapOf("pattern" to "API_KEY=", "path" to "src"))))
         assertNull(AllowRule.answerable(ask(tool = "Edit", input = mapOf("file_path" to "/p/src/App.kt"), summary = "Edit: /p/src/App.kt")))
-        assertNull(AllowRule.answerable(ask(kind = "question", tool = "", questions = listOf(question("ls?")))))
-        assertNull(AllowRule.answerable(ask(kind = "plan", tool = "", plan = "# ls")))
+        assertNull(AllowRule.answerable(ask(kind = "inquiry", tool = "", questions = listOf(question("ls?")))))
+        assertNull(AllowRule.answerable(ask(kind = "proposal", tool = "", plan = "# ls")))
     }
 
     @Test
@@ -156,12 +156,12 @@ class AllowRuleDetailTest {
     @Test
     fun securityRule1QuestionsPlansAndUnknownKindsNeverAnswerableEvenWithCommand() {
         val command = mapOf("command" to "ls")
-        assertNull(AllowRule.answerable(ask(kind = "question", input = command, questions = listOf(question("ls")))))
-        assertNull(AllowRule.answerable(ask(kind = "question", input = command)))
-        assertNull(AllowRule.answerable(ask(kind = "plan", input = command, plan = "ls")))
-        assertNull(AllowRule.answerable(ask(kind = "plan", input = command)))
+        assertNull(AllowRule.answerable(ask(kind = "inquiry", input = command, questions = listOf(question("ls")))))
+        assertNull(AllowRule.answerable(ask(kind = "inquiry", input = command)))
+        assertNull(AllowRule.answerable(ask(kind = "proposal", input = command, plan = "ls")))
+        assertNull(AllowRule.answerable(ask(kind = "proposal", input = command)))
         assertNull(AllowRule.answerable(ask(kind = "elicit", input = command)))
-        assertNull(AllowRule.answerable(ask(kind = "Tool", input = command)))
+        assertNull(AllowRule.answerable(ask(kind = "Call", input = command)))
         assertNull(AllowRule.answerable(ask(kind = "", input = command)))
     }
 
@@ -192,5 +192,21 @@ class AllowRuleDetailTest {
     fun securityRule1CustomMaxIsPassedThrough() {
         assertEquals("ls", AllowRule.answerable(bash("  ls  "), max = 2))
         assertNull(AllowRule.answerable(bash("ls -l"), max = 4))
+    }
+
+    // ---- protocol 2: the old kind words are no longer read ----
+
+    @Test
+    fun securityRule1OldWireKindWordsNoLongerMatch() {
+        // "tool" (now "call"): not a tool's ask any more, so never answerable and never whole.
+        val oldTool = ask(kind = "tool", input = mapOf("command" to "git status"), summary = "Bash: git status")
+        assertNull(AllowRule.answerable(oldTool))
+        assertEquals("git status" to false, AllowRule.detail(oldTool))
+        // "question" (now "inquiry"): its first question is no longer taken; the summary is.
+        val oldQuestion = ask(kind = "question", tool = "", questions = listOf(question("Proceed?")), summary = "asks")
+        assertEquals("asks" to false, AllowRule.detail(oldQuestion))
+        // "plan" (now "proposal"): its headline is no longer taken; the summary is.
+        val oldPlan = ask(kind = "plan", tool = "", plan = "## Plan: fix it", summary = "p")
+        assertEquals("p" to false, AllowRule.detail(oldPlan))
     }
 }

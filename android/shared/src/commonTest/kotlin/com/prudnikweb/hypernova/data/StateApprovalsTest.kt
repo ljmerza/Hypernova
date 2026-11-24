@@ -13,8 +13,8 @@ import org.junit.Test
 class StateApprovalsTest {
     private fun ready(visible: Boolean = false): StateHarness = StateHarness(visible = visible).also {
         it.snap(snapshot(
-            listOf(session("s", "needs_you"), session("t")),
-            listOf(approval("late", "s", "createdAt" to BASE + 50), approval("early", "s", "createdAt" to BASE + 10), approval("other", "t")),
+            listOf(session("s", "your_turn"), session("t")),
+            listOf(approval("late", "s", "madeTime" to BASE + 50), approval("early", "s", "madeTime" to BASE + 10), approval("other", "t")),
         ))
     }
 
@@ -66,11 +66,11 @@ class StateApprovalsTest {
         assertTrue("early" !in h.state.approvals)
         assertEquals(Resolved("elsewhere", null), h.state.resolved["early"])
         // The server's own word replaces it when it comes.
-        h.msg("""{"t":"approval.resolved","id":"early","decision":"allow","by":"mac"}""")
-        assertEquals(Resolved("allow", "mac"), h.state.resolved["early"])
+        h.msg("""{"topic":"permit.settled","ref":"early","verdict":"grant","actor":"computer"}""")
+        assertEquals(Resolved("grant", "computer"), h.state.resolved["early"])
         // When the server already said, it stays.
         h.state.answeredElsewhere("early")
-        assertEquals(Resolved("allow", "mac"), h.state.resolved["early"])
+        assertEquals(Resolved("grant", "computer"), h.state.resolved["early"])
     }
 
     // ── Announcing ──
@@ -78,8 +78,8 @@ class StateApprovalsTest {
     @Test fun theMainAgentsAreNotifiedAtOnceAndOncePerId() {
         val h = StateHarness(visible = false)
         h.snap(snapshot(listOf(session("s"))))
-        h.msg("""{"t":"approval","approval":${approval("1", "s")}}""")
-        h.msg("""{"t":"approval","approval":${approval("1", "s")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("1", "s")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("1", "s")}}""")
         assertEquals(listOf("1"), h.events.approvals.map { it.first.id })
         assertEquals("s", h.events.approvals.single().second!!.id)
         // A snapshot saying it again doesn't announce it again.
@@ -90,10 +90,10 @@ class StateApprovalsTest {
     @Test fun onScreenItIsABanner() {
         val h = StateHarness(visible = true)
         h.snap(snapshot(listOf(session("s"))))
-        h.msg("""{"t":"approval","approval":${approval("1", "s")}}""")
-        h.msg("""{"t":"approval","approval":${approval("q", "s", "kind" to "question", "summary" to "Which?")}}""")
-        h.msg("""{"t":"approval","approval":${approval("p", "nosession", "kind" to "plan", "summary" to "The plan")}}""")
-        h.msg("""{"t":"approval","approval":${approval("ag", "s", "agentId" to "a1", "agentLabel" to "Reviewer", "summary" to "Edit x")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("1", "s")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("q", "s", "category" to "inquiry", "gist" to "Which?")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("p", "nosession", "category" to "proposal", "gist" to "The plan")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("ag", "s", "workerRef" to "a1", "workerCaption" to "Reviewer", "gist" to "Edit x")}}""")
         h.advance(10_000)
         assertEquals(
             listOf(
@@ -110,13 +110,13 @@ class StateApprovalsTest {
     @Test fun anAgentsApprovalWaitsTenSeconds() {
         val h = StateHarness(visible = false)
         h.snap(snapshot(listOf(session("s"))))
-        h.msg("""{"t":"approval","approval":${approval("ag", "s", "agentId" to "a1")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("ag", "s", "workerRef" to "a1")}}""")
         h.advance(9_999)
         assertTrue(h.events.approvals.isEmpty())
         h.advance(1)
         assertEquals(listOf("ag"), h.events.approvals.map { it.first.id })
         // Said again: already seen.
-        h.msg("""{"t":"approval","approval":${approval("ag", "s", "agentId" to "a1")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("ag", "s", "workerRef" to "a1")}}""")
         h.advance(20_000)
         assertEquals(1, h.events.approvals.size)
     }
@@ -125,19 +125,19 @@ class StateApprovalsTest {
         val h = StateHarness(visible = false)
         h.snap(snapshot(listOf(session("s"))))
         // Resolved by the server.
-        h.msg("""{"t":"approval","approval":${approval("r", "s", "agentId" to "a1")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("r", "s", "workerRef" to "a1")}}""")
         // Answered here.
-        h.msg("""{"t":"approval","approval":${approval("a", "s", "agentId" to "a1")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("a", "s", "workerRef" to "a1")}}""")
         // No longer pending.
-        h.msg("""{"t":"approval","approval":${approval("d", "s", "agentId" to "a1")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("d", "s", "workerRef" to "a1")}}""")
         // Resolved while still pending (an agent settling its own).
-        h.msg("""{"t":"approval","approval":${approval("k", "s", "agentId" to "a1")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("k", "s", "workerRef" to "a1")}}""")
         h.advance(3_000)
-        h.msg("""{"t":"approval.resolved","id":"r","decision":"allow"}""")
+        h.msg("""{"topic":"permit.settled","ref":"r","verdict":"grant"}""")
         h.state.markAnswered(listOf("a"), Resolution.Allowed)
         h.state.dropApprovals(listOf("d"))
-        h.state.message(HubMessage.ApprovalResolved("k", "s", "allow", "agent"))
-        h.state.message(HubMessage.ApprovalAsked(StateKit.snapshotOf(snapshot(approvals = listOf(approval("k", "s", "agentId" to "a1")))).approvals.single()))
+        h.state.message(HubMessage.ApprovalResolved("k", "s", "grant", "agent"))
+        h.state.message(HubMessage.ApprovalAsked(StateKit.snapshotOf(snapshot(approvals = listOf(approval("k", "s", "workerRef" to "a1")))).approvals.single()))
         h.advance(10_000)
         assertTrue(h.events.approvals.isEmpty())
     }
@@ -145,9 +145,9 @@ class StateApprovalsTest {
     @Test fun oneWaitPerIdAtATime() {
         val h = StateHarness(visible = false)
         h.snap(snapshot(listOf(session("s"))))
-        h.msg("""{"t":"approval","approval":${approval("ag", "s", "agentId" to "a1")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("ag", "s", "workerRef" to "a1")}}""")
         h.advance(5_000)
-        h.msg("""{"t":"approval","approval":${approval("ag", "s", "agentId" to "a1")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("ag", "s", "workerRef" to "a1")}}""")
         h.advance(5_000)
         assertEquals("the first wait decides", 1, h.events.approvals.size)
         h.advance(10_000)
@@ -158,7 +158,7 @@ class StateApprovalsTest {
         val h = StateHarness(visible = false)
         h.advance(4_000)
         // Made 4 seconds ago: 6 left.
-        h.snap(snapshot(listOf(session("s")), listOf(approval("ag", "s", "agentId" to "a1", "createdAt" to BASE))))
+        h.snap(snapshot(listOf(session("s")), listOf(approval("ag", "s", "workerRef" to "a1", "madeTime" to BASE))))
         h.advance(5_999)
         assertTrue(h.events.approvals.isEmpty())
         h.advance(1)
@@ -168,13 +168,13 @@ class StateApprovalsTest {
     @Test fun aSnapshotsAgentApprovalThatHasWaitedIsNotifiedAtOnce() {
         val h = StateHarness(visible = false)
         h.advance(10_000)
-        h.snap(snapshot(listOf(session("s")), listOf(approval("ag", "s", "agentId" to "a1", "createdAt" to BASE))))
+        h.snap(snapshot(listOf(session("s")), listOf(approval("ag", "s", "workerRef" to "a1", "madeTime" to BASE))))
         assertEquals(listOf("ag"), h.events.approvals.map { it.first.id })
     }
 
     @Test fun aSnapshotsAgentApprovalFromTheFutureCountsAsJustMade() {
         val h = StateHarness(visible = false)
-        h.snap(snapshot(listOf(session("s")), listOf(approval("ag", "s", "agentId" to "a1", "createdAt" to BASE + 3_600_000))))
+        h.snap(snapshot(listOf(session("s")), listOf(approval("ag", "s", "workerRef" to "a1", "madeTime" to BASE + 3_600_000))))
         h.advance(9_999)
         assertTrue(h.events.approvals.isEmpty())
         h.advance(1)
@@ -184,7 +184,7 @@ class StateApprovalsTest {
     @Test fun foregroundOnScreenMarksPendingAsSeen() {
         val h = StateHarness(visible = false)
         h.snap(snapshot(listOf(session("s"))))
-        h.msg("""{"t":"approval","approval":${approval("ag", "s", "agentId" to "a1")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("ag", "s", "workerRef" to "a1")}}""")
         h.visible = true
         h.state.foreground()
         h.visible = false
@@ -192,7 +192,7 @@ class StateApprovalsTest {
         assertTrue(h.events.approvals.isEmpty())
         assertTrue(h.banners().isEmpty())
         // Off screen, foreground() marks nothing.
-        h.msg("""{"t":"approval","approval":${approval("ag2", "s", "agentId" to "a1")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("ag2", "s", "workerRef" to "a1")}}""")
         h.state.foreground()
         h.advance(10_000)
         assertEquals(listOf("ag2"), h.events.approvals.map { it.first.id })

@@ -8,7 +8,7 @@ import org.json.JSONObject
 data class Folder(val name: String, val path: String)
 
 /**
- * A folder's own folders (`GET /v1/folders`, docs/PROTOCOL.md "Folders"): [path] as the computer
+ * A folder's own folders (`GET /api/directories`, docs/PROTOCOL.md "Folders"): [path] as the computer
  * spells it, [parent] null at `/`, [home] where `~` is. [truncated]: there are [total], only the
  * first 2,000 here.
  */
@@ -23,9 +23,9 @@ data class Folders(val path: String, val parent: String?, val home: String, val 
  */
 object FolderPick {
     fun wire(o: JSONObject): Folders {
-        val path = o.str("path") ?: "/"
-        val folders = o.arr("folders").mapObjects { f -> Folder(f.str("name") ?: return@mapObjects null, f.str("path") ?: return@mapObjects null) }
-        return Folders(path, o.str("parent"), o.str("home") ?: "", folders, o.bool("truncated"), o.int("total") ?: folders.size)
+        val path = o.str("location") ?: "/"
+        val folders = o.arr("directories").mapObjects { f -> Folder(f.str("handle") ?: return@mapObjects null, f.str("location") ?: return@mapObjects null) }
+        return Folders(path, o.str("spawnedBy"), o.str("userDir") ?: "", folders, o.bool("cutShort"), o.int("count") ?: folders.size)
     }
 
     /** [path] with the home folder ([home]) as `~`; anything else as it is. */

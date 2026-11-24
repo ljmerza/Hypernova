@@ -70,7 +70,7 @@ class AboutUpdateTest {
 
     @Test fun theAppMessageReplacesTheOffer() {
         val mac = MacInfo(id = "m", name = "z2", daemonVersion = "0.6.0", claudeVersion = null, projectsRoot = null, appVersionCode = 100, appVersionName = "0.5.0")
-        Wire.withApp(mac, JSONObject("""{"versionCode":500000,"versionName":"0.6.0"}""")).let {
+        Wire.withApp(mac, JSONObject("""{"build":500000,"release":"0.6.0"}""")).let {
             assertEquals(500_000, it.appVersionCode)
             assertEquals("0.6.0", it.appVersionName)
             assertEquals("z2", it.name)
@@ -80,7 +80,7 @@ class AboutUpdateTest {
             assertNull(it.appVersionCode)
             assertNull(it.appVersionName)
         }
-        assertNull(Wire.withApp(mac, JSONObject("""{"versionName":"0.6.0"}""")).appVersionCode)
+        assertNull(Wire.withApp(mac, JSONObject("""{"release":"0.6.0"}""")).appVersionCode)
     }
 
     @Test fun allServersOffersTheNewestOfAny() {

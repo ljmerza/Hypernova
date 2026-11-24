@@ -12,7 +12,7 @@ class LiveHubUnpairTest {
     @After
     fun tearDown() = rig.close()
 
-    private val refused = """{"error":{"code":"unauthorized","message":"this device was removed"}}"""
+    private val refused = LiveJson.refusal("not_signed", "this device was removed")
 
     private fun assertNothingMoreAfterUnpairing(hub: LiveHub) {
         val before = rig.server.requests.size
@@ -31,7 +31,7 @@ class LiveHubUnpairTest {
 
     @Test
     fun a401OnAnActionUnpairsTheLinkAndItStopsForGood() {
-        rig.server.reply("POST", "/v1/sessions/s1/mode", 401, refused)
+        rig.server.reply("POST", "/api/chats/s1/ask-mode", 401, refused)
         val hub = rig.make()
         rig.connect(hub)
 
@@ -46,7 +46,7 @@ class LiveHubUnpairTest {
 
     @Test
     fun a401OnAChatRequestUnpairsTheLinkToo() {
-        rig.server.reply("POST", "/v1/sessions/s1/prompt", 401, refused)
+        rig.server.reply("POST", "/api/chats/s1/say", 401, refused)
         val hub = rig.make()
         rig.connect(hub)
         val r = rig.call { hub.send("s1", "hello") }
@@ -58,7 +58,7 @@ class LiveHubUnpairTest {
 
     @Test
     fun a401OnTheSnapshotUnpairsBeforeAnySocket() {
-        rig.server.reply("GET", "/v1/snapshot", 401, refused)
+        rig.server.reply("GET", "/api/overview", 401, refused)
         val hub = rig.make()
         hub.start()
         rig.pump("unpaired") { hub.link.state == LinkState.Unpaired }

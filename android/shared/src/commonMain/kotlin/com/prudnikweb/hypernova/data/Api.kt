@@ -68,6 +68,10 @@ enum class Problem {
     CodeExpired,
     /** The server answered with an error, or something it sent can't be read. */
     Server,
+    /** The server speaks a newer protocol than this app: the person must update the app. */
+    AppOutdated,
+    /** The server speaks an older protocol than this app: the person must update the server. */
+    ServerOutdated,
 }
 
 /**
@@ -235,8 +239,9 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
 
     // ── Internals ──
 
+    /** Every request: the protocol this app speaks, and the bearer header when there's a token. */
     private fun request(url: String): Request.Builder {
-        val b = Request.Builder().url(url)
+        val b = Request.Builder().url(url).header(PROTOCOL_HEADER, PROTOCOL.toString())
         if (token != null) b.header("Authorization", "Bearer $token")
         return b
     }
@@ -308,7 +313,7 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
         return Read(response.code, cappedBytes(body, max), body.contentType()?.let { "${it.type}/${it.subtype}" }, viewOnly(response))
     }
 
-    private fun viewOnly(response: Response) = response.header("X-Hypernova-View-Only") == "1"
+    private fun viewOnly(response: Response) = response.header(VIEW_ONLY_HEADER) == "1"
 
     private fun fetch(
         call: Call,
@@ -363,6 +368,11 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
     }
 
     companion object {
+        /** The protocol this app speaks, sent with every request as [PROTOCOL_HEADER]. */
+        const val PROTOCOL = 2
+        const val PROTOCOL_HEADER = "Protocol"
+
+        private const val VIEW_ONLY_HEADER = "Watch-Only"
         private const val MAX_JSON = 8L * 1024 * 1024
         private const val MAX_ERROR_BODY = 1L * 1024 * 1024
         private const val PROGRESS_EVERY_NS = 80_000_000L
@@ -387,20 +397,28 @@ class Api(val base: String, private val token: String?, private val fixed: NetRo
             return buffer.readByteArray()
         }
 
-        /** The server's `{"error": {"code", "message"}}` (or none) as an [ApiException]. */
+        /**
+         * The server's refusal `{"refusal": {"cause", "sentence"}}` (or none) as an [ApiException]. A 426 is a
+         * protocol mismatch: [Problem.ServerOutdated] for the cause `server_too_old`, else [Problem.AppOutdated].
+         */
         fun errorOf(status: Int, body: String): ApiException {
-            val error = try {
-                JSONObject(body).obj("error")
+            val refusal = try {
+                JSONObject(body).obj("refusal")
             } catch (e: Exception) {
                 null
             }
+            val cause = refusal?.str("cause")
             val problem = when {
+                status == 426 -> if (cause == SERVER_TOO_OLD) Problem.ServerOutdated else Problem.AppOutdated
                 status == 401 -> Problem.Unauthorized
-                status in 502..504 && error == null -> Problem.NotRunning
+                status in 502..504 && refusal == null -> Problem.NotRunning
                 else -> Problem.Server
             }
-            return ApiException(problem, status, error?.str("code"), error?.str("message"), error = error)
+            return ApiException(problem, status, cause, refusal?.str("sentence"), error = refusal)
         }
+
+        /** The refusal's cause when the server's protocol is older than this app's. */
+        private const val SERVER_TOO_OLD = "server_too_old"
 
         /** [path] as a query string value (`/a b` → `%2Fa+b`). */
         fun q(path: String): String = URLEncoder.encode(path, "UTF-8")

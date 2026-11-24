@@ -118,17 +118,17 @@ class DataPairingCertStoreTest {
         val keys = MemKeys()
         keys.ensure()
         val cert = certFor(keys)
-        val s = server(json(200, JSONObject().put("cert", mime(cert)).put("ca", b64(ca.certificate)).put("fingerprint", "cd".repeat(32)).toString()))
+        val s = server(json(200, JSONObject().put("certificate", mime(cert)).put("authority", b64(ca.certificate)).put("certHash", "cd".repeat(32)).toString()))
         val storage = MemStorage()
         val store = DeviceCertStore(storage, keys)
         store.request(api(s), "dev-1")
         val r = s.takeRequest(10, TimeUnit.SECONDS)!!
         assertEquals("POST", r.method)
-        assertEquals("/v1/device/cert", r.path)
+        assertEquals("/api/phones/certificate", r.path)
         assertEquals("Bearer hn_tok_certstore01", r.getHeader("Authorization"))
         val body = JSONObject(r.body.readUtf8())
-        assertEquals(setOf("csr"), body.keys().asSequence().toSet())
-        val der = Base64.getDecoder().decode(body.getString("csr"))
+        assertEquals(setOf("certRequest"), body.keys().asSequence().toSet())
+        val der = Base64.getDecoder().decode(body.getString("certRequest"))
         assertEquals(0x30, der[0].toInt() and 0xff)
         assertEquals(cert, store.identity()!!.chain[0])
         assertEquals("cd".repeat(32), storage.mem("hypernova.cert").getString("fp", null))
@@ -140,9 +140,9 @@ class DataPairingCertStoreTest {
         keys.ensure()
         val cert = b64(certFor(keys))
         for ((answer, expected) in listOf(
-            JSONObject().put("ca", b64(ca.certificate)) to "no_cert",
-            JSONObject().put("cert", "").put("ca", b64(ca.certificate)) to "no_cert",
-            JSONObject().put("cert", cert) to "no_ca",
+            JSONObject().put("authority", b64(ca.certificate)) to "no_cert",
+            JSONObject().put("certificate", "").put("authority", b64(ca.certificate)) to "no_cert",
+            JSONObject().put("certificate", cert) to "no_ca",
         )) {
             val s = server(json(200, answer.toString()))
             val store = DeviceCertStore(MemStorage(), keys)
@@ -164,7 +164,7 @@ class DataPairingCertStoreTest {
     @Test
     fun aFailedRequestThrowsAsPostDoes() {
         val keys = MemKeys()
-        val s = server(json(403, """{"error":{"code":"forbidden","message":"no"}}"""))
+        val s = server(json(403, """{"refusal":{"cause":"off_limits","sentence":"no"}}"""))
         val store = DeviceCertStore(MemStorage(), keys)
         val e = runBlocking {
             try {
@@ -175,7 +175,8 @@ class DataPairingCertStoreTest {
         }!!
         assertEquals(Problem.Server, e.problem)
         assertEquals(403, e.status)
-        assertEquals("forbidden", e.code)
+        assertEquals("off_limits", e.code)
+        assertEquals("no", e.serverMessage)
         assertNull(store.identity())
     }
 
@@ -187,7 +188,7 @@ class DataPairingCertStoreTest {
         val storage = MemStorage()
         val store = DeviceCertStore(storage, keys)
         store.install(b64(good), b64(ca.certificate), null)
-        val s = server(json(200, JSONObject().put("cert", "bm90IGEgY2VydA==").put("ca", b64(ca.certificate)).toString()))
+        val s = server(json(200, JSONObject().put("certificate", "bm90IGEgY2VydA==").put("authority", b64(ca.certificate)).toString()))
         val e = runBlocking {
             try {
                 store.request(api(s), "dev-1"); null
@@ -197,5 +198,25 @@ class DataPairingCertStoreTest {
         }
         assertEquals("bad_cert", e!!.code)
         assertEquals(good, store.identity()!!.chain[0])
+    }
+
+    @Test
+    fun anAnswerInTheOldNamesIsNoLongerRead() {
+        val keys = MemKeys()
+        keys.ensure()
+        val old = JSONObject().put("cert", b64(certFor(keys))).put("ca", b64(ca.certificate)).put("fingerprint", "cd".repeat(32))
+        val s = server(json(200, old.toString()))
+        val storage = MemStorage()
+        val store = DeviceCertStore(storage, keys)
+        val e = runBlocking {
+            try {
+                store.request(api(s), "dev-1"); null
+            } catch (x: ApiException) {
+                x
+            }
+        }
+        assertEquals("no_cert", e!!.code)
+        assertNull(store.identity())
+        assertEquals(emptyMap<String, Any?>(), storage.mem("hypernova.cert").all)
     }
 }

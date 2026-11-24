@@ -15,7 +15,7 @@ class RouteChoiceLanInfoTest {
 
     @Test
     fun fullObject() {
-        val i = parse("""{"port":47000,"addresses":["192.168.1.20"," fd00::1 ",null,"",7],"fingerprint":"${fp.uppercase()}","deviceCert":true}""")!!
+        val i = parse("""{"listenOn":47000,"ips":["192.168.1.20"," fd00::1 ",null,"",7],"certHash":"${fp.uppercase()}","hasDeviceCertificate":true}""")!!
         assertEquals(LanInfo(47000, listOf("192.168.1.20", "fd00::1", "7"), fp, true), i)
     }
 
@@ -24,7 +24,7 @@ class RouteChoiceLanInfoTest {
 
     @Test
     fun portForms() {
-        fun port(v: String) = parse("""{"fingerprint":"$fp","port":$v}""")!!.port
+        fun port(v: String) = parse("""{"certHash":"$fp","listenOn":$v}""")!!.port
         assertEquals(47000, port("47000"))
         assertEquals(47000, port("47000.9"))
         assertEquals(47000, port("\"47000\""))
@@ -47,26 +47,26 @@ class RouteChoiceLanInfoTest {
         assertEquals(LanInfo.DEFAULT_PORT, port("true"))
         assertEquals(LanInfo.DEFAULT_PORT, port("[80]"))
         assertEquals(LanInfo.DEFAULT_PORT, port("{}"))
-        assertEquals(LanInfo.DEFAULT_PORT, parse("""{"fingerprint":"$fp"}""")!!.port)
+        assertEquals(LanInfo.DEFAULT_PORT, parse("""{"certHash":"$fp"}""")!!.port)
     }
 
     @Test
     fun addressForms() {
-        fun addrs(v: String) = parse("""{"fingerprint":"$fp","addresses":$v}""")!!.addresses
-        assertEquals(emptyList<String>(), parse("""{"fingerprint":"$fp"}""")!!.addresses)
+        fun addrs(v: String) = parse("""{"certHash":"$fp","ips":$v}""")!!.addresses
+        assertEquals(emptyList<String>(), parse("""{"certHash":"$fp"}""")!!.addresses)
         assertEquals(emptyList<String>(), addrs("null"))
         assertEquals(emptyList<String>(), addrs("\"192.168.1.20\""))
         assertEquals(emptyList<String>(), addrs("{}"))
         assertEquals(emptyList<String>(), addrs("[]"))
         assertEquals(listOf("b", "a", "b"), addrs("""[" b ", null, "a", "  ", "b"]"""))
         assertEquals(listOf("1.5", "true"), addrs("""[1.5, true]"""))
-        val o = JSONObject().put("fingerprint", fp).put("addresses", JSONArray().put(JSONObject.NULL).put("x"))
+        val o = JSONObject().put("certHash", fp).put("ips", JSONArray().put(JSONObject.NULL).put("x"))
         assertEquals(listOf("x"), LanInfo.parse(o)!!.addresses)
     }
 
     @Test
     fun deviceCertForms() {
-        fun dc(v: String) = parse("""{"fingerprint":"$fp","deviceCert":$v}""")!!.deviceCert
+        fun dc(v: String) = parse("""{"certHash":"$fp","hasDeviceCertificate":$v}""")!!.deviceCert
         assertTrue(dc("true"))
         assertTrue(dc("\"true\""))
         assertTrue(dc("\"TrUe\""))
@@ -76,20 +76,31 @@ class RouteChoiceLanInfoTest {
         assertFalse(dc("1"))
         assertFalse(dc("null"))
         assertFalse(dc("\"yes\""))
-        assertFalse(parse("""{"fingerprint":"$fp"}""")!!.deviceCert)
+        assertFalse(parse("""{"certHash":"$fp"}""")!!.deviceCert)
     }
 
     @Test
     fun fingerprintForms() {
-        assertEquals(fp, parse("""{"fingerprint":"${fp.uppercase()}"}""")!!.fingerprint)
-        assertNull(parse("""{"fingerprint":true}"""))
-        assertNull(parse("""{"fingerprint":["$fp"]}"""))
-        assertNull(parse("""{"fingerprint":"${fp.dropLast(1)}"}"""))
-        assertNull(parse("""{"fingerprint":"${fp}0"}"""))
-        assertNull(parse("""{"fingerprint":"${fp.dropLast(1)}z"}"""))
-        assertNull(parse("""{"fingerprint":"${fp.dropLast(1)} "}"""))
+        assertEquals(fp, parse("""{"certHash":"${fp.uppercase()}"}""")!!.fingerprint)
+        assertNull(parse("""{"certHash":true}"""))
+        assertNull(parse("""{"certHash":["$fp"]}"""))
+        assertNull(parse("""{"certHash":"${fp.dropLast(1)}"}"""))
+        assertNull(parse("""{"certHash":"${fp}0"}"""))
+        assertNull(parse("""{"certHash":"${fp.dropLast(1)}z"}"""))
+        assertNull(parse("""{"certHash":"${fp.dropLast(1)} "}"""))
         assertNull(parse("""{}"""))
         // A good fingerprint is enough; everything else falls back.
-        assertEquals(LanInfo(LanInfo.DEFAULT_PORT, emptyList(), fp, false), parse("""{"fingerprint":"$fp"}"""))
+        assertEquals(LanInfo(LanInfo.DEFAULT_PORT, emptyList(), fp, false), parse("""{"certHash":"$fp"}"""))
+    }
+
+    @Test
+    fun oldWireNamesAreNoLongerRead() {
+        // Protocol 1's names: without a certHash there is nothing to pin, so nothing at all.
+        assertNull(parse("""{"port":47000,"addresses":["192.168.1.20"],"fingerprint":"$fp","deviceCert":true}"""))
+        // Beside a new certHash, the old port, addresses and deviceCert are ignored: every field falls back.
+        assertEquals(
+            LanInfo(LanInfo.DEFAULT_PORT, emptyList(), fp, false),
+            parse("""{"certHash":"$fp","port":47000,"addresses":["192.168.1.20"],"deviceCert":true}"""),
+        )
     }
 }

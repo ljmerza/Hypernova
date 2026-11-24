@@ -8,9 +8,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// The server's answers and live messages about Claude Code, inline in the protocol-2 names (the same content as
+// the contract fixtures rest-claude.json, rest-claude-login-continue.json, ws-claude.json, ws-claude-update.json).
+private const val REST_CLAUDE = """{"claude":{"present":true,"release":"2.1.314","hasAgentKit":true,"asJobs":true,"loginContinue":true,"startMode":"default","upgrade":null}}"""
+private const val REST_CLAUDE_LOGIN_CONTINUE = """{"claude":{"present":true,"release":"2.1.314","hasAgentKit":true,"asJobs":true,"loginContinue":false,"startMode":"default","upgrade":null}}"""
+private const val WS_CLAUDE = """{"topic":"claude.changed","claude":{"present":true,"release":"2.1.314","hasAgentKit":true,"asJobs":true,"loginContinue":true,"startMode":"default","upgrade":null}}"""
+private const val WS_CLAUDE_UPDATE = """{"topic":"claude.changed","claude":{"present":true,"release":"2.1.314","hasAgentKit":true,"asJobs":true,"loginContinue":true,"startMode":"acceptEdits","upgrade":{"latest":"2.1.320","canUpgrade":true,"invocation":null,"updating":false}}}"""
+
 class BoardLeadClaudeStateTest {
-    private fun fixture(name: String) =
-        JSONObject(javaClass.classLoader!!.getResource("fixtures/$name")!!.readText()).getJSONObject("claude")
+    private fun fixture(json: String) = JSONObject(json).getJSONObject("claude")
 
     private fun parse(json: String) = ClaudeState.parse(JSONObject(json))!!
 
@@ -21,28 +27,32 @@ class BoardLeadClaudeStateTest {
     @Test fun restFixture() {
         assertEquals(
             ClaudeState(available = true, version = "2.1.314", agents = true, loginContinue = true, startMode = "default", update = null),
-            ClaudeState.parse(fixture("rest-claude.json")),
+            ClaudeState.parse(fixture(REST_CLAUDE)),
         )
     }
 
     @Test fun restLoginContinueFixture() {
         assertEquals(
             ClaudeState(available = true, version = "2.1.314", agents = true, loginContinue = false, startMode = "default", update = null),
-            ClaudeState.parse(fixture("rest-claude-login-continue.json")),
+            ClaudeState.parse(fixture(REST_CLAUDE_LOGIN_CONTINUE)),
         )
     }
 
     @Test fun wsFixture() {
         assertEquals(
             ClaudeState(available = true, version = "2.1.314", agents = true, loginContinue = true, startMode = "default", update = null),
-            ClaudeState.parse(fixture("ws-claude.json")),
+            ClaudeState.parse(fixture(WS_CLAUDE)),
         )
     }
 
     @Test fun wsUpdateFixture() {
-        val s = ClaudeState.parse(fixture("ws-claude-update.json"))!!
+        val o = fixture(WS_CLAUDE_UPDATE)
+        val s = ClaudeState.parse(o)!!
         assertEquals("acceptEdits", s.startMode)
-        assertEquals(AgentUpdateNotice(latest = "2.1.320", canUpdate = true, command = null, updating = false), s.update)
+        // The notice inside is read by the host's AgentUpdateNotice.wire, whatever names it reads.
+        assertEquals(AgentUpdateNotice.wire(o.getJSONObject("upgrade")), s.update)
+        assertEquals("2.1.320", s.update!!.latest)
+        assertFalse(s.update!!.updating)
         assertTrue(s.available)
         assertEquals("2.1.314", s.version)
     }
@@ -62,34 +72,34 @@ class BoardLeadClaudeStateTest {
 
     @Test fun availableReadings() {
         assertTrue(parse("{}").available)
-        assertTrue(parse("""{"available":null}""").available)
-        assertTrue(parse("""{"available":true}""").available)
-        assertFalse(parse("""{"available":false}""").available)
-        assertFalse(parse("""{"available":"false"}""").available)
-        assertFalse(parse("""{"available":"FaLsE"}""").available)
-        assertTrue(parse("""{"available":"TRUE"}""").available)
-        assertTrue(parse("""{"available":"no"}""").available)
-        assertTrue(parse("""{"available":0}""").available)
-        assertTrue(parse("""{"available":{}}""").available)
+        assertTrue(parse("""{"present":null}""").available)
+        assertTrue(parse("""{"present":true}""").available)
+        assertFalse(parse("""{"present":false}""").available)
+        assertFalse(parse("""{"present":"false"}""").available)
+        assertFalse(parse("""{"present":"FaLsE"}""").available)
+        assertTrue(parse("""{"present":"TRUE"}""").available)
+        assertTrue(parse("""{"present":"no"}""").available)
+        assertTrue(parse("""{"present":0}""").available)
+        assertTrue(parse("""{"present":{}}""").available)
     }
 
     @Test fun versionReadings() {
         assertNull(parse("{}").version)
-        assertNull(parse("""{"version":null}""").version)
-        assertNull(parse("""{"version":""}""").version)
-        assertNull(parse("""{"version":"   "}""").version)
-        assertEquals("2.0", parse("""{"version":"2.0"}""").version)
-        assertEquals("3", parse("""{"version":3}""").version)
+        assertNull(parse("""{"release":null}""").version)
+        assertNull(parse("""{"release":""}""").version)
+        assertNull(parse("""{"release":"   "}""").version)
+        assertEquals("2.0", parse("""{"release":"2.0"}""").version)
+        assertEquals("3", parse("""{"release":3}""").version)
     }
 
     @Test fun agentsReadings() {
         assertNull(parse("{}").agents)
-        assertEquals(false, parse("""{"agents":null}""").agents)
-        assertEquals(true, parse("""{"agents":true}""").agents)
-        assertEquals(false, parse("""{"agents":false}""").agents)
-        assertEquals(true, parse("""{"agents":"True"}""").agents)
-        assertEquals(false, parse("""{"agents":"yes"}""").agents)
-        assertEquals(false, parse("""{"agents":1}""").agents)
+        assertEquals(false, parse("""{"asJobs":null}""").agents)
+        assertEquals(true, parse("""{"asJobs":true}""").agents)
+        assertEquals(false, parse("""{"asJobs":false}""").agents)
+        assertEquals(true, parse("""{"asJobs":"True"}""").agents)
+        assertEquals(false, parse("""{"asJobs":"yes"}""").agents)
+        assertEquals(false, parse("""{"asJobs":1}""").agents)
     }
 
     @Test fun loginContinueReadings() {
@@ -111,20 +121,29 @@ class BoardLeadClaudeStateTest {
 
     @Test fun updateReadings() {
         assertNull(parse("{}").update)
-        assertNull(parse("""{"update":null}""").update)
-        assertNull(parse("""{"update":"2.0"}""").update)
-        assertNull(parse("""{"update":{"latest":""}}""").update)
-        assertEquals(
-            AgentUpdateNotice(latest = "9.9", canUpdate = false, command = "npm i -g x", updating = true),
-            parse("""{"update":{"latest":"9.9","command":"npm i -g x","updating":true}}""").update,
-        )
+        assertNull(parse("""{"upgrade":null}""").update)
+        assertNull(parse("""{"upgrade":"2.0"}""").update)
+        assertNull(parse("""{"upgrade":{"latest":""}}""").update)
+        // The notice's own fields are the host's AgentUpdateNotice.wire to read; this checks it is handed `upgrade`.
+        val notice = """{"latest":"9.9","invocation":"npm i -g x","updating":true}"""
+        val u = parse("""{"upgrade":$notice}""").update!!
+        assertEquals(AgentUpdateNotice.wire(JSONObject(notice)), u)
+        assertEquals("9.9", u.latest)
+        assertTrue(u.updating)
     }
 
     @Test fun otherKeysIgnoredAndComparedByValue() {
-        val a = parse("""{"version":"1","sdk":false,"extra":[1,2]}""")
-        val b = parse("""{"version":"1"}""")
+        val a = parse("""{"release":"1","hasAgentKit":false,"extra":[1,2]}""")
+        val b = parse("""{"release":"1"}""")
         assertEquals(a, b)
         assertEquals(a.hashCode(), b.hashCode())
-        assertNotEquals(a, parse("""{"version":"2"}"""))
+        assertNotEquals(a, parse("""{"release":"2"}"""))
+    }
+
+    @Test fun oldNamesAreNoLongerRead() {
+        val s = parse(
+            """{"available":false,"version":"2.1.314","agents":true,"update":{"latest":"9.9","canUpdate":true,"updating":false}}""",
+        )
+        assertEquals(ClaudeState(available = true, version = null), s)
     }
 }

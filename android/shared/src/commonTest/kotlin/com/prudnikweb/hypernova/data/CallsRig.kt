@@ -135,7 +135,7 @@ object CallsData {
 
     /** A session as the server sends it; [extra] (`,"key":value…`) adds or replaces fields. */
     fun session(id: String, title: String = "Applied", extra: String = ""): String {
-        val o = JSONObject("""{"id":"$id","title":"$title","cwd":"/p/app","state":"idle","permissionMode":"default"}""")
+        val o = JSONObject("""{"ref":"$id","heading":"$title","workFolder":"/p/app","condition":"resting","askMode":"default"}""")
         val more = JSONObject("{" + extra.removePrefix(",") + "}")
         for (k in more.keys()) o.put(k, more.get(k))
         return o.toString()
@@ -144,21 +144,21 @@ object CallsData {
     fun snapshot(): JSONObject = JSONObject(
         """
         {
-          "mac": {"id": "mac-id", "name": "Studio", "update": {"auto": true, "available": false, "state": "idle"}, "debug": {"on": false}},
-          "sessions": [
-            ${session("s1", "One", ""","model":"m-old","stoppedForAway":true,"term":{"id":"t1","mac":1,"phone":0}""")},
-            ${session("s2", "Two", ""","model":"m-two"""")}
+          "computer": {"ref": "mac-id", "handle": "Studio", "upgrade": {"automatic": true, "present": false, "condition": "resting"}, "tracing": {"engaged": false}},
+          "chats": [
+            ${session("s1", "One", ""","llm":"m-old","pausedAway":true,"tty":{"ref":"t1","computerCols":1,"handsetCols":0}""")},
+            ${session("s2", "Two", ""","llm":"m-two"""")}
           ],
-          "approvals": [
-            {"id": "a1", "sessionId": "s1", "kind": "tool", "toolName": "Bash", "summary": "ls", "createdAt": $NOW},
-            {"id": "a2", "sessionId": "s1", "kind": "tool", "toolName": "Bash", "summary": "pwd", "createdAt": $NOW},
-            {"id": "a3", "sessionId": "s1", "kind": "tool", "toolName": "Bash", "summary": "env", "createdAt": $NOW}
+          "permits": [
+            {"ref": "a1", "chatRef": "s1", "category": "call", "function": "Bash", "gist": "ls", "madeTime": $NOW},
+            {"ref": "a2", "chatRef": "s1", "category": "call", "function": "Bash", "gist": "pwd", "madeTime": $NOW},
+            {"ref": "a3", "chatRef": "s1", "category": "call", "function": "Bash", "gist": "env", "madeTime": $NOW}
           ],
-          "providers": [
-            {"id": "anthropic", "name": "Anthropic", "kind": "anthropic", "builtIn": true},
-            {"id": "p1", "name": "Proxy", "kind": "custom", "models": {"default": "x"}}
+          "backends": [
+            {"ref": "anthropic", "handle": "Anthropic", "category": "anthropic", "shipped": true},
+            {"ref": "p1", "handle": "Proxy", "category": "self_hosted", "llms": {"main": "x"}}
           ],
-          "account": {"state": "ok"}
+          "identity": {"condition": "fine"}
         }
         """.trimIndent(),
     )
@@ -200,13 +200,13 @@ class CallsRig(scope: CoroutineScope) {
         server.enqueue(MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body))
     }
 
-    /** A refusal: [code] the status, with the server's code and message when given. */
+    /** A refusal (protocol 2's `{"refusal": {"cause", "sentence"}}`): [status], with the server's code and message when given. */
     fun refuse(status: Int = 400, code: String? = "nope", message: String? = CallsData.REFUSED, extra: JSONObject.() -> Unit = {}) {
         val err = JSONObject()
-        if (code != null) err.put("code", code)
-        if (message != null) err.put("message", message)
+        if (code != null) err.put("cause", code)
+        if (message != null) err.put("sentence", message)
         err.extra()
-        answer(JSONObject().put("error", err).toString(), status)
+        answer(JSONObject().put("refusal", err).toString(), status)
     }
 
     fun take(): RecordedRequest = server.takeRequest(5, TimeUnit.SECONDS) ?: throw AssertionError("no request arrived")

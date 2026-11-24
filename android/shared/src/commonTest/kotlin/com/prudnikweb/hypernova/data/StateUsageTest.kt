@@ -17,20 +17,20 @@ class StateUsageTest {
     private val fiveHours = 5 * hour
     private val week = 7 * 24 * hour
 
-    private fun win(pct: Number, resetsAt: Long) = obj("pct" to pct, "resetsAt" to resetsAt)
+    private fun win(pct: Number, resetsAt: Long) = obj("percentUsed" to pct, "refillTime" to resetsAt)
 
-    private fun usage(fiveHour: JSONObject?, sevenDay: JSONObject?, source: String = "official", vararg extra: Pair<String, Any?>) =
-        obj("fiveHour" to fiveHour, "sevenDay" to sevenDay, "source" to source, "observedAt" to BASE - 5).also { o -> extra.forEach { (k, v) -> o.put(k, v) } }
+    private fun usage(fiveHour: JSONObject?, sevenDay: JSONObject?, source: String = "from_anthropic", vararg extra: Pair<String, Any?>) =
+        obj("shortWindow" to fiveHour, "weeklyWindow" to sevenDay, "comesFrom" to source, "seenTime" to BASE - 5).also { o -> extra.forEach { (k, v) -> o.put(k, v) } }
 
     private fun ready(account: JSONObject? = null): StateHarness = StateHarness().also {
-        it.snap(snapshot(extra = arrayOf("account" to (account ?: obj("state" to "ok")))))
+        it.snap(snapshot(extra = arrayOf("identity" to (account ?: obj("condition" to "fine")))))
     }
 
-    private fun StateHarness.usage(u: JSONObject?) = msg(JSONObject().put("t", "usage").put("usage", u ?: JSONObject.NULL).toString())
+    private fun StateHarness.usage(u: JSONObject?) = msg(JSONObject().put("topic", "allowance.changed").put("allowance", u ?: JSONObject.NULL).toString())
 
     private fun limited(window: String, resetsAt: Long, usingCredits: Boolean = false, since: Long? = BASE - 100) = obj(
-        "state" to "limited", "plan" to "max", "checkedAt" to 11, "loginExpiresAt" to 22, "reason" to "r", "since" to since,
-        "limit" to obj("window" to window, "resetsAt" to resetsAt, "usingCredits" to usingCredits),
+        "condition" to "capped", "tier" to "max", "verifiedTime" to 11, "accessLapseTime" to 22, "cause" to "r", "beganTime" to since,
+        "cap" to obj("bucket" to window, "refillTime" to resetsAt, "onCredits" to usingCredits),
     )
 
     /** [u] as the screens get it: when the host's [UsageWindow.fiveHourReported] says the 5-hour window isn't reported, its [UsageWindow.weekAsDisk]. */
@@ -44,13 +44,13 @@ class StateUsageTest {
         assertEquals(expected, actual.copy(fiveHour = expected.fiveHour, sevenDay = expected.sevenDay))
     }
 
-    private val okAccount = Wire.account(obj("state" to "ok"))
+    private val okAccount = Wire.account(obj("condition" to "fine"))
 
     @Test fun officialWindowsFillTheMeters() {
         val h = ready()
-        val json = usage(win(40, BASE + hour), win(62.5, BASE + 2 * hour), "official",
-            "rate" to obj("fiveHour" to 1.5, "sevenDay" to 0.5),
-            "models" to org.json.JSONArray().put(obj("label" to "Sonnet", "pct" to 12, "resetsAt" to BASE + 3 * hour)))
+        val json = usage(win(40, BASE + hour), win(62.5, BASE + 2 * hour), "from_anthropic",
+            "pace" to obj("shortWindow" to 1.5, "weeklyWindow" to 0.5),
+            "perLlm" to org.json.JSONArray().put(obj("caption" to "Sonnet", "percentUsed" to 12, "refillTime" to BASE + 3 * hour)))
         h.usage(json)
         val w = Wire.usage(json)!!
         val now = h.now()
@@ -71,7 +71,7 @@ class StateUsageTest {
 
     @Test fun onlyOfficialWindowsCount() {
         val h = ready()
-        val json = usage(win(40, BASE + hour), win(50, BASE + hour), "stale", "rate" to obj("fiveHour" to 1))
+        val json = usage(win(40, BASE + hour), win(50, BASE + hour), "outdated", "pace" to obj("shortWindow" to 1))
         h.usage(json)
         val w = Wire.usage(json)!!
         val now = h.now()
@@ -108,19 +108,19 @@ class StateUsageTest {
         assertEquals(BASE - 5, h.state.usage.weekLimitedAt)
         // Kept while it stays full.
         h.advance(1000)
-        h.usage(usage(win(99.95, BASE + hour), win(100, BASE + 2 * hour), "official", "observedAt" to BASE + 999))
+        h.usage(usage(win(99.95, BASE + hour), win(100, BASE + 2 * hour), "from_anthropic", "seenTime" to BASE + 999))
         assertEquals(BASE - 5, h.state.usage.limitedAt)
         assertEquals(BASE - 5, h.state.usage.weekLimitedAt)
         h.usage(usage(win(50, BASE + hour), win(50, BASE + 2 * hour)))
         assertNull(h.state.usage.limitedAt)
         assertNull(h.state.usage.weekLimitedAt)
         // No observedAt: now.
-        h.usage(obj("fiveHour" to win(100, BASE + hour), "source" to "official"))
+        h.usage(obj("shortWindow" to win(100, BASE + hour), "comesFrom" to "from_anthropic"))
         assertEquals(h.now(), h.state.usage.limitedAt)
     }
 
     @Test fun aFiveHourLimitHitFillsItsMeter() {
-        val h = ready(limited("five_hour", BASE + hour))
+        val h = ready(limited("short_window", BASE + hour))
         h.usage(usage(win(20, BASE + 2 * hour), win(30, BASE + 3 * hour)))
         val u = h.state.usage
         assertEquals(1f, u.fiveHour, 0f)
@@ -131,7 +131,7 @@ class StateUsageTest {
     }
 
     @Test fun aWeeklyLimitHitFillsItsMeter() {
-        val account = limited("seven_day", BASE + hour)
+        val account = limited("weekly_window", BASE + hour)
         val h = ready(account)
         h.usage(null)
         val now = h.now()
@@ -145,7 +145,7 @@ class StateUsageTest {
     }
 
     @Test fun aLimitOnCreditsIsNoHit() {
-        val h = ready(limited("five_hour", BASE + hour, usingCredits = true))
+        val h = ready(limited("short_window", BASE + hour, usingCredits = true))
         h.usage(usage(win(20, BASE + 2 * hour), null))
         assertEquals(0.2f, h.state.usage.fiveHour, 1e-6f)
     }
@@ -153,14 +153,14 @@ class StateUsageTest {
     @Test fun anExpiredLimitBecomesOk() {
         val h = StateHarness()
         h.snap(snapshot(
-            listOf(session("s", "idle", "blocked" to obj("kind" to "limit", "text" to "t", "resetsAt" to BASE + 1000))),
-            extra = arrayOf("account" to limited("five_hour", BASE + 1000)),
+            listOf(session("s", "resting", "heldUp" to obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE + 1000))),
+            extra = arrayOf("identity" to limited("short_window", BASE + 1000)),
         ))
         assertEquals(Account.LIMITED, h.state.account.state)
-        val blocked = Wire.session(session("s", "idle", "blocked" to obj("kind" to "limit", "text" to "t", "resetsAt" to BASE + 1000))).blocked!!
+        val blocked = Wire.session(session("s", "resting", "heldUp" to obj("cause" to "cap_hit", "content" to "t", "refillTime" to BASE + 1000))).blocked!!
         val anthropic = Wire.provider(StateKit.anthropic())
         assertEquals(
-            AccountWords.activity(h.platform.strings, blocked, Wire.account(limited("five_hour", BASE + 1000)), anthropic.name, h.now(), p = anthropic),
+            AccountWords.activity(h.platform.strings, blocked, Wire.account(limited("short_window", BASE + 1000)), anthropic.name, h.now(), p = anthropic),
             h.state.session("s")!!.activity,
         )
         val published = h.events.published
@@ -215,7 +215,7 @@ class StateUsageTest {
 
     @Test fun theTimerAlsoWatchesModelMetersAndTheLimit() {
         val h = ready()
-        h.usage(usage(null, null, "official", "models" to org.json.JSONArray().put(obj("label" to "Opus", "pct" to 10, "resetsAt" to BASE + 4_000))))
+        h.usage(usage(null, null, "from_anthropic", "perLlm" to org.json.JSONArray().put(obj("caption" to "Opus", "percentUsed" to 10, "refillTime" to BASE + 4_000))))
         val before = h.state.usage
         h.advance(4_500)
         // Worked out again (a new now: the default resets moved).

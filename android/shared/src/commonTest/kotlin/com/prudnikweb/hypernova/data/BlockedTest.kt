@@ -10,7 +10,7 @@ import org.junit.Test
  * session, and the list as the Mac sends it, read with defaults; an older Mac reads as nothing blocked.
  */
 class BlockedTest {
-    private fun session(extra: String) = Wire.session(JSONObject("""{"id":"s1","title":"t","cwd":"/p/alpha","state":"idle"$extra}"""))
+    private fun session(extra: String) = Wire.session(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p/alpha","condition":"resting"$extra}"""))
 
     @Test fun theCountIsOnTheSession() {
         assertEquals(3, session(""","blockedCalls":3""").blockedCalls)
@@ -20,10 +20,10 @@ class BlockedTest {
     @Test fun readsTheListNewestFirst() {
         val list = BlockedWire.list(
             JSONObject(
-                """{"blocked":[
-                {"id":"b1","sessionId":"s1","tool":"Bash","target":"git push origin main","input":{"command":"git push origin main"},"reason":"auto_mode","why":"Pushes to the default branch","at":1000,"toolUseId":"toolu_1"},
-                {"id":"b2","sessionId":"s1","tool":"WebFetch","target":"https://example.com","reason":"away","why":null,"at":2000,"toolUseId":null},
-                {"sessionId":"s1","tool":"Bash"}
+                """{"stoppedCalls":[
+                {"ref":"b1","chatRef":"s1","function":"Bash","aim":"git push origin main","toolArgs":{"command":"git push origin main"},"cause":"auto_mode","because":"Pushes to the default branch","moment":1000,"callRef":"toolu_1"},
+                {"ref":"b2","chatRef":"s1","function":"WebFetch","aim":"https://example.com","cause":"owner_gone","because":null,"moment":2000,"callRef":null},
+                {"chatRef":"s1","function":"Bash"}
                 ]}""",
             ),
         )

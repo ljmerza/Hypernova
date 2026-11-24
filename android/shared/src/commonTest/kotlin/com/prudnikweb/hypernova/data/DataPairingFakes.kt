@@ -13,6 +13,9 @@ import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.spec.ECGenParameterSpec
 import java.util.Collections
+import okhttp3.mockwebserver.QueueDispatcher
+import okhttp3.mockwebserver.RecordedRequest
+import org.json.JSONObject
 
 /** Test doubles and helpers shared by the DataPairing tests. Everything on 127.0.0.1. */
 object DataPairingFakes {
@@ -128,17 +131,52 @@ object DataPairingFakes {
 
     fun serverCert(): HeldCertificate = HeldCertificate.Builder().commonName("listener").addSubjectAlternativeName("127.0.0.1").build()
 
-    /** A pinned listener: https on 127.0.0.1 with [cert]. */
-    fun listener(cert: HeldCertificate, clientAuth: Boolean = true): MockWebServer {
+    /** The pairing route (protocol 2). */
+    const val PAIR_PATH = "/api/link-phone"
+    const val HEALTH_PATH = "/api/health"
+    const val OLD_HEALTH_PATH = "/v1/health"
+
+    /** A protocol [version] server's answer to `GET /api/health`. */
+    fun health(version: Int = 2) = json(200, """{"success":true,"wireVersion":$version,"handle":"Studio"}""")
+
+    /**
+     * A server's version check, answered by itself; every other request takes the next queued answer
+     * ([MockWebServer.enqueue] still works). [version] null is an older server: `/api/health` is unknown (404) and
+     * `/v1/health` answers. Every request is recorded in [seen].
+     */
+    class Wire(private val version: Int? = 2) : QueueDispatcher() {
+        val seen: MutableList<RecordedRequest> = Collections.synchronizedList(ArrayList())
+
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            seen += request
+            return when {
+                request.path == HEALTH_PATH && version != null -> health(version)
+                request.path == HEALTH_PATH -> json(404, """{"error":{"code":"not_found"}}""")
+                request.path == OLD_HEALTH_PATH && version == null -> json(200, """{"ok":true,"protocol":1,"name":"Studio"}""")
+                else -> super.dispatch(request)
+            }
+        }
+    }
+
+    fun seen(s: MockWebServer): List<RecordedRequest> = (s.dispatcher as Wire).seen.let { synchronized(it) { it.toList() } }
+
+    /** The pairing requests [s] received. */
+    fun pairRequests(s: MockWebServer): List<RecordedRequest> = seen(s).filter { it.path == PAIR_PATH }
+
+    fun pairCount(s: MockWebServer): Int = pairRequests(s).size
+
+    /** A pinned listener: https on 127.0.0.1 with [cert], speaking protocol [version] (null: an older server). */
+    fun listener(cert: HeldCertificate, clientAuth: Boolean = true, version: Int? = 2): MockWebServer {
         val hs = HandshakeCertificates.Builder().heldCertificate(cert).build()
         val s = MockWebServer()
+        s.dispatcher = Wire(version)
         s.useHttps(hs.sslSocketFactory(), false)
         if (clientAuth) s.requestClientAuth()
         s.start(LOOPBACK, 0)
         return s
     }
 
-    fun plain(): MockWebServer = MockWebServer().also { it.start(LOOPBACK, 0) }
+    fun plain(version: Int? = 2): MockWebServer = MockWebServer().also { it.dispatcher = Wire(version); it.start(LOOPBACK, 0) }
 
     fun baseOf(s: MockWebServer): String = "http://127.0.0.1:${s.port}"
 
@@ -148,7 +186,11 @@ object DataPairingFakes {
     fun json(status: Int, body: String) = MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
 
     fun paired(token: String = "hn_tok_0123456789abcdef", name: String = "Studio", id: String = "mac-1", deviceId: String = "dev-1") =
-        json(200, """{"token":"$token","deviceId":"$deviceId","mac":{"name":"$name","id":"$id"}}""")
+        json(200, """{"secret":"$token","phoneRef":"$deviceId","computer":{"handle":"$name","ref":"$id"}}""")
+
+    /** A refusal as the server sends it: `{"refusal": {"cause", "sentence"}}`. */
+    fun refusal(status: Int, cause: String, sentence: String? = null) =
+        json(status, JSONObject().put("refusal", JSONObject().put("cause", cause).also { if (sentence != null) it.put("sentence", sentence) }).toString())
 
     fun closeAll(vararg servers: MockWebServer?) {
         for (s in servers) try { s?.shutdown() } catch (e: Exception) { }

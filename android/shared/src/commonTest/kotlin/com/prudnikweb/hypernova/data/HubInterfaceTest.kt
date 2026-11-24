@@ -244,8 +244,8 @@ class HubInterfaceTest {
 
     @Test
     fun switchAsked_of_a409ConfirmSwitch() {
-        val err = JSONObject().put("code", "confirm_switch").put("message", "Switch now?").put("title", "Switch agent")
-            .put("warning", JSONArray().put(" loses context ").put("   ").put(42).put(JSONObject.NULL))
+        val err = JSONObject().put("cause", "confirm_switch").put("sentence", "Switch now?").put("heading", "Switch agent")
+            .put("caution", JSONArray().put(" loses context ").put("   ").put(42).put(JSONObject.NULL))
         val asked = SwitchAsked.of(ApiException(Problem.Server, 409, "confirm_switch", "Switch now?", error = err))!!
         assertEquals("Switch now?", asked.message)
         assertEquals("Switch agent", asked.title)
@@ -254,11 +254,11 @@ class HubInterfaceTest {
 
     @Test
     fun switchAsked_of_withoutTitleOrWarning() {
-        val bare = SwitchAsked.of(ApiException(Problem.Server, 409, "confirm_switch", null, error = JSONObject().put("code", "confirm_switch")))!!
+        val bare = SwitchAsked.of(ApiException(Problem.Server, 409, "confirm_switch", null, error = JSONObject().put("cause", "confirm_switch")))!!
         assertEquals("", bare.message)
         assertNull(bare.title)
         assertEquals(emptyList<String>(), bare.warning)
-        val blankTitle = SwitchAsked.of(ApiException(Problem.Server, 409, "confirm_switch", "m", error = JSONObject().put("title", "  ").put("warning", "not a list")))!!
+        val blankTitle = SwitchAsked.of(ApiException(Problem.Server, 409, "confirm_switch", "m", error = JSONObject().put("heading", "  ").put("caution", "not a list")))!!
         assertNull(blankTitle.title)
         assertEquals(emptyList<String>(), blankTitle.warning)
         val noError = SwitchAsked.of(ApiException(Problem.Server, 409, "confirm_switch", "m"))!!
@@ -276,7 +276,8 @@ class HubInterfaceTest {
     @Test
     fun theSmallTypes() {
         assertEquals(LinkState.entries.map { it.name }, listOf("Connecting", "Connected", "Reconnecting", "Offline", "Unpaired"))
-        assertEquals(Link(LinkState.Offline, null, null, false, null, null), Link(LinkState.Offline))
+        assertEquals(Link(LinkState.Offline, null, null, false, null, null, null), Link(LinkState.Offline))
+        assertNull(Link(LinkState.Offline).offer)
         val req = NewSessionRequest("/p", null, "go", null, null, "default")
         assertEquals("claude", req.agent)
         assertTrue(req.files.isEmpty())

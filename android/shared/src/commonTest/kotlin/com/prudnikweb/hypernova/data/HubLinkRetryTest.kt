@@ -46,10 +46,10 @@ class HubLinkRetryTest : LinkHarness() {
         assertEquals(wait, alarm.armedFor)
         assertEquals("next try in ${(wait + 500) / 1000}s (attempt 2)", nextTries()[1])
 
-        val snaps = s.count("/v1/snapshot")
+        val snaps = s.count("/api/overview")
         advance(wait - 1)
         settle(150)
-        assertEquals(snaps, s.count("/v1/snapshot"))
+        assertEquals(snaps, s.count("/api/overview"))
         advance(1)
         pump("the third failure") { nextTries().size == 3 }
         now = l.link
@@ -60,9 +60,9 @@ class HubLinkRetryTest : LinkHarness() {
         // An attempt from Offline stays Offline, retrying, with no retryAt, the rest kept.
         val gate = CountDownLatch(1)
         s.snapshot = { gate.await(); s.refuse(500) }
-        val before = s.count("/v1/snapshot")
+        val before = s.count("/api/overview")
         advance(now.retryAt - clock())
-        pump("the fourth attempt to ask") { s.count("/v1/snapshot") > before }
+        pump("the fourth attempt to ask") { s.count("/api/overview") > before }
         assertEquals(Link(LinkState.Offline, Problem.Server, null, true, null, RouteKind.Remote), l.link)
         gate.countDown()
         pump("the fourth failure") { nextTries().size == 4 }
@@ -165,11 +165,11 @@ class HubLinkRetryTest : LinkHarness() {
         Thread { fire() }.apply { start(); join() }
         pump("connected again") { l.connected }
         assertTrue(logTexts().contains("the next try: asking for the snapshot"))
-        val snaps = s.count("/v1/snapshot")
+        val snaps = s.count("/api/overview")
         // The delay ending later starts nothing more.
         advance(wait + 1_000)
         settle()
-        assertEquals(snaps, s.count("/v1/snapshot"))
+        assertEquals(snaps, s.count("/api/overview"))
         assertTrue(l.connected)
     }
 

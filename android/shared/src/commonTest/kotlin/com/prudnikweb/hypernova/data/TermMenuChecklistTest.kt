@@ -15,16 +15,16 @@ import org.junit.Test
 class TermMenuChecklistTest {
     private fun menu(options: String, extra: String = "") = Wire.session(
         JSONObject(
-            """{"id":"s1","cwd":"/p","state":"needs_you","term":{"id":"t1","mac":0,"phone":1},
-            "menu":{"id":"m1","title":"3 new MCP servers found in this project","body":["Select any you wish to enable."],
-            "options":$options,"cursor":0,"more":false,"cancel":false,"alt":null,"permission":null,"steps":null$extra}}""",
+            """{"ref":"s1","workFolder":"/p","condition":"your_turn","tty":{"ref":"t1","computerCols":0,"handsetCols":1},
+            "dialog":{"ref":"m1","heading":"3 new MCP servers found in this project","mainText":["Select any you wish to enable."],
+            "alternatives":$options,"caret":0,"beyondShown":false,"backOut":false,"alternate":null,"permission":null,"pages":null$extra}}""",
         ),
     ).menu!!
 
     @Test fun readsTheTicksAndTheSubmitItem() {
         val m = menu(
-            """[{"label":"alpha","detail":null,"current":false,"checked":true},{"label":"bravo","detail":null,"current":false,"checked":false},
-            {"label":"Enable selected","detail":null,"current":false}]""",
+            """[{"caption":"alpha","subline":null,"selected":false,"ticked":true},{"caption":"bravo","subline":null,"selected":false,"ticked":false},
+            {"caption":"Enable selected","subline":null,"selected":false}]""",
             ""","submit":2""",
         )
         assertTrue(m.checklist)
@@ -34,14 +34,14 @@ class TermMenuChecklistTest {
     }
 
     @Test fun anOlderDaemonsMenuIsASinglePick() {
-        val m = menu("""[{"label":"[✔] alpha","detail":null,"current":false},{"label":"[✔] bravo","detail":"Enable selected","current":false}]""")
+        val m = menu("""[{"caption":"[✔] alpha","subline":null,"selected":false},{"caption":"[✔] bravo","subline":"Enable selected","selected":false}]""")
         assertFalse(m.checklist)
         assertNull(m.submit)
         assertEquals(listOf(null, null), m.options.map { it.checked })
     }
 
     @Test fun aSubmitPastTheOptionsIsNone() {
-        assertNull(menu("""[{"label":"a","checked":true},{"label":"b","checked":false}]""", ""","submit":5""").submit)
-        assertNull(menu("""[{"label":"a","checked":true},{"label":"b","checked":false}]""", ""","submit":null""").submit)
+        assertNull(menu("""[{"caption":"a","ticked":true},{"caption":"b","ticked":false}]""", ""","submit":5""").submit)
+        assertNull(menu("""[{"caption":"a","ticked":true},{"caption":"b","ticked":false}]""", ""","submit":null""").submit)
     }
 }

@@ -30,7 +30,7 @@ class MacOnlyTest {
 
     private fun mac(platform: String = Mac.DARWIN, unavailable: JSONObject? = null) {
         daemon.snapshot = snapshot(platform = platform, sessions = listOf(session("s1"))) {
-            if (unavailable != null) getJSONObject("mac").put("unavailable", unavailable)
+            if (unavailable != null) getJSONObject("computer").put("missingFeatures", unavailable)
         }
         rig.connect()
     }
@@ -48,16 +48,16 @@ class MacOnlyTest {
 
     @Test fun openOnTheMacSaysWhichAppAndWhetherItWasOpenAlready() {
         mac()
-        daemon.ok("POST", "/v1/sessions/s1/open", JSONObject().put("app", "iTerm").put("already", true))
+        daemon.ok("POST", "/api/chats/s1/show-window", JSONObject().put("program", "iTerm").put("beforehand", true))
         assertEquals("iTerm" to true, rig.call { rig.hub.openOnMac("s1") }.getOrThrow())
-        daemon.ok("POST", "/v1/sessions/s1/open", JSONObject())
+        daemon.ok("POST", "/api/chats/s1/show-window", JSONObject())
         assertEquals("Terminal" to false, rig.call { rig.hub.openOnMac("s1") }.getOrThrow())
-        assertEquals(2, daemon.count("POST", "/v1/sessions/s1/open"))
+        assertEquals(2, daemon.count("POST", "/api/chats/s1/show-window"))
     }
 
     @Test fun aLinuxServerLacksThemAndSaysWhyWhenAskedAnyway() {
         val lacks = JSONObject()
-            .put(Mac.FEATURE_OPEN_WINDOW, fx("rest-session-open-unavailable").getJSONObject("error").getString("message"))
+            .put(Mac.FEATURE_OPEN_WINDOW, fx("rest-session-open-unavailable").getJSONObject("refusal").getString("sentence"))
         mac(Mac.LINUX, lacks)
         val m = rig.hub.mac
         assertFalse(m.isMac)
@@ -65,7 +65,7 @@ class MacOnlyTest {
         assertEquals(lacks.getString(Mac.FEATURE_OPEN_WINDOW), m.unavailable[Mac.FEATURE_OPEN_WINDOW])
 
         // Asked anyway (an older app's way): the server's own sentence, nothing unpaired.
-        daemon.on("POST", "/v1/sessions/s1/open") { json(501, fx("rest-session-open-unavailable")) }
+        daemon.on("POST", "/api/chats/s1/show-window") { json(501, fx("rest-session-open-unavailable")) }
         val open = rig.call { rig.hub.openOnMac("s1") }
         assertEquals(lacks.getString(Mac.FEATURE_OPEN_WINDOW), open.exceptionOrNull()?.message)
         assertEquals(com.prudnikweb.hypernova.data.LinkState.Connected, rig.hub.link.state)

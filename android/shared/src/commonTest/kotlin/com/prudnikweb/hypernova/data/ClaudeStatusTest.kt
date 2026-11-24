@@ -24,13 +24,13 @@ class ClaudeStatusTest {
     }
 
     private companion object {
-        fun problem(file: String?, subject: String?, message: String) = JSONObject().put("file", file ?: JSONObject.NULL).put("subject", subject ?: JSONObject.NULL).put("message", message)
+        fun problem(file: String?, subject: String?, message: String) = JSONObject().put("document", file ?: JSONObject.NULL).put("about", subject ?: JSONObject.NULL).put("sentence", message)
         fun status(vararg problems: JSONObject, more: Int = 0) = JSONObject()
-            .put("agent", "claude").put("installed", true).put("at", 1_800_000_000_000L).put("error", JSONObject.NULL).put("reading", false)
-            .put("version", "2.1.327").put("signIn", JSONObject().put("kind", "subscription").put("label", "Login method").put("value", "Claude Max account"))
-            .put("model", "opus").put("settingSources", JSONArray(listOf("User settings"))).put("mcp", "2 connected").put("memory", JSONObject.NULL)
+            .put("engine", "claude").put("present", true).put("moment", 1_800_000_000_000L).put("trouble", JSONObject.NULL).put("busyChecking", false)
+            .put("release", "2.1.327").put("signIn", JSONObject().put("category", "plan_signin").put("caption", "Login method").put("setTo", "Claude Max account"))
+            .put("llm", "opus").put("settingSources", JSONArray(listOf("User settings"))).put("mcp", "2 connected").put("instructionFiles", JSONObject.NULL)
             .put("problemsShown", true).put("problems", JSONArray(problems.toList())).put("moreProblems", more)
-            .put("rows", JSONArray(listOf(JSONObject().put("label", "Auto mode server").put("value", "Enabled"))))
+            .put("fields", JSONArray(listOf(JSONObject().put("caption", "Auto mode server").put("setTo", "Enabled"))))
     }
 
     @Before fun setUp() {
@@ -43,7 +43,7 @@ class ClaudeStatusTest {
     @Test fun theAnswerIsRead() {
         val s = ClaudeStatus.wire(status(problem("/a/k.json", "Keybindings", "Unknown action"), problem(null, null, "Running native installation"), more = 3))
         assertTrue(s.installed && s.read)
-        assertEquals(StatusSignIn("subscription", "Login method", "Claude Max account"), s.signIn)
+        assertEquals(StatusSignIn("plan_signin", "Login method", "Claude Max account"), s.signIn)
         assertEquals("2 connected", s.mcp)
         assertNull(s.memory)
         assertEquals(listOf(StatusProblem("/a/k.json", "Keybindings", "Unknown action"), StatusProblem(null, null, "Running native installation")), s.problems)
@@ -53,7 +53,7 @@ class ClaudeStatusTest {
     }
 
     @Test fun nothingReadIsEmptyAndAProblemWithNoWordsIsDropped() {
-        val s = ClaudeStatus.wire(JSONObject().put("installed", true).put("problems", JSONArray(listOf(JSONObject().put("file", "/x")))))
+        val s = ClaudeStatus.wire(JSONObject().put("present", true).put("problems", JSONArray(listOf(JSONObject().put("document", "/x")))))
         assertFalse(s.read)
         assertNull(s.signIn)
         assertEquals(emptyList<StatusProblem>(), s.problems)
@@ -74,9 +74,9 @@ class ClaudeStatusTest {
         val gym = StatusHub("gym")
         assertTrue(ClaudeStatusBook.due(z2, 0L))
         ClaudeStatusBook.look(z2, fresh = false, now = 1_000L) { "x" }
-        assertEquals(listOf("GET /v1/agents/status?agent=claude"), z2.asked)
+        assertEquals(listOf("GET /api/engines/health-report?engine=claude"), z2.asked)
         ClaudeStatusBook.look(z2, fresh = true, now = 2_000L) { "x" }
-        assertEquals("POST /v1/agents/status/read {\"agent\":\"claude\"}", z2.asked.last())
+        assertEquals("POST /api/engines/health-report/refresh {\"engine\":\"claude\"}", z2.asked.last())
         assertEquals(1, ClaudeStatusBook.of(z2)!!.status!!.problems.size)
         assertNull(ClaudeStatusBook.of(gym))
         // Home's own asks: not again within half an hour of the last.

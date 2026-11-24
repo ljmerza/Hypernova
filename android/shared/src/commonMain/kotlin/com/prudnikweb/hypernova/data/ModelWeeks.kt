@@ -25,11 +25,11 @@ object ModelWeeks {
     private const val FAR = 20L * 60 * 60 * 1000
     private const val MODEL = "model"
 
-    /** The server's `usage.models` list, in order; a missing list is empty, and broken entries are skipped. */
+    /** The server's per-model list (the usage object's `perLlm`; protocol 2), in order; a missing list is empty, and broken entries are skipped. */
     fun wire(a: JSONArray?): List<WModelWeek> = a.mapObjects { o ->
-        val label = o.str("label")?.takeIf { it.isNotBlank() } ?: return@mapObjects null
-        val pct = o.dbl("pct") ?: return@mapObjects null
-        WModelWeek(label, pct, o.long("resetsAt")?.takeIf { it > 0L })
+        val label = o.str("caption")?.takeIf { it.isNotBlank() } ?: return@mapObjects null
+        val pct = o.dbl("percentUsed") ?: return@mapObjects null
+        WModelWeek(label, pct, o.long("refillTime")?.takeIf { it > 0L })
     }
 
     /** The weeks as drawn at [now]: rolled over when their reset has passed, and full when Claude Code has stopped that model. */

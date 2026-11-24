@@ -53,7 +53,7 @@ class HubLinkPauseCloseTest : LinkHarness() {
         onScreen = true
         s.snapshot = { gate.await(); s.refuse(500) }
         l.retry()
-        pump("the attempt to ask") { s.count("/v1/snapshot") == 2 }
+        pump("the attempt to ask") { s.count("/api/overview") == 2 }
         l.pause()
         assertEquals(Link(LinkState.Offline, Problem.Server), l.link)
         gate.countDown()
@@ -90,12 +90,12 @@ class HubLinkPauseCloseTest : LinkHarness() {
         s.snapshot = { gate.await(); LinkFakeServer.json(LinkFakeServer.snapshotJson()) }
         val l = link(pairing(s.base))
         l.start()
-        pump("the snapshot asked for") { s.count("/v1/snapshot") == 1 }
+        pump("the snapshot asked for") { s.count("/api/overview") == 1 }
         l.close()
         gate.countDown()
         settle(400)
         assertTrue(events.snapshots.isEmpty())
-        assertEquals(0, s.count("/v1/ws"))
+        assertEquals(0, s.count("/api/live"))
         assertEquals(LinkState.Connecting, l.link.state)
     }
 }

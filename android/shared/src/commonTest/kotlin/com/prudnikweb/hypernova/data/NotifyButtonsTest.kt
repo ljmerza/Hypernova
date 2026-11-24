@@ -23,23 +23,23 @@ class NotifyButtonsTest {
     private fun menu(vararg labels: String, shownAt: Long? = 5L, permission: TermMenu.Permission? = null, more: Boolean = false, submit: Int? = null, checked: Boolean? = null) =
         TermMenu("m1", "Which?", emptyList(), labels.map { TermMenu.Option(it, null, false, checked) }, 0, more, true, null, permission, null, submit, shownAt)
 
-    @Test fun aToolsAskKeepsItsOwnDenyAndAllow() = assertNull(NotifyButtons.forApproval(ask("tool")))
+    @Test fun aToolsAskKeepsItsOwnDenyAndAllow() = assertNull(NotifyButtons.forApproval(ask("call")))
 
     @Test fun aPlanHasKeepPlanningThenApprove() = assertEquals(
         listOf(Button(Press.Plan(false), Word.KeepPlanning), Button(Press.Plan(true), Word.ApprovePlan)),
-        NotifyButtons.forApproval(ask("plan")),
+        NotifyButtons.forApproval(ask("proposal")),
     )
 
     @Test fun aSinglePickOfThreeOrFewerIsAButtonEachInItsOwnWords() = assertEquals(
         listOf(Button(Press.Pick("Which?", "Semver"), label = "Semver"), Button(Press.Pick("Which?", "CalVer"), label = "CalVer")),
-        NotifyButtons.forApproval(ask("question", listOf(q("Semver", "CalVer")))),
+        NotifyButtons.forApproval(ask("inquiry", listOf(q("Semver", "CalVer")))),
     )
 
     @Test fun anythingElseOpens() {
-        assertEquals(open, NotifyButtons.forApproval(ask("question", listOf(q("a", "b", "c", "d")))))
-        assertEquals(open, NotifyButtons.forApproval(ask("question", listOf(q("a", "b", multi = true)))))
-        assertEquals(open, NotifyButtons.forApproval(ask("question", listOf(q("a", "b"), q("c", "d")))))
-        assertEquals(open, NotifyButtons.forApproval(ask("question", emptyList())))
+        assertEquals(open, NotifyButtons.forApproval(ask("inquiry", listOf(q("a", "b", "c", "d")))))
+        assertEquals(open, NotifyButtons.forApproval(ask("inquiry", listOf(q("a", "b", multi = true)))))
+        assertEquals(open, NotifyButtons.forApproval(ask("inquiry", listOf(q("a", "b"), q("c", "d")))))
+        assertEquals(open, NotifyButtons.forApproval(ask("inquiry", emptyList())))
     }
 
     @Test fun choicesAreButtonsOnlyWhenTheyCanBeToldApartAndShowAsTheyAre() {

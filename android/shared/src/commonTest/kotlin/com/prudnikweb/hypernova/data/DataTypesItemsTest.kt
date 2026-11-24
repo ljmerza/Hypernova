@@ -17,7 +17,7 @@ class DataTypesItemsTest {
         assertEquals(emptyMap<String, String>(), m.unavailable)
         assertEquals("darwin", Mac.DARWIN)
         assertEquals("linux", Mac.LINUX)
-        assertEquals("openWindow", Mac.FEATURE_OPEN_WINDOW)
+        assertEquals("showWindow", Mac.FEATURE_OPEN_WINDOW)
         assertEquals("local", Mac.VIA_LOCAL)
         assertEquals("remote", Mac.VIA_REMOTE)
         assertNull(MacBattery(50, false, false).minutesLeft)

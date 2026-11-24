@@ -16,22 +16,54 @@ import org.junit.Test
 class StateLocalChangesTest {
     private fun ready(): StateHarness = StateHarness().also { it.snap(snapshot(listOf(session("s"), session("t")), listOf(approval("1", "s")))) }
 
+    @Test fun whatTheStateReadsInTheOldNamesIsNoLongerRead() {
+        val h = ready()
+        val sessions = h.state.sessions
+        // An answer's session or account under its old key: none.
+        assertNull(h.state.sessionFrom(JSONObject().put("ok", true).put("session", session("s", "busy", "heading" to "Renamed"))))
+        assertSame(sessions, h.state.sessions)
+        h.state.accountFrom(JSONObject().put("account", obj("condition" to "signed_out", "beganTime" to 5)))
+        assertEquals(Account.Ok, h.state.account)
+        // A waiting message's old `sessionId` names no session (it still counts in the whole list).
+        h.msg("""{"topic":"later.changed","scheduled":[{"ref":"1","sessionId":"s","content":"one"}]}""")
+        assertEquals("[]", h.state.deferredJson("s"))
+        assertEquals(1, org.json.JSONArray(h.state.scheduledJson()).length())
+        // The old usage source doesn't count as the official one; the old limit window is no hit.
+        h.msg("""{"topic":"allowance.changed","allowance":{"shortWindow":{"percentUsed":40,"refillTime":${StateKit.BASE + 3_600_000}},"comesFrom":"official"}}""")
+        assertEquals(0f, h.state.usage.fiveHour, 0f)
+        assertEquals(false, h.state.usage.stale)
+        h.msg("""{"topic":"allowance.changed","allowance":{"comesFrom":"stale"}}""")
+        assertEquals("the old word for stale", false, h.state.usage.stale)
+        h.msg("""{"topic":"allowance.changed","allowance":{"shortWindow":{"percentUsed":40,"refillTime":${StateKit.BASE + 3_600_000}},"comesFrom":"from_anthropic"}}""")
+        assertEquals(0.4f, h.state.usage.fiveHour, 1e-6f)
+        h.state.accountFrom(JSONObject().put("identity", obj("condition" to "capped", "beganTime" to 5, "cap" to obj("bucket" to "five_hour", "refillTime" to StateKit.BASE + 3_600_000))))
+        assertEquals(Account.LIMITED, h.state.account.state)
+        assertEquals("five_hour is no 5-hour hit", 0.4f, h.state.usage.fiveHour, 1e-6f)
+        h.state.accountFrom(JSONObject().put("identity", obj("condition" to "capped", "beganTime" to 6, "cap" to obj("bucket" to "short_window", "refillTime" to StateKit.BASE + 3_600_000))))
+        assertEquals("short_window is", 1f, h.state.usage.fiveHour, 0f)
+        // The old approval kinds give the plain approval banner.
+        h.visible = true
+        h.msg("""{"topic":"permit.opened","permit":${approval("q", "s", "category" to "question")}}""")
+        h.msg("""{"topic":"permit.opened","permit":${approval("p", "s", "category" to "plan")}}""")
+        assertEquals(listOf(Notice.Kind.Approval, Notice.Kind.Approval), h.banners().filter { it.id in setOf("a:q", "a:p") }.map { it.kind })
+    }
+
     @Test fun sessionFromAnAnswer() {
         val h = ready()
         val published = h.events.published
-        val w = h.state.sessionFrom(JSONObject().put("ok", true).put("session", session("s", "working", "title" to "Renamed")))
+        val w = h.state.sessionFrom(JSONObject().put("success", true).put("chat", session("s", "busy", "heading" to "Renamed")))
         assertEquals("Renamed", w!!.title)
         assertEquals("Renamed", h.state.session("s")!!.name)
         assertEquals(published + 1, h.events.published)
         assertEquals("s", h.events.updated.single().first.id)
         // A session not known before: stored, no update told.
-        h.state.sessionFrom(JSONObject().put("session", session("n")))
+        h.state.sessionFrom(JSONObject().put("chat", session("n")))
         assertEquals(1, h.events.updated.size)
         assertTrue(h.state.wire("n") != null)
         // None, or one Wire can't read.
         assertNull(h.state.sessionFrom(JSONObject()))
-        assertNull(h.state.sessionFrom(JSONObject().put("session", "x")))
-        assertNull(h.state.sessionFrom(JSONObject().put("session", obj("title" to "no id"))))
+        assertNull(h.state.sessionFrom(JSONObject().put("chat", "x")))
+        assertNull(h.state.sessionFrom(JSONObject().put("chat", obj("heading" to "no id"))))
         assertEquals(published + 2, h.events.published)
     }
 
@@ -64,12 +96,12 @@ class StateLocalChangesTest {
 
     @Test fun accountFromAnAnswer() {
         val h = ready()
-        val loggedOut = obj("state" to "logged_out", "since" to 5)
-        h.state.accountFrom(JSONObject().put("account", loggedOut))
+        val loggedOut = obj("condition" to "signed_out", "beganTime" to 5)
+        h.state.accountFrom(JSONObject().put("identity", loggedOut))
         val notice = AccountWords.notice(h.platform.strings, Wire.account(loggedOut), "server", h.now(), both = AgentLead.both(null, null))
         assertEquals(Account.LOGGED_OUT, h.state.account.state)
         h.state.accountFrom(JSONObject())
-        h.state.accountFrom(JSONObject().put("account", "x"))
+        h.state.accountFrom(JSONObject().put("identity", "x"))
         assertEquals(Account.LOGGED_OUT, h.state.account.state)
         assertEquals(Wire.account(loggedOut), h.state.account)
         assertEquals("live: off screen an Account notice is a notification", listOfNotNull(notice?.takeIf { it.kind == Notice.Kind.Account }), h.events.notices)
@@ -77,7 +109,7 @@ class StateLocalChangesTest {
 
     @Test fun loginCancelled() {
         val h = ready()
-        val signIn = Wire.account(obj("state" to "logged_out", "since" to 5, "login" to obj("state" to "waiting_code", "url" to "https://claude.ai/x")))
+        val signIn = Wire.account(obj("condition" to "signed_out", "beganTime" to 5, "signinFlow" to obj("condition" to "code_awaited", "link" to "https://claude.ai/x")))
         h.state.message(HubMessage.AccountChanged(signIn))
         assertTrue(h.state.account.login != null)
         h.state.loginCancelled()
@@ -131,7 +163,7 @@ class StateLocalChangesTest {
         h.snap(snapshot(listOf(session("s"), session("t")), listOf(approval("1", "s"))))
         h.state.unmarkAnswered(listOf("1"))
         h.state.dropApprovals(listOf("zz"))
-        h.msg("""{"t":"projects","projects":[]}""")
+        h.msg("""{"topic":"workspaces.changed","workspaces":[]}""")
         assertSame(sessions, h.state.sessions)
         assertSame(approvals, h.state.approvals)
         assertSame(resolved, h.state.resolved)
@@ -143,13 +175,13 @@ class StateLocalChangesTest {
         h.state.markAnswered(listOf("1"), Resolution.Allowed)
         assertNotSame(answered, h.state.answered)
         assertTrue(answered.isEmpty())
-        h.msg("""{"t":"approval.resolved","id":"1","decision":"allow"}""")
+        h.msg("""{"topic":"permit.settled","ref":"1","verdict":"grant"}""")
         assertNotSame(approvals, h.state.approvals)
         assertEquals(setOf("1"), approvals.keys)
         assertNotSame(resolved, h.state.resolved)
         assertTrue(resolved.isEmpty())
         assertNotSame("the ask went: the list is new", sessions, h.state.sessions)
-        h.msg("""{"t":"projects","projects":[{"path":"/p"}]}""")
+        h.msg("""{"topic":"workspaces.changed","workspaces":[{"location":"/p"}]}""")
         assertNotSame(projects, h.state.projects)
         assertTrue(projects.isEmpty())
         h.state.providerChanged(Wire.provider(provider("z")))
