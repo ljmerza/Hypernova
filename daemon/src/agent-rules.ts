@@ -24,28 +24,31 @@ const RULE_MAX = 8192
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/
 
-export type RuleRow = { index: number; text: string; masked: boolean; problem?: string; warning?: string; broad?: string; overriddenBy?: 'ask' | 'deny'; overrides?: string }
-/** [rules] null: the file has something other than a list here, which makes Claude Code skip the whole file. [others]: entries that aren't text, which it drops. */
-export type RuleListReply = { rules: RuleRow[] | null; others: number }
+/** A rule as a phone sees it (the wire's names). overriddenBy: confirm_each (the ask list) or refuse (the deny list). */
+export type RuleRow = { position: number; content: string; isHidden: boolean; issue?: string; caution?: string; broad?: string; overriddenBy?: 'confirm_each' | 'refuse'; overrides?: string }
+/** [policies] null: the file has something other than a list here, which makes Claude Code skip the whole file. [elsewhereCount]: entries that aren't text, which it drops. */
+export type RuleListReply = { policies: RuleRow[] | null; elsewhereCount: number }
+/** The lists as a phone names them: Claude Code's allow, ask and deny. */
+const WIRE_LIST: Record<RuleList, 'permitList' | 'checkFirst' | 'refuseList'> = { allow: 'permitList', ask: 'checkFirst', deny: 'refuseList' }
 export type RulesReply =
-  | { agent: 'claude'; supported: true; where: string; state: 'ok' | 'missing' | 'malformed' | 'unreadable' | 'too_big'; whyNot: string | null; hash: string | null; lists: Record<RuleList, RuleListReply> | null; undo: { needsConfirm: boolean; change: string } | null }
-  | { agent: 'codex'; supported: false; rulesFiles: number | null }
+  | { engine: 'claude'; canEdit: true; place: string; condition: 'fine' | 'missing' | 'malformed' | 'cannot_read' | 'too_big'; whyNot: string | null; digest: string | null; lists: Record<'permitList' | 'checkFirst' | 'refuseList', RuleListReply> | null; undo: { needsConfirm: boolean; edit: string } | null }
+  | { engine: 'codex'; canEdit: false; rulesFiles: number | null }
 
 const stored = (doc: Record<string, unknown>, list: RuleList): unknown => {
   const p = doc.permissions
   return isTable(p) && Object.hasOwn(p, list) ? p[list] : []
 }
 
-function rowsOf(doc: Record<string, unknown>): Record<RuleList, RuleListReply> {
+function rowsOf(doc: Record<string, unknown>): Record<'permitList' | 'checkFirst' | 'refuseList', RuleListReply> {
   const strings = (list: RuleList) => {
     const l = stored(doc, list)
     return Array.isArray(l) ? l.filter((r): r is string => typeof r === 'string') : []
   }
-  const out = {} as Record<RuleList, RuleListReply>
+  const out = {} as Record<'permitList' | 'checkFirst' | 'refuseList', RuleListReply>
   for (const list of RULE_LISTS) {
     const raw = stored(doc, list)
     if (!Array.isArray(raw)) {
-      out[list] = { rules: null, others: 0 }
+      out[WIRE_LIST[list]] = { policies: null, elsewhereCount: 0 }
       continue
     }
     const higher: RuleList[] = list === 'allow' ? ['deny', 'ask'] : list === 'ask' ? ['deny'] : []
@@ -54,10 +57,10 @@ function rowsOf(doc: Record<string, unknown>): Record<RuleList, RuleListReply> {
     raw.forEach((r, index) => {
       if (typeof r !== 'string') return void others++
       const { shown, secrets } = maskedRule(r)
-      const row: RuleRow = { index, text: shown, masked: secrets.length > 0 }
+      const row: RuleRow = { position: index, content: shown, isHidden: secrets.length > 0 }
       const { problem, warning } = judgeRule(r, list, shown)
-      if (problem) row.problem = problem
-      if (warning) row.warning = warning
+      if (problem) row.issue = problem
+      if (warning) row.caution = warning
       if (!problem) {
         if (list === 'allow') {
           const broad = broadWords(r)
@@ -66,7 +69,7 @@ function rowsOf(doc: Record<string, unknown>): Record<RuleList, RuleListReply> {
         for (const over of higher) {
           const by = strings(over).find((h) => !judgeRule(h, over).problem && covers(h, r))
           if (by) {
-            row.overriddenBy = over as 'ask' | 'deny'
+            row.overriddenBy = over === 'ask' ? 'confirm_each' : 'refuse'
             row.overrides = maskedRule(by).shown
             break
           }
@@ -74,32 +77,32 @@ function rowsOf(doc: Record<string, unknown>): Record<RuleList, RuleListReply> {
       }
       rules.push(row)
     })
-    out[list] = { rules, others }
+    out[WIRE_LIST[list]] = { policies: rules, elsewhereCount: others }
   }
   return out
 }
 
-/** GET /v1/agents/rules. Whatever state the file is in, a 200. A file that's a link is shown and can't be changed: what's in it is read as Claude Code reads it. */
+/** GET /api/engines/rule-lists. Whatever state the file is in, a 200. A file that's a link is shown and can't be changed: what's in it is read as Claude Code reads it. */
 export async function rulesReply(agent: 'claude' | 'codex', dirs: Dirs = {}): Promise<RulesReply> {
   if (agent === 'codex') {
     try {
       const names = readdirSync(join(dirs.codex ?? codexHome(), 'rules'))
-      return { agent, supported: false, rulesFiles: names.filter((n) => n.endsWith('.rules')).length }
+      return { engine: agent, canEdit: false, rulesFiles: names.filter((n) => n.endsWith('.rules')).length }
     } catch (e) {
-      return { agent, supported: false, rulesFiles: (e as NodeJS.ErrnoException).code === 'ENOENT' ? 0 : null }
+      return { engine: agent, canEdit: false, rulesFiles: (e as NodeJS.ErrnoException).code === 'ENOENT' ? 0 : null }
     }
   }
   // The hash first: if the file moves on after it, a change is refused rather than made over what wasn't seen.
   const { hash, whyNot } = fieldsOf('claude', dirs, null)
-  const base = { agent, supported: true as const, where: '~/.claude/settings.json', whyNot, hash, lists: null, undo: null }
+  const base = { engine: agent, canEdit: true as const, place: '~/.claude/settings.json', whyNot, digest: hash, lists: null, undo: null }
   const read = await readCapped(join(dirs.claude ?? CLAUDE_DIR, 'settings.json'), RULES_MAX, true)
   if ('state' in read) {
-    if (read.state === 'missing') return { ...base, state: 'missing', lists: rowsOf({}) }
-    return { ...base, state: read.state === 'unreadable' ? 'unreadable' : 'malformed' }
+    if (read.state === 'missing') return { ...base, condition: 'missing', lists: rowsOf({}) }
+    return { ...base, condition: read.state === 'unreadable' ? 'cannot_read' : 'malformed' }
   }
   const doc = parseStrict(read.text)
-  if (!doc) return { ...base, state: 'malformed' }
-  return { ...base, state: 'ok', lists: rowsOf(doc), undo: rulesUndo(hash, dirs) }
+  if (!doc) return { ...base, condition: 'malformed' }
+  return { ...base, condition: 'fine', lists: rowsOf(doc), undo: rulesUndo(hash, dirs) }
 }
 
 /** Not as parseTable, which takes an empty file as an empty object: this is what's edited, and jsonListEdit wouldn't take it. */
@@ -116,11 +119,11 @@ type Wanted =
   | { op: 'move'; list: RuleList; index: number; to: RuleList }
 
 const isList = (v: unknown): v is RuleList => v === 'allow' || v === 'ask' || v === 'deny'
-const badRequest = () => new EditRefused(400, 'bad_request', 'Say which rule, in which list, and what to do with it.')
+const badRequest = () => new EditRefused(400, 'malformed_request', 'Say which rule, in which list, and what to do with it.')
 
 function wanted(rule: unknown): Wanted {
-  if (!isTable(rule) || !isList(rule.list)) throw badRequest()
-  const { op, list, index, text, to } = rule
+  if (!isTable(rule) || !isList(rule.pile)) throw badRequest()
+  const { operation: op, pile: list, position: index, content: text, toward: to } = rule
   const at = () => {
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) throw badRequest()
     return index
@@ -145,7 +148,7 @@ function typedRule(text: string, was: string | null, list: RuleList, asTyped: bo
   if (real === null) throw new EditRefused(400, 'placeholder_unknown', 'A hidden value stays where it was. Put it back, or type a new one.')
   if (!asTyped) {
     const { problem } = judgeRule(real, list, maskedRule(real).shown)
-    if (problem) throw new EditRefused(400, 'bad_rule', problem)
+    if (problem) throw new EditRefused(400, 'rule_unreadable', problem)
   }
   return real
 }
@@ -171,7 +174,7 @@ function loosening(w: Wanted, before: string | null, after: string | null): stri
   return `${quoted(before!)} moves from Deny to Ask. Claude Code will ask about what it covers rather than refuse.`
 }
 
-export const isRuleChange = (b: unknown): b is Record<string, unknown> => isTable(b) && b.rule !== undefined
+export const isRuleChange = (b: unknown): b is Record<string, unknown> => isTable(b) && b.policy !== undefined
 
 /**
  * PUT /v1/agents/settings with `rule`: one rule added, edited, taken out or moved. All of it in one synchronous stretch, as any other
@@ -179,10 +182,10 @@ export const isRuleChange = (b: unknown): b is Record<string, unknown> => isTabl
  * keep a rule Claude Code would skip, for what this can't judge.
  */
 export function changeRule(body: Record<string, unknown>, dirs: Dirs = {}, testHooks: { beforeRename?: () => void } = {}) {
-  if (body.agent !== 'claude') throw new EditRefused(409, 'not_for_codex', 'Codex has no lists of rules to change.')
+  if (body.engine !== 'claude') throw new EditRefused(409, 'not_for_codex', 'Codex has no lists of rules to change.')
   const expected = body.expected
   if (expected !== null && typeof expected !== 'string') throw new EditRefused(400, 'bad_expected', 'Say which version of the file this is for.')
-  const w = wanted(body.rule)
+  const w = wanted(body.policy)
   const file = fileOf('claude', dirs)
   const { cur, text } = openForEdit('claude', file, expected)
   const doc = text === null ? {} : (JSON.parse(text) as Record<string, unknown>)
@@ -192,7 +195,7 @@ export function changeRule(body: Record<string, unknown>, dirs: Dirs = {}, testH
   if (w.op !== 'add' && typeof was !== 'string') throw new EditRefused(409, 'file_changed', 'That rule isn’t there any more. Nothing was written.')
   const asTyped = body.asTyped === true
   const before = was as string | null
-  const same = (hash = cur?.hash ?? '') => ({ ok: true as const, agent: 'claude' as const, key: RULES_KEY, value: null, changed: false, hash, loosened: false })
+  const same = (hash = cur?.hash ?? '') => ({ success: true as const, engine: 'claude' as const, field: RULES_KEY, setTo: null, altered: false, digest: hash, loosened: false })
   const path = (l: RuleList) => ['permissions', l]
 
   let next: string | null = null
@@ -207,7 +210,7 @@ export function changeRule(body: Record<string, unknown>, dirs: Dirs = {}, testH
     case 'edit':
       after = typedRule(w.text, before, w.list, asTyped)
       if (after === before) return same()
-      if (from.includes(after)) throw new EditRefused(400, 'bad_rule', `${LIST_WORDS[w.list]} already has that rule.`)
+      if (from.includes(after)) throw new EditRefused(400, 'rule_unreadable', `${LIST_WORDS[w.list]} already has that rule.`)
       next = jsonListEdit(base, path(w.list), { op: 'replace', index: w.index, text: after })
       break
     case 'delete':
@@ -223,9 +226,9 @@ export function changeRule(body: Record<string, unknown>, dirs: Dirs = {}, testH
     }
   }
   const asks = loosening(w, before, after)
-  if (asks && body.confirmed !== true) throw new EditRefused(403, 'confirm_needed', asks)
+  if (asks && body.userSure !== true) throw new EditRefused(403, 'confirm_needed', asks)
   const hash = commitEdit('claude', file, cur, expected, Buffer.from(next, 'utf8'), { key: RULES_KEY, before: { key: RULES_KEY, state: 'unset' }, after: null }, testHooks)
   // Which list and what was done, never a rule's text: it can hold a secret.
   log(`agent settings: claude rules ${w.op} ${w.list}${w.op === 'move' ? ` -> ${w.to}` : ''}${asks ? ' (loosens, confirmed)' : ''}`)
-  return { ok: true as const, agent: 'claude' as const, key: RULES_KEY, value: null, changed: true, hash, loosened: !!asks }
+  return { success: true as const, engine: 'claude' as const, field: RULES_KEY, setTo: null, altered: true, digest: hash, loosened: !!asks }
 }

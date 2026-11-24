@@ -704,7 +704,7 @@ export function rulesLoosened(from: unknown, to: unknown): string[] {
 }
 
 /** What Undo would do to the rules, if the last change here was to them and the file is still what it left. */
-export function rulesUndo(hash: string | null, dirs: Dirs = {}): { needsConfirm: boolean; change: string } | null {
+export function rulesUndo(hash: string | null, dirs: Dirs = {}): { needsConfirm: boolean; edit: string } | null {
   if (hash === null) return null
   const last = readLast('claude')
   if (!last || last.wrote !== hash || last.key !== RULES_KEY) return null
@@ -712,7 +712,7 @@ export function rulesUndo(hash: string | null, dirs: Dirs = {}): { needsConfirm:
     const now = readCurrent(fileOf('claude', dirs))
     const before = last.backup === null ? {} : JSON.parse(readFileSync(join(backupDir(), basename(last.backup)), 'utf8'))
     const asks = rulesLoosened(now ? JSON.parse(now.bytes.toString('utf8')) : {}, before)
-    return { needsConfirm: asks.length > 0, change: asks.join(' ') }
+    return { needsConfirm: asks.length > 0, edit: asks.join(' ') }
   } catch {
     return null
   }
