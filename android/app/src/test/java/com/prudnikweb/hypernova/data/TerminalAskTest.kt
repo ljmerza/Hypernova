@@ -14,14 +14,14 @@ import org.junit.Test
  */
 class TerminalAskTest {
     /** The Arc session's dialog as the daemon sends it (2026-10-30). */
-    private val arc = """{"id":"30ccf6a3eb6b","title":"Bash command",
-        "body":["Smoke-check all live pages","Ask rule Bash(python:*) overrides auto mode for this command.","/permissions to let auto mode decide","Do you want to proceed?"],
-        "options":[{"label":"Yes","detail":null,"current":false},{"label":"No","detail":null,"current":false}],
-        "cursor":0,"more":false,"cancel":true,"alt":null,
-        "permission":{"tool":"Bash command","command":"/p/.venv/bin/python /p/check.py http://h:8108 /healthz","question":"Do you want to proceed?"}}"""
+    private val arc = """{"ref":"30ccf6a3eb6b","heading":"Bash command",
+        "mainText":["Smoke-check all live pages","Ask rule Bash(python:*) overrides auto mode for this command.","/permissions to let auto mode decide","Do you want to proceed?"],
+        "alternatives":[{"caption":"Yes","subline":null,"selected":false},{"caption":"No","subline":null,"selected":false}],
+        "pageMark":0,"beyondShown":false,"backOut":true,"alternate":null,
+        "permission":{"function":"Bash command","invocation":"/p/.venv/bin/python /p/check.py http://h:8108 /healthz","inquiry":"Do you want to proceed?"}}"""
 
-    private fun wire(menu: String, extra: String = """"term":{"id":"t1","mac":0,"phone":1}""") =
-        Wire.session(JSONObject("""{"id":"s1","cwd":"/p","state":"needs_you",$extra,"menu":$menu}"""))
+    private fun wire(menu: String, extra: String = """"tty":{"ref":"t1","computerCols":0,"handsetCols":1}""") =
+        Wire.session(JSONObject("""{"ref":"s1","workFolder":"/p","condition":"your_turn",$extra,"dialog":$menu}"""))
 
     private fun session(menu: TermMenu?, term: Boolean = true, agent: String = AgentKind.CLAUDE) =
         Session("s1", "s1", "t", "p", SessionState.NeedsYou, "opus", "auto", "", 0L, term = if (term) TermLink("t1", 0, 1) else null, menu = menu, agent = agent)
@@ -58,7 +58,7 @@ class TerminalAskTest {
 
     @Test fun otherMenusKeepTheirCard() {
         // /model, or an older daemon (no permission): the menu card as before.
-        val model = wire("""{"id":"m3","title":"Select model","body":[],"options":[{"label":"Opus"},{"label":"Sonnet"}],"cursor":0,"more":false,"cancel":true}""").menu
+        val model = wire("""{"ref":"m3","heading":"Select model","mainText":[],"alternatives":[{"caption":"Opus"},{"caption":"Sonnet"}],"pageMark":0,"beyondShown":false,"backOut":true}""").menu
         assertNull(model?.permission)
         assertNull(TerminalAsk.of(session(model)))
         // Without a Yes first and a No, it isn't one to Allow or Deny.
@@ -82,7 +82,7 @@ class TerminalAskTest {
         val long = m!!.copy(permission = m.permission!!.copy(command = "/p/.venv/bin/python /p/check.py --all-pages --retries 3 --timeout 30 http://h:8108 /healthz"))
         assertTrue((CardAsk.of(null, session(long)) as CardAsk.Terminal).allow)
         // An approval waiting comes first (the daemon shows no menu then anyway).
-        val approval = Wire.approval(JSONObject("""{"id":"ap1","sessionId":"s1","kind":"tool","toolName":"Bash","summary":"Bash: ls","input":{"command":"ls"}}"""))
+        val approval = Wire.approval(JSONObject("""{"ref":"ap1","chatRef":"s1","category":"call","function":"Bash","gist":"Bash: ls","toolArgs":{"command":"ls"}}"""))
         assertEquals(CardAsk.Exact("ap1", "Bash", "ls"), CardAsk.of(approval, session(m)))
         assertNull(CardAsk.of(null, session(null)))
     }

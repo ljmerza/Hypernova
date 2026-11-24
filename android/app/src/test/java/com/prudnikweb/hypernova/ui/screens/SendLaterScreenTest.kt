@@ -39,11 +39,11 @@ class SendLaterScreenTest {
 
     @After fun clearBox() { AttachDrafts.take(id) }
 
-    private fun item(key: String, text: String, status: String = "waiting", why: String? = null, files: List<Attachment> = emptyList()) = JSONObject()
-        .put("id", key).put("sessionId", id).put("text", text).put("status", status)
-        .put("when", JSONObject().put("kind", "idle")).put("createdAt", 1).put("updatedAt", 1)
-        .put("why", why ?: JSONObject.NULL)
-        .put("files", JSONArray(files.map { JSONObject().put("path", it.path).put("name", it.name).put("mime", it.mime).put("size", it.size) }))
+    private fun item(key: String, text: String, status: String = "queued_up", why: String? = null, files: List<Attachment> = emptyList()) = JSONObject()
+        .put("ref", key).put("chatRef", id).put("content", text).put("progress", status)
+        .put("schedule", JSONObject().put("category", "idle")).put("madeTime", 1).put("revisedTime", 1)
+        .put("because", why ?: JSONObject.NULL)
+        .put("documents", JSONArray(files.map { JSONObject().put("location", it.path).put("handle", it.name).put("mediaType", it.mime).put("byteCount", it.size) }))
 
     private fun attachment(name: String) = Attachment("/support/attachments/0123456789ab/$name", name, "application/pdf", 1200)
 
@@ -76,7 +76,7 @@ class SendLaterScreenTest {
         longPressSend()
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("""addDeferred($id, later please, {"kind":"idle"})"""), hub.calls.filter { it.startsWith("addDeferred") })
+        assertEquals(listOf("""addDeferred($id, later please, {"category":"idle"})"""), hub.calls.filter { it.startsWith("addDeferred") })
         rule.onNode(hasSetTextAction()).assertTextEquals("")
         assertTrue(spy.toasts.isEmpty())
     }
@@ -104,7 +104,7 @@ class SendLaterScreenTest {
         holdSend()
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("addDeferred($id, , {\"kind\":\"idle\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
+        assertEquals(listOf("addDeferred($id, , {\"category\":\"idle\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
         assertTrue("the files have gone from the box", AttachDrafts.of(id).isEmpty())
         rule.onNodeWithText("notes.pdf").assertDoesNotExist()
     }
@@ -118,7 +118,7 @@ class SendLaterScreenTest {
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
         assertEquals(
-            listOf("addDeferred($id, @\"/home/owner/projects/hypernova/plan b.md\"\n\nlater please, {\"kind\":\"idle\"}, [${attachment("notes.pdf").path}])"),
+            listOf("addDeferred($id, @\"/home/owner/projects/hypernova/plan b.md\"\n\nlater please, {\"category\":\"idle\"}, [${attachment("notes.pdf").path}])"),
             hub.calls.filter { it.startsWith("addDeferred") },
         )
         assertTrue(AttachDrafts.of(id).isEmpty())
@@ -130,7 +130,7 @@ class SendLaterScreenTest {
         longPressSend()
         rule.onNodeWithText("When this finishes").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("addDeferred($id, later please, {\"kind\":\"idle\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
+        assertEquals(listOf("addDeferred($id, later please, {\"category\":\"idle\"}, [${attachment("notes.pdf").path}])"), hub.calls.filter { it.startsWith("addDeferred") })
         rule.onNode(hasSetTextAction()).assertTextEquals("")
         assertTrue(AttachDrafts.of(id).isEmpty())
     }

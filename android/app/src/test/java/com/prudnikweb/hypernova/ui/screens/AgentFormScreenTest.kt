@@ -33,22 +33,22 @@ import org.robolectric.annotation.Config
 
 private const val PLACEHOLDER = "<hidden on the server>"
 private val ROWS = """[
- {"key":"permissions.defaultMode","group":"perms","groupTitle":"Permissions and safety","title":"Default mode","description":"The schema's words.","control":"pick","state":"set","value":"bypassPermissions","removable":true,"asks":null,"applies":"new_sessions","of":[{"value":"plan","asks":null},{"value":"default","asks":null},{"value":"auto","asks":"loosens"}]},
- {"key":"permissions.allow","group":"perms","groupTitle":"Permissions and safety","title":"Allow","description":"","control":"link","state":"unset","asks":null,"removable":false,"screen":"rules"},
- {"key":"hooks","group":"commands","groupTitle":"Commands that run","title":"Hooks","description":"Lifecycle hooks.","control":"json","state":"set","value":{"Stop":[]},"text":"{\n  \"Stop\": [],\n  \"Start\": {\n    \"a\": \"$PLACEHOLDER\"\n  }\n}","hidden":1,"asks":"runs","removable":true},
- {"key":"apiKeyHelper","group":"auth","groupTitle":"Sign-in and credentials","title":"Api key helper","description":"A script.","control":"text","state":"set","value":"$PLACEHOLDER","hidden":1,"asks":"runs","removable":true,"rules":{"minLength":1}},
- {"key":"model","group":"models","groupTitle":"Models","title":"Model","description":"Which one.","control":"text","state":"unset","asks":null,"removable":false},
- {"key":"availableModels","group":"models","groupTitle":"Models","title":"Available models","description":"Which may be chosen.","control":"list","state":"set","value":["opus"],"asks":null,"removable":true,"rules":{"maxItems":2,"unique":true,"itemMinLength":1}},
- {"key":"cleanupPeriodDays","group":"sessions","groupTitle":"Sessions and context","title":"Cleanup period days","description":"Keeps transcripts.","control":"number","state":"unset","default":30,"asks":null,"removable":false,"rules":{"integer":true,"min":1}},
- {"key":"verbose","group":"look","groupTitle":"Look and feel","title":"Verbose","description":"Full output.","control":"switch","state":"unset","default":true,"asks":null,"removable":false},
- {"key":"showThinkingSummaries","group":"look","groupTitle":"Look and feel","title":"Show thinking summaries","description":"The schema's own line.","control":"switch","state":"set","value":true,"default":false,"asks":null,"removable":true,"applies":"maybe_new_session"},
- {"key":"diffTool","group":"look","groupTitle":"Look and feel","title":"Diff tool","description":"Where diffs go.","control":"pick","state":"unset","default":"auto","asks":null,"removable":false,"notRead":true,"of":[{"value":"auto","asks":null},{"value":"terminal","asks":null}]},
- {"key":"allowManagedHooksOnly","group":"managed","groupTitle":"For managed installs","title":"Allow managed hooks only","description":"Managed.","control":"readonly","state":"set","value":true,"text":"true","readOnly":"managed","asks":"unknown","removable":false},
- {"key":"skipDangerousModePermissionPrompt","group":"perms","groupTitle":"Permissions and safety","title":"Skip dangerous mode permission prompt","description":"Off for good.","control":"readonly","state":"set","value":true,"text":"true","readOnly":"not_offered","asks":"loosens","removable":true},
- {"key":"laterKey","group":"other","groupTitle":"Other","title":"Later key","description":"","control":"json","state":"set","value":1,"text":"1","asks":"unknown","removable":true,"notInSchema":true}
+ {"field":"permissions.defaultMode","group":"perms","groupTitle":"Permissions and safety","heading":"Default mode","about":"The schema's words.","widget":"choose_one","condition":"applied","setTo":"bypassPermissions","removable":true,"wantsConfirm":null,"takesEffect":"new_chats","choicesList":[{"setTo":"plan","wantsConfirm":null},{"setTo":"default","wantsConfirm":null},{"setTo":"auto","wantsConfirm":"loosens"}]},
+ {"field":"permissions.allow","group":"perms","groupTitle":"Permissions and safety","heading":"Allow","about":"","widget":"jump","condition":"unset","wantsConfirm":null,"removable":false,"page":"policy_lists"},
+ {"field":"hooks","group":"commands","groupTitle":"Commands that run","heading":"Hooks","about":"Lifecycle hooks.","widget":"freeform","condition":"applied","setTo":{"Stop":[]},"content":"{\n  \"Stop\": [],\n  \"Start\": {\n    \"a\": \"$PLACEHOLDER\"\n  }\n}","notShown":1,"wantsConfirm":"executes","removable":true},
+ {"field":"apiKeyHelper","group":"auth","groupTitle":"Sign-in and credentials","heading":"Api key helper","about":"A script.","widget":"typed","condition":"applied","setTo":"$PLACEHOLDER","notShown":1,"wantsConfirm":"executes","removable":true,"policies":{"minLength":1}},
+ {"field":"model","group":"models","groupTitle":"Models","heading":"Model","about":"Which one.","widget":"typed","condition":"unset","wantsConfirm":null,"removable":false},
+ {"field":"availableModels","group":"models","groupTitle":"Models","heading":"Available models","about":"Which may be chosen.","widget":"multi","condition":"applied","setTo":["opus"],"wantsConfirm":null,"removable":true,"policies":{"maxItems":2,"noRepeats":true,"itemMinLength":1}},
+ {"field":"cleanupPeriodDays","group":"sessions","groupTitle":"Sessions and context","heading":"Cleanup period days","about":"Keeps transcripts.","widget":"number","condition":"unset","fallback":30,"wantsConfirm":null,"removable":false,"policies":{"integer":true,"lower":1}},
+ {"field":"verbose","group":"look","groupTitle":"Look and feel","heading":"Verbose","about":"Full output.","widget":"toggle","condition":"unset","fallback":true,"wantsConfirm":null,"removable":false},
+ {"field":"showThinkingSummaries","group":"look","groupTitle":"Look and feel","heading":"Show thinking summaries","about":"The schema's own line.","widget":"toggle","condition":"applied","setTo":true,"fallback":false,"wantsConfirm":null,"removable":true,"takesEffect":"maybe_new_chat"},
+ {"field":"diffTool","group":"look","groupTitle":"Look and feel","heading":"Diff tool","about":"Where diffs go.","widget":"choose_one","condition":"unset","fallback":"auto","wantsConfirm":null,"removable":false,"notRead":true,"choicesList":[{"setTo":"auto","wantsConfirm":null},{"setTo":"terminal","wantsConfirm":null}]},
+ {"field":"allowManagedHooksOnly","group":"managed","groupTitle":"For managed installs","heading":"Allow managed hooks only","about":"Managed.","widget":"readonly","condition":"applied","setTo":true,"content":"true","fixed":"org_policy","wantsConfirm":"unclear","removable":false},
+ {"field":"skipDangerousModePermissionPrompt","group":"perms","groupTitle":"Permissions and safety","heading":"Skip dangerous mode permission prompt","about":"Off for good.","widget":"readonly","condition":"applied","setTo":true,"content":"true","fixed":"not_offered","wantsConfirm":"loosens","removable":true},
+ {"field":"laterKey","group":"other","groupTitle":"Other","heading":"Later key","about":"","widget":"freeform","condition":"applied","setTo":1,"content":"1","wantsConfirm":"unclear","removable":true,"notInSchema":true}
 ]"""
-private fun reply(rows: String = ROWS, more: String = "") = """{"agent":"claude","scope":"user","source":{"from":"SchemaStore","licence":"Apache-2.0","fetched":"2026-11-04","checkedAgainst":"Claude Code 2.1.318"},"placeholder":"$PLACEHOLDER","state":"ok","hash":"h1","whyNot":null,"undo":null,"rows":$rows,"hiddenKeys":0$more}"""
-private const val SAVED = """{"ok":true,"agent":"claude","key":"k","changed":true,"hash":"h2","undo":null}"""
+private fun reply(rows: String = ROWS, more: String = "") = """{"engine":"claude","reach":"user","comesFrom":{"startPoint":"SchemaStore","licence":"Apache-2.0","fetched":"2026-11-04","checkedAgainst":"Claude Code 2.1.318"},"maskText":"$PLACEHOLDER","condition":"fine","digest":"h1","whyNot":null,"undo":null,"fields":$rows,"hiddenKeys":0$more}"""
+private const val SAVED = """{"success":true,"engine":"claude","field":"k","altered":true,"digest":"h2","undo":null}"""
 
 /** Agents & providers › an agent's settings › All settings: each kind of control, through what the server sends. */
 @RunWith(RobolectricTestRunner::class)
@@ -62,8 +62,8 @@ class AgentFormScreenTest {
     @Before fun setUp() = resetPrefs()
 
     private fun open(json: String = reply()) {
-        hub.on("GET /v1/agents/settings/form", json)
-        hub.on("PUT /v1/agents/settings/form", SAVED)
+        hub.on("GET /api/engines/preferences/all-fields", json)
+        hub.on("PUT /api/engines/preferences/all-fields", SAVED)
         rule.setContent { Harness(spy) { AgentFormScreen(hub, "claude", onBack = { backs++ }, onScreen = { screens += it }) } }
         rule.waitForIdle()
     }
@@ -125,10 +125,10 @@ class AgentFormScreenTest {
         scrollTo("verbose")
         rule.onNode(hasContentDescription("Verbose")).assertIsOn().performClick()
         rule.waitUntil { puts().isNotEmpty() }
-        assertEquals("verbose", lastPut().getString("key"))
-        assertEquals("flips what it's drawn as, its default", false, lastPut().getBoolean("value"))
+        assertEquals("verbose", lastPut().getString("field"))
+        assertEquals("flips what it's drawn as, its default", false, lastPut().getBoolean("setTo"))
         assertEquals("h1", lastPut().getString("expected"))
-        assertFalse(lastPut().has("confirm"))
+        assertFalse(lastPut().has("sure"))
         assertTrue(spy.confirms.isEmpty())
         rule.waitUntil { spy.toasts.isNotEmpty() }
         assertEquals(str(R.string.as_saved, hub.mac.name), spy.toasts.last())
@@ -142,13 +142,13 @@ class AgentFormScreenTest {
         seen(str(R.string.as_when_new_sessions))
         rule.onNodeWithText(str(R.string.mode_title_plan)).performClick()
         rule.waitUntil { puts().isNotEmpty() }
-        assertEquals("permissions.defaultMode", lastPut().getString("key"))
-        assertEquals("plan", lastPut().getString("value"))
+        assertEquals("permissions.defaultMode", lastPut().getString("field"))
+        assertEquals("plan", lastPut().getString("setTo"))
     }
 
     @Test fun whatRunsCodeAsksOneTapInTheServersWordsAndOnlyThenSaysSo() {
         hub.handler = { m, p, body ->
-            if (m == "PUT" && p.endsWith("/form") && !body!!.optBoolean("confirm")) Result.failure(AgentSettingRefused("confirm_needed", "apiKeyHelper\n\nThis can run a command on the server."))
+            if (m == "PUT" && p.endsWith("/all-fields") && !body!!.optBoolean("sure")) Result.failure(AgentSettingRefused("confirm_needed", "apiKeyHelper\n\nThis can run a command on the server."))
             else null
         }
         open()
@@ -164,8 +164,8 @@ class AgentFormScreenTest {
         assertEquals(str(R.string.sf_change_action), c.action)
         c.onConfirm()
         rule.waitUntil { puts().size == 2 }
-        assertEquals(true, lastPut().getBoolean("confirm"))
-        assertEquals("/opt/new", lastPut().getString("value"))
+        assertEquals(true, lastPut().getBoolean("sure"))
+        assertEquals("/opt/new", lastPut().getString("setTo"))
     }
 
     @Test fun aHiddenValueIsNeverPutInTheBoxAndSaveWaitsForANewOne() {
@@ -190,7 +190,7 @@ class AgentFormScreenTest {
         rule.waitForIdle()
         tap(str(R.string.raw_save))
         rule.waitUntil { puts().isNotEmpty() }
-        assertEquals(60, lastPut().getInt("value"))
+        assertEquals(60, lastPut().getInt("setTo"))
     }
 
     @Test fun aListAddsAndRemovesAndGoesWhole() {
@@ -235,7 +235,7 @@ class AgentFormScreenTest {
         val text = lastPut().getString("valueJson")
         assertTrue("folded parts go too, the mask where it was: $text", text.contains(PLACEHOLDER))
         assertTrue(text.contains("[1]"))
-        assertFalse(lastPut().has("value"))
+        assertFalse(lastPut().has("setTo"))
     }
 
     @Test fun aJsonRowThatIsntJsonSaysWhereAndWontSave() {
@@ -271,8 +271,8 @@ class AgentFormScreenTest {
         seen(str(R.string.sf_ro_not_offered))
         tap(str(R.string.sf_remove))
         rule.waitUntil { puts().isNotEmpty() }
-        assertEquals("skipDangerousModePermissionPrompt", lastPut().getString("key"))
-        assertTrue(lastPut().isNull("value"))
+        assertEquals("skipDangerousModePermissionPrompt", lastPut().getString("field"))
+        assertTrue(lastPut().isNull("setTo"))
     }
 
     @Test fun whenItAppliesIsSaidOrSaidToBeUnknown() {
@@ -294,17 +294,17 @@ class AgentFormScreenTest {
         tap("Model")
         field("Model").performTextInput("opus")
         rule.waitForIdle()
-        hub.fails("PUT /v1/agents/settings/form", AgentSettingRefused("file_changed", "That file changed on the server."))
+        hub.fails("PUT /api/engines/preferences/all-fields", AgentSettingRefused("file_changed", "That file changed on the server."))
         tap(str(R.string.raw_save))
         rule.waitUntil { rule.onAllNodesWithText("That file changed on the server.").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("opus"))).fetchSemanticsNodes().size)
     }
 
     @Test fun anUndoSaysWhatItPutsBackAndAsksWhenTheServerWants() {
-        open(reply(more = ""","x":1""").replace("\"undo\":null", """"undo":{"key":"hooks","asks":true}"""))
+        open(reply(more = ""","x":1""").replace("\"undo\":null", """"undo":{"field":"hooks","wantsConfirm":true}"""))
         hub.handler = { m, p, body ->
-            if (m == "POST" && p.endsWith("/undo") && !body!!.optBoolean("confirm")) Result.failure(AgentSettingRefused("confirm_needed", "hooks\n\nThis can run a command on the server."))
-            else if (m == "POST") Result.success(JSONObject("""{"ok":true,"agent":"claude","key":"hooks","hash":"h3"}"""))
+            if (m == "POST" && p.endsWith("/revert") && !body!!.optBoolean("sure")) Result.failure(AgentSettingRefused("confirm_needed", "hooks\n\nThis can run a command on the server."))
+            else if (m == "POST") Result.success(JSONObject("""{"success":true,"engine":"claude","field":"hooks","digest":"h3"}"""))
             else null
         }
         tap(str(R.string.as_undo_row))
@@ -314,7 +314,7 @@ class AgentFormScreenTest {
         assertEquals(str(R.string.as_undone, hub.mac.name), spy.toasts.last())
         val sent = hub.calls.last { it.first == "POST" }.third!!
         assertEquals("h1", sent.getString("expected"))
-        assertEquals(true, sent.getBoolean("confirm"))
+        assertEquals(true, sent.getBoolean("sure"))
     }
 
     @Test fun aLinkedFileSaysSoAndOffersNoControl() {
@@ -327,12 +327,12 @@ class AgentFormScreenTest {
     }
 
     @Test fun aFileThatIsntValidSaysSoWithNoRows() {
-        open(reply(rows = "[]").replace("\"state\":\"ok\"", "\"state\":\"malformed\""))
+        open(reply(rows = "[]").replace("\"condition\":\"fine\"", "\"condition\":\"malformed\""))
         seen(str(R.string.sf_state_malformed))
     }
 
     @Test fun anOlderServerSaysSoAndDoesntOfferToTryAgain() {
-        hub.fails("GET /v1/agents/settings/form", AgentSettingsTooOld("This server is older than this."))
+        hub.fails("GET /api/engines/preferences/all-fields", AgentSettingsTooOld("This server is older than this."))
         rule.setContent { Harness(spy) { AgentFormScreen(hub, "claude", onBack = {}, onScreen = {}) } }
         rule.waitForIdle()
         seen("older than this")
@@ -341,7 +341,7 @@ class AgentFormScreenTest {
 
     /** All 142 of a real catalog's size: only what's on screen is composed, and a search reaches the last one. */
     @Test fun aLongListIsLazyAndSearchStillFindsTheEnd() {
-        val many = JSONArray((0 until 142).map { i -> JSONObject("""{"key":"key$i","group":"g${i / 12}","groupTitle":"Group ${i / 12}","title":"Setting number $i","description":"Line $i.","control":"switch","state":"unset","asks":null,"removable":false}""") })
+        val many = JSONArray((0 until 142).map { i -> JSONObject("""{"field":"key$i","group":"g${i / 12}","groupTitle":"Group ${i / 12}","heading":"Setting number $i","about":"Line $i.","widget":"toggle","condition":"unset","wantsConfirm":null,"removable":false}""") })
         open(reply(rows = many.toString()))
         seen("Setting number 0")
         assertEquals("the last row isn't composed", 0, rule.onAllNodesWithText("Setting number 141").fetchSemanticsNodes().size)

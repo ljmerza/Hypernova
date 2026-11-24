@@ -46,8 +46,8 @@ class ChatBoxExtrasTest {
     private val shell get() = DesktopRig.shell
     private lateinit var d: FakeDaemon
     private val name = "Stream invoice exports"
-    private val prompt = "/v1/sessions/s1/prompt"
-    private val upload = "/v1/attachments"
+    private val prompt = "/api/chats/s1/say"
+    private val upload = "/api/uploads"
     private val folder: File = Files.createTempDirectory("hn-attach").toFile()
     private fun word(key: Str) = DesktopStrings.getString(key)
 
@@ -62,16 +62,16 @@ class ChatBoxExtrasTest {
     @Before fun fresh() {
         DesktopRig.reset()
         d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name) { put("projectName", "invoices").put("cwd", "/home/dev/invoices") }))
-        d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices") }))
+        d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         d.ok(
-            "GET", "/v1/commands",
+            "GET", "/api/shortcuts",
             JSONObject().put(
-                "commands",
+                "shortcuts",
                 JSONArray()
-                    .put(JSONObject().put("name", "compact").put("description", "Compact the conversation").put("source", "builtin").put("argumentHint", "[instructions]"))
-                    .put(JSONObject().put("name", "clear").put("description", "Start the conversation again").put("source", "builtin"))
-                    .put(JSONObject().put("name", "release-notes").put("description", "Write the notes").put("source", "user")),
+                    .put(JSONObject().put("handle", "compact").put("about", "Compact the conversation").put("source", "stock").put("argHint", "[instructions]"))
+                    .put(JSONObject().put("handle", "clear").put("about", "Start the conversation again").put("source", "stock"))
+                    .put(JSONObject().put("handle", "release-notes").put("about", "Write the notes").put("source", "user")),
             ),
         )
         DesktopRig.main {
@@ -101,7 +101,7 @@ class ChatBoxExtrasTest {
     private fun ComposeUiTest.clip() = onNode(hasContentDescription(word(Str.attach)) and hasClickAction())
 
     private fun uploads(answer: String = "/srv/attachments/one.txt") = d.ok(
-        "POST", upload, JSONObject().put("attachment", JSONObject().put("path", answer).put("name", "one.txt").put("mime", "text/plain").put("size", 3)),
+        "POST", upload, JSONObject().put("upload", JSONObject().put("location", answer).put("handle", "one.txt").put("mediaType", "text/plain").put("byteCount", 3)),
     )
 
     private fun withDesk(desk: DeskActions, block: () -> Unit) {
@@ -137,7 +137,7 @@ class ChatBoxExtrasTest {
         until("the list") { runCatching { inPane("/clear", substring = true).assertIsDisplayed() }.isSuccess }
         inPane("/clear", substring = true).performClick()
         until("it's sent") { d.count("POST", prompt) == 1 }
-        assertEquals("/clear", d.calls("POST", prompt).last().json.getString("text"))
+        assertEquals("/clear", d.calls("POST", prompt).last().json.getString("content"))
         assertEquals("", ChatDrafts.of("s1"))
     }
 
@@ -151,11 +151,11 @@ class ChatBoxExtrasTest {
     }
 
     @Test fun aCodexSessionHasNoList() = runDesktopComposeUiTest(1400, 1000) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name) { put("agent", "codex") }))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("engine", "codex") }))
         up()
         box().performTextInput("/")
         waitForIdle()
-        assertEquals(0, d.count("GET", "/v1/commands"))
+        assertEquals(0, d.count("GET", "/api/shortcuts"))
     }
 
     // ─── Attachments ───
@@ -172,7 +172,7 @@ class ChatBoxExtrasTest {
             until("the prompt") { d.count("POST", prompt) == 1 }
         }
         val sent = d.calls("POST", prompt).single().json
-        assertEquals("/srv/attachments/one.txt", sent.getJSONArray("attachments").getString(0))
+        assertEquals("/srv/attachments/one.txt", sent.getJSONArray("uploads").getString(0))
         assertTrue("the box's files went with it", AttachDrafts.of("s1").isEmpty())
     }
 

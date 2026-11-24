@@ -41,29 +41,29 @@ class StatisticsScreenTest {
         for (i in 0 until 30) {
             val ms = if (i % 3 == 0) h * ((i % 5) + 1) else 0L
             days.put(
-                JSONObject().put("date", first.plusDays(i.toLong()).toString()).put("ms", ms).put("codexMs", 0)
-                    .put("elapsedMs", ms).put("tokens", ms / 1000).put("sessions", if (ms > 0) 2 else 0).put("asked", if (ms > 0) 3 else 0),
+                JSONObject().put("date", first.plusDays(i.toLong()).toString()).put("timeSpent", ms).put("codexTimeSpent", 0)
+                    .put("elapsedMs", ms).put("units", ms / 1000).put("chats", if (ms > 0) 2 else 0).put("prompted", if (ms > 0) 3 else 0),
             )
         }
-        val tally = JSONObject().put("ms", hours * h).put("tokens", 2_400_000).put("sessions", 6).put("asked", 45).put("toolRuns", 420)
+        val tally = JSONObject().put("timeSpent", hours * h).put("units", 2_400_000).put("chats", 6).put("prompted", 45).put("toolRuns", 420)
         val day = 1_793_500_000_000L
         return JSONObject()
-            .put("period", "week").put("periodStart", day).put("periodEnd", day + 7 * 86_400_000L).put("lookedAt", day + 7 * 86_400_000L)
+            .put("span", "last7").put("periodStart", day).put("periodEnd", day + 7 * 86_400_000L).put("computedTime", day + 7 * 86_400_000L)
             .put("firstWorkDay", "2026-08-01").put("localCountsSince", day - 86_400_000L)
-            .put("effort", JSONObject().put("summedMs", hours * h).put("elapsedMs", 9 * h).put("helperMs", 2 * h))
-            .put("usage", JSONObject().put("fresh", 40_000).put("written", 60_000).put("cacheRead", 2_200_000).put("cacheStored", 100_000))
-            .put("newSessions", 6).put("helpersStarted", 3)
-            .put("asked", JSONObject().put("all", 45).put("viaApp", 12).put("dictated", 3))
-            .put("toolRuns", JSONObject().put("all", 420).put("top", JSONArray().put(JSONObject().put("tool", "Bash").put("runs", 300)).put(JSONObject().put("tool", "Edit").put("runs", 120))))
+            .put("timeUse", JSONObject().put("summedMs", hours * h).put("elapsedMs", 9 * h).put("helperMs", 2 * h))
+            .put("unitTotals", JSONObject().put("newUnits", 40_000).put("outUnits", 60_000).put("reusedUnits", 2_200_000).put("cacheStored", 100_000))
+            .put("newChats", 6).put("helpersStarted", 3)
+            .put("prompted", JSONObject().put("overall", 45).put("viaApp", 12).put("spoken", 3))
+            .put("toolRuns", JSONObject().put("overall", 420).put("leaders", JSONArray().put(JSONObject().put("function", "Bash").put("tally", 300)).put(JSONObject().put("function", "Edit").put("tally", 120))))
             .put("distinctFilesChanged", 64)
-            .put("decisions", JSONObject().put("all", 40).put("onPhone", 25).put("onServer", 15))
+            .put("decisions", JSONObject().put("overall", 40).put("onPhone", 25).put("onServer", 15))
             .put("limitsReached", JSONObject().put("shortWindow", 1).put("weeklyWindow", 0).put("modelWindow", 0))
-            .put("peakDay", JSONObject().put("date", "2026-10-29").put("ms", 5 * h).put("tokens", 900_000))
-            .put("longestRun", JSONObject().put("id", "s1").put("title", "Fix the login").put("project", "web").put("ms", 3 * h).put("startedAt", day))
+            .put("peakDay", JSONObject().put("date", "2026-10-29").put("timeSpent", 5 * h).put("units", 900_000))
+            .put("longestRun", JSONObject().put("ref", "s1").put("heading", "Fix the login").put("workspace", "web").put("timeSpent", 3 * h).put("launchTime", day))
             .put("runOfDays", 4)
-            .put("projects", JSONArray().put(JSONObject().put("name", "web").put("path", "/srv/web").put("ms", 7 * h).put("tokens", 1_400_000).put("sessions", 4)).put(JSONObject().put("name", "api").put("path", "/srv/api").put("ms", 5 * h).put("tokens", 1_000_000).put("sessions", 2)))
+            .put("workspaces", JSONArray().put(JSONObject().put("handle", "web").put("location", "/srv/web").put("timeSpent", 7 * h).put("units", 1_400_000).put("chats", 4)).put(JSONObject().put("handle", "api").put("path", "/srv/api").put("timeSpent", 5 * h).put("units", 1_000_000).put("chats", 2)))
             .put("trailing30", days)
-            .put("perAgent", JSONObject().put("claude", tally))
+            .put("perEngine", JSONObject().put("claude", tally))
             .toString()
     }
 

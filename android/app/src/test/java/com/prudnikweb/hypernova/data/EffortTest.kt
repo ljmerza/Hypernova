@@ -55,9 +55,9 @@ class EffortTest {
     }
 
     @Test fun theSessionsEffortIsReadAndAnOlderMacSaysNone() {
-        val base = """{"id":"s1","title":"t","cwd":"/p/alpha","state":"idle""""
-        assertEquals("high", Wire.session(JSONObject("$base,\"effort\":\"high\"}")).effort)
-        assertNull(Wire.session(JSONObject("$base,\"effort\":null}")).effort)
+        val base = """{"ref":"s1","heading":"t","workFolder":"/p/alpha","condition":"resting""""
+        assertEquals("high", Wire.session(JSONObject("$base,\"depth\":\"high\"}")).effort)
+        assertNull(Wire.session(JSONObject("$base,\"depth\":null}")).effort)
         assertNull(Wire.session(JSONObject("$base}")).effort)
     }
 

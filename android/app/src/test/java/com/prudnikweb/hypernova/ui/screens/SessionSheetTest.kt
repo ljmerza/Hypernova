@@ -150,7 +150,7 @@ class SessionSheetTest {
             mapOf(
                 "a1" to WAgent(
                     id = "a1", sessionId = Samples.ZETA, toolUseId = null, parentAgentId = null, workflowId = null, phase = null, label = "Integrate the branches",
-                    type = "general-purpose", model = null, background = true, status = "running", activity = line,
+                    type = "general-purpose", model = null, background = true, status = "in_flight", activity = line,
                     startedAt = Samples.NOW - 60_000L, endedAt = null, lastActivityAt = Samples.NOW - 60_000L, tokens = null, toolUses = null, result = null,
                 ),
             ),

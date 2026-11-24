@@ -58,7 +58,7 @@ class WidgetPictureTest {
     )
 
     private fun tool(id: String, sid: String, at: Long, tool: String, input: Map<String, String>, summary: String) = WApproval(
-        id = id, sessionId = sid, createdAt = at, expiresAt = null, kind = "tool", toolName = tool, summary = summary,
+        id = id, sessionId = sid, createdAt = at, expiresAt = null, kind = "call", toolName = tool, summary = summary,
         input = input, reason = null, canAlways = true, questions = emptyList(), plan = null,
     )
 
@@ -86,7 +86,7 @@ class WidgetPictureTest {
                 tool("a4", "s1", 4, "Bash", mapOf("command" to "git push"), "Bash: git push"),
                 tool("a3", "s3", 3, "Edit", mapOf("file_path" to "/srv/tiles/src/Grid.kt"), "Edit: Grid.kt"),
                 WApproval(
-                    id = "a5", sessionId = "s5", createdAt = 5, expiresAt = null, kind = "question", toolName = "AskUserQuestion",
+                    id = "a5", sessionId = "s5", createdAt = 5, expiresAt = null, kind = "inquiry", toolName = "AskUserQuestion",
                     summary = "Which chart library should the dashboard use?", input = emptyMap(), reason = null, canAlways = false,
                     questions = listOf(Question("Which chart library should the dashboard use?", "Charts", false, emptyList())), plan = null,
                 ),

@@ -68,21 +68,21 @@ class UsageRefreshCallTest {
         settle()
         // Nothing paired is no look used up either: the first computer's ask goes.
         z2.snapshot = snapshot("z2")
-        z2.on("POST", "/v1/usage/refresh") { json(200, JSONObject().put("usage", JSONObject())) }
+        z2.on("POST", "/api/allowance/recheck") { json(200, JSONObject().put("allowance", JSONObject())) }
         Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
         until("linked") { Core.live?.link?.state == LinkState.Connected }
         UsageRefresh.ask()
-        until("the look") { z2.count("POST", "/v1/usage/refresh") == 1 }
+        until("the look") { z2.count("POST", "/api/allowance/recheck") == 1 }
     }
 
     @Test fun oneLookThenNoneForFiveMinutesAndA404ChangesNothing() {
         z2.snapshot = snapshot("z2")
-        z2.on("POST", "/v1/usage/refresh") { refusal(404, "not_found", "Unknown endpoint.") }
+        z2.on("POST", "/api/allowance/recheck") { refusal(404, "nothing_there", "Unknown endpoint.") }
         Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
         until("linked") { Core.live?.link?.state == LinkState.Connected }
         UsageRefresh.ask()
-        until("the look") { z2.count("POST", "/v1/usage/refresh") == 1 }
-        assertEquals("Bearer tok-z2", z2.calls("POST", "/v1/usage/refresh").single().auth)
+        until("the look") { z2.count("POST", "/api/allowance/recheck") == 1 }
+        assertEquals("Bearer tok-z2", z2.calls("POST", "/api/allowance/recheck").single().auth)
         // An older server's 404: the hub carries on linked, nothing said.
         settle()
         assertEquals(LinkState.Connected, Core.live?.link?.state)
@@ -90,6 +90,6 @@ class UsageRefreshCallTest {
         UsageRefresh.ask()
         UsageRefresh.ask()
         settle()
-        assertEquals(1, z2.count("POST", "/v1/usage/refresh"))
+        assertEquals(1, z2.count("POST", "/api/allowance/recheck"))
     }
 }

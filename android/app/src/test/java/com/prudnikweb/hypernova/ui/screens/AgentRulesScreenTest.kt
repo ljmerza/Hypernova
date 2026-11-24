@@ -24,17 +24,17 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 private const val MASKED = "Bash(curl -H \\\"Authorization: Bearer <hidden on the server 1>\\\" *)"
-private const val RULES = """{"agent":"claude","supported":true,"where":"~/.claude/settings.json","state":"ok","whyNot":null,"hash":"h1","undo":null,"lists":{
- "allow":{"others":1,"rules":[
-  {"index":0,"text":"Bash(npm run test:*)","masked":false},
-  {"index":2,"text":"Bash","masked":false,"broad":"Claude Code can run any command without asking. That’s close to Bypass."},
-  {"index":3,"text":"$MASKED","masked":true},
-  {"index":4,"text":"Read(src/**)","masked":false,"overriddenBy":"deny","overrides":"Read"},
-  {"index":5,"text":"Bash(","masked":false,"problem":"Rules are written Tool or Tool(content)."},
-  {"index":6,"text":"Write(~/**)","masked":false,"warning":"Write(path) never matches: use Edit(path), which covers it."}]},
- "ask":{"others":0,"rules":[{"index":0,"text":"WebFetch(domain:example.com)","masked":false}]},
- "deny":{"others":0,"rules":[{"index":0,"text":"Read","masked":false}]}}}"""
-private const val DONE = """{"ok":true,"agent":"claude","key":"permissions.rules","value":null,"changed":true,"hash":"h2","loosened":false}"""
+private const val RULES = """{"engine":"claude","canEdit":true,"place":"~/.claude/settings.json","condition":"fine","whyNot":null,"digest":"h1","undo":null,"lists":{
+ "permitList":{"elsewhereCount":1,"policies":[
+  {"position":0,"content":"Bash(npm run test:*)","isHidden":false},
+  {"position":2,"content":"Bash","isHidden":false,"broad":"Claude Code can run any command without asking. That’s close to Bypass."},
+  {"position":3,"content":"$MASKED","isHidden":true},
+  {"position":4,"content":"Read(src/**)","isHidden":false,"overriddenBy":"refuse","overrides":"Read"},
+  {"position":5,"content":"Bash(","isHidden":false,"issue":"Rules are written Tool or Tool(content)."},
+  {"position":6,"content":"Write(~/**)","isHidden":false,"caution":"Write(path) never matches: use Edit(path), which covers it."}]},
+ "checkFirst":{"elsewhereCount":0,"policies":[{"position":0,"content":"WebFetch(domain:example.com)","isHidden":false}]},
+ "refuseList":{"elsewhereCount":0,"policies":[{"position":0,"content":"Read","isHidden":false}]}}}"""
+private const val DONE = """{"success":true,"engine":"claude","field":"permissions.rules","setTo":null,"altered":true,"digest":"h2","loosened":false}"""
 
 /** Agents & providers › an agent's settings › Permission rules (sharedui's ui/settings/AgentRulesParts.kt). */
 @RunWith(RobolectricTestRunner::class)
@@ -56,11 +56,11 @@ class AgentRulesScreenTest {
         rule.waitForIdle()
     }
     private fun field(label: String) = rule.onNode(hasContentDescription(label))
-    private fun puts() = hub.calls.filter { it.first == "PUT" && it.second == "/v1/agents/settings" }.map { it.third!! }
+    private fun puts() = hub.calls.filter { it.first == "PUT" && it.second == "/api/engines/preferences" }.map { it.third!! }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun rulesAreShownByListWithWhatEachOneMeans() {
-        hub.on("GET /v1/agents/rules", RULES)
+        hub.on("GET /api/engines/rule-lists", RULES)
         open()
         // Allow first, each row as the server wrote it, with its notes.
         seen("Bash(npm run test:*)")
@@ -83,7 +83,7 @@ class AgentRulesScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun searchLooksInEveryListAndSaysWhenNothingHasIt() {
-        hub.on("GET /v1/agents/rules", RULES)
+        hub.on("GET /api/engines/rule-lists", RULES)
         open()
         field(str(R.string.pr_search)).performTextInput("READ")
         rule.waitForIdle()
@@ -98,11 +98,11 @@ class AgentRulesScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun addingToDenyAsksNothingAndAddingToAllowConfirmsInTheServersWords() {
-        hub.on("GET /v1/agents/rules", RULES)
+        hub.on("GET /api/engines/rule-lists", RULES)
         hub.handler = { m, p, b ->
-            if (m == "PUT" && p == "/v1/agents/settings") {
-                val allow = b!!.getJSONObject("rule").getString("list") == "allow"
-                if (allow && !b.optBoolean("confirmed")) Result.failure(AgentSettingRefused("confirm_needed", "Claude Code will do what that covers without asking.")) else Result.success(JSONObject(DONE))
+            if (m == "PUT" && p == "/api/engines/preferences") {
+                val allow = b!!.getJSONObject("policy").getString("pile") == "allow"
+                if (allow && !b.optBoolean("userSure")) Result.failure(AgentSettingRefused("confirm_needed", "Claude Code will do what that covers without asking.")) else Result.success(JSONObject(DONE))
             } else null
         }
         open()
@@ -114,10 +114,10 @@ class AgentRulesScreenTest {
         rule.onNode(hasContentDescription(str(R.string.pr_field_command))).assertExists()
         tap(str(R.string.pr_save))
         val first = puts().single()
-        assertEquals("deny", first.getJSONObject("rule").getString("list"))
-        assertEquals("Bash(rm -rf *)", first.getJSONObject("rule").getString("text"))
+        assertEquals("deny", first.getJSONObject("policy").getString("pile"))
+        assertEquals("Bash(rm -rf *)", first.getJSONObject("policy").getString("content"))
         assertEquals("h1", first.getString("expected"))
-        assertFalse(first.has("confirmed"))
+        assertFalse(first.has("userSure"))
         assertEquals(0, spy.confirms.size)
 
         tap(str(R.string.pr_list_with, str(R.string.pr_list_allow), "6"))
@@ -130,13 +130,13 @@ class AgentRulesScreenTest {
         assertEquals(str(R.string.pr_confirm_action), asked.action)
         asked.onConfirm()
         rule.waitForIdle()
-        assertTrue(puts().last().getBoolean("confirmed"))
+        assertTrue(puts().last().getBoolean("userSure"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun anEditSendsTheRuleWithItsPlaceholderSoTheSecretStaysAndAMoveOrDeleteSendsNoText() {
-        hub.on("GET /v1/agents/rules", RULES)
-        hub.on("PUT /v1/agents/settings", DONE)
+        hub.on("GET /api/engines/rule-lists", RULES)
+        hub.on("PUT /api/engines/preferences", DONE)
         open()
         val shownInRow = "Bash(curl -H \"Authorization: Bearer <hidden on the server 1>\" *)"
         tap(shownInRow)
@@ -147,29 +147,29 @@ class AgentRulesScreenTest {
         field(str(R.string.pr_field_text)).performTextInput(shown.replace("curl", "wget"))
         rule.waitForIdle()
         tap(str(R.string.pr_save))
-        val edit = puts().single().getJSONObject("rule")
-        assertEquals("edit", edit.getString("op"))
-        assertEquals(3, edit.getInt("index"))
-        assertEquals(shown.replace("curl", "wget"), edit.getString("text"))
+        val edit = puts().single().getJSONObject("policy")
+        assertEquals("edit", edit.getString("operation"))
+        assertEquals(3, edit.getInt("position"))
+        assertEquals(shown.replace("curl", "wget"), edit.getString("content"))
 
         tap("Bash(npm run test:*)")
         tap(str(R.string.pr_move_to, str(R.string.pr_list_deny)))
-        val move = puts().last().getJSONObject("rule")
-        assertEquals("move", move.getString("op"))
-        assertEquals("deny", move.getString("to"))
-        assertEquals(0, move.getInt("index"))
-        assertFalse(move.has("text"))
+        val move = puts().last().getJSONObject("policy")
+        assertEquals("move", move.getString("operation"))
+        assertEquals("deny", move.getString("toward"))
+        assertEquals(0, move.getInt("position"))
+        assertFalse(move.has("content"))
 
         tap("Write(~/**)")
         tap(str(R.string.pr_delete))
-        val del = puts().last().getJSONObject("rule")
-        assertEquals("delete", del.getString("op"))
-        assertEquals(6, del.getInt("index"))
+        val del = puts().last().getJSONObject("policy")
+        assertEquals("delete", del.getString("operation"))
+        assertEquals(6, del.getInt("position"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aRuleClaudeCodeWouldSkipSaysWhyAndCanBeKeptAsTyped() {
-        hub.on("GET /v1/agents/rules", RULES)
+        hub.on("GET /api/engines/rule-lists", RULES)
         hub.handler = { m, _, b ->
             if (m == "PUT") {
                 if (b!!.optBoolean("asTyped")) Result.success(JSONObject(DONE)) else Result.failure(AgentSettingRefused("bad_rule", "Empty parentheses: use just \"Bash\"."))
@@ -193,8 +193,8 @@ class AgentRulesScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aFileThatMovedOnSaysSoAndIsReadAgain() {
-        hub.on("GET /v1/agents/rules", RULES)
-        hub.fails("PUT /v1/agents/settings", AgentSettingRefused("file_changed", "That file changed on the server since this was read. Nothing was written."))
+        hub.on("GET /api/engines/rule-lists", RULES)
+        hub.fails("PUT /api/engines/preferences", AgentSettingRefused("file_changed", "That file changed on the server since this was read. Nothing was written."))
         open()
         tap("Bash(npm run test:*)")
         tap(str(R.string.pr_delete))
@@ -204,11 +204,11 @@ class AgentRulesScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun undoSaysNothingWhenItTightensAndConfirmsWhenItLoosens() {
-        val offer = """"undo":{"needsConfirm":true,"change":"Edit goes on Allow."}"""
-        hub.on("GET /v1/agents/rules", RULES.replace(""""undo":null""", offer))
+        val offer = """"undo":{"needsConfirm":true,"edit":"Edit goes on Allow."}"""
+        hub.on("GET /api/engines/rule-lists", RULES.replace(""""undo":null""", offer))
         hub.handler = { m, p, b ->
-            if (m == "POST" && p == "/v1/agents/settings/undo") {
-                if (b!!.optBoolean("confirmed")) Result.success(JSONObject("""{"ok":true}""")) else Result.failure(AgentSettingRefused("confirm_needed", "Putting this back lets more through: Edit goes on Allow."))
+            if (m == "POST" && p == "/api/engines/preferences/revert") {
+                if (b!!.optBoolean("userSure")) Result.success(JSONObject("""{"success":true}""")) else Result.failure(AgentSettingRefused("confirm_needed", "Putting this back lets more through: Edit goes on Allow."))
             } else null
         }
         open()
@@ -218,12 +218,12 @@ class AgentRulesScreenTest {
         rule.waitForIdle()
         val sent = hub.calls.last { it.first == "POST" }.third!!
         assertEquals("h1", sent.getString("expected"))
-        assertTrue(sent.getBoolean("confirmed"))
+        assertTrue(sent.getBoolean("userSure"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aLinkIsShownAndOffersNothingToChange() {
-        hub.on("GET /v1/agents/rules", RULES.replace(""""whyNot":null""", """"whyNot":"link"""").replace(""""hash":"h1"""", """"hash":null"""))
+        hub.on("GET /api/engines/rule-lists", RULES.replace(""""whyNot":null""", """"whyNot":"link"""").replace(""""hash":"h1"""", """"hash":null"""))
         open()
         seen(str(R.string.as_why_link, hub.mac.name))
         seen("Bash(npm run test:*)")
@@ -234,7 +234,7 @@ class AgentRulesScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aListThatIsntOneAndAFileThatDoesntParseSaySo() {
-        hub.on("GET /v1/agents/rules", RULES.replace(""""ask":{"others":0,"rules":[{"index":0,"text":"WebFetch(domain:example.com)","masked":false}]}""", """"ask":{"others":0,"rules":null}"""))
+        hub.on("GET /api/engines/rule-lists", RULES.replace(""""checkFirst":{"elsewhereCount":0,"policies":[{"position":0,"content":"WebFetch(domain:example.com)","isHidden":false}]}""", """"checkFirst":{"elsewhereCount":0,"policies":null}"""))
         open()
         tap(str(R.string.pr_list_with, str(R.string.pr_list_ask), "?"))
         seen(str(R.string.pr_not_a_list, "ask"))
@@ -242,7 +242,7 @@ class AgentRulesScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun anOlderServerSaysItNeedsUpdatingWithNoTryAgain() {
-        hub.fails("GET /v1/agents/rules", AgentSettingsTooOld("This server needs updating to change these."))
+        hub.fails("GET /api/engines/rule-lists", AgentSettingsTooOld("This server needs updating to change these."))
         open()
         seen("needs updating")
         gone(str(R.string.try_again))
@@ -250,7 +250,7 @@ class AgentRulesScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun codexSaysPlainlyWhatItHasAndWhatItDoesnt() {
-        hub.on("GET /v1/agents/rules", """{"agent":"codex","supported":false,"rulesFiles":2}""")
+        hub.on("GET /api/engines/rule-lists", """{"engine":"codex","canEdit":false,"rulesFiles":2}""")
         open("codex")
         seen(str(R.string.pr_codex))
         seen("2 files")

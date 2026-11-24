@@ -52,7 +52,7 @@ class TokenGoneTest {
             assertTrue(TokenDisk.servers(DesktopRig.home).isEmpty())
 
             pairedWith(d)
-            assertEquals("Bearer device-token-gone-one", d.calls("POST", "/v1/device/cert").first().auth)
+            assertEquals("Bearer device-token-gone-one", d.calls("POST", "/api/phones/certificate").first().auth)
             platform.folder.flush()
             assertEquals("device-token-gone-one", shelf.token(Core.activeId!!))
             TokenDisk.noFileHolds(DesktopRig.home, "device-token-gone-one")

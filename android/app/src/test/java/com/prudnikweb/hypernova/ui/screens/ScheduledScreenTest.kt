@@ -40,16 +40,16 @@ class ScheduledScreenTest {
         NewSessionMemory.draft = ""
     }
 
-    private fun item(id: String, text: String, whenJson: JSONObject, status: String = "waiting", why: String? = null, session: String? = null, folder: String? = "/home/owner/projects/dashboard", last: String? = null, nextAt: Long? = null, files: List<String> = emptyList()) = JSONObject()
-        .put("id", id).put("sessionId", session ?: JSONObject.NULL).put("text", text).put("status", status)
-        .put("when", whenJson).put("createdAt", 1).put("updatedAt", 1).put("why", why ?: JSONObject.NULL)
-        .put("lastSessionId", last ?: JSONObject.NULL).put("nextAt", nextAt ?: JSONObject.NULL)
-        .put("newSession", if (session != null) JSONObject.NULL else JSONObject().put("folder", folder).put("agent", "claude").put("permissionMode", JSONObject.NULL).put("title", JSONObject.NULL))
-        .put("files", JSONArray(files.map { JSONObject().put("path", "/support/attachments/0123456789ab/$it").put("name", it).put("mime", "application/pdf").put("size", 1200) }))
+    private fun item(id: String, text: String, whenJson: JSONObject, status: String = "queued_up", why: String? = null, session: String? = null, folder: String? = "/home/owner/projects/dashboard", last: String? = null, nextAt: Long? = null, files: List<String> = emptyList()) = JSONObject()
+        .put("ref", id).put("chatRef", session ?: JSONObject.NULL).put("content", text).put("progress", status)
+        .put("schedule", whenJson).put("madeTime", 1).put("revisedTime", 1).put("because", why ?: JSONObject.NULL)
+        .put("lastChatRef", last ?: JSONObject.NULL).put("dueTime", nextAt ?: JSONObject.NULL)
+        .put("startChat", if (session != null) JSONObject.NULL else JSONObject().put("directory", folder).put("engine", "claude").put("askMode", JSONObject.NULL).put("heading", JSONObject.NULL))
+        .put("documents", JSONArray(files.map { JSONObject().put("location", "/support/attachments/0123456789ab/$it").put("handle", it).put("mediaType", "application/pdf").put("byteCount", 1200) }))
 
     private val later = System.currentTimeMillis() + 3_600_000
-    private val atLater = JSONObject().put("kind", "at").put("at", later)
-    private val every = JSONObject().put("kind", "repeat").put("days", JSONArray(listOf(1, 2, 3, 4, 5))).put("time", "09:00")
+    private val atLater = JSONObject().put("category", "once").put("moment", later)
+    private val every = JSONObject().put("category", "weekly").put("weekPattern", JSONArray(listOf(1, 2, 3, 4, 5))).put("clock", "09:00")
     private fun list(vararg items: JSONObject) { hub.scheduledList = JSONArray(items.toList()).toString() }
 
     private fun page(allServers: List<Pair<ServerStatus, Hub>>? = null, onOpen: (Hub, String) -> Unit = { _, _ -> }) {
@@ -69,8 +69,8 @@ class ScheduledScreenTest {
             // No clock on any row: this is a picture, and it mustn't move with the hour it's drawn.
             item("held", "Fix the build", atLater, status = "held", why = "limited"),
             item("rep", "Check the deploy", every),
-            item("once", "Run the report", JSONObject().put("kind", "limit"), folder = "/home/owner/projects/reports"),
-            item("mine", "After this one", JSONObject().put("kind", "idle"), session = Samples.BUILD),
+            item("once", "Run the report", JSONObject().put("category", "cap_hit"), folder = "/home/owner/projects/reports"),
+            item("mine", "After this one", JSONObject().put("category", "idle"), session = Samples.BUILD),
         )
         page()
         rule.onNodeWithText("Needs you").assertExists()
@@ -133,7 +133,7 @@ class ScheduledScreenTest {
         rule.onNodeWithText("When this finishes").assertDoesNotExist()
         rule.onNodeWithText("When my limit resets").performClick()
         rule.waitForIdle()
-        assertTrue(hub.calls.any { it.startsWith("editDeferred(a, null, {\"kind\":\"limit\"}") })
+        assertTrue(hub.calls.any { it.startsWith("editDeferred(a, null, {\"category\":\"cap_hit\"}") })
     }
 
     @Test fun cancellingAsksFirst() {
@@ -209,7 +209,7 @@ class ScheduledScreenTest {
         rule.waitForIdle()
         assertEquals(1, hub.calls.count { it.startsWith("addDeferredNewSession") })
         val call = hub.calls.first { it.startsWith("addDeferredNewSession") }
-        assertTrue(call, call.startsWith("addDeferredNewSession($project, claude, default, Run the report, {\"kind\":\"limit\"}, [], false"))
+        assertTrue(call, call.startsWith("addDeferredNewSession($project, claude, default, Run the report, {\"category\":\"cap_hit\"}, [], false"))
         assertEquals(1, closed)
     }
 

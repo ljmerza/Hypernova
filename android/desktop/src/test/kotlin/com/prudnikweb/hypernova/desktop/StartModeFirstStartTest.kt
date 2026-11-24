@@ -29,7 +29,7 @@ class StartModeFirstStartTest {
     }
 
     @Test fun theOldValueIsDroppedAndTheFormFollowsTheFile() {
-        val z2 = FakeDaemon("z2").apply { snapshot = snapshot(name) { put("claude", JSONObject().put("available", true).put("startMode", "plan")) } }
+        val z2 = FakeDaemon("z2").apply { snapshot = snapshot(name) { put("claude", JSONObject().put("present", true).put("startMode", "plan")) } }
         val storage = DesktopRig.platform.storage
         val prefs = storage.prefs("hypernova")
         try {
@@ -43,7 +43,7 @@ class StartModeFirstStartTest {
             assertFalse(prefs.contains("newSession.startModeOwed"))
             until("linked") { Core.hub("z2id")?.claude != null }
             Thread.sleep(300)
-            assertEquals("nothing's moved or written", 0, z2.count("POST", "/v1/claude"))
+            assertEquals("nothing's moved or written", 0, z2.count("POST", "/api/claude-engine"))
             assertEquals("plan", NewSessionMemory.startsIn(AgentKind.CLAUDE, Core.hub("z2id")!!, NewSessionMemory.load(storage)))
         } finally {
             DesktopRig.main { for (s in Core.servers.map { it.id }) Core.forget(s) }

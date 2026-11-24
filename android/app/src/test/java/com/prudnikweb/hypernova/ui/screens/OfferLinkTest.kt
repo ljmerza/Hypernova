@@ -88,14 +88,14 @@ class OfferLinkTest {
     private fun impostor(): FakeDaemon {
         val d = FakeDaemon("z2", lan = true).also(daemons::add)
         d.snapshot = snapshot("z2")
-        d.ok("POST", "/v1/pair", JSONObject().put("token", "tok-evil").put("deviceId", "dev-evil").put("mac", JSONObject().put("id", "m-z2").put("name", "z2")))
+        d.ok("POST", "/api/link-phone", JSONObject().put("secret", "tok-evil").put("phoneRef", "dev-evil").put("computer", JSONObject().put("ref", "m-z2").put("handle", "z2")))
         return d
     }
 
     private fun hostileLink(d: FakeDaemon) =
         "hypernova://pair?v=1&u=https%3A%2F%2F127.0.0.1%3A${d.lanPort}&c=stolen-code&n=z2&fp=${d.fingerprint}&lan=127.0.0.1&lp=${d.lanPort}"
 
-    private fun FakeDaemon.pairCalls() = calls("POST", "/v1/pair").size
+    private fun FakeDaemon.pairCalls() = calls("POST", "/api/link-phone").size
 
     @Test fun aHostileLinkDoesNothingUntilTheTapAndCancelLeavesNothing() {
         z2()
@@ -139,7 +139,7 @@ class OfferLinkTest {
         vm.acceptOffer()
         until("paired") { vm.pairFlow is PairFlow.Done }
         assertEquals(1, d.pairCalls())
-        assertEquals("stolen-code", d.calls("POST", "/v1/pair").single().json.getString("code"))
+        assertEquals("stolen-code", d.calls("POST", "/api/link-phone").single().json.getString("passcode"))
     }
 
     @Test fun afterTheTapItNeitherReplacesNorDisconnectsAServerPaired() {
@@ -166,7 +166,7 @@ class OfferLinkTest {
         assertEquals("z2", (vm.pairFlow as PairFlow.Done).macName)
         assertEquals(LinkState.Connected, realHub.link.state)
         assertTrue(realHub === Core.everyHub.first { it.first.id == realId }.second)
-        assertEquals(0, real.calls("POST", "/v1/pair").size)
+        assertEquals(0, real.calls("POST", "/api/link-phone").size)
     }
 
     @Test fun anIntentAsksFirstAndItsExtrasChooseNothing() {
@@ -208,9 +208,9 @@ class OfferLinkTest {
 
         val slow = FakeDaemon("box").also(daemons::add)
         val gate = java.util.concurrent.CountDownLatch(1)
-        slow.on("POST", "/v1/pair") {
+        slow.on("POST", "/api/link-phone") {
             gate.await()
-            FakeDaemon.json(200, JSONObject().put("token", "t").put("deviceId", "d").put("mac", JSONObject().put("id", "m-box").put("name", "box")))
+            FakeDaemon.json(200, JSONObject().put("secret", "t").put("phoneRef", "d").put("computer", JSONObject().put("ref", "m-box").put("handle", "box")))
         }
         slow.snapshot = snapshot("box")
         vm.handleLink("hypernova://pair?v=1&u=${slow.base}&c=c&n=box")

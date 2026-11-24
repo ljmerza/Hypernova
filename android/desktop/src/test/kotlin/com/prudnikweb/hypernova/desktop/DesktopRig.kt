@@ -64,8 +64,8 @@ object DesktopRig {
 
     /** The daemon's answer to a good code. */
     fun FakeDaemon.takesCode() = ok(
-        "POST", "/v1/pair",
-        JSONObject().put("token", "device-token-$name").put("deviceId", "dev-$name").put("mac", JSONObject().put("id", "m-$name").put("name", name)),
+        "POST", "/api/link-phone",
+        JSONObject().put("secret", "device-token-$name").put("phoneRef", "dev-$name").put("computer", JSONObject().put("ref", "m-$name").put("handle", name)),
     )
 
     /** Paired for real through the shell, and linked over the listener with this computer's certificate. */
@@ -79,7 +79,7 @@ object DesktopRig {
         }
         until("linked over mutual TLS") {
             Core.live?.link?.state == LinkState.Connected && d.issued.isNotEmpty() &&
-                d.calls("GET", "/v1/ws").any { it.overLan && it.clientCert?.encoded?.contentEquals(d.issued.last().encoded) == true }
+                d.calls("GET", "/api/live").any { it.overLan && it.clientCert?.encoded?.contentEquals(d.issued.last().encoded) == true }
         }
     }
 

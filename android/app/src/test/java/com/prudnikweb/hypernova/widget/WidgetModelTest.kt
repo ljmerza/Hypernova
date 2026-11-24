@@ -43,25 +43,25 @@ class WidgetModelTest {
     )
 
     private fun tool(id: String, sessionId: String, createdAt: Long, command: String, toolName: String = "Bash", expiresAt: Long? = null) = WApproval(
-        id = id, sessionId = sessionId, createdAt = createdAt, expiresAt = expiresAt, kind = "tool", toolName = toolName,
+        id = id, sessionId = sessionId, createdAt = createdAt, expiresAt = expiresAt, kind = "call", toolName = toolName,
         summary = "$toolName: $command", input = mapOf("command" to command), reason = null, canAlways = true,
         questions = emptyList(), plan = null,
     )
 
     private fun edit(id: String, sessionId: String, createdAt: Long, path: String) = WApproval(
-        id = id, sessionId = sessionId, createdAt = createdAt, expiresAt = null, kind = "tool", toolName = "Edit",
+        id = id, sessionId = sessionId, createdAt = createdAt, expiresAt = null, kind = "call", toolName = "Edit",
         summary = "Edit: $path", input = mapOf("file_path" to path), reason = null, canAlways = true,
         questions = emptyList(), plan = null,
     )
 
     private fun question(id: String, sessionId: String, createdAt: Long, text: String) = WApproval(
-        id = id, sessionId = sessionId, createdAt = createdAt, expiresAt = null, kind = "question", toolName = "AskUserQuestion",
+        id = id, sessionId = sessionId, createdAt = createdAt, expiresAt = null, kind = "inquiry", toolName = "AskUserQuestion",
         summary = text, input = emptyMap(), reason = null, canAlways = false,
         questions = listOf(Question(text, "Colour", false, emptyList())), plan = null,
     )
 
     private fun plan(id: String, sessionId: String, createdAt: Long, text: String) = WApproval(
-        id = id, sessionId = sessionId, createdAt = createdAt, expiresAt = null, kind = "plan", toolName = "ExitPlanMode",
+        id = id, sessionId = sessionId, createdAt = createdAt, expiresAt = null, kind = "proposal", toolName = "ExitPlanMode",
         summary = "Plan", input = emptyMap(), reason = null, canAlways = false, questions = emptyList(), plan = text,
     )
 

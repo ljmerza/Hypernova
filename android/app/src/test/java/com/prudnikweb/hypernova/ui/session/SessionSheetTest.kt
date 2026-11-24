@@ -17,10 +17,10 @@ import org.junit.Test
 
 /** What the session sheet shows (ui/session/SessionSheetModel.kt) and the model id it names. */
 class SessionSheetTest {
-    private fun agent(id: String, status: String = "running", at: Long = 0L, workflow: String? = null, parent: String? = null) =
+    private fun agent(id: String, status: String = "in_flight", at: Long = 0L, workflow: String? = null, parent: String? = null) =
         WAgent(id, "s", "call-$id", parent, workflow, null, "label-$id", "Explore", null, false, status, null, at, null, at, null, null, null)
 
-    private fun workflow(id: String, status: String = "running", count: Int = 0, done: Int = 0, at: Long = 0L) =
+    private fun workflow(id: String, status: String = "in_flight", count: Int = 0, done: Int = 0, at: Long = 0L) =
         WWorkflow(id, "s", "call-$id", "wf-$id", null, status, listOf(WPhase("survey", null)), count, done, 0, at, null, null, null)
 
     private fun board(agents: List<WAgent>, workflows: List<WWorkflow> = emptyList()) =
@@ -30,10 +30,10 @@ class SessionSheetTest {
         id to WShell(id, "s", monitor, "cmd-$id", null, status, at, ended, code)
 
     @Test fun shellsRunningFirstThenUnknownThenTheLastFewEnded() {
-        val ended = (1..8).map { shell("d$it", "done", at = it.toLong(), ended = 100L + it, code = 0) }
+        val ended = (1..8).map { shell("d$it", "finished", at = it.toLong(), ended = 100L + it, code = 0) }
         val b = AgentBoard(
             emptyMap(), emptyMap(),
-            (ended + listOf(shell("r2", "running", at = 50L), shell("r1", "running", at = 10L, monitor = true), shell("u", "unknown", at = 5L), shell("n", "gone_elsewhere", at = 6L), shell("e", "error", at = 7L, ended = 200L, code = 3), shell("e2", "error", at = 7L, ended = 90L))).toMap(),
+            (ended + listOf(shell("r2", "in_flight", at = 50L), shell("r1", "in_flight", at = 10L, monitor = true), shell("u", "unclear", at = 5L), shell("n", "gone_elsewhere", at = 6L), shell("e", "broke", at = 7L, ended = 200L, code = 3), shell("e2", "broke", at = 7L, ended = 90L))).toMap(),
         )
         val list = sheetShells(b)
         assertEquals(listOf("r1", "r2"), list.take(2).map { it.id })
@@ -49,7 +49,7 @@ class SessionSheetTest {
     }
 
     @Test fun shellsAtWorkAreThoseRunningAndNoneOnceEnded() {
-        val list = sheetShells(AgentBoard(emptyMap(), emptyMap(), listOf(shell("a", "running"), shell("b", "unknown"), shell("c", "done", ended = 1L)).toMap()))
+        val list = sheetShells(AgentBoard(emptyMap(), emptyMap(), listOf(shell("a", "in_flight"), shell("b", "unclear"), shell("c", "finished", ended = 1L)).toMap()))
         assertEquals(1, shellsAtWork(session(), list))
         // The session's count, before the list is on this phone.
         assertEquals(2, shellsAtWork(session().copy(shellsRunning = 2), emptyList()))
@@ -57,18 +57,18 @@ class SessionSheetTest {
         assertTrue(sheetShells(AgentBoard.Empty).isEmpty())
     }
 
-    private fun session(phase: Phase = Phase.Working, agents: Int = 0, origin: String? = "hypernova", term: TermLink? = null, agentJob: String? = null) =
+    private fun session(phase: Phase = Phase.Working, agents: Int = 0, origin: String? = "this_app", term: TermLink? = null, agentJob: String? = null) =
         Session("00", "s", "s", "p", SessionState.Working, "claude-opus-5-5", "default", "", 0L, phase = phase, origin = origin, term = term, agentsRunning = agents, agentJob = agentJob)
 
     @Test fun aClaudeAgentsJobsModeChangesWithoutATerminalUntilItEnds() {
-        assertTrue(jobModeChangeable(session(origin = "terminal", agentJob = "feedbeef")))
-        assertFalse(jobModeChangeable(session(phase = Phase.Ended, origin = "terminal", agentJob = "feedbeef")))
+        assertTrue(jobModeChangeable(session(origin = "tty", agentJob = "feedbeef")))
+        assertFalse(jobModeChangeable(session(phase = Phase.Ended, origin = "tty", agentJob = "feedbeef")))
         // A plain terminal session the Mac only watches: still not from here.
-        assertFalse(jobModeChangeable(session(origin = "terminal")))
+        assertFalse(jobModeChangeable(session(origin = "tty")))
     }
 
     @Test fun onlyAgentsAtWorkAreListedOldestFirst() {
-        val a = sheetAgents(board(listOf(agent("b", at = 20), agent("a", at = 10), agent("done", status = "done"), agent("err", status = "error"))))
+        val a = sheetAgents(board(listOf(agent("b", at = 20), agent("a", at = 10), agent("done", status = "finished"), agent("err", status = "broke"))))
         assertEquals(listOf("a", "b"), a.loose.map { it.id })
         assertEquals(2, a.running)
         assertTrue(a.workflows.isEmpty())
@@ -81,7 +81,7 @@ class SessionSheetTest {
 
     @Test fun aRunningWorkflowCountsItsAgentsDoneOfStarted() {
         val b = board(
-            listOf(agent("w1", workflow = "w"), agent("w2", status = "done", workflow = "w"), agent("w3", status = "done", workflow = "w"), agent("x")),
+            listOf(agent("w1", workflow = "w"), agent("w2", status = "finished", workflow = "w"), agent("w3", status = "finished", workflow = "w"), agent("x")),
             listOf(workflow("w", count = 7, done = 1)),
         )
         val a = sheetAgents(b)
@@ -102,17 +102,17 @@ class SessionSheetTest {
     }
 
     @Test fun aWorkflowBetweenPhasesStaysWithNoAgentsAtWork() {
-        val b = board(listOf(agent("w1", status = "done", workflow = "w")), listOf(workflow("w", count = 1, done = 1)))
+        val b = board(listOf(agent("w1", status = "finished", workflow = "w")), listOf(workflow("w", count = 1, done = 1)))
         val w = sheetAgents(b).workflows.single()
         assertTrue(w.agents.isEmpty())
         assertEquals(1, w.done)
     }
 
     @Test fun aFinishedWorkflowIsNotListedNorAreItsAgentsLoose() {
-        val b = board(listOf(agent("w1", status = "done", workflow = "w")), listOf(workflow("w", status = "done", count = 1, done = 1)))
+        val b = board(listOf(agent("w1", status = "finished", workflow = "w")), listOf(workflow("w", status = "finished", count = 1, done = 1)))
         assertTrue(sheetAgents(b).isEmpty)
         // An agent still running in a finished workflow (an older daemon's late word) shows on its own.
-        val late = board(listOf(agent("w1", workflow = "w")), listOf(workflow("w", status = "done")))
+        val late = board(listOf(agent("w1", workflow = "w")), listOf(workflow("w", status = "finished")))
         assertEquals(listOf("w1"), sheetAgents(late).loose.map { it.id })
     }
 
@@ -131,9 +131,9 @@ class SessionSheetTest {
 
     @Test fun whereItRuns() {
         assertEquals(RunsIn.Terminal, runsIn(session(term = TermLink("t", 0, 1))))
-        assertEquals(RunsIn.Terminal, runsIn(session(origin = "terminal", term = TermLink("t", 1, 0))))
-        assertEquals(RunsIn.Mac, runsIn(session(origin = "hypernova")))
-        assertEquals(RunsIn.Watched, runsIn(session(origin = "terminal")))
+        assertEquals(RunsIn.Terminal, runsIn(session(origin = "tty", term = TermLink("t", 1, 0))))
+        assertEquals(RunsIn.Mac, runsIn(session(origin = "this_app")))
+        assertEquals(RunsIn.Watched, runsIn(session(origin = "tty")))
     }
 
     @Test fun theModelIdFollowsASwitchBeforeTheUsageDoes() {

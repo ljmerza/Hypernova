@@ -73,13 +73,13 @@ class NeedsYouBannerTest {
     )
 
     private fun question() = Samples.bashAsk("ap-q", SID, "x").copy(
-        kind = "question", toolName = "AskUserQuestion", summary = "AskUserQuestion: Which version scheme should the release use?",
+        kind = "inquiry", toolName = "AskUserQuestion", summary = "AskUserQuestion: Which version scheme should the release use?",
         input = emptyMap(), alwaysRules = emptyList(),
         questions = listOf(Question("Which version scheme should the release use?", "Version", false, listOf(Question.Option("Semver", null), Question.Option("CalVer", null)))),
     )
 
     private fun plan() = Samples.bashAsk("ap-p", SID, "x").copy(
-        kind = "plan", toolName = "ExitPlanMode", summary = "ExitPlanMode", input = emptyMap(), alwaysRules = emptyList(),
+        kind = "proposal", toolName = "ExitPlanMode", summary = "ExitPlanMode", input = emptyMap(), alwaysRules = emptyList(),
         plan = "## Move the banner to two lines\n\n1. Build the summary.\n2. Draw it.",
     )
 

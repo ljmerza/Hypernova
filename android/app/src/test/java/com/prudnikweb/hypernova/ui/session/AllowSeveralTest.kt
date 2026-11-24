@@ -10,7 +10,7 @@ import org.junit.Test
  * command (or a tool's one line) and the agent that asks; questions and plans never count.
  */
 class AllowSeveralTest {
-    private fun ask(id: String, at: Long, tool: String = "Bash", command: String? = null, summary: String = "$tool: x", kind: String = "tool", agentId: String? = null, agentLabel: String? = null) = WApproval(
+    private fun ask(id: String, at: Long, tool: String = "Bash", command: String? = null, summary: String = "$tool: x", kind: String = "call", agentId: String? = null, agentLabel: String? = null) = WApproval(
         id = id, sessionId = "s", createdAt = at, expiresAt = null, kind = kind, toolName = tool, summary = summary,
         input = if (command != null) mapOf("command" to command) else emptyMap(), reason = null, canAlways = true,
         questions = emptyList(), plan = null, agentId = agentId, agentLabel = agentLabel,
@@ -20,7 +20,7 @@ class AllowSeveralTest {
         assertNull(severalOf(emptyList()))
         assertNull(severalOf(listOf(ask("a", 1, command = "npm test"))))
         // A question beside it doesn't make two.
-        assertNull(severalOf(listOf(ask("a", 1, command = "npm test"), ask("q", 2, tool = "AskUserQuestion", kind = "question"))))
+        assertNull(severalOf(listOf(ask("a", 1, command = "npm test"), ask("q", 2, tool = "AskUserQuestion", kind = "inquiry"))))
     }
 
     @Test fun eachCommandOldestFirstWithItsAgent() {
@@ -29,7 +29,7 @@ class AllowSeveralTest {
                 ask("c", 30, command = "rm -rf build", agentId = "a2", agentLabel = "implement:fix"),
                 ask("a", 10, command = "npm test"),
                 ask("w", 20, tool = "WebFetch", summary = "WebFetch: https://example.com"),
-                ask("p", 5, tool = "ExitPlanMode", kind = "plan"),
+                ask("p", 5, tool = "ExitPlanMode", kind = "proposal"),
                 ask("n", 40, command = "git status", agentId = "a3"),
             ),
         )!!

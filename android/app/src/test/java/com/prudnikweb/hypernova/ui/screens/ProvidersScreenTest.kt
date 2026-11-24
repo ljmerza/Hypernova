@@ -63,8 +63,8 @@ private class ProvidersHub(private val base: FakeHub = FakeHub()) : Hub by base 
     override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
         calls += "$method $path ${body ?: ""}".trim()
         return when (path.substringBefore('?')) {
-            "/v1/agents/version" -> Result.success(version)
-            "/v1/agents/version/update" -> Result.success(JSONObject(version.toString()).put("job", JSONObject().put("state", "running").put("output", org.json.JSONArray())))
+            "/api/engines/release" -> Result.success(version)
+            "/api/engines/release/upgrade" -> Result.success(JSONObject(version.toString()).put("chore", JSONObject().put("condition", "running").put("printout", org.json.JSONArray())))
             else -> Result.failure(UnsupportedOperationException())
         }
     }
@@ -179,10 +179,10 @@ class ProvidersScreenTest {
     }
 
     private fun versionView(canUpdate: Boolean = true, updating: Boolean = false) = JSONObject()
-        .put("agent", "claude").put("installed", true).put("version", "2.1.316").put("running", 1)
-        .put("words", "the native installer").put("latest", "2.1.320").put("newer", true).put("canUpdate", canUpdate)
+        .put("engine", "claude").put("present", true).put("release", "2.1.316").put("inFlight", 1)
+        .put("phrase", "the native installer").put("latest", "2.1.320").put("newer", true).put("canUpgrade", canUpdate)
         .put("effect", "Sessions already running stay on the version they started with.")
-        .apply { if (updating) put("job", JSONObject().put("state", "running").put("output", org.json.JSONArray())) }
+        .apply { if (updating) put("chore", JSONObject().put("condition", "running").put("printout", org.json.JSONArray())) }
 
     @Config(qualifiers = "+h1500dp")
     @Test fun anUpdateTheServerFoundShowsWithTheVersionSectionsConfirmAndUpdate() {
@@ -194,7 +194,7 @@ class ProvidersScreenTest {
         hub.calls.clear()
         click(BackendWords.updateTo("2.1.320"))
         // Read fresh first (only --version on the server), then the same confirm as Settings › Version; nothing sent yet.
-        assertEquals(listOf("GET /v1/agents/version?agent=claude"), hub.calls)
+        assertEquals(listOf("GET /api/engines/release?engine=claude"), hub.calls)
         val ask = spy.confirms.single()
         assertEquals(str(R.string.pl_run_title, hub.mac.name), ask.title)
         assertTrue(ask.danger)
@@ -204,7 +204,7 @@ class ProvidersScreenTest {
         ask.onConfirm()
         rule.waitForIdle()
         val sent = hub.calls.last()
-        assertTrue(sent, sent.startsWith("POST /v1/agents/version/update"))
+        assertTrue(sent, sent.startsWith("POST /api/engines/release/upgrade"))
         assertEquals(setOf("agent", "confirmRun"), JSONObject(sent.substringAfter(' ').substringAfter(' ')).keys().asSequence().toSet())
         assertTrue(spy.toasts.toString(), spy.toasts.contains(str(R.string.av_updating)))
     }
@@ -215,7 +215,7 @@ class ProvidersScreenTest {
         list()
         click(BackendWords.updateTo("2.1.320"))
         spy.confirms.single()
-        assertFalse(hub.calls.any { it.startsWith("POST /v1/agents/version") })
+        assertFalse(hub.calls.any { it.startsWith("POST /api/engines/release") })
     }
 
     @Test fun whenTheFreshLookCantUpdateFromHereTheVersionSectionSaysWhy() {
@@ -250,7 +250,7 @@ class ProvidersScreenTest {
 
     @Config(qualifiers = "+h1400dp")
     @Test fun aNewCustomProviderIsTestedThenSavedWithTheServersVerdict() {
-        hub.checkAnswer = Result.success(ProviderCheck("ok", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, 1L))
+        hub.checkAnswer = Result.success(ProviderCheck("fine", "Key works. 2 models.", listOf("gateway-large", "gateway-small"), null, 1L))
         editor(null, "custom")
         // Nothing typed: Save says what's missing and asks nothing.
         click(BackendWords.save)
@@ -270,7 +270,7 @@ class ProvidersScreenTest {
         rule.runOnIdle { focus!!.clearFocus() }
         rule.snap("provider_edit_checked")
         val made = gateway.copy(id = "prov-new", name = "Local gateway", status = null)
-        hub.saveAnswer = Result.success(ProviderSaved(made, ProviderCheck("ok", "Key works. 2 models.", null, null, 1L), keyDropped = false))
+        hub.saveAnswer = Result.success(ProviderSaved(made, ProviderCheck("fine", "Key works. 2 models.", null, null, 1L), keyDropped = false))
         click(BackendWords.save)
         rule.waitUntil(3_000) { back == 1 }
         assertEquals("saveProvider(null)", hub.calls.last())

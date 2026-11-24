@@ -47,8 +47,8 @@ class ChangesScreenTest {
     @Before fun setUp() {
         resetPrefs()
         AndroidCore.init(context as android.app.Application)
-        mac.ok("GET", "/v1/sessions/${Samples.ZETA}/changes", ScreenFixtures.json("rest-changes"))
-        mac.ok("GET", "/v1/sessions/${Samples.ZETA}/changes/diff", ScreenFixtures.json("rest-changes-diff"))
+        mac.ok("GET", "/api/chats/${Samples.ZETA}/git-status", ScreenFixtures.json("rest-changes"))
+        mac.ok("GET", "/api/chats/${Samples.ZETA}/git-status/patch", ScreenFixtures.json("rest-changes-diff"))
         Core.paired(Pairing(mac.base, "tok-z2", "z2", "m-z2", "dev-1"))
         val deadline = System.nanoTime() + 10_000_000_000L
         while (Core.live?.link?.state != LinkState.Connected) {
@@ -66,11 +66,11 @@ class ChangesScreenTest {
 
     private val session: Session get() = Samples.sessions().first { it.id == Samples.ZETA }.copy(cwd = "/home/me/Projects/app-parser-fix")
 
-    private val listAnswer get() = readChangeList(ScreenFixtures.json("rest-changes").getJSONObject("changes"))
+    private val listAnswer get() = readChangeList(ScreenFixtures.json("rest-changes").getJSONObject("gitStatus"))
 
     private fun open(hub: FakeHub, s: Session = session) {
         rule.setContent { Harness(spy) { ChangesDialog(hub, s, onDismiss = { closed++ }) } }
-        waitFor("the list") { mac.count("GET", "/v1/sessions/${Samples.ZETA}/changes") >= 1 }
+        waitFor("the list") { mac.count("GET", "/api/chats/${Samples.ZETA}/git-status") >= 1 }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("parser.ts", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
     }
@@ -81,16 +81,16 @@ class ChangesScreenTest {
 
     @Test fun itOpensOnTheSessionsOwnFilesThenAFilesDifferencesAndBackOutTwoSteps() {
         open(FakeHub())
-        assertEquals("only the session's own", "", mac.calls("GET", "/v1/sessions/${Samples.ZETA}/changes").last().query)
+        assertEquals("only the session's own", "", mac.calls("GET", "/api/chats/${Samples.ZETA}/git-status").last().query)
         rule.onNode(isDialog()).assertExists()
         rule.onNodeWithText(ChangesWords.title).assertExists()
         rule.onNodeWithText("parser-fix in app-parser-fix").assertExists()
         captureScreenRoboImage("src/test/snapshots/changes_list.png")
 
         rule.onAllNodesWithText("parser.ts", useUnmergedTree = true).onFirst().performClick()
-        waitFor("the diff") { mac.count("GET", "/v1/sessions/${Samples.ZETA}/changes/diff") == 1 }
+        waitFor("the diff") { mac.count("GET", "/api/chats/${Samples.ZETA}/git-status/patch") == 1 }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("export const parse = (s: string) => s.trim()", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        assertEquals("path=parser.ts", mac.calls("GET", "/v1/sessions/${Samples.ZETA}/changes/diff").single().query)
+        assertEquals("location=parser.ts", mac.calls("GET", "/api/chats/${Samples.ZETA}/git-status/patch").single().query)
         rule.waitForIdle()
         captureScreenRoboImage("src/test/snapshots/changes_diff.png")
 
@@ -106,7 +106,7 @@ class ChangesScreenTest {
     @Test fun showEveryChangeAsksForTheWholeFolder() {
         open(FakeHub())
         rule.onAllNodesWithText(ChangesWords.showEveryChange, substring = true, useUnmergedTree = true).onFirst().performClick()
-        waitFor("everything") { mac.calls("GET", "/v1/sessions/${Samples.ZETA}/changes").any { it.query == "all=1" } }
+        waitFor("everything") { mac.calls("GET", "/api/chats/${Samples.ZETA}/git-status").any { it.query == "everything=1" } }
     }
 
     @Test fun committingGoesToTheSessionAndClosesTheWindow() {

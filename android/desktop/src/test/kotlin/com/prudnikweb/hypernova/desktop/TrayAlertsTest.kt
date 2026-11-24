@@ -59,10 +59,10 @@ class TrayAlertsTest {
 
     private val secret = "curl -u admin:hunter2-do-not-show https://example.test/x"
 
-    private fun ask(id: String, sessionId: String = "s1", kind: String = "tool", more: JSONObject.() -> Unit = {}) =
-        approval(id, sessionId, summary = "Bash: $secret", kind = kind) { put("input", JSONObject().put("command", secret)); more() }
+    private fun ask(id: String, sessionId: String = "s1", kind: String = "call", more: JSONObject.() -> Unit = {}) =
+        approval(id, sessionId, summary = "Bash: $secret", kind = kind) { put("toolArgs", JSONObject().put("command", secret)); more() }
 
-    private fun oneSession() = session("s1", state = "needs_you", title = "Migrate the payments table")
+    private fun oneSession() = session("s1", state = "your_turn", title = "Migrate the payments table")
 
     private fun looking(on: Boolean) = main { Core.setVisible(on) }
 
@@ -76,7 +76,7 @@ class TrayAlertsTest {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         looking(false)
-        d.push(msg("approval") { put("approval", ask("a1")) })
+        d.push(msg("permit.opened") { put("permit", ask("a1")) })
         until("the alert") { alerts.shown.size == 1 }
         assertEquals(Ui.notif_tool.format("Migrate the payments table"), lastSaid().first)
         assertEquals(Ui.desk_alert_body.text(), lastSaid().second)
@@ -84,17 +84,17 @@ class TrayAlertsTest {
         assertFalse("nor does its summary", (lastSaid().first + lastSaid().second).contains("curl"))
 
         // The same request again: over the socket, then in the snapshot of a new connection.
-        d.push(msg("approval") { put("approval", ask("a1")) })
+        d.push(msg("permit.opened") { put("permit", ask("a1")) })
         settle()
         assertEquals(1, alerts.shown.size)
         d.snapshot = snapshot("z2", sessions = listOf(oneSession()), approvals = listOf(ask("a1")))
         d.closeSocket()
-        until("back, with its snapshot") { Core.live?.pendingApprovals?.any { it.id == "a1" } == true && d.count("GET", "/v1/snapshot") >= 2 }
+        until("back, with its snapshot") { Core.live?.pendingApprovals?.any { it.id == "a1" } == true && d.count("GET", "/api/overview") >= 2 }
         settle()
         assertEquals("not twice for one request", 1, alerts.shown.size)
 
         // Another request is another alert.
-        d.push(msg("approval") { put("approval", ask("a2")) })
+        d.push(msg("permit.opened") { put("permit", ask("a2")) })
         until("the second alert") { alerts.shown.size == 2 }
     }
 
@@ -102,7 +102,7 @@ class TrayAlertsTest {
         d.snapshot = snapshot("z2", sessions = listOf(oneSession()))
         setContent { App(shell, reduced = true) }
         pairedWith(d)
-        d.push(msg("approval") { put("approval", ask("a1")) })
+        d.push(msg("permit.opened") { put("permit", ask("a1")) })
         until("it's on the list") { Core.live?.pendingApprovals?.any { it.id == "a1" } == true }
         settle()
         assertEquals("on the card, not in the tray", 0, alerts.shown.size)
@@ -110,7 +110,7 @@ class TrayAlertsTest {
         looking(false)
         d.snapshot = snapshot("z2", sessions = listOf(oneSession()), approvals = listOf(ask("a1")))
         d.closeSocket()
-        until("the link back") { d.count("GET", "/v1/snapshot") >= 2 }
+        until("the link back") { d.count("GET", "/api/overview") >= 2 }
         settle()
         assertEquals(0, alerts.shown.size)
     }
@@ -120,10 +120,10 @@ class TrayAlertsTest {
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         looking(false)
-        d.push(msg("approval") { put("approval", ask("q1", kind = "question")) })
+        d.push(msg("permit.opened") { put("permit", ask("q1", kind = "inquiry")) })
         until("the question") { alerts.shown.size == 1 }
         assertEquals(Ui.notif_question.format("Migrate the payments table"), lastSaid().first)
-        d.push(msg("approval") { put("approval", ask("p1", kind = "plan")) })
+        d.push(msg("permit.opened") { put("permit", ask("p1", kind = "proposal")) })
         until("the plan") { alerts.shown.size == 2 }
         assertEquals(Ui.notif_plan.format("Migrate the payments table"), lastSaid().first)
 
@@ -140,7 +140,7 @@ class TrayAlertsTest {
         pairedWith(d)
         NotificationPrefsStore.set(platform.storage, NotificationPrefs(master = false))
         looking(false)
-        d.push(msg("approval") { put("approval", ask("a1")) })
+        d.push(msg("permit.opened") { put("permit", ask("a1")) })
         until("on the list") { Core.live?.pendingApprovals?.any { it.id == "a1" } == true }
         settle()
         assertEquals(0, alerts.shown.size)
@@ -196,7 +196,7 @@ class TrayAlertsTest {
         val tray = StandTray()
         val n = notifier(tray) { if (it == "other") "juniper" else null }
         val a = com.prudnikweb.hypernova.data.WApproval(
-            id = "a1", sessionId = "s1", createdAt = 1, expiresAt = null, kind = "tool", toolName = "Bash", summary = "Bash: ls",
+            id = "a1", sessionId = "s1", createdAt = 1, expiresAt = null, kind = "call", toolName = "Bash", summary = "Bash: ls",
             input = mapOf("command" to "ls"), reason = null, canAlways = false, questions = emptyList(), plan = null,
         )
         n.approval(a, null, server = "here")

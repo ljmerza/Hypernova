@@ -29,11 +29,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-private const val RULES = """{"agent":"claude","supported":true,"where":"~/.claude/settings.json","state":"ok","whyNot":null,"hash":"h1","undo":null,"lists":{
- "allow":{"others":0,"rules":[{"index":0,"text":"Bash(npm run test:*)","masked":false}]},
- "ask":{"others":0,"rules":[]},
- "deny":{"others":0,"rules":[{"index":0,"text":"Read(~/.ssh/**)","masked":false}]}}}"""
-private const val DONE = """{"ok":true,"agent":"claude","key":"permissions.rules","value":null,"changed":true,"hash":"h2","loosened":false}"""
+private const val RULES = """{"engine":"claude","canEdit":true,"place":"~/.claude/settings.json","condition":"fine","whyNot":null,"digest":"h1","undo":null,"lists":{
+ "permitList":{"elsewhereCount":0,"policies":[{"position":0,"content":"Bash(npm run test:*)","isHidden":false}]},
+ "checkFirst":{"elsewhereCount":0,"policies":[]},
+ "refuseList":{"elsewhereCount":0,"policies":[{"position":0,"content":"Read(~/.ssh/**)","isHidden":false}]}}}"""
+private const val DONE = """{"success":true,"engine":"claude","field":"permissions.rules","setTo":null,"altered":true,"digest":"h2","loosened":false}"""
 
 /**
  * Permission rules on the desktop: the phone's own parts, through the real Settings screen over real mutual TLS, against
@@ -69,7 +69,7 @@ class RulesScreenTest {
             // Long, for a whole suite on a busy machine: the first GET has a client of its own to connect (Api.getSlow). Under the test body's one minute, so this message is what's seen.
             until(text, timeoutMs = 45_000) { onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
         } catch (e: Throwable) {
-            val asked = daemons.sumOf { it.count("GET", "/v1/agents/rules") }
+            val asked = daemons.sumOf { it.count("GET", "/api/engines/rule-lists") }
             throw AssertionError("not drawn: $text\nThe rules asked for $asked times.\nOn screen:\n${onRoot(useUnmergedTree = true).printToString()}", e)
         }
     }
@@ -85,10 +85,10 @@ class RulesScreenTest {
 
     @Test fun aLooseningIsAPlainConfirmAndTheChangeGoesThrough() = runDesktopComposeUiTest(900, 1100) {
         val d = daemon()
-        d.on("GET", "/v1/agents/rules") { json(200, JSONObject(RULES)) }
-        d.on("PUT", "/v1/agents/settings") { r ->
+        d.on("GET", "/api/engines/rule-lists") { json(200, JSONObject(RULES)) }
+        d.on("PUT", "/api/engines/preferences") { r ->
             val b = JSONObject(r.body)
-            if (b.optBoolean("confirmed")) json(200, JSONObject(DONE)) else refusal(403, "confirm_needed", "Claude Code will do what that covers without asking.")
+            if (b.optBoolean("userSure")) json(200, JSONObject(DONE)) else refusal(403, "confirm_needed", "Claude Code will do what that covers without asking.")
         }
         openClaude(d)
         onNodeWithText(DesktopStrings.text(Str.pr_add)).performClick()
@@ -97,42 +97,42 @@ class RulesScreenTest {
         waitForIdle()
         render("rules_add")
         onNodeWithText(DesktopStrings.text(Str.pr_save)).performClick()
-        until("the first answer") { d.count("PUT", "/v1/agents/settings") == 1 }
+        until("the first answer") { d.count("PUT", "/api/engines/preferences") == 1 }
         drawn("Claude Code will do what that covers without asking.")
-        assertFalse(JSONObject(d.calls("PUT", "/v1/agents/settings").single().body).has("confirmed"))
+        assertFalse(JSONObject(d.calls("PUT", "/api/engines/preferences").single().body).has("userSure"))
         onNodeWithText(DesktopStrings.text(Str.pr_confirm_action)).performClick()
-        until("the confirmed one") { d.count("PUT", "/v1/agents/settings") == 2 }
-        val sent = JSONObject(d.calls("PUT", "/v1/agents/settings").last().body)
-        assertTrue(sent.getBoolean("confirmed"))
-        assertEquals("Bash(npm test *)", sent.getJSONObject("rule").getString("text"))
+        until("the confirmed one") { d.count("PUT", "/api/engines/preferences") == 2 }
+        val sent = JSONObject(d.calls("PUT", "/api/engines/preferences").last().body)
+        assertTrue(sent.getBoolean("userSure"))
+        assertEquals("Bash(npm test *)", sent.getJSONObject("policy").getString("content"))
         assertEquals("h1", sent.getString("expected"))
     }
 
     @Test fun moveAndDeleteGoByIndexWithNoText() = runDesktopComposeUiTest(900, 1100) {
         val d = daemon()
-        d.on("GET", "/v1/agents/rules") { json(200, JSONObject(RULES)) }
-        d.on("PUT", "/v1/agents/settings") { json(200, JSONObject(DONE)) }
+        d.on("GET", "/api/engines/rule-lists") { json(200, JSONObject(RULES)) }
+        d.on("PUT", "/api/engines/preferences") { json(200, JSONObject(DONE)) }
         openClaude(d)
         onNodeWithText("Bash(npm run test:*)").performClick()
         waitForIdle()
         onNodeWithText(String.format(DesktopStrings.text(Str.pr_move_to), DesktopStrings.text(Str.pr_list_deny))).performClick()
-        until("the move") { d.count("PUT", "/v1/agents/settings") == 1 }
-        val move = JSONObject(d.calls("PUT", "/v1/agents/settings").single().body).getJSONObject("rule")
-        assertEquals("move", move.getString("op"))
-        assertEquals("deny", move.getString("to"))
-        assertFalse(move.has("text"))
+        until("the move") { d.count("PUT", "/api/engines/preferences") == 1 }
+        val move = JSONObject(d.calls("PUT", "/api/engines/preferences").single().body).getJSONObject("policy")
+        assertEquals("move", move.getString("operation"))
+        assertEquals("deny", move.getString("toward"))
+        assertFalse(move.has("content"))
     }
 
     @Test fun codexSaysWhatItHasAndBackReturnsToSettings() = runDesktopComposeUiTest(900, 1100) {
         val d = daemon()
-        d.on("GET", "/v1/agents/rules") { json(200, JSONObject("""{"agent":"codex","supported":false,"rulesFiles":1}""")) }
+        d.on("GET", "/api/engines/rule-lists") { json(200, JSONObject("""{"engine":"codex","canEdit":false,"rulesFiles":1}""")) }
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()
         onNodeWithText(Ui.desk_rules_for_codex.text()).performScrollTo().performClick()
         drawn(DesktopStrings.text(Str.pr_codex))
-        assertTrue(d.calls("GET", "/v1/agents/rules").single().query.contains("agent=codex"))
+        assertTrue(d.calls("GET", "/api/engines/rule-lists").single().query.contains("engine=codex"))
         onNodeWithText(Ui.back.text()).performClick()
         waitForIdle()
         onNodeWithText(Ui.desk_settings.text()).assertExists()

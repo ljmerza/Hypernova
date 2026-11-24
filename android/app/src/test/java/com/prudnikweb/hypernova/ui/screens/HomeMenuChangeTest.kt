@@ -178,7 +178,7 @@ class HomeMenuChangeTest {
     }
 
     @Test fun aTerminalItOnlyWatchesIsDimmedWithTheSheetsReason() {
-        val (_, hub) = menuHub(tdd().copy(term = null, origin = "terminal"))
+        val (_, hub) = menuHub(tdd().copy(term = null, origin = "tty"))
         home(hub)
         longPress("tdd")
         row(R.string.session_menu_mode).assertIsNotEnabled()

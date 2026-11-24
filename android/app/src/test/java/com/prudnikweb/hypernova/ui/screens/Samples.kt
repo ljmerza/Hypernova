@@ -53,7 +53,7 @@ object Samples {
     ) = Session(
         hex = hex, id = id, name = name, project = project, state = state, model = "claude-opus-5-5", mode = mode,
         activity = activity, updatedAt = NOW - updatedAgoMin * MIN, cwd = "/home/owner/projects/$project",
-        origin = "hypernova", createdAt = NOW - 90 * MIN,
+        origin = "this_app", createdAt = NOW - 90 * MIN,
     )
 
     fun sessions(): List<Session> = listOf(
@@ -89,7 +89,7 @@ object Samples {
     fun askRuleWhy(rule: String) = Why("ask_rule", "Ask rule $rule overrides auto mode for this command", rule, "claude")
 
     fun bashAsk(id: String, session: String, command: String, createdAgoMin: Long = 1, why: Why? = null) = WApproval(
-        id = id, sessionId = session, createdAt = NOW - createdAgoMin * MIN, expiresAt = null, kind = "tool", toolName = "Bash",
+        id = id, sessionId = session, createdAt = NOW - createdAgoMin * MIN, expiresAt = null, kind = "call", toolName = "Bash",
         summary = command, input = mapOf("command" to command), reason = null, canAlways = true, questions = emptyList(), plan = null,
         alwaysRules = listOf("Bash(${command.substringBefore(' ')} *)"), alwaysScope = "project", why = why,
     )

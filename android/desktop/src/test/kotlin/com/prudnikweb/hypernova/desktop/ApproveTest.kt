@@ -59,28 +59,28 @@ class ApproveTest {
     }
 
     private fun tool(id: String, sessionId: String, tool: String, input: JSONObject, summary: String = "$tool: …") =
-        approval(id, sessionId, summary = summary) { put("toolName", tool).put("input", input) }
+        approval(id, sessionId, summary = summary) { put("function", tool).put("toolArgs", input) }
 
     private fun onlySession(ask: JSONObject) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "needs_you", title = "Migrate the payments table")), approvals = listOf(ask))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = "Migrate the payments table")), approvals = listOf(ask))
     }
 
     private fun whole() = onlySession(tool("a1", "s1", "Bash", JSONObject().put("command", "npm run db:migrate")))
 
-    private fun lastAnswer(id: String) = d.calls("POST", "/v1/approvals/$id").last()
+    private fun lastAnswer(id: String) = d.calls("POST", "/api/permits/$id").last()
 
     @Test fun allowSendsAllowOverMutualTls() = runDesktopComposeUiTest(900, 700) {
         whole()
-        d.ok("POST", "/v1/approvals/a1")
+        d.ok("POST", "/api/permits/a1")
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
         onNodeWithText("$ npm run db:migrate").assertExists()
         onNodeWithText(Ui.allow.text()).performClick()
-        until("the answer") { d.count("POST", "/v1/approvals/a1") == 1 }
+        until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         val req = lastAnswer("a1")
-        assertEquals("allow", req.json.getString("decision"))
+        assertEquals("allow", req.json.getString("verdict"))
         assertTrue("on the listener", req.overLan)
         assertEquals("with this computer's certificate", d.issued.last().encoded.toList(), req.clientCert?.encoded?.toList())
         assertEquals("Bearer device-token-z2", req.auth)
@@ -91,11 +91,11 @@ class ApproveTest {
     @Test fun alwaysConfirmsSayingItsRuleAndWhereAndSendsThemOnlyWhenPressed() = runDesktopComposeUiTest(900, 700) {
         onlySession(
             approval("a1", "s1", summary = "Bash: npm test") {
-                put("toolName", "Bash").put("input", JSONObject().put("command", "npm test"))
-                put("canAlways", true).put("alwaysRules", org.json.JSONArray(listOf("Bash(npm test *)"))).put("alwaysScope", "project")
+                put("function", "Bash").put("toolArgs", JSONObject().put("command", "npm test"))
+                put("canRemember", true).put("alwaysRules", org.json.JSONArray(listOf("Bash(npm test *)"))).put("alwaysScope", "project")
             },
         )
-        d.ok("POST", "/v1/approvals/a1")
+        d.ok("POST", "/api/permits/a1")
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -108,20 +108,20 @@ class ApproveTest {
         // Cancel, which has the focus: nothing goes.
         onNodeWithText(Ui.cancel.text()).assertIsFocused().performClick()
         waitForIdle()
-        assertEquals(0, d.count("POST", "/v1/approvals/a1"))
+        assertEquals(0, d.count("POST", "/api/permits/a1"))
         onNodeWithText(Ui.always.text()).performClick()
         waitForIdle()
         onNodeWithText(Ui.always_save.text()).performClick()
-        until("the answer") { d.count("POST", "/v1/approvals/a1") == 1 }
+        until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         val sent = lastAnswer("a1").json
-        assertEquals("always", sent.getString("decision"))
-        assertEquals("project", sent.getString("scope"))
-        assertEquals("Bash(npm test *)", sent.getJSONArray("rules").getString(0))
+        assertEquals("always", sent.getString("verdict"))
+        assertEquals("project", sent.getString("reach"))
+        assertEquals("Bash(npm test *)", sent.getJSONArray("policies").getString(0))
     }
 
     @Test fun alwaysWithNoRuleSaysWhatItMeansAndSendsPlainAlways() = runDesktopComposeUiTest(900, 700) {
-        onlySession(approval("a1", "s1", summary = "Bash: npm test") { put("toolName", "Bash").put("input", JSONObject().put("command", "npm test")).put("canAlways", true) })
-        d.ok("POST", "/v1/approvals/a1")
+        onlySession(approval("a1", "s1", summary = "Bash: npm test") { put("function", "Bash").put("toolArgs", JSONObject().put("command", "npm test")).put("canRemember", true) })
+        d.ok("POST", "/api/permits/a1")
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -130,14 +130,14 @@ class ApproveTest {
         waitForIdle()
         onNodeWithText(Ui.always_means.text(), substring = true).assertIsDisplayed()
         onNodeWithText(Ui.always_save.text()).performClick()
-        until("the answer") { d.count("POST", "/v1/approvals/a1") == 1 }
+        until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
         val sent = lastAnswer("a1").json
-        assertEquals("always", sent.getString("decision"))
-        assertFalse(sent.has("rules"))
+        assertEquals("always", sent.getString("verdict"))
+        assertFalse(sent.has("policies"))
     }
 
     @Test fun noAlwaysWhereTheServerDoesntOfferIt() = runDesktopComposeUiTest(900, 700) {
-        onlySession(approval("a1", "s1", summary = "Bash: npm test") { put("toolName", "Bash").put("input", JSONObject().put("command", "npm test")).put("canAlways", false) })
+        onlySession(approval("a1", "s1", summary = "Bash: npm test") { put("function", "Bash").put("toolArgs", JSONObject().put("command", "npm test")).put("canRemember", false) })
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -147,7 +147,7 @@ class ApproveTest {
     }
 
     @Test fun noAlwaysWhereAllowIsntOffered() = runDesktopComposeUiTest(900, 700) {
-        onlySession(tool("a1", "s1", "Edit", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b"), summary = "Edit: /p/a.kt").put("canAlways", true))
+        onlySession(tool("a1", "s1", "Edit", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b"), summary = "Edit: /p/a.kt").put("canRemember", true))
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -158,20 +158,20 @@ class ApproveTest {
 
     @Test fun denySendsDeny() = runDesktopComposeUiTest(900, 700) {
         whole()
-        d.ok("POST", "/v1/approvals/a1")
+        d.ok("POST", "/api/permits/a1")
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
         choose("Migrate the payments table")
         onNodeWithText(Ui.deny.text()).performClick()
-        until("the answer") { d.count("POST", "/v1/approvals/a1") == 1 }
-        assertEquals("deny", lastAnswer("a1").json.getString("decision"))
+        until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
+        assertEquals("deny", lastAnswer("a1").json.getString("verdict"))
     }
 
     @Test fun whileAnAnswerGoesItSaysSo() = runDesktopComposeUiTest(900, 700) {
         whole()
         val release = java.util.concurrent.CountDownLatch(1)
-        d.on("POST", "/v1/approvals/a1") {
+        d.on("POST", "/api/permits/a1") {
             release.await()
             FakeDaemon.json(200, JSONObject())
         }
@@ -187,7 +187,7 @@ class ApproveTest {
 
     @Test fun whatCantBeReadWholeHasNoAllowAndDenyStillWorks() = runDesktopComposeUiTest(900, 700) {
         onlySession(tool("a1", "s1", "Edit", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b"), summary = "Edit: /p/a.kt"))
-        d.ok("POST", "/v1/approvals/a1")
+        d.ok("POST", "/api/permits/a1")
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -195,8 +195,8 @@ class ApproveTest {
         onNodeWithText(Ui.desk_not_whole.text()).assertExists()
         onNodeWithText(Ui.allow.text()).assertDoesNotExist()
         onNodeWithText(Ui.deny.text()).performClick()
-        until("the answer") { d.count("POST", "/v1/approvals/a1") == 1 }
-        assertEquals("deny", lastAnswer("a1").json.getString("decision"))
+        until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
+        assertEquals("deny", lastAnswer("a1").json.getString("verdict"))
     }
 
     @Test fun aMaskedCommandHasNoAllowAndShowsNoSecret() = runDesktopComposeUiTest(900, 700) {
@@ -215,10 +215,10 @@ class ApproveTest {
     @Test fun aQuestionAndAPlanSayToAnswerInTheChatWithNoAllowOrDeny() = runDesktopComposeUiTest(900, 700) {
         d.snapshot = snapshot(
             "z2",
-            sessions = listOf(session("s1", state = "needs_you", title = "Asks"), session("s2", state = "needs_you", title = "Plans")),
+            sessions = listOf(session("s1", state = "your_turn", title = "Asks"), session("s2", state = "your_turn", title = "Plans")),
             approvals = listOf(
-                approval("q1", "s1", kind = "question") { put("toolName", "AskUserQuestion") },
-                approval("p1", "s2", kind = "plan") { put("toolName", "ExitPlanMode") },
+                approval("q1", "s1", kind = "inquiry") { put("function", "AskUserQuestion") },
+                approval("p1", "s2", kind = "proposal") { put("function", "ExitPlanMode") },
             ),
         )
         setContent { App(shell, reduced = true) }
@@ -236,7 +236,7 @@ class ApproveTest {
 
     @Test fun aRefusalSaysSoOnScreenAndThePillsComeBack() = runDesktopComposeUiTest(900, 700) {
         whole()
-        d.on("POST", "/v1/approvals/a1") { refusal(500, "boom", "The hook is gone") }
+        d.on("POST", "/api/permits/a1") { refusal(500, "boom", "The hook is gone") }
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -252,7 +252,7 @@ class ApproveTest {
 
     @Test fun someoneElseAnsweringFirstSaysSo() = runDesktopComposeUiTest(900, 700) {
         whole()
-        d.on("POST", "/v1/approvals/a1") { refusal(409, "already_resolved", "Already resolved") }
+        d.on("POST", "/api/permits/a1") { refusal(409, "already_resolved", "Already resolved") }
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -266,7 +266,7 @@ class ApproveTest {
 
     @Test fun aLostLinkSaysSoOnTheCardAndTheChip() = runDesktopComposeUiTest(900, 700) {
         whole()
-        d.ok("POST", "/v1/approvals/a1")
+        d.ok("POST", "/api/permits/a1")
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -285,7 +285,7 @@ class ApproveTest {
     }
 
     @Test fun offlineIsOnScreenHoweverFarTheListWasScrolledAndCanBeRetried() = runDesktopComposeUiTest(900, 500) {
-        d.snapshot = snapshot("z2", sessions = (1..30).map { session("s$it", state = "working", title = "Session number $it") })
+        d.snapshot = snapshot("z2", sessions = (1..30).map { session("s$it", state = "busy", title = "Session number $it") })
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { Core.live?.sessions?.size == 30 }
@@ -314,7 +314,7 @@ class ApproveTest {
         waitForIdle()
         choose("Migrate the payments table")
         onNodeWithText(Ui.allow.text()).assertExists()
-        d.push(msg("approval.resolved") { put("id", "a1").put("sessionId", "s1").put("decision", "allow").put("by", "phone") })
+        d.push(msg("permit.settled") { put("ref", "a1").put("chatRef", "s1").put("verdict", "grant").put("actor", "handset") })
         until("the ask gone") { Core.live?.approval("s1") == null }
         waitForIdle()
         onNodeWithText(Ui.allow.text()).assertDoesNotExist()
@@ -322,7 +322,7 @@ class ApproveTest {
 
     @Test fun theKeyboardReachesThePillsAndPressesThem() = runDesktopComposeUiTest(900, 700) {
         whole()
-        d.ok("POST", "/v1/approvals/a1")
+        d.ok("POST", "/api/permits/a1")
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -348,13 +348,13 @@ class ApproveTest {
         onNodeWithText(Ui.allow.text()).assertIsFocused()
         onNodeWithText(Ui.allow.text()).requestFocus()
         onNodeWithText(Ui.allow.text()).performKeyInput { pressKey(Key.Enter) }
-        until("the answer") { d.count("POST", "/v1/approvals/a1") == 1 }
-        assertEquals("allow", lastAnswer("a1").json.getString("decision"))
+        until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
+        assertEquals("allow", lastAnswer("a1").json.getString("verdict"))
     }
 
     @Test fun aServerThatForgetsThisComputerSaysSoAndPairAgainGoesBackToTheField() = runDesktopComposeUiTest(900, 700) {
         whole()
-        d.on("POST", "/v1/approvals/a1") { refusal(401, "unauthorized", "Not paired.") }
+        d.on("POST", "/api/permits/a1") { refusal(401, "not_signed", "Not paired.") }
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()

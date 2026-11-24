@@ -63,12 +63,12 @@ class SessionActionsTest {
     private val ended = "Long finished"
 
     private fun sessions() = listOf(
-        session("s1", state = "idle", title = resting) { put("projectName", "quillpad") },
-        session("s2", state = "working", title = working) { put("projectName", "invoices") },
-        session("s3", state = "working", title = job) { put("agentJob", "job-3").put("agentRunning", true) },
-        session("s4", state = "idle", title = held) { put("term", JSONObject().put("id", "t4")) },
-        session("s5", state = "idle", title = elsewhere) { put("origin", "terminal") },
-        session("s6", state = "ended", title = ended),
+        session("s1", state = "resting", title = resting) { put("workspaceName", "quillpad") },
+        session("s2", state = "busy", title = working) { put("workspaceName", "invoices") },
+        session("s3", state = "busy", title = job) { put("runsAsJob", "job-3").put("engineBusy", true) },
+        session("s4", state = "resting", title = held) { put("tty", JSONObject().put("ref", "t4")) },
+        session("s5", state = "resting", title = elsewhere) { put("startedIn", "tty") },
+        session("s6", state = "over", title = ended),
     )
 
     @Before fun fresh() {
@@ -137,31 +137,31 @@ class SessionActionsTest {
     private val resume get() = DesktopStrings.text(Str.reopen)
 
     @Test fun inHistoryResumeStartsItIdleWithNothingSent() = runDesktopComposeUiTest(1200, 900) {
-        d.ok("POST", "/v1/sessions/s6/resume", JSONObject().put("session", session("s6", state = "idle", title = ended)).put("forked", false))
+        d.ok("POST", "/api/chats/s6/pick-up", JSONObject().put("chat", session("s6", state = "resting", title = ended)).put("branchedOff", false))
         up()
         press(Ui.history.text())
         choose(ended)
         inActions(resume).assertIsDisplayed()
         inActions(DesktopStrings.text(Str.reopen_line)).assertIsDisplayed()
         render("52-resume")
-        assertEquals("choosing it starts nothing", 0, d.count("POST", "/v1/sessions/s6/resume"))
+        assertEquals("choosing it starts nothing", 0, d.count("POST", "/api/chats/s6/pick-up"))
         inActions(resume).performClick()
-        until("the resume") { d.count("POST", "/v1/sessions/s6/resume") == 1 }
+        until("the resume") { d.count("POST", "/api/chats/s6/pick-up") == 1 }
         until("idle") { Core.live?.session("s6")?.phase == Phase.Idle }
         until("the toast") { shell.toast != null }
         assertEquals(DesktopStrings.getString(Str.reopen_done, ended), shell.toast)
-        assertEquals("nothing sent", 0, d.count("POST", "/v1/sessions/s6/prompt") + d.count("POST", "/v1/sessions/s6/continue"))
+        assertEquals("nothing sent", 0, d.count("POST", "/api/chats/s6/say") + d.count("POST", "/api/chats/s6/proceed"))
         waitForIdle()
         inActions(resume).assertDoesNotExist()
     }
 
     @Test fun aRefusedResumeSaysTheServersWordsInThePane() = runDesktopComposeUiTest(1200, 900) {
-        d.on("POST", "/v1/sessions/s6/resume") { FakeDaemon.refusal(409, "folder_gone", "The folder it ran in is gone from the server.") }
+        d.on("POST", "/api/chats/s6/pick-up") { FakeDaemon.refusal(409, "folder_gone", "The folder it ran in is gone from the server.") }
         up()
         press(Ui.history.text())
         choose(ended)
         inActions(resume).performClick()
-        until("the resume") { d.count("POST", "/v1/sessions/s6/resume") == 1 }
+        until("the resume") { d.count("POST", "/api/chats/s6/pick-up") == 1 }
         waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("The folder it ran in is gone from the server.") and hasAnyAncestor(hasTestTag(ACTIONS_TAG))).fetchSemanticsNodes().isNotEmpty() }
         inActions(resume).assertIsDisplayed()
         assertEquals(Phase.Ended, Core.live?.session("s6")?.phase)
@@ -170,11 +170,11 @@ class SessionActionsTest {
     // ─── Stop ───
 
     @Test fun stopGoesAtOnceForAJobAndARefusalIsTheServersWords() = runDesktopComposeUiTest(1200, 900) {
-        d.on("POST", "/v1/sessions/s3/stop") { FakeDaemon.refusal(409, "nope", "It won't stop.") }
+        d.on("POST", "/api/chats/s3/end") { FakeDaemon.refusal(409, "nope", "It won't stop.") }
         up()
         choose(job)
         press(Ui.session_stop.text())
-        until("the stop") { d.count("POST", "/v1/sessions/s3/stop") == 1 }
+        until("the stop") { d.count("POST", "/api/chats/s3/end") == 1 }
         until("the refusal") { shell.toast != null }
         assertEquals("It won't stop.", shell.toast)
     }
@@ -191,7 +191,7 @@ class SessionActionsTest {
         onNodeWithText(Ui.cancel.text()).assertIsFocused()
         pictureOfTheCard("51-remove-asks")
         press(Ui.cancel.text())
-        assertEquals(0, d.count("DELETE", "/v1/sessions/s1"))
+        assertEquals(0, d.count("DELETE", "/api/chats/s1"))
         row(resting).assertExists()
     }
 
@@ -202,16 +202,16 @@ class SessionActionsTest {
         onNodeWithText(Ui.cancel.text()).performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
         onNode(hasText(Ui.session_delete_q.format(resting))).assertDoesNotExist()
-        assertEquals(0, d.count("DELETE", "/v1/sessions/s1"))
+        assertEquals(0, d.count("DELETE", "/api/chats/s1"))
     }
 
     @Test fun removingMovesItToHistoryAndThePaneSaysWhereItWent() = runDesktopComposeUiTest(1200, 900) {
-        d.ok("DELETE", "/v1/sessions/s1", JSONObject().put("session", session("s1", state = "ended", title = resting) { put("projectName", "quillpad") }))
+        d.ok("DELETE", "/api/chats/s1", JSONObject().put("chat", session("s1", state = "over", title = resting) { put("workspaceName", "quillpad") }))
         up()
         choose(resting)
         press(Ui.session_remove.text())
         press(Ui.session_remove_short.text())
-        until("the remove") { d.count("DELETE", "/v1/sessions/s1") == 1 }
+        until("the remove") { d.count("DELETE", "/api/chats/s1") == 1 }
         until("ended") { Core.live?.session("s1")?.phase == Phase.Ended }
         waitForIdle()
         row(resting).assertDoesNotExist()
@@ -243,23 +243,23 @@ class SessionActionsTest {
         onNode(hasText(Ui.session_delete_cant_body.text())).assertIsDisplayed()
         onNodeWithText(Ui.session_remove_short.text()).assertDoesNotExist()
         press(Ui.fl_ok.text())
-        assertEquals(0, d.count("DELETE", "/v1/sessions/s5"))
+        assertEquals(0, d.count("DELETE", "/api/chats/s5"))
     }
 
     @Test fun aTerminalItDoesntHoldOnANewerServerGoesAndItsTerminalStaysOpen() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = sessions().map { if (it.getString("id") == "s5") it.put("removeLeavesOpen", true) else it })
-        d.ok("DELETE", "/v1/sessions/s5", JSONObject().put("session", session("s5", state = "ended", title = elsewhere) { put("origin", "terminal") }))
+        d.snapshot = snapshot("z2", sessions = sessions().map { if (it.getString("ref") == "s5") it.put("removeLeavesOpen", true) else it })
+        d.ok("DELETE", "/api/chats/s5", JSONObject().put("chat", session("s5", state = "over", title = elsewhere) { put("startedIn", "tty") }))
         up()
         choose(elsewhere)
         press(Ui.session_remove.text())
         onNode(hasText(Ui.session_delete_q.format(elsewhere))).assertIsDisplayed()
         onNode(hasText(Ui.session_delete_body_leave_open.text())).assertIsDisplayed()
         press(Ui.session_remove_short.text())
-        until("the remove") { d.count("DELETE", "/v1/sessions/s5") == 1 }
+        until("the remove") { d.count("DELETE", "/api/chats/s5") == 1 }
     }
 
     @Test fun aRefusalToRemoveIsTheServersWords() = runDesktopComposeUiTest(1200, 900) {
-        d.on("DELETE", "/v1/sessions/s1") { FakeDaemon.refusal(409, "worktree", "Unpushed work in its worktree.") }
+        d.on("DELETE", "/api/chats/s1") { FakeDaemon.refusal(409, "worktree", "Unpushed work in its worktree.") }
         up()
         choose(resting)
         press(Ui.session_remove.text())
@@ -282,7 +282,7 @@ class SessionActionsTest {
     // ─── Rename ───
 
     @Test fun renameStartsFromTheOldNameAndSavesTheNew() = runDesktopComposeUiTest(1200, 900) {
-        d.ok("POST", "/v1/sessions/s1/rename", JSONObject().put("session", session("s1", state = "idle", title = "Contents") { put("projectName", "quillpad") }))
+        d.ok("POST", "/api/chats/s1/retitle", JSONObject().put("chat", session("s1", state = "resting", title = "Contents") { put("workspaceName", "quillpad") }))
         up()
         choose(resting)
         press(Ui.session_rename.text())
@@ -293,8 +293,8 @@ class SessionActionsTest {
         field.performTextInput("  Contents ")
         waitForIdle()
         onNodeWithText(Ui.save.text()).assertIsEnabled().performClick()
-        until("the rename") { d.count("POST", "/v1/sessions/s1/rename") == 1 }
-        assertEquals("Contents", d.calls("POST", "/v1/sessions/s1/rename").last().json.getString("name"))
+        until("the rename") { d.count("POST", "/api/chats/s1/retitle") == 1 }
+        assertEquals("Contents", d.calls("POST", "/api/chats/s1/retitle").last().json.getString("handle"))
         until("the new name") { Core.live?.session("s1")?.name == "Contents" }
         waitForIdle()
         row("Contents").assertExists()
@@ -302,7 +302,7 @@ class SessionActionsTest {
     }
 
     @Test fun aRefusedRenameStaysOpenWithTheServersWords() = runDesktopComposeUiTest(1200, 900) {
-        d.on("POST", "/v1/sessions/s1/rename") { FakeDaemon.refusal(409, "typing", "There's text in its box.") }
+        d.on("POST", "/api/chats/s1/retitle") { FakeDaemon.refusal(409, "unsent_text", "There's text in its box.") }
         up()
         choose(resting)
         press(Ui.session_rename.text())
@@ -321,7 +321,7 @@ class SessionActionsTest {
         field.performTextClearance()
         field.performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
-        assertEquals(0, d.count("POST", "/v1/sessions/s1/rename"))
+        assertEquals(0, d.count("POST", "/api/chats/s1/retitle"))
         field.performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
         onNode(hasSetTextAction() and hasContentDescription(Ui.session_name.text())).assertDoesNotExist()
@@ -333,8 +333,8 @@ class SessionActionsTest {
     /** Nothing here reaches Allow: it stays beside the whole command. */
     @Test fun allowStaysOnlyBesideTheWholeCommand() = runDesktopComposeUiTest(1200, 900) {
         d.snapshot = snapshot(
-            "z2", sessions = listOf(session("s9", state = "needs_you", title = "An edit")),
-            approvals = listOf(approval("a1", "s9", summary = "Edit: /p/a.kt") { put("toolName", "Edit").put("input", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b")) }),
+            "z2", sessions = listOf(session("s9", state = "your_turn", title = "An edit")),
+            approvals = listOf(approval("a1", "s9", summary = "Edit: /p/a.kt") { put("function", "Edit").put("toolArgs", JSONObject().put("file_path", "/p/a.kt").put("old_string", "a").put("new_string", "b")) }),
         )
         up()
         choose("An edit")
@@ -349,11 +349,11 @@ class SessionActionsTest {
         press(Ui.session_remove.text())
         pictureOfTheCard("53-remove-asks-4k")
         press(Ui.cancel.text())
-        assertTrue(d.count("DELETE", "/v1/sessions/s1") == 0)
+        assertTrue(d.count("DELETE", "/api/chats/s1") == 0)
     }
 
     @Test fun theSmallestWindowReachesThem() = runDesktopComposeUiTest(520, 420) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = resting)))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = resting)))
         up()
         choose(resting)
         inPane(Ui.session_remove.text()).assertExists()

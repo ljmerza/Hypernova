@@ -53,8 +53,8 @@ class AllServersSettingsTest {
             // shed has Browse outside projects (off) and a newer app than this one.
             shed.snapshot = snapshot("shed") {
                 getJSONObject("mac")
-                    .put("files", JSONObject().put("browseOutsideProjects", false))
-                    .put("app", JSONObject().put("versionCode", 2_000_000_000).put("versionName", "9.9.9"))
+                    .put("browsing", JSONObject().put("openBeyondWorkspaces", false))
+                    .put("latestApk", JSONObject().put("build", 2_000_000_000).put("release", "9.9.9"))
             }
             Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
             val z2Id = Core.activeId!!
@@ -75,12 +75,12 @@ class AllServersSettingsTest {
             assertEquals(shedId, files.server)
 
             // Its switch writes to shed, not to z2 on screen.
-            shed.ok("POST", "/v1/mac/files", JSONObject().put("files", JSONObject().put("browseOutsideProjects", true)))
+            shed.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", true)))
             val set = Core.scope.async { hubs.getValue(files.server).setBrowseOutsideProjects(true) }
             until("the switch") { set.isCompleted }
             assertTrue(set.getCompleted().isSuccess)
-            assertEquals(true, shed.calls("POST", "/v1/mac/files").single().json.getBoolean("browseOutsideProjects"))
-            assertEquals(0, z2.count("POST", "/v1/mac/files"))
+            assertEquals(true, shed.calls("POST", "/api/computer/browsing").single().json.getBoolean("openBeyondWorkspaces"))
+            assertEquals(0, z2.count("POST", "/api/computer/browsing"))
             assertEquals(true, hubs.getValue(shedId).mac.browseOutsideProjects)
             assertEquals(null, hubs.getValue(z2Id).mac.browseOutsideProjects)
 
@@ -95,14 +95,14 @@ class AllServersSettingsTest {
             AppUpdater.dismiss(app)
 
             // Forget on shed's page: shed is told and forgotten; z2 stays paired and on screen.
-            shed.ok("DELETE", "/v1/devices/me")
+            shed.ok("DELETE", "/api/phones/self")
             val vm = HubViewModel(app)
             var reached: Boolean? = null
             vm.forget(shedId) { reached = it }
             until("forgotten") { reached != null }
             assertEquals(true, reached)
-            assertEquals(1, shed.count("DELETE", "/v1/devices/me"))
-            assertEquals(0, z2.count("DELETE", "/v1/devices/me"))
+            assertEquals(1, shed.count("DELETE", "/api/phones/self"))
+            assertEquals(0, z2.count("DELETE", "/api/phones/self"))
             assertEquals(listOf(z2Id), Core.servers.map { it.id })
             assertEquals(z2Id, Core.activeId)
         } finally {

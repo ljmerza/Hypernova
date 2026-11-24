@@ -44,19 +44,19 @@ internal class ExtHub(private val base: FakeHub = FakeHub()) : Hub by base {
     fun fails(prefix: String, e: Throwable) { answers[prefix] = Result.failure(e) }
 }
 
-internal const val MCP_LIST = """{"agent":"claude","state":"ok","folders":[{"id":"home","name":"~"},{"id":"f1","name":"parser"}],"hidden":1,"foldersNotRead":0,"servers":[
- {"name":"github","scope":"user","transport":"stdio","summary":"npx"},
- {"name":"odd-one","scope":"settings","transport":"stdio","summary":"uvx"},
- {"name":"db-tools","scope":"local","folder":"f1","project":"parser","transport":"stdio","summary":"uvx"},
- {"name":"docs","scope":"project","folder":"f1","project":"parser","transport":"http","summary":"docs.example.com","approval":"pending"}]}"""
-internal const val MCP_LIVE = """{"agent":"claude","folder":"home","servers":[
- {"name":"github","status":"connected","source":"user","serverName":"github-mcp","version":"2.1.0","tools":[{"name":"create_issue","destructive":true},{"name":"list_issues","readOnly":true}]},
- {"name":"plugin:context7:context7","status":"needs-auth","source":"plugin","tools":[],"setup":{"transport":"http","url":"https://mcp.example.com/mcp?key=•••","envNames":[],"headerNames":[],"hidden":0}},
- {"name":"broken","status":"failed","source":"user","error":"spawn ENOENT","tools":[]}]}"""
-internal const val MCP_TOOLS = """{"agent":"claude","name":"github","serverName":"github-mcp","instructions":"Use it for issues.","moreTools":0,
- "tools":[{"name":"create_issue","description":"Opens an issue.","annotations":{"title":"Create issue","destructive":true,"idempotent":false},"params":[{"name":"title","type":"string","required":true,"description":"What to call it"},{"name":"labels","type":"array of string","required":false,"default":"[]","choices":["bug","idea"]}],"schema":"{\"type\":\"object\"}"},{"name":"list_issues","annotations":{"readOnly":true},"params":[]}],
- "prompts":[{"name":"triage","description":"Sorts issues.","args":["repo"]}],"resources":[{"name":"readme","uri":"gh://readme"}]}"""
-internal const val MCP_PAGE = """{"agent":"claude","name":"github","scope":"user","where":"~/.claude.json","transport":"stdio","command":"npx","args":["-y","@acme/mcp","--token","•••"],"envNames":["GITHUB_TOKEN"],"headerNames":[],"hidden":0,"hash":"h1","editable":true}"""
+internal const val MCP_LIST = """{"engine":"claude","condition":"fine","directories":[{"ref":"home","handle":"~"},{"ref":"f1","handle":"parser"}],"notShown":1,"foldersNotRead":0,"connectors":[
+ {"handle":"github","reach":"user","connectVia":"stdio","gist":"npx"},
+ {"handle":"odd-one","reach":"config_file","connectVia":"stdio","gist":"uvx"},
+ {"handle":"db-tools","reach":"local","directory":"f1","workspace":"parser","connectVia":"stdio","gist":"uvx"},
+ {"handle":"docs","reach":"project","directory":"f1","workspace":"parser","connectVia":"http","gist":"docs.example.com","permit":"awaiting"}]}"""
+internal const val MCP_LIVE = """{"engine":"claude","directory":"home","connectors":[
+ {"handle":"github","standing":"linked","comesFrom":"user","serverName":"github-mcp","release":"2.1.0","functions":[{"handle":"create_issue","destructive":true},{"handle":"list_issues","sideEffectFree":true}]},
+ {"handle":"plugin:context7:context7","standing":"needs-auth","comesFrom":"plugin","functions":[],"connectInfo":{"connectVia":"http","link":"https://mcp.example.com/mcp?key=•••","envNames":[],"headerNames":[],"notShown":0}},
+ {"handle":"broken","standing":"broke","comesFrom":"user","trouble":"spawn ENOENT","functions":[]}]}"""
+internal const val MCP_TOOLS = """{"engine":"claude","handle":"github","serverName":"github-mcp","guidance":"Use it for issues.","moreTools":0,
+ "functions":[{"handle":"create_issue","about":"Opens an issue.","annotations":{"heading":"Create issue","destructive":true,"idempotent":false},"inputs":[{"handle":"title","variety":"string","mandatory":true,"about":"What to call it"},{"handle":"labels","variety":"array of string","mandatory":false,"fallback":"[]","choices":["bug","idea"]}],"schema":"{\"type\":\"object\"}"},{"handle":"list_issues","annotations":{"sideEffectFree":true},"inputs":[]}],
+ "drafts":[{"handle":"triage","about":"Sorts issues.","arguments":["repo"]}],"resources":[{"handle":"readme","uri":"gh://readme"}]}"""
+internal const val MCP_PAGE = """{"engine":"claude","handle":"github","reach":"user","place":"~/.claude.json","connectVia":"stdio","launcher":"npx","arguments":["-y","@acme/mcp","--token","•••"],"envNames":["GITHUB_TOKEN"],"headerNames":[],"notShown":0,"digest":"h1","editable":true}"""
 
 /** Agents & providers › an agent's settings › MCP servers (ui/settings/McpScreens.kt). */
 @RunWith(RobolectricTestRunner::class)
@@ -82,8 +82,8 @@ class McpScreensTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun theListGroupsByWhereItsDefinedAndSaysHowEachIsDoing() {
-        hub.on("GET /v1/agents/mcp?", MCP_LIST)
-        hub.on("GET /v1/agents/mcp/status", MCP_LIVE)
+        hub.on("GET /api/engines/tool-servers?", MCP_LIST)
+        hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
         list()
         seen("github")
         seen(str(R.string.mcp_s_connected))
@@ -97,8 +97,8 @@ class McpScreensTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aTapOpensThatServerWithItsScopeAndFolder() {
-        hub.on("GET /v1/agents/mcp?", MCP_LIST)
-        hub.on("GET /v1/agents/mcp/status", MCP_LIVE)
+        hub.on("GET /api/engines/tool-servers?", MCP_LIST)
+        hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
         list()
         rule.onNodeWithText("docs").performScrollTo().performClick()
         rule.onNodeWithText("plugin:context7:context7").performScrollTo().performClick()
@@ -107,8 +107,8 @@ class McpScreensTest {
     }
 
     @Test fun theListStandsWithoutItsStatusAndSaysWhy() {
-        hub.on("GET /v1/agents/mcp?", MCP_LIST)
-        hub.fails("GET /v1/agents/mcp/status", AgentSettingRefused("sdk_missing", "Claude Code’s SDK isn’t installed."))
+        hub.on("GET /api/engines/tool-servers?", MCP_LIST)
+        hub.fails("GET /api/engines/tool-servers/health", AgentSettingRefused("sdk_missing", "Claude Code’s SDK isn’t installed."))
         list()
         seen("Claude Code’s SDK isn’t installed.")
         seen("github")
@@ -116,28 +116,28 @@ class McpScreensTest {
     }
 
     @Test fun anOlderServerSaysSoWithoutAnOfferToTryAgain() {
-        hub.fails("GET /v1/agents/mcp", AgentSettingsTooOld("This server needs updating."))
+        hub.fails("GET /api/engines/tool-servers", AgentSettingsTooOld("This server needs updating."))
         list()
         seen("This server needs updating.")
         rule.onNodeWithText(str(R.string.try_again)).assertDoesNotExist()
     }
 
     @Test fun aChosenFolderAsksForThatFoldersStatus() {
-        hub.on("GET /v1/agents/mcp?", MCP_LIST)
-        hub.on("GET /v1/agents/mcp/status", MCP_LIVE)
+        hub.on("GET /api/engines/tool-servers?", MCP_LIST)
+        hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
         list()
         rule.onNodeWithText(str(R.string.mcp_folder)).performClick()
         rule.waitForIdle()
         // The sheet's row (the list behind it names the folder too).
         rule.onNode(hasText("parser") and hasClickAction()).performClick()
         rule.waitForIdle()
-        assertTrue(hub.calls.any { it.second.contains("/status") && it.second.contains("folder=f1") })
+        assertTrue(hub.calls.any { it.second.contains("/health") && it.second.contains("folder=f1") })
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aServersPageSaysWhereHowItsStatusAndItsTools() {
-        hub.on("GET /v1/agents/mcp/server", MCP_PAGE)
-        hub.on("GET /v1/agents/mcp/status", MCP_LIVE)
+        hub.on("GET /api/engines/tool-servers/one", MCP_PAGE)
+        hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
         page()
         seen(str(R.string.mcp_scope_user_body))
         seen("~/.claude.json")
@@ -153,9 +153,9 @@ class McpScreensTest {
 
     @Config(qualifiers = "+h2000dp")
     @Test fun aToolOpensToWhatItsForItsHintsAndItsParameters() {
-        hub.on("GET /v1/agents/mcp/server", MCP_PAGE)
-        hub.on("GET /v1/agents/mcp/status", MCP_LIVE)
-        hub.on("GET /v1/agents/mcp/tools", MCP_TOOLS)
+        hub.on("GET /api/engines/tool-servers/one", MCP_PAGE)
+        hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
+        hub.on("GET /api/engines/tool-servers/tool-list", MCP_TOOLS)
         page()
         seen("Opens an issue.")
         seen("Use it for issues.")
@@ -172,22 +172,22 @@ class McpScreensTest {
         rule.onNodeWithText("bug · idea").assertExists()
         rule.onNodeWithText(str(R.string.mcp_schema_show)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("""{"type":"object"}""").assertExists()
+        rule.onNodeWithText("""{"variety":"object"}""").assertExists()
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aServerThatCantBeAskedShowsTheNamesItHasAndSaysWhy() {
-        hub.on("GET /v1/agents/mcp/server", MCP_PAGE)
-        hub.on("GET /v1/agents/mcp/status", MCP_LIVE)
-        hub.on("GET /v1/agents/mcp/tools", """{"agent":"claude","name":"github","whyNot":"approval","tools":[],"prompts":[],"resources":[]}""")
+        hub.on("GET /api/engines/tool-servers/one", MCP_PAGE)
+        hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
+        hub.on("GET /api/engines/tool-servers/tool-list", """{"engine":"claude","handle":"github","whyNot":"approval","functions":[],"drafts":[],"resources":[]}""")
         page()
         seen("create_issue")
         seen(str(R.string.mcp_why_approval))
     }
 
     @Test fun aFailedServersPageSaysItsError() {
-        hub.on("GET /v1/agents/mcp/server", MCP_PAGE.replace("\"github\"", "\"broken\""))
-        hub.on("GET /v1/agents/mcp/status", MCP_LIVE)
+        hub.on("GET /api/engines/tool-servers/one", MCP_PAGE.replace("\"github\"", "\"broken\""))
+        hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
         page("broken")
         seen(str(R.string.mcp_s_failed))
         seen("spawn ENOENT")
@@ -205,8 +205,8 @@ class McpScreensTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun addingAStdioServerShowsItsWholeCommandOnAConfirm() {
-        hub.on("GET /v1/agents/mcp?", MCP_LIST)
-        hub.on("POST /v1/agents/mcp/servers", """{"ok":true}""")
+        hub.on("GET /api/engines/tool-servers?", MCP_LIST)
+        hub.on("POST /api/engines/tool-servers", """{"success":true}""")
         var left = false
         form(back = { left = true })
         type(str(R.string.mcp_f_name), "tiny")
@@ -224,16 +224,16 @@ class McpScreensTest {
         assertTrue(ask.danger)
         ask.onConfirm()
         rule.waitForIdle()
-        val body = sent("POST", "/v1/agents/mcp/servers")
+        val body = sent("POST", "/api/engines/tool-servers")
         assertEquals(true, body.getBoolean("confirmRun"))
-        assertEquals("user", body.getString("scope"))
-        assertEquals("the-secret", body.getJSONArray("env").getJSONObject(0).getString("value"))
-        assertEquals("@acme/mcp", body.getJSONArray("args").getString(1))
+        assertEquals("user", body.getString("reach"))
+        assertEquals("the-secret", body.getJSONArray("variables").getJSONObject(0).getString("setTo"))
+        assertEquals("@acme/mcp", body.getJSONArray("arguments").getString(1))
         assertTrue(left)
     }
 
     @Test fun aConfirmNotPressedSendsNothing() {
-        hub.on("GET /v1/agents/mcp?", MCP_LIST)
+        hub.on("GET /api/engines/tool-servers?", MCP_LIST)
         form()
         type(str(R.string.mcp_f_name), "tiny")
         type(str(R.string.mcp_command), "npx")
@@ -244,8 +244,8 @@ class McpScreensTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun anHttpServerNeedsNoConfirmAndAProjectOneNamesItsFolder() {
-        hub.on("GET /v1/agents/mcp?", MCP_LIST)
-        hub.on("POST /v1/agents/mcp/servers", """{"ok":true}""")
+        hub.on("GET /api/engines/tool-servers?", MCP_LIST)
+        hub.on("POST /api/engines/tool-servers", """{"success":true}""")
         form()
         type(str(R.string.mcp_f_name), "web")
         tap(str(R.string.mcp_f_project))
@@ -254,37 +254,37 @@ class McpScreensTest {
         type(str(R.string.mcp_url), "https://mcp.example.com/mcp")
         tap(str(R.string.mcp_f_save))
         assertEquals(0, spy.confirms.size)
-        val body = sent("POST", "/v1/agents/mcp/servers")
-        assertEquals("project", body.getString("scope"))
-        assertEquals("f1", body.getString("folder"))
-        assertEquals("http", body.getString("transport"))
+        val body = sent("POST", "/api/engines/tool-servers")
+        assertEquals("project", body.getString("reach"))
+        assertEquals("f1", body.getString("directory"))
+        assertEquals("http", body.getString("connectVia"))
         assertFalse(body.has("confirmRun"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun editingShowsNamesAndMasksAndSendsThemBackAsTheyAreWithoutAConfirm() {
-        hub.on("GET /v1/agents/mcp?", MCP_LIST)
-        hub.on("GET /v1/agents/mcp/server", MCP_PAGE)
-        hub.on("PUT /v1/agents/mcp/servers", """{"ok":true}""")
+        hub.on("GET /api/engines/tool-servers?", MCP_LIST)
+        hub.on("GET /api/engines/tool-servers/one", MCP_PAGE)
+        hub.on("PUT /api/engines/tool-servers", """{"success":true}""")
         form("github", "user", "home")
         seen("GITHUB_TOKEN")
         seen(str(R.string.mcp_value_kept))
         tap(str(R.string.mcp_f_save))
         assertEquals(0, spy.confirms.size)
-        val body = sent("PUT", "/v1/agents/mcp/servers")
+        val body = sent("PUT", "/api/engines/tool-servers")
         assertEquals("h1", body.getString("expected"))
-        val pair = body.getJSONArray("env").getJSONObject(0)
-        assertEquals("GITHUB_TOKEN", pair.getString("name"))
-        assertTrue(pair.getBoolean("keep"))
-        assertFalse(pair.has("value"))
-        assertEquals("•••", body.getJSONArray("args").getString(3))
+        val pair = body.getJSONArray("variables").getJSONObject(0)
+        assertEquals("GITHUB_TOKEN", pair.getString("handle"))
+        assertTrue(pair.getBoolean("retain"))
+        assertFalse(pair.has("setTo"))
+        assertEquals("•••", body.getJSONArray("arguments").getString(3))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun changingWhatRunsConfirmsAndAFailureStaysOnTheForm() {
-        hub.on("GET /v1/agents/mcp?", MCP_LIST)
-        hub.on("GET /v1/agents/mcp/server", MCP_PAGE)
-        hub.fails("PUT /v1/agents/mcp/servers", AgentSettingRefused("file_changed", "That server changed on the server."))
+        hub.on("GET /api/engines/tool-servers?", MCP_LIST)
+        hub.on("GET /api/engines/tool-servers/one", MCP_PAGE)
+        hub.fails("PUT /api/engines/tool-servers", AgentSettingRefused("file_changed", "That server changed on the server."))
         var left = false
         form("github", "user", "home", back = { left = true })
         type(str(R.string.mcp_command), "x")
@@ -296,75 +296,75 @@ class McpScreensTest {
     }
 
     private fun livePage(status: String, extra: String = "") {
-        hub.on("GET /v1/agents/mcp/status", """{"folder":"f1","servers":[{"name":"docs","status":"$status","source":"project","tools":[]}]}""")
-        hub.on("GET /v1/agents/mcp/tools", """{"name":"docs","whyNot":"approval","tools":[],"prompts":[],"resources":[]}""")
-        hub.on("GET /v1/agents/mcp/server", """{"agent":"claude","name":"docs","scope":"project","folder":"f1","project":"parser","where":"parser/.mcp.json","transport":"stdio","command":"uvx","args":["docs-mcp"],"envNames":[],"headerNames":[],"hidden":0,"hash":"h2","editable":true$extra}""")
+        hub.on("GET /api/engines/tool-servers/health", """{"directory":"f1","connectors":[{"handle":"docs","standing":"$status","comesFrom":"project","functions":[]}]}""")
+        hub.on("GET /api/engines/tool-servers/tool-list", """{"handle":"docs","whyNot":"approval","functions":[],"drafts":[],"resources":[]}""")
+        hub.on("GET /api/engines/tool-servers/one", """{"engine":"claude","handle":"docs","reach":"project","directory":"f1","workspace":"parser","place":"parser/.mcp.json","connectVia":"stdio","launcher":"uvx","arguments":["docs-mcp"],"envNames":[],"headerNames":[],"notShown":0,"digest":"h2","editable":true$extra}""")
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun approvingAProjectsServerShowsWhatItRunsOnAConfirm() {
-        livePage("waiting", ""","approval":"pending"""")
-        hub.on("POST /v1/agents/mcp/approval", """{"ok":true,"approval":"approved"}""")
+        livePage("waiting", ""","permit":"pending"""")
+        hub.on("POST /api/engines/tool-servers/trust", """{"success":true,"permit":"approved"}""")
         page("docs", "project", "f1")
         tap(str(R.string.mcp_approve))
         val ask = spy.confirms.single()
         assertTrue(ask.body, ask.body.contains("uvx docs-mcp"))
         ask.onConfirm()
         rule.waitForIdle()
-        val b = sent("POST", "/v1/agents/mcp/approval")
+        val b = sent("POST", "/api/engines/tool-servers/trust")
         assertTrue(b.getBoolean("approved"))
         assertTrue(b.getBoolean("confirmRun"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun turningOneDownAsksNothing() {
-        livePage("waiting", ""","approval":"pending"""")
-        hub.on("POST /v1/agents/mcp/approval", """{"ok":true}""")
+        livePage("waiting", ""","permit":"pending"""")
+        hub.on("POST /api/engines/tool-servers/trust", """{"success":true}""")
         page("docs", "project", "f1")
         tap(str(R.string.mcp_reject))
         assertEquals(0, spy.confirms.size)
-        assertFalse(sent("POST", "/v1/agents/mcp/approval").getBoolean("approved"))
-        assertFalse(sent("POST", "/v1/agents/mcp/approval").has("confirmRun"))
+        assertFalse(sent("POST", "/api/engines/tool-servers/trust").getBoolean("approved"))
+        assertFalse(sent("POST", "/api/engines/tool-servers/trust").has("confirmRun"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun turningOffTurningOnAndReconnectingNeedNoConfirm() {
-        hub.on("GET /v1/agents/mcp/server", MCP_PAGE)
-        hub.on("GET /v1/agents/mcp/status", MCP_LIVE)
-        hub.on("GET /v1/agents/mcp/tools", MCP_TOOLS)
-        hub.on("POST /v1/agents/mcp/toggle", """{"ok":true}""")
-        hub.on("POST /v1/agents/mcp/reconnect", """{"ok":true,"server":null}""")
+        hub.on("GET /api/engines/tool-servers/one", MCP_PAGE)
+        hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
+        hub.on("GET /api/engines/tool-servers/tool-list", MCP_TOOLS)
+        hub.on("POST /api/engines/tool-servers/switch-on-off", """{"success":true}""")
+        hub.on("POST /api/engines/tool-servers/relink", """{"success":true,"connector":null}""")
         page()
         tap(str(R.string.mcp_reconnect))
-        assertEquals("github", sent("POST", "/v1/agents/mcp/reconnect").getString("name"))
+        assertEquals("github", sent("POST", "/api/engines/tool-servers/relink").getString("handle"))
         tap(str(R.string.mcp_disable))
-        assertFalse(sent("POST", "/v1/agents/mcp/toggle").getBoolean("enabled"))
-        assertEquals("home", sent("POST", "/v1/agents/mcp/toggle").getString("folder"))
+        assertFalse(sent("POST", "/api/engines/tool-servers/switch-on-off").getBoolean("isOn"))
+        assertEquals("home", sent("POST", "/api/engines/tool-servers/switch-on-off").getString("directory"))
         assertEquals(0, spy.confirms.size)
         assertTrue(spy.toasts.contains(str(R.string.mcp_turned_off)))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun removingConfirmsThenSendsItsVersionAndARefusalIsSaid() {
-        hub.on("GET /v1/agents/mcp/server", MCP_PAGE)
-        hub.on("GET /v1/agents/mcp/status", MCP_LIVE)
-        hub.on("GET /v1/agents/mcp/tools", MCP_TOOLS)
-        hub.fails("POST /v1/agents/mcp/servers/remove", AgentSettingRefused("file_changed", "It changed."))
+        hub.on("GET /api/engines/tool-servers/one", MCP_PAGE)
+        hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
+        hub.on("GET /api/engines/tool-servers/tool-list", MCP_TOOLS)
+        hub.fails("POST /api/engines/tool-servers/drop", AgentSettingRefused("file_changed", "It changed."))
         page()
         tap(str(R.string.mcp_remove))
         spy.confirms.single().onConfirm()
         rule.waitForIdle()
-        assertEquals("h1", sent("POST", "/v1/agents/mcp/servers/remove").getString("expected"))
+        assertEquals("h1", sent("POST", "/api/engines/tool-servers/drop").getString("expected"))
         seen("It changed.")
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun signingInOpensThePageAndThePastedAddressFinishesIt() {
-        hub.on("GET /v1/agents/mcp/server", """{"agent":"claude","name":"web","scope":"user","where":"~/.claude.json","transport":"http","url":"https://x.example/m","envNames":[],"headerNames":[],"hidden":0,"hash":"h3","editable":true}""")
-        hub.on("GET /v1/agents/mcp/status", """{"folder":"home","servers":[{"name":"web","status":"needs-auth","source":"user","tools":[]}]}""")
-        hub.on("GET /v1/agents/mcp/tools", """{"name":"web","whyNot":"needs_auth","tools":[],"prompts":[],"resources":[]}""")
-        hub.on("POST /v1/agents/mcp/login/finish", """{"ok":true}""")
-        hub.on("POST /v1/agents/mcp/login", """{"ok":true,"done":false,"login":"L1","url":"https://auth.example/authorize"}""")
+        hub.on("GET /api/engines/tool-servers/one", """{"engine":"claude","handle":"web","reach":"user","place":"~/.claude.json","connectVia":"http","link":"https://x.example/m","envNames":[],"headerNames":[],"notShown":0,"digest":"h3","editable":true}""")
+        hub.on("GET /api/engines/tool-servers/health", """{"directory":"home","connectors":[{"handle":"web","standing":"needs-auth","comesFrom":"user","functions":[]}]}""")
+        hub.on("GET /api/engines/tool-servers/tool-list", """{"handle":"web","whyNot":"needs_auth","functions":[],"drafts":[],"resources":[]}""")
+        hub.on("POST /api/engines/tool-servers/signin/complete", """{"success":true}""")
+        hub.on("POST /api/engines/tool-servers/signin", """{"success":true,"finished":false,"signinFlow":"L1","link":"https://auth.example/authorize"}""")
         page("web")
         seen(str(R.string.mcp_why_auth))
         tap(str(R.string.mcp_sign_in))
@@ -375,16 +375,16 @@ class McpScreensTest {
         type(str(R.string.mcp_login_address), "http://localhost:1234/callback?code=c")
         rule.onNodeWithText(str(R.string.mcp_login_finish)).performClick()
         rule.waitForIdle()
-        val b = sent("POST", "/v1/agents/mcp/login/finish")
-        assertEquals("L1", b.getString("login"))
-        assertEquals("http://localhost:1234/callback?code=c", b.getString("address"))
+        val b = sent("POST", "/api/engines/tool-servers/signin/complete")
+        assertEquals("L1", b.getString("signinFlow"))
+        assertEquals("http://localhost:1234/callback?code=c", b.getString("ip"))
         assertTrue(spy.toasts.contains(str(R.string.mcp_signed_in)))
     }
 
     @Test fun addIsOfferedAndUndoSaysWhatItDoesAskingForTheCheckWhenItRunsSomething() {
-        hub.on("GET /v1/agents/mcp?", MCP_LIST.replaceFirst("{", """{"undo":{"op":"remove","name":"github","scope":"user","folder":null,"needsCheck":true,"command":"npx -y @acme/mcp"},"""))
-        hub.on("GET /v1/agents/mcp/status", MCP_LIVE)
-        hub.on("POST /v1/agents/mcp/undo", """{"ok":true}""")
+        hub.on("GET /api/engines/tool-servers?", MCP_LIST.replaceFirst("{", """{"undo":{"operation":"drop","handle":"github","reach":"user","directory":null,"needsCheck":true,"launcher":"npx -y @acme/mcp"},"""))
+        hub.on("GET /api/engines/tool-servers/health", MCP_LIVE)
+        hub.on("POST /api/engines/tool-servers/revert", """{"success":true}""")
         list()
         seen(str(R.string.mcp_add))
         seen(str(R.string.mcp_undo_remove, "github"))
@@ -393,17 +393,17 @@ class McpScreensTest {
         assertTrue(spy.confirms.single().body.contains("npx -y @acme/mcp"))
         spy.confirms.single().onConfirm()
         rule.waitForIdle()
-        assertTrue(sent("POST", "/v1/agents/mcp/undo").getBoolean("confirmRun"))
+        assertTrue(sent("POST", "/api/engines/tool-servers/revert").getBoolean("confirmRun"))
     }
 
     // ─── Codex: one list, one scope ───
 
-    private val codexList = """{"agent":"codex","state":"ok","folders":[{"id":"home","name":"~"}],"hidden":0,"foldersNotRead":0,"scopes":["user"],"undo":null,
-      "servers":[{"name":"fetch","scope":"user","transport":"http","summary":"mcp.example.com","enabled":true}]}"""
-    private val codexPage = """{"agent":"codex","name":"fetch","scope":"user","where":"~/.codex/config.toml","transport":"http","url":"https://mcp.example.com/m","envNames":[],"headerNames":["X-Key"],"hidden":0,"bearerEnv":"MY_TOKEN","toolsOff":["wipe"],"startupTimeout":20,"enabled":true,"authStatus":"not_logged_in","hash":"h9","editable":true}"""
+    private val codexList = """{"engine":"codex","condition":"fine","directories":[{"ref":"home","handle":"~"}],"notShown":0,"foldersNotRead":0,"scopes":["user"],"undo":null,
+      "connectors":[{"handle":"fetch","reach":"user","connectVia":"http","gist":"mcp.example.com","isOn":true}]}"""
+    private val codexPage = """{"engine":"codex","handle":"fetch","reach":"user","place":"~/.codex/config.toml","connectVia":"http","link":"https://mcp.example.com/m","envNames":[],"headerNames":["X-Key"],"notShown":0,"bearerEnv":"MY_TOKEN","toolsOff":["wipe"],"startupTimeout":20,"isOn":true,"authStatus":"not_logged_in","digest":"h9","editable":true}"""
 
     @Test fun anOldCodexIsSaidInPlainWordsWithBothVersions() {
-        hub.fails("GET /v1/agents/mcp?", AgentSettingRefused("codex_too_old", "The Codex on the server is version 0.39.0. This needs 0.163.0 or newer, so update Codex there and try again."))
+        hub.fails("GET /api/engines/tool-servers?", AgentSettingRefused("codex_too_old", "The Codex on the server is version 0.39.0. This needs 0.163.0 or newer, so update Codex there and try again."))
         rule.setContent { Harness(spy) { McpServersScreen(hub, "codex", onBack = {}, onOpen = { _, _, _ -> }) } }
         rule.waitForIdle()
         seen("version 0.39.0")
@@ -412,8 +412,8 @@ class McpScreensTest {
     }
 
     @Test fun codexHasNoFolderToPick() {
-        hub.on("GET /v1/agents/mcp?", codexList)
-        hub.on("GET /v1/agents/mcp/status", """{"folder":"home","servers":[{"name":"fetch","status":"connected","source":"user","tools":[]}]}""")
+        hub.on("GET /api/engines/tool-servers?", codexList)
+        hub.on("GET /api/engines/tool-servers/health", """{"directory":"home","connectors":[{"handle":"fetch","standing":"linked","comesFrom":"user","functions":[]}]}""")
         rule.setContent { Harness(spy) { McpServersScreen(hub, "codex", onBack = {}, onOpen = { n, s, f -> opened += "$n $s $f" }) } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.mcp_folder)).assertDoesNotExist()
@@ -422,9 +422,9 @@ class McpScreensTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun codexsPageSaysItsBearerVariableAndToolListsAndOffersItsSignIn() {
-        hub.on("GET /v1/agents/mcp/server", codexPage)
-        hub.on("GET /v1/agents/mcp/status", """{"folder":"home","servers":[{"name":"fetch","status":"needs-auth","source":"user","tools":[]}]}""")
-        hub.on("GET /v1/agents/mcp/tools", """{"name":"fetch","whyNot":"needs_auth","tools":[],"prompts":[],"resources":[]}""")
+        hub.on("GET /api/engines/tool-servers/one", codexPage)
+        hub.on("GET /api/engines/tool-servers/health", """{"directory":"home","connectors":[{"handle":"fetch","standing":"needs-auth","comesFrom":"user","functions":[]}]}""")
+        hub.on("GET /api/engines/tool-servers/tool-list", """{"handle":"fetch","whyNot":"needs_auth","functions":[],"drafts":[],"resources":[]}""")
         rule.setContent { Harness(spy) { McpServerScreen(hub, "codex", "fetch", "user", "home", onBack = {}) } }
         rule.waitForIdle()
         seen("~/.codex/config.toml")
@@ -438,8 +438,8 @@ class McpScreensTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun codexsFormHasNoScopeAndNoSseAndSendsItsBearerVariable() {
-        hub.on("GET /v1/agents/mcp?", codexList)
-        hub.on("POST /v1/agents/mcp/servers", """{"ok":true}""")
+        hub.on("GET /api/engines/tool-servers?", codexList)
+        hub.on("POST /api/engines/tool-servers", """{"success":true}""")
         rule.setContent { Harness(spy) { McpEditScreen(hub, "codex", null, null, null, onBack = {}) } }
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.mcp_f_project)).assertDoesNotExist()
@@ -451,9 +451,9 @@ class McpScreensTest {
         rule.onNodeWithText(str(R.string.mcp_f_oauth)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.mcp_f_client_secret)).assertDoesNotExist()
         tap(str(R.string.mcp_f_save))
-        val b = sent("POST", "/v1/agents/mcp/servers")
-        assertEquals("codex", b.getString("agent"))
-        assertEquals("user", b.getString("scope"))
+        val b = sent("POST", "/api/engines/tool-servers")
+        assertEquals("codex", b.getString("engine"))
+        assertEquals("user", b.getString("reach"))
         assertEquals("MY_TOKEN", b.getString("bearerEnv"))
         assertFalse(b.has("oauth"))
     }

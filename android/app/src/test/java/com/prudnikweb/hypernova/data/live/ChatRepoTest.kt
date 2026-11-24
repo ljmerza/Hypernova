@@ -62,15 +62,15 @@ class ChatRepoTest {
     private fun words(id: Int) = AndroidCore.app.getString(id)
 
     @Test fun theUsageStripReadsTheSessionsUsage() = runBlocking {
-        daemon.ok("GET", "/v1/sessions/s1/usage", fixture("rest-session-usage"))
+        daemon.ok("GET", "/api/chats/s1/spend", fixture("rest-session-usage"))
         val u = ChatRepo.usage("s1").getOrThrow()
-        assertEquals(ChatRepo.parseUsage(fixture("rest-session-usage").getJSONObject("usage")), u)
+        assertEquals(ChatRepo.parseUsage(fixture("rest-session-usage").getJSONObject("spend")), u)
         assertEquals(20_100L, u.tokens)
-        assertEquals("Bearer tok-z2", daemon.calls("GET", "/v1/sessions/s1/usage").single().auth)
+        assertEquals("Bearer tok-z2", daemon.calls("GET", "/api/chats/s1/spend").single().auth)
     }
 
     @Test fun theToDoListReadsClaudesList() = runBlocking {
-        daemon.ok("GET", "/v1/sessions/s1/todos", fixture("rest-session-todos"))
+        daemon.ok("GET", "/api/chats/s1/checklist", fixture("rest-session-todos"))
         val t = ChatRepo.todos("s1").getOrThrow()
         assertEquals(listOf(TodoStatus.Done, TodoStatus.Active, TodoStatus.Pending), t.map { it.status })
         assertEquals("Running the tests", t[1].active)
@@ -78,39 +78,39 @@ class ChatRepoTest {
 
     @Test fun rewindGoesOnInTheNewSessionWithTheMessageForThePromptBox() = runBlocking {
         val f = fixture("rest-session-rewind")
-        daemon.ok("POST", "/v1/sessions/s1/rewind", f)
+        daemon.ok("POST", "/api/chats/s1/go-back", f)
         val r = ChatRepo.rewind("s1", "u:abc").getOrThrow()
-        assertEquals(Rewound(f.getJSONObject("session").getString("id"), "Now make it faster", emptyList()), r)
-        assertEquals("u:abc", daemon.calls("POST", "/v1/sessions/s1/rewind").single().json.getString("eventId"))
+        assertEquals(Rewound(f.getJSONObject("chat").getString("ref"), "Now make it faster", emptyList()), r)
+        assertEquals("u:abc", daemon.calls("POST", "/api/chats/s1/go-back").single().json.getString("postRef"))
     }
 
     @Test fun aRewindSaysWhenTheEarlierSessionStaysInTheServersWordsOrThatTheServerIsOlder() = runBlocking {
         val f = fixture("rest-session-rewind")
         // The session it replaces is gone: nothing to say.
-        daemon.ok("POST", "/v1/sessions/s1/rewind", f)
+        daemon.ok("POST", "/api/chats/s1/go-back", f)
         assertEquals(null, ChatRepo.rewind("s1", "u:abc").getOrThrow().originalStays)
         // A stop that failed: the rewind stands, in the server's words.
         val words = "Rewound. The earlier session’s terminal didn’t close, so it stays on Home too. Your message is back in the box."
-        daemon.ok("POST", "/v1/sessions/s1/rewind", JSONObject(f.toString()).put("originalStays", words))
+        daemon.ok("POST", "/api/chats/s1/go-back", JSONObject(f.toString()).put("originalStays", words))
         assertEquals(words, ChatRepo.rewind("s1", "u:abc").getOrThrow().originalStays)
         // An older server's answer has no such field, and it left the old session: said, and nothing breaks.
         val older = JSONObject(f.toString()).apply { remove("originalStays") }
-        daemon.ok("POST", "/v1/sessions/s1/rewind", older)
+        daemon.ok("POST", "/api/chats/s1/go-back", older)
         val r = ChatRepo.rewind("s1", "u:abc").getOrThrow()
         assertEquals(words(R.string.chat_rewound_older), r.originalStays)
         assertEquals("Now make it faster", r.text)
     }
 
     @Test fun whatTheyCantDoIsTheServersWordsOrSaysTheServerIsOlder() = runBlocking {
-        daemon.on("POST", "/v1/sessions/s1/rewind") { refusal(409, "first_message", "That’s where the conversation starts. Start a new session instead.") }
+        daemon.on("POST", "/api/chats/s1/go-back") { refusal(409, "needs_opening_words", "That’s where the conversation starts. Start a new session instead.") }
         assertEquals("That’s where the conversation starts. Start a new session instead.", ChatRepo.rewind("s1", "u:1").exceptionOrNull()?.message)
         // An older Mac has no such route: 404 with no words of its own.
-        daemon.on("GET", "/v1/sessions/s1/usage") { json(404, JSONObject()) }
+        daemon.on("GET", "/api/chats/s1/spend") { json(404, JSONObject()) }
         assertEquals(words(R.string.chat_err_old_mac), ChatRepo.usage("s1").exceptionOrNull()?.message)
-        daemon.on("GET", "/v1/sessions/s1/todos") { refusal(404, "no_session", "That session no longer exists.") }
+        daemon.on("GET", "/api/chats/s1/checklist") { refusal(404, "chat_missing", "That session no longer exists.") }
         assertEquals("That session no longer exists.", ChatRepo.todos("s1").exceptionOrNull()?.message)
         // A rewind answer without a session is the app's own words.
-        daemon.ok("POST", "/v1/sessions/s1/rewind", JSONObject())
+        daemon.ok("POST", "/api/chats/s1/go-back", JSONObject())
         assertEquals(words(R.string.chat_err_mac), ChatRepo.rewind("s1", "u:1").exceptionOrNull()?.message)
     }
 }

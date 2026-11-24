@@ -222,7 +222,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun anIdleTerminalSessionHasDeleteAndSaysItsTerminalCloses() {
-        val hub = midAs { it.copy(origin = "terminal", term = TermLink("t1", mac = 1, phone = 0)) }
+        val hub = midAs { it.copy(origin = "tty", term = TermLink("t1", mac = 1, phone = 0)) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_rename)).assertExists()
@@ -244,7 +244,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aSessionWithNothingRunningSaysWhereItGoes() {
-        val hub = midAs { it.copy(origin = "hypernova") }
+        val hub = midAs { it.copy(origin = "this_app") }
         home(hub)
         longPress("Mid sprint notes")
         pressDelete()
@@ -255,7 +255,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalItDoesntHoldSaysWhyItCantBeDeleted() {
-        val hub = midAs { it.copy(origin = "terminal", term = null) }
+        val hub = midAs { it.copy(origin = "tty", term = null) }
         home(hub)
         longPress("Mid sprint notes")
         pressDelete()
@@ -268,7 +268,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalItDoesntHoldOnANewerServerIsRemovedAndItsTerminalStaysOpen() {
-        val hub = midAs { it.copy(origin = "terminal", term = null, removeLeavesOpen = true) }
+        val hub = midAs { it.copy(origin = "tty", term = null, removeLeavesOpen = true) }
         home(hub)
         longPress("Mid sprint notes")
         pressDelete()
@@ -303,7 +303,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun anIdleTerminalRestartsAtOnceWithAToast() {
-        val hub = midAs { it.copy(origin = "terminal", term = TermLink("t1", mac = 0, phone = 0)) }
+        val hub = midAs { it.copy(origin = "tty", term = TermLink("t1", mac = 0, phone = 0)) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).performClick()
@@ -314,7 +314,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalAtWorkAsksFirstSayingTheTurnStops() {
-        val hub = midAs { it.copy(origin = "terminal", term = TermLink("t1", mac = 0, phone = 0), state = com.prudnikweb.hypernova.data.SessionState.Working, phase = com.prudnikweb.hypernova.data.Phase.Working) }
+        val hub = midAs { it.copy(origin = "tty", term = TermLink("t1", mac = 0, phone = 0), state = com.prudnikweb.hypernova.data.SessionState.Working, phase = com.prudnikweb.hypernova.data.Phase.Working) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).performClick()
@@ -329,7 +329,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalOpenOnTheServerAsksFirstSayingItCloses() {
-        val hub = midAs { it.copy(origin = "terminal", term = TermLink("t1", mac = 1, phone = 0)) }
+        val hub = midAs { it.copy(origin = "tty", term = TermLink("t1", mac = 1, phone = 0)) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).performClick()
@@ -340,7 +340,7 @@ class HomeMoreTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun aTerminalItDoesntHoldSaysWhyItCantRestart() {
-        val hub = midAs { it.copy(origin = "terminal", term = null) }
+        val hub = midAs { it.copy(origin = "tty", term = null) }
         home(hub)
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).performClick()
@@ -352,7 +352,7 @@ class HomeMoreTest {
     }
 
     @Test fun aSessionWithNothingRunningHasNoRestart() {
-        home(midAs { it.copy(origin = "hypernova") })
+        home(midAs { it.copy(origin = "this_app") })
         longPress("Mid sprint notes")
         rule.onNodeWithText(str(R.string.session_restart_full)).assertDoesNotExist()
     }

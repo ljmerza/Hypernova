@@ -76,8 +76,8 @@ class NotificationControlsTest {
         ComputerWords.clear(app.storage)
         NotificationPrefsStore.set(app.storage, NotificationPrefs())
         Core.setVisible(false)
-        z2.snapshot = snapshot("z2", sessions = listOf(session("z1", state = "working", title = "Fix the parser")))
-        gym.snapshot = snapshot("gym", sessions = listOf(session("g1", state = "working", title = "Nightly build")))
+        z2.snapshot = snapshot("z2", sessions = listOf(session("z1", state = "busy", title = "Fix the parser")))
+        gym.snapshot = snapshot("gym", sessions = listOf(session("g1", state = "busy", title = "Nightly build")))
         Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
         z2Id = Core.activeId!!
         Core.paired(Pairing(gym.base, "tok-gym", "gym", "m-gym", "dev-1"))
@@ -104,12 +104,12 @@ class NotificationControlsTest {
     private fun noticeId(server: String, key: String) = ("session:" + (if (server == Servers.LEGACY_ID) key else "$server:$key")).hashCode()
 
     private fun approvalArrives(d: FakeDaemon, id: String, session: String, server: String) {
-        d.push(msg("approval") { put("approval", approval(id, session)) })
+        d.push(msg("permit.opened") { put("permit", approval(id, session)) })
         until("$id arrives") { Core.hub(server)!!.pendingApprovals.any { it.id == id } }
     }
 
     private fun errorArrives(d: FakeDaemon, session: String, server: String) {
-        d.push(msg("session") { put("session", session(session, state = "error") { put("lastText", "It crashed") }) })
+        d.push(msg("chat.changed") { put("chat", session(session, state = "error") { put("latestWords", "It crashed") }) })
         until("the error arrives") { Core.hub(server)!!.session(session)?.phase == Phase.Error }
     }
 
@@ -148,7 +148,7 @@ class NotificationControlsTest {
     }
 
     @Test fun aJobThatDiedIsAnErrorAndFollowsItsSwitch() {
-        fun died(at: Long) = msg("job.died") { put("sessionId", "g1").put("job", "j1").put("reason", "API error 529").put("at", at) }
+        fun died(at: Long) = msg("job.died") { put("chatRef", "g1").put("chore", "j1").put("cause", "API error 529").put("moment", at) }
         Core.setNotifications(prefs().withDefault(NotifyGroup.Errors, on = false))
         gym.push(died(7_000L))
         // The next approval's arrival says everything before it has been handled.
@@ -217,17 +217,17 @@ class NotificationControlsTest {
         assertNull(nm.getNotification("m1".hashCode()))
         assertNull(nm.getNotification("m2".hashCode()))
         // An Allow on the notification, tapped just before: it still reaches the server.
-        gym.ok("POST", "/v1/approvals/m1")
+        gym.ok("POST", "/api/permits/m1")
         allowFromTheNotification("m1", gymId)
-        assertEquals("allow", gym.calls("POST", "/v1/approvals/m1").single().json.getString("decision"))
+        assertEquals("allow", gym.calls("POST", "/api/permits/m1").single().json.getString("verdict"))
     }
 
     @Test fun anAnswerThatFailedSaysNothingWithNeedsYourAnswerOffSinceItsCardHasIt() {
         approvalArrives(gym, "m3", "g1", gymId)
         Core.setNotifications(prefs().withDefault(NotifyGroup.Answers, on = false))
-        gym.on("POST", "/v1/approvals/m3") { FakeDaemon.refusal(500, "oops", "No") }
+        gym.on("POST", "/api/permits/m3") { FakeDaemon.refusal(500, "oops", "No") }
         allowFromTheNotification("m3", gymId)
-        assertEquals(1, gym.count("POST", "/v1/approvals/m3"))
+        assertEquals(1, gym.count("POST", "/api/permits/m3"))
         assertNull(nm.getNotification("m3".hashCode()))
         assertEquals(listOf("m3"), Core.hub(gymId)!!.pendingApprovals.map { it.id })
     }
@@ -267,25 +267,25 @@ class NotificationControlsTest {
 
     @Test fun aWaitingMessagesNoteFollowsItsSwitchOnEveryServer() {
         val note = { id: String ->
-            JSONObject().put("id", id).put("automationId", JSONObject.NULL).put("runId", JSONObject.NULL).put("name", "Waiting message").put("text", "A waiting message needs you before it can go.").put("to", "phone").put("at", System.currentTimeMillis()).put("ask", JSONObject.NULL)
+            JSONObject().put("ref", id).put("routineRef", JSONObject.NULL).put("executionRef", JSONObject.NULL).put("handle", "Waiting message").put("content", "A waiting message needs you before it can go.").put("toward", "handset").put("moment", System.currentTimeMillis()).put("checkFirst", JSONObject.NULL)
         }
         fun notes() = nm.allNotifications.filter { it.channelId == "notes" }
         // Off: neither server's note says anything.
         Core.setNotifications(prefs().withDefault(NotifyGroup.Later, on = false))
-        gym.push(msg("note") { put("note", note("n1")) })
+        gym.push(msg("notice.raised") { put("notice", note("n1")) })
         approvalArrives(gym, "a1", "g1", gymId)
-        z2.push(msg("note") { put("note", note("n0")) })
+        z2.push(msg("notice.raised") { put("notice", note("n0")) })
         approvalArrives(z2, "a0", "z1", z2Id)
         assertTrue(notes().isEmpty())
         // On, once however many times it's said.
         Core.setNotifications(prefs().withDefault(NotifyGroup.Later, on = true))
-        z2.push(msg("note") { put("note", note("n2")) })
-        z2.push(msg("note") { put("note", note("n2")) })
+        z2.push(msg("notice.raised") { put("notice", note("n2")) })
+        z2.push(msg("notice.raised") { put("notice", note("n2")) })
         until("the note") { notes().size == 1 }
         // Off from now on: what it posted goes, and the next one isn't posted.
         Core.setNotifications(prefs().withDefault(NotifyGroup.Later, on = false))
         assertTrue(notes().isEmpty())
-        z2.push(msg("note") { put("note", note("n3")) })
+        z2.push(msg("notice.raised") { put("notice", note("n3")) })
         approvalArrives(z2, "a2", "z9", z2Id)
         assertTrue(notes().isEmpty())
     }
@@ -294,7 +294,7 @@ class NotificationControlsTest {
 
     private fun rig(block: (HubRig, FakeDaemon) -> Unit) {
         val d = FakeDaemon("shed")
-        d.snapshot = snapshot("shed", sessions = listOf(session("s1", state = "working")))
+        d.snapshot = snapshot("shed", sessions = listOf(session("s1", state = "busy")))
         val rig = HubRig(d, serverId = "shed")
         try {
             shadowOf(rig.context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -307,10 +307,10 @@ class NotificationControlsTest {
 
     @Test fun aBannerStillShowsWithTheMasterOffAndTheApprovalStaysInTheHub() = rig { rig, d ->
         NotificationPrefsStore.set(app.storage, prefs().copy(master = false))
-        rig.push(msg("approval") { put("approval", approval("a1", "s1")) }) { rig.banners.any { it.id == "a:a1" } }
+        rig.push(msg("permit.opened") { put("permit", approval("a1", "s1")) }) { rig.banners.any { it.id == "a:a1" } }
         assertEquals(listOf("a1"), rig.hub.pendingApprovals.map { it.id })
         // An error on screen too.
-        d.push(msg("session") { put("session", session("s1", state = "error") { put("lastText", "It crashed") }) })
+        d.push(msg("chat.changed") { put("chat", session("s1", state = "error") { put("latestWords", "It crashed") }) })
         rig.until("its banner") { rig.banners.any { it.kind == Notice.Kind.Error } }
     }
 
@@ -318,8 +318,8 @@ class NotificationControlsTest {
         NotificationPrefsStore.set(app.storage, prefs().withDefault(NotifyGroup.Updates, on = false))
         rig.visible = false
         val code = 2_000_000_101
-        val offer = JSONObject().put("versionCode", code).put("versionName", "9.9.11")
-        rig.push(msg("app") { put("app", offer) }) { rig.hub.appUpdate != null }
+        val offer = JSONObject().put("build", code).put("release", "9.9.11")
+        rig.push(msg("latest_apk.changed") { put("latestApk", offer) }) { rig.hub.appUpdate != null }
         assertTrue(rig.notices.none { it.kind == Notice.Kind.Update })
         assertTrue("the app's banner still has it", updateNoticed(rig.context.storage, code))
     }

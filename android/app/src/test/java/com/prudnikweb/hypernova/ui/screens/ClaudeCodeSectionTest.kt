@@ -47,8 +47,8 @@ internal class StatusHub(val server: String = "z2", private val base: FakeHub = 
     override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
         calls += "$method $path"
         return when (path.substringBefore('?')) {
-            "/v1/agents/status" -> look
-            "/v1/agents/status/read" -> again
+            "/api/engines/health-report" -> look
+            "/api/engines/health-report/refresh" -> again
             else -> Result.failure(UnsupportedOperationException())
         }
     }
@@ -102,7 +102,7 @@ class ClaudeCodeSectionTest {
     @Test fun problemsComeFirstInAmberWithTheirFilesAndWrap() {
         val hub = StatusHub()
         open(hub)
-        assertEquals(listOf("GET /v1/agents/status?agent=claude"), hub.calls)
+        assertEquals(listOf("GET /api/engines/health-report?engine=claude"), hub.calls)
         seen(str(R.string.ccs_problems))
         seen("/agents/no-description.md")
         seen("not loaded: Missing required \"description\" field in frontmatter")
@@ -152,7 +152,7 @@ class ClaudeCodeSectionTest {
         rule.snap("claude_status_error")
         rule.onNodeWithText(str(R.string.ccs_read_again)).performClick()
         rule.waitForIdle()
-        assertEquals("POST /v1/agents/status/read", hub.calls.last())
+        assertEquals("POST /api/engines/health-report/refresh", hub.calls.last())
         seen(str(R.string.ccs_no_problems))
         gone(str(R.string.ccs_failed_title))
     }
@@ -170,7 +170,7 @@ class ClaudeCodeSectionTest {
         open(hub)
         rule.onNodeWithText(str(R.string.ccs_read_again)).performScrollTo().performClick()
         rule.waitForIdle()
-        assertEquals(listOf("GET /v1/agents/status?agent=claude", "POST /v1/agents/status/read"), hub.calls)
+        assertEquals(listOf("GET /api/engines/health-report?engine=claude", "POST /api/engines/health-report/refresh"), hub.calls)
         seen(str(R.string.ccs_no_problems))
     }
 
@@ -181,7 +181,7 @@ class ClaudeCodeSectionTest {
     }
 
     @Test fun claudeCodeNotInstalledSaysSo() {
-        val hub = StatusHub().apply { look = Result.success(JSONObject().put("agent", "claude").put("installed", false)) }
+        val hub = StatusHub().apply { look = Result.success(JSONObject().put("engine", "claude").put("present", false)) }
         open(hub)
         seen(str(R.string.ccs_not_installed))
     }

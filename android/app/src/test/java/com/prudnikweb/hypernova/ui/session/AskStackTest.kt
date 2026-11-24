@@ -31,9 +31,9 @@ class AskStackTest {
         assertNull(Item.Approval("b", "Bash", "ls", "", expiresAt = 300_000L).autoDenyIn(60_000L))
         assertNull(Item.Approval("c", "Bash", "ls", "", expiresAt = null).autoDenyIn(60_000L))
         // As the Mac says it.
-        val sdk = com.prudnikweb.hypernova.data.Wire.approval(org.json.JSONObject("""{"id":"ap1","sessionId":"s1","kind":"tool","toolName":"Bash","summary":"Bash: ls","input":{},"expiresAt":null,"autoDeny":false}"""))
+        val sdk = com.prudnikweb.hypernova.data.Wire.approval(org.json.JSONObject("""{"ref":"ap1","chatRef":"s1","category":"call","function":"Bash","gist":"Bash: ls","toolArgs":{},"lapseTime":null,"autoDeny":false}"""))
         assertEquals(null to false, sdk.expiresAt to sdk.autoDeny)
-        val codex = com.prudnikweb.hypernova.data.Wire.approval(org.json.JSONObject("""{"id":"ap2","sessionId":"s1","kind":"tool","toolName":"Bash","summary":"Bash: ls","input":{},"expiresAt":600000,"autoDeny":true}"""))
+        val codex = com.prudnikweb.hypernova.data.Wire.approval(org.json.JSONObject("""{"ref":"ap2","chatRef":"s1","category":"call","function":"Bash","gist":"Bash: ls","toolArgs":{},"lapseTime":600000,"autoDeny":true}"""))
         assertEquals(600_000L to true, codex.expiresAt to codex.autoDeny)
     }
 
