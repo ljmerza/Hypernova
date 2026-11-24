@@ -19,9 +19,9 @@ import { isCodex } from './codex-link.ts'
 import { MACHINE } from './platform.ts'
 import { log } from './util.ts'
 import { McpRefused } from './mcp-edit.ts'
-import { codexStatus, codexThreadStatus, codexToggle, reloadShared } from './mcp-codex.ts'
+import { codexLive, codexThreadStatus, codexToggle, reloadShared } from './mcp-codex.ts'
 import { isDisabled, forgetTools } from './mcp-routes.ts'
-import { forgetLive, LIVE_NAME, liveOf, liveServers, settled, toggleServer, type LiveServer, type LiveStatus, type LiveTool } from './mcp-probe.ts'
+import { forgetLive, LIVE_NAME, liveOf, liveServers, settled, STANDING, toggleServer, toolWire, type LiveServer, type LiveStatus, type LiveTool } from './mcp-probe.ts'
 import { mcpHits, noMcpServersCount, readMcpList, readMcpPage, readMcpTools, showsMcpDialog, wholeName, type McpHit, type McpScreenRow } from './mcp-screen.ts'
 import { claudeList, folderId, heldBack, maskText, readClaudeConfig } from './mcp-view.ts'
 import { runningQuery } from './runner.ts'
@@ -31,7 +31,8 @@ export type McpAction = 'reconnect' | 'enable' | 'disable'
 /** What really came of an action, by the state read back. */
 export type McpOutcome = 'done' | 'failed' | 'no_change' | 'unconfirmed' | 'next_turn' | 'new_sessions'
 
-export type SessionMcpRow = {
+/** A row in the server's own words; [rowWire] gives a phone its names. */
+type Row = {
   name: string
   status: LiveStatus
   source: string
@@ -50,17 +51,73 @@ export type SessionMcpRow = {
   actions: McpAction[]
   signIn: boolean
 }
-export type SessionMcpLive = {
+type Live = {
   agent: 'claude' | 'codex'
   kind: SessionKind
   /** The rows are this session's own connections, not what a new one would get. */
   live: boolean
   folder: string
-  servers: SessionMcpRow[]
+  servers: Row[]
   /** Why the rows couldn't be read this time, in words. */
   unread?: { code: string; words: string }
 }
-export type SessionMcpActed = { ok: true; action: McpAction; name: string; outcome: McpOutcome; said?: string; server: SessionMcpRow | null; reply: SessionMcpLive }
+type Acted = { ok: true; action: McpAction; name: string; outcome: McpOutcome; said?: string; server: Row | null; reply: Live }
+
+// ── The wire's names (mapping.tsv) ────────────────────────────────────────
+
+/** An action as a phone names it (the intent). */
+const INTENT: Record<McpAction, string> = { reconnect: 'reconnect', enable: 'switch_on', disable: 'switch_off' }
+const CATEGORY: Record<SessionKind, string> = { terminal: 'tty', job: 'backgrounded', turn: 'round', rest: 'remainder', codex: 'codex', watched: 'watched', ended: 'over' }
+const ENDING: Record<McpOutcome, string> = { done: 'finished', failed: 'broke', no_change: 'no_change', unconfirmed: 'unconfirmed', next_turn: 'following_round', new_sessions: 'new_chats' }
+
+export type SessionMcpRow = Record<string, unknown>
+export type SessionMcpLive = { engine: 'claude' | 'codex'; category: string; fromRunning: boolean; directory: string; connections: SessionMcpRow[]; missedNote?: { cause: string; phrase: string } }
+export type SessionMcpActed = { success: true; intent: string; handle: string; ending: string; spokenText?: string; connector: SessionMcpRow | null; response: SessionMcpLive }
+
+/** A row in the wire's names, key by key in the order it was made. */
+function rowWire(r: Row): SessionMcpRow {
+  const out: SessionMcpRow = {}
+  for (const [k, v] of Object.entries(r)) {
+    if (k === 'name') out.handle = v
+    else if (k === 'status') out.standing = STANDING[v as LiveStatus]
+    else if (k === 'source') out.comesFrom = v
+    else if (k === 'tools') out.functions = (v as LiveTool[]).map(toolWire)
+    else if (k === 'error') out.trouble = v
+    else if (k === 'cut') out.trimmed = v
+    else if (k === 'transport') out.connectVia = v
+    else if (k === 'command') out.launcher = v
+    else if (k === 'host') out.hostname = v
+    else if (k === 'actions') out.actions = (v as McpAction[]).map((a) => INTENT[a])
+    else out[k] = v
+  }
+  return out
+}
+
+function liveReplyWire(l: Live): SessionMcpLive {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(l)) {
+    if (k === 'agent') out.engine = v
+    else if (k === 'kind') out.category = CATEGORY[v as SessionKind]
+    else if (k === 'live') out.fromRunning = v
+    else if (k === 'folder') out.directory = v
+    else if (k === 'servers') out.connections = (v as Row[]).map(rowWire)
+    else if (k === 'unread') out.missedNote = { cause: (v as { code: string }).code, phrase: (v as { words: string }).words }
+    else out[k] = v
+  }
+  return out as SessionMcpLive
+}
+
+function actedWire(a: Acted): SessionMcpActed {
+  return {
+    success: true,
+    intent: INTENT[a.action],
+    handle: a.name,
+    ending: ENDING[a.outcome],
+    ...(a.said ? { spokenText: a.said } : {}),
+    connector: a.server ? rowWire(a.server) : null,
+    response: liveReplyWire(a.reply),
+  }
+}
 
 type SessionRec = NonNullable<ReturnType<typeof getSession>>
 
@@ -121,12 +178,12 @@ function oneAtATime<T>(tid: string, work: () => Promise<T>): Promise<T> {
 
 function typedRefusal(r: Typed): McpRefused {
   const why: Record<string, [string, string]> = {
-    no_input: ['waiting', 'Claude is showing something in the terminal (a question or a menu). Open the terminal to answer it, then try again.'],
-    busy_input: ['typing', `There’s unsent text in this session’s terminal on the ${MACHINE}. Send or clear it there first.`],
-    not_started: ['starting', 'The session is still starting. Try again in a moment.'],
-    not_seen: ['not_sent', 'The command is in the terminal’s input box but wasn’t sent. Open the terminal to check it.'],
-    not_sent: ['not_sent', 'The command is in the terminal’s input box but wasn’t sent. Open the terminal to check it.'],
-    unreachable: ['terminal_busy', 'The terminal didn’t answer. Try again in a moment.'],
+    no_input: ['dialog_open', 'Claude is showing something in the terminal (a question or a menu). Open the terminal to answer it, then try again.'],
+    busy_input: ['unsent_text', `There’s unsent text in this session’s terminal on the ${MACHINE}. Send or clear it there first.`],
+    not_started: ['still_launching', 'The session is still starting. Try again in a moment.'],
+    not_seen: ['undelivered', 'The command is in the terminal’s input box but wasn’t sent. Open the terminal to check it.'],
+    not_sent: ['undelivered', 'The command is in the terminal’s input box but wasn’t sent. Open the terminal to check it.'],
+    unreachable: ['tty_occupied', 'The terminal didn’t answer. Try again in a moment.'],
   }
   const [code, words] = why[r.reason ?? 'unreachable'] ?? why.unreachable!
   return new McpRefused(409, code, words)
@@ -341,13 +398,13 @@ export function offers(kind: SessionKind, live: boolean, status: LiveStatus, o: 
 
 async function details(cwd: string): Promise<Map<string, SessionMcpServer>> {
   try {
-    return new Map((await sessionMcp(cwd)).servers.map((s) => [s.name, s]))
+    return new Map((await sessionMcp(cwd)).connectors.map((s) => [s.handle, s]))
   } catch {
     return new Map()
   }
 }
 
-function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: LiveStatus; source: string; toolCount: number | null; tools?: LiveTool[]; error?: string; serverMessage?: string; cut?: boolean; offForNew?: boolean }, more: SessionMcpServer | undefined): SessionMcpRow {
+function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: LiveStatus; source: string; toolCount: number | null; tools?: LiveTool[]; error?: string; serverMessage?: string; cut?: boolean; offForNew?: boolean }, more: SessionMcpServer | undefined): Row {
   return {
     name: s.name,
     status: s.status,
@@ -358,9 +415,9 @@ function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: Live
     ...(s.serverMessage ? { serverMessage: s.serverMessage } : {}),
     ...(s.cut ? { cut: true as const } : {}),
     ...(s.offForNew ? { offForNew: true as const } : {}),
-    ...(more?.transport ? { transport: more.transport } : {}),
-    ...(more?.command ? { command: more.command } : {}),
-    ...(more?.host ? { host: more.host } : {}),
+    ...(more?.connectVia ? { transport: more.connectVia } : {}),
+    ...(more?.launcher ? { command: more.launcher } : {}),
+    ...(more?.hostname ? { host: more.hostname } : {}),
     actions: offers(kind, live, s.status, s),
     // A connector of a claude.ai account signs in on claude.ai.
     signIn: s.status === 'needs-auth' && kind !== 'watched' && kind !== 'ended' && !s.name.startsWith('claude.ai '),
@@ -370,11 +427,11 @@ function rowOf(kind: SessionKind, live: boolean, s: { name: string; status: Live
 const liveRow = (kind: SessionKind, live: boolean, s: LiveServer, more: SessionMcpServer | undefined) => rowOf(kind, live, { ...s, toolCount: s.tools.length }, more)
 
 /** A terminal's rows: whole names, what the folder's files add, and the project's servers it never started (it doesn't list those). */
-async function terminalRows(kind: SessionKind, rec: SessionRec, screen: ReadRow[]): Promise<SessionMcpRow[]> {
+async function terminalRows(kind: SessionKind, rec: SessionRec, screen: ReadRow[]): Promise<Row[]> {
   const more = await details(rec.cwd)
   const { root } = await readClaudeConfig(claudeConfigFile())
-  const names = screen.some((r) => r.cut) ? (await claudeList([rec.cwd])).servers.map((s) => s.name) : []
-  const rows: SessionMcpRow[] = []
+  const names = screen.some((r) => r.cut) ? (await claudeList([rec.cwd])).connectors.map((s) => s.handle) : []
+  const rows: Row[] = []
   for (const r of screen) {
     const name = r.cut ? (wholeName(r.name, names) ?? r.name) : r.name
     const cut = r.cut && name === r.name
@@ -388,7 +445,7 @@ async function terminalRows(kind: SessionKind, rec: SessionRec, screen: ReadRow[
 }
 
 /** What a new session in the folder would get, from a process of its own: for what has no connection to ask. */
-async function folderRows(kind: SessionKind, rec: SessionRec, fresh: boolean): Promise<SessionMcpRow[]> {
+async function folderRows(kind: SessionKind, rec: SessionRec, fresh: boolean): Promise<Row[]> {
   const held = await heldBack(rec.cwd)
   const more = await details(rec.cwd)
   return (await liveServers(rec.cwd, held.waiting, held.rejected, fresh)).map((s) => liveRow(kind, false, s, more.get(s.name)))
@@ -407,7 +464,7 @@ export function kindFrom(s: { ended: boolean; codex: boolean; sdk: boolean; turn
 
 const sessionOf = (id: string): SessionRec => {
   const rec = getSession(id)
-  if (!rec) throw new McpRefused(404, 'no_session', 'That session no longer exists.')
+  if (!rec) throw new McpRefused(404, 'chat_missing', 'That session no longer exists.')
   return rec
 }
 
@@ -422,10 +479,10 @@ async function terminalOf(rec: SessionRec): Promise<string> {
   const job = settings.claudeAgents === true && (!tid || attachDrifted(tid, rec.id)) ? agentJobOf(rec.id) : null
   if (job) {
     tid = await attachAgentsTerm(rec.id, rec.cwd, job)
-    if (!tid) throw new McpRefused(409, 'terminal_busy', 'The background session’s terminal didn’t open. Try again in a moment.')
+    if (!tid) throw new McpRefused(409, 'tty_occupied', 'The background session’s terminal didn’t open. Try again in a moment.')
   }
-  if (!tid) throw new McpRefused(409, 'no_terminal', 'This session isn’t running in a shared terminal.')
-  if (attachDrifted(tid, rec.id)) throw new McpRefused(409, 'terminal_busy', 'The terminal shows another session. Try again in a moment.')
+  if (!tid) throw new McpRefused(409, 'tty_missing', 'This session isn’t running in a shared terminal.')
+  if (attachDrifted(tid, rec.id)) throw new McpRefused(409, 'tty_occupied', 'The terminal shows another session. Try again in a moment.')
   return tid
 }
 
@@ -445,22 +502,26 @@ const limited = <T>(p: Promise<T>, ms: number): Promise<T> =>
     )
   })
 
-async function turnRows(rec: SessionRec, q: NonNullable<ReturnType<typeof runningQuery>>, ms = 3000): Promise<SessionMcpRow[]> {
+async function turnRows(rec: SessionRec, q: NonNullable<ReturnType<typeof runningQuery>>, ms = 3000): Promise<Row[]> {
   const more = await details(rec.cwd)
   const raw = await limited(settled(q, ms), TURN_ASK_MS)
   return raw.flatMap((r) => liveOf(r) ?? []).map((s) => liveRow('turn', true, s, more.get(s.name)))
 }
 
-async function codexRows(id: string, fresh: boolean): Promise<{ live: boolean; rows: SessionMcpRow[] }> {
+async function codexRows(id: string, fresh: boolean): Promise<{ live: boolean; rows: Row[] }> {
   const t = await codexThreadStatus(id)
   if (t) return { live: true, rows: t.map((s) => liveRow('codex', true, s, undefined)) }
-  return { live: false, rows: (await codexStatus(fresh)).servers.map((s) => liveRow('codex', false, s, undefined)) }
+  return { live: false, rows: (await codexLive(fresh)).map((s) => liveRow('codex', false, s, undefined)) }
 }
 
 // ── The routes ────────────────────────────────────────────────────────────
 
-/** GET /v1/sessions/{id}/mcp/live: the session's servers, however that session can be asked. */
+/** GET /api/chats/{chat}/tool-servers/connected: the session's servers, however that session can be asked, in the wire's names. */
 export async function sessionMcpLive(id: string, o: { fresh?: boolean } = {}): Promise<SessionMcpLive> {
+  return liveReplyWire(await readLive(id, o))
+}
+
+async function readLive(id: string, o: { fresh?: boolean } = {}): Promise<Live> {
   const rec = sessionOf(id)
   const kind = kindOf(rec)
   const folder = folderId(rec.cwd)
@@ -497,9 +558,14 @@ export async function sessionMcpLive(id: string, o: { fresh?: boolean } = {}): P
   }
 }
 
-/** GET /v1/sessions/{id}/mcp/live/tools: one server's tools, from where its status came. */
-export async function sessionMcpTools(id: string, name: string): Promise<{ name: string; live: boolean; tools: LiveTool[] }> {
-  if (!LIVE_NAME.test(name)) throw new McpRefused(400, 'bad_name', 'That isn’t a server’s name.')
+/** GET /api/chats/{chat}/tool-servers/connected/tool-list: one server's tools, from where its status came, in the wire's names. */
+export async function sessionMcpTools(id: string, name: string): Promise<{ handle: string; fromRunning: boolean; functions: ReturnType<typeof toolWire>[] }> {
+  const t = await readTools(id, name)
+  return { handle: t.name, fromRunning: t.live, functions: t.tools.map(toolWire) }
+}
+
+async function readTools(id: string, name: string): Promise<{ name: string; live: boolean; tools: LiveTool[] }> {
+  if (!LIVE_NAME.test(name)) throw new McpRefused(400, 'handle_wrong', 'That isn’t a server’s name.')
   const rec = sessionOf(id)
   const kind = kindOf(rec)
   if (kind === 'terminal' || kind === 'job') {
@@ -514,19 +580,19 @@ export async function sessionMcpTools(id: string, name: string): Promise<{ name:
       return { name, live: true, tools }
     })
   }
-  const reply = await sessionMcpLive(id)
+  const reply = await readLive(id)
   const row = reply.servers.find((r) => r.name === name)
   if (!row) throw new McpRefused(404, 'no_server', 'That server isn’t in this session.')
   return { name, live: reply.live, tools: row.tools ?? [] }
 }
 
-const actedOn = (reply: SessionMcpLive, action: McpAction, name: string, outcome: McpOutcome, said?: string | null): SessionMcpActed => {
+const actedOn = (reply: Live, action: McpAction, name: string, outcome: McpOutcome, said?: string | null): Acted => {
   forgetLive()
   forgetTools()
   return { ok: true, action, name, outcome, ...(said ? { said } : {}), server: reply.servers.find((r) => r.name === name) ?? null, reply }
 }
 
-async function actInTerminal(rec: SessionRec, kind: SessionKind, action: McpAction, name: string): Promise<SessionMcpActed> {
+async function actInTerminal(rec: SessionRec, kind: SessionKind, action: McpAction, name: string): Promise<Acted> {
   const tid = await terminalOf(rec)
   const base = { agent: 'claude' as const, kind, live: true, folder: folderId(rec.cwd) }
   return oneAtATime(tid, async () => {
@@ -574,7 +640,7 @@ async function actInTerminal(rec: SessionRec, kind: SessionKind, action: McpActi
 
 const wordsOf = (e: unknown) => maskText(String((e as Error)?.message ?? e)).slice(0, 300)
 
-async function actInTurn(rec: SessionRec, q: NonNullable<ReturnType<typeof runningQuery>>, action: McpAction, name: string): Promise<SessionMcpActed> {
+async function actInTurn(rec: SessionRec, q: NonNullable<ReturnType<typeof runningQuery>>, action: McpAction, name: string): Promise<Acted> {
   let said: string | null = null
   try {
     if (action === 'reconnect') await limited(q.reconnectMcpServer(name), ACT_MS)
@@ -590,10 +656,15 @@ async function actInTurn(rec: SessionRec, q: NonNullable<ReturnType<typeof runni
   return actedOn({ ...base, servers }, action, name, ok ? 'done' : 'failed', said)
 }
 
-/** POST /v1/sessions/{id}/mcp/live: {action, name}. Answers with what's read back. */
-export async function sessionMcpAct(id: string, action: unknown, name: unknown): Promise<SessionMcpActed> {
-  if (action !== 'reconnect' && action !== 'enable' && action !== 'disable') throw new McpRefused(400, 'bad_action', 'Say reconnect, enable or disable.')
-  if (typeof name !== 'string' || !LIVE_NAME.test(name)) throw new McpRefused(400, 'bad_name', 'That isn’t a server’s name.')
+/** POST /api/chats/{chat}/tool-servers/connected: {intent, handle}, the intent reconnect, switch_on or switch_off. Answers with what's read back, in the wire's names. */
+export async function sessionMcpAct(id: string, intent: unknown, name: unknown): Promise<SessionMcpActed> {
+  const action = Object.entries(INTENT).find(([, w]) => w === intent)?.[0] ?? null
+  return actedWire(await act(id, action, name))
+}
+
+async function act(id: string, action: unknown, name: unknown): Promise<Acted> {
+  if (action !== 'reconnect' && action !== 'enable' && action !== 'disable') throw new McpRefused(400, 'unknown_intent', 'Say reconnect, enable or disable.')
+  if (typeof name !== 'string' || !LIVE_NAME.test(name)) throw new McpRefused(400, 'handle_wrong', 'That isn’t a server’s name.')
   const rec = sessionOf(id)
   const kind = kindOf(rec)
   switch (kind) {
@@ -618,18 +689,18 @@ export async function sessionMcpAct(id: string, action: unknown, name: unknown):
 }
 
 /** Between an SDK session's turns nothing is connected: a toggle is the folder's list, read at its next turn. */
-async function actAtRest(rec: SessionRec, action: McpAction, name: string): Promise<SessionMcpActed> {
+async function actAtRest(rec: SessionRec, action: McpAction, name: string): Promise<Acted> {
   if (action === 'reconnect') throw new McpRefused(409, 'not_here', 'This session connects again at its next turn: it has no process until then.')
   const held = await heldBack(rec.cwd)
-  if (held.waiting.includes(name) || held.rejected.includes(name)) throw new McpRefused(409, 'needs_approval', 'Approve this one in Settings first.')
+  if (held.waiting.includes(name) || held.rejected.includes(name)) throw new McpRefused(409, 'permit_needed', 'Approve this one in Settings first.')
   await toggleServer(rec.cwd, held.waiting, name, action === 'enable')
   forgetLive(rec.cwd)
-  const reply: SessionMcpLive = { agent: 'claude', kind: 'rest', live: false, folder: folderId(rec.cwd), servers: await folderRows('rest', rec, true) }
+  const reply: Live = { agent: 'claude', kind: 'rest', live: false, folder: folderId(rec.cwd), servers: await folderRows('rest', rec, true) }
   return actedOn(reply, action, name, 'next_turn')
 }
 
 /** Codex: on and off is everywhere, and its reload is for the whole app-server, so it reconnects what's down and leaves the rest. */
-async function actOnCodex(rec: SessionRec, action: McpAction, name: string): Promise<SessionMcpActed> {
+async function actOnCodex(rec: SessionRec, action: McpAction, name: string): Promise<Acted> {
   const base = { agent: 'codex' as const, kind: 'codex' as const, folder: folderId(rec.cwd) }
   if (action === 'reconnect') {
     if (!(await reloadShared())) throw new McpRefused(409, 'not_here', 'Hypernova isn’t connected to Codex’s shared app-server, so nothing here reaches this thread.')

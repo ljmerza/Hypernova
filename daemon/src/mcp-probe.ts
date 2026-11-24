@@ -27,6 +27,26 @@ export type LiveTool = { name: string; readOnly?: boolean; destructive?: boolean
 /** One server as a process in that folder sees it. [source]: where it came from, Claude Code's word (user, project, local, plugin, managed, claudeai…). */
 export type LiveServer = { name: string; status: LiveStatus; source: string; serverName?: string; version?: string; error?: string; tools: LiveTool[]; setup?: ServerSetup }
 
+/** A server's state as a phone reads it. */
+export const STANDING: Record<LiveStatus, string> = { connected: 'linked', failed: 'broke', 'needs-auth': 'needs-auth', pending: 'awaiting', disabled: 'disabled', waiting: 'queued_up', rejected: 'turned_down' }
+/** A tool's name and marks, in the wire's names. */
+export const toolWire = (t: LiveTool) => ({ handle: t.name, ...(t.readOnly ? { sideEffectFree: true } : {}), ...(t.destructive ? { destructive: true } : {}), ...(t.openWorld ? { openWorld: true } : {}) })
+/** A running server as a phone reads it (GET /api/engines/tool-servers/health, relink), key by key in the order it was made. */
+export function liveWire(s: LiveServer): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(s)) {
+    if (k === 'name') out.handle = v
+    else if (k === 'status') out.standing = STANDING[v as LiveStatus]
+    else if (k === 'source') out.comesFrom = v
+    else if (k === 'version') out.release = v
+    else if (k === 'error') out.trouble = v
+    else if (k === 'tools') out.functions = (v as LiveTool[]).map(toolWire)
+    else if (k === 'setup') out.connectInfo = v
+    else out[k] = v
+  }
+  return out
+}
+
 /** The process's calls that are used here: a test's stand-in has these. */
 export type ProbeQuery = Pick<Query, 'mcpServerStatus' | 'toggleMcpServer' | 'reconnectMcpServer'>
 type Runner = <T>(cwd: string, waiting: readonly string[], work: (q: ProbeQuery) => Promise<T>) => Promise<T>
@@ -60,7 +80,7 @@ export async function guardArgs(cwd: string, also: readonly string[] = []): Prom
 
 const realRunner: Runner = async (cwd, waiting, work) => {
   const claude = findClaude()
-  if (!claude) throw Object.assign(new Error(`Claude Code isn’t installed on this ${MACHINE}.`), { status: 409, code: 'no_claude' })
+  if (!claude) throw Object.assign(new Error(`Claude Code isn’t installed on this ${MACHINE}.`), { status: 409, code: 'claude_missing' })
   const sdk = await claudeSdk()
   const started = dbgProc(claude, [], { via: 'sdk-probe' })
   try {

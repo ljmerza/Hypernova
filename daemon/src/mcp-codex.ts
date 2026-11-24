@@ -12,10 +12,10 @@ import { isDeepStrictEqual } from 'node:util'
 import { isTable, own } from './agent-settings.ts'
 import { CODEX_MIN } from './codex-link.ts'
 import { codexBinary, connected } from './codex-link.ts'
-import { changesWhatRuns, cliWords, commandLine, formConfig, loginStart, McpRefused, readLast, rememberLast, forgetLast, runCli, serial, type McpUndo } from './mcp-edit.ts'
+import { changesWhatRuns, cliWords, commandLine, formConfig, loginStart, McpRefused, readLast, rememberLast, forgetLast, runCli, serial, OPERATION, type McpUndo } from './mcp-edit.ts'
 import { factsOf, type ServerFacts } from './mcp-tools.ts'
 import { configHash, maskArgs, maskText, maskUrl, HOME_FOLDER, type RawConfig, type ServerSetup, type Transport } from './mcp-view.ts'
-import type { LiveServer, LiveStatus } from './mcp-probe.ts'
+import { liveWire, type LiveServer, type LiveStatus } from './mcp-probe.ts'
 import { childEnv } from './runner.ts'
 import { HOME, log } from './util.ts'
 import { MACHINE } from './platform.ts'
@@ -39,8 +39,8 @@ export const useCodex = (s: Stand | null) => {
  */
 export function codexBin(): string {
   const b = codexBinary()
-  if (!b.path) throw new McpRefused(409, 'no_codex', `Codex isn’t installed on this ${MACHINE}.`)
-  if (!b.ok) throw new McpRefused(409, 'codex_too_old', `The Codex on the ${MACHINE} is ${b.version ? `version ${b.version}` : 'an old one that doesn’t say its version'}. This needs ${CODEX_MIN} or newer, so update Codex there and try again.`, { version: b.version, min: CODEX_MIN })
+  if (!b.path) throw new McpRefused(409, 'codex_missing', `Codex isn’t installed on this ${MACHINE}.`)
+  if (!b.ok) throw new McpRefused(409, 'codex_outdated', `The Codex on the ${MACHINE} is ${b.version ? `version ${b.version}` : 'an old one that doesn’t say its version'}. This needs ${CODEX_MIN} or newer, so update Codex there and try again.`, { version: b.version, min: CODEX_MIN })
   return b.path
 }
 
@@ -91,7 +91,7 @@ export function withAppServer<T>(work: (req: Req) => Promise<T>): Promise<T> {
         if (!w) continue
         waiting.delete(m.id)
         // Its message can quote the file.
-        if (m.error) w.reject(new McpRefused(502, 'codex_refused', typeof m.error?.message === 'string' ? maskText(m.error.message).slice(0, 240) : 'Codex refused that.'))
+        if (m.error) w.reject(new McpRefused(502, 'codex_said_no', typeof m.error?.message === 'string' ? maskText(m.error.message).slice(0, 240) : 'Codex refused that.'))
         else w.resolve(m.result)
       }
     })
@@ -185,10 +185,10 @@ function formShape(table: RawConfig): RawConfig {
 function setupOf(raw: Raw): ServerSetup & { bearerEnv?: string; cwd?: string; toolsOn?: string[]; toolsOff?: string[]; startupTimeout?: number; toolTimeout?: number } {
   const t = raw.transport ?? {}
   const transport = transportWord(raw)
-  const out: ReturnType<typeof setupOf> = { transport, envNames: [], headerNames: [], hidden: 0 }
-  if (typeof t.command === 'string') out.command = maskText(t.command)
-  if (Array.isArray(t.args)) out.args = maskArgs(t.args.filter((a): a is string => typeof a === 'string'))
-  if (typeof t.url === 'string') out.url = maskUrl(t.url)
+  const out: ReturnType<typeof setupOf> = { connectVia: transport, envNames: [], headerNames: [], notShown: 0 }
+  if (typeof t.command === 'string') out.launcher = maskText(t.command)
+  if (Array.isArray(t.args)) out.arguments = maskArgs(t.args.filter((a): a is string => typeof a === 'string'))
+  if (typeof t.url === 'string') out.link = maskUrl(t.url)
   out.envNames = [...namesIn(t.env), ...listIn(t.env_vars)]
   out.headerNames = [...namesIn(t.http_headers), ...namesIn(t.env_http_headers)]
   if (typeof t.bearer_token_env_var === 'string' && VAR.test(t.bearer_token_env_var)) out.bearerEnv = t.bearer_token_env_var
@@ -202,7 +202,7 @@ function setupOf(raw: Raw): ServerSetup & { bearerEnv?: string; cwd?: string; to
   if (typeof raw.startup_timeout_sec === 'number') out.startupTimeout = raw.startup_timeout_sec
   if (typeof raw.tool_timeout_sec === 'number') {
     out.toolTimeout = raw.tool_timeout_sec
-    out.timeout = Math.round(raw.tool_timeout_sec * 1000)
+    out.waitLimit = Math.round(raw.tool_timeout_sec * 1000)
   }
   return out
 }
@@ -214,10 +214,10 @@ const undoFor = async (all: Raw[]): Promise<McpUndo | null> => {
   if (!last) return null
   const now = all.find((r) => r.name === last.name)
   if (!isDeepStrictEqual(now ? tableOf(now) : null, last.after)) return null
-  return { op: last.op, name: last.name, scope: 'user', folder: null, needsCheck: last.before !== null && changesWhatRuns(last.after, last.before), command: last.before ? commandLine(last.before) : null }
+  return { operation: OPERATION[last.op], handle: last.name, reach: 'user', directory: null, needsCheck: last.before !== null && changesWhatRuns(last.after, last.before), launcher: last.before ? commandLine(last.before) : null }
 }
 
-/** GET /v1/agents/mcp?agent=codex. Nothing is started. */
+/** GET /api/engines/tool-servers?engine=codex. Nothing is started. */
 export async function codexList() {
   const all = await readAll()
   let hidden = 0
@@ -227,28 +227,28 @@ export async function codexList() {
       return []
     }
     const s = setupOf(raw)
-    const base = s.command ? /[^/]+$/.exec(s.command)?.[0] : undefined
+    const base = s.launcher ? /[^/]+$/.exec(s.launcher)?.[0] : undefined
     let host: string | undefined
     try {
-      host = s.url ? new URL(s.url).hostname : undefined
+      host = s.link ? new URL(s.link).hostname : undefined
     } catch {}
     const summary = base ?? host
-    return [{ name: raw.name, scope: 'user', transport: s.transport, ...(summary ? { summary } : {}), enabled: raw.enabled !== false }]
+    return [{ handle: raw.name, reach: 'user', connectVia: s.connectVia, ...(summary ? { gist: summary } : {}), isOn: raw.enabled !== false }]
   })
-  return { agent: 'codex', state: 'ok', servers, folders: [{ id: HOME_FOLDER, name: '~' }], hidden, foldersNotRead: 0, scopes: ['user'], undo: await undoFor(all) }
+  return { engine: 'codex', condition: 'fine', connectors: servers, directories: [{ ref: HOME_FOLDER, handle: '~' }], notShown: hidden, foldersNotRead: 0, scopes: ['user'], undo: await undoFor(all) }
 }
 
-/** GET /v1/agents/mcp/server?agent=codex. */
+/** GET /api/engines/tool-servers/one?engine=codex. */
 export async function codexServer(name: string) {
   const raw = (await readAll()).find((r) => r.name === name)
   if (!raw) {
     const plugin = (await rawStatus()).find((s) => s.name === name && s.pluginId)
     if (!plugin) throw new McpRefused(404, 'no_server', 'That server isn’t there any more.')
-    return { agent: 'codex', name, scope: 'plugin', folder: HOME_FOLDER, transport: plugin.httpOrigin ? 'http' : null, ...(plugin.httpOrigin ? { url: maskUrl(String(plugin.httpOrigin)) } : {}), envNames: [], headerNames: [], hidden: 0, editable: false, enabled: true }
+    return { engine: 'codex', handle: name, reach: 'plugin', directory: HOME_FOLDER, connectVia: plugin.httpOrigin ? 'http' : null, ...(plugin.httpOrigin ? { link: maskUrl(String(plugin.httpOrigin)) } : {}), envNames: [], headerNames: [], notShown: 0, editable: false, isOn: true }
   }
   const setup = setupOf(raw)
   const auth = authWord(raw)
-  return { agent: 'codex', name, scope: 'user', where: '~/.codex/config.toml', ...setup, enabled: raw.enabled !== false, ...(typeof raw.disabled_reason === 'string' ? { disabledReason: maskText(raw.disabled_reason) } : {}), ...(auth ? { authStatus: auth } : {}), hash: configHash(tableOf(raw)), editable: setup.transport !== null }
+  return { engine: 'codex', handle: name, reach: 'user', place: '~/.codex/config.toml', ...setup, isOn: raw.enabled !== false, ...(typeof raw.disabled_reason === 'string' ? { disabledReason: maskText(raw.disabled_reason) } : {}), ...(auth ? { authStatus: auth } : {}), digest: configHash(tableOf(raw)), editable: setup.connectVia !== null }
 }
 
 // ── Status and tools, from a short-lived app-server ──────────────────────
@@ -296,7 +296,7 @@ function liveOf(s: any, enabled: boolean): LiveServer | null {
     ...(typeof info.name === 'string' ? { serverName: maskText(info.name) } : {}),
     ...(typeof info.version === 'string' ? { version: maskText(info.version) } : {}),
     ...(error && status === 'failed' ? { error } : {}),
-    tools: factsOf({ tools, prompts: [], resources: [] }).tools.map((t) => ({ name: t.name, ...(t.annotations.readOnly ? { readOnly: true } : {}), ...(t.annotations.destructive ? { destructive: true } : {}), ...(t.annotations.openWorld ? { openWorld: true } : {}) })),
+    tools: factsOf({ tools, prompts: [], resources: [] }).functions.map((t) => ({ name: t.handle, ...(t.annotations.sideEffectFree ? { readOnly: true } : {}), ...(t.annotations.destructive ? { destructive: true } : {}), ...(t.annotations.openWorld ? { openWorld: true } : {}) })),
   }
 }
 
@@ -337,27 +337,32 @@ export async function codexThreadStatus(threadId: string): Promise<LiveServer[] 
   })
 }
 
-/** GET /v1/agents/mcp/status?agent=codex. */
+/** GET /api/engines/tool-servers/health?engine=codex, in the wire's names. */
 export async function codexStatus(fresh = false) {
+  return { engine: 'codex', directory: HOME_FOLDER, connectors: (await codexLive(fresh)).map(liveWire) }
+}
+
+/** Codex's servers as it runs them, in the server's own words. */
+export async function codexLive(fresh: boolean): Promise<LiveServer[]> {
   const all = await readAll()
   const off = new Set(all.filter((r) => r.enabled === false).map((r) => r.name))
   const data = await rawStatus(fresh)
   const servers = data.flatMap((s) => liveOf(s, !off.has(s?.name)) ?? [])
   // A server Codex won't start isn't in its answer.
   for (const r of all) if (typeof r.name === 'string' && !servers.some((s) => s.name === r.name) && SHOWN_NAME.test(r.name)) servers.push({ name: r.name, status: r.enabled === false ? 'disabled' : 'failed', source: 'user', tools: [] })
-  return { agent: 'codex', folder: HOME_FOLDER, servers }
+  return servers
 }
 
-/** GET /v1/agents/mcp/tools?agent=codex: Codex's own answer has tools in full, so no talk of our own. */
-export async function codexTools(name: string): Promise<{ agent: 'codex'; name: string; whyNot?: string } & Partial<ServerFacts>> {
-  const none = (whyNot: string) => ({ agent: 'codex' as const, name, whyNot, tools: [], prompts: [], resources: [], moreTools: 0 })
+/** GET /api/engines/tool-servers/tool-list?engine=codex: Codex's own answer has tools in full, so no talk of our own. */
+export async function codexTools(name: string): Promise<{ engine: 'codex'; handle: string; whyNot?: string } & Partial<ServerFacts>> {
+  const none = (whyNot: string) => ({ engine: 'codex' as const, handle: name, whyNot, functions: [], drafts: [], resources: [], moreTools: 0 })
   const raw = (await readAll()).find((r) => r.name === name)
   if (raw?.enabled === false) return none('disabled')
   const s = (await rawStatus()).find((x) => x?.name === name)
-  if (!s) return none('failed')
+  if (!s) return none('broke')
   if (s.authStatus === 'notLoggedIn') return none('needs_auth')
-  if (s.toolsError) return none('failed')
-  return { agent: 'codex', name, ...factsOf({ serverInfo: s.serverInfo, tools: isTable(s.tools) ? Object.values(s.tools) : [], prompts: [], resources: Array.isArray(s.resources) ? s.resources : [] }) }
+  if (s.toolsError) return none('broke')
+  return { engine: 'codex', handle: name, ...factsOf({ serverInfo: s.serverInfo, tools: isTable(s.tools) ? Object.values(s.tools) : [], prompts: [], resources: Array.isArray(s.resources) ? s.resources : [] }) }
 }
 
 // ── Changes ──────────────────────────────────────────────────────────────
@@ -389,18 +394,18 @@ const saysOauth = (o: unknown) => isTable(o) && Object.values(o).some((v) => v !
  * A `timeout` is Codex's `tool_timeout_sec`. Sign-in settings only mean something for a server with an address, so they don't survive becoming a stdio one.
  */
 function tableFromForm(body: Record<string, unknown>, before: RawConfig | null, hidden: RawConfig = {}) {
-  if (body.transport === 'sse') throw new McpRefused(400, 'bad_transport', 'Codex takes stdio or streamable HTTP servers.')
+  if (body.connectVia === 'sse') throw new McpRefused(400, 'bad_transport', 'Codex takes stdio or streamable HTTP servers.')
   if (saysOauth(body.oauth)) throw new McpRefused(400, 'codex_no_oauth', 'Sign-in settings can’t be set on a Codex server from here. Save it without them, then sign in from its page.')
   const form = formConfig(body, before ? formShape(before) : null)
-  const sameType = before !== null && (typeof before.command === 'string') === (body.transport === 'stdio')
+  const sameType = before !== null && (typeof before.command === 'string') === (body.connectVia === 'stdio')
   const kept: RawConfig = {}
   if (before) for (const k of ['enabled', 'startup_timeout_sec', 'tool_timeout_sec', 'enabled_tools', 'disabled_tools']) if (before[k] !== undefined) kept[k] = before[k]
   if (sameType && before) for (const k of ['env_vars', 'cwd', 'env_http_headers', 'http_headers_helper', 'bearer_token_env_var']) if (before[k] !== undefined) kept[k] = before[k]
   const { oauth, ...rest } = hidden
-  const out: RawConfig = { ...rest, ...(oauth !== undefined && body.transport !== 'stdio' ? { oauth } : {}), ...kept }
+  const out: RawConfig = { ...rest, ...(oauth !== undefined && body.connectVia !== 'stdio' ? { oauth } : {}), ...kept }
   if (typeof form.config.timeout === 'number') out.tool_timeout_sec = form.config.timeout / 1000
-  else if (body.timeout === null) delete out.tool_timeout_sec
-  if (body.transport === 'stdio') {
+  else if (body.waitLimit === null) delete out.tool_timeout_sec
+  if (body.connectVia === 'stdio') {
     out.command = form.config.command
     if (form.config.args) out.args = form.config.args
     if (form.config.env) out.env = form.config.env
@@ -423,50 +428,50 @@ const check = (needed: boolean, body: Record<string, unknown>, words: string) =>
 export function codexAdd(body: Record<string, unknown>) {
   return serial(async () => {
     const { name, table } = tableFromForm(body, null)
-    if (!NAME.test(name)) throw new McpRefused(400, 'bad_name', 'A name is letters, numbers, dashes and underscores, up to 64.')
+    if (!NAME.test(name)) throw new McpRefused(400, 'handle_wrong', 'A name is letters, numbers, dashes and underscores, up to 64.')
     check(changesWhatRuns(null, table), body, 'Adding this runs a program on the server. Confirm it first.')
-    if ((await readAll()).some((r) => r.name === name)) throw new McpRefused(409, 'exists', 'There’s already a server of that name.')
+    if ((await readAll()).some((r) => r.name === name)) throw new McpRefused(409, 'taken_already', 'There’s already a server of that name.')
     await writeTable(name, table)
     const after = (await readAll()).find((r) => r.name === name)
     if (!after) throw new McpRefused(502, 'codex_failed', 'Codex didn’t save that server.')
     rememberLast('codex', { op: 'add', name, scope: 'user', folder: null, before: null, after: tableOf(after) })
     log(`mcp: added ${name} to codex`)
-    return { ok: true, name, scope: 'user', hash: configHash(tableOf(after)) }
+    return { success: true, handle: name, reach: 'user', digest: configHash(tableOf(after)) }
   })
 }
 
 export function codexEdit(body: Record<string, unknown>) {
   return serial(async () => {
-    const raw = (await readAll()).find((r) => r.name === body.name)
+    const raw = (await readAll()).find((r) => r.name === body.handle)
     if (!raw) throw new McpRefused(404, 'no_server', 'That server isn’t there any more.')
     const before = tableOf(raw)
     if (body.expected !== configHash(before)) throw new McpRefused(409, 'file_changed', 'That server changed on the server since this was read. Nothing was written.')
-    const hidden = await unlisted(body.name as string)
+    const hidden = await unlisted(body.handle as string)
     const { name, table } = tableFromForm(body, before, hidden)
-    if (!NAME.test(name)) throw new McpRefused(400, 'bad_name', 'That name can’t be changed from here.')
+    if (!NAME.test(name)) throw new McpRefused(400, 'handle_wrong', 'That name can’t be changed from here.')
     check(changesWhatRuns(before, table), body, 'This changes what runs on the server. Confirm it first.')
     await writeTable(name, table)
     const after = (await readAll()).find((r) => r.name === name)
     if (!after) throw new McpRefused(502, 'codex_failed', 'Codex didn’t save that server.')
     rememberLast('codex', { op: 'edit', name, scope: 'user', folder: null, before: { ...before, ...hidden }, after: tableOf(after) })
     log(`mcp: changed ${name} in codex`)
-    return { ok: true, name, scope: 'user', hash: configHash(tableOf(after)) }
+    return { success: true, handle: name, reach: 'user', digest: configHash(tableOf(after)) }
   })
 }
 
 export function codexRemove(body: Record<string, unknown>) {
   return serial(async () => {
-    const raw = (await readAll()).find((r) => r.name === body.name)
+    const raw = (await readAll()).find((r) => r.name === body.handle)
     if (!raw) throw new McpRefused(404, 'no_server', 'That server isn’t there any more.')
     const before = tableOf(raw)
     if (body.expected !== configHash(before)) throw new McpRefused(409, 'file_changed', 'That server changed on the server since this was read. Nothing was written.')
-    const name = body.name as string
-    if (!NAME.test(name)) throw new McpRefused(400, 'bad_name', 'That one can’t be changed from here.')
+    const name = body.handle as string
+    if (!NAME.test(name)) throw new McpRefused(400, 'handle_wrong', 'That one can’t be changed from here.')
     const hidden = await unlisted(name)
     await writeTable(name, null)
     rememberLast('codex', { op: 'remove', name, scope: 'user', folder: null, before: { ...before, ...hidden }, after: null })
     log(`mcp: removed ${name} from codex`)
-    return { ok: true, name, scope: 'user', hash: null }
+    return { success: true, handle: name, reach: 'user', digest: null }
   })
 }
 
@@ -480,27 +485,27 @@ export function codexUndo(body: Record<string, unknown>) {
     await writeTable(last.name, last.before)
     forgetLast('codex')
     log(`mcp: undid the ${last.op} of ${last.name} in codex`)
-    return { ok: true, name: last.name, scope: 'user', op: last.op }
+    return { success: true, handle: last.name, reach: 'user', operation: OPERATION[last.op] }
   })
 }
 
 /** On or off: Codex's `enabled` key, for every project, since it has no per-folder list. */
 export function codexToggle(name: string, enabled: boolean) {
   return serial(async () => {
-    if (!NAME.test(name)) throw new McpRefused(400, 'bad_name', 'That one can’t be changed from here.')
+    if (!NAME.test(name)) throw new McpRefused(400, 'handle_wrong', 'That one can’t be changed from here.')
     if (!(await readAll()).some((r) => r.name === name)) throw new McpRefused(404, 'no_server', 'That server isn’t there any more.')
     await withAppServer((req) => req('config/value/write', { keyPath: `mcp_servers.${name}.enabled`, value: enabled, mergeStrategy: 'upsert' }))
     await reloadShared()
     liveCache = null
-    return { ok: true, name, enabled }
+    return { success: true, handle: name, isOn: enabled }
   })
 }
 
 /** Codex's own reload for the daemon's connection, if there is one, then a fresh look from a new process. */
 export async function codexReconnect(name: string) {
   await reloadShared()
-  const status = await codexStatus(true)
-  return { ok: true, server: status.servers.find((s) => s.name === name) ?? null }
+  const server = (await codexLive(true)).find((s) => s.name === name)
+  return { success: true, connector: server ? liveWire(server) : null }
 }
 
 export const codexLogin = (name: string) => loginStart(name, HOME, { bin: codexBin(), args: ['mcp', 'login', name, '--no-browser'] })
@@ -509,5 +514,5 @@ export async function codexLogout(name: string) {
   const r = await cli(['mcp', 'logout', name])
   if (r.code !== 0) throw new McpRefused(502, 'cli_failed', cliWords(r) ?? 'Codex didn’t sign out of that server.')
   liveCache = null
-  return { ok: true }
+  return { success: true }
 }
