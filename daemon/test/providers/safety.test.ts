@@ -60,19 +60,19 @@ test('redirects: no piece follows one, so a key never reaches the address it poi
   const or: ProviderRecord = { id: 'or', name: 'OpenRouter', kind: 'openrouter', baseUrl: BASE, apiKey: KEY, models: {}, builtIn: false }
 
   const { checkProvider } = openProviderCheck({ fetch, log: sink.log })
-  assert.equal((await checkProvider({ kind: 'openrouter', baseUrl: BASE, apiKey: KEY })).state, 'unreachable')
-  assert.equal((await checkProvider({ kind: 'custom', baseUrl: 'https://gw.example.com', apiKey: GW_KEY })).state, 'unreachable')
+  assert.equal((await checkProvider({ kind: 'openrouter', baseUrl: BASE, apiKey: KEY })).condition, 'no_route')
+  assert.equal((await checkProvider({ kind: 'custom', baseUrl: 'https://gw.example.com', apiKey: GW_KEY })).condition, 'no_route')
 
   const bhost: BalanceHost = {
     findProvider: () => or, listProviders: () => [or], providerUrl, listSessions: () => [], providerStatus: () => null,
     clearProviderStatus: () => {}, providerKeyRefused: () => {}, publishProviders: () => {}, fetch, log: sink.log,
   }
-  assert.equal((await openBalances(bhost).checkBalance('or'))?.error, 'unreachable')
+  assert.equal((await openBalances(bhost).checkBalance('or'))?.trouble, 'no_route')
 
   const mhost: ModelsHost = {
     listProviders: () => [or], providerUrl, modelInfo: () => null, askClaude: async () => {}, savedClaudeModel: () => undefined, fetch, log: sink.log,
   }
-  assert.equal((await openModels(mhost).listModels())[0]!.error, 'unreachable')
+  assert.equal((await openModels(mhost).listModels())[0]!.trouble, 'no_route')
 
   assert.equal(seen.length, 4)
   assert.equal(seen.filter(s => s.url === EVIL).length, 0)
@@ -138,10 +138,10 @@ test('the modules never use the global fetch, start no process, and only ever sa
 
 test('the fixtures: what a check and a balance look like to a phone', async () => {
   const dir = new URL('../../../protocol/fixtures/', import.meta.url)
-  const check = JSON.parse(await readFile(new URL('rest-provider-check.json', dir), 'utf8')).check
-  const balance = JSON.parse(await readFile(new URL('rest-provider-balance.json', dir), 'utf8')).provider.balance
+  const check = JSON.parse(await readFile(new URL('rest-provider-check.json', dir), 'utf8')).trial
+  const balance = JSON.parse(await readFile(new URL('rest-provider-balance.json', dir), 'utf8')).backend.credit
   const { checkProvider } = openProviderCheck({ fetch: async () => json(200, { data: [{ id: 'gateway-large' }, { id: 'gateway-small' }] }), log: () => {} })
-  assert.deepEqual(await checkProvider({ kind: 'custom', baseUrl: 'https://gw.example.com', apiKey: null }, check.checkedAt), check)
+  assert.deepEqual(await checkProvider({ kind: 'custom', baseUrl: 'https://gw.example.com', apiKey: null }, check.verifiedTime), check)
 
   const or: ProviderRecord = { id: 'prov-openrouter', name: 'OpenRouter', kind: 'openrouter', baseUrl: 'https://openrouter.ai/api', apiKey: KEY, models: {}, builtIn: false }
   const b = openBalances({
@@ -150,6 +150,6 @@ test('the fixtures: what a check and a balance look like to a phone', async () =
     fetch: async () => json(200, { data: { label: LABEL, limit: 10, limit_remaining: 4.2, usage_daily: 0.31, free_model_daily_requests: { used: 13, limit: 50, remaining: 37 } } }),
   })
   const r = await b.checkBalance('prov-openrouter')
-  assert.deepEqual(Object.keys(r!).sort(), Object.keys(balance).sort())
-  assert.deepEqual({ ...r, checkedAt: balance.checkedAt }, balance)
+  assert.deepEqual(Object.keys(r!), Object.keys(balance))   // the same keys in the same order
+  assert.deepEqual({ ...r, verifiedTime: balance.verifiedTime }, balance)
 })

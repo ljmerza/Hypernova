@@ -19,8 +19,8 @@ export const CREDIT_BACK_ABOVE = 0.01
 type Watch = { startedAt: number; timer: ReturnType<typeof setTimeout> | null }
 
 function sameReading(a: ProviderBalance | null, b: ProviderBalance): boolean {
-  return a !== null && a.remaining === b.remaining && a.usedToday === b.usedToday &&
-    a.freeLeft === b.freeLeft && a.freeLimit === b.freeLimit && a.error === b.error
+  return a !== null && a.leftOver === b.leftOver && a.spentToday === b.spentToday &&
+    a.freeRemaining === b.freeRemaining && a.freeCap === b.freeCap && a.trouble === b.trouble
 }
 
 function unref(t: ReturnType<typeof setTimeout> | ReturnType<typeof setInterval>): void {
@@ -59,28 +59,28 @@ export function openBalances(host: BalanceHost): Balances {
   }
 
   /** One read at `{baseUrl}/v1/key`: the reading, or a failure with what kind. */
-  async function fetchReading(p: ProviderRecord): Promise<ProviderBalance | 'bad_key' | 'unreachable'> {
+  async function fetchReading(p: ProviderRecord): Promise<ProviderBalance | 'key_refused' | 'no_route'> {
     const url = keyUrl(p.baseUrl as string)
-    if (!url) return 'unreachable'
+    if (!url) return 'no_route'
     let res: Response
     try {
       res = await host.fetch(url, getInit({ accept: 'application/json', authorization: `Bearer ${p.apiKey}` }))
     } catch (e) {
       safeLog(`balance check: provider ${p.id} unreachable ${errorName(e)}`)
-      return 'unreachable'
+      return 'no_route'
     }
     if (res.status === 401) {
       discard(res)
       const name = typeof p.name === 'string' && p.name.trim() !== '' ? p.name.trim() : 'The provider'
       host.providerKeyRefused(p.id, `${name} refused the key`, Date.now())
-      return 'bad_key'
+      return 'key_refused'
     }
     if (res.status < 200 || res.status > 299) {
       discard(res)
       safeLog(`balance check: provider ${p.id} answered ${res.status}`)
-      return 'unreachable'
+      return 'no_route'
     }
-    return parseKey(await readJson(res)) ?? 'unreachable'
+    return parseKey(await readJson(res)) ?? 'no_route'
   }
 
   async function read(id: string, p: ProviderRecord, now: number): Promise<ProviderBalance | null> {
@@ -88,9 +88,9 @@ export function openBalances(host: BalanceHost): Balances {
     const last = readings.get(id) ?? null
     const reading: ProviderBalance = typeof got === 'string'
       ? {
-          remaining: last?.remaining ?? null, usedToday: last?.usedToday ?? null,
-          freeLeft: last?.freeLeft ?? null, freeLimit: last?.freeLimit ?? null,
-          checkedAt: last?.checkedAt ?? Date.now(), error: got,
+          leftOver: last?.leftOver ?? null, spentToday: last?.spentToday ?? null,
+          freeRemaining: last?.freeRemaining ?? null, freeCap: last?.freeCap ?? null,
+          verifiedTime: last?.verifiedTime ?? Date.now(), trouble: got,
         }
       : got
 
@@ -100,10 +100,10 @@ export function openBalances(host: BalanceHost): Balances {
 
     const st = host.providerStatus(id)
     const setBefore = st !== null && st.since <= now
-    if (reading.error === null && st && setBefore && st.state === 'bad_key') {
+    if (reading.trouble === null && st && setBefore && st.state === 'bad_key') {
       host.clearProviderStatus(id)
-    } else if (reading.error === null && st && setBefore && st.state === 'no_credit' && st.budget === true &&
-      reading.remaining !== null && reading.remaining > CREDIT_BACK_ABOVE) {
+    } else if (reading.trouble === null && st && setBefore && st.state === 'no_credit' && st.budget === true &&
+      reading.leftOver !== null && reading.leftOver > CREDIT_BACK_ABOVE) {
       safeLog(`provider ${id} has credit again`)
       host.clearProviderStatus(id)
     } else if (!sameReading(last, reading)) {
@@ -236,7 +236,7 @@ export function openBalances(host: BalanceHost): Balances {
     for (const id of ids) {
       if (!hasBalance(find(id))) continue
       const kept = readings.get(id)
-      if (!kept || Date.now() - kept.checkedAt >= SWEEP_AGE_MS) checkBalance(id).catch(() => null)
+      if (!kept || Date.now() - kept.verifiedTime >= SWEEP_AGE_MS) checkBalance(id).catch(() => null)
     }
   }
 

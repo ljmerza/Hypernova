@@ -8,29 +8,29 @@ export type ProviderRecord = {
   builtIn: boolean                       // true only for the subscription
 }
 export type ProviderStatus = { state: 'no_credit' | 'bad_key' | 'limited' | 'down'; text: string; since: number; resetsAt: number | null; budget: boolean }
-export type ProviderBalance = { remaining: number | null; usedToday: number | null; freeLeft: number | null; freeLimit: number | null; checkedAt: number; error: null | 'bad_key' | 'unreachable' }
+export type ProviderBalance = { leftOver: number | null; spentToday: number | null; freeRemaining: number | null; freeCap: number | null; verifiedTime: number; trouble: null | 'key_refused' | 'no_route' }
 
-export type CheckState = 'ok' | 'bad_key' | 'no_credit' | 'limited' | 'not_found' | 'unreachable'
-export type ProviderCheck = { state: CheckState; text: string; models: string[] | null; balance: ProviderBalance | null; checkedAt: number }
+export type CheckState = 'fine' | 'key_refused' | 'credit_out' | 'capped' | 'nothing_there' | 'no_route'
+export type ProviderCheck = { condition: CheckState; content: string; llms: string[] | null; credit: ProviderBalance | null; verifiedTime: number }
 
 export type ModelSlot = 'default' | 'opus' | 'sonnet' | 'haiku'
 export type ModelOption = {
-  value: string | null      // what a new session takes as its model (null: the provider's default, no model given)
-  name: string
-  model: string | null      // the id it runs, when known
-  description: string | null
-  context: number | null    // its context window in tokens
-  price: { input: number; output: number } | null   // dollars per million tokens
-  older: boolean            // an earlier version, listed after the current ones
-  slot: ModelSlot | null    // which of the provider's settings names it
+  setTo: string | null      // what a new session takes as its model (null: the provider's default, no model given)
+  llm: string | null        // the id it runs, when known
+  about: string | null
+  windowTokens: number | null    // its context window in tokens
+  cost: { input: number; output: number } | null   // dollars per million tokens
+  earlierVersions: boolean  // an earlier version, listed after the current ones
+  seat: ModelSlot | null    // which of the provider's settings names it
+  handle: string
 }
-export type SetDefault = { value: string; model: string | null; name: string }
+export type SetDefault = { setTo: string; llm: string | null; handle: string }
 export type ModelList = {
-  providerId: string
-  source: 'claude' | 'builtin' | 'openrouter' | 'settings'
-  models: ModelOption[]
-  checkedAt: number | null
-  error: null | 'unreachable'
+  backendRef: string
+  comesFrom: 'claude' | 'stock' | 'openrouter' | 'settings'
+  llms: ModelOption[]
+  verifiedTime: number | null
+  trouble: null | 'no_route'
   setDefault?: SetDefault | null   // the subscription's list only
 }
 

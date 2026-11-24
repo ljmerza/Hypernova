@@ -91,7 +91,7 @@ function stand(providers: ProviderRecord[] = [SUB, OR, GW]): Stand {
   return s
 }
 
-const row = (o: ModelOption) => [o.value, o.name, o.model, o.older, o.context]
+const row = (o: ModelOption) => [o.setTo, o.handle, o.llm, o.earlierVersions, o.windowTokens]
 
 test('fromClaude: the 2.1.302 list', () => {
   const { m } = stand()
@@ -106,12 +106,12 @@ test('fromClaude: the 2.1.302 list', () => {
     ['claude-haiku-4-5-20251001', 'Haiku 4.5', 'claude-haiku-4-5-20251001', true, 200000],
     ['claude-opus-4-6', 'Opus 4.6', 'claude-opus-4-6', true, 200000],
   ])
-  assert.equal(list[0]!.description, 'Best for everyday, complex tasks')
-  assert.equal(list[2]!.description, 'For your toughest challenges')
+  assert.equal(list[0]!.about, 'Best for everyday, complex tasks')
+  assert.equal(list[2]!.about, 'For your toughest challenges')
   for (const o of list) {
-    assert.deepEqual(Object.keys(o).sort(), ['context', 'description', 'model', 'name', 'older', 'price', 'slot', 'value'])
-    assert.equal(o.price, null)
-    assert.equal(o.slot, null)
+    assert.deepEqual(Object.keys(o), ['setTo', 'llm', 'about', 'windowTokens', 'cost', 'earlierVersions', 'seat', 'handle'])
+    assert.equal(o.cost, null)
+    assert.equal(o.seat, null)
   }
   assert.deepEqual(fromClaude('nope'), [])
   assert.deepEqual(fromClaude(null), [])
@@ -145,27 +145,27 @@ test('plainDescription', () => {
 })
 
 test('CLAUDE_BUILTIN exactly', () => {
-  assert.deepEqual(CLAUDE_BUILTIN.map(o => [o.value, o.name, o.model, o.description, o.context]), [
+  assert.deepEqual(CLAUDE_BUILTIN.map(o => [o.setTo, o.handle, o.llm, o.about, o.windowTokens]), [
     [null, 'Default', 'claude-opus-5-5', 'Claude Code’s own choice', 1000000],
     ['opus', 'Opus 5.5', 'claude-opus-5-5', 'For complex work and everyday tasks', 1000000],
     ['fable', 'Fable 5.1', 'claude-fable-5-1', 'For your toughest challenges', 1000000],
     ['sonnet', 'Sonnet 5.5', 'claude-sonnet-5-5', 'Most efficient for simpler tasks', 1000000],
     ['haiku', 'Haiku 5.5', 'claude-haiku-5-5', 'Fastest for quick answers', 1000000],
   ])
-  for (const o of CLAUDE_BUILTIN) assert.deepEqual([o.price, o.older, o.slot], [null, false, null])
+  for (const o of CLAUDE_BUILTIN) assert.deepEqual([o.cost, o.earlierVersions, o.seat], [null, false, null])
 })
 
 test('parseCatalogue: the rows and their order', () => {
   const list = parseCatalogue({ data: CATALOGUE_ROWS })
-  assert.deepEqual(list.map(o => o.value), ['anthropic/claude-fable-5.1', 'deepseek/deepseek-chat-v3:free', 'openai/gpt-5', 'openrouter/auto'])
-  const by = (id: string) => list.find(o => o.value === id)!
-  assert.deepEqual([by('openai/gpt-5').value, by('openai/gpt-5').name, by('openai/gpt-5').context, by('openai/gpt-5').price], ['openai/gpt-5', 'GPT-5', 400000, { input: 1.25, output: 10 }])
-  assert.deepEqual([by('openrouter/auto').name, by('openrouter/auto').context, by('openrouter/auto').price], ['Auto Router', 2000000, null])
-  assert.deepEqual([by('deepseek/deepseek-chat-v3:free').name, by('deepseek/deepseek-chat-v3:free').context, by('deepseek/deepseek-chat-v3:free').price], ['V3 (free)', 163840, { input: 0, output: 0 }])
-  assert.deepEqual([by('anthropic/claude-fable-5.1').name, by('anthropic/claude-fable-5.1').context, by('anthropic/claude-fable-5.1').price], ['Claude Fable 5.1', 1000000, null])
+  assert.deepEqual(list.map(o => o.setTo), ['anthropic/claude-fable-5.1', 'deepseek/deepseek-chat-v3:free', 'openai/gpt-5', 'openrouter/auto'])
+  const by = (id: string) => list.find(o => o.setTo === id)!
+  assert.deepEqual([by('openai/gpt-5').setTo, by('openai/gpt-5').handle, by('openai/gpt-5').windowTokens, by('openai/gpt-5').cost], ['openai/gpt-5', 'GPT-5', 400000, { input: 1.25, output: 10 }])
+  assert.deepEqual([by('openrouter/auto').handle, by('openrouter/auto').windowTokens, by('openrouter/auto').cost], ['Auto Router', 2000000, null])
+  assert.deepEqual([by('deepseek/deepseek-chat-v3:free').handle, by('deepseek/deepseek-chat-v3:free').windowTokens, by('deepseek/deepseek-chat-v3:free').cost], ['V3 (free)', 163840, { input: 0, output: 0 }])
+  assert.deepEqual([by('anthropic/claude-fable-5.1').handle, by('anthropic/claude-fable-5.1').windowTokens, by('anthropic/claude-fable-5.1').cost], ['Claude Fable 5.1', 1000000, null])
   for (const o of list) {
-    assert.equal(o.model, o.value)
-    assert.deepEqual([o.description, o.older, o.slot], [null, false, null])
+    assert.equal(o.llm, o.setTo)
+    assert.deepEqual([o.about, o.earlierVersions, o.seat], [null, false, null])
   }
   assert.deepEqual(parseCatalogue({ nope: 1 }), [])
   assert.deepEqual(parseCatalogue(null), [])
@@ -178,7 +178,7 @@ test('parseCatalogue: fallbacks, limits, odd entries', () => {
     { id: '  t/trim  ', created: 5, pricing: { prompt: 0.000003, completion: 0.000015 }, context_length: -1 },
     { id: 'u/', created: 'x' },
   ] })
-  assert.deepEqual(list.map(o => [o.value, o.name, o.context, o.price]), [
+  assert.deepEqual(list.map(o => [o.setTo, o.handle, o.windowTokens, o.cost]), [
     ['t/trim', 'trim', null, { input: 3, output: 15 }],
     ['noslash', 'noslash', null, null],
     ['u/', 'u/', null, null],
@@ -187,30 +187,30 @@ test('parseCatalogue: fallbacks, limits, odd entries', () => {
   ])
   const many = { data: Array.from({ length: 900 }, (_, i) => ({ id: `m/${String(i).padStart(4, '0')}`, created: i })) }
   assert.equal(parseCatalogue(many).length, 800)
-  assert.equal(parseCatalogue(many)[0]!.value, 'm/0899')
-  assert.deepEqual(parseCatalogue(many, 2).map(o => o.value), ['m/0899', 'm/0898'])
+  assert.equal(parseCatalogue(many)[0]!.setTo, 'm/0899')
+  assert.deepEqual(parseCatalogue(many, 2).map(o => o.setTo), ['m/0899', 'm/0898'])
 })
 
 test('settingsModels and mergeLists: the table', () => {
   const known = parseCatalogue({ data: [GPT5, { id: 'z-ai/glm-5', name: 'Z.ai: GLM 5' }] })
   const own = settingsModels(OR, known)
-  assert.deepEqual(own.map(o => [o.value, o.name, o.model, o.slot, o.context]), [
+  assert.deepEqual(own.map(o => [o.setTo, o.handle, o.llm, o.seat, o.windowTokens]), [
     [null, 'GPT-5', 'openai/gpt-5', 'default', 400000],
     ['sonnet', 'claude-sonnet-4.5', 'anthropic/claude-sonnet-4.5', 'sonnet', null],
   ])
-  assert.deepEqual(own[0]!.price, { input: 1.25, output: 10 })
-  assert.equal(own[1]!.price, null)
-  assert.deepEqual(mergeLists(own, known).map(o => o.model), ['openai/gpt-5', 'anthropic/claude-sonnet-4.5', 'z-ai/glm-5'])
-  assert.deepEqual(settingsModels({ id: 'x', kind: 'custom', baseUrl: null, models: {} }).map(o => [o.value, o.name, o.model, o.slot, o.context]), [[null, 'Default', null, 'default', null]])
+  assert.deepEqual(own[0]!.cost, { input: 1.25, output: 10 })
+  assert.equal(own[1]!.cost, null)
+  assert.deepEqual(mergeLists(own, known).map(o => o.llm), ['openai/gpt-5', 'anthropic/claude-sonnet-4.5', 'z-ai/glm-5'])
+  assert.deepEqual(settingsModels({ id: 'x', kind: 'custom', baseUrl: null, models: {} }).map(o => [o.setTo, o.handle, o.llm, o.seat, o.windowTokens]), [[null, 'Default', null, 'default', null]])
   assertClean(own)
 })
 
 test('settingsModels: every slot in order, blanks none; mergeLists keeps model-less options', () => {
   const list = settingsModels({ id: 'x', kind: 'custom', baseUrl: null, models: { haiku: ' small ', opus: 'v/big', sonnet: '  ', default: '' } })
-  assert.deepEqual(list.map(o => [o.value, o.name, o.model, o.slot]), [
+  assert.deepEqual(list.map(o => [o.setTo, o.handle, o.llm, o.seat]), [
     [null, 'Default', null, 'default'], ['opus', 'big', 'v/big', 'opus'], ['haiku', 'small', 'small', 'haiku'],
   ])
-  const noModel = { ...list[0]!, value: 'x', slot: null }
+  const noModel = { ...list[0]!, setTo: 'x', seat: null }
   assert.deepEqual(mergeLists(list, [noModel, { ...list[1]! }]).length, 4)
 })
 
@@ -226,10 +226,10 @@ test('listModels: Claude Code failing gives the built-in list, unreachable, aske
   gate.reject(new Error('spawn failed'))
   const [l1, l2] = await Promise.all([p1, p2])
   for (const l of [l1![0]!, l2![0]!]) {
-    assert.equal(l.source, 'builtin')
-    assert.equal(l.error, 'unreachable')
-    assert.equal(l.checkedAt, null)
-    assert.deepEqual(l.models, CLAUDE_BUILTIN.map(o => ({ ...o })))
+    assert.equal(l.comesFrom, 'stock')
+    assert.equal(l.trouble, 'no_route')
+    assert.equal(l.verifiedTime, null)
+    assert.deepEqual(l.llms, CLAUDE_BUILTIN.map(o => ({ ...o })))
     assert.equal(l.setDefault, null)
     assert.ok('setDefault' in l)
   }
@@ -242,10 +242,10 @@ test('listModels: Claude Code answering gives its list, then kept for an hour, r
   const s = stand([SUB])
   s.setAsk(async () => { s.m.noteClaudeModels(CC_2_1_302) })
   const [l] = await s.m.listModels()
-  assert.equal(l!.source, 'claude')
-  assert.equal(l!.error, null)
-  assert.equal(l!.checkedAt, 1_000_000)
-  assert.equal(l!.models.find(o => o.value === 'fable')?.name, 'Fable 5.1')
+  assert.equal(l!.comesFrom, 'claude')
+  assert.equal(l!.trouble, null)
+  assert.equal(l!.verifiedTime, 1_000_000)
+  assert.equal(l!.llms.find(o => o.setTo === 'fable')?.handle, 'Fable 5.1')
   assert.equal(s.asks, 1)
   mock.timers.tick(59 * 60_000)
   await s.m.listModels()
@@ -254,7 +254,7 @@ test('listModels: Claude Code answering gives its list, then kept for an hour, r
   const gate = deferred<unknown>()
   s.setAsk(() => gate.promise)
   const [l2] = await s.m.listModels()
-  assert.equal(l2!.checkedAt, 1_000_000)
+  assert.equal(l2!.verifiedTime, 1_000_000)
   assert.equal(s.asks, 2)
   await s.m.listModels()
   assert.equal(s.asks, 2)   // the ask under way is joined
@@ -262,8 +262,8 @@ test('listModels: Claude Code answering gives its list, then kept for an hour, r
   gate.resolve(undefined)
   await flush()
   const [l3] = await s.m.listModels()
-  assert.equal(l3!.models.length, 2)
-  assert.equal(l3!.checkedAt, 1_000_000 + 60 * 60_000)
+  assert.equal(l3!.llms.length, 2)
+  assert.equal(l3!.verifiedTime, 1_000_000 + 60 * 60_000)
 })
 
 test('listModels: an ask that never ends is waited for 15 s only', async () => {
@@ -278,7 +278,7 @@ test('listModels: an ask that never ends is waited for 15 s only', async () => {
   assert.equal(box.got, null)
   mock.timers.tick(1)
   await p
-  assert.equal(box.got![0]!.source, 'builtin')
+  assert.equal(box.got![0]!.comesFrom, 'stock')
   // A second list joins the same ask.
   const p2 = s.m.listModels()
   await flush()
@@ -294,10 +294,10 @@ test('noteClaudeModels: an empty or bad list changes nothing; forgetModelLists f
   s.m.noteClaudeModels('x', 50)
   s.setAsk(async () => {})
   const [l] = await s.m.listModels()
-  assert.deepEqual([l!.source, l!.checkedAt], ['claude', 42])
+  assert.deepEqual([l!.comesFrom, l!.verifiedTime], ['claude', 42])
   s.m.forgetModelLists()
   const [l2] = await s.m.listModels()
-  assert.equal(l2!.source, 'builtin')
+  assert.equal(l2!.comesFrom, 'stock')
 })
 
 test('setDefault: the table, only on the subscription list', async () => {
@@ -308,26 +308,26 @@ test('setDefault: the table, only on the subscription list', async () => {
     [{ theme: 'dark' }, false, null],
     [42, false, null],
     [null, true, null],
-    ['sonnet', false, { value: 'sonnet', model: 'claude-sonnet-5-5', name: 'Sonnet 5.5' }],
-    ['claude-opus-4-6', false, { value: 'claude-opus-4-6', model: 'claude-opus-4-6', name: 'Opus 4.6' }],
-    ['opus[1m]', false, { value: 'opus[1m]', model: null, name: 'opus[1m]' }],
-    ['claude-sonnet-5-5', false, { value: 'claude-sonnet-5-5', model: 'claude-sonnet-5-5', name: 'Sonnet 5.5' }],
-    ['claude-opus-5-5', false, { value: 'claude-opus-5-5', model: 'claude-opus-5-5', name: 'Opus 5.5' }],
-    ['claude-fable-9', false, { value: 'claude-fable-9', model: 'claude-fable-9', name: 'claude-fable-9' }],
+    ['sonnet', false, { setTo: 'sonnet', llm: 'claude-sonnet-5-5', handle: 'Sonnet 5.5' }],
+    ['claude-opus-4-6', false, { setTo: 'claude-opus-4-6', llm: 'claude-opus-4-6', handle: 'Opus 4.6' }],
+    ['opus[1m]', false, { setTo: 'opus[1m]', llm: null, handle: 'opus[1m]' }],
+    ['claude-sonnet-5-5', false, { setTo: 'claude-sonnet-5-5', llm: 'claude-sonnet-5-5', handle: 'Sonnet 5.5' }],
+    ['claude-opus-5-5', false, { setTo: 'claude-opus-5-5', llm: 'claude-opus-5-5', handle: 'Opus 5.5' }],
+    ['claude-fable-9', false, { setTo: 'claude-fable-9', llm: 'claude-fable-9', handle: 'claude-fable-9' }],
   ]
   for (const [value, throws, want] of cases) {
     s.saved.value = value
     s.saved.throws = throws
     const lists = await s.m.listModels()
-    const sub = lists.find(l => l.providerId === 'anthropic')!
+    const sub = lists.find(l => l.backendRef === 'anthropic')!
     assert.deepEqual(sub.setDefault, want, String(value))
-    assert.equal(sub.models[0]!.model, 'claude-opus-5-5')   // the Default row stays Claude Code's
-    for (const l of lists.filter(l => l.providerId !== 'anthropic')) assert.equal('setDefault' in l, false)
+    assert.equal(sub.llms[0]!.llm, 'claude-opus-5-5')   // the Default row stays Claude Code's
+    for (const l of lists.filter(l => l.backendRef !== 'anthropic')) assert.equal('setDefault' in l, false)
   }
   // Known to the server but not in the list: named by modelInfo.
   s.saved.value = 'claude-opus-4-6'
   s.saved.throws = false
-  assert.deepEqual(s.m.claudeSetDefault(CLAUDE_BUILTIN), { value: 'claude-opus-4-6', model: 'claude-opus-4-6', name: 'Opus 4.6' })
+  assert.deepEqual(s.m.claudeSetDefault(CLAUDE_BUILTIN), { setTo: 'claude-opus-4-6', llm: 'claude-opus-4-6', handle: 'Opus 4.6' })
 })
 
 test('the fixture shape: rest-models.json', async () => {
@@ -343,7 +343,7 @@ test('the fixture shape: rest-models.json', async () => {
     { value: 'sonnet[1m]', resolvedModel: 'claude-sonnet-5-5[1m]', displayName: 'Sonnet (1M context)' },
   ], 1800000000000)
   const providers = await m2.listModels()
-  assert.deepEqual(JSON.parse(JSON.stringify({ providers })), fixture)
+  assert.deepEqual(JSON.parse(JSON.stringify({ backends: providers })), fixture)
 })
 
 test('OpenRouter: the catalogue read without a key at {baseUrl}/v1/models, kept, merged with the settings', async () => {
@@ -355,14 +355,14 @@ test('OpenRouter: the catalogue read without a key at {baseUrl}/v1/models, kept,
   assert.equal(c.url.href, CAT_URL)
   assert.equal(c.init.redirect, 'error')
   assert.deepEqual(c.headers, { accept: 'application/json' })
-  assert.equal(l!.source, 'openrouter')
-  assert.equal(l!.error, null)
-  assert.equal(l!.checkedAt, 5_000)
-  assert.deepEqual(l!.models.map(o => [o.model, o.slot]), [
+  assert.equal(l!.comesFrom, 'openrouter')
+  assert.equal(l!.trouble, null)
+  assert.equal(l!.verifiedTime, 5_000)
+  assert.deepEqual(l!.llms.map(o => [o.llm, o.seat]), [
     ['openai/gpt-5', 'default'], ['anthropic/claude-sonnet-4.5', 'sonnet'],
     ['anthropic/claude-fable-5.1', null], ['deepseek/deepseek-chat-v3:free', null], ['openrouter/auto', null],
   ])
-  assert.equal(l!.models[0]!.name, 'GPT-5')
+  assert.equal(l!.llms[0]!.handle, 'GPT-5')
   assert.equal('setDefault' in l!, false)
   assertClean(l)
   // Asked again: nothing sent; two at once: one read.
@@ -380,8 +380,8 @@ test('OpenRouter: the catalogue read without a key at {baseUrl}/v1/models, kept,
   assert.equal(s.fetch.calls.length, 2)
   gate.resolve(json(200, { data: [GPT5] }))
   const [[la], [lb]] = await Promise.all([a, b])
-  assert.equal(la!.checkedAt, 5_000 + 6 * 3600_000 + 1)
-  assert.deepEqual(lb!.models.map(o => o.model), ['openai/gpt-5', 'anthropic/claude-sonnet-4.5'])
+  assert.equal(la!.verifiedTime, 5_000 + 6 * 3600_000 + 1)
+  assert.deepEqual(lb!.llms.map(o => o.llm), ['openai/gpt-5', 'anthropic/claude-sonnet-4.5'])
 })
 
 test('OpenRouter: a failed catalogue keeps the last good one with unreachable, retried after 5 minutes', async () => {
@@ -389,8 +389,8 @@ test('OpenRouter: a failed catalogue keeps the last good one with unreachable, r
   const s = stand([OR])
   s.setAnswer(() => () => json(503, { error: 'down' }))
   let [l] = await s.m.listModels()
-  assert.deepEqual([l!.source, l!.error, l!.checkedAt], ['openrouter', 'unreachable', null])
-  assert.deepEqual(l!.models.map(o => [o.value, o.name, o.model]), [[null, 'gpt-5', 'openai/gpt-5'], ['sonnet', 'claude-sonnet-4.5', 'anthropic/claude-sonnet-4.5']])
+  assert.deepEqual([l!.comesFrom, l!.trouble, l!.verifiedTime], ['openrouter', 'no_route', null])
+  assert.deepEqual(l!.llms.map(o => [o.setTo, o.handle, o.llm]), [[null, 'gpt-5', 'openai/gpt-5'], ['sonnet', 'claude-sonnet-4.5', 'anthropic/claude-sonnet-4.5']])
   assert.deepEqual(s.lines, ['model list: catalogue answered 503'])
   mock.timers.tick(5 * 60_000)
   await s.m.listModels()
@@ -399,22 +399,22 @@ test('OpenRouter: a failed catalogue keeps the last good one with unreachable, r
   s.setAnswer(() => () => json(200, { data: CATALOGUE_ROWS }))
   ;[l] = await s.m.listModels()
   assert.equal(s.fetch.calls.length, 2)
-  assert.deepEqual([l!.error, l!.checkedAt], [null, 5 * 60_000 + 1])
+  assert.deepEqual([l!.trouble, l!.verifiedTime], [null, 5 * 60_000 + 1])
   // Good, then 6 hours on a failure: the good list stays, with the error.
   mock.timers.tick(6 * 3600_000 + 1)
   s.setAnswer(() => namedError('TimeoutError'))
   ;[l] = await s.m.listModels()
-  assert.deepEqual([l!.error, l!.checkedAt, l!.models.length], ['unreachable', 5 * 60_000 + 1, 5])
+  assert.deepEqual([l!.trouble, l!.verifiedTime, l!.llms.length], ['no_route', 5 * 60_000 + 1, 5])
   assert.equal(s.lines.at(-1), 'model list: catalogue unreachable TimeoutError')
   // An answer with no models counts as failed too.
   mock.timers.tick(5 * 60_000 + 1)
   s.setAnswer(() => () => json(200, { data: [] }))
   ;[l] = await s.m.listModels()
-  assert.equal(l!.error, 'unreachable')
+  assert.equal(l!.trouble, 'no_route')
   mock.timers.tick(5 * 60_000 + 1)
   s.setAnswer(() => () => text(200))
   ;[l] = await s.m.listModels()
-  assert.equal(l!.error, 'unreachable')
+  assert.equal(l!.trouble, 'no_route')
   assert.equal(s.fetch.calls.length, 5)
 })
 
@@ -427,8 +427,8 @@ test('OpenRouter without a usable address: settings, unreachable, nothing sent',
   const lists = await s.m.listModels()
   assert.equal(s.fetch.calls.length, 0)
   for (const l of lists) {
-    assert.deepEqual([l.source, l.error, l.checkedAt], ['settings', 'unreachable', null])
-    assert.deepEqual(l.models.map(o => o.model), ['openai/gpt-5', 'anthropic/claude-sonnet-4.5'])
+    assert.deepEqual([l.comesFrom, l.trouble, l.verifiedTime], ['settings', 'no_route', null])
+    assert.deepEqual(l.llms.map(o => o.llm), ['openai/gpt-5', 'anthropic/claude-sonnet-4.5'])
   }
   assert.equal(s.m.catalogueUrl(OR_BASE)?.href, CAT_URL)
   assert.equal(s.m.catalogueUrl('https://u:p@x.example'), null)
@@ -438,14 +438,14 @@ test('a custom provider’s list is its settings; every list in the providers’
   const s = stand([SUB, GW, OR])
   s.m.noteClaudeModels(CC_2_1_302)
   const lists = await s.m.listModels()
-  assert.deepEqual(lists.map(l => [l.providerId, l.source]), [['anthropic', 'claude'], ['gw', 'settings'], ['or', 'openrouter']])
+  assert.deepEqual(lists.map(l => [l.backendRef, l.comesFrom]), [['anthropic', 'claude'], ['gw', 'settings'], ['or', 'openrouter']])
   const gw = lists[1]!
-  assert.deepEqual([gw.error, gw.checkedAt], [null, null])
-  assert.deepEqual(gw.models.map(o => [o.value, o.name, o.model, o.slot]), [[null, 'coder', 'local/coder', 'default'], ['haiku', 'small', 'small', 'haiku']])
+  assert.deepEqual([gw.trouble, gw.verifiedTime], [null, null])
+  assert.deepEqual(gw.llms.map(o => [o.setTo, o.handle, o.llm, o.seat]), [[null, 'coder', 'local/coder', 'default'], ['haiku', 'small', 'small', 'haiku']])
   assert.deepEqual(s.fetch.calls.map(c => c.url.href), [CAT_URL])
   assertClean(lists, 'lists')
   assert.deepEqual(await s.m.listModels('nobody'), [])
-  assert.deepEqual((await s.m.listModels('gw')).map(l => l.providerId), ['gw'])
+  assert.deepEqual((await s.m.listModels('gw')).map(l => l.backendRef), ['gw'])
 })
 
 test('claudeModelsNow and claudeChoicesNow: the built-in list, then Claude Code’s', async () => {

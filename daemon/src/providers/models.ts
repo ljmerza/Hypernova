@@ -21,15 +21,17 @@ function nonBlank(v: unknown): string | null {
   return t === '' ? null : t
 }
 
-function option(o: Partial<ModelOption> & { name: string }): ModelOption {
+/** A row, its keys always in the wire order (`handle` last). */
+function option(o: Partial<ModelOption> & { handle: string }): ModelOption {
   return {
-    value: o.value ?? null, name: o.name, model: o.model ?? null, description: o.description ?? null,
-    context: o.context ?? null, price: o.price ?? null, older: o.older ?? false, slot: o.slot ?? null,
+    setTo: o.setTo ?? null, llm: o.llm ?? null, about: o.about ?? null, windowTokens: o.windowTokens ?? null,
+    cost: o.cost ? { input: o.cost.input, output: o.cost.output } : null, earlierVersions: o.earlierVersions ?? false,
+    seat: o.seat ?? null, handle: o.handle,
   }
 }
 
 function copy(o: ModelOption): ModelOption {
-  return { ...o, price: o.price ? { ...o.price } : null }
+  return option(o)
 }
 
 function afterSlash(id: string): string {
@@ -40,11 +42,11 @@ function afterSlash(id: string): string {
 
 /** The subscription's list while Claude Code hasn't answered. */
 export const CLAUDE_BUILTIN: readonly ModelOption[] = Object.freeze([
-  option({ value: null, name: 'Default', model: 'claude-opus-5-5', description: 'Claude Code’s own choice', context: 1_000_000 }),
-  option({ value: 'opus', name: 'Opus 5.5', model: 'claude-opus-5-5', description: 'For complex work and everyday tasks', context: 1_000_000 }),
-  option({ value: 'fable', name: 'Fable 5.1', model: 'claude-fable-5-1', description: 'For your toughest challenges', context: 1_000_000 }),
-  option({ value: 'sonnet', name: 'Sonnet 5.5', model: 'claude-sonnet-5-5', description: 'Most efficient for simpler tasks', context: 1_000_000 }),
-  option({ value: 'haiku', name: 'Haiku 5.5', model: 'claude-haiku-5-5', description: 'Fastest for quick answers', context: 1_000_000 }),
+  option({ setTo: null, llm: 'claude-opus-5-5', about: 'Claude Code’s own choice', windowTokens: 1_000_000, handle: 'Default' }),
+  option({ setTo: 'opus', llm: 'claude-opus-5-5', about: 'For complex work and everyday tasks', windowTokens: 1_000_000, handle: 'Opus 5.5' }),
+  option({ setTo: 'fable', llm: 'claude-fable-5-1', about: 'For your toughest challenges', windowTokens: 1_000_000, handle: 'Fable 5.1' }),
+  option({ setTo: 'sonnet', llm: 'claude-sonnet-5-5', about: 'Most efficient for simpler tasks', windowTokens: 1_000_000, handle: 'Sonnet 5.5' }),
+  option({ setTo: 'haiku', llm: 'claude-haiku-5-5', about: 'Fastest for quick answers', windowTokens: 1_000_000, handle: 'Haiku 5.5' }),
 ].map(o => Object.freeze(o)))
 
 /** A Claude Code description without the default's model name in front of it. */
@@ -85,7 +87,7 @@ export function parseCatalogue(body: unknown, max: number = 800): ModelOption[] 
     const output = isObject(pricing) ? perMillion(pricing.completion) : null
     const price = input !== null && output !== null ? { input, output } : null
     const created = typeof entry.created === 'number' && Number.isFinite(entry.created) ? entry.created : 0
-    found.push({ option: option({ value: id, name, model: id, context, price }), created, id })
+    found.push({ option: option({ setTo: id, llm: id, windowTokens: context, cost: price, handle: name }), created, id })
   }
   found.sort((a, b) => b.created - a.created || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const limit = Number.isFinite(max) && max >= 0 ? Math.floor(max) : 800
@@ -102,14 +104,14 @@ export function settingsModels(
   for (const slot of SLOTS) {
     const id = nonBlank(set[slot])
     if (id === null && slot !== 'default') continue
-    const k = id === null ? undefined : known.find(o => o.model === id)
+    const k = id === null ? undefined : known.find(o => o.llm === id)
     out.push(option({
-      value: slot === 'default' ? null : slot,
-      model: id,
-      name: k ? k.name : id !== null ? afterSlash(id) : 'Default',
-      context: k ? k.context : null,
-      price: k && k.price ? { ...k.price } : null,
-      slot,
+      setTo: slot === 'default' ? null : slot,
+      llm: id,
+      windowTokens: k ? k.windowTokens : null,
+      cost: k && k.cost ? { ...k.cost } : null,
+      seat: slot,
+      handle: k ? k.handle : id !== null ? afterSlash(id) : 'Default',
     }))
   }
   return out
@@ -117,8 +119,8 @@ export function settingsModels(
 
 /** `own`, then the catalogue's options whose model none of `own` names. */
 export function mergeLists(own: ModelOption[], catalogue: ModelOption[]): ModelOption[] {
-  const named = new Set(own.map(o => o.model).filter((m): m is string => m !== null))
-  return [...own, ...catalogue.filter(o => o.model === null || !named.has(o.model))]
+  const named = new Set(own.map(o => o.llm).filter((m): m is string => m !== null))
+  return [...own, ...catalogue.filter(o => o.llm === null || !named.has(o.llm))]
 }
 
 type Catalogue = {
@@ -160,12 +162,12 @@ export function openModels(host: ModelsHost): Models {
       const known = info(model)
       const window = known && typeof known.window === 'number' && Number.isFinite(known.window) ? known.window : null
       out.push(option({
-        value: isDefault ? null : value,
-        name: isDefault ? 'Default' : nonBlank(entry.displayName) ?? nonBlank(known?.name) ?? value,
-        model,
-        description: plainDescription(entry.description),
-        context: window,
-        older: /^claude-/i.test(value),
+        setTo: isDefault ? null : value,
+        llm: model,
+        about: plainDescription(entry.description),
+        windowTokens: window,
+        earlierVersions: /^claude-/i.test(value),
+        handle: isDefault ? 'Default' : nonBlank(entry.displayName) ?? nonBlank(known?.name) ?? value,
       }))
     }
     return out
@@ -202,10 +204,10 @@ export function openModels(host: ModelsHost): Models {
     const list = claudeNow()
     const out: { model: string; name: string }[] = []
     const seen = new Set<string>()
-    for (const o of [...list.filter(o => o.value !== null), ...list.filter(o => o.value === null)]) {
-      if (o.model === null || seen.has(o.model)) continue
-      seen.add(o.model)
-      out.push({ model: o.model, name: o.name })
+    for (const o of [...list.filter(o => o.setTo !== null), ...list.filter(o => o.setTo === null)]) {
+      if (o.llm === null || seen.has(o.llm)) continue
+      seen.add(o.llm)
+      out.push({ model: o.llm, name: o.handle })
     }
     return out
   }
@@ -214,9 +216,9 @@ export function openModels(host: ModelsHost): Models {
     const out: { value: string; name: string }[] = []
     const seen = new Set<string>()
     for (const o of claudeNow()) {
-      if (o.value === null || seen.has(o.value)) continue
-      seen.add(o.value)
-      out.push({ value: o.value, name: o.name })
+      if (o.setTo === null || seen.has(o.setTo)) continue
+      seen.add(o.setTo)
+      out.push({ value: o.setTo, name: o.handle })
     }
     return out
   }
@@ -226,9 +228,9 @@ export function openModels(host: ModelsHost): Models {
     try { saved = host.savedClaudeModel() } catch { return null }
     if (typeof saved !== 'string' || saved.trim() === '') return null
     const value = saved
-    const hit = list.find(o => o.value === value) ?? list.find(o => o.value !== null && o.model === value)
-    if (hit) return { value, model: hit.model, name: hit.name }
-    return { value, model: /^claude-/i.test(value) ? value : null, name: nonBlank(info(value)?.name) ?? value }
+    const hit = list.find(o => o.setTo === value) ?? list.find(o => o.setTo !== null && o.llm === value)
+    if (hit) return { setTo: value, llm: hit.llm, handle: hit.handle }
+    return { setTo: value, llm: /^claude-/i.test(value) ? value : null, handle: nonBlank(info(value)?.name) ?? value }
   }
 
   function catalogueUrl(baseUrl: string): URL | null {
@@ -255,10 +257,10 @@ export function openModels(host: ModelsHost): Models {
     }
     if (claude !== null) {
       const models = claude.models.map(copy)
-      return { providerId: p.id, source: 'claude', models, checkedAt: claude.at, error: null, setDefault: claudeSetDefault(models) }
+      return { backendRef: p.id, comesFrom: 'claude', llms: models, verifiedTime: claude.at, trouble: null, setDefault: claudeSetDefault(models) }
     }
     const models = CLAUDE_BUILTIN.map(copy)
-    return { providerId: p.id, source: 'builtin', models, checkedAt: null, error: 'unreachable', setDefault: claudeSetDefault(models) }
+    return { backendRef: p.id, comesFrom: 'stock', llms: models, verifiedTime: null, trouble: 'no_route', setDefault: claudeSetDefault(models) }
   }
 
   async function readCatalogue(url: URL, c: Catalogue): Promise<void> {
@@ -285,7 +287,7 @@ export function openModels(host: ModelsHost): Models {
 
   async function openRouterList(p: ProviderRecord): Promise<ModelList> {
     const url = typeof p.baseUrl === 'string' && p.baseUrl !== '' ? catalogueUrl(p.baseUrl) : null
-    if (!url) return { providerId: p.id, source: 'settings', models: settingsModels(p), checkedAt: null, error: 'unreachable' }
+    if (!url) return { backendRef: p.id, comesFrom: 'settings', llms: settingsModels(p), verifiedTime: null, trouble: 'no_route' }
     let c = catalogues.get(url.href)
     if (!c) {
       c = { good: null, failedAt: null, reading: null }
@@ -304,11 +306,11 @@ export function openModels(host: ModelsHost): Models {
     }
     const catalogue = c.good ? c.good.models.map(copy) : []
     return {
-      providerId: p.id,
-      source: 'openrouter',
-      models: mergeLists(settingsModels(p, catalogue), catalogue),
-      checkedAt: c.good ? c.good.at : null,
-      error: c.failedAt !== null ? 'unreachable' : null,
+      backendRef: p.id,
+      comesFrom: 'openrouter',
+      llms: mergeLists(settingsModels(p, catalogue), catalogue),
+      verifiedTime: c.good ? c.good.at : null,
+      trouble: c.failedAt !== null ? 'no_route' : null,
     }
   }
 
@@ -320,11 +322,11 @@ export function openModels(host: ModelsHost): Models {
       safeLog(`model list: provider ${p.id} failed ${errorName(e)}`)
       if (p.builtIn) {
         const models = CLAUDE_BUILTIN.map(copy)
-        return { providerId: p.id, source: 'builtin', models, checkedAt: null, error: 'unreachable', setDefault: claudeSetDefault(models) }
+        return { backendRef: p.id, comesFrom: 'stock', llms: models, verifiedTime: null, trouble: 'no_route', setDefault: claudeSetDefault(models) }
       }
-      return { providerId: p.id, source: 'settings', models: settingsModels(p), checkedAt: null, error: 'unreachable' }
+      return { backendRef: p.id, comesFrom: 'settings', llms: settingsModels(p), verifiedTime: null, trouble: 'no_route' }
     }
-    return { providerId: p.id, source: 'settings', models: settingsModels(p), checkedAt: null, error: null }
+    return { backendRef: p.id, comesFrom: 'settings', llms: settingsModels(p), verifiedTime: null, trouble: null }
   }
 
   async function listModels(only?: string | null): Promise<ModelList[]> {

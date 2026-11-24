@@ -3,11 +3,11 @@
 // callers use. Reading it, when, and what it says about the provider's status is providers/balance.ts,
 // written from a description and kept as it came; this file gives it the daemon's parts and starts it.
 import { log } from './util.ts'
-import { findProvider, listProviders, providerBalanceSource, providerUrl, type ProviderBalance, type ProviderRecord } from './store.ts'
+import { findProvider, listProviders, providerBalanceSource, providerUrl, type ProviderRecord } from './store.ts'
 import { broadcast, listSessions } from './hub.ts'
 import { clearProviderStatus, providerKeyRefused, providerStatus } from './account.ts'
 import { openBalances } from './providers/balance.ts'
-import type { Fetch } from './providers/contract.ts'
+import type { Fetch, ProviderBalance } from './providers/contract.ts'
 
 export { parseKey } from './providers/keys.ts'
 
@@ -25,7 +25,7 @@ const balances = openBalances({
   providerStatus: (id) => providerStatus(id),
   clearProviderStatus: (id) => clearProviderStatus(id),
   providerKeyRefused: (id, text, at) => providerKeyRefused(id, text, at),
-  publishProviders: () => broadcast({ t: 'providers', providers: listProviders() }),
+  publishProviders: () => broadcast({ topic: 'backends.changed', backends: listProviders() }),
   fetch: (url, init) => fetcher(url, init),
   log,
 })
