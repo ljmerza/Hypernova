@@ -37,7 +37,7 @@ abstract class NeedsModelBaseTest {
         sessionId: String,
         createdAt: Long = 0L,
         expiresAt: Long? = null,
-        kind: String = "tool",
+        kind: String = "call",
         toolName: String = "Bash",
         input: Map<String, String> = mapOf("command" to "git status"),
         summary: String = "",

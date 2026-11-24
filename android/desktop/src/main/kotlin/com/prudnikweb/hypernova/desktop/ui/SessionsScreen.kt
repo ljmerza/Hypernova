@@ -1,6 +1,8 @@
 package com.prudnikweb.hypernova.desktop.ui
 
 import com.prudnikweb.hypernova.ui.components.Activity
+import com.prudnikweb.hypernova.ui.link.VersionGap
+import com.prudnikweb.hypernova.ui.link.VersionGapNote
 import com.prudnikweb.hypernova.ui.components.CountMark
 import com.prudnikweb.hypernova.ui.components.GlassCard
 import com.prudnikweb.hypernova.ui.components.MacMoon
@@ -228,7 +230,13 @@ fun SessionsScreen(hub: Hub, statuses: List<ServerStatus>, shell: Shell) {
             if (link.state == LinkState.Unpaired || link.state == LinkState.Offline) {
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), contentAlignment = Alignment.TopCenter) {
                     val m = Modifier.widthIn(max = COLUMN).fillMaxWidth()
-                    if (link.state == LinkState.Unpaired) UnpairedCard(hub, shell, m) else OfflineCard(hub, hasSessions = order.isNotEmpty(), m)
+                    val gap = VersionGap.of(link.problem)
+                    when {
+                        link.state == LinkState.Unpaired -> UnpairedCard(hub, shell, m)
+                        // An old or a newer server: what to update, in place of "can't reach" (door-spec.md 2.2, 2.3).
+                        gap != null -> VersionGapNote(gap, hub.mac.name, m, appStep = Ui.desk_gap_app_step.text())
+                        else -> OfflineCard(hub, hasSessions = order.isNotEmpty(), m)
+                    }
                 }
             }
             val stale = link.state != LinkState.Connected && link.state != LinkState.Connecting
@@ -400,7 +408,11 @@ private fun linkWords(link: Link): LinkWords = when (link.state) {
     LinkState.Connected -> LinkWords(Ui.desk_link_linked.text(), HN.accent)
     LinkState.Connecting -> LinkWords(Ui.desk_link_connecting.text(), HN.inkMuted)
     LinkState.Reconnecting -> LinkWords(Ui.desk_link_reconnecting.text(), HN.amber)
-    LinkState.Offline -> LinkWords(Ui.desk_link_offline.text(), HN.danger)
+    LinkState.Offline -> when (VersionGap.of(link.problem)) {
+        VersionGap.ServerBehind -> LinkWords(Ui.desk_link_gap_server.text(), HN.amber)
+        VersionGap.AppBehind -> LinkWords(Ui.desk_link_gap_app.text(), HN.amber)
+        null -> LinkWords(Ui.desk_link_offline.text(), HN.danger)
+    }
     LinkState.Unpaired -> LinkWords(Ui.desk_link_unpaired.text(), HN.danger)
 }
 

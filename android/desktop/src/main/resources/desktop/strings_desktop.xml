@@ -13,6 +13,9 @@
     <string name="desk_link_connecting">Connecting…</string>
     <string name="desk_link_reconnecting">Reconnecting…</string>
     <string name="desk_link_offline">Offline</string>
+    <string name="desk_link_gap_server">Update this server</string>
+    <string name="desk_link_gap_app">Update the app</string>
+    <string name="desk_gap_app_step">Update this app with get-client.sh.</string>
     <string name="desk_link_unpaired">Not paired</string>
     <string name="desk_stale">These are the sessions as they were when it last answered.</string>
     <string name="desk_unpaired_title">%1$s no longer accepts this computer.</string>

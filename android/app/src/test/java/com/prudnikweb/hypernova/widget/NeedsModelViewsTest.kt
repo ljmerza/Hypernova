@@ -155,8 +155,8 @@ class NeedsModelViewsTest : NeedsModelBaseTest() {
                 source(
                     sessions = listOf(session("s3", state = SessionState.NeedsYou)),
                     approvals = listOf(
-                        approval("q1", "s1", kind = "question", toolName = "AskUserQuestion", questions = listOf(question("Which?"))),
-                        approval("p1", "s2", kind = "plan", toolName = "ExitPlanMode", plan = "Plan"),
+                        approval("q1", "s1", kind = "inquiry", toolName = "AskUserQuestion", questions = listOf(question("Which?"))),
+                        approval("p1", "s2", kind = "proposal", toolName = "ExitPlanMode", plan = "Plan"),
                     ),
                 ),
                 source(id = "off", link = LinkState.Offline, approvals = listOf(approval("a9", "s9", input = mapOf("command" to "echo " + "x".repeat(400))))),

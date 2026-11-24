@@ -1,6 +1,7 @@
 package com.prudnikweb.hypernova.widget
 
 import com.prudnikweb.hypernova.data.AgentKind
+import com.prudnikweb.hypernova.data.AllowRule
 import com.prudnikweb.hypernova.data.LinkState
 import com.prudnikweb.hypernova.data.Phase
 import com.prudnikweb.hypernova.data.SessionState
@@ -175,7 +176,7 @@ class NeedsModelTest : NeedsModelBaseTest() {
     }
 
     @Test fun aQuestionsRow() {
-        val r = only(source(approvals = listOf(approval("a1", "s1", kind = "question", toolName = "AskUserQuestion", questions = listOf(question("Which\n  database?"))))))
+        val r = only(source(approvals = listOf(approval("a1", "s1", kind = "inquiry", toolName = "AskUserQuestion", questions = listOf(question("Which\n  database?"))))))
         assertEquals(Kind.Question, r.kind)
         assertEquals("", r.tool)
         assertEquals("Which database?", r.detail)
@@ -185,12 +186,132 @@ class NeedsModelTest : NeedsModelBaseTest() {
     }
 
     @Test fun aPlansRow() {
-        val r = only(source(approvals = listOf(approval("a1", "s1", kind = "plan", toolName = "ExitPlanMode", plan = "\n## Ship the widget\n\nsteps"))))
+        val r = only(source(approvals = listOf(approval("a1", "s1", kind = "proposal", toolName = "ExitPlanMode", plan = "\n## Ship the widget\n\nsteps"))))
         assertEquals(Kind.Plan, r.kind)
         assertEquals("", r.tool)
         assertEquals("Ship the widget", r.detail)
         assertFalse(r.deny)
         assertFalse(r.allow)
+    }
+
+    // ---- the server's kind words (Change 4) ----
+
+    @Test fun aCallIsAToolsAskAndAWholeCommandOffersAllow() {
+        val r = only(source(approvals = listOf(approval("a1", "s1", kind = "call", input = mapOf("command" to " npm test ")))))
+        assertEquals(Kind.Tool, r.kind)
+        assertEquals("Bash", r.tool)
+        assertEquals("npm test", r.detail)
+        assertTrue(r.whole)
+        assertTrue(r.deny)
+        assertTrue(r.allow)
+    }
+
+    /** The row an unknown kind word gives for [a]'s content (the old behaviour for any unknown word). */
+    private fun unknownWordRow(a: WApproval) = only(source(approvals = listOf(a.copy(kind = "mystery"))))
+
+    @Test fun theOldWordQuestionIsNowAnUnknownWord() {
+        val a = approval("a1", "s1", kind = "question", toolName = "AskUserQuestion", input = mapOf("command" to "pick one"), questions = listOf(question("Which database?")))
+        val r = only(source(approvals = listOf(a)))
+        assertEquals(Kind.Tool, r.kind)
+        assertEquals("AskUserQuestion", r.tool)
+        assertEquals("pick one", r.detail)
+        assertFalse(r.whole)
+        assertTrue(r.allow)
+        assertEquals(unknownWordRow(a), r)
+    }
+
+    @Test fun theOldWordPlanIsNowAnUnknownWord() {
+        val a = approval("a1", "s1", kind = "plan", toolName = "ExitPlanMode", input = emptyMap(), summary = "ExitPlanMode: go ahead", plan = "# Ship the widget")
+        val r = only(source(approvals = listOf(a)))
+        assertEquals(Kind.Tool, r.kind)
+        assertEquals("ExitPlanMode", r.tool)
+        assertEquals("go ahead", r.detail)
+        assertFalse(r.whole)
+        assertEquals(unknownWordRow(a), r)
+    }
+
+    @Test fun theOldWordToolIsNowAnUnknownWord() {
+        val a = approval("a1", "s1", kind = "tool", toolName = "Read", input = mapOf("file_path" to "/etc/hosts"), summary = "Read: /etc/hosts")
+        val r = only(source(approvals = listOf(a)))
+        assertEquals(Kind.Tool, r.kind)
+        assertEquals("/etc/hosts", r.detail)
+        assertFalse(r.whole)
+        assertEquals(unknownWordRow(a), r)
+        // The same ask with the new word is whole.
+        assertTrue(only(source(approvals = listOf(a.copy(kind = "call")))).whole)
+    }
+
+    @Test fun anInquiryWithoutQuestionsReadsLikeAToolsDetailButStaysAQuestion() {
+        val r = only(source(approvals = listOf(approval("a1", "s1", kind = "inquiry", toolName = "AskUserQuestion", input = mapOf("command" to "x")))))
+        assertEquals(Kind.Question, r.kind)
+        assertEquals("x", r.detail)
+        assertFalse(r.allow)
+    }
+
+    @Test fun answerableReadsTheNewWords() {
+        assertEquals("ls", WidgetModel.answerable(approval("a1", "s1", kind = "call", input = mapOf("command" to "ls"))))
+        assertNull(WidgetModel.answerable(approval("a1", "s1", kind = "tool", input = mapOf("command" to "ls"))))
+        assertNull(WidgetModel.answerable(approval("a1", "s1", kind = "proposal", input = mapOf("command" to "ls"))))
+        assertNull(WidgetModel.answerable(approval("a1", "s1", kind = "inquiry", input = mapOf("command" to "ls"))))
+    }
+
+    // ---- the host reads the new words too (Change 5) ----
+
+    /** One ask in every kind word: the new ones, the old ones, and one nobody knows. */
+    private val everyWord = listOf("call", "inquiry", "proposal", "question", "plan", "tool", "mystery", "")
+
+    @Test fun answerableHandsTheApprovalToAllowRuleAsItCame() {
+        for (word in everyWord) {
+            for (a in listOf(
+                approval("a1", "s1", kind = word, input = mapOf("command" to "git status")),
+                approval("a1", "s1", kind = word, toolName = "WebFetch", input = mapOf("url" to "https://example.org/a"), summary = "WebFetch: example"),
+                approval("a1", "s1", kind = word, toolName = "Read", input = mapOf("file_path" to "/srv/app.log")),
+            )) {
+                assertEquals(word, AllowRule.answerable(a), WidgetModel.answerable(a))
+                assertEquals(word, AllowRule.answerable(a, 5), WidgetModel.answerable(a, 5))
+            }
+        }
+    }
+
+    @Test fun aRowsDetailIsAllowRulesDetailOfTheApprovalAsItCame() {
+        for (word in everyWord) {
+            val a = approval(
+                "a1", "s1", kind = word, toolName = "Read", input = mapOf("file_path" to "/srv/app.log"),
+                summary = "Read: the log", questions = listOf(question("Which log?")), plan = "## Rotate the logs",
+            )
+            val r = only(source(approvals = listOf(a)))
+            assertEquals(word, AllowRule.detail(a).first, r.detail)
+        }
+    }
+
+    @Test fun onlyACallReachesAllowRulesToolRows() {
+        val call = approval("a1", "s1", kind = "call", toolName = "WebSearch", input = mapOf("query" to "kotlin flows"), summary = "WebSearch: kotlin flows")
+        val r = only(source(approvals = listOf(call)))
+        assertTrue(r.whole)
+        assertEquals("kotlin flows", r.detail)
+        assertEquals("kotlin flows", WidgetModel.answerable(call))
+        for (old in listOf("tool", "question", "plan")) {
+            val o = call.copy(kind = old)
+            val ro = only(source(approvals = listOf(o)))
+            assertEquals(Kind.Tool, ro.kind)
+            assertFalse(ro.whole)
+            assertNull(WidgetModel.answerable(o))
+            assertEquals(unknownWordRow(o), ro)
+        }
+    }
+
+    @Test fun anInquiryAndAProposalReadTheirOwnTextThroughAllowRule() {
+        val q = only(source(approvals = listOf(approval("a1", "s1", kind = "inquiry", toolName = "AskUserQuestion", questions = listOf(question("Deploy to which region?"))))))
+        assertEquals(Kind.Question, q.kind)
+        assertEquals("Deploy to which region?", q.detail)
+        val p = only(source(approvals = listOf(approval("a1", "s1", kind = "proposal", toolName = "ExitPlanMode", summary = "ExitPlanMode: plan", plan = "# Split the build"))))
+        assertEquals(Kind.Plan, p.kind)
+        assertEquals("Split the build", p.detail)
+        // The old words don't read a question's or a plan's text any more.
+        val oq = only(source(approvals = listOf(approval("a1", "s1", kind = "question", toolName = "AskUserQuestion", input = emptyMap(), summary = "AskUserQuestion: ask", questions = listOf(question("Deploy to which region?"))))))
+        assertEquals("ask", oq.detail)
+        val op = only(source(approvals = listOf(approval("a1", "s1", kind = "plan", toolName = "ExitPlanMode", input = emptyMap(), summary = "ExitPlanMode: plan", plan = "# Split the build"))))
+        assertEquals("plan", op.detail)
     }
 
     @Test fun aCommandWithAPasswordIsShownMaskedWithAllow() {
@@ -432,7 +553,7 @@ class NeedsModelTest : NeedsModelBaseTest() {
         assertEquals("a b", WidgetModel.oneLine("  a \n\t b "))
         assertNull(WidgetModel.exactText(""))
         assertEquals("ls", WidgetModel.exactText("ls"))
-        assertNull(WidgetModel.answerable(approval("a1", "s1", kind = "question", questions = listOf(question("q")))))
+        assertNull(WidgetModel.answerable(approval("a1", "s1", kind = "inquiry", questions = listOf(question("q")))))
         assertEquals("ls", WidgetModel.answerable(approval("a1", "s1", input = mapOf("command" to " ls "))))
     }
 

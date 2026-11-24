@@ -1433,4 +1433,13 @@
         <item quantity="one">%d more left out</item>
         <item quantity="other">%d more left out</item>
     </plurals>
+    <!-- A server and the app that speak different protocols (the wire rename, 2026-11-24). -->
+    <string name="gap_tag">Update</string>
+    <string name="gap_server_title">Update this server</string>
+    <string name="gap_server_body">%1$s runs an older Hypernova than this app. Update it, then come back: it reconnects by itself.</string>
+    <string name="gap_server_step_auto">It updates itself within a few hours when its automatic updates are on (hypernova auto-update on).</string>
+    <string name="gap_server_step_now">Or update it now on that computer the way it was installed.</string>
+    <string name="gap_app_title">Update the app</string>
+    <string name="gap_app_body">%1$s speaks a newer protocol than this app. Update the app to use it.</string>
+    <string name="gap_app_get">Get the update</string>
 </resources>

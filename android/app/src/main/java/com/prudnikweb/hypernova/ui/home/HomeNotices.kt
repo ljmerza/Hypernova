@@ -71,6 +71,9 @@ import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.ui.fx.rememberCountdownNow
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
+import com.prudnikweb.hypernova.data.AppUpdater
+import com.prudnikweb.hypernova.ui.link.VersionGap
+import com.prudnikweb.hypernova.ui.link.VersionGapNote
 
 // ─── Shared pieces ──────────────────────────────────────────────────────────
 
@@ -160,6 +163,15 @@ private fun WrappingButtons(content: @Composable () -> Unit) {
 internal fun OfflineCard(hub: Hub, modifier: Modifier = Modifier) {
     val link = hub.link
     val context = LocalContext.current
+    val gap = VersionGap.of(link.problem)
+    if (gap != null) {
+        // The server and this app don't speak the same protocol: the host's note is the whole card.
+        val offer = link.offer
+        val onUpdate: (() -> Unit)? =
+            if (gap == VersionGap.AppBehind && offer != null) { { AppUpdater.start(context, offer) } } else null
+        VersionGapNote(gap, hub.mac.name, modifier, onUpdate = onUpdate)
+        return
+    }
     val opener = LocalOpener.current
     var now by remember(link) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(link) {
