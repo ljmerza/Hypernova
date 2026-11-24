@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readApiError, readProviderReset } from '../../../src/blockers/api-error.ts'
 import { other, built, provider, AT, MIN, HOUR } from './helpers.ts'
 
-const budget = (text: string) => ({ ...provider('credit_out', 'error', text, null), budget: true })
+const budget = (text: string) => ({ ...provider('no_credit', 'error', text, null), budget: true })
 
 test('in-flight budget: source raw and escaped, and phrase', () => {
   const raw = 'API Error: 429 {"error":{"metadata":{"limit_source":"openrouter_in_flight_budget"}}}'
@@ -26,7 +26,7 @@ test('in-flight budget phrase is whole words', () => {
   assert.equal(readApiError(other({ text: t })).kind, null)
 })
 
-test('budget sources each give credit_out with budget', () => {
+test('budget sources each give no_credit with budget', () => {
   for (const s of ['openrouter_key_limit', 'openrouter_guardrail_budget', 'openrouter_workspace_budget']) {
     const raw = `{"limit_source":"${s}"}`
     assert.deepEqual(readApiError(other({ text: raw })), budget(raw))
@@ -35,7 +35,7 @@ test('budget sources each give credit_out with budget', () => {
   }
 })
 
-test('budget phrases each give credit_out with budget', () => {
+test('budget phrases each give no_credit with budget', () => {
   const phrases = [
     'key limit exceeded', 'guardrail budget', 'workspace budget', 'key budget', 'budget exceeded', 'budget reached',
     'budget limit exceeded', 'budget limit reached', 'spend limit exceeded', 'spend limit reached',
@@ -63,7 +63,7 @@ test('budget is absent everywhere else', () => {
 
 test('openrouter_credits source', () => {
   const t = '{"limit_source": "openrouter_credits"}'
-  assert.deepEqual(readApiError(other({ text: t })), provider('credit_out', 'error', t, null))
+  assert.deepEqual(readApiError(other({ text: t })), provider('no_credit', 'error', t, null))
 })
 
 test('a source that is none of the named ones skips the phrase checks', () => {
@@ -82,11 +82,11 @@ test('a limit source must be a whole lower-case word', () => {
   assert.deepEqual(readApiError(other({ text: upper })), budget(upper))
 })
 
-test('credit_out row: 402, billing_error, phrases', () => {
-  assert.deepEqual(readApiError(other({ text: 'nope', status: 402 })), provider('credit_out', 'error', 'nope', null))
-  assert.deepEqual(readApiError(other({ text: 'nope', error: 'billing_error' })), provider('credit_out', 'error', 'nope', null))
+test('no_credit row: 402, billing_error, phrases', () => {
+  assert.deepEqual(readApiError(other({ text: 'nope', status: 402 })), provider('no_credit', 'error', 'nope', null))
+  assert.deepEqual(readApiError(other({ text: 'nope', error: 'billing_error' })), provider('no_credit', 'error', 'nope', null))
   for (const p of ['Insufficient credits', 'low credit balance', 'buy more credits', 'You are OUT OF CREDITS']) {
-    assert.deepEqual(readApiError(other({ text: p })), provider('credit_out', 'error', p, null))
+    assert.deepEqual(readApiError(other({ text: p })), provider('no_credit', 'error', p, null))
   }
 })
 
@@ -103,27 +103,27 @@ test('limited row: 429, rate_limit, exact phrases, with and without a time', () 
 
 test('the status from the start of the line', () => {
   assert.equal(readApiError(other({ text: 'API Error: 429 slow down' })).provider, 'limited')
-  assert.equal(readApiError(other({ text: 'API Error:402 pay' })).provider, 'credit_out')
-  assert.equal(readApiError(other({ text: 'API Error 401' })).provider, 'key_refused')
+  assert.equal(readApiError(other({ text: 'API Error:402 pay' })).provider, 'no_credit')
+  assert.equal(readApiError(other({ text: 'API Error 401' })).provider, 'bad_key')
   // a fourth digit: no status
   assert.equal(readApiError(other({ text: 'API Error: 4021' })).kind, null)
   // wrong case: no status from the line
   assert.equal(readApiError(other({ text: 'api error: 402' })).kind, null)
   // a status that came in wins over the line
-  assert.equal(readApiError(other({ text: 'API Error: 402', status: 503 })).provider, 'unreachable_now')
-  assert.equal(readApiError(other({ text: 'API Error: 418', status: 503 })).provider, 'unreachable_now')
+  assert.equal(readApiError(other({ text: 'API Error: 402', status: 503 })).provider, 'down')
+  assert.equal(readApiError(other({ text: 'API Error: 418', status: 503 })).provider, 'down')
 })
 
-test('key_refused row', () => {
-  for (const s of [401, 403]) assert.equal(readApiError(other({ text: 'x', status: s })).provider, 'key_refused')
+test('bad_key row', () => {
+  for (const s of [401, 403]) assert.equal(readApiError(other({ text: 'x', status: s })).provider, 'bad_key')
   for (const e of ['authentication_failed', 'oauth_org_not_allowed']) {
-    assert.deepEqual(readApiError(other({ text: 'x', error: e })), provider('key_refused', 'error', 'x', null))
+    assert.deepEqual(readApiError(other({ text: 'x', error: e })), provider('bad_key', 'error', 'x', null))
   }
   for (const t of [
     '{"type":"authentication_error"}', '{"type":"PERMISSION_ERROR"}', 'Invalid API key · Fix it', 'Failed to authenticate.',
     'Please run /login', 'Upstream said API Error 401', 'Upstream: API Error: 403 forbidden',
   ]) {
-    assert.deepEqual(readApiError(other({ text: t })), provider('key_refused', 'error', t, null), t)
+    assert.deepEqual(readApiError(other({ text: t })), provider('bad_key', 'error', t, null), t)
   }
   // not whole words / not whole numbers
   assert.equal(readApiError(other({ text: 'x_authentication_error' })).kind, null)
@@ -131,26 +131,26 @@ test('key_refused row', () => {
   assert.equal(readApiError(other({ text: 'got API Error 4011' })).kind, null)
 })
 
-test('unreachable_now row', () => {
+test('down row', () => {
   for (const e of ['overloaded', 'server_error']) {
-    assert.deepEqual(readApiError(other({ text: 'x', error: e })), provider('unreachable_now', 'warn', 'x', null))
+    assert.deepEqual(readApiError(other({ text: 'x', error: e })), provider('down', 'warn', 'x', null))
   }
-  for (const s of [500, 503, 529]) assert.equal(readApiError(other({ text: 'x', status: s })).provider, 'unreachable_now')
+  for (const s of [500, 503, 529]) assert.equal(readApiError(other({ text: 'x', status: s })).provider, 'down')
   for (const t of [
     'Upstream Overloaded', 'got API Error 502', 'got API Error: 599 bad', 'Connection error.', 'Request timed out.',
     'ECONNREFUSED', 'econnreset', 'socket hang up', 'TypeError: fetch failed',
   ]) {
-    assert.deepEqual(readApiError(other({ text: t })), provider('unreachable_now', 'warn', t, null), t)
+    assert.deepEqual(readApiError(other({ text: t })), provider('down', 'warn', t, null), t)
   }
   assert.equal(readApiError(other({ text: 'overloadedness' })).kind, null)
   assert.equal(readApiError(other({ text: 'got API Error 5000' })).kind, null)
 })
 
 test('a line that matches no provider row falls through to the later rows', () => {
-  // row 3: not logged in is key_refused on another provider
-  assert.deepEqual(readApiError(other({ text: 'Not logged in' })), provider('key_refused', 'error', 'Not logged in', null))
+  // row 3: not logged in is bad_key on another provider
+  assert.deepEqual(readApiError(other({ text: 'Not logged in' })), provider('bad_key', 'error', 'Not logged in', null))
   // row 5: on hold
-  assert.equal(readApiError(other({ text: 'Your account is on hold' })).kind, 'paused_now')
+  assert.equal(readApiError(other({ text: 'Your account is on hold' })).kind, 'on_hold')
   // row 8: a notice
   assert.deepEqual(readApiError(other({ text: 'Something odd' })).kind, null)
   assert.deepEqual(readApiError(other({ text: 'Something odd' })).tone, 'error')

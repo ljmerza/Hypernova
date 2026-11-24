@@ -16,7 +16,7 @@ export function other(f: Partial<ApiErrorFacts>): ApiErrorFacts {
 }
 
 export function provider(condition: string, tone: string, text: string, resetsAt: number | null) {
-  return { kind: 'backend', tone, text, account: null, provider: condition, resetsAt, check: false }
+  return { kind: 'provider', tone, text, account: null, provider: condition, resetsAt, check: false }
 }
 
 export function notice(tone: string, text: string) {
