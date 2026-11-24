@@ -48,7 +48,7 @@ class MacOnlyTest {
 
     @Test fun openOnTheMacSaysWhichAppAndWhetherItWasOpenAlready() {
         mac()
-        daemon.ok("POST", "/api/chats/s1/show-window", JSONObject().put("latestApk", "iTerm").put("already", true))
+        daemon.ok("POST", "/api/chats/s1/show-window", JSONObject().put("latestApk", "iTerm").put("beforehand", true))
         assertEquals("iTerm" to true, rig.call { rig.hub.openOnMac("s1") }.getOrThrow())
         daemon.ok("POST", "/api/chats/s1/show-window", JSONObject())
         assertEquals("Terminal" to false, rig.call { rig.hub.openOnMac("s1") }.getOrThrow())

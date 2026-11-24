@@ -52,7 +52,7 @@ class ErrorsTest {
         // The app's words follow the server now (ComputerWords.set from the snapshot)...
         assertTrue(words(Str.problem_unpaired).contains("server"))
         // ...and so should the hub's.
-        daemon.on("POST", "/api/chats/s1/retitle") { refusal(401, "unauthorized", null) }
+        daemon.on("POST", "/api/chats/s1/retitle") { refusal(401, "not_signed", null) }
         val r = rig.call { rig.hub.renameSession("s1", "x") }
         assertEquals(words(Str.problem_unpaired), r.exceptionOrNull()?.message)
     }
@@ -112,7 +112,7 @@ class ErrorsTest {
 
     @Test fun a401OnAnActionUnpairs() {
         connect()
-        daemon.on("POST", "/api/chats/s1/retitle") { refusal(401, "unauthorized", null) }
+        daemon.on("POST", "/api/chats/s1/retitle") { refusal(401, "not_signed", null) }
         val r = rig.call { rig.hub.renameSession("s1", "x") }
         assertTrue(r.isFailure)
         assertEquals(LinkState.Unpaired, rig.hub.link.state)
@@ -121,7 +121,7 @@ class ErrorsTest {
 
     @Test fun a401WhileOpeningASessionUnpairs() {
         connect()
-        daemon.on("GET", "/api/chats/s1/posts") { refusal(401, "unauthorized", null) }
+        daemon.on("GET", "/api/chats/s1/posts") { refusal(401, "not_signed", null) }
         rig.hub.opened("s1")
         rig.until("unpaired") { rig.hub.link.state == LinkState.Unpaired }
     }
@@ -152,7 +152,7 @@ class ErrorsTest {
 
     @Test fun aPaidModelAsksFirst() {
         connect(session("s1"))
-        daemon.on("POST", "/api/chats/s1/llm") { refusal(409, "confirm_paid", "Opus via OpenRouter costs money. Switch?") }
+        daemon.on("POST", "/api/chats/s1/llm") { refusal(409, "paid_needs_ok", "Opus via OpenRouter costs money. Switch?") }
         val e = rig.call { rig.hub.setModel("s1", "openrouter/opus", false) }.exceptionOrNull()
         assertTrue("$e", e is PaidModel)
         assertEquals("Opus via OpenRouter costs money. Switch?", e!!.message)
@@ -160,7 +160,7 @@ class ErrorsTest {
 
     @Test fun unsentTextInTheTerminalIsOfferedToReplace() {
         connect(session("s1"))
-        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "typing", "There's text in the terminal") { put("pending", "half a sentence") } }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "unsent_text", "There's text in the terminal") { put("unsentText", "half a sentence") } }
         val e = rig.call { rig.hub.send("s1", "hello", emptyList(), false) }.exceptionOrNull()
         assertTrue("$e", e is TerminalBusy)
         assertEquals("half a sentence", (e as TerminalBusy).pending)
@@ -171,7 +171,7 @@ class ErrorsTest {
 
     @Test fun aConversationThatWentOnElsewhereSaysWhere() {
         connect(session("s1"))
-        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "switched", "It went on in Codex") { put("to", "s9") } }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "moved_on", "It went on in Codex") { put("nowIn", "s9") } }
         val e = rig.call { rig.hub.send("s1", "hello", emptyList(), false) }.exceptionOrNull()
         assertTrue("$e", e is SessionSwitched)
         assertEquals("s9", (e as SessionSwitched).to)
@@ -198,7 +198,7 @@ class ErrorsTest {
 
     @Test fun aPromptStoppedByTheTerminalComesBackAndSaysWhy() {
         connect(session("s1"))
-        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "typing", "There's text in the terminal") { put("pending", "half a sentence") } }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "unsent_text", "There's text in the terminal") { put("unsentText", "half a sentence") } }
         val (said, here, there) = promptToS1()
         assertEquals(listOf("busy half a sentence"), said)
         assertEquals("hello", here)
@@ -207,7 +207,7 @@ class ErrorsTest {
 
     @Test fun aPromptToAConversationThatWentOnWaitsInThatBox() {
         connect(session("s1"))
-        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "switched", "It went on in Codex") { put("to", "s9") } }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "moved_on", "It went on in Codex") { put("nowIn", "s9") } }
         val (said, here, there) = promptToS1()
         assertEquals(listOf("switch s9"), said)
         assertNull(here)
@@ -216,7 +216,7 @@ class ErrorsTest {
 
     @Test fun aPromptTheServerRefusesComesBackInItsWords() {
         connect(session("s1"))
-        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "busy", "The terminal is starting") }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "occupied", "The terminal is starting") }
         val (said, here, _) = promptToS1()
         assertEquals(listOf("fail The terminal is starting"), said)
         assertEquals("hello", here)
@@ -224,7 +224,7 @@ class ErrorsTest {
 
     @Test fun anyOther409IsTheServersOwnWords() {
         connect(session("s1"))
-        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "busy", "The terminal is starting") }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "occupied", "The terminal is starting") }
         val e = rig.call { rig.hub.send("s1", "hello", emptyList(), false) }.exceptionOrNull()
         assertEquals("The terminal is starting", e?.message)
         assertEquals("not held on the phone: the server answered", 0, rig.hub.waitingCount("s1"))
@@ -242,7 +242,7 @@ class ErrorsTest {
         daemon.closeSocket()
         rig.until("not linked") { rig.hub.link.state != LinkState.Connected && rig.hub.link.retryAt != null }
         rig.call { rig.hub.send("s1", "still there?", emptyList(), false) }
-        daemon.on("POST", "/api/chats/s1/say") { refusal(404, "no_session", "No such session") }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(404, "chat_missing", "No such session") }
         daemon.down = false
         rig.advance(30_100)
         rig.until("the flush") { daemon.count("POST", "/api/chats/s1/say") == 1 && rig.hub.orphanedPrompts().isNotEmpty() }

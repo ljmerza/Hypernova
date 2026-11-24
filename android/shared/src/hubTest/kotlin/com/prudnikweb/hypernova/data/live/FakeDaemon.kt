@@ -31,13 +31,13 @@ import javax.net.ssl.X509ExtendedTrustManager
 
 /**
  * A scripted daemon (docs/PROTOCOL.md) on plain HTTP: `GET /v1/health` for the router's probe,
- * `GET /v1/snapshot`, the `/v1/ws` socket, and whatever a test [on]s. Everything the phone asks is
+ * `GET /api/health`, `GET /api/overview`, the `/api/live` socket, and whatever a test [on]s. Everything the phone asks is
  * kept in [requests]; everything it says on the socket in [received]. [port]: 0, any free one.
  *
  * With [lan], also the daemon's local listener (docs/PROTOCOL.md, "Local network (direct HTTPS)"),
  * as daemon/src/lan.ts and http.ts run it: HTTPS on loopback with its own self-signed certificate
  * (the phone pins [fingerprint]), a client certificate asked for but not required, and a device CA
- * that signs the phone's request at `POST /v1/device/cert`. Without a certificate this CA signed
+ * that signs the phone's request at `POST /api/phones/certificate`. Without a certificate this CA signed
  * (the latest one, for the device it names), only health, pairing and the certificate route answer
  * there (401 `device_cert_required`), and the socket's upgrade is refused. The snapshot then says
  * the listener (`lan`), with `deviceCert` true once a certificate is out.
@@ -69,7 +69,7 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
         val query: String get() = path.substringAfter('?', "")
     }
 
-    /** The snapshot `GET /v1/snapshot` answers with. */
+    /** The overview `GET /api/overview` answers with. */
     @Volatile var snapshot: JSONObject = snapshot()
     /** Nothing answers: every request's connection closes without a reply (the server asleep, off the network). */
     @Volatile var down = false
@@ -169,7 +169,7 @@ class FakeDaemon(val name: String = "z2", val lan: Boolean = false, port: Int = 
     }
 
     /**
-     * `POST /v1/device/cert {csr}`: the request's signature checked with its own key, then a
+     * `POST /api/phones/certificate {certRequest}`: the request's signature checked with its own key, then a
      * certificate for that key, CN as the request names it, signed by the device CA
      * (daemon/src/tls.ts, issueDeviceCert). Answers `{cert, ca, fingerprint}`, base64 DER.
      */

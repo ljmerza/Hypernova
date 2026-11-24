@@ -57,7 +57,7 @@ class SessionRoutesTest {
         JSONObject(javaClass.classLoader!!.getResource("fixtures/$name.json")!!.readText())
 
     /** A refusal fixture's body as the daemon sent it (its `status` is the fixture's own note). */
-    private fun refusalBody(name: String): Pair<Int, JSONObject> = fixture(name).let { it.getInt("progress") to JSONObject().put("refusal", it.getJSONObject("refusal")) }
+    private fun refusalBody(name: String): Pair<Int, JSONObject> = fixture(name).let { it.getInt("status") to JSONObject().put("refusal", it.getJSONObject("refusal")) }
 
     /** Connected to a Mac (the app's plain words, so a test can name them). */
     private fun connect(vararg sessions: JSONObject, approvals: List<JSONObject> = emptyList()) {
@@ -71,7 +71,7 @@ class SessionRoutesTest {
     private fun req(projectPath: String? = CWD, prompt: String = "Tidy the README", model: String? = null, mode: String = "default", effort: String? = null, providerId: String? = null, newProject: String? = null, files: List<Attachment> = emptyList(), agent: String = AgentKind.CLAUDE) =
         NewSessionRequest(projectPath = projectPath, newProject = newProject, prompt = prompt, providerId = providerId, model = model, permissionMode = mode, files = files, agent = agent, effort = effort)
 
-    // ─── New session (POST /v1/sessions) ───
+    // ─── New session (POST /api/chats) ───
 
     @Test fun startSendsTheSheetsChoicesAndTheNewSessionIsThereAtOnce() {
         connect()
@@ -80,7 +80,7 @@ class SessionRoutesTest {
         assertEquals(STARTED, r.getOrThrow())
         val b = last("POST", "/api/chats").json
         // The body the daemon's contract test sends for this fixture, key for key.
-        assertEquals(setOf("prompt", "projectPath", "permissionMode", "model", "effort"), b.keys().asSequence().toSet())
+        assertEquals(setOf("prompt", "workspacePath", "askMode", "llm", "depth"), b.keys().asSequence().toSet())
         assertEquals("Tidy the README", b.getString("prompt"))
         assertEquals(CWD, b.getString("workspacePath"))
         assertEquals("acceptEdits", b.getString("askMode"))
@@ -98,7 +98,7 @@ class SessionRoutesTest {
         val b = last("POST", "/api/chats").json
         assertFalse(b.has("workspacePath"))
         assertEquals("sketchpad", b.getJSONObject("createWorkspace").getString("handle"))
-        assertTrue(b.getJSONObject("createWorkspace").getBoolean("git"))
+        assertTrue(b.getJSONObject("createWorkspace").getBoolean("isRepo"))
         assertEquals("or-1", b.getString("backendRef"))
         assertEquals(listOf(file.path), b.getJSONArray("uploads").strings())
         assertFalse("no effort: Claude Code's own default", b.has("depth"))
@@ -122,9 +122,9 @@ class SessionRoutesTest {
         val (status, body) = refusalBody("rest-sessions-bad-project")
         val refusals = listOf(
             Triple(status, body, "That project folder doesn’t exist."),
-            Triple(409, refusal(409, "mac_privacy", "macOS hasn’t let Hypernova open Documents.").getBody()!!.readUtf8().let(::JSONObject), "macOS hasn’t let Hypernova open Documents."),
-            Triple(409, refusal(409, "sdk_missing", "Claude Code’s SDK isn’t here yet.").getBody()!!.readUtf8().let(::JSONObject), "Claude Code’s SDK isn’t here yet."),
-            Triple(503, refusal(503, "codex_unavailable", "Codex isn’t answering on this Mac.").getBody()!!.readUtf8().let(::JSONObject), "Codex isn’t answering on this Mac."),
+            Triple(409, refusal(409, "computer_privacy", "macOS hasn’t let Hypernova open Documents.").getBody()!!.readUtf8().let(::JSONObject), "macOS hasn’t let Hypernova open Documents."),
+            Triple(409, refusal(409, "agent_kit_absent", "Claude Code’s SDK isn’t here yet.").getBody()!!.readUtf8().let(::JSONObject), "Claude Code’s SDK isn’t here yet."),
+            Triple(503, refusal(503, "codex_unreachable", "Codex isn’t answering on this Mac.").getBody()!!.readUtf8().let(::JSONObject), "Codex isn’t answering on this Mac."),
         )
         for ((s, b, said) in refusals) {
             daemon.on("POST", "/api/chats") { json(s, b) }
@@ -144,9 +144,9 @@ class SessionRoutesTest {
         daemon.closeSocket()
         rig.until("not linked") { rig.hub.link.state != LinkState.Connected && rig.hub.link.retryAt != null }
         rig.call { rig.hub.send("s1", "still there?", emptyList(), false) }
-        daemon.on("POST", "/api/chats/s1/say") { refusal(404, "no_session", "No such session") }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(404, "chat_missing", "No such session") }
         // The first try at a new session fails: it stays where it was, to try again.
-        daemon.on("POST", "/api/chats") { refusal(409, "sdk_missing", "Claude Code’s SDK isn’t here yet.") }
+        daemon.on("POST", "/api/chats") { refusal(409, "agent_kit_absent", "Claude Code’s SDK isn’t here yet.") }
         daemon.down = false
         rig.advance(30_100)
         rig.until("the flush") { rig.hub.orphanedPrompts().isNotEmpty() }
@@ -164,26 +164,26 @@ class SessionRoutesTest {
         assertTrue(rig.call { rig.hub.startFromWaiting(w.waitingId!!) }.isFailure)
     }
 
-    // ─── The folder browser (GET /v1/folders) and Codex's models ───
+    // ─── The folder browser (GET /api/directories) and Codex's models ───
 
     @Test fun theFolderBrowserAsksForAFolderAndItsHiddenOnes() {
         connect()
         daemon.ok("GET", "/api/directories", fixture("rest-folders"))
         val f = rig.call { rig.hub.folders("~/Projects", hidden = true) }.getOrThrow()
         assertEquals(FolderPick.wire(fixture("rest-folders")), f)
-        assertEquals("path=%7E%2FProjects&hidden=1", last("GET", "/api/directories").query)
+        assertEquals("location=%7E%2FProjects&dotfiles=1", last("GET", "/api/directories").query)
         rig.call { rig.hub.folders(null) }.getOrThrow()
         assertEquals("", last("GET", "/api/directories").query)
-        daemon.on("GET", "/api/directories") { refusal(403, "outside_projects", "That folder is outside your projects.") }
+        daemon.on("GET", "/api/directories") { refusal(403, "beyond_workspaces", "That folder is outside your projects.") }
         val e = rig.call { rig.hub.folders("/etc") }.exceptionOrNull() as FileRefused
-        assertEquals("outside_projects", e.refusal.code)
+        assertEquals("beyond_workspaces", e.refusal.code)
         assertEquals(403, e.refusal.status)
         assertEquals("That folder is outside your projects.", e.message)
     }
 
     @Test fun codexsModelsAreAskedForOnceInAWhile() {
         connect()
-        val models = JSONObject().put("models", JSONArray().put(JSONObject().put("value", "gpt-5.5").put("handle", "GPT-5.5").put("efforts", JSONArray(listOf("low", "high"))).put("defaultEffort", "high").put("isDefault", true)))
+        val models = JSONObject().put("llms", JSONArray().put(JSONObject().put("setTo", "gpt-5.5").put("handle", "GPT-5.5").put("thinkingLevels", JSONArray(listOf("low", "high"))).put("usualEffort", "high").put("isUsual", true)))
         daemon.ok("GET", "/api/codex-engine/llms", models)
         val list = rig.call { rig.hub.codexModels() }.getOrThrow()
         assertEquals(listOf("gpt-5.5"), list.map { it.value })
@@ -196,13 +196,13 @@ class SessionRoutesTest {
     // The New session sheet asks both lists afresh as it opens: the default the owner set can change with no word.
     @Test fun aFreshAskGoesPastThePhonesKeepAndCodexsListIsntReadAgainForIt() {
         connect()
-        daemon.ok("GET", "/api/codex-engine/llms", JSONObject().put("models", JSONArray()))
+        daemon.ok("GET", "/api/codex-engine/llms", JSONObject().put("llms", JSONArray()))
         rig.call { rig.hub.codexModels() }.getOrThrow()
         rig.call { rig.hub.codexModels(fresh = true) }.getOrThrow()
         assertEquals(2, daemon.count("GET", "/api/codex-engine/llms"))
         assertEquals("no ?fresh=1: the Mac keeps Codex's own list and says its default anew", "", last("GET", "/api/codex-engine/llms").query)
-        val set = JSONObject().put("value", "sonnet").put("llm", "claude-sonnet-5-5").put("handle", "Sonnet 5.5")
-        daemon.ok("GET", "/api/llms", JSONObject().put("backends", JSONArray().put(JSONObject().put("backendRef", "anthropic").put("comesFrom", "claude").put("models", JSONArray()).put("setDefault", set))))
+        val set = JSONObject().put("setTo", "sonnet").put("llm", "claude-sonnet-5-5").put("handle", "Sonnet 5.5")
+        daemon.ok("GET", "/api/llms", JSONObject().put("backends", JSONArray().put(JSONObject().put("backendRef", "anthropic").put("comesFrom", "claude").put("llms", JSONArray()).put("setDefault", set))))
         rig.call { rig.hub.models() }.getOrThrow()
         rig.call { rig.hub.models() }.getOrThrow()
         assertEquals("kept", 1, daemon.count("GET", "/api/llms"))
@@ -213,26 +213,26 @@ class SessionRoutesTest {
 
     @Test fun codexsModelsWhileItIsOffSayTheServersWords() {
         connect()
-        daemon.on("GET", "/api/codex-engine/llms") { refusal(409, "codex_off", "Codex is off on this Mac.") }
+        daemon.on("GET", "/api/codex-engine/llms") { refusal(409, "codex_disabled", "Codex is off on this Mac.") }
         assertEquals("Codex is off on this Mac.", rig.call { rig.hub.codexModels() }.exceptionOrNull()?.message)
     }
 
-    // ─── Attachments (POST /v1/attachments, then the prompt) ───
+    // ─── Attachments (POST /api/uploads, then the prompt) ───
 
     @Test fun anUploadStreamsTheFileUnderItsName() {
         connect()
         daemon.ok("POST", "/api/uploads", fixture("rest-attachment"))
         val bytes = "Trim before splitting.\n".toByteArray()
         val a = rig.call { rig.hub.upload(Upload("notes \"draft\".txt", "text/plain", bytes.size.toLong()) { it.write(bytes) }) }.getOrThrow()
-        assertEquals(Wire.attachment(fixture("rest-attachment").getJSONObject("attachment")), a)
+        assertEquals(Wire.attachment(fixture("rest-attachment").getJSONObject("upload")), a)
         val r = last("POST", "/api/uploads")
-        assertEquals("name=notes+%22draft%22.txt", r.query)
+        assertEquals("handle=notes+%22draft%22.txt", r.query)
         assertEquals("Trim before splitting.\n", r.body)
     }
 
     @Test fun anUploadTheServerRefusesSaysWhy() {
         connect()
-        daemon.on("POST", "/api/uploads") { refusal(413, "too_large", "That file is too big to attach (30 MB at most).") }
+        daemon.on("POST", "/api/uploads") { refusal(413, "oversized", "That file is too big to attach (30 MB at most).") }
         assertEquals("That file is too big to attach (30 MB at most).", rig.call { rig.hub.upload(Upload("big.bin", "application/octet-stream", 3) { it.write(byteArrayOf(1, 2, 3)) }) }.exceptionOrNull()?.message)
         daemon.ok("POST", "/api/uploads", JSONObject())
         assertEquals(words(Str.err_upload), rig.call { rig.hub.upload(Upload("a.txt", "text/plain", 1) { it.write(1) }) }.exceptionOrNull()?.message)
@@ -241,7 +241,7 @@ class SessionRoutesTest {
     @Test fun aPromptCarriesItsFilesPathsAndAGoneFileIsSaid() {
         connect(session("sess-prompt"))
         daemon.ok("POST", "/api/chats/sess-prompt/say", fixture("rest-prompt"))
-        val file = Wire.attachment(fixture("rest-attachment").getJSONObject("attachment"))!!
+        val file = Wire.attachment(fixture("rest-attachment").getJSONObject("upload"))!!
         rig.call { rig.hub.send("sess-prompt", "Read my notes", listOf(file), false) }.getOrThrow()
         val b = last("POST", "/api/chats/sess-prompt/say").json
         assertEquals("Read my notes", b.getString("content"))
@@ -266,8 +266,8 @@ class SessionRoutesTest {
         rig.advance(30_100)
         rig.until("sent without the file") { daemon.count("POST", "/api/chats/s1/say") == 2 && rig.hub.waitingCount("s1") == 0 }
         val (first, second) = daemon.calls("POST", "/api/chats/s1/say").map { it.json }
-        assertEquals(listOf(file.path), first.getJSONArray("attachments").strings())
-        assertFalse(second.has("attachments"))
+        assertEquals(listOf(file.path), first.getJSONArray("uploads").strings())
+        assertFalse(second.has("uploads"))
         assertEquals("with my notes", second.getString("content"))
         assertEquals("the same send, under its name", first.getString("sendRef"), second.getString("sendRef"))
         assertTrue(rig.toasts.toString(), words(Str.waiting_files_gone) in rig.toasts)
@@ -277,7 +277,7 @@ class SessionRoutesTest {
 
     /** A Mac whose session s1 has [n] prompts ("prompt 1" oldest), answering the last `limit` of them. */
     private fun history(n: Int, ts: (Int) -> Long = { it.toLong() }, id: (Int) -> String = { "e$it" }) = daemon.on("GET", "/api/chats/s1/posts") { r ->
-        val limit = Regex("limit=(\\d+)").find(r.query)!!.groupValues[1].toInt()
+        val limit = Regex("most=(\\d+)").find(r.query)!!.groupValues[1].toInt()
         val all = (1..n).map { JSONObject().put("ref", id(it)).put("category", "user").put("stamp", ts(it)).put("content", "prompt $it") }
         json(200, JSONObject().put("posts", JSONArray(all.takeLast(limit))))
     }
@@ -289,7 +289,7 @@ class SessionRoutesTest {
         history(450)
         rig.hub.opened("s1")
         rig.until("the history") { prompts().isNotEmpty() }
-        assertEquals("limit=200&output=8192", last("GET", "/api/chats/s1/posts").query)
+        assertEquals("most=200&tail=8192", last("GET", "/api/chats/s1/posts").query)
         assertEquals(200, prompts().size)
         assertEquals("prompt 251", prompts().first())
         assertTrue(rig.hub.hasEarlier("s1"))
@@ -300,7 +300,7 @@ class SessionRoutesTest {
         rig.hub.loadEarlier("s1")
         rig.until("the earlier part") { !rig.hub.loadingEarlier("s1") }
         assertEquals(2, daemon.count("GET", "/api/chats/s1/posts"))
-        assertEquals("limit=400&output=8192", last("GET", "/api/chats/s1/posts").query)
+        assertEquals("most=400&tail=8192", last("GET", "/api/chats/s1/posts").query)
         assertEquals(400, prompts().size)
         assertEquals(listOf("prompt 51", "prompt 52"), prompts().take(2))
         assertEquals("prompt 450", prompts().last())
@@ -367,25 +367,25 @@ class SessionRoutesTest {
 
     @Test fun aRetryTheSessionCantTakeSaysWhy() {
         connect(session("sess-blocked"))
-        daemon.on("POST", "/api/chats/sess-blocked/stopped-calls/b1/again") { refusal(409, "switched", "The conversation went on with Codex.") { put("to", "s2") } }
+        daemon.on("POST", "/api/chats/sess-blocked/stopped-calls/b1/again") { refusal(409, "moved_on", "The conversation went on with Codex.") { put("to", "s2") } }
         assertEquals("The conversation went on with Codex.", rig.call { rig.hub.retryBlocked("sess-blocked", "b1") }.exceptionOrNull()?.message)
         daemon.on("DELETE", "/api/chats/sess-blocked/stopped-calls/b1") { refusal(404, "no_blocked", "That call isn’t blocked any more.") }
         assertEquals("That call isn’t blocked any more.", rig.call { rig.hub.dismissBlocked("sess-blocked", "b1") }.exceptionOrNull()?.message)
     }
 
-    // ─── The "/" list (GET /v1/commands) ───
+    // ─── The "/" list (GET /api/shortcuts) ───
 
     @Test fun theSlashListIsTheProjectsOwnAndKeptAFewMinutes() {
         connect()
         daemon.ok("GET", "/api/shortcuts", fixture("rest-commands"))
         val list = rig.call { rig.hub.commands(CWD) }.getOrThrow()
         assertEquals(Wire.commands(fixture("rest-commands")), list)
-        assertEquals("project=%2Fhome%2Fme%2FProjects%2Fapp-parser-fix", last("GET", "/api/shortcuts").query)
+        assertEquals("workspace=%2Fhome%2Fme%2FProjects%2Fapp-parser-fix", last("GET", "/api/shortcuts").query)
         rig.call { rig.hub.commands(CWD) }.getOrThrow()
         assertEquals("kept for the same folder", 1, daemon.count("GET", "/api/shortcuts"))
         rig.call { rig.hub.commands(null) }.getOrThrow()
         assertEquals("", last("GET", "/api/shortcuts").query)
-        daemon.on("GET", "/api/shortcuts") { refusal(409, "sdk_missing", "Claude Code’s SDK isn’t here yet.") }
+        daemon.on("GET", "/api/shortcuts") { refusal(409, "agent_kit_absent", "Claude Code’s SDK isn’t here yet.") }
         assertEquals("Claude Code’s SDK isn’t here yet.", rig.call { rig.hub.commands("/home/me/Projects/demo") }.exceptionOrNull()?.message)
     }
 
@@ -402,7 +402,7 @@ class SessionRoutesTest {
         daemon.ok("POST", "/api/chats/sess-back/proceed", JSONObject().put("chat", session("fork-1")).put("forked", true))
         assertEquals("fork-1", rig.call { rig.hub.resume("sess-back") }.getOrThrow())
         assertNotNull(rig.hub.session("fork-1"))
-        daemon.on("POST", "/api/chats/sess-back/proceed") { refusal(409, "needs_answer", "Claude is waiting for your answer above.") }
+        daemon.on("POST", "/api/chats/sess-back/proceed") { refusal(409, "permit_open", "Claude is waiting for your answer above.") }
         assertEquals("Claude is waiting for your answer above.", rig.call { rig.hub.resume("sess-back") }.exceptionOrNull()?.message)
     }
 
@@ -410,7 +410,7 @@ class SessionRoutesTest {
         connect(session(LIMITED))
         daemon.ok("POST", "/api/chats/$LIMITED/proceed", JSONObject().put("chat", session(LIMITED, state = "busy")))
         assertEquals(LIMITED, rig.call { rig.hub.continueAfterLimit(LIMITED) }.getOrThrow())
-        assertEquals("limit", last("POST", "/api/chats/$LIMITED/proceed").json.getString("cause"))
+        assertEquals("cap_hit", last("POST", "/api/chats/$LIMITED/proceed").json.getString("cause"))
 
         daemon.ok("POST", "/api/chats/$LIMITED/carry-on", fixture("rest-session-auto-continue"))
         rig.call { rig.hub.autoContinue(LIMITED, false) }.getOrThrow()
@@ -431,7 +431,7 @@ class SessionRoutesTest {
         assertEquals("anthropic", rig.hub.session(LIMITED)!!.providerId)
         daemon.ok("POST", "/api/chats/$LIMITED/backend", JSONObject().put("chat", session("fork-2")).put("forked", true))
         assertEquals("fork-2", rig.call { rig.hub.switchProvider(LIMITED, "anthropic") }.getOrThrow())
-        daemon.on("POST", "/api/chats/$LIMITED/backend") { refusal(409, "same_provider", "It's on that provider already.") }
+        daemon.on("POST", "/api/chats/$LIMITED/backend") { refusal(409, "backend_unchanged", "It's on that provider already.") }
         assertEquals("It's on that provider already.", rig.call { rig.hub.switchProvider(LIMITED, "anthropic") }.exceptionOrNull()?.message)
     }
 
@@ -443,9 +443,9 @@ class SessionRoutesTest {
         val t = rig.call { rig.hub.terminal("sess-term") }.getOrThrow()
         assertEquals(daemon.base.replaceFirst("http", "ws") + "/api/ttys/term-id/live?pass=ticket", t.url)
         assertNull("the base URL: the page opens the socket itself", t.client)
-        daemon.on("POST", "/api/chats/sess-term/tty") { refusal(409, "no_terminal", "This session isn’t running in a shared terminal.") }
+        daemon.on("POST", "/api/chats/sess-term/tty") { refusal(409, "tty_missing", "This session isn’t running in a shared terminal.") }
         assertEquals("This session isn’t running in a shared terminal.", rig.call { rig.hub.terminal("sess-term") }.exceptionOrNull()?.message)
-        daemon.ok("POST", "/api/chats/sess-term/show-window", JSONObject().put("latestApk", "Ghostty").put("already", true))
+        daemon.ok("POST", "/api/chats/sess-term/show-window", JSONObject().put("latestApk", "Ghostty").put("beforehand", true))
         assertEquals("Ghostty" to true, rig.call { rig.hub.openOnMac("sess-term") }.getOrThrow())
     }
 
@@ -456,7 +456,7 @@ class SessionRoutesTest {
         rig.until("Esc") { daemon.count("POST", "/api/chats/s1/halt") == 1 }
         rig.pump()
         assertTrue(rig.toasts.isEmpty())
-        daemon.on("POST", "/api/chats/s1/halt") { refusal(409, "terminal_session", "This session runs in a terminal on your Mac. Press Esc there to stop it.") }
+        daemon.on("POST", "/api/chats/s1/halt") { refusal(409, "tty_chat", "This session runs in a terminal on your Mac. Press Esc there to stop it.") }
         rig.hub.interrupt("s1")
         rig.until("the toast") { rig.toasts.isNotEmpty() }
         assertEquals("This session runs in a terminal on your Mac. Press Esc there to stop it.", rig.toasts.single())
@@ -500,7 +500,7 @@ class SessionRoutesTest {
         assertFalse("not confirmed yet", JSONObject(last("POST", "/api/chats/s1/llm").body).has("confirmSwitch"))
         assertEquals("the chip doesn't move", "claude-opus-5-5", rig.hub.session("s1")!!.model)
         // Switch: the same request, confirmed, and only its answer moves the chip.
-        daemon.ok("POST", "/api/chats/s1/llm", JSONObject().put("llm", "claude-sonnet-5-5").put("applies", "now"))
+        daemon.ok("POST", "/api/chats/s1/llm", JSONObject().put("llm", "claude-sonnet-5-5").put("takesEffect", "immediately"))
         rig.call { rig.hub.setModel("s1", "sonnet", confirmSwitch = true) }.getOrThrow()
         val b = JSONObject(last("POST", "/api/chats/s1/llm").body)
         assertEquals(true, b.getBoolean("confirmSwitch"))
@@ -519,7 +519,7 @@ class SessionRoutesTest {
         assertEquals(listOf("Your next response will be slower and use more tokens", "This conversation is cached for the current effort level. Switching to low means the full history gets re-read."), e.warning)
         assertFalse("not confirmed yet", JSONObject(last("POST", "/api/chats/s1/depth").body).has("confirmSwitch"))
         // Switch: the same request, confirmed.
-        daemon.ok("POST", "/api/chats/s1/depth", JSONObject().put("depth", "low").put("applies", "now"))
+        daemon.ok("POST", "/api/chats/s1/depth", JSONObject().put("depth", "low").put("takesEffect", "immediately"))
         assertFalse(rig.call { rig.hub.setEffort("s1", "low", confirmSwitch = true) }.getOrThrow())
         val b = JSONObject(last("POST", "/api/chats/s1/depth").body)
         assertEquals(true, b.getBoolean("confirmSwitch"))

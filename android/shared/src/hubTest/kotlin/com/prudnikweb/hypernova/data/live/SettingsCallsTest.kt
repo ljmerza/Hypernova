@@ -107,12 +107,12 @@ class SettingsCallsTest {
         answer("GET", "/api/engines/tool-servers/health", "rest-mcp-status")
         val live = rig.call { rig.hub.mcpLive("claude", "home", fresh = true) }.getOrThrow()
         assertEquals(Mcp.CONNECTED, live.servers.first().status)
-        assertTrue(last("GET", "/api/engines/tool-servers/health").query!!.contains("fresh=1"))
+        assertTrue(last("GET", "/api/engines/tool-servers/health").query!!.contains("recheck=1"))
         answer("GET", "/api/engines/tool-servers/one", "rest-mcp-server")
         val page = rig.call { rig.hub.mcpServer("claude", "plugin:a b", "plugin", "f1") }.getOrThrow()
         assertEquals("docs", page.name)
         val q = last("GET", "/api/engines/tool-servers/one").query!!
-        assertTrue(q, q.contains("name=plugin%3Aa%20b") || q.contains("name=plugin%3Aa+b"))
+        assertTrue(q, q.contains("handle=plugin%3Aa%20b") || q.contains("handle=plugin%3Aa+b"))
     }
 
     // ─── One session's own connections (docs/PROTOCOL.md, "A session's MCP connections") ───
@@ -122,29 +122,29 @@ class SettingsCallsTest {
         answer("GET", "/api/chats/s1/tool-servers/connected", "rest-session-mcp-live")
         val live = rig.call { rig.hub.sessionMcpLive("s1") }.getOrThrow()
         assertEquals(SessionMcp.TERMINAL, live.kind)
-        assertFalse(last("GET", "/api/chats/s1/tool-servers/connected").query.orEmpty().contains("fresh"))
+        assertFalse(last("GET", "/api/chats/s1/tool-servers/connected").query.orEmpty().contains("recheck"))
         rig.call { rig.hub.sessionMcpLive("s1", fresh = true) }.getOrThrow()
-        assertTrue(last("GET", "/api/chats/s1/tool-servers/connected").query!!.contains("fresh=1"))
+        assertTrue(last("GET", "/api/chats/s1/tool-servers/connected").query!!.contains("recheck=1"))
         answer("POST", "/api/chats/s1/tool-servers/connected", "rest-session-mcp-acted")
         val a = rig.call { rig.hub.sessionMcpAct("s1", SessionMcp.RECONNECT, "two words") }.getOrThrow()
         assertEquals(SessionMcp.DONE, a.outcome)
         val sent = JSONObject(last("POST", "/api/chats/s1/tool-servers/connected").body)
-        assertEquals("reconnect", sent.getString("action"))
+        assertEquals("reconnect", sent.getString("intent"))
         assertEquals("two words", sent.getString("handle"))
         answer("GET", "/api/chats/s1/tool-servers/connected/tool-list", "rest-session-mcp-tools")
         assertEquals("tool_00", rig.call { rig.hub.sessionMcpTools("s1", "two words") }.getOrThrow().first().name)
         val q = last("GET", "/api/chats/s1/tool-servers/connected/tool-list").query!!
-        assertTrue(q, q.contains("name=two%20words") || q.contains("name=two+words"))
+        assertTrue(q, q.contains("handle=two%20words") || q.contains("handle=two+words"))
     }
 
     @Test fun aSessionsOwnConnectionsOnAnOlderServerSayItNeedsUpdatingAndARefusalKeepsItsWords() {
         connect()
-        daemon.on("GET", "/api/chats/old/tool-servers/connected") { refusal(404, "not_found", "Unknown endpoint.") }
+        daemon.on("GET", "/api/chats/old/tool-servers/connected") { refusal(404, "nothing_there", "Unknown endpoint.") }
         assertTrue(rig.call { rig.hub.sessionMcpLive("old") }.exceptionOrNull() is AgentSettingsTooOld)
         answer("POST", "/api/chats/s1/tool-servers/connected", "rest-session-mcp-refused", status = 409)
         val e = rig.call { rig.hub.sessionMcpAct("s1", SessionMcp.RECONNECT, "many") }.exceptionOrNull()
         assertTrue(e is AgentSettingRefused)
-        assertEquals("waiting", (e as AgentSettingRefused).code)
+        assertEquals("dialog_open", (e as AgentSettingRefused).code)
         assertTrue(e.message!!.contains("showing something"))
     }
 
@@ -155,7 +155,7 @@ class SettingsCallsTest {
         answer("GET", "/api/engines/release", "rest-agent-version")
         val seen = rig.call { rig.hub.agentVersion("claude") }.getOrThrow()
         assertEquals("2.1.316", seen.version)
-        assertTrue(last("GET", "/api/engines/release").query.contains("agent=claude"))
+        assertTrue(last("GET", "/api/engines/release").query.contains("engine=claude"))
         answer("POST", "/api/engines/release/look", "rest-agent-version-checked")
         assertTrue(rig.call { rig.hub.checkAgentVersion("claude") }.getOrThrow().canUpdate)
         // A check needs no confirm, and doesn't claim one.
@@ -163,7 +163,7 @@ class SettingsCallsTest {
         answer("POST", "/api/engines/release/upgrade", "rest-agent-version-updated")
         assertEquals("2.1.320", rig.call { rig.hub.updateAgent("claude") }.getOrThrow().job?.to)
         val sent = last("POST", "/api/engines/release/upgrade").json
-        assertEquals(setOf("agent", "confirmRun"), sent.keys().asSequence().toSet())
+        assertEquals(setOf("engine", "confirmRun"), sent.keys().asSequence().toSet())
         assertEquals("claude", sent.getString("engine"))
         assertEquals(true, sent.getBoolean("confirmRun"))
     }
@@ -185,7 +185,7 @@ class SettingsCallsTest {
         answer("GET", "/api/engines/tool-servers/one", "rest-mcp-no-server", status = 404)
         val gone = rig.call { rig.hub.mcpServer("claude", "nope", "user", null) }.exceptionOrNull()
         assertTrue(gone is AgentSettingRefused)
-        daemon.on("GET", "/api/engines/tool-servers") { refusal(404, "not_found", "Unknown endpoint.") }
+        daemon.on("GET", "/api/engines/tool-servers") { refusal(404, "nothing_there", "Unknown endpoint.") }
         assertTrue(rig.call { rig.hub.mcpList("claude") }.exceptionOrNull() is AgentSettingsTooOld)
     }
 
@@ -193,7 +193,7 @@ class SettingsCallsTest {
         connect()
         answer("GET", "/api/engines/extensions", "rest-plugins")
         assertEquals("hello@testmp", rig.call { rig.hub.plugins("claude", "f1") }.getOrThrow().plugins.single().id)
-        assertTrue(last("GET", "/api/engines/extensions").query.contains("folder=f1"))
+        assertTrue(last("GET", "/api/engines/extensions").query.contains("directory=f1"))
         answer("POST", "/api/engines/extensions/add", "rest-plugin-installed")
         rig.call { rig.hub.pluginInstall("claude", "hello@testmp", "user", null) }.getOrThrow()
         val b = JSONObject(last("POST", "/api/engines/extensions/add").body)
@@ -216,7 +216,7 @@ class SettingsCallsTest {
         connect()
         answer("GET", "/api/engines/tool-servers", "rest-codex-too-old", 409)
         val e = rig.call { rig.hub.mcpList("codex") }.exceptionOrNull() as AgentSettingRefused
-        assertEquals("codex_too_old", e.code)
+        assertEquals("codex_outdated", e.code)
         assertTrue(e.message!!, e.message!!.contains("0.39.0") && e.message!!.contains("0.163.0"))
     }
 
@@ -225,7 +225,7 @@ class SettingsCallsTest {
         answer("GET", "/api/engines/env-vars", "rest-env")
         val r = rig.call { rig.hub.agentEnv("claude", "f1") }.getOrThrow()
         assertTrue(r.vars.single { it.name == "SECRET" }.masked)
-        assertTrue(last("GET", "/api/engines/env-vars").query.contains("folder=f1"))
+        assertTrue(last("GET", "/api/engines/env-vars").query.contains("directory=f1"))
         answer("POST", "/api/engines/env-vars", "rest-env-confirm", status = 403)
         val e = rig.call { rig.hub.envSet("claude", "user", null, "LD_PRELOAD", "/tmp/x.so", "h") }.exceptionOrNull()
         assertTrue(e is AgentSettingRefused)
@@ -242,7 +242,7 @@ class SettingsCallsTest {
         assertTrue(flip.isNull("expected"))
         answer("POST", "/api/engines/env-vars/drop", "rest-env-undone")
         rig.call { rig.hub.envRemove("claude", "local", "f1", "A", "h") }.getOrThrow()
-        assertEquals("f1", JSONObject(last("POST", "/api/engines/env-vars/drop").body).getString("folder"))
+        assertEquals("f1", JSONObject(last("POST", "/api/engines/env-vars/drop").body).getString("directory"))
         answer("POST", "/api/engines/env-vars/revert", "rest-env-undone")
         rig.call { rig.hub.envUndo("claude") }.getOrThrow()
         assertEquals(1, daemon.count("POST", "/api/engines/env-vars/revert"))
@@ -253,19 +253,19 @@ class SettingsCallsTest {
         answer("GET", "/api/engines/rule-lists", "rest-rules")
         val r = rig.call { rig.hub.agentRules("claude") }.getOrThrow()
         assertEquals("file-hash", r.hash)
-        assertTrue(last("GET", "/api/engines/rule-lists").query.contains("agent=claude"))
+        assertTrue(last("GET", "/api/engines/rule-lists").query.contains("engine=claude"))
         answer("PUT", "/api/engines/preferences", "rest-rules-changed")
         val done = rig.call { rig.hub.changeRule("claude", RuleChange.Move("grant", 2, "refuse"), "h") }.getOrThrow()
         assertTrue(done.changed)
         val sent = JSONObject(last("PUT", "/api/engines/preferences").body)
         assertEquals("h", sent.getString("expected"))
-        assertEquals("move", sent.getJSONObject("policy").getString("op"))
-        assertFalse(sent.has("confirmed"))
+        assertEquals("shift", sent.getJSONObject("policy").getString("operation"))
+        assertFalse(sent.has("userSure"))
         assertFalse(sent.has("field"))
         rig.call { rig.hub.changeRule("claude", RuleChange.Add("grant", "Bash"), null, confirmed = true, asTyped = true) }.getOrThrow()
         val again = JSONObject(last("PUT", "/api/engines/preferences").body)
         assertTrue(again.isNull("expected"))
-        assertTrue(again.getBoolean("confirmed"))
+        assertTrue(again.getBoolean("userSure"))
         assertTrue(again.getBoolean("asTyped"))
         daemon.on("PUT", "/api/engines/preferences") { refusal(403, "confirm_needed", "It lets more through.") }
         val e = rig.call { rig.hub.changeRule("claude", RuleChange.Add("grant", "Bash"), "h") }.exceptionOrNull() as AgentSettingRefused
@@ -273,12 +273,12 @@ class SettingsCallsTest {
         assertEquals("It lets more through.", e.message)
         answer("POST", "/api/engines/preferences/revert", "rest-rules-undone")
         rig.call { rig.hub.undoRule("claude", "h", confirmed = true) }.getOrThrow()
-        assertTrue(JSONObject(last("POST", "/api/engines/preferences/revert").body).getBoolean("confirmed"))
+        assertTrue(JSONObject(last("POST", "/api/engines/preferences/revert").body).getBoolean("userSure"))
     }
 
     @Test fun anOlderServerHasNoRulesRouteAndSaysItNeedsUpdating() {
         connect()
-        daemon.on("GET", "/api/engines/rule-lists") { refusal(404, "not_found", "Unknown endpoint.") }
+        daemon.on("GET", "/api/engines/rule-lists") { refusal(404, "nothing_there", "Unknown endpoint.") }
         assertTrue(rig.call { rig.hub.agentRules("claude") }.exceptionOrNull() is AgentSettingsTooOld)
     }
 
@@ -288,7 +288,7 @@ class SettingsCallsTest {
         val f = rig.call { rig.hub.rawFile("claude", "local", "f1") }.getOrThrow()
         assertTrue(f.text!!.contains(f.placeholder))
         val q = last("GET", "/api/engines/settings-file").query
-        assertTrue(q, q.contains("scope=local") && q.contains("folder=f1"))
+        assertTrue(q, q.contains("reach=local") && q.contains("directory=f1"))
         answer("POST", "/api/engines/settings-file", "rest-raw-saved")
         rig.call { rig.hub.rawSave("claude", "user", null, "{}", "h") }.getOrThrow()
         val sent = JSONObject(last("POST", "/api/engines/settings-file").body)
@@ -320,9 +320,9 @@ class SettingsCallsTest {
 
     @Test fun aSessionsMcpServersOnAnOlderServerSayItNeedsUpdatingButAGoneSessionDoesnt() {
         connect()
-        daemon.on("GET", "/api/chats/old/tool-servers") { json(404, JSONObject("""{"refusal":{"cause":"not_found","sentence":"Unknown endpoint."}}""")) }
+        daemon.on("GET", "/api/chats/old/tool-servers") { json(404, JSONObject("""{"refusal":{"cause":"nothing_there","sentence":"Unknown endpoint."}}""")) }
         assertTrue(rig.call { rig.hub.sessionMcp("old") }.exceptionOrNull() is com.prudnikweb.hypernova.data.SessionMcpTooOld)
-        daemon.on("GET", "/api/chats/gone/tool-servers") { json(404, JSONObject("""{"refusal":{"cause":"no_session","sentence":"That session no longer exists."}}""")) }
+        daemon.on("GET", "/api/chats/gone/tool-servers") { json(404, JSONObject("""{"refusal":{"cause":"chat_missing","sentence":"That session no longer exists."}}""")) }
         val gone = rig.call { rig.hub.sessionMcp("gone") }.exceptionOrNull()
         assertFalse(gone is com.prudnikweb.hypernova.data.SessionMcpTooOld)
         assertEquals("That session no longer exists.", gone?.message)
@@ -331,7 +331,7 @@ class SettingsCallsTest {
     @Test fun aFilesTroubleIsThatAgentsStateAndAnUnknownOneReadsAsUnreadable() {
         connect()
         daemon.on("GET", "/api/engines/preferences") {
-            json(200, JSONObject("""{"scope":"user","claude":{"condition":"malformed","values":[],"gist":null},"codex":{"condition":"missing","values":[],"gist":null}}"""))
+            json(200, JSONObject("""{"reach":"user","claude":{"condition":"malformed","readings":[],"gist":null},"codex":{"condition":"absent","readings":[],"gist":null}}"""))
         }
         val r = rig.call { rig.hub.agentSettings() }.getOrThrow()
         assertEquals(AgentSettingsFile.MALFORMED, r.claude.state)
@@ -342,7 +342,7 @@ class SettingsCallsTest {
 
     @Test fun anOlderServerWithoutTheRouteSaysItNeedsUpdating() {
         connect()
-        daemon.on("GET", "/api/engines/preferences") { refusal(404, "not_found", "Unknown endpoint.") }
+        daemon.on("GET", "/api/engines/preferences") { refusal(404, "nothing_there", "Unknown endpoint.") }
         val e = rig.call { rig.hub.agentSettings() }.exceptionOrNull()
         assertTrue(e is AgentSettingsTooOld)
         assertEquals(rig.res.getString(Str.as_too_old), e?.message)
@@ -369,7 +369,7 @@ class SettingsCallsTest {
 
         rig.call { rig.hub.changeAgentSetting("claude", "showThinkingSummaries", false, null) }.getOrThrow()
         val second = JSONObject(last("PUT", "/api/engines/preferences").body)
-        assertEquals(false, second.get("value"))
+        assertEquals(false, second.get("setTo"))
         assertTrue(second.isNull("expected"))
     }
 
@@ -378,9 +378,9 @@ class SettingsCallsTest {
         answer("PUT", "/api/engines/preferences", "rest-agent-settings-put")
         val key = "modelSettings.claude-opus-5-5.effortLevel"
         rig.call { rig.hub.changeAgentSetting("claude", key, "low", "h") }.getOrThrow()
-        assertEquals("low", JSONObject(last("PUT", "/api/engines/preferences").body).getString("value"))
+        assertEquals("low", JSONObject(last("PUT", "/api/engines/preferences").body).getString("setTo"))
         rig.call { rig.hub.changeAgentSetting("claude", key, com.prudnikweb.hypernova.data.SettingChoice(null, null, false, null).wire, "h") }.getOrThrow()
-        assertTrue(JSONObject(last("PUT", "/api/engines/preferences").body).isNull("value"))
+        assertTrue(JSONObject(last("PUT", "/api/engines/preferences").body).isNull("setTo"))
     }
 
     @Test fun aRefusalKeepsTheServersWordsAndItsCode() {
@@ -394,7 +394,7 @@ class SettingsCallsTest {
 
     @Test fun aChangeOnAnOlderServerSaysItNeedsUpdating() {
         connect()
-        daemon.on("PUT", "/api/engines/preferences") { refusal(404, "not_found", "Unknown endpoint.") }
+        daemon.on("PUT", "/api/engines/preferences") { refusal(404, "nothing_there", "Unknown endpoint.") }
         val e = rig.call { rig.hub.changeAgentSetting("claude", "autoUpdatesChannel", "stable", "h") }.exceptionOrNull()
         assertTrue(e is AgentSettingsTooOld)
         assertEquals(rig.res.getString(Str.as_edit_too_old), e?.message)
@@ -437,7 +437,7 @@ class SettingsCallsTest {
         assertEquals("custom", b.getString("category"))
         assertEquals("https://gateway.example.com/v1", b.getString("endpoint"))
         assertEquals("gw-key-0123", b.getString("secretKey"))
-        assertEquals(JSONObject().put("default", "gateway-large").put("haiku", "gateway-small").toString(), b.getJSONObject("llms").toString())
+        assertEquals(JSONObject().put("main", "gateway-large").put("haiku", "gateway-small").toString(), b.getJSONObject("llms").toString())
         assertFalse(b.has("ref"))
         // What came back: the provider (in the hub's list at once), its check, the key kept.
         assertEquals("prov-gateway", saved.provider.id)
@@ -464,7 +464,7 @@ class SettingsCallsTest {
         answer("POST", "/api/backends", "rest-provider-refused", status = 400)
         val e = rig.call { rig.hub.saveProvider(null, gateway.copy(baseUrl = "http://gateway.example.com")) }.exceptionOrNull()
         assertTrue("a ProviderRefused, not $e", e is ProviderRefused)
-        assertEquals("insecure_url", (e as ProviderRefused).code)
+        assertEquals("address_not_safe", (e as ProviderRefused).code)
         assertEquals("The key would travel unencrypted. Use the https:// address.", e.message)
         assertTrue(rig.hub.providers.none { it.id == "prov-gateway" })
     }
@@ -489,7 +489,7 @@ class SettingsCallsTest {
     }
 
     @Test fun aBalanceReadNowReplacesTheProviderInTheList() {
-        daemon.snapshot = snapshot { put("backends", org.json.JSONArray().put(fixture("rest-providers").getJSONArray("backends").getJSONObject(1).put("balance", JSONObject.NULL))) }
+        daemon.snapshot = snapshot { put("backends", org.json.JSONArray().put(fixture("rest-providers").getJSONArray("backends").getJSONObject(1).put("credit", JSONObject.NULL))) }
         rig.connect()
         assertNull(rig.hub.providers.single { it.id == "prov-openrouter" }.balance)
         answer("POST", "/api/backends/prov-openrouter/try", "rest-provider-balance")
@@ -503,7 +503,7 @@ class SettingsCallsTest {
         daemon.snapshot = snapshot { put("backends", fixture("rest-providers").getJSONArray("backends")) }
         rig.connect()
         assertTrue(rig.hub.providers.any { it.id == "prov-gateway" })
-        daemon.on("DELETE", "/api/backends/prov-openrouter") { refusal(404, "no_provider", "That provider isn’t set up on this server.") }
+        daemon.on("DELETE", "/api/backends/prov-openrouter") { refusal(404, "backend_missing", "That provider isn’t set up on this server.") }
         val e = rig.call { rig.hub.deleteProvider("prov-openrouter") }.exceptionOrNull()!!
         assertEquals("That provider isn’t set up on this server.", e.message)
         assertTrue(rig.hub.providers.any { it.id == "prov-openrouter" })
@@ -522,7 +522,7 @@ class SettingsCallsTest {
         assertTrue(rig.call { rig.hub.checkAccount() }.isSuccess)
         assertEquals(1, daemon.count("POST", "/api/identity/verify"))
         assertEquals(Account.LOGGED_OUT, rig.hub.account.state)
-        assertEquals("not_logged_in", rig.hub.account.reason)
+        assertEquals("signed_out", rig.hub.account.reason)
     }
 
     @Test fun signingInOnThePhoneThenItsPageThenTheCodeThenCancel() {
@@ -535,7 +535,7 @@ class SettingsCallsTest {
         // The page to open, from the socket.
         val page = fixture("ws-account-sign-in")
         rig.push(page) { rig.hub.account.login?.state == "waiting_code" }
-        assertEquals(page.getJSONObject("identity").getJSONObject("login").getString("url"), rig.hub.account.login?.url)
+        assertEquals(page.getJSONObject("identity").getJSONObject("signinFlow").getString("link"), rig.hub.account.login?.url)
         // The code as copied, trimmed.
         answer("POST", "/api/identity/signin/passcode", "rest-account-login-code")
         assertTrue(rig.call { rig.hub.sendSignInCode("  AuthCode0123#FakeState1x  ") }.isSuccess)
@@ -553,11 +553,11 @@ class SettingsCallsTest {
         answer("POST", "/api/identity/signin", "rest-account-login")
         assertTrue(rig.call { rig.hub.signIn(onMac = false) }.isSuccess)
         last("POST", "/api/identity/signin").json.let {
-            assertEquals("subscription", it.getString("signinWay"))
+            assertEquals("plan_signin", it.getString("signinWay"))
             assertFalse(it.has("anew"))
         }
         assertEquals(false, rig.hub.account.login?.console)
-        daemon.ok("POST", "/api/identity/signin", JSONObject().put("identity", fixture("rest-account-login").getJSONObject("identity").apply { getJSONObject("login").put("method", "console") }))
+        daemon.ok("POST", "/api/identity/signin", JSONObject().put("identity", fixture("rest-account-login").getJSONObject("identity").apply { getJSONObject("signinFlow").put("signinWay", "console") }))
         assertTrue(rig.call { rig.hub.signIn(onMac = false, console = true, again = true) }.isSuccess)
         last("POST", "/api/identity/signin").json.let {
             assertEquals("console", it.getString("signinWay"))
@@ -568,7 +568,7 @@ class SettingsCallsTest {
 
     @Test fun signingInOnTheServerSaysMac() {
         connect()
-        daemon.ok("POST", "/api/identity/signin", JSONObject().put("identity", fixture("rest-account-login").getJSONObject("identity").apply { getJSONObject("login").put("where", "computer") }))
+        daemon.ok("POST", "/api/identity/signin", JSONObject().put("identity", fixture("rest-account-login").getJSONObject("identity").apply { getJSONObject("signinFlow").put("place", "computer") }))
         assertTrue(rig.call { rig.hub.signIn(onMac = true) }.isSuccess)
         assertEquals("computer", last("POST", "/api/identity/signin").json.getString("place"))
         assertEquals(true, rig.hub.account.login?.onMac)
@@ -576,8 +576,8 @@ class SettingsCallsTest {
 
     @Test fun signedInMeanwhileLooksAgainRatherThanFail() {
         connect()
-        daemon.on("POST", "/api/identity/signin") { refusal(409, "not_needed", "Claude Code is already signed in on this server.") }
-        daemon.ok("POST", "/api/identity/verify", JSONObject().put("identity", JSONObject().put("condition", "ok").put("proposal", "max")))
+        daemon.on("POST", "/api/identity/signin") { refusal(409, "needless", "Claude Code is already signed in on this server.") }
+        daemon.ok("POST", "/api/identity/verify", JSONObject().put("identity", JSONObject().put("condition", "fine").put("tier", "max")))
         assertTrue(rig.call { rig.hub.signIn(onMac = false) }.isSuccess)
         assertEquals(1, daemon.count("POST", "/api/identity/verify"))
         assertEquals("max", rig.hub.account.plan)
@@ -616,10 +616,10 @@ class SettingsCallsTest {
         daemon.ok("GET", "/api/stats", JSONObject().put("period", "week").put("marker", 7))
         val got = rig.call { rig.hub.activityReport(Period.Week) } as Fetched.Report
         assertEquals(7, JSONObject(got.json).getInt("marker"))
-        assertEquals("period=week", last("GET", "/api/stats").query)
+        assertEquals("span=${com.prudnikweb.hypernova.data.activity.ReportParser.wireName(com.prudnikweb.hypernova.data.activity.Period.Week)}", last("GET", "/api/stats").query)
         assertEquals("Bearer tok-z2", last("GET", "/api/stats").auth)
         rig.call { rig.hub.activityReport(Period.Lifetime) }
-        assertEquals("period=lifetime", last("GET", "/api/stats").query)
+        assertEquals("span=lifetime", last("GET", "/api/stats").query)
     }
 
     @Test fun aServerWithoutTheReportIsTooOld() {
@@ -637,7 +637,7 @@ class SettingsCallsTest {
     // ─── Send later (docs/PROTOCOL.md, "Messages: waiting messages") ───
 
     private fun deferredItem(id: String, sessionId: String) = JSONObject()
-        .put("ref", id).put("chatRef", sessionId).put("content", "hello").put("progress", "waiting")
+        .put("ref", id).put("chatRef", sessionId).put("content", "hello").put("progress", "queued_up")
         .put("when", JSONObject().put("category", "resting")).put("madeTime", 1).put("updatedAt", 1)
 
     @Test fun aSessionsSendLaterMessagesAreAskedForByItsId() {
@@ -645,7 +645,7 @@ class SettingsCallsTest {
         daemon.ok("GET", "/api/later", JSONObject().put("scheduled", JSONArray().put(deferredItem("d1", "s1"))))
         assertEquals("[]", rig.hub.deferredJson("s1"))
         assertTrue(rig.call { rig.hub.loadDeferred("s1") }.isSuccess)
-        assertEquals("session=s1", last("GET", "/api/later").query)
+        assertEquals("chat=s1", last("GET", "/api/later").query)
         assertEquals("Bearer tok-z2", last("GET", "/api/later").auth)
         assertTrue(rig.hub.deferredJson("s1"), rig.hub.deferredJson("s1").contains("d1"))
     }
@@ -662,12 +662,12 @@ class SettingsCallsTest {
 
     @Test fun everythingScheduledIsKeptWholeFromTheFeedAndTheRoute() {
         connect()
-        val both = JSONArray().put(deferredItem("d1", "s1")).put(JSONObject().put("ref", "d2").put("chatRef", JSONObject.NULL).put("newSession", JSONObject().put("folder", "/p/a").put("engine", "claude")))
+        val both = JSONArray().put(deferredItem("d1", "s1")).put(JSONObject().put("ref", "d2").put("chatRef", JSONObject.NULL).put("startChat", JSONObject().put("directory", "/p/a").put("engine", "claude")))
         daemon.ok("GET", "/api/later", JSONObject().put("scheduled", both))
         assertTrue(rig.call { rig.hub.loadScheduled() }.isSuccess)
         assertTrue("no session: everything", last("GET", "/api/later").query.isNullOrEmpty())
         assertTrue(rig.hub.scheduledJson(), rig.hub.scheduledJson().contains("d2"))
-        daemon.push(FakeDaemon.msg("later.changed") { put("scheduled", JSONArray().put(JSONObject().put("ref", "d3").put("chatRef", JSONObject.NULL).put("newSession", JSONObject().put("folder", "/p/b").put("engine", "codex")))) })
+        daemon.push(FakeDaemon.msg("later.changed") { put("scheduled", JSONArray().put(JSONObject().put("ref", "d3").put("chatRef", JSONObject.NULL).put("startChat", JSONObject().put("directory", "/p/b").put("engine", "codex")))) })
         rig.until("the feed reaches it") { rig.hub.scheduledJson().contains("d3") }
         assertFalse("the live list is every one there is", rig.hub.scheduledJson().contains("d1"))
         assertEquals("[]", rig.hub.deferredJson("s1"))
@@ -677,14 +677,14 @@ class SettingsCallsTest {
         connect()
         daemon.ok("POST", "/api/later", JSONObject().put("item", JSONObject()))
         daemon.ok("POST", "/api/workspaces", JSONObject().put("project", JSONObject().put("path", "/p/new")))
-        val whenJson = """{"category":"limit"}"""
+        val whenJson = """{"category":"cap_hit"}"""
         assertTrue(rig.call { rig.hub.addDeferredNewSession("/p/a", "codex", "read-only", "Do it.", whenJson, listOf("/a/one.png")) }.isSuccess)
         val body = last("POST", "/api/later").json
         assertEquals("Do it.", body.getString("content"))
-        assertEquals("limit", body.getJSONObject("schedule").getString("category"))
+        assertEquals("cap_hit", body.getJSONObject("schedule").getString("category"))
         assertEquals(listOf("/a/one.png"), List(body.getJSONArray("uploads").length()) { body.getJSONArray("uploads").getString(it) })
         val ns = body.getJSONObject("startChat")
-        assertEquals(listOf("/p/a", "codex", "read-only"), listOf(ns.getString("folder"), ns.getString("engine"), ns.getString("askMode")))
+        assertEquals(listOf("/p/a", "codex", "read-only"), listOf(ns.getString("directory"), ns.getString("engine"), ns.getString("askMode")))
         assertTrue(ns.isNull("heading"))
         assertFalse(body.has("confirmRun"))
         assertFalse(body.has("chatRef"))
@@ -695,23 +695,23 @@ class SettingsCallsTest {
 
     @Test fun whatsKeptAndChangedGoesToItsOwnRoute() {
         connect()
-        for (route in listOf("POST /v2/deferred", "PUT /v2/deferred/d1", "DELETE /v2/deferred/d1", "POST /v2/deferred/d1/retry", "POST /v2/deferred/d1/send-now")) {
+        for (route in listOf("POST /api/later", "PUT /api/later/d1", "DELETE /api/later/d1", "POST /api/later/d1/again", "POST /api/later/d1/deliver-now")) {
             val (method, path) = route.split(" ")
             daemon.ok(method, path, JSONObject().put("ok", true))
         }
-        val whenJson = """{"category":"at","moment":123}"""
+        val whenJson = """{"category":"once","moment":123}"""
         assertTrue(rig.call { rig.hub.addDeferred("s1", "later please", whenJson) }.isSuccess)
         val posted = last("POST", "/api/later").json
         assertEquals("s1", posted.getString("chatRef"))
         assertEquals("later please", posted.getString("content"))
-        assertEquals(123L, posted.getJSONObject("when").getLong("moment"))
-        assertFalse("no files, no list", posted.has("attachments"))
+        assertEquals(123L, posted.getJSONObject("schedule").getLong("moment"))
+        assertFalse("no files, no list", posted.has("uploads"))
 
         assertTrue(rig.call { rig.hub.addDeferred("s1", "", whenJson, listOf("/a/one.png", "/a/two.txt")) }.isSuccess)
         val withFiles = last("POST", "/api/later").json
         assertEquals("", withFiles.getString("content"))
-        assertEquals(2, withFiles.getJSONArray("attachments").length())
-        assertEquals("/a/one.png", withFiles.getJSONArray("attachments").getString(0))
+        assertEquals(2, withFiles.getJSONArray("uploads").length())
+        assertEquals("/a/one.png", withFiles.getJSONArray("uploads").getString(0))
 
         assertTrue(rig.call { rig.hub.editDeferred("d1", text = "new words") }.isSuccess)
         assertEquals("new words", last("PUT", "/api/later/d1").json.getString("content"))
@@ -721,7 +721,7 @@ class SettingsCallsTest {
         assertEquals("the files all removed", 0, last("PUT", "/api/later/d1").json.getJSONArray("uploads").length())
         assertFalse(last("PUT", "/api/later/d1").json.has("content"))
         assertTrue(rig.call { rig.hub.editDeferred("d1", whenJson = whenJson) }.isSuccess)
-        assertEquals("at", last("PUT", "/api/later/d1").json.getJSONObject("schedule").getString("category"))
+        assertEquals("once", last("PUT", "/api/later/d1").json.getJSONObject("schedule").getString("category"))
         assertFalse(last("PUT", "/api/later/d1").json.has("content"))
 
         assertTrue(rig.call { rig.hub.cancelDeferred("d1") }.isSuccess)

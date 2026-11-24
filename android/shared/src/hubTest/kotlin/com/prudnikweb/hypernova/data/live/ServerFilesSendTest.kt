@@ -82,7 +82,7 @@ class ServerFilesSendTest {
 
     @Test fun aSendThatFailsGivesBackTheWordsAndTheChipsNotTheMentions() {
         connect()
-        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "typing", "There's text in the terminal") { put("pending", "half") } }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "unsent_text", "There's text in the terminal") { put("unsentText", "half") } }
         val said = send("what do these do", box())
         assertTrue(said.toString(), said.isNotEmpty())
         assertEquals("what do these do", AttachDrafts.takeBack("s1"))

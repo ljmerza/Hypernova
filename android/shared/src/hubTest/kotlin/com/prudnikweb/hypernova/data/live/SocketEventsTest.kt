@@ -96,7 +96,7 @@ class SocketEventsTest {
     }
 
     @Test fun aPhoneThatWasAwayHearsOfTheRewindInTheSnapshotWithoutHidingLaterReplies() {
-        daemon.snapshot = snapshot(sessions = listOf(session("s2", lastActivityAt = 7_000))) { put("replaced", JSONObject().put("s1", "s2")) }
+        daemon.snapshot = snapshot(sessions = listOf(session("s2", lastActivityAt = 7_000))) { put("supersededBy", JSONObject().put("s1", "s2")) }
         val marks = ReadState.of(rig.storage, rig.serverId)
         marks.mark("s1", 1_000)
         rig.connect()
@@ -224,9 +224,9 @@ class SocketEventsTest {
 
     @Test fun theClaudeSettingFollowsItsMessage() {
         connectWith(session("s1"))
-        rig.push(msg("claude.changed") { put("claude", JSONObject().put("available", true).put("version", "2.1.400").put("agents", true)) }) { rig.hub.claude?.agents == true }
+        rig.push(msg("claude.changed") { put("claude", JSONObject().put("present", true).put("release", "2.1.400").put("asJobs", true)) }) { rig.hub.claude?.agents == true }
         assertEquals("2.1.400", rig.hub.claude!!.version)
-        rig.push(msg("claude.changed") { put("claude", JSONObject().put("available", true).put("agents", false)) }) { rig.hub.claude?.agents == false }
+        rig.push(msg("claude.changed") { put("claude", JSONObject().put("present", true).put("asJobs", false)) }) { rig.hub.claude?.agents == false }
     }
 
     @Test fun aLowBatteryIsSaidOnceUntilItHasBeenCharged() {
@@ -331,7 +331,7 @@ class SocketEventsTest {
     @Test fun anErrorIsSaidAtOnceAndOffScreenAsANotification() {
         connectWith(session("s1", state = "busy"))
         rig.visible = false
-        rig.push(msg("chat.changed") { put("chat", session("s1", state = "error") { put("latestWords", "Claude Code crashed") }) }) { rig.notices.isNotEmpty() }
+        rig.push(msg("chat.changed") { put("chat", session("s1", state = "broke") { put("latestWords", "Claude Code crashed") }) }) { rig.notices.isNotEmpty() }
         val n = rig.notices.single()
         assertEquals(Notice.Kind.Error, n.kind)
         assertEquals("Claude Code crashed", n.text)

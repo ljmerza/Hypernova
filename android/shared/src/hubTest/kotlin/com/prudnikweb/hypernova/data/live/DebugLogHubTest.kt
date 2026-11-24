@@ -77,25 +77,25 @@ class DebugLogHubTest {
         rig.push(msg("chat.changed") { put("chat", planted("s2")) }) { rig.hub.session("s2") != null }
         daemon.socket!!.send("{\"t\":\"event\" PLANTEDBROKEN")
         // Requests with content going out and a refusal with the server's words coming back.
-        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "busy", "PLANTEDSERVERWORDS") }
+        daemon.on("POST", "/api/chats/s1/say") { refusal(409, "occupied", "PLANTEDSERVERWORDS") }
         rig.call { rig.hub.send("s1", "PLANTEDPROMPT") }
-        daemon.on("POST", "/api/chats/s1/retitle") { refusal(400, "bad_name", "PLANTEDSERVERWORDS") }
+        daemon.on("POST", "/api/chats/s1/retitle") { refusal(400, "handle_wrong", "PLANTEDSERVERWORDS") }
         rig.call { rig.hub.renameSession("s1", "PLANTEDNEWNAME") }
-        daemon.on("POST", "/api/uploads") { FakeDaemon.json(200, JSONObject().put("attachment", JSONObject().put("path", "/x/PLANTEDATTACHED").put("handle", "PLANTEDATTACHED").put("size", 1))) }
+        daemon.on("POST", "/api/uploads") { FakeDaemon.json(200, JSONObject().put("upload", JSONObject().put("location", "/x/PLANTEDATTACHED").put("handle", "PLANTEDATTACHED").put("byteCount", 1))) }
         rig.call { rig.hub.upload(Upload("PLANTEDFILE.txt", "text/plain", 1) { it.write(65) }) }
         daemon.closeSocket(1001, "going away PLANTEDREASON")
         waitFor("the requests' lines") { text().contains("/api/chats/s1/retitle") }
 
         val text = text()
         // It is logging: the things that should be there are.
-        assertTrue(text, text.contains("\"session\","))
-        assertTrue(text, text.contains("\"event\","))
+        assertTrue(text, text.contains("\"chat.changed\","))
+        assertTrue(text, text.contains("\"post.added\","))
         assertTrue(text, text.contains("session s1"))
         assertTrue(text, text.contains("\"unreadable\""))
-        assertTrue(text, text.contains("POST /v1/sessions/s1/prompt"))
-        assertTrue(text, text.contains("POST /v1/attachments"))
+        assertTrue(text, text.contains("POST /api/chats/s1/say"))
+        assertTrue(text, text.contains("POST /api/uploads"))
         assertTrue(text, text.contains("live socket to z2 open"))
-        assertTrue(text, text.contains("GET /v1/snapshot: 200"))
+        assertTrue(text, text.contains("GET /api/overview: 200"))
         // The connection log's events come along.
         assertTrue(text, text.contains("starting the link") || text.contains("the live socket is open"))
         // And nothing of the content, or the token.
@@ -124,7 +124,7 @@ class DebugLogHubTest {
         s !is DebugSendState.Sending && s !is DebugSendState.Idle && s !is DebugSendState.Choosing
     }
 
-    private val saved = JSONObject().put("log", JSONObject().put("path", "/srv/support/client-logs/dev-1/2027-x.log").put("handle", "2027-x.log").put("size", 10).put("moment", 1_800_000_000_000L))
+    private val saved = JSONObject().put("journal", JSONObject().put("location", "/srv/support/client-logs/dev-1/2027-x.log").put("handle", "2027-x.log").put("byteCount", 10).put("moment", 1_800_000_000_000L))
 
     @Test fun sendGoesToTheOneServerAsPlainTextAndSaysWhereItLanded() {
         rig.connect()
@@ -199,7 +199,7 @@ class DebugLogHubTest {
         f.dismiss()
         assertEquals(DebugSendState.Idle, f.state)
 
-        daemon.on("POST", "/api/phone-logs") { refusal(500, "error", null) }
+        daemon.on("POST", "/api/phone-logs") { refusal(500, "failure_inside", null) }
         f.send()
         untilSettled(f)
         assertEquals(DebugSendState.Failed("z2", rig.res.getString(Str.debuglog_send_failed)), f.state)

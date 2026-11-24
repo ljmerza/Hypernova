@@ -60,16 +60,16 @@ class AgentsLiveTest {
 
         // {t:"agent"}: the agent moves on, then ends.
         val moved = Fixtures.json("ws-agent")
-        moved.getJSONObject("engine").put("busyWith", "Edit: parser.ts").put("recentTime", 1_900_000_000_000L)
+        moved.getJSONObject("worker").put("busyWith", "Edit: parser.ts").put("recentTime", 1_900_000_000_000L)
         rig.push(moved) { rig.hub.agents(MAIN).agents.getValue(PLAIN).activity == "Edit: parser.ts" }
-        moved.getJSONObject("engine").put("progress", "finished")
+        moved.getJSONObject("worker").put("progress", "finished")
         rig.push(moved) { !rig.hub.agents(MAIN).agents.getValue(PLAIN).running }
         // {t:"workflow"}: its tally.
         val wf = Fixtures.json("ws-workflow")
         wf.getJSONObject("pipeline").put("finishedCount", 2)
         rig.push(wf) { rig.hub.agents(MAIN).workflows.getValue(RUN).done == 2 }
         // Superseded (its transcript went on as another's): off the board.
-        moved.getJSONObject("engine").put("superseded", true)
+        moved.getJSONObject("worker").put("outdated", true)
         rig.push(moved) { PLAIN !in rig.hub.agents(MAIN).agents }
     }
 
@@ -87,14 +87,14 @@ class AgentsLiveTest {
         open()
         daemon.ok("GET", EVENTS, Fixtures.json("rest-agent-events"))
         val first = rig.call { rig.hub.agentEvents(MAIN, PLAIN) }.getOrThrow()
-        assertEquals("limit=300", daemon.calls("GET", EVENTS).last().query)
+        assertEquals("most=300", daemon.calls("GET", EVENTS).last().query)
         assertEquals(listOf(WEvent.User::class, WEvent.Assistant::class, WEvent.Tool::class), first.map { it::class })
 
         // The next ask carries the cursor; the answer is only a changed reply and a new line.
         val changedId = first[1].id
         daemon.ok("GET", EVENTS, JSONObject().put("posts", JSONArray().put(event(changedId, "Reading it again.")).put(event("ev-new", "Found it."))).put("caret", "cursor-2").put("full", false))
         val second = rig.call { rig.hub.agentEvents(MAIN, PLAIN) }.getOrThrow()
-        assertEquals("limit=300&after=cursor", daemon.calls("GET", EVENTS).last().query)
+        assertEquals("most=300&fromMark=cursor", daemon.calls("GET", EVENTS).last().query)
         assertEquals(first.map { it.id } + "ev-new", second.map { it.id })
         assertEquals("Reading it again.", (second[1] as WEvent.Assistant).text)
         assertSame("the task is kept as it was", first[0], second[0])
@@ -102,7 +102,7 @@ class AgentsLiveTest {
         // Nothing changed: the same list comes back, so the screen doesn't rebuild.
         daemon.ok("GET", EVENTS, JSONObject().put("posts", JSONArray()).put("caret", "cursor-3").put("full", false))
         val third = rig.call { rig.hub.agentEvents(MAIN, PLAIN) }.getOrThrow()
-        assertEquals("limit=300&after=cursor-2", daemon.calls("GET", EVENTS).last().query)
+        assertEquals("most=300&fromMark=cursor-2", daemon.calls("GET", EVENTS).last().query)
         assertSame(second, third)
     }
 
@@ -111,11 +111,11 @@ class AgentsLiveTest {
         daemon.ok("GET", EVENTS, Fixtures.json("rest-agent-events"))
         rig.call { rig.hub.agentEvents(MAIN, PLAIN) }
         val ended = Fixtures.json("ws-agent")
-        ended.getJSONObject("engine").put("progress", "finished").put("recentTime", 1_900_000_000_000L)
+        ended.getJSONObject("worker").put("progress", "finished").put("recentTime", 1_900_000_000_000L)
         rig.push(ended) { !rig.hub.agents(MAIN).agents.getValue(PLAIN).running }
         daemon.ok("GET", EVENTS, JSONObject().put("posts", JSONArray().put(event("only", "The report."))).put("caret", "c"))
         val whole = rig.call { rig.hub.agentEvents(MAIN, PLAIN) }.getOrThrow()
-        assertEquals("no cursor: the whole of it", "limit=300", daemon.calls("GET", EVENTS).last().query)
+        assertEquals("no cursor: the whole of it", "most=300", daemon.calls("GET", EVENTS).last().query)
         assertEquals(listOf("only"), whole.map { it.id })
     }
 
@@ -134,19 +134,19 @@ class AgentsLiveTest {
         assertTrue(rig.call { rig.hub.agentEvents(MAIN, PLAIN) }.exceptionOrNull() is AgentStarting)
         daemon.ok("GET", EVENTS, Fixtures.json("rest-agent-events"))
         rig.call { rig.hub.agentEvents(MAIN, PLAIN) }
-        assertEquals("limit=300", daemon.calls("GET", EVENTS).last().query)
+        assertEquals("most=300", daemon.calls("GET", EVENTS).last().query)
         // Running with a cursor, then starting again (its file went): back to whole.
         daemon.ok("GET", EVENTS, Fixtures.json("rest-agent-events-starting"))
         assertTrue(rig.call { rig.hub.agentEvents(MAIN, PLAIN) }.exceptionOrNull() is AgentStarting)
-        assertEquals("limit=300&after=cursor", daemon.calls("GET", EVENTS).last().query)
+        assertEquals("most=300&fromMark=cursor", daemon.calls("GET", EVENTS).last().query)
         daemon.ok("GET", EVENTS, Fixtures.json("rest-agent-events"))
         rig.call { rig.hub.agentEvents(MAIN, PLAIN) }
-        assertEquals("limit=300", daemon.calls("GET", EVENTS).last().query)
+        assertEquals("most=300", daemon.calls("GET", EVENTS).last().query)
     }
 
     @Test fun aFailureIsSaidAndAnAgentGoneIsTheMacsWords() {
         open()
-        daemon.on("GET", EVENTS) { FakeDaemon.refusal(404, "no_agent", "That agent isn’t in this session any more.") }
+        daemon.on("GET", EVENTS) { FakeDaemon.refusal(404, "engine_missing", "That agent isn’t in this session any more.") }
         assertEquals("That agent isn’t in this session any more.", rig.call { rig.hub.agentEvents(MAIN, PLAIN) }.exceptionOrNull()!!.message)
         assertFalse(rig.hub.agents(MAIN).isEmpty())
         // The phone ignores fields it doesn't know.
