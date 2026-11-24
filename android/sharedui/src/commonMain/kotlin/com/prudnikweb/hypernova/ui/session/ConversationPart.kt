@@ -66,7 +66,7 @@ internal fun rewindChoices(session: Session, items: List<Item>): List<RewindChoi
     val out = ArrayList<RewindChoice>()
     for ((i, item) in items.withIndex()) {
         if (item !is Item.User || item.status != null || item.key.startsWith(Asides.KEY)) continue
-        if (item.command?.kind == "local" || item.command?.kind == "bash") continue
+        if (item.command?.kind == "local" || item.command?.kind == "shell_command") continue
         val first = item.text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: continue
         val replies = items.subList(i, items.size).count { it is Item.Assistant }
         out += RewindChoice(item, first, replies, rewindAsk(session, items, item))
@@ -89,7 +89,7 @@ internal enum class ClearOffer {
 internal fun clearOffer(s: Session): ClearOffer = when {
     s.codex || s.phase == Phase.Ended -> ClearOffer.None
     s.term != null || s.agentJob != null -> ClearOffer.Yes
-    s.origin == "terminal" -> ClearOffer.Watched
+    s.origin == "tty" -> ClearOffer.Watched
     else -> ClearOffer.NoTerminal
 }
 

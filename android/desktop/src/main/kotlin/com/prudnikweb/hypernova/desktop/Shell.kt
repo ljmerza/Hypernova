@@ -198,8 +198,8 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         // A server's words whatever is paired so far: this screen is before anything has said what it is.
         val res = ComputerWords.wordedFor(platform.strings, Mac.LINUX)
         return when {
-            e.code == "pairing_closed" -> PairState.Failed(Ui.pair_closed.text(), Ui.desk_closed_body.text(), null)
-            e.code == "too_many_tries" -> PairState.Failed(Ui.pair_too_many.text(), Ui.desk_too_many_body.text(), null)
+            e.code == "linking_off" -> PairState.Failed(Ui.pair_closed.text(), Ui.desk_closed_body.text(), null)
+            e.code == "attempts_used_up" -> PairState.Failed(Ui.pair_too_many.text(), Ui.desk_too_many_body.text(), null)
             problem == Problem.CodeExpired -> PairState.Failed(Ui.pair_expired.text(), Ui.desk_expired_body.text(), null)
             problem == Problem.Server && !e.serverMessage.isNullOrBlank() -> PairState.Failed(Ui.pair_failed.format(parsed.macName), e.serverMessage.orEmpty(), parsed)
             else -> PairState.Failed(Ui.pair_failed.format(parsed.macName), problemText(res, problem), parsed)

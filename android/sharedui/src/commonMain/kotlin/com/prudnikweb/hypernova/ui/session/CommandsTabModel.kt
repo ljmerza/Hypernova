@@ -145,7 +145,7 @@ internal fun asideReach(s: Session): Boolean =
  * A command can go to [s] from the tab: as [asideReach], or a session the Mac runs itself. A
  * command that opens a screen in the terminal ([SlashCommand.terminal]) needs a terminal to open.
  */
-internal fun commandReach(s: Session): Boolean = asideReach(s) || (s.phase != Phase.Ended && !s.codex && s.origin == "hypernova")
+internal fun commandReach(s: Session): Boolean = asideReach(s) || (s.phase != Phase.Ended && !s.codex && s.origin == "this_app")
 
 internal fun terminalReach(s: Session): Boolean = s.term != null || s.agentJob != null
 

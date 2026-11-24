@@ -206,7 +206,7 @@ fun whyWords(a: Account, server: String, now: Long): String = when (a.state) {
         val at = l?.resetsAt
         when {
             at == null -> AccountWords.label(DesktopStrings, l)
-            l.window == "seven_day" -> Ui.why_week.format(AccountWords.clock(DesktopStrings, at, now))
+            l.window == "weekly_window" -> Ui.why_week.format(AccountWords.clock(DesktopStrings, at, now))
             else -> Ui.why_limit.format(AccountWords.clock(DesktopStrings, at, now))
         }
     }
@@ -225,7 +225,7 @@ fun factsOf(s: Session, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<
     add(Fact(Ui.mode.text(), modeWord(s.mode)))
     val runs = when {
         s.term != null -> Ui.session_sheet_runs_terminal
-        s.origin == "hypernova" -> Ui.session_sheet_runs_mac
+        s.origin == "this_app" -> Ui.session_sheet_runs_mac
         else -> Ui.session_sheet_runs_watched
     }
     add(Fact(Ui.session_sheet_runs_in.text(), runs.text()))
@@ -311,9 +311,9 @@ sealed interface CardOffer {
         }
 
         fun of(a: WApproval): CardOffer = when (a.kind) {
-            "tool" -> AllowRule.answerable(a)?.let { Whole(a.id, a.toolName, it, always = AlwaysOffer.of(a)) }
+            "call" -> AllowRule.answerable(a)?.let { Whole(a.id, a.toolName, it, always = AlwaysOffer.of(a)) }
                 ?: NotWhole(a.id, a.toolName, masked(AllowRule.detail(a).first))
-            else -> InChat(a.id, plan = a.kind == "plan")
+            else -> InChat(a.id, plan = a.kind == "proposal")
         }
 
         /** Claude Code's own dialog in the terminal: the same rule, on what it shows. */

@@ -123,8 +123,8 @@ class TrayNotifier(
         val untitled = Ui.untitled_session.text()
         val who = (s?.name?.takeIf { it.isNotBlank() && it != untitled } ?: s?.project)?.takeIf { it.isNotBlank() }
         val title = when (a.kind) {
-            "question" -> who?.let { Ui.notif_question.format(it) } ?: Ui.notif_question_plain.text()
-            "plan" -> who?.let { Ui.notif_plan.format(it) } ?: Ui.notif_plan_plain.text()
+            "inquiry" -> who?.let { Ui.notif_question.format(it) } ?: Ui.notif_question_plain.text()
+            "proposal" -> who?.let { Ui.notif_plan.format(it) } ?: Ui.notif_plan_plain.text()
             else -> who?.let { Ui.notif_tool.format(it) } ?: Ui.notif_tool_plain.text()
         }
         val agent = a.agentId != null

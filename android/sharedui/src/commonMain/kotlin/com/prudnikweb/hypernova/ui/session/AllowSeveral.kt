@@ -59,7 +59,7 @@ internal data class Several(val asks: List<SeveralAsk>, val others: Int)
  * allow together: a question or a plan needs its own answer, so it never counts.
  */
 internal fun severalOf(waiting: List<WApproval>): Several? {
-    val tools = waiting.filter { it.kind == "tool" }.sortedBy { it.createdAt }
+    val tools = waiting.filter { it.kind == "call" }.sortedBy { it.createdAt }
     if (tools.size < 2) return null
     return Several(
         tools.map { a ->
