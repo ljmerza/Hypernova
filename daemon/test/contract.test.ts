@@ -161,7 +161,10 @@ const closeServers = startServers()
 
 /** Every message the phones hear from now on. */
 const feed: any[] = []
-hub.addClient({ send: (s) => void feed.push(JSON.parse(s)), phone: true })
+/** WIRE_TAP=<file>: every answer and message the phones get here, one JSON document a line, for the wire plan's old-name check. */
+const TAP = process.env.WIRE_TAP
+const tap = (v: unknown) => { if (TAP && v !== null && v !== undefined) appendFileSync(TAP, JSON.stringify(v) + '\n') }
+hub.addClient({ send: (s) => { feed.push(JSON.parse(s)); tap(JSON.parse(s)) }, phone: true })
 /** The last message the phones heard with this topic (the wire's tag, kind t of mapping.tsv) that [f] picks. */
 const heard = (topic: string, f: (m: any) => boolean = () => true) => feed.filter((m) => m.topic === topic && f(m)).at(-1)
 
@@ -184,7 +187,12 @@ after(async () => {
   rmSync(scratch, { recursive: true, force: true })
 })
 
-const call = (method: string, path: string, body?: unknown, token: string | null = TOKEN) => callDaemon(API, token, method, path, body)
+const call = async (method: string, path: string, body?: unknown, token: string | null = TOKEN) => {
+  const r = await callDaemon(API, token, method, path, body)
+  // The kept routes (the checklist's, the legacy door's health) speak their own words.
+  if (path.startsWith('/api/')) tap(r.json)
+  return r
+}
 const get = (path: string) => call('GET', path)
 const post = (path: string, body: unknown = {}) => call('POST', path, body)
 /** A route's 200 answer (any other fails the test with the daemon's own error). */

@@ -5677,3 +5677,46 @@ The owner, 2026-11-23: "yes", to this batch: the prose the docs pass of 2026-11-
    "/rate-limit-options" menu) and the daemon's own messages. In LINUX: the two commands blocks, a
    heading, the hn table's header row (the writer picked the same two words), and two
    troubleshooting rows that are the doctor's words and their commands.
+
+## The wire's new names, the daemon's side (batch B2a, 2026-11-24)
+
+The owner, 2026-11-23, chose to rename every wire name of the original, staged as a hard cut with a
+legacy door. This batch is the daemon's routes, hub, terminals, files, store glue and the `hypernova`
+command; batch B2b does the agents, Codex, providers, account, MCP and usage pieces.
+
+1. **One table.** Every new name is the wire plan's `mapping.tsv`, read field by field in its context.
+   Where the daemon sent a name the table had no row for, a row was added through the plan's generator,
+   never by hand: the terminal socket's tag key (`topic`), the live feed's first message
+   (`{topic: "overview.full", overview}`), the app's answer to a ping (`topic`), and a queued or held
+   prompt's files (`documents`). Names the pieces kept for lack of a row are listed in each job's
+   `NOTES.md` under "Not in the table".
+2. **`/api/`, `Protocol: 2` and the door.** Every app route moves under `/api/`. `GET /api/health` is
+   open and answers `{success, wireVersion: 2, handle, latestApk}`. Every other `/api/…` route and both
+   sockets want `Protocol: 2`; a missing, lower or higher one gets a `426` with `app_too_old` or
+   `server_too_old` and the server's number, before the paired gate. Error answers on `/api/…` are
+   `{refusal: {cause, sentence, …}}`; the kept routes (`/local/…`, the checklist, hooks, `/pair`, previews,
+   `/download/android…`) keep `{error: {code, message}}` and their codes, so the command, browsers and
+   Claude Code read them as before.
+3. **The legacy door** (`daemon/src/legacy-door.ts`) answers every `/v1/…` and `/v2/…` path but `/v1/qa`:
+   `GET /v1/health` as today (`protocol: 1`, read by older updaters and the command); `/v1/snapshot` and
+   the old live feed with a minimal old snapshot (the app offer, for the old phone's Update banner, and one
+   ended session asking to update the app), pinging every 25 s and sending `{t:"app"}` when the offer
+   changes; `POST /v1/pair` a `503` whose message the old pairing screens show (a `426` would read as "that
+   code has expired" there); everything else a `426`. It goes in the next release, except `/v1/health`.
+4. **Files on disk keep their names.** Where a record is stored and sent, the wire shape is made at one
+   edge: the scheduled messages (`deferred-link.ts`, `deferredView`; the store and `deferred.json`
+   untouched), held prompts (`held.ts`), stopped calls (`blocked.ts`), the self-update
+   (`server-update.ts`, `updateWire`; `server-update.json` untouched), the debug log's state (`http.ts`),
+   providers and the app offer (`http/settings-wire.ts`, written sealed; `providers.json` and the release
+   note untouched), client logs, saved sessions (`sessions.json`, the `Managed` records). The holders'
+   own socket keeps its words, so a holder started by the previous version is still adopted: the relay
+   translates the phone's side (`terms/holders`).
+5. **Sealed pieces** changed only through CHANGE runs, one after another, each re-synced from the repo
+   first and copied back with only import paths changed: dhub-records, -approvals, -registry,
+   -transcripts, -usage; apierror-v2; attachments-server; changes-git; files-server; machine-power;
+   daemon-lan; daemon-platform (2 runs); daemon-main; http-server, -pairing, -send, -sessions, -settings;
+   terms-holders; terms-sessions; cli-server; hub-tests; lan-tests. Not changed: deferred-server and
+   store-server (their shapes are disk shapes, renamed at the edge), the termkeep jobs (the holders'
+   protocol stays), term-hidden, terms-window and daemon-qa (nothing of the apps' in them).
+6. **The version number.** `wireVersion` is 2 (`http.ts`); `util.ts`'s `PROTOCOL` stays 1 as the old
+   health's number, so the sealed util piece needed no run.

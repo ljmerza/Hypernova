@@ -60,7 +60,7 @@ export function scrubText(text: string): string {
 // ── Fields ───────────────────────────────────────────────────────────────
 
 /** A field's name that says its value is a secret. */
-const SECRET_KEY = /token|secret|passw|pwd|cookie|authoriz|api.?key|private|credential|bearer|ticket|csr|pem|fingerprint|signature|pairing|^(?:code|link|cert|key|auth)$/i
+const SECRET_KEY = /token|secret|passw|passcode|pwd|cookie|authoriz|api.?key|private|credential|bearer|ticket|csr|certRequest|certHash|pem|fingerprint|signature|pairing|^(?:code|link|cert|certificate|authority|key|auth|pass)$/i
 /** A field's name that says its value is the owner's words or where he works: its size only, whatever it looks like. */
 const CONTENT_KEY = /prompt|text|reply|answer|message|msg|body|content|summary|args|argv|input|output|command|cmd|transcript|title|^name$|Name$|label|cwd|path|dir$|folder|file|project|url|host$|env|header|stdout|stderr|said|plan|question|screen/i
 /** An id: its first 8 characters are enough to find it in the everyday log, which cuts them the same. */
@@ -109,7 +109,7 @@ export function formatLine(at: number, tag: string, event: string, fields?: Fiel
 
 // ── Routes ───────────────────────────────────────────────────────────────
 
-/** The route's own words (docs/PROTOCOL.md). Anything else in a path is an id, or something that must not be written. */
+/** The route's own words (docs/PROTOCOL.md), the old apps' (the legacy door's) and the new ones. Anything else in a path is an id, or something that must not be written. */
 const ROUTE_WORDS = new Set(
   `v1 local hooks p qa pair health snapshot download android Hypernova.apk account add agents allow answer approval approvals attachments
    auto-continue available blocked btw cancel cert changes check claude code codex commands configure continue debug
@@ -117,7 +117,14 @@ const ROUTE_WORDS = new Set(
    logout mac marketplaces mcp me menu mode model models open paused permissions plugins preview projects prompt provider providers
    prune raw reconnect refresh remove rename reset-choices respawn restart resume retry rewind run runs save search server servers sessions
    settings shot skills start state stats status stop switch terminal terms todos toggle token tools undo uninstall update usage
-   ws statusline battery uninstall list`.split(/\s+/),
+   ws statusline battery uninstall list
+   api abandon abilities again all-fields allowance aside ask-mode backend backends background-jobs browsing carry-on catalogue
+   certificate chats checklist claude-engine codex-engine complete computer connected deliver-now depth dialog directories document
+   drop dry-run end engines env-vars extensions find forget-trust git-status go-back grant-all halt health-report hold-all identity
+   later link-phone listing live llm llms look move-engine new one options overview parked passcode past patch permits phone-logs
+   phones pick-up posts preferences proceed reboot recheck relaunch release relink reopen retitle revert rule-lists rules-in-force say
+   self settings-file share-link shortcuts show-window signin signout spend stopped-calls stores switch-on-off tidy tool-list
+   tool-servers tracing trust try tty ttys upcoming upgrade uploads verify workers workspaces`.split(/\s+/),
 )
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
