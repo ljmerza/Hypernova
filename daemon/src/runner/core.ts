@@ -216,7 +216,7 @@ export function openRunner(host: RunnerHost): Runner {
     try {
       query = await host.loadQuery()
     } catch (err) {
-      if (typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'sdk_missing') {
+      if (typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'agent_kit_absent') {
         const cause = (err as { cause?: unknown }).cause
         host.log('[sdk]', id.slice(0, 8), 'prompt not sent: the Agent SDK is not installed', ...(cause !== undefined ? [cause] : []))
         host.putEvent(id, { id: 'e:' + randomUUID(), kind: 'notice', ts: started, text: 'Not sent. ' + errMessage(err), tone: 'error' })

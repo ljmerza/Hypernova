@@ -136,11 +136,11 @@ test('a deleted provider: user event, Not sent notice with blocker, setBlocked, 
   assert.equal(host.of('notice').length, 0)
 })
 
-test('the SDK missing: Not sent with its message, idle, query never called; other load errors fail the turn', async (t) => {
+test('the SDK missing (agent_kit_absent): Not sent with its message, idle, query never called; other load errors fail the turn', async (t) => {
   const { host, runner, fq } = setup()
   t.after(() => host.cleanup())
   addSession(host, 'abcdefghijk')
-  host.sdkError = Object.assign(new Error('The Agent SDK is not installed.'), { code: 'sdk_missing', cause: 'ENOENT' })
+  host.sdkError = Object.assign(new Error('The Agent SDK is not installed.'), { code: 'agent_kit_absent', cause: 'ENOENT' })
   runner.sendPrompt('abcdefghijk', 'hi')
   await settle(runner.isRunning, 'abcdefghijk')
   const n = host.events('abcdefghijk').find((e) => e.kind === 'notice')!
@@ -158,4 +158,43 @@ test('the SDK missing: Not sent with its message, idle, query never called; othe
   await settle(runner.isRunning, 'abcdefghijk')
   assert.deepEqual(host.of('notice').at(-1), ['abcdefghijk', 'Claude Code stopped with an error: load broke', 'error'])
   assert.equal(host.sessions.get('abcdefghijk')!.state, 'error')
+})
+
+test('Change 2: agent_kit_absent behaves as sdk_missing did; sdk_missing is now an ordinary load error', async (t) => {
+  const { host, runner, fq } = setup()
+  t.after(() => host.cleanup())
+  addSession(host, 'abcdefghijk')
+  host.sdkError = Object.assign(new Error('No kit.'), { code: 'agent_kit_absent', cause: 'ENOENT' })
+  runner.sendPrompt('abcdefghijk', 'hi')
+  await settle(runner.isRunning, 'abcdefghijk')
+  const evs = host.events('abcdefghijk')
+  assert.equal(evs[0]!.kind, 'user')
+  const n = evs[1]!
+  assert.match(n.id, /^e:/)
+  assert.deepEqual({ ...n, id: 'x' }, { id: 'x', kind: 'notice', ts: evs[0]!.ts, text: 'Not sent. No kit.', tone: 'error' })
+  assert.equal(evs.length, 2)
+  assert.deepEqual(host.of('log'), [['[sdk]', 'abcdefgh', 'prompt not sent: the Agent SDK is not installed', 'ENOENT']])
+  assert.deepEqual(host.of('setState').at(-1), ['abcdefghijk', 'idle', null])
+  assert.equal(host.of('notice').length, 0)
+  assert.equal(host.of('setBlocked').length, 0)
+  assert.equal(fq.calls.length, 0)
+  assert.equal(host.traces.length, 0)
+
+  // Without a cause, the log line has no cause.
+  host.sdkError = Object.assign(new Error('No kit.'), { code: 'agent_kit_absent' })
+  runner.sendPrompt('abcdefghijk', 'again')
+  await settle(runner.isRunning, 'abcdefghijk')
+  assert.deepEqual(host.of('log').at(-1), ['[sdk]', 'abcdefgh', 'prompt not sent: the Agent SDK is not installed'])
+  assert.deepEqual(host.of('setState').at(-1), ['abcdefghijk', 'idle', null])
+
+  // The old name no longer means anything: the turn fails like any other load error.
+  host.sdkError = Object.assign(new Error('Old code.'), { code: 'sdk_missing', cause: 'ENOENT' })
+  const before = host.events('abcdefghijk').length
+  runner.sendPrompt('abcdefghijk', 'third')
+  await settle(runner.isRunning, 'abcdefghijk')
+  assert.ok(!host.events('abcdefghijk').slice(before).some((e) => e.kind === 'notice' && e.text === 'Not sent. Old code.'))
+  assert.deepEqual(host.of('notice').at(-1), ['abcdefghijk', 'Claude Code stopped with an error: Old code.', 'error'])
+  assert.equal(host.sessions.get('abcdefghijk')!.state, 'error')
+  assert.equal(host.of('log').filter((l) => l.includes('prompt not sent: the Agent SDK is not installed')).length, 2)
+  assert.equal(fq.calls.length, 0)
 })
