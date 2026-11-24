@@ -154,13 +154,13 @@ internal fun LimitCard(hub: Hub, s: Session, b: Blocked, other: Provider?, onMov
     val needsYou = !ready && (ProviderWords.needsYou(st) || (st == null && r == null))
     val creditBack = ready && b.kind == Blocked.PROVIDER && (CREDIT_402.containsMatchIn(b.text) || b.text.contains("credit", ignoreCase = true))
     val balance = ProviderWords.balance(res, provider?.balance, provider?.status)
-    val resumeShown = r != null && (r.armed || r.off) && r.why != "no_reset"
+    val resumeShown = r != null && (r.armed || r.off) && r.why != "no_refill"
 
     val title = when {
         ready && b.kind == Blocked.PROVIDER ->
             stringResource(if (creditBack) R.string.provider_credit_back_title else R.string.provider_back_title, name)
         ready && b.kind == Blocked.SIGNED_IN && r.why != "dropped" -> stringResource(R.string.resume_ready_login)
-        ready && r.why == "slept" -> stringResource(R.string.resume_ready_slept)
+        ready && r.why == "suspended" -> stringResource(R.string.resume_ready_slept)
         ready && r.why == "dropped" -> stringResource(R.string.resume_ready_dropped)
         ready -> stringResource(R.string.resume_ready_limit)
         else -> ProviderWords.title(res, name, st)
@@ -221,10 +221,10 @@ private const val OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits"
 
 /** The words for why a session won't carry on by itself, or null. */
 private fun whyWords(why: String?): Int? = when (why) {
-    "far" -> R.string.resume_why_far
-    "repeated" -> R.string.resume_why_repeated
+    "way_off" -> R.string.resume_why_far
+    "again_said" -> R.string.resume_why_repeated
     "setting" -> R.string.resume_why_setting
-    "exited" -> R.string.resume_why_exited
+    "quit" -> R.string.resume_why_exited
     else -> null
 }
 
@@ -241,7 +241,7 @@ private fun limitWays(ready: Boolean, state: String?, openRouter: Boolean, r: Re
             ways += LimitWay.TryAgainQuiet
         }
         ProviderStatus.BAD_KEY -> ways += LimitWay.FixKey
-        ProviderStatus.DOWN, ProviderStatus.LIMITED -> if (r == null || r.why == "no_reset") ways += LimitWay.TryAgain
+        ProviderStatus.DOWN, ProviderStatus.LIMITED -> if (r == null || r.why == "no_refill") ways += LimitWay.TryAgain
     }
     if (hasOther) ways += if (needsYou) LimitWay.OtherMain else LimitWay.OtherOutline
     return ways

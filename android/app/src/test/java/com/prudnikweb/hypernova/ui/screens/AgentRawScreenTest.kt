@@ -25,8 +25,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-private const val TEXT = "{\n  \"theme\": \"dark\",\n  \"hooks\": {\n    \"Stop\": [\n      1,\n      2\n    ],\n    \"Start\": []\n  },\n  \"env\": {\n    \"API_KEY\": \"<hidden on the server>\"\n  }\n}\n"
-private fun reply(text: String, hash: String = "h1", more: String = "") = JSONObject("""{"agent":"claude","scope":"user","folder":"home","folders":[{"id":"home","name":"~"},{"id":"f1","name":"parser"}],"where":"~/.claude/settings.json","placeholder":"<hidden on the server>","state":"ok","hash":"$hash","hidden":1,"undo":null$more}""").put("text", text).toString()
+private const val TEXT = "{\n  \"theme\": \"dark\",\n  \"scriptCount\": {\n    \"Stop\": [\n      1,\n      2\n    ],\n    \"Start\": []\n  },\n  \"variables\": {\n    \"API_KEY\": \"<hidden on the server>\"\n  }\n}\n"
+private fun reply(text: String, hash: String = "h1", more: String = "") = JSONObject("""{"engine":"claude","reach":"user","directory":"home","directories":[{"ref":"home","handle":"~"},{"ref":"f1","handle":"parser"}],"place":"~/.claude/settings.json","maskText":"<hidden on the server>","condition":"fine","digest":"$hash","notShown":1,"undo":null$more}""").put("content", text).toString()
 
 /** Agents & providers › Claude Code's Settings › JSON (ui/settings/RawScreens.kt). */
 @RunWith(RobolectricTestRunner::class)
@@ -38,7 +38,7 @@ class AgentRawScreenTest {
     @Before fun setUp() = resetPrefs()
 
     private fun open(text: String = TEXT) {
-        hub.on("GET /v1/agents/raw", reply(text))
+        hub.on("GET /api/engines/settings-file", reply(text))
         rule.setContent { Harness(spy) { AgentRawScreen(hub, "claude", onBack = {}) } }
         rule.waitForIdle()
     }
@@ -47,9 +47,9 @@ class AgentRawScreenTest {
     private fun fold(path: String) = rule.onNode(hasContentDescription(str(R.string.raw_fold, path)))
     private fun unfold(path: String) = rule.onNode(hasContentDescription(str(R.string.raw_unfold, path)))
     private fun line(n: Int) = rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("line $n")))
-    private fun saved() = hub.calls.last { it.first == "POST" && it.second == "/v1/agents/raw" }.third!!
-    private fun saves() = hub.calls.count { it.first == "POST" && it.second == "/v1/agents/raw" }
-    private fun ok() = Result.success(JSONObject("""{"ok":true,"changed":true,"hash":"h2"}"""))
+    private fun saved() = hub.calls.last { it.first == "POST" && it.second == "/api/engines/settings-file" }.third!!
+    private fun saves() = hub.calls.count { it.first == "POST" && it.second == "/api/engines/settings-file" }
+    private fun ok() = Result.success(JSONObject("""{"success":true,"altered":true,"digest":"h2"}"""))
 
     @Config(qualifiers = "+h1400dp")
     @Test fun itOpensOpenWhenShortWithItsWhereAndWhatsHidden() {
@@ -64,7 +64,7 @@ class AgentRawScreenTest {
 
     @Config(qualifiers = "+h1400dp")
     @Test fun aLongFileOpensWithTheTopLevelShowingAndDeeperFoldedSayingHowMany() {
-        val long = "{\n" + (1..30).joinToString(",\n") { "  \"k$it\": {\n    \"inside$it\": 1,\n    \"b\": 2\n  }" } + ",\n  \"list\": [\n    1,\n    2,\n    3\n  ]\n}\n"
+        val long = "{\n" + (1..30).joinToString(",\n") { "  \"k$it\": {\n    \"inside$it\": 1,\n    \"b\": 2\n  }" } + ",\n  \"pile\": [\n    1,\n    2,\n    3\n  ]\n}\n"
         open(long)
         unfold("k1").assertExists()
         unfold("list").assertExists()
@@ -81,7 +81,7 @@ class AgentRawScreenTest {
     @Config(qualifiers = "+h1400dp")
     @Test fun foldingNeverChangesWhatsSavedAndEditsWorkWithPartsFolded() {
         open()
-        hub.on("POST /v1/agents/raw", """{"ok":true,"changed":true,"hash":"h2"}""")
+        hub.on("POST /api/engines/settings-file", """{"success":true,"altered":true,"digest":"h2"}""")
         fold("hooks").performScrollTo().performClick()
         rule.waitForIdle()
         seen("2 keys },")
@@ -90,7 +90,7 @@ class AgentRawScreenTest {
         line(1).performTextReplacement("{\n  \"theme\": \"light\",")
         rule.waitForIdle()
         tap(str(R.string.raw_save))
-        assertEquals(TEXT.replace("dark", "light"), saved().getString("text"))
+        assertEquals(TEXT.replace("dark", "light"), saved().getString("content"))
         assertEquals("h1", saved().getString("expected"))
     }
 
@@ -119,7 +119,7 @@ class AgentRawScreenTest {
     @Config(qualifiers = "+h1400dp")
     @Test fun invalidTextSaysWhereSendsNothingAndFoldingFallsBackToPlainWithNothingLost() {
         open()
-        hub.on("POST /v1/agents/raw", """{"ok":true,"changed":true,"hash":"h2"}""")
+        hub.on("POST /api/engines/settings-file", """{"success":true,"altered":true,"digest":"h2"}""")
         fold("hooks").performScrollTo().performClick()
         rule.waitForIdle()
         val broken = "{\n  \"theme\": oops,"
@@ -141,13 +141,13 @@ class AgentRawScreenTest {
         fold("env").assertExists()
         unfold("hooks").assertExists()
         tap(str(R.string.raw_save))
-        assertEquals(TEXT.replace("dark", "fine"), saved().getString("text"))
+        assertEquals(TEXT.replace("dark", "fine"), saved().getString("content"))
     }
 
     @Config(qualifiers = "+h1400dp")
     @Test fun whatTheServerWantsCheckedGoesOnTheConfirmThenItSaysSo() {
         hub.handler = { m, path, body ->
-            if (m == "POST" && path == "/v1/agents/raw") {
+            if (m == "POST" && path == "/api/engines/settings-file") {
                 if (body!!.optBoolean("confirmRun")) ok() else Result.failure(AgentSettingRefused("confirm_run", "These change what runs:\n\nhooks: {\"Stop\":[]}"))
             } else null
         }
@@ -168,7 +168,7 @@ class AgentRawScreenTest {
 
     @Config(qualifiers = "+h1400dp")
     @Test fun aRefusalOrAChangedFileIsSaidAndWhatsTypedStays() {
-        hub.fails("POST /v1/agents/raw", AgentSettingRefused("file_changed", "That file changed on the server since you opened it."))
+        hub.fails("POST /api/engines/settings-file", AgentSettingRefused("file_changed", "That file changed on the server since you opened it."))
         open()
         line(1).performTextReplacement("{\n  \"theme\": \"mine\",")
         rule.waitForIdle()
@@ -192,7 +192,7 @@ class AgentRawScreenTest {
     }
 
     @Test fun aFileThatDoesntParseIsNotShownAndSaysWhere() {
-        hub.on("GET /v1/agents/raw", """{"agent":"claude","scope":"user","folder":"home","folders":[],"where":"~/.claude/settings.json","placeholder":"x","state":"malformed","hash":"h","text":null,"hidden":0,"line":3,"column":4,"undo":null}""")
+        hub.on("GET /api/engines/settings-file", """{"engine":"claude","reach":"user","directory":"home","directories":[],"place":"~/.claude/settings.json","maskText":"x","condition":"malformed","digest":"h","content":null,"notShown":0,"rowNumber":3,"column":4,"undo":null}""")
         rule.setContent { Harness(spy) { AgentRawScreen(hub, "claude", onBack = {}) } }
         rule.waitForIdle()
         seen(str(R.string.raw_malformed, 3, 4))
@@ -201,14 +201,14 @@ class AgentRawScreenTest {
 
     @Config(qualifiers = "+h1400dp")
     @Test fun undoIsOfferedAndAsksWhereItMust() {
-        hub.handler = { m, path, body -> if (m == "POST" && path == "/v1/agents/raw/undo") { if (body!!.optBoolean("confirmRun")) ok() else Result.failure(AgentSettingRefused("confirm_run", "Putting this back: hooks")) } else null }
-        hub.on("GET /v1/agents/raw", reply(TEXT, more = "").replace("\"undo\":null", "\"undo\":{\"scope\":\"user\",\"folder\":null,\"needsCheck\":true}"))
+        hub.handler = { m, path, body -> if (m == "POST" && path == "/api/engines/settings-file/revert") { if (body!!.optBoolean("confirmRun")) ok() else Result.failure(AgentSettingRefused("confirm_run", "Putting this back: hooks")) } else null }
+        hub.on("GET /api/engines/settings-file", reply(TEXT, more = "").replace("\"undo\":null", "\"undo\":{\"reach\":\"user\",\"directory\":null,\"needsCheck\":true}"))
         rule.setContent { Harness(spy) { AgentRawScreen(hub, "claude", onBack = {}) } }
         rule.waitForIdle()
         tap(str(R.string.raw_undo_body))
         spy.confirms.single().onConfirm()
         rule.waitForIdle()
-        assertNotNull(hub.calls.last { it.second == "/v1/agents/raw/undo" }.third?.optBoolean("confirmRun")?.takeIf { it })
+        assertNotNull(hub.calls.last { it.second == "/api/engines/settings-file/revert" }.third?.optBoolean("confirmRun")?.takeIf { it })
         assertFalse(hub.calls.isEmpty())
     }
 }

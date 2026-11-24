@@ -219,7 +219,7 @@ class EditorTest {
         type("Name", "Box")
         type("Address", "http://api.example.com")
         tap("Save")
-        rec.saveReply.complete(Reply.Declined("insecure_url", "Use https for that host."))
+        rec.saveReply.complete(Reply.Declined("address_not_safe", "Use https for that host."))
         rule.waitForIdle()
         assertTrue(shown("Use https for that host."))
         assertFalse(shown(BackendWords.clearTextWarning))
@@ -318,7 +318,7 @@ class EditorTest {
         rec.checkReply = CompletableDeferred()
         tap("Test key")
         type("Address", "https://openrouter.ai/api/v2")
-        rec.checkReply.complete(Reply.Declined("bad_url", "Bad address."))
+        rec.checkReply.complete(Reply.Declined("address_wrong", "Bad address."))
         rule.waitForIdle()
         assertFalse(shown("Bad address."))
     }
@@ -354,7 +354,7 @@ class EditorTest {
 
         rec.checkReply = CompletableDeferred()
         tap("Test key")
-        rec.checkReply.complete(Reply.Declined("bad_url", "Unknown host."))
+        rec.checkReply.complete(Reply.Declined("address_wrong", "Unknown host."))
         rule.waitForIdle()
         assertInOrder("Address", "Unknown host.", "API key")
         assertNotNull(fieldError("Address"))
@@ -575,7 +575,7 @@ class EditorTest {
     fun saveRefusalUnderEachField() {
         val rec = open("lite", BackendKind.Compatible, listOf(compatible()))
         val cases = listOf(
-            Triple("bad_name", "Name", "API key"),
+            Triple("handle_wrong", "Name", "API key"),
             Triple("missing_url", "Address", "API key"),
             Triple("bad_key_format", "API key", "Test key"),
         )
@@ -598,6 +598,49 @@ class EditorTest {
         assertInOrder("Haiku stand-in", "Try again later.", "Save")
         assertFalse(shown("Refused: bad_key_format."), "a new save clears refusals")
         assertTrue(rec.finished.isEmpty())
+    }
+
+    @Test
+    fun oldRefusalCodesGoAboveSaveLikeAnyUnknownCode() {
+        val rec = open("lite", BackendKind.Compatible, listOf(compatible()))
+        listOf("bad_name", "bad_url", "insecure_url").forEach { code ->
+            rec.saveReply = CompletableDeferred()
+            tap("Save")
+            val msg = "Old code: $code."
+            rec.saveReply.complete(Reply.Declined(code, msg))
+            rule.waitForIdle()
+            assertEquals("danger", rule.colourOf(msg))
+            assertInOrder("Haiku stand-in", msg, "Save")
+            assertNull(fieldError("Name"), code)
+            assertNull(fieldError("Address"), code)
+            assertNull(fieldError("API key"), code)
+        }
+    }
+
+    @Test
+    fun oldInsecureCodeDoesNotHideTheClearTextWarning() {
+        val rec = open(null, BackendKind.Compatible)
+        type("Name", "Box")
+        type("Address", "http://api.example.com")
+        tap("Save")
+        rec.saveReply.complete(Reply.Declined("insecure_url", "Use https for that host."))
+        rule.waitForIdle()
+        assertTrue(shown("Use https for that host."))
+        assertTrue(shown(BackendWords.clearTextWarning))
+        assertNull(fieldError("Address"))
+    }
+
+    @Test
+    fun oldAddressCodeFromAKeyCheckIsNotUnderTheAddress() {
+        val rec = open("or", BackendKind.OpenRouter, listOf(storedOpenRouter()))
+        tap("Test key")
+        rec.checkReply.complete(Reply.Declined("bad_url", "Unknown host."))
+        rule.waitForIdle()
+        assertTrue(shown("Unknown host."))
+        assertNull(fieldError("Address"))
+        // Typing in the address doesn't clear a refusal that isn't the address's.
+        type("Address", "https://openrouter.ai/api/v1")
+        assertTrue(shown("Unknown host."))
     }
 
     // ---- Models ----

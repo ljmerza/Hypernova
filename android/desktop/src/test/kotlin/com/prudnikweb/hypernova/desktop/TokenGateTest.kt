@@ -65,7 +65,7 @@ class TokenGateTest {
             shelf.locked = false
             onNodeWithText(Ui.desk_token_retry.text()).performClick()
             until("linked") { Core.live?.link?.state == LinkState.Connected && d.issued.isNotEmpty() }
-            assertEquals("Bearer hn_onlyOneToken", d.calls("POST", "/v1/device/cert").first().auth)
+            assertEquals("Bearer hn_onlyOneToken", d.calls("POST", "/api/phones/certificate").first().auth)
             assertEquals(TokenPlace.InKeychain, platform.tokens.place)
             assertEquals(KeyPlace.InKeychain, platform.keys.place)
 

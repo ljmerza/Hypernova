@@ -113,13 +113,13 @@ class SessionInfoTest {
 
     @Test fun theGitFieldsAreReadAndAnOlderMacHasNone() {
         val c = readChangeList(
-            JSONObject("""{"git":true,"branch":"main","scope":"session","files":[],"others":0,"hidden":0,"more":false,"totalAdd":0,"totalDel":0,
-                "upstream":"origin/main","ahead":3,"behind":0,"dirty":5,"worktree":"sheet-info"}"""),
+            JSONObject("""{"isRepo":true,"headName":"main","reach":"chat","documents":[],"elsewhereCount":0,"notShown":0,"beyondShown":false,"plusTotal":0,"minusTotal":0,
+                "upstream":"origin/main","ahead":3,"trailing":0,"uncommitted":5,"worktree":"sheet-info"}"""),
         )
         assertEquals(listOf<Any?>("origin/main", 3, 0, 5, "sheet-info"), listOf(c.upstream, c.ahead, c.behind, c.uncommitted, c.worktree))
-        val gone = readChangeList(JSONObject("""{"git":true,"branch":"topic","upstream":"origin/topic","ahead":null,"behind":null,"dirty":0,"worktree":null}"""))
+        val gone = readChangeList(JSONObject("""{"isRepo":true,"headName":"topic","upstream":"origin/topic","ahead":null,"trailing":null,"uncommitted":0,"worktree":null}"""))
         assertEquals(listOf<Any?>("origin/topic", null, null, 0, null), listOf(gone.upstream, gone.ahead, gone.behind, gone.uncommitted, gone.worktree))
-        val old = readChangeList(JSONObject("""{"git":true,"branch":"main"}"""))
+        val old = readChangeList(JSONObject("""{"isRepo":true,"headName":"main"}"""))
         assertEquals(listOf<Any?>(null, null, null, null, null), listOf(old.upstream, old.ahead, old.behind, old.uncommitted, old.worktree))
     }
 }

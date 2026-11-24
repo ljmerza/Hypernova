@@ -1,6 +1,8 @@
 package com.prudnikweb.hypernova.data.notify
 
+import com.prudnikweb.hypernova.data.AllowRule
 import com.prudnikweb.hypernova.data.NeedsYouSummary
+import com.prudnikweb.hypernova.data.NotifyButtons
 import com.prudnikweb.hypernova.data.Notice
 import com.prudnikweb.hypernova.R
 import com.prudnikweb.hypernova.data.Session
@@ -24,7 +26,7 @@ class ShadeApprovalTest {
     private fun failed(a: WApproval, server: String? = null): Card = post(a, failed = true, server = server)
 
     private val untitled = "Untitled session"
-    private fun summary(a: WApproval, s: Session? = aSession()) = NeedsYouSummary.of(a, s, untitled)
+    private fun summary(a: WApproval, s: Session? = aSession()) = ApprovalCards.summary(a, s, untitled)
 
     private val longLines = anAsk(
         input = mapOf(
@@ -40,8 +42,8 @@ class ShadeApprovalTest {
 
     @Test fun titlesWithAName() {
         assertEquals("needs_you_head(Fixer,Bash)", post().title.read())
-        assertEquals("needs_you_head(Fixer,needs_you_question)", post(anAsk(kind = "question", questions = listOf(aQuestion()))).title.read())
-        assertEquals("needs_you_head(Fixer,needs_you_plan)", post(anAsk(kind = "plan", plan = "# Do it")).title.read())
+        assertEquals("needs_you_head(Fixer,needs_you_question)", post(anAsk(kind = "inquiry", questions = listOf(aQuestion()))).title.read())
+        assertEquals("needs_you_head(Fixer,needs_you_plan)", post(anAsk(kind = "proposal", plan = "# Do it")).title.read())
     }
 
     @Test fun mcpToolByItsShortName() {
@@ -51,15 +53,15 @@ class ShadeApprovalTest {
 
     @Test fun titlesWithOnlyAProject() {
         assertEquals("needs_you_head(shop,Bash)", post(s = aSession(name = "  ")).title.read())
-        assertEquals("needs_you_head(shop,needs_you_question)", post(anAsk(kind = "question"), aSession(name = "")).title.read())
-        assertEquals("needs_you_head(shop,needs_you_plan)", post(anAsk(kind = "plan"), aSession(name = "Untitled session")).title.read())
+        assertEquals("needs_you_head(shop,needs_you_question)", post(anAsk(kind = "inquiry"), aSession(name = "")).title.read())
+        assertEquals("needs_you_head(shop,needs_you_plan)", post(anAsk(kind = "proposal"), aSession(name = "Untitled session")).title.read())
     }
 
     @Test fun titlesWithNoSession() {
         assertEquals("needs_you_head_plain(Bash)", post(s = aSession(name = "Untitled session", project = " ")).title.read())
         assertEquals("needs_you_head_plain(Bash)", post(s = null).title.read())
-        assertEquals("needs_you_head_plain(needs_you_question)", post(anAsk(kind = "question"), null).title.read())
-        assertEquals("needs_you_head_plain(needs_you_plan)", post(anAsk(kind = "plan"), aSession(name = "", project = "")).title.read())
+        assertEquals("needs_you_head_plain(needs_you_question)", post(anAsk(kind = "inquiry"), null).title.read())
+        assertEquals("needs_you_head_plain(needs_you_plan)", post(anAsk(kind = "proposal"), aSession(name = "", project = "")).title.read())
     }
 
     @Test fun titleWithASessionButNoTool() {
@@ -167,7 +169,7 @@ class ShadeApprovalTest {
     // ---- a question's and a plan's buttons ----
 
     @Test fun planButtons() {
-        val c = post(anAsk(kind = "plan", plan = "# Fix"), server = "b7")
+        val c = post(anAsk(kind = "proposal", plan = "# Fix"), server = "b7")
         assertEquals(listOf("keep_planning", "approve_plan"), c.acts.map { it.words.read() })
         val keep = c.acts[0].fire as Fire.Broadcast
         val approve = c.acts[1].fire as Fire.Broadcast
@@ -178,7 +180,7 @@ class ShadeApprovalTest {
     }
 
     @Test fun questionPicks() {
-        val c = post(anAsk(kind = "question", questions = listOf(aQuestion("Which?", "Red", "Blue"))))
+        val c = post(anAsk(kind = "inquiry", questions = listOf(aQuestion("Which?", "Red", "Blue"))))
         assertEquals(listOf("Red", "Blue"), c.acts.map { it.words.read() })
         val red = c.acts[0].fire as Fire.Broadcast
         assertEquals(Wire.PICK, red.action)
@@ -186,17 +188,17 @@ class ShadeApprovalTest {
     }
 
     @Test fun questionTooBigHasOpen() {
-        val c = post(anAsk(kind = "question", questions = listOf(aQuestion("Which?", "A1", "B2", "C3", "D4"))), server = "b7")
+        val c = post(anAsk(kind = "inquiry", questions = listOf(aQuestion("Which?", "A1", "B2", "C3", "D4"))), server = "b7")
         assertEquals(listOf("notif_open"), c.acts.map { it.words.read() })
         assertEquals(Fire.Open(Opening(Door.Session, "s1", "b7")), c.acts[0].fire)
         assertEquals(c.tap, (c.acts[0].fire as Fire.Open).to)
     }
 
     @Test fun questionAndPlanHaveNoAllowAndNoReason() {
-        val q = post(anAsk(kind = "question", summary = "Colour?", reason = "Needed", questions = listOf(aQuestion("Which?", "Red", "Blue"))))
+        val q = post(anAsk(kind = "inquiry", summary = "Colour?", reason = "Needed", questions = listOf(aQuestion("Which?", "Red", "Blue"))))
         assertEquals("Which?", q.text.read())
         assertEquals("Which?\n• Red\n• Blue", q.big.read())
-        val p = post(anAsk(kind = "plan", summary = "Plan", reason = "Needed", plan = "# Fix the cart\nThen test"))
+        val p = post(anAsk(kind = "proposal", summary = "Plan", reason = "Needed", plan = "# Fix the cart\nThen test"))
         assertEquals("Fix the cart", p.text.read())
         assertEquals("Fix the cart", p.big.read())
         for (c in listOf(q, p)) {
@@ -282,5 +284,109 @@ class ShadeApprovalTest {
         t.desk.approval(anAsk(id = "a1"), null, false, null)
         t.desk.approval(anAsk(id = "a2"), null, false, "b7")
         assertEquals(mapOf("a1" to "", "a2" to "b7"), t.desk.remembered())
+    }
+
+    // ---- Change 4: the server's kind words ----
+
+    @Test fun callIsAToolsAsk() {
+        val s = summary(anAsk())
+        assertEquals(NeedsYouSummary.Kind.Tool, s.kind)
+        assertEquals("Bash", s.tool)
+        assertEquals("ls -la", s.exact)
+        assertEquals(NeedsYouSummary.Kind.Question, summary(anAsk(kind = "inquiry", questions = listOf(aQuestion()))).kind)
+        assertEquals(NeedsYouSummary.Kind.Plan, summary(anAsk(kind = "proposal", plan = "# Do it")).kind)
+    }
+
+    /** What an approval of a word nobody knows gives, with everything else the same. */
+    private fun asUnknown(a: WApproval, server: String? = "b7"): Card = post(a.copy(kind = "elicit"), server = server)
+
+    @Test fun oldToolWordIsAnUnknownKind() {
+        val old = anAsk(kind = "tool")
+        val c = post(old, server = "b7")
+        assertEquals(asUnknown(old), c)
+        assertTrue(c.acts.isEmpty())
+        assertNull(summary(old).exact)
+        assertNotEquals(post(anAsk(), server = "b7").acts, c.acts)
+        val failedOld = post(old, failed = true, server = "b7")
+        assertTrue(failedOld.acts.isEmpty())
+    }
+
+    @Test fun oldQuestionWordIsAnUnknownKind() {
+        val old = anAsk(kind = "question", questions = listOf(aQuestion("Which?", "Red", "Blue")))
+        val c = post(old, server = "b7")
+        assertEquals(asUnknown(old), c)
+        assertEquals("needs_you_head(Fixer,Bash)", c.title.read())
+        assertTrue(c.acts.isEmpty())
+        assertEquals(NeedsYouSummary.Kind.Tool, summary(old).kind)
+    }
+
+    @Test fun oldPlanWordIsAnUnknownKind() {
+        val old = anAsk(kind = "plan", plan = "# Fix the cart")
+        val c = post(old, server = "b7")
+        assertEquals(asUnknown(old), c)
+        assertEquals("needs_you_head(Fixer,Bash)", c.title.read())
+        assertTrue(c.acts.isEmpty())
+    }
+
+    @Test fun callIsTheSameAsTheOldToolWordWas() {
+        // A call's whole notification: the summary, buttons and every field a tool's ask had before Change 4.
+        val c = post(anAsk(), server = "b7")
+        assertEquals("needs_you_head(Fixer,Bash)", c.title.read())
+        assertEquals("ls -la", c.text.read())
+        assertEquals(listOf(Wire.DENY, Wire.ALLOW), c.acts.map { (it.fire as Fire.Broadcast).action })
+        assertEquals(Ids.approval("a1"), c.id)
+    }
+
+    // ---- Change 5: the host reads the new words; each approval reaches it as it came ----
+
+    private val everyKind = listOf("call", "inquiry", "proposal", "tool", "question", "plan", "elicit", "")
+
+    private fun withKind(kind: String): WApproval =
+        anAsk(kind = kind, questions = listOf(aQuestion("Which?", "Red", "Blue")), plan = "# Fix the cart")
+
+    @Test fun summaryIsTheHostsOwnForTheApprovalAsItCame() {
+        for (kind in everyKind) {
+            val a = withKind(kind)
+            for (s in listOf(aSession(), aSession(name = ""), null)) {
+                assertEquals(kind, NeedsYouSummary.of(a, s, untitled), ApprovalCards.summary(a, s, untitled))
+            }
+        }
+    }
+
+    @Test fun buttonsAreTheHostsOwnForTheApprovalAsItCame() {
+        for (kind in everyKind.filter { it != "call" }) {
+            val a = withKind(kind)
+            val words = NotifyButtons.forApproval(a).orEmpty().map { b ->
+                b.label ?: when (b.word) {
+                    NotifyButtons.Word.KeepPlanning -> "keep_planning"
+                    NotifyButtons.Word.ApprovePlan -> "approve_plan"
+                    NotifyButtons.Word.Open -> "notif_open"
+                    else -> b.word.toString()
+                }
+            }
+            assertEquals(kind, words, post(a).acts.map { it.words.read() })
+        }
+    }
+
+    @Test fun hostKnowsTheNewWordsAndNotTheOld() {
+        assertEquals(NeedsYouSummary.Kind.Question, NeedsYouSummary.kindOf("inquiry"))
+        assertEquals(NeedsYouSummary.Kind.Plan, NeedsYouSummary.kindOf("proposal"))
+        assertEquals(NeedsYouSummary.Kind.Tool, NeedsYouSummary.kindOf("question"))
+        assertEquals(NeedsYouSummary.Kind.Tool, NeedsYouSummary.kindOf("plan"))
+        assertEquals("ls -la", AllowRule.answerable(anAsk(), NeedsYouSummary.LINE_MAX))
+        assertNull(AllowRule.answerable(anAsk(kind = "tool"), NeedsYouSummary.LINE_MAX))
+        assertNull(NotifyButtons.forApproval(withKind("question")))
+        assertNull(NotifyButtons.forApproval(withKind("plan")))
+    }
+
+    @Test fun oldWordsKeepNoneOfTheirOldEffect() {
+        // Each old word, posted, is exactly what its new word is not: titled like a tool's, never whole, no buttons.
+        for ((old, new) in listOf("tool" to "call", "question" to "inquiry", "plan" to "proposal")) {
+            val c = post(withKind(old), server = "b7")
+            assertEquals(old, post(withKind("elicit"), server = "b7"), c)
+            assertNotEquals(old, post(withKind(new), server = "b7"), c)
+            assertTrue(old, c.acts.isEmpty())
+            assertNull(old, summary(withKind(old)).exact)
+        }
     }
 }

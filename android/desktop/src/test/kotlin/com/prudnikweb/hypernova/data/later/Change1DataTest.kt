@@ -26,10 +26,10 @@ fun newItem(
 class Change1ParseTest {
     @Test
     fun parsesANewSessionItem() {
-        val json = """[{"id":"n","sessionId":null,"text":"Go","when":{"kind":"repeat","days":[1,2,3,4,5],"time":"09:00"},
-            "status":"waiting","why":null,"createdAt":1,"updatedAt":2,"nextAt":3,"lastSentAt":null,"timesSent":2,
-            "failuresInARow":0,"lastSessionId":"s7",
-            "newSession":{"folder":"/w/dashboard","agent":"codex","permissionMode":"plan","title":"Morning sweep"}}]"""
+        val json = """[{"ref":"n","chatRef":null,"content":"Go","schedule":{"category":"weekly","weekPattern":[1,2,3,4,5],"clock":"09:00"},
+            "progress":"queued_up","because":null,"madeTime":1,"revisedTime":2,"dueTime":3,"deliveredTime":null,"timesSent":2,
+            "failuresInARow":0,"lastChatRef":"s7",
+            "startChat":{"directory":"/w/dashboard","engine":"codex","askMode":"plan","heading":"Morning sweep"}}]"""
         val it = parseWaitingItems(json).single()
         assertNull(it.sessionId)
         assertEquals(NewSession("/w/dashboard", LaterAgent.Codex, "plan", "Morning sweep"), it.newSession)
@@ -39,8 +39,8 @@ class Change1ParseTest {
 
     @Test
     fun missingNewFieldsAreNull() {
-        val json = """[{"id":"a","sessionId":"s","text":"t","when":{"kind":"idle"},"status":"waiting"},
-            {"id":"b","text":"t","when":{"kind":"idle"},"status":"waiting","newSession":{"folder":"/x","agent":"claude"}}]"""
+        val json = """[{"ref":"a","chatRef":"s","content":"t","schedule":{"category":"idle"},"progress":"queued_up"},
+            {"ref":"b","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"directory":"/x","engine":"claude"}}]"""
         val (a, b) = parseWaitingItems(json)
         assertNull(a.newSession); assertNull(a.lastSessionId)
         assertNull(b.sessionId)
@@ -49,20 +49,20 @@ class Change1ParseTest {
 
     @Test
     fun parsesFolderGoneAndLimited() {
-        val json = """[{"id":"a","text":"t","when":{"kind":"idle"},"status":"failed","why":"folder_gone","newSession":{"folder":"/x","agent":"claude"}},
-            {"id":"b","text":"t","when":{"kind":"limit"},"status":"held","why":"limited","newSession":{"folder":"/x","agent":"claude"}}]"""
+        val json = """[{"ref":"a","content":"t","schedule":{"category":"idle"},"progress":"failed","because":"folder_gone","startChat":{"directory":"/x","engine":"claude"}},
+            {"ref":"b","content":"t","schedule":{"category":"limit"},"progress":"held","because":"limited","startChat":{"directory":"/x","engine":"claude"}}]"""
         assertEquals(listOf(LaterWhy.FolderGone, LaterWhy.Limited), parseWaitingItems(json).map { it.why })
     }
 
     @Test
     fun skipsItemsWithNowhereToGoOrABadNewSession() {
         val json = """[
-            {"id":"a","sessionId":null,"text":"t","when":{"kind":"idle"},"status":"waiting"},
-            {"id":"b","text":"t","when":{"kind":"idle"},"status":"waiting","newSession":{"folder":"/x","agent":"gpt"}},
-            {"id":"c","text":"t","when":{"kind":"idle"},"status":"waiting","newSession":{"agent":"claude"}},
-            {"id":"d","text":"t","when":{"kind":"idle"},"status":"waiting","newSession":"oops"},
-            {"id":"e","text":"t","when":{"kind":"idle"},"status":"waiting","newSession":{"folder":"/x","agent":"claude","title":5}},
-            {"id":"ok","text":"t","when":{"kind":"idle"},"status":"waiting","newSession":{"folder":"/x","agent":"claude"}}]"""
+            {"ref":"a","chatRef":null,"content":"t","schedule":{"category":"idle"},"progress":"queued_up"},
+            {"ref":"b","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"directory":"/x","engine":"gpt"}},
+            {"ref":"c","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"engine":"claude"}},
+            {"ref":"d","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":"oops"},
+            {"ref":"e","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"directory":"/x","engine":"claude","heading":5}},
+            {"ref":"ok","content":"t","schedule":{"category":"idle"},"progress":"queued_up","startChat":{"directory":"/x","engine":"claude"}}]"""
         assertEquals(listOf("ok"), parseWaitingItems(json).map { it.id })
     }
 

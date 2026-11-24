@@ -89,14 +89,14 @@ private fun kindOf(kind: String) = when (kind) {
 private fun BackendKind.wire() = when (this) {
     BackendKind.Subscription -> "anthropic"
     BackendKind.OpenRouter -> "openrouter"
-    BackendKind.Compatible -> "custom"
+    BackendKind.Compatible -> "self_hosted"
 }
 
 private fun Balance.spend() = Spend(
     remaining, usedToday, freeLeft, freeLimit,
     when (error) {
         null -> null
-        "bad_key" -> SpendReadError.KeyRejected
+        "key_refused" -> SpendReadError.KeyRejected
         else -> SpendReadError.Unreachable
     },
 )

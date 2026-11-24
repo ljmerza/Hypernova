@@ -87,7 +87,7 @@ class RewindSheetTest {
     }
 
     @Test fun aRewindOfASessionInATerminalNothingHoldsSaysItStays() {
-        rewindSheetOf(Samples.session("s-out", "Out there", SessionState.Working, 0).copy(origin = "terminal", term = null, agentJob = null))
+        rewindSheetOf(Samples.session("s-out", "Out there", SessionState.Working, 0).copy(origin = "tty", term = null, agentJob = null))
         rule.onNodeWithText(str(R.string.chat_rewind_stays)).assertExists()
         // "Rewinding stops it" would be untrue here.
         rule.onNodeWithText(str(R.string.chat_rewind_working)).assertDoesNotExist()

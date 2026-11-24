@@ -129,9 +129,9 @@ class WidgetSyncTest {
     /** The header of the picture [m], as the launcher shows it. */
     private fun header(m: WidgetModel): View = WidgetViews.build(app, widget, m).apply(app, FrameLayout(app))
 
-    private fun newApproval(id: String, sid: String) = msg("approval") { put("approval", approval(id, sid)) }
+    private fun newApproval(id: String, sid: String) = msg("permit.opened") { put("permit", approval(id, sid)) }
 
-    private fun waiting(sid: String) = msg("session") { put("session", session(sid, state = "needs_you")) }
+    private fun waiting(sid: String) = msg("chat.changed") { put("chat", session(sid, state = "your_turn")) }
 
     // ─── When it redraws (WG3) ───
 
@@ -166,8 +166,8 @@ class WidgetSyncTest {
         z2.push(newApproval("a1", "s1"))
         settle()
         // Answered elsewhere before the gap is up: what's on screen is right again.
-        z2.push(msg("approval.resolved") { put("id", "a1"); put("decision", "allow") })
-        z2.push(msg("session") { put("session", session("s1")) })
+        z2.push(msg("permit.settled") { put("ref", "a1"); put("verdict", "grant") })
+        z2.push(msg("chat.changed") { put("chat", session("s1")) })
         settle()
         pass(2_000)
         assertTrue("nothing new to draw: $draws", draws.isEmpty())
@@ -196,7 +196,7 @@ class WidgetSyncTest {
     // ─── Its rows (WidgetListService) ───
 
     @Test fun theListsRowsAreTheComputerThenWhatEachSessionWaitsOn() {
-        placed(listOf(session("s1", state = "needs_you", title = "Deploy")), listOf(approval("a1", "s1", summary = "Bash: npm test")))
+        placed(listOf(session("s1", state = "your_turn", title = "Deploy")), listOf(approval("a1", "s1", summary = "Bash: npm test")))
         val service = Robolectric.setupService(WidgetListService::class.java)
         val rows = service.onGetViewFactory(Taps.list(app, widget))
         rows.onCreate()
@@ -233,13 +233,13 @@ class WidgetSyncTest {
     }
 
     @Test fun allowFromTheWidgetGoesToTheRowsComputerAndTheRowGoes() {
-        placed(listOf(session("s1", state = "needs_you")), listOf(approval("a1", "s1")))
+        placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
         val r = row()
         assertEquals("a1", r.askId)
-        z2.ok("POST", "/v1/approvals/a1")
+        z2.ok("POST", "/api/permits/a1")
         tap(Taps.answer(r, allow = true))
-        until("the answer") { z2.count("POST", "/v1/approvals/a1") == 1 }
-        assertEquals("allow", z2.calls("POST", "/v1/approvals/a1").single().json.getString("decision"))
+        until("the answer") { z2.count("POST", "/api/permits/a1") == 1 }
+        assertEquals("allow", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
         // Its Deny and Allow go once the computer has it, before its word arrives (drawn at once, past
         // the gap); the session still waits on the owner until the computer says otherwise.
         until("the approval gone") { shown.groups.single().rows.none { it.askId == "a1" } }
@@ -250,11 +250,11 @@ class WidgetSyncTest {
     }
 
     @Test fun denyThatDoesntGetThroughSaysSoThenTheButtonsComeBack() {
-        placed(listOf(session("s1", state = "needs_you")), listOf(approval("a1", "s1")))
-        z2.on("POST", "/v1/approvals/a1") { refusal(500, "oops", "Something went wrong.") }
+        placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
+        z2.on("POST", "/api/permits/a1") { refusal(500, "oops", "Something went wrong.") }
         tap(Taps.answer(row(), allow = false))
-        until("the answer") { z2.count("POST", "/v1/approvals/a1") == 1 }
-        assertEquals("deny", z2.calls("POST", "/v1/approvals/a1").single().json.getString("decision"))
+        until("the answer") { z2.count("POST", "/api/permits/a1") == 1 }
+        assertEquals("deny", z2.calls("POST", "/api/permits/a1").single().json.getString("verdict"))
         until("it failed") { row().answering == WidgetModel.Answering.Failed }
         assertEquals(1, shown.count)
         pass(8_500)
@@ -264,26 +264,26 @@ class WidgetSyncTest {
     @Test fun claudeCodesOwnDialogIsAnsweredThroughItsMenuOnTheRowsComputer() {
         // The contract's session waiting on Claude Code's permission dialog in its terminal.
         val snap = JSONObject(javaClass.classLoader!!.getResource("fixtures/snapshot.json")!!.readText())
-        val dialog = (0 until snap.getJSONArray("sessions").length()).map { snap.getJSONArray("sessions").getJSONObject(it) }.single { it.getString("id") == "sess-dialog" }
+        val dialog = (0 until snap.getJSONArray("chats").length()).map { snap.getJSONArray("chats").getJSONObject(it) }.single { it.getString("ref") == "sess-dialog" }
         // Open in a shared terminal (the contract's has none), so the widget can answer it there.
-        dialog.put("term", JSONObject().put("id", "term-1").put("mac", 0).put("phone", 0))
+        dialog.put("tty", JSONObject().put("ref", "term-1").put("computerCols", 0).put("handsetCols", 0))
         placed(listOf(dialog))
         val r = row()
         assertEquals(WidgetModel.Kind.Terminal, r.kind)
-        val menuId = dialog.getJSONObject("menu").getString("id")
+        val menuId = dialog.getJSONObject("dialog").getString("ref")
         assertEquals(menuId, r.askId)
-        z2.ok("POST", "/v1/sessions/sess-dialog/menu")
+        z2.ok("POST", "/api/chats/sess-dialog/dialog")
         tap(Taps.answer(r, allow = false))
-        until("the answer") { z2.count("POST", "/v1/sessions/sess-dialog/menu") == 1 }
-        val b = z2.calls("POST", "/v1/sessions/sess-dialog/menu").single().json
-        assertEquals(menuId, b.getString("menuId"))
-        assertEquals(r.denyChoice, b.getInt("choice"))
+        until("the answer") { z2.count("POST", "/api/chats/sess-dialog/dialog") == 1 }
+        val b = z2.calls("POST", "/api/chats/sess-dialog/dialog").single().json
+        assertEquals(menuId, b.getString("dialogRef"))
+        assertEquals(r.denyChoice, b.getInt("selection"))
         assertTrue(r.denyChoice >= 0)
-        assertEquals(0, z2.count("POST", "/v1/approvals/$menuId"))
+        assertEquals(0, z2.count("POST", "/api/permits/$menuId"))
     }
 
     @Test fun onALockedPhoneATapOpensTheSessionAndAnswersNothing() {
-        placed(listOf(session("s1", state = "needs_you")), listOf(approval("a1", "s1")))
+        placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
         tap(Taps.answer(row(), allow = true))
         val opened = shadowOf(app).nextStartedActivity
@@ -292,12 +292,12 @@ class WidgetSyncTest {
         assertEquals("s1", opened.getStringExtra(MainActivity.EXTRA_SESSION))
         assertEquals(Core.activeId, opened.getStringExtra(MainActivity.EXTRA_SERVER))
         settle(400)
-        assertEquals(0, z2.count("POST", "/v1/approvals/a1"))
+        assertEquals(0, z2.count("POST", "/api/permits/a1"))
         assertEquals(1, shown.count)
     }
 
     @Test fun openAndTheComputersNameOpenTheApp() {
-        placed(listOf(session("s1", state = "needs_you")), listOf(approval("a1", "s1")))
+        placed(listOf(session("s1", state = "your_turn")), listOf(approval("a1", "s1")))
         val server = Core.activeId!!
         tap(Taps.open(server, "s1"))
         val session = shadowOf(app).nextStartedActivity
@@ -310,6 +310,6 @@ class WidgetSyncTest {
         assertNull(home.action)
         assertFalse(home.hasExtra(MainActivity.EXTRA_SESSION))
         assertEquals(server, home.getStringExtra(MainActivity.EXTRA_SERVER))
-        assertEquals(0, z2.count("POST", "/v1/approvals/a1"))
+        assertEquals(0, z2.count("POST", "/api/permits/a1"))
     }
 }

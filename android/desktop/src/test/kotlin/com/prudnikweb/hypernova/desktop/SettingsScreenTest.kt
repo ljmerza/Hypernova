@@ -89,7 +89,7 @@ class SettingsScreenTest {
         waitForIdle()
     }
 
-    private val saved = JSONObject().put("log", JSONObject().put("path", "/srv/hypernova/client-logs/dev/2026-11-02T14-03-21-482Z-a1b2c3.log").put("name", "x.log").put("size", 10).put("at", 1L))
+    private val saved = JSONObject().put("journal", JSONObject().put("location", "/srv/hypernova/client-logs/dev/2026-11-02T14-03-21-482Z-a1b2c3.log").put("handle", "x.log").put("byteCount", 10).put("moment", 1L))
 
     @Test fun itsReachedFromThePairingScreenTooOffItWritesNothing() = runDesktopComposeUiTest(900, 900) {
         open()
@@ -150,15 +150,15 @@ class SettingsScreenTest {
         setContent { App(shell, reduced = true) }
         val d = daemon()
         pairedWith(d)
-        d.ok("POST", "/v1/client-logs", saved)
+        d.ok("POST", "/api/phone-logs", saved)
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()
         logALine()
         logger.crashed(Thread.currentThread(), IllegalStateException("x"))
         render("settings_debug_on")
         onNodeWithText(Ui.debuglog_send.text()).performClick()
-        until("it to land") { d.count("POST", "/v1/client-logs") == 1 && onAllNodes(hasText(saved.getJSONObject("log").getString("path"))).fetchSemanticsNodes().isNotEmpty() }
-        val req = d.calls("POST", "/v1/client-logs").single()
+        until("it to land") { d.count("POST", "/api/phone-logs") == 1 && onAllNodes(hasText(saved.getJSONObject("journal").getString("location"))).fetchSemanticsNodes().isNotEmpty() }
+        val req = d.calls("POST", "/api/phone-logs").single()
         assertTrue("over the listener", req.overLan)
         assertEquals("with this computer's certificate", true, req.clientCert?.encoded?.contentEquals(d.issued.last().encoded))
         assertTrue(req.body, req.body.contains("a line"))
@@ -168,7 +168,7 @@ class SettingsScreenTest {
         assertEquals(2, onAllNodes(hasText(Ui.debuglog_copy_path.text())).fetchSemanticsNodes().size)
         onAllNodes(hasText(Ui.debuglog_copy_path.text()))[1].performClick()
         waitForIdle()
-        assertEquals(saved.getJSONObject("log").getString("path"), stand.copied.last())
+        assertEquals(saved.getJSONObject("journal").getString("location"), stand.copied.last())
     }
 
     @Test fun anOlderServerSaysItNeedsUpdatingAndTheFolderStillOpens() = runDesktopComposeUiTest(900, 900) {
@@ -190,18 +190,18 @@ class SettingsScreenTest {
         val b = daemon("juniper")
         pairedWith(a)
         pairedWith(b)
-        a.ok("POST", "/v1/client-logs", saved)
-        b.on("POST", "/v1/client-logs") { refusal(429, "too_many_logs", "That's a lot of logs in an hour.") }
+        a.ok("POST", "/api/phone-logs", saved)
+        b.on("POST", "/api/phone-logs") { refusal(429, "too_many_logs", "That's a lot of logs in an hour.") }
         onNodeWithText(Ui.desk_settings.text()).performClick()
         waitForIdle()
         logALine()
         onNodeWithText(Ui.debuglog_send.text()).performClick()
         waitForIdle()
         onNodeWithText(Ui.debuglog_send_to.text()).assertExists()
-        assertEquals(0, a.count("POST", "/v1/client-logs") + b.count("POST", "/v1/client-logs"))
+        assertEquals(0, a.count("POST", "/api/phone-logs") + b.count("POST", "/api/phone-logs"))
         onNodeWithText("juniper").performClick()
         until("it to say why") { onAllNodes(hasText("That's a lot of logs in an hour.")).fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(0, a.count("POST", "/v1/client-logs"))
+        assertEquals(0, a.count("POST", "/api/phone-logs"))
     }
 
     @Test fun clearAsksFirst() = runDesktopComposeUiTest(900, 900) {

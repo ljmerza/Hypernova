@@ -812,10 +812,10 @@ private fun RootRoute(vm: HubViewModel, s: RootStage, shown: Hub, ui: RootUi, op
         is Route.Skills -> SkillsScreen(shown, r.agent, pop)
         is Route.AgentForm -> AgentFormScreen(shown, r.agent, pop, onScreen = { name ->
             when (name) {
-                "mcp" -> nav.push(Route.McpServers(r.agent))
-                "plugins" -> nav.push(Route.Plugins(r.agent))
-                "env" -> nav.push(Route.AgentEnv(r.agent))
-                "rules" -> nav.push(Route.AgentRules(r.agent))
+                "tool_server" -> nav.push(Route.McpServers(r.agent))
+                "extensions" -> nav.push(Route.Plugins(r.agent))
+                "variables" -> nav.push(Route.AgentEnv(r.agent))
+                "policy_lists" -> nav.push(Route.AgentRules(r.agent))
                 else -> nav.pop()
             }
         })

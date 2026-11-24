@@ -8,7 +8,8 @@ import org.json.JSONObject
 class MalformedReport(message: String) : Exception(message)
 
 /**
- * Reads a report tolerantly: unknown fields are ignored, the optional parts (`perAgent.codex`, `older`)
+ * Reads a report (in the server's renamed protocol, see NOTES.md "Change 2") tolerantly: unknown fields
+ * are ignored, the optional parts (`perEngine.codex`, `earlierVersions`)
  * and the nullable ones (`firstWorkDay`, `peakDay`, `longestRun`) may be absent. Everything else must
  * be there with the right type, or the whole report is malformed.
  */
@@ -28,75 +29,78 @@ object ReportParser {
     fun parseOrNull(json: String): ActivityReport? = try { parse(json) } catch (_: MalformedReport) { null }
 
     private fun read(o: JSONObject): ActivityReport {
-        val periodName = o.str("period")
+        val periodName = o.str("span")
         val period = periodOf(periodName) ?: throw MalformedReport("unknown period $periodName")
-        val effort = o.obj("effort")
-        val asked = o.obj("asked")
+        val effort = o.obj("timeUse")
+        val asked = o.obj("prompted")
         val toolRuns = o.obj("toolRuns")
         val decisions = o.obj("decisions")
         val limits = o.obj("limitsReached")
-        val perAgent = o.obj("perAgent")
+        val perAgent = o.obj("perEngine")
         return ActivityReport(
             period = period,
             periodStart = o.long("periodStart"),
             periodEnd = o.long("periodEnd"),
-            lookedAt = o.long("lookedAt"),
+            lookedAt = o.long("computedTime"),
             firstWorkDay = o.optStr("firstWorkDay"),
             localCountsSince = o.long("localCountsSince"),
             effort = Effort(effort.long("summedMs"), effort.long("elapsedMs"), effort.long("helperMs")),
-            usage = tally(o.obj("usage")),
-            newSessions = o.long("newSessions"),
+            usage = tally(o.obj("unitTotals")),
+            newSessions = o.long("newChats"),
             helpersStarted = o.long("helpersStarted"),
-            asked = Asked(asked.long("all"), asked.long("viaApp"), asked.long("dictated")),
+            asked = Asked(asked.long("overall"), asked.long("viaApp"), asked.long("spoken")),
             toolRuns = ToolRuns(
-                toolRuns.long("all"),
-                toolRuns.arr("top").objects().map { ToolCount(it.str("tool"), it.long("runs")) },
+                toolRuns.long("overall"),
+                toolRuns.arr("leaders").objects().map { ToolCount(it.str("function"), it.long("tally")) },
             ),
             distinctFilesChanged = o.long("distinctFilesChanged"),
-            decisions = Decisions(decisions.long("all"), decisions.long("onPhone"), decisions.long("onServer")),
+            decisions = Decisions(decisions.long("overall"), decisions.long("onPhone"), decisions.long("onServer")),
             limitsReached = Limits(limits.long("shortWindow"), limits.long("weeklyWindow"), limits.long("modelWindow")),
-            peakDay = o.optObj("peakDay")?.let { PeakDay(it.str("date"), it.long("ms"), it.long("tokens")) },
+            peakDay = o.optObj("peakDay")?.let { PeakDay(it.str("date"), it.long("timeSpent"), it.long("units")) },
             longestRun = o.optObj("longestRun")?.let {
-                LongestRun(it.str("id"), it.str("title"), it.str("project"), it.long("ms"), it.long("startedAt"))
+                LongestRun(it.str("ref"), it.str("heading"), it.str("workspace"), it.long("timeSpent"), it.long("launchTime"))
             },
             runOfDays = o.long("runOfDays"),
-            projects = o.arr("projects").objects().map {
-                ProjectShare(it.str("name"), it.str("path"), it.long("ms"), it.long("tokens"), it.long("sessions"))
+            projects = o.arr("workspaces").objects().map {
+                ProjectShare(it.str("handle"), it.str("location"), it.long("timeSpent"), it.long("units"), it.long("chats"))
             },
             trailing30 = o.arr("trailing30").objects().map {
                 DayTally(
-                    it.str("date"), it.long("ms"), it.long("codexMs"), it.long("elapsedMs"),
-                    it.long("tokens"), it.long("sessions"), it.long("asked"),
+                    it.str("date"), it.long("timeSpent"), it.long("codexTimeSpent"), it.long("elapsedMs"),
+                    it.long("units"), it.long("chats"), it.long("prompted"),
                 )
             },
             perAgent = PerAgent(agent(perAgent.obj("claude")), perAgent.optObj("codex")?.let(::agent)),
-            older = o.optObj("older")?.let {
-                Older(it.str("from"), it.str("firstCountedDay"), it.long("sessions"), it.long("toolRuns"))
+            older = o.optObj("earlierVersions")?.let {
+                Older(it.str("startDay"), it.str("firstCountedDay"), it.long("chats"), it.long("toolRuns"))
             },
         )
     }
 
+    /** The server's word for a period, or null for any other word (including the words used before the rename). */
     fun periodOf(wire: String): Period? = when (wire) {
-        "day" -> Period.Day
-        "week" -> Period.Week
-        "month" -> Period.Month
-        "year" -> Period.Year
+        "today" -> Period.Day
+        "last7" -> Period.Week
+        "last30" -> Period.Month
+        "sinceJanuary" -> Period.Year
         "lifetime" -> Period.Lifetime
         else -> null
     }
 
+    /** The word the server uses for [p], in its answers and when asked. */
     fun wireName(p: Period): String = when (p) {
-        Period.Day -> "day"
-        Period.Week -> "week"
-        Period.Month -> "month"
-        Period.Year -> "year"
+        Period.Day -> "today"
+        Period.Week -> "last7"
+        Period.Month -> "last30"
+        Period.Year -> "sinceJanuary"
         Period.Lifetime -> "lifetime"
     }
 
-    private fun tally(o: JSONObject) = Tally(o.long("fresh"), o.long("written"), o.long("cacheRead"), o.long("cacheStored"))
+    private fun tally(o: JSONObject) =
+        Tally(o.long("newUnits"), o.long("outUnits"), o.long("reusedUnits"), o.long("cacheStored"))
 
     private fun agent(o: JSONObject) =
-        AgentTally(o.long("ms"), o.long("tokens"), o.long("sessions"), o.long("asked"), o.long("toolRuns"))
+        AgentTally(o.long("timeSpent"), o.long("units"), o.long("chats"), o.long("prompted"), o.long("toolRuns"))
 
     private fun JSONObject.need(k: String): Any {
         if (!has(k) || isNull(k)) throw MalformedReport("missing $k")

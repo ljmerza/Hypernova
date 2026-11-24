@@ -23,12 +23,12 @@ class RulesModelTest {
     @Test fun readsTheWireInOrderAndSkipsWhatItDoesNotKnow() {
         val r = PermissionRulesWire.of(
             JSONObject(
-                """{"permissions":{"managedOnly":false,"sources":[
-                {"source":"managed","path":"/etc/claude-code/managed-settings.json","state":"ok","allow":[],"ask":[],"deny":["Bash(curl:*)"],"defaultMode":null,"additionalDirectories":[],"clipped":false},
-                {"source":"session","path":null,"state":"ok","allow":["WebFetch",7,""],"ask":[],"deny":[]},
-                {"source":"somewhere","path":"/x","state":"ok","allow":["X"]},
-                {"source":"local","path":"$cwd/.claude/settings.local.json","state":"invalid"},
-                {"source":"user","path":"/home/u/.claude/settings.json","state":"ok","allow":["Read"],"defaultMode":"plan","clipped":true}
+                """{"rulesInForce":{"managedOnly":false,"settingFiles":[
+                {"layer":"managed","settingsAt":"/etc/claude-code/managed-settings.json","condition":"fine","allow":[],"ask":[],"deny":["Bash(curl:*)"],"defaultMode":null,"additionalDirectories":[],"clipped":false},
+                {"layer":"session","settingsAt":null,"condition":"fine","allow":["WebFetch",7,""],"ask":[],"deny":[]},
+                {"layer":"somewhere","settingsAt":"/x","condition":"fine","allow":["X"]},
+                {"layer":"local","settingsAt":"$cwd/.claude/settings.local.json","condition":"unusable"},
+                {"layer":"user","settingsAt":"/home/u/.claude/settings.json","condition":"fine","allow":["Read"],"defaultMode":"plan","clipped":true}
                 ]}}""",
             ),
         )

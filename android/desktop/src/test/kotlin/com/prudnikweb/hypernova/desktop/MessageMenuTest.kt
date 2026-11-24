@@ -40,16 +40,16 @@ class MessageMenuTest {
     private fun word(key: Str) = DesktopStrings.getString(key)
     private val at = 1_780_000_000_000L
 
-    private fun event(id: String, kind: String, text: String, ts: Long) = JSONObject().put("id", id).put("kind", kind).put("ts", ts).put("text", text)
+    private fun event(id: String, kind: String, text: String, ts: Long) = JSONObject().put("ref", id).put("category", kind).put("stamp", ts).put("content", text)
 
     @Before fun fresh() {
         DesktopRig.reset()
         d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name) { put("projectName", "invoices").put("cwd", "/home/dev/invoices") }))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices") }))
         d.ok(
-            "GET", "/v1/sessions/s1/events",
+            "GET", "/api/chats/s1/posts",
             JSONObject().put(
-                "events",
+                "posts",
                 JSONArray()
                     .put(event("u1", "user", "The first question", at))
                     .put(event("r1", "assistant", "The first answer", at + 1_000))
@@ -75,7 +75,7 @@ class MessageMenuTest {
         until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 1 }
         waitForIdle()
         choose(name)
-        until("its history") { Core.live?.loadingTranscript("s1") == false && d.count("GET", "/v1/sessions/s1/events") > 0 }
+        until("its history") { Core.live?.loadingTranscript("s1") == false && d.count("GET", "/api/chats/s1/posts") > 0 }
         waitForIdle()
     }
 
@@ -112,7 +112,7 @@ class MessageMenuTest {
         onNodeWithText(word(Str.chat_rewind_files)).assertIsDisplayed()
         onNodeWithText(word(Str.cancel)).performClick()
         waitForIdle()
-        assertEquals("nothing rewound", 0, d.count("POST", "/v1/sessions/s1/rewind"))
+        assertEquals("nothing rewound", 0, d.count("POST", "/api/chats/s1/go-back"))
     }
 
     @Test fun theFirstMessageHasNoRewind() = runDesktopComposeUiTest(1200, 900) {

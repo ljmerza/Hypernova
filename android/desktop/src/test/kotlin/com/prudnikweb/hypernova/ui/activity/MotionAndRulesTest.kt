@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import com.prudnikweb.hypernova.data.activity.ActivityReport
 import com.prudnikweb.hypernova.data.activity.FakeServer
 import com.prudnikweb.hypernova.data.activity.Fetched
 import com.prudnikweb.hypernova.data.activity.Samples
@@ -15,7 +16,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class MotionAndRulesTest {
     private fun hours(h: Long) = Samples.full()
-        .put("effort", JSONObject().put("summedMs", h * Samples.H).put("elapsedMs", 0).put("helperMs", 0)).toString()
+        .put("timeUse", JSONObject().put("summedMs", h * Samples.H).put("elapsedMs", 0).put("helperMs", 0)).toString()
 
     private fun refresh(look: ActivityLook, expectEased: Boolean) {
         val k1 = FakeServer("k1") { Fetched.Report(hours(2)) }
@@ -43,7 +44,7 @@ class MotionAndRulesTest {
     @Test fun reducedMotionJumpsStraightThere() = refresh(testLook, expectEased = false)
 
     @Test fun uiImportsNothingPlatformSpecific() {
-        val dir = File("src/main/kotlin/nebrio/activity/ui")
+        val dir = File("src/main/kotlin/" + ActivityLook::class.java.packageName.replace('.', '/'))
         val files = dir.listFiles { f -> f.extension == "kt" }.orEmpty()
         assertTrue(files.isNotEmpty())
         for (f in files) for (line in f.readLines()) {
@@ -52,14 +53,14 @@ class MotionAndRulesTest {
             assertTrue(
                 what.startsWith("androidx.compose.runtime.") || what.startsWith("androidx.compose.foundation.") ||
                     what.startsWith("androidx.compose.animation.") || what.startsWith("androidx.compose.ui.") ||
-                    what.startsWith("com.prudnikweb.hypernova.data.activity.") || what.startsWith("kotlin."),
+                    what.startsWith(ActivityReport::class.java.packageName + ".") || what.startsWith("kotlin."),
                 "${f.name}: $line",
             )
         }
     }
 
     @Test fun dataUsesOnlyRuntimeFromCompose() {
-        val files = File("src/main/kotlin/nebrio/activity/data").listFiles { f -> f.extension == "kt" }.orEmpty()
+        val files = File("src/main/kotlin/" + ActivityReport::class.java.packageName.replace('.', '/')).listFiles { f -> f.extension == "kt" }.orEmpty()
         for (f in files) for (line in f.readLines()) {
             if (line.startsWith("import androidx.")) assertTrue(line.startsWith("import androidx.compose.runtime."), "${f.name}: $line")
         }

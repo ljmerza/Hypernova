@@ -49,12 +49,12 @@ class AgentCardsChatTest {
         val o = ScreenFixtures.json("rest-agents")
         val start = Samples.NOW - 5 * 60_000L
         val end = Samples.NOW - 60_000L
-        val agents = o.getJSONArray("agents")
-        for (i in 0 until agents.length()) agents.getJSONObject(i).put("status", "done").put("startedAt", start).put("endedAt", end).put("lastActivityAt", end)
-        agents.getJSONObject(1).put("result", "The parser never trims its input.")
-        val wfs = o.getJSONArray("workflows")
-        wfs.getJSONObject(0).put("status", "done").put("startedAt", start).put("endedAt", end)
-        return AgentBoard(o.optJSONArray("agents").mapObjects(Wire::agent).associateBy { it.id }, o.optJSONArray("workflows").mapObjects(Wire::workflow).associateBy { it.id })
+        val agents = o.getJSONArray("workers")
+        for (i in 0 until agents.length()) agents.getJSONObject(i).put("progress", "finished").put("launchTime", start).put("closeTime", end).put("recentTime", end)
+        agents.getJSONObject(1).put("finalWords", "The parser never trims its input.")
+        val wfs = o.getJSONArray("pipelines")
+        wfs.getJSONObject(0).put("progress", "finished").put("launchTime", start).put("closeTime", end)
+        return AgentBoard(o.optJSONArray("workers").mapObjects(Wire::agent).associateBy { it.id }, o.optJSONArray("pipelines").mapObjects(Wire::workflow).associateBy { it.id })
     }
 
     private fun cards(): List<Item> {

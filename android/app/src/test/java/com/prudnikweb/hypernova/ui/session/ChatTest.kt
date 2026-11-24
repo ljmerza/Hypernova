@@ -13,7 +13,7 @@ import org.junit.Test
  */
 class ChatTest {
     @Test fun theStripNamesTheModelTheSessionRunsNow() {
-        val u = ChatRepo.parseUsage(JSONObject("""{"model":"claude-opus-5-5","modelName":"Opus 5.5","tokens":{}}"""))
+        val u = ChatRepo.parseUsage(JSONObject("""{"llm":"claude-opus-5-5","modelCaption":"Opus 5.5","units":{}}"""))
         // The usage is about the model the session runs: its own name.
         assertEquals("Opus 5.5", stripModel(u, "claude-opus-5-5-20260101", "default model"))
         assertEquals("Opus 5.5", stripModel(u, "opus", "default model"))
@@ -22,7 +22,7 @@ class ChatTest {
         assertEquals("claude-sonnet-5-5", stripModel(u, "claude-sonnet-5-5", "default model"))
         assertEquals("sonnet", stripModel(u, "sonnet", "default model"))
         // No usage name: the session's.
-        val bare = ChatRepo.parseUsage(JSONObject("""{"tokens":{}}"""))
+        val bare = ChatRepo.parseUsage(JSONObject("""{"units":{}}"""))
         assertEquals("opus", stripModel(bare, "opus", "default model"))
     }
 

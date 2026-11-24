@@ -56,7 +56,7 @@ class PairingTest {
     @Test fun aPastedLinkPairsForRealAndTheKeyAndTokenStayOwnerOnly() = runDesktopComposeUiTest(900, 700) {
         val d = daemon()
         d.takesCode()
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "working", title = "Tune the encoder")))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = "Tune the encoder")))
         setContent { App(shell, reduced = true) }
 
         onNodeWithText(Ui.onb_pair.text()).assertIsNotEnabled()
@@ -65,19 +65,19 @@ class PairingTest {
 
         until("the session on screen") { Core.live?.link?.state == LinkState.Connected && Core.live?.sessions?.isNotEmpty() == true }
         until("the certificate presented on the socket") {
-            d.issued.isNotEmpty() && d.calls("GET", "/v1/ws").any { it.overLan && it.clientCert?.encoded?.contentEquals(d.issued.last().encoded) == true }
+            d.issued.isNotEmpty() && d.calls("GET", "/api/live").any { it.overLan && it.clientCert?.encoded?.contentEquals(d.issued.last().encoded) == true }
         }
         waitForIdle()
         onNodeWithText("Tune the encoder").assertExists()
         assertEquals("the spent code left the field", "", shell.link)
 
         // The code went over the pinned listener, with nothing to show who it is yet.
-        val pair = d.calls("POST", "/v1/pair").single()
+        val pair = d.calls("POST", "/api/link-phone").single()
         assertTrue(pair.overLan)
         assertNull(pair.auth)
-        assertEquals("c0de-1234", pair.json.getString("code"))
-        assertEquals(platform.device.name, pair.json.getString("deviceName"))
-        assertTrue(pair.json.getString("model").startsWith("Desktop"))
+        assertEquals("c0de-1234", pair.json.getString("passcode"))
+        assertEquals(platform.device.name, pair.json.getString("phoneName"))
+        assertTrue(pair.json.getString("llm").startsWith("Desktop"))
         // The certificate is for this platform's own key.
         val issued = d.issued.last()
         assertEquals(platform.deviceKeys.ensure().first.encoded.toList(), issued.publicKey.encoded.toList())
@@ -112,7 +112,7 @@ class PairingTest {
         main { shell.link = linkOf(d, fp = wrongPin); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
         waitForIdle()
-        assertTrue("no code went to it", d.calls("POST", "/v1/pair").isEmpty())
+        assertTrue("no code went to it", d.calls("POST", "/api/link-phone").isEmpty())
         assertNull("nothing paired", Core.pairing)
         onNodeWithText(Ui.pair_failed.format("z2")).assertExists()
     }
@@ -146,7 +146,7 @@ class PairingTest {
 
     @Test fun aSpentCodeSaysSoAndHowToGetAnother() = runDesktopComposeUiTest(900, 700) {
         val d = daemon()
-        d.on("POST", "/v1/pair") { refusal(403, "code_expired", "This pairing code has expired or was already used.") }
+        d.on("POST", "/api/link-phone") { refusal(403, "pairing_code_spent", "This pairing code has expired or was already used.") }
         setContent { App(shell, reduced = true) }
         main { shell.link = linkOf(d); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
@@ -161,7 +161,7 @@ class PairingTest {
 
     @Test fun aServerNotShowingACodeSaysSo() = runDesktopComposeUiTest(900, 700) {
         val d = daemon()
-        d.on("POST", "/v1/pair") { refusal(403, "pairing_closed", "No code is being shown.") }
+        d.on("POST", "/api/link-phone") { refusal(403, "linking_off", "No code is being shown.") }
         setContent { App(shell, reduced = true) }
         main { shell.link = linkOf(d); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
@@ -188,8 +188,8 @@ class PairingTest {
     @Test fun aSecondServerJoinsTheFirstAndTheSwitcherGoesBetweenThem() = runDesktopComposeUiTest(900, 700) {
         val a = daemon("alpha")
         val b = daemon("beta")
-        a.snapshot = snapshot("alpha", sessions = listOf(session("a1", state = "working", title = "On alpha")))
-        b.snapshot = snapshot("beta", sessions = listOf(session("b1", state = "working", title = "On beta")))
+        a.snapshot = snapshot("alpha", sessions = listOf(session("a1", state = "busy", title = "On alpha")))
+        b.snapshot = snapshot("beta", sessions = listOf(session("b1", state = "busy", title = "On beta")))
         setContent { App(shell, reduced = true) }
         with(DesktopRig) { pairedWith(a) }
         waitForIdle()

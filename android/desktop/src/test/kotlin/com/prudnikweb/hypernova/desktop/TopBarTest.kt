@@ -39,14 +39,14 @@ class TopBarTest {
     private fun word(key: Str) = DesktopStrings.getString(key)
 
     private fun usage(pct: Int) = d.ok(
-        "GET", "/v1/sessions/s1/usage",
-        JSONObject().put("usage", JSONObject().put("model", "claude-opus").put("context", JSONObject().put("pct", pct).put("exact", true))),
+        "GET", "/api/chats/s1/spend",
+        JSONObject().put("spend", JSONObject().put("llm", "claude-opus").put("windowTokens", JSONObject().put("percentUsed", pct).put("precise", true))),
     )
 
     @Before fun fresh() {
         DesktopRig.reset()
         d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name) { put("projectName", "invoices").put("cwd", "/home/dev/invoices") }))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices") }))
         DesktopRig.main {
             DesktopRig.shell
             TopBarPref.set(TopBarChoice.DEFAULT)
@@ -79,14 +79,14 @@ class TopBarTest {
 
     @Test fun withNoAnswerThereIsNoBar() = runDesktopComposeUiTest(1400, 1000) {
         up()
-        until("the ask") { d.count("GET", "/v1/sessions/s1/usage") > 0 }
+        until("the ask") { d.count("GET", "/api/chats/s1/spend") > 0 }
         waitForIdle()
         inPane("%", substring = true).assertDoesNotExist()
     }
 
     @Test fun aFullContextOffersCompactAndADoubleClickSendsOnce() = runDesktopComposeUiTest(1400, 1000) {
         usage(90)
-        d.ok("POST", "/v1/sessions/s1/prompt", JSONObject().put("session", session("s1", state = "working")))
+        d.ok("POST", "/api/chats/s1/say", JSONObject().put("chat", session("s1", state = "busy")))
         up()
         until("Compact") { runCatching { inPane(word(Str.chat_compact)).assertIsDisplayed() }.isSuccess }
         // Both in one go: on a loaded machine two calls can land further apart than a double click.
@@ -94,9 +94,9 @@ class TopBarTest {
             click()
             click()
         }
-        until("the prompt") { d.count("POST", "/v1/sessions/s1/prompt") > 0 }
+        until("the prompt") { d.count("POST", "/api/chats/s1/say") > 0 }
         waitForIdle()
-        assertEquals(1, d.count("POST", "/v1/sessions/s1/prompt"))
+        assertEquals(1, d.count("POST", "/api/chats/s1/say"))
     }
 
     @Test fun theChoiceIsInSettingsAndReachesTheBar() = runDesktopComposeUiTest(1400, 1000) {

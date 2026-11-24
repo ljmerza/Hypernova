@@ -75,7 +75,7 @@ class ConnectionServiceTest {
         Core.stayConnected(true)
         z2.snapshot = snapshot(
             "z2",
-            sessions = listOf(session("s1", state = "working"), session("s2", state = "working"), session("s3", state = "idle")),
+            sessions = listOf(session("s1", state = "busy"), session("s2", state = "busy"), session("s3", state = "resting")),
             approvals = listOf(approval("a1", "s3")),
         )
         Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
@@ -111,11 +111,11 @@ class ConnectionServiceTest {
         assertEquals(app.getString(R.string.notif_disconnect), n.actions.single().title.toString())
 
         // The approval answered elsewhere and one turn over: it follows.
-        z2.push(FakeDaemon.msg("approval.resolved") { put("id", "a1").put("sessionId", "s3").put("decision", "allow").put("by", "phone") })
-        z2.push(FakeDaemon.msg("session") { put("session", session("s1", state = "idle")) })
+        z2.push(FakeDaemon.msg("permit.settled") { put("ref", "a1").put("chatRef", "s3").put("verdict", "grant").put("actor", "handset") })
+        z2.push(FakeDaemon.msg("chat.changed") { put("chat", session("s1", state = "resting")) })
         until("one working") { text() == app.resources.getQuantityString(R.plurals.notif_working, 1, 1) }
 
-        z2.push(FakeDaemon.msg("session") { put("session", session("s2", state = "idle")) })
+        z2.push(FakeDaemon.msg("chat.changed") { put("chat", session("s2", state = "resting")) })
         until("quiet") { text() == app.getString(R.string.notif_quiet) }
         c.destroy()
         assertFalse(ConnectionService.running)

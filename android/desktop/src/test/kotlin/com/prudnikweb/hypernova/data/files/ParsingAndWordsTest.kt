@@ -11,7 +11,7 @@ class ParsingTest {
     @Test
     fun absentOptionalPartsGetDefaults() {
         val page = parseFolderPage(
-            JSONObject("""{"entries":[{"path":"/p/notes.txt","kind":"file"}]}"""),
+            JSONObject("""{"listing":[{"location":"/p/notes.txt","category":"document"}]}"""),
             "/p",
         )
         assertEquals("/p", page.path)
@@ -30,7 +30,7 @@ class ParsingTest {
     @Test
     fun nameFromPathWithTrailingSlashAndRealPathUsed() {
         val page = parseFolderPage(
-            JSONObject("""{"path":"/real","entries":[{"path":"/real/sub/","kind":"dir","mime":null}]}"""),
+            JSONObject("""{"location":"/real","listing":[{"location":"/real/sub/","category":"directory","mediaType":null}]}"""),
             "/link",
         )
         assertEquals("/real", page.path)
@@ -42,7 +42,7 @@ class ParsingTest {
     @Test
     fun entryWithoutPathIsSkipped() {
         val page = parseFolderPage(
-            JSONObject("""{"path":"/p","entries":[{"name":"ghost","kind":"file"},{"path":"/p/a","name":"a","kind":"file","size":5,"mtime":10,"mime":"text/plain"}]}"""),
+            JSONObject("""{"location":"/p","listing":[{"handle":"ghost","category":"document"},{"location":"/p/a","handle":"a","category":"document","byteCount":5,"modifiedTime":10,"mediaType":"text/plain"}]}"""),
             "/p",
         )
         assertEquals(listOf("a"), page.rows.map { it.name })
@@ -55,13 +55,13 @@ class ParsingTest {
     fun locksIncludingUnknownValues() {
         val page = parseFolderPage(
             JSONObject(
-                """{"entries":[
-                {"path":"/a","kind":"file","locked":"secret"},
-                {"path":"/b","kind":"dir","locked":"outside"},
-                {"path":"/c","kind":"dir","locked":"folder"},
-                {"path":"/d","kind":"file","locked":"weird"},
-                {"path":"/e","kind":"file","locked":true},
-                {"path":"/f","kind":"file","locked":null}
+                """{"listing":[
+                {"location":"/a","category":"document","guardedBy":"private"},
+                {"location":"/b","category":"directory","guardedBy":"beyond"},
+                {"location":"/c","category":"directory","guardedBy":"directory"},
+                {"location":"/d","category":"document","guardedBy":"weird"},
+                {"location":"/e","category":"document","guardedBy":true},
+                {"location":"/f","category":"document","guardedBy":null}
                 ]}""",
             ),
             "/",
@@ -79,9 +79,9 @@ class ParsingTest {
     fun foldersFirstThenNameIgnoringCase() {
         val page = parseFolderPage(
             JSONObject(
-                """{"entries":[
-                {"path":"/b.txt","kind":"file"},{"path":"/Zed","kind":"dir"},{"path":"/A.txt","kind":"file"},
-                {"path":"/alpha","kind":"dir"},{"path":"/c.txt","kind":"file"}]}""",
+                """{"listing":[
+                {"location":"/b.txt","category":"document"},{"location":"/Zed","category":"directory"},{"location":"/A.txt","category":"document"},
+                {"location":"/alpha","category":"directory"},{"location":"/c.txt","category":"document"}]}""",
             ),
             "/",
         )
@@ -91,11 +91,108 @@ class ParsingTest {
     @Test
     fun cutShortWithTotal() {
         val page = parseFolderPage(
-            JSONObject("""{"path":"/p","entries":[{"path":"/p/a","kind":"file"}],"truncated":true,"total":51234}"""),
+            JSONObject("""{"location":"/p","listing":[{"location":"/p/a","category":"document"}],"cutShort":true,"count":51234}"""),
             "/p",
         )
         assertTrue(page.cutShort)
         assertEquals(51234, page.total)
+    }
+
+    @Test
+    fun fullNewListingReadsLikeTheOldOne() {
+        val page = parseFolderPage(
+            JSONObject(
+                """{"location":"/w/demo","listing":[
+                {"handle":"lib","location":"/w/demo/lib","category":"directory","byteCount":0,"modifiedTime":1700000000000,"mediaType":null},
+                {"handle":"keys.pem","location":"/w/demo/keys.pem","category":"document","byteCount":40,"modifiedTime":1700000000001,"mediaType":"application/x-pem-file","guardedBy":"private"},
+                {"handle":"up","location":"/w/up","category":"directory","guardedBy":"beyond"},
+                {"handle":"ssh","location":"/w/demo/ssh","category":"directory","guardedBy":"directory"},
+                {"handle":"a.md","location":"/w/demo/a.md","category":"document","byteCount":7,"modifiedTime":1700000000002,"mediaType":"text/markdown"}
+                ],"cutShort":true,"count":9}""",
+            ),
+            "/asked",
+        )
+        assertEquals("/w/demo", page.path)
+        assertEquals(
+            listOf(
+                FolderRow("lib", "/w/demo/lib", true, 0, 1700000000000, null, null),
+                FolderRow("ssh", "/w/demo/ssh", true, 0, 0, null, RowLock.KeyFolder),
+                FolderRow("up", "/w/up", true, 0, 0, null, RowLock.LeadsOutside),
+                FolderRow("a.md", "/w/demo/a.md", false, 7, 1700000000002, "text/markdown", null),
+                FolderRow("keys.pem", "/w/demo/keys.pem", false, 40, 1700000000001, "application/x-pem-file", RowLock.Secret),
+            ),
+            page.rows,
+        )
+        assertTrue(page.cutShort)
+        assertEquals(9, page.total)
+    }
+
+    @Test
+    fun oldListingReadsAsAnEmptyPageAtTheAskedPath() {
+        val page = parseFolderPage(
+            JSONObject(
+                """{"path":"/real","entries":[
+                {"path":"/real/a.txt","name":"a.txt","kind":"file","size":5,"mtime":10,"mime":"text/plain"},
+                {"path":"/real/sub","name":"sub","kind":"dir","locked":"outside"}
+                ],"truncated":true,"total":40}""",
+            ),
+            "/asked",
+        )
+        assertEquals(FolderPage("/asked", emptyList(), false, 0), page)
+    }
+
+    @Test
+    fun oldKeysInsideAnEntryAreIgnored() {
+        val page = parseFolderPage(
+            JSONObject(
+                """{"location":"/p","listing":[
+                {"path":"/p/ghost","name":"ghost","kind":"file"},
+                {"location":"/p/x.txt","name":"other","kind":"dir","size":5,"mtime":10,"mime":"text/plain","locked":"secret"}
+                ],"truncated":true,"total":40}""",
+            ),
+            "/p",
+        )
+        assertEquals(listOf(FolderRow("x.txt", "/p/x.txt", false, 0, 0, null, null)), page.rows)
+        assertFalse(page.cutShort)
+        assertEquals(1, page.total)
+    }
+
+    @Test
+    fun oldKindWordsAreUnknownWords() {
+        val page = parseFolderPage(
+            JSONObject(
+                """{"listing":[
+                {"location":"/old-dir","category":"dir"},
+                {"location":"/old-file","category":"file"},
+                {"location":"/odd","category":"symlink"},
+                {"location":"/new-dir","category":"directory"}
+                ]}""",
+            ),
+            "/",
+        )
+        val byName = page.rows.associateBy { it.name }
+        // "dir" no longer makes a folder: like any unknown word, it reads as a file.
+        assertFalse(byName["old-dir"]!!.isFolder)
+        assertFalse(byName["old-file"]!!.isFolder)
+        assertFalse(byName["odd"]!!.isFolder)
+        assertTrue(byName["new-dir"]!!.isFolder)
+    }
+
+    @Test
+    fun oldLockWordsAreUnknownWords() {
+        val page = parseFolderPage(
+            JSONObject(
+                """{"listing":[
+                {"location":"/a","category":"directory","guardedBy":"outside"},
+                {"location":"/b","category":"directory","guardedBy":"folder"},
+                {"location":"/c","category":"document","guardedBy":"secret"},
+                {"location":"/d","category":"document","guardedBy":"weird"}
+                ]}""",
+            ),
+            "/",
+        )
+        // An unknown lock word counts as Secret, as it always did.
+        assertEquals(List(4) { RowLock.Secret }, page.rows.map { it.lock })
     }
 
     @Test

@@ -113,37 +113,37 @@ fun formValueLine(key: String, value: String): Str? = when (key) {
 
 /** When a change reaches the agent, as the server's table says; null: not known, and the row says so. */
 fun formAppliesWords(applies: String?): Str? = when (applies) {
-    "new_sessions" -> Str.as_when_new_sessions
-    "maybe_new_session" -> Str.as_when_maybe_new_session
-    "next_update" -> Str.as_when_next_update
+    "new_chats" -> Str.as_when_new_sessions
+    "maybe_new_chat" -> Str.as_when_maybe_new_session
+    "next_upgrade" -> Str.as_when_next_update
     "new_threads" -> Str.as_when_new_threads
     "new_threads_unchosen" -> Str.as_when_new_threads_unchosen
     else -> null
 }
 
 fun formAskWords(asks: String?): Str? = when (asks) {
-    "runs" -> Str.sf_asks_runs
+    "executes" -> Str.sf_asks_runs
     "loosens" -> Str.sf_asks_loosens
     "reach" -> Str.sf_asks_reach
-    "unknown" -> Str.sf_asks_unknown
+    "unclear" -> Str.sf_asks_unknown
     else -> null
 }
 
 fun formReadOnlyWords(why: String?): Str? = when (why) {
-    "managed" -> Str.sf_ro_managed
+    "org_policy" -> Str.sf_ro_managed
     "not_offered" -> Str.sf_ro_not_offered
-    "shape" -> Str.sf_ro_shape
+    "outline" -> Str.sf_ro_shape
     "too_big" -> Str.sf_ro_too_big
     else -> null
 }
 
 /** What a row with its own screen goes to, by name. */
 fun formScreenWords(screen: String?): Str? = when (screen) {
-    "rules" -> Str.sf_own_screen_rules
-    "mcp" -> Str.as_mcp
-    "plugins" -> Str.as_plugins
-    "env" -> Str.env_title
-    "effort" -> Str.as_effort
+    "policy_lists" -> Str.sf_own_screen_rules
+    "tool_server" -> Str.as_mcp
+    "extensions" -> Str.as_plugins
+    "variables" -> Str.env_title
+    "depth" -> Str.as_effort
     else -> null
 }
 

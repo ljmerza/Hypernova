@@ -235,12 +235,12 @@ internal fun AgentSwitchSheet(hub: Hub, s: Session, to: String, onSwitched: (Str
                     .onFailure { e ->
                         val refused = e as? SwitchRefused
                         when (refused?.code) {
-                            "switched" -> {
+                            "moved_on" -> {
                                 val there = refused.to
                                 if (there != null) onSwitched(there) else error = refused.message
                             }
-                            "busy" -> { mustStop = true; error = refused.message }
-                            "context_too_large" -> error = context.getString(R.string.cx_too_long, kb(refused.maxBytes ?: fallbackMax))
+                            "occupied" -> { mustStop = true; error = refused.message }
+                            "window_overflow" -> error = context.getString(R.string.cx_too_long, kb(refused.maxBytes ?: fallbackMax))
                             else -> error = e.message ?: e.toString()
                         }
                     }

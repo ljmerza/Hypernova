@@ -58,14 +58,14 @@ class NewSessionTest {
     private val path = "/home/dev/invoices"
     private val other = "/home/dev/quillpad"
 
-    private fun project(p: String, at: Long) = JSONObject().put("path", p).put("name", p.substringAfterLast('/')).put("lastActivityAt", at).put("sessionCount", 1)
+    private fun project(p: String, at: Long) = JSONObject().put("location", p).put("handle", p.substringAfterLast('/')).put("recentTime", at).put("chatCount", 1)
     private fun projects() = JSONArray().put(project(path, 2_000)).put(project(other, 1_000))
-    private fun started(title: String = "New one") = JSONObject().put("session", session("n1", state = "working", title = title) { put("projectName", "invoices") })
-    private fun both(enabled: Boolean = true) = JSONObject().put("available", true).put("enabled", enabled)
+    private fun started(title: String = "New one") = JSONObject().put("chat", session("n1", state = "busy", title = title) { put("workspaceName", "invoices") })
+    private fun both(enabled: Boolean = true) = JSONObject().put("present", true).put("isOn", enabled)
 
-    private fun world(more: JSONObject.() -> Unit = {}) = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = "An old one"))) {
-        put("projects", projects())
-        put("projectsRoot", "/home/dev")
+    private fun world(more: JSONObject.() -> Unit = {}) = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "An old one"))) {
+        put("workspaces", projects())
+        put("workspacesBase", "/home/dev")
         more()
     }
 
@@ -75,7 +75,7 @@ class NewSessionTest {
         platform.storage.prefs("hypernova").edit().clear().apply()
         d = FakeDaemon("z2", lan = true)
         d.snapshot = world()
-        d.ok("POST", "/v1/sessions", started())
+        d.ok("POST", "/api/chats", started())
     }
 
     @After fun tearDown() {
@@ -109,7 +109,7 @@ class NewSessionTest {
         waitForIdle()
     }
 
-    private fun sent(): JSONObject = d.calls("POST", "/v1/sessions").last().json
+    private fun sent(): JSONObject = d.calls("POST", "/api/chats").last().json
 
     private fun ComposeUiTest.pictureOfTheCard(name: String) {
         waitForIdle()
@@ -135,13 +135,13 @@ class NewSessionTest {
         open()
         write("Fix the export")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
+        until("it started") { d.count("POST", "/api/chats") == 1 }
         val b = sent()
         assertEquals("Fix the export", b.getString("prompt"))
-        assertEquals(path, b.getString("projectPath"))
-        assertEquals("default", b.getString("permissionMode"))
-        assertFalse("nothing asked of the model", b.has("model"))
-        assertFalse(b.has("agent"))
+        assertEquals(path, b.getString("workspacePath"))
+        assertEquals("default", b.getString("askMode"))
+        assertFalse("nothing asked of the model", b.has("llm"))
+        assertFalse(b.has("engine"))
         until("the session") { Core.live?.session("n1") != null }
         waitForIdle()
         row("New one").assertIsSelected()
@@ -159,7 +159,7 @@ class NewSessionTest {
         waitForIdle()
         write("and the tests")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
+        until("it started") { d.count("POST", "/api/chats") == 1 }
         assertEquals("/review-pr check the auth\nand the tests", sent().getString("prompt"))
     }
 
@@ -168,9 +168,9 @@ class NewSessionTest {
         open()
         write("Fix the export")
         box().performKeyInput { pressKey(Key.Enter); pressKey(Key.Enter) }
-        until("it started") { d.count("POST", "/v1/sessions") >= 1 }
+        until("it started") { d.count("POST", "/api/chats") >= 1 }
         waitForIdle()
-        assertEquals(1, d.count("POST", "/v1/sessions"))
+        assertEquals(1, d.count("POST", "/api/chats"))
     }
 
     @Test fun enterInAnEmptyBoxDoesNothing() = runDesktopComposeUiTest(1200, 900) {
@@ -178,11 +178,11 @@ class NewSessionTest {
         open()
         box().performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
-        assertEquals(0, d.count("POST", "/v1/sessions"))
+        assertEquals(0, d.count("POST", "/api/chats"))
     }
 
     @Test fun aRefusalIsTheServersWordsAndTheWordsStay() = runDesktopComposeUiTest(1200, 900) {
-        d.on("POST", "/v1/sessions") { FakeDaemon.refusal(400, "bad_project", "That folder isn't there.") }
+        d.on("POST", "/api/chats") { FakeDaemon.refusal(400, "workspace_missing", "That folder isn't there.") }
         up()
         open()
         write("Fix the export")
@@ -234,8 +234,8 @@ class NewSessionTest {
         waitForIdle()
         write("Contents")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals(other, sent().getString("projectPath"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals(other, sent().getString("workspacePath"))
         until("the form gone") { !shell.newSession }
         waitForIdle()
         open()
@@ -262,8 +262,8 @@ class NewSessionTest {
         inPane(Ui.mode_bypass_desc.text()).assertIsDisplayed()
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals("bypassPermissions", sent().getString("permissionMode"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals("bypassPermissions", sent().getString("askMode"))
     }
 
     @Test fun bypassIsNotKeptOnceTheFormIsPutAway() = runDesktopComposeUiTest(1200, 900) {
@@ -285,16 +285,16 @@ class NewSessionTest {
         open()
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals("default", sent().getString("permissionMode"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals("default", sent().getString("askMode"))
     }
 
     // ─── What it opens on: the agent's own setting on that server, the same value the phone's sheet opens on ───
 
     private fun keeps(claude: String?, codex: String?) {
         d.snapshot = world {
-            put("claude", JSONObject().put("available", true).apply { if (claude != null) put("startMode", claude) })
-            put("codex", both().put("connected", true).apply { if (codex != null) put("startMode", codex) })
+            put("claude", JSONObject().put("present", true).apply { if (claude != null) put("startMode", claude) })
+            put("codex", both().put("linked", true).apply { if (codex != null) put("startMode", codex) })
         }
     }
 
@@ -311,9 +311,9 @@ class NewSessionTest {
         press(Ui.mode_title_accept.text())
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals("acceptEdits", sent().getString("permissionMode"))
-        assertEquals(0, d.count("POST", "/v1/claude"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals("acceptEdits", sent().getString("askMode"))
+        assertEquals(0, d.count("POST", "/api/claude-engine"))
     }
 
     @Test fun aStaleOrDangerousValueOpensOnTheSafeMode() = runDesktopComposeUiTest(1200, 900) {
@@ -325,8 +325,8 @@ class NewSessionTest {
         inPane(Ui.cx_mode_read_only.text()).assertIsSelected()
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals(AgentKind.READ_ONLY, sent().getString("permissionMode"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals(AgentKind.READ_ONLY, sent().getString("askMode"))
     }
 
     /** The file changed, by a row on the phone or by hand: the server says so, and the form that's up follows. */
@@ -335,14 +335,14 @@ class NewSessionTest {
         up()
         open()
         inPane(Ui.mode_title_plan.text()).assertIsSelected()
-        d.push(FakeDaemon.msg("claude") { put("claude", JSONObject().put("available", true).put("startMode", "acceptEdits")) })
+        d.push(FakeDaemon.msg("claude.changed") { put("claude", JSONObject().put("present", true).put("startMode", "acceptEdits")) })
         waitUntil(timeoutMillis = 5_000) { Core.live?.claude?.startMode == "acceptEdits" }
         waitForIdle()
         inPane(Ui.mode_title_accept.text()).assertIsSelected()
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals("acceptEdits", sent().getString("permissionMode"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals("acceptEdits", sent().getString("askMode"))
     }
 
     @Test fun anOlderServerOpensOnWhatWasHere() = runDesktopComposeUiTest(1200, 900) {
@@ -370,8 +370,8 @@ class NewSessionTest {
         inPane(Ui.mode_title_auto.text()).assertIsSelected()
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals("auto", sent().getString("permissionMode"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals("auto", sent().getString("askMode"))
     }
 
     @Test fun planNeedsNoSecondThought() = runDesktopComposeUiTest(1200, 900) {
@@ -381,8 +381,8 @@ class NewSessionTest {
         inPane(Ui.mode_title_plan.text()).assertIsSelected()
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals("plan", sent().getString("permissionMode"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals("plan", sent().getString("askMode"))
     }
 
     // ─── Agents ───
@@ -406,16 +406,16 @@ class NewSessionTest {
         render("62-new-session-codex")
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
+        until("it started") { d.count("POST", "/api/chats") == 1 }
         val b = sent()
-        assertEquals("codex", b.getString("agent"))
-        assertEquals("workspace-write", b.getString("permissionMode"))
-        assertFalse(b.has("providerId"))
+        assertEquals("codex", b.getString("engine"))
+        assertEquals("workspace-write", b.getString("askMode"))
+        assertFalse(b.has("backendRef"))
     }
 
     // ─── Only an agent that's set up can be picked (owner, 2026-11-10; data/AgentReady.kt) ───
 
-    private fun signedOutCodex() = both().put("connected", true).put("account", JSONObject().put("signedIn", false))
+    private fun signedOutCodex() = both().put("linked", true).put("identity", JSONObject().put("loggedIn", false))
 
     @Test fun codexNotSignedInCantBePickedAndSaysWhy() = runDesktopComposeUiTest(1200, 900) {
         platform.storage.prefs("hypernova").edit().putString("newSession.agent", AgentKind.CODEX).apply()
@@ -427,42 +427,42 @@ class NewSessionTest {
         inPane(DesktopStrings.getString(com.prudnikweb.hypernova.data.Str.notif_codex_signed_out, "z2")).assertExists()
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertFalse("a remembered Codex fell back to Claude Code", sent().optString("agent") == "codex")
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertFalse("a remembered Codex fell back to Claude Code", sent().optString("engine") == "codex")
     }
 
     @Test fun claudeCodeSignedOutStartsOnCodex() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = world { put("codex", both().put("connected", true)).put("account", JSONObject().put("state", "logged_out")) }
+        d.snapshot = world { put("codex", both().put("linked", true)).put("identity", JSONObject().put("condition", "signed_out")) }
         up()
         open()
         inPane(Ui.claude.text()).assertIsNotEnabled()
         inPane(Ui.cx_agent_codex.text()).assertIsSelected()
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals("codex", sent().getString("agent"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals("codex", sent().getString("engine"))
     }
 
     @Test fun withNeitherReadyItSaysSoAndStartStaysOff() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = world { put("codex", signedOutCodex()).put("account", JSONObject().put("state", "logged_out")) }
+        d.snapshot = world { put("codex", signedOutCodex()).put("identity", JSONObject().put("condition", "signed_out")) }
         up()
         open()
         inPane(Ui.ns_no_agent_ready.format("z2")).assertExists()
         write("Go")
         inPane(Ui.start.text()).assertIsNotEnabled()
-        assertEquals(0, d.count("POST", "/v1/sessions"))
+        assertEquals(0, d.count("POST", "/api/chats"))
     }
 
     @Test fun whereOnlyCodexIsThereItGoesToCodex() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = world { put("codex", both()).put("claude", JSONObject().put("available", false)) }
+        d.snapshot = world { put("codex", both()).put("claude", JSONObject().put("present", false)) }
         up()
         open()
         inPane(Ui.claude.text()).assertDoesNotExist()
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals("codex", sent().getString("agent"))
-        assertTrue(sent().getString("permissionMode") in listOf("read-only", "workspace-write"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals("codex", sent().getString("engine"))
+        assertTrue(sent().getString("askMode") in listOf("read-only", "workspace-write"))
     }
 
     // ─── Folders ───
@@ -485,19 +485,19 @@ class NewSessionTest {
         inPane(Ui.new_project_creates.format("~/ledger").substringBefore("~"), substring = true).assertExists()
         write("Set it up")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
+        until("it started") { d.count("POST", "/api/chats") == 1 }
         val b = sent()
-        assertEquals("ledger", b.getJSONObject("newProject").getString("name"))
-        assertFalse(b.has("projectPath"))
+        assertEquals("ledger", b.getJSONObject("createWorkspace").getString("handle"))
+        assertFalse(b.has("workspacePath"))
     }
 
     @Test fun theFolderBrowserGoesInAndUsesTheOneItsOn() = runDesktopComposeUiTest(1200, 900) {
-        d.on("GET", "/v1/folders") { req ->
+        d.on("GET", "/api/directories") { req ->
             val inner = req.query.contains("deep") || req.query.contains("%2Fdeep")
             FakeDaemon.json(
                 200,
-                if (inner) JSONObject().put("path", "/home/dev/deep").put("parent", "/home/dev").put("home", "/home/dev").put("folders", JSONArray())
-                else JSONObject().put("path", "/home/dev").put("home", "/home/dev").put("folders", JSONArray().put(JSONObject().put("name", "deep").put("path", "/home/dev/deep"))),
+                if (inner) JSONObject().put("location", "/home/dev/deep").put("spawnedBy", "/home/dev").put("userDir", "/home/dev").put("directories", JSONArray())
+                else JSONObject().put("location", "/home/dev").put("userDir", "/home/dev").put("directories", JSONArray().put(JSONObject().put("handle", "deep").put("location", "/home/dev/deep"))),
             )
         }
         up()
@@ -512,8 +512,8 @@ class NewSessionTest {
         press(Ui.ns_use_folder.format("deep"))
         write("Go")
         press(Ui.start.text())
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
-        assertEquals("/home/dev/deep", sent().getString("projectPath"))
+        until("it started") { d.count("POST", "/api/chats") == 1 }
+        assertEquals("/home/dev/deep", sent().getString("workspacePath"))
     }
 
     @Test fun theProjectsAreFoundByAFewLetters() = runDesktopComposeUiTest(1200, 900) {
@@ -542,7 +542,7 @@ class NewSessionTest {
     }
 
     @Test fun aSubscriptionAtRestSaysWhyAndNothingStartsElsewhereUnsaid() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = world { put("account", JSONObject().put("state", "logged_out")) }
+        d.snapshot = world { put("identity", JSONObject().put("condition", "signed_out")) }
         up()
         open()
         inPane(Ui.new_session_add_provider.format(Ui.why_signed_out.format("z2"))).assertExists()
@@ -564,7 +564,7 @@ class NewSessionTest {
         open()
         write("Go")
         box().performKeyInput { pressKey(Key.Enter) }
-        until("it started") { d.count("POST", "/v1/sessions") == 1 }
+        until("it started") { d.count("POST", "/api/chats") == 1 }
     }
 
     @Test fun a4kWindowAt2xHasBothPanes() = runDesktopComposeUiTest(3840, 2160) {

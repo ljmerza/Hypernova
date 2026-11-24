@@ -16,7 +16,7 @@ class LaterContractTest {
     private fun fixture(name: String) = JSONObject(File("../../protocol/fixtures/$name.json").readText())
 
     @Test fun theListReadsEveryItem() {
-        val items = parseWaitingItems(fixture("rest-deferred").getJSONArray("items").toString())
+        val items = parseWaitingItems(fixture("rest-deferred").getJSONArray("scheduled").toString())
         assertEquals(2, items.size)
         assertIs<SendWhen.At>(items[0].whenToSend)
         assertIs<SendWhen.Repeat>(items[1].whenToSend)
@@ -33,20 +33,20 @@ class LaterContractTest {
     }
 
     @Test fun anExistingSessionItemHasNoNewSession() {
-        val items = parseWaitingItems(fixture("rest-deferred").getJSONArray("items").toString())
+        val items = parseWaitingItems(fixture("rest-deferred").getJSONArray("scheduled").toString())
         assertEquals(listOf(null, null), items.map { it.newSession })
         assertEquals(true, items.all { it.sessionId != null })
     }
 
     @Test fun theLiveMessageReadsANewSession() {
-        val items = parseWaitingItems(fixture("ws-deferred-new-session").getJSONArray("items").toString())
+        val items = parseWaitingItems(fixture("ws-deferred-new-session").getJSONArray("scheduled").toString())
         assertEquals(true, items.any { it.newSession != null })
     }
 
     @Test fun aMessageWithFilesReadsItsWordsAndItsFiles() {
-        val items = fixture("rest-deferred-files").getJSONObject("item").toString().let { parseWaitingItems("[$it]") }
+        val items = fixture("rest-deferred-files").getJSONObject("planned").toString().let { parseWaitingItems("[$it]") }
         assertEquals("Read these.", items.single().text, "the words, no mention")
-        val files = parseLaterFiles(JSONArray().put(fixture("rest-deferred-files").getJSONObject("item")).toString())[items.single().id]
+        val files = parseLaterFiles(JSONArray().put(fixture("rest-deferred-files").getJSONObject("planned")).toString())[items.single().id]
         assertEquals(listOf("shot.png", "notes.txt"), files?.map { it.name })
         assertEquals(true, files!![0].isImage, "a picture is known as one")
         assertEquals(true, files[1].size > 0)
@@ -55,17 +55,17 @@ class LaterContractTest {
     @Test fun aMessageOfFilesAloneHasBlankWordsAndItsFile() {
         val item = parseWaitingItems("[${fixture("rest-deferred-files-only").getJSONObject("item")}]").single()
         assertEquals("", item.text)
-        assertEquals(listOf("shot.png"), parseLaterFiles(JSONArray().put(fixture("rest-deferred-files-only").getJSONObject("item")).toString())[item.id]?.map { it.name })
+        assertEquals(listOf("shot.png"), parseLaterFiles(JSONArray().put(fixture("rest-deferred-files-only").getJSONObject("planned")).toString())[item.id]?.map { it.name })
     }
 
     @Test fun anEditThatRemovedAFileReadsWhatStayed() {
-        val item = fixture("rest-deferred-file-removed").getJSONObject("item")
+        val item = fixture("rest-deferred-file-removed").getJSONObject("planned")
         assertEquals(listOf("notes.txt"), parseLaterFiles(JSONArray().put(item).toString()).values.single().map { it.name })
     }
 
     @Test fun aMessageOfWordsAloneReadsAsHavingNoFiles() {
-        val first = fixture("rest-deferred").getJSONArray("items").getJSONObject(0)
-        assertEquals(emptyList(), parseLaterFiles(JSONArray().put(first).toString())[first.getString("id")])
+        val first = fixture("rest-deferred").getJSONArray("scheduled").getJSONObject(0)
+        assertEquals(emptyList(), parseLaterFiles(JSONArray().put(first).toString())[first.getString("ref")])
     }
 
     @Test fun whatIsNotAListOfMessagesHasNoFiles() {
@@ -73,6 +73,6 @@ class LaterContractTest {
     }
 
     @Test fun theLiveMessageReadsToo() {
-        assertEquals(true, parseWaitingItems(fixture("ws-deferred").getJSONArray("items").toString()).isNotEmpty())
+        assertEquals(true, parseWaitingItems(fixture("ws-deferred").getJSONArray("scheduled").toString()).isNotEmpty())
     }
 }

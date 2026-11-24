@@ -24,14 +24,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-private const val ENV = """{"agent":"claude","folder":"home","folders":[{"id":"home","name":"~"},{"id":"f1","name":"parser"}],"hidden":1,"undo":null,
- "files":[{"scope":"user","where":"~/.claude/settings.json","state":"ok","hash":"h-user"},{"scope":"local","where":"~/.claude/settings.local.json","state":"missing","hash":null},{"scope":"project","where":"parser/.claude/settings.json","state":"link","hash":null}],
- "vars":[{"name":"DISABLE_TELEMETRY","scope":"user","masked":false,"value":"1","flag":true,"effective":true,"guarded":false,"refused":false},
- {"name":"BASH_MAX_OUTPUT_LENGTH","scope":"user","masked":false,"value":"30000","effective":false,"overriddenBy":"local","guarded":false,"refused":false},
- {"name":"BASH_MAX_OUTPUT_LENGTH","scope":"local","masked":false,"value":"40000","effective":true,"guarded":false,"refused":false},
- {"name":"API_TOKEN","scope":"user","masked":true,"effective":true,"guarded":false,"refused":false},
- {"name":"PATH","scope":"user","masked":false,"value":"/opt/bin","effective":true,"guarded":true,"refused":false},
- {"name":"IS_SANDBOX","scope":"user","masked":false,"value":"1","flag":true,"effective":true,"guarded":false,"refused":true}]}"""
+private const val ENV = """{"engine":"claude","directory":"home","directories":[{"ref":"home","handle":"~"},{"ref":"f1","handle":"parser"}],"notShown":1,"undo":null,
+ "documents":[{"reach":"user","place":"~/.claude/settings.json","condition":"fine","digest":"h-user"},{"reach":"local","place":"~/.claude/settings.local.json","condition":"absent","digest":null},{"reach":"project","place":"parser/.claude/settings.json","condition":"link","digest":null}],
+ "vars":[{"handle":"DISABLE_TELEMETRY","reach":"user","isHidden":false,"setTo":"1","isToggle":true,"effective":true,"guarded":false,"blockedName":false},
+ {"handle":"BASH_MAX_OUTPUT_LENGTH","reach":"user","isHidden":false,"setTo":"30000","effective":false,"overriddenBy":"local","guarded":false,"blockedName":false},
+ {"handle":"BASH_MAX_OUTPUT_LENGTH","reach":"local","isHidden":false,"setTo":"40000","effective":true,"guarded":false,"blockedName":false},
+ {"handle":"API_TOKEN","reach":"user","isHidden":true,"effective":true,"guarded":false,"blockedName":false},
+ {"handle":"PATH","reach":"user","isHidden":false,"setTo":"/opt/bin","effective":true,"guarded":true,"blockedName":false},
+ {"handle":"IS_SANDBOX","reach":"user","isHidden":false,"setTo":"1","isToggle":true,"effective":true,"guarded":false,"blockedName":true}]}"""
 
 /** Agents & providers › an agent's settings › Environment variables (ui/settings/EnvScreens.kt). */
 @RunWith(RobolectricTestRunner::class)
@@ -49,11 +49,11 @@ class AgentEnvScreenTest {
     private fun seen(text: String) = rule.onNodeWithText(text, substring = true).performScrollTo().assertExists()
     private fun field(label: String) = rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(label)))
     private fun posts(path: String) = hub.calls.filter { it.first == "POST" && it.second == path }.map { it.third!! }
-    private fun ok() = Result.success(JSONObject("""{"ok":true}"""))
+    private fun ok() = Result.success(JSONObject("""{"success":true}"""))
 
     @Config(qualifiers = "+h1800dp")
     @Test fun eachRowSaysItsNameValueAndWhereItsFromAndASecretIsNeverShown() {
-        hub.on("GET /v1/agents/env", ENV)
+        hub.on("GET /api/engines/env-vars", ENV)
         open()
         seen(str(R.string.env_when_claude))
         seen("DISABLE_TELEMETRY")
@@ -69,23 +69,23 @@ class AgentEnvScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun theSwitchFlipsWithoutSayingAValueAndSendsTheFilesHash() {
-        hub.on("GET /v1/agents/env", ENV)
-        hub.on("POST /v1/agents/env", """{"ok":true}""")
+        hub.on("GET /api/engines/env-vars", ENV)
+        hub.on("POST /api/engines/env-vars", """{"success":true}""")
         open()
         rule.onNode(hasContentDescription(str(R.string.env_switch, "DISABLE_TELEMETRY"))).performScrollTo().performClick()
         rule.waitForIdle()
-        val b = posts("/v1/agents/env").single()
+        val b = posts("/api/engines/env-vars").single()
         assertTrue(b.getBoolean("flip"))
-        assertFalse(b.has("value"))
+        assertFalse(b.has("setTo"))
         assertEquals("h-user", b.getString("expected"))
-        assertEquals("user", b.getString("scope"))
+        assertEquals("user", b.getString("reach"))
         assertEquals(0, spy.confirms.size)
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aRefusedOneHasNoSwitchAndNoEditOnlyDelete() {
-        hub.on("GET /v1/agents/env", ENV)
-        hub.on("POST /v1/agents/env/remove", """{"ok":true}""")
+        hub.on("GET /api/engines/env-vars", ENV)
+        hub.on("POST /api/engines/env-vars/drop", """{"success":true}""")
         open()
         rule.onNode(hasContentDescription(str(R.string.env_switch, "IS_SANDBOX"))).assertDoesNotExist()
         rule.onNodeWithText("IS_SANDBOX").performScrollTo().performClick()
@@ -95,46 +95,46 @@ class AgentEnvScreenTest {
         rule.waitForIdle()
         spy.confirms.single().onConfirm()
         rule.waitForIdle()
-        assertEquals("IS_SANDBOX", posts("/v1/agents/env/remove").single().getString("name"))
+        assertEquals("IS_SANDBOX", posts("/api/engines/env-vars/drop").single().getString("handle"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun tappingAValueEditsItAndAMaskedOneStartsEmptyAndHidesWhatsTyped() {
-        hub.on("GET /v1/agents/env", ENV)
-        hub.on("POST /v1/agents/env", """{"ok":true}""")
+        hub.on("GET /api/engines/env-vars", ENV)
+        hub.on("POST /api/engines/env-vars", """{"success":true}""")
         open()
         rule.onNodeWithText("API_TOKEN").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.env_new_value_body)).assertExists()
         rule.onNodeWithText(str(R.string.env_save)).performClick()
         rule.waitForIdle()
-        assertTrue("an empty secret isn't sent", posts("/v1/agents/env").isEmpty())
+        assertTrue("an empty secret isn't sent", posts("/api/engines/env-vars").isEmpty())
         field(str(R.string.env_new_value)).performTextInput("the-new-secret")
         rule.onNodeWithText(str(R.string.env_save)).performClick()
         rule.waitForIdle()
-        assertEquals("the-new-secret", posts("/v1/agents/env").single().getString("value"))
+        assertEquals("the-new-secret", posts("/api/engines/env-vars").single().getString("setTo"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun addingWithNoValueMeansOnAndGoesToTheChosenScope() {
-        hub.on("GET /v1/agents/env", ENV)
-        hub.on("POST /v1/agents/env", """{"ok":true}""")
+        hub.on("GET /api/engines/env-vars", ENV)
+        hub.on("POST /api/engines/env-vars", """{"success":true}""")
         open()
         seen(str(R.string.env_add_hint))
         field(str(R.string.env_add_name)).performScrollTo().performTextInput("MY_FLAG")
         rule.onNodeWithText(str(R.string.env_add)).performScrollTo().performClick()
         rule.waitForIdle()
-        val b = posts("/v1/agents/env").single()
-        assertEquals("MY_FLAG", b.getString("name"))
-        assertEquals("1", b.getString("value"))
-        assertEquals("user", b.getString("scope"))
+        val b = posts("/api/engines/env-vars").single()
+        assertEquals("MY_FLAG", b.getString("handle"))
+        assertEquals("1", b.getString("setTo"))
+        assertEquals("user", b.getString("reach"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun whenTheServerWantsTheCheckItsWordsGoOnTheConfirmThenItSaysSo() {
-        hub.on("GET /v1/agents/env", ENV)
+        hub.on("GET /api/engines/env-vars", ENV)
         hub.handler = { m, path, body ->
-            if (m == "POST" && path == "/v1/agents/env") {
+            if (m == "POST" && path == "/api/engines/env-vars") {
                 if (body!!.optBoolean("confirmRun")) ok() else Result.failure(AgentSettingRefused("confirm_run", "LD_PRELOAD: (not set) → /tmp/x.so changes what runs or where data goes."))
             } else null
         }
@@ -146,17 +146,17 @@ class AgentEnvScreenTest {
         val ask = spy.confirms.single()
         assertTrue(ask.body, ask.body.contains("LD_PRELOAD: (not set) → /tmp/x.so"))
         assertTrue(ask.danger)
-        assertEquals(1, posts("/v1/agents/env").size)
-        assertFalse(posts("/v1/agents/env").single().optBoolean("confirmRun"))
+        assertEquals(1, posts("/api/engines/env-vars").size)
+        assertFalse(posts("/api/engines/env-vars").single().optBoolean("confirmRun"))
         ask.onConfirm()
         rule.waitForIdle()
-        assertTrue(posts("/v1/agents/env").last().getBoolean("confirmRun"))
+        assertTrue(posts("/api/engines/env-vars").last().getBoolean("confirmRun"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aConfirmNotPressedChangesNothing() {
-        hub.on("GET /v1/agents/env", ENV)
-        hub.handler = { m, path, _ -> if (m == "POST" && path == "/v1/agents/env/remove") Result.failure(AgentSettingRefused("confirm_run", "Taking PATH away changes what runs.")) else null }
+        hub.on("GET /api/engines/env-vars", ENV)
+        hub.handler = { m, path, _ -> if (m == "POST" && path == "/api/engines/env-vars/drop") Result.failure(AgentSettingRefused("confirm_run", "Taking PATH away changes what runs.")) else null }
         open()
         rule.onNode(hasContentDescription(str(R.string.env_delete, "PATH"))).performScrollTo().performClick()
         rule.waitForIdle()
@@ -164,13 +164,13 @@ class AgentEnvScreenTest {
         rule.waitForIdle()
         // The server's confirm is up, and nobody pressed it: only the first try went, without the flag.
         assertEquals(2, spy.confirms.size)
-        assertFalse(posts("/v1/agents/env/remove").single().optBoolean("confirmRun"))
+        assertFalse(posts("/api/engines/env-vars/drop").single().optBoolean("confirmRun"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aRefusalIsSaidAndTheListIsReadAgain() {
-        hub.on("GET /v1/agents/env", ENV)
-        hub.fails("POST /v1/agents/env", AgentSettingRefused("file_changed", "That file changed on the server since this was read."))
+        hub.on("GET /api/engines/env-vars", ENV)
+        hub.fails("POST /api/engines/env-vars", AgentSettingRefused("file_changed", "That file changed on the server since this was read."))
         open()
         val reads = hub.calls.count { it.first == "GET" }
         rule.onNode(hasContentDescription(str(R.string.env_switch, "DISABLE_TELEMETRY"))).performScrollTo().performClick()
@@ -181,20 +181,20 @@ class AgentEnvScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun undoSaysWhatItWouldDoAndAsksWhereItMust() {
-        hub.on("GET /v1/agents/env", ENV.replace("\"undo\":null", "\"undo\":{\"name\":\"PATH\",\"scope\":\"user\",\"folder\":null,\"needsCheck\":true,\"change\":\"PATH: /opt/bin → (not set)\"}"))
-        hub.handler = { m, path, body -> if (m == "POST" && path == "/v1/agents/env/undo") { if (body!!.optBoolean("confirmRun")) ok() else Result.failure(AgentSettingRefused("confirm_run", "Putting this back changes what runs.")) } else null }
+        hub.on("GET /api/engines/env-vars", ENV.replace("\"undo\":null", "\"undo\":{\"handle\":\"PATH\",\"reach\":\"user\",\"directory\":null,\"needsCheck\":true,\"edit\":\"PATH: /opt/bin → (not set)\"}"))
+        hub.handler = { m, path, body -> if (m == "POST" && path == "/api/engines/env-vars/revert") { if (body!!.optBoolean("confirmRun")) ok() else Result.failure(AgentSettingRefused("confirm_run", "Putting this back changes what runs.")) } else null }
         open()
         seen("PATH: /opt/bin → (not set)")
         rule.onNodeWithText("PATH: /opt/bin → (not set)").performClick()
         rule.waitForIdle()
         spy.confirms.single().onConfirm()
         rule.waitForIdle()
-        assertTrue(posts("/v1/agents/env/undo").last().getBoolean("confirmRun"))
+        assertTrue(posts("/api/engines/env-vars/revert").last().getBoolean("confirmRun"))
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aFolderIsAskedForAndCodexHasNoFolderOrScopes() {
-        hub.on("GET /v1/agents/env", ENV)
+        hub.on("GET /api/engines/env-vars", ENV)
         open()
         rule.onNodeWithText(str(R.string.mcp_folder)).performScrollTo().performClick()
         rule.waitForIdle()
@@ -205,14 +205,14 @@ class AgentEnvScreenTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun codexSaysWhatItsTableReachesAndHasNoFolderOrScopes() {
-        hub.on("GET /v1/agents/env", """{"agent":"codex","folder":"home","folders":[{"id":"home","name":"~"}],"hidden":0,"undo":null,"files":[{"scope":"user","where":"~/.codex/config.toml","state":"ok","hash":"sha256:a"}],"vars":[{"name":"HN_FLAG","scope":"user","masked":false,"value":"true","flag":true,"effective":true,"guarded":false,"refused":false}]}""")
-        hub.on("POST /v1/agents/env", """{"ok":true}""")
+        hub.on("GET /api/engines/env-vars", """{"engine":"codex","directory":"home","directories":[{"ref":"home","handle":"~"}],"notShown":0,"undo":null,"documents":[{"reach":"user","place":"~/.codex/config.toml","condition":"fine","digest":"sha256:a"}],"vars":[{"handle":"HN_FLAG","reach":"user","isHidden":false,"setTo":"true","isToggle":true,"effective":true,"guarded":false,"blockedName":false}]}""")
+        hub.on("POST /api/engines/env-vars", """{"success":true}""")
         open("codex")
         seen(str(R.string.env_when_codex))
         rule.onNodeWithText(str(R.string.mcp_folder)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.mcp_scope_user)).assertDoesNotExist()
         rule.onNode(hasContentDescription(str(R.string.env_switch, "HN_FLAG"))).performClick()
         rule.waitForIdle()
-        assertEquals("sha256:a", posts("/v1/agents/env").single().getString("expected"))
+        assertEquals("sha256:a", posts("/api/engines/env-vars").single().getString("expected"))
     }
 }

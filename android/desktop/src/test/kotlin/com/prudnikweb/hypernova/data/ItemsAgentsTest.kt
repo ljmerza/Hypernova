@@ -29,7 +29,7 @@ class ItemsAgentsTest {
 
     @Test fun workflowCards() {
         val w1 = workflow("w1", toolUseId = "call1")
-        val w2 = workflow("w2", toolUseId = "ev2", status = "done")
+        val w2 = workflow("w2", toolUseId = "ev2", status = "finished")
         val b = board(listOf(agent("x", workflowId = "w1")), listOf(w1, w2))
         val rows = build(listOf(tool("ev1", "Workflow", toolUseId = "call1"), tool("ev2", "Workflow")), board = b)
         assertEquals(listOf("ev1", "ev2"), keys(rows))
@@ -81,7 +81,7 @@ class ItemsAgentsTest {
                 agent("late", toolUseId = "x", startedAt = 300),
                 agent("early", toolUseId = "y", startedAt = 100),
                 agent("placed", toolUseId = "call1", startedAt = 50),
-                agent("done", toolUseId = "z", status = "done", startedAt = 1),
+                agent("done", toolUseId = "z", status = "finished", startedAt = 1),
                 agent("child", toolUseId = "q", parent = "early", startedAt = 2),
                 agent("inwf", toolUseId = "r", workflowId = "w1", startedAt = 3),
                 agent("fresh", toolUseId = null, startedAt = NOW - 9_999),
@@ -90,7 +90,7 @@ class ItemsAgentsTest {
             listOf(
                 workflow("w2", startedAt = 20),
                 workflow("w1", startedAt = 10),
-                workflow("w3", status = "done"),
+                workflow("w3", status = "finished"),
                 workflow("w4", toolUseId = "call2", startedAt = 0),
             ),
         )
@@ -120,10 +120,10 @@ class ItemsAgentsTest {
         val a = agent("a", toolUseId = "c")
         val ev = tool("e", "Agent", toolUseId = "c")
         val first = build(listOf(ev), cache = cache, board = board(listOf(a)))
-        val second = build(listOf(ev), cache = cache, board = board(listOf(a.copy(status = "done"))))
+        val second = build(listOf(ev), cache = cache, board = board(listOf(a.copy(status = "finished"))))
         assertEquals(first[0], Item.AgentCard("e", a.view(false), emptyList()))
         assertNotSame(first[0], second[0])
-        assertEquals(Item.AgentCard("e", a.copy(status = "done").view(false), emptyList()), second[0])
+        assertEquals(Item.AgentCard("e", a.copy(status = "finished").view(false), emptyList()), second[0])
         // once the board forgets it, it's a tool row again
         assertTrue(build(listOf(ev), cache = cache, board = AgentBoard.Empty)[0] is Item.Tool)
     }
@@ -147,7 +147,7 @@ class ItemsGroupOrderTest {
             "p5" to approval("p5"),
             "p4" to approval("p4"),
         )
-        val rows = build(events, approvals = approvals, resolved = mapOf("p2" to Resolved("deny", null)), board = b)
+        val rows = build(events, approvals = approvals, resolved = mapOf("p2" to Resolved("refuse", null)), board = b)
         assertEquals(
             listOf("u1", "t1", "e-done", "t2", "agent:orphan", "workflow:wf", "e-wait", "e-wait2", "approval-p5", "approval-p4"),
             keys(rows),

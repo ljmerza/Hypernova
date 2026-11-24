@@ -1,6 +1,5 @@
 package com.prudnikweb.hypernova.data
 
-
 /** Builders shared by the build tests. */
 object ItemsFixtures {
     const val SESSION = "s1"
@@ -9,7 +8,7 @@ object ItemsFixtures {
     fun user(id: String, ts: Long = 0, text: String = "hi") = WEvent.User(id, ts, text)
     fun assistant(id: String, text: String = "ok", streaming: Boolean = false, ts: Long = 0) = WEvent.Assistant(id, ts, text, streaming)
     fun thinking(id: String, ts: Long = 0, chars: Int = 10) = WEvent.Thinking(id, ts, chars)
-    fun notice(id: String, text: String = "note", tone: String = "info", command: String? = null, blocker: String? = null) =
+    fun notice(id: String, text: String = "note", tone: String = "plain", command: String? = null, blocker: String? = null) =
         WEvent.Notice(id, 0, text, tone, command = command, blocker = blocker)
 
     fun tool(
@@ -17,7 +16,7 @@ object ItemsFixtures {
         name: String = "Read",
         summary: String? = null,
         input: Map<String, String> = emptyMap(),
-        status: String = "done",
+        status: String = "finished",
         output: String? = null,
         exitCode: Int? = null,
         durationMs: Long? = null,
@@ -52,14 +51,14 @@ object ItemsFixtures {
         toolUseId: String? = null,
         parent: String? = null,
         workflowId: String? = null,
-        status: String = "running",
+        status: String = "in_flight",
         startedAt: Long = 0,
     ) = WAgent(
         id, SESSION, toolUseId, parent, workflowId, null, "label-$id", "general", null, false, status, null,
         startedAt, null, startedAt, null, null, null,
     )
 
-    fun workflow(id: String, toolUseId: String? = null, status: String = "running", startedAt: Long = 0) =
+    fun workflow(id: String, toolUseId: String? = null, status: String = "in_flight", startedAt: Long = 0) =
         WWorkflow(id, SESSION, toolUseId, "wf-$id", null, status, emptyList(), 0, 0, 0, startedAt, null, null, null)
 
     fun board(agents: List<WAgent> = emptyList(), workflows: List<WWorkflow> = emptyList()) =

@@ -109,7 +109,7 @@ class SettingsTabTest {
 
     private fun linked() = until("every server linked") { Core.allHubs.isNotEmpty() && Core.allHubs.all { it.link.state == LinkState.Connected && it.synced } }
 
-    private fun JSONObject.files(on: Boolean) = apply { getJSONObject("mac").put("files", JSONObject().put("browseOutsideProjects", on)) }
+    private fun JSONObject.files(on: Boolean) = apply { getJSONObject("mac").put("browsing", JSONObject().put("openBeyondWorkspaces", on)) }
 
     private fun show(): HubViewModel {
         val vm = HubViewModel(AndroidCore.app)
@@ -267,15 +267,15 @@ class SettingsTabTest {
 
     @Test fun browseOutsideProjectsOffAtOnceOnOnlyAfterAConfirm() {
         val z2 = server("z2", 47391) { files(true) }
-        z2.ok("POST", "/v1/mac/files", JSONObject().put("files", JSONObject().put("browseOutsideProjects", false)))
+        z2.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", false)))
         pair(z2)
         linked()
         show()
         clickText("z2")
         val browse = str(R.string.st_browse_title)
         rule.onNode(isSwitch(browse)).performScrollTo().performClick()
-        rule.waitUntil(5_000) { z2.count("POST", "/v1/mac/files") == 1 }
-        assertFalse(z2.calls("POST", "/v1/mac/files").single().json.getBoolean("browseOutsideProjects"))
+        rule.waitUntil(5_000) { z2.count("POST", "/api/computer/browsing") == 1 }
+        assertFalse(z2.calls("POST", "/api/computer/browsing").single().json.getBoolean("openBeyondWorkspaces"))
         rule.waitUntil(5_000) { Core.live?.mac?.browseOutsideProjects == false }
         // On asks first, saying what it opens; nothing goes until it's pressed.
         rule.onNode(isSwitch(browse)).performScrollTo().performClick()
@@ -284,11 +284,11 @@ class SettingsTabTest {
         assertEquals(str(R.string.st_browse_check_title), ask.title)
         assertEquals(str(R.string.st_browse_check_sub), ask.body)
         assertTrue(ask.danger)
-        assertEquals(1, z2.count("POST", "/v1/mac/files"))
-        z2.ok("POST", "/v1/mac/files", JSONObject().put("files", JSONObject().put("browseOutsideProjects", true)))
+        assertEquals(1, z2.count("POST", "/api/computer/browsing"))
+        z2.ok("POST", "/api/computer/browsing", JSONObject().put("browsing", JSONObject().put("openBeyondWorkspaces", true)))
         ask.onConfirm()
-        rule.waitUntil(5_000) { z2.count("POST", "/v1/mac/files") == 2 }
-        assertTrue(z2.calls("POST", "/v1/mac/files").last().json.getBoolean("browseOutsideProjects"))
+        rule.waitUntil(5_000) { z2.count("POST", "/api/computer/browsing") == 2 }
+        assertTrue(z2.calls("POST", "/api/computer/browsing").last().json.getBoolean("openBeyondWorkspaces"))
     }
 
     @Test fun thePhonesOwnPartsKeepWhatsPicked() {
@@ -312,7 +312,7 @@ class SettingsTabTest {
 
     @Test fun forgetAsksFirstThenTheServerForgetsThisPhone() {
         val z2 = server("z2", 47391)
-        z2.ok("DELETE", "/v1/devices/me", JSONObject().put("ok", true))
+        z2.ok("DELETE", "/api/phones/self", JSONObject().put("success", true))
         pair(z2)
         linked()
         val vm = show()
@@ -321,10 +321,10 @@ class SettingsTabTest {
         val ask = spy.confirms.single()
         assertEquals(str(R.string.forget_q, "z2"), ask.title)
         assertTrue(ask.danger)
-        assertEquals(0, z2.count("DELETE", "/v1/devices/me"))
+        assertEquals(0, z2.count("DELETE", "/api/phones/self"))
         ask.onConfirm()
         until("forgotten") { Core.servers.isEmpty() }
-        rule.waitUntil(5_000) { z2.count("DELETE", "/v1/devices/me") == 1 }
+        rule.waitUntil(5_000) { z2.count("DELETE", "/api/phones/self") == 1 }
         // Its page is gone with it: back on the tab.
         until("back on the tab") { vm.nav.top == Route.Home }
         rule.waitForIdle()
@@ -397,7 +397,7 @@ class SettingsTabTest {
         rule.onNode(isSwitch(str(R.string.st_browse_title))).performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(str(R.string.st_browse_check_title), spy.confirms.single().title)
-        assertEquals(0, z2.count("POST", "/v1/mac/files") + shed.count("POST", "/v1/mac/files"))
+        assertEquals(0, z2.count("POST", "/api/computer/browsing") + shed.count("POST", "/api/computer/browsing"))
         // shed's checklist: shed's page.
         clickText(str(R.string.testing_checklist))
         rule.waitUntil(5_000) { spy.opened.isNotEmpty() }
@@ -409,24 +409,24 @@ class SettingsTabTest {
         assertEquals(shedId, Core.activeId)
         assertTrue(Core.all)
         // So its agents' settings are shed's to answer, and z2 isn't asked.
-        shed.ok("GET", "/v1/agents/settings", JSONObject("""{"scope":"user","claude":{"state":"missing","values":[],"summary":null},"codex":{"state":"missing","values":[],"summary":null}}"""))
+        shed.ok("GET", "/api/engines/preferences", JSONObject("""{"reach":"user","claude":{"condition":"absent","readings":[],"gist":null},"codex":{"condition":"absent","readings":[],"gist":null}}"""))
         val fromShed = kotlinx.coroutines.runBlocking { vm.hubOf(shedId)!!.agentSettings() }
         assertEquals(com.prudnikweb.hypernova.data.AgentSettingsFile.MISSING, fromShed.getOrThrow().claude.state)
-        assertEquals(1, shed.count("GET", "/v1/agents/settings"))
-        assertEquals(0, z2.count("GET", "/v1/agents/settings"))
+        assertEquals(1, shed.count("GET", "/api/engines/preferences"))
+        assertEquals(0, z2.count("GET", "/api/engines/preferences"))
         Core.backToPicked()
         vm.nav.reset()
         rule.waitForIdle()
         // Forget on shed's page names shed and forgets it alone.
-        shed.ok("DELETE", "/v1/devices/me", JSONObject().put("ok", true))
+        shed.ok("DELETE", "/api/phones/self", JSONObject().put("success", true))
         clickText("shed")
         clickText(str(R.string.forget_mac))
         val ask = spy.confirms.last()
         assertEquals(str(R.string.forget_q, "shed"), ask.title)
         ask.onConfirm()
         until("shed forgotten") { Core.servers.size == 1 }
-        until("shed told") { shed.count("DELETE", "/v1/devices/me") == 1 }
-        assertEquals(0, z2.count("DELETE", "/v1/devices/me"))
+        until("shed told") { shed.count("DELETE", "/api/phones/self") == 1 }
+        assertEquals(0, z2.count("DELETE", "/api/phones/self"))
         assertEquals(listOf("z2"), Core.servers.map { it.pairing.macName })
     }
 
@@ -444,11 +444,11 @@ class SettingsTabTest {
         rule.onNodeWithText(str(R.string.st_browse_title)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.forget_mac)).assertExists()
         // Retry now tries shed again at once.
-        val before = shed.count("GET", "/v1/snapshot") + shed.count("GET", "/v1/health")
+        val before = shed.count("GET", "/api/overview") + shed.count("GET", "/v1/health")
         shed.down = false
         if (rule.onAllNodesWithText(str(R.string.retry_now)).fetchSemanticsNodes().isNotEmpty()) {
             clickText(str(R.string.retry_now))
-            until("shed tried again") { shed.count("GET", "/v1/snapshot") + shed.count("GET", "/v1/health") > before }
+            until("shed tried again") { shed.count("GET", "/api/overview") + shed.count("GET", "/v1/health") > before }
         }
         until("shed back") { Core.statuses.single { it.name == "shed" }.state == LinkState.Connected }
         rule.waitForIdle()
@@ -488,8 +488,8 @@ class SettingsTabTest {
         assertEquals(null, SettingsJump.asked)
     }
 
-    private fun JSONObject.loginContinue(on: Boolean) = apply { put("claude", JSONObject().put("available", true).put("version", "2.1.317").put("sdk", true).put("agents", true).put("loginContinue", on)) }
-    private fun FakeDaemon.takesLoginContinue() = on("POST", "/v1/claude") { r -> json(200, JSONObject().put("claude", JSONObject().put("available", true).put("loginContinue", r.json.getBoolean("loginContinue")))) }
+    private fun JSONObject.loginContinue(on: Boolean) = apply { put("claude", JSONObject().put("present", true).put("release", "2.1.317").put("hasAgentKit", true).put("agents", true).put("loginContinue", on)) }
+    private fun FakeDaemon.takesLoginContinue() = on("POST", "/api/claude-engine") { r -> json(200, JSONObject().put("claude", JSONObject().put("present", true).put("loginContinue", r.json.getBoolean("loginContinue")))) }
 
     @Test fun continueAfterSigningInIsAServersOwnSwitch() {
         val z2 = server("z2", 47391) { loginContinue(true) }
@@ -500,8 +500,8 @@ class SettingsTabTest {
         clickText("z2")
         val title = str(R.string.lc_title)
         rule.onNode(isSwitch(title)).performScrollTo().performClick()
-        rule.waitUntil(5_000) { z2.count("POST", "/v1/claude") == 1 }
-        assertFalse(z2.calls("POST", "/v1/claude").single().json.getBoolean("loginContinue"))
+        rule.waitUntil(5_000) { z2.count("POST", "/api/claude-engine") == 1 }
+        assertFalse(z2.calls("POST", "/api/claude-engine").single().json.getBoolean("loginContinue"))
         rule.waitUntil(5_000) { Core.live?.claude?.loginContinue == false }
     }
 

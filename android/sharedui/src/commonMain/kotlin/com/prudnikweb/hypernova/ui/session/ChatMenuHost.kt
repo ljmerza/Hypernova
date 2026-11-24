@@ -30,6 +30,11 @@ import com.prudnikweb.hypernova.ui.platform.wordsNow
 private const val ARRIVAL_WAIT_MS = 4_000L
 private const val ARRIVAL_LOOK_MS = 100L
 
+/** The server's words for a command's kind and a session's origin that matter here. */
+private const val KIND_LOCAL = "local"
+private const val KIND_SHELL = "shell_command"
+private const val ORIGIN_TTY = "tty"
+
 private fun Item.onServer(): Boolean = this is Item.User && status == null
 
 @Composable
@@ -93,7 +98,7 @@ internal fun rememberTakeRewound(hub: Hub): (Rewound) -> Unit {
 internal fun rewindAsk(session: Session, items: List<Item>, item: Item): RewindAsk? {
     if (item !is Item.User || item.status != null) return null
     val kind = item.command?.kind
-    if (kind == "local" || kind == "bash") return null
+    if (kind == KIND_LOCAL || kind == KIND_SHELL) return null
     val at = items.indexOfFirst { it.key == item.key }
     if (at < 0) return null
     if ((0 until at).none { items[it].onServer() }) return null
@@ -116,6 +121,6 @@ internal fun rewindAsk(session: Session, items: List<Item>, item: Item): RewindA
         replies = replies,
         running = running,
         terminalCloses = !ended && closable,
-        stays = !ended && session.origin == "terminal" && !closable,
+        stays = !ended && session.origin == ORIGIN_TTY && !closable,
     )
 }

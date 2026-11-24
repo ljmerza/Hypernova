@@ -22,20 +22,20 @@ class BtwTabTest {
     @Test fun aSideQuestionGoesToAnOpenClaudeSessionInATerminalOrAJob() {
         assertTrue(asideReach(session(term = TermLink("t", 0, 1))))
         assertTrue(asideReach(session(agentJob = "feedbeef")))
-        assertFalse(asideReach(session(origin = "hypernova")))
-        assertFalse(asideReach(session(origin = "terminal")))
+        assertFalse(asideReach(session(origin = "this_app")))
+        assertFalse(asideReach(session(origin = "tty")))
         assertFalse(asideReach(session(phase = Phase.Ended, agentJob = "feedbeef")))
         assertFalse(asideReach(session(term = TermLink("t", 0, 1), agent = AgentKind.CODEX)))
     }
 
     @Test fun theMacsAnswerReadsAsAnAside() {
-        val a = AsideWire.of(JSONObject("""{"aside":{"id":"a1","question":"why?","state":"answered","answer":"Because.","error":null,"clipped":true,"askedAt":5,"at":9}}"""))!!
+        val a = AsideWire.of(JSONObject("""{"aside":{"ref":"a1","inquiry":"why?","condition":"replied","explanation":"Because.","trouble":null,"clipped":true,"posedTime":5,"moment":9}}"""))!!
         assertEquals("Because.", a.answer)
         assertEquals(Aside.ANSWERED, a.state)
         assertTrue(a.clipped)
         assertFalse(a.asking)
         assertNull(AsideWire.of(JSONObject("""{"aside":null}""")))
-        assertTrue(AsideWire.of(JSONObject("""{"aside":{"id":"a2","question":"q","state":"asking"}}"""))!!.asking)
+        assertTrue(AsideWire.of(JSONObject("""{"aside":{"ref":"a2","inquiry":"q","condition":"thinking_it_over"}}"""))!!.asking)
     }
 
     @Test fun theTabComesRightAfterOverview() {

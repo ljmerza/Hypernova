@@ -128,8 +128,8 @@ class QuestionStepsTest {
     @Test fun theAnswersGoAsOneObjectOfStrings() {
         // As LiveHub.answerAsync sends them: {decision: "allow", answers: {question: answer}}.
         val s = QuestionSteps(listOf(versioning, extras)).pick("Semver").next().pick("Changelog").pick("Release notes")
-        val body = org.json.JSONObject().put("decision", "allow").put("answers", org.json.JSONObject(s.answers() as Map<*, *>))
-        val answers = body.getJSONObject("answers")
+        val body = org.json.JSONObject().put("verdict", "grant").put("responses", org.json.JSONObject(s.answers() as Map<*, *>))
+        val answers = body.getJSONObject("responses")
         assertEquals(2, answers.length())
         assertEquals("Semver", answers.getString("Which versioning scheme?"))
         assertEquals("Changelog, Release notes", answers.getString("Which extras?"))

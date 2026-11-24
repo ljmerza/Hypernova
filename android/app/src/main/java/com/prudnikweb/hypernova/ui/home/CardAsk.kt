@@ -43,7 +43,7 @@ sealed interface CardAsk {
     companion object {
         fun of(a: WApproval?): CardAsk? = when {
             a == null -> null
-            a.kind == "tool" -> WidgetModel.answerable(a)?.let { Exact(a.id, a.toolName, it) } ?: Partial(a.id)
+            a.kind == "call" -> WidgetModel.answerable(a)?.let { Exact(a.id, a.toolName, it) } ?: Partial(a.id)
             else -> Open(a.id)
         }
 

@@ -32,7 +32,7 @@ import org.robolectric.Shadows.shadowOf
 
 /** A hub whose account a test sets, and whose sign-in calls land in [calls]. */
 private class AccountHub(private val base: FakeHub = FakeHub()) : Hub by base {
-    var acct by mutableStateOf(Account(state = Account.LOGGED_OUT, reason = "not_logged_in"))
+    var acct by mutableStateOf(Account(state = Account.LOGGED_OUT, reason = "signed_out"))
     val calls = mutableListOf<String>()
     override val account: Account get() = acct
     override suspend fun checkAccount(): Result<Unit> { calls += "checkAccount"; return Result.success(Unit) }
@@ -176,10 +176,10 @@ class SignInPanelTest {
 
     @Test fun eachStepOfASignInAsTheServerSaysIt() {
         show()
-        login("starting")
+        login("launching")
         rule.onNodeWithText(str(R.string.signin_starting, "z2")).assertExists()
         rule.onNodeWithText(str(R.string.account_sign_in)).assertDoesNotExist()
-        login("finishing")
+        login("wrapping_up")
         rule.onNodeWithText(str(R.string.signin_finishing)).assertExists()
         // On the server: one line and Cancel, no page and no code here.
         login("waiting_code", onMac = true)

@@ -81,7 +81,7 @@ class CommandsTabTest {
         // A shared terminal: all three.
         assertEquals(HelperReach(effort = true, model = true, rename = true), HelperReach.of(session(term = TermLink("t", 0, 1)), changeable = true))
         // One the Mac runs itself: the model and the effort, but /rename has no terminal to be typed into.
-        assertEquals(HelperReach(effort = true, model = true, rename = false), HelperReach.of(session(origin = "hypernova"), changeable = true))
+        assertEquals(HelperReach(effort = true, model = true, rename = false), HelperReach.of(session(origin = "this_app"), changeable = true))
         // A job: the name too, through claude attach.
         assertTrue(HelperReach.of(session(agentJob = "feedbeef"), changeable = true).rename)
         // Where the mode can't be changed, neither can the model nor the effort.
@@ -139,14 +139,14 @@ class CommandsTabTest {
         // Where a side question goes (ui/session/BtwTabTest), and to one the Mac runs too; a terminal command only where
         // there's a terminal.
         assertTrue(commandReach(session(agentJob = "feedbeef")))
-        assertTrue(commandReach(session(origin = "hypernova")))
-        assertFalse(commandReach(session(origin = "terminal")))
-        assertFalse(terminalReach(session(origin = "hypernova")))
+        assertTrue(commandReach(session(origin = "this_app")))
+        assertFalse(commandReach(session(origin = "tty")))
+        assertFalse(terminalReach(session(origin = "this_app")))
         assertTrue(terminalReach(session(agentJob = "feedbeef")))
     }
 
     @Test fun theListSaysWhichOpenAScreenInTheTerminal() {
-        val l = Wire.commands(JSONObject("""{"commands":[{"name":"config","description":"Open settings","argumentHint":"","aliases":[],"builtin":true,"terminal":true},{"name":"context","builtin":true}]}"""))
+        val l = Wire.commands(JSONObject("""{"shortcuts":[{"handle":"config","about":"Open settings","argHint":"","otherNames":[],"stock":true,"inTty":true},{"handle":"context","stock":true}]}"""))
         assertEquals(listOf(true, false), l.map { it.terminal })
     }
 }

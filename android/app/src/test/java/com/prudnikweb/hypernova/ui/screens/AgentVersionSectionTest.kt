@@ -34,27 +34,27 @@ private class VersionHub(val server: String = "z2", private val base: FakeHub = 
     override suspend fun agentExt(method: String, path: String, body: JSONObject?, slow: Boolean): Result<JSONObject> {
         calls += "$method $path ${body ?: ""}".trim()
         return when (path.substringBefore('?')) {
-            "/v1/agents/version" -> look
-            "/v1/agents/version/check" -> checked
-            "/v1/agents/version/update" -> updated
+            "/api/engines/release" -> look
+            "/api/engines/release/look" -> checked
+            "/api/engines/release/upgrade" -> updated
             else -> Result.failure(UnsupportedOperationException())
         }
     }
 }
 
 private fun version(installed: Boolean = true, v: String? = "2.1.316", block: JSONObject.() -> Unit = {}) =
-    JSONObject().put("agent", "claude").put("installed", installed).put("version", v ?: JSONObject.NULL).put("running", 0).apply(block)
+    JSONObject().put("engine", "claude").put("present", installed).put("release", v ?: JSONObject.NULL).put("inFlight", 0).apply(block)
 private fun checked(latest: String = "2.1.320", v: String = "2.1.316", block: JSONObject.() -> Unit = {}) = version(v = v) {
-    put("words", "the native installer")
-    put("channel", "latest")
-    put("autoUpdates", true)
+    put("phrase", "the native installer")
+    put("track", "latest")
+    put("selfUpgrades", true)
     put("latest", latest)
     put("newer", true)
-    put("canUpdate", true)
+    put("canUpgrade", true)
     put("effect", "Sessions already running stay on the version they started with.")
     block()
 }
-private fun job(state: String, message: String?, vararg output: String) = JSONObject().put("state", state).put("message", message ?: JSONObject.NULL).put("output", org.json.JSONArray(output.toList()))
+private fun job(state: String, message: String?, vararg output: String) = JSONObject().put("condition", state).put("sentence", message ?: JSONObject.NULL).put("printout", org.json.JSONArray(output.toList()))
 
 @RunWith(RobolectricTestRunner::class)
 class AgentVersionSectionTest {
@@ -78,7 +78,7 @@ class AgentVersionSectionTest {
         seen("2.1.316")
         seen(str(R.string.av_check))
         gone(str(R.string.av_update, "2.1.320"))
-        assertEquals(listOf("GET /v1/agents/version?agent=claude"), hub.calls.map { it.trim() })
+        assertEquals(listOf("GET /api/engines/release?engine=claude"), hub.calls.map { it.trim() })
     }
 
     @Test fun aCheckNeedsNoConfirmAndOffersTheUpdate() {
@@ -86,7 +86,7 @@ class AgentVersionSectionTest {
         open()
         tap(R.string.av_check)
         assertEquals(0, spy.confirms.size)
-        assertTrue(hub.calls.last().startsWith("POST /v1/agents/version/check"))
+        assertTrue(hub.calls.last().startsWith("POST /api/engines/release/look"))
         assertFalse(hub.calls.last().contains("confirmRun"))
         seen(str(R.string.av_installed_with, "the native installer"))
         seen(str(R.string.av_newest))
@@ -96,7 +96,7 @@ class AgentVersionSectionTest {
     }
 
     @Test fun nothingNewerSaysSoAndOffersNoUpdate() {
-        hub.checked = Result.success(checked(latest = "2.1.316") { put("newer", false); put("canUpdate", false) })
+        hub.checked = Result.success(checked(latest = "2.1.316") { put("newer", false); put("canUpgrade", false) })
         open()
         tap(R.string.av_check)
         seen(str(R.string.av_nothing_newer))
@@ -104,11 +104,11 @@ class AgentVersionSectionTest {
     }
 
     @Test fun anUpdateSaysWhatItDoesThenSendsOnlyTheClaim() {
-        hub.look = Result.success(checked { put("running", 2) })
+        hub.look = Result.success(checked { put("inFlight", 2) })
         hub.updated = Result.success(checked(v = "2.1.320") {
             put("newer", false)
-            put("canUpdate", false)
-            put("job", job("updated", "Claude Code is now 2.1.320, was 2.1.316.", "Installing update..."))
+            put("canUpgrade", false)
+            put("chore", job("updated", "Claude Code is now 2.1.320, was 2.1.316.", "Installing update..."))
         })
         open()
         tap(R.string.av_update, "2.1.320")
@@ -123,13 +123,13 @@ class AgentVersionSectionTest {
         ask.onConfirm()
         rule.waitForIdle()
         val sent = hub.calls.single { it.startsWith("POST") }
-        assertTrue(sent, sent.startsWith("POST /v1/agents/version/update"))
+        assertTrue(sent, sent.startsWith("POST /api/engines/release/upgrade"))
         assertEquals(setOf("agent", "confirmRun"), JSONObject(sent.substringAfter(' ').substringAfter(' ')).keys().asSequence().toSet())
         seen("Claude Code is now 2.1.320, was 2.1.316.")
     }
 
     @Test fun aCodexPastWhatTheServerWasCheckedWithIsSaidOnTheConfirm() {
-        hub.look = Result.success(checked { put("warning", "This Hypernova was last checked against Codex 0.164.0, and 0.166.0 is newer.") })
+        hub.look = Result.success(checked { put("caution", "This Hypernova was last checked against Codex 0.164.0, and 0.166.0 is newer.") })
         open(AgentSettingsReply.CODEX)
         tap(R.string.av_update, "2.1.320")
         val ask = spy.confirms.single()
@@ -147,12 +147,12 @@ class AgentVersionSectionTest {
 
     @Test fun whatCantUpdateSaysWhyAndShowsTheCommandWithNoButton() {
         hub.checked = Result.success(version {
-            put("words", "apt")
+            put("phrase", "apt")
             put("latest", "2.1.320")
             put("newer", true)
-            put("canUpdate", false)
-            put("why", "A system package from apt: updating it needs root, so it can’t update from here.")
-            put("command", "sudo apt update && sudo apt upgrade claude-code")
+            put("canUpgrade", false)
+            put("because", "A system package from apt: updating it needs root, so it can’t update from here.")
+            put("invocation", "sudo apt update && sudo apt upgrade claude-code")
         })
         open()
         tap(R.string.av_check)
@@ -165,7 +165,7 @@ class AgentVersionSectionTest {
     @Test fun whileItRunsThereIsNoButtonAndItShowsItsLastLines() {
         // Past the first look it's ended, so this page's asking again stops by itself.
         rule.mainClock.autoAdvance = false
-        hub.look = Result.success(checked { put("job", job("running", null, "Installing update...")) })
+        hub.look = Result.success(checked { put("chore", job("running", null, "Installing update...")) })
         open()
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
@@ -177,14 +177,14 @@ class AgentVersionSectionTest {
     }
 
     @Test fun itAsksAgainWhileItRunsAndShowsHowItEnded() {
-        hub.look = Result.success(checked { put("job", job("running", null, "working")) })
+        hub.look = Result.success(checked { put("chore", job("running", null, "working")) })
         rule.mainClock.autoAdvance = false
         open()
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
         seen("working")
         val before = hub.calls.size
-        hub.look = Result.success(version(v = "2.1.320") { put("job", job("updated", "Claude Code is now 2.1.320, was 2.1.316.", "Done")) })
+        hub.look = Result.success(version(v = "2.1.320") { put("chore", job("updated", "Claude Code is now 2.1.320, was 2.1.316.", "Done")) })
         rule.mainClock.advanceTimeBy(3_000)
         rule.waitForIdle()
         assertTrue(hub.calls.size > before)
@@ -193,7 +193,7 @@ class AgentVersionSectionTest {
     }
 
     @Test fun aFailureIsPlainAndWhatItSaidOpensOnRequest() {
-        hub.look = Result.success(checked { put("job", job("failed", "Claude Code’s update didn’t finish. It’s still 2.1.316.", "npm ERR! code EACCES")) })
+        hub.look = Result.success(checked { put("chore", job("failed", "Claude Code’s update didn’t finish. It’s still 2.1.316.", "npm ERR! code EACCES")) })
         open()
         seen("didn’t finish")
         gone("npm ERR!")
@@ -205,7 +205,7 @@ class AgentVersionSectionTest {
     }
 
     @Test fun versionUnchangedIsSaidAsTheServerSaysIt() {
-        hub.look = Result.success(checked { put("job", job("unchanged", "Claude Code is still 2.1.316: the update changed nothing.")) })
+        hub.look = Result.success(checked { put("chore", job("unchanged", "Claude Code is still 2.1.316: the update changed nothing.")) })
         open()
         seen("the update changed nothing")
         gone(str(R.string.av_output_show))

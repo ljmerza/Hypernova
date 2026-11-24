@@ -56,24 +56,24 @@ class ActivityPaneTest {
     }
 
     @Test fun itAsksTheServerForTheWeekAndShowsTheReport() = runDesktopComposeUiTest(1200, 800) {
-        d.on("GET", "/v2/activity") { json(200, Samples.full()) }
+        d.on("GET", "/api/stats") { json(200, Samples.full()) }
         opened()
         untilReport()
-        assertEquals("period=week", d.calls("GET", "/v2/activity").last().query)
+        assertEquals("span=last7", d.calls("GET", "/api/stats").last().query)
         onNodeWithText("Your week").assertExists()
     }
 
     @Test fun aServerWithoutTheReportNeedsAnUpdate() = runDesktopComposeUiTest(1200, 800) {
-        d.on("GET", "/v2/activity") { json(404, JSONObject()) }
+        d.on("GET", "/api/stats") { json(404, JSONObject()) }
         opened()
         until("it says so") { onAllNodesWithText("z2 needs an update to show this.").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun allServersAsksEveryOneAndAddsThemUp() = runDesktopComposeUiTest(1200, 800) {
-        d.on("GET", "/v2/activity") { json(200, Samples.full()) }
+        d.on("GET", "/api/stats") { json(200, Samples.full()) }
         val e = FakeDaemon("gym", lan = true).also { second = it }
         e.snapshot = snapshot("gym", sessions = emptyList())
-        e.on("GET", "/v2/activity") { json(200, Samples.full()) }
+        e.on("GET", "/api/stats") { json(200, Samples.full()) }
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         pairedWith(e)
@@ -84,8 +84,8 @@ class ActivityPaneTest {
             shell.statsAll = true
         }
         untilReport()
-        assertTrue(d.count("GET", "/v2/activity") >= 1)
-        assertTrue(e.count("GET", "/v2/activity") >= 1)
+        assertTrue(d.count("GET", "/api/stats") >= 1)
+        assertTrue(e.count("GET", "/api/stats") >= 1)
         until("the note") { onAllNodesWithText("Counted from the history on all your servers.").fetchSemanticsNodes().isNotEmpty() }
     }
 }

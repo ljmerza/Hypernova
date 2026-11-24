@@ -133,7 +133,7 @@
   const connected = () => !!sock && sock.readyState === 1
   function sendBytes(s) { if (connected()) sock.send(encoder.encode(s)) }
   function sendJson(o) { if (connected()) sock.send(JSON.stringify(o)) }
-  const sendScroll = (data) => sendJson({ t: 'scroll', data })
+  const sendScroll = (data) => sendJson({ topic: 'scroll', data })
 
   /**
    * A chunk that is entirely the terminal's own answers to the program's queries (one, or several
@@ -181,7 +181,7 @@
     live()
     let s
     if (typeof url === 'string') {
-      s = new WebSocket(url + '&cols=' + term.cols + '&rows=' + term.rows)
+      s = new WebSocket(url + '&width=' + term.cols + '&height=' + term.rows)
       s.binaryType = 'arraybuffer'
     } else s = new AppSocket(term.cols, term.rows)
     sock = s
@@ -232,32 +232,35 @@
     let m
     try { m = JSON.parse(data) } catch { return }
     if (!m || typeof m !== 'object') return
-    switch (m.t) {
-      case 'snapshot':
+    // The server's names (Change 3): the kind is in `topic`; a message with only the old `t` is
+    // unknown and ignored.
+    switch (m.topic) {
+      case 'tty.screen':
         // RIS: the screen, the history and the modes back to how they start.
         write('\x1bc\x1b[3J')
         write(typeof m.data === 'string' ? m.data : '')
         fresh()
         break
-      case 'hello':
-      case 'state':
+      case 'tty.opened':
+      case 'tty.status':
         onState(m)
         break
-      case 'exit':
+      case 'tty.closed':
         ended = true
-        HN.exited(typeof m.code === 'number' && Number.isFinite(m.code) ? m.code : 0)
+        HN.exited(typeof m.exitStatus === 'number' && Number.isFinite(m.exitStatus) ? m.exitStatus : 0)
         break
     }
   }
 
   function onState(m) {
     if ('tty' in m) computerOpen = Number(m.tty) > 0
-    if (m.cols && m.rows) {
-      serverCols = Number(m.cols)
-      serverRows = Number(m.rows)
+    if (m.width && m.height) {
+      serverCols = Number(m.width)
+      serverRows = Number(m.height)
       follow()
     }
-    HN.state(JSON.stringify({ cols: m.cols, rows: m.rows, mac: m.tty, phone: m.phone, title: typeof m.title === 'string' ? m.title : '' }))
+    // The bridge keeps its own keys; only the wire's names changed (Change 3).
+    HN.state(JSON.stringify({ cols: m.width, rows: m.height, mac: m.tty, phone: m.handsetCols, title: typeof m.heading === 'string' ? m.heading : '' }))
   }
 
   /**
@@ -685,7 +688,7 @@
       settle() {
         if (!term || !connected()) return
         if (serverCols === term.cols && serverRows === term.rows) return
-        sendJson({ t: 'resize', cols: term.cols, rows: term.rows })
+        sendJson({ topic: 'tty.sized', width: term.cols, height: term.rows })
       },
     })
 
@@ -741,7 +744,7 @@
       draw(true)
       keepPinned()
       if (quietResize || zoom.holding) return
-      sendJson({ t: 'resize', cols, rows })
+      sendJson({ topic: 'tty.sized', width: cols, height: rows })
     })
     t.onScroll(() => {
       draw(true)

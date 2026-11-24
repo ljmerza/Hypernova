@@ -5845,3 +5845,38 @@ DECIDED items 1 to 12). This batch is the app's shared data layer: what it reads
 7. **Jobs** (nebrio-clean), one after another: `protocol-wire` (changes 5 and 6), `data-models`, `shared-models-words`, `shared-notices`, `slash-commands-v2`, `chat-rows-v2`, `data-allow`, `lan-rules`, `agentsdata-board`, `agentsdata-calls`, `agentsdata-helpers`, `lan-trust`, `data-api` (changes 3 and 4), `data-pairing`, `hub-link`, `hub-state`, `hub-calls` (changes 4 and 5), `hub-chat` (a run cut off by an expired sign-in, then resumed), `shared-history-search`, `hub-assembly`. `shared-words`, `data-queue` and `nav-drafts` hold no wire names and had no run. Before each run its `work/` copy was checked against the repo and the stale ones re-synced, and the host files that are copies of the app's real code were brought up to date, so each writer tested against the new names.
 8. **Settled by the main session, 2026-11-24**, where the table had no row or a wrong one: an open window's answer names the terminal app `program`; a menu answer's step is `page`; a model's price is `promptRate`/`replyRate`; a provider's `limited` is `capped`; allow-for-this-chat is the verdict `chat`; the provider bodies use the `Provider` words.
 9. **The fork's own files**, edited by hand, file by file against the mapping: the settings, rules, env, raw, MCP, plugin, skill, version and status readers and callers, the server's update and debug state, notes, blocked calls, asides, charts, permission sources, git status, folders, why-asked, the permit kinds in NeedsYouSummary and NotifyButtons, `ContractTest`, `FeatureContracts`, `FakeDaemon` (which now refuses an `/api/` request without `Protocol: 2`, so every hub test proves the header, and can tap what the app sends) and the hub tests.
+## The wire rename on the screens, the widget and the desktop (batch B3b, 2026-11-24)
+
+The owner's rename of every wire name (protocol 2): this batch's part is the screens, the terminal pages, the
+notifications, the widget, the desktop client and the app's "Update this server" and "Update the app" states. The names
+all come from the rename's mapping table, by context.
+
+1. **What the screens hold.** A Kotlin field that holds a word the server sends (a session's origin, an approval's kind, a
+   shell's status, a refusal's code, an account's reason) now holds the new word, so every screen compares the new one:
+   `this_app` and `tty` for an origin, `call`, `inquiry` and `proposal` for an approval, `in_flight`, `finished`, `broke`
+   and `halted` for a shell or worker, `linking_off` and `attempts_used_up` for pairing, and so on. Kotlin's own names
+   (properties, constants, classes) didn't change. Words the app keeps on the device stay as they were, so nothing stored
+   before the update is lost: the widget's stored rows, notification extras, the desktop's token file and keychain
+   entries, the top bar's item order.
+2. **The terminal pages** speak the renamed terminal socket: `topic` for `t`, `tty.opened`, `tty.status`, `tty.screen`,
+   `tty.closed` and `tty.sized` (`scroll` stays), `width`, `height`, `heading`, `handsetCols` and `exitStatus`, and the
+   `width` and `height` query on a socket the page opens itself. The bridge with the app (`HN.state`'s JSON) keeps its
+   own keys. The table had only `cols` for this socket; the other keys were added to it (`wiremap.py`), as was the rules
+   editor's change (`policy`, `operation`, `pile`, `position`, `content`, `toward`, `userSure`), whose words (`add`,
+   `edit`, `move`, `delete`, the lists' names) stay.
+3. **An old or a newer server** (door-spec.md 2.2, 2.3): the link's new problems `ServerOutdated` and `AppOutdated` are
+   drawn as one Console note (`ui/link/VersionGap.kt`): the tag, "Update this server" or "Update the app", a body with
+   the server's name, and the steps under it, wrapping at the person's text size. On the phone it takes the place of
+   Home's offline card, of a server's offline panel in Settings, and the pairing failure page says the same, with no Try
+   again; "Update the app" offers the server's update (`Link.offer`) as one button. On the desktop it is over the
+   sessions list, the link word says it, and "Update the app" says to use get-client.sh.
+4. **How it was done.** Sealed files changed only through CHANGE runs, behaviour only, with the table and, for readers,
+   the old and new fixtures side by side as data; every run's tool calls were audited (paths under `/job` only, no
+   `claude`, network tools or real home folders). Where a job's host stand-in still compared old words, two writers added
+   a translation back to them; the stand-ins were moved to the new words and a second run took the translation out. The
+   fork's own tests were renamed by a script that decides each key by its parent key and each word by its field, then
+   every place it couldn't decide was done by hand.
+5. **Not proven here:** that the screens read a real protocol-2 daemon (the data layer, the daemon and the fixtures are
+   other batches'; the screens' tests pass only once all four are merged), the version check against a real old and a
+   real new server, and the update button taking a real APK. A refusal's own extra fields for files (`size`, `max`,
+   `projectsRoot`) have no row in the table and kept their names.

@@ -59,7 +59,7 @@ class ItemsCacheTest {
 
     @Test fun clearedOnActiveChange() {
         val cache = Items.Cache()
-        val ev = tool("t", "Read", status = "running")
+        val ev = tool("t", "Read", status = "in_flight")
         val first = build(listOf(ev), cache = cache)
         assertEquals(true, (first[0] as Item.Tool).running)
         val second = build(listOf(ev), cache = cache, active = false)
@@ -80,7 +80,7 @@ class ItemsCacheTest {
 
     @Test fun runningCommandClockMoves() {
         val cache = Items.Cache()
-        val ev = tool("b", "Bash", status = "running", ts = NOW - 100)
+        val ev = tool("b", "Bash", status = "in_flight", ts = NOW - 100)
         assertEquals(100L, (build(listOf(ev), cache = cache)[0] as Item.Terminal).elapsedMs)
         assertEquals(600L, (build(listOf(ev), cache = cache, now = NOW + 500)[0] as Item.Terminal).elapsedMs)
     }
@@ -104,7 +104,7 @@ class ItemsCacheTest {
         val cache = Items.Cache()
         val u = user("u", text = "/cost")
         val n1 = notice("n1", "one", command = "u")
-        val n2 = notice("n2", "two", "warn", command = "u")
+        val n2 = notice("n2", "two", "alert", command = "u")
         val first = build(listOf(u, n1), cache = cache)
         assertEquals(listOf(CommandOutput("n1", "one", Tone.Info)), (first[0] as Item.User).output)
         val second = build(listOf(u, n1, n2), cache = cache)

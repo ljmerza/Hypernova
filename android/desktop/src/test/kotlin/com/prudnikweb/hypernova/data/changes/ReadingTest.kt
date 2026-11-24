@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 class ReadingTest {
     private fun list(json: String) = readChangeList(JSONObject(json))
-    private fun file(json: String) = list("""{"git":true,"files":[$json]}""").files.single()
+    private fun file(json: String) = list("""{"isRepo":true,"documents":[$json]}""").files.single()
 
     @Test fun anEmptyObjectTakesEveryDefault() {
         val l = list("{}")
@@ -25,8 +25,8 @@ class ReadingTest {
 
     @Test fun nullFieldsReadAsNullOrDefault() {
         val l = list(
-            """{"git":null,"branch":null,"scope":null,"files":null,"others":null,"hidden":null,"more":null,
-               "totalAdd":null,"totalDel":null,"upstream":null,"ahead":null,"behind":null,"dirty":null,"worktree":null}""",
+            """{"isRepo":null,"headName":null,"reach":null,"documents":null,"elsewhereCount":null,"notShown":null,"beyondShown":null,
+               "plusTotal":null,"minusTotal":null,"upstream":null,"ahead":null,"trailing":null,"uncommitted":null,"worktree":null}""",
         )
         assertFalse(l.inRepository)
         assertNull(l.branch)
@@ -39,10 +39,10 @@ class ReadingTest {
 
     @Test fun aFullAnswer() {
         val l = list(
-            """{"git":true,"branch":"main","scope":"session","others":4,"hidden":2,"more":true,"totalAdd":2040,
-               "totalDel":7,"upstream":"origin/main","ahead":1,"behind":0,"dirty":9,"worktree":"feature",
-               "files":[{"path":"src/a/B.kt","status":"M","untracked":false,"add":3,"del":1,"binary":false,"touched":true},
-                        {"path":"logo.png","status":"A","untracked":true,"add":null,"del":null,"binary":true,"touched":false}]}""",
+            """{"isRepo":true,"headName":"main","reach":"chat","elsewhereCount":4,"notShown":2,"beyondShown":true,"plusTotal":2040,
+               "minusTotal":7,"upstream":"origin/main","ahead":1,"trailing":0,"uncommitted":9,"worktree":"feature",
+               "documents":[{"location":"src/a/B.kt","standing":"M","newFile":false,"plusLines":3,"minusLines":1,"nonText":false,"editedHere":true},
+                        {"location":"logo.png","standing":"A","newFile":true,"plusLines":null,"minusLines":null,"nonText":true,"editedHere":false}]}""",
         )
         assertTrue(l.inRepository); assertEquals("main", l.branch); assertTrue(l.justThisSession)
         assertEquals(4, l.elsewhereCount); assertEquals(2, l.secretCount); assertTrue(l.cutShort)
@@ -54,7 +54,7 @@ class ReadingTest {
     }
 
     @Test fun anOlderServerWithoutTheNewerFields() {
-        val l = list("""{"git":true,"branch":"dev","scope":"tree","files":[],"others":0,"hidden":0,"more":false,"totalAdd":1,"totalDel":2}""")
+        val l = list("""{"isRepo":true,"headName":"dev","reach":"whole_folder","documents":[],"elsewhereCount":0,"notShown":0,"beyondShown":false,"plusTotal":1,"minusTotal":2}""")
         assertNull(l.upstream); assertNull(l.ahead); assertNull(l.behind); assertNull(l.uncommitted); assertNull(l.worktree)
         assertEquals("dev", l.branch); assertEquals(1, l.linesAdded)
     }
@@ -63,27 +63,80 @@ class ReadingTest {
         assertEquals(ChangedPath("", FileState.Edited, false, null, null, false, false), file("{}"))
         assertEquals(
             ChangedPath("", FileState.Edited, false, null, null, false, false),
-            file("""{"path":null,"status":null,"untracked":null,"add":null,"del":null,"binary":null,"touched":null}"""),
+            file("""{"location":null,"standing":null,"newFile":null,"plusLines":null,"minusLines":null,"nonText":null,"editedHere":null}"""),
         )
     }
 
     @Test fun statusByItsFirstLetter() {
-        assertEquals(FileState.Edited, file("""{"path":"a"}""").state)
-        assertEquals(FileState.Edited, file("""{"status":""}""").state)
-        assertEquals(FileState.Edited, file("""{"status":"  "}""").state)
-        assertEquals(FileState.New, file("""{"status":"A"}""").state)
-        assertEquals(FileState.Deleted, file("""{"status":"D"}""").state)
-        assertEquals(FileState.Deleted, file("""{"status":"DU"}""").state)
-        assertEquals(FileState.Edited, file("""{"status":"R"}""").state)
-        assertEquals(FileState.Edited, file("""{"status":"?"}""").state)
-        assertEquals(FileState.Edited, file("""{"status":"M"}""").state)
+        assertEquals(FileState.Edited, file("""{"location":"a"}""").state)
+        assertEquals(FileState.Edited, file("""{"standing":""}""").state)
+        assertEquals(FileState.Edited, file("""{"standing":"  "}""").state)
+        assertEquals(FileState.New, file("""{"standing":"A"}""").state)
+        assertEquals(FileState.Deleted, file("""{"standing":"D"}""").state)
+        assertEquals(FileState.Deleted, file("""{"standing":"DU"}""").state)
+        assertEquals(FileState.Edited, file("""{"standing":"R"}""").state)
+        assertEquals(FileState.Edited, file("""{"standing":"?"}""").state)
+        assertEquals(FileState.Edited, file("""{"standing":"M"}""").state)
     }
 
     @Test fun scope() {
         assertFalse(list("{}").justThisSession)
-        assertFalse(list("""{"scope":"tree"}""").justThisSession)
-        assertTrue(list("""{"scope":"session"}""").justThisSession)
-        assertFalse(list("""{"scope":"Session"}""").justThisSession)
+        assertFalse(list("""{"reach":"whole_folder"}""").justThisSession)
+        assertTrue(list("""{"reach":"chat"}""").justThisSession)
+        assertFalse(list("""{"reach":"Chat"}""").justThisSession)
+    }
+
+    @Test fun theOldScopeWordsAreUnknownWords() {
+        assertFalse(list("""{"reach":"session"}""").justThisSession)
+        assertFalse(list("""{"reach":"tree"}""").justThisSession)
+        assertFalse(list("""{"scope":"session"}""").justThisSession)
+        assertFalse(list("""{"scope":"chat"}""").justThisSession)
+    }
+
+    @Test fun aListWithOnlyTheOldNamesReadsAsAnEmptyOne() {
+        val l = list(
+            """{"git":true,"branch":"main","scope":"session","others":4,"hidden":2,"more":true,"truncated":true,"totalAdd":5,
+               "totalDel":7,"behind":3,"dirty":9,
+               "files":[{"path":"a.kt","status":"A","untracked":true,"add":3,"del":1,"binary":true,"touched":true}]}""",
+        )
+        assertEquals(
+            ChangeList(
+                inRepository = false, branch = null, justThisSession = false, files = emptyList(),
+                elsewhereCount = 0, secretCount = 0, cutShort = false, linesAdded = 0, linesRemoved = 0,
+                upstream = null, ahead = null, behind = null, uncommitted = null, worktree = null,
+            ),
+            l,
+        )
+    }
+
+    @Test fun aFileWithOnlyTheOldNamesReadsAsAnEmptyOne() {
+        assertEquals(
+            ChangedPath("", FileState.Edited, false, null, null, false, false),
+            file("""{"path":"a.kt","status":"D","untracked":true,"add":3,"del":1,"binary":true,"touched":true}"""),
+        )
+    }
+
+    @Test fun theKeptNamesStillRead() {
+        val l = list("""{"upstream":"origin/dev","ahead":4,"worktree":"wt"}""")
+        assertEquals("origin/dev", l.upstream); assertEquals(4, l.ahead); assertEquals("wt", l.worktree)
+    }
+
+    @Test fun theWholeNewAnswerReadsAsTheOldOneDid() {
+        val answer = JSONObject(
+            """{"gitStatus":{"isRepo":true,"headName":"fix-lexer","reach":"chat",
+               "documents":[{"location":"lib/lexer.rs","standing":"M","newFile":false,"plusLines":12,"minusLines":4,"nonText":false,"editedHere":true}],
+               "elsewhereCount":1,"notShown":0,"beyondShown":false,"plusTotal":12,"minusTotal":4,
+               "upstream":"origin/trunk","ahead":3,"trailing":0,"worktree":"lexer-wt","uncommitted":2}}""",
+        )
+        assertEquals(
+            ChangeList(
+                inRepository = true, branch = "fix-lexer", justThisSession = true,
+                files = listOf(ChangedPath("lib/lexer.rs", FileState.Edited, false, 12, 4, false, true)),
+                elsewhereCount = 1, secretCount = 0, cutShort = false, linesAdded = 12, linesRemoved = 4,
+                upstream = "origin/trunk", ahead = 3, behind = 0, uncommitted = 2, worktree = "lexer-wt",
+            ),
+            readChangeList(answer.getJSONObject("gitStatus")),
+        )
     }
 
     @Test fun blankUpstreamAndWorktreeAreNull() {
@@ -168,11 +221,16 @@ class ReadingTest {
     }
 
     @Test fun readFileDeltaTakesTruncatedAndBinary() {
-        val d = readFileDelta("a.kt", JSONObject("""{"path":"a.kt","diff":"@@ -1 +1 @@\n+x\n","truncated":true,"binary":true}"""))
+        val d = readFileDelta("a.kt", JSONObject("""{"location":"a.kt","patch":"@@ -1 +1 @@\n+x\n","cutShort":true,"nonText":true}"""))
         assertEquals("a.kt", d.path); assertTrue(d.cutShort); assertTrue(d.binary); assertEquals(2, d.rows.size)
-        val plain = readFileDelta("b.kt", JSONObject("""{"diff":"@@ -1 +1 @@\n x\n"}"""))
+        val plain = readFileDelta("b.kt", JSONObject("""{"patch":"@@ -1 +1 @@\n x\n"}"""))
         assertFalse(plain.cutShort); assertFalse(plain.binary); assertEquals(2, plain.rows.size)
         val nothing = readFileDelta("c.kt", JSONObject("{}"))
         assertEquals(emptyList(), nothing.rows)
+    }
+
+    @Test fun aDeltaWithOnlyTheOldNamesReadsAsAnEmptyOne() {
+        val d = readFileDelta("a.kt", JSONObject("""{"path":"a.kt","diff":"@@ -1 +1 @@\n+x\n","truncated":true,"binary":true}"""))
+        assertEquals(FileDelta("a.kt", emptyList(), cutShort = false, binary = false), d)
     }
 }

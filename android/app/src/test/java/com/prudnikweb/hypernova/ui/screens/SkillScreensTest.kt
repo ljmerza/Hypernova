@@ -20,9 +20,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-private const val SKILLS = """{"agent":"claude","folder":"home","states":["on","name-only","user-invocable-only","off"],"folders":[{"id":"home","name":"~"},{"id":"f1","name":"parser"}],
- "skills":[{"name":"mine","description":"One of mine.","source":"user","state":"on","tokens":5},{"name":"own","description":"Of this folder.","source":"project","state":"off","tokens":8},{"name":"hello:greet","displayName":"greet","description":"Says hello.","source":"plugin","state":"on","tokens":4,"lockedBy":"plugin"}]}"""
-private const val CODEX_SKILLS = """{"agent":"codex","folder":"home","states":["on","off"],"folders":[{"id":"home","name":"~"}],"skills":[{"name":"imagegen","displayName":"Image Gen","description":"Makes images.","source":"built-in","state":"on"}]}"""
+private const val SKILLS = """{"engine":"claude","directory":"home","conditions":["enabled","name-only","user-invocable-only","inactive"],"directories":[{"ref":"home","handle":"~"},{"ref":"f1","handle":"parser"}],
+ "abilities":[{"handle":"mine","about":"One of mine.","comesFrom":"user","condition":"enabled","units":5},{"handle":"own","about":"Of this folder.","comesFrom":"project","condition":"inactive","units":8},{"handle":"hello:greet","shownName":"greet","about":"Says hello.","comesFrom":"plugin","condition":"enabled","units":4,"lockedBy":"plugin"}]}"""
+private const val CODEX_SKILLS = """{"engine":"codex","directory":"home","conditions":["enabled","inactive"],"directories":[{"ref":"home","handle":"~"}],"abilities":[{"handle":"imagegen","shownName":"Image Gen","about":"Makes images.","comesFrom":"built-in","condition":"enabled"}]}"""
 
 /** Agents & providers › an agent's settings › Skills (ui/settings/SkillScreens.kt). */
 @RunWith(RobolectricTestRunner::class)
@@ -43,7 +43,7 @@ class SkillScreensTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun eachSkillSaysWhereItsFromItsDescriptionAndHowItsListed() {
-        hub.on("GET /v1/agents/skills", SKILLS)
+        hub.on("GET /api/engines/abilities", SKILLS)
         open()
         seen("mine")
         seen("One of mine.")
@@ -55,8 +55,8 @@ class SkillScreensTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aSkillOpensToItsFourStatesEachSaidAndPickingOneSendsIt() {
-        hub.on("GET /v1/agents/skills", SKILLS)
-        hub.on("POST /v1/agents/skills", """{"ok":true}""")
+        hub.on("GET /api/engines/abilities", SKILLS)
+        hub.on("POST /api/engines/abilities", """{"success":true}""")
         open()
         tap("mine")
         rule.onNodeWithText(str(R.string.sk_name_only_body)).assertExists()
@@ -67,15 +67,15 @@ class SkillScreensTest {
         rule.onNodeWithText(str(R.string.sk_user_only)).performClick()
         rule.waitForIdle()
         val b = sent()
-        assertEquals("mine", b.getString("name"))
-        assertEquals("user-invocable-only", b.getString("state"))
-        assertEquals("home", b.getString("folder"))
+        assertEquals("mine", b.getString("handle"))
+        assertEquals("user-invocable-only", b.getString("condition"))
+        assertEquals("home", b.getString("directory"))
         assertEquals(0, spy.confirms.size)
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aLockedSkillSaysWhoHoldsItAndHasNoStates() {
-        hub.on("GET /v1/agents/skills", SKILLS)
+        hub.on("GET /api/engines/abilities", SKILLS)
         open()
         tap("greet")
         rule.onNodeWithText(str(R.string.sk_lock_plugin)).assertExists()
@@ -84,8 +84,8 @@ class SkillScreensTest {
 
     @Config(qualifiers = "+h1800dp")
     @Test fun aRefusalIsSaidAndAChosenFolderIsAsked() {
-        hub.on("GET /v1/agents/skills", SKILLS)
-        hub.fails("POST /v1/agents/skills", AgentSettingRefused("cli_failed", "Claude Code didn't change that skill."))
+        hub.on("GET /api/engines/abilities", SKILLS)
+        hub.fails("POST /api/engines/abilities", AgentSettingRefused("cli_failed", "Claude Code didn't change that skill."))
         open()
         tap("mine")
         rule.onNodeWithText(str(R.string.sk_off_body)).performClick()
@@ -94,13 +94,13 @@ class SkillScreensTest {
         tap(str(R.string.mcp_folder))
         rule.onNodeWithText("parser").performClick()
         rule.waitForIdle()
-        assertTrue(hub.calls.any { it.second.contains("/skills") && it.second.contains("folder=f1") })
+        assertTrue(hub.calls.any { it.second.contains("/abilities") && it.second.contains("folder=f1") })
     }
 
     @Config(qualifiers = "+h1800dp")
     @Test fun codexHasOnAndOffAndNoFolder() {
-        hub.on("GET /v1/agents/skills", CODEX_SKILLS)
-        hub.on("POST /v1/agents/skills", """{"ok":true}""")
+        hub.on("GET /api/engines/abilities", CODEX_SKILLS)
+        hub.on("POST /api/engines/abilities", """{"success":true}""")
         open("codex")
         rule.onNodeWithText(str(R.string.mcp_folder)).assertDoesNotExist()
         seen("Image Gen")
@@ -108,7 +108,7 @@ class SkillScreensTest {
         rule.onNodeWithText(str(R.string.sk_name_only)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.sk_off)).performClick()
         rule.waitForIdle()
-        assertEquals("off", sent().getString("state"))
-        assertFalse(sent().has("folder"))
+        assertEquals("off", sent().getString("condition"))
+        assertFalse(sent().has("directory"))
     }
 }

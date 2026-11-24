@@ -49,28 +49,28 @@ class ToolChartTest {
     private fun chart(json: String): WChart = WChart.read(JSONObject(json))!!
 
     private val bars = chart(
-        """{"form":"bars","title":"Fruit in the bowl","unit":null,"x":"fruit","labels":["pear","apple","a quince from the tree behind the shed","plum"],
-        "times":null,"series":[{"name":"count","values":[5,3,2,1]}],"stacked":false,"log":false,"marks":[],"rest":null,"leftOut":2}""",
+        """{"shape":"bars","heading":"Fruit in the bowl","measure":null,"across":"fruit","captions":["pear","apple","a quince from the tree behind the shed","plum"],
+        "timestamps":null,"series":[{"handle":"count","readings":[5,3,2,1]}],"stacked":false,"journal":false,"highlights":[],"remainder":null,"leftOut":2}""",
     )
     private val line = chart(
-        """{"form":"line","title":"Build time","unit":"ms","x":"day","labels":["2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-21"],
-        "times":[1795046400000,1795132800000,1795219200000,1795305600000,1795392000000],
-        "series":[{"name":"p95","values":[412,1200,390,455,401]},{"name":"p50","values":[201,240,198,230,205]}],
-        "stacked":false,"log":false,"marks":[{"at":1,"label":"cache off"}],"rest":null,"leftOut":0}""",
+        """{"shape":"line","heading":"Build time","measure":"ms","across":"day","captions":["2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-21"],
+        "timestamps":[1795046400000,1795132800000,1795219200000,1795305600000,1795392000000],
+        "series":[{"handle":"p95","readings":[412,1200,390,455,401]},{"handle":"p50","readings":[201,240,198,230,205]}],
+        "stacked":false,"journal":false,"highlights":[{"moment":1,"caption":"cache off"}],"remainder":null,"leftOut":0}""",
     )
     private val columns = chart(
-        """{"form":"columns","title":"Orders a week","unit":null,"x":"week","labels":["2026-W44","2026-W45","2026-W46"],
-        "times":[1793664000000,1794268800000,1794873600000],
-        "series":[{"name":"north","values":[12,15,9]},{"name":"south","values":[7,9,11]}],"stacked":true,"log":false,"marks":[],"rest":null,"leftOut":0}""",
+        """{"shape":"columns","heading":"Orders a week","measure":null,"across":"week","captions":["2026-W44","2026-W45","2026-W46"],
+        "timestamps":[1793664000000,1794268800000,1794873600000],
+        "series":[{"handle":"north","readings":[12,15,9]},{"handle":"south","readings":[7,9,11]}],"stacked":true,"journal":false,"highlights":[],"remainder":null,"leftOut":0}""",
     )
     private val sparks = chart(
-        """{"form":"sparks","title":"CPU by host","unit":"%","x":"time","labels":["09:00","09:05","09:10","09:15"],"times":[0,300000,600000,900000],
-        "series":[{"name":"atlas","values":[31,35,40,38]},{"name":"vega","values":[12,10,14,11]},{"name":"lyra, the build box","values":[55,61,58,60]}],
-        "stacked":false,"log":false,"marks":[],"rest":null,"leftOut":0}""",
+        """{"shape":"sparks","heading":"CPU by host","measure":"%","across":"time","captions":["09:00","09:05","09:10","09:15"],"timestamps":[0,300000,600000,900000],
+        "series":[{"handle":"atlas","readings":[31,35,40,38]},{"handle":"vega","readings":[12,10,14,11]},{"handle":"lyra, the build box","readings":[55,61,58,60]}],
+        "stacked":false,"journal":false,"highlights":[],"remainder":null,"leftOut":0}""",
     )
     private val share = chart(
-        """{"form":"share","title":"Lines of code","unit":null,"x":"language","labels":["Kotlin","TypeScript","Shell"],"times":null,
-        "series":[{"name":"lines","values":[52400,31900,2100]}],"stacked":false,"log":false,"marks":[],"rest":900,"leftOut":1}""",
+        """{"shape":"share","heading":"Lines of code","measure":null,"across":"language","captions":["Kotlin","TypeScript","Shell"],"timestamps":null,
+        "series":[{"handle":"lines","readings":[52400,31900,2100]}],"stacked":false,"journal":false,"highlights":[],"remainder":900,"leftOut":1}""",
     )
 
     private fun show(chart: WChart?, name: String = "chart", server: String? = "easel", failed: Boolean = false) {
@@ -156,8 +156,8 @@ class ToolChartTest {
     }
 
     @Test fun aChartThisAppCanNotReadIsThePlainRow() {
-        assertNull(WChart.read(JSONObject("""{"form":"radar","labels":["a"],"series":[{"name":"n","values":[1]}]}""")))
-        assertNull(WChart.read(JSONObject("""{"form":"bars","labels":["a","b"],"series":[{"name":"n","values":[1]}]}""")))
+        assertNull(WChart.read(JSONObject("""{"shape":"radar","captions":["a"],"series":[{"handle":"n","readings":[1]}]}""")))
+        assertNull(WChart.read(JSONObject("""{"shape":"bars","captions":["a","b"],"series":[{"handle":"n","readings":[1]}]}""")))
         assertEquals(ChartForm.Bars, bars.form)
     }
 }

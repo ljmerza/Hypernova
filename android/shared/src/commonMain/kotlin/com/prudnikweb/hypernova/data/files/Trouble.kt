@@ -36,7 +36,7 @@ const val VIEW_LIMIT_BYTES: Long = 33_554_432L
 /** A size refusal for viewing, where a download might still work: `max` unknown or at most [VIEW_LIMIT_BYTES]. */
 val Trouble.isViewLimit: Boolean get() = kind == TroubleKind.TooBig && (max == null || max <= VIEW_LIMIT_BYTES)
 
-const val BROWSE_OUTSIDE_SETTING = "browseOutsideProjects"
+const val BROWSE_OUTSIDE_SETTING = "openBeyondWorkspaces"
 
 private fun refusalIn(e: Throwable?): Refusal? {
     var t = e
@@ -53,13 +53,13 @@ private fun refusalIn(e: Throwable?): Refusal? {
 fun troubleOf(e: Throwable?): Trouble {
     val r = refusalIn(e) ?: return Trouble(TroubleKind.Other, canRetry = true, message = e?.message.orEmpty())
     val kind = when (r.code) {
-        "outside_projects", "no_dir" -> TroubleKind.OutsideProjects
-        "secret_file", "secret" -> TroubleKind.HoldsSecrets
-        "locked_folder" -> TroubleKind.KeyPlace
-        "too_large" -> TroubleKind.TooBig
-        "not_found" -> TroubleKind.Gone
-        "attachment_gone" -> TroubleKind.AttachmentExpired
-        "mac_privacy" -> TroubleKind.MacBlocked
+        "beyond_workspaces", "no_dir" -> TroubleKind.OutsideProjects
+        "private_file", "secret" -> TroubleKind.HoldsSecrets
+        "folder_shut" -> TroubleKind.KeyPlace
+        "oversized" -> TroubleKind.TooBig
+        "nothing_there" -> TroubleKind.Gone
+        "upload_missing" -> TroubleKind.AttachmentExpired
+        "computer_privacy" -> TroubleKind.MacBlocked
         "unreadable" -> TroubleKind.Unreadable
         "not_a_dir", "is_dir" -> TroubleKind.WrongKind
         else -> when {

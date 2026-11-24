@@ -98,14 +98,14 @@ internal fun rememberWaitingLater(hub: Hub, sessionId: String): List<WaitingItem
     return remember(json) { parseWaitingItems(json) }
 }
 
-/** Each message's files, by its id, from the server's `files`. The words and times are the controls' own parser's ([parseWaitingItems]). */
+/** Each message's files, by its id, from the server's `documents`. The words and times are the controls' own parser's ([parseWaitingItems]). */
 fun parseLaterFiles(json: String): Map<String, List<Attachment>> = try {
     val items = JSONArray(json)
     buildMap {
         for (i in 0 until items.length()) {
             val o = items.optJSONObject(i) ?: continue
-            val files = o.optJSONArray("files") ?: continue
-            val id = o.optString("id")
+            val files = o.optJSONArray("documents") ?: continue
+            val id = o.optString("ref")
             if (id.isNotEmpty()) put(id, (0 until files.length()).mapNotNull { j -> files.optJSONObject(j)?.let(Wire::attachment) })
         }
     }

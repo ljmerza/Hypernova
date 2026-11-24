@@ -14,16 +14,16 @@ class SlashTypedTest {
         assertEquals("", m.args)
         assertTrue(m.guessed)
         assertEquals("all of it", CommandRun.typed("/code-review\nall of it")!!.args)
-        assertEquals(CommandRun("/code-review", "all of it", "prompt", true), CommandRun.typed("/code-review\nall of it"))
-        assertEquals("prompt", CommandRun.typed("/hyper-cosmos make it glow")!!.kind)
-        assertEquals(CommandRun("/hyper-cosmos", "make it glow", "prompt", true), CommandRun.typed("/hyper-cosmos make it glow"))
-        assertEquals(CommandRun("!", "git status", "bash", true), CommandRun.typed("!  git status"))
+        assertEquals(CommandRun("/code-review", "all of it", "words_sent", true), CommandRun.typed("/code-review\nall of it"))
+        assertEquals("words_sent", CommandRun.typed("/hyper-cosmos make it glow")!!.kind)
+        assertEquals(CommandRun("/hyper-cosmos", "make it glow", "words_sent", true), CommandRun.typed("/hyper-cosmos make it glow"))
+        assertEquals(CommandRun("!", "git status", "shell_command", true), CommandRun.typed("!  git status"))
         for (n in listOf("!", "! ", "hello", "/", "/Users/me/a.png look")) assertNull(CommandRun.typed(n), n)
     }
 
     @Test fun bashLines() {
-        assertEquals(CommandRun("!", "ls -la", "bash", true), CommandRun.typed("  !ls -la  "))
-        assertEquals(CommandRun("!", "echo !", "bash", true), CommandRun.typed("!echo !"))
+        assertEquals(CommandRun("!", "ls -la", "shell_command", true), CommandRun.typed("  !ls -la  "))
+        assertEquals(CommandRun("!", "echo !", "shell_command", true), CommandRun.typed("!echo !"))
         assertNull(CommandRun.typed(" !\t\n "))
     }
 
@@ -66,7 +66,7 @@ class SlashTypedTest {
 
     @Test fun justOutsideListIsPrompt() {
         for (w in listOf("/models", "/mode", "/init", "/review", "/clear2", "/add_dir")) {
-            assertEquals("prompt", CommandRun.typed(w)!!.kind, w)
+            assertEquals("words_sent", CommandRun.typed(w)!!.kind, w)
         }
     }
 

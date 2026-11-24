@@ -57,11 +57,11 @@ class HistoryTest {
     private val notes = "Old release notes"
 
     private fun sessions() = listOf(
-        session("s1", state = "working", title = live) { put("projectName", "invoices") },
-        session("s2", state = "ended", title = cut) { put("endedBy", "mac_restart") },
-        session("e1", state = "ended", title = fixed, lastActivityAt = at - 1_000) { put("projectName", "hypernova").put("lastText", "No more crashes on a cold start.").put("cwd", "/home/dev/hypernova") },
-        session("e2", state = "ended", title = copy, lastActivityAt = at - 2_000) { put("projectName", "site").put("lastText", "Pushed to main.") },
-        session("e3", state = "ended", title = notes, lastActivityAt = at - 3 * day) { put("projectName", "hypernova") },
+        session("s1", state = "busy", title = live) { put("workspaceName", "invoices") },
+        session("s2", state = "over", title = cut) { put("closedBy", "computer_restart") },
+        session("e1", state = "over", title = fixed, lastActivityAt = at - 1_000) { put("workspaceName", "hypernova").put("latestWords", "No more crashes on a cold start.").put("workFolder", "/home/dev/hypernova") },
+        session("e2", state = "over", title = copy, lastActivityAt = at - 2_000) { put("workspaceName", "site").put("latestWords", "Pushed to main.") },
+        session("e3", state = "over", title = notes, lastActivityAt = at - 3 * day) { put("workspaceName", "hypernova") },
     )
 
 
@@ -129,13 +129,13 @@ class HistoryTest {
         onNodeWithText(Ui.allow.text()).assertDoesNotExist()
         render("41-history-chosen")
         // Starts nothing: the owner's rule is that only writing in it resumes it.
-        assertEquals(0, d.count("POST", "/v1/sessions/e1/resume"))
-        until("it reads its chat") { d.count("GET", "/v1/sessions/e1/events") >= 1 }
-        assertEquals(0, d.count("POST", "/v1/sessions/e1/prompt"))
+        assertEquals(0, d.count("POST", "/api/chats/e1/pick-up"))
+        until("it reads its chat") { d.count("GET", "/api/chats/e1/posts") >= 1 }
+        assertEquals(0, d.count("POST", "/api/chats/e1/say"))
     }
 
     @Test fun nothingEndedSaysSo() = runDesktopComposeUiTest(1200, 800) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "working", title = live)))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = live)))
         up()
         toHistory()
         onNode(hasText(Ui.history_empty.text())).assertIsDisplayed()
@@ -176,31 +176,31 @@ class HistoryTest {
 
     @Test fun fromThreeLettersTheServerLooksInsideAndWhatItFoundShows() = runDesktopComposeUiTest(1200, 800) {
         d.ok(
-            "GET", "/v1/history/search",
-            JSONObject().put("partial", true).put(
-                "results",
-                JSONArray().put(JSONObject().put("id", "e3").put("snippet", "the cold start crash").put("role", "assistant").put("matches", 1).put("marks", JSONArray().put(JSONObject().put("start", 4).put("end", 8)))),
+            "GET", "/api/past/find",
+            JSONObject().put("incomplete", true).put(
+                "hits",
+                JSONArray().put(JSONObject().put("ref", "e3").put("snippet", "the cold start crash").put("speaker", "assistant").put("hitCount", 1).put("highlights", JSONArray().put(JSONObject().put("begin", 4).put("finish", 8)))),
             ),
         )
         up()
         toHistory()
         type("co")
-        assertEquals("two letters don't ask", 0, d.count("GET", "/v1/history/search"))
+        assertEquals("two letters don't ask", 0, d.count("GET", "/api/past/find"))
         type("ld")
-        until("the server's asked") { d.count("GET", "/v1/history/search") == 1 }
+        until("the server's asked") { d.count("GET", "/api/past/find") == 1 }
         until("its hit") { runCatching { row("the cold start crash").assertExists() }.isSuccess }
-        assertEquals("q=cold", d.calls("GET", "/v1/history/search").last().query)
+        assertEquals("find=cold", d.calls("GET", "/api/past/find").last().query)
         row("the cold start crash").assertIsDisplayed()
         onNode(hasText(Ui.history_partial.text())).assertIsDisplayed()
         render("42-history-found-inside")
     }
 
     @Test fun anOlderServerFiltersHereAlone() = runDesktopComposeUiTest(1200, 800) {
-        d.on("GET", "/v1/history/search") { FakeDaemon.json(404, JSONObject().put("error", "not_found")) }
+        d.on("GET", "/api/past/find") { FakeDaemon.json(404, JSONObject().put("refusal", "nothing_there")) }
         up()
         toHistory()
         type("widget")
-        until("the server's asked") { d.count("GET", "/v1/history/search") == 1 }
+        until("the server's asked") { d.count("GET", "/api/past/find") == 1 }
         until("it's done looking") { runCatching { onNode(hasText(Ui.history_searching.text())).assertDoesNotExist() }.isSuccess }
         row(fixed).assertIsDisplayed()
     }
@@ -239,7 +239,7 @@ class HistoryTest {
         up()
         toHistory()
         choose(fixed)
-        d.push(FakeDaemon.msg("session") { put("session", session("e1", state = "working", title = fixed) { put("projectName", "hypernova") }) })
+        d.push(FakeDaemon.msg("chat.changed") { put("chat", session("e1", state = "busy", title = fixed) { put("workspaceName", "hypernova") }) })
         until("back at work") { Core.live?.session("e1")?.busy == true }
         waitForIdle()
         row(fixed).assertDoesNotExist()

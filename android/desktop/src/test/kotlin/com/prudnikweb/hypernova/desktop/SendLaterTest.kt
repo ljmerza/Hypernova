@@ -42,11 +42,11 @@ class SendLaterTest {
     private lateinit var d: FakeDaemon
     private val name = "Stream invoice exports"
 
-    private fun item(id: String, text: String, status: String = "waiting", why: String? = null, files: List<Attachment> = emptyList()) = JSONObject()
-        .put("id", id).put("sessionId", "s1").put("text", text).put("status", status)
-        .put("when", JSONObject().put("kind", "idle")).put("createdAt", 1).put("updatedAt", 1)
-        .put("why", why ?: JSONObject.NULL)
-        .put("files", JSONArray(files.map { JSONObject().put("path", it.path).put("name", it.name).put("mime", it.mime).put("size", it.size) }))
+    private fun item(id: String, text: String, status: String = "queued_up", why: String? = null, files: List<Attachment> = emptyList()) = JSONObject()
+        .put("ref", id).put("chatRef", "s1").put("content", text).put("progress", status)
+        .put("schedule", JSONObject().put("category", "idle")).put("madeTime", 1).put("revisedTime", 1)
+        .put("because", why ?: JSONObject.NULL)
+        .put("documents", JSONArray(files.map { JSONObject().put("location", it.path).put("handle", it.name).put("mediaType", it.mime).put("byteCount", it.size) }))
 
     private fun attachment(name: String) = Attachment("/support/attachments/0123456789ab/$name", name, "application/pdf", 1200)
 
@@ -57,7 +57,7 @@ class SendLaterTest {
         AttachDrafts.add("s1", it)
     }
 
-    private fun answers(vararg items: JSONObject) = d.on("GET", "/v2/deferred") { json(200, JSONObject().put("items", JSONArray(items.toList()))) }
+    private fun answers(vararg items: JSONObject) = d.on("GET", "/api/later") { json(200, JSONObject().put("scheduled", JSONArray(items.toList()))) }
 
     @Before fun fresh() {
         DesktopRig.reset()
@@ -65,7 +65,7 @@ class SendLaterTest {
         ChatDrafts.set("s1", "")
         AttachDrafts.take("s1")
         d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name)))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name)))
         answers()
     }
 
@@ -96,21 +96,21 @@ class SendLaterTest {
     private fun ComposeUiTest.seen(words: String) = until("\"$words\"") { onAllNodesWithText(words, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun theOtherButtonOnSendOffersItAndChoosingKeepsTheWordsOnTheServer() = runDesktopComposeUiTest(1200, 900) {
-        d.ok("POST", "/v2/deferred", JSONObject().put("item", item("d1", "later please")))
+        d.ok("POST", "/api/later", JSONObject().put("planned", item("d1", "later please")))
         up()
         typed("later please")
         chooser()
         onNodeWithText("When this finishes").performClick()
-        until("it's kept") { d.count("POST", "/v2/deferred") == 1 }
-        val body = d.calls("POST", "/v2/deferred").last().json
-        assertEquals("s1", body.getString("sessionId"))
-        assertEquals("later please", body.getString("text"))
-        assertEquals("idle", body.getJSONObject("when").getString("kind"))
+        until("it's kept") { d.count("POST", "/api/later") == 1 }
+        val body = d.calls("POST", "/api/later").last().json
+        assertEquals("s1", body.getString("chatRef"))
+        assertEquals("later please", body.getString("content"))
+        assertEquals("idle", body.getJSONObject("schedule").getString("category"))
         until("the box is cleared") { ChatDrafts.of("s1").isEmpty() }
     }
 
     @Test fun aServerWithoutItSaysSoInTheSheetAndTheWordsStay() = runDesktopComposeUiTest(1200, 900) {
-        d.on("POST", "/v2/deferred") { json(404, JSONObject()) }
+        d.on("POST", "/api/later") { json(404, JSONObject()) }
         up()
         typed("later please")
         chooser()
@@ -127,35 +127,35 @@ class SendLaterTest {
     }
 
     @Test fun aFileWithNoWordsIsOfferedAndItsPathGoesWithTheMessageAndTheBoxEmpties() = runDesktopComposeUiTest(1200, 900) {
-        d.ok("POST", "/v2/deferred", JSONObject().put("item", item("d1", "", files = listOf(attachment("notes.pdf")))))
+        d.ok("POST", "/api/later", JSONObject().put("planned", item("d1", "", files = listOf(attachment("notes.pdf")))))
         inBox("notes.pdf")
         up()
         chooser()
         onNodeWithText("When this finishes").performClick()
-        until("it's kept") { d.count("POST", "/v2/deferred") == 1 }
-        val body = d.calls("POST", "/v2/deferred").last().json
-        assertEquals("", body.getString("text"))
-        assertEquals(attachment("notes.pdf").path, body.getJSONArray("attachments").getString(0))
-        assertEquals(1, body.getJSONArray("attachments").length())
+        until("it's kept") { d.count("POST", "/api/later") == 1 }
+        val body = d.calls("POST", "/api/later").last().json
+        assertEquals("", body.getString("content"))
+        assertEquals(attachment("notes.pdf").path, body.getJSONArray("uploads").getString(0))
+        assertEquals(1, body.getJSONArray("uploads").length())
         until("the file has gone from the box") { AttachDrafts.of("s1").isEmpty() }
     }
 
     @Test fun wordsAndAFileGoTogetherAndBothLeaveTheBox() = runDesktopComposeUiTest(1200, 900) {
-        d.ok("POST", "/v2/deferred", JSONObject().put("item", item("d1", "later please", files = listOf(attachment("notes.pdf")))))
+        d.ok("POST", "/api/later", JSONObject().put("planned", item("d1", "later please", files = listOf(attachment("notes.pdf")))))
         inBox("notes.pdf")
         up()
         typed("later please")
         chooser()
         onNodeWithText("When this finishes").performClick()
-        until("it's kept") { d.count("POST", "/v2/deferred") == 1 }
-        val body = d.calls("POST", "/v2/deferred").last().json
-        assertEquals("later please", body.getString("text"))
-        assertEquals(1, body.getJSONArray("attachments").length())
+        until("it's kept") { d.count("POST", "/api/later") == 1 }
+        val body = d.calls("POST", "/api/later").last().json
+        assertEquals("later please", body.getString("content"))
+        assertEquals(1, body.getJSONArray("uploads").length())
         until("the box is cleared") { ChatDrafts.of("s1").isEmpty() && AttachDrafts.of("s1").isEmpty() }
     }
 
     @Test fun aRefusalStaysInTheSheetAndTheWordsAndFilesStay() = runDesktopComposeUiTest(1200, 900) {
-        d.on("POST", "/v2/deferred") { refusal(409, "too_many", "Too many messages are waiting already.") }
+        d.on("POST", "/api/later") { refusal(409, "over_count", "Too many messages are waiting already.") }
         val file = inBox("notes.pdf")
         up()
         typed("later please")
@@ -198,46 +198,46 @@ class SendLaterTest {
 
     @Test fun inTheDetailEachFileCanBeRemovedAndTheCallNamesWhatStays() = runDesktopComposeUiTest(1200, 900) {
         answers(item("d1", "the words", files = listOf(attachment("a.pdf"), attachment("b.pdf"))))
-        d.ok("PUT", "/v2/deferred/d1", JSONObject().put("item", item("d1", "the words")))
+        d.ok("PUT", "/api/later/d1", JSONObject().put("planned", item("d1", "the words")))
         up()
         seen("the words")
         onNodeWithText("the words").performClick()
         waitForIdle()
         onNode(hasContentDescription("Remove a.pdf")).performClick()
-        until("the edit") { d.count("PUT", "/v2/deferred/d1") == 1 }
-        val body = d.calls("PUT", "/v2/deferred/d1").last().json
-        assertEquals(1, body.getJSONArray("attachments").length())
-        assertEquals(attachment("b.pdf").path, body.getJSONArray("attachments").getString(0))
-        assertTrue("the words aren't sent", !body.has("text"))
+        until("the edit") { d.count("PUT", "/api/later/d1") == 1 }
+        val body = d.calls("PUT", "/api/later/d1").last().json
+        assertEquals(1, body.getJSONArray("uploads").length())
+        assertEquals(attachment("b.pdf").path, body.getJSONArray("uploads").getString(0))
+        assertTrue("the words aren't sent", !body.has("content"))
     }
 
     @Test fun aWaitingMessageIsListedAndItsSheetSendsItNow() = runDesktopComposeUiTest(1200, 900) {
         answers(item("d1", "the waiting words"))
-        d.ok("POST", "/v2/deferred/d1/send-now", JSONObject().put("ok", true))
+        d.ok("POST", "/api/later/d1/deliver-now", JSONObject().put("success", true))
         up()
         seen("the waiting words")
         onNodeWithText("the waiting words").performClick()
         waitForIdle()
         onNodeWithText("Send now").performClick()
-        until("sent") { d.count("POST", "/v2/deferred/d1/send-now") == 1 }
+        until("sent") { d.count("POST", "/api/later/d1/deliver-now") == 1 }
     }
 
     @Test fun aHeldOneTriesAgainInsteadOfSendingNow() = runDesktopComposeUiTest(1200, 900) {
         answers(item("d1", "the held words", status = "held", why = "limited"))
-        d.ok("POST", "/v2/deferred/d1/retry", JSONObject().put("ok", true))
+        d.ok("POST", "/api/later/d1/again", JSONObject().put("success", true))
         up()
         seen("the held words")
         onNodeWithText("the held words").performClick()
         waitForIdle()
         onNodeWithText("Send it").performClick()
-        until("retried") { d.count("POST", "/v2/deferred/d1/retry") == 1 }
-        assertEquals(0, d.count("POST", "/v2/deferred/d1/send-now"))
+        until("retried") { d.count("POST", "/api/later/d1/again") == 1 }
+        assertEquals(0, d.count("POST", "/api/later/d1/deliver-now"))
     }
 
     @Test fun aLiveUpdateAddsARowAndARefusalIsShownInTheSheet() = runDesktopComposeUiTest(1200, 900) {
-        d.on("DELETE", "/v2/deferred/d2") { refusal(409, "too_late", "It has already gone.") }
+        d.on("DELETE", "/api/later/d2") { refusal(409, "too_late", "It has already gone.") }
         up()
-        d.push(msg("deferred") { put("items", JSONArray().put(item("d2", "from elsewhere"))) })
+        d.push(msg("later.changed") { put("scheduled", JSONArray().put(item("d2", "from elsewhere"))) })
         seen("from elsewhere")
         onNodeWithText("from elsewhere").performClick()
         waitForIdle()

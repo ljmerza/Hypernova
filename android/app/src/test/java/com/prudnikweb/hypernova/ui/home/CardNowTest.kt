@@ -87,16 +87,16 @@ class CardNowTest {
     }
 
     @Test fun readsTheToDoAndTheTurn() {
-        fun wire(extra: String) = Wire.session(JSONObject("""{"id":"s1","title":"t","cwd":"/p/alpha","state":"working"$extra}"""))
-        assertEquals(TodoNow("Running the tests", 3, 7), wire(""","todo":{"active":"Running the tests","done":3,"total":7}""").todo)
-        assertEquals(TodoNow(null, 7, 7), wire(""","todo":{"active":null,"done":7,"total":7}""").todo)
+        fun wire(extra: String) = Wire.session(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p/alpha","condition":"busy"$extra}"""))
+        assertEquals(TodoNow("Running the tests", 3, 7), wire(""","todo":{"ongoing":"Running the tests","finishedCount":3,"count":7}""").todo)
+        assertEquals(TodoNow(null, 7, 7), wire(""","todo":{"ongoing":null,"finishedCount":7,"count":7}""").todo)
         // None, an empty one, or an older Mac.
         assertNull(wire(""","todo":null""").todo)
-        assertNull(wire(""","todo":{"active":"x","done":0,"total":0}""").todo)
+        assertNull(wire(""","todo":{"ongoing":"x","finishedCount":0,"count":0}""").todo)
         assertNull(wire("").todo)
         // The one turn clock, the sheet's This turn and the card's "for 12 min".
-        assertEquals(1_700_000_000_000L, wire(""","turnStartedAt":1700000000000""").turnStartedAt)
-        assertNull(wire(""","turnStartedAt":null""").turnStartedAt)
+        assertEquals(1_700_000_000_000L, wire(""","roundLaunchTime":1700000000000""").turnStartedAt)
+        assertNull(wire(""","roundLaunchTime":null""").turnStartedAt)
         assertNull(wire("").turnStartedAt)
     }
 }

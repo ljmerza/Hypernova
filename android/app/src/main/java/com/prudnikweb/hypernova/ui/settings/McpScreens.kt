@@ -298,13 +298,13 @@ private fun mzLiveOf(r: McpRow, lives: List<McpLive>, folder: String): McpLive? 
 /** A row's status: its live server's, else what its approval says, else none. */
 private fun mzRowStatus(r: McpRow, lives: List<McpLive>, folder: String): String? =
     mzLiveOf(r, lives, folder)?.status
-        ?: r.approval?.takeIf { it != "approved" }?.let { if (it == "pending") Mcp.WAITING else Mcp.REJECTED }
+        ?: r.approval?.takeIf { it != "approved" }?.let { if (it == "awaiting") Mcp.WAITING else Mcp.REJECTED }
 
 /** The words of an undo's row. */
 @Composable
 private fun mzUndoWords(op: String, name: String): String = when (op) {
-    "add" -> stringResource(R.string.mcp_undo_add, name)
-    "remove" -> stringResource(R.string.mcp_undo_remove, name)
+    "insert" -> stringResource(R.string.mcp_undo_add, name)
+    "drop" -> stringResource(R.string.mcp_undo_remove, name)
     else -> stringResource(R.string.mcp_undo_edit, name)
 }
 
@@ -812,7 +812,7 @@ private fun MzActions(
     onEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val waiting = status == Mcp.WAITING || status == Mcp.REJECTED || s.approval == "pending" || s.approval == "rejected"
+    val waiting = status == Mcp.WAITING || status == Mcp.REJECTED || s.approval == "awaiting" || s.approval == "turned_down"
     val hasAddress = s.setup.transport == Mcp.HTTP || s.setup.transport == Mcp.SSE
     val canSignIn = hasAddress && if (s.agent == AgentSettingsReply.CODEX) {
         s.authStatus == Mcp.CODEX_OAUTH || s.authStatus == Mcp.CODEX_SIGNED_OUT || status == Mcp.NEEDS_AUTH
@@ -824,7 +824,7 @@ private fun MzActions(
         MzButtonFlow {
             if (s.scope == Mcp.PROJECT && waiting) {
                 Button(stringResource(R.string.mcp_approve), onApprove, kind = ButtonKind.Main, enabled = on)
-                if (s.approval != "rejected") Button(stringResource(R.string.mcp_reject), onReject, enabled = on)
+                if (s.approval != "turned_down") Button(stringResource(R.string.mcp_reject), onReject, enabled = on)
             }
             if (!waiting && status != null) {
                 if (status == Mcp.DISABLED) {

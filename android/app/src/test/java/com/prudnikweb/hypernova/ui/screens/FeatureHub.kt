@@ -140,5 +140,5 @@ class FeatureHub(val base: FakeHub = FakeHub()) : Hub by base {
 object ScreenFixtures {
     private val dir: File by lazy { File(ScreenFixtures::class.java.classLoader!!.getResource("fixtures")!!.toURI()) }
     fun json(name: String): JSONObject = JSONObject(File(dir, "$name.json").readText())
-    fun events(name: String): List<WEvent> = json(name).optJSONArray("events").mapObjects(Wire::event)
+    fun events(name: String): List<WEvent> = json(name).optJSONArray("posts").mapObjects(Wire::event)
 }

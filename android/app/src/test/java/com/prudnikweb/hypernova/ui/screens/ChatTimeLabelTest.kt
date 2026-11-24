@@ -497,7 +497,7 @@ class ChatTimeLabelTest {
     }
 
     @Test fun aTimeMadeUpOnThePhoneIsntShown() {
-        val parsed = com.prudnikweb.hypernova.data.Wire.event(org.json.JSONObject().put("id", "m0").put("kind", "user").put("text", text(0)))
+        val parsed = com.prudnikweb.hypernova.data.Wire.event(org.json.JSONObject().put("ref", "m0").put("category", "user").put("content", text(0)))
         chat(hub(listOf(parsed)))
         settleOpening()
         longPress("Message 0:")

@@ -169,7 +169,7 @@ class HubRig(
     }
 
     /** Pushes [msg] and waits until [cond] holds. */
-    fun push(msg: org.json.JSONObject, what: String = msg.optString("t"), cond: () -> Boolean) {
+    fun push(msg: org.json.JSONObject, what: String = msg.optString("topic"), cond: () -> Boolean) {
         daemon.push(msg)
         until(what, cond = cond)
     }
@@ -180,7 +180,7 @@ class HubRig(
      */
     fun sync() {
         val pongs = daemon.received.count { it.contains("\"pong\"") }
-        daemon.push(org.json.JSONObject().put("t", "ping"))
+        daemon.push(org.json.JSONObject().put("topic", "beat.sent"))
         until("the pong") { daemon.received.count { it.contains("\"pong\"") } > pongs }
     }
 

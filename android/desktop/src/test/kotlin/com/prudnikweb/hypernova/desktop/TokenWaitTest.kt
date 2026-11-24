@@ -85,9 +85,9 @@ class TokenWaitTest {
             onNodeWithText(Ui.desk_token_retry.text()).performClick()
             until("back") { tokens.waiting.isEmpty() && Core.servers.size == 2 }
             assertEquals("in its place", listOf("aaa111", "bbb222"), Core.servers.map { it.id })
-            until("the locked one linked") { inKeychain.issued.isNotEmpty() && inKeychain.calls("GET", "/v1/ws").any { it.overLan && it.clientCert != null } }
-            assertEquals("Bearer hn_lockedOneToken", inKeychain.calls("POST", "/v1/device/cert").first().auth)
-            assertEquals("each its own", "Bearer hn_plainOneToken", inFile.calls("POST", "/v1/device/cert").first().auth)
+            until("the locked one linked") { inKeychain.issued.isNotEmpty() && inKeychain.calls("GET", "/api/live").any { it.overLan && it.clientCert != null } }
+            assertEquals("Bearer hn_lockedOneToken", inKeychain.calls("POST", "/api/phones/certificate").first().auth)
+            assertEquals("each its own", "Bearer hn_plainOneToken", inFile.calls("POST", "/api/phones/certificate").first().auth)
             waitForIdle()
             onNodeWithText(Ui.desk_wait_title.text()).assertDoesNotExist()
 

@@ -22,6 +22,9 @@ private const val NOTICE_SHORT_MS = 6_000L
 private const val NOTICE_LONG_MS = 9_000L
 private const val TOAST_MS = 3_600L
 
+// The pairing refusal's error object: how long the server asks the person to wait, in whole seconds.
+private const val WAIT_SECONDS_KEY = "waitSeconds"
+
 /** The root state of the app's screens, above the process-wide [Core]. All calls on the main thread. */
 class HubViewModel(application: Application) : AndroidViewModel(application) {
     init {
@@ -162,7 +165,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private fun failed(link: PairLink, e: Throwable): PairFlow {
         val c = Net.classify(e)
         val problem = if (c.problem != Problem.CodeExpired && !Core.platform.network.hasNetwork()) Problem.NoNetwork else c.problem
-        return PairFlow.Failed(link, problem, c.serverMessage, c.code, c.error?.optInt("retryAfterSeconds") ?: 0)
+        return PairFlow.Failed(link, problem, c.serverMessage, c.code, c.error?.optInt(WAIT_SECONDS_KEY) ?: 0)
     }
 
     // ---- Forgetting ----

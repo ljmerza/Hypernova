@@ -19,25 +19,25 @@ import org.junit.Test
  */
 class HomeCardTest {
     private fun ask(kind: String, tool: String, input: String) = Wire.approval(
-        JSONObject("""{"id":"ap1","sessionId":"s1","kind":"$kind","toolName":"$tool","summary":"$tool: …","input":$input}"""),
+        JSONObject("""{"ref":"ap1","chatRef":"s1","category":"$kind","function":"$tool","gist":"$tool: …","toolArgs":$input}"""),
     )
 
     private fun session(state: SessionState, phase: Phase, job: String?, agent: String = AgentKind.CLAUDE, running: Boolean? = null) =
         Session("s1", "s1", "t", "alpha", state, "opus", "default", "", 0L, phase = phase, agentJob = job, agent = agent, agentRunning = running)
 
     @Test fun aWholeCommandCanBeAllowedOnTheCard() {
-        assertEquals(CardAsk.Exact("ap1", "Bash", "git push origin main"), CardAsk.of(ask("tool", "Bash", """{"command":"git push origin main"}""")))
-        assertEquals(CardAsk.Exact("ap1", "Read", "/p/a.kt"), CardAsk.of(ask("tool", "Read", """{"file_path":"/p/a.kt"}""")))
-        assertEquals(true, CardAsk.of(ask("tool", "Bash", """{"command":"git push origin main"}"""))!!.allow)
+        assertEquals(CardAsk.Exact("ap1", "Bash", "git push origin main"), CardAsk.of(ask("call", "Bash", """{"command":"git push origin main"}""")))
+        assertEquals(CardAsk.Exact("ap1", "Read", "/p/a.kt"), CardAsk.of(ask("call", "Read", """{"file_path":"/p/a.kt"}""")))
+        assertEquals(true, CardAsk.of(ask("call", "Bash", """{"command":"git push origin main"}"""))!!.allow)
     }
 
     @Test fun aCommandTooLongForTheSummaryStillHasAllow() {
         // The card shows it cut to its two lines, with Deny and Allow: every alert offers Allow (owner, 2026-11-18,
         // "Alerts always offer Allow"), however the command shows.
         val cmd = "cd /srv/app && ./gradlew --no-daemon clean assembleRelease && ./scripts/upload.sh --all --verbose"
-        assertEquals(CardAsk.Exact("ap1", "Bash", cmd), CardAsk.of(ask("tool", "Bash", """{"command":"$cmd"}""")))
-        assertEquals(true, CardAsk.of(ask("tool", "Bash", """{"command":"$cmd"}"""))!!.allow)
-        val three = CardAsk.of(ask("tool", "Bash", """{"command":"cd app\nmake\nmake install"}"""))
+        assertEquals(CardAsk.Exact("ap1", "Bash", cmd), CardAsk.of(ask("call", "Bash", """{"command":"$cmd"}""")))
+        assertEquals(true, CardAsk.of(ask("call", "Bash", """{"command":"$cmd"}"""))!!.allow)
+        val three = CardAsk.of(ask("call", "Bash", """{"command":"cd app\nmake\nmake install"}"""))
         assertEquals(true, three!!.allow)
         assertEquals(true, CardAsk.Partial("ap1").allow)
         assertEquals(false, CardAsk.Open("ap1").allow)
@@ -47,14 +47,14 @@ class HomeCardTest {
         // Too long to show whole, a secret that would be masked, an edit (only its path shows): the card shows the
         // session's summary in place of the command, and still offers Allow (CardAsk.Partial).
         val long = "echo " + "x".repeat(500)
-        assertEquals(CardAsk.Partial("ap1"), CardAsk.of(ask("tool", "Bash", """{"command":"$long"}""")))
-        assertEquals(CardAsk.Partial("ap1"), CardAsk.of(ask("tool", "Bash", """{"command":"curl -H 'Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789'"}""")))
-        assertEquals(CardAsk.Partial("ap1"), CardAsk.of(ask("tool", "Edit", """{"file_path":"/p/a.kt","old_string":"a","new_string":"b"}""")))
+        assertEquals(CardAsk.Partial("ap1"), CardAsk.of(ask("call", "Bash", """{"command":"$long"}""")))
+        assertEquals(CardAsk.Partial("ap1"), CardAsk.of(ask("call", "Bash", """{"command":"curl -H 'Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789'"}""")))
+        assertEquals(CardAsk.Partial("ap1"), CardAsk.of(ask("call", "Edit", """{"file_path":"/p/a.kt","old_string":"a","new_string":"b"}""")))
     }
 
     @Test fun questionsAndPlansOpenTheSession() {
-        assertEquals(CardAsk.Open("ap1"), CardAsk.of(ask("question", "AskUserQuestion", "{}")))
-        assertEquals(CardAsk.Open("ap1"), CardAsk.of(ask("plan", "ExitPlanMode", "{}")))
+        assertEquals(CardAsk.Open("ap1"), CardAsk.of(ask("inquiry", "AskUserQuestion", "{}")))
+        assertEquals(CardAsk.Open("ap1"), CardAsk.of(ask("proposal", "ExitPlanMode", "{}")))
         assertNull(CardAsk.of(null))
     }
 
@@ -94,7 +94,7 @@ class HomeCardTest {
         assertTrue(MenuOffer.of(plain(SessionState.Idle, Phase.Idle, "terminal").copy(removeLeavesOpen = true)).delete)
         // Nothing runs: a phone's session at rest, one a restart cut short (on Home still), one that failed.
         assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Idle, "hypernova")))
-        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "terminal").copy(endedBy = "mac_restart")))
+        assertEquals(DeleteKind.Forget, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "terminal").copy(endedBy = "computer_restart")))
         // Ended, in History already: nothing to take it off.
         assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "terminal")))
         assertEquals(DeleteKind.None, DeleteKind.of(plain(SessionState.Idle, Phase.Ended, "hypernova")))
@@ -131,12 +131,12 @@ class HomeCardTest {
     }
 
     @Test fun readsTheJob() {
-        fun wire(extra: String) = Wire.session(JSONObject("""{"id":"s1","title":"t","cwd":"/p/alpha","state":"idle"$extra}"""))
-        assertEquals("j1", wire(""","agentJob":"j1"""").agentJob)
+        fun wire(extra: String) = Wire.session(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p/alpha","condition":"resting"$extra}"""))
+        assertEquals("j1", wire(""","runsAsJob":"j1"""").agentJob)
         assertNull(wire("").agentJob)
-        assertNull(wire(""","agentJob":""""").agentJob)
-        assertEquals(true, wire(""","agentJob":"j1","agentRunning":true""").agentRunning)
-        assertEquals(false, wire(""","agentJob":"j1","agentRunning":false""").agentRunning)
-        assertNull(wire(""","agentJob":"j1"""").agentRunning)
+        assertNull(wire(""","runsAsJob":""""").agentJob)
+        assertEquals(true, wire(""","runsAsJob":"j1","engineBusy":true""").agentRunning)
+        assertEquals(false, wire(""","runsAsJob":"j1","engineBusy":false""").agentRunning)
+        assertNull(wire(""","runsAsJob":"j1"""").agentRunning)
     }
 }

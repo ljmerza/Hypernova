@@ -73,20 +73,20 @@ class ChatTest {
     private lateinit var d: FakeDaemon
     private val name = "Stream invoice exports"
 
-    private fun user(id: String, text: String, ts: Long = System.currentTimeMillis()) = JSONObject().put("id", id).put("kind", "user").put("ts", ts).put("text", text)
-    private fun reply(id: String, text: String, ts: Long = System.currentTimeMillis()) = JSONObject().put("id", id).put("kind", "assistant").put("ts", ts).put("text", text)
-    private fun tool(id: String, name: String, summary: String) = JSONObject().put("id", id).put("kind", "tool").put("ts", System.currentTimeMillis()).put("toolUseId", id).put("name", name)
-        .put("summary", summary).put("input", JSONObject().put("file_path", summary)).put("status", "done")
+    private fun user(id: String, text: String, ts: Long = System.currentTimeMillis()) = JSONObject().put("ref", id).put("category", "user").put("stamp", ts).put("content", text)
+    private fun reply(id: String, text: String, ts: Long = System.currentTimeMillis()) = JSONObject().put("ref", id).put("category", "assistant").put("stamp", ts).put("content", text)
+    private fun tool(id: String, name: String, summary: String) = JSONObject().put("ref", id).put("category", "call").put("stamp", System.currentTimeMillis()).put("callRef", id).put("handle", name)
+        .put("gist", summary).put("toolArgs", JSONObject().put("file_path", summary)).put("status", "finished")
 
     private fun history(vararg e: JSONObject) = history(e.toList())
-    private fun history(e: List<JSONObject>) = d.ok("GET", "/v1/sessions/s1/events", JSONObject().put("events", JSONArray(e)))
+    private fun history(e: List<JSONObject>) = d.ok("GET", "/api/chats/s1/posts", JSONObject().put("posts", JSONArray(e)))
 
-    private val prompt = "/v1/sessions/s1/prompt"
+    private val prompt = "/api/chats/s1/say"
 
     @Before fun fresh() {
         DesktopRig.reset()
         d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name) { put("projectName", "invoices").put("cwd", "/home/dev/invoices") }))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices") }))
         EnterKeyPrefReset.toDefault()
         // What the last test left in the box: they're one process.
         DesktopRig.main {
@@ -111,7 +111,7 @@ class ChatTest {
         until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 1 }
         waitForIdle()
         choose(name)
-        until("its history") { Core.live?.loadingTranscript("s1") == false && d.count("GET", "/v1/sessions/s1/events") > 0 }
+        until("its history") { Core.live?.loadingTranscript("s1") == false && d.count("GET", "/api/chats/s1/posts") > 0 }
         waitForIdle()
     }
 
@@ -132,10 +132,10 @@ class ChatTest {
     @Test fun aConversationIsDrawnAsOnThePhone() = runDesktopComposeUiTest(1200, 1000) {
         history(
             user("u1", "Stream the CSV instead of building it"),
-            JSONObject().put("id", "th1").put("kind", "thinking").put("ts", System.currentTimeMillis()).put("chars", 2140),
+            JSONObject().put("ref", "th1").put("category", "reasoning").put("stamp", System.currentTimeMillis()).put("letterCount", 2140),
             tool("t1", "Read", "src/a.ts"), tool("t2", "Read", "src/b.ts"), tool("t3", "Read", "src/c.ts"),
             reply("r1", "**The cause** is `buildCsv()`.\n\n```\nconst rows = all()\n```\n\n| Rows | Time |\n|---|---|\n| 50000 | 2s |\n\nSee https://example.com/doc for it."),
-            JSONObject().put("id", "n1").put("kind", "notice").put("ts", System.currentTimeMillis()).put("text", "Compacted the conversation").put("tone", "info"),
+            JSONObject().put("ref", "n1").put("category", "heads_up").put("stamp", System.currentTimeMillis()).put("content", "Compacted the conversation").put("mood", "plain"),
         )
         up()
         inChat("Stream the CSV instead of building it").assertIsDisplayed()
@@ -182,7 +182,7 @@ class ChatTest {
     }
 
     @Test fun anEmptySessionAndOneThatWontLoadSaySo() = runDesktopComposeUiTest(1200, 900) {
-        d.on("GET", "/v1/sessions/s1/events") { refusal(500, "boom", "No history") }
+        d.on("GET", "/api/chats/s1/posts") { refusal(500, "boom", "No history") }
         up()
         until("the error") { Core.live?.transcriptError("s1") != null }
         waitForIdle()
@@ -198,12 +198,12 @@ class ChatTest {
 
     @Test fun enterSendsTheBoxAndItEmpties() = runDesktopComposeUiTest(1200, 900) {
         history(user("u1", "Hello"))
-        d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+        d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         up()
         type("Now the tests")
         press(Key.Enter)
         until("the prompt") { d.count("POST", prompt) == 1 }
-        assertEquals("Now the tests", d.calls("POST", prompt).last().json.getString("text"))
+        assertEquals("Now the tests", d.calls("POST", prompt).last().json.getString("content"))
         waitForIdle()
         // In the chat at once, as on the phone: on its way, until the server logs it.
         inChat("Now the tests").assertIsDisplayed()
@@ -215,7 +215,7 @@ class ChatTest {
         val hold = java.util.concurrent.CountDownLatch(1)
         d.on("POST", prompt) {
             hold.await(10, java.util.concurrent.TimeUnit.SECONDS)
-            json(200, JSONObject().put("session", session("s1", state = "working", title = name)).put("queued", true))
+            json(200, JSONObject().put("chat", session("s1", state = "busy", title = name)).put("addedToUpcoming", true))
         }
         up()
         type("One more thing")
@@ -232,32 +232,32 @@ class ChatTest {
 
     @Test fun aRightClickOnAQueuedMessageEditsOrRemovesIt() = runDesktopComposeUiTest(1200, 900) {
         history(user("u1", "Hello"))
-        val q = JSONArray().put(JSONObject().put("id", "q:1").put("text", "And the docs").put("at", 1L).put("clientId", JSONObject.NULL))
-        val term = JSONObject().put("id", "t").put("mac", 0).put("phone", 0)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "working", title = name) { put("projectName", "invoices").put("cwd", "/home/dev/invoices"); put("queue", q); put("queued", 1); put("queueEdit", true); put("term", term) }))
+        val q = JSONArray().put(JSONObject().put("ref", "q:1").put("content", "And the docs").put("moment", 1L).put("sendRef", JSONObject.NULL))
+        val term = JSONObject().put("ref", "t").put("computerCols", 0).put("handsetCols", 0)
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices"); put("upcoming", q); put("waitingCount", 1); put("upcomingEdit", true); put("tty", term) }))
         up()
         until("queued") { Core.live?.transcript("s1")?.any { it is Item.User && it.queueId == "q:1" } == true }
         waitForIdle()
-        val heldNow = JSONArray().put(JSONObject().put("id", "h1").put("text", "And the docs").put("at", 1L).put("editing", true))
-        d.ok("POST", "/v1/sessions/s1/queue/q:1/edit", JSONObject().put("session", session("s1", state = "working", title = name) { put("held", heldNow); put("queueEdit", true) }).put("heldId", "h1").put("text", "And the docs"))
+        val heldNow = JSONArray().put(JSONObject().put("ref", "h1").put("content", "And the docs").put("moment", 1L).put("openForChange", true))
+        d.ok("POST", "/api/chats/s1/upcoming/q:1/reopen", JSONObject().put("chat", session("s1", state = "busy", title = name) { put("parked", heldNow); put("upcomingEdit", true) }).put("parkedRef", "h1").put("content", "And the docs"))
         inChat("And the docs").performMouseInput { rightClick() }
         waitForIdle()
         onNode(hasText(Ui.waiting_remove.text())).assertIsDisplayed()
         onNode(hasText(Ui.waiting_edit.text())).performMouseInput { click() }
         waitForIdle()
-        until("taken out") { d.count("POST", "/v1/sessions/s1/queue/q:1/edit") == 1 }
+        until("taken out") { d.count("POST", "/api/chats/s1/upcoming/q:1/reopen") == 1 }
         until("it says it's being edited") { Core.live?.transcript("s1")?.any { it is Item.User && it.editing } == true }
         waitForIdle()
         inChat(Ui.waiting_editing_label.text(), substring = true).assertIsDisplayed()
-        d.ok("PUT", "/v1/sessions/s1/held/h1", JSONObject().put("session", session("s1", state = "working", title = name) { put("queueEdit", true) }))
+        d.ok("PUT", "/api/chats/s1/parked/h1", JSONObject().put("chat", session("s1", state = "busy", title = name) { put("upcomingEdit", true) }))
         onNode(hasText(Ui.waiting_save.text())).performClick()
-        until("saved") { d.count("PUT", "/v1/sessions/s1/held/h1") == 1 }
-        assertEquals("And the docs", d.calls("PUT", "/v1/sessions/s1/held/h1").last().json.getString("text"))
+        until("saved") { d.count("PUT", "/api/chats/s1/parked/h1") == 1 }
+        assertEquals("And the docs", d.calls("PUT", "/api/chats/s1/parked/h1").last().json.getString("content"))
     }
 
     @Test fun shiftEnterIsANewLineAndNewLineModeNeverSends() = runDesktopComposeUiTest(1200, 900) {
         history()
-        d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+        d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         up()
         type("first")
         box().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Enter) } }
@@ -293,22 +293,22 @@ class ChatTest {
 
     @Test fun textWaitingInTheTerminalAsksBeforeTypingOverIt() = runDesktopComposeUiTest(1200, 900) {
         history()
-        d.on("POST", prompt) { refusal(409, "typing", "Unsent text") { put("pending", "half a command") } }
+        d.on("POST", prompt) { refusal(409, "unsent_text", "Unsent text") { put("unsentText", "half a command") } }
         up()
         type("Replace it")
         press(Key.Enter)
         until("the card") { runCatching { inPane(Ui.busy_replace.text()).assertExists() }.isSuccess }
         inPane("half a command").assertIsDisplayed()
-        d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+        d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         inPane(Ui.busy_replace.text()).performClick()
         until("sent again") { d.count("POST", prompt) == 2 }
-        assertTrue(d.calls("POST", prompt).last().json.optBoolean("replace"))
+        assertTrue(d.calls("POST", prompt).last().json.optBoolean("overwrite"))
     }
 
     @Test fun whatsTypedWaitsWhileAnotherSessionIsRead() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name), session("s2", state = "idle", title = "Another one")))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name), session("s2", state = "resting", title = "Another one")))
         history()
-        d.ok("GET", "/v1/sessions/s2/events", JSONObject().put("events", JSONArray()))
+        d.ok("GET", "/api/chats/s2/posts", JSONObject().put("posts", JSONArray()))
         up()
         type("half a thought")
         choose("Another one")
@@ -318,7 +318,7 @@ class ChatTest {
     }
 
     @Test fun anArrowInTheBoxDoesntChooseAnotherSession() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name), session("s2", state = "idle", title = "Zed")))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name), session("s2", state = "resting", title = "Zed")))
         history()
         up()
         type("words")
@@ -330,12 +330,12 @@ class ChatTest {
 
     // ─── What it asks ───
 
-    private fun bash(id: String, command: String) = approval(id, "s1", summary = "Bash: run") { put("toolName", "Bash").put("input", JSONObject().put("command", command)) }
+    private fun bash(id: String, command: String) = approval(id, "s1", summary = "Bash: run") { put("function", "Bash").put("toolArgs", JSONObject().put("command", command)) }
 
     @Test fun aToolsAskHasItsAllowOnlyBesideTheWholeCommand() = runDesktopComposeUiTest(1200, 900) {
         val command = "npm run db:migrate -- --env staging"
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "needs_you", title = name)), approvals = listOf(bash("a1", command)))
-        d.ok("POST", "/v1/approvals/a1")
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(bash("a1", command)))
+        d.ok("POST", "/api/permits/a1")
         history(user("u1", "Migrate"))
         up()
         inPane("$ $command").assertIsDisplayed()
@@ -344,21 +344,21 @@ class ChatTest {
         onNode(hasText(Ui.allow.text()) and hasAnyAncestor(hasTestTag(CHAT_TAG))).assertDoesNotExist()
         onNode(hasText("Always", substring = true) and hasAnyAncestor(hasTestTag(PANE_TAG))).assertDoesNotExist()
         inPane(Ui.allow.text()).performClick()
-        until("the answer") { d.count("POST", "/v1/approvals/a1") == 1 }
-        assertEquals("allow", d.calls("POST", "/v1/approvals/a1").last().json.getString("decision"))
+        until("the answer") { d.count("POST", "/api/permits/a1") == 1 }
+        assertEquals("allow", d.calls("POST", "/api/permits/a1").last().json.getString("verdict"))
     }
 
-    private fun question(id: String) = approval(id, "s1", kind = "question") {
-        put("toolName", "AskUserQuestion")
-        put("questions", JSONArray().put(
-            JSONObject().put("question", "Which format?").put("header", "Format").put("multiSelect", false)
-                .put("options", JSONArray().put(JSONObject().put("label", "CSV").put("description", "As it is")).put(JSONObject().put("label", "Parquet"))),
+    private fun question(id: String) = approval(id, "s1", kind = "inquiry") {
+        put("function", "AskUserQuestion")
+        put("inquiries", JSONArray().put(
+            JSONObject().put("inquiry", "Which format?").put("chip", "Format").put("pickMany", false)
+                .put("alternatives", JSONArray().put(JSONObject().put("caption", "CSV").put("about", "As it is")).put(JSONObject().put("caption", "Parquet"))),
         ))
     }
 
     @Test fun aQuestionIsAnsweredInTheChatWithAMouse() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "needs_you", title = name)), approvals = listOf(question("q1")))
-        d.ok("POST", "/v1/approvals/q1")
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(question("q1")))
+        d.ok("POST", "/api/permits/q1")
         history(user("u1", "Export it"))
         up()
         inPane(Ui.desk_ask_question.text()).assertIsDisplayed()
@@ -368,29 +368,29 @@ class ChatTest {
         waitForIdle()
         render("chat-question")
         inChat(DesktopStrings.text(Str.send_answer)).performClick()
-        until("the answer") { d.count("POST", "/v1/approvals/q1") == 1 }
-        val body = d.calls("POST", "/v1/approvals/q1").last().json
-        assertEquals("allow", body.getString("decision"))
-        assertEquals("Parquet", body.getJSONObject("answers").getString("Which format?"))
+        until("the answer") { d.count("POST", "/api/permits/q1") == 1 }
+        val body = d.calls("POST", "/api/permits/q1").last().json
+        assertEquals("allow", body.getString("verdict"))
+        assertEquals("Parquet", body.getJSONObject("responses").getString("Which format?"))
     }
 
     @Test fun aPlanIsReadAndApprovedInTheChat() = runDesktopComposeUiTest(1200, 1000) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "needs_you", title = name)), approvals = listOf(
-            approval("p1", "s1", kind = "plan") { put("toolName", "ExitPlanMode").put("plan", "# The plan\n\n1. Stream it\n2. Test it") },
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(
+            approval("p1", "s1", kind = "proposal") { put("function", "ExitPlanMode").put("proposal", "# The plan\n\n1. Stream it\n2. Test it") },
         ))
-        d.ok("POST", "/v1/approvals/p1")
+        d.ok("POST", "/api/permits/p1")
         history(user("u1", "Plan it"))
         up()
         inPane(Ui.desk_ask_plan.text()).assertIsDisplayed()
         inChat("Stream it").assertIsDisplayed()
         inChat(DesktopStrings.text(Str.approve_plan)).performClick()
-        until("the answer") { d.count("POST", "/v1/approvals/p1") == 1 }
-        assertEquals("allow", d.calls("POST", "/v1/approvals/p1").last().json.getString("decision"))
+        until("the answer") { d.count("POST", "/api/permits/p1") == 1 }
+        assertEquals("allow", d.calls("POST", "/api/permits/p1").last().json.getString("verdict"))
     }
 
     @Test fun aQuestionInWordsIsRepliedToInTheBox() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "needs_you", title = name) { put("question", "Which branch?") }))
-        d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name) { put("inquiry", "Which branch?") }))
+        d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         history()
         up()
         inPane("Which branch?").assertIsDisplayed()
@@ -403,11 +403,11 @@ class ChatTest {
     // ─── A session going ───
 
     @Test fun aSessionVanishingWhileReadSaysSoAndChoosesNothingElse() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name), session("s2", state = "idle", title = "Other")))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name), session("s2", state = "resting", title = "Other")))
         history(user("u1", "Gone soon"))
         up()
         inChat("Gone soon").assertIsDisplayed()
-        d.push(msg("session.removed") { put("id", "s1") })
+        d.push(msg("chat.gone") { put("ref", "s1") })
         until("it gone") { Core.live?.session("s1") == null }
         waitForIdle()
         inPane(Ui.desk_pane_gone.text()).assertIsDisplayed()
@@ -424,12 +424,12 @@ class ChatTest {
 
     // ─── What has ended ───
 
-    private fun ended(id: String, title: String) = session(id, state = "ended", title = title)
+    private fun ended(id: String, title: String) = session(id, state = "over", title = title)
 
     @Test fun anEndedSessionOnlyReadsUntilItsWrittenIn() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s2", state = "idle", title = "Still here"), ended("s1", name)))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s2", state = "resting", title = "Still here"), ended("s1", name)))
         history(user("u1", "What was said"), reply("r1", "And its answer"))
-        d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+        d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         until("the sessions") { (Core.live?.sessions?.size ?: 0) >= 2 }
@@ -437,21 +437,21 @@ class ChatTest {
         onNode(hasText(Ui.history.text())).performClick()
         waitForIdle()
         choose(name)
-        until("its history") { Core.live?.loadingTranscript("s1") == false && d.count("GET", "/v1/sessions/s1/events") > 0 }
+        until("its history") { Core.live?.loadingTranscript("s1") == false && d.count("GET", "/api/chats/s1/posts") > 0 }
         waitForIdle()
         inChat("What was said").assertIsDisplayed()
         inChat("And its answer").assertIsDisplayed()
         inChat(Ui.desk_pane_in_history.text()).assertIsDisplayed()
         onNode(hasTestTag(BOX_TAG) and hasText(Ui.prompt_hint_ended.text())).assertExists()
         // Reading started nothing.
-        assertEquals(0, d.count("POST", "/v1/sessions/s1/resume"))
+        assertEquals(0, d.count("POST", "/api/chats/s1/pick-up"))
         assertEquals(0, d.count("POST", prompt))
         inPane(Ui.session_rename.text()).assertDoesNotExist()
         render("chat-history")
         type("Carry on from there")
         press(Key.Enter)
         until("it went") { d.count("POST", prompt) == 1 }
-        assertEquals("Carry on from there", d.calls("POST", prompt).last().json.getString("text"))
+        assertEquals("Carry on from there", d.calls("POST", prompt).last().json.getString("content"))
     }
 
     @Test fun aSessionThatEndsWhileReadKeepsItsChatAndWhatsTyped() = runDesktopComposeUiTest(1200, 900) {
@@ -459,7 +459,7 @@ class ChatTest {
         up()
         type("half a thought")
         inPane(Ui.desk_pane_phone_only.text()).assertExists()
-        d.push(msg("session") { put("session", ended("s1", name)) })
+        d.push(msg("chat.changed") { put("chat", ended("s1", name)) })
         until("it ended") { Core.live?.session("s1")?.phase == com.prudnikweb.hypernova.data.Phase.Ended }
         waitForIdle()
         inChat("Still reading this").assertIsDisplayed()
@@ -551,7 +551,7 @@ class ChatTest {
         history(long(120))
         up()
         inChat("Reply number 120", substring = true).assertIsDisplayed()
-        d.push(msg("event") { put("sessionId", "s1").put("event", reply("r121", "The newest words")) })
+        d.push(msg("post.added") { put("chatRef", "s1").put("post", reply("r121", "The newest words")) })
         until("it arrived") { Core.live?.transcript("s1")?.any { it.key == "r121" } == true }
         waitUntil("followed", 10_000) { runCatching { inChat("The newest words").assertIsDisplayed() }.isSuccess }
     }
@@ -562,7 +562,7 @@ class ChatTest {
         onNode(hasTestTag(CHAT_TAG)).performMouseInput { moveTo(center); scroll(-30f) }
         waitForIdle()
         inChat("Reply number 120", substring = true).assertDoesNotExist()
-        d.push(msg("event") { put("sessionId", "s1").put("event", reply("r121", "The newest words")) })
+        d.push(msg("post.added") { put("chatRef", "s1").put("post", reply("r121", "The newest words")) })
         until("it arrived") { Core.live?.transcript("s1")?.any { it.key == "r121" } == true }
         waitForIdle()
         inChat("The newest words").assertDoesNotExist()
@@ -581,7 +581,7 @@ class ChatTest {
     /** The owner: "allow me to be able to send messages but it'll stay where I'm at". docs/DECISIONS.md, "Sending never moves the chat". */
     @Test fun sendingWhileScrolledBackLeavesTheChatWhereItIs() = runDesktopComposeUiTest(1200, 800) {
         history(long(120))
-        d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+        d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         up()
         onNode(hasTestTag(CHAT_TAG)).performMouseInput { moveTo(center); scroll(-30f) }
         waitForIdle()
@@ -598,7 +598,7 @@ class ChatTest {
 
     @Test fun sendingAtTheEndKeepsFollowing() = runDesktopComposeUiTest(1200, 800) {
         history(long(120))
-        d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+        d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         up()
         box().performTextInput("carry on")
         press(Key.Enter)
@@ -630,7 +630,7 @@ class ChatTest {
 
     @Test fun aNarrowWindowHasTheChatAndTheBoxWithAWayBack() = runDesktopComposeUiTest(600, 500) {
         history(user("u1", "Narrow"))
-        d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+        d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         up()
         inChat("Narrow").assertExists()
         inPane(Ui.back.text()).assertIsDisplayed()
@@ -642,7 +642,7 @@ class ChatTest {
 
     @Test fun theSmallestWindowStillHasAllowAndTheBoxUnderALongCommand() = runDesktopComposeUiTest(520, 420) {
         val long = "echo " + (1..50).joinToString(" ") { "word$it" }
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "needs_you", title = name)), approvals = listOf(bash("a1", long)))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(bash("a1", long)))
         history(user("u1", "Echo"))
         up()
         inPane(Ui.allow.text()).assertIsDisplayed()
@@ -652,7 +652,7 @@ class ChatTest {
 
     @Test fun a4kWindowAt2xDrawsItAndAClickLands() = runDesktopComposeUiTest(3840, 2160) {
         history(user("u1", "Big"), tool("t1", "Read", "src/a.ts"), tool("t2", "Read", "src/b.ts"), tool("t3", "Read", "src/c.ts"), reply("r1", "**Done** at scale."))
-        d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+        d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
         up(scale = 2f)
         inChat("Big").assertIsDisplayed()
         inChat("Used 3 tools", substring = true).performMouseInput { click() }
@@ -667,7 +667,7 @@ class ChatTest {
     // ─── The keys ───
 
     @Test fun tabGoesFromThePillsToTheBoxNotThroughEveryMessage() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "needs_you", title = name)), approvals = listOf(bash("a1", "ls")))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "your_turn", title = name)), approvals = listOf(bash("a1", "ls")))
         history(user("u1", "One"), reply("r1", "Two"), user("u2", "Three"), reply("r2", "Four"))
         up()
         // The top bar's New session, Sessions, History, Statistics, Scheduled, Settings and Pair another, then Deny and Allow.
@@ -709,9 +709,9 @@ class ChatTest {
 
     @Test fun showEarlierBringsTheStartAndKeepsThePlace() = runDesktopComposeUiTest(1200, 800) {
         val all = long(600)
-        d.on("GET", "/v1/sessions/s1/events") { r ->
-            val limit = r.query.orEmpty().substringAfter("limit=").substringBefore('&').toInt()
-            json(200, JSONObject().put("events", JSONArray(all.takeLast(limit))))
+        d.on("GET", "/api/chats/s1/posts") { r ->
+            val limit = r.query.orEmpty().substringAfter("most=").substringBefore('&').toInt()
+            json(200, JSONObject().put("posts", JSONArray(all.takeLast(limit))))
         }
         up()
         until("more to load") { Core.live?.hasEarlier("s1") == true }
@@ -756,17 +756,17 @@ class ChatTest {
         System.setErr(PrintStream(err, true))
         try {
             history(user("u1", "My key is $secret"), reply("r1", "I won't repeat $secret here"))
-            d.ok("POST", prompt, JSONObject().put("session", session("s1", state = "working", title = name)))
+            d.ok("POST", prompt, JSONObject().put("chat", session("s1", state = "busy", title = name)))
             up()
             type("Use $secret please")
             press(Key.Enter)
             until("sent") { d.count("POST", prompt) == 1 }
-            d.push(msg("event") { put("sessionId", "s1").put("event", reply("r2", "PLANTEDREPLY $secret")) })
+            d.push(msg("post.added") { put("chatRef", "s1").put("post", reply("r2", "PLANTEDREPLY $secret")) })
             until("it arrived") { Core.live?.transcript("s1")?.any { it.key == "r2" } == true }
             waitForIdle()
             logger.flush()
             val log = root.walkTopDown().filter { it.isFile }.joinToString("\n") { it.readText() }
-            assertTrue("it is logging: $log", log.contains("POST /v1/sessions/s1/prompt"))
+            assertTrue("it is logging: $log", log.contains("POST /api/chats/s1/say"))
             assertFalse(log, log.contains("PLANTED"))
             assertFalse(err.toString(), err.toString().contains("PLANTED"))
         } finally {

@@ -215,12 +215,12 @@ class ConversationTest {
     }
 
     @Test fun aTerminalHypernovaDoesntHoldIsClearedThere() {
-        sheet(claude(term = null).copy(origin = "terminal"))
+        sheet(claude(term = null).copy(origin = "tty"))
         rule.onNodeWithText(str(R.string.conv_clear_watched)).performScrollTo().assertExists()
     }
 
     @Test fun aClaudeAgentsJobClearsThroughItsJob() {
-        sheet(claude(term = null).copy(origin = "terminal", agentJob = "feedbeef"))
+        sheet(claude(term = null).copy(origin = "tty", agentJob = "feedbeef"))
         rule.onNodeWithText(str(R.string.conv_clear_watched)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.conv_clear_no_terminal)).assertDoesNotExist()
         tap(str(R.string.conv_clear))

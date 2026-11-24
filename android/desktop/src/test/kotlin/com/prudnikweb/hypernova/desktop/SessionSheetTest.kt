@@ -49,8 +49,8 @@ class SessionSheetTest {
     @Before fun fresh() {
         DesktopRig.reset()
         d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name) { put("projectName", "invoices").put("cwd", "/home/dev/invoices").put("model", "claude-opus") }))
-        d.ok("GET", "/v1/sessions/s1/usage", JSONObject().put("usage", JSONObject().put("model", "claude-opus").put("context", JSONObject().put("pct", 42).put("exact", true))))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices").put("llm", "claude-opus") }))
+        d.ok("GET", "/api/chats/s1/spend", JSONObject().put("spend", JSONObject().put("llm", "claude-opus").put("windowTokens", JSONObject().put("percentUsed", 42).put("precise", true))))
     }
 
     @After fun tearDown() {
@@ -130,7 +130,7 @@ class SessionSheetTest {
     }
 
     @Test fun bypassIsOfferedBehindItsThinkTwice() = runDesktopComposeUiTest(1700, 1100) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name) { put("projectName", "invoices").put("cwd", "/home/me/invoices").put("bypassAvailable", true) }))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name) { put("workspaceName", "invoices").put("workFolder", "/home/me/invoices").put("canSkipAsking", true) }))
         up()
         openSheet()
         tab(Str.session_sheet_permissions)
@@ -139,7 +139,7 @@ class SessionSheetTest {
 
     @Test fun aRefusedModeChangeSaysWhyInTheSheet() = runDesktopComposeUiTest(1700, 1100) {
         val words = "The terminal didn’t answer. Try again in a moment."
-        d.on("POST", "/v1/sessions/s1/mode") { FakeDaemon.refusal(409, "terminal_busy", words) }
+        d.on("POST", "/api/chats/s1/ask-mode") { FakeDaemon.refusal(409, "tty_occupied", words) }
         up()
         openSheet()
         tab(Str.session_sheet_permissions)
@@ -148,18 +148,18 @@ class SessionSheetTest {
     }
 
     @Test fun aModeChangeGoesToTheServer() = runDesktopComposeUiTest(1700, 1100) {
-        d.ok("POST", "/v1/sessions/s1/mode", JSONObject())
+        d.ok("POST", "/api/chats/s1/ask-mode", JSONObject())
         up()
         openSheet()
         tab(Str.session_sheet_permissions)
         inSheet(word(Str.mode_plan)).performClick()
-        until("the mode") { d.count("POST", "/v1/sessions/s1/mode") == 1 }
+        until("the mode") { d.count("POST", "/api/chats/s1/ask-mode") == 1 }
     }
 
     @Test fun anAgentsRowSaysItsOnThePhone() = runDesktopComposeUiTest(1700, 1100) {
         d.ok(
-            "GET", "/v1/sessions/s1/agents",
-            JSONObject().put("agents", JSONArray()).put("workflows", JSONArray()),
+            "GET", "/api/chats/s1/workers",
+            JSONObject().put("workers", JSONArray()).put("pipelines", JSONArray()),
         )
         up()
         openSheet()
@@ -171,16 +171,16 @@ class SessionSheetTest {
         up()
         openSheet()
         tab(Str.session_sheet_tab_mcp)
-        until("the ask") { d.count("GET", "/v1/sessions/s1/mcp/live") > 0 }
+        until("the ask") { d.count("GET", "/api/chats/s1/tool-servers/connected") > 0 }
     }
 
     // Claude Code 2.1.329's "Server message", as the server sends it, under the status of the server that refused; none for one without.
     @Test fun theMcpTabShowsARefusedServersMessageUnderItsStatus() = runDesktopComposeUiTest(1700, 1100) {
         val said = "Access denied for this client: ask your administrator to add it"
-        fun row(name: String, more: JSONObject.() -> Unit = {}) = JSONObject().put("name", name).put("status", "needs-auth").put("source", "local").put("toolCount", JSONObject.NULL)
+        fun row(name: String, more: JSONObject.() -> Unit = {}) = JSONObject().put("handle", name).put("standing", "needs-auth").put("comesFrom", "local").put("toolCount", JSONObject.NULL)
             .put("actions", JSONArray().put("reconnect").put("disable")).put("signIn", true).apply(more)
-        d.ok("GET", "/v1/sessions/s1/mcp/live", JSONObject().put("agent", "claude").put("kind", "terminal").put("live", true).put("folder", "f1")
-            .put("servers", JSONArray().put(row("gate403") { put("serverMessage", said) }).put(row("plain"))))
+        d.ok("GET", "/api/chats/s1/tool-servers/connected", JSONObject().put("engine", "claude").put("category", "tty").put("fromRunning", true).put("directory", "f1")
+            .put("connections", JSONArray().put(row("gate403") { put("serverMessage", said) }).put(row("plain"))))
         up()
         openSheet()
         tab(Str.session_sheet_tab_mcp)

@@ -52,7 +52,7 @@ class AgentScreenTest {
     private fun asks(hub: FeatureHub) = hub.calls.count { it.startsWith("agentEvents") }
 
     @Test fun anEndedAgentsTranscriptIsReadOnceAndDrawn() {
-        val hub = hub(agent("done", endedAfterMin = 2))
+        val hub = hub(agent("finished", endedAfterMin = 2))
         hub.agentAnswers += Result.success(events)
         screen(hub)
         rule.onNodeWithText("Review the parser").assertExists()
@@ -64,7 +64,7 @@ class AgentScreenTest {
     }
 
     @Test fun whileItRunsItIsAskedAgainEveryOneAndAHalfSecondsAndOnceMoreWhenItEnds() {
-        val hub = hub(agent("running"))
+        val hub = hub(agent("in_flight"))
         hub.agentAnswers += Result.success(events)
         rule.mainClock.autoAdvance = false
         screen(hub)
@@ -79,7 +79,7 @@ class AgentScreenTest {
         rule.waitForIdle()
         assertEquals(3, asks(hub))
         // It ends (the socket says): one more ask, then it rests.
-        hub.board = AgentBoard(mapOf(AGENT to agent("done", endedAfterMin = 2)), emptyMap())
+        hub.board = AgentBoard(mapOf(AGENT to agent("finished", endedAfterMin = 2)), emptyMap())
         rule.mainClock.advanceTimeBy(1_500)
         rule.waitForIdle()
         val atEnd = asks(hub)
@@ -89,7 +89,7 @@ class AgentScreenTest {
     }
 
     @Test fun justStartedSaysStartingAndAsksAgainInAMoment() {
-        val hub = hub(agent("running"))
+        val hub = hub(agent("in_flight"))
         hub.agentAnswers += Result.failure(AgentStarting())
         hub.agentAnswers += Result.success(events)
         rule.mainClock.autoAdvance = false
@@ -104,7 +104,7 @@ class AgentScreenTest {
     }
 
     @Test fun anErrorWithNothingShownHasTryAgain() {
-        val hub = hub(agent("done", endedAfterMin = 2))
+        val hub = hub(agent("finished", endedAfterMin = 2))
         hub.agentAnswers += Result.failure(HubException("That agent isn’t in this session any more."))
         hub.agentAnswers += Result.success(events)
         screen(hub)
@@ -116,7 +116,7 @@ class AgentScreenTest {
     }
 
     @Test fun backLeaves() {
-        val hub = hub(agent("done", endedAfterMin = 2))
+        val hub = hub(agent("finished", endedAfterMin = 2))
         screen(hub)
         rule.onNode(androidx.compose.ui.test.hasContentDescription(str(R.string.back))).performClick()
         assertEquals(1, backs)

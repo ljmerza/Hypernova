@@ -20,31 +20,31 @@ import java.lang.reflect.Proxy
 /** What a card says and offers, by the phone's rule (HomeCardTest.noBlindAllow, WidgetModelTest). */
 class CardsTest {
     private fun ask(kind: String, tool: String, input: String) = Wire.approval(
-        JSONObject("""{"id":"ap1","sessionId":"s1","kind":"$kind","toolName":"$tool","summary":"$tool: …","input":$input}"""),
+        JSONObject("""{"ref":"ap1","chatRef":"s1","category":"$kind","function":"$tool","gist":"$tool: …","toolArgs":$input}"""),
     )
 
     private fun session(state: SessionState, name: String = "t", id: String = "s1", agents: Int = 0, phase: Phase = Phase.of(state), todo: TodoNow? = null, activity: String = "") =
         Session(id, id, name, "alpha", state, "opus", "default", activity, 0L, phase = phase, agentsRunning = agents, todo = todo)
 
     @Test fun aWholeCommandCanBeAllowed() {
-        assertEquals(CardOffer.Whole("ap1", "Bash", "git push origin main"), CardOffer.of(ask("tool", "Bash", """{"command":"git push origin main"}""")))
-        assertEquals(CardOffer.Whole("ap1", "Read", "/p/a.kt"), CardOffer.of(ask("tool", "Read", """{"file_path":"/p/a.kt"}""")))
+        assertEquals(CardOffer.Whole("ap1", "Bash", "git push origin main"), CardOffer.of(ask("call", "Bash", """{"command":"git push origin main"}""")))
+        assertEquals(CardOffer.Whole("ap1", "Read", "/p/a.kt"), CardOffer.of(ask("call", "Read", """{"file_path":"/p/a.kt"}""")))
         // Line breaks and all: it's shown as it will run.
-        assertEquals(CardOffer.Whole("ap1", "Bash", "a\nb"), CardOffer.of(ask("tool", "Bash", """{"command":"a\nb"}""")))
+        assertEquals(CardOffer.Whole("ap1", "Bash", "a\nb"), CardOffer.of(ask("call", "Bash", """{"command":"a\nb"}""")))
     }
 
     @Test fun noBlindAllow() {
         // Too long to show whole, a secret that would be masked, an edit (only its path shows).
         val long = "echo " + "x".repeat(500)
-        assertTrue(CardOffer.of(ask("tool", "Bash", """{"command":"$long"}""")) is CardOffer.NotWhole)
-        assertTrue(CardOffer.of(ask("tool", "Edit", """{"file_path":"/p/a.kt","old_string":"a","new_string":"b"}""")) is CardOffer.NotWhole)
+        assertTrue(CardOffer.of(ask("call", "Bash", """{"command":"$long"}""")) is CardOffer.NotWhole)
+        assertTrue(CardOffer.of(ask("call", "Edit", """{"file_path":"/p/a.kt","old_string":"a","new_string":"b"}""")) is CardOffer.NotWhole)
         // Characters that hide or reorder what follows.
-        assertTrue(CardOffer.of(ask("tool", "Bash", """{"command":"rm -rf ‮/ safe"}""")) is CardOffer.NotWhole)
-        assertTrue(CardOffer.of(ask("tool", "Bash", """{"command":"ls​"}""")) is CardOffer.NotWhole)
+        assertTrue(CardOffer.of(ask("call", "Bash", """{"command":"rm -rf ‮/ safe"}""")) is CardOffer.NotWhole)
+        assertTrue(CardOffer.of(ask("call", "Bash", """{"command":"ls​"}""")) is CardOffer.NotWhole)
     }
 
     @Test fun whatsMaskedIsNeverShownAndNeverAllowed() {
-        val offer = CardOffer.of(ask("tool", "Bash", """{"command":"curl -H 'Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789' https://x"}"""))
+        val offer = CardOffer.of(ask("call", "Bash", """{"command":"curl -H 'Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789' https://x"}"""))
         assertTrue(offer is CardOffer.NotWhole)
         val detail = (offer as CardOffer.NotWhole).detail
         assertFalse(detail, detail.contains("sk-ant"))
@@ -52,8 +52,8 @@ class CardsTest {
     }
 
     @Test fun questionsAndPlansAreForThePhone() {
-        assertEquals(CardOffer.InChat("ap1", plan = false), CardOffer.of(ask("question", "AskUserQuestion", "{}")))
-        assertEquals(CardOffer.InChat("ap1", plan = true), CardOffer.of(ask("plan", "ExitPlanMode", "{}")))
+        assertEquals(CardOffer.InChat("ap1", plan = false), CardOffer.of(ask("inquiry", "AskUserQuestion", "{}")))
+        assertEquals(CardOffer.InChat("ap1", plan = true), CardOffer.of(ask("proposal", "ExitPlanMode", "{}")))
         assertNull(CardOffer.of(null, session(SessionState.Idle)))
     }
 
@@ -185,12 +185,12 @@ class CardsTest {
     }
 
     @Test fun aRowsLineIsOneLineAndNeverShowsASecret() {
-        val whole = CardOffer.of(ask("tool", "Bash", """{"command":"git status\ngit push"}"""))
+        val whole = CardOffer.of(ask("call", "Bash", """{"command":"git status\ngit push"}"""))
         assertEquals("git status git push", rowLine(whole, session(SessionState.NeedsYou)).text)
         val secret = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"
-        val masked = rowLine(CardOffer.of(ask("tool", "Bash", """{"command":"curl -H 'Authorization: Bearer $secret' https://x"}""")), session(SessionState.NeedsYou))
+        val masked = rowLine(CardOffer.of(ask("call", "Bash", """{"command":"curl -H 'Authorization: Bearer $secret' https://x"}""")), session(SessionState.NeedsYou))
         assertFalse(masked.text, masked.text.contains(secret))
-        val question = rowLine(CardOffer.of(ask("question", "AskUserQuestion", "{}")), session(SessionState.NeedsYou))
+        val question = rowLine(CardOffer.of(ask("inquiry", "AskUserQuestion", "{}")), session(SessionState.NeedsYou))
         assertEquals(Ui.desk_ask_question.text(), question.text)
         assertEquals(RowLine.Tone.Quiet, rowLine(null, session(SessionState.Working, activity = "Bash: ls")).tone)
         assertEquals("Bash: ls", rowLine(null, session(SessionState.Working, activity = "Bash: ls")).text)
@@ -210,7 +210,7 @@ class CardsTest {
     @Test fun theFactsAreTheSessionsOwn() {
         val now = 1_800_000_000_000L
         val s = session(SessionState.Working).copy(
-            cwd = "/home/me/proj", model = "claude-opus-5-5", mode = "acceptEdits", origin = "hypernova",
+            cwd = "/home/me/proj", model = "claude-opus-5-5", mode = "acceptEdits", origin = "this_app",
             createdAt = now - 3_600_000 * 2 - 60_000 * 5, updatedAt = now - 120_000, turnStartedAt = now - 300_000, agentsRunning = 2, queued = 1, contextPct = 44.4f,
         )
         val f = factsOf(s, now, zone)

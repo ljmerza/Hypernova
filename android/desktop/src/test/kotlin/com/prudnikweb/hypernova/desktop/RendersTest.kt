@@ -56,27 +56,27 @@ class RendersTest {
     }
 
     private fun sessions() = listOf(
-        session("5e550009", state = "needs_you", title = "Add idempotency keys to the payments webhook") { put("projectName", "ledgerline").put("activity", "Bash: npm run db:migrate -- --env staging") },
-        session("5e550011", state = "needs_you", title = "Rewrite the importer's error handling") { put("projectName", "parcelkit").put("activity", "Edit: src/import/errors.ts") },
-        session("5e550002", state = "needs_you", title = "Conflict rules for offline deletes") { put("projectName", "orchard-sync").put("activity", "Asking you a question") },
-        session("5e550001", state = "working", title = "Stream invoice exports instead of buffering") { put("projectName", "ledgerline").put("activity", "Bash: gh run watch --exit-status") },
-        session("5e550003", state = "working", title = "Wrong cursor position when pasting into a list") {
-            put("projectName", "quillpad").put("activity", "Bash: npm test -- editor/lists")
-            put("todo", JSONObject().put("active", "Running the editor tests").put("done", 3).put("total", 7))
+        session("5e550009", state = "your_turn", title = "Add idempotency keys to the payments webhook") { put("workspaceName", "ledgerline").put("busyWith", "Bash: npm run db:migrate -- --env staging") },
+        session("5e550011", state = "your_turn", title = "Rewrite the importer's error handling") { put("workspaceName", "parcelkit").put("busyWith", "Edit: src/import/errors.ts") },
+        session("5e550002", state = "your_turn", title = "Conflict rules for offline deletes") { put("workspaceName", "orchard-sync").put("busyWith", "Asking you a question") },
+        session("5e550001", state = "busy", title = "Stream invoice exports instead of buffering") { put("workspaceName", "ledgerline").put("busyWith", "Bash: gh run watch --exit-status") },
+        session("5e550003", state = "busy", title = "Wrong cursor position when pasting into a list") {
+            put("workspaceName", "quillpad").put("busyWith", "Bash: npm test -- editor/lists")
+            put("todo", JSONObject().put("ongoing", "Running the editor tests").put("finishedCount", 3).put("count", 7))
         },
-        session("5e550006", state = "idle", title = "Table of contents in exported PDFs") { put("projectName", "quillpad").put("lastText", "Done. Headings up to level 3 now link to their pages.").put("activity", "Done. Headings up to level 3 now link to their pages.") },
-        session("5e550007", state = "idle", title = "Move CI to Postgres 17") { put("projectName", "ledgerline").put("lastText", "CI is green on 17.").put("activity", "CI is green on 17.") },
+        session("5e550006", state = "resting", title = "Table of contents in exported PDFs") { put("workspaceName", "quillpad").put("latestWords", "Done. Headings up to level 3 now link to their pages.").put("busyWith", "Done. Headings up to level 3 now link to their pages.") },
+        session("5e550007", state = "resting", title = "Move CI to Postgres 17") { put("workspaceName", "ledgerline").put("latestWords", "CI is green on 17.").put("busyWith", "CI is green on 17.") },
     )
 
     private fun approvals() = listOf(
         approval("a1", "5e550009", summary = "Bash: npm run db:migrate -- --env staging") {
-            put("input", JSONObject().put("command", "npm run db:migrate -- --env staging"))
-            put("canAlways", true).put("alwaysRules", org.json.JSONArray(listOf("Bash(npm run db:migrate *)"))).put("alwaysScope", "project")
+            put("toolArgs", JSONObject().put("command", "npm run db:migrate -- --env staging"))
+            put("canRemember", true).put("alwaysRules", org.json.JSONArray(listOf("Bash(npm run db:migrate *)"))).put("alwaysScope", "project")
         },
         approval("a2", "5e550011", summary = "Edit: src/import/errors.ts") {
-            put("toolName", "Edit").put("input", JSONObject().put("file_path", "src/import/errors.ts").put("old_string", "a").put("new_string", "b"))
+            put("function", "Edit").put("toolArgs", JSONObject().put("file_path", "src/import/errors.ts").put("old_string", "a").put("new_string", "b"))
         },
-        approval("a3", "5e550002", kind = "question", summary = "Which rule wins?") { put("toolName", "AskUserQuestion") },
+        approval("a3", "5e550002", kind = "inquiry", summary = "Which rule wins?") { put("function", "AskUserQuestion") },
     )
 
     private fun ok(file: java.io.File) {
@@ -100,7 +100,7 @@ class RendersTest {
 
     @Test fun aPairingThatFailed() = runDesktopComposeUiTest(960, 720) {
         val d = daemon()
-        d.on("POST", "/v1/pair") { refusal(403, "code_expired", "This pairing code has expired or was already used.") }
+        d.on("POST", "/api/link-phone") { refusal(403, "pairing_code_spent", "This pairing code has expired or was already used.") }
         setContent { App(shell, reduced = true) }
         main { shell.link = linkOf(d); shell.submit() }
         until("it to fail") { shell.pair is PairState.Failed }
@@ -167,7 +167,7 @@ class RendersTest {
     @Test fun aRefusedAnswer() = runDesktopComposeUiTest(960, 720) {
         val d = daemon()
         d.snapshot = snapshot("atlas", sessions = sessions().take(1), approvals = approvals().take(1))
-        d.on("POST", "/v1/approvals/a1") { refusal(500, "boom", "The hook is gone: this session stopped waiting.") }
+        d.on("POST", "/api/permits/a1") { refusal(500, "boom", "The hook is gone: this session stopped waiting.") }
         setContent { App(shell, reduced = true) }
         pairedWith(d)
         waitForIdle()
@@ -247,13 +247,13 @@ class RendersTest {
     private fun androidx.compose.ui.test.ComposeUiTest.statsAt(shot: String, scale: Float = 1f, all: Boolean = false) {
         val d = daemon("atlas")
         d.snapshot = snapshot("atlas", sessions = sessions())
-        d.on("GET", "/v2/activity") { json(200, com.prudnikweb.hypernova.data.activity.Samples.full()) }
+        d.on("GET", "/api/stats") { json(200, com.prudnikweb.hypernova.data.activity.Samples.full()) }
         setContent { Scaled(scale) { App(shell, reduced = true) } }
         pairedWith(d)
         if (all) {
             val e = daemon("juniper")
             e.snapshot = snapshot("juniper", sessions = sessions().drop(3).take(2))
-            e.on("GET", "/v2/activity") { json(200, com.prudnikweb.hypernova.data.activity.Samples.full()) }
+            e.on("GET", "/api/stats") { json(200, com.prudnikweb.hypernova.data.activity.Samples.full()) }
             pairedWith(e)
             until("two servers") { Core.statuses.size == 2 }
         }

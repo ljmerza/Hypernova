@@ -71,6 +71,9 @@ import androidx.compose.ui.res.pluralStringResource
 import com.prudnikweb.hypernova.ui.fx.rememberCountdownNow
 import androidx.compose.ui.res.stringResource
 import com.prudnikweb.hypernova.data.strings
+import com.prudnikweb.hypernova.data.AppUpdater
+import com.prudnikweb.hypernova.ui.link.VersionGap
+import com.prudnikweb.hypernova.ui.link.VersionGapNote
 
 // ─── Shared pieces ──────────────────────────────────────────────────────────
 
@@ -160,6 +163,15 @@ private fun WrappingButtons(content: @Composable () -> Unit) {
 internal fun OfflineCard(hub: Hub, modifier: Modifier = Modifier) {
     val link = hub.link
     val context = LocalContext.current
+    val gap = VersionGap.of(link.problem)
+    if (gap != null) {
+        // The server and this app don't speak the same protocol: the host's note is the whole card.
+        val offer = link.offer
+        val onUpdate: (() -> Unit)? =
+            if (gap == VersionGap.AppBehind && offer != null) { { AppUpdater.start(context, offer) } } else null
+        VersionGapNote(gap, hub.mac.name, modifier, onUpdate = onUpdate)
+        return
+    }
     val opener = LocalOpener.current
     var now by remember(link) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(link) {
@@ -236,7 +248,7 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
                     title = stringResource(R.string.account_on_credits_title)
                     line = until?.let { stringResource(R.string.account_on_credits_body, AccountWords.clock(strings, it, now)) }
                 }
-                l.window == "seven_day" -> {
+                l.window == "weekly_window" -> {
                     stamp = left?.let { stringResource(R.string.account_returns_in, it) }
                     title = stringResource(R.string.account_week_title)
                     line = until?.let { stringResource(R.string.account_week_body, AccountWords.atClock(strings, it, now)) }
@@ -250,7 +262,7 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
                     }
                     line = stringResource(R.string.account_model_body)
                 }
-                l.window == "credits" -> {
+                l.window == "prepaid" -> {
                     title = restTitle
                     line = stringResource(R.string.account_credits_limit_body)
                 }
@@ -270,8 +282,8 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
             title = stringResource(R.string.account_credits_title)
             line = stringResource(
                 when (a.reason) {
-                    "spend_cap" -> R.string.account_credits_body_cap
-                    "api_credit" -> R.string.account_credits_body_api
+                    "spend_limit" -> R.string.account_credits_body_cap
+                    "prepaid_credit" -> R.string.account_credits_body_api
                     else -> R.string.account_credits_body
                 }
             )
@@ -280,9 +292,9 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
             title = stringResource(R.string.account_signed_out_title, hub.mac.name)
             line = stringResource(
                 when (a.reason) {
-                    "expired" -> R.string.account_signed_out_expired
-                    "revoked" -> R.string.account_signed_out_revoked
-                    "rejected" -> R.string.account_signed_out_rejected
+                    "lapsed" -> R.string.account_signed_out_expired
+                    "withdrawn" -> R.string.account_signed_out_revoked
+                    "turned_down" -> R.string.account_signed_out_rejected
                     else -> R.string.account_signed_out_body
                 }
             )
@@ -290,12 +302,12 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
         Account.NO_SUBSCRIPTION -> {
             title = stringResource(
                 when (a.reason) {
-                    "ended", "trial_ended" -> R.string.account_no_plan_ended
-                    "downgraded", "org_disabled" -> R.string.account_no_plan_cover
+                    "ended", "trial_over" -> R.string.account_no_plan_ended
+                    "lowered", "org_blocked" -> R.string.account_no_plan_cover
                     else -> R.string.account_no_plan_maybe
                 }
             )
-            line = stringResource(if (a.reason == "org_disabled") R.string.account_no_plan_org else R.string.account_no_plan_body)
+            line = stringResource(if (a.reason == "org_blocked") R.string.account_no_plan_org else R.string.account_no_plan_body)
         }
         Account.ON_HOLD -> {
             title = stringResource(R.string.account_on_hold_title)
@@ -354,7 +366,7 @@ internal fun AccountCard(hub: Hub, onOpen: (String) -> Unit, onNewSession: () ->
             links = listOf(usage)
         }
         a.state == Account.NO_CREDIT -> {
-            val url = if (a.reason == "api_credit") AccountWords.API_BILLING_URL else AccountWords.USAGE_URL
+            val url = if (a.reason == "prepaid_credit") AccountWords.API_BILLING_URL else AccountWords.USAGE_URL
             action = AttentionAction(stringResource(R.string.account_add_funds), { openLink(context, url) })
             links = listOf(goOn)
         }
@@ -480,8 +492,8 @@ fun SignInPanel(
                     more?.invoke()
                 }
             }
-            login.state == "starting" -> LoadingLine(stringResource(R.string.signin_starting, mac))
-            login.state == "finishing" -> LoadingLine(stringResource(R.string.signin_finishing))
+            login.state == "launching" -> LoadingLine(stringResource(R.string.signin_starting, mac))
+            login.state == "wrapping_up" -> LoadingLine(stringResource(R.string.signin_finishing))
             login.state == "failed" -> {
                 ErrorLine(login.error?.takeIf { it.isNotBlank() } ?: stringResource(R.string.signin_failed))
                 WrappingButtons {

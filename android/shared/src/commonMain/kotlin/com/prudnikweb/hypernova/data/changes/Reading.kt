@@ -3,9 +3,9 @@ package com.prudnikweb.hypernova.data.changes
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Reads the value of `changes` in the server's list answer. Lenient: anything absent takes its quiet default. */
+/** Reads the value of `gitStatus` in the server's list answer. Lenient: anything absent takes its quiet default. */
 fun readChangeList(changes: JSONObject): ChangeList {
-    val array: JSONArray? = changes.optJSONArray("files")
+    val array: JSONArray? = changes.optJSONArray("documents")
     val files = buildList {
         if (array != null) {
             for (i in 0 until array.length()) {
@@ -15,38 +15,38 @@ fun readChangeList(changes: JSONObject): ChangeList {
         }
     }
     return ChangeList(
-        inRepository = changes.optBoolean("git", false),
-        branch = changes.stringOrNull("branch"),
-        justThisSession = changes.stringOrNull("scope") == "session",
+        inRepository = changes.optBoolean("isRepo", false),
+        branch = changes.stringOrNull("headName"),
+        justThisSession = changes.stringOrNull("reach") == "chat",
         files = files,
-        elsewhereCount = changes.intOrNull("others") ?: 0,
-        secretCount = changes.intOrNull("hidden") ?: 0,
-        cutShort = changes.optBoolean("more", false),
-        linesAdded = changes.intOrNull("totalAdd") ?: 0,
-        linesRemoved = changes.intOrNull("totalDel") ?: 0,
+        elsewhereCount = changes.intOrNull("elsewhereCount") ?: 0,
+        secretCount = changes.intOrNull("notShown") ?: 0,
+        cutShort = changes.optBoolean("beyondShown", false),
+        linesAdded = changes.intOrNull("plusTotal") ?: 0,
+        linesRemoved = changes.intOrNull("minusTotal") ?: 0,
         upstream = changes.stringOrNull("upstream")?.takeIf { it.isNotBlank() },
         ahead = changes.intOrNull("ahead"),
-        behind = changes.intOrNull("behind"),
-        uncommitted = changes.intOrNull("dirty"),
+        behind = changes.intOrNull("trailing"),
+        uncommitted = changes.intOrNull("uncommitted"),
         worktree = changes.stringOrNull("worktree")?.takeIf { it.isNotBlank() },
     )
 }
 
 private fun readChangedPath(item: JSONObject): ChangedPath {
-    val status = item.stringOrNull("status")?.trim().orEmpty()
+    val status = item.stringOrNull("standing")?.trim().orEmpty()
     val state = when (status.firstOrNull()) {
         'A' -> FileState.New
         'D' -> FileState.Deleted
         else -> FileState.Edited
     }
     return ChangedPath(
-        path = item.stringOrNull("path").orEmpty(),
+        path = item.stringOrNull("location").orEmpty(),
         state = state,
-        untracked = item.optBoolean("untracked", false),
-        added = item.intOrNull("add"),
-        removed = item.intOrNull("del"),
-        binary = item.optBoolean("binary", false),
-        bySession = item.optBoolean("touched", false),
+        untracked = item.optBoolean("newFile", false),
+        added = item.intOrNull("plusLines"),
+        removed = item.intOrNull("minusLines"),
+        binary = item.optBoolean("nonText", false),
+        bySession = item.optBoolean("editedHere", false),
     )
 }
 
@@ -98,10 +98,10 @@ fun readDiffRows(diff: String): List<DiffRow> {
     return rows
 }
 
-/** One file's differences from the server's answer: rows from diff, cutShort and binary from truncated and binary. */
+/** One file's differences from the server's answer: rows from patch, cutShort and binary from cutShort and nonText. */
 fun readFileDelta(path: String, answer: JSONObject): FileDelta = FileDelta(
     path = path,
-    rows = readDiffRows(answer.stringOrNull("diff").orEmpty()),
-    cutShort = answer.optBoolean("truncated", false),
-    binary = answer.optBoolean("binary", false),
+    rows = readDiffRows(answer.stringOrNull("patch").orEmpty()),
+    cutShort = answer.optBoolean("cutShort", false),
+    binary = answer.optBoolean("nonText", false),
 )

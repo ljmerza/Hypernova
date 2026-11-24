@@ -14,15 +14,15 @@ class TroubleTest {
     @Test
     fun everyCode() {
         val expected = mapOf(
-            "outside_projects" to TroubleKind.OutsideProjects,
+            "beyond_workspaces" to TroubleKind.OutsideProjects,
             "no_dir" to TroubleKind.OutsideProjects,
-            "secret_file" to TroubleKind.HoldsSecrets,
+            "private_file" to TroubleKind.HoldsSecrets,
             "secret" to TroubleKind.HoldsSecrets,
-            "locked_folder" to TroubleKind.KeyPlace,
-            "too_large" to TroubleKind.TooBig,
-            "not_found" to TroubleKind.Gone,
-            "attachment_gone" to TroubleKind.AttachmentExpired,
-            "mac_privacy" to TroubleKind.MacBlocked,
+            "folder_shut" to TroubleKind.KeyPlace,
+            "oversized" to TroubleKind.TooBig,
+            "nothing_there" to TroubleKind.Gone,
+            "upload_missing" to TroubleKind.AttachmentExpired,
+            "computer_privacy" to TroubleKind.MacBlocked,
             "unreadable" to TroubleKind.Unreadable,
             "not_a_dir" to TroubleKind.WrongKind,
             "is_dir" to TroubleKind.WrongKind,
@@ -58,17 +58,40 @@ class TroubleTest {
     fun flags() {
         assertTrue(of("is_dir").isActuallyFolder)
         assertFalse(of("not_a_dir").isActuallyFolder)
-        assertFalse(of("not_found").isActuallyFolder)
-        assertTrue(of("outside_projects", setting = "browseOutsideProjects").settingWouldOpen)
-        assertTrue(of("no_dir", setting = "browseOutsideProjects").settingWouldOpen)
-        assertFalse(of("outside_projects", setting = "other").settingWouldOpen)
-        assertFalse(of("outside_projects").settingWouldOpen)
-        assertFalse(of("secret", setting = "browseOutsideProjects").settingWouldOpen)
-        val t = troubleOf(HostException(Refusal("m", 413, "too_large", true, size = 10, max = 5, projectsRoot = "/r", viewOnly = true)))
+        assertFalse(of("nothing_there").isActuallyFolder)
+        assertTrue(of("beyond_workspaces", setting = "openBeyondWorkspaces").settingWouldOpen)
+        assertTrue(of("no_dir", setting = "openBeyondWorkspaces").settingWouldOpen)
+        assertFalse(of("beyond_workspaces", setting = "other").settingWouldOpen)
+        assertFalse(of("beyond_workspaces").settingWouldOpen)
+        assertFalse(of("secret", setting = "openBeyondWorkspaces").settingWouldOpen)
+        val t = troubleOf(HostException(Refusal("m", 413, "oversized", true, size = 10, max = 5, projectsRoot = "/r", viewOnly = true)))
         assertEquals(10L, t.size)
         assertEquals(5L, t.max)
         assertEquals("/r", t.projectsRoot)
         assertTrue(t.viewOnly)
+    }
+
+    @Test
+    fun oldCodesAreUnknownCodes() {
+        val old = listOf("outside_projects", "secret_file", "locked_folder", "too_large", "not_found", "attachment_gone", "mac_privacy")
+        for (code in old) {
+            assertEquals(TroubleKind.Other, of(code, 400).kind, code)
+            assertEquals(TroubleKind.Other, of(code, 403).kind, code)
+            assertEquals(TroubleKind.Gone, of(code, 404).kind, code)
+            assertEquals(TroubleKind.AttachmentExpired, of(code, 410).kind, code)
+            assertEquals(TroubleKind.TooBig, of(code, 413).kind, code)
+            assertEquals(TroubleKind.NoConnection, of(code, 503).kind, code)
+            assertEquals(TroubleKind.NoConnection, of(code, 0, reached = false).kind, code)
+            assertFalse(of(code, setting = "openBeyondWorkspaces").settingWouldOpen, code)
+        }
+    }
+
+    @Test
+    fun oldSettingNameNoLongerOpens() {
+        assertEquals("openBeyondWorkspaces", BROWSE_OUTSIDE_SETTING)
+        assertFalse(of("beyond_workspaces", setting = "browseOutsideProjects").settingWouldOpen)
+        assertFalse(of("no_dir", setting = "browseOutsideProjects").settingWouldOpen)
+        assertEquals(TroubleKind.OutsideProjects, of("beyond_workspaces", setting = "browseOutsideProjects").kind)
     }
 
     @Test

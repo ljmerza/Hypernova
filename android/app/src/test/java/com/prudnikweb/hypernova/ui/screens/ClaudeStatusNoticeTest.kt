@@ -114,7 +114,7 @@ class ClaudeStatusNoticeTest {
         var shown by mutableStateOf(emptyList<Hub>())
         rule.setContent { Harness(spy) { shown = claudeStatusHubs(hubs) } }
         rule.waitForIdle()
-        assertEquals(listOf("GET /v1/agents/status?agent=claude"), z2.calls)
+        assertEquals(listOf("GET /api/engines/health-report?engine=claude"), z2.calls)
         assertEquals("a server that isn't connected isn't asked", emptyList<String>(), gym.calls)
         assertEquals(listOf<Hub>(z2), shown)
         // Home drawn again within the half hour: no new ask.

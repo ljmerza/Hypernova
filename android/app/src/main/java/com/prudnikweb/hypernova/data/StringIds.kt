@@ -1175,6 +1175,14 @@ val Str.id: Int
         Str.reopen_busy -> R.string.reopen_busy
         Str.reopen_line -> R.string.reopen_line
         Str.reopen_done -> R.string.reopen_done
+        Str.gap_tag -> R.string.gap_tag
+        Str.gap_server_title -> R.string.gap_server_title
+        Str.gap_server_body -> R.string.gap_server_body
+        Str.gap_server_step_auto -> R.string.gap_server_step_auto
+        Str.gap_server_step_now -> R.string.gap_server_step_now
+        Str.gap_app_title -> R.string.gap_app_title
+        Str.gap_app_body -> R.string.gap_app_body
+        Str.gap_app_get -> R.string.gap_app_get
     }
 
 /** The plurals resource behind a [Plural]. */

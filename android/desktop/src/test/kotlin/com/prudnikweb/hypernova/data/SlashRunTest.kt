@@ -7,13 +7,13 @@ import kotlin.test.assertTrue
 
 class SlashRunTest {
     @Test fun bashByKind() {
-        val r = CommandRun("/x", "", "bash")
+        val r = CommandRun("/x", "", "shell_command")
         assertTrue(r.bash)
         assertEquals(CommandKind.Bash, r.type)
     }
 
     @Test fun bashByBangNameWithOtherKind() {
-        val r = CommandRun("!", "ls", "prompt")
+        val r = CommandRun("!", "ls", "words_sent")
         assertTrue(r.bash)
         assertEquals(CommandKind.Bash, r.type)
         val l = CommandRun("!", "ls", "local")
@@ -27,12 +27,12 @@ class SlashRunTest {
     }
 
     @Test fun typeSkill() {
-        assertEquals(CommandKind.Skill, CommandRun("/s", "", "skill").type)
-        assertFalse(CommandRun("/s", "", "skill").bash)
+        assertEquals(CommandKind.Skill, CommandRun("/s", "", "ability").type)
+        assertFalse(CommandRun("/s", "", "ability").bash)
     }
 
     @Test fun typePrompt() {
-        assertEquals(CommandKind.Prompt, CommandRun("/p", "", "prompt").type)
+        assertEquals(CommandKind.Prompt, CommandRun("/p", "", "words_sent").type)
     }
 
     @Test fun typeUnknownKindIsPrompt() {
@@ -44,8 +44,8 @@ class SlashRunTest {
     }
 
     @Test fun bare() {
-        assertEquals("telegram:access", CommandRun("/telegram:access", "", "prompt").bare)
-        assertEquals("!", CommandRun("!", "ls", "bash").bare)
+        assertEquals("telegram:access", CommandRun("/telegram:access", "", "words_sent").bare)
+        assertEquals("!", CommandRun("!", "ls", "shell_command").bare)
         assertEquals("model", CommandRun("model", "", "local").bare)
         assertEquals("/x", CommandRun("//x", "", "local").bare)
     }

@@ -36,9 +36,9 @@ class StatusBarTest {
     private fun word(key: Str) = DesktopStrings.getString(key)
 
     private fun working(more: JSONObject.() -> Unit = {}) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "working", title = name) {
-            put("projectName", "invoices").put("cwd", "/home/dev/invoices").put("phase", "working").put("activity", "Bash: npm test && npm run build --workspace invoices")
-            put("turnStartedAt", System.currentTimeMillis() - 90_000)
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "busy", title = name) {
+            put("workspaceName", "invoices").put("workFolder", "/home/dev/invoices").put("stage", "working").put("busyWith", "Bash: npm test && npm run build --workspace invoices")
+            put("roundLaunchTime", System.currentTimeMillis() - 90_000)
             more()
         }))
     }
@@ -67,9 +67,9 @@ class StatusBarTest {
         up()
         until("the bar") { runCatching { inPane(word(Str.status_stop)).assertIsDisplayed() }.isSuccess }
         inPane(word(Str.status_stop)).performClick()
-        until("the interrupt") { d.count("POST", "/v1/sessions/s1/interrupt") > 0 }
+        until("the interrupt") { d.count("POST", "/api/chats/s1/halt") > 0 }
         inPane(word(Str.status_stopping)).assertIsDisplayed()
-        assertEquals("a second Esc opens Claude Code's rewind menu", 1, d.count("POST", "/v1/sessions/s1/interrupt"))
+        assertEquals("a second Esc opens Claude Code's rewind menu", 1, d.count("POST", "/api/chats/s1/halt"))
     }
 
     @Test fun theBarOpensWithoutRepeatingTheCommand() = runDesktopComposeUiTest(1400, 1000) {
@@ -85,8 +85,8 @@ class StatusBarTest {
 
     @Test fun itsTodosAreCountedAndListed() = runDesktopComposeUiTest(1400, 1000) {
         d.ok(
-            "GET", "/v1/sessions/s1/todos",
-            JSONObject().put("todos", JSONArray().put(JSONObject().put("text", "Parse the rows").put("status", "completed")).put(JSONObject().put("text", "Write the file").put("status", "in_progress"))),
+            "GET", "/api/chats/s1/checklist",
+            JSONObject().put("checklist", JSONArray().put(JSONObject().put("content", "Parse the rows").put("status", "completed")).put(JSONObject().put("content", "Write the file").put("status", "in_progress"))),
         )
         working()
         up()
@@ -96,7 +96,7 @@ class StatusBarTest {
     }
 
     @Test fun noTurnNoBar() = runDesktopComposeUiTest(1400, 1000) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = name)))
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = name)))
         up()
         inPane(word(Str.status_stop)).assertDoesNotExist()
     }

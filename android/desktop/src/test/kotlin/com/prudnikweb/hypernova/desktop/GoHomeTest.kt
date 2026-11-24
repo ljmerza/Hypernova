@@ -39,7 +39,7 @@ class GoHomeTest {
     @Before fun fresh() {
         DesktopRig.reset()
         d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = (0 until 30).map { i -> session("s%02d".format(i), state = "working", title = "Session %02d".format(i)) { put("projectName", "ledgerline") } })
+        d.snapshot = snapshot("z2", sessions = (0 until 30).map { i -> session("s%02d".format(i), state = "busy", title = "Session %02d".format(i)) { put("workspaceName", "ledgerline") } })
     }
 
     @After fun tearDown() {

@@ -124,9 +124,9 @@ class DeviceCertStoreTest {
         FakeDaemon("z2", lan = true).use { d ->
             val s = store()
             runBlocking { s.request(Api(d.base, "tok-z2"), "dev-1") }
-            val asked = d.calls("POST", "/v1/device/cert").single()
+            val asked = d.calls("POST", "/api/phones/certificate").single()
             assertEquals("Bearer tok-z2", asked.auth)
-            assertEquals("dev-1", FakeDaemon.Csr.read(Base64.getDecoder().decode(asked.json.getString("csr"))).cn)
+            assertEquals("dev-1", FakeDaemon.Csr.read(Base64.getDecoder().decode(asked.json.getString("certRequest"))).cn)
             val id = s.identity()!!
             assertEquals(d.issued.single(), id.chain[0])
             assertEquals(d.deviceCa!!.certificate, id.chain[1])
@@ -136,8 +136,8 @@ class DeviceCertStoreTest {
     @Test fun anAnswerWithoutTheCertificateOrTheCaIsTheServersFault() {
         FakeDaemon("z2").use { d ->
             val s = store()
-            for ((body, code) in listOf(JSONObject().put("ca", "x") to "no_cert", JSONObject().put("cert", "x") to "no_ca")) {
-                d.ok("POST", "/v1/device/cert", body)
+            for ((body, code) in listOf(JSONObject().put("authority", "x") to "no_cert", JSONObject().put("certificate", "x") to "no_ca")) {
+                d.ok("POST", "/api/phones/certificate", body)
                 try {
                     runBlocking { s.request(Api(d.base, "tok-z2"), "dev-1") }
                     fail("$code is an error")

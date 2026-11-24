@@ -107,7 +107,7 @@ internal fun sheetAgents(board: AgentBoard): SheetAgents {
         val mine = board.inWorkflow[w.id].orEmpty()
         SheetWorkflow(
             w.id, w.name,
-            done = maxOf(w.done, mine.count { it.status == "done" }),
+            done = maxOf(w.done, mine.count { it.status == "finished" }),
             started = maxOf(w.agentCount, mine.size),
             agents = mine.filter { it.running },
         )
@@ -146,10 +146,10 @@ internal fun sheetShells(board: AgentBoard): List<SheetShell> {
 }
 
 private fun say(s: WShell): ShellSay = when (s.status) {
-    "running" -> if (s.monitor) ShellSay.MonitorRunning else ShellSay.Running
-    "done" -> ShellSay.Finished
-    "error" -> if (s.exitCode != null) ShellSay.FailedCode else ShellSay.Failed
-    "stopped" -> ShellSay.Stopped
+    "in_flight" -> if (s.monitor) ShellSay.MonitorRunning else ShellSay.Running
+    "finished" -> ShellSay.Finished
+    "broke" -> if (s.exitCode != null) ShellSay.FailedCode else ShellSay.Failed
+    "halted" -> ShellSay.Stopped
     else -> ShellSay.Unknown
 }
 
@@ -166,6 +166,6 @@ internal enum class RunsIn { Terminal, Mac, Watched }
  */
 internal fun runsIn(s: Session): RunsIn = when {
     s.term != null -> RunsIn.Terminal
-    s.origin == "hypernova" -> RunsIn.Mac
+    s.origin == "this_app" -> RunsIn.Mac
     else -> RunsIn.Watched
 }

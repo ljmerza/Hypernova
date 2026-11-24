@@ -37,11 +37,11 @@ class RestartOfferTest {
         assertEquals(RestartKind.Job, RestartKind.of(session(SessionState.Idle, Phase.Idle, "j1", running = true)))
         assertEquals(RestartKind.Job, RestartKind.of(session(SessionState.Idle, Phase.Idle, "j1", old)))
         // A shared terminal, at rest or at work, however it was started.
-        assertEquals(RestartKind.Terminal, RestartKind.of(session(SessionState.Idle, Phase.Idle, null).copy(term = link, origin = "terminal")))
-        assertEquals(RestartKind.Terminal, RestartKind.of(session(SessionState.Working, Phase.Working, null).copy(term = link, origin = "hypernova")))
+        assertEquals(RestartKind.Terminal, RestartKind.of(session(SessionState.Idle, Phase.Idle, null).copy(term = link, origin = "tty")))
+        assertEquals(RestartKind.Terminal, RestartKind.of(session(SessionState.Working, Phase.Working, null).copy(term = link, origin = "this_app")))
         // A terminal it doesn't hold: there, and it says why.
-        assertEquals(RestartKind.OpenElsewhere, RestartKind.of(session(SessionState.Idle, Phase.Idle, null).copy(origin = "terminal")))
-        assertTrue(MenuOffer.of(session(SessionState.Idle, Phase.Idle, null).copy(origin = "terminal")).restart)
+        assertEquals(RestartKind.OpenElsewhere, RestartKind.of(session(SessionState.Idle, Phase.Idle, null).copy(origin = "tty")))
+        assertTrue(MenuOffer.of(session(SessionState.Idle, Phase.Idle, null).copy(origin = "tty")).restart)
     }
 
     @Test fun noRestartWhereNothingRuns() {
@@ -50,8 +50,8 @@ class RestartOfferTest {
         assertEquals(RestartKind.None, RestartKind.of(session(SessionState.Idle, Phase.Idle, "j1")))
         // Ended, whatever it says; a phone's session with no terminal, whose next prompt starts a claude.
         assertEquals(RestartKind.None, RestartKind.of(session(SessionState.Idle, Phase.Ended, "j1", running = true)))
-        assertEquals(RestartKind.None, RestartKind.of(session(SessionState.Idle, Phase.Ended, null).copy(term = link, origin = "terminal")))
-        assertEquals(RestartKind.None, RestartKind.of(session(SessionState.Idle, Phase.Idle, null).copy(origin = "hypernova")))
+        assertEquals(RestartKind.None, RestartKind.of(session(SessionState.Idle, Phase.Ended, null).copy(term = link, origin = "tty")))
+        assertEquals(RestartKind.None, RestartKind.of(session(SessionState.Idle, Phase.Idle, null).copy(origin = "this_app")))
         // Codex, terminal or not.
         val codex = session(SessionState.Idle, Phase.Idle, null, agent = com.prudnikweb.hypernova.data.AgentKind.CODEX)
         assertEquals(RestartKind.None, RestartKind.of(codex))
@@ -74,10 +74,10 @@ class RestartOfferTest {
     }
 
     @Test fun readsBothVersions() {
-        fun wire(extra: String) = Wire.session(JSONObject("""{"id":"s1","title":"t","cwd":"/p/alpha","state":"idle","agentJob":"j1"$extra}"""))
-        assertEquals(old, wire(""","agentOutdated":{"runs":"2.1.312","installed":"2.1.314"}""").agentOutdated)
+        fun wire(extra: String) = Wire.session(JSONObject("""{"ref":"s1","heading":"t","workFolder":"/p/alpha","condition":"resting","runsAsJob":"j1"$extra}"""))
+        assertEquals(old, wire(""","engineOutdated":{"tally":"2.1.312","present":"2.1.314"}""").agentOutdated)
         assertNull(wire("").agentOutdated)
-        assertNull(wire(""","agentOutdated":null""").agentOutdated)
-        assertNull(wire(""","agentOutdated":{"runs":"2.1.312"}""").agentOutdated)
+        assertNull(wire(""","engineOutdated":null""").agentOutdated)
+        assertNull(wire(""","engineOutdated":{"tally":"2.1.312"}""").agentOutdated)
     }
 }

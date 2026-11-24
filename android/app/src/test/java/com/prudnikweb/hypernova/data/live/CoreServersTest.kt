@@ -96,8 +96,8 @@ class CoreServersTest {
         val z2 = FakeDaemon("z2")
         val gym = FakeDaemon("gym")
         try {
-            z2.snapshot = snapshot("z2", sessions = listOf(session("z-1", state = "working")))
-            gym.snapshot = snapshot("gym", sessions = listOf(session("g-1", state = "working")))
+            z2.snapshot = snapshot("z2", sessions = listOf(session("z-1", state = "busy")))
+            gym.snapshot = snapshot("gym", sessions = listOf(session("g-1", state = "busy")))
             Core.paired(Pairing(z2.base, "tok-z2", "z2", "m-z2", "dev-1"))
             val z2Id = Core.activeId!!
             Core.paired(Pairing(gym.base, "tok-gym", "gym", "m-gym", "dev-2"))
@@ -113,16 +113,16 @@ class CoreServersTest {
             assertEquals("z2", Core.nameOf(z2Id))
 
             // An approval on the watched one: the widget's answer (no computer named) goes there.
-            z2.push(msg("approval") { put("approval", approval("z-a1", "z-1")) })
+            z2.push(msg("permit.opened") { put("permit", approval("z-a1", "z-1")) })
             until("z2's approval") { Core.hub(z2Id)!!.pendingApprovals.isNotEmpty() }
             assertEquals(1, Core.statuses.single { it.id == z2Id }.needsYou)
             assertTrue(Core.hubForApproval(null, "z-a1") === Core.hub(z2Id))
             assertTrue(Core.hubForApproval(gymId, "z-a1") === Core.hub(gymId))
-            z2.ok("POST", "/v1/approvals/z-a1")
+            z2.ok("POST", "/api/permits/z-a1")
             val answered = Core.scope.async { Core.hubForApproval(null, "z-a1")!!.answerApproval("z-a1", Answer.Deny) }
             until("the answer") { answered.isCompleted }
-            assertEquals("deny", z2.calls("POST", "/v1/approvals/z-a1").single().json.getString("decision"))
-            assertEquals(0, gym.requests.count { it.bare.startsWith("/v1/approvals/") })
+            assertEquals("deny", z2.calls("POST", "/api/permits/z-a1").single().json.getString("verdict"))
+            assertEquals(0, gym.requests.count { it.bare.startsWith("/api/permits/") })
 
             // The switcher: z2 on screen, gym watched, both still linked (no reconnect).
             Core.switchTo(z2Id)

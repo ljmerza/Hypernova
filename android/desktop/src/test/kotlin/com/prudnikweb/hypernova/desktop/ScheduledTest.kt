@@ -40,24 +40,24 @@ class ScheduledTest {
     private var second: FakeDaemon? = null
     private val path = "/home/dev/invoices"
 
-    private fun project(p: String) = JSONObject().put("path", p).put("name", p.substringAfterLast('/')).put("lastActivityAt", 2_000).put("sessionCount", 1)
+    private fun project(p: String) = JSONObject().put("location", p).put("handle", p.substringAfterLast('/')).put("recentTime", 2_000).put("chatCount", 1)
 
-    private fun item(id: String, text: String, kind: String = "at", status: String = "waiting", why: String? = null, folder: String = path, sessionId: String? = null, last: String? = null) = JSONObject()
-        .put("id", id).put("sessionId", sessionId ?: JSONObject.NULL).put("text", text).put("status", status)
-        .put("when", if (kind == "repeat") JSONObject().put("kind", "repeat").put("days", JSONArray(listOf(1, 2, 3))).put("time", "09:00") else JSONObject().put("kind", "at").put("at", System.currentTimeMillis() + 3_600_000))
-        .put("nextAt", System.currentTimeMillis() + 3_600_000).put("createdAt", 1).put("updatedAt", 1).put("why", why ?: JSONObject.NULL)
-        .put("newSession", if (sessionId != null) JSONObject.NULL else JSONObject().put("folder", folder).put("agent", "claude").put("permissionMode", JSONObject.NULL).put("title", JSONObject.NULL))
-        .put("lastSessionId", last ?: JSONObject.NULL).put("files", JSONArray())
+    private fun item(id: String, text: String, kind: String = "once", status: String = "queued_up", why: String? = null, folder: String = path, sessionId: String? = null, last: String? = null) = JSONObject()
+        .put("ref", id).put("chatRef", sessionId ?: JSONObject.NULL).put("content", text).put("progress", status)
+        .put("schedule", if (kind == "weekly") JSONObject().put("category", "weekly").put("weekPattern", JSONArray(listOf(1, 2, 3))).put("clock", "09:00") else JSONObject().put("category", "once").put("moment", System.currentTimeMillis() + 3_600_000))
+        .put("dueTime", System.currentTimeMillis() + 3_600_000).put("madeTime", 1).put("revisedTime", 1).put("because", why ?: JSONObject.NULL)
+        .put("startChat", if (sessionId != null) JSONObject.NULL else JSONObject().put("directory", folder).put("engine", "claude").put("askMode", JSONObject.NULL).put("heading", JSONObject.NULL))
+        .put("lastChatRef", last ?: JSONObject.NULL).put("documents", JSONArray())
 
-    private fun answers(on: FakeDaemon, vararg items: JSONObject) = on.on("GET", "/v2/deferred") { json(200, JSONObject().put("items", JSONArray(items.toList()))) }
+    private fun answers(on: FakeDaemon, vararg items: JSONObject) = on.on("GET", "/api/later") { json(200, JSONObject().put("scheduled", JSONArray(items.toList()))) }
 
     @Before fun fresh() {
         DesktopRig.reset()
         NewSessionMemory.draft = ""
         d = FakeDaemon("z2", lan = true)
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = "Old one"))) {
-            put("projects", JSONArray().put(project(path)))
-            put("projectsRoot", "/home/dev")
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "Old one"))) {
+            put("workspaces", JSONArray().put(project(path)))
+            put("workspacesBase", "/home/dev")
         }
         answers(d)
     }
@@ -84,7 +84,7 @@ class ScheduledTest {
     }
 
     @Test fun thePageGroupsItemsAndLiveUpdatesReachIt() = runDesktopComposeUiTest(1200, 900) {
-        answers(d, item("h", "Fix it", status = "held", why = "limited"), item("r", "Daily check", kind = "repeat"), item("o", "One report"))
+        answers(d, item("h", "Fix it", status = "held", why = "limited"), item("r", "Daily check", kind = "weekly"), item("o", "One report"))
         up()
         page()
         seen("Needs you")
@@ -92,7 +92,7 @@ class ScheduledTest {
         seen("Once")
         seen("invoices")
         // The server changed: the feed has every item now.
-        d.push(msg("deferred") { put("items", JSONArray().put(item("n", "A new one"))) })
+        d.push(msg("later.changed") { put("scheduled", JSONArray().put(item("n", "A new one"))) })
         seen("A new one")
         until("the old ones to go") { onAllNodesWithText("Fix it").fetchSemanticsNodes().isEmpty() }
     }
@@ -122,10 +122,10 @@ class ScheduledTest {
     }
 
     @Test fun eachRowOpensTheDetailWithItsActions() = runDesktopComposeUiTest(1200, 900) {
-        answers(d, item("a", "Do it"), item("r", "Daily", kind = "repeat", last = "s1"))
-        for (route in listOf("POST /v2/deferred/a/send-now", "PUT /v2/deferred/a", "DELETE /v2/deferred/a")) {
+        answers(d, item("a", "Do it"), item("r", "Daily", kind = "weekly", last = "s1"))
+        for (route in listOf("POST /api/later/a/deliver-now", "PUT /api/later/a", "DELETE /api/later/a")) {
             val (method, p) = route.split(" ")
-            d.ok(method, p, JSONObject().put("item", item("a", "Do it")))
+            d.ok(method, p, JSONObject().put("planned", item("a", "Do it")))
         }
         up()
         page()
@@ -133,13 +133,13 @@ class ScheduledTest {
         onNodeWithText("Do it").performClick()
         waitForIdle()
         onNodeWithText("Start now").performClick()
-        until("started now") { d.count("POST", "/v2/deferred/a/send-now") == 1 }
+        until("started now") { d.count("POST", "/api/later/a/deliver-now") == 1 }
         // Editing goes to its own route.
         onNode(hasSetTextAction()).performTextInput("Now ")
         waitForIdle()
         onNodeWithText("Save").performClick()
-        until("edited") { d.count("PUT", "/v2/deferred/a") == 1 }
-        assertEquals("Now Do it", d.calls("PUT", "/v2/deferred/a").last().json.getString("text"))
+        until("edited") { d.count("PUT", "/api/later/a") == 1 }
+        assertEquals("Now Do it", d.calls("PUT", "/api/later/a").last().json.getString("content"))
         // Change when, for a new-session item: no "When this finishes".
         onNodeWithText("Change when").performClick()
         waitForIdle()
@@ -154,24 +154,24 @@ class ScheduledTest {
         waitForIdle()
         seen("Cancel this message?")
         onNodeWithText("Cancel it").performClick()
-        until("cancelled") { d.count("DELETE", "/v2/deferred/a") == 1 }
+        until("cancelled") { d.count("DELETE", "/api/later/a") == 1 }
     }
 
     @Test fun aFailedOneIsTriedAgain() = runDesktopComposeUiTest(1200, 900) {
         answers(d, item("h", "Held one", status = "failed", why = "delivery_failed"))
-        d.ok("POST", "/v2/deferred/h/retry", JSONObject().put("item", item("h", "Held one")))
+        d.ok("POST", "/api/later/h/again", JSONObject().put("planned", item("h", "Held one")))
         up()
         page()
         seen("Held one")
         onNodeWithText("Held one").performClick()
         waitForIdle()
         onNodeWithText("Start it").performClick()
-        until("retried") { d.count("POST", "/v2/deferred/h/retry") == 1 }
+        until("retried") { d.count("POST", "/api/later/h/again") == 1 }
     }
 
     @Test fun aRefusalStaysInTheSheet() = runDesktopComposeUiTest(1200, 900) {
         answers(d, item("a", "Do it"))
-        d.on("POST", "/v2/deferred/a/send-now") { refusal(409, "in_flight", "That message is being sent right now.") }
+        d.on("POST", "/api/later/a/deliver-now") { refusal(409, "in_flight", "That message is being sent right now.") }
         up()
         page()
         seen("Do it")
@@ -182,7 +182,7 @@ class ScheduledTest {
     }
 
     @Test fun openTheLastOneGoesToThatSession() = runDesktopComposeUiTest(1200, 900) {
-        answers(d, item("r", "Daily", kind = "repeat", last = "s1"))
+        answers(d, item("r", "Daily", kind = "weekly", last = "s1"))
         up()
         page()
         seen("Daily")
@@ -212,7 +212,7 @@ class ScheduledTest {
     }
 
     @Test fun theOtherButtonOnStartPostsTheFormThenClosesIt() = runDesktopComposeUiTest(1200, 900) {
-        d.ok("POST", "/v2/deferred", JSONObject().put("item", item("n", "Run it")))
+        d.ok("POST", "/api/later", JSONObject().put("planned", item("n", "Run it")))
         up()
         openForm()
         typed("Run it")
@@ -220,14 +220,14 @@ class ScheduledTest {
         seen("Start later")
         assertTrue(onAllNodesWithText("When this finishes").fetchSemanticsNodes().isEmpty())
         onNodeWithText("When my limit resets").performClick()
-        until("it's kept") { d.count("POST", "/v2/deferred") == 1 }
-        val body = d.calls("POST", "/v2/deferred").last().json
-        assertEquals("Run it", body.getString("text"))
-        val ns = body.getJSONObject("newSession")
-        assertEquals(path, ns.getString("folder"))
-        assertEquals("claude", ns.getString("agent"))
-        assertEquals("limit", body.getJSONObject("when").getString("kind"))
-        assertFalse(body.has("sessionId"))
+        until("it's kept") { d.count("POST", "/api/later") == 1 }
+        val body = d.calls("POST", "/api/later").last().json
+        assertEquals("Run it", body.getString("content"))
+        val ns = body.getJSONObject("startChat")
+        assertEquals(path, ns.getString("directory"))
+        assertEquals("claude", ns.getString("engine"))
+        assertEquals("limit", body.getJSONObject("schedule").getString("category"))
+        assertFalse(body.has("chatRef"))
         assertFalse(body.has("confirmRun"))
         until("the form closes") { !shell.newSession }
     }
@@ -240,7 +240,7 @@ class ScheduledTest {
     }
 
     @Test fun aRefusalStaysAndTheFormStays() = runDesktopComposeUiTest(1200, 900) {
-        d.on("POST", "/v2/deferred") { refusal(409, "too_many", "Too many messages are waiting already. Cancel some first.") }
+        d.on("POST", "/api/later") { refusal(409, "over_count", "Too many messages are waiting already. Cancel some first.") }
         up()
         openForm()
         typed("Run it")
@@ -251,12 +251,12 @@ class ScheduledTest {
     }
 
     @Test fun aNewProjectIsMadeThenItsFolderIsScheduled() = runDesktopComposeUiTest(1200, 900) {
-        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "idle", title = "Old one"))) {
-            put("projects", JSONArray())
-            put("projectsRoot", "/home/dev")
+        d.snapshot = snapshot("z2", sessions = listOf(session("s1", state = "resting", title = "Old one"))) {
+            put("workspaces", JSONArray())
+            put("workspacesBase", "/home/dev")
         }
-        d.ok("POST", "/v1/projects", JSONObject().put("project", project("/home/dev/fresh")))
-        d.ok("POST", "/v2/deferred", JSONObject().put("item", item("n", "Run it")))
+        d.ok("POST", "/api/workspaces", JSONObject().put("workspace", project("/home/dev/fresh")))
+        d.ok("POST", "/api/later", JSONObject().put("planned", item("n", "Run it")))
         up()
         openForm()
         typed("Run it")
@@ -271,8 +271,8 @@ class ScheduledTest {
         waitForIdle()
         chooser()
         onNodeWithText("When my limit resets").performClick()
-        until("it's kept") { d.count("POST", "/v2/deferred") == 1 }
-        assertEquals("fresh", d.calls("POST", "/v1/projects").last().json.getString("name"))
-        assertEquals("/home/dev/fresh", d.calls("POST", "/v2/deferred").last().json.getJSONObject("newSession").getString("folder"))
+        until("it's kept") { d.count("POST", "/api/later") == 1 }
+        assertEquals("fresh", d.calls("POST", "/api/workspaces").last().json.getString("handle"))
+        assertEquals("/home/dev/fresh", d.calls("POST", "/api/later").last().json.getJSONObject("startChat").getString("directory"))
     }
 }

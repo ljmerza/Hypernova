@@ -15,6 +15,7 @@ import com.prudnikweb.hypernova.data.PairLinks
 import com.prudnikweb.hypernova.data.Pairer
 import com.prudnikweb.hypernova.data.Platform
 import com.prudnikweb.hypernova.data.Problem
+import com.prudnikweb.hypernova.data.Str
 import com.prudnikweb.hypernova.data.problemText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -198,9 +199,20 @@ class Shell(private val platform: Platform, var desk: DeskActions = RealDesk) {
         // A server's words whatever is paired so far: this screen is before anything has said what it is.
         val res = ComputerWords.wordedFor(platform.strings, Mac.LINUX)
         return when {
-            e.code == "pairing_closed" -> PairState.Failed(Ui.pair_closed.text(), Ui.desk_closed_body.text(), null)
-            e.code == "too_many_tries" -> PairState.Failed(Ui.pair_too_many.text(), Ui.desk_too_many_body.text(), null)
+            e.code == "linking_off" -> PairState.Failed(Ui.pair_closed.text(), Ui.desk_closed_body.text(), null)
+            e.code == "attempts_used_up" -> PairState.Failed(Ui.pair_too_many.text(), Ui.desk_too_many_body.text(), null)
             problem == Problem.CodeExpired -> PairState.Failed(Ui.pair_expired.text(), Ui.desk_expired_body.text(), null)
+            // A server too old (or too new) for this app: nothing is paired, and the page says which to update (door-spec.md 2.2).
+            problem == Problem.ServerOutdated -> PairState.Failed(
+                DesktopStrings.text(Str.gap_server_title),
+                String.format(DesktopStrings.locale, DesktopStrings.text(Str.gap_server_body), parsed.macName),
+                parsed,
+            )
+            problem == Problem.AppOutdated -> PairState.Failed(
+                DesktopStrings.text(Str.gap_app_title),
+                String.format(DesktopStrings.locale, DesktopStrings.text(Str.gap_app_body), parsed.macName) + "\n" + Ui.desk_gap_app_step.text(),
+                parsed,
+            )
             problem == Problem.Server && !e.serverMessage.isNullOrBlank() -> PairState.Failed(Ui.pair_failed.format(parsed.macName), e.serverMessage.orEmpty(), parsed)
             else -> PairState.Failed(Ui.pair_failed.format(parsed.macName), problemText(res, problem), parsed)
         }

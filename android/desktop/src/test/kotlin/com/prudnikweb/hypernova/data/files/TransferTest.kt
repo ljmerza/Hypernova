@@ -141,7 +141,7 @@ class FileTransferTest {
     }
 
     private val noConnection = RefusedException(Refusal("Connection reset", 0, null, false))
-    private val gone = RefusedException(Refusal("Not found", 404, "not_found", true))
+    private val gone = RefusedException(Refusal("Not found", 404, "nothing_there", true))
 
     @Test
     fun resumeWithItsTag() = runTest {

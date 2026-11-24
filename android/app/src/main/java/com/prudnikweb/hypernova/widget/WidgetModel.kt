@@ -175,6 +175,15 @@ internal data class WidgetModel(
 
         fun oneLine(s: String): String = AllowRule.oneLine(s)
 
+        // ---- the server's kind words ----
+
+        /**
+         * An approval's kind words as the server sends them. A tool's ask is `call`, which only the host's
+         * `AllowRule` needs to tell apart; it reads these same words, so an approval reaches it as it came.
+         */
+        private const val WIRE_INQUIRY = "inquiry"
+        private const val WIRE_PROPOSAL = "proposal"
+
         // ---- one computer's rows ----
 
         private val ORDER = compareBy<Row>({ it.since }, { it.sessionId })
@@ -213,8 +222,8 @@ internal data class WidgetModel(
             answering: Map<String, Answering>,
         ): Row {
             val kind = when (a.kind) {
-                "question" -> Kind.Question
-                "plan" -> Kind.Plan
+                WIRE_INQUIRY -> Kind.Question
+                WIRE_PROPOSAL -> Kind.Plan
                 else -> Kind.Tool
             }
             val (raw, isWhole) = AllowRule.detail(a)

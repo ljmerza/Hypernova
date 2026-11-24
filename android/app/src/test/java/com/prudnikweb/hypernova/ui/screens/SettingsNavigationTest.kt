@@ -85,7 +85,7 @@ class SettingsNavigationTest {
 
     private fun pair(name: String, sessions: List<JSONObject> = emptyList()): FakeDaemon {
         val d = FakeDaemon(name).also(daemons::add)
-        d.snapshot = snapshot(name, sessions = sessions) { getJSONObject("mac").put("files", JSONObject().put("browseOutsideProjects", false)) }
+        d.snapshot = snapshot(name, sessions = sessions) { getJSONObject("mac").put("browsing", JSONObject().put("openBeyondWorkspaces", false)) }
         Core.paired(Pairing(d.base, "tok-$name", name, "m-$name", "dev-$name"))
         val deadline = System.nanoTime() + 10_000_000_000
         while (!Core.allHubs.all { it.link.state == LinkState.Connected && it.synced }) {
@@ -173,7 +173,7 @@ class SettingsNavigationTest {
     }
 
     @Test fun theLogoOnStatisticsGoesToTheSessionsList() {
-        pair("z2", sessions = listOf(session("s1", state = "working", title = "On z2")))
+        pair("z2", sessions = listOf(session("s1", state = "busy", title = "On z2")))
         val vm = show()
         settingsTab()
         rule.onNodeWithText(str(R.string.stats_title)).performClick()
@@ -383,11 +383,11 @@ class SettingsNavigationTest {
         mainPageAtItsTop(vm)
     }
 
-    private fun rawFile(d: FakeDaemon) = d.on("GET", "/v1/agents/raw") {
+    private fun rawFile(d: FakeDaemon) = d.on("GET", "/api/engines/settings-file") {
         FakeDaemon.json(
             200,
-            JSONObject("""{"agent":"claude","scope":"user","folder":"home","folders":[{"id":"home","name":"~"}],"where":"~/.claude/settings.json","placeholder":"-","state":"ok","hash":"h1","hidden":0,"undo":null}""")
-                .put("text", "{\n  \"theme\": \"dark\"\n}\n"),
+            JSONObject("""{"engine":"claude","reach":"user","directory":"home","directories":[{"ref":"home","handle":"~"}],"place":"~/.claude/settings.json","maskText":"-","condition":"fine","digest":"h1","notShown":0,"undo":null}""")
+                .put("content", "{\n  \"theme\": \"dark\"\n}\n"),
         )
     }
 
