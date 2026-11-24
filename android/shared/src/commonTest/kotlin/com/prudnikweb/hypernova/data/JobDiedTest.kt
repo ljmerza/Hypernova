@@ -10,10 +10,10 @@ import org.junit.Test
 /** A `claude agents` job that died (data/JobDied.kt; docs/PROTOCOL.md, `{t:"job.died"}`, Session.died). */
 class JobDiedTest {
     @Test fun theMessageIsRead() {
-        val d = JobDied.parse(JSONObject("""{"t":"job.died","sessionId":"s1","job":"ab12","reason":"exit 1 — boom","at":1700000000000}"""))
+        val d = JobDied.parse(JSONObject("""{"topic":"job.died","chatRef":"s1","chore":"ab12","cause":"exit 1 — boom","moment":1700000000000}"""))
         assertEquals(JobDied("s1", "exit 1 — boom", 1700000000000L), d)
-        assertEquals(JobDied("s1", null, 0L), JobDied.parse(JSONObject("""{"sessionId":"s1","reason":"  "}""")))
-        assertNull(JobDied.parse(JSONObject("""{"reason":"x"}""")))
+        assertEquals(JobDied("s1", null, 0L), JobDied.parse(JSONObject("""{"chatRef":"s1","cause":"  "}""")))
+        assertNull(JobDied.parse(JSONObject("""{"cause":"x"}""")))
     }
 
     /** Said as a session stopping on an error: its kind, the session it opens, why; one id per death. */
@@ -29,9 +29,9 @@ class JobDiedTest {
     }
 
     @Test fun theSessionSaysItDied() {
-        val base = """"id":"s1","title":"t","cwd":"/w","projectName":"w","origin":"terminal","state":"idle","providerId":"anthropic""""
-        assertTrue(Wire.session(JSONObject("""{$base,"died":{"reason":"exit 1"}}""")).died)
-        assertTrue(Wire.session(JSONObject("""{$base,"died":{"reason":null}}""")).died)
+        val base = """"ref":"s1","heading":"t","workFolder":"/w","workspaceName":"w","startedIn":"tty","condition":"resting","backendRef":"anthropic""""
+        assertTrue(Wire.session(JSONObject("""{$base,"died":{"cause":"exit 1"}}""")).died)
+        assertTrue(Wire.session(JSONObject("""{$base,"died":{"cause":null}}""")).died)
         assertFalse(Wire.session(JSONObject("""{$base}""")).died)
     }
 

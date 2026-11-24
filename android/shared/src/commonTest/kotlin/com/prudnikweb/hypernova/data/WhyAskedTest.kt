@@ -16,15 +16,15 @@ class WhyAskedTest {
     private val askRule = Why("ask_rule", "Ask rule Bash(python:*) overrides auto mode for this command.", "Bash(python:*)", "claude")
 
     @Test fun readsFromTheWire() {
-        assertEquals(askRule, Why.wire(JSONObject("""{"kind":"ask_rule","text":"Ask rule Bash(python:*) overrides auto mode for this command.","rule":"Bash(python:*)","source":"claude"}""")))
-        val mine = Why.wire(JSONObject("""{"kind":"no_rule","text":"No allow rule matches this command.","source":"hypernova"}"""))!!
+        assertEquals(askRule, Why.wire(JSONObject("""{"category":"ask_rule","content":"Ask rule Bash(python:*) overrides auto mode for this command.","policy":"Bash(python:*)","comesFrom":"claude"}""")))
+        val mine = Why.wire(JSONObject("""{"category":"no_rule","content":"No allow rule matches this command.","comesFrom":"this_app"}"""))!!
         assertNull(mine.rule)
         assertTrue(mine.hypernovas)
         // A kind this phone doesn't know is still shown; an unknown source is Claude Code's.
-        assertEquals("sandbox", Why.wire(JSONObject("""{"kind":"sandbox","text":"x","source":"elsewhere"}"""))!!.kind)
-        assertFalse(Why.wire(JSONObject("""{"kind":"sandbox","text":"x","source":"elsewhere"}"""))!!.hypernovas)
+        assertEquals("sandbox", Why.wire(JSONObject("""{"category":"sandbox","content":"x","comesFrom":"elsewhere"}"""))!!.kind)
+        assertFalse(Why.wire(JSONObject("""{"category":"sandbox","content":"x","comesFrom":"elsewhere"}"""))!!.hypernovas)
         // No text, nothing to show (an older daemon sends no why at all).
-        assertNull(Why.wire(JSONObject("""{"kind":"ask_rule","text":"  "}""")))
+        assertNull(Why.wire(JSONObject("""{"category":"ask_rule","content":"  "}""")))
         assertNull(Why.wire(null))
     }
 
@@ -46,15 +46,15 @@ class WhyAskedTest {
     private fun approval(json: String) = Wire.approval(JSONObject(json))
 
     @Test fun anApprovalAndADialogCarryIt() {
-        val a = approval("""{"id":"a1","sessionId":"s1","kind":"tool","toolName":"Bash","summary":"Bash: python x.py","input":{"command":"python x.py"},"why":{"kind":"ask_rule","text":"Ask rule Bash(python:*) in your user settings matches this command.","rule":"Bash(python:*)","source":"hypernova"}}""")
+        val a = approval("""{"ref":"a1","chatRef":"s1","category":"call","function":"Bash","gist":"Bash: python x.py","toolArgs":{"command":"python x.py"},"because":{"category":"ask_rule","content":"Ask rule Bash(python:*) in your user settings matches this command.","policy":"Bash(python:*)","comesFrom":"this_app"}}""")
         assertEquals("Bash(python:*)", a.why!!.rule)
-        assertNull(approval("""{"id":"a2","sessionId":"s1","kind":"tool","toolName":"Bash","summary":"Bash: ls","input":{}}""").why)
+        assertNull(approval("""{"ref":"a2","chatRef":"s1","category":"call","function":"Bash","gist":"Bash: ls","toolArgs":{}}""").why)
         val m = Wire.session(
             JSONObject(
-                """{"id":"s1","cwd":"/p","state":"needs_you","term":{"id":"t1","mac":0,"phone":1},
-                "menu":{"id":"m1","title":"Bash command","body":["Ask rule Bash(python:*) overrides auto mode for this command.","Do you want to proceed?"],
-                "options":[{"label":"Yes"},{"label":"No"}],"cursor":0,"more":false,"cancel":true,"alt":null,
-                "permission":{"tool":"Bash command","command":"python x.py","question":"Do you want to proceed?","why":{"kind":"ask_rule","text":"Ask rule Bash(python:*) overrides auto mode for this command.","rule":"Bash(python:*)","source":"claude"}}}}""",
+                """{"ref":"s1","workFolder":"/p","condition":"your_turn","tty":{"ref":"t1","computerCols":0,"handsetCols":1},
+                "dialog":{"ref":"m1","heading":"Bash command","mainText":["Ask rule Bash(python:*) overrides auto mode for this command.","Do you want to proceed?"],
+                "alternatives":[{"caption":"Yes"},{"caption":"No"}],"caret":0,"beyondShown":false,"backOut":true,"alternate":null,
+                "permission":{"function":"Bash command","invocation":"python x.py","inquiry":"Do you want to proceed?","because":{"category":"ask_rule","content":"Ask rule Bash(python:*) overrides auto mode for this command.","policy":"Bash(python:*)","comesFrom":"claude"}}}}""",
             ),
         ).menu!!
         assertEquals(askRule, m.permission!!.why)

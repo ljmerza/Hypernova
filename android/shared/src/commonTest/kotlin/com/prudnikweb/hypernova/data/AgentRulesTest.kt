@@ -35,23 +35,23 @@ class AgentRulesTest {
     }
 
     @Test fun aChangeNamesOnlyWhatItNeeds() {
-        assertEquals("""{"op":"add","list":"deny","text":"x"}""".let { JSONObject(it).toString().length }, RuleChange.Add("deny", "x").wire().toString().length)
-        val move = RuleChange.Move("allow", 3, "ask").wire()
-        assertFalse(move.has("text"))
-        assertEquals(3, move.getInt("index"))
-        assertFalse(RuleChange.Delete("ask", 0).wire().has("text"))
-        assertEquals("edit", RuleChange.Edit("ask", 1, "y").wire().getString("op"))
+        assertEquals("""{"operation":"insert","pile":"refuse","content":"x"}""".let { JSONObject(it).toString().length }, RuleChange.Add("refuse", "x").wire().toString().length)
+        val move = RuleChange.Move("grant", 3, "confirm_each").wire()
+        assertFalse(move.has("content"))
+        assertEquals(3, move.getInt("position"))
+        assertFalse(RuleChange.Delete("confirm_each", 0).wire().has("content"))
+        assertEquals("reword", RuleChange.Edit("confirm_each", 1, "y").wire().getString("operation"))
     }
 
     @Test fun anOlderOrOddReplyDoesntBreakTheReading() {
-        val r = AgentRulesReply.wire(JSONObject("""{"supported":true,"where":"w","state":"malformed","hash":null,"lists":null,"undo":null}"""))
+        val r = AgentRulesReply.wire(JSONObject("""{"canEdit":true,"place":"w","condition":"malformed","digest":null,"lists":null,"undo":null}"""))
         assertNull(r.lists)
         assertFalse(r.editable)
         assertEquals(emptyList<RuleRow>(), r.list(AgentRulesReply.ALLOW).rules)
-        val c = AgentRulesReply.wire(JSONObject("""{"agent":"codex","supported":false,"rulesFiles":null}"""))
+        val c = AgentRulesReply.wire(JSONObject("""{"engine":"codex","canEdit":false,"rulesFiles":null}"""))
         assertFalse(c.supported)
         assertNull(c.rulesFiles)
-        val ok = AgentRulesReply.wire(JSONObject("""{"supported":true,"state":"ok","whyNot":null,"lists":{"allow":{"rules":null,"others":0}}}"""))
+        val ok = AgentRulesReply.wire(JSONObject("""{"canEdit":true,"condition":"fine","whyNot":null,"lists":{"permitList":{"policies":null,"elsewhereCount":0}}}"""))
         assertTrue(ok.editable)
         assertNull(ok.list(AgentRulesReply.ALLOW).rules)
         assertEquals(emptyList<RuleRow>(), ok.list(AgentRulesReply.DENY).rules)

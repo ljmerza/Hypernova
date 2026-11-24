@@ -155,7 +155,7 @@ class HubRig(
      */
     fun sync() {
         val pongs = daemon.received.count { it.contains("\"pong\"") }
-        daemon.push(org.json.JSONObject().put("t", "ping"))
+        daemon.push(org.json.JSONObject().put("topic", "beat.sent"))
         until("the pong") { daemon.received.count { it.contains("\"pong\"") } > pongs }
     }
 

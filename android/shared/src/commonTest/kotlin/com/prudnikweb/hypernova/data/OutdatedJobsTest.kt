@@ -25,7 +25,7 @@ class OutdatedJobsTest {
     }
 
     @Test fun eachJobsAnswerIsRead() {
-        val o = JSONObject("""{"results":[{"id":"a","job":"ja","ok":true,"said":"Respawned"},{"id":"e","job":"je","ok":false,"said":"Couldn't respawn je: it isn't running"},{"job":"x","ok":true}]}""")
+        val o = JSONObject("""{"hits":[{"ref":"a","chore":"ja","success":true,"spokenText":"Respawned"},{"ref":"e","chore":"je","success":false,"spokenText":"Couldn't respawn je: it isn't running"},{"chore":"x","success":true}]}""")
         assertEquals(listOf(JobRestart("a", true, "Respawned"), JobRestart("e", false, "Couldn't respawn je: it isn't running")), OutdatedJobs.results(o))
         assertEquals(emptyList<JobRestart>(), OutdatedJobs.results(JSONObject("{}")))
     }

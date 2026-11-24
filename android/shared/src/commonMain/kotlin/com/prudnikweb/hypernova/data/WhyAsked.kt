@@ -37,12 +37,12 @@ data class Why(val kind: String, val text: String, val rule: String?, val source
         /** From the wire; null without a text (an older daemon sends none). */
         fun wire(o: JSONObject?): Why? {
             if (o == null) return null
-            val text = o.str("text")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val text = o.str("content")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             return Why(
-                kind = o.str("kind")?.takeIf { it.isNotBlank() } ?: "other",
+                kind = o.str("category")?.takeIf { it.isNotBlank() } ?: "other",
                 text = text,
-                rule = o.str("rule")?.trim()?.takeIf { it.isNotEmpty() },
-                source = if (o.str("source") == "hypernova") "hypernova" else "claude",
+                rule = o.str("policy")?.trim()?.takeIf { it.isNotEmpty() },
+                source = if (o.str("comesFrom") == "this_app") "hypernova" else "claude",
             )
         }
     }

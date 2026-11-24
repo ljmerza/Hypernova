@@ -7,7 +7,7 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 /**
- * `{t:"event.removed"}`: the Mac takes back an event it made, the notice that an ask is waiting in
+ * `{t:"post.gone"}`: the Mac takes back an event it made, the notice that an ask is waiting in
  * the terminal once that ask is answered. The chat drops it, also from a history that was loading
  * when it went (LiveHub's dropEvent and load).
  */
@@ -16,9 +16,9 @@ class EventRemovedTest {
     private val reply = WEvent.Assistant("t:1", 5L, "Running the tests.", false)
 
     @Test fun theMessageNamesTheSessionAndTheEvent() {
-        assertEquals("s1" to "n:1", removedEvent(JSONObject("""{"t":"event.removed","sessionId":"s1","id":"n:1"}""")))
-        assertNull(removedEvent(JSONObject("""{"t":"event.removed","id":"n:1"}""")))
-        assertNull(removedEvent(JSONObject("""{"t":"event.removed","sessionId":"s1","id":""}""")))
+        assertEquals("s1" to "n:1", removedEvent(JSONObject("""{"topic":"post.gone","chatRef":"s1","ref":"n:1"}""")))
+        assertNull(removedEvent(JSONObject("""{"topic":"post.gone","ref":"n:1"}""")))
+        assertNull(removedEvent(JSONObject("""{"topic":"post.gone","chatRef":"s1","ref":""}""")))
     }
 
     @Test fun theEventGoesTheRestStays() {

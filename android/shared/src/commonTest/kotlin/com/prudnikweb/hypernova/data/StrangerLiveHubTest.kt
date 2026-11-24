@@ -23,7 +23,7 @@ class StrangerLiveHubTest {
 
     @Test
     fun aKnockAfterUnpairing_isNotARequestOfTheHubs() {
-        rig.server.reply("GET", "/v1/snapshot", 401, """{"error":{"code":"unauthorized","message":"this device was removed"}}""")
+        rig.server.reply("GET", "/api/overview", 401, """{"refusal":{"cause":"not_signed","sentence":"this device was removed"}}""")
         val hub = rig.make()
         hub.start()
         rig.pump("unpaired") { hub.link.state == LinkState.Unpaired }

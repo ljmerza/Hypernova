@@ -12,16 +12,16 @@ class AgentUpdateNoticeTest {
     private val notice = AgentUpdateNotice("2.1.320", canUpdate = true)
 
     @Test fun anOlderServerSaysNothingAndNullIsNone() {
-        assertNull(ClaudeState.parse(JSONObject("""{"available":true,"version":"2.1.316"}"""))!!.update)
-        assertNull(ClaudeState.parse(JSONObject("""{"available":true,"version":"2.1.316","update":null}"""))!!.update)
-        assertNull(CodexWire.state(JSONObject("""{"available":true,"enabled":true,"connected":true,"version":"0.164.0"}"""))!!.update)
-        assertNull(AgentUpdateNotice.wire(JSONObject("""{"latest":"","canUpdate":true}""")))
+        assertNull(ClaudeState.parse(JSONObject("""{"present":true,"release":"2.1.316"}"""))!!.update)
+        assertNull(ClaudeState.parse(JSONObject("""{"present":true,"release":"2.1.316","upgrade":null}"""))!!.update)
+        assertNull(CodexWire.state(JSONObject("""{"present":true,"isOn":true,"linked":true,"release":"0.164.0"}"""))!!.update)
+        assertNull(AgentUpdateNotice.wire(JSONObject("""{"latest":"","canUpgrade":true}""")))
     }
 
     @Test fun eachFieldIsRead() {
-        val c = ClaudeState.parse(JSONObject("""{"available":true,"update":{"latest":"2.1.320","canUpdate":false,"command":"brew upgrade claude-code","updating":false}}"""))!!
+        val c = ClaudeState.parse(JSONObject("""{"present":true,"upgrade":{"latest":"2.1.320","canUpgrade":false,"invocation":"brew upgrade claude-code","updating":false}}"""))!!
         assertEquals(AgentUpdateNotice("2.1.320", canUpdate = false, command = "brew upgrade claude-code"), c.update)
-        val x = CodexWire.state(JSONObject("""{"available":true,"enabled":true,"connected":true,"update":{"latest":"0.166.0","canUpdate":true,"command":null,"updating":true}}"""))!!
+        val x = CodexWire.state(JSONObject("""{"present":true,"isOn":true,"linked":true,"upgrade":{"latest":"0.166.0","canUpgrade":true,"invocation":null,"updating":true}}"""))!!
         assertEquals(AgentUpdateNotice("0.166.0", canUpdate = true, command = null, updating = true), x.update)
     }
 
