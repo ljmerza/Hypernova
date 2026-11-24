@@ -10,22 +10,25 @@ import { maskSecrets, type Ev, type ParseState, type ToolEv } from './normalize.
 export const CHART_TOOL = 'mcp__easel__chart'
 
 export type ChartForm = 'line' | 'columns' | 'bars' | 'sparks' | 'share'
-export type ChartSeries = { name: string; values: (number | null)[] }
-export type ChartMark = { at: number; label: string | null }
+// A chart as a phone reads it (mapping.tsv's Chart rows). [journal]: drawn on a log scale.
+export type ChartSeries = { handle: string; readings: (number | null)[] }
+export type ChartMark = { moment: number; caption: string | null }
 export type Chart = {
-  form: ChartForm
-  title: string | null
-  unit: string | null
-  x: string
-  labels: string[]
-  times: number[] | null
+  shape: ChartForm
+  heading: string | null
+  measure: string | null
+  across: string
+  captions: string[]
+  timestamps: number[] | null
   series: ChartSeries[]
   stacked: boolean
-  log: boolean
-  marks: ChartMark[]
-  rest: number | null
+  journal: boolean
+  highlights: ChartMark[]
+  remainder: number | null
   leftOut: number
 }
+/** A series while it's worked out, in this file's own words. */
+type Series = { name: string; values: (number | null)[] }
 
 /** The sizes a chart is held to on the wire. */
 export const CHART_LIMITS = {
@@ -335,7 +338,7 @@ function combineAll(how: string | null, values: number[]): number {
   return values[values.length - 1]!
 }
 
-const sizeOf = (s: ChartSeries): number => s.values.reduce<number>((m, v) => (v === null ? m : Math.max(m, Math.abs(v))), 0)
+const sizeOf = (s: Series): number => s.values.reduce<number>((m, v) => (v === null ? m : Math.max(m, Math.abs(v))), 0)
 
 /** Evenly spaced indexes of [n], the first and the last among them, at most [most]. */
 function thinned(n: number, most: number): number[] {
@@ -439,7 +442,7 @@ export function readChart(input: unknown, earlier: ToolEv[]): Chart | null {
   })
   if (times) order.sort((a, b) => timeOf.get(a)! - timeOf.get(b)!)
   let labels = order
-  let series: ChartSeries[] = seriesNames.map((name) => ({
+  let series: Series[] = seriesNames.map((name) => ({
     name,
     values: labels.map((k) => {
       const vs = cells.get(name)!.get(k)
@@ -515,22 +518,22 @@ export function readChart(input: unknown, earlier: ToolEv[]): Chart | null {
       chartTimes.forEach((t, j) => {
         if (Math.abs(t - at) < Math.abs(chartTimes[near]! - at)) near = j
       })
-      marks.push({ at: near, label: typeof m.label === 'string' && m.label.trim() !== '' ? clean(m.label, CHART_LIMITS.label) : null })
+      marks.push({ moment: near, caption: typeof m.label === 'string' && m.label.trim() !== '' ? clean(m.label, CHART_LIMITS.label) : null })
     }
   }
 
   return {
-    form,
-    title: typeof i.title === 'string' && i.title.trim() !== '' ? clean(i.title, CHART_LIMITS.title) : null,
-    unit: unit === null ? null : clean(unit, CHART_LIMITS.unit) || null,
-    x: clean(table.columns[x], CHART_LIMITS.label),
-    labels: keys.map((k) => clean(form === 'share' ? k : labelOf.get(k) ?? k, CHART_LIMITS.label)),
-    times: chartTimes,
-    series: series.map((s) => ({ name: clean(s.name, CHART_LIMITS.label), values: pick.map((j) => s.values[j] ?? null) })),
+    shape: form,
+    heading: typeof i.title === 'string' && i.title.trim() !== '' ? clean(i.title, CHART_LIMITS.title) : null,
+    measure: unit === null ? null : clean(unit, CHART_LIMITS.unit) || null,
+    across: clean(table.columns[x], CHART_LIMITS.label),
+    captions: keys.map((k) => clean(form === 'share' ? k : labelOf.get(k) ?? k, CHART_LIMITS.label)),
+    timestamps: chartTimes,
+    series: series.map((s) => ({ handle: clean(s.name, CHART_LIMITS.label), readings: pick.map((j) => s.values[j] ?? null) })),
     stacked,
-    log,
-    marks,
-    rest,
+    journal: log,
+    highlights: marks,
+    remainder: rest,
     leftOut,
   }
 }
