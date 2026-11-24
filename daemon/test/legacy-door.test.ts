@@ -106,16 +106,23 @@ test('the old live feed: the snapshot at once, then pings, and the offer when it
   const sent: any[] = []
   const ws = { OPEN: 1, readyState: 1, send: (t: string) => sent.push(JSON.parse(t)) }
   const stop = openDoor(host({ appInfo: () => offer })).legacyFeed(ws, 'dev-1', false)
-  assert.equal(sent.length, 1)
-  assert.equal(sent[0].t, 'snapshot')
-  assert.equal(sent[0].snapshot.sessions[0].id, PLACEHOLDER_ID)
-  await new Promise((r) => setTimeout(r, 70))
-  assert.ok(sent.filter((m) => m.t === 'ping').length >= 2)
-  assert.equal(sent.filter((m) => m.t === 'app').length, 0)
-  offer = { versionCode: 4400, versionName: '0.44.0' }
-  await new Promise((r) => setTimeout(r, 50))
-  assert.deepEqual(sent.filter((m) => m.t === 'app'), [{ t: 'app', app: { versionCode: 4400, versionName: '0.44.0' } }])
-  stop()
+  // A loaded machine runs timers late: wait for each step rather than a fixed time, and always stop the feed.
+  const until = async (ok: () => boolean) => {
+    for (const end = Date.now() + 5000; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10))
+  }
+  try {
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].t, 'snapshot')
+    assert.equal(sent[0].snapshot.sessions[0].id, PLACEHOLDER_ID)
+    await until(() => sent.filter((m) => m.t === 'ping').length >= 2)
+    assert.ok(sent.filter((m) => m.t === 'ping').length >= 2)
+    assert.equal(sent.filter((m) => m.t === 'app').length, 0)
+    offer = { versionCode: 4400, versionName: '0.44.0' }
+    await until(() => sent.some((m) => m.t === 'app'))
+    assert.deepEqual(sent.filter((m) => m.t === 'app'), [{ t: 'app', app: { versionCode: 4400, versionName: '0.44.0' } }])
+  } finally {
+    stop()
+  }
   const n = sent.length
   await new Promise((r) => setTimeout(r, 50))
   assert.equal(sent.length, n)
@@ -125,7 +132,10 @@ test('the old live feed sends nothing once its socket is no longer open', async 
   const sent: string[] = []
   const ws = { OPEN: 1, readyState: 3, send: (t: string) => sent.push(t) }
   const stop = openDoor(host()).legacyFeed(ws, null, true)
-  await new Promise((r) => setTimeout(r, 50))
-  stop()
+  try {
+    await new Promise((r) => setTimeout(r, 50))
+  } finally {
+    stop()
+  }
   assert.deepEqual(sent, [])
 })
