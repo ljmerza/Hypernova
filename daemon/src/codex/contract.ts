@@ -82,19 +82,25 @@ export type ThreadRecord = {
 
 export type StartOpts = { cwd: string; prompt?: string; clientId?: string; model?: string | null; effort?: string | null; mode?: string; title?: string; context?: string }
 
+// Kept inside the piece (and handed to tokens.ts) with today's names.
 export type Window = { pct: number; resetsAt: number }
 export type Usage = { fiveHour: Window | null; sevenDay: Window | null; limited: boolean; observedAt: number | null }
 export type Account = { signedIn: boolean; type: string | null; planType: string | null }
 
+// What clients see (Change 2 names).
+export type StateWindow = { percentUsed: number; refillTime: number }
+export type StateUsage = { shortWindow: StateWindow | null; weeklyWindow: StateWindow | null; capped: boolean; seenTime: number | null }
+export type StateAccount = { loggedIn: boolean; variety: string | null; tier: string | null }
+
 export type State = {
-  available: boolean; enabled: boolean; connected: boolean; version: string | null; min: string
-  path: string | null; problem: string | null
-  account: Account | null
-  usage: Usage | null
+  present: boolean; isOn: boolean; linked: boolean; release: string | null; lower: string
+  location: string | null; issue: string | null
+  identity: StateAccount | null
+  allowance: StateUsage | null
   startMode: string
 }
 
-export type ModelRow = { value: string; name: string; description: string | null; efforts: string[]; defaultEffort: string | null; isDefault: boolean }
+export type ModelRow = { setTo: string; handle: string; about: string | null; thinkingLevels: string[]; usualEffort: string | null; isUsual: boolean }
 
 export type Hunk = { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] }
 export type Diff = { path: string; added: number; removed: number; hunks: Hunk[] }

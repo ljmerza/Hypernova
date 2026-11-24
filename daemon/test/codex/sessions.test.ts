@@ -98,7 +98,7 @@ test('a blank prompt is refused; Codex being off is turned on by a start', async
     const e = await r.codex.startConversation({ cwd: '/w', prompt: '   ' }).catch((x) => x)
     assert.ok(e instanceof CodexRefused)
     assert.equal(e.status, 400)
-    assert.equal(e.code, 'no_prompt')
+    assert.equal(e.code, 'words_missing')
     assert.equal(e.message, 'Write what you want Codex to do.')
     assert.equal(r.host.codexOn, false)
     await r.codex.startConversation({ cwd: '/w', prompt: 'hi' })
@@ -113,7 +113,7 @@ test('a start whose turn Codex refuses: notice, state, rethrown', async () => {
     const e = await r.codex.startConversation({ cwd: '/w', prompt: 'hi' }).catch((x) => x)
     assert.ok(e instanceof CodexRefused)
     assert.equal(e.status, 502)
-    assert.equal(e.code, 'codex_refused')
+    assert.equal(e.code, 'codex_said_no')
     assert.equal(e.message, 'You are out of credits.')
     const id = [...r.host.sessions.keys()][0]!
     assert.deepEqual(r.host.notices(id).map((n) => [n.text, n.tone]), [['Codex didn’t take that message: You are out of credits.', 'error']])
@@ -121,7 +121,7 @@ test('a start whose turn Codex refuses: notice, state, rethrown', async () => {
     assert.equal(r.host.events(id).some((x) => x.kind === 'user'), false)
 
     const e2 = await r.codex.startConversation({ cwd: '/w', prompt: 'hi', context: 'before' }).catch((x) => x)
-    assert.equal(e2.code, 'codex_refused')
+    assert.equal(e2.code, 'codex_said_no')
     const id2 = [...r.host.sessions.keys()][1]!
     assert.equal(r.host.session(id2)!.state, 'idle', 'written down by the injection')
 
@@ -313,7 +313,7 @@ test('once-only model and effort: sent once, kept when the turn start was refuse
     assert.equal(r.host.session(id)!.model, 'gpt-mini')
     const original = r.fake.handlers['turn/start']!
     r.fake.handlers['turn/start'] = () => { throw { code: 1, message: 'busy' } }
-    await assert.rejects(r.codex.sendPrompt(id, 'a'), { code: 'codex_refused' })
+    await assert.rejects(r.codex.sendPrompt(id, 'a'), { code: 'codex_said_no' })
     assert.equal(turnStarts(r)[0]!.params.model, 'gpt-mini')
     assert.equal(r.host.session(id)!.state, 'idle')
     r.fake.handlers['turn/start'] = original
@@ -354,7 +354,7 @@ test('prompts with files, unknown sessions, never-started threads', async () => 
 
     const e = await r.codex.sendPrompt('nope', 'x').catch((x) => x)
     assert.equal(e.status, 404)
-    assert.equal(e.code, 'no_session')
+    assert.equal(e.code, 'chat_missing')
     assert.equal(e.message, 'That session no longer exists.')
 
     // a record that was never written down can't go on
@@ -363,13 +363,13 @@ test('prompts with files, unknown sessions, never-started threads', async () => 
     r.codex.restoreOnBoot()
     const e2 = await r.codex.sendPrompt('never-1', 'x').catch((x) => x)
     assert.equal(e2.status, 409)
-    assert.equal(e2.code, 'not_started')
+    assert.equal(e2.code, 'never_begun')
     assert.equal(e2.message, 'Codex never wrote this conversation down, so it can’t go on. Start a new one.')
     // written down per the record, but Codex has no rollout yet
     r.codex.saveRecord({ ...r.codex.record('never-1')!, started: true })
     r.fake.addThread('never-1', { empty: true })
     const e3 = await r.codex.sendPrompt('never-1', 'x').catch((x) => x)
-    assert.equal(e3.code, 'not_started')
+    assert.equal(e3.code, 'never_begun')
     assert.equal(e3.message, 'Codex can’t continue this conversation yet. Try again in a moment.')
   } finally { await r.done() }
 })

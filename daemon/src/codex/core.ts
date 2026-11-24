@@ -13,7 +13,7 @@ import { CodexRefused, NO_CODEX_WORDS, messageOf, openConnection, type Connectio
 import { openTokenBook } from './tokens.ts'
 import type {
   Account, ChatEvent, CodexHost, ModelRow, QueueItem, SessionState, StartOpts, State, ThreadRecord,
-  TimelineHelpers, Usage,
+  StateWindow, TimelineHelpers, Usage, Window,
 } from './contract.ts'
 
 export { CodexRefused, type CodexRefusal } from './connection.ts'
@@ -147,7 +147,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   }
 
   const known = (id: string) => threads.has(id) && !!host.session(id)
-  const noSession = () => new CodexRefused(404, 'no_session', 'That session no longer exists.')
+  const noSession = () => new CodexRefused(404, 'chat_missing', 'That session no longer exists.')
   const now = () => Date.now()
   // Token counts and the usage strip (tokens.ts).
   const tokenBook = openTokenBook({
@@ -161,8 +161,8 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     noteBaseline: (b) => host.activity.noteCodexBaseline(b),
     setContextPct: (id, pct) => void host.updateSession(id, { contextPct: pct }),
     noteOutputTokens: (id, total, last) => host.noteOutputTokens(id, total, last),
-    limits: () => describe()?.usage ?? null,
-    modelName: (model) => modelsCache?.rows.find((row) => row.value === model)?.name ?? null,
+    limits: () => currentUsage(),
+    modelName: (model) => modelsCache?.rows.find((row) => row.setTo === model)?.handle ?? null,
   })
 
   function basics(t: ThreadRecord): Record<string, unknown> {
@@ -695,9 +695,9 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
       let l = await needLink()
       if (!following.has(id)) {
         if (!threads.get(id)?.started) {
-          throw new CodexRefused(409, 'not_started', 'Codex never wrote this conversation down, so it can’t go on. Start a new one.')
+          throw new CodexRefused(409, 'never_begun', 'Codex never wrote this conversation down, so it can’t go on. Start a new one.')
         }
-        if (!(await join(id))) throw new CodexRefused(409, 'not_started', 'Codex can’t continue this conversation yet. Try again in a moment.')
+        if (!(await join(id))) throw new CodexRefused(409, 'never_begun', 'Codex can’t continue this conversation yet. Try again in a moment.')
         l = liveLink() ?? l
       }
       const t = threads.get(id)
@@ -714,7 +714,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
             host.addNotice(id, `Codex didn’t take that message: ${e.message}`, 'error')
             setState(id, 'idle')
           }
-          throw new CodexRefused(502, 'codex_refused', e.message)
+          throw new CodexRefused(502, 'codex_said_no', e.message)
         }
         throw e
       }
@@ -817,8 +817,8 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
   // ---- starting ----
 
   async function startConversation(o: StartOpts): Promise<string> {
-    if (!install.check().ok) throw new CodexRefused(409, 'no_codex', NO_CODEX_WORDS)
-    if (!(o.prompt ?? '').trim() && o.context === undefined) throw new CodexRefused(400, 'no_prompt', 'Write what you want Codex to do.')
+    if (!install.check().ok) throw new CodexRefused(409, 'codex_missing', NO_CODEX_WORDS)
+    if (!(o.prompt ?? '').trim() && o.context === undefined) throw new CodexRefused(400, 'words_missing', 'Write what you want Codex to do.')
     if (!host.isCodexOn()) conn.setEnabled(true)
     const l = await needLink()
     // Only an offered mode is ever put on the wire (never danger-full-access).
@@ -829,11 +829,11 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     try {
       r = await l.call('thread/start', params)
     } catch (e) {
-      if (e instanceof ServerRefused) throw new CodexRefused(502, 'codex_refused', e.message)
+      if (e instanceof ServerRefused) throw new CodexRefused(502, 'codex_said_no', e.message)
       throw e
     }
     const id = r?.thread?.id
-    if (typeof id !== 'string') throw new CodexRefused(502, 'codex_refused', 'Codex didn’t start a thread.')
+    if (typeof id !== 'string') throw new CodexRefused(502, 'codex_said_no', 'Codex didn’t start a thread.')
     following.add(id)
     historyRead.add(id)
     const at = now()
@@ -857,7 +857,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
       if ((o.prompt ?? '').trim()) await sendPrompt(id, o.prompt!, o.clientId)
       else setState(id, 'idle')
     } catch (e) {
-      if (!(e instanceof CodexRefused && e.code === 'codex_refused')) {
+      if (!(e instanceof CodexRefused && e.code === 'codex_said_no')) {
         host.addNotice(id, `Codex didn’t start this: ${messageOf(e)}`, 'error')
       }
       setState(id, threads.get(id)?.started ? 'idle' : 'ended')
@@ -897,7 +897,7 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
         if (e instanceof ServerRefused && (e.code === -32601 || /method not found|unknown variant/i.test(e.message))) {
           host.log('codex: this Codex can’t name threads;', e.message)
         } else {
-          throw new CodexRefused(502, 'codex_refused', messageOf(e))
+          throw new CodexRefused(502, 'codex_said_no', messageOf(e))
         }
       }
     }
@@ -937,28 +937,38 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
     const problem = !c.ok
       ? `Hypernova needs Codex ${FLOOR_VERSION} or later (this one is ${c.version ?? 'unknown'}).`
       : on ? conn.problem() : null
+    const u = currentUsage(at)
     return {
-      available: c.ok,
-      enabled: on,
-      connected: conn.isLinked(),
-      version: c.version,
-      min: FLOOR_VERSION,
-      path: c.path,
-      problem,
-      account: on && account ? { signedIn: account.signedIn, type: account.type, planType: account.planType } : null,
-      usage: on && usage
-        ? { fiveHour: rolled(usage.fiveHour, FIVE_HOURS, at), sevenDay: rolled(usage.sevenDay, SEVEN_DAYS, at), limited: usage.limited, observedAt: usage.observedAt }
+      present: c.ok,
+      isOn: on,
+      linked: conn.isLinked(),
+      release: c.version,
+      lower: FLOOR_VERSION,
+      location: c.path,
+      issue: problem,
+      identity: on && account ? { loggedIn: account.signedIn, variety: account.type, tier: account.planType } : null,
+      allowance: u
+        ? { shortWindow: windowOut(u.fiveHour), weeklyWindow: windowOut(u.sevenDay), capped: u.limited, seenTime: u.observedAt }
         : null,
       startMode: host.startMode(),
     }
   }
+
+  /** The usage windows as they stand, with today's names (what tokens.ts gets), or null when the state has none. */
+  function currentUsage(at: number = now()): Usage | null {
+    if (!install.check().path || !host.isCodexOn() || !usage) return null
+    return { fiveHour: rolled(usage.fiveHour, FIVE_HOURS, at), sevenDay: rolled(usage.sevenDay, SEVEN_DAYS, at), limited: usage.limited, observedAt: usage.observedAt }
+  }
+
+  /** A usage window as clients see it. */
+  const windowOut = (w: Window | null): StateWindow | null => (w ? { percentUsed: w.pct, refillTime: w.resetsAt } : null)
 
   function announce(): void {
     const s = describe()
     const json = JSON.stringify(s)
     if (json === lastAnnounced) return
     lastAnnounced = json
-    host.broadcast({ t: 'codex', codex: s })
+    host.broadcast({ topic: 'codex.changed', codex: s })
   }
 
   function refreshAccount(): Promise<State | null> {
@@ -1038,10 +1048,10 @@ export function openCodex(host: CodexHost, timing: ConnectionTiming = {}) {
         ? ownEffort
         : typeof m.defaultReasoningEffort === 'string' ? m.defaultReasoningEffort : null
       return {
-        value: m.model,
-        name: String(m.displayName ?? m.model),
-        description: typeof m.description === 'string' ? m.description : null,
-        efforts, defaultEffort, isDefault,
+        setTo: m.model,
+        handle: String(m.displayName ?? m.model),
+        about: typeof m.description === 'string' ? m.description : null,
+        thinkingLevels: efforts, usualEffort: defaultEffort, isUsual: isDefault,
       }
     })
     modelsCache = { at: modelsCache!.at, rows }

@@ -82,9 +82,9 @@ export function openConnection(
 
   async function tryConnect(): Promise<AppServerLink> {
     const c = install.check()
-    if (!c.path) throw new CodexRefused(409, 'no_codex', 'Codex isn’t installed on this computer.')
+    if (!c.path) throw new CodexRefused(409, 'codex_missing', 'Codex isn’t installed on this computer.')
     if (!c.ok) {
-      throw new CodexRefused(409, 'codex_too_old', `Hypernova needs Codex ${FLOOR_VERSION} or later (this one is ${c.version ?? 'unknown'}). Run \`codex update\`.`)
+      throw new CodexRefused(409, 'codex_outdated', `Hypernova needs Codex ${FLOOR_VERSION} or later (this one is ${c.version ?? 'unknown'}). Run \`codex update\`.`)
     }
     const l = new AppServerLink()
     l.onNotification = (m) => {
@@ -108,7 +108,7 @@ export function openConnection(
       await l.connect(sock, host.appVersion)
     } catch (e) {
       l.close()
-      if (!host.isCodexOn()) throw new CodexRefused(409, 'codex_off', 'Codex is turned off for Hypernova.')
+      if (!host.isCodexOn()) throw new CodexRefused(409, 'codex_disabled', 'Codex is turned off for Hypernova.')
       const p = `Couldn’t reach Codex: ${messageOf(e)}`
       if (p !== problem) {
         problem = p
@@ -116,11 +116,11 @@ export function openConnection(
         runAll(changeListeners)
       }
       scheduleRetry()
-      throw new CodexRefused(503, 'codex_unavailable', p)
+      throw new CodexRefused(503, 'codex_unreachable', p)
     }
     if (!host.isCodexOn()) {
       l.close()
-      throw new CodexRefused(409, 'codex_off', 'Codex is turned off for Hypernova.')
+      throw new CodexRefused(409, 'codex_disabled', 'Codex is turned off for Hypernova.')
     }
     link = l
     socket = sock
@@ -137,7 +137,7 @@ export function openConnection(
   function needLink(): Promise<AppServerLink> {
     if (link?.isOpen) return Promise.resolve(link)
     if (!host.isCodexOn()) {
-      return Promise.reject(new CodexRefused(409, 'codex_off', 'Codex is turned off for Hypernova. On your computer, run hypernova codex on.'))
+      return Promise.reject(new CodexRefused(409, 'codex_disabled', 'Codex is turned off for Hypernova. On your computer, run hypernova codex on.'))
     }
     if (attempt) return attempt
     const a = tryConnect().finally(() => { if (attempt === a) attempt = null })

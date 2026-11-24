@@ -16,8 +16,8 @@ import { openCodex, type Codex } from './codex/core.ts'
 import type { CodexHost, State, ThreadRecord } from './codex/contract.ts'
 import { updateNotice } from './agent-update.ts'
 
-/** Codex's state with `update`: a newer version the last check found (docs/PROTOCOL.md, "Codex"). */
-const withNotice = (s: State | null) => (s ? { ...s, update: updateNotice('codex', s.version) } : s)
+/** Codex's state with `upgrade`: a newer version the last check found (docs/PROTOCOL.md, "Codex"). */
+const withNotice = (s: State | null) => (s ? { ...s, upgrade: updateNotice('codex', s.release) } : s)
 
 export { FLOOR_VERSION as CODEX_MIN, CHECKED_VERSION as CODEX_CHECKED, versionAtLeast as atLeast } from './codex/install.ts'
 export { CodexRefused as CodexError } from './codex/core.ts'
@@ -54,7 +54,7 @@ const host: CodexHost = {
   bringBackOntoHome: undelete,
   isOffHome: (id) => !!deletedOf(id),
   // Codex's state as clients hear it carries the update notice (withNotice), which the piece itself doesn't know of.
-  broadcast: (message) => broadcast((message as { t?: unknown }).t === 'codex' ? { ...message, codex: withNotice((message as { codex: State | null }).codex) } : message),
+  broadcast: (message) => broadcast((message as { topic?: unknown }).topic === 'codex.changed' ? { ...message, codex: withNotice((message as { codex: State | null }).codex) } : message),
   askOwner: (card, toolUseId, signal) => requestApproval(card as unknown as ApprovalAsk, toolUseId, signal),
   settleAsksOf: (id) => resolveSession(id),
   isCodexOn: () => settings.codex === true,
