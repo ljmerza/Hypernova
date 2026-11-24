@@ -1,4 +1,5 @@
 // A stand-in host: the given reader with simple ports, an in-memory record keeper, and a log of every call.
+// Its records are sessions under the wire's names (Change 2); it marks a record sent with {topic: 'chat.changed'}.
 // Everything it touches is under its own mkdtemp folder in the temporary folder.
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, appendFileSync, utimesSync } from 'node:fs'
@@ -85,8 +86,8 @@ export function makeHost(): Stand {
   const fresh = (id: string, cwd?: string): Rec => {
     const c = cwd ?? root
     return {
-      id, title: 'New session', cwd: c, origin: 'terminal', state: 'idle', providerId: 'sub', model: null, lastText: null,
-      lastActivityAt: Date.now(), createdAt: Date.now(), queue: [], queued: 0, term: null,
+      ref: id, heading: 'New session', workFolder: c, startedIn: 'tty', condition: 'resting', backendRef: 'sub', llm: null, latestWords: null,
+      recentTime: Date.now(), madeTime: Date.now(), upcoming: [], waitingCount: 0, tty: null,
       transcriptPath: join(claudeDir, 'projects', c.replace(/[^A-Za-z0-9]/g, '-'), `${id}.jsonl`), parse: null, pid: null,
     }
   }
@@ -96,12 +97,12 @@ export function makeHost(): Stand {
     upsertSession: (id, patch) => {
       let r = recs.get(id)
       if (!r) {
-        r = fresh(id, patch.cwd)
+        r = fresh(id, patch.workFolder)
         recs.set(id, r)
       }
       upserts.push({ id, patch, quiet: quiet > 0 })
       Object.assign(r, patch)
-      if (!quiet) sent.push({ t: 'session', id })
+      if (!quiet) sent.push({ topic: 'chat.changed', chat: { ref: id } })
       return r
     },
     quietly: <T>(f: () => T): T => {
@@ -116,11 +117,11 @@ export function makeHost(): Stand {
     broadcast: (msg) => {
       sent.push(structuredClone(msg)) // what a phone receives: the event as it was when sent
     },
-    refreshTurn: (r) => note('refreshTurn', r.id),
-    refreshTodo: (r) => note('refreshTodo', r.id),
+    refreshTurn: (r) => note('refreshTurn', r.ref),
+    refreshTodo: (r) => note('refreshTodo', r.ref),
     noteToolStart: (id, toolUseId, at) => note('noteToolStart', id, toolUseId, at),
     modelFromTranscript: (r, m) => opts.model(r, m),
-    applyAccount: (r) => note('applyAccount', r.id),
+    applyAccount: (r) => note('applyAccount', r.ref),
     newParseState: () => reader.openState(),
     feedLine: (st, line) => reader.readLine(st, line),
     flushAbsorbed: (st, before) => reader.releaseHeld(st, before),
@@ -134,7 +135,7 @@ export function makeHost(): Stand {
       note('registryBusy', pid)
       return opts.busy
     },
-    sawToolResult: (id, ev: ToolEv) => note('sawToolResult', id, ev.id),
+    sawToolResult: (id, ev: ToolEv) => note('sawToolResult', id, ev.ref),
     toolResultSeen: (id) => note('toolResultSeen', id),
     applyLinks: (id, l, q) => {
       links.push({ id, links: l, quiet: q })

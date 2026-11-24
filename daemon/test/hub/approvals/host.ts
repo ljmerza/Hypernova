@@ -3,8 +3,8 @@
 import type { ApprovalsHost, RuleValue, ApprovalAsk } from '../../../src/hub/approvals/approvals.ts'
 
 export type Call = { fn: string; args: unknown[] }
-type Ev = { id: string; kind: string; ts: number; [k: string]: unknown }
-type Sess = { id: string; state: string; activity: string | null; agent?: string }
+type Ev = { ref: string; category: string; stamp: number; [k: string]: unknown }
+type Sess = { ref: string; condition: string; busyWith: string | null; engine?: string }
 
 export type StandIn = ApprovalsHost & {
   calls: Call[]
@@ -18,7 +18,7 @@ export type StandIn = ApprovalsHost & {
   /** Hook: runs inside setState, before it records the state. */
   onSetState?: (sessionId: string) => void
   callsOf(fn: string): unknown[][]
-  broadcasts(t?: string): Record<string, any>[]
+  broadcasts(topic?: string): Record<string, any>[]
   clear(): void
 }
 
@@ -37,15 +37,15 @@ export function standIn(): StandIn {
     if (!m) { m = new Map(); events.set(s, m) }
     return m
   }
-  for (const id of [S1, S2]) sessions.set(id, { id, state: 'working', activity: 'Thinking' })
-  sessions.set(CODEX, { id: CODEX, state: 'working', activity: null, agent: 'codex' })
+  for (const id of [S1, S2]) sessions.set(id, { ref: id, condition: 'busy', busyWith: 'Thinking' })
+  sessions.set(CODEX, { ref: CODEX, condition: 'busy', busyWith: null, engine: 'codex' })
 
   const h: StandIn = {
     calls, sessions, events, logs,
     idle: new Set(), background: new Set(), grants: [], devices: 0,
     getSession(id) { return sessions.get(id) },
     eventOf(s, e) { return events.get(s)?.get(e) },
-    putEvent(s, ev) { rec('putEvent', s, structuredClone(ev)); const e = ev as Ev; evs(s).set(e.id, e) },
+    putEvent(s, ev) { rec('putEvent', s, structuredClone(ev)); const e = ev as Ev; evs(s).set(e.ref, e) },
     emitEvent(s, e) { rec('emitEvent', s, e, structuredClone(events.get(s)?.get(e))) },
     dropEvent(s, e) { rec('dropEvent', s, e); events.get(s)?.delete(e) },
     notice(s, text, tone) { rec('notice', s, text, tone) },
@@ -53,7 +53,7 @@ export function standIn(): StandIn {
       h.onSetState?.(s)
       rec('setState', s, state, activity)
       const r = sessions.get(s)
-      if (r) { r.state = state; if (activity !== undefined) r.activity = activity }
+      if (r) { r.condition = state; if (activity !== undefined) r.busyWith = activity }
     },
     upsertSession(s, patch) { rec('upsertSession', s, patch) },
     broadcast(msg) { rec('broadcast', structuredClone(msg)) },
@@ -71,9 +71,9 @@ export function standIn(): StandIn {
     deviceCount() { return h.devices },
     log(line, ...rest) { rec('log', line, ...rest); logs.push(line) },
     callsOf(fn) { return calls.filter(c => c.fn === fn).map(c => c.args) },
-    broadcasts(t) {
+    broadcasts(topic) {
       return calls.filter(c => c.fn === 'broadcast').map(c => c.args[0] as Record<string, any>)
-        .filter(m => t === undefined || m.t === t)
+        .filter(m => topic === undefined || m.topic === topic)
     },
     clear() { calls.length = 0; logs.length = 0 },
   }
@@ -82,25 +82,25 @@ export function standIn(): StandIn {
 
 export function toolAsk(over: Partial<ApprovalAsk> = {}): ApprovalAsk {
   return {
-    sessionId: S1,
-    kind: 'tool',
-    toolName: 'Bash',
-    summary: 'Run npm test',
-    input: { command: 'npm test' },
-    reason: null,
-    canAlways: false,
-    questions: null,
-    plan: null,
+    chatRef: S1,
+    category: 'call',
+    function: 'Bash',
+    gist: 'Run npm test',
+    toolArgs: { command: 'npm test' },
+    cause: null,
+    canRemember: false,
+    inquiries: null,
+    proposal: null,
     ...over,
   }
 }
 
 export function questionAsk(over: Partial<ApprovalAsk> = {}): ApprovalAsk {
-  return toolAsk({ kind: 'question', toolName: 'AskUserQuestion', summary: 'Which one?', input: {}, questions: [{ q: 'a or b' }], ...over })
+  return toolAsk({ category: 'inquiry', function: 'AskUserQuestion', gist: 'Which one?', toolArgs: {}, inquiries: [{ q: 'a or b' }], ...over })
 }
 
 export function planAsk(over: Partial<ApprovalAsk> = {}): ApprovalAsk {
-  return toolAsk({ kind: 'plan', toolName: 'ExitPlanMode', summary: 'Plan', input: {}, plan: '1. do it', ...over })
+  return toolAsk({ category: 'proposal', function: 'ExitPlanMode', gist: 'Plan', toolArgs: {}, proposal: '1. do it', ...over })
 }
 
 /** Lets pending promise callbacks run. */

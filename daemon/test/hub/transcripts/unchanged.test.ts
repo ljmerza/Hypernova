@@ -15,20 +15,20 @@ test('a title another piece set survives any number of polls while the transcrip
   const { s, r, path } = setup([{ type: 'custom-title', customTitle: 'Old name' }, userLine('u1', null, 'hello'), replyLine('a1', 'u1', 'm1', 'hi')])
   try {
     s.t.ensureParsed(r)
-    assert.equal(r.title, 'Old name')
-    s.host.upsertSession('c1', { title: 'Renamed' })
+    assert.equal(r.heading, 'Old name')
+    s.host.upsertSession('c1', { heading: 'Renamed' })
     for (let i = 0; i < 5; i++) s.t.pollTranscripts()
     s.t.readQueueNow('c1')
     s.t.finalRead('c1')
-    assert.equal(r.title, 'Renamed')
+    assert.equal(r.heading, 'Renamed')
     // A line appended (not the rename yet): the reading's title rule applies again.
     s.append(path, [userLine('u2', 'a1', 'more', T0 + 1000)])
     s.t.pollTranscripts()
-    assert.equal(r.title, 'Old name')
+    assert.equal(r.heading, 'Old name')
     // Claude Code writes the rename's line: the record follows it.
     s.append(path, [{ type: 'custom-title', customTitle: 'Renamed' }])
     s.t.pollTranscripts()
-    assert.equal(r.title, 'Renamed')
+    assert.equal(r.heading, 'Renamed')
   } finally {
     s.close()
   }

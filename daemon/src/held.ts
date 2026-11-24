@@ -16,8 +16,11 @@ import { splitAttachments, withAttachments, type Attachment } from './attachment
  * until they save or cancel, however long that takes and whatever Claude does meanwhile.
  */
 type Entry = { id: string; prompt: string; at: number; clientId: string | null; editing?: boolean }
-/** As `session.held` shows it: the text without its @-mentions, the files apart, as `session.queue` does. */
-export type HeldView = { id: string; text: string; files?: Attachment[]; at: number; clientId: string | null; editing?: true }
+/**
+ * As a session's `parked` shows it, under the wire's names: the text without its @-mentions, the files apart,
+ * as the session's `upcoming` does. [Entry] keeps its own names: it is what held.json holds.
+ */
+export type HeldView = { ref: string; content: string; documents?: Attachment[]; moment: number; sendRef: string | null; openForChange?: true }
 
 /** Whether a session's input box could be back: `ready` to try, `wait` for now, `ended` (or gone): nothing will take it. */
 export type HeldReady = 'ready' | 'wait' | 'ended'
@@ -76,14 +79,14 @@ function save(): void {
 /** The prompts held for a session, oldest first. */
 export const heldOf = (sessionId: string): readonly Entry[] => held[sessionId] ?? []
 
-/** `session.held`, only when something is held: a session with none looks as it did before. */
+/** A session's `parked`, only when something is held: a session with none looks as it did before. */
 export function heldView(sessionId: string): { held?: HeldView[] } {
   const list = held[sessionId]
   if (!list?.length) return {}
   return {
     held: list.map((e) => {
       const { text, files } = splitAttachments(e.prompt)
-      return { id: e.id, text, ...(files.length ? { files } : {}), at: e.at, clientId: e.clientId, ...(e.editing ? { editing: true as const } : {}) }
+      return { ref: e.id, content: text, ...(files.length ? { documents: files } : {}), moment: e.at, sendRef: e.clientId, ...(e.editing ? { openForChange: true as const } : {}) }
     }),
   }
 }

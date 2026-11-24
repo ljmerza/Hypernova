@@ -29,7 +29,7 @@ test('removeFromHome makes its calls in order and ends with the final patch', ()
     Date.now = () => 123_456
     const h = fake()
     const reg = openRegistry(h)
-    h.addRec('s1', { state: 'working', pid: 42 })
+    h.addRec('s1', { condition: 'busy', pid: 42 })
     reg.applyAgentList([{ id: 'j1', sessionId: 's1', cwd: '/w', state: 'failed' }])
     reg.mainStopped('s1')
     h.clearCalls()
@@ -44,7 +44,7 @@ test('removeFromHome makes its calls in order and ends with the final patch', ()
         ['endSessionAgents', 's1'],
         ['forgetBlocked', 's1'],
         ['runsAgain', 's1'],
-        ['upsertSession', 's1', { state: 'ended', activity: null, question: null, pid: null, stoppedForAway: false, agentOutdated: undefined, blocked: null }],
+        ['upsertSession', 's1', { condition: 'over', busyWith: null, inquiry: null, pid: null, pausedAway: false, engineOutdated: undefined, heldUp: null }],
       ],
     )
     assert.equal(reg.agentJobOf('s1'), null)
@@ -74,7 +74,7 @@ test('the removed debug line is written literally in one call in the source', ()
 test('replaceSession carries what was allowed, forgets its job and turn, marks it replaced and removes the record', () => {
   const h = fake()
   const reg = openRegistry(h)
-  h.addRec('s1', { state: 'working' })
+  h.addRec('s1', { condition: 'busy' })
   reg.applyAgentList([{ id: 'j1', sessionId: 's1', cwd: '/w', state: 'failed' }])
   reg.mainStopped('s1')
   h.clearCalls()

@@ -31,12 +31,12 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
   const taken: Taken = new Set()
   const watching = new Set<string>()
 
-  const isCodex = (r: Rec): boolean => r.agent === 'codex'
-  const held = (r: Rec): boolean => host.getSession(r.id) === r
+  const isCodex = (r: Rec): boolean => r.engine === 'codex'
+  const held = (r: Rec): boolean => host.getSession(r.ref) === r
 
   // A record held by the keeper is changed through it; one never held only changes in place (reaching nobody).
   function patch(r: Rec, p: Partial<Rec>): void {
-    if (held(r)) host.upsertSession(r.id, p)
+    if (held(r)) host.upsertSession(r.ref, p)
     else Object.assign(r, p)
   }
 
@@ -51,8 +51,8 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
 
   function newReading(r: Rec): TranscriptState {
     const st = host.newParseState()
-    st.claim = (content, ts) => pastes.claimPaste(r.term?.id, content, ts)
-    st.claimRewritten = (ts) => pastes.claimRewritten(r.term?.id, ts)
+    st.claim = (content, ts) => pastes.claimPaste(r.tty?.ref, content, ts)
+    st.claimRewritten = (ts) => pastes.claimRewritten(r.tty?.ref, ts)
     positions.set(st, { offset: 0, rest: Buffer.alloc(0) })
     return st
   }
@@ -66,9 +66,9 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     let st = r.parse
     if (!st) return none
     const path = r.transcriptPath
-    const m = host.managed(r.id)
+    const m = host.managed(r.ref)
     const tell = (s: TranscriptState): void => {
-      s.builtIn = host.isSubscription(r.providerId)
+      s.builtIn = host.isSubscription(r.backendRef)
       s.movedAt = m?.providerAt ?? 0
       s.builtInBefore = m?.providerFrom !== undefined ? host.isSubscription(m.providerFrom) : s.builtIn
     }
@@ -118,9 +118,9 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
         for (const id of dropped) {
           rewound = true
           changed.delete(id)
-          if (!quiet) host.broadcast({ t: 'event.removed', sessionId: r.id, id })
+          if (!quiet) host.broadcast({ topic: 'post.gone', chatRef: r.ref, ref: id })
         }
-        for (const ev of st.events.slice(Math.max(0, before - droppedNow))) changed.add(ev.id)
+        for (const ev of st.events.slice(Math.max(0, before - droppedNow))) changed.add(ev.ref)
         const content = line?.message?.content
         if (Array.isArray(content)) {
           for (const b of content) {
@@ -159,24 +159,24 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     if (!st) return step
     for (const id of step.ids) {
       const ev = st.byId.get(id)
-      if (ev?.kind === 'tool') host.sawToolResult(r.id, ev)
+      if (ev?.category === 'call') host.sawToolResult(r.ref, ev)
     }
-    if (st.links.length) host.applyLinks(r.id, st.links.splice(0), quiet)
-    if (st.turnAt) host.mainActive(r.id, st.turnAt)
+    if (st.links.length) host.applyLinks(r.ref, st.links.splice(0), quiet)
+    if (st.turnAt) host.mainActive(r.ref, st.turnAt)
     const p: Partial<Rec> = {}
     const title = st.title || host.namingTitle(host.fallbackTitle(st))
     if (title) {
       const t = host.trimText(title, 80)
-      if (t && r.title !== t) p.title = t
+      if (t && r.heading !== t) p.heading = t
     }
     if (st.lastText) {
       const t = host.trimText(st.lastText, 200)
-      if (r.lastText !== t) p.lastText = t
-    } else if (rewound && r.lastText) {
-      p.lastText = null
+      if (r.latestWords !== t) p.latestWords = t
+    } else if (rewound && r.latestWords) {
+      p.latestWords = null
     }
     const model = host.modelFromTranscript(r, st.model)
-    if (model && r.model !== model) p.model = model
+    if (model && r.llm !== model) p.llm = model
     if (Object.keys(p).length) patch(r, p)
     host.applyAccount(r)
     host.refreshTurn(r)
@@ -190,9 +190,9 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     const st = r.parse
     if (!st || !st.queueChanged) return false
     st.queueChanged = false
-    if (host.isSdk(r.id) || isCodex(r)) return false
+    if (host.isSdk(r.ref) || isCodex(r)) return false
     const queue = host.queueView(host.queueNow(st))
-    patch(r, { queue, queued: queue.length })
+    patch(r, { upcoming: queue, waitingCount: queue.length })
     return true
   }
 
@@ -202,7 +202,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
       st.queue = []
       for (const a of st.absorbed.values()) a.entry = null
     }
-    patch(r, { queue: [], queued: 0 })
+    patch(r, { upcoming: [], waitingCount: 0 })
   }
 
   // ── Reading ──────────────────────────────────────────────────────────────────
@@ -247,21 +247,21 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
   function pollTranscripts(): void {
     for (const r of host.listSessionRecs()) {
       try {
-        if (!r.parse || host.isSdk(r.id) || isCodex(r)) continue
-        if (r.state !== 'ended') {
+        if (!r.parse || host.isSdk(r.ref) || isCodex(r)) continue
+        if (r.condition !== 'over') {
           const ids = readAppended(r, false).ids
           if (r.parse) ids.push(...host.flushAbsorbed(r.parse, Date.now() - QUIET_QUEUE_MS))
-          emitAll(r.id, ids)
+          emitAll(r.ref, ids)
           const queueMoved = publishQueue(r)
-          if (ids.length || queueMoved) patch(r, { lastActivityAt: Date.now() })
+          if (ids.length || queueMoved) patch(r, { recentTime: Date.now() })
         }
         const st = r.parse
-        const waiting = (r.queue?.length ?? 0) > 0 || (st?.queue.length ?? 0) > 0
+        const waiting = (r.upcoming?.length ?? 0) > 0 || (st?.queue.length ?? 0) > 0
         if (!waiting) continue
-        const quietIdle = r.state === 'idle' && Date.now() - r.lastActivityAt > QUIET_QUEUE_MS && !host.registryBusy(r.pid)
-        if (r.state === 'ended' || quietIdle) emptyQueue(r)
+        const quietIdle = r.condition === 'resting' && Date.now() - r.recentTime > QUIET_QUEUE_MS && !host.registryBusy(r.pid)
+        if (r.condition === 'over' || quietIdle) emptyQueue(r)
       } catch (e) {
-        host.log('transcript poll failed', r.id, e)
+        host.log('transcript poll failed', r.ref, e)
       }
     }
   }
@@ -270,7 +270,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
 
   function rebuildIndex(st: TranscriptState): void {
     st.byId.clear()
-    for (const e of st.events) st.byId.set(e.id, e)
+    for (const e of st.events) st.byId.set(e.ref, e)
   }
 
   function eventsFor(id: string, limit = EVENTS_LIMIT): Ev[] {
@@ -285,13 +285,13 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     const r = host.getSession(id)
     if (!r) return
     const st = ensureParsed(r)
-    const at = st.byId.has(ev.id) ? st.events.findIndex((e) => e.id === ev.id) : -1
+    const at = st.byId.has(ev.ref) ? st.events.findIndex((e) => e.ref === ev.ref) : -1
     if (at >= 0) st.events[at] = ev
     else st.events.push(ev)
-    st.byId.set(ev.id, ev)
-    host.broadcast({ t: 'event', sessionId: id, event: ev })
-    if (ev.kind === 'tool') {
-      if (host.isTodoTool(ev.name)) host.refreshTodo(r)
+    st.byId.set(ev.ref, ev)
+    host.broadcast({ topic: 'post.added', chatRef: id, post: ev })
+    if (ev.category === 'call') {
+      if (host.isTodoTool(ev.handle)) host.refreshTodo(r)
       host.refreshTurn(r)
     }
   }
@@ -300,26 +300,26 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     const r = host.getSession(id)
     const ev = r?.parse?.byId.get(eventId)
     if (!r || !ev) return
-    host.broadcast({ t: 'event', sessionId: id, event: ev })
-    if (ev.kind === 'tool') {
+    host.broadcast({ topic: 'post.added', chatRef: id, post: ev })
+    if (ev.category === 'call') {
       if (!isCodex(r)) host.sawToolResult(id, ev)
-      if (host.isTodoTool(ev.name)) host.refreshTodo(r)
+      if (host.isTodoTool(ev.handle)) host.refreshTodo(r)
       host.refreshTurn(r)
     }
   }
 
-  function notice(id: string, text: string, tone: 'info' | 'warn' | 'error' = 'info'): void {
-    putEvent(id, { id: `n:${randomUUID()}`, kind: 'notice', ts: Date.now(), text, tone })
+  function notice(id: string, text: string, tone: 'plain' | 'alert' | 'error' = 'plain'): void {
+    putEvent(id, { ref: `n:${randomUUID()}`, category: 'heads_up', stamp: Date.now(), content: text, mood: tone })
   }
 
   function dropEvent(id: string, eventId: string): void {
     const st = host.getSession(id)?.parse
     if (!st) return
-    const had = st.byId.has(eventId) || st.events.some((e) => e.id === eventId)
+    const had = st.byId.has(eventId) || st.events.some((e) => e.ref === eventId)
     if (!had) return
-    for (let i = st.events.length - 1; i >= 0; i--) if (st.events[i].id === eventId) st.events.splice(i, 1)
+    for (let i = st.events.length - 1; i >= 0; i--) if (st.events[i].ref === eventId) st.events.splice(i, 1)
     st.byId.delete(eventId)
-    host.broadcast({ t: 'event.removed', sessionId: id, id: eventId })
+    host.broadcast({ topic: 'post.gone', chatRef: id, ref: eventId })
   }
 
   function seedFrom(id: string, parentId: string): void {
@@ -328,8 +328,8 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     if (!r || !p) return
     const st = ensureParsed(r)
     const pst = ensureParsed(p)
-    const own = new Set(st.events.map((e) => e.id))
-    const copies = pst.events.filter((e) => !own.has(e.id)).map((e) => ({ ...e }) as Ev)
+    const own = new Set(st.events.map((e) => e.ref))
+    const copies = pst.events.filter((e) => !own.has(e.ref)).map((e) => ({ ...e }) as Ev)
     st.events.splice(0, 0, ...copies)
     rebuildIndex(st)
   }
@@ -338,8 +338,8 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     const r = host.getSession(id)
     if (!r) return
     const st = ensureParsed(r)
-    const ids = new Set(events.map((e) => e.id))
-    const kept = st.events.filter((e) => !ids.has(e.id))
+    const ids = new Set(events.map((e) => e.ref))
+    const kept = st.events.filter((e) => !ids.has(e.ref))
     st.events.splice(0, st.events.length, ...events, ...kept)
     rebuildIndex(st)
   }
@@ -355,11 +355,11 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     const stop = Math.max(0, events.length - EVENTS_LIMIT)
     for (let i = events.length - 1; i >= stop; i--) {
       const e = events[i]
-      if (e.kind === 'tool' && e.status === 'running') {
-        if (host.isLauncher(e.name) && host.launchedInBackground(id, e.toolUseId)) continue
+      if (e.category === 'call' && e.progress === 'in_flight') {
+        if (host.isLauncher(e.handle) && host.launchedInBackground(id, e.callRef)) continue
         return true
       }
-      if (e.kind === 'user' || e.kind === 'result') return false
+      if (e.category === 'user' || e.category === 'outcome_text') return false
     }
     return false
   }
@@ -380,20 +380,20 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
 
   function currentTool(id: string, toolUseId: string): ToolEv | null {
     const ev = host.getSession(id)?.parse?.byId.get(toolUseId)
-    return ev?.kind === 'tool' ? ev : null
+    return ev?.category === 'call' ? ev : null
   }
 
   function watchCommand(id: string, toolUseId: string): void {
     const key = `${id}\u0000${toolUseId}`
-    if (watching.has(key) || currentTool(id, toolUseId)?.status !== 'running') return
+    if (watching.has(key) || currentTool(id, toolUseId)?.progress !== 'in_flight') return
     watching.add(key)
     watchOutput(id, {
       tasksDir: () => host.tasksDir(),
-      running: () => currentTool(id, toolUseId)?.status === 'running',
+      running: () => currentTool(id, toolUseId)?.progress === 'in_flight',
       setOutput: (text) => {
         const ev = currentTool(id, toolUseId)
-        if (!ev || ev.status !== 'running') return
-        ev.output = text
+        if (!ev || ev.progress !== 'in_flight') return
+        ev.printout = text
         emitEvent(id, toolUseId)
       },
       keepEnd: (s) => host.keepEnd(s),
@@ -405,12 +405,12 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
   function addFromTranscript(id: string, path: string, mtime: number): boolean {
     const h = readHeadAndEnd(host, path)
     if (!h.cwd || host.isHiddenCwd(h.cwd)) return false
-    const r = host.upsertSession(id, { cwd: h.cwd, transcriptPath: path })
-    if (!(host.isSdk(id) && !host.isDeleted(id))) r.state = 'ended'
-    r.lastActivityAt = mtime
-    if (r.createdAt > mtime) r.createdAt = h.time ?? mtime
-    if (r.title === 'New session' && h.title) r.title = host.trimText(h.title, 80) ?? r.title
-    if (!r.lastText && h.lastText) r.lastText = host.trimText(h.lastText, 200)
+    const r = host.upsertSession(id, { workFolder: h.cwd, transcriptPath: path })
+    if (!(host.isSdk(id) && !host.isDeleted(id))) r.condition = 'over'
+    r.recentTime = mtime
+    if (r.madeTime > mtime) r.madeTime = h.time ?? mtime
+    if (r.heading === 'New session' && h.title) r.heading = host.trimText(h.title, 80) ?? r.heading
+    if (!r.latestWords && h.lastText) r.latestWords = host.trimText(h.lastText, 200)
     return true
   }
 
@@ -419,12 +419,13 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     for (const m of host.managedSessions()) {
       if (host.isReplaced(m.id)) continue
       const t = all.get(m.id)
+      // A saved session (sessions.json, its old names) mapped to the session's wire names (Change 2).
       const p: Partial<Rec> = {
-        cwd: m.cwd,
-        origin: 'hypernova',
-        state: m.engine === 'term' || host.isDeleted(m.id) ? 'ended' : 'idle',
-        createdAt: m.createdAt,
-        lastActivityAt: t ? Math.max(m.createdAt, t.mtime) : m.createdAt,
+        workFolder: m.cwd,
+        startedIn: 'this_app',
+        condition: m.engine === 'term' || host.isDeleted(m.id) ? 'over' : 'resting',
+        madeTime: m.createdAt,
+        recentTime: t ? Math.max(m.createdAt, t.mtime) : m.createdAt,
       }
       if (t) p.transcriptPath = t.path
       host.upsertSession(m.id, p)
@@ -442,7 +443,7 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     host.startAfterBoot(
       (id) => {
         const r = host.getSession(id)
-        return r && r.state === 'ended' && !host.isSdk(id) && !host.isDeleted(id) ? r.lastActivityAt : undefined
+        return r && r.condition === 'over' && !host.isSdk(id) && !host.isDeleted(id) ? r.recentTime : undefined
       },
       () => host.managedSessions().filter((m) => m.engine === 'term' && !host.isDeleted(m.id)).map((m) => m.id),
     )
@@ -477,16 +478,16 @@ export function openTranscripts(host: TranscriptsHost): Transcripts {
     } catch {
       return false
     }
-    return folders.some((f) => existsSync(join(projects, f, `${r.id}.jsonl`)))
+    return folders.some((f) => existsSync(join(projects, f, `${r.ref}.jsonl`)))
   }
 
   function carryClearedTitle(from: string, to: string): void {
     const a = host.getSession(from)
     const b = host.getSession(to)
-    if (!a || !b || !a.title || b.title === a.title) return
+    if (!a || !b || !a.heading || b.heading === a.heading) return
     const st = b.parse
     if (st && (st.title || host.namingTitle(host.fallbackTitle(st)))) return
-    host.upsertSession(to, { title: a.title })
+    host.upsertSession(to, { heading: a.heading })
   }
 
   return {

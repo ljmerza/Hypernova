@@ -241,17 +241,17 @@ export function openRegistry(host: RegistryHost): Registry {
           lastActivityAt = null
         }
         rec = host.upsertSession(sessionId, {
-          cwd,
-          origin: 'terminal',
-          state: 'ended',
-          lastActivityAt: lastActivityAt ?? startedAt ?? Date.now(),
-          createdAt: startedAt ?? Date.now(),
+          workFolder: cwd,
+          startedIn: 'tty',
+          condition: 'over',
+          recentTime: lastActivityAt ?? startedAt ?? Date.now(),
+          madeTime: startedAt ?? Date.now(),
         })
       }
       const name = nonEmpty(job.name)
-      if (name && rec.title === NEW_SESSION) {
-        const title = host.trimText(name, NAME_MAX)
-        if (title) rec = host.upsertSession(sessionId, { title })
+      if (name && rec.heading === NEW_SESSION) {
+        const heading = host.trimText(name, NAME_MAX)
+        if (heading) rec = host.upsertSession(sessionId, { heading })
       }
 
       // 6. Died.
@@ -272,14 +272,14 @@ export function openRegistry(host: RegistryHost): Registry {
 
       // 8. Without.
       let state: SessionState
-      if (waitsForNothing) state = 'idle'
-      else if (listed === 'blocked') state = 'needs_you'
-      else if (listed === 'working') state = 'starting'
-      else state = 'idle'
+      if (waitsForNothing) state = 'resting'
+      else if (listed === 'blocked') state = 'your_turn'
+      else if (listed === 'working') state = 'launching'
+      else state = 'resting'
       let question: string | null = null
-      if (state === 'needs_you' && needs !== null && !(isDialogNeeds(needs) && rec.term)) question = needs
-      if (rec.state !== state || (rec.question ?? null) !== question) {
-        host.upsertSession(sessionId, { state, activity: question, question })
+      if (state === 'your_turn' && needs !== null && !(isDialogNeeds(needs) && rec.tty)) question = needs
+      if (rec.condition !== state || (rec.inquiry ?? null) !== question) {
+        host.upsertSession(sessionId, { condition: state, busyWith: question, inquiry: question })
       }
     }
 
@@ -290,15 +290,15 @@ export function openRegistry(host: RegistryHost): Registry {
       if (at !== undefined && Date.now() - at < NOTED_GRACE_MS) continue
       forgetJob(id)
       const rec = host.getSession(id)
-      if (!rec || typeof rec.pid === 'number' || rec.state === 'ended') continue
-      if (host.hasTranscript(rec) || host.managed(id)) host.upsertSession(id, { state: 'ended', activity: null })
+      if (!rec || typeof rec.pid === 'number' || rec.condition === 'over') continue
+      if (host.hasTranscript(rec) || host.managed(id)) host.upsertSession(id, { condition: 'over', busyWith: null })
       else forgetSession(id)
     }
 
     // The deaths, said once.
     for (const d of host.seeJobs(seen)) {
       host.log('claude agents job died:', d.job, d.reason ?? '(no reason given)')
-      host.broadcast({ t: 'job.died', sessionId: d.sessionId, job: d.job, reason: d.reason, at: d.at })
+      host.broadcast({ topic: 'job.died', chatRef: d.sessionId, chore: d.job, cause: d.reason, moment: d.at })
     }
   }
 
@@ -347,7 +347,7 @@ export function openRegistry(host: RegistryHost): Registry {
       // 4. Its record.
       const stamp = finite(e.statusUpdatedAt) ?? finite(e.updatedAt)
       let rec: Rec =
-        host.getSession(id) ?? host.upsertSession(id, { cwd: e.cwd, origin: 'terminal', lastActivityAt: stamp ?? Date.now() })
+        host.getSession(id) ?? host.upsertSession(id, { workFolder: e.cwd, startedIn: 'tty', recentTime: stamp ?? Date.now() })
 
       // 5. Its pid, directly; foreign terminal noted.
       rec.pid = e.pid
@@ -360,36 +360,36 @@ export function openRegistry(host: RegistryHost): Registry {
 
       // 6. Its state.
       const pending = host.hasPending(id)
-      const dialog = rec.menu?.permission != null
+      const dialog = rec.dialog?.permission != null
       let state: SessionState
-      if (pending || dialog) state = 'needs_you'
-      else if (e.status === 'busy' && !(mainIsIdle(id) && host.backgroundRunning(id))) state = 'working'
-      else if (e.status === 'waiting' || (jobProc && listState.get(id) === 'blocked')) state = 'needs_you'
-      else state = 'idle'
+      if (pending || dialog) state = 'your_turn'
+      else if (e.status === 'busy' && !(mainIsIdle(id) && host.backgroundRunning(id))) state = 'busy'
+      else if (e.status === 'waiting' || (jobProc && listState.get(id) === 'blocked')) state = 'your_turn'
+      else state = 'resting'
 
       // 7. Its question.
       const question =
-        jobProc && state === 'needs_you' && !pending && !dialog && e.status !== 'waiting' ? questionOf(id) : null
+        jobProc && state === 'your_turn' && !pending && !dialog && e.status !== 'waiting' ? questionOf(id) : null
 
       // 8. The patch.
-      const patch: Record<string, unknown> = { pid: e.pid, question }
-      if (question) patch.activity = question
+      const patch: Record<string, unknown> = { pid: e.pid, inquiry: question }
+      if (question) patch.busyWith = question
       if (jobProc) {
-        patch.agentOutdated = typeof e.version === 'string' ? host.outdatedClaude(e.version, installedVersion()) : undefined
+        patch.engineOutdated = typeof e.version === 'string' ? host.outdatedClaude(e.version, installedVersion()) : undefined
       }
-      if (state !== rec.state) {
-        patch.state = state
-        const own = finite(rec.lastActivityAt)
+      if (state !== rec.condition) {
+        patch.condition = state
+        const own = finite(rec.recentTime)
         const at = stamp ?? own
-        if (at !== null) patch.lastActivityAt = own === null ? at : Math.max(own, at)
+        if (at !== null) patch.recentTime = own === null ? at : Math.max(own, at)
       }
-      if (state === 'working' && !rec.turnStartedAt) {
+      if (state === 'busy' && !rec.roundLaunchTime) {
         const s = finite(e.statusUpdatedAt)
-        if (s !== null && s > 0 && s <= Date.now()) patch.turnStartedAt = s
+        if (s !== null && s > 0 && s <= Date.now()) patch.roundLaunchTime = s
       }
-      if (state === 'idle') patch.activity = null
+      if (state === 'resting') patch.busyWith = null
       const name = nonEmpty(e.name)
-      if (name && rec.title === NEW_SESSION) patch.title = name
+      if (name && rec.heading === NEW_SESSION) patch.heading = name
       host.upsertSession(id, patch)
 
       // 9. The foreign terminal changed: the pid alone doesn't show.
@@ -398,17 +398,17 @@ export function openRegistry(host: RegistryHost): Registry {
 
     // Records whose process went away.
     for (const rec of host.listSessionRecs()) {
-      const id = rec.id
+      const id = rec.ref
       if (live.has(id)) continue
       const pid = rec.pid
       if (typeof pid !== 'number') continue
       if (host.isSdk(id)) continue
       if (oldProcess(id, pid)) continue
-      if (rec.state === 'ended') {
+      if (rec.condition === 'over') {
         if (!host.processAlive(pid)) rec.pid = null
         continue
       }
-      host.upsertSession(id, { state: 'ended', activity: null, pid: null, agentOutdated: undefined })
+      host.upsertSession(id, { condition: 'over', busyWith: null, pid: null, engineOutdated: undefined })
       foreign.delete(id)
       if (!host.processAlive(pid)) {
         mainStop.delete(id)
@@ -419,8 +419,8 @@ export function openRegistry(host: RegistryHost): Registry {
     // The sessions open now.
     const open = host
       .listSessionRecs()
-      .filter((r) => r.state !== 'ended' && !host.isSdk(r.id) && r.agent !== 'codex')
-      .map((r) => r.id)
+      .filter((r) => r.condition !== 'over' && !host.isSdk(r.ref) && r.engine !== 'codex')
+      .map((r) => r.ref)
     for (const id of host.noteOpen(open)) {
       if (host.getSession(id)) host.upsertSession(id, {})
     }
@@ -478,13 +478,13 @@ export function openRegistry(host: RegistryHost): Registry {
       host.forgetBlocked(id)
       host.runsAgain(id)
       host.upsertSession(id, {
-        state: 'ended',
-        activity: null,
-        question: null,
+        condition: 'over',
+        busyWith: null,
+        inquiry: null,
         pid: null,
-        stoppedForAway: false,
-        agentOutdated: undefined,
-        blocked: null,
+        pausedAway: false,
+        engineOutdated: undefined,
+        heldUp: null,
       })
     },
 

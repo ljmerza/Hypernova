@@ -49,40 +49,40 @@ test('list notes the job and its state; agentStopped for stopped, done and faile
   assert.equal(seen[2]!.state, '')
 })
 
-test('list new record: lastActivityAt from the transcript time, createdAt from startedAt', () => {
+test('list new record: recentTime from the transcript time, madeTime from startedAt', () => {
   const h = fake()
   const reg = openRegistry(h)
   h.writeTranscript('/w', 's1', 1_700_000_000_000)
   reg.applyAgentList([job('j1', 's1', { state: 'done', startedAt: 1_600_000_000_000 })])
-  assert.deepEqual(h.upserts('s1')[0], { cwd: '/w', origin: 'terminal', state: 'ended', lastActivityAt: 1_700_000_000_000, createdAt: 1_600_000_000_000 })
+  assert.deepEqual(h.upserts('s1')[0], { workFolder: '/w', startedIn: 'tty', condition: 'over', recentTime: 1_700_000_000_000, madeTime: 1_600_000_000_000 })
 })
 
-test('list new record: without a transcript, lastActivityAt is startedAt, else now', () => {
+test('list new record: without a transcript, recentTime is startedAt, else now', () => {
   const realNow = Date.now
   try {
     Date.now = () => 55_555
     const h = fake()
     const reg = openRegistry(h)
     reg.applyAgentList([job('j1', 's1', { state: 'done', startedAt: 3000 }), job('j2', 's2', { state: 'done', startedAt: null })])
-    assert.equal(h.upserts('s1')[0]!.lastActivityAt, 3000)
-    assert.equal(h.upserts('s1')[0]!.createdAt, 3000)
-    assert.equal(h.upserts('s2')[0]!.lastActivityAt, 55_555)
-    assert.equal(h.upserts('s2')[0]!.createdAt, 55_555)
+    assert.equal(h.upserts('s1')[0]!.recentTime, 3000)
+    assert.equal(h.upserts('s1')[0]!.madeTime, 3000)
+    assert.equal(h.upserts('s2')[0]!.recentTime, 55_555)
+    assert.equal(h.upserts('s2')[0]!.madeTime, 55_555)
   } finally {
     Date.now = realNow
   }
 })
 
-test('list states without a process: working starting, blocked needs_you, done/stopped idle; a held record is not recreated', () => {
+test('list states without a process: working launching, blocked your_turn, done/stopped resting; a held record is not recreated', () => {
   const h = fake()
   const reg = openRegistry(h)
   h.writeJobState('j2', { state: 'blocked', sessionId: 's2', needs: 'Should I push?' })
   reg.applyAgentList([job('j1', 's1'), job('j2', 's2', { state: 'blocked' }), job('j3', 's3', { state: 'done' }), job('j4', 's4', { state: 'stopped' })])
-  assert.equal(h.getSession('s1')!.state, 'starting')
-  assert.equal(h.getSession('s2')!.state, 'needs_you')
-  assert.equal(h.getSession('s2')!.question, 'Should I push?')
-  assert.equal(h.getSession('s3')!.state, 'idle')
-  assert.equal(h.getSession('s4')!.state, 'idle')
+  assert.equal(h.getSession('s1')!.condition, 'launching')
+  assert.equal(h.getSession('s2')!.condition, 'your_turn')
+  assert.equal(h.getSession('s2')!.inquiry, 'Should I push?')
+  assert.equal(h.getSession('s3')!.condition, 'resting')
+  assert.equal(h.getSession('s4')!.condition, 'resting')
   h.clearCalls()
   reg.applyAgentList([job('j1', 's1'), job('j2', 's2', { state: 'blocked' }), job('j3', 's3', { state: 'done' }), job('j4', 's4', { state: 'stopped' })])
   assert.equal(h.upserts().length, 0, 'nothing differs: no upsert')
@@ -91,20 +91,20 @@ test('list states without a process: working starting, blocked needs_you, done/s
 test('list with a process: the poll decides its state', () => {
   const h = fake()
   const reg = openRegistry(h)
-  h.addRec('s1', { state: 'working', pid: process.pid })
+  h.addRec('s1', { condition: 'busy', pid: process.pid })
   reg.applyAgentList([job('j1', 's1', { state: 'done' })])
-  assert.equal(h.getSession('s1')!.state, 'working')
+  assert.equal(h.getSession('s1')!.condition, 'busy')
   assert.equal(h.upserts('s1').length, 0)
 })
 
 test('list name titles only a New session, cut to 80', () => {
   const h = fake()
   const reg = openRegistry(h)
-  h.addRec('s2', { title: 'Kept title' })
+  h.addRec('s2', { heading: 'Kept title' })
   const long = 'n'.repeat(120)
   reg.applyAgentList([job('j1', 's1', { name: long }), job('j2', 's2', { name: 'other' })])
-  assert.equal(h.getSession('s1')!.title.length, 80)
-  assert.equal(h.getSession('s2')!.title, 'Kept title')
+  assert.equal(h.getSession('s1')!.heading.length, 80)
+  assert.equal(h.getSession('s2')!.heading, 'Kept title')
 })
 
 test('list /clear in a job moves held prompts and the cleared title to the new session', () => {
@@ -142,18 +142,18 @@ test('list keeps a just-noted job for 15 seconds when a list does not name it, t
     Date.now = () => now
     const h = fake({ transcripts: new Set(['s1']) })
     const reg = openRegistry(h)
-    h.addRec('s1', { state: 'starting' })
+    h.addRec('s1', { condition: 'launching' })
     reg.noteAgentJob('s1', 'j1')
     assert.equal(reg.agentJobOf('s1'), 'j1')
     assert.equal(reg.agentStopped('s1'), false)
     now += 14_999
     reg.applyAgentList([])
     assert.equal(reg.agentJobOf('s1'), 'j1')
-    assert.equal(h.getSession('s1')!.state, 'starting')
+    assert.equal(h.getSession('s1')!.condition, 'launching')
     now += 1
     reg.applyAgentList([])
     assert.equal(reg.agentJobOf('s1'), null)
-    assert.equal(h.getSession('s1')!.state, 'ended')
+    assert.equal(h.getSession('s1')!.condition, 'over')
   } finally {
     Date.now = realNow
   }
@@ -164,17 +164,17 @@ test('list forgets an unnamed job: a conversation (transcript or managed) ends, 
   const reg = openRegistry(h)
   reg.applyAgentList([job('j1', 'conv'), job('j2', 'mgd'), job('j3', 'shell'), job('j4', 'withpid'), job('j5', 'ended', { state: 'done' })])
   h.getSession('withpid')!.pid = process.pid
-  h.getSession('withpid')!.state = 'working'
-  h.getSession('ended')!.state = 'ended'
+  h.getSession('withpid')!.condition = 'busy'
+  h.getSession('ended')!.condition = 'over'
   h.clearCalls()
   reg.applyAgentList([])
-  assert.deepEqual(h.upserts('conv'), [{ state: 'ended', activity: null }])
-  assert.deepEqual(h.upserts('mgd'), [{ state: 'ended', activity: null }])
+  assert.deepEqual(h.upserts('conv'), [{ condition: 'over', busyWith: null }])
+  assert.deepEqual(h.upserts('mgd'), [{ condition: 'over', busyWith: null }])
   assert.equal(h.getSession('shell'), undefined)
   assert.deepEqual(h.called('removeRecord').map((c) => c.args[0]), ['shell'])
   assert.deepEqual(h.called('forgetBlocked').map((c) => c.args[0]), ['shell'])
-  assert.equal(h.getSession('withpid')!.state, 'working')
-  assert.equal(h.getSession('ended')!.state, 'ended', 'an ended record is left alone')
+  assert.equal(h.getSession('withpid')!.condition, 'busy')
+  assert.equal(h.getSession('ended')!.condition, 'over', 'an ended record is left alone')
   assert.equal(h.upserts('ended').length, 0)
   for (const id of ['conv', 'mgd', 'shell', 'withpid']) assert.equal(reg.agentJobOf(id), null)
 })
@@ -185,14 +185,14 @@ test('list needs: a hook failure prefix is removed and the rest cut to 300', () 
   const ask = 'Why ' + 'x'.repeat(400)
   h.writeJobState('j1', { state: 'blocked', sessionId: 's1', needs: `  PermissionRequest hook failed: socket hang up ·   ${ask}  ` })
   h.writeJobState('j2', { state: 'blocked', sessionId: 's2', needs: 'PermissionRequest hook failed: socket hang up · approve Bash: ls' })
-  h.addRec('s2', { term: { id: 't' } })
+  h.addRec('s2', { tty: { ref: 't' } })
   reg.applyAgentList([job('j1', 's1', { state: 'blocked' }), job('j2', 's2', { state: 'blocked' })])
-  const q = h.getSession('s1')!.question as string
+  const q = h.getSession('s1')!.inquiry as string
   assert.equal(q.length, 300)
   assert.ok(q.startsWith('Why xxx'))
   // The ask is a dialog's needs once the prefix is gone: with a terminal, no question.
-  assert.equal(h.getSession('s2')!.state, 'needs_you')
-  assert.equal(h.getSession('s2')!.question, null)
+  assert.equal(h.getSession('s2')!.condition, 'your_turn')
+  assert.equal(h.getSession('s2')!.inquiry, null)
 })
 
 test('list needs: unreadable, missing or empty needs leave a blocked job needing you with no question', () => {
@@ -203,8 +203,8 @@ test('list needs: unreadable, missing or empty needs leave a blocked job needing
   h.writeJobState('j3', { state: 'blocked', sessionId: 's3', needs: '   ' })
   reg.applyAgentList([job('j1', 's1', { state: 'blocked' }), job('j2', 's2', { state: 'blocked' }), job('j3', 's3', { state: 'blocked' }), job('j4', 's4', { state: 'blocked' })])
   for (const id of ['s1', 's2', 's3', 's4']) {
-    assert.equal(h.getSession(id)!.state, 'needs_you', id)
-    assert.equal(h.getSession(id)!.question, null, id)
+    assert.equal(h.getSession(id)!.condition, 'your_turn', id)
+    assert.equal(h.getSession(id)!.inquiry, null, id)
   }
 })
 
@@ -215,12 +215,12 @@ test('list needs: dialog needs (approve, answer, awaiting input) are not questio
   needs.forEach((n, i) => {
     h.writeJobState(`t${i}`, { state: 'blocked', needs: n })
     h.writeJobState(`n${i}`, { state: 'blocked', needs: n })
-    h.addRec(`st${i}`, { term: { id: 'x' } })
+    h.addRec(`st${i}`, { tty: { ref: 'x' } })
   })
   reg.applyAgentList(needs.flatMap((_, i) => [job(`t${i}`, `st${i}`, { state: 'blocked' }), job(`n${i}`, `sn${i}`, { state: 'blocked' })]))
   needs.forEach((n, i) => {
-    assert.equal(h.getSession(`st${i}`)!.question, null)
-    assert.equal(h.getSession(`sn${i}`)!.question, n)
+    assert.equal(h.getSession(`st${i}`)!.inquiry, null)
+    assert.equal(h.getSession(`sn${i}`)!.inquiry, n)
   })
 })
 
@@ -272,7 +272,7 @@ test('list: a job removed with no process and listed with no pid is judged by it
     assert.equal(pids.length, 1)
     assert.equal(pids[0], undefined)
     assert.equal(h.removals.has('s1'), false)
-    assert.equal(h.recs.get('s1')!.state, 'starting')
+    assert.equal(h.recs.get('s1')!.condition, 'launching')
     assert.equal(reg.agentJobOf('s1'), 'j1')
 
     // Listed with no pid, started before the removal: still off Home, passed over.
@@ -282,7 +282,7 @@ test('list: a job removed with no process and listed with no pid is judged by it
     const before = h2.upserts('s2').length
     reg2.applyAgentList([{ id: 'j2', sessionId: 's2', cwd: '/w', state: 'working', startedAt: 40_000 } as AgentJob])
     assert.equal(h2.removals.has('s2'), true)
-    assert.equal(h2.recs.get('s2')!.state, 'ended')
+    assert.equal(h2.recs.get('s2')!.condition, 'over')
     assert.equal(h2.upserts('s2').length, before)
     assert.equal(reg2.agentJobOf('s2'), null)
   } finally {

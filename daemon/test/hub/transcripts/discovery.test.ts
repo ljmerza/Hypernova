@@ -27,12 +27,12 @@ test('rule 5: a big first prompt (one line of 600 KB of pasted images) still giv
     s.t.discover()
     const r = s.recs.get('big1')
     assert.ok(r, 'the session is in History')
-    assert.equal(r.cwd, CWD)
-    assert.match(r.title, /^Make the header look like this/)
+    assert.equal(r.workFolder, CWD)
+    assert.match(r.heading, /^Make the header look like this/)
     assert.equal(r.transcriptPath, path)
-    assert.equal(r.state, 'ended')
-    assert.equal(r.createdAt, T0, 'created when its first line was written')
-    assert.equal(Math.round(r.lastActivityAt / 1000), Math.round((now - 1000) / 1000))
+    assert.equal(r.condition, 'over')
+    assert.equal(r.madeTime, T0, 'created when its first line was written')
+    assert.equal(Math.round(r.recentTime / 1000), Math.round((now - 1000) / 1000))
   } finally {
     s.close()
   }
@@ -49,7 +49,7 @@ test('rule 6: a rename beats the AI\'s title, though Claude Code writes the AI\'
     ])
     setMtime(path, Date.now())
     s.t.discover()
-    assert.equal(s.recs.get('ren1')!.title, 'My rename')
+    assert.equal(s.recs.get('ren1')!.heading, 'My rename')
   } finally {
     s.close()
   }
@@ -61,14 +61,14 @@ test('rule 6: a rename beats the AI\'s title, though Claude Code writes the AI\'
     const path = s.transcript('ren2', convo('first prompt', 'the reply'))
     const r = s.rec('ren2', { transcriptPath: path })
     s.t.ensureParsed(r)
-    assert.equal(r.title, 'first prompt')
+    assert.equal(r.heading, 'first prompt')
     appendFileSync(path, JSON.stringify({ type: 'ai-title', aiTitle: 'AI title' }) + '\n')
     s.t.readQueueNow('ren2')
-    assert.equal(r.title, 'AI title')
+    assert.equal(r.heading, 'AI title')
     appendFileSync(path, JSON.stringify({ type: 'custom-title', customTitle: 'My rename' }) + '\n')
     appendFileSync(path, JSON.stringify({ type: 'ai-title', aiTitle: 'Later AI title' }) + '\n')
     s.t.readQueueNow('ren2')
-    assert.equal(r.title, 'My rename')
+    assert.equal(r.heading, 'My rename')
   } finally {
     s.close()
   }
@@ -87,7 +87,7 @@ test('rule 6: in History a rename far from the end, found by the head reading, s
     ])
     setMtime(path, Date.now())
     s.t.discover()
-    assert.equal(s.recs.get('ren3')!.title, 'Early rename')
+    assert.equal(s.recs.get('ren3')!.heading, 'Early rename')
   } finally {
     s.close()
   }
@@ -108,8 +108,8 @@ test('History takes Claude\'s last words from the newest real reply, and an AI t
     setMtime(path, Date.now())
     s.t.discover()
     const r = s.recs.get('lw1')!
-    assert.equal(r.lastText, 'the real last words')
-    assert.equal(r.title, 'Doing it', 'with no rename, the AI title beats the first prompt')
+    assert.equal(r.latestWords, 'the real last words')
+    assert.equal(r.heading, 'Doing it', 'with no rename, the AI title beats the first prompt')
   } finally {
     s.close()
   }
@@ -132,16 +132,16 @@ test('discover: managed sessions\' states, transcript paths and activity; replac
     s.opts.sdk.add('m-sdk')
     s.t.discover()
     const term = s.recs.get('m-term')!
-    assert.equal(term.state, 'ended')
-    assert.equal(term.origin, 'hypernova')
+    assert.equal(term.condition, 'over')
+    assert.equal(term.startedIn, 'this_app')
     assert.equal(term.transcriptPath, termPath, 'wherever Claude Code wrote it')
-    assert.equal(Math.round(term.lastActivityAt), Math.round(created + DAY))
+    assert.equal(Math.round(term.recentTime), Math.round(created + DAY))
     const sdk = s.recs.get('m-sdk')!
-    assert.equal(sdk.state, 'idle')
-    assert.equal(sdk.lastActivityAt, created)
+    assert.equal(sdk.condition, 'resting')
+    assert.equal(sdk.recentTime, created)
     const sdkPatch = s.upserts.find((u) => u.id === 'm-sdk')!.patch
     assert.equal('transcriptPath' in sdkPatch, false, 'no transcript found: no path')
-    assert.equal(s.recs.get('m-del')!.state, 'ended')
+    assert.equal(s.recs.get('m-del')!.condition, 'over')
     assert.equal(s.recs.has('m-rep'), false)
   } finally {
     s.close()
@@ -189,7 +189,7 @@ test('discover: the same id in two folders is the one written last', () => {
     mkdirSync(join(s.claudeDir, 'projects', 'unreadable-file-not-folder'), { recursive: true })
     writeFileSync(join(s.claudeDir, 'projects', 'stray.jsonl'), 'x')
     s.t.discover()
-    assert.equal(s.recs.get('dup')!.cwd, '/newer')
+    assert.equal(s.recs.get('dup')!.workFolder, '/newer')
     assert.equal(s.recs.get('dup')!.transcriptPath, b)
   } finally {
     s.close()
@@ -224,9 +224,9 @@ test('discover: startAfterBoot gets lastActivity (ended, not SDK, not deleted) a
     const [[lastActivity, termSessions]] = s.of('startAfterBoot') as [[(id: string) => number | undefined, () => string[]]]
     assert.equal(lastActivity('t1'), 100)
     assert.equal(lastActivity('t2'), undefined, 'deleted')
-    s.recs.get('k1')!.state = 'ended'
+    s.recs.get('k1')!.condition = 'over'
     assert.equal(lastActivity('k1'), undefined, 'SDK')
-    s.recs.get('t1')!.state = 'idle'
+    s.recs.get('t1')!.condition = 'resting'
     assert.equal(lastActivity('t1'), undefined, 'not ended')
     assert.equal(lastActivity('nobody'), undefined)
     assert.deepEqual(termSessions(), ['t1'])
@@ -242,7 +242,7 @@ test('an SDK session found in History that is not deleted keeps its state', () =
     setMtime(p, Date.now())
     s.opts.sdk.add('sdk1')
     s.t.discover()
-    assert.equal(s.recs.get('sdk1')!.state, 'idle')
+    assert.equal(s.recs.get('sdk1')!.condition, 'resting')
   } finally {
     s.close()
   }
@@ -265,7 +265,7 @@ test('discoverOlder adds only offered or deleted transcripts, quietly, with one 
     s.opts.offered.add(paths.o03)
     s.opts.replaced.add('o03')
     s.opts.offered.add(paths.o04)
-    s.rec('o04', { title: 'held already' })
+    s.rec('o04', { heading: 'held already' })
     s.sent.length = 0
     s.upserts.length = 0
     let yielded = false
@@ -276,12 +276,12 @@ test('discoverOlder adds only offered or deleted transcripts, quietly, with one 
     assert.equal(added, 4)
     assert.ok(yielded, 'it yields to the event loop')
     assert.deepEqual([...s.recs.keys()].sort(), ['o01', 'o02', 'o04', 'o30', 'o44'])
-    assert.equal(s.recs.get('o04')!.title, 'held already')
+    assert.equal(s.recs.get('o04')!.heading, 'held already')
     assert.ok(s.upserts.length >= 4 && s.upserts.every((u) => u.quiet), 'quietly')
     assert.deepEqual(s.sent, [])
     assert.equal(s.of('resyncClients').length, 1)
-    assert.equal(s.recs.get('o02')!.state, 'ended')
-    assert.equal(s.recs.get('o01')!.title, 'old 1')
+    assert.equal(s.recs.get('o02')!.condition, 'over')
+    assert.equal(s.recs.get('o01')!.heading, 'old 1')
 
     assert.equal(await s.t.discoverOlder(), 0)
     assert.equal(s.of('resyncClients').length, 1, 'none added: no resync')
@@ -309,12 +309,12 @@ test('hasTranscript: its path exists, or some project folder has <id>.jsonl', ()
 test('carryClearedTitle carries the title on when the new session has none of its own', () => {
   const s = makeHost()
   try {
-    s.rec('from', { title: 'Refactor the parser' })
+    s.rec('from', { heading: 'Refactor the parser' })
     const to = s.rec('to', { transcriptPath: join(s.root, 'none.jsonl') })
     s.t.ensureParsed(to)
     s.upserts.length = 0
     s.t.carryClearedTitle('from', 'to')
-    assert.equal(to.title, 'Refactor the parser')
+    assert.equal(to.heading, 'Refactor the parser')
     assert.equal(s.upserts.length, 1)
     s.t.carryClearedTitle('from', 'to')
     assert.equal(s.upserts.length, 1, 'same title: nothing')
@@ -329,13 +329,13 @@ test('carryClearedTitle carries the title on when the new session has none of it
 test('carryClearedTitle leaves a new session that has a title of its own', () => {
   const s = makeHost()
   try {
-    s.rec('from', { title: 'Refactor the parser' })
+    s.rec('from', { heading: 'Refactor the parser' })
     const p = s.transcript('to', [userLine('u1', null, 'a brand new topic')])
     const to = s.rec('to', { transcriptPath: p })
     s.t.ensureParsed(to)
     s.upserts.length = 0
     s.t.carryClearedTitle('from', 'to')
-    assert.equal(to.title, 'a brand new topic')
+    assert.equal(to.heading, 'a brand new topic')
     assert.deepEqual(s.upserts, [])
   } finally {
     s.close()

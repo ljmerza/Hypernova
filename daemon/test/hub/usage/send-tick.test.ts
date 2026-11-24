@@ -6,15 +6,15 @@ import { fakeHost, withClock, H, DAY, type RateCall } from './host.ts'
 
 const T = 1_800_000_000_000
 
-test('sendUsage always sends {t: "usage", usage: getUsage()}', () => {
+test('sendUsage always sends {topic: "allowance.changed", allowance: getUsage()}', () => {
   withClock(T, () => {
     const h = fakeHost({ rateValue: { k: 1 } })
     const m = openUsage(h)
     m.sendUsage()
     m.sendUsage()
     assert.equal(h.messages.length, 2)
-    assert.deepEqual(h.messages[0], { t: 'usage', usage: m.getUsage() })
-    assert.deepEqual(Object.keys(h.messages[0]), ['t', 'usage'])
+    assert.deepEqual(h.messages[0], { topic: 'allowance.changed', allowance: m.getUsage() })
+    assert.deepEqual(Object.keys(h.messages[0]), ['topic', 'allowance'])
   })
 })
 
@@ -31,7 +31,7 @@ test('tickUsage sends nothing when nothing changed since the last send', () => {
   withClock(T, (clock) => {
     const h = fakeHost()
     const m = openUsage(h)
-    m.offerUsage({ pct: 10, resetsAt: T + H }, { pct: 10, resetsAt: T + DAY }, T)
+    m.offerUsage({ percentUsed: 10, refillTime: T + H }, { percentUsed: 10, refillTime: T + DAY }, T)
     clock.now = T + 30 * 60_000
     m.tickUsage()
     m.tickUsage()
@@ -43,14 +43,14 @@ test('tickUsage sends when a window rolled over since the last send, then not ag
   withClock(T, (clock) => {
     const h = fakeHost()
     const m = openUsage(h)
-    m.offerUsage({ pct: 80, resetsAt: T + H }, { pct: 10, resetsAt: T + DAY }, T)
+    m.offerUsage({ percentUsed: 80, refillTime: T + H }, { percentUsed: 10, refillTime: T + DAY }, T)
     clock.now = T + H
     m.tickUsage()
     assert.equal(h.messages.length, 1)
     clock.now = T + H + 1
     m.tickUsage()
     assert.equal(h.messages.length, 2)
-    assert.deepEqual(h.messages[1].usage.fiveHour, { pct: 0, resetsAt: T + 6 * H })
+    assert.deepEqual(h.messages[1].allowance.shortWindow, { percentUsed: 0, refillTime: T + 6 * H })
     clock.now = T + H + 1000
     m.tickUsage()
     assert.equal(h.messages.length, 2)
@@ -61,11 +61,11 @@ test('tickUsage sends when a per-model week rolled over', () => {
   withClock(T, (clock) => {
     const h = fakeHost()
     const m = openUsage(h)
-    m.offerModelUsage([{ label: 'Opus', pct: 50, resetsAt: T + DAY }], T)
+    m.offerModelUsage([{ caption: 'Opus', percentUsed: 50, refillTime: T + DAY }], T)
     clock.now = T + DAY + 1
     m.tickUsage()
     assert.equal(h.messages.length, 2)
-    assert.deepEqual(h.messages[1].usage.models, [{ label: 'Opus', pct: 0, resetsAt: T + 8 * DAY }])
+    assert.deepEqual(h.messages[1].allowance.perLlm, [{ caption: 'Opus', percentUsed: 0, refillTime: T + 8 * DAY }])
   })
 })
 
@@ -80,14 +80,14 @@ test('tickUsage sends when the host\'s rate changes, appears or goes', () => {
     rate = { perHour: 2 }
     m.tickUsage()
     assert.equal(h.messages.length, 2)
-    assert.deepEqual(h.messages[1].usage.rate, { perHour: 2 })
+    assert.deepEqual(h.messages[1].allowance.pace, { perHour: 2 })
     rate = { perHour: 3 }
     m.tickUsage()
     assert.equal(h.messages.length, 3)
     rate = null
     m.tickUsage()
     assert.equal(h.messages.length, 4)
-    assert.equal(h.messages[3].usage.rate, null)
+    assert.equal(h.messages[3].allowance.pace, null)
   })
 })
 
@@ -99,7 +99,7 @@ test('tickUsage passes working() through to the rate, and sends when that makes 
     h.isWorking = true
     m.tickUsage()
     assert.equal(h.messages.length, 2)
-    assert.deepEqual(h.messages[1].usage.rate, { w: true })
+    assert.deepEqual(h.messages[1].allowance.pace, { w: true })
   })
 })
 
@@ -111,7 +111,7 @@ test('tickUsage sends when the account goes stale and when it comes back', () =>
     h.isStale = true
     m.tickUsage()
     assert.equal(h.messages.length, 2)
-    assert.equal(h.messages[1].usage.source, 'stale')
+    assert.equal(h.messages[1].allowance.comesFrom, 'outdated')
     m.tickUsage()
     assert.equal(h.messages.length, 2)
     h.isStale = false
@@ -135,9 +135,9 @@ test('tickUsage sends the same usage it compared (the host is asked for the rate
 test('the meter reads Date.now at each use (replaced after opening)', () => {
   const h = fakeHost()
   const m = openUsage(h) // opened with the real Date.now in place
-  withClock(T, () => m.offerUsage({ pct: 50, resetsAt: T + H }, null, T))
-  withClock(T + H + 1, () => assert.deepEqual(m.getUsage().fiveHour, { pct: 0, resetsAt: T + 6 * H }))
-  withClock(T, () => assert.deepEqual(m.getUsage().fiveHour, { pct: 50, resetsAt: T + H }))
+  withClock(T, () => m.offerUsage({ percentUsed: 50, refillTime: T + H }, null, T))
+  withClock(T + H + 1, () => assert.deepEqual(m.getUsage().shortWindow, { percentUsed: 0, refillTime: T + 6 * H }))
+  withClock(T, () => assert.deepEqual(m.getUsage().shortWindow, { percentUsed: 50, refillTime: T + H }))
 })
 
 test('time moved by replacing Date.now gives the same results as real waiting', async () => {
@@ -145,10 +145,10 @@ test('time moved by replacing Date.now gives the same results as real waiting', 
   const reset = realNow + 40
   const waited = fakeHost()
   const a = openUsage(waited)
-  a.offerUsage({ pct: 70, resetsAt: reset }, { pct: 20, resetsAt: reset + DAY }, realNow)
+  a.offerUsage({ percentUsed: 70, refillTime: reset }, { percentUsed: 20, refillTime: reset + DAY }, realNow)
   const moved = fakeHost()
   const b = openUsage(moved)
-  b.offerUsage({ pct: 70, resetsAt: reset }, { pct: 20, resetsAt: reset + DAY }, realNow)
+  b.offerUsage({ percentUsed: 70, refillTime: reset }, { percentUsed: 20, refillTime: reset + DAY }, realNow)
 
   while (Date.now() <= reset + 5) await sleep(10)
   a.tickUsage()
@@ -164,10 +164,10 @@ test('time moved by replacing Date.now gives the same results as real waiting', 
     Date.now = real
   }
   assert.equal(Date.now, real)
-  assert.deepEqual(fromWaiting.fiveHour, { pct: 0, resetsAt: reset + 5 * H })
-  assert.deepEqual(fromMoving.fiveHour, fromWaiting.fiveHour)
-  assert.deepEqual(fromMoving.sevenDay, fromWaiting.sevenDay)
+  assert.deepEqual(fromWaiting.shortWindow, { percentUsed: 0, refillTime: reset + 5 * H })
+  assert.deepEqual(fromMoving.shortWindow, fromWaiting.shortWindow)
+  assert.deepEqual(fromMoving.weeklyWindow, fromWaiting.weeklyWindow)
   assert.equal(waited.messages.length, 2)
   assert.equal(moved.messages.length, 2)
-  assert.deepEqual(moved.messages[1].usage.fiveHour, waited.messages[1].usage.fiveHour)
+  assert.deepEqual(moved.messages[1].allowance.shortWindow, waited.messages[1].allowance.shortWindow)
 })

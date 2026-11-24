@@ -8,27 +8,31 @@ export type {
   AgentLink, Attachment, Claim, Ev, QueueEntry, QueuedPrompt, TakenPrompt, ToolEv, TranscriptState,
 } from '../../normalize/contract.ts'
 
+// Change 2: a record is the session phones receive, so its fields take the wire's Session names
+// (old names in the comments). The private fields (transcriptPath, parse, pid) keep theirs.
 export type Rec = {
-  id: string
-  title: string                   // "New session" until something names it
-  cwd: string
-  origin: 'hypernova' | 'terminal'
-  state: 'starting' | 'working' | 'needs_you' | 'idle' | 'error' | 'ended'
-  providerId: string
-  model: string | null
-  lastText: string | null
-  lastActivityAt: number
-  createdAt: number
-  queue: QueuedPrompt[]           // what phones see of Claude Code's queue
-  queued: number                  // queue.length
-  term: { id: string } | null     // the shared terminal it runs in, when it does
-  agent?: 'codex'                 // run by Codex: no transcript of Claude's to read
+  ref: string                     // id
+  heading: string                 // title: "New session" until something names it
+  workFolder: string              // cwd
+  startedIn: 'this_app' | 'tty'   // origin: 'hypernova' | 'terminal'
+  // state: 'starting' | 'working' | 'needs_you' | 'idle' | 'error' | 'ended' ('error' has no row: kept)
+  condition: 'launching' | 'busy' | 'your_turn' | 'resting' | 'error' | 'over'
+  backendRef: string              // providerId
+  llm: string | null              // model
+  latestWords: string | null      // lastText
+  recentTime: number              // lastActivityAt
+  madeTime: number                // createdAt
+  upcoming: QueuedPrompt[]        // queue: what phones see of Claude Code's queue
+  waitingCount: number            // queued: upcoming.length
+  tty: { ref: string } | null     // term: the shared terminal it runs in, when it does
+  engine?: 'codex'                // agent: run by Codex, no transcript of Claude's to read
   transcriptPath: string
   parse: TranscriptState | null   // this module's reading of its transcript; null until read
   pid: number | null              // its Claude Code process, when known
   [k: string]: unknown
 }
 
+// The server's own saved record (sessions.json on disk): keeps its names (Change 2).
 export type ManagedSession = {
   id: string
   cwd: string
@@ -91,7 +95,7 @@ export type Transcripts = {
   eventsFor(id: string, limit?: number): Ev[]
   putEvent(id: string, ev: Ev): void
   emitEvent(id: string, eventId: string): void
-  notice(id: string, text: string, tone?: 'info' | 'warn' | 'error'): void
+  notice(id: string, text: string, tone?: 'plain' | 'alert' | 'error'): void
   dropEvent(id: string, eventId: string): void
   readQueueNow(id: string): void
   finalRead(id: string): void

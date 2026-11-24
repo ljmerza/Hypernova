@@ -111,15 +111,15 @@ export function makeFake(o: FakeOptions = {}): Fake {
     },
     addRec(id, fields = {}) {
       const r: Rec = {
-        id,
-        title: 'New session',
-        cwd: '/w',
-        origin: 'terminal',
-        state: 'idle',
-        activity: null,
-        lastActivityAt: 1000,
-        term: null,
-        menu: null,
+        ref: id,
+        heading: 'New session',
+        workFolder: '/w',
+        startedIn: 'tty',
+        condition: 'resting',
+        busyWith: null,
+        recentTime: 1000,
+        tty: null,
+        dialog: null,
         pid: null,
         ...fields,
       }
@@ -133,7 +133,7 @@ export function makeFake(o: FakeOptions = {}): Fake {
     upsertSession(id, patch) {
       rec('upsertSession', id, { ...patch })
       let r = recs.get(id)
-      if (!r) r = fake.addRec(id, { lastActivityAt: Date.now() })
+      if (!r) r = fake.addRec(id, { recentTime: Date.now() })
       Object.assign(r, patch)
       return r
     },
@@ -142,10 +142,10 @@ export function makeFake(o: FakeOptions = {}): Fake {
       rec('removeRecord', id, by)
       return recs.delete(id)
     },
-    inForeignTerminal: (r) => typeof r.pid === 'number' && !r.term && r.foreignOk === true,
+    inForeignTerminal: (r) => typeof r.pid === 'number' && !r.tty && r.foreignOk === true,
     // ── Transcripts
-    ensureParsed: (r) => rec('ensureParsed', r.id),
-    hasTranscript: (r) => opts.transcripts.has(r.id),
+    ensureParsed: (r) => rec('ensureParsed', r.ref),
+    hasTranscript: (r) => opts.transcripts.has(r.ref),
     carryClearedTitle: (from, to) => rec('carryClearedTitle', from, to),
     // ── Approvals
     hasPending: (id) => opts.pending.has(id),

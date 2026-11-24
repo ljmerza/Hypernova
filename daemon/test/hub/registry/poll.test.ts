@@ -52,7 +52,7 @@ test('poll counts a bg process only while the setting is on, with a string jobId
   reg.applyAgentList([listJob('j1', 's1')])
   h.clearCalls()
   reg.pollRegistry()
-  assert.equal(h.getSession('s1')!.state, 'working')
+  assert.equal(h.getSession('s1')!.condition, 'busy')
   assert.equal(h.getSession('s1')!.pid, P)
 
   const h2 = fake({ agentsOn: false })
@@ -92,7 +92,7 @@ test('poll passes over the old process of a restart', () => {
   assert.equal(h.getSession('s1'), undefined)
   reg.clearRestarting('s1')
   reg.pollRegistry()
-  assert.equal(h.getSession('s1')!.state, 'working')
+  assert.equal(h.getSession('s1')!.condition, 'busy')
 })
 
 test('poll clears a removal mark when the process is not the one it stopped', () => {
@@ -102,7 +102,7 @@ test('poll clears a removal mark when the process is not the one it stopped', ()
   h.writeEntry(P, entry('s1', { status: 'busy', startedAt: 2000 }))
   reg.pollRegistry()
   assert.deepEqual(h.called('clearRemoval').map((c) => c.args[0]), ['s1'])
-  assert.equal(h.getSession('s1')!.state, 'working')
+  assert.equal(h.getSession('s1')!.condition, 'busy')
 })
 
 test('poll passes over a removed session whose process is older than the mark', () => {
@@ -115,20 +115,20 @@ test('poll passes over a removed session whose process is older than the mark', 
 })
 
 // ── The states table
-test('poll states table: busy working, waiting needs_you, idle idle, unknown idle', () => {
+test('poll states table: busy busy, waiting your_turn, idle resting, unknown resting', () => {
   const cases: Array<[string, string]> = [
-    ['busy', 'working'],
-    ['waiting', 'needs_you'],
-    ['idle', 'idle'],
-    ['weird', 'idle'],
+    ['busy', 'busy'],
+    ['waiting', 'your_turn'],
+    ['idle', 'resting'],
+    ['weird', 'resting'],
   ]
   for (const [status, want] of cases) {
     const h = fake()
     const reg = openRegistry(h)
     h.writeEntry(P, entry('s1', { status }))
     reg.pollRegistry()
-    assert.equal(h.getSession('s1')!.state, want, status)
-    assert.equal(h.getSession('s1')!.question, null)
+    assert.equal(h.getSession('s1')!.condition, want, status)
+    assert.equal(h.getSession('s1')!.inquiry, null)
   }
 })
 
@@ -140,9 +140,9 @@ test('poll states table: a job process blocked in the list needs you even while 
   h.writeEntry(P, entry('s1', { kind: 'bg', jobId: 'j1', status: 'idle' }))
   reg.pollRegistry()
   const r = h.getSession('s1')!
-  assert.equal(r.state, 'needs_you')
-  assert.equal(r.question, 'Which database should I use?')
-  assert.equal(r.activity, 'Which database should I use?')
+  assert.equal(r.condition, 'your_turn')
+  assert.equal(r.inquiry, 'Which database should I use?')
+  assert.equal(r.busyWith, 'Which database should I use?')
 })
 
 test('poll question: a blocked job process with a dialog needs has no question', () => {
@@ -152,8 +152,8 @@ test('poll question: a blocked job process with a dialog needs has no question',
   reg.applyAgentList([listJob('j1', 's1', 'blocked')])
   h.writeEntry(P, entry('s1', { kind: 'bg', jobId: 'j1', status: 'idle' }))
   reg.pollRegistry()
-  assert.equal(h.getSession('s1')!.state, 'needs_you')
-  assert.equal(h.getSession('s1')!.question, null)
+  assert.equal(h.getSession('s1')!.condition, 'your_turn')
+  assert.equal(h.getSession('s1')!.inquiry, null)
 })
 
 test('poll question: only a job process gets one; not with status waiting, a pending approval, or an interactive process', () => {
@@ -165,8 +165,8 @@ test('poll question: only a job process gets one; not with status waiting, a pen
     reg.applyAgentList([listJob('j1', 's1', 'blocked')])
     h.writeEntry(P, entry('s1', { kind: 'bg', jobId: 'j1', status: 'waiting' }))
     reg.pollRegistry()
-    assert.equal(h.getSession('s1')!.state, 'needs_you')
-    assert.equal(h.getSession('s1')!.question, null)
+    assert.equal(h.getSession('s1')!.condition, 'your_turn')
+    assert.equal(h.getSession('s1')!.inquiry, null)
   }
   // pending approval
   {
@@ -176,7 +176,7 @@ test('poll question: only a job process gets one; not with status waiting, a pen
     reg.applyAgentList([listJob('j1', 's1', 'blocked')])
     h.writeEntry(P, entry('s1', { kind: 'bg', jobId: 'j1', status: 'idle' }))
     reg.pollRegistry()
-    assert.equal(h.getSession('s1')!.question, null)
+    assert.equal(h.getSession('s1')!.inquiry, null)
   }
   // interactive process of a session whose job is blocked
   {
@@ -186,13 +186,13 @@ test('poll question: only a job process gets one; not with status waiting, a pen
     reg.applyAgentList([listJob('j1', 's1', 'blocked')])
     h.writeEntry(P, entry('s1', { kind: 'interactive', status: 'idle' }))
     reg.pollRegistry()
-    assert.equal(h.getSession('s1')!.state, 'idle')
-    assert.equal(h.getSession('s1')!.question, null)
+    assert.equal(h.getSession('s1')!.condition, 'resting')
+    assert.equal(h.getSession('s1')!.inquiry, null)
   }
 })
 
 // ── Versions
-test('poll agentOutdated: set for a job process from its version, installed version read at most once per poll', () => {
+test('poll engineOutdated: set for a job process from its version, installed version read at most once per poll', () => {
   const h = fake({ installed: '2.1.0' })
   const reg = openRegistry(h)
   reg.applyAgentList([listJob('j1', 's1'), listJob('j2', 's2'), listJob('j3', 's3')])
@@ -202,28 +202,28 @@ test('poll agentOutdated: set for a job process from its version, installed vers
   h.clearCalls()
   reg.pollRegistry()
   assert.equal(h.called('installedClaudeVersion').length, 1)
-  assert.deepEqual(h.getSession('s1')!.agentOutdated, { runs: '2.0.0', installed: '2.1.0' })
-  assert.deepEqual(h.getSession('s2')!.agentOutdated, { runs: '2.0.5', installed: '2.1.0' })
+  assert.deepEqual(h.getSession('s1')!.engineOutdated, { runs: '2.0.0', installed: '2.1.0' })
+  assert.deepEqual(h.getSession('s2')!.engineOutdated, { runs: '2.0.5', installed: '2.1.0' })
   const p3 = h.upserts('s3')[0]!
-  assert.ok('agentOutdated' in p3)
-  assert.equal(p3.agentOutdated, undefined)
+  assert.ok('engineOutdated' in p3)
+  assert.equal(p3.engineOutdated, undefined)
   h.clearCalls()
   reg.pollRegistry()
   assert.equal(h.called('installedClaudeVersion').length, 1, 'once per poll, again next poll')
 })
 
-test('poll agentOutdated: the installed version is not read at all without a job process', () => {
+test('poll engineOutdated: the installed version is not read at all without a job process', () => {
   const h = fake()
   const reg = openRegistry(h)
   h.writeEntry(P, entry('s1', { status: 'busy', version: '1.0.0' }))
   reg.pollRegistry()
   assert.equal(h.called('installedClaudeVersion').length, 0)
   assert.equal(h.called('outdatedClaude').length, 0)
-  assert.ok(!('agentOutdated' in h.upserts('s1')[1]!))
+  assert.ok(!('engineOutdated' in h.upserts('s1')[1]!))
 })
 
 // ── Stamps
-test('poll new record: lastActivityAt from statusUpdatedAt, else updatedAt, else now', () => {
+test('poll new record: recentTime from statusUpdatedAt, else updatedAt, else now', () => {
   const realNow = Date.now
   try {
     Date.now = () => 77_777
@@ -233,32 +233,32 @@ test('poll new record: lastActivityAt from statusUpdatedAt, else updatedAt, else
     h.writeRaw('b.json', JSON.stringify({ pid: P, ...entry('b', { statusUpdatedAt: undefined, updatedAt: 222 }) }))
     h.writeRaw('c.json', JSON.stringify({ pid: P, ...entry('c', { statusUpdatedAt: 'x', updatedAt: null }) }))
     reg.pollRegistry()
-    assert.deepEqual(h.upserts('a')[0], { cwd: '/w', origin: 'terminal', lastActivityAt: 111 })
-    assert.equal(h.upserts('b')[0]!.lastActivityAt, 222)
-    assert.equal(h.upserts('c')[0]!.lastActivityAt, 77_777)
+    assert.deepEqual(h.upserts('a')[0], { workFolder: '/w', startedIn: 'tty', recentTime: 111 })
+    assert.equal(h.upserts('b')[0]!.recentTime, 222)
+    assert.equal(h.upserts('c')[0]!.recentTime, 77_777)
   } finally {
     Date.now = realNow
   }
 })
 
-test('poll lastActivityAt on a state change is the later of the record and the status stamp; unchanged state leaves it', () => {
+test('poll recentTime on a state change is the later of the record and the status stamp; unchanged state leaves it', () => {
   const h = fake()
   const reg = openRegistry(h)
-  h.addRec('s1', { state: 'idle', lastActivityAt: 9000 })
+  h.addRec('s1', { condition: 'resting', recentTime: 9000 })
   h.writeEntry(P, entry('s1', { status: 'busy', statusUpdatedAt: 5000 }))
   reg.pollRegistry()
-  assert.equal(h.getSession('s1')!.lastActivityAt, 9000, 'a daemon restart is not activity')
+  assert.equal(h.getSession('s1')!.recentTime, 9000, 'a daemon restart is not activity')
   h.writeEntry(P, entry('s1', { status: 'idle', statusUpdatedAt: 12_000 }))
   reg.pollRegistry()
-  assert.equal(h.getSession('s1')!.lastActivityAt, 12_000)
+  assert.equal(h.getSession('s1')!.recentTime, 12_000)
   h.writeEntry(P, entry('s1', { status: 'idle', statusUpdatedAt: 15_000 }))
   h.clearCalls()
   reg.pollRegistry()
-  assert.ok(!('lastActivityAt' in h.upserts('s1')[0]!))
-  assert.ok(!('state' in h.upserts('s1')[0]!))
+  assert.ok(!('recentTime' in h.upserts('s1')[0]!))
+  assert.ok(!('condition' in h.upserts('s1')[0]!))
 })
 
-test('poll turnStartedAt: from statusUpdatedAt when working with none; a future stamp ignored; an existing one kept', () => {
+test('poll roundLaunchTime: from statusUpdatedAt when working with none; a future stamp ignored; an existing one kept', () => {
   const realNow = Date.now
   try {
     Date.now = () => 100_000
@@ -269,13 +269,13 @@ test('poll turnStartedAt: from statusUpdatedAt when working with none; a future 
     h.writeRaw('c.json', JSON.stringify({ pid: P, ...entry('c', { status: 'busy', statusUpdatedAt: 0 }) }))
     h.writeRaw('d.json', JSON.stringify({ pid: P, ...entry('d', { status: 'busy', statusUpdatedAt: 95_000 }) }))
     h.writeRaw('e.json', JSON.stringify({ pid: P, ...entry('e', { status: 'idle', statusUpdatedAt: 95_000 }) }))
-    h.addRec('d', { state: 'working', turnStartedAt: 80_000 })
+    h.addRec('d', { condition: 'busy', roundLaunchTime: 80_000 })
     reg.pollRegistry()
-    assert.equal(h.getSession('a')!.turnStartedAt, 90_000)
-    assert.equal(h.getSession('b')!.turnStartedAt, undefined)
-    assert.equal(h.getSession('c')!.turnStartedAt, undefined)
-    assert.equal(h.getSession('d')!.turnStartedAt, 80_000)
-    assert.equal(h.getSession('e')!.turnStartedAt, undefined)
+    assert.equal(h.getSession('a')!.roundLaunchTime, 90_000)
+    assert.equal(h.getSession('b')!.roundLaunchTime, undefined)
+    assert.equal(h.getSession('c')!.roundLaunchTime, undefined)
+    assert.equal(h.getSession('d')!.roundLaunchTime, 80_000)
+    assert.equal(h.getSession('e')!.roundLaunchTime, undefined)
   } finally {
     Date.now = realNow
   }
@@ -284,20 +284,20 @@ test('poll turnStartedAt: from statusUpdatedAt when working with none; a future 
 test('poll idle clears activity; a name titles only a New session', () => {
   const h = fake()
   const reg = openRegistry(h)
-  h.addRec('s1', { state: 'working', activity: 'Editing', title: 'New session' })
-  h.addRec('s2', { state: 'working', title: 'My own title' })
+  h.addRec('s1', { condition: 'busy', busyWith: 'Editing', heading: 'New session' })
+  h.addRec('s2', { condition: 'busy', heading: 'My own title' })
   h.writeRaw('1.json', JSON.stringify({ pid: P, ...entry('s1', { status: 'idle', name: 'fix-the-bug' }) }))
   h.writeRaw('2.json', JSON.stringify({ pid: P, ...entry('s2', { status: 'idle', name: 'other-name' }) }))
   reg.pollRegistry()
-  assert.equal(h.getSession('s1')!.activity, null)
-  assert.equal(h.getSession('s1')!.title, 'fix-the-bug')
-  assert.equal(h.getSession('s2')!.title, 'My own title')
+  assert.equal(h.getSession('s1')!.busyWith, null)
+  assert.equal(h.getSession('s1')!.heading, 'fix-the-bug')
+  assert.equal(h.getSession('s2')!.heading, 'My own title')
 })
 
 test('poll one upsert per live session with pid set directly, noteProcess and ensureParsed', () => {
   const h = fake()
   const reg = openRegistry(h)
-  h.addRec('s1', { state: 'idle' })
+  h.addRec('s1', { condition: 'resting' })
   h.writeEntry(P, entry('s1', { status: 'busy', startedAt: 4321 }))
   reg.pollRegistry()
   assert.equal(h.upserts('s1').length, 1)
@@ -310,14 +310,14 @@ test('poll one upsert per live session with pid set directly, noteProcess and en
 test('poll resends a session when whether it is open in a foreign terminal changes', () => {
   const h = fake()
   const reg = openRegistry(h)
-  h.addRec('s1', { state: 'idle', foreignOk: true })
+  h.addRec('s1', { condition: 'resting', foreignOk: true })
   h.writeEntry(P, entry('s1', { status: 'idle' }))
   reg.pollRegistry()
   assert.deepEqual(h.called('resend').map((c) => c.args[0]), ['s1'])
   h.clearCalls()
   reg.pollRegistry()
   assert.equal(h.called('resend').length, 0, 'unchanged')
-  h.getSession('s1')!.term = { id: 't' }
+  h.getSession('s1')!.tty = { ref: 't' }
   reg.pollRegistry()
   assert.deepEqual(h.called('resend').map((c) => c.args[0]), ['s1'])
 })
@@ -327,8 +327,8 @@ test('poll end: an already ended record whose process is gone loses its pid dire
   const dead = await deadPid()
   const h = fake()
   const reg = openRegistry(h)
-  h.addRec('s1', { state: 'ended', pid: dead })
-  h.addRec('s2', { state: 'ended', pid: P })
+  h.addRec('s1', { condition: 'over', pid: dead })
+  h.addRec('s2', { condition: 'over', pid: P })
   reg.pollRegistry()
   assert.equal(h.getSession('s1')!.pid, null)
   assert.equal(h.getSession('s2')!.pid, P, 'still alive: kept')
@@ -339,12 +339,12 @@ test('poll end: an already ended record whose process is gone loses its pid dire
 test('poll end: SDK records and the old process of a restart are not ended', () => {
   const h = fake({ sdk: new Set(['sdk']) })
   const reg = openRegistry(h)
-  h.addRec('sdk', { state: 'working', pid: P })
-  h.addRec('r', { state: 'working', pid: P })
+  h.addRec('sdk', { condition: 'busy', pid: P })
+  h.addRec('r', { condition: 'busy', pid: P })
   reg.markRestarting('r', P, 5000)
   reg.pollRegistry()
-  assert.equal(h.getSession('sdk')!.state, 'working')
-  assert.equal(h.getSession('r')!.state, 'working')
+  assert.equal(h.getSession('sdk')!.condition, 'busy')
+  assert.equal(h.getSession('r')!.condition, 'busy')
 })
 
 test('poll end: a restart mark that ran out no longer protects the old process', () => {
@@ -354,11 +354,11 @@ test('poll end: a restart mark that ran out no longer protects the old process',
     Date.now = () => now
     const h = fake()
     const reg = openRegistry(h)
-    h.addRec('r', { state: 'working', pid: P })
+    h.addRec('r', { condition: 'busy', pid: P })
     reg.markRestarting('r', P, 5000)
     now = 6001
     reg.pollRegistry()
-    assert.equal(h.getSession('r')!.state, 'ended')
+    assert.equal(h.getSession('r')!.condition, 'over')
   } finally {
     Date.now = realNow
   }
@@ -368,11 +368,11 @@ test('poll end: a restart mark that ran out no longer protects the old process',
 test('poll sends the open sessions to noteOpen and re-sends those whose mark ran out that are still held', () => {
   const h = fake({ sdk: new Set(['sdk']), noteOpenReturns: ['a', 'gone'] })
   const reg = openRegistry(h)
-  h.addRec('a', { state: 'idle' })
-  h.addRec('b', { state: 'needs_you' })
-  h.addRec('e', { state: 'ended' })
-  h.addRec('sdk', { state: 'idle' })
-  h.addRec('cx', { state: 'idle', agent: 'codex' })
+  h.addRec('a', { condition: 'resting' })
+  h.addRec('b', { condition: 'your_turn' })
+  h.addRec('e', { condition: 'over' })
+  h.addRec('sdk', { condition: 'resting' })
+  h.addRec('cx', { condition: 'resting', engine: 'codex' })
   reg.pollRegistry()
   assert.deepEqual(h.called('noteOpen').map((c) => c.args[0]), [['a', 'b']])
   assert.deepEqual(h.calls.filter((c) => c.fn === 'upsertSession').map((c) => c.args), [['a', {}]])

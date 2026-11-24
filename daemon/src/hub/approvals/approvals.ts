@@ -52,6 +52,12 @@ type HandBackNotice = {
 }
 
 const id8 = (s: string): string => s.slice(0, 8)
+
+// The log is not the wire: it keeps the words it had before the wire's rename.
+const LOG_KIND: Record<Approval['category'], string> = { call: 'tool', inquiry: 'question', proposal: 'plan' }
+const LOG_DECISION: Record<Answer['verdict'], string> = {
+  allow: 'allow', refuse: 'deny', remember: 'always', session: 'session', timed_out: 'timeout', terminal: 'terminal',
+}
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim()
 
 /** Whether the terminal's dialog (null command: one showing none) is the one for this approval's input. */
@@ -73,8 +79,8 @@ export function openApprovals(host: ApprovalsHost): Approvals {
   const handedBack = new Map<string, HandedBackAsk[]>()
   const notices = new Map<string, HandBackNotice>()
 
-  const isCodex = (sessionId: string): boolean => host.getSession(sessionId)?.agent === 'codex'
-  const openOf = (sessionId: string): Open[] => [...open.values()].filter(o => o.approval.sessionId === sessionId)
+  const isCodex = (sessionId: string): boolean => host.getSession(sessionId)?.engine === 'codex'
+  const openOf = (sessionId: string): Open[] => [...open.values()].filter(o => o.approval.chatRef === sessionId)
 
   const addTo = (m: Map<string, Set<string>>, s: string, values: Iterable<string>): void => {
     let set = m.get(s)
@@ -85,7 +91,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
   // ---- the hand-back notice -------------------------------------------------
 
   const putNotice = (sessionId: string, n: HandBackNotice): void => {
-    host.putEvent(sessionId, { id: n.id, kind: 'notice', ts: n.ts, text: n.text, tone: 'info' })
+    host.putEvent(sessionId, { ref: n.id, category: 'heads_up', stamp: n.ts, content: n.text, mood: 'plain' })
   }
 
   const dropNotice = (sessionId: string): void => {
@@ -124,7 +130,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     const o = open.get(id)
     if (!o) return false
     const a = o.approval
-    const s = a.sessionId
+    const s = a.chatRef
     const now = Date.now()
 
     // 1. no longer open
@@ -134,47 +140,50 @@ export function openApprovals(host: ApprovalsHost): Approvals {
 
     // 2. the log line: codes only
     const logHow = how ?? (by === 'timeout' ? (o.rule === 'deny' ? 'timeout_denied' : 'timeout_handed_back') : by)
-    const logDecision = by === 'terminal' ? 'unknown' : ans.decision
-    host.log(`approval closed ${id8(id)} in ${id8(s)}: ${logHow}, ${logDecision}, after ${Math.round((now - a.createdAt) / 1000)}s`)
+    const logDecision = by === 'terminal' ? 'unknown' : (LOG_DECISION[ans.verdict] ?? 'unknown')
+    host.log(`approval closed ${id8(id)} in ${id8(s)}: ${logHow}, ${logDecision}, after ${Math.round((now - a.madeTime) / 1000)}s`)
 
     // 3. the tool's clock starts now
     if (o.toolUseId !== null) {
       const tev = host.eventOf(s, o.toolUseId)
-      if (tev && tev.kind === 'tool') tev.ts = now
+      if (tev && tev.category === 'call') tev.stamp = now
     }
 
     // 4. the event's resolution and the broadcast
-    let decision: 'allow' | 'deny' | 'unknown'
-    let resolution: 'allow' | 'deny' | 'terminal' | 'timeout'
+    // wire words: {t:"approval.resolved"}.decision has a row for allow only (deny, unknown kept);
+    // Event.resolution renames allow, deny, timeout (terminal kept)
+    let decision: 'grant' | 'deny' | 'unknown'
+    let resolution: 'grant' | 'refuse' | 'terminal' | 'timed_out'
     if (by === 'timeout') {
-      if (o.rule === 'deny') { decision = 'deny'; resolution = 'timeout' }
+      if (o.rule === 'deny') { decision = 'deny'; resolution = 'timed_out' }
       else { decision = 'unknown'; resolution = 'terminal' }
     } else if (by === 'terminal') {
       decision = 'unknown'; resolution = 'terminal'
-    } else if (ans.decision === 'allow' || ans.decision === 'always' || ans.decision === 'session') {
-      decision = 'allow'; resolution = 'allow'
-    } else if (ans.decision === 'deny') {
-      decision = 'deny'; resolution = 'deny'
+    } else if (ans.verdict === 'allow' || ans.verdict === 'remember' || ans.verdict === 'session') {
+      decision = 'grant'; resolution = 'grant'
+    } else if (ans.verdict === 'refuse') {
+      decision = 'deny'; resolution = 'refuse'
     } else {
-      // a person's answer that is neither yes nor no ("terminal"/"timeout"): never an allow
+      // a person's answer that is neither yes nor no ("terminal"/"timed_out"): never an allow
       decision = 'unknown'; resolution = 'terminal'
     }
     const evId = `a:${id}`
     const ev = host.eventOf(s, evId)
     if (ev) {
-      ev.resolution = resolution
+      ev.settledAs = resolution
       host.emitEvent(s, evId)
     }
-    host.broadcast({ t: 'approval.resolved', id, sessionId: s, decision, by })
+    // by: phone has a row (handset); mac, terminal, timeout have none and are kept
+    host.broadcast({ topic: 'permit.settled', ref: id, chatRef: s, verdict: decision, actor: by === 'phone' ? 'handset' : by })
 
     // 5. what a timeout does
     if (by === 'timeout') {
       if (o.rule === 'deny') {
-        if (a.kind === 'tool') host.noteBlocked(s, { tool: a.toolName, input: a.input, reason: 'away', toolUseId: o.toolUseId })
-        host.upsertSession(s, { stoppedForAway: true })
+        if (a.category === 'call') host.noteBlocked(s, { tool: a.function, input: a.toolArgs, reason: 'away', toolUseId: o.toolUseId })
+        host.upsertSession(s, { pausedAway: true })
         host.notice(s, isCodex(s) ? CODEX_PAUSED : CLAUDE_PAUSED, 'warn')
       } else {
-        handBack(s, { toolUseId: o.toolUseId, agentId: a.agentId })
+        handBack(s, { toolUseId: o.toolUseId, agentId: a.workerRef })
       }
     }
 
@@ -185,9 +194,9 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     } else {
       const sess = host.getSession(s)
       if (sess) {
-        if (sess.state === 'needs_you') {
+        if (sess.condition === 'your_turn') {
           const idle = host.mainIdle(s) && host.backgroundRunning(s)
-          host.setState(s, idle ? 'idle' : 'working', sess.activity)
+          host.setState(s, idle ? 'resting' : 'busy', sess.busyWith)
         } else {
           host.upsertSession(s, {})
         }
@@ -203,45 +212,45 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     return true
   }
 
-  const settledElsewhere = (id: string, how: string): boolean => close(id, { decision: 'terminal' }, 'terminal', how)
+  const settledElsewhere = (id: string, how: string): boolean => close(id, { verdict: 'terminal' }, 'terminal', how)
 
   // ---- opening ---------------------------------------------------------------
 
   const requestApproval = (ask: ApprovalAsk, toolUseId: string | null, signal?: AbortSignal, away?: AwayRule): Promise<Answer> => {
-    const s = ask.sessionId
-    if (ask.kind === 'tool' && allowedTools.get(s)?.has(ask.toolName)) {
-      host.log(`approval not asked in ${id8(s)}: ${ask.toolName} allowed for the session`)
-      return Promise.resolve({ decision: 'session' })
+    const s = ask.chatRef
+    if (ask.category === 'call' && allowedTools.get(s)?.has(ask.function)) {
+      host.log(`approval not asked in ${id8(s)}: ${ask.function} allowed for the session`)
+      return Promise.resolve({ verdict: 'session' })
     }
-    if (ask.kind === 'tool' && host.takeRetryGrant(s, ask.toolName, ask.input)) {
-      host.log(`approval not asked in ${id8(s)}: ${ask.toolName} allowed by Allow & retry`)
-      return Promise.resolve({ decision: 'allow' })
+    if (ask.category === 'call' && host.takeRetryGrant(s, ask.function, ask.toolArgs)) {
+      host.log(`approval not asked in ${id8(s)}: ${ask.function} allowed by Allow & retry`)
+      return Promise.resolve({ verdict: 'allow' })
     }
 
     const rule: AwayRule = away ?? (isCodex(s) ? 'deny' : 'terminal')
     const now = Date.now()
     const approval: Approval = {
-      id: randomUUID(),
-      sessionId: s,
-      createdAt: now,
-      expiresAt: rule === 'never' ? null : now + AWAY_MS,
+      ref: randomUUID(),
+      chatRef: s,
+      madeTime: now,
+      lapseTime: rule === 'never' ? null : now + AWAY_MS,
       autoDeny: rule === 'deny',
-      kind: ask.kind,
-      toolName: ask.toolName,
-      summary: ask.summary,
-      input: ask.input,
-      reason: ask.reason,
-      canAlways: ask.canAlways,
-      alwaysRules: ask.canAlways ? [...(ask.alwaysRules ?? [])] : [],
-      alwaysScope: ask.canAlways ? (ask.alwaysScope ?? null) : null,
-      why: ask.kind === 'tool' ? (ask.why ?? null) : null,
-      canSession: ask.kind === 'tool' && SESSION_TOOLS.includes(ask.toolName),
-      questions: ask.questions,
-      plan: ask.plan,
-      agentId: ask.agentId ?? null,
-      agentLabel: ask.agentLabel ?? null,
+      category: ask.category,
+      function: ask.function,
+      gist: ask.gist,
+      toolArgs: ask.toolArgs,
+      cause: ask.cause,
+      canRemember: ask.canRemember,
+      alwaysRules: ask.canRemember ? [...(ask.alwaysRules ?? [])] : [],
+      alwaysScope: ask.canRemember ? (ask.alwaysScope ?? null) : null,
+      because: ask.category === 'call' ? (ask.because ?? null) : null,
+      canForChat: ask.category === 'call' && SESSION_TOOLS.includes(ask.function),
+      inquiries: ask.inquiries,
+      proposal: ask.proposal,
+      workerRef: ask.workerRef ?? null,
+      workerCaption: ask.workerCaption ?? null,
     }
-    const id = approval.id
+    const id = approval.ref
 
     let resolveFn!: (a: Answer) => void
     const promise = new Promise<Answer>(r => { resolveFn = r })
@@ -250,18 +259,18 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     }
 
     // 1. the timer
-    if (rule !== 'never') o.timer = setTimeout(() => { close(id, { decision: 'timeout' }, 'timeout') }, AWAY_MS)
+    if (rule !== 'never') o.timer = setTimeout(() => { close(id, { verdict: 'timed_out' }, 'timeout') }, AWAY_MS)
     // 2. held as open, and the log line
     open.set(id, o)
-    const what = approval.kind === 'tool' ? `tool ${approval.toolName}` : approval.kind
-    const who = approval.agentId !== null ? 'an agent' : 'main agent'
+    const what = approval.category === 'call' ? `tool ${approval.function}` : LOG_KIND[approval.category]
+    const who = approval.workerRef !== null ? 'an agent' : 'main agent'
     host.log(`approval opened ${id8(id)} in ${id8(s)}: ${what}, ${who}, call ${toolUseId !== null ? 'paired' : 'not paired'}`)
     // 3. its event
-    host.putEvent(s, { id: `a:${id}`, kind: 'approval', ts: now, approvalId: id, summary: approval.summary, resolution: null })
+    host.putEvent(s, { ref: `a:${id}`, category: 'permit', stamp: now, permitRef: id, gist: approval.gist, settledAs: null })
     // 4. the session needs the person
-    host.setState(s, 'needs_you', approval.summary)
+    host.setState(s, 'your_turn', approval.gist)
     // 5. the phones
-    host.broadcast({ t: 'approval', approval })
+    host.broadcast({ topic: 'permit.opened', permit: approval })
     // 6. a hang-up
     if (signal) {
       if (signal.aborted) {
@@ -279,20 +288,20 @@ export function openApprovals(host: ApprovalsHost): Approvals {
 
   const answerApproval = (id: string, ans: Answer, by: 'phone' | 'mac'): boolean => {
     const o = open.get(id)
-    if (ans.decision === 'session') {
-      if (!o || !o.approval.canSession) return close(id, { ...ans, decision: 'allow' }, by)
-      const { sessionId: s, toolName } = o.approval
+    if (ans.verdict === 'session') {
+      if (!o || !o.approval.canForChat) return close(id, { ...ans, verdict: 'allow' }, by)
+      const { chatRef: s, function: toolName } = o.approval
       addTo(allowedTools, s, [toolName])
       const first = close(id, ans, by)
       for (const other of openOf(s)) {
-        if (other.approval.kind === 'tool' && other.approval.toolName === toolName) close(other.approval.id, ans, by)
+        if (other.approval.category === 'call' && other.approval.function === toolName) close(other.approval.ref, ans, by)
       }
       return first
     }
-    if (ans.decision === 'always' && ans.always?.scope === 'session' && o) {
+    if (ans.verdict === 'remember' && ans.always?.scope === 'session' && o) {
       const given = ans.always.rules
       const rules = given && given.length > 0 ? given.map(r => host.ruleString(r)) : o.approval.alwaysRules
-      addTo(alwaysRules, o.approval.sessionId, rules)
+      addTo(alwaysRules, o.approval.chatRef, rules)
     }
     return close(id, ans, by)
   }
@@ -300,12 +309,12 @@ export function openApprovals(host: ApprovalsHost): Approvals {
   const allowSeveral = (sessionId: string, ids: string[], by: 'phone' | 'mac'): { allowed: string[]; gone: string[] } | null => {
     for (const id of ids) {
       const o = open.get(id)
-      if (o && (o.approval.sessionId !== sessionId || o.approval.kind !== 'tool')) return null
+      if (o && (o.approval.chatRef !== sessionId || o.approval.category !== 'call')) return null
     }
     const allowed: string[] = []
     const gone: string[] = []
     for (const id of new Set(ids)) {
-      if (close(id, { decision: 'allow' }, by)) allowed.push(id)
+      if (close(id, { verdict: 'allow' }, by)) allowed.push(id)
       else gone.push(id)
     }
     return { allowed, gone }
@@ -315,28 +324,28 @@ export function openApprovals(host: ApprovalsHost): Approvals {
 
   const resolveSession = (sessionId: string, mainOnly = false, why = 'moved_on'): void => {
     for (const o of openOf(sessionId)) {
-      if (mainOnly && o.approval.agentId !== null) continue
-      settledElsewhere(o.approval.id, why)
+      if (mainOnly && o.approval.workerRef !== null) continue
+      settledElsewhere(o.approval.ref, why)
     }
     settleAsks(sessionId, a => !mainOnly || a.agentId === null)
   }
 
   const resolveByToolUse = (toolUseId: string): void => {
     for (const o of [...open.values()]) {
-      if (o.toolUseId === toolUseId) settledElsewhere(o.approval.id, 'tool_ran')
+      if (o.toolUseId === toolUseId) settledElsewhere(o.approval.ref, 'tool_ran')
     }
     for (const s of [...handedBack.keys()]) settleAsks(s, a => a.toolUseId === toolUseId)
   }
 
   const noteDialogOnScreen = (sessionId: string, dialog: { command: string | null } | null): void => {
     for (const o of openOf(sessionId)) {
-      if (o.approval.kind !== 'tool') continue
-      if (dialog && dialogMatches(o.approval.input, dialog.command)) {
+      if (o.approval.category !== 'call') continue
+      if (dialog && dialogMatches(o.approval.toolArgs, dialog.command)) {
         o.seenOnScreen = true
         o.looksWithout = 0
       } else if (o.seenOnScreen) {
         o.looksWithout++
-        if (o.looksWithout >= LOOKS_GONE) settledElsewhere(o.approval.id, 'dialog_closed')
+        if (o.looksWithout >= LOOKS_GONE) settledElsewhere(o.approval.ref, 'dialog_closed')
       }
     }
   }
@@ -376,7 +385,7 @@ export function openApprovals(host: ApprovalsHost): Approvals {
     answerApproval,
     allowSeveral,
     pendingApprovals: () => [...open.values()].map(o => ({ ...o.approval })),
-    pendingIdsOf: (s) => openOf(s).map(o => o.approval.id),
+    pendingIdsOf: (s) => openOf(s).map(o => o.approval.ref),
     hasPending: (s) => openOf(s).length > 0,
     hasPairedDevice: () => host.deviceCount() > 0,
     resolveSession,

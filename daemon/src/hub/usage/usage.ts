@@ -47,12 +47,12 @@ const HOST_NAME: Record<WindowKey, 'five_hour' | 'seven_day'> = { five: 'five_ho
 
 /** A window past its reset becomes a new, empty one; one not past it is as held. */
 export function rollWindow(w: Window, length: number, now: number): Window {
-  if (!(now > w.resetsAt)) return { pct: w.pct, resetsAt: w.resetsAt }
-  const k = Math.max(1, Math.ceil((now - w.resetsAt) / length))
-  let resetsAt = w.resetsAt + k * length
+  if (!(now > w.refillTime)) return { percentUsed: w.percentUsed, refillTime: w.refillTime }
+  const k = Math.max(1, Math.ceil((now - w.refillTime) / length))
+  let refillTime = w.refillTime + k * length
   // Guard against floating point putting the reset a hair before now.
-  while (resetsAt < now) resetsAt += length
-  return { pct: 0, resetsAt }
+  while (refillTime < now) refillTime += length
+  return { percentUsed: 0, refillTime }
 }
 
 function sameNumber(a: number, b: number): boolean {
@@ -61,15 +61,15 @@ function sameNumber(a: number, b: number): boolean {
 
 function sameWindow(a: Window | null, b: Window | null): boolean {
   if (a === null || b === null) return a === b
-  return sameNumber(a.pct, b.pct) && sameNumber(a.resetsAt, b.resetsAt)
+  return sameNumber(a.percentUsed, b.percentUsed) && sameNumber(a.refillTime, b.refillTime)
 }
 
 function copyWindow(w: Window | null): Window | null {
-  return w === null ? null : { pct: w.pct, resetsAt: w.resetsAt }
+  return w === null ? null : { percentUsed: w.percentUsed, refillTime: w.refillTime }
 }
 
 function copyModel(m: ModelWindow): ModelWindow {
-  return { label: m.label, pct: m.pct, resetsAt: m.resetsAt }
+  return { caption: m.caption, percentUsed: m.percentUsed, refillTime: m.refillTime }
 }
 
 /** Turn a /usage screen window into a reading against the held window (or nothing). */
@@ -83,17 +83,17 @@ export function screenReading(
   let reset: number
   const r = w.resetsAt
   if (typeof r === 'number' && r > 0 && r <= observedAt + length + SCREEN_SLACK_MS) {
-    reset = cur !== null && Math.abs(cur.resetsAt - r) <= SAME_WINDOW_MS ? cur.resetsAt : r
-  } else if (cur !== null && cur.resetsAt > observedAt) {
-    reset = cur.resetsAt
+    reset = cur !== null && Math.abs(cur.refillTime - r) <= SAME_WINDOW_MS ? cur.refillTime : r
+  } else if (cur !== null && cur.refillTime > observedAt) {
+    reset = cur.refillTime
   } else {
     return null
   }
   const pace = w.pct < 100 ? w.pct + 0.5 : w.pct
-  if (cur !== null && reset === cur.resetsAt && w.pct < cur.pct && cur.pct - w.pct < 1) {
-    return { pct: cur.pct, resetsAt: reset, pace: Math.max(cur.pct, pace) }
+  if (cur !== null && reset === cur.refillTime && w.pct < cur.percentUsed && cur.percentUsed - w.pct < 1) {
+    return { percentUsed: cur.percentUsed, refillTime: reset, pace: Math.max(cur.percentUsed, pace) }
   }
-  return { pct: w.pct, resetsAt: reset, pace }
+  return { percentUsed: w.pct, refillTime: reset, pace }
 }
 
 export function openUsage(host: UsageHost): UsageMeter {
@@ -106,8 +106,8 @@ export function openUsage(host: UsageHost): UsageMeter {
   let models: ModelWindow[] = []
   let modelsObservedAt: number | null = null
   let modelsStale = false
-  let probe: ProbeHealth = { ok: true, since: null }
-  let source: Usage['source'] = 'none'
+  let probe: ProbeHealth = { success: true, beganTime: null }
+  let source: Usage['comesFrom'] = 'nothing'
   let observedAt: number | null = null
   /** JSON of the last usage sent; null before the first send. */
   let lastSent: string | null = null
@@ -115,41 +115,41 @@ export function openUsage(host: UsageHost): UsageMeter {
   function getUsage(): Usage {
     if (host.stale()) {
       return {
-        fiveHour: copyWindow(slots.five.held),
-        sevenDay: copyWindow(slots.seven.held),
-        models: models.map(copyModel),
-        modelsObservedAt,
-        modelsStale,
-        probe: { ok: probe.ok, since: probe.since },
-        source: 'stale',
-        observedAt,
+        shortWindow: copyWindow(slots.five.held),
+        weeklyWindow: copyWindow(slots.seven.held),
+        perLlm: models.map(copyModel),
+        perModelSeenTime: modelsObservedAt,
+        perModelOld: modelsStale,
+        sampler: { success: probe.success, beganTime: probe.beganTime },
+        comesFrom: 'outdated',
+        seenTime: observedAt,
       }
     }
     const now = Date.now()
     const fiveHour = slots.five.held === null ? null : rollWindow(slots.five.held, FIVE_HOUR_MS, now)
     const sevenDay = slots.seven.held === null ? null : rollWindow(slots.seven.held, SEVEN_DAY_MS, now)
     const rolledModels = models.map((m) => {
-      if (m.resetsAt === null) return copyModel(m)
-      const w = rollWindow({ pct: m.pct, resetsAt: m.resetsAt }, SEVEN_DAY_MS, now)
-      return { label: m.label, pct: w.pct, resetsAt: w.resetsAt }
+      if (m.refillTime === null) return copyModel(m)
+      const w = rollWindow({ percentUsed: m.percentUsed, refillTime: m.refillTime }, SEVEN_DAY_MS, now)
+      return { caption: m.caption, percentUsed: w.percentUsed, refillTime: w.refillTime }
     })
     const rate = host.rate(host.working(), fiveHour, sevenDay, now)
     return {
-      fiveHour,
-      sevenDay,
-      rate,
-      models: rolledModels,
-      modelsObservedAt,
-      modelsStale,
-      probe: { ok: probe.ok, since: probe.since },
-      source,
-      observedAt,
+      shortWindow: fiveHour,
+      weeklyWindow: sevenDay,
+      pace: rate,
+      perLlm: rolledModels,
+      perModelSeenTime: modelsObservedAt,
+      perModelOld: modelsStale,
+      sampler: { success: probe.success, beganTime: probe.beganTime },
+      comesFrom: source,
+      seenTime: observedAt,
     }
   }
 
   function send(usage: Usage): void {
     lastSent = JSON.stringify(usage)
-    host.broadcast({ t: 'usage', usage })
+    host.broadcast({ topic: 'allowance.changed', allowance: usage })
   }
 
   function sendUsage(): void {
@@ -165,22 +165,22 @@ export function openUsage(host: UsageHost): UsageMeter {
   function takes(key: WindowKey, r: Reading | null, at: number, forced: boolean): boolean {
     const slot = slots[key]
     // 1
-    if (r == null || !Number.isFinite(r.pct)) return false
+    if (r == null || !Number.isFinite(r.percentUsed)) return false
     // 2
     if (key === 'five' && !forced && !(at > noFiveAt)) return false
     const cur = slot.held
     // 3
     if (cur === null) return true
     // 4
-    if (Math.abs(r.resetsAt - cur.resetsAt) > SAME_WINDOW_MS) return r.resetsAt > cur.resetsAt
+    if (Math.abs(r.refillTime - cur.refillTime) > SAME_WINDOW_MS) return r.refillTime > cur.refillTime
     // 5
-    if (forced) return r.pct >= cur.pct || at > slot.at
+    if (forced) return r.percentUsed >= cur.percentUsed || at > slot.at
     // 6
     if (slot.forced && host.limitedAt(HOST_NAME[key])) return false
     // 7
     if (at > slot.at + SAME_TIME_MS) return true
     // 8
-    if (at >= slot.at - SAME_TIME_MS && !slot.forced && r.pct > cur.pct) return true
+    if (at >= slot.at - SAME_TIME_MS && !slot.forced && r.percentUsed > cur.percentUsed) return true
     // 9
     return false
   }
@@ -189,8 +189,8 @@ export function openUsage(host: UsageHost): UsageMeter {
     const slot = slots[key]
     slot.at = Math.max(slot.at, at)
     slot.forced = forced
-    host.recordReading(key, r.pace ?? r.pct, r.resetsAt, at, forced)
-    slot.held = { pct: r.pct, resetsAt: r.resetsAt }
+    host.recordReading(key, r.pace ?? r.percentUsed, r.refillTime, at, forced)
+    slot.held = { percentUsed: r.percentUsed, refillTime: r.refillTime }
   }
 
   function offerUsage(
@@ -215,7 +215,7 @@ export function openUsage(host: UsageHost): UsageMeter {
     if (seven != null && takes('seven', seven, at, forced)) take('seven', seven, at, forced)
 
     if (sameWindow(before.five, slots.five.held) && sameWindow(before.seven, slots.seven.held)) return
-    source = 'official'
+    source = 'from_anthropic'
     observedAt = Math.max(observedAt ?? 0, at)
     sendUsage()
   }
@@ -232,7 +232,7 @@ export function openUsage(host: UsageHost): UsageMeter {
   }
 
   function forceUsage(window: 'five_hour' | 'seven_day', resetsAt: number, at: number): void {
-    const r: Reading = { pct: 100, resetsAt }
+    const r: Reading = { percentUsed: 100, refillTime: resetsAt }
     if (window === 'five_hour') offerUsage(r, null, at, true)
     else offerUsage(null, r, at, true)
   }
@@ -251,8 +251,8 @@ export function openUsage(host: UsageHost): UsageMeter {
   }
 
   function setProbeHealth(ok: boolean, since: number | null): void {
-    if (probe.ok === ok && probe.since === since) return
-    probe = { ok, since }
+    if (probe.success === ok && probe.beganTime === since) return
+    probe = { success: ok, beganTime: since }
     if (!ok) modelsStale = true
     sendUsage()
   }

@@ -1,6 +1,7 @@
 // The fixed contract between this module and the rest of the server.
 
-export type SessionState = 'starting' | 'working' | 'needs_you' | 'idle' | 'error' | 'ended'
+/** A session's state, in the wire's words (`error` has no row in the rename table: kept). */
+export type SessionState = 'launching' | 'busy' | 'your_turn' | 'resting' | 'error' | 'over'
 
 /** A job as `claude agents` lists it. */
 export type AgentJob = {
@@ -13,20 +14,21 @@ export type AgentJob = {
   pid?: number | null
 }
 
-/** The record, as far as this module reads it (the record keeper owns it; fields change under you). */
+/** The record, as far as this module reads it (the record keeper owns it; fields change under you).
+ *  Its session fields carry the wire's names (the `Session` rows); `pid` is private and keeps its name. */
 export type Rec = {
-  id: string
-  title: string // "New session" until something names it
-  cwd: string
-  origin: 'hypernova' | 'terminal'
-  state: SessionState
-  activity: string | null
-  lastActivityAt: number
-  turnStartedAt?: number | null
-  question?: string | null
-  term: { id: string } | null // a shared terminal the server holds shows it
-  menu: { permission: unknown | null } | null // a menu its terminal shows; permission: Claude Code's own permission dialog
-  agent?: 'codex'
+  ref: string
+  heading: string // "New session" until something names it
+  workFolder: string
+  startedIn: 'this_app' | 'tty'
+  condition: SessionState
+  busyWith: string | null
+  recentTime: number
+  roundLaunchTime?: number | null
+  inquiry?: string | null
+  tty: { ref: string } | null // a shared terminal the server holds shows it
+  dialog: { permission: unknown | null } | null // a menu its terminal shows; permission: Claude Code's own permission dialog
+  engine?: 'codex'
   pid: number | null
   [k: string]: unknown
 }
@@ -42,7 +44,7 @@ export type RegistryHost = {
   // ── Records (the record keeper)
   getSession(id: string): Rec | undefined
   listSessionRecs(): Rec[]
-  /** Creates the record when not held (title "New session", state "idle"…), sets the patch's fields, sends phones the session when what they see changed; returns the record. */
+  /** Creates the record when not held (heading "New session", condition "resting"…), sets the patch's fields, sends phones the session when what they see changed; returns the record. */
   upsertSession(id: string, patch: Record<string, unknown>): Rec
   /** Send phones the session now, changed or not. */
   resend(id: string): void

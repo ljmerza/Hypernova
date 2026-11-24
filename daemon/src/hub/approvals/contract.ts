@@ -4,43 +4,49 @@ export type AlwaysScope = 'session' | 'project' | 'everywhere'
 export type RuleValue = { toolName: string; ruleContent?: string }
 /** The person's choice on the Always sheet: where, and the rules (checked already); null rules: Claude Code's suggestion. */
 export type AlwaysChoice = { scope: AlwaysScope; rules: RuleValue[] | null }
-/** Why it asked (owned by another piece; passed through). */
-export type Why = { kind: string; text: string; rule?: string; source: string }
+/** Why it asked (owned by another piece; passed through). Wire names (Why rows). */
+export type Why = { category: string; content: string; policy?: string; comesFrom: string }
+/** An approval as phones receive it (wire names: the Approval rows). */
 export type Approval = {
-  id: string
-  sessionId: string
-  createdAt: number
-  expiresAt: number | null       // when it leaves the phone for nobody answering; null: never
-  autoDeny: boolean              // at expiresAt the server says no (only then does a phone count down)
-  kind: 'tool' | 'question' | 'plan'
-  toolName: string
-  summary: string
-  input: Record<string, unknown>
-  reason: string | null
-  canAlways: boolean
+  ref: string
+  chatRef: string
+  madeTime: number
+  lapseTime: number | null       // when it leaves the phone for nobody answering; null: never
+  autoDeny: boolean              // at lapseTime the server says no (only then does a phone count down)
+  category: 'call' | 'inquiry' | 'proposal'
+  function: string
+  gist: string
+  toolArgs: Record<string, unknown>
+  cause: string | null
+  canRemember: boolean
   alwaysRules: string[]
   alwaysScope: AlwaysScope | null
-  why: Why | null
-  canSession: boolean            // "all this session" offered
-  questions: unknown[] | null
-  plan: string | null
-  agentId: string | null         // an agent the main agent started asks; null: the main agent
-  agentLabel: string | null
+  because: Why | null
+  canForChat: boolean            // "all this session" offered
+  inquiries: unknown[] | null
+  proposal: string | null
+  workerRef: string | null       // an agent the main agent started asks; null: the main agent
+  workerCaption: string | null
 }
 /** What the hooks ask with: an Approval without what this module adds. */
-export type ApprovalAsk = Omit<Approval, 'id' | 'createdAt' | 'expiresAt' | 'autoDeny' | 'canSession' | 'agentId' | 'agentLabel' | 'alwaysRules' | 'alwaysScope' | 'why'> & {
-  agentId?: string | null
-  agentLabel?: string | null
+export type ApprovalAsk = Omit<Approval, 'ref' | 'madeTime' | 'lapseTime' | 'autoDeny' | 'canForChat' | 'workerRef' | 'workerCaption' | 'alwaysRules' | 'alwaysScope' | 'because'> & {
+  workerRef?: string | null
+  workerCaption?: string | null
   alwaysRules?: string[]
   alwaysScope?: AlwaysScope | null
-  why?: Why | null
+  because?: Why | null
 }
 /** What 10 minutes without an answer does: back to Claude Code's own dialog; the server says no; nothing (it waits). */
 export type AwayRule = 'terminal' | 'deny' | 'never'
+/**
+ * The person's answer as a phone sends it (wire names: the ApprovalAnswer rows).
+ * `allow` and `session` have no row and are kept; `timed_out` is Event.resolution's name for a timeout;
+ * `terminal` has no row and is kept. `always` (the key) has no row and AlwaysChoice stays as it is.
+ */
 export type Answer = {
-  decision: 'allow' | 'deny' | 'always' | 'session' | 'timeout' | 'terminal'
-  message?: string
-  answers?: Record<string, string>
+  verdict: 'allow' | 'refuse' | 'remember' | 'session' | 'timed_out' | 'terminal'
+  sentence?: string
+  responses?: Record<string, string>
   always?: AlwaysChoice
 }
 /** One ask handed back to Claude Code's dialog: its call (when known) and the agent that asked. */
@@ -48,19 +54,19 @@ export type HandedBackAsk = { toolUseId: string | null; agentId: string | null }
 
 export type ApprovalsHost = {
   /** The session's record as far as this reads it; undefined when not held. */
-  getSession(id: string): { id: string; state: string; activity: string | null; agent?: string } | undefined
+  getSession(id: string): { ref: string; condition: string; busyWith: string | null; engine?: string } | undefined
   /** One of the session's events as it holds it now (its transcript's or the server's own), without reading anything. */
-  eventOf(sessionId: string, eventId: string): { id: string; kind: string; ts: number; [k: string]: unknown } | undefined
+  eventOf(sessionId: string, eventId: string): { ref: string; category: string; stamp: number; [k: string]: unknown } | undefined
   /** Add or replace an event and tell the phones. */
   putEvent(sessionId: string, ev: object): void
   /** Tell the phones about an event as it holds it now (after changing it in place). */
   emitEvent(sessionId: string, eventId: string): void
   /** Take an event the server made out of the session and tell the phones. */
   dropEvent(sessionId: string, eventId: string): void
-  /** Add a notice event ({id: "n:<uuid>", kind: "notice", …}) and tell the phones. */
+  /** Add a notice event ({ref: "n:<uuid>", category: "heads_up", …}) and tell the phones. */
   notice(sessionId: string, text: string, tone: 'info' | 'warn' | 'error'): void
   /** Set the session's state (and activity when given); the record keeper sends the session when it changed. */
-  setState(sessionId: string, state: 'working' | 'idle' | 'needs_you', activity?: string | null): void
+  setState(sessionId: string, state: 'busy' | 'resting' | 'your_turn', activity?: string | null): void
   /** Change the record's fields, or with {} just send the session again if what phones see of it changed. */
   upsertSession(sessionId: string, patch: Record<string, unknown>): void
   broadcast(msg: object): void

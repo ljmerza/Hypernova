@@ -1,23 +1,24 @@
 // Wire shapes and the host/meter contract. Types only.
 
-export type Window = { pct: number; resetsAt: number } // pct 0..100, resetsAt epoch ms
-/** A reading offered to the meter. pace: the value the spend pace is told, when not pct. */
+// Wire names (change 1): a window's percent is `percentUsed`, its reset `refillTime`.
+export type Window = { percentUsed: number; refillTime: number } // percentUsed 0..100, refillTime epoch ms
+/** A reading offered to the meter. pace: the value the spend pace is told, when not percentUsed. */
 export type Reading = Window & { pace?: number }
-/** A model's own week, from the /usage screen. resetsAt null when the screen gave none. */
-export type ModelWindow = { label: string; pct: number; resetsAt: number | null }
-export type ProbeHealth = { ok: boolean; since: number | null }
+/** A model's own week, from the /usage screen. refillTime null when the screen gave none. */
+export type ModelWindow = { caption: string; percentUsed: number; refillTime: number | null }
+export type ProbeHealth = { success: boolean; beganTime: number | null }
 /** The spend pace: owned by the host, passed through untouched. */
 export type Rate = Record<string, unknown>
 export type Usage = {
-  fiveHour: Window | null
-  sevenDay: Window | null
-  rate?: Rate | null
-  models?: ModelWindow[]
-  modelsObservedAt?: number | null
-  modelsStale?: boolean
-  probe?: ProbeHealth
-  source: 'official' | 'none' | 'stale'
-  observedAt: number | null
+  shortWindow: Window | null
+  weeklyWindow: Window | null
+  pace?: Rate | null
+  perLlm?: ModelWindow[]
+  perModelSeenTime?: number | null
+  perModelOld?: boolean
+  sampler?: ProbeHealth
+  comesFrom: 'from_anthropic' | 'nothing' | 'outdated'
+  seenTime: number | null
 }
 /** A window as the /usage screen shows it: a whole percent, the reset to the minute or missing. */
 export type PlanWindow = { pct: number; resetsAt: number | null }
