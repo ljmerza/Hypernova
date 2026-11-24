@@ -113,9 +113,9 @@ test('in a shared terminal: an item that fires once starts one session in the fo
   const itemId = add.json.planned.ref
   const sid = await fired(itemId)
   const r = hub.getSession(sid)!
-  assert.equal(r.cwd, proj, 'in the folder')
+  assert.equal(r.workFolder, proj, 'in the folder')
   assert.ok(transcript(sid).includes('Say hello [Hypernova test].'), 'with the words')
-  assert.equal(r.title, '[Hypernova test] nightly')
+  assert.equal(r.heading, '[Hypernova test] nightly')
   await until('Claude Code to report its mode', () => hub.getSession(sid)?.askMode === 'acceptEdits')
   await sleep(2000)
   assert.equal(started('good'), true, 'the approved server started')
@@ -125,8 +125,8 @@ test('in a shared terminal: an item that fires once starts one session in the fo
   assert.equal((await call('GET', '/api/later')).json.scheduled.find((i: any) => i.ref === itemId).lastChatRef, sid)
   // Fired once: nothing more was started for it.
   await sleep(2000)
-  const mine = hub.listSessions().filter((s) => s.cwd === proj)
-  assert.equal(mine.length, 1, `one session, not two: ${JSON.stringify(mine.map((s) => s.title))}`)
+  const mine = hub.listSessions().filter((s) => s.workFolder === proj)
+  assert.equal(mine.length, 1, `one session, not two: ${JSON.stringify(mine.map((s) => s.heading))}`)
 })
 
 test('as a `claude agents` job: the same', { skip, timeout: 180_000 }, async () => {

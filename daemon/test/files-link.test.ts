@@ -133,7 +133,7 @@ test('a listing over the wire: rows in order, each lock by where it leads, a key
 test('every way out of the allowed folders is refused over the wire, in the shape a phone reads', async () => {
   const out = await refusal('file', join(home, 'diary.txt'))
   assert.equal(out.code, 'beyond_workspaces')
-  assert.equal(out.projectsRoot, CODE)
+  assert.equal(out.workspacesBase, CODE)
   assert.equal(out.setting, undefined, 'no session in the home folder yet')
   // Into a key place: by `..`, through a folder link, through a file link, in another case.
   for (const p of [join(APP, '..', '..', 'home', '.ssh', 'id_ed25519'), join(APP, 'keys', 'id_ed25519'), join(APP, 'harmless.txt'), join(home, '.SSH', 'id_ed25519')]) {
@@ -173,7 +173,7 @@ test('a file to view and to download: ranges, names, sizes and limits through th
   closeSync(fd)
   const tooBig = await refusal('file', big)
   assert.equal(tooBig.code, 'oversized')
-  assert.deepEqual([tooBig.size, tooBig.max], [files.VIEW_MAX + 1, files.VIEW_MAX])
+  assert.deepEqual([tooBig.byteCount, tooBig.upper], [files.VIEW_MAX + 1, files.VIEW_MAX])
   const head = await call('HEAD', `/api/document?location=${q(big)}&asFile=1`)
   assert.equal(head.status, 200)
   assert.equal(head.headers['content-length'], String(files.VIEW_MAX + 1))
