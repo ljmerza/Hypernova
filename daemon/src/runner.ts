@@ -41,10 +41,14 @@ import { alwaysUpdates, suggestedRules, suggestedScope } from './always.ts'
 import { rulesInEffect } from './permission-rules.ts'
 import { whyFromRules, whyFromSdk, whyFromSuggestions } from './why.ts'
 import { openRunner, type QueryFn, type RunnerHost } from './runner/core.ts'
+import type { Window } from './runner/contract.ts'
+import { answerOut, askIn, conditionOf, heldUpOf, ownView, patchIn, recordOf } from './own-names.ts'
 import { sdkContextPct } from './session-usage.ts'
 
 // The piece's shapes are its own; these are the daemon's same records under the daemon's types.
 const as = <T>(v: unknown) => v as T
+/** A usage window as the piece reads it from the stream, as the meter takes it (the Usage window rows). */
+const meterReading = (w: Window | null) => (w ? { percentUsed: w.pct, refillTime: w.resetsAt } : null)
 
 const host: RunnerHost = {
   // Read when used, not now: the daemon's modules import each other in a circle.
@@ -69,18 +73,19 @@ const host: RunnerHost = {
   get removedText() {
     return REMOVED_TEXT
   },
-  getSession: (id) => getSession(id),
-  upsertSession: (id, patch) => void upsertSession(id, as(patch)),
-  setState: (id, state, activity) => setState(id, state, activity),
-  ensureParsed: (s) => as(ensureParsed(as(s))),
+  // The piece keeps the server's own names for a session's fields and states; the record has the wire's (own-names.ts).
+  getSession: (id) => ownView(getSession(id)),
+  upsertSession: (id, patch) => void upsertSession(id, patchIn(patch)),
+  setState: (id, state, activity) => setState(id, conditionOf(state), activity),
+  ensureParsed: (s) => as(ensureParsed(recordOf(as(s)))),
   putEvent: (id, ev) => putEvent(id, as(ev)),
   emitEvent: (id, eventId) => emitEvent(id, eventId),
   notice: (id, text, tone) => notice(id, text, tone),
   seedFrom: (id, parentId) => seedFrom(id, parentId),
   blockSession: (id, b) => blockSession(id, as(b)),
-  setBlocked: (id, b, at) => setBlocked(id, as(b), at),
+  setBlocked: (id, b, at) => setBlocked(id, heldUpOf(b), at),
   sessionHealthy: (id, at, model) => sessionHealthy(id, at, model),
-  offerUsage: (five, seven, at) => offerUsage(five, seven, at),
+  offerUsage: (five, seven, at) => offerUsage(meterReading(five), meterReading(seven), at),
   contextPct: (id, model, used) => sdkContextPct(id, model, used),
   startTool: (id, toolUseId, name, input) => startTool(id, toolUseId, name, input),
   sdkTask: (id, message) => sdkTask(id, message),
@@ -105,7 +110,7 @@ const host: RunnerHost = {
   get awayMessage() {
     return AWAY_MESSAGE
   },
-  requestApproval: (ask, toolUseId, signal, away) => requestApproval(as(ask), toolUseId, signal, away),
+  requestApproval: async (ask, toolUseId, signal, away) => answerOut(await requestApproval(askIn(ask), toolUseId, signal, away)),
   readsAttachment: (name, input) => readsAttachment(name, input),
   attachmentReadInput: (id, input) => attachmentReadInput(id, input),
   suggestedRules: (s) => suggestedRules(s),

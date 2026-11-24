@@ -13,6 +13,8 @@ import { noteNoCredit } from './balance.ts'
 import { MACHINE } from './platform.ts'
 import { openAccount } from './account/core.ts'
 import type { AccountView, LoginView, SignInPlace, SignInWay, StatusResult } from './account/contract.ts'
+import { blockOf, heldUpOf, ownState, type OwnBlock } from './own-names.ts'
+import { providerToWire } from './http/settings-wire.ts'
 
 export { parseStatusOutput as readAuthStatus, findSignInPage as readSignIn, pageAddress as signInUrl, pageState as signInState, betterAddress as keptSignInUrl, answerBelowPrompt as afterCode } from './account/signin-reading.ts'
 
@@ -34,15 +36,17 @@ const account = openAccount({
   pushUsage: () => sendUsage(),
   fillWindow: (w, resetsAt, observedAt) => forceUsage(w, resetsAt, observedAt),
   reviewBlocks: () => reviewBlocked(),
-  sessions: () => listSessionRecs().map((r) => ({ id: r.id, providerId: r.providerId, blocked: r.blocked, state: r.state })),
-  blockSession: (id, blocked, at) => setBlocked(id, blocked as Blocked, at),
+  // The account keeps the server's own names and words for a session and its block; the record has the wire's.
+  sessions: () => listSessionRecs().map((r) => ({ id: r.ref, providerId: r.backendRef, blocked: blockOf(r.heldUp), state: ownState(r.condition) ?? r.condition })),
+  blockSession: (id, blocked, at) => setBlocked(id, heldUpOf(blocked as Blocked), at),
   isBuiltIn: (id) => isSubscription(id),
   isRemoved: (id) => providerRemoved(id),
   get removedText() {
     return REMOVED_TEXT
   },
   isSdkSession: (id) => isSdk(id),
-  listProviders: () => listProviders(),
+  // What the backends message carries: the providers in the wire's names (the store's views keep their own).
+  listProviders: () => listProviders().map(providerToWire),
   noteNoCredit: (id, budget) => noteNoCredit(id, budget),
   claudePath: () => findClaude(),
   claudeEnv: () => childEnv(providerEnv(getProvider(null))),
@@ -91,7 +95,7 @@ export function noteTrialEnded(at: number, sessionId: string): void {
 export function notePlan(subscriptionType: unknown): void {
   account.sawPlan(subscriptionType)
 }
-export function stillBlocks(b: Blocked, providerId: string, at: number, now?: number): boolean {
+export function stillBlocks(b: OwnBlock, providerId: string, at: number, now?: number): boolean {
   return account.blockHolds(b, providerId, at, now)
 }
 export function providerKeyRefused(id: string, text: string, at?: number): void {

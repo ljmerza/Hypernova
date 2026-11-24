@@ -21,7 +21,9 @@ import type { TermView } from './terms.ts'
 import { registryBusy, type Menu } from './term-link.ts'
 import { isHiddenCwd } from './term/hidden.ts'
 import type { PlanWindow } from './usage-screen.ts'
-import type { Blocked, Blocker, LimitNotice } from './blockers.ts'
+import type { Blocker, LimitNotice } from './blockers.ts'
+/** A session's heldUp (the Session.blocked rows); the server's pieces keep their own block (own-names.ts converts). */
+import { blockOf, heldUpOf, type HeldUp as Blocked } from './own-names.ts'
 import { cutByRestart, fromBeforeBoot, noteOpen, runsAgain, startAfterBoot } from './reboot.ts'
 import { bringBack, replacedOf, setReplaced, stoppedProcess } from './rewound.ts'
 import { deletedOf, setDeleted, undelete } from './deleted.ts'
@@ -134,7 +136,7 @@ const records = openRecords({
   noteHealthy: (providerId, at, model) => noteHealthy(providerId, at, model),
   noteLogin: (at) => noteLogin(at),
   noteLimitNotice: (n, at) => noteLimitNotice(n as never, at),
-  stillBlocks: (b, providerId, at) => stillBlocks(b as unknown as Blocked, providerId, at),
+  stillBlocks: (b, providerId, at) => stillBlocks(blockOf(b)!, providerId, at),
   dbg: (_area, event, fields) => sessionDebug(event, fields),
   log: (...parts) => log(...parts),
 })
@@ -150,10 +152,20 @@ const transcripts = openTranscripts({
   refreshTodo: (r) => records.refreshTodo(r as never),
   noteToolStart: (id, toolUseId, at) => records.noteToolStart(id, toolUseId, at),
   modelFromTranscript: (r, model) => records.modelFromTranscript(r as never, model),
-  applyAccount: (r) => records.applyAccount(r as never),
-  // The parse state's blocker is blockers.ts's classification, in the wire's names (as the records piece reads
-  // it); the transcripts contract still types it with the given reader's own Blocked.
-  newParseState: () => newParseState() as unknown as ReturnType<TranscriptsHost['newParseState']>,
+  // The reader keeps the server's own block for what stops Claude; the records read it as the session's heldUp
+  // (Session.blocked rows), so it is given to them in those names for the moment they read it.
+  applyAccount: (r) => {
+    const parse = r.parse
+    const tb = parse?.blocker
+    if (!parse || !tb) return records.applyAccount(r as never)
+    parse.blocker = { ...tb, blocked: heldUpOf(tb.blocked) } as never
+    try {
+      records.applyAccount(r as never)
+    } finally {
+      parse.blocker = tb
+    }
+  },
+  newParseState: () => newParseState(),
   feedLine: (st, line) => {
     feedLine(st as ParseState, line)
     chartsAfterLine(st as ParseState, line)

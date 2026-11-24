@@ -110,12 +110,12 @@ async function ask(id: string, question: string, o: { answerMs?: number; pollMs?
   if (isCodex(id)) throw new AsideError(409, 'engine_cannot', 'Codex sessions can’t do this.')
   const last = asides.get(id)
   if (last?.state === 'asking') throw new AsideError(409, 'asking', 'Claude is still answering your last side question.')
-  if (pendingApprovals().some((a) => a.sessionId === id)) throw new AsideError(409, 'permit_open', 'Claude is waiting for your answer above. Answer it first.')
+  if (pendingApprovals().some((a) => a.chatRef === id)) throw new AsideError(409, 'permit_open', 'Claude is waiting for your answer above. Answer it first.')
   let tid = termOf(id)
   // A `claude agents` job: through `claude attach`, as a prompt goes (a holder that drifted is replaced).
   const job = settings.claudeAgents === true && (!tid || attachDrifted(tid, id)) ? agentJobOf(id) : null
   if (job) {
-    tid = await attachAgentsTerm(id, rec.cwd, job)
+    tid = await attachAgentsTerm(id, rec.workFolder, job)
     if (!tid) throw new AsideError(409, 'tty_occupied', 'The background session didn’t open. Try again in a moment.')
   }
   if (!tid) throw new AsideError(409, 'tty_missing', isSdk(id) ? 'Side questions need a session in a terminal.' : 'This session isn’t running in a shared terminal.')
@@ -255,13 +255,13 @@ export function panelOf(screen: string): { question: string; read: AsideScreen }
  * after it when there is one ("Bash command: Do you want to proceed?"); else its first line. Each masked for secrets before
  * it's cut, as it goes to the phone (docs/DECISIONS.md, "Terminal menus never carry a secret to the phone").
  */
-export function menuWords(m: Pick<Menu, 'title' | 'body' | 'options'>): { title: string; options: string[] } {
+export function menuWords(m: Pick<Menu, 'heading' | 'mainText' | 'alternatives'>): { title: string; options: string[] } {
   const one = (s: string) => maskSecrets(s.replace(/\s+/g, ' ').trim())
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
-  const title = one(m.title ?? '')
-  const asks = [...m.body].reverse().map(one).find((l) => l.endsWith('?') && l !== title)
-  const first = title && asks ? `${title}: ${asks}` : title || asks || one(m.body.find((l) => l.trim()) ?? '')
-  return { title: cut(first, 160), options: m.options.slice(0, 6).map((o) => cut(one(o.label), 48)) }
+  const title = one(m.heading ?? '')
+  const asks = [...m.mainText].reverse().map(one).find((l) => l.endsWith('?') && l !== title)
+  const first = title && asks ? `${title}: ${asks}` : title || asks || one(m.mainText.find((l) => l.trim()) ?? '')
+  return { title: cut(first, 160), options: m.alternatives.slice(0, 6).map((o) => cut(one(o.caption), 48)) }
 }
 
 /**

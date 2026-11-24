@@ -31,7 +31,7 @@ const BIG_WINDOW = /\[1m\]/i
  * its /usage, with the model it asked for chosen as that route chooses it, so the card and the strip agree.
  */
 export function sdkContextPct(id: string, model: string | null, used: number): number {
-  const own = getSession(id)?.model ?? null
+  const own = getSession(id)?.llm ?? null
   const saved = getManaged(id)?.model ?? null
   const asked = own !== null && BIG_WINDOW.test(own) ? own : saved !== null && BIG_WINDOW.test(saved) ? saved : own
   return reader.contextOf({ id, model, used, asked }).pct

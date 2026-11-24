@@ -69,7 +69,8 @@ const host: StatusHost = {
   inputBox: (lines) => boxLines(lines),
   menuOn: (lines) => {
     const m = menuOf(lines)
-    return m ? { title: m.title ?? null, options: m.options.map((o) => ({ label: o.label })) } : null
+    // The piece reads a menu in the screen reader's own names; term-link gives the wire's.
+    return m ? { title: m.heading ?? null, options: m.alternatives.map((o) => ({ label: o.caption })) } : null
   },
   log,
   // The debug log's fixed words (debug-scrub.ts, EVENTS): a status read is a probe's end, with `reason: status`.

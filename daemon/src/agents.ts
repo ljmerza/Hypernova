@@ -10,6 +10,7 @@ import { openShells } from './agents/shells/shells.ts'
 import { openBoard, type Board, type LiveSession } from './agents/board/board.ts'
 import { openAgentView } from './agents/files/view.ts'
 import type { Reading } from './agents/files/contract.ts'
+import { ownState, ownView, recordOf } from './own-names.ts'
 
 export type { Agent, AgentStatus, Workflow } from './agents/board/board.ts'
 export type { Shell, ShellStatus } from './agents/shells/shells.ts'
@@ -23,7 +24,7 @@ const later = (fn: () => void, ms: number) => void setTimeout(fn, ms).unref?.()
 let board: Board | null = null
 
 const shells = openShells({
-  sessionState: (id) => getSession(id)?.state ?? null,
+  sessionState: (id) => ownState(getSession(id)?.condition),
   setCounts: (id, counts) => void upsertSession(id, counts),
   send: (message) => broadcast(message),
   quiet: () => board?.quiet() ?? false,
@@ -34,10 +35,11 @@ const shells = openShells({
 })
 
 const opened = openBoard({
-  getSession: (id) => as<LiveSession | undefined>(getSession(id)),
-  listSessions: () => as<LiveSession[]>(listSessionRecs()),
-  ensureParsed: (s) => void ensureParsed(as(s)),
-  setAgentsRunning: (id, n) => void upsertSession(id, { agentsRunning: n }),
+  // The board keeps the server's own names for a session's fields; the record has the wire's (own-names.ts).
+  getSession: (id) => as<LiveSession | undefined>(ownView(getSession(id))),
+  listSessions: () => as<LiveSession[]>(listSessionRecs().map((r) => ownView(r))),
+  ensureParsed: (s) => void ensureParsed(recordOf(as(s))),
+  setAgentsRunning: (id, n) => void upsertSession(id, { busyWorkerCount: n }),
   send: (message) => broadcast(message),
   emitEvent: (sessionId, eventId) => emitEvent(sessionId, eventId),
   finishLauncher: (ev, end, at) => closeTool(as<ToolEv>(ev), end, at),

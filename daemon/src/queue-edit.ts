@@ -47,7 +47,7 @@ export async function takeFromQueue(id: string, queueId: string, mode: 'remove' 
   // Up would bring it back and nothing could type it again.
   if (st.queue.some((e) => !e.content)) return { ok: false, code: 'unreadable' }
   const job = settings.claudeAgents === true && !termOf(id) ? agentJobOf(id) : null
-  const tid = job ? await attachAgentsTerm(id, r.cwd, job) : termOf(id)
+  const tid = job ? await attachAgentsTerm(id, r.workFolder, job) : termOf(id)
   if (!tid) return { ok: false, code: 'no_terminal' }
 
   rebuilding.add(id)
