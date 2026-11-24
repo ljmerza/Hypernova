@@ -28,13 +28,13 @@ test('"git cannot run at all" holds even with a working git after the test’s o
   const { diffOf, changesOf } = openChanges(host)
 
   // The test's own stand-in answers first.
-  assert.equal((await changesOf(repo, [])).git, true)
+  assert.equal((await changesOf(repo, [])).isRepo, true)
 
   sb.noGit()
   assert.ok(!(process.env.PATH ?? '').split(path.delimiter).includes(systemBin), 'the system git is not on PATH')
-  await assert.rejects(diffOf(repo, 'a.txt'), { status: 500, code: 'git_failed', message: 'Could not read the changes.' })
-  await assert.rejects(diffOf(sb.path('plain'), 'x.txt'), { status: 500, code: 'git_failed' })
-  assert.equal((await changesOf(repo, [])).git, false)
+  await assert.rejects(diffOf(repo, 'a.txt'), { status: 500, code: 'git_broke', message: 'Could not read the changes.' })
+  await assert.rejects(diffOf(sb.path('plain'), 'x.txt'), { status: 500, code: 'git_broke' })
+  assert.equal((await changesOf(repo, [])).isRepo, false)
 
   // The system's git was never reached, by anything.
   assert.deepEqual(sys.log(), [])

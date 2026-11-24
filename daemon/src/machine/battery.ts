@@ -67,7 +67,7 @@ export function parsePmset(out: string, times: BatteryTimes | null = null): Batt
       }
     }
   }
-  return { percent, charging, onAC, minutesLeft }
+  return { charge: percent, plugged: charging, onMains: onAC, runtimeLeft: minutesLeft }
 }
 
 export function parseIoreg(out: string): BatteryTimes | null {
@@ -89,9 +89,9 @@ export function parseIoreg(out: string): BatteryTimes | null {
 export function batteryNews(prev: Battery | null, next: Battery | null): boolean {
   if (prev === null || next === null) return prev !== next
   return (
-    Math.abs(next.percent - prev.percent) >= 1 ||
-    next.charging !== prev.charging ||
-    next.onAC !== prev.onAC
+    Math.abs(next.charge - prev.charge) >= 1 ||
+    next.plugged !== prev.plugged ||
+    next.onMains !== prev.onMains
   )
 }
 
@@ -144,13 +144,13 @@ export function openBattery(host: BatteryHost, clock: BatteryClock = {}): Batter
   let timer: unknown = null
 
   function steadyBattery(b: Battery | null, fromBattery: boolean, at: number): Battery | null {
-    if (b === null || b.minutesLeft === null || !fromBattery) {
+    if (b === null || b.runtimeLeft === null || !fromBattery) {
       kept = []
       return b
     }
-    kept = kept.filter(e => e.charging === b.charging && e.at <= at && at - e.at < STEADY_MS)
-    kept.push({ at, charging: b.charging, percent: b.percent, minutes: b.minutesLeft })
-    return { ...b, minutesLeft: steadyMinutes(kept) }
+    kept = kept.filter(e => e.charging === b.plugged && e.at <= at && at - e.at < STEADY_MS)
+    kept.push({ at, charging: b.plugged, percent: b.charge, minutes: b.runtimeLeft })
+    return { ...b, runtimeLeft: steadyMinutes(kept) }
   }
 
   function getBattery(): Battery | null {
@@ -160,7 +160,7 @@ export function openBattery(host: BatteryHost, clock: BatteryClock = {}): Batter
   function noteBattery(next: Battery | null): void {
     const prev = current
     current = next
-    if (batteryNews(prev, next)) host.broadcast({ t: 'battery', battery: next })
+    if (batteryNews(prev, next)) host.broadcast({ topic: 'power.changed', power: next })
   }
 
   async function runPrograms(): Promise<BatteryRead> {

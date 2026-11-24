@@ -34,17 +34,54 @@ export {
   type MenuOption,
   type Steps,
 } from './termkeep/screen.ts'
-import { readMenu, type Menu as ReadMenu, type Permission as ReadPermission } from './termkeep/screen.ts'
+import { readMenu, type Menu as ReadMenu } from './termkeep/screen.ts'
 import { readChecklist, type Checklist } from './term/checklist.ts'
 import { whyFromDialog, type Why } from './why.ts'
 
-export type Permission = Omit<ReadPermission, 'why'> & { why: Why | null }
+/** A permission dialog as a session's `dialog.permission` carries it, under the wire's names. */
+export type Permission = { function: string | null; invocation: string | null; inquiry: string; because: Why | null }
+/** A menu's option on the wire; `ticked` only on a checklist's rows. */
+export type MenuChoice = { caption: string; subline: string | null; selected: boolean; ticked?: boolean }
 /**
- * [shownAt]: when this showing of it came up on the session (terms.ts, watchMenus), the same while
- * it stays; absent from a menu just read off a screen. A notification's answer names it, so one
- * from an earlier showing of the same words is refused (docs/PROTOCOL.md, POST /v1/sessions/{id}/menu).
+ * A menu or dialog as a session's `dialog` carries it, under the wire's names (the Session.menu rows); the screen
+ * reader (termkeep/screen.ts, term/checklist.ts) keeps its own. [appearTime]: when this showing of it came up on the
+ * session (terms.ts, watchMenus), the same while it stays; absent from a menu just read off a screen. A
+ * notification's answer names it, so one from an earlier showing of the same words is refused
+ * (docs/PROTOCOL.md, the session's dialog route).
  */
-export type Menu = Omit<Checklist, 'permission'> & { permission: Permission | null; shownAt?: number }
+export type Menu = {
+  ref: string
+  heading: string | null
+  mainText: string[]
+  alternatives: MenuChoice[]
+  caret: number
+  beyondShown: boolean
+  backOut: boolean
+  /** The footer's second way to pick, by key: no rows for its inside, so its words stay. */
+  alternate: { enter: string; key: string; label: string } | null
+  permission: Permission | null
+  pages: { captions: string[]; repliedTo: boolean[] } | null
+  submit: number | null
+  appearTime?: number
+}
+
+/** A menu as the screen reader gives it, under the wire's names. */
+function wireMenu(m: Checklist | ReadMenu, submit: number | null): Menu {
+  const p = m.permission
+  return {
+    ref: m.id,
+    heading: m.title,
+    mainText: m.body,
+    alternatives: m.options.map((o) => ({ caption: o.label, subline: o.detail, selected: o.current, ...('checked' in o && o.checked !== undefined ? { ticked: o.checked } : {}) })),
+    caret: m.cursor,
+    beyondShown: m.more,
+    backOut: m.cancel,
+    alternate: m.alt,
+    permission: p ? { function: p.tool, invocation: p.command, inquiry: p.question, because: (p.why as Why | null) ?? null } : null,
+    pages: m.steps ? { captions: m.steps.labels, repliedTo: m.steps.answered } : null,
+    submit,
+  }
+}
 
 /**
  * A menu or dialog on a screen of plain lines; a permission dialog's reason read with why.ts. A checklist
@@ -53,7 +90,7 @@ export type Menu = Omit<Checklist, 'permission'> & { permission: Permission | nu
 export const menuOf = (lines: string[]): Menu | null => {
   const explain = (p: string[]) => whyFromDialog(p)
   const checklist = readChecklist(lines, explain)
-  if (checklist) return checklist as Menu
+  if (checklist) return wireMenu(checklist, checklist.submit)
   const menu = readMenu(lines, explain)
-  return menu ? ({ ...menu, submit: null } as Menu) : null
+  return menu ? wireMenu(menu, null) : null
 }

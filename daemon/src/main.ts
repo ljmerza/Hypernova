@@ -67,7 +67,7 @@ reapAttachments(waitingAttachments())
 reapClientLogs()
 startActivity()
 startUsageProbe()
-const justUpdated = startServerUpdate({ changed: () => broadcast({ t: 'update', update: updateView() }) })
+const justUpdated = startServerUpdate({ changed: () => broadcast({ topic: 'upgrade.changed', upgrade: updateView() }) })
 startReleaseCheck(
   { offered: () => appInfo()?.versionCode ?? null, published: announceApp, server: serverUpdateHook },
   justUpdated ? 5000 : undefined,

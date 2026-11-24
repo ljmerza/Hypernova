@@ -170,7 +170,8 @@ export function pollStatusLine(): void {
 // =================================================================================================================
 // Projects
 
-export type Project = { path: string; name: string; lastActivityAt: number | null; sessionCount: number }
+/** A project as the apps receive it (the wire's names: `Project` rows of the rename table). */
+export type Project = { location: string; handle: string; recentTime: number | null; chatCount: number }
 
 export function listProjects(): Project[] {
   const home = process.env.HOME
@@ -180,7 +181,7 @@ export function listProjects(): Project[] {
     if (home && (path === home || resolve(path) === resolve(home))) continue
     if (seen.has(path)) continue
     seen.add(path)
-    out.push({ path, name: basename(path), lastActivityAt: p.lastActivityAt, sessionCount: p.count })
+    out.push({ location: path, handle: basename(path), recentTime: p.recentTime, chatCount: p.count })
   }
   const root = settings.projectsRoot
   try {
@@ -189,13 +190,13 @@ export function listProjects(): Project[] {
       const path = join(root, d.name)
       if (seen.has(path)) continue
       seen.add(path)
-      out.push({ path, name: d.name, lastActivityAt: mtimeOf(path), sessionCount: 0 })
+      out.push({ location: path, handle: d.name, recentTime: mtimeOf(path), chatCount: 0 })
     }
   } catch {
     // A missing or unreadable root adds nothing.
   }
   // Array.prototype.sort is stable, so ties keep the order above.
-  return out.sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))
+  return out.sort((a, b) => (b.recentTime ?? 0) - (a.recentTime ?? 0))
 }
 
 const badRequest = (message: string): Error & { status: number } => Object.assign(new Error(message), { status: 400 })
@@ -216,8 +217,8 @@ export function createProject(name: string, git: boolean): Project {
     }
     log('project created', path)
   }
-  broadcast({ t: 'projects', projects: listProjects() })
-  return { path, name: clean, lastActivityAt: Date.now(), sessionCount: 0 }
+  broadcast({ topic: 'workspaces.changed', workspaces: listProjects() })
+  return { location: path, handle: clean, recentTime: Date.now(), chatCount: 0 }
 }
 
 // =================================================================================================================
@@ -274,7 +275,7 @@ function sendFileAt(res: ServerResponse, full: string, maxBytes: number, noFollo
 
   if (size > maxBytes) {
     closeSync(fd)
-    const body = JSON.stringify({ error: { code: 'too_large', message: 'That file is too large to open on the phone.', size, max: maxBytes } })
+    const body = JSON.stringify({ refusal: { cause: 'oversized', sentence: 'That file is too large to open on the phone.', size, max: maxBytes } })
     res.writeHead(413, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
     res.end(body)
     return

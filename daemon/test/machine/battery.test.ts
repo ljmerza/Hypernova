@@ -60,63 +60,63 @@ const IOREG_SAMPLE = ioreg(152, 65535)
 
 describe('parsePmset', () => {
   test('discharging 84%, 5:12 remaining', () => {
-    assert.deepEqual(parsePmset(DIS_84), { percent: 84, charging: false, onAC: false, minutesLeft: 312 })
+    assert.deepEqual(parsePmset(DIS_84), { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 })
   })
   test('the same with spaces for the tab', () => {
-    assert.deepEqual(parsePmset(DIS_84_SPACES), { percent: 84, charging: false, onAC: false, minutesLeft: 312 })
+    assert.deepEqual(parsePmset(DIS_84_SPACES), { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 })
   })
   test('20:00 is the cap (null); 19:59 is 1199', () => {
-    assert.equal(parsePmset(DIS_84_2000)!.minutesLeft, null)
-    assert.equal(parsePmset(DIS_84_1959)!.minutesLeft, 1199)
+    assert.equal(parsePmset(DIS_84_2000)!.runtimeLeft, null)
+    assert.equal(parsePmset(DIS_84_1959)!.runtimeLeft, 1199)
   })
   test('(no estimate)', () => {
-    assert.deepEqual(parsePmset(DIS_84_NOEST), { percent: 84, charging: false, onAC: false, minutesLeft: null })
+    assert.deepEqual(parsePmset(DIS_84_NOEST), { charge: 84, plugged: false, onMains: false, runtimeLeft: null })
   })
   test('charging 56%, 1:23 on AC', () => {
-    assert.deepEqual(parsePmset(CHG_56), { percent: 56, charging: true, onAC: true, minutesLeft: 83 })
+    assert.deepEqual(parsePmset(CHG_56), { charge: 56, plugged: true, onMains: true, runtimeLeft: 83 })
   })
   test('finishing charge 98%, 0:09', () => {
-    assert.deepEqual(parsePmset(FIN_98), { percent: 98, charging: true, onAC: true, minutesLeft: 9 })
+    assert.deepEqual(parsePmset(FIN_98), { charge: 98, plugged: true, onMains: true, runtimeLeft: 9 })
   })
   test('charged 100%', () => {
-    assert.deepEqual(parsePmset(FULL_100), { percent: 100, charging: false, onAC: true, minutesLeft: null })
+    assert.deepEqual(parsePmset(FULL_100), { charge: 100, plugged: false, onMains: true, runtimeLeft: null })
   })
   test('AC attached 80%', () => {
-    assert.deepEqual(parsePmset(HOLD_80), { percent: 80, charging: false, onAC: true, minutesLeft: null })
+    assert.deepEqual(parsePmset(HOLD_80), { charge: 80, plugged: false, onMains: true, runtimeLeft: null })
   })
   test('discharging 28% at 20:00 with ioreg toEmpty 402, toFull 65535', () => {
     const times = parseIoreg(ioreg(402, 65535))
-    assert.deepEqual(parsePmset(DIS_28_CAP, times), { percent: 28, charging: false, onAC: false, minutesLeft: 402 })
+    assert.deepEqual(parsePmset(DIS_28_CAP, times), { charge: 28, plugged: false, onMains: false, runtimeLeft: 402 })
   })
   test('the same at 27% with toEmpty 152', () => {
     const b = parsePmset(DIS_27_CAP, parseIoreg(IOREG_SAMPLE))
-    assert.deepEqual(b, { percent: 27, charging: false, onAC: false, minutesLeft: 152 })
+    assert.deepEqual(b, { charge: 27, plugged: false, onMains: false, runtimeLeft: 152 })
   })
   test('discharging 28% at 20:00 without times', () => {
-    assert.equal(parsePmset(DIS_28_CAP)!.minutesLeft, null)
-    assert.equal(parsePmset(DIS_28_CAP, null)!.minutesLeft, null)
+    assert.equal(parsePmset(DIS_28_CAP)!.runtimeLeft, null)
+    assert.equal(parsePmset(DIS_28_CAP, null)!.runtimeLeft, null)
   })
   test('discharging 84%, both 65535', () => {
     const times = parseIoreg(ioreg(65535, 65535))
     assert.deepEqual(times, { toEmpty: null, toFull: null })
-    assert.equal(parsePmset(DIS_84, times)!.minutesLeft, null)
+    assert.equal(parsePmset(DIS_84, times)!.runtimeLeft, null)
   })
   test('charging 56%, toEmpty 65535, toFull 47', () => {
-    assert.equal(parsePmset(CHG_56, parseIoreg(ioreg(65535, 47)))!.minutesLeft, 47)
-    assert.equal(parsePmset(CHG_56, { toEmpty: null, toFull: 47 })!.minutesLeft, 47)
+    assert.equal(parsePmset(CHG_56, parseIoreg(ioreg(65535, 47)))!.runtimeLeft, 47)
+    assert.equal(parsePmset(CHG_56, { toEmpty: null, toFull: 47 })!.runtimeLeft, 47)
   })
   test('charging 56%, both 65535', () => {
-    assert.equal(parsePmset(CHG_56, parseIoreg(ioreg(65535, 65535)))!.minutesLeft, null)
+    assert.equal(parsePmset(CHG_56, parseIoreg(ioreg(65535, 65535)))!.runtimeLeft, null)
   })
   test('charged 100%, toEmpty 65535, toFull 0', () => {
-    assert.equal(parsePmset(FULL_100, parseIoreg(ioreg(65535, 0)))!.minutesLeft, null)
+    assert.equal(parsePmset(FULL_100, parseIoreg(ioreg(65535, 0)))!.runtimeLeft, null)
   })
   test('AC attached 80%, toEmpty 300, toFull 120', () => {
     assert.deepEqual(parsePmset(HOLD_80, { toEmpty: 300, toFull: 120 }), {
-      percent: 80,
-      charging: false,
-      onAC: true,
-      minutesLeft: null,
+      charge: 80,
+      plugged: false,
+      onMains: true,
+      runtimeLeft: null,
     })
   })
   for (const [name, out] of [
@@ -136,22 +136,22 @@ describe('parsePmset', () => {
     assert.equal(parsePmset(AC + ' -InternalBattery-0 (id=1)\t50%; AC attached; not charging Present: False\n'), null)
   })
   test('without the first line, on AC is any state but discharging', () => {
-    assert.equal(parsePmset(line('84%; discharging; 5:12 remaining'))!.onAC, false)
-    assert.equal(parsePmset(line('56%; charging; 1:23 remaining'))!.onAC, true)
-    assert.equal(parsePmset(line('100%; charged; 0:00 remaining'))!.onAC, true)
-    assert.equal(parsePmset(line('80%; AC attached; not charging'))!.onAC, true)
+    assert.equal(parsePmset(line('84%; discharging; 5:12 remaining'))!.onMains, false)
+    assert.equal(parsePmset(line('56%; charging; 1:23 remaining'))!.onMains, true)
+    assert.equal(parsePmset(line('100%; charged; 0:00 remaining'))!.onMains, true)
+    assert.equal(parsePmset(line('80%; AC attached; not charging'))!.onMains, true)
   })
   test('states in any case; discharging is not charging', () => {
     const b = parsePmset(BATT + line('50%; DISCHARGING; 1:00 remaining'))!
-    assert.equal(b.charging, false)
-    assert.equal(b.minutesLeft, 60)
-    assert.equal(parsePmset(AC + line('50%; Finishing Charge; 0:30 remaining'))!.charging, true)
+    assert.equal(b.plugged, false)
+    assert.equal(b.runtimeLeft, 60)
+    assert.equal(parsePmset(AC + line('50%; Finishing Charge; 0:30 remaining'))!.plugged, true)
   })
   test('0:00 remaining while discharging is no estimate', () => {
-    assert.equal(parsePmset(BATT + line('5%; discharging; 0:00 remaining'))!.minutesLeft, null)
+    assert.equal(parsePmset(BATT + line('5%; discharging; 0:00 remaining'))!.runtimeLeft, null)
   })
   test('percentage kept within 0–100', () => {
-    assert.equal(parsePmset(AC + line('130%; charged; 0:00 remaining'))!.percent, 100)
+    assert.equal(parsePmset(AC + line('130%; charged; 0:00 remaining'))!.charge, 100)
   })
 })
 
@@ -181,24 +181,24 @@ describe('parseIoreg', () => {
 // ---- batteryNews ----
 
 describe('batteryNews', () => {
-  const b: Battery = { percent: 50, charging: false, onAC: false, minutesLeft: 100 }
+  const b: Battery = { charge: 50, plugged: false, onMains: false, runtimeLeft: 100 }
   test('both null: false', () => assert.equal(batteryNews(null, null), false))
   test('coming or going', () => {
     assert.equal(batteryNews(null, b), true)
     assert.equal(batteryNews(b, null), true)
   })
   test('percent by 1 or more', () => {
-    assert.equal(batteryNews(b, { ...b, percent: 51 }), true)
-    assert.equal(batteryNews(b, { ...b, percent: 49 }), true)
-    assert.equal(batteryNews(b, { ...b, percent: 50.5 }), false)
+    assert.equal(batteryNews(b, { ...b, charge: 51 }), true)
+    assert.equal(batteryNews(b, { ...b, charge: 49 }), true)
+    assert.equal(batteryNews(b, { ...b, charge: 50.5 }), false)
   })
   test('charging or power source', () => {
-    assert.equal(batteryNews(b, { ...b, charging: true }), true)
-    assert.equal(batteryNews(b, { ...b, onAC: true }), true)
+    assert.equal(batteryNews(b, { ...b, plugged: true }), true)
+    assert.equal(batteryNews(b, { ...b, onMains: true }), true)
   })
   test('not the minutes alone', () => {
-    assert.equal(batteryNews(b, { ...b, minutesLeft: 3 }), false)
-    assert.equal(batteryNews(b, { ...b, minutesLeft: null }), false)
+    assert.equal(batteryNews(b, { ...b, runtimeLeft: 3 }), false)
+    assert.equal(batteryNews(b, { ...b, runtimeLeft: null }), false)
   })
 })
 
@@ -241,16 +241,16 @@ describe('steadyBattery: the recorded sequence', () => {
   const t0 = 1_800_000_000_000
   const M = 60_000
   const dis = (percent: number, minutesLeft: number | null): Battery => ({
-    percent,
-    charging: false,
-    onAC: false,
-    minutesLeft,
+    charge: percent,
+    plugged: false,
+    onMains: false,
+    runtimeLeft: minutesLeft,
   })
   const chg = (percent: number, minutesLeft: number | null): Battery => ({
-    percent,
-    charging: true,
-    onAC: true,
-    minutesLeft,
+    charge: percent,
+    plugged: true,
+    onMains: true,
+    runtimeLeft: minutesLeft,
   })
   /** The harmonic mean: what averaging the pace at one percentage gives. */
   const hm = (xs: number[]) => Math.round(xs.length / xs.reduce((s, x) => s + 1 / x, 0))
@@ -260,35 +260,35 @@ describe('steadyBattery: the recorded sequence', () => {
     const s = r.steadyBattery
     // 28%, a minute apart.
     const seq = [373, 414, 410, 392, 460]
-    const got = seq.map((m, i) => s(dis(28, m), true, t0 + i * M)!.minutesLeft)
+    const got = seq.map((m, i) => s(dis(28, m), true, t0 + i * M)!.runtimeLeft)
     assert.deepEqual(got, seq.map((_, i) => hm(seq.slice(0, i + 1))))
     assert.deepEqual(got, [373, 392, 398, 397, 408])
     // At t0 + 5 min, the first has dropped out.
     const five = s(dis(28, 402), true, t0 + 5 * M)!
-    assert.equal(five.minutesLeft, hm([414, 410, 392, 460, 402]))
-    assert.equal(five.minutesLeft, 414)
+    assert.equal(five.runtimeLeft, hm([414, 410, 392, 460, 402]))
+    assert.equal(five.runtimeLeft, 414)
     assert.deepEqual(five, dis(28, 414))
 
     // A 30-minute gap: started over.
     const g = t0 + 35 * M
-    assert.equal(s(dis(20, 200), true, g)!.minutesLeft, 200)
-    assert.equal(s(dis(19, 95), true, g + M)!.minutesLeft, 127)
+    assert.equal(s(dis(20, 200), true, g)!.runtimeLeft, 200)
+    assert.equal(s(dis(19, 95), true, g + M)!.runtimeLeft, 127)
 
     // Plugged in.
     const p = g + 2 * M
-    assert.equal(s(chg(30, 90), true, p)!.minutesLeft, 90)
-    assert.equal(s(chg(31, 70), true, p + M)!.minutesLeft, 78)
-    assert.equal(s(chg(60, 40), true, p + 28 * M)!.minutesLeft, 40)
+    assert.equal(s(chg(30, 90), true, p)!.runtimeLeft, 90)
+    assert.equal(s(chg(31, 70), true, p + M)!.runtimeLeft, 78)
+    assert.equal(s(chg(60, 40), true, p + 28 * M)!.runtimeLeft, 40)
     assert.deepEqual(s(chg(99, 1), true, p + 29 * M), chg(99, 1))
 
     // pmset's time (not the battery's own): as it is, and the average starts over.
     const q = p + 30 * M
-    assert.equal(s(dis(28, 250), false, q)!.minutesLeft, 250)
-    assert.equal(s(dis(28, 400), true, q + M)!.minutesLeft, 400)
+    assert.equal(s(dis(28, 250), false, q)!.runtimeLeft, 250)
+    assert.equal(s(dis(28, 400), true, q + M)!.runtimeLeft, 400)
 
     // No minutes: as it is, started over.
     assert.deepEqual(s(dis(28, null), true, q + 2 * M), dis(28, null))
-    assert.equal(s(dis(28, 100), true, q + 3 * M)!.minutesLeft, 100)
+    assert.equal(s(dis(28, 100), true, q + 3 * M)!.runtimeLeft, 100)
 
     assert.equal(s(null, false, q + 4 * M), null)
   })
@@ -296,21 +296,21 @@ describe('steadyBattery: the recorded sequence', () => {
   test('estimates after now do not count', () => {
     const r = openBattery({ broadcast() {}, log() {} })
     r.steadyBattery(dis(28, 100), true, t0 + M)
-    assert.equal(r.steadyBattery(dis(28, 400), true, t0)!.minutesLeft, 400)
+    assert.equal(r.steadyBattery(dis(28, 400), true, t0)!.runtimeLeft, 400)
   })
 
   test('exactly 5 minutes before no longer counts', () => {
     const r = openBattery({ broadcast() {}, log() {} })
     r.steadyBattery(dis(28, 100), true, t0)
-    assert.equal(r.steadyBattery(dis(28, 400), true, t0 + 5 * M)!.minutesLeft, 400)
-    assert.equal(r.steadyBattery(dis(28, 200), true, t0 + 5 * M + 1)!.minutesLeft, hm([400, 200]))
+    assert.equal(r.steadyBattery(dis(28, 400), true, t0 + 5 * M)!.runtimeLeft, 400)
+    assert.equal(r.steadyBattery(dis(28, 200), true, t0 + 5 * M + 1)!.runtimeLeft, hm([400, 200]))
   })
 
   test('null b: null, and started over', () => {
     const r = openBattery({ broadcast() {}, log() {} })
     r.steadyBattery(dis(28, 100), true, t0)
     assert.equal(r.steadyBattery(null, true, t0 + M), null)
-    assert.equal(r.steadyBattery(dis(28, 400), true, t0 + 2 * M)!.minutesLeft, 400)
+    assert.equal(r.steadyBattery(dis(28, 400), true, t0 + 2 * M)!.runtimeLeft, 400)
   })
 })
 
@@ -329,31 +329,31 @@ describe('readBattery: reads in a row', () => {
     const { readBattery, getBattery, noteBattery } = openBattery(host)
 
     await readBattery(reads({ pmset: DIS_84, ioreg: null }))
-    assert.deepEqual(msgs, [{ t: 'battery', battery: { percent: 84, charging: false, onAC: false, minutesLeft: 312 } }])
+    assert.deepEqual(msgs, [{ topic: 'power.changed', power: { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 } }])
 
     await readBattery(reads({ pmset: DIS_84_501, ioreg: null }))
-    assert.equal(getBattery()!.minutesLeft, 301)
+    assert.equal(getBattery()!.runtimeLeft, 301)
     assert.equal(msgs.length, 1)
 
     await readBattery(reads({ pmset: null, ioreg: IOREG_SAMPLE }))
-    assert.equal(getBattery()!.percent, 84)
-    assert.equal(getBattery()!.minutesLeft, 301)
+    assert.equal(getBattery()!.charge, 84)
+    assert.equal(getBattery()!.runtimeLeft, 301)
     assert.equal(msgs.length, 1)
 
     await readBattery(reads({ pmset: DIS_84, ioreg: ioreg(140, 65535) }))
-    assert.equal(getBattery()!.minutesLeft, 140)
+    assert.equal(getBattery()!.runtimeLeft, 140)
 
     await readBattery(reads({ pmset: DIS_84, ioreg: ioreg(70, 65535) }))
-    assert.equal(getBattery()!.minutesLeft, 93)
+    assert.equal(getBattery()!.runtimeLeft, 93)
     assert.equal(msgs.length, 1)
 
     await readBattery(reads({ pmset: CHG_56, ioreg: null }))
     assert.equal(msgs.length, 2)
-    assert.deepEqual(msgs[1], { t: 'battery', battery: { percent: 56, charging: true, onAC: true, minutesLeft: 83 } })
+    assert.deepEqual(msgs[1], { topic: 'power.changed', power: { charge: 56, plugged: true, onMains: true, runtimeLeft: 83 } })
 
     noteBattery(null)
     assert.equal(msgs.length, 3)
-    assert.deepEqual(msgs[2], { t: 'battery', battery: null })
+    assert.deepEqual(msgs[2], { topic: 'power.changed', power: null })
 
     await readBattery(reads({ pmset: DESKTOP, ioreg: '' }))
     await readBattery(reads({ pmset: DESKTOP, ioreg: '' }))
@@ -366,7 +366,7 @@ describe('readBattery: reads in a row', () => {
     const r = openBattery(host)
     const { readBattery, getBattery } = r
     await readBattery.call(undefined, reads({ pmset: CHG_56, ioreg: null }))
-    assert.equal(getBattery.call(undefined)!.percent, 56)
+    assert.equal(getBattery.call(undefined)!.charge, 56)
     assert.equal(msgs.length, 1)
   })
 
@@ -387,9 +387,9 @@ describe('readBattery: reads in a row', () => {
     assert.equal(calls, 1)
     release()
     await first
-    assert.equal(getBattery()!.percent, 84)
+    assert.equal(getBattery()!.charge, 84)
     await readBattery(reads({ pmset: CHG_56, ioreg: null }))
-    assert.equal(getBattery()!.percent, 56)
+    assert.equal(getBattery()!.charge, 56)
   })
 
   test('a read that throws: logged with the code, null noted', async () => {
@@ -401,7 +401,7 @@ describe('readBattery: reads in a row', () => {
     })
     assert.deepEqual(logs, [['battery: pmset unavailable', 'ENOENT']])
     assert.equal(getBattery(), null)
-    assert.deepEqual(msgs.at(-1), { t: 'battery', battery: null })
+    assert.deepEqual(msgs.at(-1), { topic: 'power.changed', power: null })
   })
 })
 
@@ -464,7 +464,7 @@ describe('startBattery: the minute timer', () => {
       assert.equal(fc.state.fns[0]!.unrefd, true)
       await settle(count, 1)
       assert.equal(countOf(count), 1)
-      assert.deepEqual(r.getBattery(), { percent: 84, charging: false, onAC: false, minutesLeft: 312 })
+      assert.deepEqual(r.getBattery(), { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 })
 
       fc.state.t += 59_000
       fc.tick()
@@ -538,7 +538,7 @@ describe('startBattery: the minute timer', () => {
       assert.equal(handles.length, 1)
       assert.equal(handles[0]!.hasRef(), false)
       for (let i = 0; i < 300 && r.getBattery() === null; i++) await new Promise(res => setTimeout(res, 10))
-      assert.equal(r.getBattery()!.percent, 84)
+      assert.equal(r.getBattery()!.charge, 84)
       clearInterval(handles[0])
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -593,7 +593,7 @@ describe('the default read with stand-in programs', () => {
         ioregPath: printing(dir, 'ioreg', IOREG_SAMPLE, ia),
       })
       await r.readBattery()
-      assert.deepEqual(r.getBattery(), { percent: 27, charging: false, onAC: false, minutesLeft: 152 })
+      assert.deepEqual(r.getBattery(), { charge: 27, plugged: false, onMains: false, runtimeLeft: 152 })
       assert.equal(msgs.length, 1)
       assert.equal(readFileSync(pa, 'utf8').trim(), '-g batt')
       assert.equal(readFileSync(ia, 'utf8').trim(), '-rn AppleSmartBattery')
@@ -608,7 +608,7 @@ describe('the default read with stand-in programs', () => {
       const { host } = recorder()
       const r = openBattery({ ...host, pmsetPath: printing(dir, 'pmset', DIS_84), ioregPath: join(dir, 'no-ioreg') })
       await r.readBattery()
-      assert.deepEqual(r.getBattery(), { percent: 84, charging: false, onAC: false, minutesLeft: 312 })
+      assert.deepEqual(r.getBattery(), { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -624,7 +624,7 @@ describe('the default read with stand-in programs', () => {
         ioregPath: stand(dir, 'ioreg', `cat <<'EOF'\n${IOREG_SAMPLE}EOF\nexit 3`),
       })
       await r.readBattery()
-      assert.equal(r.getBattery()!.minutesLeft, 312)
+      assert.equal(r.getBattery()!.runtimeLeft, 312)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -636,7 +636,7 @@ describe('the default read with stand-in programs', () => {
       const { host } = recorder()
       const r = openBattery({ ...host, pmsetPath: printing(dir, 'pmset', DIS_84), ioregPath: stand(dir, 'ioreg', 'true') })
       await r.readBattery()
-      assert.equal(r.getBattery()!.minutesLeft, 312)
+      assert.equal(r.getBattery()!.runtimeLeft, 312)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -652,7 +652,7 @@ describe('the default read with stand-in programs', () => {
       assert.equal(msgs.length, 1)
       stand(dir, 'pmset', `cat <<'EOF'\n${CHG_56}EOF\nexit 1`)
       await r.readBattery()
-      assert.deepEqual(r.getBattery(), { percent: 84, charging: false, onAC: false, minutesLeft: 312 })
+      assert.deepEqual(r.getBattery(), { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 })
       assert.equal(msgs.length, 1)
       assert.deepEqual(logs, [])
     } finally {
@@ -676,5 +676,41 @@ describe('the default read with stand-in programs', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+// ---- Change 1: the wire's new names ----
+
+describe('change 1: the wire names', () => {
+  test('change 1: a battery change sends exactly the new message shape (wire/after/ws-battery.json)', async () => {
+    const { msgs, host } = recorder()
+    const r = openBattery(host)
+    await r.readBattery(reads({ pmset: DIS_84, ioreg: null }))
+    assert.equal(msgs.length, 1)
+    assert.deepEqual(msgs[0], {
+      topic: 'power.changed',
+      power: { charge: 84, plugged: false, onMains: false, runtimeLeft: 312 },
+    })
+    assert.deepEqual(Object.keys(msgs[0]!).sort(), ['power', 'topic'])
+    assert.equal('t' in msgs[0]!, false)
+    assert.equal('battery' in msgs[0]!, false)
+    // The very fixture the apps read, as JSON on the wire.
+    const fixture = new URL('../../wire/after/ws-battery.json', import.meta.url)
+    if (existsSync(fixture)) {
+      assert.deepEqual(JSON.parse(JSON.stringify(msgs[0])), JSON.parse(readFileSync(fixture, 'utf8')))
+    }
+    r.noteBattery(null)
+    assert.deepEqual(msgs[1], { topic: 'power.changed', power: null })
+  })
+
+  test('change 1: getBattery() has exactly the new keys', async () => {
+    const { host } = recorder()
+    const r = openBattery(host)
+    await r.readBattery(reads({ pmset: CHG_56, ioreg: ioreg(65535, 47) }))
+    const b = r.getBattery()!
+    assert.deepEqual(Object.keys(b).sort(), ['charge', 'onMains', 'plugged', 'runtimeLeft'])
+    assert.deepEqual(b, { charge: 56, plugged: true, onMains: true, runtimeLeft: 47 })
+    for (const old of ['percent', 'charging', 'onAC', 'minutesLeft']) assert.equal(old in b, false, old)
+    assert.deepEqual(Object.keys(parsePmset(DIS_84)!).sort(), ['charge', 'onMains', 'plugged', 'runtimeLeft'])
   })
 })

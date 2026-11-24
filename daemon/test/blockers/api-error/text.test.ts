@@ -49,11 +49,11 @@ test('fields read as the contract says', () => {
   assert.deepEqual(r, { kind: null, tone: 'warn', text: 'API Error: rate_limit', account: null, provider: null, resetsAt: null, check: false })
   // builtIn only when exactly true
   const p = readApiError({ builtIn: 1 as unknown as boolean, at: AT, status: 401 })
-  assert.equal(p.kind, 'provider')
+  assert.equal(p.kind, 'backend')
   // status as a string of digits; longer than 20 digits is none
-  assert.equal(readApiError(other({ status: '402' })).provider, 'no_credit')
+  assert.equal(readApiError(other({ status: '402' })).provider, 'credit_out')
   assert.equal(readApiError(other({ status: '0000000000000000000402' })).kind, null)
   // rateLimitInfo must be a plain object
   assert.equal(readApiError(built({ rateLimitInfo: [{ status: 'rejected' }] })).kind, null)
-  assert.equal(readApiError(built({ rateLimitInfo: { status: 'rejected' } })).kind, 'limit')
+  assert.equal(readApiError(built({ rateLimitInfo: { status: 'rejected' } })).kind, 'cap_hit')
 })

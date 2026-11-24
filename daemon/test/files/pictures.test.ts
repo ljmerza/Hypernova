@@ -45,12 +45,12 @@ const LOCKED = 'Keys, passwords and private data live there, so it stays on the 
 
 async function assertLocked(p: Promise<unknown>, what: string) {
   const r = await refusal(p)
-  assert.deepEqual([r.status, r.code, r.message, r.extra], [403, 'locked_folder', LOCKED, undefined], what)
+  assert.deepEqual([r.status, r.code, r.message, r.extra], [403, 'folder_shut', LOCKED, undefined], what)
 }
 
 async function assertOutside(p: Promise<unknown>, what: string) {
   const r = await refusal(p)
-  assert.deepEqual([r.status, r.code], [403, 'outside_projects'], what)
+  assert.deepEqual([r.status, r.code], [403, 'beyond_workspaces'], what)
 }
 
 const tmpOf = (s: StandIn, id = 'x') => path.join(s.host.agentDir, 'jobs', id, 'tmp')
@@ -97,7 +97,7 @@ test('pictures: the type comes from the bytes, any name case', withHost(async s 
   }
 }))
 
-test('pictures: not pictures, or not where pictures are, are locked_folder', withHost(async s => {
+test('pictures: not pictures, or not where pictures are, are folder_shut', withHost(async s => {
   const f = openFiles(s.host)
   const agent = s.host.agentDir
   const tmp = tmpOf(s)
@@ -140,7 +140,7 @@ test('pictures: not pictures, or not where pictures are, are locked_folder', wit
   await assertLocked(f.findFile(good, DOWNLOAD_LIMIT), 'download')
   await assertLocked(f.findFile(good, 1000), 'another limit')
   // decide and standing are unchanged.
-  assert.deepEqual(f.decide(good), { allowed: false, code: 'locked_folder', settingWouldOpen: false })
+  assert.deepEqual(f.decide(good), { allowed: false, code: 'folder_shut', settingWouldOpen: false })
   assert.equal(f.openable(good), null)
   assert.equal(f.standing(good), 'none')
   assert.equal(f.isKeyPlace(good), true)
@@ -165,7 +165,7 @@ test('pictures: links are judged by where they lead', withHost(async s => {
   // A jobs/<id> that is a link to another session's folder: judged where it leads (a tmp there), so it opens.
   link(path.join(s.host.agentDir, 'jobs', 'y'), path.join(s.host.agentDir, 'jobs', 'alias'))
   assert.equal((await f.findFile(path.join(tmpOf(s, 'alias'), 'z.png'), null)).real, other)
-  // A broken link named like a picture: no real path, so lstat sees a link, not a file: locked_folder.
+  // A broken link named like a picture: no real path, so lstat sees a link, not a file: folder_shut.
   await assertLocked(f.findFile(link(path.join(s.root, 'nowhere.png'), path.join(tmp, 'broken.png')), null), 'broken link')
 }))
 
@@ -175,7 +175,7 @@ test('pictures: too large for the viewer, and gone', withHost(async s => {
   const big = put(path.join(tmp, 'big.png'), PNG)
   fs.truncateSync(big, VIEWER_LIMIT + 1) // sparse, starting with PNG's bytes
   let r = await refusal(f.findFile(big, null))
-  assert.deepEqual([r.status, r.code, r.message], [413, 'too_large', 'That file is 20 MB; the phone opens files up to 20 MB.'])
+  assert.deepEqual([r.status, r.code, r.message], [413, 'oversized', 'That file is 20 MB; the phone opens files up to 20 MB.'])
   assert.deepEqual(r.extra, { size: VIEWER_LIMIT + 1, max: VIEWER_LIMIT, viewOnly: true })
   const edge = put(path.join(tmp, 'edge.png'), PNG)
   fs.truncateSync(edge, VIEWER_LIMIT)
@@ -186,9 +186,9 @@ test('pictures: too large for the viewer, and gone', withHost(async s => {
   await assertLocked(f.findFile(bigWords, null), 'big words')
   // Gone.
   r = await refusal(f.findFile(path.join(tmp, 'gone.png'), null))
-  assert.deepEqual([r.status, r.code, r.message], [404, 'not_found', 'That file isn’t on the server any more.'])
+  assert.deepEqual([r.status, r.code, r.message], [404, 'nothing_there', 'That file isn’t on the server any more.'])
   r = await refusal(f.findFile(path.join(tmpOf(s, 'nosuchjob'), 'gone.png'), null))
-  assert.deepEqual([r.status, r.code], [404, 'not_found'])
+  assert.deepEqual([r.status, r.code], [404, 'nothing_there'])
 }))
 
 test('pictures: never listed, never offered by the picker, with the setting off and on', withHost(async s => {
@@ -206,7 +206,7 @@ test('pictures: never listed, never offered by the picker, with the setting off 
     // The home folder's picker (shown once the setting is on) never offers .claude.
     if (outside) {
       const page = await f.pickerPage('~', true)
-      assert.ok(!page.folders.some(r => r.name === '.claude'))
+      assert.ok(!page.directories.some(r => r.handle === '.claude'))
     }
   }
 }))
@@ -241,7 +241,7 @@ test('pictures: sendFile sends the bytes whole, view only, over a real server', 
     const body = Buffer.from(await res.arrayBuffer())
     assert.equal(res.status, 200)
     assert.ok(body.equals(bytes))
-    assert.equal(res.headers.get('x-hypernova-view-only'), '1')
+    assert.equal(res.headers.get('watch-only'), '1')
     assert.equal(res.headers.get('content-type'), 'image/png')
     assert.equal(res.headers.get('content-disposition'), `inline; filename="shot.png"; filename*=UTF-8''shot.png`)
     // A link swapped in after the check is not followed.
@@ -251,7 +251,7 @@ test('pictures: sendFile sends the bytes whole, view only, over a real server', 
     const again = await fetch(`http://127.0.0.1:${port}/`)
     assert.equal(again.status, 404)
     assert.ok(!(await again.text()).includes(MARKER))
-    assert.deepEqual(refusals.map(r => r.code), ['not_found'])
+    assert.deepEqual(refusals.map(r => r.code), ['nothing_there'])
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()))
   }
@@ -264,11 +264,11 @@ test('~/ in a file path: the home folder joined to the rest; ~ and ~other are no
   assert.equal(info.real, file)
   assert.equal((await f.findFile('~/Projects/app/a.txt', DOWNLOAD_LIMIT)).real, file)
   // `~` alone and `~other/x.png` are judged as written: relative paths, not in the home folder.
-  // (Relative to the working folder, which is outside this home: outside_projects without the setting.)
+  // (Relative to the working folder, which is outside this home: beyond_workspaces without the setting.)
   put(path.join(s.home, 'other', 'x.png'), PNG)
   for (const p of ['~', '~other/x.png', '~other']) {
     const r = await refusal(f.findFile(p, null))
-    assert.deepEqual([r.code, r.extra], ['outside_projects', { projectsRoot: s.projects }], p)
+    assert.deepEqual([r.code, r.extra], ['beyond_workspaces', { projectsRoot: s.projects }], p)
   }
   assert.equal(f.decide('~other/x.png').allowed, false)
 }))
@@ -281,7 +281,7 @@ test('~/ reaches an attachment, as the attachment step sees the joined path', wi
   assert.equal(info.real, att)
   assert.equal(info.ownAttachment, true)
   const r = await refusal(f.findFile('~/state/attachments/gone.png', null))
-  assert.equal(r.code, 'attachment_gone')
+  assert.equal(r.code, 'upload_missing')
 }, { makeHome: root => root, agentDir: (_root, home) => path.join(home, '.claude') }))
 
 test('pictures: secrets never leave', withHost(async s => {

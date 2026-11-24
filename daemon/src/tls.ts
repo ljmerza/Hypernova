@@ -43,8 +43,8 @@ export type ServerIdentity = {
 }
 
 export class TlsError extends Error {
-  code: 'bad_csr' | 'no_tls'
-  constructor(code: 'bad_csr' | 'no_tls', message: string) {
+  code: 'cert_request_wrong' | 'needs_https'
+  constructor(code: 'cert_request_wrong' | 'needs_https', message: string) {
     super(message)
     this.name = 'TlsError'
     this.code = code
@@ -273,15 +273,15 @@ function isP256(key: KeyObject): boolean {
 
 export function issueDeviceCert(deviceId: string, csrBase64: string): IssuedCert {
   const state = load()
-  if (!state) throw new TlsError('no_tls', MSG.noTls())
+  if (!state) throw new TlsError('needs_https', MSG.noTls())
   try {
     const der = Buffer.from(String(csrBase64 ?? ''), 'base64')
-    if (der.length < 64 || der.length > 8192 || der[0] !== 0x30) throw new TlsError('bad_csr', MSG.notDer)
+    if (der.length < 64 || der.length > 8192 || der[0] !== 0x30) throw new TlsError('cert_request_wrong', MSG.notDer)
     const request = readRequest(der)
-    if (!request) throw new TlsError('bad_csr', MSG.invalid)
+    if (!request) throw new TlsError('cert_request_wrong', MSG.invalid)
     const id = typeof deviceId === 'string' ? deviceId : ''
-    if (id === '' || soleCommonName(request.subject) !== id) throw new TlsError('bad_csr', MSG.subject)
-    if (!isP256(request.publicKey)) throw new TlsError('bad_csr', MSG.key)
+    if (id === '' || soleCommonName(request.subject) !== id) throw new TlsError('cert_request_wrong', MSG.subject)
+    if (!isP256(request.publicKey)) throw new TlsError('cert_request_wrong', MSG.key)
 
     const spki = request.publicKey.export({ type: 'spki', format: 'der' })
     const certDer = buildCertificate({
@@ -300,7 +300,7 @@ export function issueDeviceCert(deviceId: string, csrBase64: string): IssuedCert
     const made = new X509Certificate(certDer)
     const madeName = soleCommonName(certificateParts(certDer).subject)
     if (!made.verify(state.ca.cert.publicKey) || !made.checkIssued(state.ca.cert) || madeName !== id) {
-      throw new TlsError('bad_csr', MSG.made)
+      throw new TlsError('cert_request_wrong', MSG.made)
     }
     return {
       cert: certDer,
@@ -312,6 +312,6 @@ export function issueDeviceCert(deviceId: string, csrBase64: string): IssuedCert
   } catch (e) {
     if (e instanceof TlsError) throw e
     log('tls: device certificate request refused', e instanceof Error ? e.message : String(e))
-    throw new TlsError('bad_csr', MSG.failed)
+    throw new TlsError('cert_request_wrong', MSG.failed)
   }
 }

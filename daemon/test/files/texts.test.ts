@@ -62,7 +62,7 @@ const LOCKED = 'Keys, passwords and private data live there, so it stays on the 
 
 async function assertLocked(p: Promise<unknown>, what: string) {
   const r = await refusal(p)
-  assert.deepEqual([r.status, r.code, r.message, r.extra], [403, 'locked_folder', LOCKED, undefined], what)
+  assert.deepEqual([r.status, r.code, r.message, r.extra], [403, 'folder_shut', LOCKED, undefined], what)
 }
 
 const tmpOf = (s: StandIn, id = 'x') => path.join(s.host.agentDir, 'jobs', id, 'tmp')
@@ -119,7 +119,7 @@ test('texts: through ~/ and through a link to another session\'s text file', wit
   assert.deepEqual(s.logs, [])
 }))
 
-test('texts: not text, or not where they are viewed, are locked_folder', withHost(async s => {
+test('texts: not text, or not where they are viewed, are folder_shut', withHost(async s => {
   const f = openFiles(s.host)
   const agent = s.host.agentDir
   const tmp = tmpOf(s)
@@ -169,11 +169,11 @@ test('texts: not text, or not where they are viewed, are locked_folder', withHos
   assert.deepEqual(s.logs, [])
 }))
 
-test('texts: a link in tmp to a text file outside the home folder is outside_projects', withHost(async s => {
+test('texts: a link in tmp to a text file outside the home folder is beyond_workspaces', withHost(async s => {
   const f = openFiles(s.host)
   const away = put(path.join(s.root, 'away', 'a.py'), 'print(1)\n')
   const r = await refusal(f.findFile(link(away, path.join(tmpOf(s), 'out.py')), null))
-  assert.deepEqual([r.status, r.code], [403, 'outside_projects'])
+  assert.deepEqual([r.status, r.code], [403, 'beyond_workspaces'])
 }))
 
 test('texts: a download is refused as today; decide and standing are unchanged', withHost(async s => {
@@ -183,7 +183,7 @@ test('texts: a download is refused as today; decide and standing are unchanged',
   await assertLocked(f.findFile(file, DOWNLOAD_LIMIT), 'download')
   await assertLocked(f.findFile('~/.claude/jobs/x/tmp/explain.py', DOWNLOAD_LIMIT), 'download by ~/')
   await assertLocked(f.findFile(file, 1000), 'another limit')
-  assert.deepEqual(f.decide(file), { allowed: false, code: 'locked_folder', settingWouldOpen: false })
+  assert.deepEqual(f.decide(file), { allowed: false, code: 'folder_shut', settingWouldOpen: false })
   assert.equal(f.openable(file), null)
   assert.equal(f.standing(file), 'none')
   assert.equal(f.isKeyPlace(file), true)
@@ -199,7 +199,7 @@ test('texts: too large for the viewer, and gone', withHost(async s => {
   fs.truncateSync(nulSoon, VIEWER_LIMIT + 1)
   await assertLocked(f.findFile(nulSoon, null), 'NULs soon')
   let r = await refusal(f.findFile(big, null))
-  assert.deepEqual([r.status, r.code, r.message], [413, 'too_large', 'That file is 20 MB; the phone opens files up to 20 MB.'])
+  assert.deepEqual([r.status, r.code, r.message], [413, 'oversized', 'That file is 20 MB; the phone opens files up to 20 MB.'])
   assert.deepEqual(r.extra, { size: VIEWER_LIMIT + 1, max: VIEWER_LIMIT, viewOnly: true })
   const edge = put(path.join(tmp, 'edge.log'), Buffer.alloc(8192, 0x61))
   fs.truncateSync(edge, VIEWER_LIMIT)
@@ -210,7 +210,7 @@ test('texts: too large for the viewer, and gone', withHost(async s => {
   await assertLocked(f.findFile(bigZip, null), 'big zip')
   // Gone.
   r = await refusal(f.findFile(path.join(tmp, 'gone.py'), null))
-  assert.deepEqual([r.status, r.code, r.message], [404, 'not_found', 'That file isn’t on the server any more.'])
+  assert.deepEqual([r.status, r.code, r.message], [404, 'nothing_there', 'That file isn’t on the server any more.'])
 }))
 
 test('texts: never listed, never offered by the picker, with the setting off and on', withHost(async s => {
@@ -244,7 +244,7 @@ test('texts: with the agent folder moved, its own tmp works and <home>/.claude i
   assert.equal((await f.findFile(own, null)).viewOnly, true)
   put(path.join(s.home, '.claude', 'jobs', 'x', 'tmp', 'a.py'), 'print(1)\n')
   const r = await refusal(f.findFile('~/.claude/jobs/x/tmp/a.py', null))
-  assert.equal(r.code, 'outside_projects')
+  assert.equal(r.code, 'beyond_workspaces')
 }, {}))
 
 test('texts: sendFile sends the text whole, view only, without following a link', withHost(async s => {
@@ -266,7 +266,7 @@ test('texts: sendFile sends the text whole, view only, without following a link'
     const res = await fetch(`http://127.0.0.1:${port}/`)
     assert.equal(res.status, 200)
     assert.equal(await res.text(), text)
-    assert.equal(res.headers.get('x-hypernova-view-only'), '1')
+    assert.equal(res.headers.get('watch-only'), '1')
     assert.equal(res.headers.get('content-type'), 'text/x-python; charset=utf-8')
     fs.rmSync(file)
     put(path.join(s.host.agentDir, '.credentials.json'), MARKER)
@@ -274,7 +274,7 @@ test('texts: sendFile sends the text whole, view only, without following a link'
     const again = await fetch(`http://127.0.0.1:${port}/`)
     assert.equal(again.status, 404)
     assert.ok(!(await again.text()).includes(MARKER))
-    assert.deepEqual(refusals.map(r => r.code), ['not_found'])
+    assert.deepEqual(refusals.map(r => r.code), ['nothing_there'])
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()))
   }

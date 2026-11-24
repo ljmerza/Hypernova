@@ -18,38 +18,38 @@ function withHost(fn: (s: StandIn) => Promise<void> | void, opts: Parameters<typ
   }
 }
 
-test('setOutside: changes, broadcasts, and only the sessions whose browsable changed', withHost(s => {
+test('setOutside: changes, broadcasts, and only the sessions whose canOpenFolder changed', withHost(s => {
   const f = openFiles(s.host)
   fs.mkdirSync(path.join(s.home, 'notes'))
   fs.mkdirSync(path.join(s.projects, 'app'))
   fs.mkdirSync(path.join(s.home, '.ssh'))
-  const a = { id: 'a', cwd: path.join(s.home, 'notes') }
-  const b = { id: 'b', cwd: path.join(s.projects, 'app') }
-  const c = { id: 'c', cwd: '/etc' }
-  const d = { id: 'd', cwd: '' }
-  const e = { id: 'e', cwd: path.join(s.home, '.ssh') }
-  const g = { id: 'g', cwd: path.join(s.home, 'gone') }
+  const a = { ref: 'a', workFolder: path.join(s.home, 'notes') }
+  const b = { ref: 'b', workFolder: path.join(s.projects, 'app') }
+  const c = { ref: 'c', workFolder: '/etc' }
+  const d = { ref: 'd', workFolder: '' }
+  const e = { ref: 'e', workFolder: path.join(s.home, '.ssh') }
+  const g = { ref: 'g', workFolder: path.join(s.home, 'gone') }
   s.sessions.push(a, b, c, d, e, g)
-  assert.deepEqual(f.folderStanding(a.cwd), { browsable: false, outsideProjects: true })
-  assert.deepEqual(f.folderStanding(b.cwd), { browsable: true, outsideProjects: false })
-  assert.deepEqual(f.folderStanding(c.cwd), { browsable: false, outsideProjects: false })
-  assert.deepEqual(f.folderStanding(''), { browsable: false, outsideProjects: false })
-  assert.deepEqual(f.folderStanding(e.cwd), { browsable: false, outsideProjects: false })
-  assert.deepEqual(f.folderStanding(g.cwd), { browsable: false, outsideProjects: false })
+  assert.deepEqual(f.folderStanding(a.workFolder), { canOpenFolder: false, beyondWorkspaces: true })
+  assert.deepEqual(f.folderStanding(b.workFolder), { canOpenFolder: true, beyondWorkspaces: false })
+  assert.deepEqual(f.folderStanding(c.workFolder), { canOpenFolder: false, beyondWorkspaces: false })
+  assert.deepEqual(f.folderStanding(''), { canOpenFolder: false, beyondWorkspaces: false })
+  assert.deepEqual(f.folderStanding(e.workFolder), { canOpenFolder: false, beyondWorkspaces: false })
+  assert.deepEqual(f.folderStanding(g.workFolder), { canOpenFolder: false, beyondWorkspaces: false })
   put(path.join(s.home, 'file.txt'))
-  assert.deepEqual(f.folderStanding(path.join(s.home, 'file.txt')), { browsable: false, outsideProjects: false })
+  assert.deepEqual(f.folderStanding(path.join(s.home, 'file.txt')), { canOpenFolder: false, beyondWorkspaces: false })
   assert.equal(f.outsideOn(), false)
-  assert.deepEqual(f.settingNow(), { browseOutsideProjects: false })
+  assert.deepEqual(f.settingNow(), { openBeyondWorkspaces: false })
 
   assert.equal(f.setOutside(true), true)
   assert.equal(s.host.browseOutside(), true)
   assert.equal(f.outsideOn(), true)
   assert.deepEqual(s.broadcasts, [
-    { t: 'files', files: { browseOutsideProjects: true } },
-    { t: 'session', session: { id: 'a', cwd: a.cwd } },
+    { topic: 'browsing.changed', browsing: { openBeyondWorkspaces: true } },
+    { topic: 'chat.changed', chat: { ref: 'a', workFolder: a.workFolder } },
   ])
   assert.deepEqual(s.logs, [['browse outside projects:', 'on']])
-  assert.deepEqual(f.folderStanding(a.cwd), { browsable: true, outsideProjects: true })
+  assert.deepEqual(f.folderStanding(a.workFolder), { canOpenFolder: true, beyondWorkspaces: true })
 
   // The same again does nothing.
   assert.equal(f.setOutside(true), true)
@@ -58,20 +58,20 @@ test('setOutside: changes, broadcasts, and only the sessions whose browsable cha
 
   assert.equal(f.setOutside(false), false)
   assert.deepEqual(s.broadcasts.slice(2), [
-    { t: 'files', files: { browseOutsideProjects: false } },
-    { t: 'session', session: { id: 'a', cwd: a.cwd } },
+    { topic: 'browsing.changed', browsing: { openBeyondWorkspaces: false } },
+    { topic: 'chat.changed', chat: { ref: 'a', workFolder: a.workFolder } },
   ])
   assert.deepEqual(s.logs[1], ['browse outside projects:', 'off'])
-  assert.deepEqual(f.folderStanding(a.cwd), { browsable: false, outsideProjects: true })
+  assert.deepEqual(f.folderStanding(a.workFolder), { canOpenFolder: false, beyondWorkspaces: true })
 }))
 
 test('folderStanding: on a Mac, a guarded path is not looked at and counts as there', withHost(s => {
   const f = openFiles(s.host)
   const guarded = path.join(s.home, 'Documents', 'never-made')
-  assert.deepEqual(f.folderStanding(guarded), { browsable: false, outsideProjects: true })
+  assert.deepEqual(f.folderStanding(guarded), { canOpenFolder: false, beyondWorkspaces: true })
   s.setProjects(path.join(s.home, 'Documents'))
   const g = openFiles(s.host)
-  assert.deepEqual(g.folderStanding(guarded), { browsable: true, outsideProjects: false })
+  assert.deepEqual(g.folderStanding(guarded), { canOpenFolder: true, beyondWorkspaces: false })
   assert.equal(fs.existsSync(path.join(s.home, 'Documents')), false)
   // As a root, a guarded projects folder is used as written.
   assert.deepEqual(g.browseRoots(), [path.join(s.home, 'Documents')])
@@ -81,29 +81,29 @@ test('caches: folderStanding remembered until the clock passes 10 seconds, forgo
   const f = openFiles(s.host)
   const notes = path.join(s.home, 'notes')
   fs.mkdirSync(notes)
-  assert.deepEqual(f.folderStanding(notes), { browsable: false, outsideProjects: true })
+  assert.deepEqual(f.folderStanding(notes), { canOpenFolder: false, beyondWorkspaces: true })
   s.setOutside(true) // behind the piece's back
   s.advance(10_000)
-  assert.deepEqual(f.folderStanding(notes), { browsable: false, outsideProjects: true })
+  assert.deepEqual(f.folderStanding(notes), { canOpenFolder: false, beyondWorkspaces: true })
   s.advance(1)
-  assert.deepEqual(f.folderStanding(notes), { browsable: true, outsideProjects: true })
+  assert.deepEqual(f.folderStanding(notes), { canOpenFolder: true, beyondWorkspaces: true })
   // A new folder in the projects folder is seen after the time passes.
   const later = path.join(s.projects, 'later')
-  assert.deepEqual(f.folderStanding(later), { browsable: false, outsideProjects: false })
+  assert.deepEqual(f.folderStanding(later), { canOpenFolder: false, beyondWorkspaces: false })
   fs.mkdirSync(later)
   s.advance(5_000)
-  assert.deepEqual(f.folderStanding(later), { browsable: false, outsideProjects: false })
+  assert.deepEqual(f.folderStanding(later), { canOpenFolder: false, beyondWorkspaces: false })
   // setOutside forgets at once.
   f.setOutside(false)
-  assert.deepEqual(f.folderStanding(later), { browsable: true, outsideProjects: false })
-  assert.deepEqual(f.folderStanding(notes), { browsable: false, outsideProjects: true })
+  assert.deepEqual(f.folderStanding(later), { canOpenFolder: true, beyondWorkspaces: false })
+  assert.deepEqual(f.folderStanding(notes), { canOpenFolder: false, beyondWorkspaces: true })
 }))
 
 test('caches: a key place real path is remembered for 10 seconds, then read again', withHost(s => {
   const f = openFiles(s.host)
   const stuff = path.join(s.home, 'stuff')
   put(path.join(stuff, 'a.txt'))
-  s.sessions.push({ id: 'h', cwd: s.home })
+  s.sessions.push({ ref: 'h', workFolder: s.home })
   s.setOutside(true)
   assert.equal(f.decide(path.join(stuff, 'a.txt')).allowed, true)
   // ~/.aws now leads to ~/stuff: ~/stuff is a key place by its real path, once the cache is read again.
@@ -111,7 +111,7 @@ test('caches: a key place real path is remembered for 10 seconds, then read agai
   s.advance(9_000)
   assert.equal(f.decide(path.join(stuff, 'a.txt')).allowed, true)
   s.advance(1_001)
-  assert.deepEqual(f.decide(path.join(stuff, 'a.txt')), { allowed: false, code: 'locked_folder', settingWouldOpen: false })
+  assert.deepEqual(f.decide(path.join(stuff, 'a.txt')), { allowed: false, code: 'folder_shut', settingWouldOpen: false })
   // And back.
   fs.unlinkSync(path.join(s.home, '.aws'))
   assert.equal(f.decide(path.join(stuff, 'a.txt')).allowed, false)
@@ -123,7 +123,7 @@ test('caches: a fresh object forgets everything', withHost(s => {
   const f = openFiles(s.host)
   const stuff = path.join(s.home, 'stuff')
   put(path.join(stuff, 'a.txt'))
-  s.sessions.push({ id: 'h', cwd: s.home })
+  s.sessions.push({ ref: 'h', workFolder: s.home })
   s.setOutside(true)
   assert.equal(f.decide(path.join(stuff, 'a.txt')).allowed, true)
   link(stuff, path.join(s.home, '.aws'))
@@ -161,7 +161,7 @@ test('folderReadable: readable, a file, gone, mode 000', withHost(async s => {
   assert.equal(timeouts(), before)
 }))
 
-test('folderReadable: a read that never answers is mac_privacy, with no timer left behind', withHost(async s => {
+test('folderReadable: a read that never answers is computer_privacy, with no timer left behind', withHost(async s => {
   const f = openFiles(s.host)
   // Make the read never answer: fill every thread of libuv's pool with an open() of a FIFO that has no writer.
   const pool = Number(process.env.UV_THREADPOOL_SIZE) || 4
@@ -176,7 +176,7 @@ test('folderReadable: a read that never answers is mac_privacy, with no timer le
     const before = timeouts()
     const started = performance.now()
     const answer = await f.folderReadable(s.projects, 50)
-    assert.deepEqual(answer, { code: 'mac_privacy', message: 'The Mac is asking whether Hypernova may open that folder. Allow it on the Mac, then try again.' })
+    assert.deepEqual(answer, { code: 'computer_privacy', message: 'The Mac is asking whether Hypernova may open that folder. Allow it on the Mac, then try again.' })
     assert.ok(performance.now() - started < 2000)
     assert.equal(timeouts(), before)
   } finally {

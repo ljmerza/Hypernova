@@ -204,6 +204,20 @@ export const blockedCount = (sessionId: string): number => rows.get(sessionId)?.
 /** The session's blocked calls, newest first. */
 export const blockedList = (sessionId: string): BlockedCall[] => (rows.get(sessionId) ?? []).map(view)
 
+/** A refused call as the apps read it (a session's stopped calls), under the wire's names. */
+export type BlockedCallView = {
+  ref: string; chatRef: string; function: string; aim: string; toolArgs: Record<string, unknown>
+  cause: string; because: string | null; moment: number; callRef: string | null
+}
+/** The reasons on the wire: away is renamed; auto_mode is Claude Code's own word and kept. */
+const REASON_OUT: Record<BlockedReason, string> = { auto_mode: 'auto_mode', away: 'owner_gone' }
+const wireView = (c: BlockedCall): BlockedCallView => ({
+  ref: c.id, chatRef: c.sessionId, function: c.tool, aim: c.target, toolArgs: c.input,
+  cause: REASON_OUT[c.reason], because: c.why, moment: c.at, callRef: c.toolUseId,
+})
+/** A session's stopped calls as the apps read them, newest first. */
+export const blockedWire = (sessionId: string): BlockedCallView[] => blockedList(sessionId).map(wireView)
+
 /** Off the list for good: a transcript read again doesn't bring it back. */
 function settle(sessionId: string, row: Row): void {
   const list = rows.get(sessionId) ?? []

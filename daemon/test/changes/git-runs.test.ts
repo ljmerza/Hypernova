@@ -59,18 +59,18 @@ test('PATH is read at each call', async () => {
   const changes = openChanges(host)
 
   const a = await changes.changesOf(repo, [])
-  assert.equal(a.branch, 'main')
+  assert.equal(a.headName, 'main')
   sb.usePath(other)
   const b = await changes.changesOf(repo, [])
-  assert.equal(b.branch, 'elsewhere')
-  assert.deepEqual(b.files.map((f) => f.path), ['new.txt'])
+  assert.equal(b.headName, 'elsewhere')
+  assert.deepEqual(b.documents.map((f) => f.location), ['new.txt'])
   for (const e of sb.log(other)) assert.ok(e.env.PATH!.startsWith(other))
 
   // No git at all: it said nothing and failed.
   sb.noGit()
   const none = await changes.changesOf(repo, [])
-  assert.equal(none.git, false)
-  await assert.rejects(changes.diffOf(repo, 'a.txt'), { status: 500, code: 'git_failed', message: 'Could not read the changes.' })
+  assert.equal(none.isRepo, false)
+  await assert.rejects(changes.diffOf(repo, 'a.txt'), { status: 500, code: 'git_broke', message: 'Could not read the changes.' })
 })
 
 test('a diff past its limit stops git and is cut', async () => {
@@ -79,9 +79,9 @@ test('a diff past its limit stops git and is cut', async () => {
   const started = performance.now()
   const d = await openChanges(host).diffOf(repo, 'a.txt')
   assert.ok(performance.now() - started < 5000)
-  assert.equal(d.truncated, true)
-  assert.ok(Buffer.byteLength(d.diff) <= MAX_DIFF)
-  assert.ok(d.diff.endsWith('\n'))
+  assert.equal(d.cutShort, true)
+  assert.ok(Buffer.byteLength(d.patch) <= MAX_DIFF)
+  assert.ok(d.patch.endsWith('\n'))
   const pid = sb.pidFile('flood.pid')
   assert.ok(pid !== null)
   assert.ok(await waitFor(() => !alive(pid)), 'the flooding git was stopped')
@@ -91,8 +91,8 @@ test('status past 8 MB stops git; the list says there is more', async () => {
   sb = new Sandbox()
   const repo = recordedRepo(sb, { flood: 'status' })
   const c = await openChanges(host).changesOf(repo, [])
-  assert.equal(c.git, true)
-  assert.equal(c.more, true)
+  assert.equal(c.isRepo, true)
+  assert.equal(c.beyondShown, true)
   const pid = sb.pidFile('flood.pid')!
   assert.ok(await waitFor(() => !alive(pid)))
 })

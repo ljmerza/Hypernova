@@ -1,4 +1,5 @@
-export type Attachment = { path: string; name: string; mime: string | null; size: number }
+/** On the wire (the upload's answer, a message's files): new names per wire/mapping.tsv, rows `Attachment`. */
+export type Attachment = { location: string; handle: string; mediaType: string | null; byteCount: number }
 
 export type AttachmentsHost = {
   /** The attachments folder (`<state>/attachments`); it may not exist yet. Given as an absolute path, not necessarily a real one. */

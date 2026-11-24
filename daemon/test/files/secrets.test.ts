@@ -67,7 +67,7 @@ test('secrets never leave: marker files, key places, plans, links', async () => 
     for (const outside of [false, true]) {
       s.setOutside(outside)
       s.sessions.length = 0
-      if (outside) s.sessions.push({ id: 'h', cwd: s.home }, { id: 'a', cwd: s.host.agentDir })
+      if (outside) s.sessions.push({ ref: 'h', workFolder: s.home }, { ref: 'a', workFolder: s.host.agentDir })
       for (const p of [...planted, plan, ...links, ...folders]) {
         record(f.decide(p))
         record(f.openable(p))
@@ -107,7 +107,7 @@ test('secrets never leave: marker files, key places, plans, links', async () => 
     const leaking = sent.filter(x => x.body.includes(MARKER))
     assert.ok(leaking.length > 0)
     for (const x of leaking) assert.equal(fs.realpathSync(x.path), plan)
-    for (const x of leaking) assert.match(x.headers, /x-hypernova-view-only/)
+    for (const x of leaking) assert.match(x.headers, /watch-only/)
     // And the piece never logged anything here.
     assert.deepEqual(s.logs, [])
   } finally {

@@ -59,9 +59,31 @@ export const WSL_REASONS: Partial<Record<Feature, string>> = Object.freeze({
   openWindow: 'Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach.',
 })
 
-export const unavailableOn = (platform: Platform, wsl?: boolean): Partial<Record<Feature, string>> => {
+/** A feature's name as the apps see it (the overview's `missingFeatures` keys, a refusal's `capability`). */
+export type FeatureName = 'power' | 'showWindow'
+
+/** The code's feature names (what callers pass in) to the apps' names (what goes on the wire). */
+export const FEATURE_NAMES: Readonly<Record<Feature, FeatureName>> = Object.freeze({
+  battery: 'power',
+  openWindow: 'showWindow',
+})
+
+const FEATURES = Object.keys(FEATURE_NAMES) as Feature[]
+
+/** A feature named either way (the code's word or the apps' word), as the code's word; undefined when it's neither. */
+const featureOf = (f: Feature | FeatureName): Feature | undefined =>
+  FEATURES.includes(f as Feature) ? (f as Feature) : FEATURES.find((k) => FEATURE_NAMES[k] === f)
+
+/** What the apps receive as `missingFeatures`: keyed by the apps' feature names. */
+export const unavailableOn = (platform: Platform, wsl?: boolean): Partial<Record<FeatureName, string>> => {
   if (platform === 'darwin') return {}
-  return wsl ? { ...LINUX_REASONS, ...WSL_REASONS } : { ...LINUX_REASONS }
+  const reasons: Partial<Record<Feature, string>> = wsl ? { ...LINUX_REASONS, ...WSL_REASONS } : { ...LINUX_REASONS }
+  const out: Partial<Record<FeatureName, string>> = {}
+  for (const f of FEATURES) {
+    const reason = reasons[f]
+    if (reason !== undefined) out[FEATURE_NAMES[f]] = reason
+  }
+  return out
 }
 
 export const machineWord = (platform: Platform): string => (platform === 'darwin' ? 'Mac' : 'server')
@@ -360,15 +382,22 @@ export function bypassBlockedByRoot(uid: number | undefined = process.getuid?.()
 export const PLATFORM: Platform = platformOf(process.platform)
 export const ON_MAC: boolean = PLATFORM === 'darwin'
 export const MACHINE: string = machineWord(PLATFORM)
-export const UNAVAILABLE: Partial<Record<Feature, string>> = Object.freeze(unavailableOn(PLATFORM, PLATFORM === 'linux' && isWsl()))
+export const UNAVAILABLE: Partial<Record<FeatureName, string>> = Object.freeze(unavailableOn(PLATFORM, PLATFORM === 'linux' && isWsl()))
 
-export const has = (f: Feature): boolean => !Object.prototype.hasOwnProperty.call(UNAVAILABLE, f)
+/** Whether this machine has [f]; [f] may be the code's name (`battery`) or the apps' (`power`). */
+export const has = (f: Feature | FeatureName): boolean => {
+  const k = featureOf(f)
+  return k === undefined || !Object.prototype.hasOwnProperty.call(UNAVAILABLE, FEATURE_NAMES[k])
+}
 
-export function unavailable(f: Feature): Error & { status: number; code: string; extra: Record<string, unknown> } {
-  const message = UNAVAILABLE[f] ?? LINUX_REASONS[f]
+/** The refusal for an unavailable feature; its extra field carries the apps' feature name, as `capability`. */
+export function unavailable(f: Feature | FeatureName): Error & { status: number; code: string; extra: Record<string, unknown> } {
+  const k = featureOf(f) ?? (f as Feature)
+  const name = FEATURE_NAMES[k] ?? f
+  const message = UNAVAILABLE[name] ?? LINUX_REASONS[k]
   const err = new Error(message) as Error & { status: number; code: string; extra: Record<string, unknown> }
   err.status = 501
   err.code = 'unavailable'
-  err.extra = { feature: f }
+  err.extra = { capability: name }
   return err
 }

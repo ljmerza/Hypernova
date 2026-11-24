@@ -55,39 +55,58 @@ test('3. unavailableOn', () => {
   assert.deepEqual(P.unavailableOn('darwin', true), {})
   assert.deepEqual(P.unavailableOn('darwin', false), {})
   const linux = P.unavailableOn('linux')
-  assert.deepEqual(Object.keys(linux).sort(), ['battery', 'openWindow'])
-  assert.equal(linux.battery, 'Hypernova shows the battery of a Mac only.')
-  assert.equal(linux.openWindow, 'This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH.')
+  assert.deepEqual(Object.keys(linux).sort(), ['power', 'showWindow'])
+  assert.equal(linux.power, 'Hypernova shows the battery of a Mac only.')
+  assert.equal(linux.showWindow, 'This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH.')
   for (const s of Object.values(linux)) assert.match(s!, /^[A-Z].*\.$/)
   assert.deepEqual(P.WSL_REASONS, { openWindow: 'Opening a window is for a Mac. On Windows, attach from a WSL terminal instead: hn attach.' })
   const wsl = P.unavailableOn('linux', true)
-  assert.equal(wsl.battery, P.LINUX_REASONS.battery)
-  assert.equal(wsl.openWindow, P.WSL_REASONS.openWindow)
-  assert.match(wsl.openWindow!, /\.$/)
+  assert.deepEqual(Object.keys(wsl).sort(), ['power', 'showWindow'])
+  assert.equal(wsl.power, P.LINUX_REASONS.battery)
+  assert.equal(wsl.showWindow, P.WSL_REASONS.openWindow)
+  assert.match(wsl.showWindow!, /\.$/)
   // a caller changing an answer changes nothing else
-  linux.battery = 'changed'
-  delete linux.openWindow
-  wsl.battery = 'changed too'
+  linux.power = 'changed'
+  delete linux.showWindow
+  wsl.power = 'changed too'
   assert.equal(P.LINUX_REASONS.battery, 'Hypernova shows the battery of a Mac only.')
-  assert.deepEqual(P.unavailableOn('linux'), { ...P.LINUX_REASONS })
-  assert.equal(P.unavailableOn('linux', true).battery, P.LINUX_REASONS.battery)
+  assert.deepEqual(P.unavailableOn('linux'), { power: P.LINUX_REASONS.battery, showWindow: P.LINUX_REASONS.openWindow })
+  assert.equal(P.unavailableOn('linux', true).power, P.LINUX_REASONS.battery)
   assert.notEqual(P.unavailableOn('linux'), P.unavailableOn('linux'))
   const d = P.unavailableOn('darwin')
-  ;(d as Record<string, string>).battery = 'x'
+  ;(d as Record<string, string>).power = 'x'
   assert.deepEqual(P.unavailableOn('darwin'), {})
 })
 
 test('4. unavailable(f) and has', () => {
-  for (const f of ['battery', 'openWindow'] as const) {
-    const e = P.unavailable(f)
-    assert.ok(e instanceof Error)
-    assert.equal(e.message, P.UNAVAILABLE[f] ?? P.LINUX_REASONS[f])
-    assert.equal(e.status, 501)
-    assert.equal(e.code, 'unavailable')
-    assert.deepEqual(e.extra, { feature: f })
-    assert.equal(P.has(f), !(f in P.UNAVAILABLE))
+  for (const [f, wire] of [['battery', 'power'], ['openWindow', 'showWindow']] as const) {
+    // the code's name and the apps' name give the same refusal
+    for (const asked of [f, wire] as const) {
+      const e = P.unavailable(asked)
+      assert.ok(e instanceof Error)
+      assert.equal(e.message, P.UNAVAILABLE[wire] ?? P.LINUX_REASONS[f])
+      assert.equal(e.status, 501)
+      assert.equal(e.code, 'unavailable')
+      assert.deepEqual(e.extra, { capability: wire })
+      assert.equal(P.has(asked), !(wire in P.UNAVAILABLE))
+    }
   }
   assert.deepEqual(P.UNAVAILABLE, P.unavailableOn(P.PLATFORM, P.PLATFORM === 'linux' && P.isWsl()))
+})
+
+test('change 1: the overview\'s list of missing features has the new keys on Linux', () => {
+  // the shape of wire/after/snapshot.json's mac.missingFeatures
+  assert.deepEqual(P.unavailableOn('linux'), {
+    power: 'Hypernova shows the battery of a Mac only.',
+    showWindow: 'This server has no screen to open a window on. Attach from a terminal instead: hn attach, over SSH.',
+  })
+  assert.deepEqual(Object.keys(P.unavailableOn('linux', true)).sort(), ['power', 'showWindow'])
+  for (const k of Object.keys(P.unavailableOn('linux', true))) assert.ok(!['battery', 'openWindow'].includes(k))
+  if (P.PLATFORM === 'linux') {
+    assert.deepEqual(Object.keys(P.UNAVAILABLE).sort(), ['power', 'showWindow'])
+    // the refusal's extra field, as in wire/after/rest-session-open-unavailable.json
+    assert.deepEqual(P.unavailable('openWindow').extra, { capability: 'showWindow' })
+  }
 })
 
 test('5. findTool', () => {

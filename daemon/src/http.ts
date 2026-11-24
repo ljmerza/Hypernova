@@ -43,7 +43,7 @@ import { changesOf, diffOf } from './changes.ts'
 import { toolPath } from './normalize.ts'
 import { startMode } from './start-modes.ts'
 import { continueText, setAutoContinue, setLoginContinue, typeContinue } from './resume.ts'
-import { blockedList, dismissBlocked, retryBlocked } from './blocked.ts'
+import { blockedWire, dismissBlocked, retryBlocked } from './blocked.ts'
 import { askAside, asideOf } from './aside.ts'
 import { changeRule, isRuleChange } from './agent-rules.ts'
 import { rulesInEffect } from './permission-rules.ts'
@@ -399,7 +399,7 @@ const sessionRoutes = openSessionRoutes({
   previewSwitch: (id, to, context) => previewSwitch(id, to, as(context)),
   commitSwitch: (id, body) => commitSwitch(id, body),
   setAutoContinue: (id, on) => setAutoContinue(id, on),
-  blockedList: (id) => blockedList(id),
+  blockedList: (id) => blockedWire(id),
   retryBlocked: (id, blockedId, send) => retryBlocked(id, blockedId, send),
   dismissBlocked: (id, blockedId) => dismissBlocked(id, blockedId),
   asideOf: (id) => asideOf(id),

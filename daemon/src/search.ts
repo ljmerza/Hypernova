@@ -24,6 +24,11 @@ export type SearchHit = {
   matches: number
 }
 export type SearchResult = { results: SearchHit[]; partial: boolean }
+/** A search's answer under the wire's names (`GET /api/past/find`); the search itself keeps its own. */
+export type SearchAnswer = {
+  hits: { ref: string; snippet: string; highlights: { begin: number; finish: number }[]; speaker: 'user' | 'assistant'; hitCount: number }[]
+  incomplete: boolean
+}
 /** A transcript to search: its session's id, its file, and when it was last active (newest first). */
 export type SearchSource = { id: string; path: string; at: number }
 
@@ -354,13 +359,18 @@ export function historySources(): SearchSource[] {
   const root = resolve(join(CLAUDE_DIR, 'projects')) + sep
   return listSessionRecs()
     .filter((r) => !isCodexRec(r) && r.transcriptPath.endsWith('.jsonl') && resolve(r.transcriptPath).startsWith(root))
-    .map((r) => ({ id: r.id, path: r.transcriptPath, at: r.lastActivityAt }))
+    .map((r) => ({ id: r.ref, path: r.transcriptPath, at: r.recentTime }))
 }
 
-/** `GET /v1/history/search?q=`: the sessions whose conversations have every word of [query]. */
-export async function searchHistory(query: string, aborted?: () => boolean): Promise<SearchResult> {
+/** `GET /api/past/find?find=`: the sessions whose conversations have every word of [query], as the apps read them. */
+export async function searchHistory(query: string, aborted?: () => boolean): Promise<SearchAnswer> {
   const found = await searchTranscripts(query, historySources(), { aborted })
   // The usage probe's own sessions (term/hidden.ts) are never listed.
-  const recs = new Map(listSessionRecs().map((r) => [r.id, r]))
-  return { ...found, results: found.results.filter((h) => !isHiddenCwd(recs.get(h.id)?.cwd)) }
+  const recs = new Map(listSessionRecs().map((r) => [r.ref, r]))
+  return {
+    hits: found.results
+      .filter((h) => !isHiddenCwd(recs.get(h.id)?.workFolder))
+      .map((h) => ({ ref: h.id, snippet: h.snippet, highlights: h.marks.map((m) => ({ begin: m.start, finish: m.end })), speaker: h.role, hitCount: h.matches })),
+    incomplete: found.partial,
+  }
 }

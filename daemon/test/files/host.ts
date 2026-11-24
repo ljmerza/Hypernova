@@ -76,7 +76,7 @@ export function makeHost(options: StandInOptions = {}): StandIn {
       outside = on
     },
     sessions: () => sessions,
-    sessionView: s => ({ id: s.id, cwd: s.cwd }),
+    sessionView: s => ({ ref: s.ref, workFolder: s.workFolder }),
     broadcast: m => {
       broadcasts.push(m)
     },

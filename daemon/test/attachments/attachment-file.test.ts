@@ -10,13 +10,13 @@ test('attachmentFile: only regular files really inside the folder', async () => 
   // the folder missing
   assert.equal(attachmentFile(path.join(dir, 'abc', 'x.png')), null)
   const att = await a.saveAttachment('x.png', chunks('png'))
-  const real = realpathSync(att.path)
-  assert.equal(attachmentFile(att.path), real)
+  const real = realpathSync(att.location)
+  assert.equal(attachmentFile(att.location), real)
   // a folder
-  assert.equal(attachmentFile(path.dirname(att.path)), null)
+  assert.equal(attachmentFile(path.dirname(att.location)), null)
   assert.equal(attachmentFile(dir), null)
   // a missing file
-  assert.equal(attachmentFile(path.join(path.dirname(att.path), 'nope.png')), null)
+  assert.equal(attachmentFile(path.join(path.dirname(att.location), 'nope.png')), null)
   // a file outside
   const outside = path.join(root, 'secret.txt')
   writeFileSync(outside, 'secret')
@@ -33,10 +33,10 @@ test('attachmentFile: only regular files really inside the folder', async () => 
   symlinkSync(root, path.join(dir, 'bbbbbbbbbbbb'))
   assert.equal(attachmentFile(path.join(dir, 'bbbbbbbbbbbb', 'secret.txt')), null)
   // a link inside pointing to another file inside counts, as its real path
-  symlinkSync(att.path, path.join(linkFolder, 'inner.png'))
+  symlinkSync(att.location, path.join(linkFolder, 'inner.png'))
   assert.equal(attachmentFile(path.join(linkFolder, 'inner.png')), real)
   // a relative path, resolved from the current folder
-  const rel = path.relative(process.cwd(), att.path)
+  const rel = path.relative(process.cwd(), att.location)
   assert.ok(!path.isAbsolute(rel))
   assert.equal(attachmentFile(rel), real)
   // anything odd
@@ -53,8 +53,8 @@ test('attachmentFile: the folder given through a link still works, by real paths
   const { openAttachments } = await import('../../src/attachments/attachments.ts')
   const a = openAttachments({ ...host, dir: path.join(root, 'linked-state', 'attachments') })
   const att = await a.saveAttachment('x.txt', chunks('x'))
-  const real = path.join(realpathSync(realState), 'attachments', path.basename(path.dirname(att.path)), 'x.txt')
-  assert.equal(a.attachmentFile(att.path), real)
+  const real = path.join(realpathSync(realState), 'attachments', path.basename(path.dirname(att.location)), 'x.txt')
+  assert.equal(a.attachmentFile(att.location), real)
   assert.equal(a.attachmentFile(real), real)
 })
 
@@ -64,13 +64,13 @@ test('readsAttachment: Read of a file inside only', async () => {
   const att = await a.saveAttachment('doc.pdf', chunks('%PDF'))
   const outside = path.join(root, 'o.pdf')
   writeFileSync(outside, '%PDF')
-  assert.equal(readsAttachment('Read', { file_path: att.path }), true)
+  assert.equal(readsAttachment('Read', { file_path: att.location }), true)
   assert.equal(readsAttachment('Read', { file_path: outside }), false)
-  assert.equal(readsAttachment('Write', { file_path: att.path }), false)
-  assert.equal(readsAttachment('Bash', { command: `cat ${att.path}` }), false)
+  assert.equal(readsAttachment('Write', { file_path: att.location }), false)
+  assert.equal(readsAttachment('Bash', { command: `cat ${att.location}` }), false)
   assert.equal(readsAttachment('Read', {}), false)
   assert.equal(readsAttachment('Read', { file_path: 42 }), false)
   assert.equal(readsAttachment('Read', null), false)
   assert.equal(readsAttachment('Read', undefined), false)
-  assert.equal(readsAttachment({ toString: () => 'Read' }, { file_path: att.path }), false)
+  assert.equal(readsAttachment({ toString: () => 'Read' }, { file_path: att.location }), false)
 })

@@ -26,6 +26,9 @@ const OTHER_TAIL = 128 * 1024
 const KEEP_BUNDLES = 3
 
 type View = { on: boolean; until: number | null }
+/** The daemon's answer, under the wire's names (`GET /api/computer/tracing`). */
+type Tracing = { engaged: boolean; endTime: number | null }
+const fromWire = (t: Tracing): View => ({ on: t.engaged, until: t.endTime })
 
 /** Stays on for how long, from now; "6h 12m". */
 const left = (ms: number) => {
@@ -87,7 +90,7 @@ export async function debug(cli: Cli, flags: Flags, rest: string[]): Promise<num
   let running = true
   try {
     if (word !== 'status') await local(cli, 'POST', '/local/settings', word === 'on' ? { debugLog: true, debugHours: hours } : { debugLog: false })
-    view = (await (local(cli, 'GET', '/v1/mac/debug') as Promise<{ debug: View }>)).debug
+    view = fromWire((await (local(cli, 'GET', '/api/computer/tracing') as Promise<{ tracing: Tracing }>)).tracing)
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 0) {
       line(cli, 'fail', e instanceof Error ? e.message : String(e))
@@ -186,7 +189,7 @@ export async function bundle(cli: Cli, flags: Flags, o: DoctorOptions = {}): Pro
   let view: View = viewOnDisk(cli)
   let daemon: string | null = null
   try {
-    view = (await (local(cli, 'GET', '/v1/mac/debug') as Promise<{ debug: View }>)).debug
+    view = fromWire((await (local(cli, 'GET', '/api/computer/tracing') as Promise<{ tracing: Tracing }>)).tracing)
   } catch {}
   try {
     daemon = (await (local(cli, 'GET', '/local/status') as Promise<{ daemonVersion?: string }>)).daemonVersion ?? null

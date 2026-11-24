@@ -59,16 +59,16 @@ type ResumeHooks = {
 }
 
 /** A session as clients receive it, with the daemon's own types for what the records piece passes through. */
-export type Session = Omit<RecordsSession, 'term' | 'menu' | 'blocked' | 'queue' | 'held' | 'todo'> & {
-  term: TermView | null
-  menu: Menu | null
-  blocked: Blocked | null
-  queue: QueuedPrompt[]
-  held?: HeldView[]
+export type Session = Omit<RecordsSession, 'tty' | 'dialog' | 'heldUp' | 'upcoming' | 'parked' | 'todo'> & {
+  tty: TermView | null
+  dialog: Menu | null
+  heldUp: Blocked | null
+  upcoming: QueuedPrompt[]
+  parked?: HeldView[]
   todo: TodoNow | null
 }
 /** A session's record: what a client sees of it, its transcript as read so far, its process. */
-type Rec = Omit<RecordsRec, 'term' | 'menu' | 'blocked' | 'queue' | 'held' | 'todo' | 'parse'> & Pick<Session, 'term' | 'menu' | 'blocked' | 'queue'> & { todo?: TodoNow | null; parse: ParseState | null }
+type Rec = Omit<RecordsRec, 'tty' | 'dialog' | 'heldUp' | 'upcoming' | 'parked' | 'todo' | 'parse'> & Pick<Session, 'tty' | 'dialog' | 'heldUp' | 'upcoming'> & { todo?: TodoNow | null; parse: ParseState | null }
 
 /**
  * The pieces' debug lines, all about a session. Each is its own call with fixed words, as the debug log's
@@ -79,6 +79,16 @@ function sessionDebug(event: string, fields?: Record<string, unknown>): void {
   else if (event === 'state') dbg('session', 'state', fields as never)
   else if (event === 'removed') dbg('session', 'removed', fields as never)
 }
+
+/** A notice's tone on the wire (the Event.tone words). */
+const TONE = { info: 'plain', warn: 'alert', error: 'error', plain: 'plain', alert: 'alert' } as const
+/** The usage meter's window words as the account names its limit's window on the wire. */
+const BUCKET = { five_hour: 'short_window', seven_day: 'weekly_window' } as const
+/** What this file reads of the account, under the wire's names (account.ts makes it). */
+type AccountSeen = { condition: string; cap?: { bucket: string } | null }
+const accountNow = (): AccountSeen => getAccount() as unknown as AccountSeen
+/** A meter window as the spend pace (usage-rate.ts) takes it. */
+const oldWindow = (w: { percentUsed: number; refillTime: number } | null) => (w ? { pct: w.percentUsed, resetsAt: w.refillTime } : null)
 
 /** The pieces reach each other only through these, so none is needed before all are open. */
 const asRec = (r: unknown): Rec => r as Rec
@@ -115,13 +125,13 @@ const records = openRecords({
   isLauncher: (name) => isLauncher(name),
   maskSecrets: (text) => maskSecrets(text),
   turnOutput: (parse) => turnOutput(parse as unknown as ParseState),
-  todoNow: (events) => todoNow(events as Ev[]),
+  todoNow: (events) => todoNow(events as unknown as Ev[]) as never,
   questionWords: (text) => questionWords(text),
   noteBlocker: (b, o) => noteBlocker(b as Blocker, o),
   noteHealthy: (providerId, at, model) => noteHealthy(providerId, at, model),
   noteLogin: (at) => noteLogin(at),
   noteLimitNotice: (n, at) => noteLimitNotice(n as never, at),
-  stillBlocks: (b, providerId, at) => stillBlocks(b as Blocked, providerId, at),
+  stillBlocks: (b, providerId, at) => stillBlocks(b as unknown as Blocked, providerId, at),
   dbg: (_area, event, fields) => sessionDebug(event, fields),
   log: (...parts) => log(...parts),
 })
@@ -177,11 +187,11 @@ const transcripts = openTranscripts({
 
 const approvals = openApprovals({
   getSession: (id) => records.getSession(id),
-  eventOf: (sessionId, eventId) => getSession(sessionId)?.parse?.byId.get(eventId),
+  eventOf: (sessionId, eventId) => getSession(sessionId)?.parse?.byId.get(eventId) as never,
   putEvent: (sessionId, ev) => transcripts.putEvent(sessionId, ev as never),
   emitEvent: (sessionId, eventId) => transcripts.emitEvent(sessionId, eventId),
   dropEvent: (sessionId, eventId) => transcripts.dropEvent(sessionId, eventId),
-  notice: (sessionId, text, tone) => transcripts.notice(sessionId, text, tone),
+  notice: (sessionId, text, tone) => notice(sessionId, text, tone),
   setState: (sessionId, state, activity) => records.setState(sessionId, state, activity),
   upsertSession: (sessionId, patch) => void records.upsertSession(sessionId, patch as never),
   broadcast: (msg) => records.broadcast(msg),
@@ -225,7 +235,7 @@ const registry = openRegistry({
   noteOpen: (ids) => noteOpen(ids),
   runsAgain: (id) => runsAgain(id),
   isHiddenCwd: (cwd) => isHiddenCwd(cwd),
-  signedOut: () => getAccount().state === 'logged_out',
+  signedOut: () => accountNow().condition === 'signed_out',
   jobEnd: (job) => jobEnd(job),
   seeJobs: (jobs) => deaths.see(jobs),
   linkCleared: (from, to) => linkCleared(from, to),
@@ -252,12 +262,12 @@ const registry = openRegistry({
 const usage = openUsage({
   stale: () => usageStale(),
   limitedAt: (window) => {
-    const account = getAccount()
-    return account.state === 'limited' && account.limit?.window === window
+    const account = accountNow()
+    return account.condition === 'capped' && account.cap?.bucket === BUCKET[window]
   },
   working: () => records.anythingWorking(),
   recordReading: (window, pct, resetsAt, observedAt, forced) => recordReading(window, pct, resetsAt, observedAt, forced),
-  rate: (working, fiveHour, sevenDay, now) => rateFor(working, fiveHour, sevenDay, now) as never,
+  rate: (working, fiveHour, sevenDay, now) => rateFor(working, oldWindow(fiveHour), oldWindow(sevenDay), now) as never,
   broadcast: (msg) => records.broadcast(msg),
 })
 
@@ -282,8 +292,8 @@ export function phoneCount(): number {
 }
 
 // Each session's record and what phones get of it (hub/records).
-export function isCodexRec(r: { agent?: string }): boolean {
-  return r.agent === 'codex'
+export function isCodexRec(r: { engine?: string }): boolean {
+  return r.engine === 'codex'
 }
 export function transcriptPathFor(cwd: string, id: string): string {
   return records.transcriptPathFor(cwd, id)
@@ -301,17 +311,18 @@ export function listSessionRecs(): Rec[] {
 export function listSessions(): Session[] {
   return records.listSessions() as Session[]
 }
-export function upsertSession(id: string, patch: Partial<Rec> & { cwd?: string }): Rec {
+export function upsertSession(id: string, patch: Partial<Rec> & { workFolder?: string }): Rec {
   return asRec(records.upsertSession(id, patch as never))
 }
-export function setState(id: string, state: RecordsSession['state'], activity?: string | null): void {
+export function setState(id: string, state: RecordsSession['condition'], activity?: string | null): void {
   records.setState(id, state, activity)
 }
 export function isLiveTerminal(id: string): boolean {
   return records.isLiveTerminal(id)
 }
-export function projectsFromSessions(): Map<string, { lastActivityAt: number; count: number }> {
-  return records.projectsFromSessions()
+/** Each folder sessions ran in: its latest activity (under the wire's name, as a project shows it) and how many. */
+export function projectsFromSessions(): Map<string, { recentTime: number; count: number }> {
+  return new Map([...records.projectsFromSessions()].map(([path, p]) => [path, { recentTime: p.lastActivityAt, count: p.count }]))
 }
 export function resumeWith(h: ResumeHooks): void {
   records.resumeWith(h as never)
@@ -363,8 +374,9 @@ export function putEvent(sessionId: string, ev: Ev): void {
 export function emitEvent(sessionId: string, id: string): void {
   transcripts.emitEvent(sessionId, id)
 }
-export function notice(sessionId: string, text: string, tone: 'info' | 'warn' | 'error' = 'info'): void {
-  transcripts.notice(sessionId, text, tone)
+/** A notice in the chat. The server's own tone words are taken as well as the wire's (plain, alert, error). */
+export function notice(sessionId: string, text: string, tone: 'info' | 'warn' | 'error' | 'plain' | 'alert' = 'info'): void {
+  transcripts.notice(sessionId, text, TONE[tone])
 }
 export function dropEvent(sessionId: string, id: string): void {
   transcripts.dropEvent(sessionId, id)

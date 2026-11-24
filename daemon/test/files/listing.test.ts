@@ -41,25 +41,25 @@ test('folderPage: folders first (a link to a folder among them), .DS_Store gone,
   link(path.join(app, 'zdir'), path.join(app, 'm-link'))
   link(path.join(s.root, 'nowhere'), path.join(app, 'broken'))
   const page = await f.folderPage(app)
-  assert.equal(page.path, app)
-  assert.equal(page.total, 10)
-  assert.equal(page.truncated, false)
-  assert.deepEqual(page.entries.map(e => [e.name, e.kind]), [
-    ['adir', 'dir'], ['m-link', 'dir'], ['zdir', 'dir'],
-    ['A.md', 'file'], ['b.txt', 'file'], ['bin', 'file'], ['broken', 'file'], ['data.zzz', 'file'], ['empty', 'file'], ['Makefile', 'file'],
+  assert.equal(page.location, app)
+  assert.equal(page.count, 10)
+  assert.equal(page.cutShort, false)
+  assert.deepEqual(page.listing.map(e => [e.handle, e.category]), [
+    ['adir', 'directory'], ['m-link', 'directory'], ['zdir', 'directory'],
+    ['A.md', 'document'], ['b.txt', 'document'], ['bin', 'document'], ['broken', 'document'], ['data.zzz', 'document'], ['empty', 'document'], ['Makefile', 'document'],
   ])
-  const by = Object.fromEntries(page.entries.map(e => [e.name, e]))
+  const by = Object.fromEntries(page.listing.map(e => [e.handle, e]))
   const st = fs.statSync(path.join(app, 'b.txt'))
-  assert.deepEqual(by['b.txt'], { name: 'b.txt', path: path.join(app, 'b.txt'), kind: 'file', size: 3, mtime: st.mtimeMs, mime: 'text/plain' })
-  assert.deepEqual(Object.keys(by['b.txt']!), ['name', 'path', 'kind', 'size', 'mtime', 'mime'])
-  assert.equal(by['A.md']!.mime, 'text/markdown')
-  assert.equal(by['Makefile']!.mime, 'text/plain') // by first bytes
-  assert.equal(by['bin']!.mime, 'application/octet-stream') // by first bytes
-  assert.equal(by['data.zzz']!.mime, null) // no type at all
-  assert.equal(by['empty']!.mime, null) // size 0: not read
-  assert.equal(by['adir']!.mime, null)
-  assert.deepEqual(by['broken'], { name: 'broken', path: path.join(app, 'broken'), kind: 'file', size: 0, mtime: 0, mime: null })
-  assert.equal(by['m-link']!.locked, undefined)
+  assert.deepEqual(by['b.txt'], { handle: 'b.txt', location: path.join(app, 'b.txt'), category: 'document', byteCount: 3, modifiedTime: st.mtimeMs, mediaType: 'text/plain' })
+  assert.deepEqual(Object.keys(by['b.txt']!), ['handle', 'location', 'category', 'byteCount', 'modifiedTime', 'mediaType'])
+  assert.equal(by['A.md']!.mediaType, 'text/markdown')
+  assert.equal(by['Makefile']!.mediaType, 'text/plain') // by first bytes
+  assert.equal(by['bin']!.mediaType, 'application/octet-stream') // by first bytes
+  assert.equal(by['data.zzz']!.mediaType, null) // no type at all
+  assert.equal(by['empty']!.mediaType, null) // size 0: not read
+  assert.equal(by['adir']!.mediaType, null)
+  assert.deepEqual(by['broken'], { handle: 'broken', location: path.join(app, 'broken'), category: 'document', byteCount: 0, modifiedTime: 0, mediaType: null })
+  assert.equal(by['m-link']!.guardedBy, undefined)
 }))
 
 test('folderPage: the locked rows with the fields in order', withHost(async s => {
@@ -70,11 +70,11 @@ test('folderPage: the locked rows with the fields in order', withHost(async s =>
   put(path.join(s.root, 'outside', 'o.txt'))
   link(path.join(s.root, 'outside', 'o.txt'), path.join(app, 'o.txt'))
   const page = await f.folderPage(app)
-  const env = page.entries.find(e => e.name === '.env')!
-  assert.deepEqual(Object.keys(env), ['name', 'path', 'kind', 'size', 'mtime', 'mime', 'locked'])
-  assert.equal(env.locked, 'secret')
-  assert.equal(page.entries.find(e => e.name === '.aws')!.locked, 'folder')
-  assert.equal(page.entries.find(e => e.name === 'o.txt')!.locked, 'outside')
+  const env = page.listing.find(e => e.handle === '.env')!
+  assert.deepEqual(Object.keys(env), ['handle', 'location', 'category', 'byteCount', 'modifiedTime', 'mediaType', 'guardedBy'])
+  assert.equal(env.guardedBy, 'private')
+  assert.equal(page.listing.find(e => e.handle === '.aws')!.guardedBy, 'directory')
+  assert.equal(page.listing.find(e => e.handle === 'o.txt')!.guardedBy, 'beyond')
 }))
 
 test('folderPage: over ROW_LIMIT entries, a folder sorting last still first', withHost(async s => {
@@ -85,13 +85,13 @@ test('folderPage: over ROW_LIMIT entries, a folder sorting last still first', wi
   fs.mkdirSync(path.join(big, 'zzzz-folder'))
   fs.writeFileSync(path.join(big, '.DS_Store'), '')
   const page = await f.folderPage(big)
-  assert.equal(page.total, 2101)
-  assert.equal(page.truncated, true)
-  assert.equal(page.entries.length, ROW_LIMIT)
-  assert.equal(page.entries[0]!.name, 'zzzz-folder')
-  assert.equal(page.entries[0]!.kind, 'dir')
-  assert.equal(page.entries[1]!.name, 'f00000.txt')
-  assert.equal(page.entries[ROW_LIMIT - 1]!.name, 'f01998.txt')
+  assert.equal(page.count, 2101)
+  assert.equal(page.cutShort, true)
+  assert.equal(page.listing.length, ROW_LIMIT)
+  assert.equal(page.listing[0]!.handle, 'zzzz-folder')
+  assert.equal(page.listing[0]!.category, 'directory')
+  assert.equal(page.listing[1]!.handle, 'f00000.txt')
+  assert.equal(page.listing[ROW_LIMIT - 1]!.handle, 'f01998.txt')
 }))
 
 test('folderPage: exactly ROW_LIMIT is not truncated', withHost(async s => {
@@ -100,9 +100,9 @@ test('folderPage: exactly ROW_LIMIT is not truncated', withHost(async s => {
   fs.mkdirSync(dir)
   for (let i = 0; i < ROW_LIMIT; i++) fs.writeFileSync(path.join(dir, `f${i}.txt`), '')
   const page = await f.folderPage(dir)
-  assert.equal(page.truncated, false)
-  assert.equal(page.total, ROW_LIMIT)
-  assert.equal(page.entries.length, ROW_LIMIT)
+  assert.equal(page.cutShort, false)
+  assert.equal(page.count, ROW_LIMIT)
+  assert.equal(page.listing.length, ROW_LIMIT)
 }))
 
 test('folderPage: 3,000 files do not hold up the event loop', withHost(async s => {
@@ -119,7 +119,7 @@ test('folderPage: 3,000 files do not hold up the event loop', withHost(async s =
   }, 5)
   try {
     const page = await f.folderPage(dir)
-    assert.equal(page.total, 3000)
+    assert.equal(page.count, 3000)
   } finally {
     clearInterval(timer)
   }
@@ -140,32 +140,32 @@ test('pickerPage: only folders, ~, ~/work, none, home and parent', withHost(asyn
   fs.mkdirSync(path.join(s.home, 'Library', 'Keychains'), { recursive: true })
   for (const asked of [null, '', '~']) {
     const page = await f.pickerPage(asked)
-    assert.equal(page.path, s.home)
-    assert.equal(page.home, s.home)
-    assert.equal(page.parent, path.dirname(s.home))
-    assert.deepEqual(page.folders.map(x => x.name), ['Library', 'Projects', 'work'])
-    assert.deepEqual(Object.keys(page), ['path', 'parent', 'home', 'folders', 'truncated', 'total'])
+    assert.equal(page.location, s.home)
+    assert.equal(page.userDir, s.home)
+    assert.equal(page.spawnedBy, path.dirname(s.home))
+    assert.deepEqual(page.directories.map(x => x.handle), ['Library', 'Projects', 'work'])
+    assert.deepEqual(Object.keys(page), ['location', 'spawnedBy', 'userDir', 'directories', 'cutShort', 'count'])
   }
   const hidden = await f.pickerPage('~', true)
-  assert.deepEqual(hidden.folders.map(x => x.name), ['.config', 'Library', 'Projects', 'work'])
+  assert.deepEqual(hidden.directories.map(x => x.handle), ['.config', 'Library', 'Projects', 'work'])
   const work = await f.pickerPage('~/work')
-  assert.equal(work.path, path.join(s.home, 'work'))
-  assert.deepEqual(work.folders, [{ name: 'A', path: path.join(s.home, 'work', 'A') }, { name: 'b', path: path.join(s.home, 'work', 'b') }])
-  assert.equal(work.total, 2)
-  assert.equal(work.truncated, false)
+  assert.equal(work.location, path.join(s.home, 'work'))
+  assert.deepEqual(work.directories, [{ handle: 'A', location: path.join(s.home, 'work', 'A') }, { handle: 'b', location: path.join(s.home, 'work', 'b') }])
+  assert.equal(work.count, 2)
+  assert.equal(work.cutShort, false)
   const withHidden = await f.pickerPage(path.join(s.home, 'work'), true)
-  assert.deepEqual(withHidden.folders.map(x => x.name), ['.hidden', 'A', 'b'])
-  for (const row of withHidden.folders) assert.deepEqual(Object.keys(row), ['name', 'path'])
+  assert.deepEqual(withHidden.directories.map(x => x.handle), ['.hidden', 'A', 'b'])
+  for (const row of withHidden.directories) assert.deepEqual(Object.keys(row), ['handle', 'location'])
   const top = await f.pickerPage('/')
-  assert.equal(top.parent, null)
-  assert.equal(top.path, '/')
+  assert.equal(top.spawnedBy, null)
+  assert.equal(top.location, '/')
   // Key places are never rows, asked for or as rows.
   const lib = await f.pickerPage('~/Library', true)
-  assert.deepEqual(lib.folders, [])
+  assert.deepEqual(lib.directories, [])
   for (const asked of ['~/.ssh', '~/.config/gcloud', '~/Library/Keychains', s.host.stateDir, s.host.agentDir, '~/LIBRARY/keychains'.replace('~', s.home)]) {
     if (!fs.existsSync(asked.replace('~', s.home))) continue
     const r = await refusal(f.pickerPage(asked, true))
-    assert.equal(r.code, 'locked_folder', asked)
+    assert.equal(r.code, 'folder_shut', asked)
   }
 }))
 
@@ -186,40 +186,40 @@ test('pickerPage: links lead to folders, judged by where they lead', withHost(as
   link(s.host.stateDir, path.join(app, 'to-state'))
   fs.mkdirSync(path.join(app, '.gnupg'))
   const page = await f.pickerPage(app, true)
-  assert.deepEqual(page.folders, [
-    { name: 'real', path: path.join(app, 'real') },
-    { name: 'to-outside', path: path.join(app, 'to-outside') },
-    { name: 'to-real', path: path.join(app, 'to-real') },
+  assert.deepEqual(page.directories, [
+    { handle: 'real', location: path.join(app, 'real') },
+    { handle: 'to-outside', location: path.join(app, 'to-outside') },
+    { handle: 'to-real', location: path.join(app, 'to-real') },
   ])
 }))
 
-test('pickerPage: with the setting off, outside the projects folder is outside_projects with setting', withHost(async s => {
+test('pickerPage: with the setting off, outside the projects folder is beyond_workspaces with setting', withHost(async s => {
   const f = openFiles(s.host)
   fs.mkdirSync(path.join(s.home, 'work'))
   fs.mkdirSync(path.join(s.projects, 'app'))
   for (const asked of [null, '~', '~/work', '/', '/etc', s.root]) {
     const r = await refusal(f.pickerPage(asked))
-    assert.deepEqual([r.status, r.code, r.message], [403, 'outside_projects', 'Folders outside your projects folder show once Browse outside projects is on in Settings.'])
-    assert.deepEqual(r.extra, { projectsRoot: s.projects, setting: 'browseOutsideProjects' })
+    assert.deepEqual([r.status, r.code, r.message], [403, 'beyond_workspaces', 'Folders outside your projects folder show once Browse outside projects is on in Settings.'])
+    assert.deepEqual(r.extra, { projectsRoot: s.projects, preference: 'browseOutsideProjects' })
   }
   const inside = await f.pickerPage(s.projects)
-  assert.deepEqual(inside.folders.map(x => x.name), ['app'])
-  assert.equal((await f.pickerPage(path.join(s.projects, 'app'))).folders.length, 0)
+  assert.deepEqual(inside.directories.map(x => x.handle), ['app'])
+  assert.equal((await f.pickerPage(path.join(s.projects, 'app'))).directories.length, 0)
   // Key places still come first.
   fs.mkdirSync(path.join(s.home, '.ssh'))
-  assert.equal((await refusal(f.pickerPage('~/.ssh'))).code, 'locked_folder')
+  assert.equal((await refusal(f.pickerPage('~/.ssh'))).code, 'folder_shut')
 }))
 
-test('pickerPage: bad_path, not_found, not_a_dir', withHost(async s => {
+test('pickerPage: location_wrong, nothing_there, not_a_dir', withHost(async s => {
   const f = openFiles(s.host)
   s.setOutside(true)
   put(path.join(s.home, 'file.txt'))
   for (const asked of ['relative', 'work/x', '~user', '.', '~x']) {
     const r = await refusal(f.pickerPage(asked))
-    assert.deepEqual([r.status, r.code, r.message], [400, 'bad_path', 'Type a full path, starting with / or ~.'], asked)
+    assert.deepEqual([r.status, r.code, r.message], [400, 'location_wrong', 'Type a full path, starting with / or ~.'], asked)
   }
   let r = await refusal(f.pickerPage('~/gone'))
-  assert.deepEqual([r.status, r.code, r.message], [404, 'not_found', 'There’s no folder there.'])
+  assert.deepEqual([r.status, r.code, r.message], [404, 'nothing_there', 'There’s no folder there.'])
   r = await refusal(f.pickerPage('~/file.txt'))
   assert.deepEqual([r.status, r.code, r.message], [400, 'not_a_dir', 'That’s a file, not a folder.'])
   r = await refusal(f.pickerPage('~/file.txt/below'))
@@ -232,9 +232,9 @@ test('pickerPage: over ROW_LIMIT folders', withHost(async s => {
   for (let i = 0; i < 2050; i++) fs.mkdirSync(path.join(dir, `d${String(i).padStart(5, '0')}`), { recursive: true })
   put(path.join(dir, 'a-file.txt'))
   const page = await f.pickerPage(dir)
-  assert.equal(page.total, 2050)
-  assert.equal(page.truncated, true)
-  assert.equal(page.folders.length, ROW_LIMIT)
-  assert.equal(page.folders[0]!.name, 'd00000')
-  assert.equal(page.parent, s.projects)
+  assert.equal(page.count, 2050)
+  assert.equal(page.cutShort, true)
+  assert.equal(page.directories.length, ROW_LIMIT)
+  assert.equal(page.directories[0]!.handle, 'd00000')
+  assert.equal(page.spawnedBy, s.projects)
 }))

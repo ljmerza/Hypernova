@@ -22,9 +22,9 @@ function httpError(status: number, code: string, message: string): HttpError {
   return Object.assign(new Error(message), { status, code })
 }
 
-const tooLarge = () => httpError(413, 'too_large', 'That file is too big to attach (30 MB at most).')
-const aborted = () => httpError(400, 'aborted', 'The upload stopped.')
-const emptyFile = () => httpError(400, 'empty_file', 'That file is empty.')
+const tooLarge = () => httpError(413, 'oversized', 'That file is too big to attach (30 MB at most).')
+const aborted = () => httpError(400, 'called_off', 'The upload stopped.')
+const emptyFile = () => httpError(400, 'file_blank', 'That file is empty.')
 
 function hasStatus(e: unknown): e is HttpError {
   return typeof e === 'object' && e !== null && typeof (e as { status?: unknown }).status === 'number'
@@ -127,7 +127,7 @@ export function openAttachments(host: AttachmentsHost): Attachments {
         logWriteFailure(e)
         throw aborted()
       }
-      return { path: file, name: safe, mime: host.mimeOf(file), size }
+      return { location: file, handle: safe, mediaType: host.mimeOf(file), byteCount: size }
     } catch (e) {
       if (iterator && !finished && typeof iterator.return === 'function') {
         // Let the source let go of the request; never wait on it, never let it throw.
@@ -234,7 +234,7 @@ export function openAttachments(host: AttachmentsHost): Attachments {
       const p = m[1]!
       // Ours only: under the folder as given, and still under it once `..` is resolved.
       if (!p.startsWith(prefix) || !strictlyInside(dir, path.resolve(p))) break
-      files.push({ path: p, name: path.basename(p), mime: host.mimeOf(p), size: sizeOf(p) })
+      files.push({ location: p, handle: path.basename(p), mediaType: host.mimeOf(p), byteCount: sizeOf(p) })
       pos = mention.lastIndex
     }
     if (files.length === 0) return { text, files: [] }

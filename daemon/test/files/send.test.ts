@@ -73,7 +73,7 @@ test('sendFile: a whole file, with the headers', withServer(async (s, f, srv) =>
   assert.equal(r.headers.get('etag'), `"1a-${Math.floor(info.modified).toString(16)}"`)
   assert.equal(r.headers.get('last-modified'), new Date(info.modified).toUTCString())
   assert.equal(r.headers.get('content-disposition'), `inline; filename="a.txt"; filename*=UTF-8''a.txt`)
-  assert.equal(r.headers.get('x-hypernova-view-only'), null)
+  assert.equal(r.headers.get('watch-only'), null)
   assert.equal(r.headers.get('content-range'), null)
   // As a download, with a given name.
   srv.set({ info: await f.findFile(file, DOWNLOAD_LIMIT), download: true, name: 'résumé "1".txt' })
@@ -182,13 +182,13 @@ test('sendFile: an empty file', withServer(async (s, f, srv) => {
   assert.equal(r.headers.get('content-range'), 'bytes */0')
 }))
 
-test('sendFile: x-hypernova-view-only for a plan, and a plan text may be sent', withServer(async (s, f, srv) => {
+test('sendFile: watch-only for a plan, and a plan text may be sent', withServer(async (s, f, srv) => {
   const plan = put(path.join(s.home, '.codex', 'plans', 'p.md'), '# the plan')
   const info = await f.findFile(plan, null)
   assert.equal(info.viewOnly, true)
   srv.set({ info, download: false })
   const r = await srv.get()
-  assert.equal(r.headers.get('x-hypernova-view-only'), '1')
+  assert.equal(r.headers.get('watch-only'), '1')
   assert.equal(r.body.toString(), '# the plan')
   assert.equal(r.headers.get('content-type'), 'text/markdown')
   assert.equal(s.logs.length, 0)
@@ -201,7 +201,7 @@ test('sendFile: a non-ASCII name', withServer(async (s, f, srv) => {
   assert.equal(r.headers.get('content-disposition'), `attachment; filename="__ _.txt"; filename*=UTF-8''%E6%97%A5%E6%9C%AC%20%C3%BC.txt`)
 }))
 
-test('sendFile: a link swapped in after the check is not_found and writes nothing', withServer(async (s, f, srv) => {
+test('sendFile: a link swapped in after the check is nothing_there and writes nothing', withServer(async (s, f, srv) => {
   const MARKER = 'PLANTED-SECRET-7731'
   put(path.join(s.home, '.ssh', 'id_rsa'), MARKER)
   const file = put(path.join(s.projects, 'notes.txt'), 'plain notes')
@@ -211,14 +211,14 @@ test('sendFile: a link swapped in after the check is not_found and writes nothin
   srv.set({ info, download: false })
   const r = await srv.get()
   assert.equal(r.status, 404)
-  assert.equal(srv.refusals.at(-1)!.code, 'not_found')
+  assert.equal(srv.refusals.at(-1)!.code, 'nothing_there')
   assert.equal(srv.refusals.at(-1)!.message, 'That file isn’t on the server any more.')
   assert.doesNotMatch(r.body.toString(), new RegExp(MARKER))
   // Directly too: it rejects before anything is written.
   const req = { method: 'GET', headers: {} } as http.IncomingMessage
   let wrote = false
   const res = new Proxy({}, { get: () => () => { wrote = true } }) as unknown as http.ServerResponse
-  await assert.rejects(f.sendFile(req, res, info, false), (err: unknown) => err instanceof FileRefusal && err.code === 'not_found' && err.status === 404)
+  await assert.rejects(f.sendFile(req, res, info, false), (err: unknown) => err instanceof FileRefusal && err.code === 'nothing_there' && err.status === 404)
   assert.equal(wrote, false)
 }))
 
@@ -242,7 +242,7 @@ test('sendFile: a file that cannot be opened gets its code', withServer(async (s
   srv.set({ info, download: false })
   const r = await srv.get()
   assert.equal(r.status, 404)
-  assert.equal(JSON.parse(r.body.toString()).code, 'not_found')
+  assert.equal(JSON.parse(r.body.toString()).code, 'nothing_there')
 }))
 
 test('sendFile: a read failure while streaming logs one line and destroys the response', withServer(async (s, f, srv) => {

@@ -52,7 +52,7 @@ export type ApplyJob = { tag: string; from: string; to: string; unpacked: string
 export type LastUpdate = { from: string; to: string; at: number }
 /** An update that failed: the release, why in a sentence, when, and the next try (null: not again). */
 export type UpdateFailure = { tag: string; why: string | null; at: number | null; next: number | null }
-/** The snapshot's `mac.update`, `{t:"update"}` and the routes' answer (docs/PROTOCOL.md). */
+/** The self-update as this file keeps it; [updateWire] gives the apps' shape of it. */
 export type UpdateView = {
   /** settings.autoUpdate. */
   auto: boolean
@@ -468,5 +468,28 @@ export function startServerUpdate(o: Pick<UpdaterOptions, 'changed'>): boolean {
 }
 /** For releases.ts: the release check's hand-over. */
 export const serverUpdateHook = { consider: (r: ServerRelease) => updater().consider(r), enabled: () => updater().enabled() }
-export const updateView = (): UpdateView => updater().view()
+/** The self-update as the apps read it (the overview's `computer.upgrade`, `{topic:"upgrade.changed"}` and the routes' answer), under the wire's names. */
+export type UpdateWire = {
+  automatic: boolean
+  present: boolean
+  cause: string | null
+  condition: 'resting' | 'setting_up'
+  aim: string | null
+  /** No rows for its inside: from, to and at stay. */
+  previous: LastUpdate | null
+  failure: { marker: string; because: string | null; moment: number | null; remedy: number | null } | null
+}
+export function updateWire(v: UpdateView): UpdateWire {
+  const f = v.failure
+  return {
+    automatic: v.auto,
+    present: v.available,
+    cause: v.reason,
+    condition: v.state === 'installing' ? 'setting_up' : 'resting',
+    aim: v.target,
+    previous: v.last,
+    failure: f ? { marker: f.tag, because: f.why, moment: f.at, remedy: f.next } : null,
+  }
+}
+export const updateView = (): UpdateWire => updateWire(updater().view())
 export const setAutoUpdate = (on: boolean): void => updater().setEnabled(on)

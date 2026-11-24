@@ -62,7 +62,11 @@ export const advertised = (): { address: string; port: number | null } | null =>
 // ---------------------------------------------------------------------------------------------------------------
 // The listener
 
-export type LanInfo = { port: number; addresses: string[]; fingerprint: string }
+/** The local-network block as the apps receive it (the overview's `localNet`, and the `local_net.changed` message). */
+export type LanInfo = { listenOn: number; ips: string[]; certHash: string }
+
+/** The live-feed message that tells the apps the local-network block changed (null: the listener is off). */
+const lanMessage = (localNet: LanInfo | null): object => ({ topic: 'local_net.changed', localNet })
 
 export const lanLimits: {
   connections: number
@@ -134,8 +138,8 @@ export function lanInfo(): LanInfo | null {
   const id = serverIdentity()
   if (!id) return null
   const adv = advertised()
-  if (adv) return { port: adv.port ?? l.port, addresses: [adv.address], fingerprint: id.fingerprint }
-  return { port: l.port, addresses: advertisedAddresses(), fingerprint: id.fingerprint }
+  if (adv) return { listenOn: adv.port ?? l.port, ips: [adv.address], certHash: id.fingerprint }
+  return { listenOn: l.port, ips: advertisedAddresses(), certHash: id.fingerprint }
 }
 
 function clearTimer(c: Conn): void {
@@ -396,14 +400,14 @@ function startListener(): void {
     const wasBound = l.port !== null
     listener = null
     void closeListener(l)
-    if (wasBound) broadcast({ t: 'lan', lan: null })
+    if (wasBound) broadcast(lanMessage(null))
     closedResolve()
   })
   server.on('listening', () => {
     if (listener !== l) return
     l.port = (server.address() as AddressInfo).port
     log(`lan api on *:${l.port} (fingerprint ${id.fingerprint.slice(0, 16)}…)`)
-    broadcast({ t: 'lan', lan: lanInfo() })
+    broadcast(lanMessage(lanInfo()))
   })
   listener = l
   try {
@@ -438,7 +442,7 @@ export function startLan(handler: Handler, upgrade: Upgrade): void {
       initial: advertisedAddresses(),
       read: () => advertisedAddresses(),
       running: () => listener !== null && listener.port !== null,
-      announce: () => broadcast({ t: 'lan', lan: lanInfo() }),
+      announce: () => broadcast(lanMessage(lanInfo())),
     })
   }
   if (lanEnabled()) startListener()
@@ -466,7 +470,7 @@ export function setLanAccess(on: boolean): void {
   listener = null
   void closeListener(l)
   log('lan listener off')
-  broadcast({ t: 'lan', lan: null })
+  broadcast(lanMessage(null))
 }
 
 // ---------------------------------------------------------------------------------------------------------------

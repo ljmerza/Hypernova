@@ -22,30 +22,30 @@ test('diffs: modified, staged, new, deleted, binary', async () => {
   const { diffOf } = openChanges(host)
 
   const a = await diffOf(repo, 'a.txt')
-  assert.equal(a.path, 'a.txt')
-  assert.equal(a.diff, A_DIFF)
-  assert.match(a.diff, /^\+TWO$/m)
-  assert.match(a.diff, /^-two$/m)
-  assert.deepEqual([a.truncated, a.binary], [false, false])
+  assert.equal(a.location, 'a.txt')
+  assert.equal(a.patch, A_DIFF)
+  assert.match(a.patch, /^\+TWO$/m)
+  assert.match(a.patch, /^-two$/m)
+  assert.deepEqual([a.cutShort, a.nonText], [false, false])
 
   const n = await diffOf(repo, 'new.txt')
-  assert.match(n.diff, /^\+n2$/m)
-  assert.match(n.diff, /^--- \/dev\/null$/m)
-  assert.deepEqual([n.truncated, n.binary], [false, false])
+  assert.match(n.patch, /^\+n2$/m)
+  assert.match(n.patch, /^--- \/dev\/null$/m)
+  assert.deepEqual([n.cutShort, n.nonText], [false, false])
 
   const g = await diffOf(repo, 'gone.txt')
-  assert.match(g.diff, /^-bye$/m)
+  assert.match(g.patch, /^-bye$/m)
 
   const s = await diffOf(repo, 'staged.txt')
-  assert.match(s.diff, /^\+staged$/m)
+  assert.match(s.patch, /^\+staged$/m)
 
   const b = await diffOf(repo, 'pic.bin')
-  assert.equal(b.binary, true)
-  assert.match(b.diff, /^Binary files \/dev\/null and b\/pic.bin differ$/m)
+  assert.equal(b.nonText, true)
+  assert.match(b.patch, /^Binary files \/dev\/null and b\/pic.bin differ$/m)
 
   // From a subfolder, the path is relative to it.
   const sub = await diffOf(path.join(repo, 'sub'), 'b.txt')
-  assert.equal(sub.path, 'b.txt')
+  assert.equal(sub.location, 'b.txt')
   const run = sb.log().filter((e) => e.argv.includes('diff')).at(-1)!
   assert.equal(run.cwd, path.join(repo, 'sub'))
   assert.equal(run.argv.at(-1), 'b.txt')
@@ -61,7 +61,7 @@ test('a GIT binary patch line marks a binary diff', async () => {
   })
   sb.write('repo/img.png', 'x')
   const d = await openChanges(host).diffOf(repo, 'img.png')
-  assert.equal(d.binary, true)
+  assert.equal(d.nonText, true)
 })
 
 test('an untracked link inside the folder is shown as a link, never read through', async () => {
@@ -71,9 +71,9 @@ test('an untracked link inside the folder is shown as a link, never read through
   sb.write('repo/.env-not-secret-name', 'LINKED-CONTENTS\n')
   sb.scenario({ top: repo, head: HEAD, branch: 'main', status: [['??', 'pointer'], ['??', '.env-not-secret-name']] })
   const d = await openChanges(host).diffOf(repo, 'pointer')
-  assert.match(d.diff, /^new file mode 120000$/m)
-  assert.match(d.diff, /^\+\.env-not-secret-name$/m)
-  assert.ok(!d.diff.includes('LINKED-CONTENTS'))
+  assert.match(d.patch, /^new file mode 120000$/m)
+  assert.match(d.patch, /^\+\.env-not-secret-name$/m)
+  assert.ok(!d.patch.includes('LINKED-CONTENTS'))
   assert.ok(!sb.log().some((e) => e.argv.includes('--no-index')), 'git was not asked to read it')
 })
 
@@ -92,18 +92,18 @@ test('every refusal, in order, with its status, code and exact message', async (
   const OUT = 'That file is outside the session’s folder.'
   assert.ok(OUT.includes('’'))
 
-  await expect(sb.path('gone-folder'), 'a.txt', 404, 'no_folder', 'That folder is gone.')
-  await expect(sb.path('gone-folder'), '/etc/passwd', 404, 'no_folder', 'That folder is gone.')
+  await expect(sb.path('gone-folder'), 'a.txt', 404, 'folder_missing', 'That folder is gone.')
+  await expect(sb.path('gone-folder'), '/etc/passwd', 404, 'folder_missing', 'That folder is gone.')
   for (const bad of ['', 'a\0b', '/etc/passwd', path.join(repo, 'a.txt')]) {
-    await expect(repo, bad, 400, 'bad_path', 'That is not a file of this session.')
+    await expect(repo, bad, 400, 'location_wrong', 'That is not a file of this session.')
   }
-  await expect(repo, '../outside.txt', 403, 'outside', OUT)
-  await expect(repo, 'sub/../../outside.txt', 403, 'outside', OUT)
-  await expect(repo, 'lnk.txt', 403, 'outside', OUT)
-  await expect(repo, 'outdir/outside.txt', 403, 'outside', OUT)
-  await expect(repo, 'outdir/no-such-file', 403, 'outside', OUT, )
-  await expect(path.join(repo, 'sub'), '../a.txt', 403, 'outside', OUT)
-  await expect(repo, '.', 403, 'outside', OUT)
+  await expect(repo, '../outside.txt', 403, 'beyond_reach', OUT)
+  await expect(repo, 'sub/../../outside.txt', 403, 'beyond_reach', OUT)
+  await expect(repo, 'lnk.txt', 403, 'beyond_reach', OUT)
+  await expect(repo, 'outdir/outside.txt', 403, 'beyond_reach', OUT)
+  await expect(repo, 'outdir/no-such-file', 403, 'beyond_reach', OUT, )
+  await expect(path.join(repo, 'sub'), '../a.txt', 403, 'beyond_reach', OUT)
+  await expect(repo, '.', 403, 'beyond_reach', OUT)
   await expect(repo, '.env', 403, 'secret', 'That file holds credentials; it stays on the server.')
   await expect(repo, 'cfg', 403, 'secret', 'That file holds credentials; it stays on the server.')
   await expect(repo, 'sub/../.env', 403, 'secret', 'That file holds credentials; it stays on the server.')
@@ -117,7 +117,7 @@ test('every refusal, in order, with its status, code and exact message', async (
   // The secret check comes before git: with no git at all, still 403.
   sb.noGit()
   await expect(repo, '.env', 403, 'secret', 'That file holds credentials; it stays on the server.')
-  await expect(repo, 'a.txt', 500, 'git_failed', 'Could not read the changes.')
+  await expect(repo, 'a.txt', 500, 'git_broke', 'Could not read the changes.')
 
   // Nothing was ever diffed for a refusal.
   assert.ok(!sb.log().some((e) => e.argv.includes('diff')))
@@ -165,18 +165,18 @@ test('a diff over MAX_DIFF is cut at a whole line and truncated', async () => {
   sb.write('repo/fits.txt', 'x\n')
   const { diffOf } = openChanges(host)
   const d = await diffOf(repo, 'huge.txt')
-  assert.equal(d.truncated, true)
-  const bytes = Buffer.byteLength(d.diff)
+  assert.equal(d.cutShort, true)
+  const bytes = Buffer.byteLength(d.patch)
   assert.ok(bytes <= MAX_DIFF, `${bytes}`)
   assert.ok(bytes > MAX_DIFF - Buffer.byteLength(line))
-  assert.ok(d.diff.endsWith('\n'))
-  assert.ok(d.diff.startsWith(head))
-  assert.equal((d.diff.length - head.length) % line.length, 0, 'only whole lines')
-  assert.ok(!d.diff.includes('�'))
+  assert.ok(d.patch.endsWith('\n'))
+  assert.ok(d.patch.startsWith(head))
+  assert.equal((d.patch.length - head.length) % line.length, 0, 'only whole lines')
+  assert.ok(!d.patch.includes('�'))
 
   const f = await diffOf(repo, 'fits.txt')
-  assert.equal(f.truncated, false)
-  assert.equal(Buffer.byteLength(f.diff), MAX_DIFF)
+  assert.equal(f.cutShort, false)
+  assert.equal(Buffer.byteLength(f.patch), MAX_DIFF)
 })
 
 test('an untracked file over the limit is cut as well', async () => {
@@ -185,9 +185,9 @@ test('an untracked file over the limit is cut as well', async () => {
   sb.write('repo/long.txt', 'line of text\n'.repeat(30000))
   sb.scenario({ top: repo, head: HEAD, branch: 'main', status: [['??', 'long.txt']] })
   const d = await openChanges(host).diffOf(repo, 'long.txt')
-  assert.equal(d.truncated, true)
-  assert.ok(Buffer.byteLength(d.diff) <= MAX_DIFF)
-  assert.ok(d.diff.endsWith('+line of text\n'))
+  assert.equal(d.cutShort, true)
+  assert.ok(Buffer.byteLength(d.patch) <= MAX_DIFF)
+  assert.ok(d.patch.endsWith('+line of text\n'))
 })
 
 test('a deleted file inside a deleted folder is judged by the nearest real folder', async () => {
@@ -196,5 +196,5 @@ test('a deleted file inside a deleted folder is judged by the nearest real folde
   rmSync(path.join(repo, 'sub'), { recursive: true })
   sb.scenario({ top: repo, head: HEAD, branch: 'main', status: [[' D', 'sub/b.txt']], diffs: { 'sub/b.txt': '-b\n' } })
   const d = await openChanges(host).diffOf(repo, 'sub/b.txt')
-  assert.equal(d.diff, '-b\n')
+  assert.equal(d.patch, '-b\n')
 })

@@ -48,7 +48,7 @@ beforeEach(() => clearSearchCache())
 
 function call(method: string, path: string, token: string | null = TOKEN): Promise<{ status: number; json: any }> {
   return new Promise((resolve, reject) => {
-    const headers: Record<string, string> = { host: `127.0.0.1:${API}` }
+    const headers: Record<string, string> = { host: `127.0.0.1:${API}`, protocol: '2' }
     if (token) headers.authorization = `Bearer ${token}`
     const req = request({ host: '127.0.0.1', port: API, method, path, headers }, (res) => {
       let data = ''
@@ -168,24 +168,24 @@ test('the time budget stops a search and flags it partial', async () => {
   assert.equal(full.results.length, 5)
 })
 
-test('GET /v1/history/search: paired phones only, the sessions the daemon lists, a bad query refused', async () => {
+test('GET /api/past/find: paired phones only, the sessions the daemon lists, a bad query refused', async () => {
   const id = '11111111-2222-3333-4444-555555555555'
   const p = transcript(id, user('Set up the heron camera'), assistant('The heron camera streams now.'))
-  hub.upsertSession(id, { cwd: '/tmp/demo', transcriptPath: p, state: 'ended' })
+  hub.upsertSession(id, { workFolder: '/tmp/demo', transcriptPath: p, condition: 'over' })
   // A file outside Claude Code's projects folder is never read, whatever a session claims.
   const outside = join(scratch, 'elsewhere.jsonl')
   writeFileSync(outside, JSON.stringify(user('heron camera secrets')) + '\n')
-  hub.upsertSession('99999999-2222-3333-4444-555555555555', { cwd: '/tmp/demo', transcriptPath: outside, state: 'ended' })
+  hub.upsertSession('99999999-2222-3333-4444-555555555555', { workFolder: '/tmp/demo', transcriptPath: outside, condition: 'over' })
 
-  assert.equal((await call('GET', '/v1/history/search?q=heron', null)).status, 401)
-  assert.equal((await call('GET', '/v1/history/search?q=heron', 'wrong-token')).status, 401)
-  const r = await call('GET', '/v1/history/search?q=HERON%20camera')
+  assert.equal((await call('GET', '/api/past/find?find=heron', null)).status, 401)
+  assert.equal((await call('GET', '/api/past/find?find=heron', 'wrong-token')).status, 401)
+  const r = await call('GET', '/api/past/find?find=HERON%20camera')
   assert.equal(r.status, 200)
-  assert.deepEqual(r.json.results.map((h: any) => h.id), [id])
-  assert.equal(r.json.partial, false)
-  assert.equal(r.json.results[0].snippet, 'Set up the heron camera')
-  assert.deepEqual(r.json.results[0].marks, [{ start: 11, end: 16 }, { start: 17, end: 23 }])
-  const bad = await call('GET', '/v1/history/search?q=%20x%20')
+  assert.deepEqual(r.json.hits.map((h: any) => h.ref), [id])
+  assert.equal(r.json.incomplete, false)
+  assert.equal(r.json.hits[0].snippet, 'Set up the heron camera')
+  assert.deepEqual(r.json.hits[0].highlights, [{ begin: 11, finish: 16 }, { begin: 17, finish: 23 }])
+  const bad = await call('GET', '/api/past/find?find=%20x%20')
   assert.equal(bad.status, 400)
-  assert.equal(bad.json.error?.code ?? bad.json.code, 'bad_query')
+  assert.equal(bad.json.refusal.cause, 'bad_query')
 })

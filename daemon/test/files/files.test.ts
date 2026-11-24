@@ -63,12 +63,12 @@ test('findFile: refusals with exact words', withHost(async s => {
   let r = await refusal(f.findFile(path.join(s.projects, 'app', 'dir'), null))
   assert.deepEqual([r.status, r.code, r.message], [400, 'is_dir', 'That’s a folder, not a file.'])
   r = await refusal(f.findFile(path.join(s.projects, 'app', 'gone.txt'), null))
-  assert.deepEqual([r.status, r.code, r.message], [404, 'not_found', 'That file isn’t on the server any more.'])
+  assert.deepEqual([r.status, r.code, r.message], [404, 'nothing_there', 'That file isn’t on the server any more.'])
   put(path.join(s.projects, 'app', 'f.txt'))
   r = await refusal(f.findFile(path.join(s.projects, 'app', 'f.txt', 'below'), null))
   assert.deepEqual([r.status, r.code, r.message], [400, 'not_a_dir', 'That’s a file, not a folder.'])
   r = await refusal(f.findFile('', null))
-  assert.deepEqual([r.status, r.code], [403, 'outside_projects'])
+  assert.deepEqual([r.status, r.code], [403, 'beyond_workspaces'])
   assert.deepEqual(r.extra, { projectsRoot: s.projects })
 }))
 
@@ -78,7 +78,7 @@ test('folderPage: refusals with exact words', withHost(async s => {
   let r = await refusal(f.folderPage(file))
   assert.deepEqual([r.status, r.code, r.message], [400, 'not_a_dir', 'That’s a file, not a folder.'])
   r = await refusal(f.folderPage(path.join(s.projects, 'gone')))
-  assert.deepEqual([r.status, r.code, r.message], [404, 'not_found', 'That folder isn’t on the server any more.'])
+  assert.deepEqual([r.status, r.code, r.message], [404, 'nothing_there', 'That folder isn’t on the server any more.'])
 }))
 
 test('folderPage and findFile: unreadable on a mode-000 folder', { skip: isRoot && 'running as root' }, withHost(async s => {
@@ -96,15 +96,15 @@ test('folderPage and findFile: unreadable on a mode-000 folder', { skip: isRoot 
 test('the failure table, the Mac words by a fake EPERM, and no system text', () => {
   const sys = (code: string) => Object.assign(new Error(`${code}: system words, open '/secret/path'`), { code })
   const table: Array<[string, boolean, 'folder' | 'file', number, string, string]> = [
-    ['ENOENT', false, 'file', 404, 'not_found', 'That file isn’t on the server any more.'],
-    ['ELOOP', false, 'folder', 404, 'not_found', 'That folder isn’t on the server any more.'],
+    ['ENOENT', false, 'file', 404, 'nothing_there', 'That file isn’t on the server any more.'],
+    ['ELOOP', false, 'folder', 404, 'nothing_there', 'That folder isn’t on the server any more.'],
     ['ENOTDIR', false, 'folder', 400, 'not_a_dir', 'That’s a file, not a folder.'],
     ['EISDIR', false, 'file', 400, 'is_dir', 'That’s a folder, not a file.'],
-    ['EPERM', true, 'folder', 403, 'mac_privacy', 'macOS doesn’t let Hypernova open this folder. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.'],
-    ['EPERM', true, 'file', 403, 'mac_privacy', 'macOS doesn’t let Hypernova open this file. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.'],
+    ['EPERM', true, 'folder', 403, 'computer_privacy', 'macOS doesn’t let Hypernova open this folder. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.'],
+    ['EPERM', true, 'file', 403, 'computer_privacy', 'macOS doesn’t let Hypernova open this file. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.'],
     ['EPERM', false, 'file', 403, 'unreadable', 'Hypernova isn’t allowed to open this file on this computer.'],
     ['EACCES', true, 'folder', 403, 'unreadable', 'Hypernova isn’t allowed to open this folder on this computer.'],
-    ['EIO', false, 'file', 500, 'error', 'Couldn’t open that file.'],
+    ['EIO', false, 'file', 500, 'failure_inside', 'Couldn’t open that file.'],
   ]
   for (const [code, onMac, what, status, wire, message] of table) {
     const machine = onMac ? 'Mac' : 'server'
@@ -114,7 +114,7 @@ test('the failure table, the Mac words by a fake EPERM, and no system text', () 
     assert.doesNotMatch(r.message, /system words|secret/)
     assert.equal(r.extra, undefined)
   }
-  assert.equal(diskFailure('weird', 'file', 'server', false).code, 'error')
+  assert.equal(diskFailure('weird', 'file', 'server', false).code, 'failure_inside')
   assert.equal(diskFailure(new Error('no code'), 'file', 'server', false).message, 'Couldn’t open that file.')
 })
 
@@ -132,7 +132,7 @@ test('findFile: limits exactly at the edge', withHost(async s => {
   const over = sized(path.join(s.projects, 'over.bin'), VIEWER_LIMIT + 1)
   assert.equal((await f.findFile(edge, null)).size, VIEWER_LIMIT)
   let r = await refusal(f.findFile(over, null))
-  assert.deepEqual([r.status, r.code, r.message], [413, 'too_large', 'That file is 20 MB; the phone opens files up to 20 MB.'])
+  assert.deepEqual([r.status, r.code, r.message], [413, 'oversized', 'That file is 20 MB; the phone opens files up to 20 MB.'])
   assert.deepEqual(r.extra, { size: VIEWER_LIMIT + 1, max: VIEWER_LIMIT })
   // A download.
   assert.equal((await f.findFile(over, DOWNLOAD_LIMIT)).size, VIEWER_LIMIT + 1)
@@ -155,7 +155,7 @@ test('findFile: limits exactly at the edge', withHost(async s => {
   assert.equal(r.message, 'That file is 2 MB; the phone opens files up to 700 KB.')
 }))
 
-test('findFile: attachments, their limit, and attachment_gone', withHost(async s => {
+test('findFile: attachments, their limit, and upload_missing', withHost(async s => {
   const f = openFiles(s.host)
   const dir = s.host.attachmentsDir
   const edge = sized(path.join(dir, 'a1', 'photo.png'), 1000)
@@ -165,7 +165,7 @@ test('findFile: attachments, their limit, and attachment_gone', withHost(async s
   assert.equal(info.viewOnly, false)
   assert.equal(info.contentType, 'image/png')
   const r = await refusal(f.findFile(over, null))
-  assert.deepEqual([r.status, r.code, r.message], [413, 'too_large', 'That file is 1 KB; the phone opens files up to 1 KB.'])
+  assert.deepEqual([r.status, r.code, r.message], [413, 'oversized', 'That file is 1 KB; the phone opens files up to 1 KB.'])
   assert.deepEqual(r.extra, { size: 1001, max: 1000 })
   // A download of an attachment uses the download's limit.
   assert.equal((await f.findFile(over, DOWNLOAD_LIMIT)).size, 1001)
@@ -173,12 +173,12 @@ test('findFile: attachments, their limit, and attachment_gone', withHost(async s
   const key = put(path.join(dir, 'a3', 'server.key'), 'k')
   assert.equal((await f.findFile(key, null)).ownAttachment, true)
   const gone = await refusal(f.findFile(path.join(dir, 'a9', 'gone.png'), null))
-  assert.deepEqual([gone.status, gone.code, gone.message], [404, 'attachment_gone', 'This attachment is no longer on the server (they’re kept for 30 days).'])
+  assert.deepEqual([gone.status, gone.code, gone.message], [404, 'upload_missing', 'This attachment is no longer on the server (they’re kept for 30 days).'])
   const gone2 = await refusal(f.findFile(path.join(dir, 'a1', '..', 'a9', 'x.png'), DOWNLOAD_LIMIT))
-  assert.equal(gone2.code, 'attachment_gone')
+  assert.equal(gone2.code, 'upload_missing')
   // The folder itself is not "inside" it.
   const self = await refusal(f.findFile(dir, null))
-  assert.equal(self.code, 'locked_folder')
+  assert.equal(self.code, 'folder_shut')
 }, { attachmentLimit: 1000 }))
 
 test('a file with keys: listed but never opened; a link named notes.txt to a key; .env leading to plain', withHost(async s => {
@@ -194,40 +194,40 @@ test('a file with keys: listed but never opened; a link named notes.txt to a key
   for (const name of ['.env', 'server.key', 'id_rsa', 'notes.txt']) {
     for (const max of [null, DOWNLOAD_LIMIT, 10]) {
       const r = await refusal(f.findFile(path.join(app, name), max))
-      assert.deepEqual([r.status, r.code, r.message], [403, 'secret_file', 'Files with keys and passwords stay on the server.'], name)
+      assert.deepEqual([r.status, r.code, r.message], [403, 'private_file', 'Files with keys and passwords stay on the server.'], name)
       assert.equal(r.extra, undefined)
     }
   }
   const info = await f.findFile(path.join(app, 'linked-env', '.env'), null)
   assert.equal(info.real, path.join(app, 'plain.txt'))
   const page = await f.folderPage(app)
-  const env = page.entries.find(e => e.name === '.env')!
-  assert.equal(env.locked, 'secret')
-  assert.equal(env.mime, 'text/plain') // by first bytes: .env has no extension
-  assert.equal(page.entries.find(e => e.name === 'server.key')!.locked, 'secret')
-  assert.equal(page.entries.find(e => e.name === 'notes.txt')!.locked, 'secret')
-  assert.equal(page.entries.find(e => e.name === 'notes.txt')!.mime, 'text/plain')
-  assert.equal(page.entries.find(e => e.name === 'plain.txt')!.locked, undefined)
-  assert.ok(!('locked' in page.entries.find(e => e.name === 'plain.txt')!))
+  const env = page.listing.find(e => e.handle === '.env')!
+  assert.equal(env.guardedBy, 'private')
+  assert.equal(env.mediaType, 'text/plain') // by first bytes: .env has no extension
+  assert.equal(page.listing.find(e => e.handle === 'server.key')!.guardedBy, 'private')
+  assert.equal(page.listing.find(e => e.handle === 'notes.txt')!.guardedBy, 'private')
+  assert.equal(page.listing.find(e => e.handle === 'notes.txt')!.mediaType, 'text/plain')
+  assert.equal(page.listing.find(e => e.handle === 'plain.txt')!.guardedBy, undefined)
+  assert.ok(!('guardedBy' in page.listing.find(e => e.handle === 'plain.txt')!))
 }))
 
-test('a folder of keys: folderPage secret_file, pickerPage locked_folder, no picker row', withHost(async s => {
+test('a folder of keys: folderPage private_file, pickerPage folder_shut, no picker row', withHost(async s => {
   const f = openFiles(s.host)
   const app = path.join(s.projects, 'app')
   put(path.join(app, '.ssh', 'id_rsa'), 'k')
   put(path.join(app, '.config', 'gcloud', 'x.json'), 'k')
   fs.mkdirSync(path.join(app, 'src'))
   let r = await refusal(f.folderPage(path.join(app, '.ssh')))
-  assert.deepEqual([r.status, r.code, r.message], [403, 'secret_file', 'Folders with keys stay on the server.'])
+  assert.deepEqual([r.status, r.code, r.message], [403, 'private_file', 'Folders with keys stay on the server.'])
   r = await refusal(f.folderPage(path.join(app, '.config', 'gcloud')))
-  assert.equal(r.code, 'secret_file')
+  assert.equal(r.code, 'private_file')
   r = await refusal(f.pickerPage(path.join(app, '.ssh')))
-  assert.deepEqual([r.status, r.code, r.message], [403, 'locked_folder', 'Keys, passwords and private data live there, so it stays on the server.'])
+  assert.deepEqual([r.status, r.code, r.message], [403, 'folder_shut', 'Keys, passwords and private data live there, so it stays on the server.'])
   const picker = await f.pickerPage(app, true)
-  assert.deepEqual(picker.folders.map(x => x.name), ['.config', 'src'])
+  assert.deepEqual(picker.directories.map(x => x.handle), ['.config', 'src'])
   const page = await f.folderPage(app)
-  assert.equal(page.entries.find(e => e.name === '.ssh')!.locked, 'folder')
-  assert.equal(page.entries.find(e => e.name === 'src')!.locked, undefined)
+  assert.equal(page.listing.find(e => e.handle === '.ssh')!.guardedBy, 'directory')
+  assert.equal(page.listing.find(e => e.handle === 'src')!.guardedBy, undefined)
 }))
 
 // ---- plans ----
@@ -255,22 +255,22 @@ test('plans: open by findFile with max null, whatever the setting, view only', w
       assert.equal(info.contentType, 'text/markdown')
       // Never as a download, and never listed.
       const r = await refusal(f.findFile(p, DOWNLOAD_LIMIT))
-      assert.equal(r.code, 'locked_folder')
-      assert.deepEqual(f.decide(p), { allowed: false, code: 'locked_folder', settingWouldOpen: false })
+      assert.equal(r.code, 'folder_shut')
+      assert.deepEqual(f.decide(p), { allowed: false, code: 'folder_shut', settingWouldOpen: false })
       assert.equal(f.standing(p), 'none')
     }
     for (const dir of [codexPlans, path.join(codexPlans, 'deep'), path.join(s.home, '.codex'), agentPlans, s.host.agentDir]) {
-      assert.equal((await refusal(f.folderPage(dir))).code, 'locked_folder', dir)
+      assert.equal((await refusal(f.folderPage(dir))).code, 'folder_shut', dir)
     }
     s.setOutside(true)
     for (const dir of [codexPlans, path.join(codexPlans, 'deep'), path.join(s.home, '.codex'), agentPlans, s.host.agentDir]) {
-      assert.equal((await refusal(f.pickerPage(dir, true))).code, 'locked_folder', dir)
+      assert.equal((await refusal(f.pickerPage(dir, true))).code, 'folder_shut', dir)
     }
-    assert.ok(!(await f.pickerPage(s.home, true)).folders.some(x => x.name === '.codex'))
+    assert.ok(!(await f.pickerPage(s.home, true)).directories.some(x => x.handle === '.codex'))
   }
 }))
 
-test('plans: everything else there is locked_folder', withHost(async s => {
+test('plans: everything else there is folder_shut', withHost(async s => {
   const f = openFiles(s.host)
   const { codexPlans, agentPlans } = planHost(s)
   put(path.join(codexPlans, 'notes.txt'), 'n')
@@ -314,10 +314,10 @@ test('plans: everything else there is locked_folder', withHost(async s => {
   for (const outside of [false, true]) {
     s.setOutside(outside)
     s.sessions.length = 0
-    if (outside) s.sessions.push({ id: 'h', cwd: s.home })
+    if (outside) s.sessions.push({ ref: 'h', workFolder: s.home })
     for (const p of refused) {
       const r = await refusal(f.findFile(p, null))
-      assert.equal(r.code, 'locked_folder', p)
+      assert.equal(r.code, 'folder_shut', p)
       assert.equal(r.status, 403)
     }
   }
@@ -325,18 +325,18 @@ test('plans: everything else there is locked_folder', withHost(async s => {
   assert.equal((await f.findFile(`${codexPlans}/deep/../a.md`, null)).viewOnly, true)
 }))
 
-test('plans: gone since is not_found; too large is 413 with viewOnly', withHost(async s => {
+test('plans: gone since is nothing_there; too large is 413 with viewOnly', withHost(async s => {
   const f = openFiles(s.host)
   const { codexPlans } = planHost(s)
   let r = await refusal(f.findFile(path.join(codexPlans, 'gone.md'), null))
-  assert.deepEqual([r.status, r.code, r.message], [404, 'not_found', 'That file isn’t on the server any more.'])
+  assert.deepEqual([r.status, r.code, r.message], [404, 'nothing_there', 'That file isn’t on the server any more.'])
   r = await refusal(f.findFile(path.join(codexPlans, 'gone.md'), DOWNLOAD_LIMIT))
-  assert.equal(r.code, 'locked_folder')
+  assert.equal(r.code, 'folder_shut')
   sized(path.join(codexPlans, 'big.md'), VIEWER_LIMIT + 1)
   sized(path.join(codexPlans, 'edge.md'), VIEWER_LIMIT)
   assert.equal((await f.findFile(path.join(codexPlans, 'edge.md'), null)).viewOnly, true)
   r = await refusal(f.findFile(path.join(codexPlans, 'big.md'), null))
-  assert.deepEqual([r.status, r.code], [413, 'too_large'])
+  assert.deepEqual([r.status, r.code], [413, 'oversized'])
   assert.deepEqual(r.extra, { size: VIEWER_LIMIT + 1, max: VIEWER_LIMIT, viewOnly: true })
 }))
 
@@ -347,13 +347,13 @@ test('plans: a plans folder that is itself a link elsewhere opens nothing', with
   link(path.join(s.root, 'elsewhere'), path.join(s.home, '.codex', 'plans'))
   link(path.join(s.projects, 'p'), path.join(s.host.agentDir, 'plans'))
   let r = await refusal(f.findFile(path.join(s.home, '.codex', 'plans', 'a.md'), null))
-  assert.equal(r.code, 'outside_projects')
+  assert.equal(r.code, 'beyond_workspaces')
   // Through the agent folder's plans link, it is just the project's file, never a plan.
   const info = await f.findFile(path.join(s.host.agentDir, 'plans', 'a.md'), null)
   assert.equal(info.viewOnly, false)
   assert.equal(info.real, path.join(s.projects, 'p', 'a.md'))
   r = await refusal(f.findFile(path.join(s.root, 'elsewhere', 'a.md'), null))
-  assert.equal(r.code, 'outside_projects')
+  assert.equal(r.code, 'beyond_workspaces')
 }))
 
 test('plans: a plan folder moved by a link still works, read fresh each time', withHost(async s => {
@@ -372,7 +372,7 @@ test('plans: a plan folder moved by a link still works, read fresh each time', w
   assert.equal(info.viewOnly, true)
   // The old place is no plan any more.
   const r = await refusal(f.findFile(path.join(s.root, 'codex-real', 'plans', 'a.md'), null))
-  assert.equal(r.code, 'outside_projects')
+  assert.equal(r.code, 'beyond_workspaces')
 }))
 
 test('plans: a home whose .codex was replaced by a link after a first check', withHost(async s => {

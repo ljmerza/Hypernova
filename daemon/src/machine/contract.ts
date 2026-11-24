@@ -2,13 +2,16 @@
 
 // ---- The battery ----
 
+/** The computer's battery as the apps receive it (wire names: see wire/mapping.tsv, context `Battery`). */
 export type Battery = {
-  percent: number
-  charging: boolean
-  /** On the power adapter, charging or not; false on the battery itself. */
-  onAC: boolean
-  /** Discharging: until empty; charging: until full; else, or while unknown, null. */
-  minutesLeft: number | null
+  /** The percentage, 0–100 (was `percent`). */
+  charge: number
+  /** Charging (was `charging`). */
+  plugged: boolean
+  /** On the power adapter, charging or not; false on the battery itself (was `onAC`). */
+  onMains: boolean
+  /** Minutes: discharging, until empty; charging, until full; else, or while unknown, null (was `minutesLeft`). */
+  runtimeLeft: number | null
 }
 
 /** The battery's own estimates, minutes. */
@@ -19,7 +22,8 @@ export type Estimate = { at: number; charging: boolean; percent: number; minutes
 /** What the two programs printed (null: couldn't say this time). */
 export type BatteryRead = { pmset: string | null; ioreg: string | null }
 
-export type BatteryMessage = { t: 'battery'; battery: Battery | null }
+/** The live-feed message (was `{ t: 'battery'; battery }`). */
+export type BatteryMessage = { topic: 'power.changed'; power: Battery | null }
 
 export type BatteryHost = {
   broadcast(msg: BatteryMessage): void

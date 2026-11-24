@@ -1,0 +1,28 @@
+{
+  "gitStatus": {
+    "isRepo": true,
+    "headName": "parser-fix",
+    "reach": "chat",
+    "documents": [
+      {
+        "location": "parser.ts",
+        "standing": "M",
+        "newFile": false,
+        "plusLines": 1,
+        "minusLines": 1,
+        "nonText": false,
+        "editedHere": true
+      }
+    ],
+    "elsewhereCount": 2,
+    "notShown": 0,
+    "beyondShown": false,
+    "plusTotal": 1,
+    "minusTotal": 1,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "trailing": 1,
+    "worktree": "app-parser-fix",
+    "uncommitted": 3
+  }
+}

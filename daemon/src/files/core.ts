@@ -60,7 +60,7 @@ export function diskFailure(err: unknown, what: 'folder' | 'file', machine: stri
   switch (code) {
     case 'ENOENT':
     case 'ELOOP':
-      return new FileRefusal(404, 'not_found', `That ${what} isn’t on the ${machine} any more.`)
+      return new FileRefusal(404, 'nothing_there', `That ${what} isn’t on the ${machine} any more.`)
     case 'ENOTDIR':
       return new FileRefusal(400, 'not_a_dir', 'That’s a file, not a folder.')
     case 'EISDIR':
@@ -69,7 +69,7 @@ export function diskFailure(err: unknown, what: 'folder' | 'file', machine: stri
       if (onMac) {
         return new FileRefusal(
           403,
-          'mac_privacy',
+          'computer_privacy',
           `macOS doesn’t let Hypernova open this ${what}. Allow it on the Mac: System Settings → Privacy & Security → Files and Folders (or Full Disk Access) → node.`,
         )
       }
@@ -77,7 +77,7 @@ export function diskFailure(err: unknown, what: 'folder' | 'file', machine: stri
     case 'EACCES':
       return new FileRefusal(403, 'unreadable', `Hypernova isn’t allowed to open this ${what} on this computer.`)
     default:
-      return new FileRefusal(500, 'error', `Couldn’t open that ${what}.`)
+      return new FileRefusal(500, 'failure_inside', `Couldn’t open that ${what}.`)
   }
 }
 
@@ -112,11 +112,12 @@ export function openFiles(host: FilesHost) {
   }
 
   function outsideRefusal(withSetting: boolean, message?: string): FileRefusal {
+    // `projectsRoot` and the value `browseOutsideProjects` have no row in the table, so they keep their names.
     const extra: Record<string, unknown> = { projectsRoot: host.projectsFolder() }
-    if (withSetting) extra.setting = 'browseOutsideProjects'
+    if (withSetting) extra.preference = 'browseOutsideProjects'
     return new FileRefusal(
       403,
-      'outside_projects',
+      'beyond_workspaces',
       message ??
         'That’s outside the folders the phone can open: your projects folder, and with Browse outside projects on, your sessions’ own folders.',
       extra,
@@ -124,12 +125,12 @@ export function openFiles(host: FilesHost) {
   }
 
   function lockedRefusal(): FileRefusal {
-    return new FileRefusal(403, 'locked_folder', `Keys, passwords and private data live there, so it stays on the ${machine}.`)
+    return new FileRefusal(403, 'folder_shut', `Keys, passwords and private data live there, so it stays on the ${machine}.`)
   }
 
   function refusalFor(d: Decision): FileRefusal | null {
     if (d.allowed) return null
-    return d.code === 'locked_folder' ? lockedRefusal() : outsideRefusal(d.settingWouldOpen)
+    return d.code === 'folder_shut' ? lockedRefusal() : outsideRefusal(d.settingWouldOpen)
   }
 
   // ---- real paths ----
@@ -227,8 +228,8 @@ export function openFiles(host: FilesHost) {
     if (projects !== null) roots.add(projects)
     if (outside) {
       for (const s of host.sessions()) {
-        if (!s.cwd) continue
-        const real = rootReal(s.cwd)
+        if (!s.workFolder) continue
+        const real = rootReal(s.workFolder)
         if (standing(real) === 'home') roots.add(real)
       }
     }
@@ -236,12 +237,12 @@ export function openFiles(host: FilesHost) {
   }
 
   function decide(p: string): Decision {
-    if (!p) return { allowed: false, code: 'outside_projects', settingWouldOpen: false }
+    if (!p) return { allowed: false, code: 'beyond_workspaces', settingWouldOpen: false }
     const full = realPath(p)
-    if (isKeyPlace(full)) return { allowed: false, code: 'locked_folder', settingWouldOpen: false }
+    if (isKeyPlace(full)) return { allowed: false, code: 'folder_shut', settingWouldOpen: false }
     if (browseRoots().some(root => inside(full, root))) return { allowed: true, real: full }
     const settingWouldOpen = !host.browseOutside() && browseRoots(true).some(root => inside(full, root))
-    return { allowed: false, code: 'outside_projects', settingWouldOpen }
+    return { allowed: false, code: 'beyond_workspaces', settingWouldOpen }
   }
 
   function openable(p: string): string | null {
@@ -258,7 +259,7 @@ export function openFiles(host: FilesHost) {
   }
 
   function judgeFolder(cwd: string): FolderStanding {
-    const none = { browsable: false, outsideProjects: false }
+    const none = { canOpenFolder: false, beyondWorkspaces: false }
     if (!cwd) return none
     try {
       let real: string
@@ -270,8 +271,8 @@ export function openFiles(host: FilesHost) {
       }
       const where = standing(real)
       return {
-        browsable: where === 'projects' || (where === 'home' && host.browseOutside()),
-        outsideProjects: where === 'home',
+        canOpenFolder: where === 'projects' || (where === 'home' && host.browseOutside()),
+        beyondWorkspaces: where === 'home',
       }
     } catch {
       return none
@@ -283,19 +284,21 @@ export function openFiles(host: FilesHost) {
   }
 
   function settingNow(): Setting {
-    return { browseOutsideProjects: host.browseOutside() }
+    return { openBeyondWorkspaces: host.browseOutside() }
   }
 
   function setOutside(on: boolean): boolean {
     if (host.browseOutside() === on) return on
     const sessions = host.sessions()
-    const before = sessions.map(s => folderStanding(s.cwd).browsable)
+    const before = sessions.map(s => folderStanding(s.workFolder).canOpenFolder)
     host.saveOutsideSetting(on)
     standingCache.clear()
     host.log('browse outside projects:', on ? 'on' : 'off')
-    host.broadcast({ t: 'files', files: settingNow() })
+    host.broadcast({ topic: 'browsing.changed', browsing: settingNow() })
     sessions.forEach((s, i) => {
-      if (folderStanding(s.cwd).browsable !== before[i]) host.broadcast({ t: 'session', session: host.sessionView(s) })
+      if (folderStanding(s.workFolder).canOpenFolder !== before[i]) {
+        host.broadcast({ topic: 'chat.changed', chat: host.sessionView(s) })
+      }
     })
     return on
   }
@@ -314,7 +317,7 @@ export function openFiles(host: FilesHost) {
       clearTimeout(timer)
     }
     if (outcome === timedOut) {
-      return { code: 'mac_privacy', message: 'The Mac is asking whether Hypernova may open that folder. Allow it on the Mac, then try again.' }
+      return { code: 'computer_privacy', message: 'The Mac is asking whether Hypernova may open that folder. Allow it on the Mac, then try again.' }
     }
     if (outcome === null) return null
     const code = errCode(outcome.err)
@@ -355,7 +358,7 @@ export function openFiles(host: FilesHost) {
     const refusal = refusalFor(d)
     if (refusal || !d.allowed) throw refusal
     const full = d.real
-    if (holdsKeys(path.join(full, '_'))) throw new FileRefusal(403, 'secret_file', `Folders with keys stay on the ${machine}.`)
+    if (holdsKeys(path.join(full, '_'))) throw new FileRefusal(403, 'private_file', `Folders with keys stay on the ${machine}.`)
     let entries: fs.Dirent[]
     try {
       entries = await fsp.readdir(full, { withFileTypes: true })
@@ -372,10 +375,10 @@ export function openFiles(host: FilesHost) {
     const kept = entries.slice(0, ROW_LIMIT)
     const rows = await inBatches(kept, entry => buildRow(full, entry))
     rows.sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1
-      return collator.compare(a.name, b.name)
+      if (a.category !== b.category) return a.category === 'directory' ? -1 : 1
+      return collator.compare(a.handle, b.handle)
     })
-    return { path: full, entries: rows, truncated: kept.length < total, total }
+    return { location: full, listing: rows, cutShort: kept.length < total, count: total }
   }
 
   async function buildRow(folder: string, entry: fs.Dirent): Promise<Row> {
@@ -392,27 +395,27 @@ export function openFiles(host: FilesHost) {
     } catch {
       // a broken link, or gone: the defaults stand
     }
-    const kind: Row['kind'] = isDir ? 'dir' : 'file'
+    const category: Row['category'] = isDir ? 'directory' : 'document'
     let mime: string | null = null
     if (!isDir) {
       mime = host.typeByName(p)
       if (mime === null && host.needsContent(p) && size > 0) mime = await typeByFirstBytes(p)
     }
     const keys = (x: string) => (isDir ? holdsKeys(path.join(x, '_')) : holdsKeys(x))
-    let locked: Row['locked']
+    let locked: Row['guardedBy']
     let decided: Decision | null = null
     let real = p
     if (entry.isSymbolicLink()) {
       decided = decide(p)
       if (decided.allowed) real = decided.real
     }
-    if (decided && !decided.allowed && decided.code === 'outside_projects') {
-      locked = 'outside'
+    if (decided && !decided.allowed && decided.code === 'beyond_workspaces') {
+      locked = 'beyond'
     } else if ((decided && !decided.allowed) || isKeyPlace(real) || keys(p) || keys(real)) {
-      locked = isDir ? 'folder' : 'secret'
+      locked = isDir ? 'directory' : 'private'
     }
-    const row: Row = { name, path: p, kind, size, mtime, mime }
-    if (locked) row.locked = locked
+    const row: Row = { handle: name, location: p, category, byteCount: size, modifiedTime: mtime, mediaType: mime }
+    if (locked) row.guardedBy = locked
     return row
   }
 
@@ -421,7 +424,7 @@ export function openFiles(host: FilesHost) {
     if (p === null || p === '' || p === '~') asked = host.home
     else if (p.startsWith('~/')) asked = path.join(host.home, p.slice(2))
     else asked = p
-    if (!path.isAbsolute(asked)) throw new FileRefusal(400, 'bad_path', 'Type a full path, starting with / or ~.')
+    if (!path.isAbsolute(asked)) throw new FileRefusal(400, 'location_wrong', 'Type a full path, starting with / or ~.')
 
     let real: string
     try {
@@ -429,7 +432,7 @@ export function openFiles(host: FilesHost) {
       if (!fs.statSync(real).isDirectory()) throw new FileRefusal(400, 'not_a_dir', 'That’s a file, not a folder.')
     } catch (err) {
       if (err instanceof FileRefusal) throw err
-      if (errCode(err) === 'ENOENT') throw new FileRefusal(404, 'not_found', 'There’s no folder there.')
+      if (errCode(err) === 'ENOENT') throw new FileRefusal(404, 'nothing_there', 'There’s no folder there.')
       throw diskRefusal(err, 'folder')
     }
 
@@ -459,18 +462,18 @@ export function openFiles(host: FilesHost) {
         target = realPath(own)
       }
       if (barred(own) || barred(target)) return null
-      return { name: entry.name, path: own }
+      return { handle: entry.name, location: own }
     })
     const rows = found.filter((r): r is PickerRow => r !== null)
-    rows.sort((a, b) => collator.compare(a.name, b.name))
+    rows.sort((a, b) => collator.compare(a.handle, b.handle))
     const parent = path.dirname(real)
     return {
-      path: real,
-      parent: parent === real ? null : parent,
-      home: homeReal(),
-      folders: rows.slice(0, ROW_LIMIT),
-      truncated: rows.length > ROW_LIMIT,
-      total: rows.length,
+      location: real,
+      spawnedBy: parent === real ? null : parent,
+      userDir: homeReal(),
+      directories: rows.slice(0, ROW_LIMIT),
+      cutShort: rows.length > ROW_LIMIT,
+      count: rows.length,
     }
   }
 
@@ -482,7 +485,7 @@ export function openFiles(host: FilesHost) {
     if (viewOnly) extra.viewOnly = true
     return new FileRefusal(
       413,
-      'too_large',
+      'oversized',
       `That file is ${bytesInWords(size)}; the phone ${verb} files up to ${bytesInWords(limit)}.`,
       extra,
     )
@@ -601,7 +604,7 @@ export function openFiles(host: FilesHost) {
       const dir = host.attachmentsDir
       const prefix = dir.endsWith(path.sep) ? dir : dir + path.sep
       if (path.resolve(p).startsWith(prefix)) {
-        throw new FileRefusal(404, 'attachment_gone', `This attachment is no longer on the ${machine} (they’re kept for 30 days).`)
+        throw new FileRefusal(404, 'upload_missing', `This attachment is no longer on the ${machine} (they’re kept for 30 days).`)
       }
     }
 
@@ -642,7 +645,7 @@ export function openFiles(host: FilesHost) {
     }
     if (st.isDirectory()) throw new FileRefusal(400, 'is_dir', 'That’s a folder, not a file.')
     if (attached === null && holdsKeys(full)) {
-      throw new FileRefusal(403, 'secret_file', `Files with keys and passwords stay on the ${machine}.`)
+      throw new FileRefusal(403, 'private_file', `Files with keys and passwords stay on the ${machine}.`)
     }
 
     const limit = max ?? (attached !== null ? host.attachmentLimit : VIEWER_LIMIT)
@@ -703,7 +706,7 @@ export function openFiles(host: FilesHost) {
       'last-modified': lastModified,
       'content-disposition': dispositionHeader(name, download ? 'attachment' : 'inline'),
     }
-    if (info.viewOnly) headers['x-hypernova-view-only'] = '1'
+    if (info.viewOnly) headers['watch-only'] = '1'
     if (range) headers['content-range'] = `bytes ${start}-${end}/${size}`
     headers['content-length'] = length
     res.writeHead(range ? 206 : 200, headers)

@@ -20,7 +20,7 @@ test('upstream ahead 2, behind 1', async () => {
   sb = new Sandbox()
   const repo = recordedRepo(sb, { refs: { main: 'origin/main\u0000[ahead 2, behind 1]\n' } })
   const c = await openChanges(host).changesOf(repo, [])
-  assert.deepEqual([c.upstream, c.ahead, c.behind], ['origin/main', 2, 1])
+  assert.deepEqual([c.upstream, c.ahead, c.trailing], ['origin/main', 2, 1])
   const run = sb.log().find((e) => e.argv.includes('for-each-ref'))!
   assert.deepEqual(run.argv.slice(-3), ['for-each-ref', '--format=%(upstream:short)%00%(upstream:track)', 'refs/heads/main'])
 })
@@ -30,37 +30,37 @@ test('only ahead, only behind', async () => {
   const repo = recordedRepo(sb, { refs: { main: 'origin/main\u0000[ahead 3]\n', dev: 'origin/dev\u0000[behind 4]\n' } })
   const changes = openChanges(host)
   const c = await changes.changesOf(repo, [])
-  assert.deepEqual([c.upstream, c.ahead, c.behind], ['origin/main', 3, 0])
+  assert.deepEqual([c.upstream, c.ahead, c.trailing], ['origin/main', 3, 0])
   recordedRepo(sb, { branch: 'dev', refs: { dev: 'origin/dev\u0000[behind 4]\n' } })
   const d = await changes.changesOf(repo, [])
-  assert.equal(d.branch, 'dev')
-  assert.deepEqual([d.upstream, d.ahead, d.behind], ['origin/dev', 0, 4])
+  assert.equal(d.headName, 'dev')
+  assert.deepEqual([d.upstream, d.ahead, d.trailing], ['origin/dev', 0, 4])
 })
 
 test('no upstream: all null', async () => {
   sb = new Sandbox()
   const repo = recordedRepo(sb, { branch: 'solo', refs: { solo: '\u0000\n' } })
   const c = await openChanges(host).changesOf(repo, [])
-  assert.equal(c.branch, 'solo')
-  assert.deepEqual([c.upstream, c.ahead, c.behind], [null, null, null])
+  assert.equal(c.headName, 'solo')
+  assert.deepEqual([c.upstream, c.ahead, c.trailing], [null, null, null])
 })
 
 test('a gone upstream: its name, counts null', async () => {
   sb = new Sandbox()
   const repo = recordedRepo(sb, { branch: 'topic', refs: { topic: 'origin/topic\u0000[gone]\n' } })
   const c = await openChanges(host).changesOf(repo, [])
-  assert.deepEqual([c.upstream, c.ahead, c.behind], ['origin/topic', null, null])
+  assert.deepEqual([c.upstream, c.ahead, c.trailing], ['origin/topic', null, null])
 })
 
 test('a detached HEAD: no branch, no for-each-ref', async () => {
   sb = new Sandbox()
   const repo = recordedRepo(sb, { branch: null })
   const c = await openChanges(host).changesOf(repo, [])
-  assert.equal(c.git, true)
-  assert.equal(c.branch, null)
-  assert.deepEqual([c.upstream, c.ahead, c.behind], [null, null, null])
+  assert.equal(c.isRepo, true)
+  assert.equal(c.headName, null)
+  assert.deepEqual([c.upstream, c.ahead, c.trailing], [null, null, null])
   assert.equal(forEachRefRuns(sb), 0)
-  assert.equal(c.files.length, 8, 'the changes still come')
+  assert.equal(c.documents.length, 8, 'the changes still come')
 })
 
 test('a linked worktree: its name, from its top and from a subfolder', async () => {
@@ -79,10 +79,10 @@ test('a linked worktree: its name, from its top and from a subfolder', async () 
   const changes = openChanges(host)
   const c = await changes.changesOf(wt, [])
   assert.equal(c.worktree, 'wt')
-  assert.equal(c.branch, 'sheet-info')
+  assert.equal(c.headName, 'sheet-info')
   const s = await changes.changesOf(path.join(wt, 'sub'), [])
   assert.equal(s.worktree, 'wt')
-  assert.deepEqual(s.files.map((f) => f.path), ['x.txt'])
+  assert.deepEqual(s.documents.map((f) => f.location), ['x.txt'])
 })
 
 test('the main checkout, and a subfolder of it (relative common dir): no worktree', async () => {
@@ -101,7 +101,7 @@ test('kept 5 s per folder and branch; the changes are never kept', async () => {
   const repo = recordedRepo(sb)
   const changes = openChanges(host)
   const first = await changes.changesOf(repo, [])
-  assert.deepEqual([first.upstream, first.ahead, first.behind], ['origin/main', 0, 0])
+  assert.deepEqual([first.upstream, first.ahead, first.trailing], ['origin/main', 0, 0])
   assert.equal(forEachRefRuns(sb), 1)
 
   // Git would now say something else; within 5 s the kept line is used, the changes are fresh.
@@ -109,8 +109,8 @@ test('kept 5 s per folder and branch; the changes are never kept', async () => {
   mock.timers.tick(4000)
   const second = await changes.changesOf(repo, [])
   assert.equal(forEachRefRuns(sb), 1)
-  assert.deepEqual([second.upstream, second.ahead, second.behind], ['origin/main', 0, 0])
-  assert.deepEqual(second.files.map((f) => f.path), ['a.txt'])
+  assert.deepEqual([second.upstream, second.ahead, second.trailing], ['origin/main', 0, 0])
+  assert.deepEqual(second.documents.map((f) => f.location), ['a.txt'])
   assert.equal(sb.log().filter((e) => e.argv.includes('status')).length, 2)
 
   // Another folder isn't served from the kept line.
@@ -128,7 +128,7 @@ test('kept 5 s per folder and branch; the changes are never kept', async () => {
   mock.timers.tick(1001)
   const third = await changes.changesOf(repo, [])
   assert.equal(forEachRefRuns(sb), 4)
-  assert.deepEqual([third.ahead, third.behind], [2, 1])
+  assert.deepEqual([third.ahead, third.trailing], [2, 1])
 })
 
 test('a hanging for-each-ref: the changes come at once, the line null, the git stopped', async () => {
@@ -140,8 +140,8 @@ test('a hanging for-each-ref: the changes come at once, the line null, the git s
   const took = performance.now() - started
   assert.ok(took < gitLineTimeout.ms + 1000, `took ${took} ms`)
   assert.ok(took >= gitLineTimeout.ms - 50, `took ${took} ms`)
-  assert.deepEqual([c.upstream, c.ahead, c.behind], [null, null, null])
-  assert.equal(c.files.length, 8)
+  assert.deepEqual([c.upstream, c.ahead, c.trailing], [null, null, null])
+  assert.equal(c.documents.length, 8)
   assert.equal(c.worktree, null)
   const pid = sb.pidFile('hang.pid')
   assert.ok(pid !== null, 'the stand-in did hang')
@@ -169,7 +169,7 @@ test('a failing rev-parse --git-dir leaves only the worktree null', async () => 
   const repo = recordedRepo(sb, { refs: { main: 'origin/main\u0000[ahead 1]\n' }, hang: ['--git-common-dir'] })
   gitLineTimeout.ms = 200
   const c = await openChanges(host).changesOf(repo, [])
-  assert.deepEqual([c.upstream, c.ahead, c.behind, c.worktree], ['origin/main', 1, 0, null])
+  assert.deepEqual([c.upstream, c.ahead, c.trailing, c.worktree], ['origin/main', 1, 0, null])
   const pid = sb.pidFile('hang.pid')!
   assert.ok(await waitFor(() => !alive(pid)))
 })

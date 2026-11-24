@@ -30,8 +30,8 @@ export function takeClientLogSlot(device: string, now = Date.now()): void {
   const kept = (attempts.get(device) ?? []).filter((t) => now - t < RATE_WINDOW_MS)
   if (kept.length >= RATE_MAX) {
     attempts.set(device, kept)
-    const retryAfterSeconds = Math.ceil((kept[0]! + RATE_WINDOW_MS - now) / 1000)
-    throw fail(429, 'too_many_logs', 'That’s a lot of logs in an hour. Try again later.', { retryAfterSeconds })
+    const waitSeconds = Math.ceil((kept[0]! + RATE_WINDOW_MS - now) / 1000)
+    throw fail(429, 'too_many_logs', 'That’s a lot of logs in an hour. Try again later.', { waitSeconds })
   }
   attempts.set(device, [...kept, now])
 }
@@ -48,7 +48,7 @@ export function isClientLogType(contentType: string | undefined): boolean {
 
 /** The device's folder, 0700 whatever was there. A device id is the daemon's own, and is checked anyway: it becomes a path. */
 function deviceDir(device: string): string {
-  if (!/^[\w-]{1,64}$/.test(device)) throw fail(400, 'bad_device', 'That device can’t send logs.')
+  if (!/^[\w-]{1,64}$/.test(device)) throw fail(400, 'phone_unknown', 'That device can’t send logs.')
   for (const dir of [CLIENT_LOGS_DIR, join(CLIENT_LOGS_DIR, device)]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     if (!lstatSync(dir).isDirectory()) throw fail(500, 'bad_folder', 'The folder for client logs isn’t a folder.')
@@ -81,11 +81,11 @@ export async function saveClientLog(device: string, body: AsyncIterable<Buffer>,
     try {
       for await (const chunk of body) {
         size += chunk.length
-        if (size > MAX_CLIENT_LOG) throw fail(413, 'too_large', 'That log is too big (6 MB at most).')
+        if (size > MAX_CLIENT_LOG) throw fail(413, 'oversized', 'That log is too big (6 MB at most).')
         if (!out.write(chunk)) await once(out, 'drain')
       }
     } catch (e: any) {
-      throw e?.status ? e : fail(400, 'aborted', 'The upload stopped.')
+      throw e?.status ? e : fail(400, 'called_off', 'The upload stopped.')
     }
     await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())))
     if (!size) throw fail(400, 'empty_log', 'That log is empty.')

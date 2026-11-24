@@ -43,8 +43,8 @@ type Listed = { rel: string; abs: string; top: string; xy: string }
 
 function emptyChanges(): Changes {
   return {
-    git: false, branch: null, scope: 'tree', files: [], others: 0, hidden: 0, more: false,
-    totalAdd: 0, totalDel: 0, upstream: null, ahead: null, behind: null, dirty: 0, worktree: null,
+    isRepo: false, headName: null, reach: 'whole_folder', documents: [], elsewhereCount: 0, notShown: 0, beyondShown: false,
+    plusTotal: 0, minusTotal: 0, upstream: null, ahead: null, trailing: null, worktree: null, uncommitted: 0,
   }
 }
 
@@ -312,7 +312,7 @@ export function openChanges(host: ChangesHost): {
     const status = await statusP
     if (!ok(status) && !status.limited) {
       // Git ran out of time or failed on status: nothing can be listed truthfully.
-      throw new ChangeError(500, 'git_failed', 'Could not read the changes.')
+      throw new ChangeError(500, 'git_broke', 'Could not read the changes.')
     }
     const entries = parseStatus(status)
 
@@ -349,37 +349,37 @@ export function openChanges(host: ChangesHost): {
       const c: Count = untracked
         ? await countUntracked(l.abs)
         : counts.get(l.top) ?? { add: null, del: null, binary: false }
-      files.push({ path: l.rel, status: statusOf(l.xy), untracked, add: c.add, del: c.del, binary: c.binary, touched: isTouched(l) })
+      files.push({ location: l.rel, standing: statusOf(l.xy), newFile: untracked, plusLines: c.add, minusLines: c.del, nonText: c.binary, editedHere: isTouched(l) })
       totalAdd += c.add ?? 0
       totalDel += c.del ?? 0
     }
 
     const [branch, line] = await Promise.all([branchP, lineP])
     return {
-      git: true,
-      branch,
-      scope: session ? 'session' : 'tree',
-      files,
-      others: session ? listed.length - chosen.length : 0,
-      hidden,
-      more,
-      totalAdd,
-      totalDel,
+      isRepo: true,
+      headName: branch,
+      reach: session ? 'chat' : 'whole_folder',
+      documents: files,
+      elsewhereCount: session ? listed.length - chosen.length : 0,
+      notShown: hidden,
+      beyondShown: more,
+      plusTotal: totalAdd,
+      minusTotal: totalDel,
       upstream: line.upstream,
       ahead: line.ahead,
-      behind: line.behind,
-      dirty: listed.length + hidden,
+      trailing: line.behind,
       worktree: line.worktree,
+      uncommitted: listed.length + hidden,
     }
   }
 
   async function diffOf(cwd: string, rel: string): Promise<FileDiff> {
     const folder = await realFolder(cwd)
-    if (folder === null) throw new ChangeError(404, 'no_folder', 'That folder is gone.')
+    if (folder === null) throw new ChangeError(404, 'folder_missing', 'That folder is gone.')
     if (typeof rel !== 'string' || rel === '' || rel.includes('\0') || path.isAbsolute(rel)) {
-      throw new ChangeError(400, 'bad_path', 'That is not a file of this session.')
+      throw new ChangeError(400, 'location_wrong', 'That is not a file of this session.')
     }
-    const outside = () => new ChangeError(403, 'outside', 'That file is outside the session’s folder.')
+    const outside = () => new ChangeError(403, 'beyond_reach', 'That file is outside the session’s folder.')
     const abs = path.resolve(folder, rel)
     if (!isInside(folder, abs)) throw outside()
     const real = await realOf(abs)
@@ -389,7 +389,7 @@ export function openChanges(host: ChangesHost): {
       throw new ChangeError(403, 'secret', `That file holds credentials; it stays on the ${host.machine}.`)
     }
 
-    const failed = () => new ChangeError(500, 'git_failed', 'Could not read the changes.')
+    const failed = () => new ChangeError(500, 'git_broke', 'Could not read the changes.')
     const found = await topOf(folder)
     if (!('top' in found)) {
       if (found.failed === 'start') throw failed()
@@ -440,7 +440,7 @@ export function openChanges(host: ChangesHost): {
     const binary = /^(Binary files .* differ|GIT binary patch)$/m.test(out.toString('utf8'))
     if (out.length > MAX_DIFF) truncated = true
     if (truncated) out = cutDiff(out)
-    return { path: rel, diff: out.toString('utf8'), truncated, binary }
+    return { location: rel, patch: out.toString('utf8'), cutShort: truncated, nonText: binary }
   }
 
   return { changesOf, diffOf }

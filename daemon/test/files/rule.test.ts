@@ -51,12 +51,12 @@ test('the setting off: only the projects folder', withHost(s => {
   const proj = path.join(s.projects, 'app')
   put(path.join(proj, 'a.txt'))
   put(path.join(s.home, 'notes', 'n.txt'))
-  s.sessions.push({ id: '1', cwd: path.join(s.home, 'notes') })
+  s.sessions.push({ ref: '1', workFolder: path.join(s.home, 'notes') })
   assert.deepEqual(f.decide(path.join(proj, 'a.txt')), { allowed: true, real: path.join(proj, 'a.txt') })
   assert.equal(f.openable(path.join(proj, 'a.txt')), path.join(proj, 'a.txt'))
-  assert.deepEqual(f.decide(path.join(s.home, 'notes', 'n.txt')), { allowed: false, code: 'outside_projects', settingWouldOpen: true })
-  assert.deepEqual(f.decide('/etc'), { allowed: false, code: 'outside_projects', settingWouldOpen: false })
-  assert.deepEqual(f.decide(''), { allowed: false, code: 'outside_projects', settingWouldOpen: false })
+  assert.deepEqual(f.decide(path.join(s.home, 'notes', 'n.txt')), { allowed: false, code: 'beyond_workspaces', settingWouldOpen: true })
+  assert.deepEqual(f.decide('/etc'), { allowed: false, code: 'beyond_workspaces', settingWouldOpen: false })
+  assert.deepEqual(f.decide(''), { allowed: false, code: 'beyond_workspaces', settingWouldOpen: false })
   assert.equal(f.openable('/etc'), null)
   assert.deepEqual(f.browseRoots(), [s.projects])
   assert.equal(f.standing(path.join(proj, 'a.txt')), 'projects')
@@ -65,22 +65,22 @@ test('the setting off: only the projects folder', withHost(s => {
   assert.equal(f.standing(path.join(s.home, '.ssh', 'x')), 'none')
 }))
 
-test('outside_projects refusal: with setting only when turning it on would open the path', withHost(async s => {
+test('beyond_workspaces refusal: with setting only when turning it on would open the path', withHost(async s => {
   const f = openFiles(s.host)
   put(path.join(s.home, 'notes', 'n.txt'))
-  s.sessions.push({ id: '1', cwd: path.join(s.home, 'notes') })
+  s.sessions.push({ ref: '1', workFolder: path.join(s.home, 'notes') })
   let r = await refusal(f.findFile(path.join(s.home, 'notes', 'n.txt'), null))
   assert.equal(r.status, 403)
-  assert.equal(r.code, 'outside_projects')
+  assert.equal(r.code, 'beyond_workspaces')
   assert.equal(r.message, 'That’s outside the folders the phone can open: your projects folder, and with Browse outside projects on, your sessions’ own folders.')
-  assert.deepEqual(r.extra, { projectsRoot: s.projects, setting: 'browseOutsideProjects' })
+  assert.deepEqual(r.extra, { projectsRoot: s.projects, preference: 'browseOutsideProjects' })
   r = await refusal(f.findFile('/etc/hostname', null))
   assert.deepEqual(r.extra, { projectsRoot: s.projects })
   r = await refusal(f.folderPage('/etc'))
-  assert.equal(r.code, 'outside_projects')
+  assert.equal(r.code, 'beyond_workspaces')
   assert.deepEqual(r.extra, { projectsRoot: s.projects })
   r = await refusal(f.folderPage(path.join(s.home, 'notes')))
-  assert.deepEqual(r.extra, { projectsRoot: s.projects, setting: 'browseOutsideProjects' })
+  assert.deepEqual(r.extra, { projectsRoot: s.projects, preference: 'browseOutsideProjects' })
 }))
 
 test('the setting on: sessions in the home folder open; /, /etc, ~/.ssh never; no cwd skipped', withHost(s => {
@@ -89,12 +89,12 @@ test('the setting on: sessions in the home folder open; /, /etc, ~/.ssh never; n
   fs.mkdirSync(path.join(s.home, '.ssh'))
   put(path.join(s.home, 'other', 'o.txt'))
   s.sessions.push(
-    { id: '1', cwd: path.join(s.home, 'notes') },
-    { id: '2', cwd: '/etc' },
-    { id: '3', cwd: '/' },
-    { id: '4', cwd: path.join(s.home, '.ssh') },
-    { id: '5', cwd: '' },
-    { id: '6', cwd: s.host.stateDir },
+    { ref: '1', workFolder: path.join(s.home, 'notes') },
+    { ref: '2', workFolder: '/etc' },
+    { ref: '3', workFolder: '/' },
+    { ref: '4', workFolder: path.join(s.home, '.ssh') },
+    { ref: '5', workFolder: '' },
+    { ref: '6', workFolder: s.host.stateDir },
   )
   assert.deepEqual(f.browseRoots(true), [s.projects, path.join(s.home, 'notes')])
   assert.deepEqual(f.browseRoots(false), [s.projects])
@@ -102,31 +102,31 @@ test('the setting on: sessions in the home folder open; /, /etc, ~/.ssh never; n
   s.setOutside(true)
   assert.deepEqual(f.browseRoots(), [s.projects, path.join(s.home, 'notes')])
   assert.equal(f.decide(path.join(s.home, 'notes', 'x')).allowed, true)
-  assert.deepEqual(f.decide('/etc/hostname'), { allowed: false, code: 'outside_projects', settingWouldOpen: false })
-  assert.deepEqual(f.decide('/'), { allowed: false, code: 'outside_projects', settingWouldOpen: false })
-  assert.deepEqual(f.decide(path.join(s.home, '.ssh', 'id_rsa')), { allowed: false, code: 'locked_folder', settingWouldOpen: false })
+  assert.deepEqual(f.decide('/etc/hostname'), { allowed: false, code: 'beyond_workspaces', settingWouldOpen: false })
+  assert.deepEqual(f.decide('/'), { allowed: false, code: 'beyond_workspaces', settingWouldOpen: false })
+  assert.deepEqual(f.decide(path.join(s.home, '.ssh', 'id_rsa')), { allowed: false, code: 'folder_shut', settingWouldOpen: false })
   assert.equal(f.decide(path.join(s.home, 'other', 'o.txt')).allowed, false)
   // The home folder itself as a session's folder.
-  s.sessions.push({ id: '7', cwd: s.home })
+  s.sessions.push({ ref: '7', workFolder: s.home })
   assert.deepEqual(f.decide(path.join(s.home, 'other', 'o.txt')), { allowed: true, real: path.join(s.home, 'other', 'o.txt') })
   assert.equal(f.decide(s.home).allowed, true)
   assert.equal(f.decide(path.join(s.home, '.ssh')).allowed, false)
   assert.equal(f.decide(path.join(s.home, '.aws', 'credentials')).allowed, false)
 }))
 
-test('the state folder and the agent folder are locked_folder', withHost(async s => {
+test('the state folder and the agent folder are folder_shut', withHost(async s => {
   const f = openFiles(s.host)
-  s.sessions.push({ id: '1', cwd: s.host.stateDir }, { id: '2', cwd: s.host.agentDir })
+  s.sessions.push({ ref: '1', workFolder: s.host.stateDir }, { ref: '2', workFolder: s.host.agentDir })
   s.setOutside(true)
   put(path.join(s.host.agentDir, 'settings.json'))
   put(path.join(s.host.stateDir, 'state.json'))
   for (const p of [s.host.stateDir, s.host.agentDir, path.join(s.host.agentDir, 'settings.json'), path.join(s.host.stateDir, 'state.json')]) {
-    assert.deepEqual(f.decide(p), { allowed: false, code: 'locked_folder', settingWouldOpen: false }, p)
+    assert.deepEqual(f.decide(p), { allowed: false, code: 'folder_shut', settingWouldOpen: false }, p)
     assert.equal(f.standing(p), 'none')
   }
   const r = await refusal(f.findFile(path.join(s.host.agentDir, 'settings.json'), null))
   assert.equal(r.status, 403)
-  assert.equal(r.code, 'locked_folder')
+  assert.equal(r.code, 'folder_shut')
   assert.equal(r.message, 'Keys, passwords and private data live there, so it stays on the server.')
   assert.equal(r.extra, undefined)
 }))
@@ -190,18 +190,18 @@ test('escapes: .. in the middle and at the end, absolute paths', withHost(async 
   put(path.join(s.projects, 'app', 'a.txt'))
   put(path.join(s.home, 'private', 'p.txt'))
   put(path.join(s.home, '.ssh', 'id_rsa'))
-  s.sessions.push({ id: '1', cwd: path.join(s.projects, 'app') })
+  s.sessions.push({ ref: '1', workFolder: path.join(s.projects, 'app') })
   for (const outside of [false, true]) {
     s.setOutside(outside)
     assert.deepEqual(f.decide(path.join(s.projects, 'app', '..', 'app', 'a.txt')), { allowed: true, real: path.join(s.projects, 'app', 'a.txt') })
     assert.equal(f.decide(`${s.projects}/app/../../private/p.txt`).allowed, false)
     assert.equal(f.decide(`${s.projects}/..`).allowed, false)
     assert.equal(f.decide(`${s.projects}/app/../..`).allowed, false)
-    assert.deepEqual(f.decide(`${s.projects}/../.ssh/id_rsa`), { allowed: false, code: 'locked_folder', settingWouldOpen: false })
+    assert.deepEqual(f.decide(`${s.projects}/../.ssh/id_rsa`), { allowed: false, code: 'folder_shut', settingWouldOpen: false })
     assert.equal(f.decide('/etc/passwd').allowed, false)
     assert.equal(f.decide(`${s.projects}/../../../../../../../../etc/passwd`).allowed, false)
     const r = await refusal(f.findFile(`${s.projects}/app/../../private/p.txt`, null))
-    assert.equal(r.code, 'outside_projects')
+    assert.equal(r.code, 'beyond_workspaces')
   }
 }))
 
@@ -237,41 +237,41 @@ test('escapes by links: out of home, into key places, broken, other case, deep',
   for (const outside of [false, true]) {
     s.setOutside(outside)
     s.sessions.length = 0
-    if (outside) s.sessions.push({ id: 'h', cwd: s.home })
+    if (outside) s.sessions.push({ ref: 'h', workFolder: s.home })
 
     assert.equal(f.decide(path.join(app, 'out-dir')).allowed, false)
-    assert.equal((f.decide(path.join(app, 'out-dir', 'o.txt')) as { code: string }).code, 'outside_projects')
-    assert.equal((f.decide(path.join(app, 'out-file.txt')) as { code: string }).code, 'outside_projects')
-    assert.equal((f.decide(path.join(app, 'etc', 'passwd')) as { code: string }).code, 'outside_projects')
+    assert.equal((f.decide(path.join(app, 'out-dir', 'o.txt')) as { code: string }).code, 'beyond_workspaces')
+    assert.equal((f.decide(path.join(app, 'out-file.txt')) as { code: string }).code, 'beyond_workspaces')
+    assert.equal((f.decide(path.join(app, 'etc', 'passwd')) as { code: string }).code, 'beyond_workspaces')
     let r = await refusal(f.findFile(path.join(app, 'out-file.txt'), null))
-    assert.equal(r.code, 'outside_projects')
+    assert.equal(r.code, 'beyond_workspaces')
     r = await refusal(f.folderPage(path.join(app, 'out-dir')))
-    assert.equal(r.code, 'outside_projects')
+    assert.equal(r.code, 'beyond_workspaces')
 
     for (const p of ['ssh-dir', 'ssh-dir/config', 'ssh-config.txt', 'aws', 'aws/credentials', 'aws.txt', 'profile', 'profile/cookies.sqlite']) {
-      assert.deepEqual(f.decide(path.join(app, p)), { allowed: false, code: 'locked_folder', settingWouldOpen: false }, p)
+      assert.deepEqual(f.decide(path.join(app, p)), { allowed: false, code: 'folder_shut', settingWouldOpen: false }, p)
     }
     // A broken link has no real path: it stays at its own place, and nothing opens through it.
     for (const p of ['keychains-case', 'gnupg-broken.txt']) {
       assert.deepEqual(f.decide(path.join(app, p)), { allowed: true, real: path.join(app, p) }, p)
       const gone = await refusal(f.findFile(path.join(app, p), null))
       assert.equal(gone.status, 404)
-      assert.equal(gone.code, 'not_found')
+      assert.equal(gone.code, 'nothing_there')
     }
     // A key place that is itself a broken link, reached through a project link.
     r = await refusal(f.findFile(path.join(app, 'kube-link', 'config'), null))
-    assert.equal(r.code, 'not_found')
+    assert.equal(r.code, 'nothing_there')
     r = await refusal(f.findFile(path.join(s.home, '.kube', 'config'), null))
-    assert.equal(r.code, 'locked_folder')
+    assert.equal(r.code, 'folder_shut')
     r = await refusal(f.findFile(path.join(app, 'aws.txt'), null))
-    assert.equal(r.code, 'locked_folder')
+    assert.equal(r.code, 'folder_shut')
     r = await refusal(f.folderPage(path.join(app, 'profile')))
-    assert.equal(r.code, 'locked_folder')
+    assert.equal(r.code, 'folder_shut')
     r = await refusal(f.findFile(path.join(app, 'notes.txt'), null))
-    assert.equal(r.code, outside ? 'secret_file' : 'outside_projects')
+    assert.equal(r.code, outside ? 'private_file' : 'beyond_workspaces')
     // Deep inside a key place, directly.
-    assert.equal((f.decide(path.join(s.home, '.mozilla', 'firefox', 'profile', 'cookies.sqlite')) as { code: string }).code, 'locked_folder')
-    assert.equal((f.decide(path.join(s.home, 'LIBRARY', 'KEYCHAINS', 'login.keychain')) as { code: string }).code, 'locked_folder')
+    assert.equal((f.decide(path.join(s.home, '.mozilla', 'firefox', 'profile', 'cookies.sqlite')) as { code: string }).code, 'folder_shut')
+    assert.equal((f.decide(path.join(s.home, 'LIBRARY', 'KEYCHAINS', 'login.keychain')) as { code: string }).code, 'folder_shut')
 
     assert.deepEqual(f.decide(path.join(app, 'same-root.txt')), { allowed: true, real: path.join(app, 'inside.txt') })
     const info = await f.findFile(path.join(app, 'same-root.txt'), null)
@@ -282,35 +282,35 @@ test('escapes by links: out of home, into key places, broken, other case, deep',
   s.setOutside(false)
   s.sessions.length = 0
   const page = await f.folderPage(app)
-  const locked = Object.fromEntries(page.entries.map(e => [e.name, e.locked ?? null]))
+  const locked = Object.fromEntries(page.listing.map(e => [e.handle, e.guardedBy ?? null]))
   assert.deepEqual(locked, {
-    aws: 'folder',
-    etc: 'outside',
+    aws: 'directory',
+    etc: 'beyond',
     'keychains-case': null, // a broken link: judged at its own place
     'kube-link': null, // broken too: its target is a broken link
-    'out-dir': 'outside',
-    profile: 'folder',
-    'ssh-dir': 'folder',
-    'aws.txt': 'secret',
+    'out-dir': 'beyond',
+    profile: 'directory',
+    'ssh-dir': 'directory',
+    'aws.txt': 'private',
     'gnupg-broken.txt': null,
     'inside.txt': null,
-    'notes.txt': 'outside',
-    'out-file.txt': 'outside',
+    'notes.txt': 'beyond',
+    'out-file.txt': 'beyond',
     'same-root.txt': null,
-    'ssh-config.txt': 'secret',
+    'ssh-config.txt': 'private',
   })
-  // With the home folder open, a link to a key file inside it is 'secret'.
+  // With the home folder open, a link to a key file inside it is 'private'.
   s.setOutside(true)
-  s.sessions.push({ id: 'h', cwd: s.home })
+  s.sessions.push({ ref: 'h', workFolder: s.home })
   const page2 = await f.folderPage(app)
-  assert.equal(page2.entries.find(e => e.name === 'notes.txt')!.locked, 'secret')
-  assert.equal(page2.entries.find(e => e.name === 'out-dir')!.locked, 'outside')
+  assert.equal(page2.listing.find(e => e.handle === 'notes.txt')!.guardedBy, 'private')
+  assert.equal(page2.listing.find(e => e.handle === 'out-dir')!.guardedBy, 'beyond')
 }))
 
 test('a path that does not exist is judged as written', withHost(s => {
   const f = openFiles(s.host)
   assert.deepEqual(f.decide(path.join(s.projects, 'nope', 'deeper', 'x.txt')), { allowed: true, real: path.join(s.projects, 'nope', 'deeper', 'x.txt') })
-  assert.deepEqual(f.decide(path.join(s.home, '.ssh', 'nope')), { allowed: false, code: 'locked_folder', settingWouldOpen: false })
+  assert.deepEqual(f.decide(path.join(s.home, '.ssh', 'nope')), { allowed: false, code: 'folder_shut', settingWouldOpen: false })
   assert.equal(f.realPath(path.join(s.projects, 'a', '..', 'b')), path.join(s.projects, 'b'))
   // A broken link stays where it is.
   link(path.join(s.root, 'gone'), path.join(s.projects, 'broken'))
