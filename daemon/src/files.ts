@@ -63,16 +63,16 @@ export const reach = (real: string): 'projects' | 'home' | 'none' => files.stand
 export const roots = (outside?: boolean): string[] => files.browseRoots(outside)
 export const browseOutside = (): boolean => files.outsideOn()
 
-export function checkPath(p: string): { ok: true; full: string } | { ok: false; code: 'outside_projects' | 'locked_folder'; setting: boolean } {
+export function checkPath(p: string): { ok: true; full: string } | { ok: false; code: 'beyond_workspaces' | 'folder_shut'; setting: boolean } {
   const d = files.decide(p)
   return d.allowed ? { ok: true, full: d.real } : { ok: false, code: d.code, setting: d.settingWouldOpen }
 }
 export const allowedPath = (p: string): string | null => files.openable(p)
 
 export const folderView = (cwd: string): FolderView => files.folderStanding(cwd)
-export const browsable = (cwd: string): boolean => files.folderStanding(cwd).browsable
+export const browsable = (cwd: string): boolean => files.folderStanding(cwd).canOpenFolder
 export const setBrowseOutside = (on: boolean): boolean => files.setOutside(on)
-export const filesState = (): { browseOutsideProjects: boolean } => files.settingNow()
+export const filesState = (): { openBeyondWorkspaces: boolean } => files.settingNow()
 
 export const folderOpens = (full: string, ms?: number): Promise<{ code: string; message: string } | null> => files.folderReadable(full, ms)
 export const listDir = (p: string): Promise<Listing> => files.folderPage(p)

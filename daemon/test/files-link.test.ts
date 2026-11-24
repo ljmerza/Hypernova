@@ -198,7 +198,7 @@ test('Browse outside projects: the setting, its messages, the sessions and the f
   const WORK = join(home, 'work')
   mkdirSync(join(WORK, 'site'), { recursive: true })
   const id = 'f1e5f1e5-0000-4000-8000-000000000001'
-  hub.upsertSession(id, { cwd: WORK, origin: 'terminal' })
+  hub.upsertSession(id, { workFolder: WORK, startedIn: 'tty' })
   const session = async () => ((await call('GET', '/v1/snapshot')).json.sessions as any[]).find((s) => s.id === id)
   assert.deepEqual([(await session()).browsable, (await session()).outsideProjects], [false, true])
   assert.equal((await refusal('files', WORK)).setting, 'browseOutsideProjects')
@@ -209,8 +209,8 @@ test('Browse outside projects: the setting, its messages, the sessions and the f
   try {
     assert.deepEqual(on.json, { files: { browseOutsideProjects: true } })
     assert.equal(store.settings.browseOutsideProjects, true)
-    const filesAt = seen.findIndex((m) => m.t === 'files' && m.files.browseOutsideProjects === true)
-    const sessionAt = seen.findIndex((m) => m.t === 'session' && m.session.id === id && m.session.browsable === true)
+    const filesAt = seen.findIndex((m) => m.topic === 'browsing.changed' && m.browsing.browseOutsideProjects === true)
+    const sessionAt = seen.findIndex((m) => m.topic === 'chat.changed' && m.chat.ref === id && m.chat.canOpenFolder === true)
     assert.ok(filesAt >= 0 && sessionAt > filesAt, 'the setting first, then the session it opened')
     assert.equal((await session()).browsable, true)
     assert.equal((await call('GET', `/v1/files?path=${q(WORK)}`)).status, 200)
@@ -229,7 +229,7 @@ test('Browse outside projects: the setting, its messages, the sessions and the f
   assert.equal((await call('GET', '/local/status', {}, undefined, LOCAL)).json.files.browseOutsideProjects, true)
   assert.equal((await session()).browsable, true)
   await call('POST', '/local/settings', { 'content-type': 'application/json' }, JSON.stringify({ browseOutsideProjects: false }), LOCAL)
-  hub.upsertSession(id, { cwd: APP })
+  hub.upsertSession(id, { workFolder: APP })
 })
 
 test('the old names still answer for the rest of the daemon', () => {

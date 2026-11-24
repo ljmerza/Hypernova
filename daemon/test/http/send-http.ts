@@ -18,15 +18,20 @@ export async function openDoor(routes: Route): Promise<Door> {
       lan: false,
       body: () => (read ??= bodyJson(req)),
     }
+    // Change 3: on an `/api/…` path the error answer is `{refusal:{cause, sentence, …extra}}`; elsewhere today's shape.
+    const fail = (status: number, code: string, message: string | undefined, extra: Record<string, unknown> = {}) =>
+      answer(res, status, url.pathname.startsWith('/api/')
+        ? { refusal: { cause: code, sentence: message, ...extra } }
+        : { error: { code, message, ...extra } })
     try {
       const mine = await routes(call)
-      if (!mine) answer(res, 404, { error: { code: 'not_found', message: 'Not here.' } })
+      if (!mine) fail(404, 'not_found', 'Not here.')
     } catch (e) {
       const r = e as { status?: unknown; code?: unknown; message?: string; extra?: Record<string, unknown> }
       if (typeof r.status === 'number' && typeof r.code === 'string') {
-        answer(res, r.status, { error: { code: r.code, message: r.message, ...(r.extra ?? {}) } })
+        fail(r.status, r.code, r.message, r.extra ?? {})
       } else {
-        answer(res, 500, { error: { code: 'internal', message: String((e as Error)?.message ?? e) } })
+        fail(500, 'internal', String((e as Error)?.message ?? e))
       }
     }
   })

@@ -66,6 +66,44 @@ export function isScroll(data: unknown): boolean {
   return typeof data === 'string' && data.length >= 1 && data.length <= 4096 && SCROLL_RE.test(data)
 }
 
+// The phone's side of the relay speaks the wire's terminal-socket names (mapping.tsv, context
+// `terminal socket`); the holders' own socket keeps its names. Holder tag → phone tag:
+const PHONE_TAGS: Record<string, string> = {
+  hello: 'tty.opened',
+  state: 'tty.status',
+  snapshot: 'tty.screen',
+  exit: 'tty.closed',
+  moved: 'tty.relocated',
+  resize: 'tty.sized',
+  scroll: 'scroll',
+}
+/** Holder key → phone key, for a message whose tag is one of the above (`t` itself becomes `topic`). */
+const PHONE_KEYS: Record<string, string> = {
+  cols: 'width',
+  rows: 'height',
+  title: 'heading',
+  phone: 'handsetCols',
+  code: 'exitStatus',
+}
+
+/**
+ * A holder's JSON message as the phone gets it: `t` → `topic`, the tag and the keys under their
+ * terminal-socket names, every other key as it is and in its place. A message with no tag, or a tag
+ * not in the table, gets only `t` renamed; anything that isn't a JSON object passes as it came.
+ */
+function phoneText(text: string, m: unknown): string {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return text
+  const src = m as Record<string, unknown>
+  const tag = typeof src.t === 'string' && Object.hasOwn(PHONE_TAGS, src.t) ? PHONE_TAGS[src.t] : null
+  const out: Record<string, unknown> = {}
+  for (const k of Object.keys(src)) {
+    if (k === 't') out.topic = tag ?? src.t
+    else if (tag !== null && Object.hasOwn(PHONE_KEYS, k)) out[PHONE_KEYS[k]] = src[k]
+    else out[k] = src[k]
+  }
+  return JSON.stringify(out)
+}
+
 function pidAlive(pid: unknown): boolean {
   if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return false
   try {
@@ -116,7 +154,15 @@ function stateFrom(m: any): KeeperState {
 
 function sameTerm(a: SessionTerm | null | undefined, b: SessionTerm | null): boolean {
   if (!a || !b) return (a ?? null) === b
-  return a.id === b.id && a.mac === b.mac && a.phone === b.phone && (a.unqueue === true) === (b.unqueue === true)
+  return a.ref === b.ref && a.computerCols === b.computerCols && a.handsetCols === b.handsetCols &&
+    (a.unqueue === true) === (b.unqueue === true)
+}
+
+/** A holder's origin (its own word, kept in its meta) as a session's `startedIn` word. */
+function sessionOrigin(origin: unknown): unknown {
+  if (origin === 'terminal') return 'tty'
+  if (origin === 'hypernova') return 'this_app'
+  return origin
 }
 
 function statusError(message: string, fields: Record<string, unknown>): Error {
@@ -473,9 +519,9 @@ export function openHolders(host: HoldersHost): Holders {
 
   function termFor(h: Holder): SessionTerm {
     const t: SessionTerm = {
-      id: h.id,
-      mac: num(h.state?.tty, num(h.meta.tty, 0)),
-      phone: num(h.state?.phone, num(h.meta.phone, 0)),
+      ref: h.id,
+      computerCols: num(h.state?.tty, num(h.meta.tty, 0)),
+      handsetCols: num(h.state?.phone, num(h.meta.phone, 0)),
     }
     if (h.caps.includes('unqueue')) t.unqueue = true
     return t
@@ -525,8 +571,8 @@ export function openHolders(host: HoldersHost): Holders {
     // 1. Every session the host lists.
     const listed = new Set<string>()
     for (const rec of host.listSessions()) {
-      listed.add(rec.id)
-      setTermOf(rec, runs.get(rec.id) ?? null)
+      listed.add(rec.ref)
+      setTermOf(rec, runs.get(rec.ref) ?? null)
     }
 
     for (const [sid, h] of runs) {
@@ -542,19 +588,19 @@ export function openHolders(host: HoldersHost): Holders {
         }
         const rec = host.getSession(sid)
         if (rec) {
-          const term = termFor(h)
-          if (!sameTerm(rec.term, term)) host.upsertSession(sid, { term })
+          const tty = termFor(h)
+          if (!sameTerm(rec.tty, tty)) host.upsertSession(sid, { tty })
         }
         continue
       }
       // 2. A Claude Code session the host doesn't know yet.
       if (listed.has(sid) || host.getSession(sid)) continue
       const rec = host.upsertSession(sid, {
-        cwd: h.meta.cwd,
-        origin: h.meta.origin,
-        state: h.state?.started ? 'idle' : 'starting',
-        term: termFor(h),
-        lastActivityAt: Date.now(),
+        workFolder: h.meta.cwd,
+        startedIn: sessionOrigin(h.meta.origin),
+        condition: h.state?.started ? 'resting' : 'launching',
+        tty: termFor(h),
+        recentTime: Date.now(),
       })
       if (rec) setTermOf(rec, h)
     }
@@ -563,10 +609,10 @@ export function openHolders(host: HoldersHost): Holders {
   }
 
   function setTermOf(rec: SessionRec, h: Holder | null): void {
-    const term = h ? termFor(h) : null
-    const bypass = h ? bypassAllowed(h.meta.args) : host.isSdk(rec.id)
-    if (!sameTerm(rec.term, term) || rec.bypassAvailable !== bypass) {
-      host.upsertSession(rec.id, { term, bypassAvailable: bypass })
+    const tty = h ? termFor(h) : null
+    const bypass = h ? bypassAllowed(h.meta.args) : host.isSdk(rec.ref)
+    if (!sameTerm(rec.tty, tty) || rec.canSkipAsking !== bypass) {
+      host.upsertSession(rec.ref, { tty, canSkipAsking: bypass })
     }
   }
 
@@ -578,8 +624,8 @@ export function openHolders(host: HoldersHost): Holders {
 
   function termOf(sessionId: string): string | null {
     const rec = host.getSession(sessionId)
-    const t = rec?.term
-    return t && typeof t.id === 'string' ? t.id : null
+    const t = rec?.tty
+    return t && typeof t.ref === 'string' ? t.ref : null
   }
 
   // -------------------------------------------------------------------------
@@ -991,7 +1037,7 @@ export function openHolders(host: HoldersHost): Holders {
           void follow(m.to)
           return
         }
-        toPhone(sock, text, false)
+        toPhone(sock, phoneText(text, m), false)
       })
       sock.on('data', (chunk: Buffer) => {
         if (sock !== current) return
@@ -1072,15 +1118,15 @@ export function openHolders(host: HoldersHost): Holders {
         return
       }
       if (!m || typeof m !== 'object' || Array.isArray(m)) return
-      if (m.t === 'resize') {
-        const c = Number(m.cols)
-        const r = Number(m.rows)
+      if (m.topic === PHONE_TAGS.resize) {
+        const c = Number(m.width)
+        const r = Number(m.height)
         if (!Number.isFinite(c) || !Number.isFinite(r)) return
         size = { cols: c, rows: r }
         try { sock.write(packJson({ t: 'resize', cols: c, rows: r })) } catch {}
         return
       }
-      if (m.t === 'scroll' && isScroll(m.data)) {
+      if (m.topic === PHONE_TAGS.scroll && isScroll(m.data)) {
         try { sock.write(packJson({ t: 'keys', data: m.data })) } catch {}
       }
     }

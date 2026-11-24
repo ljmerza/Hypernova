@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { rig, ADMIN } from './settings-harness.ts'
 
+// /local/… is kept: its own keys and fields stay; the pieces' values in it come as the host gives them (the wire's names).
 test('/local/status: its shape, keys in order, live sessions only, no device certificate', async () => {
   const r = await rig()
   try {
@@ -16,12 +17,12 @@ test('/local/status: its shape, keys in order, live sessions only, no device cer
     assert.deepEqual(b, {
       daemonVersion: '9.9.9', apiPort: 4321,
       claude: { path: '/usr/local/bin/stand-in-agent', version: '2.0.1', sdk: { installed: true, version: '1.0' } },
-      codex: { enabled: false, version: '0.50.0' },
+      codex: { isOn: false, release: '0.50.0' },
       hooks: { installed: true }, statusLine: { on: true }, shell: { on: false },
       devices: [{ id: 'd1' }], connectedClients: 2,
-      sessions: [{ id: 's1', agent: 'claude', state: 'running', cwd: '/projects/a' }, { id: 's2', agent: 'codex', state: 'idle', cwd: '/elsewhere' }],
-      approvals: [{ id: 'a1' }], usage: { today: 1 }, projectsRoot: '/projects', files: { browseOutsideProjects: false }, update: { autoUpdate: true },
-      account: { signedIn: true }, lan: { port: 4443, addresses: ['192.168.1.2'], fingerprint: 'ab:cd', deviceCert: false },
+      sessions: [{ ref: 's1', engine: 'claude', condition: 'busy', workFolder: '/projects/a' }, { ref: 's2', engine: 'codex', condition: 'resting', workFolder: '/elsewhere' }],
+      approvals: [{ ref: 'a1' }], usage: { today: 1 }, projectsRoot: '/projects', files: { openBeyondWorkspaces: false }, update: { automatic: true },
+      account: { signedIn: true }, lan: { listenOn: 4443, ips: ['192.168.1.2'], certHash: 'ab:cd', deviceCert: false },
       downloadUrl: 'http://10.0.2.2:4321/app.apk', downloadLocal: true, downloadTrusted: false, apk: { apk: 'x' },
     })
     assert.deepEqual(r.of('downloadTarget'), [['http://10.0.2.2:4321']])
@@ -63,13 +64,13 @@ test('/local/settings: everything, in order', async () => {
       ['checkReleaseNow'],
       ['setAutoUpdate', true],
       ['checkReleaseNow'],
-      ['broadcast', { t: 'update', update: { autoUpdate: true } }],
+      ['broadcast', { topic: 'upgrade.changed', upgrade: { automatic: true } }],
       ['setBrowseOutside', false],
       ['setCodexEnabled', true],
       ['setLanAccess', false],
       ['setClaudeAgents', true],
       ['setLoginContinue', false],
-      ['broadcast', { t: 'claude', claude: r.piece.claudeState() }],
+      ['broadcast', { topic: 'claude.changed', claude: r.piece.claudeState() }],
     ])
   } finally {
     await r.close()
@@ -85,7 +86,7 @@ test('/local/settings: the defaults, a missing projects root, and nothing given'
     assert.equal(r.host.settings.projectsRoot, '/projects')
     assert.equal(r.host.settings.releaseCheck, false)
     assert.equal(r.called('checkReleaseNow'), false)
-    assert.deepEqual(r.broadcasts().map((b) => b.t), ['update', 'claude'])
+    assert.deepEqual(r.broadcasts().map((b) => b.topic), ['upgrade.changed', 'claude.changed'])
     r.calls.length = 0
     reply = await r.ask('POST', '/local/settings', { token: ADMIN })
     assert.equal(reply.status, 200)

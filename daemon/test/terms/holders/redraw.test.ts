@@ -101,7 +101,7 @@ async function maxPhones(holders: any, id: string, p: Promise<unknown>): Promise
 /** The holder's state, which these tests expect to be there. */
 const stateOf = (holders: any, id: string) => holders.info(id)!.state!
 
-const snapshotOf = (phone: FakePhone, n = 0): string | undefined => phone.json().filter(m => m.t === 'snapshot')[n]?.data
+const snapshotOf = (phone: FakePhone, n = 0): string | undefined => phone.json().filter(m => m.topic === 'tty.screen')[n]?.data
 
 test('change 2: redrawFor on an attach holder: the other size then the size asked for; true; the holder ends at it', async () => {
   const { holders } = fresh()
@@ -237,8 +237,8 @@ test('change 2: what the phone sends during the redraw reaches the holder afterw
   const phone = new FakePhone()
   holders.relayPhone(f.id, phone, 77, 22)
   phone.type(Buffer.from('abc'), true)
-  phone.type(JSON.stringify({ t: 'resize', cols: 90, rows: 25 }), false)
-  phone.type(JSON.stringify({ t: 'scroll', data: '\x1b[5~' }), false)
+  phone.type(JSON.stringify({ topic: 'tty.sized', width: 90, height: 25 }), false)
+  phone.type(JSON.stringify({ topic: 'scroll', data: '\x1b[5~' }), false)
   phone.type(JSON.stringify({ t: 'kill' }), false) // dropped, as ever
   phone.type(Buffer.from('def'), true)
   assert.ok(await until(() => f.frames.some(x => x.bytes?.toString() === 'def')))
@@ -319,7 +319,7 @@ test('change 2: a move to an attach holder is redrawn there before the phone\'s 
   assert.ok(await until(() => snapshotOf(phone) !== undefined))
   assert.equal(holders.moveTerm(sa.id, b.id, 'carried on'), true)
   assert.ok(await until(() => snapshotOf(phone, 1) !== undefined))
-  assert.equal(phone.json().filter(m => m.t === 'hello')[1].id, b.id)
+  assert.equal(phone.json().filter(m => m.topic === 'tty.opened')[1].id, b.id)
   assert.match(snapshotOf(phone, 1)!, /DRAWN FOR 80x24/)
   assert.doesNotMatch(snapshotOf(phone, 1)!, /140x40/)
   assert.deepEqual(readAttach(b.rec).resizes, [[80, 23], [80, 24]])

@@ -7,7 +7,8 @@ import type { Call, Route } from '../../src/http/kit.ts'
 /**
  * A minimal front door on 127.0.0.1 (port 0). Who a request is comes from test-only headers
  * (`x-test-lan: 1`, `x-test-device: <id>`, `x-test-admin: 1`); the routes are tried in order;
- * a thrown Refusal becomes `{error:{code,message,...extra}}` with its status, as the real front door does.
+ * a thrown Refusal becomes, with its status, `{refusal:{cause,sentence,...extra}}` on an `/api/…` path and
+ * `{error:{code,message,...extra}}` on a kept path, as the real front door does.
  */
 export type TestServer = { port: number; close(): Promise<void>; errors: unknown[] }
 
@@ -32,7 +33,10 @@ export async function serve(routes: Route[]): Promise<TestServer> {
       answer(res, 404, { error: { code: 'not_found', message: 'Unknown endpoint.' } })
     } catch (e) {
       if (e instanceof Refusal) {
-        answer(res, e.status, { error: { code: e.code, message: e.message, ...(e.extra ?? {}) } })
+        const body = url.pathname.startsWith('/api/')
+          ? { refusal: { cause: e.code, sentence: e.message, ...(e.extra ?? {}) } }
+          : { error: { code: e.code, message: e.message, ...(e.extra ?? {}) } }
+        answer(res, e.status, body)
       } else {
         errors.push(e)
         answer(res, 500, { error: { code: 'internal', message: 'Something went wrong.' } })

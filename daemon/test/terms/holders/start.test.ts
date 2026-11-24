@@ -164,14 +164,14 @@ test('openCodexTerminal: errors, a new TUI resuming the session, then the same h
   await assert.rejects(none.openCodexTerminal('11111111-0000-0000-0000-000000000000'), (e: any) => e.status === 409 && e.code === 'codex_unavailable')
 
   const { holders, sessions, host } = fresh({ threads, codexBinary: agent.file, codexSocket: path.join(dirs.root, 'cx.sock') })
-  host.upsertSession('11111111-0000-0000-0000-000000000000', { cwd: dirs.work })
+  host.upsertSession('11111111-0000-0000-0000-000000000000', { workFolder: dirs.work })
   const id = await holders.openCodexTerminal('11111111-0000-0000-0000-000000000000')
   track(holders, id)
   assert.equal(holders.has(id), true)
   assert.ok(await until(() => readRec(agent.rec) !== null))
   assert.deepEqual(readRec(agent.rec)!.argv.slice(0, 2), ['resume', '--remote'])
   assert.ok(readRec(agent.rec)!.argv.includes('11111111-0000-0000-0000-000000000000'))
-  assert.equal(sessions.get('11111111-0000-0000-0000-000000000000').term.id, id)
+  assert.equal(sessions.get('11111111-0000-0000-0000-000000000000').tty.ref, id)
   assert.equal(await holders.openCodexTerminal('11111111-0000-0000-0000-000000000000'), id)
 })
 

@@ -52,24 +52,27 @@ export const W = {
   badPaused: 'Say paused: true or false.',
 } as const
 
-/** The scheduled-message store's refusals by code: status and words. */
-export const STORE_WORDS: Record<string, [number, string]> = {
-  bad_target: [400, 'Name the session it’s for, or a folder to start one in.'],
-  bad_text: [400, 'Write the message: 1 to 100,000 characters.'],
-  bad_when: [400, 'That isn’t a time or condition it can wait for.'],
-  in_the_past: [400, 'That time has already passed.'],
-  too_many: [409, 'Too many messages are waiting already. Cancel some first.'],
-  in_flight: [409, 'That message is being sent right now.'],
-  not_found: [404, 'That message isn’t waiting any more.'],
+/**
+ * The scheduled-message store's refusals by the store's own code (it keeps its names): status, the wire's code
+ * and words.
+ */
+export const STORE_WORDS: Record<string, [number, string, string]> = {
+  bad_target: [400, 'bad_target', 'Name the session it’s for, or a folder to start one in.'],
+  bad_text: [400, 'words_wrong', 'Write the message: 1 to 100,000 characters.'],
+  bad_when: [400, 'bad_when', 'That isn’t a time or condition it can wait for.'],
+  in_the_past: [400, 'in_the_past', 'That time has already passed.'],
+  too_many: [409, 'over_count', 'Too many messages are waiting already. Cancel some first.'],
+  in_flight: [409, 'in_flight', 'That message is being sent right now.'],
+  not_found: [404, 'nothing_there', 'That message isn’t waiting any more.'],
 }
 
 export const refuse = (status: number, code: string, message: string, extra?: Record<string, unknown>): Refusal =>
   new Refusal(status, code, message, extra)
 
-export const noSession = (): Refusal => refuse(404, 'no_session', W.noSession)
-export const unsupported = (): Refusal => refuse(409, 'unsupported_for_agent', W.unsupported)
-export const noTerminal = (): Refusal => refuse(409, 'no_terminal', W.noTerminal)
-export const terminalBusy = (): Refusal => refuse(409, 'terminal_busy', W.terminalBusy)
+export const noSession = (): Refusal => refuse(404, 'chat_missing', W.noSession)
+export const unsupported = (): Refusal => refuse(409, 'engine_cannot', W.unsupported)
+export const noTerminal = (): Refusal => refuse(409, 'tty_missing', W.noTerminal)
+export const terminalBusy = (): Refusal => refuse(409, 'tty_occupied', W.terminalBusy)
 
 /** A JSON body as an object: anything else (null, an array, a number) reads as `{}`. */
 export function obj(body: unknown): Record<string, any> {

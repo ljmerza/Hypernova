@@ -72,8 +72,8 @@ test('registry: an object, read fresh; null without pid, file or object', () => 
 
 test('a Claude Code holder: session from the registry by childPid over its meta; /clear moves held prompts then carries the title', async t => {
   const { holders, calls, sessions, host } = fresh()
-  host.upsertSession('meta-sid', { cwd: '/x' })
-  host.upsertSession('reg-sid', { cwd: '/x' })
+  host.upsertSession('meta-sid', { workFolder: '/x' })
+  host.upsertSession('reg-sid', { workFolder: '/x' })
   calls.upserts.length = 0
   calls.order.length = 0
   const f = await fake(t, {
@@ -95,9 +95,10 @@ test('a Claude Code holder: session from the registry by childPid over its meta;
   calls.moveHeld.length = 0
   calls.carry.length = 0
   const rec = sessions.get('reg-sid')
-  assert.deepEqual(rec.term, { id: f.id, mac: 1, phone: 2, unqueue: true })
-  assert.deepEqual(Object.keys(rec.term), ['id', 'mac', 'phone', 'unqueue'])
-  assert.equal(rec.bypassAvailable, false)
+  assert.deepEqual(rec.tty, { ref: f.id, computerCols: 1, handsetCols: 2, unqueue: true })
+  assert.deepEqual(Object.keys(rec.tty), ['ref', 'computerCols', 'handsetCols', 'unqueue'])
+  assert.equal(rec.canSkipAsking, false)
+  assert.equal('term' in rec || 'bypassAvailable' in rec, false)
   assert.equal(holders.termOf('reg-sid'), f.id)
   assert.equal(holders.termOf('meta-sid'), null)
   // Set only on change: linking again changes nothing.
@@ -115,19 +116,19 @@ test('a Claude Code holder: session from the registry by childPid over its meta;
   assert.equal(calls.order[0], 'moveHeld reg-sid after-clear')
   assert.equal(calls.order[calls.order.length - 1], 'carry reg-sid after-clear')
   assert.ok(calls.order.includes('upsert after-clear'))
-  assert.equal(sessions.get('reg-sid').term, null)
-  assert.equal(sessions.get('after-clear').term.id, f.id)
+  assert.equal(sessions.get('reg-sid').tty, null)
+  assert.equal(sessions.get('after-clear').tty.ref, f.id)
   holders.link()
   assert.equal(calls.moveHeld.length, 1)
 
   // A state message changes the counts: the term follows at once (link after every state).
   f.say({ t: 'state', cols: 80, rows: 24, title: 'x', childPid: 70002, tty: 0, phone: 1, started: true })
-  assert.ok(await until(() => sessions.get('after-clear').term.mac === 0))
-  assert.deepEqual(sessions.get('after-clear').term, { id: f.id, mac: 0, phone: 1, unqueue: true })
+  assert.ok(await until(() => sessions.get('after-clear').tty.computerCols === 0))
+  assert.deepEqual(sessions.get('after-clear').tty, { ref: f.id, computerCols: 0, handsetCols: 1, unqueue: true })
 
   // The holder ends: its session's term goes null.
   f.say({ t: 'exit', code: 0 })
-  assert.ok(await until(() => sessions.get('after-clear').term === null))
+  assert.ok(await until(() => sessions.get('after-clear').tty === null))
   await f.stop()
 })
 
@@ -145,7 +146,7 @@ test('/clear the host does not take as one conversation: nothing moved, nothing 
   await gone(holders, f)
 })
 
-test('a session nobody knows becomes one: idle when started, else starting; with bypass from its args', async t => {
+test('a session nobody knows becomes one: resting when started, else launching; with bypass from its args', async t => {
   const { holders, calls, sessions } = fresh()
   const a = await fake(t, { meta: { cwd: '/tmp/pa', origin: 'terminal', args: ['--dangerously-skip-permissions'] }, hello: { started: true, tty: 1, childPid: 70020 } })
   const b = await fake(t, { meta: { cwd: '/tmp/pb' }, hello: { started: false, childPid: 70021 } })
@@ -157,38 +158,39 @@ test('a session nobody knows becomes one: idle when started, else starting; with
   register(70021, { sessionId: 'new-b' })
   holders.link()
   const ra = sessions.get('new-a')
-  assert.equal(ra.cwd, '/tmp/pa')
-  assert.equal(ra.origin, 'terminal')
-  assert.equal(ra.state, 'idle')
-  assert.deepEqual(ra.term, { id: a.id, mac: 1, phone: 0 })
-  assert.deepEqual(Object.keys(ra.term), ['id', 'mac', 'phone'])
-  assert.ok(ra.lastActivityAt >= t0)
-  assert.equal(ra.bypassAvailable, true)
-  const created = calls.upserts.find(u => u[0] === 'new-a' && 'cwd' in u[1])!
-  assert.deepEqual(Object.keys(created[1]).sort(), ['cwd', 'lastActivityAt', 'origin', 'state', 'term'])
-  assert.equal(sessions.get('new-b').state, 'starting')
-  assert.equal(sessions.get('new-b').cwd, '/tmp/pb')
-  assert.equal(sessions.get('new-b').bypassAvailable, false)
+  assert.equal(ra.workFolder, '/tmp/pa')
+  assert.equal(ra.startedIn, 'tty') // the holder's meta says `terminal`: the session's word is `tty`
+  assert.equal(ra.condition, 'resting')
+  assert.deepEqual(ra.tty, { ref: a.id, computerCols: 1, handsetCols: 0 })
+  assert.deepEqual(Object.keys(ra.tty), ['ref', 'computerCols', 'handsetCols'])
+  assert.ok(ra.recentTime >= t0)
+  assert.equal(ra.canSkipAsking, true)
+  const created = calls.upserts.find(u => u[0] === 'new-a' && 'workFolder' in u[1])!
+  assert.deepEqual(Object.keys(created[1]).sort(), ['condition', 'recentTime', 'startedIn', 'tty', 'workFolder'])
+  assert.equal(sessions.get('new-b').condition, 'launching')
+  assert.equal(sessions.get('new-b').startedIn, 'this_app') // meta `hypernova`
+  assert.equal(sessions.get('new-b').workFolder, '/tmp/pb')
+  assert.equal(sessions.get('new-b').canSkipAsking, false)
   await gone(holders, a)
   await gone(holders, b)
-  assert.equal(sessions.get('new-a').term, null)
-  assert.equal(sessions.get('new-b').term, null)
+  assert.equal(sessions.get('new-a').tty, null)
+  assert.equal(sessions.get('new-b').tty, null)
 })
 
-test('a session with no holder: term null, bypassAvailable from isSdk, set only when it differs', () => {
+test('a session with no holder: tty null, canSkipAsking from isSdk, set only when it differs', () => {
   const { holders, calls, host } = fresh({ sdk: new Set(['sdk-1']) })
-  host.upsertSession('sdk-1', { term: null })
-  host.upsertSession('plain', { term: { id: 'zzzzzzzzzz', mac: 0, phone: 0 }, bypassAvailable: false })
+  host.upsertSession('sdk-1', { tty: null })
+  host.upsertSession('plain', { tty: { ref: 'zzzzzzzzzz', computerCols: 0, handsetCols: 0 }, canSkipAsking: false })
   calls.upserts.length = 0
   holders.link()
-  assert.deepEqual(calls.upserts, [['sdk-1', { term: null, bypassAvailable: true }], ['plain', { term: null, bypassAvailable: false }]])
+  assert.deepEqual(calls.upserts, [['sdk-1', { tty: null, canSkipAsking: true }], ['plain', { tty: null, canSkipAsking: false }]])
   holders.link()
   assert.equal(calls.upserts.length, 2)
 })
 
 test('hidden folders are never linked: no session made, none given its term, sessionOf null', async t => {
   const { holders, calls, sessions, host } = fresh()
-  host.upsertSession('hidden-known', { cwd: '/x' })
+  host.upsertSession('hidden-known', { workFolder: '/x' })
   calls.upserts.length = 0
   const h1 = await fake(t, { meta: { sessionId: 'hidden-new', cwd: '/tmp/.probe' }, hello: { started: true } })
   const h2 = await fake(t, { meta: { sessionId: 'hidden-known', cwd: '/tmp/.probe2' }, hello: { started: true } })
@@ -202,10 +204,10 @@ test('hidden folders are never linked: no session made, none given its term, ses
   assert.equal(sessions.has('hidden-new'), false)
   assert.equal(sessions.has('hidden-codex'), false)
   assert.equal(sessions.has('hidden-codex2'), false)
-  assert.equal(sessions.get('hidden-known').term, null)
+  assert.equal(sessions.get('hidden-known').tty, null)
   for (const [, patch] of calls.upserts) {
-    const t = patch.term as any
-    assert.ok(!t || ![h1.id, h2.id, h3.id].includes(t.id))
+    const t = patch.tty as any
+    assert.ok(!t || ![h1.id, h2.id, h3.id].includes(t.ref))
   }
   assert.equal(holders.sessionOf(h1.id), null)
   assert.equal(holders.sessionOf(h3.id), null)
@@ -230,12 +232,12 @@ test('Codex: sessionId said on hello/state wins over the meta; followed at most 
   assert.deepEqual(followed[0], ['cx-meta', '/tmp/cx', 'hypernova'])
   // Codex sessions aren't made by this module (the follower does that).
   assert.equal(sessions.has('cx-meta'), false)
-  host.upsertSession('cx-said', { cwd: '/tmp/cx' })
+  host.upsertSession('cx-said', { workFolder: '/tmp/cx' })
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   f.say({ t: 'state', cols: 100, rows: 34, title: '', childPid: 1, tty: 0, phone: 0, started: true, sessionId: 'cx-said' })
   assert.ok(await until(() => holders.sessionOf(f.id) === 'cx-said'))
-  assert.ok(await until(() => sessions.get('cx-said').term?.id === f.id))
-  assert.deepEqual(sessions.get('cx-said').term, { id: f.id, mac: 0, phone: 0, unqueue: true })
+  assert.ok(await until(() => sessions.get('cx-said').tty?.ref === f.id))
+  assert.deepEqual(sessions.get('cx-said').tty, { ref: f.id, computerCols: 0, handsetCols: 0, unqueue: true })
   assert.equal(followed.filter(x => x[0] === 'cx-said').length, 1)
   // A state without a sessionId doesn't undo it; the meta's is not used again.
   f.say({ t: 'state', cols: 100, rows: 34, title: '', childPid: 1, tty: 0, phone: 0, started: true, sessionId: null })
@@ -253,7 +255,7 @@ test('Codex: sessionId said on hello/state wins over the meta; followed at most 
   assert.equal(followed.filter(x => x[0] === 'cx-said').length, 2)
   t.mock.timers.reset()
   await gone(holders, f)
-  assert.equal(sessions.get('cx-said').term, null)
+  assert.equal(sessions.get('cx-said').tty, null)
 })
 
 test('two holders on one session: the one known last wins', async t => {
@@ -264,9 +266,9 @@ test('two holders on one session: the one known last wins', async t => {
   holders.scan()
   assert.ok(await until(() => !!(holders.info(a.id)?.connected && holders.info(b.id)?.connected)))
   holders.link()
-  assert.equal(sessions.get('shared').term.id, b.id)
+  assert.equal(sessions.get('shared').tty.ref, b.id)
   await gone(holders, b)
-  assert.equal(sessions.get('shared').term.id, a.id)
+  assert.equal(sessions.get('shared').tty.ref, a.id)
   await gone(holders, a)
-  assert.equal(sessions.get('shared').term, null)
+  assert.equal(sessions.get('shared').tty, null)
 })

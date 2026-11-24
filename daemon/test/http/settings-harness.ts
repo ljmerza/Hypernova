@@ -49,16 +49,20 @@ export async function rig(over: Parameters<typeof standIn>[0] = {}): Promise<Rig
       body: () => (read ??= bodyJson(req)),
     }
     const route = url.pathname.startsWith('/local/') ? piece.local : piece.routes
+    // Like the listeners' piece: on an /api/… path the wire's error shape, on a kept path today's.
+    const wire = url.pathname.startsWith('/api/')
+    const fail = (status: number, code: string, message: string, extra: Record<string, unknown> = {}) =>
+      answer(res, status, wire ? { refusal: { cause: code, sentence: message, ...extra } } : { error: { code, message, ...extra } })
     route(call).then(
       (handled) => {
-        if (!handled) answer(res, 404, { error: { code: 'not_found', message: 'Unknown endpoint.' } })
+        if (!handled) fail(404, wire ? 'nothing_there' : 'not_found', 'Unknown endpoint.')
       },
       (e: any) => {
         if (res.headersSent || res.writableEnded) return
         if (e && typeof e.status === 'number') {
-          answer(res, e.status, { error: { code: e.code, message: e.message, ...(e.extra ?? {}) } })
+          fail(e.status, e.code, e.message, e.extra ?? {})
         } else {
-          answer(res, 500, { error: { code: 'internal', message: String(e?.message ?? e) } })
+          fail(500, 'internal', String(e?.message ?? e))
         }
       },
     )
@@ -106,7 +110,12 @@ export async function rig(over: Parameters<typeof standIn>[0] = {}): Promise<Rig
   return { ...stand, piece, port, ask, close }
 }
 
-/** An error answer's shape, for assert.deepEqual. */
-export function refusal(status: number, code: string, message: string) {
+/** An error answer's shape on an /api/… path, for assert.deepEqual. */
+export function refusal(status: number, cause: string, sentence: string) {
+  return { status, body: { refusal: { cause, sentence } } }
+}
+
+/** An error answer's shape on a kept path (/local/…), for assert.deepEqual. */
+export function keptRefusal(status: number, code: string, message: string) {
   return { status, body: { error: { code, message } } }
 }

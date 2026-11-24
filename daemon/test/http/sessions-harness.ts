@@ -41,7 +41,7 @@ export type Fake = {
   set<K extends keyof SessionsHost>(k: K, v: SessionsHost[K]): void
   /** The recorded calls of one host function. */
   of(name: string): unknown[][]
-  addSession(rec: Partial<SessionRec> & { id: string }): SessionRec
+  addSession(rec: Partial<SessionRec> & { ref: string }): SessionRec
 }
 
 export function makeFake(dir: string): Fake {
@@ -88,17 +88,17 @@ export function makeFake(dir: string): Fake {
     broadcast: () => {},
     getSession: id => sessions.get(id),
     listSessions: () => [...sessions.values()],
-    sessionView: id => ({ view: id, title: sessions.get(id)?.['title'] ?? null, permissionMode: sessions.get(id)?.permissionMode ?? null }),
+    sessionView: id => ({ view: id, heading: sessions.get(id)?.['heading'] ?? null, askMode: sessions.get(id)?.askMode ?? null }),
     upsertSession: (id, patch) => {
       const rec = sessions.get(id)
       if (rec) Object.assign(rec, patch)
     },
-    events: rec => evs.get(rec.id) ?? [],
+    events: rec => evs.get(rec.ref) ?? [],
     tail: (text, max) => '…' + text.slice(-max),
     pendingApproval: () => false,
     isLiveTerminal: () => false,
     isSdk: () => false,
-    isCodex: id => sessions.get(id)?.providerId === 'codex',
+    isCodex: id => sessions.get(id)?.backendRef === 'codex',
     isCodexMode: mode => mode === 'read-only' || mode === 'workspace-write',
     getManagedModel: () => null,
     removeFromHome: () => {},
@@ -122,7 +122,7 @@ export function makeFake(dir: string): Fake {
     removeCodex: async () => {},
     openCodexTerminal: async id => `cx-${id}`,
     setCodexMode: () => 'next_turn',
-    codexSessionUsage: rec => ({ codex: rec.id }),
+    codexSessionUsage: rec => ({ codex: rec.ref }),
     promptSession: async id => ({ id, queued: false }),
     restartShared: async () => {},
     checkScheduledStart: ns => ({ checked: ns }),
@@ -133,11 +133,11 @@ export function makeFake(dir: string): Fake {
     sessionMcp: async cwd => ({ servers: [], cwd }),
     sessionMcpLive: async () => ({ live: true }),
     sessionMcpTools: async (_id, name) => ({ tools: [], name }),
-    sessionMcpAct: async () => ({ reply: { agent: 'claude' }, done: true }),
+    sessionMcpAct: async () => ({ response: { engine: 'claude' }, ending: 'finished' }),
     listAgents: id => ({ agents: [], id }),
     validAgentId: id => /^[a-f0-9]{1,32}$/.test(id),
     agentEvents: (_id, agentId) => ({ events: [], agentId }),
-    sessionUsage: rec => ({ model: rec.model ?? null }),
+    sessionUsage: rec => ({ llm: rec.llm ?? null }),
     todosOf: () => null,
     rewindTo: async (_rec, eventId, shared) => ({ rewound: eventId, shared }),
     changesOf: async (_cwd, wrote, all) => ({ wrote, all }),
@@ -155,9 +155,9 @@ export function makeFake(dir: string): Fake {
     asideOf: () => null,
     askAside: async (_id, question) => ({ question }),
     sessionRules: () => [],
-    rulesInEffect: (_cwd, session) => ({ sources: [{ name: 'session', allow: session.allow, ask: [], deny: [] }] }),
+    rulesInEffect: (_cwd, session) => ({ settingFiles: [{ layer: 'session', allow: session.allow, ask: [], deny: [] }] }),
     maskRule: rule => rule.replace(/(token=)[^\s)]+/g, '$1•••'),
-    allowSeveral: (_id, ids) => ({ allowed: ids, gone: [] }),
+    allowSeveral: (_id, ids) => ({ granted: ids, vanished: [] }),
     readAlwaysChoice: () => ({ scope: 'project' }),
     answerApproval: () => true,
     noteDecision: () => {},
@@ -167,7 +167,11 @@ export function makeFake(dir: string): Fake {
     removeHeld: () => 'ok',
     takeFromQueue: async () => ({ ok: true }),
     deferred: () => store,
-    deferredView: item => ({ ...item, files: [] }),
+    // The wire's shape of a store item (the store keeps its own names).
+    deferredView: item => ({
+      ref: item.id, chatRef: item['sessionId'] ?? null, startChat: item['newSession'] ?? null,
+      content: item['text'], schedule: item['when'], documents: [],
+    }),
     editedText: (_item, text, files) => ({ edited: text, files }),
     sendNow: id => {
       const item = deferredItems.find(i => i.id === id)
@@ -203,8 +207,8 @@ export function makeFake(dir: string): Fake {
     set(k, v) { over[k] = v },
     of(name) { return calls.filter(c => c.name === name).map(c => c.args) },
     addSession(rec) {
-      const full: SessionRec = { state: 'idle', cwd: dir, transcriptPath: join(dir, `${rec.id}.jsonl`), ...rec }
-      sessions.set(rec.id, full)
+      const full: SessionRec = { condition: 'resting', workFolder: dir, transcriptPath: join(dir, `${rec.ref}.jsonl`), ...rec }
+      sessions.set(rec.ref, full)
       return full
     },
   }
@@ -219,7 +223,10 @@ export type Rig = {
   close(): Promise<void>
 }
 
-/** A front door like the server's: who a request is, the route, the 404, and refusals turned into answers. */
+/**
+ * A front door like the server's: who a request is, the route, the 404, and refusals turned into answers: on an
+ * `/api/…` path `{refusal: {cause, sentence, …extra}}`, on any other path today's `{error: {code, message, …extra}}`.
+ */
 export async function rig(): Promise<Rig> {
   const dir = mkdtempSync(join(tmpdir(), 'sessions-test-'))
   const fake = makeFake(dir)
@@ -237,15 +244,17 @@ export async function rig(): Promise<Rig> {
       lan: false,
       body: () => (read ??= bodyJson(req)),
     }
+    const wire = call.path.startsWith('/api/')
+    const refusal = (status: number, code: unknown, message: unknown, extra?: Record<string, unknown>) =>
+      answer(res, status, wire
+        ? { refusal: { cause: code, sentence: message, ...(extra ?? {}) } }
+        : { error: { code, message, ...(extra ?? {}) } })
     try {
-      if (!(await route(call))) answer(res, 404, { error: { code: 'not_found', message: 'Unknown endpoint.' } })
+      if (!(await route(call))) refusal(404, wire ? 'nothing_there' : 'not_found', 'Unknown endpoint.')
     } catch (e) {
       const err = e as { status?: unknown; code?: unknown; message?: unknown; extra?: Record<string, unknown> }
-      if (typeof err?.status === 'number') {
-        answer(res, err.status, { error: { code: err.code, message: err.message, ...(err.extra ?? {}) } })
-      } else {
-        answer(res, 500, { error: { code: 'internal', message: 'Something went wrong.' } })
-      }
+      if (typeof err?.status === 'number') refusal(err.status, err.code, err.message, err.extra)
+      else refusal(500, 'internal', 'Something went wrong.')
     }
   })
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
@@ -279,7 +288,14 @@ export async function rig(): Promise<Rig> {
   }
 }
 
-/** The error answer's parts. */
+/** The error answer's parts: the new shape's cause and sentence read as code and message; the old shape as it is. */
 export function err(r: Reply): { status: number; code: unknown; message: unknown; [k: string]: unknown } {
+  if (r.body?.refusal) {
+    const { cause, sentence, ...extra } = r.body.refusal
+    return { status: r.status, code: cause, message: sentence, ...extra }
+  }
   return { status: r.status, ...(r.body?.error ?? {}) }
 }
+
+/** True when the answer is in the old error shape (the front door's, for a path this piece didn't answer). */
+export const oldShape = (r: Reply): boolean => r.body !== null && typeof r.body === 'object' && 'error' in r.body && !('refusal' in r.body)

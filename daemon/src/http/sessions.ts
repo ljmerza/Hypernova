@@ -3,19 +3,23 @@
 // the host's own refusals pass through as they are.
 import { isAbsolute, resolve } from 'node:path'
 import { answer, type Call, type Route } from './kit.ts'
-import { deferredRoute } from './sessions-deferred.ts'
-import { respawnAll, sessionMenu, termAction, TERM_ACTIONS, type MenuVerb, type TermAction } from './sessions-term.ts'
+import { deferredRoute, isDeferredPath } from './sessions-deferred.ts'
+import { respawnAll, sessionMenu, termAction, type MenuVerb, type TermAction } from './sessions-term.ts'
 import { asText, noSession, noTerminal, obj, refuse, terminalBusy, unique, unsupported, W } from './sessions-words.ts'
 
+/** A session as the host gives it, in the wire's names (`Session` rows). */
 export type SessionRec = {
-  id: string; state: string; cwd: string; transcriptPath: string
-  model?: string | null; providerId?: string | null; permissionMode?: string | null
-  pid?: number | null; monitorsRunning?: number; bypassAvailable?: boolean
-  agentOutdated?: boolean
-  menu?: { id: string; shownAt?: unknown } | null
+  ref: string; condition: string; workFolder: string; transcriptPath: string
+  llm?: string | null; backendRef?: string | null; askMode?: string | null
+  pid?: number | null; monitorsRunning?: number; canSkipAsking?: boolean
+  engineOutdated?: boolean
+  dialog?: { ref: string; appearTime?: unknown } | null
   [k: string]: unknown
 }
-export type Ev = { id: string; kind: string; name?: string; input?: unknown; output?: string; [k: string]: unknown }
+/** An event as the host gives it, in the wire's names (`Event` rows). */
+export type Ev = { ref: string; category: string; handle?: string; toolArgs?: unknown; printout?: string; [k: string]: unknown }
+/** An approval's answer as the approvals piece takes it (`ApprovalAnswer` rows). */
+export type ApprovalAnswer = { verdict: 'allow' | 'refuse' | 'remember' | 'session'; sentence: unknown; responses: unknown; always?: unknown }
 export type Typed = { ok: boolean; reason?: string; mode?: string | null }
 export type Deferred = { id: string; [k: string]: unknown }
 
@@ -74,11 +78,11 @@ export type SessionsHost = {
   sessionMcp(cwd: string): Promise<unknown>
   sessionMcpLive(id: string, o: { fresh: boolean }): Promise<unknown>
   sessionMcpTools(id: string, name: string): Promise<unknown>
-  sessionMcpAct(id: string, action: unknown, name: unknown): Promise<{ reply: { agent: string }; [k: string]: unknown }>
+  sessionMcpAct(id: string, action: unknown, name: unknown): Promise<{ response: { engine: string }; [k: string]: unknown }>
   listAgents(id: string): unknown
   validAgentId(id: string): boolean
   agentEvents(id: string, agentId: string, limit: number, after: string | null): unknown | null
-  sessionUsage(rec: SessionRec & { model: string | null | undefined }): unknown
+  sessionUsage(rec: SessionRec & { llm: string | null | undefined }): unknown
   todosOf(events: Ev[]): unknown | null
   rewindTo(rec: SessionRec, eventId: string, shared: boolean): Promise<unknown>
   changesOf(cwd: string, wrote: string[], all: boolean): Promise<unknown>
@@ -93,12 +97,12 @@ export type SessionsHost = {
   asideOf(id: string): unknown
   askAside(id: string, question: string): Promise<unknown>
   sessionRules(id: string): string[]
-  rulesInEffect(cwd: string, session: { allow: string[] }): { sources: { allow: string[]; ask: string[]; deny: string[]; [k: string]: unknown }[]; [k: string]: unknown }
+  rulesInEffect(cwd: string, session: { allow: string[] }): { settingFiles: { allow: string[]; ask: string[]; deny: string[]; [k: string]: unknown }[]; [k: string]: unknown }
   maskRule(rule: string): string
-  allowSeveral(id: string, askIds: string[], by: 'phone' | 'mac'): { allowed: string[]; gone: string[] } | null
-  /** Throws an error with code 'bad_scope' or 'bad_rule' and a message (and no status) when an Always choice is malformed. */
+  allowSeveral(id: string, askIds: string[], by: 'phone' | 'mac'): { granted: string[]; vanished: string[] } | null
+  /** Throws an error with code 'bad_scope' or 'bad_rule' (or its wire name 'rule_unreadable') and a message (and no status) when an Always choice is malformed. */
   readAlwaysChoice(body: any): unknown
-  answerApproval(id: string, answer: { decision: 'allow' | 'deny' | 'always' | 'session'; message: unknown; answers: unknown; always?: unknown }, by: 'phone' | 'mac'): boolean
+  answerApproval(id: string, answer: ApprovalAnswer, by: 'phone' | 'mac'): boolean
   noteDecision(call: { deviceId: string | null; admin: boolean }): void
   // Held and queued messages
   holdsIt(id: string, heldId: string): boolean
@@ -116,7 +120,8 @@ export type SessionsHost = {
     cancel(id: string): boolean
     retry(id: string): Deferred
   }
-  deferredView(item: Deferred): { files: { path: string }[]; [k: string]: unknown }
+  /** The item in the wire's shape (`DeferredItem` rows): its files are `documents`, each with its `location`. */
+  deferredView(item: Deferred): { documents: { location: string }[]; [k: string]: unknown }
   editedText(item: Deferred, text: unknown, files?: string[]): unknown
   sendNow(id: string): Deferred
   withAttachments(text: string, files: string[]): string
@@ -124,26 +129,31 @@ export type SessionsHost = {
   deferredRefusal(e: unknown): { code: string; message: string } | null
 }
 
-const SESSION = /^\/v1\/sessions\/([A-Za-z0-9_-]+)(\/.*)?$/
-const APPROVAL = /^\/v1\/approvals\/([A-Za-z0-9_-]+)$/
-const AGENT_EVENTS = /^\/agents\/([^/]+)\/events$/
-const BLOCKED = /^\/blocked\/([A-Za-z0-9_-]+)$/
-const BLOCKED_RETRY = /^\/blocked\/([A-Za-z0-9_-]+)\/retry$/
-const HELD = /^\/held\/([A-Za-z0-9_-]+)$/
-const QUEUE = /^\/queue\/([A-Za-z0-9_:%-]+)$/
-const QUEUE_EDIT = /^\/queue\/([A-Za-z0-9_:%-]+)\/edit$/
+const SESSION = /^\/api\/chats\/([A-Za-z0-9_-]+)(\/.*)?$/
+const APPROVAL = /^\/api\/permits\/([A-Za-z0-9_-]+)$/
+const AGENT_EVENTS = /^\/workers\/([^/]+)\/posts$/
+const BLOCKED = /^\/stopped-calls\/([A-Za-z0-9_-]+)$/
+const BLOCKED_RETRY = /^\/stopped-calls\/([A-Za-z0-9_-]+)\/again$/
+const HELD = /^\/parked\/([A-Za-z0-9_-]+)$/
+const QUEUE = /^\/upcoming\/([A-Za-z0-9_:%-]+)$/
+const QUEUE_EDIT = /^\/upcoming\/([A-Za-z0-9_:%-]+)\/reopen$/
 const ASK_ID = /^[A-Za-z0-9_-]{1,64}$/
-const MENU_VERBS: ReadonlySet<string> = new Set(['rename', 'stop', 'respawn', 'restart'])
+/** The session menu's path words and what each does. */
+const MENU_VERBS: Readonly<Record<string, MenuVerb>> = { retitle: 'rename', end: 'stop', relaunch: 'respawn', reboot: 'restart' }
+/** The terminal actions' path words and what each does (any method). */
+const TERM_PATHS: Readonly<Record<string, TermAction>> = {
+  posts: 'events', halt: 'interrupt', tty: 'terminal', 'show-window': 'open', dialog: 'menu', 'ask-mode': 'mode',
+}
 
 /** The host's fields are read on each call, never here (the server's modules load in a circle). */
 export function openSessionRoutes(host: SessionsHost): Route {
   return async (call: Call): Promise<boolean> => {
     const path = call.path
-    if (path === '/v2/deferred' || path.startsWith('/v2/deferred/')) {
+    if (isDeferredPath(path)) {
       await deferredRoute(host, call)
       return true
     }
-    if (path === '/v1/jobs/respawn') {
+    if (path === '/api/background-jobs/relaunch') {
       if (call.method !== 'POST') return false
       await respawnAll(host, call)
       return true
@@ -168,7 +178,7 @@ function need(host: SessionsHost, id: string) {
 
 function pairedOnly(call: Call): void {
   // Only a paired device: the admin token alone doesn't name one.
-  if (!call.deviceId) throw refuse(401, 'unauthorized', W.unauthorized)
+  if (!call.deviceId) throw refuse(401, 'not_signed', W.unauthorized)
 }
 
 async function sessionRoute(host: SessionsHost, call: Call, id: string, rest: string): Promise<boolean> {
@@ -183,104 +193,104 @@ async function sessionRoute(host: SessionsHost, call: Call, id: string, rest: st
     return true
   }
   const verb = rest.slice(1)
-  if (MENU_VERBS.has(verb)) {
+  if (Object.hasOwn(MENU_VERBS, verb)) {
     if (method !== 'POST') return false
-    await sessionMenu(host, call, id, verb as MenuVerb)
+    await sessionMenu(host, call, id, MENU_VERBS[verb]!)
     return true
   }
-  if (TERM_ACTIONS.has(verb)) {
-    await termAction(host, call, id, verb as TermAction)
+  if (Object.hasOwn(TERM_PATHS, verb)) {
+    await termAction(host, call, id, TERM_PATHS[verb]!)
     return true
   }
 
   switch (rest) {
-    case '/mcp': {
+    case '/tool-servers': {
       if (method !== 'GET') return false
       pairedOnly(call)
       const rec = need(host, id)
       if (host.isCodex(id)) throw refuse(409, 'not_claude', W.notClaude)
-      send(await host.sessionMcp(rec.cwd))
+      send(await host.sessionMcp(rec.workFolder))
       return true
     }
-    case '/mcp/live':
-    case '/mcp/live/tools': {
+    case '/tool-servers/connected':
+    case '/tool-servers/connected/tool-list': {
       pairedOnly(call)
-      const tools = rest === '/mcp/live/tools'
+      const tools = rest === '/tool-servers/connected/tool-list'
       if (method === 'GET') {
-        send(tools ? await host.sessionMcpTools(id, q.get('name') ?? '') : await host.sessionMcpLive(id, { fresh: q.get('fresh') === '1' }))
+        send(tools ? await host.sessionMcpTools(id, q.get('handle') ?? '') : await host.sessionMcpLive(id, { fresh: q.get('recheck') === '1' }))
         return true
       }
       if (method === 'POST' && !tools) {
         const body = obj(await call.body())
-        const r = await host.sessionMcpAct(id, body.action, body.name)
-        host.broadcast({ t: 'agent_settings', agent: r.reply.agent })
+        const r = await host.sessionMcpAct(id, body.intent, body.handle)
+        host.broadcast({ topic: 'preferences.changed', engine: r.response.engine })
         send(r)
         return true
       }
       return false
     }
-    case '/agents':
+    case '/workers':
       if (method !== 'GET') return false
       need(host, id)
       send(host.listAgents(id))
       return true
-    case '/usage':
-    case '/todos':
-    case '/rewind':
+    case '/spend':
+    case '/checklist':
+    case '/go-back':
       await usageTodosRewind(host, call, id, rest)
       return true
-    case '/changes': {
+    case '/git-status': {
       if (method !== 'GET') return false
       const rec = need(host, id)
-      send({ changes: await host.changesOf(rec.cwd, wrote(host, rec), q.get('all') === '1') })
+      send({ gitStatus: await host.changesOf(rec.workFolder, wrote(host, rec), q.get('everything') === '1') })
       return true
     }
-    case '/changes/diff': {
+    case '/git-status/patch': {
       if (method !== 'GET') return false
       const rec = need(host, id)
-      send(await host.diffOf(rec.cwd, q.get('path') ?? ''))
+      send(await host.diffOf(rec.workFolder, q.get('location') ?? ''))
       return true
     }
-    case '/permissions':
+    case '/rules-in-force':
       if (method !== 'GET') return false
       await permissions(host, call, id)
       return true
-    case '/btw': {
+    case '/aside': {
       if (method !== 'GET' && method !== 'POST') return false
       need(host, id)
       if (method === 'GET') send({ aside: host.asideOf(id) })
-      else send({ aside: await host.askAside(id, asText(obj(await call.body()).question)) })
+      else send({ aside: await host.askAside(id, asText(obj(await call.body()).inquiry)) })
       return true
     }
-    case '/switch/preview': {
+    case '/move-engine/dry-run': {
       if (method !== 'POST') return false
       const body = obj(await call.body())
-      const to = body.to
-      if (to !== 'claude' && to !== 'codex') throw refuse(400, 'bad_agent', W.badSwitchAgent)
-      const context = body.context === undefined ? 'recent' : body.context
-      if (context !== 'recent' && context !== 'all' && context !== 'none') throw refuse(400, 'bad_context', W.badContext)
+      const to = body.toward
+      if (to !== 'claude' && to !== 'codex') throw refuse(400, 'unknown_engine', W.badSwitchAgent)
+      const context = body.windowTokens === undefined ? 'recent' : body.windowTokens
+      if (context !== 'recent' && context !== 'all' && context !== 'none') throw refuse(400, 'window_size_wrong', W.badContext)
       send(await host.previewSwitch(id, to, context))
       return true
     }
-    case '/switch':
+    case '/move-engine':
       if (method !== 'POST') return false
-      send({ session: await host.commitSwitch(id, obj(await call.body())) })
+      send({ chat: await host.commitSwitch(id, obj(await call.body())) })
       return true
-    case '/auto-continue': {
+    case '/carry-on': {
       if (method !== 'POST') return false
       if (host.isCodex(id)) throw unsupported()
       const body = obj(await call.body())
-      if (typeof body.on !== 'boolean') throw refuse(400, 'bad_on', W.badOn)
-      await host.setAutoContinue(id, body.on)
-      send({ session: host.sessionView(id) })
+      if (typeof body.engaged !== 'boolean') throw refuse(400, 'switch_value_wrong', W.badOn)
+      await host.setAutoContinue(id, body.engaged)
+      send({ chat: host.sessionView(id) })
       return true
     }
-    case '/blocked':
+    case '/stopped-calls':
       if (method !== 'GET') return false
       need(host, id)
-      send({ blocked: host.blockedList(id) })
+      send({ stoppedCalls: host.blockedList(id) })
       return true
-    case '/allow':
+    case '/grant-all':
       if (method !== 'POST') return false
       await allowSeveral(host, call, id)
       return true
@@ -298,7 +308,7 @@ async function sessionRoute(host: SessionsHost, call: Call, id: string, rest: st
     need(host, id)
     // Never a fork: Allow & retry sends to the session as it is.
     const r = await host.retryBlocked(id, m[1]!, (sessionId, text) => host.promptSession(sessionId, text, { noFork: true }))
-    send({ session: host.sessionView(r.id), queued: r.queued, blocked: host.blockedList(id) })
+    send({ chat: host.sessionView(r.id), addedToUpcoming: r.queued, stoppedCalls: host.blockedList(id) })
     return true
   }
   m = BLOCKED.exec(rest)
@@ -306,7 +316,7 @@ async function sessionRoute(host: SessionsHost, call: Call, id: string, rest: st
     if (method !== 'DELETE') return false
     need(host, id)
     if (!host.dismissBlocked(id, m[1]!)) throw refuse(404, 'no_blocked', W.noBlocked)
-    send({ blocked: host.blockedList(id) })
+    send({ stoppedCalls: host.blockedList(id) })
     return true
   }
   m = HELD.exec(rest)
@@ -337,39 +347,39 @@ const ONE_MILLION = /\[1m\]/i
 async function usageTodosRewind(host: SessionsHost, call: Call, id: string, rest: string): Promise<void> {
   const rec = need(host, id)
   const { method } = call
-  if (rest === '/usage' && method === 'GET') {
+  if (rest === '/spend' && method === 'GET') {
     if (host.isCodex(id)) {
-      answer(call.res, 200, { usage: host.codexSessionUsage(rec) })
+      answer(call.res, 200, { spend: host.codexSessionUsage(rec) })
       return
     }
     const saved = host.getManagedModel(id)
-    const own = rec.model
-    const model = typeof own === 'string' && ONE_MILLION.test(own) ? own : typeof saved === 'string' && ONE_MILLION.test(saved) ? saved : own
-    answer(call.res, 200, { usage: host.sessionUsage({ ...rec, model }) })
+    const own = rec.llm
+    const llm = typeof own === 'string' && ONE_MILLION.test(own) ? own : typeof saved === 'string' && ONE_MILLION.test(saved) ? saved : own
+    answer(call.res, 200, { spend: host.sessionUsage({ ...rec, llm }) })
     return
   }
-  if (rest === '/todos' && method === 'GET') {
-    answer(call.res, 200, host.todosOf(host.events(rec)) ?? { todos: [], updatedAt: null })
+  if (rest === '/checklist' && method === 'GET') {
+    answer(call.res, 200, host.todosOf(host.events(rec)) ?? { checklist: [], revisedTime: null })
     return
   }
-  if (rest === '/rewind' && method === 'POST') {
+  if (rest === '/go-back' && method === 'POST') {
     if (host.isCodex(id)) throw unsupported()
     const body = obj(await call.body())
-    if (typeof body.eventId !== 'string' || body.eventId === '') throw refuse(400, 'no_message', W.noMessage)
-    answer(call.res, 200, await host.rewindTo(rec, body.eventId, await host.sharedTerminals()))
+    if (typeof body.postRef !== 'string' || body.postRef === '') throw refuse(400, 'sentence_missing', W.noMessage)
+    answer(call.res, 200, await host.rewindTo(rec, body.postRef, await host.sharedTerminals()))
     return
   }
-  throw refuse(405, 'method', W.method)
+  throw refuse(405, 'wrong_verb', W.method)
 }
 
 /** The files this session's own tools wrote, absolute, without repeats. */
 function wrote(host: SessionsHost, rec: SessionRec): string[] {
   const out: string[] = []
   for (const e of host.events(rec)) {
-    if (e.kind !== 'tool' || e.name === 'Read') continue
-    const p = host.toolPath(e.name, e.input)
+    if (e.category !== 'call' || e.handle === 'Read') continue
+    const p = host.toolPath(e.handle, e.toolArgs)
     if (typeof p !== 'string' || p === '') continue
-    out.push(isAbsolute(p) ? p : resolve(rec.cwd, p))
+    out.push(isAbsolute(p) ? p : resolve(rec.workFolder, p))
   }
   return unique(out)
 }
@@ -389,61 +399,66 @@ export function agentIdOk(host: SessionsHost, raw: string): string | null {
 async function agentEvents(host: SessionsHost, call: Call, id: string, raw: string): Promise<void> {
   need(host, id)
   const agentId = agentIdOk(host, raw)
-  if (agentId === null) throw refuse(400, 'bad_agent', W.badAgent)
+  if (agentId === null) throw refuse(400, 'unknown_engine', W.badAgent)
   const q = call.url.searchParams
-  const n = Math.trunc(Number(q.get('limit') ?? ''))
+  const n = Math.trunc(Number(q.get('most') ?? ''))
   const limit = Number.isNaN(n) || n === 0 ? 200 : Math.min(1000, Math.max(1, n))
-  const r = host.agentEvents(id, agentId, limit, q.get('after'))
-  if (r === null || r === undefined) throw refuse(404, 'no_agent', W.noAgent(host.machine))
+  const r = host.agentEvents(id, agentId, limit, q.get('fromMark'))
+  if (r === null || r === undefined) throw refuse(404, 'engine_missing', W.noAgent(host.machine))
   answer(call.res, 200, r)
 }
 
 async function permissions(host: SessionsHost, call: Call, id: string): Promise<void> {
   const rec = need(host, id)
   if (host.isCodex(id)) throw unsupported()
-  const r = host.rulesInEffect(rec.cwd, { allow: unique(host.sessionRules(id)) })
+  const r = host.rulesInEffect(rec.workFolder, { allow: unique(host.sessionRules(id)) })
   // A rule can hold a secret: every list of every source leaves masked.
   const mask = (list: unknown): string[] => (Array.isArray(list) ? list.map(x => host.maskRule(String(x))) : [])
-  const sources = (Array.isArray(r.sources) ? r.sources : []).map(s => ({ ...s, allow: mask(s.allow), ask: mask(s.ask), deny: mask(s.deny) }))
-  answer(call.res, 200, { permissions: { ...r, sources } })
+  const settingFiles = (Array.isArray(r.settingFiles) ? r.settingFiles : []).map(s => ({ ...s, allow: mask(s.allow), ask: mask(s.ask), deny: mask(s.deny) }))
+  answer(call.res, 200, { rulesInForce: { ...r, settingFiles } })
 }
 
 // ---- Approvals ----
 
-const DECISIONS: ReadonlySet<string> = new Set(['allow', 'deny', 'always', 'session'])
+/** The verdicts in the wire's words (`ApprovalAnswer.decision` rows: deny → refuse, always → remember). */
+const VERDICTS: ReadonlySet<string> = new Set(['allow', 'refuse', 'remember', 'session'])
+/** A malformed Always choice's codes (the approvals piece's), and the wire's code for each. */
+const CHOICE_CODES: Readonly<Record<string, string>> = { bad_scope: 'bad_scope', bad_rule: 'rule_unreadable', rule_unreadable: 'rule_unreadable' }
 
 async function approve(host: SessionsHost, call: Call, id: string): Promise<void> {
   const body = obj(await call.body())
-  const decision = body.decision
-  if (typeof decision !== 'string' || !DECISIONS.has(decision)) throw refuse(400, 'bad_decision', W.badDecision)
-  const a: { decision: 'allow' | 'deny' | 'always' | 'session'; message: unknown; answers: unknown; always?: unknown } = {
-    decision: decision as 'allow' | 'deny' | 'always' | 'session',
-    message: body.message,
-    answers: body.answers,
+  const verdict = body.verdict
+  if (typeof verdict !== 'string' || !VERDICTS.has(verdict)) throw refuse(400, 'verdict_wrong', W.badDecision)
+  const a: ApprovalAnswer = {
+    verdict: verdict as ApprovalAnswer['verdict'],
+    sentence: body.sentence,
+    responses: body.responses,
   }
-  if (decision === 'always') {
+  if (verdict === 'remember') {
     // A malformed Always choice answers nothing.
     try {
       a.always = host.readAlwaysChoice(body)
     } catch (e) {
       const code = (e as { code?: unknown } | null)?.code
-      if (code === 'bad_scope' || code === 'bad_rule') throw refuse(400, code, asText((e as { message?: unknown }).message))
+      if (typeof code === 'string' && Object.hasOwn(CHOICE_CODES, code)) {
+        throw refuse(400, CHOICE_CODES[code]!, asText((e as { message?: unknown }).message))
+      }
       throw e
     }
   }
-  if (!host.answerApproval(id, a, call.admin ? 'mac' : 'phone')) throw refuse(409, 'resolved', W.resolved)
+  if (!host.answerApproval(id, a, call.admin ? 'mac' : 'phone')) throw refuse(409, 'settled_already', W.resolved)
   host.noteDecision(call)
-  answer(call.res, 200, { ok: true })
+  answer(call.res, 200, { success: true })
 }
 
 async function allowSeveral(host: SessionsHost, call: Call, id: string): Promise<void> {
   need(host, id)
-  const ids = obj(await call.body()).ids
+  const ids = obj(await call.body()).refs
   const ok = Array.isArray(ids) && ids.length >= 1 && ids.length <= 50 && ids.every(x => typeof x === 'string' && ASK_ID.test(x))
-  if (!ok) throw refuse(400, 'bad_ids', W.badIds)
+  if (!ok) throw refuse(400, 'ref_list_wrong', W.badIds)
   const r = host.allowSeveral(id, ids as string[], call.admin ? 'mac' : 'phone')
-  if (r === null) throw refuse(400, 'bad_ids', W.otherSession)
-  for (let i = 0; i < r.allowed.length; i++) host.noteDecision(call)
+  if (r === null) throw refuse(400, 'ref_list_wrong', W.otherSession)
+  for (let i = 0; i < r.granted.length; i++) host.noteDecision(call)
   answer(call.res, 200, r)
 }
 
@@ -455,11 +470,11 @@ async function held(host: SessionsHost, call: Call, id: string, heldId: string):
   let r: 'ok' | 'gone' | 'sending'
   if (call.method === 'PUT') {
     const body = obj(await call.body())
-    if (typeof body.editing === 'boolean' && body.text === undefined) {
-      r = host.setHeldEditing(where, heldId, body.editing)
+    if (typeof body.openForChange === 'boolean' && body.content === undefined) {
+      r = host.setHeldEditing(where, heldId, body.openForChange)
     } else {
-      const text = asText(body.text).trim()
-      if (text === '') throw refuse(400, 'empty', W.empty)
+      const text = asText(body.content).trim()
+      if (text === '') throw refuse(400, 'nothing_given', W.empty)
       r = host.editHeld(where, heldId, text)
     }
   } else {
@@ -467,13 +482,13 @@ async function held(host: SessionsHost, call: Call, id: string, heldId: string):
   }
   if (r === 'gone') {
     host.tooLate(where)
-    throw refuse(404, 'no_held', W.noHeld)
+    throw refuse(404, 'parked_missing', W.noHeld)
   }
   if (r === 'sending') {
     host.tooLate(where)
     throw refuse(409, 'sending', W.sending)
   }
-  answer(call.res, 200, { session: host.sessionView(where) })
+  answer(call.res, 200, { chat: host.sessionView(where) })
 }
 
 async function queue(host: SessionsHost, call: Call, id: string, raw: string, mode: 'remove' | 'edit'): Promise<void> {
@@ -492,21 +507,22 @@ async function queue(host: SessionsHost, call: Call, id: string, raw: string, mo
         host.tooLate(where)
         throw refuse(404, 'no_queued', W.noQueued)
       case 'typing':
-        throw refuse(409, 'typing', W.typing(host.machine), r.pending !== undefined ? { pending: r.pending } : undefined)
+        // `pending` has no row in the table: kept (NOTES.md, "Not in the table").
+        throw refuse(409, 'unsent_text', W.typing(host.machine), r.pending !== undefined ? { pending: r.pending } : undefined)
       case 'waiting':
-        throw refuse(409, 'waiting', W.waitingQueue)
+        throw refuse(409, 'dialog_open', W.waitingQueue)
       case 'unreadable':
-        throw refuse(409, 'queue_unreadable', W.queueUnreadable)
+        throw refuse(409, 'upcoming_unreadable', W.queueUnreadable)
       case 'no_terminal':
         throw noTerminal()
       default:
         throw terminalBusy()
     }
   }
-  const out: Record<string, unknown> = { session: host.sessionView(where) }
+  const out: Record<string, unknown> = { chat: host.sessionView(where) }
   if (r.heldId !== undefined) {
-    out.heldId = r.heldId
-    out.text = r.text ?? ''
+    out.parkedRef = r.heldId
+    out.content = r.text ?? ''
   }
   answer(call.res, 200, out)
 }

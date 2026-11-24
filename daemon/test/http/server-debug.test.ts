@@ -17,7 +17,7 @@ const lines = (event: string) => rig.dbgs.filter((d) => d.event === event)
 test('debug lines: with debugOn the request line has every field and never the query', async () => {
   rig.debug.on = true
   rig.dbgs.length = 0
-  await call(rig.api, '/v1/echo?secret=x', { method: 'POST', headers: bearer('tokA'), body: 'hello' })
+  await call(rig.api, '/api/echo?secret=x', { method: 'POST', headers: bearer('tokA'), body: 'hello' })
   await waitFor(() => lines('request').length === 1)
   const f = lines('request')[0]!
   assert.equal(f.area, 'http')
@@ -25,7 +25,7 @@ test('debug lines: with debugOn the request line has every field and never the q
   assert.deepEqual(Object.keys(fields).sort(), ['admin', 'device', 'done', 'in', 'method', 'ms', 'out', 'route', 'status', 'via'])
   assert.equal(fields.via, 'api')
   assert.equal(fields.method, 'POST')
-  assert.equal(fields.route, '/v1/echo')
+  assert.equal(fields.route, '/api/echo')
   assert.equal(fields.status, 200)
   assert.equal(typeof fields.ms, 'number')
   assert.ok(Number.isInteger(fields.ms))
@@ -38,9 +38,9 @@ test('debug lines: with debugOn the request line has every field and never the q
 
   // Admin on the local API, and the local-network listener.
   rig.dbgs.length = 0
-  await call(rig.local, '/v1/echo', { headers: bearer(ADMIN) })
-  await call(rig.lan, '/v1/health')
-  await call(rig.api, '/v1/nothing')
+  await call(rig.local, '/api/echo', { headers: bearer(ADMIN) })
+  await call(rig.lan, '/api/health')
+  await call(rig.api, '/api/nothing')
   await waitFor(() => lines('request').length === 3)
   const [local, lan, api] = lines('request').map((l) => l.fields)
   assert.deepEqual([local!.via, local!.admin, local!.status, local!.in], ['local', true, 200, 0])
@@ -51,8 +51,8 @@ test('debug lines: with debugOn the request line has every field and never the q
 test('debug lines: with debugOn false there is no request line', async () => {
   rig.debug.on = false
   rig.dbgs.length = 0
-  await call(rig.api, '/v1/echo', { headers: bearer('tokA') })
-  await call(rig.local, '/v1/health')
+  await call(rig.api, '/api/echo', { headers: bearer('tokA') })
+  await call(rig.local, '/api/health')
   await new Promise((r) => setTimeout(r, 30))
   assert.equal(lines('request').length, 0)
 })
@@ -76,28 +76,28 @@ test('debug lines: a response that did not finish has done false', async () => {
 test('debug lines: refused, open, out, in and close for a feed', async () => {
   rig.debug.on = true
   rig.dbgs.length = 0
-  const bad = await openWs(rig.api, '/v1/ws?token=nope')
+  const bad = await openWs(rig.api, '/api/live?secret=nope')
   assert.equal(bad.refused, 401)
-  assert.deepEqual(lines('refused')[0], { area: 'ws', event: 'refused', fields: { route: '/v1/ws', reason: 'not-paired', via: 'api' } })
+  assert.deepEqual(lines('refused')[0], { area: 'ws', event: 'refused', fields: { route: '/api/live', reason: 'not-paired', via: 'api' } })
 
-  const { ws, messages } = await openWs(rig.api, '/v1/ws?token=tokA')
+  const { ws, messages } = await openWs(rig.api, '/api/live?secret=tokA')
   await waitFor(() => messages.length >= 1)
   assert.deepEqual(lines('open').at(-1), { area: 'ws', event: 'open', fields: { kind: 'feed', device: 'devA', admin: undefined, via: 'api' } })
   assert.deepEqual(lines('out')[0], { area: 'ws', event: 'out', fields: { device: 'devA', type: 'snapshot', size: messages[0]!.length } })
   const client = rig.clients.at(-1)!
-  client.send('{"t":"session_update","id":1}')
+  client.send('{"topic":"chat.changed","id":1}')
   client.send('[1,2,3]')
   await waitFor(() => messages.length >= 3)
   const outs = lines('out').slice(1).map((l) => l.fields)
   assert.deepEqual(outs, [
-    { device: 'devA', type: 'session_update', size: 29 },
+    { device: 'devA', type: 'chat.changed', size: 31 },
     { device: 'devA', type: 'other', size: 7 },
   ])
-  ws.send('{"t":"hello","x":"ü"}')
+  ws.send('{"topic":"beat.returned","x":"ü"}')
   ws.send('garbage')
   await waitFor(() => lines('in').length === 2)
   assert.deepEqual(lines('in').map((l) => l.fields), [
-    { device: 'devA', type: 'hello', size: Buffer.byteLength('{"t":"hello","x":"ü"}') },
+    { device: 'devA', type: 'beat.returned', size: Buffer.byteLength('{"topic":"beat.returned","x":"ü"}') },
     { device: 'devA', type: 'other', size: 7 },
   ])
   const c = closed(ws)
@@ -110,7 +110,7 @@ test('debug lines: refused, open, out, in and close for a feed', async () => {
   assert.equal(typeof cl.fields.ms, 'number')
 
   // Admin feed: admin true.
-  const a = await openWs(rig.api, '/v1/ws', bearer(ADMIN))
+  const a = await openWs(rig.api, '/api/live', bearer(ADMIN))
   await waitFor(() => a.messages.length >= 1)
   assert.deepEqual(lines('open').at(-1)!.fields, { kind: 'feed', device: null, admin: true, via: 'api' })
   const closesBefore = lines('close').length
@@ -120,10 +120,10 @@ test('debug lines: refused, open, out, in and close for a feed', async () => {
   // With debug off: open, snapshot out, close still; other out and in not.
   rig.debug.on = false
   rig.dbgs.length = 0
-  const q = await openWs(rig.api, '/v1/ws?token=tokB')
+  const q = await openWs(rig.api, '/api/live?secret=tokB')
   await waitFor(() => q.messages.length >= 1)
-  rig.clients.at(-1)!.send('{"t":"x"}')
-  q.ws.send('{"t":"y"}')
+  rig.clients.at(-1)!.send('{"topic":"x"}')
+  q.ws.send('{"topic":"y"}')
   await waitFor(() => q.messages.length >= 2)
   const qc = closed(q.ws)
   q.ws.close()
@@ -136,7 +136,7 @@ test('debug lines: terminal open and close with bytes', async () => {
   rig.debug.on = true
   rig.dbgs.length = 0
   rig.tickets.set('dbg', { term: 'tt', device: 'devB' })
-  const t = await openWs(rig.api, '/v1/terms/tt/ws?ticket=dbg')
+  const t = await openWs(rig.api, '/api/ttys/tt/live?pass=dbg')
   assert.equal(t.refused, undefined)
   await waitFor(() => lines('open').length === 1)
   assert.deepEqual(lines('open')[0]!.fields, { kind: 'terminal', term: 'tt', device: 'devB', via: 'api' })
@@ -152,15 +152,17 @@ test('debug lines: terminal open and close with bytes', async () => {
 })
 
 test('debug lines: type comes from the head of the JSON text only', () => {
-  assert.equal(messageType('{"t":"ping"}'), 'ping')
-  assert.equal(messageType('{"t":"a_b-9","x":1}'), 'a_b-9')
-  assert.equal(messageType('{"t":"' + 'a'.repeat(40) + '"}'), 'a'.repeat(40))
-  assert.equal(messageType('{"t":"' + 'a'.repeat(41) + '"}'), 'other')
-  assert.equal(messageType('{"t":""}'), 'other')
-  assert.equal(messageType('{ "t":"ping"}'), 'other')
-  assert.equal(messageType('{"x":1,"t":"ping"}'), 'other')
-  assert.equal(messageType('{"t":"has space"}'), 'other')
-  assert.equal(messageType('{"t":"ping'), 'other')
+  assert.equal(messageType('{"topic":"beat.sent"}'), 'beat.sent')
+  assert.equal(messageType('{"topic":"a_b-9.c","x":1}'), 'a_b-9.c')
+  assert.equal(messageType('{"topic":"' + 'a'.repeat(40) + '"}'), 'a'.repeat(40))
+  assert.equal(messageType('{"topic":"' + 'a'.repeat(41) + '"}'), 'other')
+  assert.equal(messageType('{"topic":""}'), 'other')
+  assert.equal(messageType('{ "topic":"beat.sent"}'), 'other')
+  assert.equal(messageType('{"x":1,"topic":"beat.sent"}'), 'other')
+  assert.equal(messageType('{"topic":"has space"}'), 'other')
+  assert.equal(messageType('{"topic":"beat.sent'), 'other')
+  // The old key is no longer read.
+  assert.equal(messageType('{"t":"ping"}'), 'other')
   assert.equal(messageType('hello'), 'other')
   assert.equal(messageType(''), 'other')
 })

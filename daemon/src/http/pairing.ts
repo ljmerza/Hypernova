@@ -106,6 +106,26 @@ function html(res: ServerResponse, status: number, body: string): void {
   res.end(body)
 }
 
+/** The live feed's app offer (`{topic:"latest_apk.changed"}`): the wire's names for what AppInfo holds. */
+type AppOffer = { build: number; release: string }
+
+function appOffer(info: AppInfo | null): AppOffer | null {
+  return info ? { build: info.versionCode, release: info.versionName } : null
+}
+
+/** The kit's body refusals under the wire's codes, for the /api/… routes (the kit itself is shared and unchanged). */
+const KIT_BODY_CODES: Record<string, string> = { bad_json: 'unparsable_text', too_large: 'oversized', aborted: 'called_off' }
+
+async function apiBody(call: Call): Promise<Record<string, unknown>> {
+  try {
+    return asObject(await call.body())
+  } catch (e) {
+    const renamed = e instanceof Refusal ? KIT_BODY_CODES[e.code] : undefined
+    if (e instanceof Refusal && renamed !== undefined) throw new Refusal(e.status, renamed, e.message, e.extra)
+    throw e
+  }
+}
+
 function notFound(): Refusal {
   return new Refusal(404, 'not_found', 'Unknown endpoint.')
 }
@@ -211,7 +231,7 @@ export function openPairing(host: PairingHost): Pairing {
     const now = JSON.stringify(info)
     if (now === announced) return
     announced = now
-    host.broadcast({ t: 'app', app: info })
+    host.broadcast({ topic: 'latest_apk.changed', latestApk: appOffer(info) })
   }
 
   function watchApp(): () => void {
@@ -237,34 +257,35 @@ export function openPairing(host: PairingHost): Pairing {
   }
 
   async function pair(call: Call): Promise<void> {
-    const body = asObject(await call.body())
+    const body = await apiBody(call)
     const source = host.plainIp(call.req.socket.remoteAddress)
     if (call.lan) {
       if (!codes.anyLive()) {
         refused(source, 'no code is being shown')
-        throw new Refusal(403, 'pairing_closed', `No pairing code is being shown on the ${host.machine}.`)
+        throw new Refusal(403, 'linking_off', `No pairing code is being shown on the ${host.machine}.`)
       }
       const allowed = host.pairAllowed(source)
       if (!allowed.ok) {
         refused(source, 'too many wrong codes')
-        throw new Refusal(429, 'too_many_tries', 'Too many wrong codes from this device. Try again later.', { retryAfterSeconds: allowed.retryAfterSeconds })
+        throw new Refusal(429, 'attempts_used_up', 'Too many wrong codes from this device. Try again later.', { waitSeconds: allowed.retryAfterSeconds })
       }
     }
-    const code = text(body.code, '')
+    const code = text(body.passcode, '')
     // Taking the code ends it, so two racing requests with one code can't both pair.
     if (!codes.take(code)) {
       if (call.lan) {
         host.pairFailed(source)
         refused(source, 'a wrong or used code')
       }
-      throw new Refusal(403, 'code_expired', `This pairing code has expired or was already used. Show a new one on your ${host.machine}.`)
+      throw new Refusal(403, 'pairing_code_spent', `This pairing code has expired or was already used. Show a new one on your ${host.machine}.`)
     }
 
     const token = host.randomToken(32)
     const deviceId = host.randomToken(8)
+    // `client` has no row in the wire's table, so it keeps its name (NOTES.md, "Not in the table").
     const client = typeof body.client === 'string' && CLIENT_RE.test(body.client) ? body.client : undefined
-    const appVersion = typeof body.appVersion === 'string' ? cut(body.appVersion, 40) : undefined
-    const installId = typeof body.installId === 'string' && INSTALL_ID_RE.test(body.installId) ? body.installId : undefined
+    const appVersion = typeof body.appRelease === 'string' ? cut(body.appRelease, 40) : undefined
+    const installId = typeof body.appCopyRef === 'string' && INSTALL_ID_RE.test(body.appCopyRef) ? body.appCopyRef : undefined
 
     let replaced = 0
     if (installId !== undefined) {
@@ -281,8 +302,8 @@ export function openPairing(host: PairingHost): Pairing {
     const now = host.now()
     const device: Device = {
       id: deviceId,
-      name: cut(text(body.deviceName, 'Phone'), 60),
-      model: cut(text(body.model, ''), 60),
+      name: cut(text(body.phoneName, 'Phone'), 60),
+      model: cut(text(body.llm, ''), 60),
       createdAt: now,
       lastSeenAt: now,
       appVersion,
@@ -291,10 +312,10 @@ export function openPairing(host: PairingHost): Pairing {
     if (installId !== undefined) device.installId = installId
     host.addDevice(device, token)
 
-    host.log('paired', body.deviceName, body.model, client ?? '', replaced > 0 ? `(in place of ${replaced})` : '')
+    host.log('paired', body.phoneName, body.llm, client ?? '', replaced > 0 ? `(in place of ${replaced})` : '')
     host.dbg('pair', 'paired', { device: deviceId, client, replaced, via: call.lan ? 'lan' : 'api' })
-    host.broadcast({ t: 'devices' })
-    answer(call.res, 200, { token, deviceId, mac: { id: host.serverId(), name: host.machineName() } })
+    host.broadcast({ topic: 'phones.changed' })
+    answer(call.res, 200, { secret: token, phoneRef: deviceId, computer: { ref: host.serverId(), handle: host.machineName() } })
   }
 
   function pairingPage(call: Call): void {
@@ -349,7 +370,7 @@ export function openPairing(host: PairingHost): Pairing {
   }
 
   const open: Route = async call => {
-    if (call.path === '/v1/pair' && call.method === 'POST') {
+    if (call.path === '/api/link-phone' && call.method === 'POST') {
       await pair(call)
       return true
     }
@@ -369,34 +390,34 @@ export function openPairing(host: PairingHost): Pairing {
   }
 
   const paired: Route = async call => {
-    if (call.path === '/v1/device/cert' && call.method === 'POST') {
+    if (call.path === '/api/phones/certificate' && call.method === 'POST') {
       const deviceId = call.deviceId
-      if (!deviceId) throw new Refusal(401, 'unauthorized', 'Only a paired phone can ask for a device certificate.')
-      const body = asObject(await call.body())
-      const csr = text(body.csr, '')
+      if (!deviceId) throw new Refusal(401, 'not_signed', 'Only a paired phone can ask for a device certificate.')
+      const body = await apiBody(call)
+      const csr = text(body.certRequest, '')
       let issued: ReturnType<PairingHost['issueDeviceCert']>
       try {
         issued = host.issueDeviceCert(deviceId, csr)
       } catch (e) {
         const r = host.tlsRefusal(e)
-        if (r && r.code === 'no_tls') throw new Refusal(503, 'no_tls', r.message)
-        if (r && r.code === 'bad_csr') throw new Refusal(400, 'bad_csr', r.message)
+        if (r && r.code === 'no_tls') throw new Refusal(503, 'needs_https', r.message)
+        if (r && r.code === 'bad_csr') throw new Refusal(400, 'cert_request_wrong', r.message)
         throw e
       }
       host.setDeviceCert(deviceId, issued.certFingerprint, issued.expiresAt)
       host.certReplaced(deviceId, issued.certFingerprint)
       host.log('device certificate issued', deviceId)
       host.dbg('pair', 'cert-issued', { device: deviceId, fp: issued.certFingerprint })
-      answer(call.res, 200, { cert: issued.cert.toString('base64'), ca: issued.ca.toString('base64'), fingerprint: issued.fingerprint })
+      answer(call.res, 200, { certificate: issued.cert.toString('base64'), authority: issued.ca.toString('base64'), certHash: issued.fingerprint })
       return true
     }
-    if (call.path === '/v1/devices/me' && call.method === 'DELETE') {
+    if (call.path === '/api/phones/self' && call.method === 'DELETE') {
       const deviceId = call.deviceId
       if (deviceId) {
         host.removeDevice(deviceId)
         host.forgetDevice(deviceId)
       }
-      answer(call.res, 200, { ok: true })
+      answer(call.res, 200, { success: true })
       return true
     }
     return false

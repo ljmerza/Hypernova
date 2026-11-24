@@ -1,5 +1,7 @@
 // A stand-in host for the settings piece's tests. It starts no process and touches no file:
 // every function records its call and answers from plain data the test can change.
+// What the other pieces give is in the wire's names (sessions, projects, Codex's state, …); the providers
+// keep the store's names and the app offer the release note's, as the real host does.
 import type { SettingsHost, Provider, ProviderView } from '../../src/http/settings.ts'
 import { Refusal } from '../../src/http/kit.ts'
 
@@ -30,10 +32,10 @@ export function standIn(over: Partial<Record<keyof SettingsHost, unknown>> = {})
   const views = new Map<string, Partial<ProviderView>>()
   const settings: SettingsHost['settings'] = { projectsRoot: '/projects', claudeAgents: false, codex: false }
   const sessions = [
-    { id: 's1', agent: 'claude', state: 'running', cwd: '/projects/a' },
-    { id: 's2', agent: 'codex', state: 'idle', cwd: '/elsewhere' },
-    { id: 's3', state: 'ended' },
-    { id: 's4', agent: 'codex', state: 'ended', cwd: '/gone' },
+    { ref: 's1', engine: 'claude', condition: 'busy', workFolder: '/projects/a' },
+    { ref: 's2', engine: 'codex', condition: 'resting', workFolder: '/elsewhere' },
+    { ref: 's3', condition: 'over' },
+    { ref: 's4', engine: 'codex', condition: 'over', workFolder: '/gone' },
   ]
 
   const base: Record<string, unknown> = {
@@ -52,26 +54,26 @@ export function standIn(over: Partial<Record<keyof SettingsHost, unknown>> = {})
     timeZone: () => 'Europe/Paris',
     battery: () => ({ level: 0.5 }),
     platform: 'darwin',
-    unavailable: { voice: 'no microphone' },
+    unavailable: { showWindow: 'no screen' },
     has: () => true,
-    unavailableRefusal: (f: string) => new Refusal(501, 'unavailable', `This computer can’t ${f}.`),
+    unavailableRefusal: (f: string) => new Refusal(501, 'feature_missing', `This computer can’t ${f}.`),
     settings,
     saveSettings: () => {},
     usage: () => ({ today: 1 }),
     listSessions: () => sessions,
     replacedSessions: () => ({ old: 'new' }),
-    pendingApprovals: () => [{ id: 'a1' }],
-    listProjects: () => [{ path: '/projects/a' }, { path: '/projects/b' }],
+    pendingApprovals: () => [{ ref: 'a1' }],
+    listProjects: () => [{ location: '/projects/a' }, { location: '/projects/b' }],
     createProject: (name: string, git: boolean) => ({ name, git }),
     listProviders: (): ProviderView[] => providers.map((p) => ({ id: p.id, name: p.name, kind: p.kind, hasKey: !!p.apiKey, ...(views.get(p.id) ?? {}) })),
     account: () => ({ signedIn: true }),
-    lanInfo: () => ({ port: 4443, addresses: ['192.168.1.2'], fingerprint: 'ab:cd' }),
+    lanInfo: () => ({ listenOn: 4443, ips: ['192.168.1.2'], certHash: 'ab:cd' }),
     hasDeviceCert: () => true,
-    appInfo: () => ({ app: 1 }),
-    filesState: () => ({ browseOutsideProjects: false }),
-    updateView: () => ({ autoUpdate: true }),
-    debugView: () => ({ on: false }),
-    codexState: () => ({ enabled: false, version: '0.50.0' }),
+    appInfo: () => ({ versionCode: 4200, versionName: '0.42.0' }),
+    filesState: () => ({ openBeyondWorkspaces: false }),
+    updateView: () => ({ automatic: true }),
+    debugView: () => ({ engaged: false }),
+    codexState: () => ({ isOn: false, release: '0.50.0' }),
     claudeStartMode: () => 'default',
     updateNotice: (agent: string, version: string | null) => ({ agent, version }),
     listDevices: () => [{ id: 'd1' }],
@@ -94,7 +96,7 @@ export function standIn(over: Partial<Record<keyof SettingsHost, unknown>> = {})
     checkReleaseNow: () => {},
     setLanAccess: () => {},
     debugHours: 24,
-    setDebug: (on: boolean, hours: number, by?: string) => ({ on, hours, by }),
+    setDebug: (on: boolean, hours: number, by?: string) => ({ engaged: on, hours, by }),
     onDebugChange: () => {},
     startAgentUpdates: () => {},
     refreshCodexAccount: async () => ({ refreshed: true }),
@@ -106,13 +108,13 @@ export function standIn(over: Partial<Record<keyof SettingsHost, unknown>> = {})
     claudeModelsNow: () => ['opus'],
     claudeChoicesNow: () => ['choices'],
     settingsReply: async (m: unknown, cm: unknown, cc: unknown) => ({ codexModels: m, claudeModels: cm, claudeChoices: cc }),
-    isRuleChange: (b: any) => b && b.rule !== undefined,
-    changeRule: (b: any) => ({ changed: true, agent: b.agent ?? 'claude', key: 'permissions' }),
-    changeSetting: async (b: any) => ({ changed: b.same !== true, agent: b.agent ?? 'claude', key: b.key ?? 'theme' }),
-    undoChange: (b: any) => ({ agent: b.agent ?? 'claude', key: b.key ?? 'theme', undone: true }),
+    isRuleChange: (b: any) => b && b.policy !== undefined,
+    changeRule: (b: any) => ({ altered: true, engine: b.engine ?? 'claude', field: 'permissions' }),
+    changeSetting: async (b: any) => ({ altered: b.same !== true, engine: b.engine ?? 'claude', field: b.field ?? 'theme' }),
+    undoChange: (b: any) => ({ engine: b.engine ?? 'claude', field: b.field ?? 'theme', undone: true }),
     settingsForm: async (agent: string) => ({ form: agent }),
-    changeFormSetting: async (b: any) => ({ changed: b.same !== true, agent: b.agent ?? 'codex', key: b.key ?? 'model' }),
-    undoFormChange: (b: any) => ({ agent: b.agent ?? 'codex', key: b.key ?? 'model', undone: true }),
+    changeFormSetting: async (b: any) => ({ altered: b.same !== true, engine: b.engine ?? 'codex', field: b.field ?? 'model' }),
+    undoFormChange: (b: any) => ({ engine: b.engine ?? 'codex', field: b.field ?? 'model', undone: true }),
     versionRoute: async () => false,
     mcpRoute: async () => false,
     extrasRoute: async () => false,
@@ -122,7 +124,7 @@ export function standIn(over: Partial<Record<keyof SettingsHost, unknown>> = {})
     exists: (p: string) => p === '/exists' || p === '/new-root',
     editProvider: (body: any, id?: string) => {
       const p = id ? providers.find((x) => x.id === id) : undefined
-      if (id && !p) throw new Refusal(404, 'no_provider', 'That provider isn’t set up on this Mac.')
+      if (id && !p) throw new Refusal(404, 'backend_missing', 'That provider isn’t set up on this Mac.')
       const provider: Provider = p ?? { id: body.id ?? 'new1', name: body.name ?? 'New', kind: body.kind ?? 'custom', baseUrl: body.baseUrl ?? null, apiKey: body.apiKey ?? null }
       if (!p) providers.push(provider)
       return { provider, keyChanged: body.keyChanged === true, addressChanged: body.addressChanged === true, keyDropped: body.keyDropped === true }
@@ -140,7 +142,7 @@ export function standIn(over: Partial<Record<keyof SettingsHost, unknown>> = {})
     },
     cleanKey: (raw: unknown) => (typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null),
     openRouterUrl: 'https://openrouter.ai/api',
-    checkProvider: async (o: any) => ({ state: 'ok', text: 'Fine.', models: [], balance: null, checkedAt: 5, echo: { kind: o.kind, name: o.name, baseUrl: o.baseUrl, hasKey: o.apiKey !== null } }),
+    checkProvider: async (o: any) => ({ condition: 'fine', content: 'Fine.', llms: [], credit: null, verifiedTime: 5, echo: { kind: o.kind, name: o.name, baseUrl: o.baseUrl, hasKey: o.apiKey !== null } }),
     hasBalance: (p: Provider | null) => p !== null && p.kind === 'openrouter',
     checkBalance: async () => {},
     providerSaved: async () => {},
@@ -155,7 +157,7 @@ export function standIn(over: Partial<Record<keyof SettingsHost, unknown>> = {})
     saveAttachment: async (name: string, body: AsyncIterable<Buffer>) => {
       let size = 0
       for await (const c of body) size += c.length
-      return { name, size }
+      return { handle: name, byteCount: size }
     },
     maxClientLog: 500,
     isClientLogType: (t: string | undefined) => typeof t === 'string' && t.startsWith('text/plain'),
@@ -163,7 +165,7 @@ export function standIn(over: Partial<Record<keyof SettingsHost, unknown>> = {})
     saveClientLog: async (_id: string, body: AsyncIterable<Buffer>) => {
       let size = 0
       for await (const c of body) size += c.length
-      return { size }
+      return { byteCount: size }
     },
     listDir: async (p: string) => ({ dir: p }),
     listFolders: async (p: string | null, hidden: boolean) => ({ path: p, hidden }),

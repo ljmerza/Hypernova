@@ -32,7 +32,8 @@ export type Stand = {
   providers: Provider[]
   models: Record<string, ModelOption[]>
   codexModels: CodexModel[]
-  addSession(s: Partial<SessionRec> & { id: string }): SessionRec
+  /** A session in the wire's names, as the host now gives it (`ref`, `condition`, `workFolder`…). */
+  addSession(s: Partial<SessionRec> & { ref: string }): SessionRec
   /** A file in the attachments folder. */
   attachment(name: string): string
   /** A transcript file for a session. */
@@ -67,16 +68,16 @@ export function makeStand(): Stand {
   const heldList: Stand['heldList'] = []
   const flags = { shared: true, hooks: true, agentsOn: false, root: false, claudeHere: true, codexInstalled: true, sdkMissing: false, ranAsJob: true }
   const providers: Provider[] = [
-    { id: 'anthropic', name: 'Anthropic', kind: 'anthropic' },
-    { id: 'or', name: 'OpenRouter', kind: 'openrouter' },
+    { ref: 'anthropic', handle: 'Anthropic', category: 'anthropic' },
+    { ref: 'or', handle: 'OpenRouter', category: 'openrouter' },
   ]
   const models: Record<string, ModelOption[]> = {
-    anthropic: [{ value: null, model: 'claude-default' }, { value: 'opus', model: 'claude-opus' }, { value: 'sonnet' }],
-    or: [{ value: null, model: 'or-default', price: { input: 1, output: 2 } }, { value: 'free-one', model: 'free/one', price: { input: 0, output: 0 } }, { value: 'paid-one', model: 'paid/one', price: { input: 3, output: 4 } }],
+    anthropic: [{ setTo: null, llm: 'claude-default' }, { setTo: 'opus', llm: 'claude-opus' }, { setTo: 'sonnet' }],
+    or: [{ setTo: null, llm: 'or-default', cost: { input: 1, output: 2 } }, { setTo: 'free-one', llm: 'free/one', cost: { input: 0, output: 0 } }, { setTo: 'paid-one', llm: 'paid/one', cost: { input: 3, output: 4 } }],
   }
   const codexModels: CodexModel[] = [
-    { value: 'gpt-a', name: 'GPT A', isDefault: true, efforts: ['low', 'medium', 'high'] },
-    { value: 'gpt-b', name: 'GPT B', isDefault: false, efforts: ['medium'] },
+    { setTo: 'gpt-a', handle: 'GPT A', isUsual: true, thinkingLevels: ['low', 'medium', 'high'] },
+    { setTo: 'gpt-b', handle: 'GPT B', isUsual: false, thinkingLevels: ['medium'] },
   ]
   const next = (p: string) => `${p}${++counter}`
 
@@ -87,7 +88,7 @@ export function makeStand(): Stand {
     exists: (p) => existsSync(p),
     isDir: (p) => { try { return statSync(p).isDirectory() } catch { return false } },
     getSession: (id) => sessions.get(id),
-    sessionView: (id) => { const s = sessions.get(id); return s ? { id: s.id, state: s.state, model: s.model ?? null } : undefined },
+    sessionView: (id) => { const s = sessions.get(id); return s ? { ref: s.ref, condition: s.condition, llm: s.llm ?? null } : undefined },
     upsertSession: (id, patch) => {
       rec('upsertSession', id, patch)
       const s = sessions.get(id)
@@ -109,7 +110,7 @@ export function makeStand(): Stand {
     getManaged: (id) => managed.get(id),
     saveManaged: (m) => { rec('saveManaged', m); managed.set(m.id, m) },
     setManagedProvider: (id, p) => { rec('setManagedProvider', id, p); const m = managed.get(id); if (m) m.providerId = p },
-    needSdk: async () => { rec('needSdk'); if (flags.sdkMissing) throw new Refusal(409, 'sdk_missing', 'The SDK isn’t installed.') },
+    needSdk: async () => { rec('needSdk'); if (flags.sdkMissing) throw new Refusal(409, 'agent_kit_absent', 'The SDK isn’t installed.') },
     runPrompt: (id, text, clientId) => { rec('runPrompt', id, text, clientId); return false },
     createRun: (o) => { rec('createRun', o); return next('run') },
     runIsBusy: () => false,
@@ -140,9 +141,9 @@ export function makeStand(): Stand {
     codexInstalled: () => flags.codexInstalled,
     claudeHere: () => flags.claudeHere,
     createCodexSession: async (o) => { rec('createCodexSession', o); return next('cx') },
-    findProvider: (id) => providers.find(p => p.id === id) ?? null,
-    getProvider: (id) => providers.find(p => p.id === id) ?? providers[0]!,
-    listModels: async (pid) => [{ models: models[pid] ?? [] }],
+    findProvider: (id) => providers.find(p => p.ref === id) ?? null,
+    getProvider: (id) => providers.find(p => p.ref === id) ?? providers[0]!,
+    listModels: async (pid) => [{ llms: models[pid] ?? [] }],
     isClaudeEffort: (v): v is string => typeof v === 'string' && ['low', 'medium', 'high', 'xhigh', 'max'].includes(v),
     bypassBlockedByRoot: () => flags.root,
     allowedPath: (p) => { const r = resolve(projects, p); return r.startsWith(projects + '/') ? r : null },
@@ -171,10 +172,10 @@ export function makeStand(): Stand {
     sessions, managed, terms, drifted, jobs, pending, live, restarting, sdk, codex, switched, cleared, rebuilding, heldList,
     flags, providers, models, codexModels,
     addSession(s) {
-      const cwd = join(projects, 'p-' + s.id)
+      const cwd = join(projects, 'p-' + s.ref)
       mkdirSync(cwd, { recursive: true })
-      const full: SessionRec = { state: 'idle', cwd, transcriptPath: join(dir, 'transcripts', s.id + '.jsonl'), queue: [], ...s }
-      sessions.set(full.id, full)
+      const full: SessionRec = { condition: 'resting', workFolder: cwd, transcriptPath: join(dir, 'transcripts', s.ref + '.jsonl'), upcoming: [], ...s }
+      sessions.set(full.ref, full)
       return full
     },
     attachment(name) { const p = join(attachDir, name); writeFileSync(p, 'x'); return p },

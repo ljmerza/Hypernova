@@ -108,7 +108,10 @@ const records = openRecords({
   isReplaced: (id) => replacedOf(id) != null,
   cutByRestart: (id) => cutByRestart(id),
   runsAgain: (id) => runsAgain(id),
-  folderView: (cwd) => folderView(cwd),
+  folderView: (cwd) => {
+    const f = folderView(cwd)
+    return { browsable: f.canOpenFolder, outsideProjects: f.beyondWorkspaces }
+  },
   switchLink: (id) => {
     // Only a session that switched agents carries the links.
     const { from, to } = linkOf(id)

@@ -3,13 +3,14 @@ import type { KeeperMeta, KeeperState, TerminalApp } from '../../termkeep/wire.t
 
 export type { KeeperMeta, KeeperState, TerminalApp }
 
-export type SessionTerm = { id: string; mac: number; phone: number; unqueue?: true }
+/** A session's terminal, under the wire's `Session.term` names (`ref`, `computerCols`, `handsetCols`, `unqueue`). */
+export type SessionTerm = { ref: string; computerCols: number; handsetCols: number; unqueue?: true }
 
-/** The server's live record of a session, as far as this module reads it. */
+/** The server's live record of a session, as far as this module reads it (the wire's `Session` names). */
 export type SessionRec = {
-  id: string
-  term: SessionTerm | null
-  bypassAvailable?: boolean
+  ref: string
+  tty: SessionTerm | null
+  canSkipAsking?: boolean
   [k: string]: unknown
 }
 

@@ -105,17 +105,22 @@ test('a phone passes only bytes, resize and scrolling to the holder; the holder 
   assert.ok(await until(() => f.frames.length >= 1))
   assert.deepEqual(f.frames[0].json, { t: 'hello', v: 1, role: 'phone', cols: 77, rows: 22, snapshot: true })
   assert.ok(await until(() => phone.sent.length >= 1))
-  assert.equal(phone.json()[0].t, 'hello')
+  assert.equal(phone.json()[0].topic, 'tty.opened')
 
   phone.type(Buffer.from('typed\r'), true)
-  phone.type(JSON.stringify({ t: 'resize', cols: 90, rows: 30 }), false)
-  phone.type(JSON.stringify({ t: 'scroll', data: `${ESC}[<64;3;4M` }), false)
+  phone.type(JSON.stringify({ topic: 'tty.sized', width: 90, height: 30 }), false)
+  phone.type(JSON.stringify({ topic: 'scroll', data: `${ESC}[<64;3;4M` }), false)
   // Everything else is dropped.
   for (const m of [
     { t: 'kill' }, { t: 'paste', text: 'rm -rf', id: 1 }, { t: 'mode', mode: 'bypassPermissions', id: 2 }, { t: 'unqueue', id: 3 },
     { t: 'move', to: null }, { t: 'screen' }, { t: 'hello', v: 1, role: 'control' }, { t: 'detach' },
     { t: 'keys', data: 'typed via keys' }, { t: 'scroll', data: 'ls\r' }, { t: 'scroll', data: `${ESC}[<0;3;4M` },
     { t: 'resize', cols: 'wide', rows: 3 }, [1, 2], 'just text',
+    // The old names are dropped now, and so is anything else under the new ones.
+    { t: 'resize', cols: 91, rows: 31 }, { t: 'scroll', data: `${ESC}[5~` }, { topic: 'tty.sized', cols: 92, rows: 32 },
+    { topic: 'resize', width: 93, height: 33 }, { topic: 'tty.sized', width: 'wide', height: 3 },
+    { topic: 'scroll', data: 'ls\r' }, { topic: 'keys', data: 'typed via keys' }, { topic: 'kill' },
+    { topic: 'paste', text: 'rm -rf', id: 4 },
   ]) phone.type(JSON.stringify(m), false)
   phone.type('{not json', false)
   phone.type(Buffer.from([0xff, 0x00]), false)
@@ -133,18 +138,18 @@ test('a phone passes only bytes, resize and scrolling to the holder; the holder 
     { bytes: 'hi', type: 1 },
   ])
 
-  // From the holder: JSON as it is (text), bytes as they are (binary); an unknown frame type dropped.
+  // From the holder: JSON under the phone's names (text), bytes as they are (binary); an unknown frame type dropped.
   const n = phone.sent.length
   f.say({ t: 'state', cols: 1, rows: 2, extra: 'kept' })
   f.sayRaw(wire.packFrame(1, Buffer.from([0x1b, 0x5b, 0x48, 0xe2, 0x9c])))
   f.sayRaw(wire.packFrame(9, 'odd'))
   f.say({ t: 'moved', to: null, text: 'went elsewhere' })
   assert.ok(await until(() => phone.sent.length === n + 3))
-  assert.deepEqual(JSON.parse(String(phone.sent[n].data)), { t: 'state', cols: 1, rows: 2, extra: 'kept' })
+  assert.deepEqual(JSON.parse(String(phone.sent[n].data)), { topic: 'tty.status', width: 1, height: 2, extra: 'kept' })
   assert.equal(phone.sent[n].binary, false)
   assert.equal(phone.sent[n + 1].binary, true)
   assert.deepEqual([...(phone.sent[n + 1].data as Buffer)], [0x1b, 0x5b, 0x48, 0xe2, 0x9c])
-  assert.deepEqual(JSON.parse(String(phone.sent[n + 2].data)), { t: 'moved', to: null, text: 'went elsewhere' })
+  assert.deepEqual(JSON.parse(String(phone.sent[n + 2].data)), { topic: 'tty.relocated', to: null, text: 'went elsewhere' })
 
   // The phone closes: the holder connection closes, later messages are dropped.
   phone.close(1000, 'bye')
@@ -164,11 +169,11 @@ test('relay over a real holder: snapshot and bytes; typing as bytes; scrolling a
   assert.ok(await screenShows(holders, s.id, /READY phoned/))
   const p1 = new FakePhone()
   holders.relayPhone(s.id, p1, 60, 20)
-  assert.ok(await until(() => p1.json().some(m => m.t === 'snapshot')))
+  assert.ok(await until(() => p1.json().some(m => m.topic === 'tty.screen')))
   const hello = p1.json()[0]
-  assert.equal(hello.t, 'hello')
+  assert.equal(hello.topic, 'tty.opened')
   assert.equal(hello.id, s.id)
-  assert.match(p1.json().find(m => m.t === 'snapshot').data, /READY phoned/)
+  assert.match(p1.json().find(m => m.topic === 'tty.screen').data, /READY phoned/)
   assert.ok(await until(() => holders.info(s.id)?.state?.phone === 1))
   assert.ok(await until(() => { const r = readRec(s.rec); return !!r && r.sizes.some(z => z[0] === 60 && z[1] === 20) }))
 
@@ -177,7 +182,7 @@ test('relay over a real holder: snapshot and bytes; typing as bytes; scrolling a
   holders.relayPhone(s.id, p2, 70, 25)
   assert.ok(await until(() => { const r = readRec(s.rec)!; const z = r.sizes[r.sizes.length - 1]; return z[0] === 70 && z[1] === 25 }))
   // The first phone scrolls: reaches the program, and the size stays the second phone's.
-  p1.type(JSON.stringify({ t: 'scroll', data: `${ESC}[5~` }), false)
+  p1.type(JSON.stringify({ topic: 'scroll', data: `${ESC}[5~` }), false)
   assert.ok(await until(() => (readRec(s.rec)!.input).includes(`${ESC}[5~`)))
   await sleep(300)
   const r1 = readRec(s.rec)!
@@ -189,7 +194,7 @@ test('relay over a real holder: snapshot and bytes; typing as bytes; scrolling a
   // The program's output comes back as bytes.
   assert.ok(await until(() => p1.bytes().includes('got "hello"')))
   // Resize.
-  p2.type(JSON.stringify({ t: 'resize', cols: 81, rows: 23 }), false)
+  p2.type(JSON.stringify({ topic: 'tty.sized', width: 81, height: 23 }), false)
   assert.ok(await until(() => { const r = readRec(s.rec)!; const z = r.sizes[r.sizes.length - 1]; return z[0] === 81 && z[1] === 23 }))
 
   // The holder ends: the phones get its exit and are closed with 1000.
@@ -197,8 +202,9 @@ test('relay over a real holder: snapshot and bytes; typing as bytes; scrolling a
   assert.ok(await until(() => p1.closed !== null && p2.closed !== null))
   assert.deepEqual(p1.closed, { code: 1000, reason: 'ended' })
   assert.deepEqual(p2.closed, { code: 1000, reason: 'ended' })
-  const exit = p1.json().find(m => m.t === 'exit')
-  assert.equal(exit.code, 3)
+  const exit = p1.json().find(m => m.topic === 'tty.closed')
+  assert.equal(exit.exitStatus, 3)
+  assert.equal(exit.code, undefined)
   assert.equal(exit.text, undefined) // the last screen goes to the control connection only
 })
 
@@ -213,21 +219,21 @@ test('a move is followed to the new holder without closing the phone', async () 
   assert.ok(await screenShows(holders, b.id, /READY mover-b/))
   const phone = new FakePhone()
   holders.relayPhone(a.id, phone, 80, 24)
-  assert.ok(await until(() => phone.json().some(m => m.t === 'snapshot')))
-  phone.type(JSON.stringify({ t: 'resize', cols: 88, rows: 26 }), false)
+  assert.ok(await until(() => phone.json().some(m => m.topic === 'tty.screen')))
+  phone.type(JSON.stringify({ topic: 'tty.sized', width: 88, height: 26 }), false)
   await sleep(100)
   assert.equal(holders.moveTerm(a.id, b.id, 'carried on'), true)
-  assert.ok(await until(() => phone.json().filter(m => m.t === 'hello').length === 2))
-  const hellos = phone.json().filter(m => m.t === 'hello')
+  assert.ok(await until(() => phone.json().filter(m => m.topic === 'tty.opened').length === 2))
+  const hellos = phone.json().filter(m => m.topic === 'tty.opened')
   assert.equal(hellos[1].id, b.id)
-  assert.ok(await until(() => phone.json().filter(m => m.t === 'snapshot').length === 2))
-  assert.match(phone.json().filter(m => m.t === 'snapshot')[1].data, /READY mover-b/)
-  assert.equal(phone.json().some(m => m.t === 'moved'), false)
+  assert.ok(await until(() => phone.json().filter(m => m.topic === 'tty.screen').length === 2))
+  assert.match(phone.json().filter(m => m.topic === 'tty.screen')[1].data, /READY mover-b/)
+  assert.equal(phone.json().some(m => m.topic === 'tty.relocated' || m.t === 'moved'), false)
   // A ends (300 ms after the move): the phone stays open, on B, at the size it last asked for.
   assert.ok(await until(() => !holders.has(a.id)))
   await sleep(200)
   assert.equal(phone.closed, null)
-  assert.equal(phone.json().some(m => m.t === 'exit'), false)
+  assert.equal(phone.json().some(m => m.topic === 'tty.closed'), false)
   phone.type(Buffer.from('to-b'), true)
   assert.ok(await until(() => readRec(b.rec)!.input.includes('to-b')))
   assert.equal((readRec(a.rec)!.input).includes('to-b'), false)

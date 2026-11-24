@@ -165,7 +165,7 @@ export function makeHost(dirs: { agent: string; home: string }, over: Record<str
     upsertSession: (id: string, patch: Record<string, unknown>) => {
       calls.upserts.push([id, patch])
       calls.order.push(`upsert ${id}`)
-      const rec = sessions.get(id) ?? { id, term: null }
+      const rec = sessions.get(id) ?? { ref: id, tty: null }
       Object.assign(rec, patch)
       sessions.set(id, rec)
       return rec

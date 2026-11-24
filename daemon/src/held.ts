@@ -143,7 +143,7 @@ export function editHeld(sessionId: string, heldId: string, text: string): 'ok' 
   const e = held[sessionId]?.find((x) => x.id === heldId)
   if (!e) return 'gone'
   if (sending.get(sessionId) === heldId) return 'sending'
-  e.prompt = withAttachments(text, splitAttachments(e.prompt).files.map((f) => f.path))
+  e.prompt = withAttachments(text, splitAttachments(e.prompt).files.map((f) => f.location))
   delete e.editing
   save()
   ops?.changed(sessionId)

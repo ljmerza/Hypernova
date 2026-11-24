@@ -7,7 +7,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { API_PORT, LOCAL_PORT, PROTOCOL, SUPPORT, VERSION, claudeCached, claudeVersion, installedClaudeVersion, log, macName, randomToken, systemZone, tail } from './util.ts'
+import { API_PORT, LOCAL_PORT, SUPPORT, VERSION, claudeCached, claudeVersion, installedClaudeVersion, log, macName, randomToken, systemZone, tail } from './util.ts'
 import * as store from './store.ts'
 import * as hub from './hub.ts'
 import * as lan from './lan.ts'
@@ -73,6 +73,10 @@ import { DEBUG_HOURS, dbg as debugLine, dbgError as debugError, debugOn, debugVi
 import type { Fields } from './debug-scrub.ts'
 import { knownSecret } from './debug-scrub.ts'
 import { openServers, wsTiming } from './http/server.ts'
+import { openDoor } from './legacy-door.ts'
+
+/** The wire's version (GET /api/health's wireVersion, the Protocol header): 2 since the names changed. The legacy door's GET /v1/health still says 1. */
+const WIRE_VERSION = 2
 import { statusRoute } from './claude-status.ts'
 import { groupedHex, openPairing } from './http/pairing.ts'
 import { DEDUP_WINDOW_MS, openSending } from './http/send.ts'
@@ -424,11 +428,22 @@ const sessionRoutes = openSessionRoutes({
   deferredRefusal: (e) => (e instanceof DeferredError ? { code: e.code, message: e.message } : null),
 })
 
+// ── The legacy door: what the apps of protocol 1 are told (legacy-door.ts) ──
+const door = openDoor({
+  serverId: () => store.identity.id,
+  machineName: () => macName(),
+  machine: MACHINE,
+  version: VERSION,
+  platform: PLATFORM,
+  appInfo: () => pairing.appInfo(),
+  pingMs: () => wsTiming.pingMs,
+})
+
 // ── The listeners ────────────────────────────────────────────────────────
 const servers = openServers({
   apiPort: API_PORT,
   localPort: LOCAL_PORT,
-  protocol: PROTOCOL,
+  protocol: WIRE_VERSION,
   get machine() {
     return MACHINE
   },
@@ -458,6 +473,10 @@ const servers = openServers({
   qaShot: (target, bytes, type) => qaShot(target, bytes, type),
   qaShotPath: (name) => qaShotPath(name),
   sendFile: (res, path) => sendFile(res, path),
+  appInfo: () => pairing.appInfo(),
+  legacy: (call) => door.legacy(call),
+  legacyFeed: (ws, device, admin) => door.legacyFeed(ws, device, admin),
+  legacyRefusal: () => door.legacyRefusal(),
   snapshot: (deviceId) => settingsPiece.snapshot(deviceId),
   addClient: (c) => hub.addClient(c),
   redeemTicket: (ticket) => terms.redeemTicket(ticket),

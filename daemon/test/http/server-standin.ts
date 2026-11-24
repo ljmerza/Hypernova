@@ -17,6 +17,13 @@ export const TOKENS: Record<string, string> = { tokA: 'devA', tokB: 'devB' }
 /** The header the stand-in local-network listener reads a "verified certificate" from: `<device>:<fingerprint>`. */
 export const CERT_HEADER = 'x-test-cert'
 
+/** The `Protocol` number the stand-in host speaks (and the helpers below send on `/api/…`). */
+export const PROTOCOL = 2
+export const APP = { versionCode: 4200, versionName: '0.42.0' }
+export const LEGACY_REFUSAL = { refusal: { cause: 'app_too_old', sentence: 'Update the app.' } }
+
+export type LegacyFeedRec = { ws: WebSocket; device: string | null; admin: boolean; closed: boolean }
+
 export type ClientRec = { send(text: string): void; phone: boolean; resync?: () => void; removed: boolean }
 
 export type Rig = {
@@ -40,6 +47,9 @@ export type Rig = {
   clients: ClientRec[]
   relays: { term: string; ws: WebSocket; cols: number; rows: number }[]
   tickets: Map<string, { term: string; device: string | null }>
+  app: { info: { versionCode: number; versionName: string } | null }
+  legacyCalls: Call[]
+  legacyFeeds: LegacyFeedRec[]
   startedCalls: number
   stopperCalls: number
   close(): Promise<void>
@@ -75,6 +85,9 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
     clients: [] as ClientRec[],
     relays: [] as Rig['relays'],
     tickets: new Map<string, { term: string; device: string | null }>(),
+    app: { info: APP as { versionCode: number; versionName: string } | null },
+    legacyCalls: [] as Call[],
+    legacyFeeds: [] as LegacyFeedRec[],
     startedCalls: 0,
     stopperCalls: 0,
   }
@@ -90,7 +103,7 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
   const openRoutes: Route[] = [
     async (call) => {
       const p = call.path
-      if (p === '/v1/pair' || p === '/v1/device/cert' || p === '/download/android' || p === '/download/android/Hypernova.apk' || p === '/pair' || p === '/open') {
+      if (p === '/api/link-phone' || p === '/api/phones/certificate' || p === '/download/android' || p === '/download/android/Hypernova.apk' || p === '/pair' || p === '/open') {
         rig.routeCalls.push({ list: 'open', call })
         answer(call.res, 200, { list: 'open', path: p, deviceId: call.deviceId, admin: call.admin, lan: call.lan })
         return true
@@ -99,12 +112,14 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
     },
     async (call) => {
       const p = call.path
-      if (!p.startsWith('/throw/')) return false
-      const kind = p.slice('/throw/'.length)
+      const prefix = p.startsWith('/api/throw/') ? '/api/throw/' : '/throw/'
+      if (!p.startsWith(prefix)) return false
+      const kind = p.slice(prefix.length)
       if (kind === 'refusal') throw new Refusal(409, 'conflict', 'Nope.', { hint: 'try again', n: 2 })
       if (kind === 'plain') throw { status: 422, code: 'plain_code', message: 'Plain.', extra: { field: 'x' } }
       if (kind === 'error') throw new Error('boom')
       if (kind === 'string') throw 'just a string'
+      if (kind === 'notfound') throw new Refusal(404, 'not_found', 'Unknown endpoint.')
       if (kind === '501') throw { status: 501, code: 'not_here', message: 'Not on this machine.' }
       if (kind === '503') throw new Refusal(503, 'busy', 'Busy.')
       if (kind === 'body') { await call.body(); answer(call.res, 200, { ok: true }); return true }
@@ -122,7 +137,7 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
   const host: ServerHost = {
     apiPort: 0,
     localPort: 0,
-    protocol: 7,
+    protocol: PROTOCOL,
     machine: 'Mac',
     machineName: () => 'test-box',
     adminToken: ADMIN,
@@ -148,8 +163,11 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
     wasReplaced: (id) => id === 'old' || id === 'old-but-live',
     replacement: (id) => (id === 'old' ? 'new' : 'other'),
     openRoutes,
-    pairedRoutes: [tryEcho('paired', rig, '/v1/echo'), tryEcho('paired', rig, '/v1/sessions/')],
-    localRoutes: [tryEcho('local', rig, '/v1/local-only')],
+    pairedRoutes: [tryEcho('paired', rig, '/api/echo'), tryEcho('paired', rig, '/api/chats/')],
+    localRoutes: [tryEcho('local', rig, '/local/only'), async (c) => {
+      if (c.path !== '/local/throw') return false
+      throw new Refusal(404, 'not_found', 'Unknown endpoint.')
+    }],
     servePreview(_req, res, token, rest, setCookie) {
       rig.previews.push({ token, rest, setCookie })
       if (token !== 'good') return false
@@ -184,6 +202,18 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
       return t
     },
     relayPhone(term, ws, cols, rows) { rig.relays.push({ term, ws, cols, rows }) },
+    appInfo: () => rig.app.info,
+    legacy(c) {
+      rig.legacyCalls.push(c)
+      answer(c.res, 410, { legacy: true, path: c.path, deviceId: c.deviceId, admin: c.admin, lan: c.lan, method: c.method })
+    },
+    legacyFeed(ws, device, admin) {
+      const rec: LegacyFeedRec = { ws, device, admin, closed: false }
+      rig.legacyFeeds.push(rec)
+      ws.send('legacy-hello')
+      return () => { rec.closed = true }
+    },
+    legacyRefusal: () => LEGACY_REFUSAL,
     started() {
       rig.startedCalls++
       return () => { rig.stopperCalls++ }
@@ -217,9 +247,16 @@ export async function makeRig(over: Partial<ServerHost> = {}): Promise<Rig> {
 
 export type Reply = { status: number; headers: IncomingHttpHeaders; text: string; json: any }
 
-export function call(port: number, path: string, opts: { method?: string; headers?: Record<string, string>; body?: string | Buffer } = {}): Promise<Reply> {
+/** The headers a new app sends: `Protocol: 2` on every `/api/…` path unless the test names its own or asks for none. */
+export function withProtocol(path: string, headers: Record<string, string> = {}, noProtocol = false): Record<string, string> {
+  const own = Object.keys(headers).some((h) => h.toLowerCase() === 'protocol')
+  if (noProtocol || own || !path.startsWith('/api/')) return { ...headers }
+  return { protocol: String(PROTOCOL), ...headers }
+}
+
+export function call(port: number, path: string, opts: { method?: string; headers?: Record<string, string>; body?: string | Buffer; noProtocol?: boolean } = {}): Promise<Reply> {
   return new Promise((resolve, reject) => {
-    const headers: Record<string, string> = { ...opts.headers }
+    const headers: Record<string, string> = withProtocol(path, opts.headers, opts.noProtocol)
     if (opts.body !== undefined && !Object.keys(headers).some((h) => h.toLowerCase() === 'transfer-encoding')) {
       headers['content-length'] = String(Buffer.byteLength(opts.body))
     }
@@ -244,9 +281,9 @@ export const bearer = (t: string) => ({ authorization: `Bearer ${t}` })
 export const cert = (device: string, fp: string) => ({ [CERT_HEADER]: `${device}:${fp}` })
 
 /** Opens a WebSocket; resolves with it once open, or with the HTTP status of a refused upgrade. */
-export function openWs(port: number, path: string, headers: Record<string, string> = {}): Promise<{ ws: WebSocket; messages: string[]; refused?: number }> {
+export function openWs(port: number, path: string, headers: Record<string, string> = {}, noProtocol = false): Promise<{ ws: WebSocket; messages: string[]; refused?: number }> {
   return new Promise((resolve) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers })
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { headers: withProtocol(path, headers, noProtocol) })
     const messages: string[] = []
     ws.on('message', (d) => messages.push(d.toString()))
     ws.on('open', () => resolve({ ws, messages }))
@@ -285,3 +322,7 @@ export function ensure<T>(v: T | undefined | null): T {
 
 export { Refusal }
 export type { Duplex, ServerResponse }
+
+/** Today's error shape (kept paths) and the wire's new one (`/api/…`). */
+export const errOld = (code: string, message: string, extra: Record<string, unknown> = {}) => ({ error: { code, message, ...extra } })
+export const errNew = (cause: string, sentence: string, extra: Record<string, unknown> = {}) => ({ refusal: { cause, sentence, ...extra } })

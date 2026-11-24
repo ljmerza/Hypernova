@@ -59,7 +59,7 @@ const until = waiter({ ms: 60_000, every: 150 })
 const transcript = (id: string) => {
   const r = hub.getSession(id)
   if (!r) return ''
-  const p = hub.transcriptPathFor(r.cwd, id)
+  const p = hub.transcriptPathFor(r.workFolder, id)
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 const replied = (id: string) => transcript(id).includes(CANNED)
@@ -140,7 +140,7 @@ function phone(tid: string, cols: number, rows: number) {
       const m = JSON.parse(String(d))
       if (m.t === 'hello') term.unicode.activeVersion = m.unicode === '15-graphemes' ? '15-graphemes' : '6'
       if ((m.t === 'hello' || m.t === 'state') && m.cols && m.rows) put(() => term.resize(m.cols, m.rows))
-      if (m.t === 'snapshot') {
+      if (m.topic === 'overview.full') {
         snapshots++
         put(async () => {
           term.reset()
@@ -181,7 +181,7 @@ async function fromTheBox(): Promise<void> {
     if (await panelOf((await lines(tid)).join('\n'))) pressKeys(tid, ' ')
     await sleep(500)
   }
-  await until('the session at rest', () => hub.getSession(id)?.state === 'idle' && !waiting(id), 30_000)
+  await until('the session at rest', () => hub.getSession(id)?.condition === 'resting' && !waiting(id), 30_000)
 }
 
 test('a phone opening a job’s terminal that another `claude attach` drew last sees it drawn for its own size', { skip, timeout: 240_000 }, async () => {

@@ -43,7 +43,7 @@ test('held prompts go in order once the session is ready, and not before', async
   held.hold('s1', 'first', 'c1')
   held.hold('s1', 'second', 'c2')
   assert.deepEqual(held.heldOf('s1').map((e) => e.prompt), ['first', 'second'])
-  assert.deepEqual(held.heldView('s1').held?.map((h) => [h.text, h.clientId]), [['first', 'c1'], ['second', 'c2']])
+  assert.deepEqual(held.heldView('s1').held?.map((h) => [h.content, h.sendRef]), [['first', 'c1'], ['second', 'c2']])
   assert.ok(changed.includes('s1'), 'its clients hear of it')
   await held.drain('s1', () => later())
   assert.equal(sent.length, 0, 'waiting on the owner: nothing typed')
@@ -115,8 +115,8 @@ test('edit keeps its files; edit and remove answer gone for one that left', asyn
   mkdirSync(ATTACH_DIR, { recursive: true })
   writeFileSync(file, 'png')
   const e = held.hold('s6', `@"${file}"\n\nlook at this`, null)
-  assert.deepEqual(held.heldView('s6').held?.[0]?.files?.map((f) => f.name), ['shot.png'])
-  assert.equal(held.heldView('s6').held?.[0]?.text, 'look at this')
+  assert.deepEqual(held.heldView('s6').held?.[0]?.documents?.map((f) => f.handle), ['shot.png'])
+  assert.equal(held.heldView('s6').held?.[0]?.content, 'look at this')
   assert.equal(held.editHeld('s6', e.id, 'look at this, closely'), 'ok')
   assert.equal(held.heldOf('s6')[0]?.prompt, `@"${file}"\n\nlook at this, closely`)
   assert.equal(held.editHeld('s6', 'nope', 'x'), 'gone')
@@ -160,7 +160,7 @@ test('one being edited is never sent, nor anything behind it, until the owner ha
     { prompt: 'in edit', at: 1, clientId: 'x1', editing: true },
     { prompt: 'behind it', at: 2, clientId: 'x2' },
   ])
-  assert.deepEqual(held.heldView('ed').held?.map((h) => [h.text, h.editing ?? false]), [['in edit', true], ['behind it', false]])
+  assert.deepEqual(held.heldView('ed').held?.map((h) => [h.content, h.openForChange ?? false]), [['in edit', true], ['behind it', false]])
   // However often the line is looked at, however ready the session is.
   for (let i = 0; i < 5; i++) await held.drain('ed', () => later())
   held.tick(later())
@@ -178,7 +178,7 @@ test('one being edited is never sent, nor anything behind it, until the owner ha
   await held.drain('ed', () => later())
   assert.equal(sent.length, 0)
   assert.equal(held.editHeld('ed', e.id, 'new words'), 'ok')
-  assert.equal(held.heldView('ed').held?.[0]?.editing, undefined)
+  assert.equal(held.heldView('ed').held?.[0]?.openForChange, undefined)
   await held.drain('ed', () => later())
   assert.deepEqual(sent.map((s) => s.prompt), ['new words'])
 

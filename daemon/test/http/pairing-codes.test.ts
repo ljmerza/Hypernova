@@ -25,15 +25,15 @@ test('rule 1: a code is kept only as its SHA-256 hash and handed to knownSecret'
   } finally { await s.done() }
 })
 
-test('rule 2: a code pairs once; a second use is 403 code_expired', async () => {
+test('rule 2: a code pairs once; a second use is 403 pairing_code_spent', async () => {
   const s = await scene()
   try {
     const { code } = await s.p.startPairing()
-    const ok = await call(s.port, 'POST', '/v1/pair', { body: { code } })
+    const ok = await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code } })
     assert.equal(ok.status, 200)
-    const again = await call(s.port, 'POST', '/v1/pair', { body: { code } })
+    const again = await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code } })
     assert.equal(again.status, 403)
-    assert.deepEqual(again.json, { error: { code: 'code_expired', message: 'This pairing code has expired or was already used. Show a new one on your Mac.' } })
+    assert.deepEqual(again.json, { refusal: { cause: 'pairing_code_spent', sentence: 'This pairing code has expired or was already used. Show a new one on your Mac.' } })
     assert.equal(s.h.devices.length, 1)
     assert.equal(keptCodesOf(s.p).length, 0)
   } finally { await s.done() }
@@ -49,9 +49,9 @@ test('rule 2: a code lives 10 minutes by the host clock', async () => {
     assert.equal(s.p.cancelPairing(code), 1, 'still live just before 10 minutes')
     const { code: c2 } = await s.p.startPairing()
     s.h.clock += 10 * 60 * 1000 + 1
-    const r = await call(s.port, 'POST', '/v1/pair', { body: { code: c2 } })
+    const r = await call(s.port, 'POST', '/api/link-phone', { body: { passcode: c2 } })
     assert.equal(r.status, 403)
-    assert.equal(r.json.error.code, 'code_expired')
+    assert.equal(r.json.refusal.cause, 'pairing_code_spent')
     assert.equal(s.h.devices.length, 0)
     assert.equal(keptCodesOf(s.p).length, 0, 'expired codes are forgotten when looked at')
   } finally { await s.done() }
@@ -63,9 +63,9 @@ test('rule 2: cancelPairing(code) ends it at once (1, then 0); cancelPairing() e
     const { code } = await s.p.startPairing()
     assert.equal(s.p.cancelPairing(code), 1)
     assert.equal(s.p.cancelPairing(code), 0)
-    const r = await call(s.port, 'POST', '/v1/pair', { body: { code } })
+    const r = await call(s.port, 'POST', '/api/link-phone', { body: { passcode: code } })
     assert.equal(r.status, 403)
-    assert.equal(r.json.error.code, 'code_expired')
+    assert.equal(r.json.refusal.cause, 'pairing_code_spent')
     await s.p.startPairing(); await s.p.startPairing(); await s.p.startPairing()
     assert.equal(s.p.cancelPairing(), 3)
     assert.equal(s.p.cancelPairing(null), 0)

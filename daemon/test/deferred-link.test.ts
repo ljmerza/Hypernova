@@ -31,7 +31,7 @@ useDeferredOps({
   start: async (o) => {
     if (refuse) throw Object.assign(new Error(refuse.message), { code: refuse.code })
     const id = `new-${started.length + 1}`
-    hub.upsertSession(id, { cwd: o.folder, origin: 'hypernova', title: 'T', state: 'starting' })
+    hub.upsertSession(id, { workFolder: o.folder, startedIn: 'this_app', heading: 'T', condition: 'launching' })
     started.push({ ...o, id })
     return id
   },
@@ -42,7 +42,7 @@ startDeferred()
 const settle = () => new Promise((ok) => setTimeout(ok, 30))
 
 const SESSION = 'session-one'
-const fresh = (id: string, state: SessionState = 'working') => hub.upsertSession(id, { cwd: scratch, origin: 'terminal', title: 'T', state })
+const fresh = (id: string, state: SessionState = 'busy') => hub.upsertSession(id, { workFolder: scratch, startedIn: 'tty', heading: 'T', condition: state })
 const statusOf = (id: string) => deferred().list().find((i) => i.id === id)?.status
 
 after(() => {
@@ -54,15 +54,15 @@ test('a session finishing its turn sends what waits for it, once, and clients he
   fresh(SESSION)
   const item = deferred().add({ sessionId: SESSION, text: 'After this.', when: { kind: 'idle' } })
   assert.equal(statusOf(item.id), 'waiting', 'still working: it waits')
-  assert.ok(feed.some((m) => m.t === 'deferred' && m.items.some((i: any) => i.id === item.id)), 'clients heard it')
+  assert.ok(feed.some((m) => m.topic === 'later.changed' && m.scheduled.some((i: any) => i.ref === item.id)), 'clients heard it')
   await settle()
   assert.equal(sent.length, 0)
-  hub.setState(SESSION, 'idle')
+  hub.setState(SESSION, 'resting')
   await settle()
   assert.deepEqual(sent, [{ id: SESSION, text: 'After this.' }])
   assert.equal(statusOf(item.id), 'sent')
-  hub.setState(SESSION, 'working')
-  hub.setState(SESSION, 'idle')
+  hub.setState(SESSION, 'busy')
+  hub.setState(SESSION, 'resting')
   await settle()
   assert.equal(sent.length, 1, 'never again')
   deferred().cancel(item.id)
@@ -71,13 +71,13 @@ test('a session finishing its turn sends what waits for it, once, and clients he
 test('the session view: an open approval or menu needs the person; held until it clears', async () => {
   sent.length = 0
   const id = 'session-ask'
-  hub.upsertSession(id, { cwd: scratch, origin: 'terminal', title: 'T', state: 'needs_you' })
+  hub.upsertSession(id, { workFolder: scratch, startedIn: 'tty', heading: 'T', condition: 'your_turn' })
   const item = deferred().add({ sessionId: id, text: 'Later.', when: { kind: 'at', at: Date.now() } })
   await settle()
   assert.equal(statusOf(item.id), 'held')
   assert.equal(deferred().list().find((i) => i.id === item.id)!.why, 'needs_person')
   assert.equal(sent.length, 0)
-  hub.setState(id, 'idle')
+  hub.setState(id, 'resting')
   await settle()
   assert.deepEqual(sent, [{ id, text: 'Later.' }])
   deferred().cancel(item.id)
@@ -86,15 +86,15 @@ test('the session view: an open approval or menu needs the person; held until it
 test('a limit stop: held with its reset, an item naming no time goes when the limit is over', async () => {
   sent.length = 0
   const id = 'session-limit'
-  fresh(id, 'idle')
+  fresh(id, 'resting')
   const resetsAt = Date.now() + 3600_000
-  hub.upsertSession(id, { blocked: { kind: 'limit', text: 'limit', resetsAt, autoResumeAt: null } })
+  hub.upsertSession(id, { heldUp: { cause: 'cap_hit', content: 'limit', refillTime: resetsAt, wakeTime: null } })
   const item = deferred().add({ sessionId: id, text: 'Go.', when: { kind: 'at', at: Date.now() } })
   await settle()
   assert.equal(statusOf(item.id), 'held')
   assert.equal(deferred().list().find((i) => i.id === item.id)!.why, 'limited')
   assert.equal(sent.length, 0)
-  hub.upsertSession(id, { blocked: null })
+  hub.upsertSession(id, { heldUp: null })
   await settle()
   assert.deepEqual(sent, [{ id, text: 'Go.' }])
   deferred().cancel(item.id)
@@ -103,14 +103,14 @@ test('a limit stop: held with its reset, an item naming no time goes when the li
 test('a session that has gone is failed, and the notification names no words of the message', async () => {
   sent.length = 0
   const id = 'session-gone'
-  fresh(id, 'working')
+  fresh(id, 'busy')
   const item = deferred().add({ sessionId: id, text: 'secret words here', when: { kind: 'idle' } })
   await settle()
-  const notes = feed.filter((m) => m.t === 'note').length
+  const notes = feed.filter((m) => m.topic === 'notice.raised').length
   hub.forgetSession(id)
   await settle()
   assert.equal(statusOf(item.id), 'failed')
-  const added = feed.filter((m) => m.t === 'note').slice(notes)
+  const added = feed.filter((m) => m.topic === 'notice.raised').slice(notes)
   assert.equal(added.length, 1)
   assert.ok(!JSON.stringify(added[0]).includes('secret words'))
   assert.equal(sent.length, 0)
@@ -120,13 +120,13 @@ test('a session that has gone is failed, and the notification names no words of 
 test('a limit reset: the account coming out of its limit sends what waited for it', async () => {
   sent.length = 0
   const id = 'session-reset'
-  fresh(id, 'idle')
-  hub.upsertSession(id, { blocked: { kind: 'limit', text: 'limit', resetsAt: Date.now() + 3600_000, autoResumeAt: null } })
+  fresh(id, 'resting')
+  hub.upsertSession(id, { heldUp: { cause: 'cap_hit', content: 'limit', refillTime: Date.now() + 3600_000, wakeTime: null } })
   const item = deferred().add({ sessionId: id, text: 'After the reset.', when: { kind: 'limit' } })
   await settle()
   assert.equal(statusOf(item.id), 'waiting')
-  hub.broadcast({ t: 'account', account: { state: 'limited' } })
-  hub.broadcast({ t: 'account', account: { state: 'ok' } })
+  hub.broadcast({ topic: 'identity.changed', identity: { condition: 'capped' } })
+  hub.broadcast({ topic: 'identity.changed', identity: { condition: 'fine' } })
   await settle()
   assert.deepEqual(sent, [{ id, text: 'After the reset.' }])
   deferred().cancel(item.id)
@@ -135,7 +135,7 @@ test('a limit reset: the account coming out of its limit sends what waited for i
 test('the send path’s refusals: needs_answer holds until it can try again', async () => {
   sent.length = 0
   const id = 'session-refuse'
-  fresh(id, 'idle')
+  fresh(id, 'resting')
   refuse = { code: 'needs_answer', message: 'Answer it first.' }
   const item = deferred().add({ sessionId: id, text: 'Try.', when: { kind: 'at', at: Date.now() } })
   await settle()
@@ -161,16 +161,16 @@ function attached(name: string, days = 0): string {
 
 test('files: a client sees them apart from the words, on the feed too, and never a mention', async () => {
   const id = 'session-files'
-  fresh(id, 'working')
+  fresh(id, 'busy')
   const path = attached('shot.png')
   const item = deferred().add({ sessionId: id, text: withAttachments('Look at this.', [path]), when: { kind: 'idle' } })
   const view = deferredView(item)
-  assert.equal(view.text, 'Look at this.')
-  assert.deepEqual(view.files, [{ path, name: 'shot.png', mime: 'image/png', size: 8 }])
-  const heard = feed.filter((m) => m.t === 'deferred').at(-1)
-  const said = heard.items.find((i: any) => i.id === item.id)
-  assert.equal(said.text, 'Look at this.')
-  assert.deepEqual(said.files.map((f: any) => f.path), [path])
+  assert.equal(view.content, 'Look at this.')
+  assert.deepEqual(view.documents, [{ location: path, handle: 'shot.png', mediaType: 'image/png', byteCount: 8 }])
+  const heard = feed.filter((m) => m.topic === 'later.changed').at(-1)
+  const said = heard.scheduled.find((i: any) => i.ref === item.id)
+  assert.equal(said.content, 'Look at this.')
+  assert.deepEqual(said.documents.map((f: any) => f.location), [path])
   assert.ok(!JSON.stringify(heard).includes('@"'), 'no mention on the feed')
   deferred().cancel(item.id)
 })
@@ -178,7 +178,7 @@ test('files: a client sees them apart from the words, on the feed too, and never
 test('delivery: what reaches the session is what a normal send with those files types, words or none', async () => {
   sent.length = 0
   const id = 'session-send-files'
-  fresh(id, 'idle')
+  fresh(id, 'resting')
   const one = attached('a.png')
   const two = attached('b.txt')
   // As http.ts builds a normal send's prompt.
@@ -190,9 +190,9 @@ test('delivery: what reaches the session is what a normal send with those files 
   sent.length = 0
   // Its own session: one message at a time goes to a session, until it has been seen to take the last.
   const other = 'session-send-files-only'
-  fresh(other, 'idle')
+  fresh(other, 'resting')
   const alone = deferred().add({ sessionId: other, text: normal('', [one]), when: { kind: 'at', at: Date.now() } })
-  assert.equal(deferredView(alone).text, '', 'no words to show')
+  assert.equal(deferredView(alone).content, '', 'no words to show')
   await settle()
   // The store trims what it keeps; the space a prompt of files alone ends in comes back at delivery.
   assert.deepEqual(sent, [{ id: other, text: `@"${one}" ` }])
@@ -218,7 +218,7 @@ test('an edit: the words alone keep the files, the files alone keep the words, a
 test('a file gone at delivery: the message doesn’t go without it, and the store is told so', async () => {
   sent.length = 0
   const id = 'session-file-gone'
-  fresh(id, 'idle')
+  fresh(id, 'resting')
   const path = attached('gone.pdf')
   rmSync(join(path, '..'), { recursive: true })
   const item = deferred().add({ sessionId: id, text: withAttachments('Read it.', [path]), when: { kind: 'at', at: Date.now() } })
@@ -233,7 +233,7 @@ test('a file gone at delivery: the message doesn’t go without it, and the stor
 test('the 30-day cleanup: an unfinished message keeps its old file, a sent or cancelled one doesn’t, and others go as before', async () => {
   sent.length = 0
   const id = 'session-reap'
-  fresh(id, 'working')
+  fresh(id, 'busy')
   const waiting = attached('waiting.png', 40)
   const going = attached('going.png', 40)
   const cancelled = attached('cancelled.png', 40)
@@ -248,7 +248,7 @@ test('the 30-day cleanup: an unfinished message keeps its old file, a sent or ca
   assert.ok(!existsSync(unused), 'nothing waits for this one: the cleanup goes on')
   assert.ok(existsSync(young), 'and leaves what isn’t old')
   deferred().cancel(cancelItem.id)
-  hub.setState(id, 'idle')
+  hub.setState(id, 'resting')
   await settle()
   assert.equal(statusOf(goItem.id), 'sent')
   reapAttachments(waitingAttachments())
@@ -262,14 +262,14 @@ test('the 30-day cleanup: an unfinished message keeps its old file, a sent or ca
 test('send-now: a waiting one-time item goes as soon as the session is free; a repeat gets a copy and keeps its schedule', async () => {
   sent.length = 0
   const id = 'session-now'
-  fresh(id, 'working')
+  fresh(id, 'busy')
   const repeat = deferred().add({ sessionId: id, text: 'Daily.', when: { kind: 'repeat', days: [0, 1, 2, 3, 4, 5, 6], time: '09:00' } })
   const copy = sendNow(repeat.id)
   assert.notEqual(copy.id, repeat.id)
   assert.equal(statusOf(repeat.id), 'waiting', 'the schedule stays')
   await settle()
   assert.equal(sent.length, 0, 'the session is busy')
-  hub.setState(id, 'idle')
+  hub.setState(id, 'resting')
   await settle()
   assert.deepEqual(sent, [{ id, text: 'Daily.' }])
   deferred().cancel(repeat.id)
@@ -316,10 +316,10 @@ test('a new session: it starts in the folder with the words and a mode, and says
   const after = itemOf(item.id)
   assert.equal(after.status, 'sent')
   assert.equal(after.lastSessionId, 'new-1')
-  const view = feed.filter((m) => m.t === 'deferred').at(-1).items.find((i: any) => i.id === item.id)
-  assert.deepEqual(view.newSession, newOf(folder, 'acceptEdits', 'claude', 'Nightly'), 'clients hear where it goes')
-  assert.equal(view.lastSessionId, 'new-1', 'and what it started')
-  assert.equal(view.sessionId, null)
+  const view = feed.filter((m) => m.topic === 'later.changed').at(-1).scheduled.find((i: any) => i.ref === item.id)
+  assert.deepEqual(view.startChat, { directory: folder, engine: 'claude', askMode: 'acceptEdits', heading: 'Nightly' }, 'clients hear where it goes')
+  assert.equal(view.lastChatRef, 'new-1', 'and what it started')
+  assert.equal(view.chatRef, null)
   deferred().cancel(item.id)
 })
 
@@ -386,32 +386,32 @@ test('only approved MCP servers: the unapproved one is named to be left out, wit
   mkdirSync(claudeDir, { recursive: true })
   writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ enabledMcpjsonServers: ['okay'], disabledMcpjsonServers: ['nope'] }))
   const folder = aFolder({ okay: { command: 'true' }, waiting: { command: 'true' }, nope: { command: 'true' } })
-  const notesBefore = feed.filter((m) => m.t === 'note').length
+  const notesBefore = feed.filter((m) => m.topic === 'notice.raised').length
   const one = deferred().add({ newSession: newOf(folder), text: 'private words here', when: now() })
   await delivered(one.id)
   assert.deepEqual(JSON.parse(started[0]!.mcpArgs![1]!).disabledMcpjsonServers.sort(), ['nope', 'waiting'], 'what’s not approved is off; what is, stays')
   assert.equal(started[0]!.mcpArgs!.includes('--strict-mcp-config'), false)
-  const said = feed.filter((m) => m.t === 'note').slice(notesBefore)
+  const said = feed.filter((m) => m.topic === 'notice.raised').slice(notesBefore)
   assert.equal(said.length, 1)
-  assert.match(said[0].note.text, /waiting/, 'it names what was held back')
-  assert.doesNotMatch(said[0].note.text, /nope/, 'one the owner turned down isn’t news')
+  assert.match(said[0].notice.content, /waiting/, 'it names what was held back')
+  assert.doesNotMatch(said[0].notice.content, /nope/, 'one the owner turned down isn’t news')
   assert.ok(!JSON.stringify(said[0]).includes('private words'), 'the notice has none of the words')
-  const chatOf = (id: string) => [...hub.ensureParsed(hub.getSession(id)!).byId.values()].filter((e: any) => e.kind === 'notice').map((e: any) => e.text as string)
+  const chatOf = (id: string) => [...hub.ensureParsed(hub.getSession(id)!).byId.values()].filter((e: any) => e.category === 'heads_up').map((e: any) => e.content as string)
   assert.match(chatOf(started[0]!.id).join(' '), /waiting/, 'the session’s own chat says so too')
   deferred().cancel(one.id)
   // A repeat fires over and over: the phone isn't told the same thing each time, the chat is.
   const two = deferred().add({ newSession: newOf(folder), text: 'again', when: now() })
   await delivered(two.id)
-  assert.equal(feed.filter((m) => m.t === 'note').slice(notesBefore).length, 1, 'same words, same folder: not said again')
+  assert.equal(feed.filter((m) => m.topic === 'notice.raised').slice(notesBefore).length, 1, 'same words, same folder: not said again')
   assert.match(chatOf(started[1]!.id).join(' '), /waiting/)
   deferred().cancel(two.id)
   // The words change: said again.
   writeFileSync(join(folder, '.mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'true' } } }))
   const three = deferred().add({ newSession: newOf(folder), text: 'changed', when: now() })
   await delivered(three.id)
-  const noted = feed.filter((m) => m.t === 'note').slice(notesBefore)
+  const noted = feed.filter((m) => m.topic === 'notice.raised').slice(notesBefore)
   assert.equal(noted.length, 2, 'different words')
-  assert.match(noted[1].note.text, /other/)
+  assert.match(noted[1].notice.content, /other/)
   deferred().cancel(three.id)
   rmSync(join(claudeDir, 'settings.json'))
 })
@@ -434,8 +434,8 @@ test('the account’s limit holds a new session', async () => {
   started.length = 0
   const account = await import('../src/account.ts')
   const resetsAt = Date.now() + 3600_000
-  account.noteBlocker({ kind: 'limit', tone: 'warn', text: 'limit', account: { state: 'limited', reason: null, limit: { window: 'five_hour', resetsAt, usingCredits: false } as any }, provider: null, resetsAt, check: false }, { at: Date.now(), sessionId: null, providerId: 'anthropic' })
-  assert.equal(account.getAccount().state, 'limited')
+  account.noteBlocker({ kind: 'cap_hit', tone: 'warn', text: 'limit', account: { state: 'capped', reason: null, limit: { bucket: 'short_window', refillTime: resetsAt, onCredits: false } as any }, provider: null, resetsAt, check: false }, { at: Date.now(), sessionId: null, providerId: 'anthropic' })
+  assert.equal((account.getAccount() as any).condition, 'capped')
   const item = deferred().add({ newSession: newOf(aFolder()), text: 'After it.', when: now() })
   await answered(item.id)
   assert.deepEqual([itemOf(item.id).status, itemOf(item.id).why], ['held', 'limited'])
@@ -446,11 +446,11 @@ test('the account’s limit holds a new session', async () => {
 
 test('held and failed notices of a new-session item have none of its words', async () => {
   refuse = { code: 'bad_project', message: 'gone' }
-  const before = feed.filter((m) => m.t === 'note').length
+  const before = feed.filter((m) => m.topic === 'notice.raised').length
   const item = deferred().add({ newSession: newOf(aFolder(), null, 'claude', 'Secret title'), text: 'secret words here', when: now() })
   await answered(item.id)
   refuse = null
-  const heard = feed.filter((m) => m.t === 'note').slice(before)
+  const heard = feed.filter((m) => m.topic === 'notice.raised').slice(before)
   assert.ok(heard.length >= 1)
   for (const n of heard) {
     assert.ok(!JSON.stringify(n).includes('secret words'))

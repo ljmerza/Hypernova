@@ -8,24 +8,27 @@ import {
 
 // ---------------------------------------------------------------- shapes
 
-/** The server's live record of a session; read fields when you need them, they change under you. */
+/**
+ * The server's live record of a session; read fields when you need them, they change under you.
+ * Change 3: the host gives it in the wire's names (the `Session` rows) and words.
+ */
 export type SessionRec = {
-  id: string
-  state: 'starting' | 'idle' | 'working' | 'needs_you' | 'ended' | 'error' | string
-  cwd: string
-  transcriptPath: string
-  title?: string | null
-  model?: string | null
-  providerId?: string | null
-  permissionMode?: string | null
-  effort?: string | null
-  pid?: number | null
-  origin?: string | null            // 'hypernova' when this server started it
-  blocked?: unknown                 // set while a limit or an error stopped it
-  queue: { text: string }[]         // what Claude Code holds in its own queue
+  ref: string
+  condition: 'launching' | 'resting' | 'busy' | 'your_turn' | 'over' | 'error' | string
+  workFolder: string
+  transcriptPath: string            // no `Session` row: kept
+  heading?: string | null
+  llm?: string | null
+  backendRef?: string | null
+  askMode?: string | null
+  depth?: string | null
+  pid?: number | null               // no `Session` row: kept
+  startedIn?: string | null         // 'this_app' when this server started it
+  heldUp?: unknown                  // set while a limit or an error stopped it
+  upcoming: { content: string }[]   // what Claude Code holds in its own queue
   [k: string]: unknown
 }
-/** The server's saved record of a session it started or took over. */
+/** The server's saved record of a session it started or took over (`sessions.json`: disk names, kept). */
 export type Managed = {
   id: string; cwd: string; providerId: string; model: string | null; permissionMode: string; createdAt: number
   engine?: 'sdk' | 'term'; context?: string; effort?: string | null; [k: string]: unknown
@@ -36,9 +39,12 @@ export type Typed = { ok: boolean; reason?: string; text?: string; queued?: bool
 export type SwitchAsked = { title: string; warning: string[] }
 /** Typing `/model …` or `/effort …` where Claude Code may ask first. */
 export type AskTyped = { typed: Typed; asked: SwitchAsked | null; answered?: 'yes' | 'no' | null; stuck?: boolean }
-export type ModelOption = { value: string | null; model?: string | null; price?: { input: number; output: number } | null; [k: string]: unknown }
-export type CodexModel = { value: string; name: string; isDefault: boolean; efforts: string[]; [k: string]: unknown }
-export type Provider = { id: string; name: string; kind: 'anthropic' | 'openrouter' | 'custom'; [k: string]: unknown }
+/** A model choice as the models piece gives it (the `ModelOption` rows; `cost`'s fields have no rows and keep theirs). */
+export type ModelOption = { setTo: string | null; llm?: string | null; cost?: { input: number; output: number } | null; [k: string]: unknown }
+/** A Codex model as the Codex piece gives it (the `CodexModel` rows). */
+export type CodexModel = { setTo: string; handle: string; isUsual: boolean; thinkingLevels: string[]; [k: string]: unknown }
+/** A provider as the providers piece gives it (the `Provider` rows). */
+export type Provider = { ref: string; handle: string; category: 'anthropic' | 'openrouter' | 'self_hosted'; [k: string]: unknown }
 
 export type SendHost = {
   now(): number
@@ -103,7 +109,7 @@ export type SendHost = {
   // Providers and models
   findProvider(id: string): Provider | null
   getProvider(id: string | null | undefined): Provider
-  listModels(providerId: string): Promise<{ models: ModelOption[] }[]>
+  listModels(providerId: string): Promise<{ llms: ModelOption[] }[]>
   isClaudeEffort(v: unknown): v is string
   bypassBlockedByRoot(): boolean
   // Folders and attachments
@@ -160,13 +166,29 @@ const GIVEN_BACK_MODES: readonly string[] = ['default', 'manual', 'acceptEdits',
 const SCHEDULED_CLAUDE_MODES: readonly string[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']
 const CLEARS: ReadonlySet<string> = new Set(['/clear', '/reset', '/new'])
 const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/
-const ROUTE = /^\/v1\/sessions\/([A-Za-z0-9_-]+)\/(prompt|continue|model|effort|provider|resume)$/
+/** Change 3: the routes' new paths (kind `route` rows). The old `/v1/…` paths are another piece's now. */
+const NEW_CHAT_PATH = '/api/chats'
+const ROUTE = /^\/api\/chats\/([A-Za-z0-9_-]+)\/(say|proceed|llm|depth|backend|pick-up)$/
 const CLEAR_LOOKS = 80
 const CLEAR_LOOK_MS = 100
 
+/** The `Session.state` words the host now gives (renamed `condition`). */
+const ENDED = 'over'
+const IDLE = 'resting'
+const WORKING = 'busy'
+const STARTING = 'launching'
+const NEEDS_YOU = 'your_turn'
+/** The `Session.origin` word for a session this server started (renamed `startedIn`). */
+const OURS = 'this_app'
+/** `applies` words on the wire (`now` from its answer rows, `next_turn` from its code-only row). */
+const WIRE_APPLIES: Record<'now' | 'next_turn', string> = { now: 'immediately', next_turn: 'following_round' }
+/** `Unsent.reason` words on the wire; a reason without a row keeps its word. */
+const WIRE_UNSENT_REASON: Record<string, string> = { returned: 'handed_back', dropped: 'discarded' }
+
 type PromptOpts = { afterLimit?: boolean; replace?: boolean; clientId?: string; noFork?: boolean; typeOnly?: boolean }
 type Applies = 'now' | 'next_turn'
-type StartIn = { agent?: unknown; projectPath?: unknown; newProject?: unknown; permissionMode?: unknown; prompt?: unknown; model?: unknown; effort?: unknown; providerId?: unknown; clientId?: unknown }
+/** A new session's body in the wire's names (the `NewSession` rows). */
+type StartIn = { engine?: unknown; workspacePath?: unknown; createWorkspace?: unknown; askMode?: unknown; prompt?: unknown; llm?: unknown; depth?: unknown; backendRef?: unknown; sendRef?: unknown }
 type StartExtra = { title?: string | null; mcpArgs?: string[]; scheduled?: boolean }
 
 function validClientId(v: unknown): string | undefined {
@@ -174,6 +196,15 @@ function validClientId(v: unknown): string | undefined {
 }
 function asObject(v: unknown): Record<string, any> {
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, any>) : {}
+}
+/** One prompt of the held line's report, under the `Unsent.prompts` rows' names (other fields as they are). */
+function wireDraft(p: unknown): unknown {
+  if (p === null || typeof p !== 'object' || Array.isArray(p)) return p
+  const { text, clientId, ...rest } = p as Record<string, unknown>
+  const out: Record<string, unknown> = { ...rest }
+  if (text !== undefined) out.content = text
+  if (clientId !== undefined) out.sendRef = clientId
+  return out
 }
 function noneOrAnthropic(p: unknown): boolean {
   return p === undefined || p === null || p === '' || p === 'anthropic'
@@ -194,13 +225,13 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   const resuming = new Map<string, Promise<{ id: string; forked: boolean }>>()
 
   const machine = () => host.machine
-  const ended = (s: SessionRec) => s.state === 'ended'
-  const queueOf = (s: SessionRec): { text: string }[] => (Array.isArray(s.queue) ? s.queue : [])
-  const folderIsGone = (s: SessionRec) => !host.exists(s.cwd)
+  const ended = (s: SessionRec) => s.condition === ENDED
+  const queueOf = (s: SessionRec): { content: string }[] => (Array.isArray(s.upcoming) ? s.upcoming : [])
+  const folderIsGone = (s: SessionRec) => !host.exists(s.workFolder)
 
   function mustSession(id: string): SessionRec {
     const s = host.getSession(id)
-    if (!s) throw refuse(404, 'no_session', W.noSession)
+    if (!s) throw refuse(404, 'chat_missing', W.noSession)
     return s
   }
 
@@ -208,7 +239,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     return remembered.has(id) ? remembered.get(id) : undefined
   }
   function givenBackMode(s: SessionRec): string | undefined {
-    const m = s.permissionMode
+    const m = s.askMode
     return typeof m === 'string' && GIVEN_BACK_MODES.includes(m) ? m : undefined
   }
   /** The mode a session comes back in (Change 2): its given-back mode, else `default`. Always named, never Bypass. */
@@ -223,27 +254,27 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     const mode = comeBackMode(s)
     const m = host.getManaged(id)
     if (m && m.permissionMode !== mode) host.saveManaged({ ...m, permissionMode: mode })
-    if (s.permissionMode !== mode) host.upsertSession(id, { permissionMode: mode })
+    if (s.askMode !== mode) host.upsertSession(id, { askMode: mode })
   }
   function claudeEffortOf(s: SessionRec): string | undefined {
-    return host.isClaudeEffort(s.effort) ? s.effort : undefined
+    return host.isClaudeEffort(s.depth) ? s.depth : undefined
   }
 
   /** Takes over an ended terminal session so the server can continue it itself. */
   function takeOver(id: string, s: SessionRec, model: string | null): void {
     if (host.getManaged(id)) return
-    const m: Managed = { id, cwd: s.cwd, providerId: 'anthropic', model, permissionMode: comeBackMode(s), createdAt: host.now() }
+    const m: Managed = { id, cwd: s.workFolder, providerId: 'anthropic', model, permissionMode: comeBackMode(s), createdAt: host.now() }
     const effort = claudeEffortOf(s)
     if (effort !== undefined) m.effort = effort
     host.saveManaged(m)
-    host.upsertSession(id, { origin: 'hypernova' })
+    host.upsertSession(id, { startedIn: OURS })
   }
 
   /** Running as a `claude agents` job is allowed (subscription only, no switch context, transcript present). */
   function jobAllowed(id: string, s: SessionRec): boolean {
     if (!host.claudeAgentsOn()) return false
     const m = host.getManaged(id)
-    const provider = m ? m.providerId : s.providerId
+    const provider = m ? m.providerId : s.backendRef
     if (!noneOrAnthropic(provider)) return false
     if (m && m.context !== undefined && m.context !== null && m.context !== '') return false
     return typeof s.transcriptPath === 'string' && s.transcriptPath !== '' && host.exists(s.transcriptPath)
@@ -251,9 +282,9 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   /** Resumes it as a `claude agents` job; resolves the session it runs as. */
   async function resumeAsJob(id: string, s: SessionRec): Promise<string> {
-    const o: Parameters<SendHost['createAgentsJob']>[0] = { cwd: s.cwd, resume: id }
-    const title = typeof s.title === 'string' ? s.title.trim() : ''
-    if (title !== '' && title !== 'New session') o.name = s.title as string
+    const o: Parameters<SendHost['createAgentsJob']>[0] = { cwd: s.workFolder, resume: id }
+    const title = typeof s.heading === 'string' ? s.heading.trim() : ''
+    if (title !== '' && title !== 'New session') o.name = s.heading as string
     const model = rememberedModel(id) ?? host.getManaged(id)?.model ?? null
     if (model) o.model = model
     o.permissionMode = comeBackMode(s)
@@ -270,12 +301,12 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   function typingRefusal(typed: Typed) {
     switch (typed.reason) {
-      case 'no_input': return refuse(409, 'waiting', W.waiting)
-      case 'busy_input': return refuse(409, 'typing', typingWords(machine()), typeof typed.text === 'string' ? { pending: typed.text } : undefined)
-      case 'not_started': return refuse(409, 'starting', W.starting)
-      case 'not_seen': return refuse(409, 'not_seen', W.notSeen)
-      case 'not_sent': return refuse(409, 'not_sent', W.notSent)
-      default: return refuse(409, 'terminal_busy', W.termDidntAnswer)
+      case 'no_input': return refuse(409, 'dialog_open', W.waiting)
+      case 'busy_input': return refuse(409, 'unsent_text', typingWords(machine()), typeof typed.text === 'string' ? { pending: typed.text } : undefined)
+      case 'not_started': return refuse(409, 'still_launching', W.starting)
+      case 'not_seen': return refuse(409, 'unnoticed', W.notSeen)
+      case 'not_sent': return refuse(409, 'undelivered', W.notSent)
+      default: return refuse(409, 'tty_occupied', W.termDidntAnswer)
     }
   }
 
@@ -285,14 +316,14 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     // 1.
     let s = mustSession(id)
     const to = host.switchedTo(id)
-    if (to) throw refuse(409, 'switched', W.switched, { to })
+    if (to) throw refuse(409, 'moved_on', W.switched, { nowIn: to })
     const codex = host.isCodex(id)
-    if (!codex && ended(s) && folderIsGone(s)) throw refuse(409, 'folder_gone', folderGone(machine(), s.cwd))
+    if (!codex && ended(s) && folderIsGone(s)) throw refuse(409, 'folder_gone', folderGone(machine(), s.workFolder))
     host.undelete(id)
 
     // 2. Codex.
     if (codex) {
-      host.upsertSession(id, { stoppedForAway: false })
+      host.upsertSession(id, { pausedAway: false })
       const r = await host.promptCodex(id, text, o.clientId)
       return { id, queued: r?.queued === true }
     }
@@ -313,22 +344,22 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
         }
         job = host.agentJobOf(id)
         // Resumed but its job can't be found: never start it a second time.
-        if (!job) throw refuse(409, 'terminal_busy', W.bgDidntOpen)
+        if (!job) throw refuse(409, 'tty_occupied', W.bgDidntOpen)
       }
     }
     // A terminal now showing another session is never typed into.
-    if (drifted && !job) throw refuse(409, 'terminal_busy', W.termShowsOther)
+    if (drifted && !job) throw refuse(409, 'tty_occupied', W.termShowsOther)
 
     // 4. With a job.
     if (job) {
-      if (host.pendingApproval(id)) throw refuse(409, 'needs_answer', W.needsAnswer)
-      term = await host.attachAgentsTerm(id, s.cwd, job)
-      if (!term) throw refuse(409, 'terminal_busy', W.bgDidntOpen)
+      if (host.pendingApproval(id)) throw refuse(409, 'permit_open', W.needsAnswer)
+      term = await host.attachAgentsTerm(id, s.workFolder, job)
+      if (!term) throw refuse(409, 'tty_occupied', W.bgDidntOpen)
     }
 
     // 5. A terminal.
     if (term) {
-      if (host.pendingApproval(id)) throw refuse(409, 'needs_answer', W.needsAnswer)
+      if (host.pendingApproval(id)) throw refuse(409, 'permit_open', W.needsAnswer)
       const t = term
       const replace = o.replace === true
       const typed = o.afterLimit
@@ -339,7 +370,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
         }, text)
         : await host.typeInto(t, text, replace, o.clientId)
       if (!typed || !typed.ok) throw typingRefusal(typed ?? { ok: false })
-      host.upsertSession(id, { stoppedForAway: false })
+      host.upsertSession(id, { pausedAway: false })
       return { id, queued: typed.queued === true }
     }
 
@@ -347,32 +378,32 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     if (host.isSdk(id)) {
       if (ended(s)) settleSdkMode(id, s)
       await host.needSdk()
-      host.upsertSession(id, { stoppedForAway: false })
+      host.upsertSession(id, { pausedAway: false })
       return { id, queued: host.runPrompt(id, text, o.clientId) === true }
     }
 
     // 7. A held prompt never forks or resumes.
-    if (o.typeOnly) throw refuse(409, 'no_terminal', W.heldNoTerminal)
+    if (o.typeOnly) throw refuse(409, 'tty_missing', W.heldNoTerminal)
 
     // 8. Open in a terminal the server doesn't hold, and told not to fork.
     const openElsewhere = host.isLiveTerminal(id)
-    if (openElsewhere && o.noFork) throw refuse(409, 'no_terminal', W.liveNoTerminal)
+    if (openElsewhere && o.noFork) throw refuse(409, 'tty_missing', W.liveNoTerminal)
 
     // 9. Fork or resume in place.
     const shared = await sharedTerminals()
     if (!shared) await host.needSdk()
-    host.upsertSession(id, { stoppedForAway: false })
+    host.upsertSession(id, { pausedAway: false })
     s = host.getSession(id) ?? s
     if (openElsewhere) {
       const newId = shared
-        ? host.createSharedTerminal({ cwd: s.cwd, prompt: text, forkFrom: id, permissionMode: comeBackMode(s) })
-        : host.createRun({ cwd: s.cwd, prompt: text, forkFrom: id, permissionMode: comeBackMode(s) })
+        ? host.createSharedTerminal({ cwd: s.workFolder, prompt: text, forkFrom: id, permissionMode: comeBackMode(s) })
+        : host.createRun({ cwd: s.workFolder, prompt: text, forkFrom: id, permissionMode: comeBackMode(s) })
       return { id: newId, queued: false, forked: true }
     }
     const model = rememberedModel(id)
     let runsAs = id
     if (shared) {
-      const opts: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.cwd, prompt: text, resume: id }
+      const opts: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.workFolder, prompt: text, resume: id }
       if (model) opts.model = model
       opts.permissionMode = comeBackMode(s)
       runsAs = host.createSharedTerminal(opts) || id
@@ -389,15 +420,15 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   /** The text can't go into Claude Code's queue now. */
   function cantQueueNow(s: SessionRec, text: string): boolean {
     const q = queueOf(s)
-    if (q.some(x => x && typeof x.text === 'string' && host.waitsInQueue(x.text))) return true
-    return host.waitsInQueue(text) && (s.state === 'working' || q.length > 0)
+    if (q.some(x => x && typeof x.content === 'string' && host.waitsInQueue(x.content))) return true
+    return host.waitsInQueue(text) && (s.condition === WORKING || q.length > 0)
   }
 
   function heldReady(id: string, prompt?: string): 'ready' | 'wait' | 'ended' {
     const s = host.getSession(id)
     if (!s || ended(s)) return 'ended'
     if (host.pendingApproval(id)) return 'wait'
-    if (s.menu || (s.state === 'needs_you' && !s.question) || s.state === 'starting') return 'wait'
+    if (s.dialog || (s.condition === NEEDS_YOU && !s.inquiry) || s.condition === STARTING) return 'wait'
     if (host.isCodex(id) || host.isSdk(id)) return 'ready'
     if (!host.termOf(id) && !(host.claudeAgentsOn() && host.agentJobOf(id))) return 'wait'
     if (host.rebuildingQueue(id)) return 'wait'
@@ -418,7 +449,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     try {
       return await promptSession(id, text, { clientId })
     } catch (e) {
-      if (isRefusal(e) && (e.code === 'needs_answer' || e.code === 'waiting')) return held(id, text, clientId)
+      if (isRefusal(e) && (e.code === 'permit_open' || e.code === 'dialog_open')) return held(id, text, clientId)
       throw e
     }
   }
@@ -441,17 +472,21 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   // ------------------------------------------------------------ attachments, folders
 
   function attachedFiles(body: any, known: readonly string[] = []): string[] {
-    const list = body === null || body === undefined ? undefined : body.attachments
+    return filesOf(body === null || body === undefined ? undefined : body.attachments, known)
+  }
+
+  /** The files a message carries, checked; `list` is the body's list under whatever name its route reads. */
+  function filesOf(list: unknown, known: readonly string[] = []): string[] {
     if (list === undefined || list === null) return []
-    if (!Array.isArray(list) || list.length > 10) throw refuse(400, 'bad_attachments', W.badAttachments)
+    if (!Array.isArray(list) || list.length > 10) throw refuse(400, 'upload_list_wrong', W.badAttachments)
     const dir = resolvePath(host.attachDir)
     const under = dir.endsWith('/') ? dir : dir + '/'
     const out: string[] = []
     for (const x of list) {
-      if (typeof x !== 'string' || x === '') throw refuse(400, 'bad_attachments', W.badAttachments)
+      if (typeof x !== 'string' || x === '') throw refuse(400, 'upload_list_wrong', W.badAttachments)
       const p = resolvePath(x)
       const ok = known.includes(p) || known.includes(x) || (p.startsWith(under) && p.length > under.length && host.attachmentFile(p))
-      if (!ok) throw refuse(410, 'attachment_gone', attachmentGone(machine()))
+      if (!ok) throw refuse(410, 'upload_missing', attachmentGone(machine()))
       out.push(p)
     }
     return out
@@ -459,9 +494,9 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   /** The folder check: resolves the folder's full path or refuses. */
   function checkFolder(folder: unknown): string {
-    if (typeof folder !== 'string' || folder === '') throw refuse(400, 'no_project', W.noProject)
+    if (typeof folder !== 'string' || folder === '') throw refuse(400, 'workspace_not_given', W.noProject)
     const full = host.allowedPath(folder) ?? (host.exists(folder) ? folder : null)
-    if (!full || !host.isDir(full)) throw refuse(400, 'bad_project', W.badProject)
+    if (!full || !host.isDir(full)) throw refuse(400, 'workspace_missing', W.badProject)
     return full
   }
 
@@ -469,18 +504,18 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   async function startSession(b: StartIn, files: string[], x: StartExtra): Promise<string> {
     // 1.
-    const agent = b.agent
+    const agent = b.engine
     const given = agent !== undefined && agent !== null
-    if (given && agent !== 'claude' && agent !== 'codex') throw refuse(400, 'bad_agent', W.badAgent)
+    if (given && agent !== 'claude' && agent !== 'codex') throw refuse(400, 'unknown_engine', W.badAgent)
     const codex = agent === 'codex' || (!given && !host.claudeHere() && host.codexInstalled())
     // 2.
     const prompt = b.prompt === undefined || b.prompt === null ? '' : String(b.prompt)
-    if (prompt.trim() === '' && files.length === 0) throw refuse(400, 'no_prompt', noPrompt(codex))
+    if (prompt.trim() === '' && files.length === 0) throw refuse(400, 'words_missing', noPrompt(codex))
     // 3.
-    let folder: unknown = b.projectPath
-    const np = asObject(b.newProject)
+    let folder: unknown = b.workspacePath
+    const np = asObject(b.createWorkspace)
     if (np.name !== undefined && np.name !== null && String(np.name) !== '') {
-      folder = host.createProject(String(np.name), np.git !== false).path
+      folder = host.createProject(String(np.name), np.isRepo !== false).path
     }
     const full = checkFolder(folder)
     // 4.
@@ -489,30 +524,30 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     const title = typeof x.title === 'string' ? x.title : undefined
     // 5. Codex.
     if (codex) {
-      const mode = b.permissionMode === undefined || b.permissionMode === null ? 'read-only' : b.permissionMode
-      if (!host.isCodexMode(mode)) throw refuse(400, 'bad_mode', W.badCodexMode)
+      const mode = b.askMode === undefined || b.askMode === null ? 'read-only' : b.askMode
+      if (!host.isCodexMode(mode)) throw refuse(400, 'ask_mode_wrong', W.badCodexMode)
       const text = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null)
       const o: Parameters<SendHost['createCodexSession']>[0] = {
-        cwd: full, prompt: host.withAttachments(prompt, files), model: text(b.model), effort: text(b.effort), mode: String(mode),
+        cwd: full, prompt: host.withAttachments(prompt, files), model: text(b.llm), effort: text(b.depth), mode: String(mode),
       }
-      const clientId = validClientId(b.clientId)
+      const clientId = validClientId(b.sendRef)
       if (clientId) o.clientId = clientId
       if (title !== undefined) o.title = title
       return host.createCodexSession(o)
     }
     // 6. Claude Code.
-    if (b.permissionMode === 'bypassPermissions' && host.bypassBlockedByRoot()) throw refuse(409, 'bypass_root', W.bypassRoot)
+    if (b.askMode === 'bypassPermissions' && host.bypassBlockedByRoot()) throw refuse(409, 'skip_asking_as_root', W.bypassRoot)
     let effort: string | null = null
-    if (b.effort !== undefined && b.effort !== null && b.effort !== '') {
-      if (!host.isClaudeEffort(b.effort)) throw refuse(400, 'unknown_effort', W.unknownEffort)
-      effort = b.effort
+    if (b.depth !== undefined && b.depth !== null && b.depth !== '') {
+      if (!host.isClaudeEffort(b.depth)) throw refuse(400, 'depth_unknown', W.unknownEffort)
+      effort = b.depth
     }
     // 7.
     const opts: Parameters<SendHost['createSharedTerminal']>[0] = {
       cwd: full,
-      providerId: b.providerId as string | undefined,
-      model: b.model as string | null | undefined,
-      permissionMode: b.permissionMode as string | undefined,
+      providerId: b.backendRef as string | undefined,
+      model: b.llm as string | null | undefined,
+      permissionMode: b.askMode as string | undefined,
       effort,
       prompt: host.withAttachments(prompt, files),
     }
@@ -520,7 +555,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     if (await sharedTerminals()) {
       const withArgs = x.mcpArgs ? { ...opts, extraArgs: x.mcpArgs } : opts
       // Another provider's environment is the terminal's to give: only the subscription runs as a job.
-      if (host.claudeAgentsOn() && noneOrAnthropic(b.providerId)) return host.createAgentsJob(withArgs)
+      if (host.claudeAgentsOn() && noneOrAnthropic(b.backendRef)) return host.createAgentsJob(withArgs)
       return host.createSharedTerminal(withArgs)
     }
     await host.needSdk()
@@ -533,21 +568,21 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     if (!at.asked) return
     const about = kind === 'model' ? 'switching models' : 'changing the effort level'
     const before = kind === 'model' ? 'switching' : 'changing the effort'
-    if (at.stuck) throw refuse(409, 'busy', `Claude Code’s question about ${about} didn’t close. Answer it in the terminal.`, { reason: 'waiting' })
+    if (at.stuck) throw refuse(409, 'occupied', `Claude Code’s question about ${about} didn’t close. Answer it in the terminal.`, { reason: 'waiting' })
     if (at.answered === null || at.answered === undefined) {
-      throw refuse(409, 'busy', `Claude Code’s question about ${about} was answered in the terminal first. The ${kind} shows what it did in a moment.`, { reason: 'terminal_busy' })
+      throw refuse(409, 'occupied', `Claude Code’s question about ${about} was answered in the terminal first. The ${kind} shows what it did in a moment.`, { reason: 'terminal_busy' })
     }
     if (at.answered === 'no') {
-      if (confirmed) throw refuse(409, 'busy', `Claude Code’s question about ${about} didn’t take Yes, so the ${kind} stays as it was. Try again in a moment.`, { reason: 'terminal_busy' })
+      if (confirmed) throw refuse(409, 'occupied', `Claude Code’s question about ${about} didn’t take Yes, so the ${kind} stays as it was. Try again in a moment.`, { reason: 'terminal_busy' })
       const title = typeof at.asked.title === 'string' ? at.asked.title : ''
       const warning = Array.isArray(at.asked.warning) ? at.asked.warning : []
       const words = [title.trim(), joinWarning(warning)].filter(w => w !== '').join(' ')
-      throw refuse(409, 'confirm_switch', `Claude Code asked before ${before}, and the ${kind} stays as it was: ${words}`, { title, warning })
+      throw refuse(409, 'confirm_switch', `Claude Code asked before ${before}, and the ${kind} stays as it was: ${words}`, { heading: title, caution: warning })
     }
   }
 
   function busy(reason: string, message: string, more?: Record<string, unknown>) {
-    return refuse(409, 'busy', message, { reason, ...more })
+    return refuse(409, 'occupied', message, { reason, ...more })
   }
 
   function askTypingRefusal(typed: Typed, kind: 'model' | 'effort') {
@@ -574,8 +609,8 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   }
 
   function appliesByState(id: string): Applies {
-    const st = host.getSession(id)?.state
-    return st === 'working' || st === 'starting' ? 'next_turn' : 'now'
+    const st = host.getSession(id)?.condition
+    return st === WORKING || st === STARTING ? 'next_turn' : 'now'
   }
 
   // ------------------------------------------------------------ the model
@@ -585,41 +620,42 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     if (term === undefined) term = host.termOf(id)
     const b = asObject(body)
     // 1.
-    const raw = b.model
+    const raw = b.llm
     let wanted: string | null
     if (raw === null) wanted = null
     else if (typeof raw === 'string' && raw.trim() !== '') wanted = raw.trim() === 'default' ? null : raw.trim()
-    else throw refuse(400, 'unknown_model', W.unknownModel)
+    else throw refuse(400, 'llm_unknown', W.unknownModel)
 
     // 2. Codex.
     if (host.isCodex(id)) {
       const models = (await host.codexModels()) ?? []
-      const m = wanted === null ? models.find(x => x.isDefault) : models.find(x => x.value === wanted)
-      if (!m) throw refuse(400, 'unknown_model', W.codexNoModel)
+      const m = wanted === null ? models.find(x => x.isUsual) : models.find(x => x.setTo === wanted)
+      if (!m) throw refuse(400, 'llm_unknown', W.codexNoModel)
       let effort: string | undefined
-      if (typeof b.effort === 'string' && b.effort !== '') {
-        if (!Array.isArray(m.efforts) || !m.efforts.includes(b.effort)) throw refuse(400, 'unknown_effort', codexNoEffort(m.name))
-        effort = b.effort
+      if (typeof b.depth === 'string' && b.depth !== '') {
+        if (!Array.isArray(m.thinkingLevels) || !m.thinkingLevels.includes(b.depth)) throw refuse(400, 'depth_unknown', codexNoEffort(m.handle))
+        effort = b.depth
       }
-      const applies = effort === undefined ? host.setCodexModel(id, m.value) : host.setCodexModel(id, m.value, effort)
-      return { model: m.value, session: host.sessionView(id), applies }
+      const applies = effort === undefined ? host.setCodexModel(id, m.setTo) : host.setCodexModel(id, m.setTo, effort)
+      return { model: m.setTo, session: host.sessionView(id), applies }
     }
 
     // 3. Claude Code.
-    const provider = host.getProvider(s.providerId)
-    const lists = (await host.listModels(provider.id)) ?? []
-    const options = lists[0]?.models ?? []
+    const provider = host.getProvider(s.backendRef)
+    const lists = (await host.listModels(provider.ref)) ?? []
+    const options = lists[0]?.llms ?? []
     const opt = wanted === null
-      ? options.find(x => x.value === null)
-      : options.find(x => x.value === wanted || x.model === wanted)
-    if (!opt) throw refuse(400, 'unknown_model', providerNoModel(provider.name))
-    const free = !!opt.price && opt.price.input === 0 && opt.price.output === 0
-    if (provider.id !== 'anthropic' && !free && b.confirmPaid !== true && b.paid !== true) {
-      throw refuse(409, 'confirm_paid', confirmPaid(provider.name))
+      ? options.find(x => x.setTo === null)
+      : options.find(x => x.setTo === wanted || x.llm === wanted)
+    if (!opt) throw refuse(400, 'llm_unknown', providerNoModel(provider.handle))
+    const free = !!opt.cost && opt.cost.input === 0 && opt.cost.output === 0
+    // `okToPay` is the model body's row for `confirmPaid`; `paid` has no row and keeps its name.
+    if (provider.ref !== 'anthropic' && !free && b.okToPay !== true && b.paid !== true) {
+      throw refuse(409, 'paid_needs_ok', confirmPaid(provider.handle))
     }
     // 4.
-    const value: string | null = opt.value ?? null
-    const shown: string | null = opt.model ?? opt.value ?? null
+    const value: string | null = opt.setTo ?? null
+    const shown: string | null = opt.llm ?? opt.setTo ?? null
     const keep = () => {
       const m = host.getManaged(id)
       if (m && m.model !== value) host.saveManaged({ ...m, model: value })
@@ -636,7 +672,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       keep()
       applies = host.runIsBusy(id) ? 'next_turn' : 'now'
     } else if (host.isLiveTerminal(id)) {
-      throw refuse(409, 'terminal_model', notHeldTerminal('/model', machine()))
+      throw refuse(409, 'tty_llm', notHeldTerminal('/model', machine()))
     } else {
       // Ended (or nothing runs it): its next run uses it.
       keep()
@@ -644,7 +680,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       applies = 'next_turn'
     }
     // 6.
-    host.upsertSession(id, { model: shown })
+    host.upsertSession(id, { llm: shown })
     return { model: shown, session: host.sessionView(id), applies }
   }
 
@@ -652,7 +688,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   async function setEffort(id: string, effort: unknown, confirmed: boolean, term: string | null, agentsJob: boolean): Promise<{ effort: string; session: unknown; applies: Applies }> {
     mustSession(id)
-    if (!host.isClaudeEffort(effort)) throw refuse(400, 'unknown_effort', W.unknownEffort)
+    if (!host.isClaudeEffort(effort)) throw refuse(400, 'depth_unknown', W.unknownEffort)
     let applies: Applies
     guardTerm(id, term, agentsJob)
     if (term) {
@@ -660,11 +696,11 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       const m = host.getManaged(id)
       if (m && m.effort !== effort) host.saveManaged({ ...m, effort })
       applies = appliesByState(id)
-      host.upsertSession(id, { effort })
+      host.upsertSession(id, { depth: effort })
     } else if (host.isSdk(id)) {
       applies = host.setRunEffort(id, effort)
     } else if (host.isLiveTerminal(id)) {
-      throw refuse(409, 'terminal_effort', notHeldTerminal('/effort', machine()))
+      throw refuse(409, 'tty_depth', notHeldTerminal('/effort', machine()))
     } else {
       throw refuse(409, 'not_open', W.notOpenEffort)
     }
@@ -691,7 +727,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     if (!closed) {
       host.clearRestarting(id)
       host.upsertSession(id, { pid: pidBefore ?? null })
-      throw refuse(409, 'terminal_busy', W.termDidntClose)
+      throw refuse(409, 'tty_occupied', W.termDidntClose)
     }
     host.endSessionAgents(id)
     let started: string
@@ -699,7 +735,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       started = await start()
     } catch (e) {
       host.clearRestarting(id)
-      host.upsertSession(id, { state: 'ended', activity: null })
+      host.upsertSession(id, { condition: ENDED, busyWith: null })
       throw e
     }
     host.markRestarting(id, pid, 15000)
@@ -714,60 +750,60 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   async function moveSession(id: string, providerId: string): Promise<{ id: string; forked: boolean }> {
     const s = mustSession(id)
-    if (host.isCodex(id)) throw refuse(409, 'unsupported_for_agent', W.unsupported)
-    if (typeof providerId !== 'string' || providerId === '' || !host.findProvider(providerId)) throw refuse(404, 'no_provider', noProvider(machine()))
-    if (host.isRestarting(id)) throw refuse(409, 'busy', W.moving)
+    if (host.isCodex(id)) throw refuse(409, 'engine_cannot', W.unsupported)
+    if (typeof providerId !== 'string' || providerId === '' || !host.findProvider(providerId)) throw refuse(404, 'backend_missing', noProvider(machine()))
+    if (host.isRestarting(id)) throw refuse(409, 'occupied', W.moving)
     const m = host.getManaged(id)
-    const current = m?.providerId || s.providerId || 'anthropic'
-    if (current === providerId) throw refuse(409, 'same_provider', W.sameProvider)
-    const st = s.state
-    const isBusy = st === 'working' || st === 'starting' || host.runIsBusy(id)
-      || (st === 'needs_you' && !(s.blocked !== undefined && s.blocked !== null && s.blocked !== false && !host.pendingApproval(id)))
-    if (isBusy) throw refuse(409, 'busy', W.stillWorking)
+    const current = m?.providerId || s.backendRef || 'anthropic'
+    if (current === providerId) throw refuse(409, 'backend_unchanged', W.sameProvider)
+    const st = s.condition
+    const isBusy = st === WORKING || st === STARTING || host.runIsBusy(id)
+      || (st === NEEDS_YOU && !(s.heldUp !== undefined && s.heldUp !== null && s.heldUp !== false && !host.pendingApproval(id)))
+    if (isBusy) throw refuse(409, 'occupied', W.stillWorking)
 
     if (host.isSdk(id)) {
       host.setManagedProvider(id, providerId)
-      host.upsertSession(id, { providerId, model: null, blocked: null })
+      host.upsertSession(id, { backendRef: providerId, llm: null, heldUp: null })
       return { id, forked: false }
     }
     const term = heldTerm(id)
-    if (term && s.origin === 'hypernova' && m?.engine === 'term') {
-      const started = await restartTerminal(id, s, term, () => host.createSharedTerminal({ cwd: s.cwd, resume: id, providerId, permissionMode: comeBackMode(s) }))
+    if (term && s.startedIn === OURS && m?.engine === 'term') {
+      const started = await restartTerminal(id, s, term, () => host.createSharedTerminal({ cwd: s.workFolder, resume: id, providerId, permissionMode: comeBackMode(s) }))
       return { id: started, forked: false }
     }
     const shared = await sharedTerminals()
     if (term || (!ended(s) && host.isLiveTerminal(id))) {
       let newId: string
       if (shared) {
-        const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.cwd, forkFrom: id, providerId, permissionMode: comeBackMode(s) }
-        if (typeof s.title === 'string') o.title = s.title
+        const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.workFolder, forkFrom: id, providerId, permissionMode: comeBackMode(s) }
+        if (typeof s.heading === 'string') o.title = s.heading
         newId = host.createSharedTerminal(o)
       } else {
-        newId = host.prepareFork(id, s.cwd, providerId, s.title ?? null)
+        newId = host.prepareFork(id, s.workFolder, providerId, s.heading ?? null)
       }
       return { id: newId, forked: true }
     }
     if (shared) {
-      const it = host.createSharedTerminal({ cwd: s.cwd, resume: id, providerId, permissionMode: comeBackMode(s) })
+      const it = host.createSharedTerminal({ cwd: s.workFolder, resume: id, providerId, permissionMode: comeBackMode(s) })
       return { id: it || id, forked: false }
     }
     takeOver(id, s, null)
     host.setManagedProvider(id, providerId)
-    host.upsertSession(id, { providerId, model: null, blocked: null })
+    host.upsertSession(id, { backendRef: providerId, llm: null, heldUp: null })
     return { id, forked: false }
   }
 
   async function restartShared(id: string): Promise<void> {
     const s = mustSession(id)
-    if (host.isCodex(id)) throw refuse(409, 'not_agents', W.notAgents)
-    if (host.isRestarting(id)) throw refuse(409, 'busy', W.restarting)
+    if (host.isCodex(id)) throw refuse(409, 'not_job_mode', W.notAgents)
+    if (host.isRestarting(id)) throw refuse(409, 'occupied', W.restarting)
     const term = heldTerm(id)
     if (!term) {
-      if (host.isLiveTerminal(id)) throw refuse(409, 'terminal_open', W.termOpen)
+      if (host.isLiveTerminal(id)) throw refuse(409, 'tty_showing', W.termOpen)
       throw refuse(409, 'not_open', W.notOpenRestart)
     }
     host.resolveSession(id)
-    const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.cwd, resume: id }
+    const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.workFolder, resume: id }
     o.permissionMode = comeBackMode(s)
     const model = rememberedModel(id) ?? host.getManaged(id)?.model ?? null
     if (model) o.model = model
@@ -791,9 +827,9 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     if (host.switchedTo(id)) return { id, forked: false }
     if (host.isCodex(id)) { await host.resumeCodex(id); return { id, forked: false } }
     if (!ended(s)) { host.undelete(id); return { id, forked: false } }
-    const idle = () => host.upsertSession(id, { state: 'idle', activity: null, lastActivityAt: host.now() })
+    const idle = () => host.upsertSession(id, { condition: IDLE, busyWith: null, recentTime: host.now() })
     if (host.isSdk(id)) { settleSdkMode(id, s); host.undelete(id); idle(); return { id, forked: false } }
-    if (folderIsGone(s)) throw refuse(409, 'folder_gone', folderGone(machine(), s.cwd))
+    if (folderIsGone(s)) throw refuse(409, 'folder_gone', folderGone(machine(), s.workFolder))
     if (!(await sharedTerminals())) {
       host.undelete(id)
       await host.needSdk()
@@ -808,7 +844,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       return { id: runsAs, forked: runsAs !== id }
     }
     host.undelete(id)
-    const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.cwd, resume: id }
+    const o: Parameters<SendHost['createSharedTerminal']>[0] = { cwd: s.workFolder, resume: id }
     const model = rememberedModel(id) ?? host.getManaged(id)?.model ?? null
     if (model) o.model = model
     o.permissionMode = comeBackMode(s)
@@ -819,19 +855,20 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   // ------------------------------------------------------------ scheduled starts
 
+  /** `ns` is a scheduled message's new session in the wire's names (the `DeferredItem.newSession` rows). */
   function checkScheduledStart(ns: any, confirmed: boolean): any {
-    if (ns === null || typeof ns !== 'object' || typeof ns.folder !== 'string') return ns
-    const pm = ns.permissionMode
+    if (ns === null || typeof ns !== 'object' || typeof ns.directory !== 'string') return ns
+    const pm = ns.askMode
     if (pm !== undefined && pm !== null) {
-      const ok = ns.agent === 'codex' ? host.isCodexMode(pm) : typeof pm === 'string' && SCHEDULED_CLAUDE_MODES.includes(pm)
-      if (!ok) throw refuse(400, 'bad_mode', W.badMode)
-      if (ns.agent !== 'codex' && pm === 'bypassPermissions') {
+      const ok = ns.engine === 'codex' ? host.isCodexMode(pm) : typeof pm === 'string' && SCHEDULED_CLAUDE_MODES.includes(pm)
+      if (!ok) throw refuse(400, 'ask_mode_wrong', W.badMode)
+      if (ns.engine !== 'codex' && pm === 'bypassPermissions') {
         if (confirmed !== true) throw refuse(403, 'confirm_run', W.confirmRun)
-        if (host.bypassBlockedByRoot()) throw refuse(409, 'bypass_root', W.bypassRoot)
+        if (host.bypassBlockedByRoot()) throw refuse(409, 'skip_asking_as_root', W.bypassRoot)
       }
     }
-    const full = checkFolder(ns.folder)
-    return { ...ns, folder: full }
+    const full = checkFolder(ns.directory)
+    return { ...ns, directory: full }
   }
 
   // ------------------------------------------------------------ small ones
@@ -847,7 +884,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
   }
 
   function tooLate(id: string): void {
-    host.putEvent(id, { id: 'n:' + randomUUID(), kind: 'notice', ts: host.now(), text: W.tooLate, tone: 'info' })
+    host.putEvent(id, { ref: 'n:' + randomUUID(), category: 'heads_up', stamp: host.now(), content: W.tooLate, mood: 'plain' })
   }
 
   // ------------------------------------------------------------ /clear and commands with words
@@ -894,7 +931,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       return withFork(await promptOrHold(there, words, clientId))
     } catch (e) {
       // The command has run: its words are never handed back to be sent with it again.
-      if (isRefusal(e) && e.code !== 'switched') return withFork(held(there, words, clientId))
+      if (isRefusal(e) && e.code !== 'moved_on') return withFork(held(there, words, clientId))
       throw e
     }
   }
@@ -903,10 +940,10 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   async function routeNew(call: Call): Promise<void> {
     const body = asObject(await call.body())
-    const files = attachedFiles(body)
+    const files = filesOf(body.uploads)
     const id = await startSession(body, files, {})
     host.noteInbound({ deviceId: call.deviceId, admin: call.admin }, body.via)
-    answer(call.res, 200, { session: host.sessionView(id) })
+    answer(call.res, 200, { chat: host.sessionView(id) })
   }
 
   async function routePrompt(call: Call, id: string, kind: 'prompt' | 'continue'): Promise<void> {
@@ -916,18 +953,18 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     let files: string[] = []
     let afterLimit = false
     if (kind === 'continue') {
-      afterLimit = body.reason === 'limit'
-      if (afterLimit && host.isCodex(id)) throw refuse(409, 'unsupported_for_agent', W.unsupported)
+      afterLimit = body.cause === 'limit'
+      if (afterLimit && host.isCodex(id)) throw refuse(409, 'engine_cannot', W.unsupported)
       raw = afterLimit ? host.continueText(id) : W.continueText
     } else {
       raw = typeof body.text === 'string' ? body.text : ''
       files = attachedFiles(body)
     }
-    if (raw.trim() === '' && files.length === 0) throw refuse(400, 'empty', W.empty)
+    if (raw.trim() === '' && files.length === 0) throw refuse(400, 'nothing_given', W.empty)
     const text = host.withAttachments(raw.trim(), files)
     const clientId = validClientId(body.clientId)
-    const replace = body.replace === true
-    const hold = body.hold === true
+    const replace = body.overwrite === true
+    const hold = body.park === true
     const r: Sent = await dedupSend<Sent>(id, clientId, async () => {
       if (kind === 'continue') return promptSession(id, text, { afterLimit, clientId })
       const at = continuesIn(id)
@@ -940,23 +977,23 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       return promptSession(at, text, { replace, clientId })
     })
     if (kind === 'prompt') host.noteInbound({ deviceId: call.deviceId, admin: call.admin }, body.via)
-    const out: Record<string, unknown> = { session: host.sessionView(r.id) }
-    if (r.forked !== undefined) out.forked = r.forked
-    out.queued = r.queued
-    if (r.heldId) { out.held = true; out.heldId = r.heldId }
+    const out: Record<string, unknown> = { chat: host.sessionView(r.id) }
+    if (r.forked !== undefined) out.branchedOff = r.forked
+    out.addedToUpcoming = r.queued
+    if (r.heldId) { out.wasParked = true; out.parkedRef = r.heldId }
     answer(call.res, 200, out)
   }
 
   async function routeChange(call: Call, id: string, kind: 'model' | 'effort' | 'provider'): Promise<void> {
     const s = mustSession(id)
     const codex = host.isCodex(id)
-    if (kind === 'provider' && codex) throw refuse(409, 'unsupported_for_agent', W.unsupported)
-    if (call.method !== 'POST') throw refuse(405, 'method', methodWords[kind]!)
-    if (kind === 'effort' && codex) throw refuse(409, 'unsupported_for_agent', W.unsupported)
+    if (kind === 'provider' && codex) throw refuse(409, 'engine_cannot', W.unsupported)
+    if (call.method !== 'POST') throw refuse(405, 'wrong_verb', methodWords[kind]!)
+    if (kind === 'effort' && codex) throw refuse(409, 'engine_cannot', W.unsupported)
     const body = asObject(await call.body())
     if (kind === 'provider') {
-      const r = await moveSession(id, typeof body.providerId === 'string' ? body.providerId : '')
-      answer(call.res, 200, { session: host.sessionView(r.id), forked: r.forked })
+      const r = await moveSession(id, typeof body.backendRef === 'string' ? body.backendRef : '')
+      answer(call.res, 200, { chat: host.sessionView(r.id), branchedOff: r.forked })
       return
     }
     let term = host.termOf(id)
@@ -965,19 +1002,22 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       const j = host.agentJobOf(id)
       if (j) {
         job = true
-        term = await host.attachAgentsTerm(id, s.cwd, j)
+        term = await host.attachAgentsTerm(id, s.workFolder, j)
       }
     }
     if (kind === 'model') {
-      answer(call.res, 200, await setSessionModel(id, body, term ?? null, job))
+      const r = await setSessionModel(id, body, term ?? null, job)
+      answer(call.res, 200, { llm: r.model, chat: r.session, takesEffect: WIRE_APPLIES[r.applies] ?? r.applies })
       return
     }
-    answer(call.res, 200, await setEffort(id, body.effort, body.confirmSwitch === true, term ?? null, job))
+    // `confirmSwitch` has no row in the effort body: it keeps its name.
+    const r = await setEffort(id, body.depth, body.confirmSwitch === true, term ?? null, job)
+    answer(call.res, 200, { depth: r.effort, chat: r.session, takesEffect: WIRE_APPLIES[r.applies] ?? r.applies })
   }
 
   const routes: Route = async (call: Call) => {
     const path = call.path
-    if (path === '/v1/sessions') {
+    if (path === NEW_CHAT_PATH) {
       if (call.method !== 'POST') return false
       await routeNew(call)
       return true
@@ -987,19 +1027,25 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     const id = m[1]!
     const what = m[2]!
     switch (what) {
-      case 'prompt':
-      case 'continue':
-        await routePrompt(call, id, what)
+      case 'say':
+        await routePrompt(call, id, 'prompt')
         return true
-      case 'model':
-      case 'effort':
-      case 'provider':
-        await routeChange(call, id, what)
+      case 'proceed':
+        await routePrompt(call, id, 'continue')
         return true
-      case 'resume': {
+      case 'llm':
+        await routeChange(call, id, 'model')
+        return true
+      case 'depth':
+        await routeChange(call, id, 'effort')
+        return true
+      case 'backend':
+        await routeChange(call, id, 'provider')
+        return true
+      case 'pick-up': {
         if (call.method !== 'POST') return false
         const r = await resume(id)
-        answer(call.res, 200, { session: host.sessionView(r.id), forked: r.forked })
+        answer(call.res, 200, { chat: host.sessionView(r.id), branchedOff: r.forked })
         return true
       }
     }
@@ -1017,10 +1063,11 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
       if (host.getSession(id)) host.upsertSession(id, {})
     },
     unsent(id, u) {
+      // The held line's report keeps the host's names; the notice carries it under the `Unsent` rows.
       host.putEvent(id, {
-        id: 'n:' + randomUUID(), kind: 'notice', ts: host.now(), text: u.text,
-        tone: u.reason === 'returned' ? 'warn' : 'info',
-        unsent: { reason: u.reason, prompts: u.prompts },
+        ref: 'n:' + randomUUID(), category: 'heads_up', stamp: host.now(), content: u.text,
+        mood: u.reason === 'returned' ? 'alert' : 'plain',
+        notDelivered: { cause: WIRE_UNSENT_REASON[u.reason] ?? u.reason, drafts: (Array.isArray(u.prompts) ? u.prompts : []).map(wireDraft) },
       })
     },
   }
@@ -1029,7 +1076,7 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
     current: (id) => continuesIn(host.wentOn(id)),
     send: (id, text) => promptSession(deferredOps.current(id), text, { noFork: true }),
     start: (o) => startSession(
-      { agent: o.agent, projectPath: o.folder, permissionMode: o.permissionMode, prompt: o.prompt },
+      { engine: o.agent, workspacePath: o.folder, askMode: o.permissionMode, prompt: o.prompt },
       [],
       { title: o.title, scheduled: true, ...(o.mcpArgs ? { mcpArgs: o.mcpArgs } : {}) },
     ),
@@ -1037,8 +1084,8 @@ export function openSending(host: SendHost, options: SendingOptions = {}): Sendi
 
   function onBroadcast(msg: any): void {
     if (!msg || typeof msg !== 'object') return
-    if (msg.t === 'approval.resolved' && typeof msg.sessionId === 'string') host.kickHeld(msg.sessionId)
-    else if (msg.t === 'session' && msg.session && typeof msg.session.id === 'string') host.kickHeld(msg.session.id)
+    if (msg.topic === 'permit.settled' && typeof msg.chatRef === 'string') host.kickHeld(msg.chatRef)
+    else if (msg.topic === 'chat.changed' && msg.chat && typeof msg.chat.ref === 'string') host.kickHeld(msg.chat.ref)
   }
 
   return {

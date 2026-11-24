@@ -47,7 +47,8 @@ const FRESH_AGE = 10 * MINUTE
 const PLAN_GONE_AFTER = 30 * MINUTE
 const CHECK_EVERY = 30 * MINUTE
 
-type Window = { pct: number; resetsAt: number }
+/** The usage meter's window as the hub takes it (the wire's `Window` rows): Claude Code's file keeps its own names. */
+type Window = { percentUsed: number; refillTime: number }
 
 /** Per session: the last API time seen and when its numbers were last true. */
 const sessionsSeen = new Map<string, { api: number; at: number }>()
@@ -62,10 +63,10 @@ const windowOf = (w: unknown): Window | null => {
   if (!isObject(w)) return null
   const used = w.used_percentage
   if (used === null || used === undefined) return null
-  const pct = Number(used)
-  if (!Number.isFinite(pct)) return null
+  const percentUsed = Number(used)
+  if (!Number.isFinite(percentUsed)) return null
   const resets = Number(w.resets_at)
-  return { pct, resetsAt: Number.isFinite(resets) ? resets * 1000 : 0 }
+  return { percentUsed, refillTime: Number.isFinite(resets) ? resets * 1000 : 0 }
 }
 
 const mtimeOf = (p: string): number | null => {
@@ -144,7 +145,7 @@ export function pollStatusLine(): void {
         offerUsage(windowOf(limits.five_hour), windowOf(limits.seven_day), kept.at, false, noFive)
       }
 
-      if (age < FRESH_AGE && isSubscription(getSession(sid)?.providerId)) {
+      if (age < FRESH_AGE && isSubscription(getSession(sid)?.backendRef)) {
         freshSubscription++
         if (hasLimits) freshSubscriptionWithLimits++
       }

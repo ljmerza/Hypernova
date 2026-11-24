@@ -8,8 +8,8 @@ import { Refusal, answer, bodyBytes, bodyJson } from './kit.ts'
 import type { Call, Route } from './kit.ts'
 import { publicBase } from './kit.ts'
 import {
-  NAME, bearerOf, bodyUnread, isAdminToken, messageType, noProxy, parseUrl, previewCookie, qaKeyFor,
-  sameSecret, scrubReason,
+  NAME, PROTOCOL_SENTENCES, TYPE_HEAD, bearerOf, bodyUnread, errorBody, isAdminToken, isApiPath, messageType, noProxy,
+  parseUrl, previewCookie, protocolVerdict, qaKeyFor, sameSecret, scrubReason,
 } from './server-util.ts'
 
 export type ServerHost = {
@@ -42,6 +42,15 @@ export type ServerHost = {
   addClient(c: { send(text: string): void; phone: boolean; resync?: () => void }): () => void
   redeemTicket(ticket: string): { term: string; device: string | null } | null
   relayPhone(term: string, ws: WebSocket, cols: number, rows: number): void
+  // The Android app this server offers (`GET /api/health`'s `latestApk`); null: none
+  appInfo(): { versionCode: number; versionName: string } | null
+  // The legacy door: the old apps' `/v1/…` and `/v2/…` paths
+  /** An old path's HTTP request; the door writes the whole answer itself. */
+  legacy(call: Call): Promise<unknown> | unknown
+  /** The old live feed's socket, authenticated and tracked here; returns what to call when it closes. */
+  legacyFeed(ws: WebSocket, device: string | null, admin: boolean): () => void
+  /** The body of the 426 the old terminal socket's upgrade gets. */
+  legacyRefusal(): unknown
   started(): () => void
   log(...parts: unknown[]): void
   debugOn(): boolean
@@ -50,7 +59,7 @@ export type ServerHost = {
   exit(code: number): void
 }
 
-/** How often a feed socket hears {"t":"ping"}, in ms; read when each socket opens. Tests lower it. */
+/** How often a feed socket hears {"topic":"beat.sent"}, in ms; read when each socket opens. Tests lower it. */
 export const wsTiming: { pingMs: number } = { pingMs: 25000 }
 
 export type Started = { close(): Promise<void>; apiPort: number; localPort: number }
@@ -66,6 +75,10 @@ type Via = 'api' | 'lan' | 'local'
 type Tracked = { ws: WebSocket; device: string | null; fingerprint: string | null }
 
 const LAN_OPEN = new Set([
+  'GET /api/health',
+  'POST /api/link-phone',
+  'POST /api/phones/certificate',
+  // The old apps' ways in, so they reach the legacy door.
   'GET /v1/health',
   'POST /v1/pair',
   'POST /v1/device/cert',
@@ -75,11 +88,34 @@ const LAN_OPEN = new Set([
 ])
 
 const RAW_401 = 'HTTP/1.1 401 Unauthorized\r\n\r\n'
-const SESSION_PATH = /^\/v1\/sessions\/([A-Za-z0-9_-]+)(\/.*)?$/
+const CHAT_PATH = /^\/api\/chats\/([A-Za-z0-9_-]+)(\/.*)?$/
 const PREVIEW_PATH = /^\/p\/([A-Za-z0-9_-]+)(?:\/(.*))?$/s
-const TERM_PATH = /^\/v1\/terms\/([A-Za-z0-9_-]+)\/ws$/
+const TTY_PATH = /^\/api\/ttys\/([A-Za-z0-9_-]+)\/live$/
+const LEGACY_TERM_PATH = /^\/v1\/terms\/([A-Za-z0-9_-]+)\/ws$/
 const QA_HOST = /^(127\.0\.0\.1|localhost)(:[0-9]{1,5})?$/
 const SHOT_NAME = /^shot\/([A-Za-z0-9_.-]+)$/
+
+/** An old app's path: the legacy door's (all of `/v1/…` and `/v2/…` but the checklist's `/v1/qa`). */
+function isLegacyPath(path: string): boolean {
+  return (path.startsWith('/v1/') || path.startsWith('/v2/')) && path !== '/v1/qa'
+}
+
+/** A plain HTTP answer written on a socket that asked to upgrade; the socket is then destroyed. */
+function plainAnswer(socket: Duplex, status: number, statusText: string, body: unknown): void {
+  socket.on('error', () => {})
+  const text = JSON.stringify(body) ?? 'null'
+  const head = `HTTP/1.1 ${status} ${statusText}\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(text)}\r\nconnection: close\r\n\r\n`
+  try {
+    socket.write(head + text, () => socket.destroy())
+  } catch {
+    socket.destroy()
+  }
+}
+
+/** The `Protocol` refusal: 426 with `cause` and `wireVersion` (the error answer gives it the new shape on `/api/…`). */
+function protocolRefusal(code: 'app_too_old' | 'server_too_old', wireVersion: number): Refusal {
+  return new Refusal(426, code, PROTOCOL_SENTENCES[code], { wireVersion })
+}
 
 function notFound(): Refusal {
   return new Refusal(404, 'not_found', 'Unknown endpoint.')
@@ -103,18 +139,18 @@ export function openServers(host: ServerHost): Servers {
 
   function replacedPath(method: string, path: string): string {
     if (method === 'DELETE') return path
-    const m = SESSION_PATH.exec(path)
+    const m = CHAT_PATH.exec(path)
     if (!m) return path
     const id = m[1]!
     if (host.sessionExists(id) || !host.wasReplaced(id)) return path
-    return `/v1/sessions/${host.replacement(id)}${m[2] ?? ''}`
+    return `/api/chats/${host.replacement(id)}${m[2] ?? ''}`
   }
 
-  function makeCall(req: IncomingMessage, res: ServerResponse, url: URL, method: string, deviceId: string | null, admin: boolean, lan: boolean): Call {
+  function makeCall(req: IncomingMessage, res: ServerResponse, url: URL, method: string, deviceId: string | null, admin: boolean, lan: boolean, redirect = true): Call {
     let body: Promise<any> | null = null
     return {
       req, res, url, method,
-      path: replacedPath(method, url.pathname),
+      path: redirect ? replacedPath(method, url.pathname) : url.pathname,
       deviceId, admin, lan,
       body() {
         if (body === null) body = bodyJson(req)
@@ -212,16 +248,43 @@ export function openServers(host: ServerHost): Servers {
     throw notFound()
   }
 
+  /** `GET /api/health`'s answer. */
+  function health(): unknown {
+    const app = host.appInfo()
+    return {
+      success: true,
+      wireVersion: host.protocol,
+      handle: host.machineName(),
+      latestApk: app ? { build: app.versionCode, release: app.versionName } : null,
+    }
+  }
+
+  /** The `Protocol` header, on every `/api/…` path (`/api/health` is answered before this is asked). */
+  function checkProtocol(req: IncomingMessage, path: string): void {
+    if (!isApiPath(path)) return
+    const verdict = protocolVerdict(req.headers.protocol, host.protocol)
+    if (verdict !== null) throw protocolRefusal(verdict, host.protocol)
+  }
+
+  /** Hands an old app's request to the legacy door, which answers it itself. */
+  async function toLegacy(call: Call): Promise<void> {
+    await host.legacy(call)
+    // Default-deny: a door that answered nothing doesn't leave the request hanging.
+    if (!call.res.headersSent && !call.res.writableEnded) throw notFound()
+  }
+
   /** The phone API's steps 2–9 (also the local API's last step, with admin true). */
   async function phoneSteps(call: Call, via: Via): Promise<void> {
     const { req, res, url } = call
     const rawPath = url.pathname
 
     // 2. Health.
-    if (rawPath === '/v1/health') {
-      answer(res, 200, { ok: true, protocol: host.protocol, name: host.machineName() })
+    if (rawPath === '/api/health') {
+      answer(res, 200, health())
       return
     }
+    // The Protocol header, before anything else on /api/… (open routes and the paired gate included).
+    checkProtocol(req, rawPath)
     // 3. Open routes.
     if (await tryRoutes(host.openRoutes, call)) return
     // 4. The checklist, as the phone port.
@@ -238,7 +301,7 @@ export function openServers(host: ServerHost): Servers {
     }
     // 6. The paired gate.
     if (!call.admin && call.deviceId === null) {
-      if (!rawPath.startsWith('/v1/')) {
+      if (!rawPath.startsWith('/v1/') && !isApiPath(rawPath)) {
         const token = previewCookie(req.headers.cookie)
         if (token !== null && host.servePreview(req, res, token, rawPath.slice(1) + url.search, false)) return
       }
@@ -277,6 +340,11 @@ export function openServers(host: ServerHost): Servers {
     if (typeof deviceId !== 'string' || deviceId === '') deviceId = null
     seen.device = deviceId
     seen.admin = admin
+    // The old apps' paths go to the legacy door, as they come: no Protocol check, no paired gate, no redirect.
+    if (isLegacyPath(url.pathname)) {
+      await toLegacy(makeCall(req, res, url, method, deviceId, admin, lan, false))
+      return
+    }
     await phoneSteps(makeCall(req, res, url, method, deviceId, admin, lan), via)
   }
 
@@ -299,18 +367,27 @@ export function openServers(host: ServerHost): Servers {
       return
     }
     // 3. Health.
-    if (path === '/v1/health') {
-      answer(res, 200, { ok: true, protocol: host.protocol, name: host.machineName() })
+    if (path === '/api/health') {
+      answer(res, 200, health())
       return
     }
-    // 4. The admin check: exactly `Bearer <adminToken>`; a proxy header doesn't matter here.
     const header = req.headers.authorization
     const adminToken = host.adminToken
-    if (typeof header !== 'string' || typeof adminToken !== 'string' || adminToken === '' || !sameSecret(header, `Bearer ${adminToken}`)) {
-      throw new Refusal(401, 'unauthorized', 'Missing the admin token.')
-    }
+    const isAdmin = typeof header === 'string' && typeof adminToken === 'string' && adminToken !== '' && sameSecret(header, `Bearer ${adminToken}`)
     let deviceId = token !== null ? host.deviceForToken(token)?.id ?? null : null
     if (typeof deviceId !== 'string' || deviceId === '') deviceId = null
+    // The old apps' and old command's paths go to the legacy door with the facts as they are (admin only
+    // with exactly `Bearer <adminToken>`); the door decides. No Protocol check, no redirect.
+    if (isLegacyPath(path)) {
+      seen.admin = isAdmin
+      seen.device = deviceId
+      await toLegacy(makeCall(req, res, url, method, deviceId, isAdmin, false, false))
+      return
+    }
+    // The Protocol header, before the admin check (as before the paired gate on the phone API).
+    checkProtocol(req, path)
+    // 4. The admin check: exactly `Bearer <adminToken>`; a proxy header doesn't matter here.
+    if (!isAdmin) throw new Refusal(401, 'unauthorized', 'Missing the admin token.')
     seen.admin = true
     seen.device = deviceId
     const call = makeCall(req, res, url, method, deviceId, true, false)
@@ -320,6 +397,7 @@ export function openServers(host: ServerHost): Servers {
     await phoneSteps(call, 'local')
   }
 
+  /** `route` is the URL's path: it picks the answer's shape (`/api/…`: the new one) as well as naming the route in the log. */
   function errorAnswer(req: IncomingMessage, res: ServerResponse, method: string, route: string, err: unknown): void {
     const o: Record<string, unknown> = typeof err === 'object' && err !== null ? (err as Record<string, unknown>) : {}
     let status = typeof o.status === 'number' ? o.status : 500
@@ -337,7 +415,7 @@ export function openServers(host: ServerHost): Servers {
     }
     for (const name of res.getHeaderNames()) res.removeHeader(name)
     if (bodyUnread(req)) res.setHeader('connection', 'close')
-    answer(res, status, { error: { code, message, ...extra } })
+    answer(res, status, errorBody(route, code, message, extra))
   }
 
   function requestHandler(via: Via): (req: IncomingMessage, res: ServerResponse) => void {
@@ -412,8 +490,8 @@ export function openServers(host: ServerHost): Servers {
       const n = Number(v)
       return v !== null && Number.isFinite(n) && n >= 1 ? Math.floor(n) : dflt
     }
-    const cols = num(url.searchParams.get('cols'), 60)
-    const rows = num(url.searchParams.get('rows'), 30)
+    const cols = num(url.searchParams.get('width'), 60)
+    const rows = num(url.searchParams.get('height'), 30)
     wss.handleUpgrade(req, socket, head, (ws) => {
       const openedAt = Date.now()
       const entry: Tracked = { ws, device, fingerprint }
@@ -457,12 +535,12 @@ export function openServers(host: ServerHost): Servers {
         if (snapshot) host.dbg('ws', 'out', { device, type: 'snapshot', size: text.length })
         else if (host.debugOn()) host.dbg('ws', 'out', { device, type: messageType(text), size: text.length })
       }
-      const sendSnapshot = () => sendText(JSON.stringify({ t: 'snapshot', snapshot: host.snapshot(device) }), true)
+      const sendSnapshot = () => sendText(JSON.stringify({ topic: 'overview.full', overview: host.snapshot(device) }), true)
 
       ws.on('message', (data: RawData) => {
         if (!host.debugOn()) return
         const buf = Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data)
-        host.dbg('ws', 'in', { device, type: messageType(buf.subarray(0, 50).toString('utf8')), size: buf.length })
+        host.dbg('ws', 'in', { device, type: messageType(buf.subarray(0, TYPE_HEAD).toString('utf8')), size: buf.length })
       })
       ws.on('close', (code: number, reason: Buffer) => {
         if (timer !== null) clearInterval(timer)
@@ -487,8 +565,35 @@ export function openServers(host: ServerHost): Servers {
         if (ws.readyState === ws.OPEN) {
           removal = host.addClient(client)
           const pingMs = wsTiming.pingMs
-          timer = setInterval(() => sendText('{"t":"ping"}', false), pingMs)
+          timer = setInterval(() => sendText('{"topic":"beat.sent"}', false), pingMs)
         }
+      } catch (err) {
+        host.log('feed open error', err)
+        ws.close(1011, 'server error')
+      }
+    })
+  }
+
+  /** The old live feed: authenticated and tracked as the feed, then handed to the legacy door (no snapshot, no ping). */
+  function openLegacyFeed(req: IncomingMessage, socket: Duplex, head: Buffer, device: string | null, admin: boolean, fingerprint: string | null, via: 'api' | 'lan'): void {
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      const openedAt = Date.now()
+      const entry: Tracked = { ws, device, fingerprint }
+      tracked.add(entry)
+      let done: (() => void) | null = null
+      ws.on('error', () => {})
+      ws.on('close', (code: number, reason: Buffer) => {
+        tracked.delete(entry)
+        if (done !== null) {
+          const d = done
+          done = null
+          try { d() } catch (err) { host.log('feed removal error', err) }
+        }
+        host.dbg('ws', 'close', { kind: 'feed', device, code, reason: scrubReason(reason.toString('utf8')), ms: Date.now() - openedAt })
+      })
+      host.dbg('ws', 'open', { kind: 'feed', device, admin: admin ? true : undefined, via })
+      try {
+        if (ws.readyState === ws.OPEN) done = host.legacyFeed(ws, device, admin)
       } catch (err) {
         host.log('feed open error', err)
         ws.close(1011, 'server error')
@@ -509,10 +614,22 @@ export function openServers(host: ServerHost): Servers {
         }
         const fingerprint = cert !== null ? cert.certFingerprint : null
 
-        const termMatch = TERM_PATH.exec(route)
+        // The old terminal socket: the legacy door's refusal, as a plain 426, never an upgrade.
+        if (LEGACY_TERM_PATH.test(route)) return plainAnswer(socket, 426, 'Upgrade Required', host.legacyRefusal())
+
+        // The Protocol header on every /api/… upgrade: a plain 426, never an upgrade.
+        if (isApiPath(route)) {
+          const verdict = protocolVerdict(req.headers.protocol, host.protocol)
+          if (verdict !== null) {
+            const r = protocolRefusal(verdict, host.protocol)
+            return plainAnswer(socket, 426, 'Upgrade Required', errorBody(route, r.code, r.message, r.extra ?? {}))
+          }
+        }
+
+        const termMatch = TTY_PATH.exec(route)
         if (termMatch) {
           const term = termMatch[1]!
-          const ticketText = url.searchParams.get('ticket')
+          const ticketText = url.searchParams.get('pass')
           const ticket = ticketText ? host.redeemTicket(ticketText) : null
           if (ticket === null || ticket.term !== term || (cert !== null && ticket.device !== cert.id)) {
             return refuse(socket, route, 'bad-ticket', via)
@@ -520,13 +637,15 @@ export function openServers(host: ServerHost): Servers {
           return openTerminal(req, socket, head, url, term, ticket.device ?? null, fingerprint, via)
         }
 
-        const token = bearerOf(req.headers.authorization) ?? url.searchParams.get('token')
-        if (route !== '/v1/ws' || token === null || token === '') return refuse(socket, route, 'not-paired', via)
+        const legacyFeed = route === '/v1/ws'
+        const token = bearerOf(req.headers.authorization) ?? url.searchParams.get(legacyFeed ? 'token' : 'secret')
+        if ((route !== '/api/live' && !legacyFeed) || token === null || token === '') return refuse(socket, route, 'not-paired', via)
         let device: string | null = host.deviceForToken(token)?.id ?? null
         if (typeof device !== 'string' || device === '') device = null
         if (cert !== null && device !== cert.id) device = null
         const admin = device === null && via !== 'lan' && noProxy(req) && isAdminToken(token, host.adminToken)
         if (device === null && !admin) return refuse(socket, route, 'not-paired', via)
+        if (legacyFeed) return openLegacyFeed(req, socket, head, device, admin, fingerprint, via)
         openFeed(req, socket, head, device, admin, fingerprint, via)
       } catch (err) {
         host.log('ws upgrade error', err)

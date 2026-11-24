@@ -65,7 +65,7 @@ test('rule errors: 501 and 4xx are not logged', async () => {
   assert.deepEqual([r.status, r.json], [501, { error: { code: 'not_here', message: 'Not on this machine.' } }])
   r = await call(rig.api, '/throw/refusal')
   assert.equal(r.status, 409)
-  r = await call(rig.api, '/v1/echo')
+  r = await call(rig.api, '/api/echo')
   assert.equal(r.status, 401)
   assert.equal(rig.logs.length, 0)
   assert.equal(rig.dbgErrors.length, 0)
@@ -104,7 +104,7 @@ test('rule errors: a refusal before a large body was read closes the connection;
   assert.match(text, /^HTTP\/1\.1 413 /)
   assert.match(text, /\r\nconnection: close\r\n/i)
   // A gate refusal before any body was read.
-  text = await raw(rig.api, 'POST /v1/echo HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 5000000\r\n\r\n', Buffer.alloc(1024, 0x20))
+  text = await raw(rig.api, 'POST /api/echo HTTP/1.1\r\nHost: 127.0.0.1\r\nProtocol: 2\r\nContent-Length: 5000000\r\n\r\n', Buffer.alloc(1024, 0x20))
   assert.match(text, /^HTTP\/1\.1 401 /)
   assert.match(text, /\r\nconnection: close\r\n/i)
   // A small fully-sent body keeps the usual connection handling.

@@ -32,7 +32,7 @@ const scratch = scratchDir('hn-contract-')
  * would differ too.
  */
 const MAC = process.platform === 'darwin'
-const linuxSays = MAC ? JSON.parse(readFileSync(join(FIXTURES, 'snapshot.json'), 'utf8')).mac : null
+const linuxSays = MAC ? JSON.parse(readFileSync(join(FIXTURES, 'snapshot.json'), 'utf8')).computer : null
 /** The daemon's messages call this computer "the Mac" there and "the server" on Linux (platform.ts, machineWord). */
 const asServer = <T>(v: T): T => (MAC ? (JSON.parse(JSON.stringify(v).replaceAll('the Mac', 'the server')) as T) : v)
 process.env.HYPERNOVA_SUPPORT = join(scratch, 'support')
@@ -161,7 +161,8 @@ const closeServers = startServers()
 /** Every message the phones hear from now on. */
 const feed: any[] = []
 hub.addClient({ send: (s) => void feed.push(JSON.parse(s)), phone: true })
-const heard = (t: string, f: (m: any) => boolean = () => true) => feed.filter((m) => m.t === t && f(m)).at(-1)
+/** The last message the phones heard with this topic (the wire's tag, kind t of mapping.tsv) that [f] picks. */
+const heard = (topic: string, f: (m: any) => boolean = () => true) => feed.filter((m) => m.topic === topic && f(m)).at(-1)
 
 const procs: ChildProcess[] = []
 after(async () => {
@@ -196,9 +197,11 @@ async function ok(p: Promise<{ status: number; json: any }>): Promise<any> {
 /** Every time on the wire becomes this one (2027-01-15): the app reads them as numbers, never compares them with its clock here. */
 const T = 1_800_000_000_000
 const TIMES = new Set([
-  'createdAt', 'lastActivityAt', 'ts', 'at', 'since', 'observedAt', 'expiresAt', 'turnStartedAt', 'waitingSince', 'startedAt', 'endedAt', 'resetsAt',
-  'checkedAt', 'updatedAt', 'askedAt', 'autoResumeAt', 'modelsObservedAt', 'mtime', 'until', 'lastSeenAt', 'answeredAt', 'sleepAt', 'shownAt',
-  'loginExpiresAt',
+  // Under the wire's names (mapping.tsv) ...
+  'madeTime', 'recentTime', 'stamp', 'moment', 'beganTime', 'seenTime', 'lapseTime', 'roundLaunchTime', 'waitingSince', 'launchTime', 'closeTime',
+  'refillTime', 'verifiedTime', 'revisedTime', 'posedTime', 'wakeTime', 'perModelSeenTime', 'modifiedTime', 'endTime', 'appearTime', 'accessLapseTime',
+  // ... and the ones the table keeps (a device's, the sleep keeper's), as they were.
+  'lastSeenAt', 'sleepAt', 'answeredAt', 'at', 'since', 'createdAt', 'startedAt', 'endedAt', 'updatedAt', 'askedAt',
 ])
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 /** The session ids this file picks itself: kept as they are, so both suites can name them. */
@@ -239,8 +242,8 @@ function normalise(v: unknown): unknown {
     if (x && typeof x === 'object') {
       const out: Record<string, unknown> = {}
       // This machine's name is [fixed]'s to replace: not counted among the UUIDs, as one on a CI runner holds one.
-      const machine = 'daemonVersion' in x && 'projectsRoot' in x
-      for (const [k, y] of Object.entries(x)) out[k] = machine && k === 'name' ? y : walk(y, k)
+      const machine = 'release' in x && 'workspacesBase' in x
+      for (const [k, y] of Object.entries(x)) out[k] = machine && k === 'handle' ? y : walk(y, k)
       return fixed(out)
     }
     return x
@@ -249,35 +252,35 @@ function normalise(v: unknown): unknown {
 }
 /** Values set by this machine (its name, id, the daemon's version, the listener's port and key) or by chance (tokens, terminal ids). */
 function fixed(o: Record<string, any>): Record<string, any> {
-  if (MAC && 'platform' in o && 'unavailable' in o) {
+  if (MAC && 'os' in o && 'missingFeatures' in o) {
     // A Mac lacks none of the Mac-only features.
-    assert.equal(o.platform, 'darwin')
-    assert.deepEqual(o.unavailable, {})
-    Object.assign(o, { platform: 'linux', unavailable: linuxSays.unavailable })
+    assert.equal(o.os, 'darwin')
+    assert.deepEqual(o.missingFeatures, {})
+    Object.assign(o, { os: 'linux', missingFeatures: linuxSays.missingFeatures })
   }
   // A Mac doesn't update itself yet (server-update.ts), which comes before the reason Linux has here.
-  if (MAC && 'auto' in o && 'available' in o && /^A Mac doesn’t update itself yet/.test(o.reason ?? '')) o.reason = linuxSays.update.reason
-  if ('daemonVersion' in o && 'projectsRoot' in o) Object.assign(o, { id: 'mac-id', name: 'server', daemonVersion: '0.0.0' }, 'tz' in o ? { tz: 'UTC' } : {})
-  if ('token' in o && 'deviceId' in o) Object.assign(o, { token: 'device-token', deviceId: 'device-id' }, o.mac ? { mac: { id: 'mac-id', name: 'server' } } : {})
+  if (MAC && 'automatic' in o && 'present' in o && /^A Mac doesn’t update itself yet/.test(o.cause ?? '')) o.cause = linuxSays.upgrade.cause
+  if ('release' in o && 'workspacesBase' in o) Object.assign(o, { ref: 'mac-id', handle: 'server', release: '0.0.0' }, 'timeZone' in o ? { timeZone: 'UTC' } : {})
+  if ('secret' in o && 'phoneRef' in o) Object.assign(o, { secret: 'device-token', phoneRef: 'device-id' }, o.computer ? { computer: { ref: 'mac-id', handle: 'server' } } : {})
   // The listener's: only values of the shape the app takes are replaced, so a change of shape still shows.
-  if ('fingerprint' in o && 'addresses' in o && 'port' in o) {
-    if (typeof o.port === 'number') o.port = 47323
-    if (Array.isArray(o.addresses) && o.addresses.every((a: unknown) => typeof a === 'string')) o.addresses = ['192.168.1.20']
-    if (typeof o.fingerprint === 'string' && /^[0-9a-f]{64}$/.test(o.fingerprint)) o.fingerprint = 'ab'.repeat(32)
+  if ('certHash' in o && 'ips' in o && 'listenOn' in o) {
+    if (typeof o.listenOn === 'number') o.listenOn = 47323
+    if (Array.isArray(o.ips) && o.ips.every((a: unknown) => typeof a === 'string')) o.ips = ['192.168.1.20']
+    if (typeof o.certHash === 'string' && /^[0-9a-f]{64}$/.test(o.certHash)) o.certHash = 'ab'.repeat(32)
   }
   // A device certificate and its CA (base64 DER), and the listener's fingerprint beside them: new keys every run.
-  if ('cert' in o && 'ca' in o && 'fingerprint' in o) {
-    if (typeof o.cert === 'string' && /^MII[\w+/=]+$/.test(o.cert)) o.cert = 'MIIdevice-certificate'
-    if (typeof o.ca === 'string' && /^MII[\w+/=]+$/.test(o.ca)) o.ca = 'MIIdevice-ca'
-    if (typeof o.fingerprint === 'string' && /^[0-9a-f]{64}$/.test(o.fingerprint)) o.fingerprint = 'ab'.repeat(32)
+  if ('certificate' in o && 'authority' in o && 'certHash' in o) {
+    if (typeof o.certificate === 'string' && /^MII[\w+/=]+$/.test(o.certificate)) o.certificate = 'MIIdevice-certificate'
+    if (typeof o.authority === 'string' && /^MII[\w+/=]+$/.test(o.authority)) o.authority = 'MIIdevice-ca'
+    if (typeof o.certHash === 'string' && /^[0-9a-f]{64}$/.test(o.certHash)) o.certHash = 'ab'.repeat(32)
   }
-  // GET /v1/health names this machine.
-  if ('ok' in o && 'protocol' in o && typeof o.name === 'string') o.name = 'server'
+  // GET /api/health names this machine.
+  if ('success' in o && 'wireVersion' in o && typeof o.handle === 'string') o.handle = 'server'
   // A shared terminal's id is the holder's own.
-  if ('id' in o && 'mac' in o && 'phone' in o && typeof o.mac === 'number') o.id = 'term-id'
-  if ('termId' in o && 'url' in o) Object.assign(o, { termId: 'term-id', url: '/v1/terms/term-id/ws?ticket=ticket' })
+  if ('ref' in o && 'computerCols' in o && 'handsetCols' in o && typeof o.computerCols === 'number') o.ref = 'term-id'
+  if ('ttyRef' in o && 'link' in o) Object.assign(o, { ttyRef: 'term-id', link: '/api/ttys/term-id/live?pass=ticket' })
   // An agent transcript's cursor is the daemon's own token (the file it read and how far): the phone only sends it back.
-  if (typeof o.cursor === 'string' && o.cursor && 'events' in o) o.cursor = 'cursor'
+  if (typeof o.pageMark === 'string' && o.pageMark && 'posts' in o) o.pageMark = 'cursor'
   return o
 }
 
@@ -465,15 +468,15 @@ const NPM = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm t
 function ask(sid: string, tool: string, input: object, suggestions: unknown[] = NPM) {
   const res = { on: () => {}, writableEnded: false }
   void handleHook({ session_id: sid, cwd, hook_event_name: 'PermissionRequest', tool_name: tool, tool_input: input, permission_suggestions: suggestions }, {} as never, res as never)
-  return hub.pendingApprovals().filter((p) => p.sessionId === sid).at(-1)!
+  return hub.pendingApprovals().filter((p) => p.chatRef === sid).at(-1)!
 }
 
 // ── Snapshot ─────────────────────────────────────────────────────────────
-let mainApproval: { id: string }
+let mainApproval: { ref: string }
 let usageHeard: unknown
 test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage without a five-hour window, the app offer, Claude Code and Codex', async () => {
   // The main session: in a turn, its effort and model known, its transcript read (todo, agents).
-  const r = hub.upsertSession(MAIN, { cwd, transcriptPath, origin: 'terminal', title: 'Fix the parser', state: 'working', model: 'claude-opus-5-5', effort: 'high', permissionMode: 'acceptEdits', contextPct: 42.5, costUsd: 1.25 })
+  const r = hub.upsertSession(MAIN, { workFolder: cwd, transcriptPath, startedIn: 'tty', heading: 'Fix the parser', condition: 'busy', llm: 'claude-opus-5-5', depth: 'high', askMode: 'acceptEdits', contextUsedPercent: 42.5, dollars: 1.25 })
   hub.ensureParsed(r)
   writeFileSync(transcriptPath, readFileSync(transcriptPath, 'utf8') + typedLater.map(line).join(''))
   hub.pollTranscripts()
@@ -485,25 +488,25 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
 
   // Claude Code's own permission dialog on a terminal's screen (an ask rule over auto mode), with
   // when it came up, as the menu watch puts it on (a notification's answer names it).
-  hub.upsertSession('sess-dialog', { cwd, origin: 'terminal', title: 'Smoke-check the pages', state: 'needs_you', menu: { ...menuOf(screen('permission-screens/attach-ask-rule.txt'))!, shownAt: Date.now() } })
+  hub.upsertSession('sess-dialog', { workFolder: cwd, startedIn: 'tty', heading: 'Smoke-check the pages', condition: 'your_turn', dialog: { ...menuOf(screen('permission-screens/attach-ask-rule.txt'))!, appearTime: Date.now() } })
   // AskUserQuestion's form of two questions in the terminal: the menu's steps.
-  hub.upsertSession('sess-form', { cwd, origin: 'terminal', title: 'Pick a version', state: 'needs_you', menu: menuOf(screen('question-screens/two-questions.txt')) })
+  hub.upsertSession('sess-form', { workFolder: cwd, startedIn: 'tty', heading: 'Pick a version', condition: 'your_turn', dialog: menuOf(screen('question-screens/two-questions.txt')) })
   // Claude Code's checklist of new project MCP servers: each row's tick and the submit item.
-  hub.upsertSession('sess-checklist', { cwd, origin: 'terminal', title: 'Look at the servers', state: 'needs_you', menu: menuOf(screen('checklist-screens/mcp-on-submit.txt')) })
+  hub.upsertSession('sess-checklist', { workFolder: cwd, startedIn: 'tty', heading: 'Look at the servers', condition: 'your_turn', dialog: menuOf(screen('checklist-screens/mcp-on-submit.txt')) })
   // A job that ended its turn on a question in words: what `claude agents` says (`question`) and Claude's own question (`questionText`).
-  hub.upsertSession('sess-reply', { cwd, origin: 'terminal', title: 'Ship the heading', state: 'needs_you', question: 'install it now or hold it?', activity: 'install it now or hold it?' })
-  hub.loadHistory('sess-reply', [{ id: 'reply-a1', kind: 'assistant', ts: 1, text: 'The heading change is ready.\n\n**Do you want it installed now, or held for the next batch?**', streaming: false }])
+  hub.upsertSession('sess-reply', { workFolder: cwd, startedIn: 'tty', heading: 'Ship the heading', condition: 'your_turn', inquiry: 'install it now or hold it?', busyWith: 'install it now or hold it?' })
+  hub.loadHistory('sess-reply', [{ ref: 'reply-a1', category: 'assistant', stamp: 1, content: 'The heading change is ready.\n\n**Do you want it installed now, or held for the next batch?**', stillComing: false } as never])
   // Stopped by a usage limit (as the parser's blocker sets it; one read from a transcript, which
   // also puts the account on the limit, comes after the snapshot).
-  hub.upsertSession('sess-limit', { cwd, origin: 'terminal', title: 'Port the plugin', state: 'idle' })
-  hub.setBlocked('sess-limit', { kind: 'limit', text: 'You’ve hit your session limit · resets 2am', resetsAt: Date.now() + 3600_000, autoResumeAt: null })
+  hub.upsertSession('sess-limit', { workFolder: cwd, startedIn: 'tty', heading: 'Port the plugin', condition: 'resting' })
+  hub.setBlocked('sess-limit', { cause: 'cap_hit', content: 'You’ve hit your session limit · resets 2am', refillTime: Date.now() + 3600_000, wakeTime: null })
   // A prompt held until Claude Code's input box is back, while a question waits (it says no by itself).
-  hub.upsertSession('sess-held', { cwd, origin: 'terminal', title: 'Answer the question', state: 'idle' })
-  void hub.requestApproval({ sessionId: 'sess-held', kind: 'question', toolName: 'AskUserQuestion', summary: 'Which version?', input: {}, reason: null, canAlways: false, questions: [{ question: 'Which version comes first?', header: 'Version', multiSelect: false, options: [{ label: '1.0', description: 'The stable one' }, { label: '2.0', description: 'The new parser' }] }], plan: null }, 'toolu_q', undefined, 'deny')
+  hub.upsertSession('sess-held', { workFolder: cwd, startedIn: 'tty', heading: 'Answer the question', condition: 'resting' })
+  void hub.requestApproval({ chatRef: 'sess-held', category: 'inquiry', function: 'AskUserQuestion', gist: 'Which version?', toolArgs: {}, cause: null, canRemember: false, inquiries: [{ inquiry: 'Which version comes first?', chip: 'Version', pickMany: false, alternatives: [{ caption: '1.0', about: 'The stable one' }, { caption: '2.0', about: 'The new parser' }] }], proposal: null }, 'toolu_q', undefined, 'deny')
   hold('sess-held', 'Also run the linter', 'client-held-1')
   // A plan to approve, which waits for the phone (no countdown).
-  hub.upsertSession('sess-plan', { cwd, origin: 'hypernova', title: 'Plan the refactor', state: 'idle' })
-  void hub.requestApproval({ sessionId: 'sess-plan', kind: 'plan', toolName: 'ExitPlanMode', summary: 'Plan: split the parser', input: {}, reason: null, canAlways: false, questions: null, plan: '1. Split the lexer out\n2. Trim the input' }, 'toolu_plan', undefined, 'never')
+  hub.upsertSession('sess-plan', { workFolder: cwd, startedIn: 'this_app', heading: 'Plan the refactor', condition: 'resting' })
+  void hub.requestApproval({ chatRef: 'sess-plan', category: 'proposal', function: 'ExitPlanMode', gist: 'Plan: split the parser', toolArgs: {}, cause: null, canRemember: false, inquiries: null, proposal: '1. Split the lexer out\n2. Trim the input' }, 'toolu_plan', undefined, 'never')
 
   // `claude agents` jobs: one on an older Claude Code, one that died.
   job('sess-job', 'old00001', 'busy', { version: '2.1.312', name: 'Old job' })
@@ -518,134 +521,134 @@ test('GET /v1/snapshot: sessions of every kind, approvals of every kind, usage w
   hub.applyAgentList([...listed])
 
   // Usage from the status line with the week only (no five-hour window), and a model's own week.
-  hub.offerUsage(null, { pct: 62, resetsAt: Date.now() + 3 * 86400_000 }, Date.now(), false, true)
-  hub.offerModelUsage([{ label: 'Sonnet', pct: 12, resetsAt: Date.now() + 3 * 86400_000 }])
-  usageHeard = heard('usage')
+  hub.offerUsage(null, { percentUsed: 62, refillTime: Date.now() + 3 * 86400_000 }, Date.now(), false, true)
+  hub.offerModelUsage([{ caption: 'Sonnet', percentUsed: 12, refillTime: Date.now() + 3 * 86400_000 }])
+  usageHeard = heard('allowance.changed')
 
-  const snap = await ok(get('/v1/snapshot'))
+  const snap = await ok(get('/api/overview'))
   // The order of sessions and projects is the app's own to choose (it sorts them); ties in time aren't.
-  snap.sessions.sort((a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id))
-  snap.projects.sort((a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path))
+  snap.chats.sort((a: { ref: string }, b: { ref: string }) => a.ref.localeCompare(b.ref))
+  snap.workspaces.sort((a: { location: string }, b: { location: string }) => a.location.localeCompare(b.location))
   contract('snapshot', snap)
 })
 
 // ── Live messages ────────────────────────────────────────────────────────
 test('{t:"session"}, {t:"session.removed"} and {t:"job.died"}', () => {
-  contract('ws-session', heard('session', (m) => m.session.id === 'sess-died'))
+  contract('ws-session', heard('chat.changed', (m) => m.chat.ref === 'sess-died'))
   contract('ws-job-died', heard('job.died'))
-  hub.upsertSession('sess-gone', { cwd, origin: 'terminal' })
+  hub.upsertSession('sess-gone', { workFolder: cwd, startedIn: 'tty' })
   hub.forgetSession('sess-gone')
-  contract('ws-session-removed', heard('session.removed'))
+  contract('ws-session-removed', heard('chat.gone'))
 })
 
 test('{t:"event"} of each kind the transcript brings, a notice, and {t:"event.removed"}', () => {
-  contract('ws-event-approval', heard('event', (m) => m.sessionId === MAIN && m.event.kind === 'approval'))
+  contract('ws-event-approval', heard('post.added', (m) => m.chatRef === MAIN && m.post.category === 'permit'))
   hub.notice(MAIN, 'Claude Code restarted', 'warn')
-  const n = heard('event', (m) => m.event.kind === 'notice')
+  const n = heard('post.added', (m) => m.post.category === 'heads_up')
   contract('ws-event-notice', n)
-  hub.dropEvent(MAIN, n.event.id)
-  contract('ws-event-removed', heard('event.removed'))
+  hub.dropEvent(MAIN, n.post.ref)
+  contract('ws-event-removed', heard('post.gone'))
 })
 
 test('{t:"approval"} and {t:"approval.resolved"}', async () => {
-  contract('ws-approval', heard('approval', (m) => m.approval.id === mainApproval.id))
-  await ok(post(`/v1/approvals/${mainApproval.id}`, { decision: 'allow' }))
-  contract('ws-approval-resolved', heard('approval.resolved', (m) => m.id === mainApproval.id))
+  contract('ws-approval', heard('permit.opened', (m) => m.permit.ref === mainApproval.ref))
+  await ok(post(`/api/permits/${mainApproval.ref}`, { verdict: 'allow' }))
+  contract('ws-approval-resolved', heard('permit.settled', (m) => m.ref === mainApproval.ref))
 })
 
 test('{t:"usage"}, {t:"agent"} and {t:"workflow"}', () => {
   contract('ws-usage', usageHeard)
-  contract('ws-agent', heard('agent', (m) => m.agent.id === PLAIN))
-  contract('ws-workflow', heard('workflow', (m) => m.workflow.id === RUN))
+  contract('ws-agent', heard('worker.changed', (m) => m.worker.ref === PLAIN))
+  contract('ws-workflow', heard('pipeline.changed', (m) => m.pipeline.ref === RUN))
 })
 
 test('a usage limit in a transcript: its notice (GET …/events), the session it blocks, the account on the limit', async () => {
-  const lim = hub.upsertSession(LIMITED, { cwd: limitCwd, transcriptPath: limitPath, origin: 'terminal', state: 'idle' })
+  const lim = hub.upsertSession(LIMITED, { workFolder: limitCwd, transcriptPath: limitPath, startedIn: 'tty', condition: 'resting' })
   hub.ensureParsed(lim)
   hub.pollTranscripts()
-  contract('rest-session-events-limit', await ok(get(`/v1/sessions/${LIMITED}/events?limit=300&output=4000`)))
-  contract('ws-session-limited', heard('session', (m) => m.session.id === LIMITED))
+  contract('rest-session-events-limit', await ok(get(`/api/chats/${LIMITED}/posts?most=300&tail=4000`)))
+  contract('ws-session-limited', heard('chat.changed', (m) => m.chat.ref === LIMITED))
   // The meter says the five-hour window is used up.
-  contract('ws-usage-limited', heard('usage'))
+  contract('ws-usage-limited', heard('allowance.changed'))
 })
 
 test('{t:"projects"}, {t:"providers"}, {t:"account"}, {t:"codex"}', () => {
   createProject('demo', false)
-  contract('ws-projects', heard('projects'))
+  contract('ws-projects', heard('workspaces.changed'))
   // As every place that sends them builds them (account.ts, balance.ts, http.ts).
-  contract('ws-providers', { t: 'providers', providers: store.listProviders() })
-  contract('ws-account', { t: 'account', account: getAccount() })
+  contract('ws-providers', { topic: 'backends.changed', providers: store.listProviders() })
+  contract('ws-account', { topic: 'identity.changed', identity: getAccount() })
   sendCodex()
-  contract('ws-codex', heard('codex'))
+  contract('ws-codex', heard('codex.changed'))
 })
 
 test('{t:"claude"} and POST /v1/claude', async () => {
-  contract('rest-claude', await ok(post('/v1/claude', { agents: true })))
-  contract('ws-claude', heard('claude'))
+  contract('rest-claude', await ok(post('/api/claude-engine', { asJobs: true })))
+  contract('ws-claude', heard('claude.changed'))
   // Carrying on after signing in again (resume.ts): on unless turned off, stored here.
-  contract('rest-claude-login-continue', await ok(post('/v1/claude', { loginContinue: false })))
-  assert.equal(heard('claude').claude.loginContinue, false)
-  assert.equal((await post('/v1/claude', {})).status, 400)
-  await ok(post('/v1/claude', { loginContinue: true }))
+  contract('rest-claude-login-continue', await ok(post('/api/claude-engine', { loginContinue: false })))
+  assert.equal(heard('claude.changed').claude.loginContinue, false)
+  assert.equal((await post('/api/claude-engine', {})).status, 400)
+  await ok(post('/api/claude-engine', { loginContinue: true }))
   // An app from before the agent's own setting was the one (v0.27.0): its row is told where it went, its one-time
   // move is taken as done so it stops trying, and neither writes anything.
-  const before = (await ok(get('/v1/snapshot'))).claude
-  const moved = await post('/v1/claude', { startMode: 'auto' })
+  const before = (await ok(get('/api/overview'))).claude
+  const moved = await post('/api/claude-engine', { startMode: 'auto' })
   assert.equal(moved.status, 400)
   contract('rest-claude-start-mode', { status: moved.status, ...moved.json })
-  assert.equal((await ok(post('/v1/claude', { moveStartMode: 'auto' }))).claude.startMode, before.startMode)
-  assert.equal((await ok(get('/v1/snapshot'))).claude.startMode, before.startMode, 'an older app can\'t set it')
-  assert.equal((await ok(post('/v1/claude', { startMode: 'auto', loginContinue: true }))).claude.startMode, before.startMode, 'beside a real change, it\'s ignored as any unknown field is')
+  assert.equal((await ok(post('/api/claude-engine', { moveStartMode: 'auto' }))).claude.startMode, before.startMode)
+  assert.equal((await ok(get('/api/overview'))).claude.startMode, before.startMode, 'an older app can\'t set it')
+  assert.equal((await ok(post('/api/claude-engine', { startMode: 'auto', loginContinue: true }))).claude.startMode, before.startMode, 'beside a real change, it\'s ignored as any unknown field is')
   assert.equal(existsSync(join(process.env.CLAUDE_CONFIG_DIR!, 'settings.json')), true, 'the world\'s own, untouched')
   assert.equal(JSON.parse(readFileSync(join(process.env.CLAUDE_CONFIG_DIR!, 'settings.json'), 'utf8')).permissions?.defaultMode, undefined)
 })
 
 test('{t:"files"} and {t:"lan"}', async () => {
-  await ok(post('/v1/mac/files', { browseOutsideProjects: true }))
-  contract('ws-files', heard('files'))
-  await ok(post('/v1/mac/files', { browseOutsideProjects: false }))
+  await ok(post('/api/computer/browsing', { openBeyondWorkspaces: true }))
+  contract('ws-files', heard('browsing.changed'))
+  await ok(post('/api/computer/browsing', { openBeyondWorkspaces: false }))
   setLanAccess(true)
-  for (let i = 0; i < 100 && !heard('lan', (m) => m.lan); i++) await new Promise((r) => setTimeout(r, 50))
-  contract('ws-lan', heard('lan', (m) => m.lan))
+  for (let i = 0; i < 100 && !heard('local_net.changed', (m) => m.localNet); i++) await new Promise((r) => setTimeout(r, 50))
+  contract('ws-lan', heard('local_net.changed', (m) => m.localNet))
   setLanAccess(false)
 })
 
 test('{t:"update"} and POST /v1/mac/update: the server updating itself', async () => {
-  contract('rest-update', await ok(post('/v1/mac/update', { autoUpdate: true })))
-  contract('ws-update', heard('update', (m) => m.update.auto === true))
-  await ok(post('/v1/mac/update', { autoUpdate: false }))
+  contract('rest-update', await ok(post('/api/computer/upgrade', { selfUpgrade: true })))
+  contract('ws-update', heard('upgrade.changed', (m) => m.upgrade.automatic === true))
+  await ok(post('/api/computer/upgrade', { selfUpgrade: false }))
 })
 
 test('{t:"debug"} and POST /v1/mac/debug: the server\'s debug log', async () => {
-  contract('rest-debug', await ok(post('/v1/mac/debug', { on: true })))
-  for (let i = 0; i < 100 && !heard('debug', (m) => m.debug.on === true); i++) await new Promise((r) => setTimeout(r, 50))
-  contract('ws-debug', heard('debug', (m) => m.debug.on === true))
-  contract('rest-debug-off', await ok(post('/v1/mac/debug', { on: false })))
-  for (let i = 0; i < 100 && !heard('debug', (m) => m.debug.on === false); i++) await new Promise((r) => setTimeout(r, 50))
-  contract('ws-debug-off', heard('debug', (m) => m.debug.on === false))
+  contract('rest-debug', await ok(post('/api/computer/tracing', { engaged: true })))
+  for (let i = 0; i < 100 && !heard('tracing.changed', (m) => m.tracing.engaged === true); i++) await new Promise((r) => setTimeout(r, 50))
+  contract('ws-debug', heard('tracing.changed', (m) => m.tracing.engaged === true))
+  contract('rest-debug-off', await ok(post('/api/computer/tracing', { engaged: false })))
+  for (let i = 0; i < 100 && !heard('tracing.changed', (m) => m.tracing.engaged === false); i++) await new Promise((r) => setTimeout(r, 50))
+  contract('ws-debug-off', heard('tracing.changed', (m) => m.tracing.engaged === false))
 })
 
 test('{t:"update"} with a failure: an update that failed, as the phones hear it', async () => {
-  const { serverUpdater } = await import('../src/server-update.ts')
+  const { serverUpdater, updateWire } = await import('../src/server-update.ts')
   const stateFile = join(scratch, 'server-update-failed.json')
   writeFileSync(stateFile, JSON.stringify({ fails: { tag: 'v0.9.0', count: 1, next: T + 3600_000, why: 'the new daemon didn’t answer, so the old one is back; still 0.5.0', at: T } }))
   const u = serverUpdater({ version: '0.5.0', stateFile, dir: join(scratch, 'updates-failed'), enabled: () => true, managed: () => ({ ok: true }), watchMs: 0 })
-  contract('ws-update-failed', { t: 'update', update: u.view() })
+  contract('ws-update-failed', { topic: 'upgrade.changed', upgrade: updateWire(u.view()) })
 })
 
 test('{t:"app"}: a newer app to hand out', () => {
   writeFileSync(join(apkDir, 'hypernova.json'), JSON.stringify({ versionCode: 4300, versionName: '0.43.0' }))
   announceApp()
-  contract('ws-app', heard('app'))
+  contract('ws-app', heard('latest_apk.changed'))
 })
 
 // ── Routes ───────────────────────────────────────────────────────────────
 test('GET …/events: the transcript as the chat draws it', async () => {
-  contract('rest-session-events', await ok(get(`/v1/sessions/${MAIN}/events?limit=300&output=4000`)))
+  contract('rest-session-events', await ok(get(`/api/chats/${MAIN}/posts?most=300&tail=4000`)))
 })
 
 test('GET …/agents and an agent’s events, and one just started (starting)', async () => {
-  contract('rest-agents', await ok(get(`/v1/sessions/${MAIN}/agents`)))
+  contract('rest-agents', await ok(get(`/api/chats/${MAIN}/workers`)))
 
   // A session with background commands (Background commands): running, finished, and one nothing
   // says anything more about, in Claude Code 2.1.317's lines. Its own session, so nothing else moves.
@@ -662,22 +665,22 @@ test('GET …/agents and an agent’s events, and one just started (starting)', 
     ...shellLines('bgone0003', 'toolu_shell3', 'sleep 600', 'Sleep'),
     { type: 'queue-operation', operation: 'enqueue', timestamp: at(), sessionId: SHELLS, content: '<task-notification>\n<task-id>bgone0003</task-id>\n<tool-use-id>toolu_shell3</tool-use-id>\n<status>stopped</status>\n<summary>Background shell command didn\'t finish before the previous session ended</summary>\n</task-notification>' },
   ].map(line).join(''))
-  hub.upsertSession(SHELLS, { cwd, transcriptPath: shellsPath, origin: 'terminal', title: 'Run the dev server', state: 'idle', lastActivityAt: Date.now() })
-  contract('rest-agents-shells', await ok(get(`/v1/sessions/${SHELLS}/agents`)))
+  hub.upsertSession(SHELLS, { workFolder: cwd, transcriptPath: shellsPath, startedIn: 'tty', heading: 'Run the dev server', condition: 'resting', recentTime: Date.now() })
+  contract('rest-agents-shells', await ok(get(`/api/chats/${SHELLS}/workers`)))
   // Read as it comes: a message of its own.
   appendFileSync(shellsPath, shellLines('bwatch004', 'toolu_shell4', 'tail -f app.log', 'Watch the log').map(line).join(''))
   hub.pollTranscripts()
-  contract('ws-shell', heard('shell', (m) => m.shell.id === 'bwatch004'))
-  contract('ws-session-shells', heard('session', (m) => m.session.id === SHELLS && m.session.shellsRunning === 1))
+  contract('ws-shell', heard('process.changed', (m) => m.process.ref === 'bwatch004'))
+  contract('ws-session-shells', heard('chat.changed', (m) => m.chat.ref === SHELLS && m.chat.shellsRunning === 1))
   // A Monitor beside it: among the shells, and said apart, so it counts as Working (Session.busy).
   appendFileSync(shellsPath, [
     { ...assistant('as-mon', [toolUse('toolu_mon5', 'Monitor', { description: 'Watch the build', command: 'tail -f build.log', timeout_ms: 900000, persistent: false })]), sessionId: SHELLS },
     { ...result('ur-mon', 'toolu_mon5', 'Monitor started (task bmon00005, expires in 15m unless the source ends first).', { taskId: 'bmon00005', timeoutMs: 900000, persistent: false }), sessionId: SHELLS },
   ].map(line).join(''))
   hub.pollTranscripts()
-  contract('ws-session-monitors', heard('session', (m) => m.session.id === SHELLS && m.session.monitorsRunning === 1))
+  contract('ws-session-monitors', heard('chat.changed', (m) => m.chat.ref === SHELLS && m.chat.monitorsRunning === 1))
   hub.forgetSession(SHELLS)
-  contract('rest-agent-events', await ok(get(`/v1/sessions/${MAIN}/agents/${PLAIN}/events?limit=300`)))
+  contract('rest-agent-events', await ok(get(`/api/chats/${MAIN}/workers/${PLAIN}/posts?most=300`)))
   // An agent launched a moment ago, its file not written yet.
   const now = new Date().toISOString()
   const launch = [
@@ -687,37 +690,37 @@ test('GET …/agents and an agent’s events, and one just started (starting)', 
   writeFileSync(transcriptPath, readFileSync(transcriptPath, 'utf8') + launch.map(line).join(''))
   hub.pollTranscripts()
   agents.listAgents(MAIN)
-  contract('rest-agent-events-starting', await ok(get(`/v1/sessions/${MAIN}/agents/${STARTING}/events?limit=300`)))
+  contract('rest-agent-events-starting', await ok(get(`/api/chats/${MAIN}/workers/${STARTING}/posts?most=300`)))
 })
 
 test('GET …/changes (with the git line) and …/changes/diff', async () => {
-  contract('rest-changes', await ok(get(`/v1/sessions/${MAIN}/changes`)))
-  contract('rest-changes-diff', await ok(get(`/v1/sessions/${MAIN}/changes/diff?path=parser.ts`)))
+  contract('rest-changes', await ok(get(`/api/chats/${MAIN}/git-status`)))
+  contract('rest-changes-diff', await ok(get(`/api/chats/${MAIN}/git-status/patch?location=parser.ts`)))
 })
 
 test('GET …/permissions: the rules in effect', async () => {
-  contract('rest-permissions', await ok(get(`/v1/sessions/${MAIN}/permissions`)))
+  contract('rest-permissions', await ok(get(`/api/chats/${MAIN}/rules-in-force`)))
 })
 
 test('GET /v1/history/search', async () => {
-  contract('rest-history-search', await ok(get('/v1/history/search?q=parser%20trims')))
+  contract('rest-history-search', await ok(get('/api/past/find?find=parser%20trims')))
 })
 
 test('POST …/prompt with hold while a question waits: held, and the session with it', async () => {
-  contract('rest-prompt-held', await ok(post('/v1/sessions/sess-held/prompt', { text: 'Then commit it', clientId: 'client-held-2', hold: true })))
+  contract('rest-prompt-held', await ok(post('/api/chats/sess-held/say', { text: 'Then commit it', clientId: 'client-held-2', hold: true })))
 })
 
 test('POST …/allow: several asks allowed at once', async () => {
-  hub.upsertSession('sess-allow', { cwd, origin: 'terminal', title: 'Run the checks', state: 'working' })
+  hub.upsertSession('sess-allow', { workFolder: cwd, startedIn: 'tty', heading: 'Run the checks', condition: 'busy' })
   const a = ask('sess-allow', 'Bash', { command: 'npm test' })
   const b = ask('sess-allow', 'Bash', { command: 'npm run lint' })
-  contract('rest-allow', await ok(post('/v1/sessions/sess-allow/allow', { ids: [a.id, b.id] })))
+  contract('rest-allow', await ok(post('/api/chats/sess-allow/grant-all', { ids: [a.id, b.id] })))
 })
 
 test('POST …/effort on a claude agents job', async () => {
   job('sess-effort', 'eff00001', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-effort', await ok(post('/v1/sessions/sess-effort/effort', { effort: 'max' })))
+  contract('rest-session-effort', await ok(post('/api/chats/sess-effort/depth', { effort: 'max' })))
 })
 
 test('GET /v1/models: each provider’s models for the pickers', async () => {
@@ -726,7 +729,7 @@ test('GET /v1/models: each provider’s models for the pickers', async () => {
   const was = readFileSync(file, 'utf8')
   writeFileSync(file, JSON.stringify({ ...JSON.parse(was), model: 'sonnet' }))
   try {
-    contract('rest-models', await ok(get('/v1/models')))
+    contract('rest-models', await ok(get('/api/llms')))
   } finally {
     writeFileSync(file, was)
   }
@@ -735,7 +738,7 @@ test('GET /v1/models: each provider’s models for the pickers', async () => {
 test('POST …/model on a claude agents job', async () => {
   job('sess-model', 'eff00002', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-model', await ok(post('/v1/sessions/sess-model/model', { model: 'sonnet' })))
+  contract('rest-session-model', await ok(post('/api/chats/sess-model/llm', { model: 'sonnet' })))
 })
 
 test('POST …/model where Claude Code asks "Switch model?": refused with its words, then switched once confirmed', async () => {
@@ -744,8 +747,8 @@ test('POST …/model where Claude Code asks "Switch model?": refused with its wo
   writeFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'ask'), '')
   job('sess-model-ask', 'model001', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-model-confirm', await refused(post('/v1/sessions/sess-model-ask/model', { model: 'sonnet' }), 409))
-  const yes = await ok(post('/v1/sessions/sess-model-ask/model', { model: 'sonnet', confirmSwitch: true }))
+  contract('rest-session-model-confirm', await refused(post('/api/chats/sess-model-ask/llm', { model: 'sonnet' }), 409))
+  const yes = await ok(post('/api/chats/sess-model-ask/llm', { model: 'sonnet', confirmSwitch: true }))
   assert.equal(yes.session.model, 'claude-sonnet-5-5')
   assert.deepEqual(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), 'utf8').trim().split('\n'), ['no sonnet', 'yes sonnet'])
 })
@@ -757,8 +760,8 @@ test('POST …/effort where Claude Code asks "Change effort level?": refused wit
   rmSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), { force: true })
   job('sess-effort-ask', 'model002', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-effort-confirm', await refused(post('/v1/sessions/sess-effort-ask/effort', { effort: 'low' }), 409))
-  const yes = await ok(post('/v1/sessions/sess-effort-ask/effort', { effort: 'low', confirmSwitch: true }))
+  contract('rest-session-effort-confirm', await refused(post('/api/chats/sess-effort-ask/depth', { effort: 'low' }), 409))
+  const yes = await ok(post('/api/chats/sess-effort-ask/depth', { effort: 'low', confirmSwitch: true }))
   assert.equal(yes.effort, 'low')
   assert.deepEqual(readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'model', 'answers'), 'utf8').trim().split('\n'), ['no effort:low', 'yes effort:low'])
 })
@@ -766,22 +769,22 @@ test('POST …/effort where Claude Code asks "Change effort level?": refused wit
 test('POST …/mode on a claude agents job', async () => {
   job('sess-mode', 'mode0001', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-mode', await ok(post('/v1/sessions/sess-mode/mode', { permissionMode: 'plan' })))
+  contract('rest-session-mode', await ok(post('/api/chats/sess-mode/ask-mode', { permissionMode: 'plan' })))
 })
 
 test('POST …/rename on a claude agents job', async () => {
   job('sess-rename', 'eff00003', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-rename', await ok(post('/v1/sessions/sess-rename/rename', { name: 'Parser fix' })))
+  contract('rest-session-rename', await ok(post('/api/chats/sess-rename/retitle', { name: 'Parser fix' })))
 })
 
 test('POST and GET …/btw: a side question, asked, then answered', async () => {
   job('sess-btw', 'btw00001', 'busy', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-btw-ask', await ok(post('/v1/sessions/sess-btw/btw', { question: 'Why does the parser wrap around?' })))
+  contract('rest-btw-ask', await ok(post('/api/chats/sess-btw/aside', { question: 'Why does the parser wrap around?' })))
   let a: any = null
   for (const t0 = Date.now(); Date.now() - t0 < 6000; await new Promise((r) => setTimeout(r, 150))) {
-    a = await ok(get('/v1/sessions/sess-btw/btw'))
+    a = await ok(get('/api/chats/sess-btw/aside'))
     if (a.aside?.state !== 'asking') break
   }
   contract('rest-btw', a)
@@ -792,9 +795,9 @@ test('POST …/stop, …/respawn and /v1/jobs/respawn', async () => {
   job('sess-respawn', 'resp0001', 'idle', { name: 'Mine', version: '2.1.312' })
   job('sess-all', 'all00001', 'idle', { name: 'Mine', version: '2.1.300' })
   hub.pollRegistry()
-  contract('rest-session-stop', await ok(post('/v1/sessions/sess-stop/stop')))
-  contract('rest-session-respawn', await ok(post('/v1/sessions/sess-respawn/respawn')))
-  contract('rest-jobs-respawn', await ok(post('/v1/jobs/respawn', { ids: ['sess-all'] })))
+  contract('rest-session-stop', await ok(post('/api/chats/sess-stop/end')))
+  contract('rest-session-respawn', await ok(post('/api/chats/sess-respawn/relaunch')))
+  contract('rest-jobs-respawn', await ok(post('/api/background-jobs/relaunch', { ids: ['sess-all'] })))
 })
 
 test('{t:"session"} for a terminal Hypernova doesn’t hold, and DELETE …, which leaves that terminal open', async () => {
@@ -804,8 +807,8 @@ test('{t:"session"} for a terminal Hypernova doesn’t hold, and DELETE …, whi
   const entry = join(registry, `${p.pid}.json`)
   writeFileSync(entry, JSON.stringify({ pid: p.pid, sessionId: 'sess-elsewhere', cwd, kind: 'interactive', status: 'idle', startedAt: Date.now() - 60_000, updatedAt: Date.now() }))
   hub.pollRegistry()
-  contract('ws-session-elsewhere', heard('session', (m) => m.session.id === 'sess-elsewhere'))
-  contract('rest-session-remove-elsewhere', await ok(call('DELETE', '/v1/sessions/sess-elsewhere')))
+  contract('ws-session-elsewhere', heard('chat.changed', (m) => m.chat.ref === 'sess-elsewhere'))
+  contract('rest-session-remove-elsewhere', await ok(call('DELETE', '/api/chats/sess-elsewhere')))
   assert.equal(p.exitCode, null)
   assert.equal(p.signalCode, null)
   rmSync(entry)
@@ -813,7 +816,7 @@ test('{t:"session"} for a terminal Hypernova doesn’t hold, and DELETE …, whi
 
 test('POST /v1/pair', async () => {
   const { code } = await startPairing(true)
-  contract('rest-pair', await ok(call('POST', '/v1/pair', { code, deviceName: 'Pixel', model: 'Google Pixel 9', appVersion: '0.42.0', installId: 'install-0123456789abcdef' }, null)))
+  contract('rest-pair', await ok(call('POST', '/api/link-phone', { code, deviceName: 'Pixel', model: 'Google Pixel 9', appVersion: '0.42.0', installId: 'install-0123456789abcdef' }, null)))
 })
 
 // ── Settings, the account and Statistics ─────────────────────────────────
@@ -834,20 +837,20 @@ test('the providers: saved and checked, checked without saving, a balance, an ed
   useCheckFetch((url) => (url.pathname.endsWith('/v1/models') ? answer(200, { data: [{ id: 'gateway-large' }, { id: 'gateway-small' }] }) : answer(404, {})))
   balance.useFetch(() => answer(200, { data: { label: 'never kept', limit: 10, limit_remaining: 4.2, usage_daily: 0.31, free_model_daily_requests: { used: 13, limit: 50, remaining: 37 } } }))
   try {
-    const gw = await ok(post('/v1/providers', { name: 'Gateway', kind: 'custom', baseUrl: 'https://gateway.example.com/v1', apiKey: 'gw-key-0123', models: { default: 'gateway-large', haiku: 'gateway-small' } }))
-    const or = await ok(post('/v1/providers', { name: 'OpenRouter', kind: 'openrouter', apiKey: 'sk-or-0123', models: { default: 'anthropic/claude-sonnet-5' } }))
+    const gw = await ok(post('/api/backends', { name: 'Gateway', kind: 'custom', baseUrl: 'https://gateway.example.com/v1', apiKey: 'gw-key-0123', models: { default: 'gateway-large', haiku: 'gateway-small' } }))
+    const or = await ok(post('/api/backends', { name: 'OpenRouter', kind: 'openrouter', apiKey: 'sk-or-0123', models: { default: 'anthropic/claude-sonnet-5' } }))
     const ids = { [gw.provider.id]: 'prov-gateway', [or.provider.id]: 'prov-openrouter' }
     contract('rest-provider-save', named(gw, ids))
     contract('rest-provider-save-balance', named(or, ids))
-    contract('rest-provider-check', await ok(post('/v1/providers/check', { kind: 'custom', baseUrl: 'https://gateway.example.com', apiKey: 'gw-key-0123' })))
-    contract('rest-provider-balance', named(await ok(post(`/v1/providers/${or.provider.id}/check`)), ids))
+    contract('rest-provider-check', await ok(post('/api/backends/try', { kind: 'custom', baseUrl: 'https://gateway.example.com', apiKey: 'gw-key-0123' })))
+    contract('rest-provider-balance', named(await ok(post(`/api/backends/${or.provider.id}/try`)), ids))
     // Moved to another host without a new key: the key stays behind.
-    contract('rest-provider-edit', named(await ok(call('PUT', `/v1/providers/${gw.provider.id}`, { name: 'Gateway', kind: 'custom', baseUrl: 'https://other.example.com', models: { default: 'gateway-large' } })), ids))
-    contract('rest-providers', named(await ok(get('/v1/providers')), ids))
-    contract('rest-provider-delete', await ok(call('DELETE', `/v1/providers/${gw.provider.id}`)))
-    await ok(call('DELETE', `/v1/providers/${or.provider.id}`))
+    contract('rest-provider-edit', named(await ok(call('PUT', `/api/backends/${gw.provider.id}`, { name: 'Gateway', kind: 'custom', baseUrl: 'https://other.example.com', models: { default: 'gateway-large' } })), ids))
+    contract('rest-providers', named(await ok(get('/api/backends')), ids))
+    contract('rest-provider-delete', await ok(call('DELETE', `/api/backends/${gw.provider.id}`)))
+    await ok(call('DELETE', `/api/backends/${or.provider.id}`))
     // A refusal names its field's code (the editor puts it under that field).
-    const refused = await post('/v1/providers', { name: 'Plain', kind: 'custom', baseUrl: 'http://gateway.example.com', apiKey: 'k' })
+    const refused = await post('/api/backends', { name: 'Plain', kind: 'custom', baseUrl: 'http://gateway.example.com', apiKey: 'k' })
     assert.equal(refused.status, 400)
     contract('rest-provider-refused', refused.json)
   } finally {
@@ -859,31 +862,31 @@ test('the providers: saved and checked, checked without saving, a balance, an ed
 // Signed out from here on (fake-claude.sh has no sign-in yet), so the usage refresh below needs no
 // look at /usage (there's nothing to read while signed out) and answers with the usage at once.
 test('POST /v1/account/check, then GET /v1/usage and POST /v1/usage/refresh', async () => {
-  const checked = await ok(post('/v1/account/check'))
+  const checked = await ok(post('/api/identity/verify'))
   assert.equal(checked.account.state, 'logged_out')
   contract('rest-account-check', checked)
-  contract('rest-usage', await ok(get('/v1/usage')))
-  contract('rest-usage-refresh', await ok(post('/v1/usage/refresh')))
+  contract('rest-usage', await ok(get('/api/allowance')))
+  contract('rest-usage-refresh', await ok(post('/api/allowance/recheck')))
 })
 
 test('signing in from the phone: started, its page, cancelled, started again, its code, then a code with none running', async () => {
-  const waiting = (not?: string) => heard('account', (m) => m.account.login?.state === 'waiting_code' && !!m.account.login.url && m.account.login.url !== not)
-  contract('rest-account-login', await ok(post('/v1/account/login', { where: 'phone' })))
+  const waiting = (not?: string) => heard('identity.changed', (m) => m.identity.signinFlow?.condition === 'code_awaited' && !!m.identity.signinFlow.link && m.identity.signinFlow.link !== not)
+  contract('rest-account-login', await ok(post('/api/identity/signin', { where: 'phone' })))
   await until('the sign-in page', () => !!waiting())
   const first = waiting()
   contract('ws-account-sign-in', first)
-  contract('rest-account-login-cancel', await ok(call('DELETE', '/v1/account/login')))
-  await ok(post('/v1/account/login', { where: 'phone' }))
+  contract('rest-account-login-cancel', await ok(call('DELETE', '/api/identity/signin')))
+  await ok(post('/api/identity/signin', { where: 'phone' }))
   await until('a new sign-in page', () => !!waiting(first.account.login.url))
   const state = new URL(waiting(first.account.login.url).account.login.url).searchParams.get('state')
-  contract('rest-account-login-code', await ok(post('/v1/account/login/code', { code: `AuthCode0123456789#${state}` })))
+  contract('rest-account-login-code', await ok(post('/api/identity/signin/passcode', { code: `AuthCode0123456789#${state}` })))
   // Signed in: the sign-in is over and the plan known (the limit the account was on before comes back with it).
   await until('signed in', () => getAccount().login === null && getAccount().state !== 'logged_out' && getAccount().plan === 'max')
   // The check after it read when the stored sign-in ends (loginExpiresAt, from the fake's `auth status --json`).
-  await until('the sign-in’s end', () => !!heard('account', (m) => typeof m.account.loginExpiresAt === 'number'))
-  contract('ws-account-signed-in', heard('account', (m) => typeof m.account.loginExpiresAt === 'number'))
+  await until('the sign-in’s end', () => !!heard('identity.changed', (m) => typeof m.identity.accessLapseTime === 'number'))
+  contract('ws-account-signed-in', heard('identity.changed', (m) => typeof m.identity.accessLapseTime === 'number'))
   // A code with no sign-in running.
-  const noLogin = await post('/v1/account/login/code', { code: 'AuthCode#state' })
+  const noLogin = await post('/api/identity/signin/passcode', { code: 'AuthCode#state' })
   assert.equal(noLogin.status, 409)
   contract('rest-account-login-code-refused', noLogin.json)
 })
@@ -913,9 +916,9 @@ test('GET /v2/activity: a week of the transcripts above, one period refused, and
     s.toolRuns.top.sort((a: any, b: any) => Number(a.tool === 'Other') - Number(b.tool === 'Other') || b.runs - a.runs || a.tool.localeCompare(b.tool))
     return s
   }
-  contract('rest-activity', stable(await ok(get('/v2/activity?period=week'))))
-  assert.equal((await ok(get('/v2/activity'))).period, 'week', 'no period is a week')
-  const bad = await get('/v2/activity?period=fortnight')
+  contract('rest-activity', stable(await ok(get('/api/stats?span=week'))))
+  assert.equal((await ok(get('/api/stats'))).period, 'week', 'no period is a week')
+  const bad = await get('/api/stats?span=fortnight')
   assert.equal(bad.status, 400)
   contract('rest-activity-bad-period', bad.json)
   // Older days from Claude Code's own summary: a scratch file, long before the transcripts above.
@@ -926,7 +929,7 @@ test('GET /v2/activity: a week of the transcripts above, one period refused, and
     dailyModelTokens: [{ date: '2020-03-01', tokensByModel: { 'a-model': 7 } }],
   }))
   try {
-    const all = stable(await ok(get('/v2/activity?period=lifetime')))
+    const all = stable(await ok(get('/api/stats?span=lifetime')))
     assert.deepEqual([all.older.sessions, all.older.toolRuns], [3, 5])
     contract('rest-activity-older', all)
   } finally {
@@ -938,40 +941,40 @@ test('the /v2/deferred routes: a waiting message, every action, the refusals and
   /** The next time a message could go isn't the same from run to run. */
   const timed = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'nextAt' && typeof x === 'number' ? T : x)))
   const later = Date.now() + 3600_000
-  const added = (await ok(post('/v2/deferred', { sessionId: MAIN, text: 'Now run the tests.', when: { kind: 'at', at: later } }))).item
+  const added = (await ok(post('/api/later', { sessionId: MAIN, text: 'Now run the tests.', when: { kind: 'at', at: later } }))).item
   contract('rest-deferred-added', timed({ item: added }))
-  const repeat = (await ok(post('/v2/deferred', { sessionId: MAIN, text: 'Morning check.', when: { kind: 'repeat', days: [1, 2, 3, 4, 5], time: '09:00' } }))).item
-  contract('rest-deferred', timed(await ok(get(`/v2/deferred?session=${MAIN}`))))
-  assert.equal((await ok(get('/v2/deferred?session=nobody'))).items.length, 0)
-  assert.equal((await ok(get('/v2/deferred'))).items.length, 2, 'no session: all of them')
-  const edited = await ok(call('PUT', `/v2/deferred/${added.id}`, { text: 'Run the whole suite.', when: { kind: 'at', at: later + 60_000 } }))
+  const repeat = (await ok(post('/api/later', { sessionId: MAIN, text: 'Morning check.', when: { kind: 'repeat', days: [1, 2, 3, 4, 5], time: '09:00' } }))).item
+  contract('rest-deferred', timed(await ok(get(`/api/later?chat=${MAIN}`))))
+  assert.equal((await ok(get('/api/later?chat=nobody'))).items.length, 0)
+  assert.equal((await ok(get('/api/later'))).items.length, 2, 'no session: all of them')
+  const edited = await ok(call('PUT', `/api/later/${added.id}`, { text: 'Run the whole suite.', when: { kind: 'at', at: later + 60_000 } }))
   contract('rest-deferred-edited', timed(edited))
   assert.equal(edited.item.text, 'Run the whole suite.')
-  contract('ws-deferred', timed(heard('deferred', (m) => m.items.length === 2 && m.items[0].text === 'Run the whole suite.')))
+  contract('ws-deferred', timed(heard('later.changed', (m) => m.scheduled.length === 2 && m.scheduled[0].content === 'Run the whole suite.')))
   // Not started here, so nothing goes: send-now moves its condition to now, and copies a repeating one.
-  const copy = (await ok(post(`/v2/deferred/${repeat.id}/send-now`, {}))).item
+  const copy = (await ok(post(`/api/later/${repeat.id}/deliver-now`, {}))).item
   assert.equal(copy.when.kind, 'at')
   assert.equal(copy.text, 'Morning check.')
   assert.notEqual(copy.id, repeat.id)
-  assert.equal(((await ok(get('/v2/deferred'))).items as { id: string; status: string }[]).find((i) => i.id === repeat.id)!.status, 'waiting', 'its schedule stays')
-  const now = (await ok(post(`/v2/deferred/${added.id}/send-now`, {}))).item
+  assert.equal(((await ok(get('/api/later'))).items as { id: string; status: string }[]).find((i) => i.id === repeat.id)!.status, 'waiting', 'its schedule stays')
+  const now = (await ok(post(`/api/later/${added.id}/deliver-now`, {}))).item
   assert.equal(now.status, 'ready')
   contract('rest-deferred-send-now', timed({ item: now }))
-  contract('rest-deferred-retry', timed(await ok(post(`/v2/deferred/${added.id}/retry`, {}))))
-  contract('rest-deferred-paused', await ok(post('/v2/deferred/paused', { paused: true })))
-  assert.equal((await ok(get('/v2/deferred'))).paused, true)
-  await ok(post('/v2/deferred/paused', { paused: false }))
-  const noText = await post('/v2/deferred', { sessionId: MAIN, text: '   ', when: { kind: 'idle' } })
+  contract('rest-deferred-retry', timed(await ok(post(`/api/later/${added.id}/again`, {}))))
+  contract('rest-deferred-paused', await ok(post('/api/later/hold-all', { paused: true })))
+  assert.equal((await ok(get('/api/later'))).paused, true)
+  await ok(post('/api/later/hold-all', { paused: false }))
+  const noText = await post('/api/later', { sessionId: MAIN, text: '   ', when: { kind: 'idle' } })
   assert.equal(noText.status, 400)
   contract('rest-deferred-bad-text', noText.json)
-  const missing = await post('/v2/deferred/nope/retry', {})
+  const missing = await post('/api/later/nope/again', {})
   assert.equal(missing.status, 404)
   contract('rest-deferred-not-found', missing.json)
-  assert.equal((await post('/v2/deferred', { text: 'x', when: { kind: 'idle' } })).status, 400)
-  assert.equal((await post('/v2/deferred/paused', { paused: 'yes' })).status, 400)
-  for (const id of [added.id, repeat.id, copy.id]) await ok(call('DELETE', `/v2/deferred/${id}`))
-  assert.equal((await call('DELETE', '/v2/deferred/nope')).status, 404)
-  assert.equal((await ok(get('/v2/deferred'))).items.length, 0)
+  assert.equal((await post('/api/later', { text: 'x', when: { kind: 'idle' } })).status, 400)
+  assert.equal((await post('/api/later/hold-all', { paused: 'yes' })).status, 400)
+  for (const id of [added.id, repeat.id, copy.id]) await ok(call('DELETE', `/api/later/${id}`))
+  assert.equal((await call('DELETE', '/api/later/nope')).status, 404)
+  assert.equal((await ok(get('/api/later'))).items.length, 0)
 })
 
 test('the /v2/deferred routes for a new session: in every view, listed with everything, and the refusals', async () => {
@@ -980,44 +983,44 @@ test('the /v2/deferred routes for a new session: in every view, listed with ever
   const folder = join(scratch, 'later-folder')
   mkdirSync(folder, { recursive: true })
   const ns = { folder, agent: 'claude', permissionMode: 'plan', title: 'Weekly report' }
-  const added = await ok(post('/v2/deferred', { newSession: ns, text: 'Write the report.', when: { kind: 'repeat', days: [1, 2, 3, 4, 5], time: '09:00' } }))
+  const added = await ok(post('/api/later', { newSession: ns, text: 'Write the report.', when: { kind: 'repeat', days: [1, 2, 3, 4, 5], time: '09:00' } }))
   contract('rest-deferred-new-session', timed(added))
   const id = added.item.id
   assert.equal(added.item.sessionId, null)
   assert.deepEqual(added.item.newSession, ns)
   assert.equal(added.item.lastSessionId, null)
-  const listed = (await ok(get('/v2/deferred'))).items as { id: string }[]
+  const listed = (await ok(get('/api/later'))).items as { id: string }[]
   assert.ok(listed.some((i) => i.id === id), 'no session: new-session items too')
-  assert.equal((await ok(get(`/v2/deferred?session=${MAIN}`))).items.length, 0, 'a session’s own list leaves them out')
+  assert.equal((await ok(get(`/api/later?chat=${MAIN}`))).items.length, 0, 'a session’s own list leaves them out')
   // PUT may change it; `heard` waits for the store's change to reach the feed.
-  const changed = (await ok(call('PUT', `/v2/deferred/${id}`, { newSession: { ...ns, permissionMode: null, title: null } }))).item
+  const changed = (await ok(call('PUT', `/api/later/${id}`, { newSession: { ...ns, permissionMode: null, title: null } }))).item
   assert.equal(changed.newSession.permissionMode, null)
-  contract('ws-deferred-new-session', timed(heard('deferred', (m) => m.items.some((i: { id: string; newSession: { permissionMode: unknown } | null }) => i.id === id && i.newSession?.permissionMode === null))))
+  contract('ws-deferred-new-session', timed(heard('later.changed', (m) => m.scheduled.some((i: { ref: string; startChat: { askMode: unknown } | null }) => i.ref === id && i.startChat?.askMode === null))))
   const refusal = (r: { status: number; json: any }) => [r.status, r.json.error.code]
   const when = { kind: 'at', at: later }
   const missing = join(scratch, 'no-such-folder')
   const bypassBody = (extra: Record<string, unknown> = {}) => ({ newSession: { folder, agent: 'claude', permissionMode: 'bypassPermissions', title: null }, text: 'Go.', when, ...extra })
-  const refused = await post('/v2/deferred', bypassBody())
+  const refused = await post('/api/later', bypassBody())
   contract('rest-deferred-bypass-refused', refused.json)
   assert.deepEqual(refusal(refused), [403, 'confirm_run'], 'Bypass needs its confirmation')
-  assert.deepEqual(refusal(await call('PUT', `/v2/deferred/${id}`, { newSession: { ...ns, permissionMode: 'bypassPermissions' } })), [403, 'confirm_run'], 'changing it to Bypass needs it too')
-  assert.equal((await ok(get('/v2/deferred'))).items.find((i: { id: string }) => i.id === id).newSession.permissionMode, null, 'nothing changed')
-  const confirmed = await ok(post('/v2/deferred', bypassBody({ confirmRun: true })))
+  assert.deepEqual(refusal(await call('PUT', `/api/later/${id}`, { newSession: { ...ns, permissionMode: 'bypassPermissions' } })), [403, 'confirm_run'], 'changing it to Bypass needs it too')
+  assert.equal((await ok(get('/api/later'))).items.find((i: { id: string }) => i.id === id).newSession.permissionMode, null, 'nothing changed')
+  const confirmed = await ok(post('/api/later', bypassBody({ confirmRun: true })))
   assert.equal(confirmed.item.newSession.permissionMode, 'bypassPermissions', 'with it, the owner chose this')
-  await ok(call('DELETE', `/v2/deferred/${confirmed.item.id}`))
-  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: { ...ns, permissionMode: 'dontAsk' }, text: 'Go.', when })), [400, 'bad_mode'])
-  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: { ...ns, agent: 'codex', permissionMode: 'danger-full-access' }, text: 'Go.', when })), [400, 'bad_mode'], 'Codex’s two modes only')
-  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: { ...ns, folder: missing }, text: 'Go.', when })), [400, 'bad_project'], 'a folder New session would refuse')
-  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: { ...ns, folder: 'relative/path' }, text: 'Go.', when })), [400, 'bad_project'])
-  assert.deepEqual(refusal(await post('/v2/deferred', { sessionId: MAIN, newSession: ns, text: 'Go.', when })), [400, 'bad_target'], 'one target, not two')
-  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: ns, text: 'Go.', when: { kind: 'idle' } })), [400, 'bad_when'], 'nothing to wait on')
-  assert.deepEqual(refusal(await post('/v2/deferred', { newSession: ns, text: '  ', when })), [400, 'bad_text'])
-  await ok(call('DELETE', `/v2/deferred/${id}`))
+  await ok(call('DELETE', `/api/later/${confirmed.item.id}`))
+  assert.deepEqual(refusal(await post('/api/later', { newSession: { ...ns, permissionMode: 'dontAsk' }, text: 'Go.', when })), [400, 'bad_mode'])
+  assert.deepEqual(refusal(await post('/api/later', { newSession: { ...ns, agent: 'codex', permissionMode: 'danger-full-access' }, text: 'Go.', when })), [400, 'bad_mode'], 'Codex’s two modes only')
+  assert.deepEqual(refusal(await post('/api/later', { newSession: { ...ns, folder: missing }, text: 'Go.', when })), [400, 'bad_project'], 'a folder New session would refuse')
+  assert.deepEqual(refusal(await post('/api/later', { newSession: { ...ns, folder: 'relative/path' }, text: 'Go.', when })), [400, 'bad_project'])
+  assert.deepEqual(refusal(await post('/api/later', { sessionId: MAIN, newSession: ns, text: 'Go.', when })), [400, 'bad_target'], 'one target, not two')
+  assert.deepEqual(refusal(await post('/api/later', { newSession: ns, text: 'Go.', when: { kind: 'idle' } })), [400, 'bad_when'], 'nothing to wait on')
+  assert.deepEqual(refusal(await post('/api/later', { newSession: ns, text: '  ', when })), [400, 'bad_text'])
+  await ok(call('DELETE', `/api/later/${id}`))
 })
 
 test('a waiting message that can’t go: {t:"note"} says so, with none of its words', async () => {
   const { deferred } = await import('../src/deferred-link.ts')
-  const said = () => feed.filter((m) => m.t === 'note')
+  const said = () => feed.filter((m) => m.topic === 'notice.raised')
   const before = said().length
   const item = deferred().add({ sessionId: 'contract-note-gone', text: 'Never on the wire.', when: { kind: 'idle' } })
   deferred().sessionChanged('contract-note-gone')
@@ -1034,58 +1037,58 @@ test('the /v2/deferred routes with files: never a mention to a client, kept thro
   const when = { kind: 'at', at: Date.now() + 3600_000 }
   const one = (await ok(upload('shot.png', Buffer.from('a picture')))).attachment.path as string
   const two = (await ok(upload('notes.txt', Buffer.from('some notes')))).attachment.path as string
-  const added = await ok(post('/v2/deferred', { sessionId: MAIN, text: 'Read these.', attachments: [one, two], when }))
+  const added = await ok(post('/api/later', { sessionId: MAIN, text: 'Read these.', attachments: [one, two], when }))
   contract('rest-deferred-files', timed(added))
   assert.equal(added.item.text, 'Read these.')
   assert.deepEqual(paths(added.item), [one, two])
   const id = added.item.id as string
   // No words, only a file: its item has blank text, and comes back with the files.
-  const alone = await ok(post('/v2/deferred', { sessionId: MAIN, text: '   ', attachments: [one], when }))
+  const alone = await ok(post('/api/later', { sessionId: MAIN, text: '   ', attachments: [one], when }))
   contract('rest-deferred-files-only', timed(alone))
   assert.equal(alone.item.text, '')
   assert.deepEqual(paths(alone.item), [one])
-  const listed = await ok(get(`/v2/deferred?session=${MAIN}`))
+  const listed = await ok(get(`/api/later?chat=${MAIN}`))
   assert.ok(!JSON.stringify(listed).includes('@"'), 'no mention in the list')
   assert.ok(!JSON.stringify(added).includes('@"') && !JSON.stringify(alone).includes('@"'), 'none in the answers')
-  contract('ws-deferred-files', timed(heard('deferred', (m) => m.items.some((i: { id: string }) => i.id === alone.item.id))))
+  contract('ws-deferred-files', timed(heard('later.changed', (m) => m.scheduled.some((i: { ref: string }) => i.ref === alone.item.id))))
   // Words edited: the files stay.
-  const reworded = (await ok(call('PUT', `/v2/deferred/${id}`, { text: 'Read only these.' }))).item
+  const reworded = (await ok(call('PUT', `/api/later/${id}`, { text: 'Read only these.' }))).item
   assert.equal(reworded.text, 'Read only these.')
   assert.deepEqual(paths(reworded), [one, two])
   // A file removed: the words stay and a list without it is what's kept.
-  const removed = await ok(call('PUT', `/v2/deferred/${id}`, { attachments: [two] }))
+  const removed = await ok(call('PUT', `/api/later/${id}`, { attachments: [two] }))
   contract('rest-deferred-file-removed', timed(removed))
   assert.equal(removed.item.text, 'Read only these.')
   assert.deepEqual(paths(removed.item), [two])
-  assert.deepEqual(paths((await ok(get('/v2/deferred'))).items.find((i: { id: string }) => i.id === id)), [two], 'read back')
+  assert.deepEqual(paths((await ok(get('/api/later'))).items.find((i: { id: string }) => i.id === id)), [two], 'read back')
   // A file on the message that has gone since doesn't stop the others being removed: it isn't checked again, but a new path is.
   const gone = join(process.env.HYPERNOVA_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')
   const old = (await ok(upload('old.txt', Buffer.from('old')))).attachment.path as string
-  await ok(call('PUT', `/v2/deferred/${alone.item.id}`, { attachments: [one, old] }))
+  await ok(call('PUT', `/api/later/${alone.item.id}`, { attachments: [one, old] }))
   rmSync(dirname(old), { recursive: true })
-  assert.deepEqual(paths((await ok(call('PUT', `/v2/deferred/${alone.item.id}`, { attachments: [old] }))).item), [old], 'the other one removed')
-  assert.equal((await call('PUT', `/v2/deferred/${alone.item.id}`, { attachments: [gone] })).status, 410)
-  await ok(call('PUT', `/v2/deferred/${alone.item.id}`, { attachments: [one] }))
+  assert.deepEqual(paths((await ok(call('PUT', `/api/later/${alone.item.id}`, { attachments: [old] }))).item), [old], 'the other one removed')
+  assert.equal((await call('PUT', `/api/later/${alone.item.id}`, { attachments: [gone] })).status, 410)
+  await ok(call('PUT', `/api/later/${alone.item.id}`, { attachments: [one] }))
   // Removing every file from a message of no words: refused, so it's never empty.
-  const nothing = await call('PUT', `/v2/deferred/${alone.item.id}`, { attachments: [] })
+  const nothing = await call('PUT', `/api/later/${alone.item.id}`, { attachments: [] })
   assert.equal(nothing.status, 400)
   assert.equal(nothing.json.error.code, 'bad_text')
-  assert.deepEqual(paths((await ok(get('/v2/deferred'))).items.find((i: { id: string }) => i.id === alone.item.id)), [one], 'kept')
+  assert.deepEqual(paths((await ok(get('/api/later'))).items.find((i: { id: string }) => i.id === alone.item.id)), [one], 'kept')
   // Removing the words from a message with files: allowed, the text goes blank.
-  assert.equal((await ok(call('PUT', `/v2/deferred/${id}`, { text: '' }))).item.text, '')
+  assert.equal((await ok(call('PUT', `/api/later/${id}`, { text: '' }))).item.text, '')
   // The same refusals as the prompt route's.
-  assert.equal((await post('/v2/deferred', { sessionId: MAIN, text: '  ', when })).status, 400, 'no text and no files')
-  const goneNew = await post('/v2/deferred', { sessionId: MAIN, text: 'x', attachments: [gone], when })
+  assert.equal((await post('/api/later', { sessionId: MAIN, text: '  ', when })).status, 400, 'no text and no files')
+  const goneNew = await post('/api/later', { sessionId: MAIN, text: 'x', attachments: [gone], when })
   assert.equal(goneNew.status, 410)
   assert.equal(goneNew.json.error.code, 'attachment_gone')
-  assert.equal((await post('/v2/deferred', { sessionId: MAIN, text: 'x', attachments: Array(11).fill(one), when })).json.error.code, 'bad_attachments')
-  assert.equal((await post('/v2/deferred', { sessionId: MAIN, text: 'x', attachments: 'no', when })).json.error.code, 'bad_attachments')
+  assert.equal((await post('/api/later', { sessionId: MAIN, text: 'x', attachments: Array(11).fill(one), when })).json.error.code, 'bad_attachments')
+  assert.equal((await post('/api/later', { sessionId: MAIN, text: 'x', attachments: 'no', when })).json.error.code, 'bad_attachments')
   // Send-now and retry answer with the files as well.
-  const now = await ok(post(`/v2/deferred/${alone.item.id}/send-now`, {}))
+  const now = await ok(post(`/api/later/${alone.item.id}/deliver-now`, {}))
   assert.equal(now.item.text, '')
   assert.deepEqual(paths(now.item), [one])
-  for (const i of [id, alone.item.id]) await ok(call('DELETE', `/v2/deferred/${i}`))
-  assert.equal((await ok(get('/v2/deferred'))).items.length, 0)
+  for (const i of [id, alone.item.id]) await ok(call('DELETE', `/api/later/${i}`))
+  assert.equal((await ok(get('/api/later'))).items.length, 0)
 })
 
 test('GET /v1/qa: the testing checklist’s page', async () => {
@@ -1105,7 +1108,7 @@ async function refused(p: Promise<{ status: number; json: any }>, status: number
 function upload(name: string, bytes: Buffer): Promise<{ status: number; json: any }> {
   return new Promise((resolve, reject) => {
     const req = request(
-      { host: '127.0.0.1', port: API, method: 'POST', path: `/v1/attachments?name=${encodeURIComponent(name)}`, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'text/plain', 'content-length': bytes.length } },
+      { host: '127.0.0.1', port: API, method: 'POST', path: `/api/uploads?handle=${encodeURIComponent(name)}`, headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'text/plain', 'content-length': bytes.length } },
       (res) => {
         let s = ''
         res.setEncoding('utf8')
@@ -1127,28 +1130,28 @@ test('POST /v1/sessions: a new session in claude agents with the sheet’s choic
   installIntegration()
   // As LiveHub.start sends it (the prompt trimmed, no providerId for the subscription).
   const body = { prompt: 'Tidy the README', projectPath: cwd, permissionMode: 'acceptEdits', model: 'sonnet', effort: 'high' }
-  contract('rest-sessions-start', await ok(post('/v1/sessions', body)))
+  contract('rest-sessions-start', await ok(post('/api/chats', body)))
   const args = readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'bg-args-1'), 'utf8').trim()
   assert.equal(args, '--bg --model sonnet --permission-mode acceptEdits --effort high -- Tidy the README')
   // A new project: its folder made under the projects folder (a git repository), the session in it.
-  const made = await ok(post('/v1/sessions', { prompt: 'Sketch the app', newProject: { name: 'sketchpad', git: true }, permissionMode: 'default' }))
+  const made = await ok(post('/api/chats', { prompt: 'Sketch the app', newProject: { name: 'sketchpad', git: true }, permissionMode: 'default' }))
   assert.equal(made.session.cwd, join(PROJECTS, 'sketchpad'))
   assert.ok(existsSync(join(PROJECTS, 'sketchpad', '.git')))
   // The refusals the sheet says in the daemon's words.
-  contract('rest-sessions-bad-project', await refused(post('/v1/sessions', { prompt: 'Fix it', projectPath: join(PROJECTS, 'gone'), permissionMode: 'default' }), 400))
-  assert.equal((await refused(post('/v1/sessions', { prompt: ' ', projectPath: cwd }), 400)).error.code, 'no_prompt')
-  assert.equal((await refused(post('/v1/sessions', { prompt: 'Fix it' }), 400)).error.code, 'no_project')
-  assert.equal((await refused(post('/v1/sessions', { prompt: 'Fix it', projectPath: cwd, agent: 'gpt' }), 400)).error.code, 'bad_agent')
-  assert.equal((await refused(post('/v1/sessions', { prompt: 'Fix it', projectPath: cwd, effort: 'huge' }), 400)).error.code, 'unknown_effort')
+  contract('rest-sessions-bad-project', await refused(post('/api/chats', { prompt: 'Fix it', projectPath: join(PROJECTS, 'gone'), permissionMode: 'default' }), 400))
+  assert.equal((await refused(post('/api/chats', { prompt: ' ', projectPath: cwd }), 400)).error.code, 'no_prompt')
+  assert.equal((await refused(post('/api/chats', { prompt: 'Fix it' }), 400)).error.code, 'no_project')
+  assert.equal((await refused(post('/api/chats', { prompt: 'Fix it', projectPath: cwd, agent: 'gpt' }), 400)).error.code, 'bad_agent')
+  assert.equal((await refused(post('/api/chats', { prompt: 'Fix it', projectPath: cwd, effort: 'huge' }), 400)).error.code, 'unknown_effort')
 })
 
 test('GET and POST /v1/projects, GET /v1/folders', async () => {
-  const p = await ok(get('/v1/projects'))
+  const p = await ok(get('/api/workspaces'))
   p.projects.sort((a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path))
   contract('rest-projects', p)
-  contract('rest-project-new', await ok(post('/v1/projects', { name: 'notebook', git: true })))
+  contract('rest-project-new', await ok(post('/api/workspaces', { name: 'notebook', git: true })))
   assert.ok(existsSync(join(PROJECTS, 'notebook', '.git')))
-  contract('rest-folders', await ok(get(`/v1/folders?path=${encodeURIComponent('~/Projects')}`)))
+  contract('rest-folders', await ok(get(`/api/directories?location=${encodeURIComponent('~/Projects')}`)))
 })
 
 let attached: string
@@ -1159,10 +1162,10 @@ test('POST /v1/attachments, then a prompt (without hold) that carries it, and on
   assert.equal(readFileSync(attached, 'utf8'), 'Trim before splitting.\n')
   job('sess-prompt', 'prm00001', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-prompt', await ok(post('/v1/sessions/sess-prompt/prompt', { text: 'Read my notes', clientId: 'client-plain-1', attachments: [attached] })))
+  contract('rest-prompt', await ok(post('/api/chats/sess-prompt/say', { text: 'Read my notes', clientId: 'client-plain-1', attachments: [attached] })))
   await until('the prompt typed', () => typed('prm00001').includes('Read my notes'))
   assert.ok(typed('prm00001').startsWith(`@"${attached}" `), typed('prm00001'))
-  contract('rest-prompt-attachment-gone', asServer(await refused(post('/v1/sessions/sess-prompt/prompt', { text: 'Again', attachments: [join(process.env.HYPERNOVA_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')] }), 410)))
+  contract('rest-prompt-attachment-gone', asServer(await refused(post('/api/chats/sess-prompt/say', { text: 'Again', attachments: [join(process.env.HYPERNOVA_SUPPORT!, 'attachments', 'ffffffffffff', 'gone.txt')] }), 410)))
 })
 
 /** POST /v1/client-logs with [text] as the body, as a client sends its debug log. */
@@ -1170,7 +1173,7 @@ function sendClientLog(text: string): Promise<{ status: number; json: any }> {
   const bytes = Buffer.from(text)
   return new Promise((resolve, reject) => {
     const req = request(
-      { host: '127.0.0.1', port: API, method: 'POST', path: '/v1/client-logs', headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'text/plain; charset=utf-8', 'content-length': bytes.length } },
+      { host: '127.0.0.1', port: API, method: 'POST', path: '/api/phone-logs', headers: { host: `127.0.0.1:${API}`, authorization: `Bearer ${TOKEN}`, 'content-type': 'text/plain; charset=utf-8', 'content-length': bytes.length } },
       (res) => {
         let s = ''
         res.setEncoding('utf8')
@@ -1195,56 +1198,56 @@ test('POST /v1/client-logs: where it was kept, and the refusal past the rate lim
 })
 
 test('PUT and DELETE …/held/{id}: a held prompt’s new words, then taken back', async () => {
-  const s = (await ok(get('/v1/snapshot'))).sessions.find((x: { id: string }) => x.id === 'sess-held')
+  const s = (await ok(get('/api/overview'))).sessions.find((x: { id: string }) => x.id === 'sess-held')
   const [first, second] = s.held
   // Opened to change it: nothing sends it until the owner has finished. Saving ends that.
-  const opened = await ok(call('PUT', `/v1/sessions/sess-held/held/${second.id}`, { editing: true }))
+  const opened = await ok(call('PUT', `/api/chats/sess-held/parked/${second.id}`, { editing: true }))
   assert.equal(opened.session.held[1].editing, true)
   contract('rest-held-editing', opened)
-  contract('rest-held-edit', await ok(call('PUT', `/v1/sessions/sess-held/held/${second.id}`, { text: 'Then commit it, with a message' })))
-  contract('rest-held-remove', await ok(call('DELETE', `/v1/sessions/sess-held/held/${first.id}`)))
-  assert.equal((await refused(call('DELETE', `/v1/sessions/sess-held/held/${first.id}`), 404)).error.code, 'no_held')
+  contract('rest-held-edit', await ok(call('PUT', `/api/chats/sess-held/parked/${second.id}`, { text: 'Then commit it, with a message' })))
+  contract('rest-held-remove', await ok(call('DELETE', `/api/chats/sess-held/parked/${first.id}`)))
+  assert.equal((await refused(call('DELETE', `/api/chats/sess-held/parked/${first.id}`), 404)).error.code, 'no_held')
 })
 
 test('POST /v1/approvals/{id}: answered, and answered again', async () => {
-  hub.upsertSession('sess-answer', { cwd, origin: 'terminal', title: 'Run the checks', state: 'needs_you' })
+  hub.upsertSession('sess-answer', { workFolder: cwd, startedIn: 'tty', heading: 'Run the checks', condition: 'your_turn' })
   const a = ask('sess-answer', 'Bash', { command: 'npm run lint' })
-  contract('rest-approval-answer', await ok(post(`/v1/approvals/${a.id}`, { decision: 'deny', message: 'Not now' })))
-  contract('rest-approval-already', await refused(post(`/v1/approvals/${a.id}`, { decision: 'allow' }), 409))
+  contract('rest-approval-answer', await ok(post(`/api/permits/${a.id}`, { verdict: 'refuse', message: 'Not now' })))
+  contract('rest-approval-already', await refused(post(`/api/permits/${a.id}`, { verdict: 'allow' }), 409))
 })
 
 test('POST …/terminal and …/interrupt on a claude agents job: the ticket, then Esc in its terminal', async () => {
   job('sess-term', 'esc00001', 'busy', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-terminal', await ok(post('/v1/sessions/sess-term/terminal')))
-  contract('rest-session-interrupt', await ok(post('/v1/sessions/sess-term/interrupt')))
+  contract('rest-session-terminal', await ok(post('/api/chats/sess-term/tty')))
+  contract('rest-session-interrupt', await ok(post('/api/chats/sess-term/halt')))
   const keys = () => (existsSync(join(process.env.FAKE_AGENTS_DIR!, 'keys-esc00001')) ? readFileSync(join(process.env.FAKE_AGENTS_DIR!, 'keys-esc00001'), 'utf8') : '')
   await until('Esc pressed', () => /\b1b\b/.test(keys()))
   // A session with no shared terminal has no ticket to give.
-  assert.equal((await refused(post('/v1/sessions/sess-plan/terminal'), 409)).error.code, 'no_terminal')
+  assert.equal((await refused(post('/api/chats/sess-plan/tty'), 409)).error.code, 'no_terminal')
 })
 
 test('POST …/continue on a claude agents job: “I’m back” typed in', async () => {
   job('sess-back', 'bck00001', 'idle', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-session-continue', await ok(post('/v1/sessions/sess-back/continue', {})))
+  contract('rest-session-continue', await ok(post('/api/chats/sess-back/proceed', {})))
   await until('the continue typed', () => typed('bck00001').includes("I'm back. Please continue where you left off."))
 })
 
 test('DELETE …/{id}, POST …/resume: off Home into History, and back', async () => {
   const id = 'sess-history'
-  hub.upsertSession(id, { cwd, origin: 'terminal', state: 'idle', title: 'Parked for now', createdAt: 1800000000000, lastActivityAt: 1800000000000 })
-  contract('rest-session-remove', await ok(call('DELETE', `/v1/sessions/${id}`)))
-  assert.equal(hub.getSession(id)?.state, 'ended')
-  assert.ok((await ok(get('/v1/snapshot'))).sessions.some((s: { id: string }) => s.id === id), 'still listed, for History')
-  contract('rest-session-resume', await ok(post(`/v1/sessions/${id}/resume`, {})))
-  assert.notEqual(hub.getSession(id)?.state, 'ended')
-  assert.equal((await refused(post('/v1/sessions/no-such/resume', {}), 404)).error.code, 'no_session')
+  hub.upsertSession(id, { workFolder: cwd, startedIn: 'tty', condition: 'resting', heading: 'Parked for now', madeTime: 1800000000000, recentTime: 1800000000000 })
+  contract('rest-session-remove', await ok(call('DELETE', `/api/chats/${id}`)))
+  assert.equal(hub.getSession(id)?.condition, 'over')
+  assert.ok((await ok(get('/api/overview'))).sessions.some((s: { id: string }) => s.id === id), 'still listed, for History')
+  contract('rest-session-resume', await ok(post(`/api/chats/${id}/pick-up`, {})))
+  assert.notEqual(hub.getSession(id)?.condition, 'over')
+  assert.equal((await refused(post('/api/chats/no-such/pick-up', {}), 404)).error.code, 'no_session')
 })
 
 test('GET …/usage and …/todos: the chat’s strip and its to-do list', async () => {
-  contract('rest-session-usage', await ok(get(`/v1/sessions/${MAIN}/usage`)))
-  contract('rest-session-todos', await ok(get(`/v1/sessions/${MAIN}/todos`)))
+  contract('rest-session-usage', await ok(get(`/api/chats/${MAIN}/spend`)))
+  contract('rest-session-todos', await ok(get(`/api/chats/${MAIN}/checklist`)))
 })
 
 test('POST …/rewind: the conversation goes on from before a message, in a new session', async () => {
@@ -1260,20 +1263,20 @@ test('POST …/rewind: the conversation goes on from before a message, in a new 
     e('11111111-0000-4000-8000-000000000003', '11111111-0000-4000-8000-000000000002', 'user', 'Now make it faster'),
     e('11111111-0000-4000-8000-000000000004', '11111111-0000-4000-8000-000000000003', 'assistant', 'Done.'),
   ].map(line).join(''))
-  hub.ensureParsed(hub.upsertSession(id, { cwd, transcriptPath: path, origin: 'terminal', title: 'Lexer', state: 'idle' }))
-  const users = (await ok(get(`/v1/sessions/${id}/events?limit=300`))).events.filter((x: { kind: string }) => x.kind === 'user')
+  hub.ensureParsed(hub.upsertSession(id, { workFolder: cwd, transcriptPath: path, startedIn: 'tty', heading: 'Lexer', condition: 'resting' }))
+  const users = (await ok(get(`/api/chats/${id}/posts?most=300`))).events.filter((x: { kind: string }) => x.kind === 'user')
   assert.equal(users.length, 2)
-  assert.equal((await refused(post(`/v1/sessions/${id}/rewind`, { eventId: users[0].id }), 409)).error.code, 'first_message')
-  contract('rest-session-rewind', await ok(post(`/v1/sessions/${id}/rewind`, { eventId: users[1].id })))
-  const rewound = heard('session.removed', (m) => m.id === id)
+  assert.equal((await refused(post(`/api/chats/${id}/go-back`, { eventId: users[0].id }), 409)).error.code, 'first_message')
+  contract('rest-session-rewind', await ok(post(`/api/chats/${id}/go-back`, { eventId: users[1].id })))
+  const rewound = heard('chat.gone', (m) => m.ref === id)
   contract('ws-session-replaced', rewound)
   // What still names the old id is about the session that replaced it; Delete never follows.
-  const now = (await ok(get(`/v1/sessions/${id}/events?limit=300`))).events.filter((x: { kind: string }) => x.kind === 'user')
+  const now = (await ok(get(`/api/chats/${id}/posts?most=300`))).events.filter((x: { kind: string }) => x.kind === 'user')
   assert.equal(now.length, 1)
   assert.equal(now[0].text, 'Sketch the lexer')
-  assert.equal((await refused(call('DELETE', `/v1/sessions/${id}`), 404)).error.code, 'no_session')
-  assert.ok(!(await ok(get('/v1/snapshot'))).sessions.some((s: { id: string }) => s.id === id))
-  assert.equal(Object.keys((await ok(get('/v1/snapshot'))).replaced)[0], id)
+  assert.equal((await refused(call('DELETE', `/api/chats/${id}`), 404)).error.code, 'no_session')
+  assert.ok(!(await ok(get('/api/overview'))).sessions.some((s: { id: string }) => s.id === id))
+  assert.equal(Object.keys((await ok(get('/api/overview'))).replaced)[0], id)
 })
 
 test('GET …/blocked, Allow & retry and Dismiss', async () => {
@@ -1282,14 +1285,14 @@ test('GET …/blocked, Allow & retry and Dismiss', async () => {
   hub.pollRegistry()
   noteBlocked('sess-blocked', { tool: 'Bash', input: { command: 'git push origin main' }, reason: 'auto_mode', why: 'Pushes to the default branch', toolUseId: 'toolu_blk1' })
   noteBlocked('sess-blocked', { tool: 'WebFetch', input: { url: 'https://example.com/spec' }, reason: 'auto_mode', why: null, toolUseId: 'toolu_blk2' })
-  const list = await ok(get('/v1/sessions/sess-blocked/blocked'))
+  const list = await ok(get('/api/chats/sess-blocked/stopped-calls'))
   list.blocked.sort((a: { tool: string }, b: { tool: string }) => a.tool.localeCompare(b.tool))
   contract('rest-blocked', list)
   const [bash, web] = list.blocked
-  const retried = await ok(post(`/v1/sessions/sess-blocked/blocked/${bash.id}/retry`))
+  const retried = await ok(post(`/api/chats/sess-blocked/stopped-calls/${bash.id}/again`))
   contract('rest-blocked-retry', retried)
   await until('the approval typed', () => typed('boxblk01').includes('Bash: git push origin main'))
-  contract('rest-blocked-dismiss', await ok(call('DELETE', `/v1/sessions/sess-blocked/blocked/${web.id}`)))
+  contract('rest-blocked-dismiss', await ok(call('DELETE', `/api/chats/sess-blocked/stopped-calls/${web.id}`)))
 })
 
 test('GET /v1/agents/settings: the fixed list and the summaries, from scratch files', async () => {
@@ -1343,22 +1346,22 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
   )
   writeFileSync(mcpJson, JSON.stringify({ mcpServers: { docs: { type: 'http', url: 'https://user:never-sent@docs.example.com/mcp?key=never-sent', headers: { Authorization: 'never-sent' } } } }))
   try {
-    const r = await ok(get('/v1/agents/settings'))
+    const r = await ok(get('/api/engines/preferences'))
     assert.ok(!JSON.stringify(r).includes('never-sent'))
     contract('rest-agent-settings', r)
-    const forFolder = await ok(get('/v1/sessions/sess-plan/mcp'))
+    const forFolder = await ok(get('/api/chats/sess-plan/tool-servers'))
     assert.ok(!JSON.stringify(forFolder).includes('never-sent'))
     contract('rest-session-mcp', forFolder)
 
     // A change: its answer, what the other phones hear, and the undo that puts it back.
-    const put = (body: unknown) => call('PUT', '/v1/agents/settings', body)
+    const put = (body: unknown) => call('PUT', '/api/engines/preferences', body)
     const changed = await ok(put({ agent: 'claude', key: 'permissions.defaultMode', value: 'plan', expected: r.claude.hash }))
     contract('rest-agent-settings-put', changed)
-    contract('ws-agent-settings', heard('agent_settings'))
+    contract('ws-agent-settings', heard('preferences.changed'))
     assert.equal(JSON.parse(readFileSync(claudeFile, 'utf8')).permissions.defaultMode, 'plan')
     // The one starting mode (start-modes.ts): the row's change reaches every client's next form, at once.
-    assert.equal(heard('claude').claude.startMode, 'plan')
-    assert.equal((await ok(get('/v1/snapshot'))).claude.startMode, 'plan')
+    assert.equal(heard('claude.changed').claude.startMode, 'plan')
+    assert.equal((await ok(get('/api/overview'))).claude.startMode, 'plan')
 
     // Refusals, as the phone shows them. None of them writes.
     const refusedKey = await refused(put({ agent: 'claude', key: 'hooks', value: 'x', expected: changed.hash }), 403)
@@ -1369,20 +1372,20 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
     contract('rest-agent-settings-file-changed', stale)
     assert.equal(JSON.parse(readFileSync(claudeFile, 'utf8')).permissions.defaultMode, 'plan')
 
-    contract('rest-agent-settings-undo', await ok(post('/v1/agents/settings/undo', { agent: 'claude', expected: changed.hash })))
+    contract('rest-agent-settings-undo', await ok(post('/api/engines/preferences/revert', { agent: 'claude', expected: changed.hash })))
     assert.equal(JSON.parse(readFileSync(claudeFile, 'utf8')).permissions.defaultMode, 'acceptEdits')
-    assert.equal(heard('claude').claude.startMode, 'acceptEdits')
+    assert.equal(heard('claude.changed').claude.startMode, 'acceptEdits')
     // Codex's file above says workspace-write with a table for approvals, which a thread from here wouldn't follow: Read only.
-    assert.equal((await ok(get('/v1/snapshot'))).codex.startMode, 'read-only')
+    assert.equal((await ok(get('/api/overview'))).codex.startMode, 'read-only')
     {
       const held = readFileSync(codexFile, 'utf8')
       writeFileSync(codexFile, held.replace(/approval_policy = .*\n/, ''))
-      assert.equal((await ok(get('/v1/snapshot'))).codex.startMode, 'workspace-write', 'asking not set is on-request')
-      const seen = await ok(get('/v1/agents/settings'))
+      assert.equal((await ok(get('/api/overview'))).codex.startMode, 'workspace-write', 'asking not set is on-request')
+      const seen = await ok(get('/api/engines/preferences'))
       const tighter = await ok(put({ agent: 'codex', key: 'sandbox_mode', value: 'read-only', expected: seen.codex.hash }))
-      assert.equal(heard('codex').codex.startMode, 'read-only', 'the row reaches the next form')
-      await ok(post('/v1/agents/settings/undo', { agent: 'codex', expected: tighter.hash }))
-      assert.equal(heard('codex').codex.startMode, 'workspace-write')
+      assert.equal(heard('codex.changed').codex.startMode, 'read-only', 'the row reaches the next form')
+      await ok(post('/api/engines/preferences/revert', { agent: 'codex', expected: tighter.hash }))
+      assert.equal(heard('codex.changed').codex.startMode, 'workspace-write')
       writeFileSync(codexFile, held)
     }
     // A hand edit: nothing here wrote it, and the next look finds it. Bypass is never what a form opens on.
@@ -1391,11 +1394,11 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
       const held = readFileSync(claudeFile, 'utf8')
       writeFileSync(claudeFile, JSON.stringify({ ...JSON.parse(held), permissions: { defaultMode: 'bypassPermissions' } }))
       sendClaudeStartMode()
-      assert.equal(heard('claude').claude.startMode, 'default')
-      assert.equal((await ok(get('/v1/snapshot'))).claude.startMode, 'default')
+      assert.equal(heard('claude.changed').claude.startMode, 'default')
+      assert.equal((await ok(get('/api/overview'))).claude.startMode, 'default')
       writeFileSync(claudeFile, held)
       sendClaudeStartMode()
-      assert.equal(heard('claude').claude.startMode, 'acceptEdits')
+      assert.equal(heard('claude.changed').claude.startMode, 'acceptEdits')
     }
     // An agent's MCP servers: the list, a folder's status from a stand-in process, one server's page.
     {
@@ -1418,7 +1421,7 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
           reconnectMcpServer: async () => {},
         } as never),
       )
-      const list = await ok(get('/v1/agents/mcp?agent=claude'))
+      const list = await ok(get('/api/engines/tool-servers?engine=claude'))
       // A row says a command's base name, as a session's list does; this scratch one happens to be called that.
       assert.ok(!JSON.stringify(list.servers.map(({ summary: _, ...row }: any) => row)).includes('never-sent'))
       // A folder's id comes from its scratch path, and an entry's hash is keyed per run.
@@ -1428,10 +1431,10 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         return JSON.parse(t.replace(/"hash":"[0-9a-f]{32}"/g, '"hash":"entry-hash"'))
       }
       contract('rest-mcp-list', stable(list))
-      const status = await ok(get('/v1/agents/mcp/status?agent=claude&folder=home&fresh=1'))
+      const status = await ok(get('/api/engines/tool-servers/health?engine=claude&folder=home&recheck=1'))
       assert.ok(!JSON.stringify(status).includes('never-sent'))
       contract('rest-mcp-status', stable(status))
-      const page = await ok(get(`/v1/agents/mcp/server?agent=claude&name=docs&scope=project&folder=${folderId(cwd)}`))
+      const page = await ok(get(`/api/engines/tool-servers/one?engine=claude&handle=docs&scope=project&folder=${folderId(cwd)}`))
       assert.ok(!JSON.stringify(page).includes('never-sent'))
       contract('rest-mcp-server', stable(page))
       // One session's own connections (mcp-session.ts): a terminal played from real /mcp screens, read back after an action, and what can't be reached.
@@ -1441,40 +1444,40 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         const played = playedTerm({ answers: { '/mcp reconnect broken': '  ⎿  Failed to reconnect to broken', '/mcp reconnect many': '  ⎿  Successfully reconnected to many' } })
         useTermOps(played)
         // Each time: the daemon's scan takes a terminal it can't reach off its session.
-        const inTerminal = () => hub.upsertSession('sess-mcp-term', { cwd, origin: 'terminal', title: 'A terminal', state: 'idle', term: { id: 'term-mcp', mac: 0, phone: 0 } as never })
+        const inTerminal = () => hub.upsertSession('sess-mcp-term', { workFolder: cwd, startedIn: 'tty', heading: 'A terminal', condition: 'resting', tty: { ref: 'term-mcp', mac: 0, phone: 0 } as never })
         inTerminal()
         const session = (v: unknown) => JSON.parse(JSON.stringify(stable(v)).replaceAll(folderId(cwd), 'folder-of-the-session'))
-        const reply = await ok(get('/v1/sessions/sess-mcp-term/mcp/live'))
+        const reply = await ok(get('/api/chats/sess-mcp-term/tool-servers/connected'))
         assert.ok(!JSON.stringify(reply).includes('never-sent'))
         contract('rest-session-mcp-live', session(reply))
         inTerminal()
-        contract('rest-session-mcp-acted', session(await ok(post('/v1/sessions/sess-mcp-term/mcp/live', { action: 'reconnect', name: 'many' }))))
+        contract('rest-session-mcp-acted', session(await ok(post('/api/chats/sess-mcp-term/tool-servers/connected', { action: 'reconnect', name: 'many' }))))
         inTerminal()
-        contract('rest-session-mcp-failed', session(await ok(post('/v1/sessions/sess-mcp-term/mcp/live', { action: 'reconnect', name: 'broken' }))))
+        contract('rest-session-mcp-failed', session(await ok(post('/api/chats/sess-mcp-term/tool-servers/connected', { action: 'reconnect', name: 'broken' }))))
         inTerminal()
-        contract('rest-session-mcp-tools', await ok(get('/v1/sessions/sess-mcp-term/mcp/live/tools?name=many')))
+        contract('rest-session-mcp-tools', await ok(get('/api/chats/sess-mcp-term/tool-servers/connected/tool-list?handle=many')))
         inTerminal()
         played.refuse = 'busy_input'
-        contract('rest-session-mcp-unread', session(await ok(get('/v1/sessions/sess-mcp-term/mcp/live'))))
+        contract('rest-session-mcp-unread', session(await ok(get('/api/chats/sess-mcp-term/tool-servers/connected'))))
         inTerminal()
         played.refuse = 'no_input'
-        contract('rest-session-mcp-refused', await refused(post('/v1/sessions/sess-mcp-term/mcp/live', { action: 'reconnect', name: 'many' }), 409))
+        contract('rest-session-mcp-refused', await refused(post('/api/chats/sess-mcp-term/tool-servers/connected', { action: 'reconnect', name: 'many' }), 409))
         // 2.1.329: a remote server that refused the connection, with what it said on its page ("Server message"), masked.
         useTermOps(playedTerm({ list: 'v329-list-refused', page: 'v329-page-issue', pages: { 1: 'v329-page-message-narrow' }, box: 'v327-idle' }))
         inTerminal()
-        const said = await ok(get('/v1/sessions/sess-mcp-term/mcp/live'))
+        const said = await ok(get('/api/chats/sess-mcp-term/tool-servers/connected'))
         assert.ok(!JSON.stringify(said).includes('RECsecretValue'))
         contract('rest-session-mcp-message', session(said))
         useTermOps(null)
         // A session Hypernova can't reach: what a new one in the folder would get, and nothing to do.
-        contract('rest-session-mcp-watched', session(await ok(get('/v1/sessions/sess-plan/mcp/live?fresh=1'))))
-        contract('rest-session-mcp-not-here', await refused(post('/v1/sessions/sess-plan/mcp/live', { action: 'reconnect', name: 'github' }), 409))
+        contract('rest-session-mcp-watched', session(await ok(get('/api/chats/sess-plan/tool-servers/connected?recheck=1'))))
+        contract('rest-session-mcp-not-here', await refused(post('/api/chats/sess-plan/tool-servers/connected', { action: 'reconnect', name: 'github' }), 409))
       }
       // A tool's detail comes from the server itself: a tiny one, with a stray secret in a description.
       const talker = join(scratch, 'tiny-mcp.mjs')
       writeFileSync(talker, TINY_MCP)
       writeFileSync(claudeJson, JSON.stringify({ ...JSON.parse(readFileSync(claudeJson, 'utf8')), mcpServers: { github: { command: process.execPath, args: [talker] } } }))
-      contract('rest-mcp-tools', await ok(get('/v1/agents/mcp/tools?agent=claude&name=github&scope=user')))
+      contract('rest-mcp-tools', await ok(get('/api/engines/tool-servers/tool-list?agent=claude&name=github&scope=user')))
       // Changing them, against a stand-in for Claude Code's own commands that does what they do to the file.
       const { useCli, forgetLast } = await import('../src/mcp-edit.ts')
       const onDisk = () => JSON.parse(readFileSync(claudeJson, 'utf8'))
@@ -1486,26 +1489,26 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         return { code: 0, stdout: '', stderr: '' }
       })
       const form = { agent: 'claude', scope: 'user', name: 'tiny', transport: 'stdio', command: process.execPath, args: [talker, '--token', 'never-sent'], env: [{ name: 'API_TOKEN', value: 'never-sent' }] }
-      contract('rest-mcp-refused-run', await refused(call('POST', '/v1/agents/mcp/servers', form), 403))
-      const added = await ok(post('/v1/agents/mcp/servers', { ...form, confirmRun: true }))
+      contract('rest-mcp-refused-run', await refused(call('POST', '/api/engines/tool-servers', form), 403))
+      const added = await ok(post('/api/engines/tool-servers', { ...form, confirmRun: true }))
       contract('rest-mcp-added', stable(added))
-      contract('rest-mcp-file-changed', await refused(call('PUT', '/v1/agents/mcp/servers', { ...form, expected: 'old', confirmRun: true }), 409))
-      await ok(call('PUT', '/v1/agents/mcp/servers', { ...form, args: [talker, '--token', '•••', 'more'], env: [{ name: 'API_TOKEN', keep: true }], expected: added.hash, confirmRun: true }))
-      const listed = await ok(get('/v1/agents/mcp?agent=claude'))
+      contract('rest-mcp-file-changed', await refused(call('PUT', '/api/engines/tool-servers', { ...form, expected: 'old', confirmRun: true }), 409))
+      await ok(call('PUT', '/api/engines/tool-servers', { ...form, args: [talker, '--token', '•••', 'more'], env: [{ name: 'API_TOKEN', keep: true }], expected: added.hash, confirmRun: true }))
+      const listed = await ok(get('/api/engines/tool-servers?engine=claude'))
       assert.ok(!JSON.stringify(listed.undo).includes('never-sent'))
       contract('rest-mcp-list-undo', stable({ ...listed, undo: { ...listed.undo, command: 'node tiny-mcp.mjs --token •••' } }))
-      contract('rest-mcp-undone', await ok(post('/v1/agents/mcp/undo', { agent: 'claude', confirmRun: true })))
+      contract('rest-mcp-undone', await ok(post('/api/engines/tool-servers/revert', { agent: 'claude', confirmRun: true })))
       forgetLast('claude')
       useCli(null)
-      contract('rest-mcp-toggled', await ok(post('/v1/agents/mcp/toggle', { agent: 'claude', name: 'github', folder: 'home', enabled: false })))
-      contract('rest-mcp-reconnected', await ok(post('/v1/agents/mcp/reconnect', { agent: 'claude', name: 'github', folder: 'home' })))
-      contract('rest-mcp-not-trusted', await refused(post('/v1/agents/mcp/approval', { agent: 'claude', name: 'docs', folder: folderId(cwd), approved: true, confirmRun: true }), 409))
+      contract('rest-mcp-toggled', await ok(post('/api/engines/tool-servers/switch-on-off', { agent: 'claude', name: 'github', folder: 'home', enabled: false })))
+      contract('rest-mcp-reconnected', await ok(post('/api/engines/tool-servers/relink', { agent: 'claude', name: 'github', folder: 'home' })))
+      contract('rest-mcp-not-trusted', await refused(post('/api/engines/tool-servers/trust', { agent: 'claude', name: 'docs', folder: folderId(cwd), approved: true, confirmRun: true }), 409))
       // Claude Code says yes and the file never shows it: said, not a success.
       {
         const { useProbe, useSaveWait } = await import('../src/mcp-probe.ts')
         useSaveWait(50)
         useProbe(async (_cwd, _waiting, work) => work({ mcpServerStatus: async () => [], toggleMcpServer: async () => {}, reconnectMcpServer: async () => {} } as never))
-        contract('rest-mcp-not-saved', await refused(post('/v1/agents/mcp/toggle', { agent: 'claude', name: 'github', folder: 'home', enabled: true }), 502))
+        contract('rest-mcp-not-saved', await refused(post('/api/engines/tool-servers/switch-on-off', { agent: 'claude', name: 'github', folder: 'home', enabled: true }), 502))
         useSaveWait(8000)
       }
       // Codex's, from a stand-in for its CLI and its app-server.
@@ -1528,11 +1531,11 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
           })),
       })
       for (const [name, value] of [
-        ['rest-mcp-codex-list', await ok(get('/v1/agents/mcp?agent=codex'))],
-        ['rest-mcp-codex-server', await ok(get('/v1/agents/mcp/server?agent=codex&name=fetch&scope=user'))],
-        ['rest-mcp-codex-web', await ok(get('/v1/agents/mcp/server?agent=codex&name=web&scope=user'))],
-        ['rest-mcp-codex-status', await ok(get('/v1/agents/mcp/status?agent=codex&fresh=1'))],
-        ['rest-mcp-codex-tools', await ok(get('/v1/agents/mcp/tools?agent=codex&name=web&scope=user'))],
+        ['rest-mcp-codex-list', await ok(get('/api/engines/tool-servers?engine=codex'))],
+        ['rest-mcp-codex-server', await ok(get('/api/engines/tool-servers/one?engine=codex&handle=fetch&scope=user'))],
+        ['rest-mcp-codex-web', await ok(get('/api/engines/tool-servers/one?engine=codex&handle=web&scope=user'))],
+        ['rest-mcp-codex-status', await ok(get('/api/engines/tool-servers/health?engine=codex&recheck=1'))],
+        ['rest-mcp-codex-tools', await ok(get('/api/engines/tool-servers/tool-list?agent=codex&name=web&scope=user'))],
       ] as const) {
         assert.ok(!JSON.stringify(value).includes('never-sent'), name)
         contract(name, stable(value))
@@ -1551,15 +1554,15 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
         if (args[1] === 'install') return out({ command: 'install', outcome: 'ok', pluginId: 'hello@testmp', message: 'Successfully installed plugin: hello@testmp' })
         return out({ outcome: 'ok' })
       })
-      const pluginList = await ok(get('/v1/agents/plugins?agent=claude'))
+      const pluginList = await ok(get('/api/engines/extensions?engine=claude'))
       assert.ok(!JSON.stringify(pluginList).includes('never-sent'))
       contract('rest-plugins', stable(pluginList))
-      contract('rest-plugins-codex', stable(await ok(get('/v1/agents/plugins?agent=codex'))))
-      contract('rest-plugins-available', await ok(get('/v1/agents/plugins/available?agent=claude&q=hello')))
-      contract('rest-plugin-detail', await ok(get('/v1/agents/plugins/detail?agent=claude&plugin=hello@testmp')))
-      contract('rest-plugin-install-refused', await refused(post('/v1/agents/plugins/install', { agent: 'claude', plugin: 'hello@testmp', scope: 'user' }), 403))
-      contract('rest-plugin-installed', await ok(post('/v1/agents/plugins/install', { agent: 'claude', plugin: 'hello@testmp', scope: 'user', confirmRun: true })))
-      contract('rest-plugin-update-refused', await refused(post('/v1/agents/plugins/update', { agent: 'claude', plugin: 'hello@testmp', scope: 'user' }), 403))
+      contract('rest-plugins-codex', stable(await ok(get('/api/engines/extensions?engine=codex'))))
+      contract('rest-plugins-available', await ok(get('/api/engines/extensions/catalogue?engine=claude&find=hello')))
+      contract('rest-plugin-detail', await ok(get('/api/engines/extensions/one?engine=claude&plugin=hello@testmp')))
+      contract('rest-plugin-install-refused', await refused(post('/api/engines/extensions/add', { agent: 'claude', plugin: 'hello@testmp', scope: 'user' }), 403))
+      contract('rest-plugin-installed', await ok(post('/api/engines/extensions/add', { agent: 'claude', plugin: 'hello@testmp', scope: 'user', confirmRun: true })))
+      contract('rest-plugin-update-refused', await refused(post('/api/engines/extensions/upgrade', { agent: 'claude', plugin: 'hello@testmp', scope: 'user' }), 403))
       // Skills: the same stand-ins, and the process's own menu.
       useProbe(async (_cwd, _waiting, work) =>
         work({
@@ -1570,11 +1573,11 @@ test('GET /v1/agents/settings: the fixed list and the summaries, from scratch fi
           ] } }),
         } as never),
       )
-      contract('rest-skills', stable(await ok(get('/v1/agents/skills?agent=claude'))))
-      contract('rest-skill-set', await ok(post('/v1/agents/skills', { agent: 'claude', name: 'mine', state: 'name-only' })))
-      contract('rest-skill-refused', await refused(post('/v1/agents/skills', { agent: 'claude', name: 'mine', state: 'bogus' }), 400))
+      contract('rest-skills', stable(await ok(get('/api/engines/abilities?engine=claude'))))
+      contract('rest-skill-set', await ok(post('/api/engines/abilities', { agent: 'claude', name: 'mine', state: 'name-only' })))
+      contract('rest-skill-refused', await refused(post('/api/engines/abilities', { agent: 'claude', name: 'mine', state: 'bogus' }), 400))
       useCodex({ rpc: async (work) => work(async () => ({ data: [{ cwd: '/', skills: [{ name: 'imagegen', description: 'Makes images.', scope: 'system', enabled: true, path: '/never-sent/SKILL.md', interface: { displayName: 'Image Gen', shortDescription: 'Makes images.' } }] }] })) })
-      const codexSkills = await ok(get('/v1/agents/skills?agent=codex'))
+      const codexSkills = await ok(get('/api/engines/abilities?engine=codex'))
       assert.ok(!JSON.stringify(codexSkills).includes('never-sent'))
       contract('rest-skills-codex', stable(codexSkills))
       useCodex(null)
@@ -1604,24 +1607,24 @@ esac
         process.env.CLAUDE_BIN = bin
         process.env.HYPERNOVA_CLAUDE_RELEASES = `http://127.0.0.1:${(list.address() as { port: number }).port}`
         const open = (v: any) => ({ ...v, running: 0 })
-        contract('rest-agent-version', open(await ok(get('/v1/agents/version?agent=claude'))))
-        contract('rest-agent-version-refused', await refused(post('/v1/agents/version/update', { agent: 'claude' }), 403))
-        contract('rest-agent-version-check-first', await refused(post('/v1/agents/version/update', { agent: 'claude', confirmRun: true }), 409))
-        contract('rest-agent-version-checked', open(await ok(post('/v1/agents/version/check', { agent: 'claude' }))))
+        contract('rest-agent-version', open(await ok(get('/api/engines/release?engine=claude'))))
+        contract('rest-agent-version-refused', await refused(post('/api/engines/release/upgrade', { agent: 'claude' }), 403))
+        contract('rest-agent-version-check-first', await refused(post('/api/engines/release/upgrade', { agent: 'claude', confirmRun: true }), 409))
+        contract('rest-agent-version-checked', open(await ok(post('/api/engines/release/look', { agent: 'claude' }))))
         // A check that finds a newer one tells every client, in Claude Code's state: the snapshot's `claude.update`.
-        contract('ws-claude-update', heard('claude', (m) => m.claude.update))
-        await ok(post('/v1/agents/version/update', { agent: 'claude', confirmRun: true }))
+        contract('ws-claude-update', heard('claude.changed', (m) => m.claude.upgrade))
+        await ok(post('/api/engines/release/upgrade', { agent: 'claude', confirmRun: true }))
         for (let i = 0; i < 200; i++) {
-          const v = await ok(get('/v1/agents/version?agent=claude'))
+          const v = await ok(get('/api/engines/release?engine=claude'))
           if (v.job?.state !== 'running') break
           await new Promise((r) => setTimeout(r, 25))
         }
-        contract('rest-agent-version-updated', open(await ok(get('/v1/agents/version?agent=claude'))))
+        contract('rest-agent-version-updated', open(await ok(get('/api/engines/release?engine=claude'))))
         process.env.CLAUDE_BIN = claudeBin
         // Codex's, as Claude Code's lookup goes on to the login shell's PATH when the one it's told of isn't there.
         const codexBin = process.env.HYPERNOVA_CODEX
         process.env.HYPERNOVA_CODEX = join(scratch, 'not-there')
-        contract('rest-agent-version-not-installed', open(await ok(get('/v1/agents/version?agent=codex'))))
+        contract('rest-agent-version-not-installed', open(await ok(get('/api/engines/release?engine=codex'))))
         process.env.HYPERNOVA_CODEX = codexBin
         delete process.env.HYPERNOVA_CLAUDE_RELEASES
         list.close()
@@ -1638,17 +1641,17 @@ esac
         const clock = fakeClock()
         const stand = fakeHost(join(scratch, 'status-probe'), {})
         useStatusProbe(openStatusProbe(stand.host, clock))
-        contract('rest-agent-status', await ok(get('/v1/agents/status?agent=claude')))
+        contract('rest-agent-status', await ok(get('/api/engines/health-report?engine=claude')))
         stand.set({ status: screen('327-clean.txt') })
         clock.t += 10_000
-        contract('rest-agent-status-none', await ok(post('/v1/agents/status/read', { agent: 'claude' })))
+        contract('rest-agent-status-none', await ok(post('/api/engines/health-report/refresh', { agent: 'claude' })))
         stand.set({ status: screen('326-clean.txt') })
         clock.t += 10_000
-        contract('rest-agent-status-older', await ok(post('/v1/agents/status/read', { agent: 'claude' })))
+        contract('rest-agent-status-older', await ok(post('/api/engines/health-report/refresh', { agent: 'claude' })))
         stand.set({ start: 'nothing yet' })
         clock.t += 10_000
-        contract('rest-agent-status-failed', await ok(post('/v1/agents/status/read', { agent: 'claude' })))
-        contract('rest-agent-status-refused', await refused(get('/v1/agents/status?agent=codex'), 400))
+        contract('rest-agent-status-failed', await ok(post('/api/engines/health-report/refresh', { agent: 'claude' })))
+        contract('rest-agent-status-refused', await refused(get('/api/engines/health-report?engine=codex'), 400))
         assert.ok(stand.seen.typed.every((t) => t === '/status'))
         useStatusProbe(null)
       }
@@ -1657,23 +1660,23 @@ esac
         const sent = (j: unknown) => assert.ok(!JSON.stringify(j).includes('never-sent'))
         const before = readFileSync(claudeFile, 'utf8')
         writeFileSync(claudeFile, JSON.stringify({ ...JSON.parse(before), env: { SECRET: 'never-sent', DISABLE_TELEMETRY: '1', BASH_MAX_OUTPUT_LENGTH: '30000', PATH: '/opt/bin:/usr/bin' } }))
-        const list = await ok(get('/v1/agents/env?agent=claude'))
+        const list = await ok(get('/api/engines/env-vars?agent=claude'))
         sent(list)
         contract('rest-env', stable(list))
         const hash = list.files.find((x: any) => x.scope === 'user').hash
-        const set = (o: object) => post('/v1/agents/env', { agent: 'claude', scope: 'user', ...o })
+        const set = (o: object) => post('/api/engines/env-vars', { agent: 'claude', scope: 'user', ...o })
         const flipped = await ok(set({ name: 'DISABLE_TELEMETRY', flip: true, expected: hash }))
         contract('rest-env-set', stable({ ...flipped, hash: 'file-hash' }))
         contract('rest-env-stale', await refused(set({ name: 'X', value: '1', expected: hash }), 409))
         contract('rest-env-confirm', await refused(set({ name: 'LD_PRELOAD', value: '/tmp/x.so', expected: flipped.hash }), 403))
         contract('rest-env-refused', await refused(set({ name: 'IS_SANDBOX', value: '1', expected: flipped.hash, confirmRun: true }), 403))
-        const offered = (await ok(get('/v1/agents/env?agent=claude'))).undo
+        const offered = (await ok(get('/api/engines/env-vars?agent=claude'))).undo
         contract('rest-env-undo-offer', offered)
-        contract('rest-env-undone', stable({ ...(await ok(post('/v1/agents/env/undo', { agent: 'claude' }))), hash: 'file-hash' }))
+        contract('rest-env-undone', stable({ ...(await ok(post('/api/engines/env-vars/revert', { agent: 'claude' }))), hash: 'file-hash' }))
         writeFileSync(claudeFile, before)
         const { useCodex: stand } = await import('../src/mcp-codex.ts')
         stand({ rpc: async (work) => work(async () => ({ config: { shell_environment_policy: { set: { HN_FLAG: 'true', API_KEY: 'never-sent' } } }, layers: [{ name: { type: 'user' }, version: 'sha256:abc', config: { shell_environment_policy: { set: { HN_FLAG: 'true', API_KEY: 'never-sent' } } } }] })) })
-        const codexList = await ok(get('/v1/agents/env?agent=codex'))
+        const codexList = await ok(get('/api/engines/env-vars?agent=codex'))
         sent(codexList)
         contract('rest-env-codex', codexList)
         stand(null)
@@ -1682,10 +1685,10 @@ esac
       {
         const before = readFileSync(claudeFile, 'utf8')
         writeFileSync(claudeFile, '{\n  "theme": "dark",\n  "env": { "SECRET": "never-sent" }\n}\n')
-        const raw = await ok(get('/v1/agents/raw?agent=claude&scope=user'))
+        const raw = await ok(get('/api/engines/settings-file?agent=claude&scope=user'))
         assert.ok(!JSON.stringify(raw).includes('never-sent'))
         contract('rest-raw', stable({ ...raw, hash: 'file-hash' }))
-        const save = (o: object) => post('/v1/agents/raw', { agent: 'claude', scope: 'user', ...o })
+        const save = (o: object) => post('/api/engines/settings-file', { agent: 'claude', scope: 'user', ...o })
         contract('rest-raw-bad-json', await refused(save({ text: '{\n  oops\n}', expected: raw.hash }), 400))
         contract('rest-raw-refused', await refused(save({ text: '{"permissions":{"defaultMode":"bypassPermissions"}}', expected: raw.hash, confirmRun: true }), 403))
         contract('rest-raw-confirm', await refused(save({ text: raw.text.replace('"dark"', '"dark", "statusLine": { "type": "command", "command": "echo hi" }'), expected: raw.hash }), 403))
@@ -1693,33 +1696,33 @@ esac
         const saved = await ok(save({ text: raw.text.replace('"dark"', '"light"'), expected: raw.hash }))
         contract('rest-raw-saved', { ...saved, hash: 'file-hash' })
         assert.equal(JSON.parse(readFileSync(claudeFile, 'utf8')).env.SECRET, 'never-sent')
-        contract('rest-raw-undone', { ...(await ok(post('/v1/agents/raw/undo', { agent: 'claude' }))), hash: 'file-hash' })
+        contract('rest-raw-undone', { ...(await ok(post('/api/engines/settings-file/revert', { agent: 'claude' }))), hash: 'file-hash' })
         writeFileSync(claudeFile, before)
 
         // The form of every setting: docs/PROTOCOL.md, "The settings form".
         writeFileSync(claudeFile, '{\n  "theme": "dark",\n  "verbose": true,\n  "cleanupPeriodDays": 30,\n  "availableModels": ["opus"],\n  "attribution": { "commit": "a" },\n  "apiKeyHelper": "/opt/never-sent",\n  "env": { "SECRET": "never-sent" },\n  "allowManagedHooksOnly": true,\n  "laterKey": 1,\n  "permissions": { "defaultMode": "bypassPermissions", "allow": ["never-sent"] }\n}\n')
-        const form = await ok(get('/v1/agents/settings/form?agent=claude'))
+        const form = await ok(get('/api/engines/preferences/all-fields?agent=claude'))
         assert.ok(!JSON.stringify(form).includes('never-sent'))
         const kept = new Set(['theme', 'verbose', 'cleanupPeriodDays', 'availableModels', 'attribution', 'apiKeyHelper', 'env', 'allowManagedHooksOnly', 'laterKey', 'permissions.defaultMode', 'permissions.allow', 'editorMode'])
         contract('rest-settings-form', stable({ ...form, hash: 'file-hash', rows: form.rows.filter((r: { key: string }) => kept.has(r.key)) }))
-        const formPut = (o: object) => call('PUT', '/v1/agents/settings/form', { agent: 'claude', expected: form.hash, ...o })
+        const formPut = (o: object) => call('PUT', '/api/engines/preferences/all-fields', { agent: 'claude', expected: form.hash, ...o })
         contract('rest-settings-form-confirm', await refused(formPut({ key: 'hooks', value: {} }), 403))
         contract('rest-settings-form-refused', await refused(formPut({ key: 'permissions.defaultMode', value: 'delegate', confirm: true }), 403))
         contract('rest-settings-form-managed', await refused(formPut({ key: 'allowManagedHooksOnly', value: false, confirm: true }), 403))
         contract('rest-settings-form-bad-value', await refused(formPut({ key: 'cleanupPeriodDays', value: 0 }), 400))
         const formSaved = await ok(formPut({ key: 'verbose', value: false }))
         contract('rest-settings-form-saved', stable({ ...formSaved, hash: 'file-hash' }))
-        contract('rest-settings-form-undone', stable({ ...(await ok(post('/v1/agents/settings/form/undo', { agent: 'claude', expected: formSaved.hash }))), hash: 'file-hash' }))
+        contract('rest-settings-form-undone', stable({ ...(await ok(post('/api/engines/preferences/all-fields/revert', { agent: 'claude', expected: formSaved.hash }))), hash: 'file-hash' }))
         writeFileSync(claudeFile, before)
       }
       // Permission rules: the lists, a secret kept back, each answer of a change.
       {
         const before = readFileSync(claudeFile, 'utf8')
         writeFileSync(claudeFile, JSON.stringify({ permissions: { allow: ['Bash(npm run test:*)', 'Bash', 'Bash(curl -H "Authorization: Bearer never-sent" *)', 'Read', 'Bash('], ask: ['Read'], deny: ['Read(~/.ssh/**)'] } }, null, 2) + '\n')
-        const rules = await ok(get('/v1/agents/rules?agent=claude'))
+        const rules = await ok(get('/api/engines/rule-lists?agent=claude'))
         assert.ok(!JSON.stringify(rules).includes('never-sent'))
         contract('rest-rules', stable({ ...rules, hash: 'file-hash' }))
-        contract('rest-rules-codex', await ok(get('/v1/agents/rules?agent=codex')))
+        contract('rest-rules-codex', await ok(get('/api/engines/rule-lists?agent=codex')))
         const change = (rule: object, more: object = {}) => put({ agent: 'claude', rule, expected: rules.hash, ...more })
         contract('rest-rules-confirm', await refused(change({ op: 'add', list: 'allow', text: 'Bash(*)' }), 403))
         contract('rest-rules-bad', await refused(change({ op: 'add', list: 'deny', text: 'Bash(' }), 400))
@@ -1727,19 +1730,19 @@ esac
         contract('rest-rules-placeholder', await refused(change({ op: 'add', list: 'deny', text: 'Bash(x <hidden on the server 1>)' }), 400))
         const done = await ok(change({ op: 'move', list: 'allow', index: 0, to: 'deny' }))
         contract('rest-rules-changed', { ...done, hash: 'file-hash' })
-        const offered = (await ok(get('/v1/agents/rules?agent=claude'))).undo
+        const offered = (await ok(get('/api/engines/rule-lists?agent=claude'))).undo
         contract('rest-rules-undo-offer', offered)
-        contract('rest-rules-undo-confirm', await refused(post('/v1/agents/settings/undo', { agent: 'claude', expected: done.hash }), 403))
-        contract('rest-rules-undone', { ...(await ok(post('/v1/agents/settings/undo', { agent: 'claude', expected: done.hash, confirmed: true }))), hash: 'file-hash' })
+        contract('rest-rules-undo-confirm', await refused(post('/api/engines/preferences/revert', { agent: 'claude', expected: done.hash }), 403))
+        contract('rest-rules-undone', { ...(await ok(post('/api/engines/preferences/revert', { agent: 'claude', expected: done.hash, confirmed: true }))), hash: 'file-hash' })
         writeFileSync(claudeFile, before)
       }
       const usual = process.env.HYPERNOVA_CODEX
       process.env.HYPERNOVA_CODEX = fakeCodexBin(join(scratch, 'old-codex'), '0.39.0')
-      contract('rest-codex-too-old', asServer(await refused(get('/v1/agents/mcp?agent=codex'), 409)))
+      contract('rest-codex-too-old', asServer(await refused(get('/api/engines/tool-servers?engine=codex'), 409)))
       process.env.HYPERNOVA_CODEX = usual
-      contract('rest-mcp-no-server', await refused(get('/v1/agents/mcp/server?agent=claude&name=nope&scope=user'), 404))
+      contract('rest-mcp-no-server', await refused(get('/api/engines/tool-servers/one?engine=claude&handle=nope&scope=user'), 404))
     }
-    contract('rest-agent-settings-undo-nothing', await refused(post('/v1/agents/settings/undo', { agent: 'claude', expected: r.claude.hash }), 409))
+    contract('rest-agent-settings-undo-nothing', await refused(post('/api/engines/preferences/revert', { agent: 'claude', expected: r.claude.hash }), 409))
   } finally {
     writeFileSync(claudeFile, world)
     rmSync(codexFile, { force: true })
@@ -1753,23 +1756,23 @@ test('POST …/auto-continue and …/provider on a session another provider’s 
   const id = 'c0ffee00-0000-4000-8000-0000000000ab'
   const p = store.saveProvider({ name: 'OpenRouter', kind: 'openrouter', apiKey: 'test-only-not-a-key', models: {} })
   store.saveManaged({ id, cwd, providerId: p.id, model: null, permissionMode: 'default', createdAt: Date.now(), engine: 'sdk' })
-  hub.upsertSession(id, { cwd, origin: 'hypernova', providerId: p.id, state: 'idle', title: 'Port the parser' })
+  hub.upsertSession(id, { workFolder: cwd, startedIn: 'this_app', backendRef: p.id, condition: 'resting', heading: 'Port the parser' })
   hub.blockSession(id, classifyApiError({ error: 'rate_limit', status: 429, text: 'API Error: 429 Too many requests. Please try again in 5 minutes.', builtIn: false, at: Date.now() }))
   // The provider's id is random: named for both suites.
   const named = (v: unknown) => JSON.parse(JSON.stringify(v).split(p.id).join('openrouter-1'))
-  contract('rest-session-auto-continue', named(await ok(post(`/v1/sessions/${id}/auto-continue`, { on: false }))))
-  assert.equal((await refused(post(`/v1/sessions/${id}/auto-continue`, { on: 'yes' }), 400)).error.code, 'bad_on')
-  assert.equal((await refused(post('/v1/sessions/sess-plan/auto-continue', { on: true }), 409)).error.code, 'not_limited')
-  contract('rest-session-provider', await ok(post(`/v1/sessions/${id}/provider`, { providerId: 'anthropic' })))
+  contract('rest-session-auto-continue', named(await ok(post(`/api/chats/${id}/carry-on`, { on: false }))))
+  assert.equal((await refused(post(`/api/chats/${id}/carry-on`, { on: 'yes' }), 400)).error.code, 'bad_on')
+  assert.equal((await refused(post('/api/chats/sess-plan/carry-on', { on: true }), 409)).error.code, 'not_limited')
+  contract('rest-session-provider', await ok(post(`/api/chats/${id}/backend`, { providerId: 'anthropic' })))
 })
 
 test('GET /v1/commands: Claude Code’s commands and skills in a project', async () => {
-  contract('rest-commands', await ok(get(`/v1/commands?project=${encodeURIComponent(cwd)}`)))
+  contract('rest-commands', await ok(get(`/api/shortcuts?workspace=${encodeURIComponent(cwd)}`)))
 })
 
 // ── The connection, the device certificate and the Mac-only features ─────
 test('GET /v1/health, and {t:"ping"} as a phone socket hears it', async () => {
-  contract('rest-health', await ok(call('GET', '/v1/health', undefined, null)))
+  contract('rest-health', await ok(call('GET', '/api/health', undefined, null)))
   const { wsTiming } = await import('../src/http.ts')
   const { WebSocket } = await import('ws')
   const was = wsTiming.pingMs
@@ -1779,7 +1782,7 @@ test('GET /v1/health, and {t:"ping"} as a phone socket hears it', async () => {
       const ws = new WebSocket(`ws://127.0.0.1:${API}/v1/ws`, { headers: { authorization: `Bearer ${TOKEN}` } })
       ws.on('message', (d) => {
         const m = JSON.parse(String(d))
-        if (m.t === 'ping') {
+        if (m.topic === 'beat.sent') {
           ws.close()
           resolve(m)
         }
@@ -1798,17 +1801,17 @@ test('POST /v1/device/cert: the phone’s own key signed by the device CA', asyn
   mkdirSync(dir, { recursive: true })
   execFileSync('/usr/bin/openssl', ['ecparam', '-genkey', '-name', 'prime256v1', '-noout', '-out', join(dir, 'key.pem')])
   execFileSync('/usr/bin/openssl', ['req', '-new', '-key', join(dir, 'key.pem'), '-subj', '/CN=phone', '-sha256', '-outform', 'DER', '-out', join(dir, 'csr.der')])
-  contract('rest-device-cert', await ok(post('/v1/device/cert', { csr: readFileSync(join(dir, 'csr.der')).toString('base64') })))
+  contract('rest-device-cert', await ok(post('/api/phones/certificate', { csr: readFileSync(join(dir, 'csr.der')).toString('base64') })))
 })
 
 test('{t:"devices"} on a pairing, and DELETE /v1/devices/me (a phone forgetting this computer)', async () => {
   const { code } = await startPairing(true)
-  const second = await ok(call('POST', '/v1/pair', { code, deviceName: 'Second phone', model: 'Google Pixel 8', appVersion: '0.42.0', installId: 'install-fedcba9876543210' }, null))
-  contract('ws-devices', heard('devices'))
-  contract('rest-devices-me', await ok(call('DELETE', '/v1/devices/me', undefined, second.token)))
+  const second = await ok(call('POST', '/api/link-phone', { code, deviceName: 'Second phone', model: 'Google Pixel 8', appVersion: '0.42.0', installId: 'install-fedcba9876543210' }, null))
+  contract('ws-devices', heard('phones.changed'))
+  contract('rest-devices-me', await ok(call('DELETE', '/api/phones/self', undefined, second.token)))
   // Forgotten: its token no longer opens anything; the main phone's still does.
-  assert.equal((await call('GET', '/v1/snapshot', undefined, second.token)).status, 401)
-  assert.equal((await get('/v1/snapshot')).status, 200)
+  assert.equal((await call('GET', '/api/overview', undefined, second.token)).status, 401)
+  assert.equal((await get('/api/overview')).status, 200)
 })
 
 test('Linux: POST …/open is 501 unavailable with its feature', async (t) => {
@@ -1819,8 +1822,8 @@ test('Linux: POST …/open is 501 unavailable with its feature', async (t) => {
     return
   }
   // A session in a shared terminal: the feature is checked before the terminal itself.
-  hub.upsertSession('sess-open', { cwd, origin: 'terminal', title: 'Open it on the server', state: 'idle', term: { id: 'f0f0f0f0f0', mac: 0, phone: 0 } })
-  const open = await post('/v1/sessions/sess-open/open')
+  hub.upsertSession('sess-open', { workFolder: cwd, startedIn: 'tty', heading: 'Open it on the server', condition: 'resting', tty: { ref: 'f0f0f0f0f0', mac: 0, phone: 0 } })
+  const open = await post('/api/chats/sess-open/show-window')
   assert.equal(open.status, 501)
   contract('rest-session-open-unavailable', open.json)
   hub.forgetSession('sess-open')
@@ -1830,7 +1833,7 @@ test('a Mac’s {t:"battery"}, from its battery reading', async () => {
   // The battery as pmset reports it on a MacBook, through the daemon's reading (battery.ts).
   const { readBattery, noteBattery } = await import('../src/battery.ts')
   await readBattery(async () => ({ pmset: "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=7209059)\t84%; discharging; 5:12 remaining present: true\n", ioreg: null }))
-  contract('ws-battery', heard('battery', (m) => m.battery))
+  contract('ws-battery', heard('power.changed', (m) => m.power))
   noteBattery(null)
 })
 
@@ -1848,49 +1851,49 @@ test('Codex: POST /v1/codex, GET /v1/codex/models, a Codex session’s model, a 
   if (hooked) uninstallIntegration()
   try {
     // Whether its connection is up yet as the answer goes is the moment's: the shape is what counts.
-    const on = await ok(post('/v1/codex', { enabled: true }))
+    const on = await ok(post('/api/codex-engine', { enabled: true }))
     assert.equal(typeof on.codex.connected, 'boolean')
     contract('rest-codex', { ...on, codex: { ...on.codex, connected: false } })
     // An app from before the agent's own setting was the one (v0.27.0): told where it went, nothing changed.
-    const moved = await post('/v1/codex', { startMode: 'workspace-write' })
+    const moved = await post('/api/codex-engine', { startMode: 'workspace-write' })
     assert.equal(moved.status, 400)
     contract('rest-codex-start-mode', { status: moved.status, ...moved.json })
-    assert.equal((await ok(get('/v1/codex'))).codex.startMode, 'read-only')
-    assert.equal((await ok(get('/v1/codex'))).codex.enabled, true, 'the refused one changed nothing else')
-    contract('rest-codex-models', await ok(get('/v1/codex/models?fresh=1')))
+    assert.equal((await ok(get('/api/codex-engine'))).codex.startMode, 'read-only')
+    assert.equal((await ok(get('/api/codex-engine'))).codex.enabled, true, 'the refused one changed nothing else')
+    contract('rest-codex-models', await ok(get('/api/codex-engine/llms?recheck=1')))
     fake.reply = 'Made notes.txt'
-    const cx = (await ok(post('/v1/sessions', { agent: 'codex', projectPath: cwd, prompt: '[Hypernova test] make notes.txt', clientId: 'client-cx' }))).session.id
-    const idle = () => hub.listSessions().find((s) => s.id === cx)?.state === 'idle' && hub.listSessions().find((s) => s.id === cx)?.lastText === 'Made notes.txt'
+    const cx = (await ok(post('/api/chats', { agent: 'codex', projectPath: cwd, prompt: '[Hypernova test] make notes.txt', clientId: 'client-cx' }))).session.id
+    const idle = () => hub.listSessions().find((s) => s.ref === cx)?.state === 'idle' && hub.listSessions().find((s) => s.ref === cx)?.lastText === 'Made notes.txt'
     for (let i = 0; i < 150 && !idle(); i++) await new Promise((r) => setTimeout(r, 20))
     assert.ok(idle(), 'the Codex turn ended')
-    contract('rest-codex-session-model', await ok(post(`/v1/sessions/${cx}/model`, { model: 'gpt-other', effort: 'medium' })))
-    const preview = await ok(post(`/v1/sessions/${cx}/switch/preview`, { to: 'claude', context: 'recent' }))
+    contract('rest-codex-session-model', await ok(post(`/api/chats/${cx}/llm`, { model: 'gpt-other', effort: 'medium' })))
+    const preview = await ok(post(`/api/chats/${cx}/move-engine/dry-run`, { to: 'claude', context: 'recent' }))
     contract('rest-switch-preview', preview)
-    const big = await post(`/v1/sessions/${cx}/switch`, { to: 'claude', text: 'x'.repeat(97 * 1024) })
+    const big = await post(`/api/chats/${cx}/move-engine`, { to: 'claude', text: 'x'.repeat(97 * 1024) })
     assert.equal(big.status, 413)
     contract('rest-switch-too-large', big.json)
-    contract('rest-switch', await ok(post(`/v1/sessions/${cx}/switch`, { to: 'claude', text: preview.text })))
-    const twice = await post(`/v1/sessions/${cx}/switch`, { to: 'claude', text: preview.text })
+    contract('rest-switch', await ok(post(`/api/chats/${cx}/move-engine`, { to: 'claude', text: preview.text })))
+    const twice = await post(`/api/chats/${cx}/move-engine`, { to: 'claude', text: preview.text })
     assert.equal(twice.status, 409)
     contract('rest-switch-switched', twice.json)
 
     // One entry of a queue: removed, then taken out to edit (Claude Code's own, with the real binary: queue-edit-e2e.test.ts).
     fake.autoTurn = false
-    const line = (await ok(post('/v1/sessions', { agent: 'codex', projectPath: cwd, prompt: '[Hypernova test] the turn', clientId: 'client-cx-2' }))).session.id
+    const line = (await ok(post('/api/chats', { agent: 'codex', projectPath: cwd, prompt: '[Hypernova test] the turn', clientId: 'client-cx-2' }))).session.id
     for (let i = 0; i < 150 && !fake.running.has(line); i++) await new Promise((r) => setTimeout(r, 20))
-    for (const [text, clientId] of [['Run the tests too', 'client-cx-3'], ['And the linter', 'client-cx-4']]) await ok(post(`/v1/sessions/${line}/prompt`, { text, clientId }))
-    const waiting = hub.listSessions().find((s) => s.id === line)!.queue
+    for (const [text, clientId] of [['Run the tests too', 'client-cx-3'], ['And the linter', 'client-cx-4']]) await ok(post(`/api/chats/${line}/say`, { text, clientId }))
+    const waiting = hub.listSessions().find((s) => s.ref === line)!.queue
     assert.equal(waiting.length, 2)
-    assert.equal(hub.listSessions().find((s) => s.id === line)!.queueEdit, true)
-    contract('rest-queue-remove', await ok(call('DELETE', `/v1/sessions/${line}/queue/${waiting[1]!.id}`)))
-    const edit = await ok(post(`/v1/sessions/${line}/queue/${waiting[0]!.id}/edit`, {}))
+    assert.equal(hub.listSessions().find((s) => s.ref === line)!.queueEdit, true)
+    contract('rest-queue-remove', await ok(call('DELETE', `/api/chats/${line}/upcoming/${waiting[1]!.id}`)))
+    const edit = await ok(post(`/api/chats/${line}/upcoming/${waiting[0]!.id}/reopen`, {}))
     contract('rest-queue-edit', edit)
-    contract('rest-queue-gone', asServer(await refused(call('DELETE', `/v1/sessions/${line}/queue/${waiting[0]!.id}`), 404)))
-    assert.equal((await ok(call('DELETE', `/v1/sessions/${line}/held/${edit.heldId}`))).session.held, undefined)
+    contract('rest-queue-gone', asServer(await refused(call('DELETE', `/api/chats/${line}/upcoming/${waiting[0]!.id}`), 404)))
+    assert.equal((await ok(call('DELETE', `/api/chats/${line}/parked/${edit.heldId}`))).session.held, undefined)
     fake.autoTurn = true
     fake.end(line, 'completed')
   } finally {
-    await post('/v1/codex', { enabled: false })
+    await post('/api/codex-engine', { enabled: false })
     delete process.env.HYPERNOVA_CODEX_SOCKET
     await fake.close()
     if (hooked) installIntegration()
@@ -1903,37 +1906,37 @@ test('GET /v1/files: a project folder, its folders first, a key file greyed', as
   writeFileSync(join(dir, 'README.md'), '# Files demo\n')
   writeFileSync(join(dir, 'notes.txt'), 'one\ntwo\n')
   writeFileSync(join(dir, '.env'), 'API_KEY=not-a-real-key\n')
-  const listing = await ok(get(`/v1/files?path=${encodeURIComponent(dir)}`))
+  const listing = await ok(get(`/api/listing?location=${encodeURIComponent(dir)}`))
   // A folder's own size is the file system's (40 on tmpfs, 4096 on ext4): the phone never shows it.
   for (const e of listing.entries) if (e.kind === 'dir') e.size = 0
   contract('rest-files', listing)
 })
 
 test('{t:"session"} in a turn: Session.turn, what its opened status bar says', () => {
-  hub.upsertSession(IN_TURN, { cwd: limitCwd, origin: 'terminal', state: 'working', activity: 'Bash: gh run watch 123' })
+  hub.upsertSession(IN_TURN, { workFolder: limitCwd, startedIn: 'tty', condition: 'busy', busyWith: 'Bash: gh run watch 123' })
   hub.ensureParsed(hub.getSession(IN_TURN)!)
   hub.startTool(IN_TURN, 'toolu_turn_1', 'Bash', { command: 'cd ~/Projects/app && gh run watch 123\necho done' })
   hub.startTool(IN_TURN, 'toolu_turn_2', 'Bash', { command: 'npm test' })
   hub.noteScreenTokens(IN_TURN, 2900)
-  contract('ws-session-turn', heard('session', (m) => m.session.id === IN_TURN))
+  contract('ws-session-turn', heard('chat.changed', (m) => m.chat.ref === IN_TURN))
   // Stopped for the owner's answer: the clock holds (no call running here, so the step is gone too).
   for (const id of ['toolu_turn_1', 'toolu_turn_2']) {
     ;(hub.getSession(IN_TURN)!.parse!.byId.get(id) as { status: string }).status = 'done'
     hub.emitEvent(IN_TURN, id)
   }
-  hub.setState(IN_TURN, 'needs_you', 'wants to run git push')
-  contract('ws-session-turn-waiting', heard('session', (m) => m.session.id === IN_TURN))
-  hub.setState(IN_TURN, 'idle')
+  hub.setState(IN_TURN, 'your_turn', 'wants to run git push')
+  contract('ws-session-turn-waiting', heard('chat.changed', (m) => m.chat.ref === IN_TURN))
+  hub.setState(IN_TURN, 'resting')
 })
 
 test('{t:"session"} with Claude Code’s own working word: Session.verb, read off its terminal’s spinner', async () => {
   const link = spinner
   link.useLearnedFile(join(scratch, 'contract-learned.json'))
-  hub.upsertSession(IN_TURN, { cwd: limitCwd, origin: 'terminal', state: 'working', activity: 'Thinking', term: { id: 'term-verb', mac: 0, phone: 0 } as never })
+  hub.upsertSession(IN_TURN, { workFolder: limitCwd, startedIn: 'tty', condition: 'busy', busyWith: 'Thinking', tty: { ref: 'term-verb', mac: 0, phone: 0 } as never })
   link.noteScreen('term-verb', screen('spinner-screens/verb-2.1.327-time-tool.txt').join('\n'), () => false)
-  contract('ws-session-verb', heard('session', (m) => m.session.id === IN_TURN && m.session.verb === 'Ruminating'))
-  hub.upsertSession(IN_TURN, { term: null })
-  hub.setState(IN_TURN, 'idle')
+  contract('ws-session-verb', heard('chat.changed', (m) => m.chat.ref === IN_TURN && m.chat.verb === 'Ruminating'))
+  hub.upsertSession(IN_TURN, { tty: null })
+  hub.setState(IN_TURN, 'resting')
   // Nothing learned here reaches the contract's other sessions.
   link.useLearnedFile(join(scratch, 'learned-none.json'), 0)
 })
@@ -1942,7 +1945,7 @@ test('{t:"session"} with Claude Code’s own working word: Session.verb, read of
 test('POST …/btw with a dialog in the terminal: refused, naming its question and choices', async () => {
   job('sess-btw-menu', 'btwmenu1', 'waiting', { name: 'Mine' })
   hub.pollRegistry()
-  contract('rest-btw-refused-menu', await refused(post('/v1/sessions/sess-btw-menu/btw', { question: 'Why does the build take so long?' }), 409))
+  contract('rest-btw-refused-menu', await refused(post('/api/chats/sess-btw-menu/aside', { question: 'Why does the build take so long?' }), 409))
 })
 
 test('every fixture is one this file checks (none left over from a message that went)', (t) => {
