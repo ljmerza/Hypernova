@@ -1,4 +1,5 @@
 // Types only: the host this piece runs against, and the shapes clients and the file see.
+// The file and every input keep today's names and words; only what clients see uses the wire names (Change 5).
 
 export type Method = 'subscription' | 'console'
 
@@ -9,8 +10,10 @@ export type Limit = { window: LimitWindow; label: string; resetsAt: number | nul
 export type AccountState = 'ok' | 'limited' | 'no_credit' | 'logged_out' | 'no_subscription' | 'on_hold' | 'unknown'
 export type AccountReason = 'expired' | 'revoked' | 'not_logged_in' | 'rejected' | 'ended' | 'trial_ended' | 'downgraded' | 'org_disabled' | 'out_of_credits' | 'spend_cap' | 'api_credit'
 
-export type LoginView = { state: 'starting' | 'waiting_code' | 'finishing' | 'failed'; url: string | null; where: 'phone' | 'mac'; method: Method; error: string | null }
-export type AccountView = {
+// ---- The kept file and every input: today's names and words. A server rolled back reads the file. ----
+
+/** The account record as the state file keeps it (the view without the sign-in, in today's names). */
+export type KeptAccount = {
   state: AccountState
   providerId: 'anthropic'            // always
   plan: string | null                // lowercase: "pro", "max", ...
@@ -21,8 +24,42 @@ export type AccountView = {
   sessionId: string | null
   checkedAt: number | null           // the last status check
   loginExpiresAt: number | null      // when the stored claude.ai sign-in ends (epoch ms), from the last check that could tell
-  login: LoginView | null
 }
+
+/** Where a sign-in shows, in today's words: what the host and the log get. */
+export type SignInWhere = 'phone' | 'mac'
+
+// ---- What clients see (Change 5: the wire names of wire-names.tsv) ----
+
+export type CapBucket = 'short_window' | 'weekly_window' | 'model' | 'prepaid'
+/** A limit as clients see it. caption is Claude Code's own words ("session limit", ...); times are epoch ms. */
+export type CapView = { bucket: CapBucket; caption: string; refillTime: number | null; wakeTime: number | null; onCredits: boolean }
+
+export type AccountCondition = 'fine' | 'capped' | 'credit_out' | 'signed_out' | 'plan_absent' | 'paused_now' | 'unclear'
+export type AccountCause = 'lapsed' | 'withdrawn' | 'signed_out' | 'turned_down' | 'over' | 'trial_over' | 'lowered' | 'org_blocked' | 'credit_spent' | 'spend_limit' | 'prepaid_credit'
+
+export type SignInPlace = 'handset' | 'computer'
+export type SignInWay = 'plan_signin' | 'console'
+export type SignInCondition = 'launching' | 'code_awaited' | 'wrapping_up' | 'broke'
+
+export type LoginView = { condition: SignInCondition; link: string | null; place: SignInPlace; signinWay: SignInWay; trouble: string | null }
+export type AccountView = {
+  condition: AccountCondition
+  backendRef: 'anthropic'            // always
+  tier: string | null                // lowercase: "pro", "max", ...
+  cap: CapView | null
+  cause: AccountCause | null
+  content: string | null
+  beganTime: number | null           // when this episode began (epoch ms)
+  chatRef: string | null
+  verifiedTime: number | null        // the last status check
+  accessLapseTime: number | null     // when the stored claude.ai sign-in ends (epoch ms)
+  signinFlow: LoginView | null
+}
+
+/** The messages to clients. */
+export type IdentityMessage = { topic: 'identity.changed'; identity: AccountView }
+export type BackendsMessage = { topic: 'backends.changed'; backends: unknown }
 
 export type ProviderState = 'no_credit' | 'bad_key' | 'limited' | 'down'
 export type ProviderStatus = { state: ProviderState; text: string; since: number; resetsAt: number | null; budget: boolean }
@@ -109,7 +146,7 @@ export type AccountHandle = {
   providerDeleted(id: string, at?: number): void
   check(afterSignIn?: boolean): Promise<AccountView>
   applyCheckResult(r: StatusResult | null, afterSignIn: boolean, now?: number): void
-  beginSignIn(where: 'phone' | 'mac', o?: { method?: Method; again?: boolean }): AccountView
+  beginSignIn(where: SignInPlace, o?: { method?: SignInWay; again?: boolean }): AccountView
   enterCode(code: unknown): Promise<void>
   cancelSignIn(): void
   tick(now?: number): void
