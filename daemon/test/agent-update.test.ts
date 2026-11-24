@@ -118,15 +118,15 @@ async function call(method: string, path: string, body?: unknown, query = ''): P
   }
   return answer
 }
-const look = (agent: string) => call('GET', '/v1/agents/version', undefined, `?agent=${agent}`)
-const check = (agent: string) => call('POST', '/v1/agents/version/check', { agent })
-const update = (agent: string, extra: object = { confirmRun: true }) => call('POST', '/v1/agents/version/update', { agent, ...extra })
+const look = (agent: string) => call('GET', '/api/engines/release', undefined, `?engine=${agent}`)
+const check = (agent: string) => call('POST', '/api/engines/release/look', { engine: agent })
+const update = (agent: string, extra: object = { confirmRun: true }) => call('POST', '/api/engines/release/upgrade', { engine: agent, ...extra })
 
 async function settled(agent: string, ms = 8000): Promise<any> {
   const until = Date.now() + ms
   for (;;) {
     const v = await look(agent)
-    if (v.job?.state !== 'running') return v
+    if (v.chore?.condition !== 'in_flight') return v
     assert.ok(Date.now() < until, 'the update never ended')
     await new Promise((r) => setTimeout(r, 25))
   }
@@ -243,11 +243,11 @@ test('the words on the confirm name what happens to what’s running, per agent 
 
 test('opening runs nothing but --version and asks nobody outside', async () => {
   const v = await look('claude')
-  assert.equal(v.installed, true)
-  assert.equal(v.version, '2.1.316')
+  assert.equal(v.present, true)
+  assert.equal(v.release, '2.1.316')
   assert.equal(v.latest, null)
-  assert.equal(v.canUpdate, false)
-  assert.equal(v.running, 2)
+  assert.equal(v.canUpgrade, false)
+  assert.equal(v.inFlight, 2)
   assert.equal(lookups, 0)
   assert.deepEqual(calls(CLAUDE_DIR), [])
 })
@@ -257,9 +257,9 @@ test('a check says what’s newest on the channel the program follows, and a sec
   assert.equal(v.latest, '2.1.320')
   assert.equal(lastChannel, 'stable')
   assert.equal(v.newer, true)
-  assert.equal(v.canUpdate, true)
-  assert.equal(v.how, 'native')
-  assert.equal(v.autoUpdates, true)
+  assert.equal(v.canUpgrade, true)
+  assert.equal(v.installedBy, 'native')
+  assert.equal(v.selfUpgrades, true)
   assert.match(v.effect, /keeps its jobs/)
   assert.equal(lookups, 1)
   await check('claude')
@@ -273,22 +273,22 @@ test('a check when it’s current, and one that can’t reach the list, offer no
   release = '2.1.316'
   const same = await check('claude')
   assert.equal(same.newer, false)
-  assert.equal(same.canUpdate, false)
-  assert.equal(same.problem, null)
+  assert.equal(same.canUpgrade, false)
+  assert.equal(same.issue, null)
   forgetAgentUpdates()
   rmSync(stateFile())
   release = 'down'
   const down = await check('claude')
   assert.equal(down.latest, null)
-  assert.equal(down.canUpdate, false)
-  assert.match(down.problem, /release list/)
+  assert.equal(down.canUpgrade, false)
+  assert.match(down.issue, /release list/)
 })
 
 test('Codex’s check asks Codex, and nothing else in its report reaches the phone', async () => {
   const v = await check('codex')
   assert.equal(v.latest, '0.166.0')
-  assert.equal(v.how, 'npm')
-  assert.equal(v.canUpdate, true)
+  assert.equal(v.installedBy, 'npm')
+  assert.equal(v.canUpgrade, true)
   assert.equal(lookups, 0)
   assert.ok(calls(CODEX_DIR).includes('doctor doctor --json'))
   assert.ok(!JSON.stringify(v).includes('never-sent'))
@@ -296,19 +296,19 @@ test('Codex’s check asks Codex, and nothing else in its report reaches the pho
 
 test('an update past what this daemon was checked with is said before the confirm', async () => {
   const past = await check('codex')
-  assert.match(past.warning, /last checked against Codex 0\.164\.0, and 0\.166\.0 is newer/)
+  assert.match(past.caution, /last checked against Codex 0\.164\.0, and 0\.166\.0 is newer/)
   forgetAgentUpdates()
   rmSync(stateFile())
   set(CODEX_DIR, 'version', '0.163.0\n')
   set(CODEX_DIR, 'doctor', codexDoctor('npm install -g @openai/codex', '0.164.0'))
-  assert.equal((await check('codex')).warning, null)
+  assert.equal((await check('codex')).caution, null)
 })
 
 test('a Codex older than the floor gets no doctor and no update run: 0.39.0 takes either for a prompt', async () => {
   set(CODEX_DIR, 'version', '0.39.0\n')
   const v = await check('codex')
-  assert.equal(v.canUpdate, false)
-  assert.match(v.why, /older than the 0\.163\.0/)
+  assert.equal(v.canUpgrade, false)
+  assert.match(v.because, /older than the 0\.163\.0/)
   assert.deepEqual(calls(CODEX_DIR), [])
   await assert.rejects(update('codex'), (e: Refusal) => e.code === 'cant_update')
   assert.deepEqual(updates(CODEX_DIR), [])
@@ -317,25 +317,25 @@ test('a Codex older than the floor gets no doctor and no update run: 0.39.0 take
 test('Codex that can’t tell how it was installed says so', async () => {
   set(CODEX_DIR, 'doctor', codexDoctor('manual or unknown', null))
   const v = await check('codex')
-  assert.equal(v.canUpdate, false)
-  assert.match(v.why, /can’t tell/)
-  assert.match(v.problem, /newest/)
+  assert.equal(v.canUpgrade, false)
+  assert.match(v.because, /can’t tell/)
+  assert.match(v.issue, /newest/)
 })
 
 test('not installed says so, and a check or an update can’t run', async () => {
   process.env.CLAUDE_BIN = join(scratch, 'no-such-claude')
   process.env.HYPERNOVA_CODEX = join(scratch, 'no-such-codex')
   const v = await look('codex')
-  assert.equal(v.installed, false)
-  assert.equal(v.version, null)
-  assert.equal(v.canUpdate, false)
-  assert.equal((await check('codex')).installed, false)
-  await assert.rejects(update('codex'), (e: Refusal) => e.status === 409 && e.code === 'no_codex')
+  assert.equal(v.present, false)
+  assert.equal(v.release, null)
+  assert.equal(v.canUpgrade, false)
+  assert.equal((await check('codex')).present, false)
+  await assert.rejects(update('codex'), (e: Refusal) => e.status === 409 && e.code === 'codex_missing')
 })
 
 test('a wrong agent is refused on every route, and an unknown route isn’t handled', async () => {
-  for (const f of [() => look('sh'), () => check('$(id)'), () => update('rm')]) await assert.rejects(f(), (e: Refusal) => e.status === 400 && e.code === 'bad_agent')
-  assert.equal(await versionRoute('/v1/agents/version/other', 'POST', new URL('http://x/'), null, () => {}, { body: async () => ({}), running: () => 0 }), false)
+  for (const f of [() => look('sh'), () => check('$(id)'), () => update('rm')]) await assert.rejects(f(), (e: Refusal) => e.status === 400 && e.code === 'unknown_engine')
+  assert.equal(await versionRoute('/api/engines/release/other', 'POST', new URL('http://x/'), null, () => {}, { body: async () => ({}), running: () => 0 }), false)
 })
 
 // ── Updating ─────────────────────────────────────────────────────────────
@@ -352,9 +352,9 @@ test('a check comes first, and what can’t update is refused with its command',
   await assert.rejects(update('claude'), (e: Refusal) => e.status === 409 && e.code === 'check_first')
   set(CLAUDE_DIR, 'doctor', claudeDoctor('package-manager', 'Package manager: deb\n'))
   const v = await check('claude')
-  assert.equal(v.canUpdate, false)
-  assert.equal(v.command, 'sudo apt update && sudo apt upgrade claude-code')
-  await assert.rejects(update('claude'), (e: Refusal) => e.code === 'cant_update' && (e.extra as any).command === v.command)
+  assert.equal(v.canUpgrade, false)
+  assert.equal(v.invocation, 'sudo apt update && sudo apt upgrade claude-code')
+  await assert.rejects(update('claude'), (e: Refusal) => e.code === 'cant_update' && (e.extra as any).invocation === v.invocation)
   assert.deepEqual(updates(CLAUDE_DIR), [])
 })
 
@@ -363,7 +363,7 @@ test('the command is fixed: only `update`, in the home folder, with the program�
   set(CLAUDE_DIR, 'update', 'echo 2.1.320 > "$D/version"; echo done\n')
   await update('claude', { confirmRun: true, version: '1; touch /tmp/hn-evil', package: 'evil', path: '/tmp/evil', args: ['--bad'], command: 'rm' })
   const v = await settled('claude')
-  assert.equal(v.job.state, 'updated')
+  assert.equal(v.chore.condition, 'updated')
   const [line] = updates(CLAUDE_DIR)
   const [args, path, cwd] = line!.split('|')
   assert.equal(args, 'update')
@@ -376,18 +376,18 @@ test('a real change is read back and said in plain words', async () => {
   await check('claude')
   set(CLAUDE_DIR, 'update', 'echo "Installing update..."; sleep 0.2; echo 2.1.320 > "$D/version"; echo "Successfully updated from 2.1.316 to version 2.1.320"\n')
   const first = await update('claude')
-  assert.equal(first.job.state, 'running')
-  assert.equal(first.job.from, '2.1.316')
+  assert.equal(first.chore.condition, 'in_flight')
+  assert.equal(first.chore.oldRelease, '2.1.316')
   const v = await settled('claude')
-  assert.equal(v.job.state, 'updated')
-  assert.equal(v.job.to, '2.1.320')
-  assert.equal(v.version, '2.1.320')
+  assert.equal(v.chore.condition, 'updated')
+  assert.equal(v.chore.toward, '2.1.320')
+  assert.equal(v.release, '2.1.320')
   assert.equal(v.newer, false)
-  assert.equal(v.canUpdate, false)
-  assert.match(v.job.message, /Claude Code is now 2\.1\.320, was 2\.1\.316/)
-  assert.ok(v.job.endedAt >= v.job.startedAt)
-  assert.ok(v.job.output.includes('Installing update...'))
-  assert.ok(!('pid' in v.job))
+  assert.equal(v.canUpgrade, false)
+  assert.match(v.chore.sentence, /Claude Code is now 2\.1\.320, was 2\.1\.316/)
+  assert.ok(v.chore.closeTime >= v.chore.launchTime)
+  assert.ok(v.chore.printout.includes('Installing update...'))
+  assert.ok(!('pid' in v.chore))
   assert.ok(!existsSync(join(process.env.HYPERNOVA_SUPPORT!, 'agent-updates', 'claude.log')), 'the raw output is gone')
   assert.match(readFileSync(join(process.env.HYPERNOVA_LOGS!, 'daemon.log'), 'utf8'), /agent update: claude updated, 2\.1\.316 to 2\.1\.320/)
 })
@@ -397,10 +397,10 @@ test('“Successfully updated” with the same version is no success: measured, 
   set(CLAUDE_DIR, 'update', 'echo "Successfully updated from 2.1.316 to version 2.1.320"\nexit 0\n')
   await update('claude')
   const v = await settled('claude')
-  assert.equal(v.job.state, 'unchanged')
-  assert.equal(v.job.to, '2.1.316')
-  assert.match(v.job.message, /still 2\.1\.316: the update changed nothing/)
-  assert.equal(v.canUpdate, true, 'it can be tried again')
+  assert.equal(v.chore.condition, 'as_before')
+  assert.equal(v.chore.toward, '2.1.316')
+  assert.match(v.chore.sentence, /still 2\.1\.316: the update changed nothing/)
+  assert.equal(v.canUpgrade, true, 'it can be tried again')
 })
 
 test('another Claude Code holding the lock exits 0 and changes nothing: said in its own words', async () => {
@@ -408,8 +408,8 @@ test('another Claude Code holding the lock exits 0 and changes nothing: said in 
   set(CLAUDE_DIR, 'update', 'echo "Another Claude process (PID 12) is currently running. Please try again in a moment."\nexit 0\n')
   await update('claude')
   const v = await settled('claude')
-  assert.equal(v.job.state, 'unchanged')
-  assert.match(v.job.message, /Another Claude process/)
+  assert.equal(v.chore.condition, 'as_before')
+  assert.match(v.chore.sentence, /Another Claude process/)
 })
 
 test('a failed update says it failed, what it said, and that the version didn’t move', async () => {
@@ -417,9 +417,9 @@ test('a failed update says it failed, what it said, and that the version didn’
   set(CLAUDE_DIR, 'update', 'echo "Current version: 2.1.316"\necho "Error: Failed to install native update" >&2\necho "Try running claude doctor for diagnostics" >&2\nexit 1\n')
   await update('claude')
   const v = await settled('claude')
-  assert.equal(v.job.state, 'failed')
-  assert.match(v.job.message, /didn’t finish\. It’s still 2\.1\.316/)
-  assert.match(v.job.message, /Failed to install native update/)
+  assert.equal(v.chore.condition, 'broke')
+  assert.match(v.chore.sentence, /didn’t finish\. It’s still 2\.1\.316/)
+  assert.match(v.chore.sentence, /Failed to install native update/)
 })
 
 test('a version that moved despite a failed exit is reported as what it is', async () => {
@@ -427,8 +427,8 @@ test('a version that moved despite a failed exit is reported as what it is', asy
   set(CLAUDE_DIR, 'update', 'echo 2.1.320 > "$D/version"; echo "Error: cleanup failed" >&2; exit 1\n')
   await update('claude')
   const v = await settled('claude')
-  assert.equal(v.job.state, 'updated')
-  assert.match(v.job.message, /now 2\.1\.320.*also reported a problem.*cleanup failed/)
+  assert.equal(v.chore.condition, 'updated')
+  assert.match(v.chore.sentence, /now 2\.1\.320.*also reported a problem.*cleanup failed/)
 })
 
 test('a program that no longer says its version after an update isn’t called a success', async () => {
@@ -436,8 +436,8 @@ test('a program that no longer says its version after an update isn’t called a
   set(CLAUDE_DIR, 'update', 'rm "$D/version"; exit 0\n')
   await update('claude')
   const v = await settled('claude')
-  assert.equal(v.job.state, 'failed')
-  assert.match(v.job.message, /didn’t say its version/)
+  assert.equal(v.chore.condition, 'broke')
+  assert.match(v.chore.sentence, /didn’t say its version/)
 })
 
 test('one at a time per program: a second is refused while the first runs, the other program isn’t', async () => {
@@ -447,11 +447,11 @@ test('one at a time per program: a second is refused while the first runs, the o
   set(CODEX_DIR, 'update', 'echo 0.166.0 > "$D/version"\n')
   const both = await Promise.allSettled([update('claude'), update('claude')])
   assert.deepEqual(both.map((r) => r.status).sort(), ['fulfilled', 'rejected'])
-  assert.equal(((both.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason as Refusal).code, 'update_running')
-  await assert.rejects(update('claude'), (e: Refusal) => e.status === 409 && e.code === 'update_running')
+  assert.equal(((both.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason as Refusal).code, 'upgrade_under_way')
+  await assert.rejects(update('claude'), (e: Refusal) => e.status === 409 && e.code === 'upgrade_under_way')
   await update('codex')
-  assert.equal((await settled('codex')).job.state, 'updated')
-  assert.equal((await settled('claude')).job.state, 'updated')
+  assert.equal((await settled('codex')).chore.condition, 'updated')
+  assert.equal((await settled('claude')).chore.condition, 'updated')
   assert.equal(updates(CLAUDE_DIR).length, 1)
 })
 
@@ -461,8 +461,8 @@ test('an update that runs too long is stopped, and says so', async () => {
   set(CLAUDE_DIR, 'update', 'echo started; exec sleep 30\n')
   await update('claude')
   const v = await settled('claude')
-  assert.equal(v.job.state, 'failed')
-  assert.match(v.job.message, /was stopped after/)
+  assert.equal(v.chore.condition, 'broke')
+  assert.match(v.chore.sentence, /was stopped after/)
 })
 
 test('output to the phone and the log is scrubbed of tokens, keys and paths', async () => {
@@ -488,7 +488,7 @@ exit 1
     // eslint-disable-next-line no-control-regex
     assert.ok(!/\u001b/.test(shown))
   }
-  assert.ok(JSON.stringify(v.job.output).includes('•••'))
+  assert.ok(JSON.stringify(v.chore.printout).includes('•••'))
 })
 
 test('a long output keeps its last lines, each cut to a phone’s size', () => {
@@ -505,18 +505,18 @@ test('leaving doesn’t stop it, and a new daemon finishes what the last one lef
   set(CLAUDE_DIR, 'update', 'echo working; sleep 0.6; echo 2.1.320 > "$D/version"; echo finished\n')
   await update('claude')
   const saved = JSON.parse(readFileSync(stateFile(), 'utf8'))
-  assert.equal(saved.claude.job.state, 'running')
+  assert.equal(saved.claude.job.state, 'running', 'agent-updates.json keeps its own keys and words')
   assert.ok(saved.claude.job.pid > 0)
   // A second daemon: memory gone, the file as it was.
   forgetAgentUpdates()
   let told: string | null = null
   startAgentUpdates((a) => (told = a))
   const during = await look('claude')
-  assert.equal(during.job.state, 'running')
-  assert.ok(during.job.output.includes('working'), 'the output is still read')
+  assert.equal(during.chore.condition, 'in_flight')
+  assert.ok(during.chore.printout.includes('working'), 'the output is still read')
   const v = await settled('claude', 10_000)
-  assert.equal(v.job.state, 'updated')
-  assert.equal(v.job.to, '2.1.320')
+  assert.equal(v.chore.condition, 'updated')
+  assert.equal(v.chore.toward, '2.1.320')
   assert.equal(told, 'claude')
 })
 
@@ -526,8 +526,8 @@ test('Codex’s app server not moving is said: measured, a new Codex leaves the 
   set(CODEX_DIR, 'appserver', '{"status":"running","cliVersion":"0.166.0","appServerVersion":"0.164.0"}\n')
   await update('codex')
   const v = await settled('codex')
-  assert.equal(v.job.state, 'updated')
-  assert.match(v.job.message, /Codex is now 0\.166\.0, was 0\.164\.0\. Its app server is still on 0\.164\.0 until it restarts/)
+  assert.equal(v.chore.condition, 'updated')
+  assert.match(v.chore.sentence, /Codex is now 0\.166\.0, was 0\.164\.0\. Its app server is still on 0\.164\.0 until it restarts/)
   assert.equal(updates(CODEX_DIR).length, 1)
 })
 
@@ -590,7 +590,7 @@ test('the daily look is the Check button’s look, on the channel the program sa
   assert.equal(updates(CLAUDE_DIR).length, 0)
   const v = await look('claude')
   assert.equal(v.latest, '2.1.320')
-  assert.equal(v.canUpdate, true)
+  assert.equal(v.canUpgrade, true)
   forgetAgentUpdates()
 })
 
@@ -653,7 +653,7 @@ test('a failed look shows nothing, keeps what the last one found, logs a word an
   assert.equal(lookups, 2)
   const v = await look('claude')
   assert.equal(v.latest, '2.1.320', 'the last good look stands')
-  assert.equal(v.problem, null)
+  assert.equal(v.issue, null)
   assert.deepEqual(told, ['claude'], 'nothing new to tell')
   for (const later of [now + DAY + 60_000, now + DAY + HOUR, now + 2 * DAY - 1]) await dailyLook(later)
   assert.equal(lookups, 2, 'no retry before the next day')
@@ -679,7 +679,7 @@ test('the notice says what’s newer and what can be done, and clients hear of a
   daily()
   assert.equal(updateNotice('claude', '2.1.316'), null, 'nothing before a check')
   await check('claude')
-  assert.deepEqual(updateNotice('claude', '2.1.316'), { latest: '2.1.320', canUpdate: true, command: null, updating: false })
+  assert.deepEqual(updateNotice('claude', '2.1.316'), { latest: '2.1.320', canUpgrade: true, invocation: null, updating: false })
   assert.equal(updateNotice('claude', '2.1.320'), null, 'not once it’s installed')
   assert.equal(updateNotice('claude', null), null)
   assert.deepEqual(told, ['claude'], 'a tap’s check tells clients too')
@@ -695,7 +695,7 @@ test('the notice says what’s newer and what can be done, and clients hear of a
   set(CLAUDE_DIR, 'doctor', claudeDoctor('package-manager', 'Package manager: deb\n'))
   daily()
   await dailyLook(Date.now())
-  assert.deepEqual(updateNotice('claude', '2.1.316'), { latest: '2.1.320', canUpdate: false, command: 'sudo apt update && sudo apt upgrade claude-code', updating: false })
+  assert.deepEqual(updateNotice('claude', '2.1.316'), { latest: '2.1.320', canUpgrade: false, invocation: 'sudo apt update && sudo apt upgrade claude-code', updating: false })
   forgetAgentUpdates()
 })
 
