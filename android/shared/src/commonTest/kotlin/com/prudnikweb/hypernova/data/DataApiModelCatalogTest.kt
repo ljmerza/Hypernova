@@ -19,7 +19,7 @@ class DataApiModelCatalogTest {
              {"setTo": "claude-opus-4-7", "handle": "Opus 4.7", "earlierVersions": true}],
            "setDefault": {"setTo": "sonnet", "llm": "claude-sonnet-5-5", "handle": "Sonnet 5.5"}},
           {"backendRef": "openrouter", "comesFrom": "catalogue", "trouble": "no_route", "llms": [
-             {"setTo": "x/free", "handle": "Free one", "seat": "default", "cost": {"toolArgs": 0, "printout": 0}}]}
+             {"setTo": "x/free", "handle": "Free one", "seat": "default", "cost": {"promptRate": 0, "replyRate": 0}}]}
         ]}
     """.trimIndent()
 
@@ -69,18 +69,18 @@ class DataApiModelCatalogTest {
         assertNull(ModelCatalog.option(JSONObject("""{"handle":"  ","setTo":"v"}""")))
         assertEquals(
             ModelOption("v", "N", "m", "d", 5, ModelPrice(1.5, 3.0), true, ""),
-            ModelCatalog.option(JSONObject("""{"handle":"N","setTo":"v","llm":"m","about":"d","windowTokens":5,"cost":{"toolArgs":1.5,"printout":"3"},"earlierVersions":true,"seat":""}""")),
+            ModelCatalog.option(JSONObject("""{"handle":"N","setTo":"v","llm":"m","about":"d","windowTokens":5,"cost":{"promptRate":1.5,"replyRate":"3"},"earlierVersions":true,"seat":""}""")),
         )
         assertEquals(
             ModelOption(null, "N"),
-            ModelCatalog.option(JSONObject("""{"handle":"N","setTo":" ","llm":"","about":" ","windowTokens":0,"cost":{"toolArgs":-1,"printout":3},"earlierVersions":"no","seat":null}""")),
+            ModelCatalog.option(JSONObject("""{"handle":"N","setTo":" ","llm":"","about":" ","windowTokens":0,"cost":{"promptRate":-1,"replyRate":3},"earlierVersions":"no","seat":null}""")),
         )
         assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","windowTokens":-5}"""))!!.context)
         assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","windowTokens":"big"}"""))!!.context)
-        assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"toolArgs":1}}"""))!!.price)
-        assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"toolArgs":1,"printout":"x"}}"""))!!.price)
+        assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"promptRate":1}}"""))!!.price)
+        assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"promptRate":1,"replyRate":"x"}}"""))!!.price)
         assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","cost":[1,2]}"""))!!.price)
-        assertEquals(ModelPrice(0.0, 0.0), ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"toolArgs":0,"printout":0}}"""))!!.price)
+        assertEquals(ModelPrice(0.0, 0.0), ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"promptRate":0,"replyRate":0}}"""))!!.price)
         assertEquals("  ", ModelCatalog.option(JSONObject("""{"handle":"N","seat":"  "}"""))!!.slot)
     }
 

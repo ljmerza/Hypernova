@@ -219,6 +219,7 @@ object ProviderWords {
     private fun storedState(state: String): String = when (state) {
         ProviderStatus.NO_CREDIT -> "no_credit"
         ProviderStatus.BAD_KEY -> "bad_key"
+        ProviderStatus.LIMITED -> "limited"
         ProviderStatus.DOWN -> "down"
         else -> state
     }

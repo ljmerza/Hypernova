@@ -68,7 +68,7 @@ class DataApiProvidersTest {
     @Test fun statusReader() {
         assertNull(ProviderWire.status(null))
         assertNull(ProviderWire.status(JSONObject("""{"content":"x"}""")))
-        assertEquals(ProviderStatus("limited", "", null, null, false), ProviderWire.status(JSONObject("""{"condition":"limited","refillTime":0}""")))
+        assertEquals(ProviderStatus("capped", "", null, null, false), ProviderWire.status(JSONObject("""{"condition":"capped","refillTime":0}""")))
         assertEquals(
             ProviderStatus("credit_out", "Out", 10L, 20L, true),
             ProviderWire.status(JSONObject("""{"condition":"credit_out","content":"Out","beganTime":10,"refillTime":20,"spendCap":true}""")),
@@ -110,7 +110,7 @@ class DataApiProvidersTest {
         assertEquals("provider_state_budget", ProviderWords.state(res, st("credit_out", budget = true)))
         assertEquals("provider_state_no_credit", ProviderWords.state(res, st("credit_out")))
         assertEquals("provider_state_bad_key", ProviderWords.state(res, st("key_refused")))
-        assertEquals("provider_state_limited", ProviderWords.state(res, st("limited")))
+        assertEquals("provider_state_limited", ProviderWords.state(res, st("capped")))
         assertEquals("provider_state_down", ProviderWords.state(res, st("unreachable_now")))
         assertEquals("provider_state_other", ProviderWords.state(res, st("weird")))
     }
@@ -119,7 +119,7 @@ class DataApiProvidersTest {
         assertFalse(ProviderWords.needsYou(null))
         assertTrue(ProviderWords.needsYou(st("credit_out")))
         assertTrue(ProviderWords.needsYou(st("key_refused")))
-        assertFalse(ProviderWords.needsYou(st("limited")))
+        assertFalse(ProviderWords.needsYou(st("capped")))
         assertFalse(ProviderWords.needsYou(st("unreachable_now")))
     }
 
@@ -128,7 +128,7 @@ class DataApiProvidersTest {
         assertEquals(3.0, ProviderWords.capLeft(bal(3.0), null)!!, 0.0)
         assertNull(ProviderWords.capLeft(bal(3.0), st("credit_out")))
         assertEquals(3.0, ProviderWords.capLeft(bal(3.0), st("credit_out", budget = true))!!, 0.0)
-        assertEquals(3.0, ProviderWords.capLeft(bal(3.0), st("limited"))!!, 0.0)
+        assertEquals(3.0, ProviderWords.capLeft(bal(3.0), st("capped"))!!, 0.0)
         assertNull(ProviderWords.capLeft(bal(), null))
     }
 
@@ -146,9 +146,9 @@ class DataApiProvidersTest {
 
     @Test fun trailWords() {
         val later = now + 60_000
-        assertEquals("provider_limited_back(${AccountWords.clock(res, later, now)})" to true, ProviderWords.trail(res, provider(st("limited", resetsAt = later)), now))
-        assertEquals("provider_state_limited" to true, ProviderWords.trail(res, provider(st("limited", resetsAt = now)), now))
-        assertEquals("provider_state_limited" to true, ProviderWords.trail(res, provider(st("limited")), now))
+        assertEquals("provider_limited_back(${AccountWords.clock(res, later, now)})" to true, ProviderWords.trail(res, provider(st("capped", resetsAt = later)), now))
+        assertEquals("provider_state_limited" to true, ProviderWords.trail(res, provider(st("capped", resetsAt = now)), now))
+        assertEquals("provider_state_limited" to true, ProviderWords.trail(res, provider(st("capped")), now))
         assertEquals("provider_state_no_credit" to true, ProviderWords.trail(res, provider(st("credit_out"), bal(4.0)), now))
         assertEquals("balance_left($4.00)" to false, ProviderWords.trail(res, provider(null, bal(4.0)), now))
         assertNull(ProviderWords.trail(res, provider(null, null), now))
@@ -159,7 +159,7 @@ class DataApiProvidersTest {
         assertEquals("provider_card_budget(OR)", ProviderWords.sentence(res, "OR", st("credit_out", budget = true)))
         assertEquals("provider_card_no_credit(OR)", ProviderWords.sentence(res, "OR", st("credit_out")))
         assertEquals("provider_is_bad_key(OR)", ProviderWords.sentence(res, "OR", st("key_refused")))
-        assertEquals("provider_card_limited(OR)", ProviderWords.sentence(res, "OR", st("limited")))
+        assertEquals("provider_card_limited(OR)", ProviderWords.sentence(res, "OR", st("capped")))
         assertEquals("provider_card_down(OR)", ProviderWords.sentence(res, "OR", st("unreachable_now")))
         assertEquals("provider_card_other(OR)", ProviderWords.sentence(res, "OR", st("x")))
         assertEquals("blocked_provider(OR)", ProviderWords.title(res, "OR", null))
@@ -172,11 +172,11 @@ class DataApiProvidersTest {
         assertEquals("Provider stopped", ProviderWords.activity(res, plain, null, now))
         val armed = plain.copy(resume = Resume("scheduled", at, false, true, true, null))
         assertEquals("Provider stopped", ProviderWords.activity(res, armed, null, now))
-        assertEquals("activity_provider_auto(OpenRouter,${AccountWords.clock(res, at, now)})", ProviderWords.activity(res, armed, provider(st("limited")), now))
+        assertEquals("activity_provider_auto(OpenRouter,${AccountWords.clock(res, at, now)})", ProviderWords.activity(res, armed, provider(st("capped")), now))
         val armedNoAt = plain.copy(resume = Resume("scheduled", null, false, true, true, null))
-        assertEquals("provider_card_limited(OpenRouter)", ProviderWords.activity(res, armedNoAt, provider(st("limited")), now))
+        assertEquals("provider_card_limited(OpenRouter)", ProviderWords.activity(res, armedNoAt, provider(st("capped")), now))
         val ready = plain.copy(resume = Resume("due", null, false, false, false, null))
-        assertEquals("activity_provider_ready(OpenRouter)", ProviderWords.activity(res, ready, provider(st("limited")), now))
+        assertEquals("activity_provider_ready(OpenRouter)", ProviderWords.activity(res, ready, provider(st("capped")), now))
         assertEquals("provider_card_no_credit(OpenRouter)", ProviderWords.activity(res, plain, provider(st("credit_out")), now))
         assertEquals("activity_provider(OpenRouter)", ProviderWords.activity(res, plain, provider(null), now))
         val off = plain.copy(resume = Resume("inactive", at, false, false, true, null))
@@ -184,11 +184,11 @@ class DataApiProvidersTest {
     }
 
     @Test fun worthNotice() {
-        assertFalse(ProviderWords.worthNotice(st("limited", resetsAt = now + 300_000), now))
-        assertFalse(ProviderWords.worthNotice(st("limited", resetsAt = now + 1), now))
-        assertFalse(ProviderWords.worthNotice(st("limited", resetsAt = now - 1), now))
-        assertTrue(ProviderWords.worthNotice(st("limited", resetsAt = now + 300_001), now))
-        assertTrue(ProviderWords.worthNotice(st("limited"), now))
+        assertFalse(ProviderWords.worthNotice(st("capped", resetsAt = now + 300_000), now))
+        assertFalse(ProviderWords.worthNotice(st("capped", resetsAt = now + 1), now))
+        assertFalse(ProviderWords.worthNotice(st("capped", resetsAt = now - 1), now))
+        assertTrue(ProviderWords.worthNotice(st("capped", resetsAt = now + 300_001), now))
+        assertTrue(ProviderWords.worthNotice(st("capped"), now))
         assertTrue(ProviderWords.worthNotice(st("credit_out", resetsAt = now + 1), now))
         assertTrue(ProviderWords.worthNotice(st("unreachable_now", resetsAt = now + 1), now))
     }
@@ -225,9 +225,9 @@ class DataApiProvidersTest {
     @Test fun limitedNotice() {
         val m = DataApiFakes.Mem()
         val back = now + 3_600_000
-        val n = ProviderWords.notice(res, m, null, provider(st("limited", resetsAt = back)), 1, now)
+        val n = ProviderWords.notice(res, m, null, provider(st("capped", resetsAt = back)), 1, now)
         assertEquals(Notice("provider:or", Notice.Kind.Limit, null, "notice_provider_limited_title(OpenRouter)", "notice_provider_limited(${AccountWords.atClock(res, back, now)})"), n)
-        val u = ProviderWords.notice(res, m, null, provider(st("limited", since = null)), 1, now)
+        val u = ProviderWords.notice(res, m, null, provider(st("capped", since = null)), 1, now)
         assertEquals(Notice("provider:or", Notice.Kind.Limit, null, "notice_provider_limited_title(OpenRouter)", "notice_provider_limited_unknown"), u)
         assertEquals("or:limited:$now\nor:limited:null", said(m))
     }
@@ -253,11 +253,11 @@ class DataApiProvidersTest {
         assertEquals(Notice.Kind.Account, ProviderWords.notice(res, m, null, provider(st("credit_out", since = now - 600_000)), 1, now)!!.kind)
         // 3. A short limit isn't worth a notice, and isn't recorded.
         val m2 = DataApiFakes.Mem()
-        assertNull(ProviderWords.notice(res, m2, null, provider(st("limited", resetsAt = now + 60_000)), 1, now))
+        assertNull(ProviderWords.notice(res, m2, null, provider(st("capped", resetsAt = now + 60_000)), 1, now))
         assertNull(said(m2))
         // 4. Already said.
-        assertNotNull(ProviderWords.notice(res, m2, null, provider(st("limited", resetsAt = now + 600_000)), 1, now))
-        assertNull(ProviderWords.notice(res, m2, null, provider(st("limited", resetsAt = now + 900_000)), 1, now))
+        assertNotNull(ProviderWords.notice(res, m2, null, provider(st("capped", resetsAt = now + 600_000)), 1, now))
+        assertNull(ProviderWords.notice(res, m2, null, provider(st("capped", resetsAt = now + 900_000)), 1, now))
     }
 
     private fun assertNotNull(v: Any?) = assertTrue(v != null)
@@ -267,7 +267,7 @@ class DataApiProvidersTest {
         val before = provider(st("credit_out", since = 42))
         // No paused sessions, or not no_credit before, or unknown before: nothing.
         assertNull(ProviderWords.notice(res, m, before, provider(null), 0, now))
-        assertNull(ProviderWords.notice(res, m, provider(st("limited", since = 42)), provider(null), 3, now))
+        assertNull(ProviderWords.notice(res, m, provider(st("capped", since = 42)), provider(null), 3, now))
         assertNull(ProviderWords.notice(res, m, null, provider(null), 3, now))
         assertNull(ProviderWords.notice(res, m, provider(null), provider(null), 3, now))
         assertNull(said(m))

@@ -179,6 +179,11 @@ class DataApiWireTwoTest {
         assertEquals(emptyList<ModelList>(), ModelCatalog.wire(JSONObject("""{"providers":[{"providerId":"anthropic","source":"claude","models":[{"name":"Opus"}]}]}""")))
         assertNull(ModelCatalog.option(JSONObject("""{"name":"Opus","value":"opus"}""")))
         assertNull(ModelCatalog.setDefault(JSONObject("""{"value":"opus"}""")))
+        // A price in the earlier names (the word defaults) is no longer read; a provider's old `limited` is no limit.
+        assertNull(ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"toolArgs":1,"printout":2}}"""))!!.price)
+        assertEquals(ModelPrice(1.0, 2.0), ModelCatalog.option(JSONObject("""{"handle":"N","cost":{"promptRate":1,"replyRate":2}}"""))!!.price)
+        assertTrue(ProviderWords.worthNotice(ProviderStatus("limited", "", null, 1L), 0L))
+        assertFalse(ProviderWords.worthNotice(ProviderStatus("capped", "", null, 1L), 0L))
         // Through the host's snapshot reader.
         val snap = Wire.snapshot(
             JSONObject("""{"providers":[{"id":"or","status":{"state":"no_credit"}}],"codex":{"available":true,"enabled":true}}"""),

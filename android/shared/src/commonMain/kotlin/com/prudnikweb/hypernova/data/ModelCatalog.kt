@@ -75,8 +75,8 @@ object ModelCatalog {
             description = o.text("about"),
             context = o.long("windowTokens")?.takeIf { it > 0 },
             price = o.obj("cost")?.let { p ->
-                val input = p.dbl("toolArgs")
-                val output = p.dbl("printout")
+                val input = p.dbl("promptRate")
+                val output = p.dbl("replyRate")
                 if (input != null && output != null && input >= 0 && output >= 0) ModelPrice(input, output) else null
             },
             older = o.bool("earlierVersions"),
